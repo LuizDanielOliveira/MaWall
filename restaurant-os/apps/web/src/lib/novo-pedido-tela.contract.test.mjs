@@ -320,6 +320,9 @@ test("Mesa 52: o portao mede a grade de verdade, o corte, as paginas e o filtro 
     "a regra vem antes do fetch da fixture",
   );
   assert.match(orders, /const manyTables = globalThis\.__restaurantOsQualityManyTables === true;/);
+  // O contexto do pedido manual vem da fixture: sem ele a faixa "Sem contato"
+  // entrava segundos depois de abrir e mexia na grade no meio das medidas.
+  assert.match(gate, /"\/api\/orders\/intake-context": \{ features: \[\], store: null, prepMinutes: null, brands: \[\] \},/);
   assert.doesNotMatch(orders, /__restaurantOsQualityManyTables = /, "a passada nao liga a variante tarde");
   for (const field of [
     "gridVisible", "alerts", "focusOnGrid", "stablePage", "tilesClipped", "boxOverflow", "sideContained",

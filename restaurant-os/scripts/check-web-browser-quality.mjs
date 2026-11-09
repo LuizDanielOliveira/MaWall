@@ -3747,6 +3747,12 @@ function authenticatedQualityFixtureScript() {
     "/api/commercial/subscription": commercialSubscription,
     "/api/commercial/usage": commercialUsage,
     "/api/tables": operationalTables,
+    // O contexto do pedido manual (S1): nenhum recurso extra e nenhuma loja
+    // pausada, o mesmo que o 404 de um servidor anterior a ele. Sem esta
+    // resposta o preview devolvia o index.html, e o Novo pedido mostrava "Sem
+    // contato com o servidor" alguns segundos depois de abrir: a faixa entrava
+    // no meio das medidas (a grade da Mesa mudava sozinha a 1280x640).
+    "/api/orders/intake-context": { features: [], store: null, prepMinutes: null, brands: [] },
     "/api/floor-maps/active": operationalFloorMap,
     "/api/reservations": [],
     "/api/waitlist": [],
