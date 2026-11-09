@@ -1539,10 +1539,12 @@
   column-gap: 10px;
 }
 
-/* 1024 (largo ate 1100 px): os tamanhos numa linha so, com o chip mais justo,
-   como no prototipo. Com 4 tamanhos eles quebravam em 2 linhas e a lista de
-   sabores perdia uma linha inteira (2 sabores por pagina, "1 de 5"). */
-@media (max-width: 1100px) {
+/* Largo ate 1300 px (1024 e 1280): o chip de tamanho mais justo, como o
+   prototipo faz nessas larguras. A 1024 os 4 tamanhos quebravam em 2 linhas e
+   a lista de sabores perdia uma linha inteira (2 sabores por pagina, "1 de 5");
+   a 1280x640 o titulo "Tamanho" so cabe na linha dos chips assim, e a lista
+   ganha a segunda linha de sabores. */
+@media (max-width: 1300px) {
   .np-modal[data-mode="wide"] .np-pz .np-pzsize {
     column-gap: 4px;
   }

@@ -373,9 +373,10 @@ test("critico A, B2: 'Cobra o sabor mais caro' na sacola e no Conferir alinha a 
   assert.match(rule(css, ".np-rule"), /text-align: center;/);
 });
 
-test("critico A, B5: em 1024 os tamanhos da pizza cabem numa linha (chip justo), e os sabores ganham a linha", () => {
-  const block = css.slice(css.indexOf("/* 1024 (largo ate 1100 px): os tamanhos numa linha so"));
-  const media = block.slice(block.indexOf("@media (max-width: 1100px) {"), block.indexOf("\n}\n") + 2);
+test("critico A, B5: ate 1300 px (1024 e 1280) o chip de tamanho da pizza e justo, e os sabores ganham a linha", () => {
+  const block = css.slice(css.indexOf("/* Largo ate 1300 px (1024 e 1280): o chip de tamanho mais justo"));
+  const media = block.slice(block.indexOf("@media (max-width: 1300px) {"), block.indexOf("\n}\n") + 2);
+  assert.ok(media.startsWith("@media (max-width: 1300px) {"), "a regra da pizza saiu de lugar");
   assert.match(media, /\.np-modal\[data-mode="wide"\] \.np-pz \.np-pzsize \{\s*column-gap: 4px;/);
   assert.match(media, /\.np-modal\[data-mode="wide"\] \.np-pzsize \.np-opts \{\s*gap: 4px;/);
   assert.match(media, /\.np-modal\[data-mode="wide"\] \.np-pzsize \.np-chip \{\s*padding: 0 7px;/);
