@@ -72,6 +72,8 @@ import {
   storedDraft,
   subscribeHeld,
   takeDraft,
+  peekDraft,
+  emitHeld,
 } from "../model/draft-store";
 import {
   ALL,
@@ -334,7 +336,11 @@ export function useNovoPedido(
 
   const [draft, dispatch] = useReducer(reduceDraft, null, () => {
     const owner = ownerRef.current;
-    const resumed = props.resumeKey ? takeDraft(owner, props.resumeKey) : null;
+    // Sem efeito na renderizacao (B1): o React pode descartar esta (um pedaco
+    // do modal ainda chegando, o modo estrito) e rodar o inicializador de
+    // novo, que tem de achar o mesmo rascunho. Tomar o rascunho (vivo desta
+    // aba) e avisar a espera ficam para a montagem.
+    const resumed = props.resumeKey ? peekDraft(owner, props.resumeKey) : null;
     if (resumed) return resumed;
     const start = lastChannel === "balcao" || lastChannel === "retirada" || channels.includes(lastChannel) ? lastChannel : "balcao";
     return newDraft({
@@ -362,7 +368,8 @@ export function useNovoPedido(
   // ja foi para a espera; o envio em voo nao o grava mais como vivo nem cobra.
   const unmountedRef = useRef(false);
   // Esta aba ja gravou este rascunho (sumir do aparelho depois e obra de outra).
-  const persistedRef = useRef(Boolean(props.resumeKey));
+  // Retomado: a montagem o toma (vivo desta aba) e avisa a espera.
+  const persistedRef = useRef(Boolean(props.resumeKey) && draft.key === props.resumeKey);
   /** O rascunho continua desta aba: aberto, com conteudo, nada concluido. */
   const isLive = useCallback(
     (current: Draft) =>
@@ -458,7 +465,13 @@ export function useNovoPedido(
     // para a espera, nunca fica "vivo" escondido. No modo estrito do React
     // (desenvolvimento) a remontagem devolve o vivo na hora.
     unmountedRef.current = false;
-    if (persistedRef.current && isLive(draftRef.current)) keepLive(draftRef.current);
+    if (persistedRef.current && isLive(draftRef.current)) {
+      keepLive(draftRef.current);
+      // Retomado (ou remontado): a espera do host deixa de oferecer este. O
+      // aviso sai depois da montagem, nunca no meio da renderizacao do modal
+      // ("Cannot update a component while rendering", B1).
+      emitHeld();
+    }
     const owner = ownerRef.current;
     return () => {
       unmountedRef.current = true;
