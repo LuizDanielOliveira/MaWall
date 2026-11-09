@@ -348,8 +348,9 @@ export function TudoScreen({
         awaiting: canQueryChannel ? (awaitingItems ?? []) : [],
         tickets: access.storefrontInbox ? (inboxItems ?? []) : [],
         now,
+        landedKey: actions.landed,
       }),
-    [access.storefrontInbox, awaitingItems, canQueryChannel, orders, inboxItems, now],
+    [access.storefrontInbox, awaitingItems, canQueryChannel, orders, inboxItems, now, actions.landed],
   );
   const overview = access.delivery ? (overviewQuery.data ?? null) : null;
   const panel = useMemo(() => buildCourierPanel(overview, board), [board, overview]);
@@ -1066,8 +1067,12 @@ export function TudoScreen({
               }
               if (outcome.kind === "created") {
                 // O pouso: o cartao do pedido diz o que aconteceu (troco, falta
-                // receber) ate o proximo pouso ou ate o operador abrir o pedido.
+                // receber, "Lancado · na cozinha") ate o proximo pouso ou ate o
+                // operador abrir o pedido, primeiro na coluna (todo canal,
+                // inclusive a Mesa). No retrato, a aba vai a Preparando, onde o
+                // pedido feito na casa entra.
                 actions.land(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
+                setMobileTab("prep");
               }
             }}
           />
