@@ -740,3 +740,65 @@ test("41: o cliente certo sem endereco salvo nao herda o endereco salvo do errad
   assert.equal($(".np-addr-card"), null);
   await view.unmount();
 });
+
+/* ---------------- S3: a chave propria para liberar fora do raio ---------------- */
+
+async function outOfArea(options) {
+  const { np, view } = await openDelivery({ quote: OUT_QUOTE, ...options });
+  await click(button("novoPedido.channel.balcao"));
+  await click(tile("Coca-Cola Lata"));
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"));
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-out-first"), "a cotacao fora da area nao chegou");
+  return { np, view };
+}
+
+const S3 = { features: ["out-of-range-permission"], store: null, prepMinutes: null, brands: [] };
+
+test("S3: com o recurso anunciado, 'Entregar mesmo assim' exige delivery.out_of_range; sem ele, vale a regra de antes", async () => {
+  const force = () => $$("button").find((element) => element.textContent.includes("novoPedido.entrega.force"));
+  // Anunciado: quem so configura a entrega nao libera; quem tem a chave, sim.
+  let run = await outOfArea({ intake: S3, outOfRange: true, outOfRangeServer: false });
+  assert.equal(force(), undefined, "a regra de tela venceu a chave do servidor");
+  assert.match($(".np-lockline").textContent, /novoPedido\.entrega\.managerOnly/);
+  await run.view.unmount();
+  run = await outOfArea({ intake: S3, outOfRange: false, outOfRangeServer: true });
+  assert.ok(force(), "quem tem delivery.out_of_range nao pode liberar");
+  await run.view.unmount();
+  // Sem o recurso (servidor antigo): a regra de antes (delivery.config.manage).
+  run = await outOfArea({ outOfRange: true, outOfRangeServer: false });
+  assert.ok(force(), "sem a S3, o gerente perdeu a liberacao");
+  await run.view.unmount();
+  run = await outOfArea({ outOfRange: false, outOfRangeServer: true });
+  assert.equal(force(), undefined, "sem a S3 anunciada, a chave nova liberou sozinha");
+  await run.view.unmount();
+});
+
+test("S3: o servidor recusa a liberacao (403): a caixa do fora da area diz que so gerente libera, nada e criado", async () => {
+  const forbidden = Object.assign(new Error("Somente gerente libera entrega fora do raio."), {
+    status: 403,
+    payload: { code: "DELIVERY_OUT_OF_RANGE_FORBIDDEN" },
+  });
+  const { np, view } = await outOfArea({ outOfRange: true, deliveryResults: [{ error: forbidden }] });
+  await click(button("novoPedido.entrega.force"));
+  await waitFor(() => $("#np-reason"));
+  await input($("#np-reason"), "Cliente antigo");
+  await click(button("novoPedido.pay.pix"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 1, "nao tentou criar");
+  await waitFor(() => $("#np-out-forbidden"), "a recusa nao virou frase no elemento");
+  assert.equal($("#np-out-forbidden").getAttribute("role"), "alert");
+  assert.match($("#np-out-forbidden").textContent, /novoPedido\.entrega\.outForbidden/);
+  assert.equal(
+    $$("button").find((element) => element.textContent.includes("novoPedido.entrega.force")),
+    undefined,
+    "o 'Entregar mesmo assim' continuou depois da recusa",
+  );
+  await waitFor(() => document.activeElement?.id === "np-out-first", "o foco nao foi ao 'Virar retirada'");
+  assert.deepEqual(np.outcomes, [], "o modal fechou como se tivesse criado");
+  await view.unmount();
+});

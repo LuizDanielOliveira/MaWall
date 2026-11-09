@@ -25,7 +25,10 @@ export type NovoPedidoAbilities = {
   tableOpen: boolean;
   tableReopen: boolean;
   receive: boolean;
+  /** A regra de tela de antes da S3: quem configura a entrega libera. */
   outOfRange: boolean;
+  /** A chave da S3 (`delivery.out_of_range`), quando o servidor a anuncia. */
+  outOfRangeServer: boolean;
   customerSuggest: boolean;
 };
 
@@ -56,7 +59,9 @@ export function novoPedidoAbilities(
     tableReopen: action("floor", "bill-request"),
     receive: can("bill.payment.register"),
     // Ate a S3 a regra e so de tela: gerente (configura a entrega) libera.
+    // Com a S3 anunciada (`out-of-range-permission`), vale a chave dela.
     outOfRange: can("delivery.config.manage"),
+    outOfRangeServer: can("delivery.out_of_range"),
     customerSuggest: can("order.create"),
   };
 }

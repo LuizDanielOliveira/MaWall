@@ -521,6 +521,7 @@ const ptBRNovoPedido = {
       toPickup: "Virar retirada",
       force: "Entregar mesmo assim",
       managerOnly: "Só gerente libera a entrega fora da área.",
+      outForbidden: "O servidor recusou: só gerente libera a entrega fora da área.",
       reasonLabel: "Por que entregar mesmo assim?",
       reasonPlaceholder: "Ex.: cliente antigo, gerente liberou",
       farthest: "Cobra a faixa mais distante: {{fee}}.",

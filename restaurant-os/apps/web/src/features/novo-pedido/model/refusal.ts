@@ -21,6 +21,8 @@ import { fold } from "./catalog-model";
 export type Refusal =
   | { kind: "unknown" }
   | { kind: "wallet" }
+  /** S3: liberar fora do raio sem `delivery.out_of_range` (403). */
+  | { kind: "outForbidden" }
   | { kind: "refused"; message: string; lineKeys: string[] };
 
 type ErrorLike = { status?: unknown; payload?: unknown; message?: unknown };
@@ -42,6 +44,7 @@ export function classifyError(error: unknown, lines: readonly Line[]): Refusal {
   const status = typeof value.status === "number" ? value.status : 0;
   const code = codeOf(value);
   if (code === "CASH_REGISTER_REQUIRED") return { kind: "wallet" };
+  if (code === "DELIVERY_OUT_OF_RANGE_FORBIDDEN") return { kind: "outForbidden" };
   if (code && UNCERTAIN_CODES.has(code)) return { kind: "unknown" };
   if (!status || status >= 500 || status === 408 || status === 429) {
     return { kind: "unknown" };

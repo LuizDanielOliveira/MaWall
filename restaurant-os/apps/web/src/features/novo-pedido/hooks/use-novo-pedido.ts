@@ -216,6 +216,7 @@ const INITIAL_UI: Ui = {
   notice: null,
   cartFull: null,
   phoneSwap: null,
+  outForbidden: false,
 };
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
@@ -479,6 +480,9 @@ export function useNovoPedido(
   const intake = intakeQuery.data ?? NO_INTAKE_CONTEXT;
   const itemNotes = intakeState === "known" && intake.features.includes(INTAKE_FEATURE.itemNotes);
   const deliveryNote = intakeState === "known" && intake.features.includes(INTAKE_FEATURE.deliveryNote);
+  // S3: o servidor anunciou a chave propria? Entao so ela libera fora do raio.
+  const outOfRangeServer = intakeState === "known" && intake.features.includes(INTAKE_FEATURE.outOfRangePermission);
+  const outOfRangeAllowed = (outOfRangeServer ? abilities.outOfRangeServer : abilities.outOfRange) && !ui.outForbidden;
   const retryIntake = useCallback(() => void intakeQuery.refetch(), [intakeQuery]);
 
   /* --------------------------------- mesa --------------------------------- */
@@ -1762,6 +1766,17 @@ export function useNovoPedido(
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
+      if (verdict.kind === "outForbidden") {
+        // S3: so gerente libera fora do raio. Nada foi criado: o pedido volta
+        // a ser editavel, a liberacao sai e a caixa do fora da area diz por
+        // que, com "Virar retirada" no foco (no proprio elemento, sem toast).
+        dispatch({ type: "submit", submit: { state: "idle", tries } });
+        patchAddress({ force: false, tried: false });
+        setUi({ outForbidden: true, tab: "client", view: "menu" });
+        if (closedRef.current || unmountedRef.current) holdDraft({ ...current, submit: { state: "idle", tries } });
+        focus("#np-out-first");
+        return;
+      }
       if (verdict.kind === "refused") {
         const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
           verdict.message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
@@ -2099,6 +2114,7 @@ export function useNovoPedido(
     retryIntake,
     changeLimit,
     counterChangeLimit,
+    outOfRangeAllowed,
     acceptsVoucher: settings?.publicOrderAcceptsVoucher === true,
     storeBanner,
     mesa: mesaState,

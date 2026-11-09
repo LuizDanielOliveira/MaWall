@@ -284,9 +284,14 @@ test("W3: M2: o resumo do cliente mora so na sacola", () => {
 });
 
 test("W3: fora da area: liberar so com a permissao; sem ela, o aviso de gerente", () => {
-  assert.match(step, /\{np\.abilities\.outOfRange \? \(\s*<button type="button" className="np-btn" data-v="ghost" onClick=\{np\.act\.forceOut\}>/);
-  assert.match(step, /t\("novoPedido\.entrega\.managerOnly"\)/);
+  assert.match(step, /\{np\.outOfRangeAllowed \? \(\s*<button type="button" className="np-btn" data-v="ghost" onClick=\{np\.act\.forceOut\}>/);
+  assert.match(step, /t\(np\.ui\.outForbidden \? "novoPedido\.entrega\.outForbidden" : "novoPedido\.entrega\.managerOnly"\)/);
   assert.match(step, /id="np-out-first"[^>]*onClick=\{np\.act\.toPickup\}/);
+  // S3: com o recurso anunciado vale a chave do servidor; sem ele, a de antes.
+  assert.match(
+    controller,
+    /const outOfRangeAllowed = \(outOfRangeServer \? abilities\.outOfRangeServer : abilities\.outOfRange\) && !ui\.outForbidden;/,
+  );
 });
 
 test("W3: R5: a rua encolhe sem cortar palavra e o numero fica", () => {

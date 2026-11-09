@@ -171,6 +171,11 @@ export const INTAKE_FEATURE = Object.freeze({
   itemNotes: "item-notes",
   /** `note` livre em `POST /delivery` (sai na comanda depois do endereco). */
   deliveryNote: "delivery-note",
+  /**
+   * S3: liberar a entrega fora do raio exige `delivery.out_of_range` (sem a
+   * chave, `POST /delivery` recusa com 403 DELIVERY_OUT_OF_RANGE_FORBIDDEN).
+   */
+  outOfRangePermission: "out-of-range-permission",
 });
 
 export async function intakeContext(token: string): Promise<IntakeContext> {

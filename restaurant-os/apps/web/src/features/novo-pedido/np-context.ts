@@ -86,6 +86,11 @@ export type Ui = {
    * o campo diz o de antes (revisao da Mesa, 4).
    */
   phoneSwap: string | null;
+  /**
+   * O servidor recusou liberar fora do raio (S3, 403): o "Entregar mesmo
+   * assim" sai e a caixa diz que so gerente libera.
+   */
+  outForbidden: boolean;
   noteOpen: boolean;
   whoOpen: boolean;
   /** Linha com o -/+ aberto no toque. */
@@ -178,6 +183,11 @@ export type Np = {
   retryIntake: () => void;
   /** Teto de troco da entrega. */
   changeLimit: number;
+  /**
+   * "Entregar mesmo assim": com a S3 anunciada, `delivery.out_of_range`;
+   * sem ela, a regra de tela de antes (`delivery.config.manage`).
+   */
+  outOfRangeAllowed: boolean;
   /** Teto do "troco para" no balcao e na retirada (0 = a loja nao registra troco). */
   counterChangeLimit: number;
   /** A loja aceita vale na porta. */

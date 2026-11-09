@@ -71,3 +71,13 @@ test("mesa: lancar, por item e enviar no salao, e ver as mesas", () => {
 test("sem `order.create` nada abre", () => {
   assert.equal(novoPedidoAbilities({ permissions: ["order.view", "product.view"] }).open, false);
 });
+
+test("S3: a chave propria de liberar fora do raio e lida a parte da regra de antes", () => {
+  const base = ["order.view", "order.create", "product.view"];
+  const manager = novoPedidoAbilities({ permissions: [...base, "delivery.config.manage"] });
+  assert.equal(manager.outOfRange, true);
+  assert.equal(manager.outOfRangeServer, false);
+  const keyed = novoPedidoAbilities({ permissions: [...base, "delivery.out_of_range"] });
+  assert.equal(keyed.outOfRange, false);
+  assert.equal(keyed.outOfRangeServer, true);
+});

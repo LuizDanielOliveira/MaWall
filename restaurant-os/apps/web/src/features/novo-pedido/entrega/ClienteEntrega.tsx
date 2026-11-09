@@ -824,14 +824,20 @@ function OutBox() {
             <ShoppingBag size={18} aria-hidden="true" />
             {t("novoPedido.entrega.toPickup")}
           </button>
-          {np.abilities.outOfRange ? (
+          {np.outOfRangeAllowed ? (
             <button type="button" className="np-btn" data-v="ghost" onClick={np.act.forceOut}>
               {t("novoPedido.entrega.force")}
             </button>
           ) : (
-            <p className="np-help np-lockline">
+            // Recusado pelo servidor (S3), a frase e um alerta no proprio elemento.
+            <p
+              className="np-help np-lockline"
+              id={np.ui.outForbidden ? "np-out-forbidden" : undefined}
+              data-tone={np.ui.outForbidden ? "warn" : undefined}
+              role={np.ui.outForbidden ? "alert" : undefined}
+            >
               <Lock size={14} aria-hidden="true" />
-              {t("novoPedido.entrega.managerOnly")}
+              {t(np.ui.outForbidden ? "novoPedido.entrega.outForbidden" : "novoPedido.entrega.managerOnly")}
             </p>
           )}
         </div>

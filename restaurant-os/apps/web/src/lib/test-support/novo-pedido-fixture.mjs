@@ -283,6 +283,7 @@ export function setupNovoPedido(options = {}) {
     tableReopen: options.tableReopen ?? false,
     receive: options.receive ?? true,
     outOfRange: options.outOfRange ?? false,
+    outOfRangeServer: options.outOfRangeServer ?? false,
     customerSuggest: Boolean(options.customers),
   };
   const store = loadComponent("features/novo-pedido/model/draft-store.ts");

@@ -520,6 +520,7 @@ const enUSNovoPedido = {
       toPickup: "Make it pickup",
       force: "Deliver anyway",
       managerOnly: "Only a manager releases out-of-area delivery.",
+      outForbidden: "The server refused: only a manager can release an out-of-range delivery.",
       reasonLabel: "Why deliver anyway?",
       reasonPlaceholder: "E.g.: old customer, manager approved",
       farthest: "Charges the farthest band: {{fee}}.",
