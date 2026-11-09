@@ -17,6 +17,7 @@
 
 import type { DeliveryAddress } from "./entrega";
 import type { MesaDraft, TableProgress } from "./mesa";
+import type { DeliveryBody, DirectBody } from "./payload";
 
 export type Channel = "balcao" | "retirada" | "entrega" | "mesa";
 
@@ -75,8 +76,21 @@ export type SubmitState =
   | "payfail"
   | "ok";
 
+/**
+ * O corpo do primeiro envio, gravado com o rascunho (sobrevive a recarregar
+ * e a "Em espera"). Enquanto o rascunho esta congelado, tentar de novo
+ * reenvia EXATAMENTE este corpo, com a chave que vem dele; nunca um corpo
+ * refeito com o contexto da hora (recursos do servidor, configuracoes da
+ * filial, permissoes), que mudaria a chave e criaria outro pedido.
+ */
+export type SentBody =
+  | { kind: "direct"; body: DirectBody; charging: boolean }
+  | { kind: "delivery"; body: DeliveryBody };
+
 export type Submit = {
   state: SubmitState;
+  /** O corpo congelado do envio (ver `SentBody`). */
+  sent?: SentBody;
   /** O que esta acontecendo agora: reabrir a conta, criar o pedido ou receber. */
   stage?: "resume" | "create" | "receive";
   /**
@@ -96,6 +110,14 @@ export type Created = {
   billId: string | null;
   code: string;
   totalCents: number;
+  /**
+   * O recebimento como saiu na primeira tentativa (forma e valor), gravado
+   * com o rascunho: tentar de novo reenvia o mesmo (a mesma chave), mesmo que
+   * a regra da filial (sobrepagamento) chegue diferente depois de recarregar.
+   * `pick` e a escolha do operador: se ele troca a forma, o recebimento e
+   * outro.
+   */
+  paying?: { pick: string; body: { method: string; amountCents: number; walletReason?: string } };
 };
 
 export type Owner = { tenantId: string; branchId: string; userId: string };
@@ -224,6 +246,14 @@ export function isFrozen(draft: Draft) {
     draft.submit.state === "ok" ||
     draft.created !== null
   );
+}
+
+/** O corpo congelado deste envio, se o rascunho esta congelado e o tem. */
+export function frozenSent<K extends SentBody["kind"]>(draft: Draft, kind: K): Extract<SentBody, { kind: K }> | null {
+  const sent = draft.submit.sent;
+  if (!isFrozen(draft) || !sent || sent.kind !== kind) return null;
+  const body = sent.body as { items?: unknown } | null | undefined;
+  return body && Array.isArray(body.items) ? (sent as Extract<SentBody, { kind: K }>) : null;
 }
 
 export type DraftAction =

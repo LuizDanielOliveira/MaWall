@@ -73,6 +73,23 @@ test("envio que saiu sem resposta volta congelado (unknown), nunca como novo", (
   assert.equal(back.submit.tries, 1);
 });
 
+test("pedido criado com o recebimento no meio volta como 'falta receber': o criado e o corpo congelado ficam", () => {
+  const storage = fakeStorage();
+  const created = {
+    orderId: "o1",
+    billId: "b1",
+    code: "#B-1",
+    totalCents: 2890,
+    paying: { pick: "[]", body: { method: "CASH", amountCents: 5000 } },
+  };
+  const sent = { kind: "direct", body: { channel: "COUNTER", items: [{ productId: "p", quantity: 1 }] }, charging: true };
+  store.holdDraft(draft("c", { created, submit: { state: "sending", stage: "receive", tries: 1, sent } }), { storage, now: 1 });
+  const [back] = store.readHeld(OWNER, { storage, now: 2 });
+  assert.equal(back.submit.state, "unknown");
+  assert.deepEqual(back.created, created, "o pedido criado (e o recebimento congelado) se perdeu");
+  assert.deepEqual(back.submit.sent, sent, "o corpo congelado se perdeu");
+});
+
 test("no maximo 10 em espera, os mais novos ficam", () => {
   const storage = fakeStorage();
   for (let index = 0; index < 12; index += 1) {

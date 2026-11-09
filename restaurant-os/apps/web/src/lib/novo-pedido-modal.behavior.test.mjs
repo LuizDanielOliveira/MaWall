@@ -101,7 +101,20 @@ test("fechar vazio nao guarda nada; fechar com conteudo guarda e retomar devolve
   const resumed = await again.open({ resumeKey: saved.key });
   assert.equal($("#np-who-name").value, "Rita");
   assert.match($(".np-lines .np-line").textContent, /Batata Trufada/);
-  assert.equal(again.store.readHeld(OWNER).filter((item) => item.key === saved.key && !item.live).length >= 0, true);
+  // Retomado vira o vivo desta aba: some da espera (sem dobro). A fixture le
+  // o armazenamento por outra copia do modulo (outra aba), entao a prova e o
+  // registro cru e o "Em espera" do proprio modal.
+  const stored = () => JSON.parse(window.localStorage.getItem("mawall:novo-pedido:v1:t1:b1:u1")).drafts;
+  assert.equal($("#np-espera"), null, "o retomado continua contado em 'Em espera'");
+  assert.equal(stored().length, 1);
+  assert.equal(stored()[0].key, saved.key);
+  assert.equal(typeof stored()[0].live, "string", "o retomado nao virou o vivo desta aba");
+  // Fechar o retomado o devolve a espera com a MESMA chave, sem duplicar.
+  await click($("#np-close"));
+  assert.deepEqual(again.outcomes, [{ kind: "held" }]);
+  assert.equal(stored().length, 1);
+  assert.equal(stored()[0].key, saved.key);
+  assert.equal(stored()[0].live, undefined);
   await resumed.unmount();
 });
 
@@ -159,9 +172,26 @@ test("dois toques no botao nao criam dois pedidos", async () => {
   await view.unmount();
 });
 
-test("recusa do servidor marca a linha nomeada (Acabou · Tirar / Trocar) e nao muda de chave sem editar", async () => {
+test("recusa sem linha nomeada: reenviar sem editar leva a MESMA chave e o MESMO corpo", async () => {
+  const refused = Object.assign(new Error("Pedido recusado pela filial."), { status: 400 });
+  const np = setupNovoPedido({ directResults: [{ error: refused }, { ok: true }] });
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  await waitFor(() => /Pedido recusado pela filial\./.test($(".np-falta")?.textContent ?? ""), "a recusa nao apareceu");
+  assert.equal($(".np-primary").getAttribute("aria-disabled"), null, "sem linha nomeada o reenvio fica livre");
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 2, "o reenvio nao saiu");
+  assert.equal(np.calls.direct[1].key, np.calls.direct[0].key, "o mesmo corpo mudou de chave");
+  assert.deepEqual(np.calls.direct[1].body, np.calls.direct[0].body);
+  await waitOutcome(np, 1);
+  assert.equal(np.outcomes[0].kind, "created");
+  await view.unmount();
+});
+
+test("recusa com linha nomeada: marca a linha (Acabou · Tirar / Trocar); tirar e reenviar leva chave NOVA e corpo sem a linha", async () => {
   const refused = Object.assign(new Error("Produto indisponível: Batata Trufada."), { status: 400 });
-  const np = setupNovoPedido({ directResults: [{ error: refused }] });
+  const np = setupNovoPedido({ directResults: [{ error: refused }, { ok: true }] });
   const view = await np.open();
   await click(tile("Coca-Cola Lata"));
   await click(tile("Batata Trufada"));
@@ -175,6 +205,12 @@ test("recusa do servidor marca a linha nomeada (Acabou · Tirar / Trocar) e nao 
   await click(button("novoPedido.cart.fixRemove", bad));
   assert.equal($(".np-line[data-bad]"), null);
   assert.equal($(".np-primary").getAttribute("aria-disabled"), null);
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 2, "o reenvio nao saiu");
+  assert.notEqual(np.calls.direct[1].key, np.calls.direct[0].key, "o corpo editado levou a chave velha");
+  assert.deepEqual(np.calls.direct[1].body.items, [{ productId: "coca", quantity: 1 }]);
+  await waitOutcome(np, 1);
+  assert.equal(np.outcomes[0].kind, "created");
   await settle();
   await view.unmount();
 });

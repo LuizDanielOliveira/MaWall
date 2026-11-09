@@ -116,7 +116,10 @@ export function setupNovoPedido(options = {}) {
       };
     }
     if (path === "/orders/intake-context") {
-      if (options.intake) return options.intake;
+      calls.intake = (calls.intake ?? 0) + 1;
+      // `intake` pode ser uma funcao: responde (ou falha) na hora da chamada.
+      const intake = typeof options.intake === "function" ? await options.intake(calls.intake) : options.intake;
+      if (intake) return intake;
       const error = new Error("not found");
       error.status = 404;
       throw error;
@@ -150,6 +153,8 @@ export function setupNovoPedido(options = {}) {
     registerBillPayment: async (_token, billId, body) => {
       calls.payments.push({ billId, body: structuredClone(body) });
       const next = payQueue.shift() ?? { ok: true };
+      // `hang`: a resposta nunca volta (a pagina recarrega no meio).
+      if (next.hang) await new Promise(() => {});
       if (next.error) throw next.error;
       return { bill: { id: billId, status: "PAID" }, idempotencyKey: `pay-${calls.payments.length}` };
     },

@@ -40,6 +40,7 @@ import { novoPedidoAbilities, type NovoPedidoAbilities } from "../model/abilitie
 import type { SectionAccessContext } from "../../../lib/section-access";
 import {
   addLine,
+  frozenSent,
   isFrozen,
   newDraft,
   randomKey,
@@ -49,6 +50,7 @@ import {
   type Line,
   type LineProblem,
   type Owner,
+  type SentBody,
 } from "../model/draft";
 import {
   dropDraft,
@@ -1304,12 +1306,16 @@ export function useNovoPedido(
     }
     sendingRef.current = true;
     const current = draftRef.current;
-    const body = directBody(current, { itemNotes, counterChangeLimit, canReceive });
+    // Congelado (resposta que nao voltou): o MESMO corpo do primeiro envio, e a
+    // chave dele. So um rascunho editavel refaz o corpo com o contexto da hora.
+    const frozen = frozenSent(current, "direct");
+    const body = frozen ? frozen.body : directBody(current, { itemNotes, counterChangeLimit, canReceive });
+    const charging = frozen ? frozen.charging : chargesNow(current, canReceive);
+    const sent: SentBody = { kind: "direct", body, charging };
     const identity = directIdentity(current, body);
     const tries = current.submit.tries + 1;
-    const charging = chargesNow(current, canReceive);
-    dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries } });
-    saveLive({ ...current, submit: { state: "sending", stage: "create", tries } });
+    dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries, sent } });
+    saveLive({ ...current, submit: { state: "sending", stage: "create", tries, sent } });
     try {
       const key = await fixedKey(identity);
       const result = await createDirect(token, body, key);
@@ -1327,8 +1333,8 @@ export function useNovoPedido(
           totalCents: Math.max(0, (order.bill.totalCents ?? totalOf(current)) - (order.bill.paidCents ?? 0)),
         };
         dispatch({ type: "created", created });
-        dispatch({ type: "submit", submit: { state: "created", tries } });
-        saveLive({ ...current, created, submit: { state: "created", tries } });
+        dispatch({ type: "submit", submit: { state: "created", tries, sent } });
+        saveLive({ ...current, created, submit: { state: "created", tries, sent } });
         sendingRef.current = false;
         void receive({ ...current, created });
         return;
@@ -1366,8 +1372,8 @@ export function useNovoPedido(
         void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
         focus(verdict.lineKeys.length ? ".np-line[data-bad] .np-fix" : ".np-primary");
       } else {
-        dispatch({ type: "submit", submit: { state: "unknown", tries } });
-        if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries } });
+        dispatch({ type: "submit", submit: { state: "unknown", tries, sent } });
+        if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries, sent } });
         focus(".np-primary");
       }
     } finally {
@@ -1380,11 +1386,13 @@ export function useNovoPedido(
     if (sendingRef.current) return;
     sendingRef.current = true;
     const current = draftRef.current;
-    const body = deliveryBody(current, { itemNotes, deliveryNote });
+    const frozen = frozenSent(current, "delivery");
+    const body = frozen ? frozen.body : deliveryBody(current, { itemNotes, deliveryNote });
+    const sent: SentBody = { kind: "delivery", body };
     const identity = deliveryIdentity(current, body);
     const tries = current.submit.tries + 1;
-    dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries } });
-    saveLive({ ...current, submit: { state: "sending", stage: "create", tries } });
+    dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries, sent } });
+    saveLive({ ...current, submit: { state: "sending", stage: "create", tries, sent } });
     try {
       const key = await fixedKey(identity);
       const result = await createDelivery(token, body, key);
@@ -1425,8 +1433,8 @@ export function useNovoPedido(
         void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
         focus(verdict.lineKeys.length ? ".np-line[data-bad] .np-fix" : ".np-primary");
       } else {
-        dispatch({ type: "submit", submit: { state: "unknown", tries } });
-        if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries } });
+        dispatch({ type: "submit", submit: { state: "unknown", tries, sent } });
+        if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries, sent } });
         focus(".np-primary");
       }
     } finally {
@@ -1638,14 +1646,28 @@ export function useNovoPedido(
       focus("#np-pay-first");
       return;
     }
-    const amountCents =
-      pay.method === "dinheiro"
-        ? cashAmountToRegister(created.totalCents, pay.cashCents, allowOverpayment)
-        : created.totalCents;
     const reason = uiRef.current.walletAsk ? uiRef.current.walletReason.trim() : "";
-    const body = { method, amountCents, ...(reason ? { walletReason: reason } : {}) };
+    // A mesma escolha do operador recebe com o MESMO corpo da primeira
+    // tentativa (e a mesma chave), mesmo que a regra da filial mude no meio.
+    const pick = JSON.stringify([pay.method, pay.cardKind, pay.cashCents, reason]);
+    const kept = created.paying?.pick === pick ? created.paying.body : null;
+    const body = kept
+      ? { ...kept, method: kept.method as PaymentMethod }
+      : {
+          method,
+          amountCents:
+            pay.method === "dinheiro"
+              ? cashAmountToRegister(created.totalCents, pay.cashCents, allowOverpayment)
+              : created.totalCents,
+          ...(reason ? { walletReason: reason } : {}),
+        };
     sendingRef.current = true;
     const tries = current.submit.tries;
+    if (!kept) {
+      const paying = { ...created, paying: { pick, body } };
+      dispatch({ type: "created", created: paying });
+      saveLive({ ...current, created: paying, submit: { state: "sending", stage: "receive", tries } });
+    }
     dispatch({ type: "submit", submit: { state: "sending", stage: "receive", tries } });
     try {
       const { idempotencyKey } = await api.registerBillPayment(token, created.billId, body);
