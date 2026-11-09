@@ -144,9 +144,18 @@ export function resumeTableBill(token: string, billId: string, idempotencyKey: s
   return apiFetch<{ id: string; status: string }>(`/bills/${billId}/resume`, { method: "PATCH", token, idempotencyKey });
 }
 
-/** `GET /orders/session/:id`: os pedidos da mesa (inclusive o rascunho). */
+/** `GET /orders/session/:id`: os pedidos da mesa (inclusive o rascunho). So sessao aberta. */
 export function sessionOrders(token: string, tableSessionId: string) {
   return apiFetch<Order[]>(`/orders/session/${tableSessionId}`, { token });
+}
+
+/**
+ * `GET /orders/:id`: um pedido, em qualquer estado da sessao. O rascunho deste
+ * modal numa sessao que fechou ou foi cancelada (a leitura da sessao recusa):
+ * cancelado com ela, ou enviado por alguem antes.
+ */
+export function tableOrder(token: string, orderId: string) {
+  return apiFetch<Order>(`/orders/${orderId}`, { token });
 }
 
 /**

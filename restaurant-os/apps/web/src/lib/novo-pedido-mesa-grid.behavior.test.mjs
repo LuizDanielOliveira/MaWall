@@ -152,7 +152,7 @@ test("40 mesas: ordem do salao, 20 por pagina, filtro pelo numero, e a pagina na
   await input($("#np-tfilter"), "3");
   await waitFor(() => codes().length === 13, "o filtro pelo numero nao filtrou");
   assert.deepEqual(codes(), ["03", "13", "23", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"]);
-  assert.equal($(".np-mesa-grid .np-pager"), null, "o filtro com 13 mesas ainda pagina");
+  assert.ok(!$(".np-mesa-grid .np-pager"), "o filtro com 13 mesas ainda pagina");
   assert.equal(tableTile("30").getAttribute("aria-disabled"), "true", "mesa suja escolhivel");
   await key($("#np-tfilter"), { key: "Enter" });
   await waitFor(() => tableTile("03")?.getAttribute("aria-checked") === "true", "Enter no filtro nao escolheu a primeira");
@@ -221,13 +221,13 @@ test("teclado: setas na ordem da grade; Enter e Espaco escolhem e seguem aos ite
   await key(tableTile("09"), { key: " " });
   await waitFor(() => tableTile("09")?.getAttribute("aria-checked") === "true", "Espaco nao escolheu a mesa");
   await settle(30);
-  assert.equal(tile("Batata Trufada"), undefined, "seguiu aos itens com a conta travada");
+  assert.ok(!tile("Batata Trufada"), "seguiu aos itens com a conta travada");
   assert.ok($("#np-reopen"), "a conta pedida nao ofereceu reabrir");
   // Rascunho alheio (12): Enter escolhe e fica, pedindo o "Enviar junto".
   await key(tableTile("12"), { key: "Enter" });
   await waitFor(() => $("#np-together"), "o rascunho alheio nao apareceu");
   assert.equal(tableTile("12").getAttribute("aria-checked"), "true");
-  assert.equal(tile("Batata Trufada"), undefined, "seguiu aos itens com o rascunho alheio esperando");
+  assert.ok(!tile("Batata Trufada"), "seguiu aos itens com o rascunho alheio esperando");
   // Livre (05): Enter escolhe e segue aos itens, como "Ir para os itens".
   await key(tableTile("05"), { key: "Enter" });
   await waitFor(() => tile("Batata Trufada"), "Enter na mesa livre nao seguiu aos itens");

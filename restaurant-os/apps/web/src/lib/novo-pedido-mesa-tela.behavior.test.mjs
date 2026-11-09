@@ -179,7 +179,7 @@ test("1o uso: tocar 'Mesa' com as mesas chegando depois poe o foco na grade quan
   await act(async () => radio(4).focus());
   await click(radio(4));
   await settle(60);
-  assert.equal($(".np-table"), null, "as mesas chegaram antes da hora");
+  assert.ok(!$(".np-table"), "as mesas chegaram antes da hora");
   release();
   await waitFor(() => $(".np-table"), "a grade nao chegou");
   await waitFor(() => document.activeElement?.matches?.(".np-table"), "o foco nao chegou a grade");
@@ -299,7 +299,7 @@ test("falha ao ler a conta: o aviso e anunciado e 'Tentar de novo' le de novo so
   const before = orderReads;
   await click($("#np-bill-retry"));
   await waitFor(() => $("#np-bill-total"), "tentar de novo nao trouxe a conta");
-  assert.equal($("#np-bill-retry"), null);
+  assert.ok(!$("#np-bill-retry"));
   assert.equal(orderReads, before, "tentar de novo leu de novo os pedidos, que nao tinham falhado");
   await view.unmount();
 });
@@ -316,7 +316,7 @@ test("sem order.view (nem bill.view): o aviso da conta aparece sem um 'Tentar de
   await waitFor(() => $(".np-table"), "a grade de mesas nao abriu");
   await click(tableTile("03"));
   await waitFor(() => /novoPedido\.mesa\.billError/.test($(".np-mesa-side [role='alert']")?.textContent ?? ""), "a falha nao foi anunciada");
-  assert.equal($("#np-bill-retry"), null, "ofereceu tentar de novo sem a permissao de ler");
+  assert.ok(!$("#np-bill-retry"), "ofereceu tentar de novo sem a permissao de ler");
   await view.unmount();
 });
 
@@ -335,7 +335,7 @@ test("conta travada: o 'Ir para os itens' aponta para o motivo no cartao, e nao 
 test("a cabeca do cartao nao separa o numero da unidade ('322 min' na mesma linha)", () => {
   for (const file of ["pt-BR", "en-US"]) {
     const source = readFileSync(new URL(`../i18n/locales/parts/${file}.novoPedido.ts`, import.meta.url), "utf8");
-    const line = source.split(/\r?\n/).find((text) => text.trim().startsWith("headSince:"));
+    const line = source.split(/\r?\n/).find((text) => text.trim().startsWith("sinceMin:"));
     assert.match(line ?? "", /\{\{minutes\}\}\\u00a0min"/, `${file}: o espaco antes de "min" nao e o nao separavel`);
   }
 });

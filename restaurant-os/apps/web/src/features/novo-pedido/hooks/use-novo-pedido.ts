@@ -40,6 +40,7 @@ import {
   sendTableOrder,
   sessionBill,
   sessionOrders,
+  tableOrder,
 } from "../api/novo-pedido-client";
 import { novoPedidoAbilities, type NovoPedidoAbilities } from "../model/abilities";
 import type { SectionAccessContext } from "../../../lib/section-access";
@@ -72,6 +73,8 @@ import {
   storedDraft,
   subscribeHeld,
   takeDraft,
+  peekDraft,
+  emitHeld,
 } from "../model/draft-store";
 import {
   ALL,
@@ -240,6 +243,7 @@ const INITIAL_UI: Ui = {
   outForbidden: false,
   tableQuery: "",
   tablePage: null,
+  adoptFailed: false,
 };
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
@@ -295,6 +299,8 @@ const CLIENT_FOCUS: Record<string, FocusTarget> = {
 
 /** Outra aba levou o rascunho no meio do lancamento da mesa: para tudo aqui. */
 const TAKEN = new Error("np-mesa-taken");
+/** A mesa segue com o mesmo atendimento (ou nao se sabe ainda). */
+const TURN_OK = { kind: "ok" } as const;
 
 export function useNovoPedido(
   props: NovoPedidoProps,
@@ -334,7 +340,11 @@ export function useNovoPedido(
 
   const [draft, dispatch] = useReducer(reduceDraft, null, () => {
     const owner = ownerRef.current;
-    const resumed = props.resumeKey ? takeDraft(owner, props.resumeKey) : null;
+    // Sem efeito na renderizacao (B1): o React pode descartar esta (um pedaco
+    // do modal ainda chegando, o modo estrito) e rodar o inicializador de
+    // novo, que tem de achar o mesmo rascunho. Tomar o rascunho (vivo desta
+    // aba) e avisar a espera ficam para a montagem.
+    const resumed = props.resumeKey ? peekDraft(owner, props.resumeKey) : null;
     if (resumed) return resumed;
     const start = lastChannel === "balcao" || lastChannel === "retirada" || channels.includes(lastChannel) ? lastChannel : "balcao";
     return newDraft({
@@ -362,7 +372,8 @@ export function useNovoPedido(
   // ja foi para a espera; o envio em voo nao o grava mais como vivo nem cobra.
   const unmountedRef = useRef(false);
   // Esta aba ja gravou este rascunho (sumir do aparelho depois e obra de outra).
-  const persistedRef = useRef(Boolean(props.resumeKey));
+  // Retomado: a montagem o toma (vivo desta aba) e avisa a espera.
+  const persistedRef = useRef(Boolean(props.resumeKey) && draft.key === props.resumeKey);
   /** O rascunho continua desta aba: aberto, com conteudo, nada concluido. */
   const isLive = useCallback(
     (current: Draft) =>
@@ -458,7 +469,13 @@ export function useNovoPedido(
     // para a espera, nunca fica "vivo" escondido. No modo estrito do React
     // (desenvolvimento) a remontagem devolve o vivo na hora.
     unmountedRef.current = false;
-    if (persistedRef.current && isLive(draftRef.current)) keepLive(draftRef.current);
+    if (persistedRef.current && isLive(draftRef.current)) {
+      keepLive(draftRef.current);
+      // Retomado (ou remontado): a espera do host deixa de oferecer este. O
+      // aviso sai depois da montagem, nunca no meio da renderizacao do modal
+      // ("Cannot update a component while rendering", B1).
+      emitHeld();
+    }
     const owner = ownerRef.current;
     return () => {
       unmountedRef.current = true;
@@ -664,10 +681,13 @@ export function useNovoPedido(
   // decide e o proprio envio, que le a mesa de novo).
   const frozenNow = isFrozen(draft);
   const tablesLoaded = Boolean(tablesQuery.data);
-  const turn = useMemo(
-    () => (tablesLoaded && !frozenNow ? tableTurn(draft.table, mesaView, tableViews) : ({ kind: "ok" } as const)),
-    [draft.table, frozenNow, mesaView, tableViews, tablesLoaded],
+  // A mesa como esta agora, mesmo no meio do envio: a projecao e o descartar
+  // nunca contam com a sessao velha quando a mesa ja e de outro cliente (B2).
+  const turnNow = useMemo(
+    () => (tablesLoaded ? tableTurn(draft.table, mesaView, tableViews) : TURN_OK),
+    [draft.table, mesaView, tableViews, tablesLoaded],
   );
+  const turn = frozenNow ? TURN_OK : turnNow;
   // Congelado (envio no meio, ou sem resposta): quem confere o rascunho alheio
   // e o proprio envio, com o rascunho inteiro que o servidor devolve (e os
   // itens deste modal que a mesma chave traz de volta). A tela nao pede
@@ -681,6 +701,9 @@ export function useNovoPedido(
     const mesa = draft.table;
     if (!mesa || !draft.lines.length) return null;
     if (draft.submit.state === "sending") return lastProjection.current;
+    // A mesa virou (outro cliente, ou livre de novo): ate o gesto do operador
+    // nao se sabe em que conta as linhas entram; nunca na do cliente novo (B2).
+    if (turnNow.kind !== "ok") return null;
     // Conta pedida com a regra da filial ainda desconhecida: nao se sabe se a
     // taxa trava ou se a conta reabre.
     if (mesaView?.requested && allowAfterKnown === null) return null;
@@ -696,7 +719,7 @@ export function useNovoPedido(
         hasSession: Boolean(sessionId),
       }),
     });
-  }, [allowAfterKnown, allowAfterRequest, billVisible, draft.lines.length, draft.submit.state, draft.table, freshPair, mesaView, pendingCents, servicePercent, sessionId]);
+  }, [allowAfterKnown, allowAfterRequest, billVisible, draft.lines.length, draft.submit.state, draft.table, freshPair, mesaView, pendingCents, servicePercent, sessionId, turnNow]);
   if (draft.submit.state !== "sending") lastProjection.current = projection;
   const mesaState = {
     tables: tableViews,
@@ -1510,6 +1533,7 @@ export function useNovoPedido(
       if (!same) {
         if (mesaStarted(current.table)) return;
         dispatch({ type: "table", table: newMesa(view) });
+        if (uiRef.current.adoptFailed) setUi({ adoptFailed: false });
       }
       // Enter ou Espaco na mesa e o gesto de seguir (como "Ir para os itens"):
       // vai aos itens quando nada trava (conta pedida sem reabrir, rascunho
@@ -1675,8 +1699,10 @@ export function useNovoPedido(
       if (current.submit.state === "sending") return;
       // Itens deste pedido ja no rascunho da mesa: descartar daqui os deixaria
       // orfaos na comanda (o garcom os enviaria; o caixa nao pede a conta). O
-      // menu nem oferece; o caminho e lancar, ou o Salao tira (30/32/57).
-      if (current.channel === "mesa" && current.table?.progress.sent.length) return;
+      // menu nem oferece; o caminho e lancar, ou o Salao tira (30/32/57). A
+      // mesa que virou (sessao velha fechada ou cancelada) nao tem rascunho
+      // vivo com eles: descarta (B2).
+      if (current.channel === "mesa" && current.table?.progress.sent.length && turnNow.kind !== "turned") return;
       discardDraft(ownerRef.current, current);
       // As chaves dos passos da mesa voltam com o "Desfazer" (moram no progresso).
       void releaseTableKeys(current.table?.progress.keys);
@@ -2027,6 +2053,31 @@ export function useNovoPedido(
    * Pix) e, logo antes do envio, o rascunho inteiro (item de outra pessoa que
    * chegou no meio pede "Enviar junto").
    */
+  /**
+   * Os pedidos da sessao que o rascunho usou. Com a sessao ja fechada ou
+   * cancelada (o servidor recusa ler a sessao), o proprio rascunho de pedido
+   * deste modal: cancelado com ela, ou enviado por alguem antes (B2). Pedido
+   * que nao existe mais conta como cancelado. Sem contato (ou sem permissao de
+   * ler o pedido), falha: nada se decide no escuro.
+   */
+  async function ordersOfSession(sessionId: string, orderId: string | null): Promise<Order[]> {
+    try {
+      return await queryClient.fetchQuery({
+        queryKey: ["orders", "session", sessionId],
+        queryFn: () => sessionOrders(token, sessionId),
+        staleTime: 0,
+      });
+    } catch (error) {
+      if (!orderId || !clientRefusal(error)) throw error;
+      try {
+        return [await tableOrder(token, orderId)];
+      } catch (inner) {
+        if ((inner as { status?: unknown } | null)?.status === 404) return [];
+        throw inner;
+      }
+    }
+  }
+
   async function sendTable() {
     if (sendingRef.current) return;
     const start = draftRef.current;
@@ -2211,7 +2262,7 @@ export function useNovoPedido(
       // 1. O rascunho de pedido deste modal (so numa retomada).
       let lastOrder: Order | null = null;
       if (progress.orderId && progress.sessionId) {
-        const orders = await freshOrders(progress.sessionId);
+        const orders = await ordersOfSession(progress.sessionId, progress.orderId);
         if ((await reconcile(orders)) === "draft") lastOrder = orders.find((order) => order.id === progress.orderId) ?? null;
       }
       // Tudo ja foi para a cozinha (pelo envio de outra pessoa): pousa.
@@ -2229,8 +2280,10 @@ export function useNovoPedido(
         return false;
       }
       // O cliente da mesa mudou (ou a conta foi para outra mesa): nunca troca
-      // sozinho. O cartao da mesa diz o que houve e oferece o gesto.
-      if (tableTurn(mesa, view, views).kind !== "ok") {
+      // sozinho. O cartao da mesa diz o que houve e oferece o gesto. Vale o
+      // progresso DESTA passada: a sessao que este envio abriu (e que alguem
+      // cancelou no meio) prende o rascunho, e nao a mesa livre da escolha.
+      if (tableTurn({ ...mesa, progress }, view, views).kind !== "ok") {
         setUi({ tab: "client", view: "menu" });
         stop({ state: "idle", tries }, "#np-adopt");
         return false;
@@ -2367,7 +2420,7 @@ export function useNovoPedido(
           const orderId = progress.orderId;
           const session = progress.sessionId;
           if (error === TAKEN || attempt > 0 || contextRefusal(error) !== "order" || !orderId || !session) throw error;
-          const orders = await freshOrders(session).catch(() => null);
+          const orders = await ordersOfSession(session, orderId).catch(() => null);
           if (!orders || orderFate(orders, orderId) === "draft") throw error;
           await reconcile(orders);
           lineKey = null;
@@ -2394,9 +2447,15 @@ export function useNovoPedido(
         if (keys.length) dispatch({ type: "mark", problems: Object.fromEntries(keys.map((key) => [key, { kind }])) });
         void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
         const code = context === "billRequested" ? "billRequested" : context === "charge" ? "chargeLive" : reopened;
+        // O rascunho de pedido ou a sessao mudaram e nao deu para conciliar:
+        // a frase e nossa, nunca a crua do servidor ("Pedido em draft...", B2),
+        // e o cartao da mesa (com o gesto, se ela virou) vem para a frente.
+        const changed = context === "order" || context === "session";
+        const msg = changed ? t("novoPedido.mesa.changed", { code: mesa.code }) : verdict.message || t("novoPedido.submit.refused");
+        if (changed) setUi({ tab: "client", view: "menu" });
         stop(
-          { state: "refused", tries, code, msg: verdict.message || t("novoPedido.submit.refused") },
-          keys.length ? ".np-line[data-bad] .np-fix" : ".np-primary",
+          { state: "refused", tries, code, msg },
+          keys.length ? ".np-line[data-bad] .np-fix" : changed ? ["#np-adopt", ".np-primary"] : ".np-primary",
         );
       } else {
         stop({ state: "unknown", tries, code: reopened }, ".np-primary");
@@ -2420,12 +2479,16 @@ export function useNovoPedido(
     const tables = await queryClient
       .fetchQuery({ queryKey: ["tables"], queryFn: () => api.tables(token), staleTime: 0 })
       .catch(() => null);
-    if (!tables) return;
+    if (!tables) {
+      setUi({ adoptFailed: true });
+      return;
+    }
     const views = sortTables(tables).map(viewOf);
     const view = views.find((table) => table.id === mesa.tableId) ?? null;
     const turn = tableTurn(mesa, view, views);
     if (!view || turn.kind === "ok") return;
     if (turn.kind === "moved") {
+      setUi({ adoptFailed: false });
       dispatch({ type: "table", table: { ...mesa, tableId: turn.to.id, code: turn.to.code } });
       focus([".np-table[aria-checked='true']", ".np-primary"]);
       return;
@@ -2434,16 +2497,19 @@ export function useNovoPedido(
     let launched = progress.launched ?? [];
     if (progress.orderId && progress.sessionId && progress.sent.length) {
       // As linhas no rascunho da sessao velha: foram com o envio de alguem
-      // (ficam) ou foram canceladas com ela (voltam a faltar)?
-      const orders = await queryClient
-        .fetchQuery({
-          queryKey: ["orders", "session", progress.sessionId],
-          queryFn: () => sessionOrders(token, progress.sessionId as string),
-          staleTime: 0,
-        })
-        .catch(() => null);
-      if (!orders) return;
-      if (orderFate(orders, progress.orderId) === "left") launched = [...launched, ...progress.sent];
+      // (ficam) ou foram canceladas com ela (voltam a faltar e vao para a conta
+      // nova, agora que o operador tocou)? A sessao velha ja fechada ou
+      // cancelada nao se le: le-se o proprio pedido (B2).
+      const orders = await ordersOfSession(progress.sessionId, progress.orderId).catch(() => null);
+      const fate = orders ? orderFate(orders, progress.orderId) : null;
+      // Sem saber (sem contato), ou o pedido velho ainda e rascunho em algum
+      // lugar: nada muda, e o cartao diz que nao deu (nunca calado).
+      if (!fate || fate === "draft") {
+        setUi({ adoptFailed: true });
+        focus("#np-adopt");
+        return;
+      }
+      if (fate === "left") launched = [...launched, ...progress.sent];
     }
     const next: MesaDraft = {
       ...mesa,
@@ -2463,6 +2529,7 @@ export function useNovoPedido(
         : progress,
     };
     progressAt.current = Date.now();
+    setUi({ adoptFailed: false });
     dispatch({ type: "table", table: next });
     if (current.submit.state === "refused") dispatch({ type: "submit", submit: { state: "idle", tries: current.submit.tries } });
     // A conta e os pedidos da sessao de agora, lidos depois do gesto.

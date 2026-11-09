@@ -29,6 +29,7 @@ import type { Line, PayMethod } from "../model/draft";
 import {
   MAX_NAME,
   isFrozen,
+  sentKeys,
 } from "../model/draft";
 import {
   itemCount,
@@ -342,6 +343,14 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
   // pelo envio de outra pessoa) nao muda mais por aqui e nunca pede conserto.
   const launched = draft.channel === "mesa" && Boolean(draft.table?.progress.launched?.includes(line.key));
   const sent = launched || (draft.channel === "mesa" && Boolean(draft.table?.progress.sent.includes(line.key)));
+  // O envio (PATCH /send) ficou sem resposta: todas as linhas ja estavam no
+  // rascunho e nenhuma em duvida, entao a cozinha pode ja ter o pedido. Ou a
+  // mesa virou (o rascunho velho pode ter ido ou caido). Item sem resposta nao
+  // conta: o envio ainda nao saiu.
+  const onDraft = sentKeys(draft);
+  const allIn = draft.channel === "mesa" && draft.lines.every((item) => onDraft.has(item.key));
+  const unsure =
+    (draft.submit.state === "unknown" && allIn && !draft.table?.progress.doubt) || np.mesa.turn.kind !== "ok";
   const locked = isFrozen(draft) || sent;
   const bad = sent ? null : line.bad ?? null;
   const outBrand = np.otherBrandKeys.has(line.key);
@@ -456,10 +465,13 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
           </span>
         ) : sent ? (
           // No rascunho da mesa, ainda NAO foi para a cozinha nem para a conta
-          // (isso so acontece no envio): tom neutro, sem o "pronto".
-          <span className="np-ch np-sentline">
+          // (isso so acontece no envio): tom neutro, sem o "pronto". Com o
+          // envio sem resposta (pode ja estar na cozinha) ou a mesa virada (o
+          // rascunho velho pode ter ido ou caido), a linha nao afirma onde esta
+          // (B7): "a confirmar".
+          <span className="np-ch np-sentline" data-unsure={unsure ? "" : undefined}>
             <Clock size={14} aria-hidden="true" />
-            {t("novoPedido.mesa.lineSent")}
+            {t(unsure ? "novoPedido.mesa.lineUnsure" : "novoPedido.mesa.lineSent")}
           </span>
         ) : null}
         {outBrand ? <span className="np-ch np-bad">{t("novoPedido.brand.line", { brand: np.brandName(draft.brandId) })}</span> : null}
@@ -501,7 +513,14 @@ function CartMenu() {
   const { t, ui, draft } = np;
   const pop = ui.pop?.id === "cart" ? ui.pop : null;
   const confirm = pop && "confirm" in pop ? pop.confirm : undefined;
-  const count = itemCount(draft.lines);
+  // Esvaziar so tira o que ainda nao esta no servidor (a linha ja no rascunho
+  // da mesa fica): a pergunta conta so o que sai (B8).
+  const kept = sentKeys(draft);
+  const count = itemCount(draft.lines.filter((line) => !kept.has(line.key)));
+  // Mesa: itens deste pedido no rascunho VIVO da mesa travam o descarte. A mesa
+  // que virou (sessao velha fechada ou cancelada) nao tem rascunho vivo (B2).
+  const mesaTurned = draft.channel === "mesa" && np.mesa.turn.kind === "turned";
+  const onServer = draft.channel === "mesa" && !mesaTurned ? draft.table?.progress.sent.length ?? 0 : 0;
   let body;
   if (confirm === "empty") {
     body = (
@@ -520,7 +539,7 @@ function CartMenu() {
   } else if (confirm === "discard") {
     // Mesa com passo no servidor: o que fica la (mesa aberta, conta reaberta,
     // rascunho de pedido vazio) e dito antes; "Manter" e o foco (30/57).
-    const mesa = draft.channel === "mesa" ? draft.table : null;
+    const mesa = draft.channel === "mesa" && !mesaTurned ? draft.table : null;
     const stays = mesa
       ? mesa.progress.opened
         ? "discardMesaOpened"
@@ -566,17 +585,17 @@ function CartMenu() {
           type="button"
           className="np-pop-item"
           role="menuitem"
-          aria-disabled={draft.lines.length ? undefined : "true"}
-          onClick={() => draft.lines.length && np.setUi({ pop: { id: "cart", confirm: "empty" } })}
+          aria-disabled={count ? undefined : "true"}
+          onClick={() => count && np.setUi({ pop: { id: "cart", confirm: "empty" } })}
         >
           <Trash2 size={18} aria-hidden="true" />
           {t("novoPedido.cart.empty")}
         </button>
-        {draft.channel === "mesa" && draft.table?.progress.sent.length ? (
+        {onServer ? (
           // Itens ja no rascunho da mesa: descartar daqui os deixaria orfaos na
           // comanda. O caminho e lancar (ou o Salao tira) (32).
           <p className="np-pop-hint" id="np-nodiscard">
-            {t("novoPedido.mesa.cantDiscard", { count: draft.table.progress.sent.length, code: draft.table.code })}
+            {t("novoPedido.mesa.cantDiscard", { count: onServer, code: draft.table?.code ?? "" })}
           </p>
         ) : (
           <button
@@ -1742,12 +1761,18 @@ export function Totals() {
               ? t("novoPedido.totals.tableItemsService", { amount: np.money(items) })
               : t("novoPedido.totals.items", { amount: np.money(items) })}
           </span>
+          {mesa.together.length ? (
+            <span id="np-table-together">{t("novoPedido.totals.tableTogether", { amount: np.money(otherCents(mesa.together)) })}</span>
+          ) : null}
           {mesa.onBill != null && !cardShown ? (
             <span id="np-table-now">{t("novoPedido.totals.tableNow", { amount: np.money(mesa.onBill) })}</span>
           ) : null}
         </>
       )
     ) : null;
+  // Mesa com "Enviar junto": o envio leva os itens da outra pessoa, e o Total e
+  // o mesmo do botao ("Itens" + "Vai junto"), nunca dois valores (B4).
+  const togetherCents = draft.channel === "mesa" && !draft.created ? otherCents(mesa.together) : 0;
   return (
     <div className="np-totals" aria-live="polite">
       <div className="np-det">
@@ -1760,8 +1785,8 @@ export function Totals() {
       </div>
       <div className="np-tot">
         <span className="np-tlab">{t("novoPedido.totals.total")}</span>
-        <b>
-          <Money text={np.money(np.total)} />
+        <b id="np-total">
+          <Money text={np.money(np.total + togetherCents)} />
         </b>
         {delivery && fee == null && draft.lines.length ? <small className="np-plusfee">{t("novoPedido.totals.plusFee")}</small> : null}
       </div>

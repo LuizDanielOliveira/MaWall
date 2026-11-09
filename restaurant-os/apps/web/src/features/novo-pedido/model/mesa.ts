@@ -131,11 +131,26 @@ export function doneKeys(mesa: MesaDraft | null | undefined): Set<string> {
  * Junta duas copias do progresso do mesmo rascunho (a desta aba e a gravada
  * no aparelho, que outra aba pode ter levado mais longe). O que um passo fez
  * no servidor nunca se desfaz por ter sido esquecido numa das copias.
+ *
+ * Copias de RODADAS diferentes (o gesto da mesa virada abre uma rodada nova):
+ * vale a mais nova; da velha so ficam as chaves, o que ja foi para a cozinha e
+ * os rascunhos que se foram. A sessao velha nunca volta por uma copia
+ * gravada antes do gesto (B2).
  */
 export function mergeProgress(here: TableProgress, there: TableProgress | null | undefined): TableProgress {
   if (!there) return here;
   const union = (a: readonly string[] | null | undefined, b: readonly string[] | null | undefined) =>
     [...new Set([...(a ?? []), ...(b ?? [])])];
+  if ((here.round ?? 0) !== (there.round ?? 0)) {
+    const [newer, older] = (here.round ?? 0) > (there.round ?? 0) ? [here, there] : [there, here];
+    return {
+      ...newer,
+      launched: union(newer.launched, older.launched),
+      keys: { ...(older.keys ?? {}), ...(newer.keys ?? {}) },
+      gone: union(newer.gone, older.gone),
+      resumes: Math.max(newer.resumes ?? 0, older.resumes ?? 0),
+    };
+  }
   const gone = union(here.gone, there.gone);
   const orderId = here.orderId ?? (there.orderId && !gone.includes(there.orderId) ? there.orderId : null);
   return {

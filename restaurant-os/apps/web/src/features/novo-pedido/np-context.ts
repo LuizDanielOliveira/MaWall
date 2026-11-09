@@ -114,6 +114,8 @@ export type Ui = {
    */
   tableQuery: string;
   tablePage: number | null;
+  /** O gesto da mesa que virou nao conseguiu conferir a conta antiga: o cartao diz (B2). */
+  adoptFailed: boolean;
 };
 
 export type BrandOption = { id: string; name: string; count: number };

@@ -171,7 +171,7 @@ test("conta pedida sem a permissao: so gerente ou caixa reabre; nada sai", async
   const { view } = await openMesa(sal, { tableReopen: false });
   await click(tableTile("03"));
   await waitFor(() => /novoPedido\.mesa\.managerOnly/.test($(".np-mesa-side")?.textContent ?? ""), "faltou o aviso de quem reabre");
-  assert.equal($("#np-reopen"), null);
+  assert.ok(!$("#np-reopen"));
   assert.equal($("#np-go-menu")?.getAttribute("aria-disabled"), "true");
   assert.ok($("#np-who-sum")?.hasAttribute("data-warn"), "o resumo na sacola nao ficou ambar");
   await click($("#np-skip, #np-go-menu"));
@@ -184,8 +184,8 @@ test("allowNewOrdersAfterBillRequested: conta pedida aceita itens sem reabrir", 
   const { np, view } = await openMesa(sal, { allowAfterRequest: true, tableReopen: true });
   await click(tableTile("03"));
   await waitFor(() => /novoPedido\.mesa\.billAfter/.test($(".np-mesa-side")?.textContent ?? ""), "faltou o aviso de conta pedida");
-  assert.equal($("#np-reopen"), null, "pediu para reabrir com a filial deixando lancar");
-  assert.equal($("#np-go-menu")?.getAttribute("aria-disabled"), null);
+  assert.ok(!$("#np-reopen"), "pediu para reabrir com a filial deixando lancar");
+  assert.ok(!$("#np-go-menu")?.getAttribute("aria-disabled"));
   await click($("#np-go-menu"));
   await waitFor(() => tile("Coca-Cola Lata"));
   await click(tile("Coca-Cola Lata"));
@@ -274,7 +274,7 @@ test("servico 10%: o cartao fecha (itens + servico = Na conta) e a projecao e a 
   // largo o cartao ja mostra a conta: a sacola nao a repete (M2, 11/69), nem
   // no cabecalho (so as pessoas, como no prototipo).
   assert.match($("#np-table-items")?.textContent ?? "", /novoPedido\.totals\.items R\$/);
-  assert.equal($("#np-table-now"), null, "a conta apareceu de novo nos totais com o cartao na tela");
+  assert.ok(!$("#np-table-now"), "a conta apareceu de novo nos totais com o cartao na tela");
   assert.doesNotMatch($("#np-who-sum").textContent, /R\$/, "o cabecalho da sacola repetiu o valor da conta");
   assert.match($("#np-who-sum").textContent, /novoPedido\.mesa\.peopleCount 4/);
   const amounts = (text) => (text.match(/R\$ 42,79/g) ?? []).length;
@@ -300,7 +300,7 @@ test("servico 0%: sem linha de servico; a conta fica itens da conta + itens novo
   const { np, view } = await openMesa(sal, { serviceFeePercent: 0 });
   await click(tableTile("03"));
   await waitFor(() => $("#np-bill-total"), "a conta da mesa nao apareceu");
-  assert.equal($("#np-bill-service"), null, "linha de servico com a taxa em zero");
+  assert.ok(!$("#np-bill-service"), "linha de servico com a taxa em zero");
   assert.equal(cents($("#np-bill-total").textContent)[0], 3890);
   await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"));
@@ -334,7 +334,7 @@ test("falha parcial: a linha que ja entrou no rascunho nao conta duas vezes; a p
   assert.equal(sal.orderOf("t3").find((order) => order.status === "DRAFT").items.length, 2);
   await waitFor(() => sal.reads(/bills\/session/).length > billReads, "a conta nao foi relida depois da falha");
   await settle(30);
-  assert.equal($("#np-table-after"), null, "projetou com a linha em duvida (pode contar duas vezes)");
+  assert.ok(!$("#np-table-after"), "projetou com a linha em duvida (pode contar duas vezes)");
   assert.ok($("#np-table-items"), "sem a projecao, os fatos sumiram");
   await click($(".np-primary"));
   await waitOutcome(np, 1);
@@ -371,12 +371,12 @@ test("sem bill.view: o cartao mostra so os itens enviados e a sacola so os fatos
   const { view } = await openMesa(sal, { serviceFeePercent: 10 });
   await click(tableTile("03"));
   await waitFor(() => $("#np-bill-items"), "os itens enviados nao apareceram");
-  assert.equal($("#np-bill-total"), null, "Na conta sem a conta do servidor");
+  assert.ok(!$("#np-bill-total"), "Na conta sem a conta do servidor");
   assert.deepEqual(cents($("#np-bill-items").textContent), [3890]);
   await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"));
   await click(tile("Batata Trufada"));
-  assert.equal($("#np-table-after"), null, "projetou sem a conta do servidor");
+  assert.ok(!$("#np-table-after"), "projetou sem a conta do servidor");
   assert.match($("#np-table-items")?.textContent ?? "", /novoPedido\.totals\.tableItemsService R\$ 28,90/);
   await view.unmount();
 });

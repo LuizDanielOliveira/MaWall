@@ -45,6 +45,7 @@ import {
 } from "./held-signal";
 
 export {
+  emitHeld,
   HELD_PREFIX,
   HELD_TTL_MS,
   heldCount,
@@ -139,6 +140,18 @@ const storageOf = (options: Options) =>
 export type HeldDraft = Draft & { elsewhere?: boolean };
 
 /**
+ * Como um rascunho guardado volta para a tela. Saiu no meio do recebimento
+ * (pedido ja criado): o pagamento fica a conferir, nunca "nao passou" (A2);
+ * antes de criar, o envio incerto (a tentativa seguinte repete a mesma chave).
+ */
+function backFrom(stored: Stored): HeldDraft {
+  const { live: _live, ...draft } = stored;
+  return draft.submit?.state === "sending"
+    ? { ...draft, submit: { ...draft.submit, state: draft.created ? ("payunknown" as const) : ("unknown" as const) } }
+    : draft;
+}
+
+/**
  * O que a pessoa ve em "Em espera": os rascunhos dela, mais novos primeiro,
  * sem o que esta aberto nesta aba. Um envio que nao teve resposta volta
  * congelado ("unknown"): a tentativa seguinte reenvia a mesma chave. O vivo
@@ -150,17 +163,25 @@ export function readHeld(owner: Owner | null, options: Options = {}): HeldDraft[
   return readAll(owner, storageOf(options), now)
     .filter((draft) => draft.live !== TAB)
     .map((stored) => {
-      const { live: _live, ...draft } = stored;
-      // Saiu no meio do recebimento (pedido ja criado): o pagamento fica a
-      // conferir, nunca "nao passou" (A2); antes de criar, o envio incerto.
-      const back: HeldDraft =
-        draft.submit?.state === "sending"
-          ? { ...draft, submit: { ...draft.submit, state: draft.created ? ("payunknown" as const) : ("unknown" as const) } }
-          : draft;
+      const back = backFrom(stored);
       if (liveElsewhere(stored, now)) back.elsewhere = true;
       return back;
     })
     .sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/**
+ * Retomar SEM efeito, para o inicializador do modal (B1): o rascunho em
+ * espera, ou o vivo desta aba com a mesma chave (a renderizacao que o React
+ * descartou ja passou por aqui; chamar de novo da o mesmo rascunho). Nunca o
+ * vivo de outra aba. Tomar (gravar "vivo desta aba") e avisar a espera ficam
+ * para depois da montagem: renderizar nao escreve nem acorda ninguem.
+ */
+export function peekDraft(owner: Owner, key: string, options: Options = {}): Draft | null {
+  const now = options.now ?? Date.now();
+  const found = readAll(owner, storageOf(options), now).find((item) => item.key === key);
+  if (!found || liveElsewhere(found, now)) return null;
+  return backFrom(found);
 }
 
 /** "saved" no aparelho, "memory" so nesta aba, "taken" = vivo de outra aba. */

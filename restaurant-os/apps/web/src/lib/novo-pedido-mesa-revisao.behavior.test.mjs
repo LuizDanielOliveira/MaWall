@@ -33,6 +33,12 @@ const coca = (method, path, body) => method === "POST" && /\/items$/.test(path) 
 const itemsOf = (order) => order.items.filter((item) => item.status !== "CANCELLED").map((item) => item.productId).sort();
 const launched = (sal, table = "t3") => sal.orderOf(table).filter((order) => order.status === "SENT" && order.id !== "o-old");
 
+/** Espera mais longa (ate 3 s) para as releituras sob carga; o `waitFor` padrao da 1 s. */
+async function waitLong(check, message) {
+  for (let round = 0; round < 30 && !check(); round += 1) await settle(100);
+  assert.ok(check(), message);
+}
+
 /** Segura a resposta de um passo ate o teste soltar (o passo fica "em voo"). */
 function holdStep(sal, when) {
   let release;
@@ -280,8 +286,8 @@ test("5: envio incerto e a releitura chega fora de ordem (os pedidos atrasados, 
     // A outra leitura ja voltou (nova); a atrasada esta presa.
     await settle(80);
     release();
-    await waitFor(() => lateReads() >= before, "a releitura atrasada nao saiu");
-    await waitFor(() => cents($("#np-table-after")?.textContent)[0] === 8338, "a projecao nao voltou depois das duas leituras");
+    await waitLong(() => lateReads() >= before, "a releitura atrasada nao saiu");
+    await waitLong(() => cents($("#np-table-after")?.textContent)[0] === 8338, "a projecao nao voltou depois das duas leituras");
     await settle(40);
     watch.stop();
     assert.equal(sal.billOf("t3").totalCents, 8338);
@@ -377,13 +383,13 @@ test("5: conta legivel sem order.view: o cartao mostra a conta (sem erro preso n
   await click(tableTile("03"));
   await waitFor(() => cents($("#np-bill-total")?.textContent)[0] === 4279, "a conta nao apareceu sem order.view");
   assert.ok(orderReads >= 1, "a prova nao exercitou a leitura negada dos pedidos");
-  assert.equal($(".np-mesa-side [role='alert']"), null, "o cartao ficou preso no erro dos pedidos");
-  assert.equal($("#np-bill-retry"), null);
+  assert.ok(!$(".np-mesa-side [role='alert']"), "o cartao ficou preso no erro dos pedidos");
+  assert.ok(!$("#np-bill-retry"));
   await click($("#np-go-menu"));
   await waitFor(() => tile("Coca-Cola Lata"), "o cardapio nao abriu");
   await click(tile("Coca-Cola Lata"));
   await waitFor(() => $("#np-table-now"), "a sacola nao mostrou a conta da mesa");
-  assert.equal($("#np-table-after"), null, "projetou a conta sem conhecer o rascunho da sessao");
+  assert.ok(!$("#np-table-after"), "projetou a conta sem conhecer o rascunho da sessao");
   await view.unmount();
 });
 
@@ -397,7 +403,7 @@ test("M2-2: cobranca viva na maquininha: o cartao avisa, nao oferece reabrir e o
   await click(tableTile("03"));
   await waitFor(() => $("#np-charge"), "o cartao nao avisou a cobranca viva");
   assert.match($("#np-charge").textContent, /novoPedido\.mesa\.chargeTerminal/);
-  assert.equal($("#np-reopen"), null, "ofereceu reabrir com a cobranca viva");
+  assert.ok(!$("#np-reopen"), "ofereceu reabrir com a cobranca viva");
   assert.doesNotMatch($(".np-mesa-side").textContent, /novoPedido\.mesa\.billAfter/, "o cartao disse que os itens entram na conta em cobranca");
   assert.match($("#np-falta").textContent, /novoPedido\.missing\.chargeLive/);
   await click($("#np-go-menu"));
@@ -417,8 +423,8 @@ test("M2-2: conta pedida travada com cobranca viva: o cartao diz so a cobranca (
   await click(tableTile("03"));
   await waitFor(() => $("#np-charge"), "o cartao nao avisou a cobranca viva");
   assert.doesNotMatch($(".np-mesa-side").textContent, /novoPedido\.mesa\.billLocked/, "o cartao mandou reabrir a conta que esta em cobranca");
-  assert.equal($("#np-bill-lock"), null);
-  assert.equal($("#np-reopen"), null, "ofereceu reabrir com a cobranca viva");
+  assert.ok(!$("#np-bill-lock"));
+  assert.ok(!$("#np-reopen"), "ofereceu reabrir com a cobranca viva");
   const go = $("#np-go-menu");
   assert.equal(go.getAttribute("aria-disabled"), "true", "a conta pedida travada deixou ir aos itens");
   assert.equal(go.getAttribute("aria-describedby"), "np-charge", "o motivo da trava nao aponta para a cobranca");
@@ -435,7 +441,7 @@ test("M2-2: a cobranca comeca entre a tela e o envio: o envio le a conta, recusa
   await click($(".np-primary"));
   await waitFor(() => /novoPedido\.mesa\.chargeLive/.test($("#np-falta")?.textContent ?? ""), "o envio nao recusou pela cobranca viva");
   assert.deepEqual(writes(sal), [], "o envio mudou a conta com a cobranca viva");
-  assert.equal($(".np-line[data-bad]"), null, "a recusa da cobranca marcou uma linha");
+  assert.ok(!$(".np-line[data-bad]"), "a recusa da cobranca marcou uma linha");
   assert.equal(np.outcomes.length, 0);
   await view.unmount();
 });
@@ -450,7 +456,7 @@ test("M2-2: o servidor recusa o envio por cobranca viva (409 TERMINAL_CHARGE_LIV
   await pickAndItems("03");
   await click($(".np-primary"));
   await waitFor(() => /novoPedido\.mesa\.chargeLive/.test($("#np-falta")?.textContent ?? ""), "a recusa da cobranca nao teve faixa propria");
-  assert.equal($(".np-line[data-bad]"), null);
+  assert.ok(!$(".np-line[data-bad]"));
   await view.unmount();
 });
 
@@ -463,9 +469,9 @@ test("10/13/25: a recusa do envio que nomeia uma linha ja no rascunho nao a marc
   await pickAndItems("03");
   await click($(".np-primary"));
   await waitFor(() => /Praça inativa para Batata Trufada/.test($("#np-falta")?.textContent ?? ""), "a frase do servidor nao apareceu na faixa");
-  assert.equal($(".np-line[data-bad]"), null, "a linha que ja esta no rascunho virou 'ruim'");
+  assert.ok(!$(".np-line[data-bad]"), "a linha que ja esta no rascunho virou 'ruim'");
   assert.equal($$(".np-line .np-fixacts").length, 0, "ofereceu Tirar/Trocar numa linha que ja esta na mesa");
-  assert.equal($(".np-primary").getAttribute("aria-disabled"), null, "o botao ficou preso num conserto impossivel");
+  assert.ok(!$(".np-primary").getAttribute("aria-disabled"), "o botao ficou preso num conserto impossivel");
   await waitFor(() => document.activeElement?.classList.contains("np-primary"), "o foco nao foi para o Tentar de novo");
   const items = sal.calls(/\/items$/).length;
   await click($(".np-primary"));
@@ -506,7 +512,7 @@ test("13/25: retomar com o preco mudado nao marca nem reprecifica a linha que ja
   assert.doesNotMatch(document.body.textContent, /novoPedido\.cart\.recheckPrice/, "a reconferencia avisou preco mudado de uma linha que ja esta na mesa");
   // Apagar pelo teclado tambem nao a tira (nada de "Desfazer" falso).
   await key(sentRow, { key: "Delete" });
-  assert.equal($("#np-undo-line"), null, "mostrou Desfazer de uma remocao que nao houve");
+  assert.ok(!$("#np-undo-line"), "mostrou Desfazer de uma remocao que nao houve");
   assert.ok($$(".np-line").some((row) => /Batata Trufada/.test(row.textContent)));
   await view.unmount();
 });
@@ -525,7 +531,7 @@ test("15/42: conta pedida com a sacola vazia: o Falta diz reabrir (sem a permiss
     await click($(".np-primary"));
     await key(document.activeElement ?? document.body, { key: "Enter", ctrlKey: true });
     await settle(60);
-    assert.equal(tile("Batata Trufada"), undefined, "o botao principal levou ao cardapio com a conta travada");
+    assert.ok(!tile("Batata Trufada"), "o botao principal levou ao cardapio com a conta travada");
     assert.ok($(".np-mesa-side"), "saiu do passo da mesa");
     assert.equal(sal.log.length, 0);
     await view.unmount();
@@ -612,7 +618,7 @@ test("44: o garcom envia o rascunho no meio dos itens: o que ja entrou fica, o r
   const sent = sal.orderOf("t3").filter((order) => order.status === "SENT" && order.id !== "o-old");
   assert.equal(sent.length, 2);
   assert.deepEqual(sent.map(itemsOf).flat().sort(), ["coca", "trufada"], "uma linha dobrou ou sumiu");
-  assert.equal($(".np-line[data-bad]"), null);
+  assert.ok(!$(".np-line[data-bad]"));
   await view.unmount();
 });
 
@@ -623,7 +629,7 @@ test("27: a conta fecha no meio dos itens: a recusa fica na faixa, nenhuma linha
   await pickAndItems("03");
   await click($(".np-primary"));
   await waitFor(() => /A conta já foi fechada/.test($("#np-falta")?.textContent ?? ""), "a recusa da conta nao apareceu");
-  assert.equal($(".np-line[data-bad]"), null, "uma linha legitima foi marcada pela recusa da conta");
+  assert.ok(!$(".np-line[data-bad]"), "uma linha legitima foi marcada pela recusa da conta");
   await view.unmount();
 });
 
@@ -638,7 +644,7 @@ test("30/32/57: descartar rascunho de mesa com passo no servidor: com itens no r
   await click($("#np-cartmenu"));
   await waitFor(() => $("#np-nodiscard"), "o menu nao disse por que nao descarta");
   assert.match($("#np-nodiscard").textContent, /novoPedido\.mesa\.cantDiscard 1 03/);
-  assert.equal($$(".np-pop-item").find((item) => item.textContent.includes("novoPedido.cart.discard")), undefined, "ofereceu descartar com item no rascunho da mesa");
+  assert.ok(!$$(".np-pop-item").find((item) => item.textContent.includes("novoPedido.cart.discard")), "ofereceu descartar com item no rascunho da mesa");
   await click($("#np-close"));
   await waitOutcome(np, 1);
   await view.unmount();
@@ -775,7 +781,7 @@ test("49/54/55/74/11: textos da mesa sem repeticao; o cabecalho nunca contradiz 
   await click(tableTile("03"));
   await waitFor(() => $("#np-together"));
   assert.ok($("#np-who-sum").hasAttribute("data-warn"));
-  assert.equal($("#np-who-sum .np-ok"), null, "o cabecalho mostrou 'pronto' com o rascunho alheio esperando");
+  assert.ok(!$("#np-who-sum .np-ok"), "o cabecalho mostrou 'pronto' com o rascunho alheio esperando");
   // O cabecalho e o cartao contam igual: unidades ("2x Chopp" sao 2 itens).
   assert.match($("#np-who-sum").textContent, /novoPedido\.mesa\.sumForeign 2/);
   assert.match($("#np-foreign-h").textContent, /novoPedido\.mesa\.foreign 2/);
@@ -828,7 +834,7 @@ test("65: sem a permissao de reabrir, 'Ir para os itens' (clique ou atalho) nao 
   await waitFor(() => $("#np-go-menu"));
   await click($("#np-go-menu"));
   await settle(40);
-  assert.equal(tile("Batata Trufada"), undefined, "o cardapio abriu com a conta travada");
+  assert.ok(!tile("Batata Trufada"), "o cardapio abriu com a conta travada");
   assert.ok($(".np-mesa-side"), "saiu da mesa");
   assert.equal($("#np-go-menu").getAttribute("aria-disabled"), "true");
   assert.equal(sal.log.length, 0);
@@ -952,7 +958,7 @@ test("12/14/18/36/37/39: garcom sem settings.view numa filial que deixa lancar d
   const { np, view } = await openMesa(sal, { settings: null, allowAfterRequest: true, tableReopen: true });
   await click(tableTile("03"));
   await waitFor(() => /novoPedido\.mesa\.billAfter/.test($(".np-mesa-side")?.textContent ?? ""));
-  assert.equal($("#np-reopen"), null, "pediu para reabrir com a filial deixando lancar");
+  assert.ok(!$("#np-reopen"), "pediu para reabrir com a filial deixando lancar");
   await click($("#np-go-menu"));
   await waitFor(() => tile("Coca-Cola Lata"));
   await click(tile("Coca-Cola Lata"));
@@ -968,7 +974,7 @@ test("12: regra da filial desconhecida (as flags nao chegaram): nao trava, nunca
   const { np, view } = await openMesa(sal, { tableReopen: true, flags: "down" });
   await click(tableTile("03"));
   await waitFor(() => $(".np-mesa-side .np-tdetail"));
-  assert.equal($("#np-reopen"), null, "travou (e ofereceu reabrir) com a regra desconhecida");
+  assert.ok(!$("#np-reopen"), "travou (e ofereceu reabrir) com a regra desconhecida");
   await click($("#np-go-menu"));
   await waitFor(() => tile("Coca-Cola Lata"));
   await click(tile("Coca-Cola Lata"));

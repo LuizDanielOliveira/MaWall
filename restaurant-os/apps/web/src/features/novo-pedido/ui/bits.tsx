@@ -47,6 +47,7 @@ export function Pager({
   onPage,
   dots = true,
   extra,
+  skipOff = false,
 }: {
   page: number;
   pages: number;
@@ -56,15 +57,20 @@ export function Pager({
   onPage: (page: number) => void;
   dots?: boolean;
   extra?: string;
+  /** O Tab pula a seta que nao anda (a grade de mesas, B6). */
+  skipOff?: boolean;
 }) {
   if (pages <= 1) return <div className="np-pager" aria-hidden="true" />;
+  const first = page <= 0;
+  const last = page >= pages - 1;
   return (
     <div className="np-pager">
       <button
         type="button"
         className="np-icon-btn"
         aria-label={prevLabel}
-        aria-disabled={page <= 0 ? "true" : undefined}
+        aria-disabled={first ? "true" : undefined}
+        tabIndex={skipOff && first ? -1 : undefined}
         onClick={() => page > 0 && onPage(page - 1)}
       >
         <ChevronLeft size={20} aria-hidden="true" />
@@ -76,7 +82,8 @@ export function Pager({
         type="button"
         className="np-icon-btn"
         aria-label={nextLabel}
-        aria-disabled={page >= pages - 1 ? "true" : undefined}
+        aria-disabled={last ? "true" : undefined}
+        tabIndex={skipOff && last ? -1 : undefined}
         onClick={() => page < pages - 1 && onPage(page + 1)}
       >
         <ChevronRight size={20} aria-hidden="true" />

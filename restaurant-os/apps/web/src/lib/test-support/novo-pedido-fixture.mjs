@@ -119,7 +119,9 @@ export function setupNovoPedido(options = {}) {
   });
   const apiFetch = async (path, init = {}) => {
     // Mesa (W4): o salao de mentira do teste responde as rotas da mesa.
-    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
+    // `GET /orders/:id` (o rascunho de pedido de uma sessao que fechou) tambem;
+    // as rotas fixas do modal (`direct`, `intake-context`, sugestoes) nao.
+    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/(?!direct$|intake-context$|customer-suggestions)[^/]+|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
       return options.tableServer(path, init);
     }
     if (path === "/orders/direct") {
@@ -338,7 +340,9 @@ export function setupNovoPedido(options = {}) {
     $: (selector) => root().querySelector(selector),
     $$: (selector) => [...root().querySelectorAll(selector)],
   };
-  return { open, calls, outcomes, store, client, root, ...scoped };
+  // `modal`: os exports do MESMO grafo do modal (o `HeldPopover` assina a
+  // mesma espera que o modal mexe; o `store` acima e outro grafo, outro TAB).
+  return { open, calls, outcomes, store, client, root, modal: module, ...scoped };
 }
 
 export const $ = (selector) => document.querySelector(selector);
