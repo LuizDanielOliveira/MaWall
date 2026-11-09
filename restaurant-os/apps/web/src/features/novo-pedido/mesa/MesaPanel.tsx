@@ -462,6 +462,11 @@ function Detail() {
         <span>{t("novoPedido.mesa.resumedNow")}</span>
       </p>
     );
+  } else if (mesa.charge) {
+    // Cobranca viva: o motivo e o aviso da cobranca (`#np-charge`). "Reabra a
+    // conta" ou "os itens entram nela" mandariam mexer na conta que a
+    // maquininha (ou o Pix) esta cobrando (M2-2).
+    bill = null;
   } else if (mesa.locked && intent) {
     // Conta com pagamento (ou dividida): reabrir a tira da fila do Caixa ate
     // pedirem a conta de novo. O aviso diz isso junto da intencao (M2-3).
@@ -489,9 +494,7 @@ function Detail() {
           <Lock size={16} aria-hidden="true" />
           <span>{t("novoPedido.mesa.billLocked")}</span>
         </p>
-        {mesa.charge ? null : mesa.canReopen ? (
-          // Com cobranca viva na conta nao se oferece reabrir: a volta da conta
-          // para aberta e o que quebra a cobranca (M2-2).
+        {mesa.canReopen ? (
           <button type="button" className="np-btn" data-v="primary" id="np-reopen" onClick={np.act.reopenBill}>
             {t("novoPedido.mesa.reopen")}
           </button>
@@ -541,20 +544,14 @@ function Foreign() {
   const { t, mesa } = np;
   if (!mesa.foreignCount && !mesa.together.length) return null;
   if (!mesa.foreignCount) {
+    // Medida como a do rascunho alheio: o que nao cabe vira "+ N itens".
     return (
       <div className="np-foreign" role="group" aria-labelledby="np-foreign-h" data-done="">
         <p className="np-msg" data-tone="ok" id="np-foreign-h">
           <Check size={16} aria-hidden="true" />
-          <span>{t("novoPedido.mesa.togetherOk", { count: mesa.together.length })}</span>
+          <span>{t("novoPedido.mesa.togetherOk", { count: mesa.together.reduce((sum, line) => sum + line.qty, 0) })}</span>
         </p>
-        <ul className="np-tlines">
-          {mesa.together.map((line) => (
-            <li key={line.id}>
-              <span>{t("novoPedido.mesa.lineQty", { qty: line.qty, name: line.name })}</span>
-              <b>{np.money(line.cents)}</b>
-            </li>
-          ))}
-        </ul>
+        <FitLines lines={mesa.together} full />
       </div>
     );
   }

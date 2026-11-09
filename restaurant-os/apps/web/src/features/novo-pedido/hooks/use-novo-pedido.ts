@@ -594,21 +594,29 @@ export function useNovoPedido(
     progressKey.current = draft.key;
     progressAt.current = 0;
   }
-  const pairRef = useRef<{ sessionId: string; bill: SessionBill | null; orders: Order[]; at: number } | null>(null);
+  const pairRef = useRef<{ sessionId: string; bill: SessionBill | null; orders: Order[] | null; at: number } | null>(null);
   const settled = (query: { isFetching: boolean; isError: boolean; errorUpdatedAt: number; dataUpdatedAt: number }) =>
     !query.isFetching && !(query.isError && query.errorUpdatedAt >= query.dataUpdatedAt);
   const billSettled = !billVisible || (settled(billQuery) && billQuery.data !== undefined);
-  if (sessionId && sessionQuery.data && settled(sessionQuery) && billSettled) {
+  // Sem `order.view` os pedidos da mesa nunca chegam (403): a conta vale
+  // sozinha no cartao, e a projecao nao existe (o rascunho da sessao e
+  // desconhecido). A falha dessa leitura nao prende o cartao em erro.
+  const linesReadable = abilities.tableLines;
+  const ordersSettled = !linesReadable || (Boolean(sessionQuery.data) && settled(sessionQuery));
+  if (sessionId && ordersSettled && billSettled) {
     const bill = billVisible ? billQuery.data ?? null : null;
+    const orders = linesReadable ? sessionQuery.data ?? null : null;
     const old = pairRef.current;
-    if (!old || old.sessionId !== sessionId || old.bill !== bill || old.orders !== sessionQuery.data) {
-      const at = billVisible ? Math.min(sessionQuery.dataUpdatedAt, billQuery.dataUpdatedAt) : sessionQuery.dataUpdatedAt;
-      pairRef.current = { sessionId, bill, orders: sessionQuery.data, at };
+    if (!old || old.sessionId !== sessionId || old.bill !== bill || old.orders !== orders) {
+      const stamps = [linesReadable ? sessionQuery.dataUpdatedAt : null, billVisible ? billQuery.dataUpdatedAt : null].filter(
+        (stamp): stamp is number => stamp !== null,
+      );
+      pairRef.current = { sessionId, bill, orders, at: stamps.length ? Math.min(...stamps) : 0 };
     }
   }
   const failed =
     (billVisible && billQuery.isError && billQuery.errorUpdatedAt >= billQuery.dataUpdatedAt) ||
-    (sessionQuery.isError && sessionQuery.errorUpdatedAt >= sessionQuery.dataUpdatedAt);
+    (linesReadable && sessionQuery.isError && sessionQuery.errorUpdatedAt >= sessionQuery.dataUpdatedAt);
   const pair = sessionId && !failed && pairRef.current?.sessionId === sessionId ? pairRef.current : null;
   // O par serve o cartao (a conta e uma leitura so); a projecao exige ainda
   // que ele seja mais novo que o ultimo passo do lancamento.

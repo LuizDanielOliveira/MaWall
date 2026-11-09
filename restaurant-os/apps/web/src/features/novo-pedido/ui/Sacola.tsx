@@ -609,7 +609,7 @@ function QuemMesa() {
   else if (turned) sub = t("novoPedido.mesa.sumTurned");
   else if (mesa.charge) sub = t("novoPedido.mesa.sumCharge");
   else if (blocked) sub = mesa.canReopen ? t("novoPedido.mesa.sumBlocked") : t("novoPedido.mesa.sumBlockedAsk");
-  else if (mesa.foreignCount) sub = t("novoPedido.mesa.sumForeign", { count: mesa.foreignCount });
+  else if (mesa.foreignCount) sub = t("novoPedido.mesa.sumForeign", { count: mesa.foreignUnits ?? mesa.foreignCount });
   else if (view?.requested && !chosen.progress.resumed) sub = chosen.reopen ? t("novoPedido.mesa.sumReopen") : t("novoPedido.mesa.sumAfter");
   else if (free) sub = t("novoPedido.mesa.sumFree", { count: chosen.people });
   else sub = view?.people ? t("novoPedido.mesa.peopleCount", { count: view.people }) : t("novoPedido.mesa.pickSub");

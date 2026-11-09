@@ -363,6 +363,30 @@ test("M2-1: com o socket caido, a conta da mesa e relida sozinha (como o salao)"
   await view.unmount();
 });
 
+test("5: conta legivel sem order.view: o cartao mostra a conta (sem erro preso nem 'Tentar de novo') e a sacola nao projeta", async () => {
+  const sal = salao(occupied({ pct: 10 }));
+  let orderReads = 0;
+  const denied = async (path, init) => {
+    if (/^\/orders\/session\//.test(path)) {
+      orderReads += 1;
+      throw Object.assign(new Error("Sem permissao"), { status: 403 });
+    }
+    return sal.server(path, init);
+  };
+  const { view } = await openMesa({ ...sal, server: denied }, { tableLines: false, serviceFeePercent: 10 });
+  await click(tableTile("03"));
+  await waitFor(() => cents($("#np-bill-total")?.textContent)[0] === 4279, "a conta nao apareceu sem order.view");
+  assert.ok(orderReads >= 1, "a prova nao exercitou a leitura negada dos pedidos");
+  assert.equal($(".np-mesa-side [role='alert']"), null, "o cartao ficou preso no erro dos pedidos");
+  assert.equal($("#np-bill-retry"), null);
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Coca-Cola Lata"), "o cardapio nao abriu");
+  await click(tile("Coca-Cola Lata"));
+  await waitFor(() => $("#np-table-now"), "a sacola nao mostrou a conta da mesa");
+  assert.equal($("#np-table-after"), null, "projetou a conta sem conhecer o rascunho da sessao");
+  await view.unmount();
+});
+
 /* --------------------------------- M2-2 ---------------------------------- */
 
 test("M2-2: cobranca viva na maquininha: o cartao avisa, nao oferece reabrir e o lancamento nao muda a conta", async () => {
@@ -374,6 +398,7 @@ test("M2-2: cobranca viva na maquininha: o cartao avisa, nao oferece reabrir e o
   await waitFor(() => $("#np-charge"), "o cartao nao avisou a cobranca viva");
   assert.match($("#np-charge").textContent, /novoPedido\.mesa\.chargeTerminal/);
   assert.equal($("#np-reopen"), null, "ofereceu reabrir com a cobranca viva");
+  assert.doesNotMatch($(".np-mesa-side").textContent, /novoPedido\.mesa\.billAfter/, "o cartao disse que os itens entram na conta em cobranca");
   assert.match($("#np-falta").textContent, /novoPedido\.missing\.chargeLive/);
   await click($("#np-go-menu"));
   await waitFor(() => tile("Coca-Cola Lata"));
@@ -382,6 +407,23 @@ test("M2-2: cobranca viva na maquininha: o cartao avisa, nao oferece reabrir e o
   await settle(60);
   assert.deepEqual(writes(sal), [], "lancou com a cobranca viva na conta");
   assert.equal(np.outcomes.length, 0);
+  await view.unmount();
+});
+
+test("M2-2: conta pedida travada com cobranca viva: o cartao diz so a cobranca (nada de 'reabra a conta') e o 'Ir para os itens' aponta para ela", async () => {
+  const charge = { id: "c-3", status: "PENDING", rail: "TERMINAL", amountCents: 4279 };
+  const sal = salao(occupied({ billStatus: "PAYMENT_REQUESTED", tableStatus: "WAITING_PAYMENT", paymentCharges: [charge] }));
+  const { view } = await openMesa(sal, { tableReopen: true });
+  await click(tableTile("03"));
+  await waitFor(() => $("#np-charge"), "o cartao nao avisou a cobranca viva");
+  assert.doesNotMatch($(".np-mesa-side").textContent, /novoPedido\.mesa\.billLocked/, "o cartao mandou reabrir a conta que esta em cobranca");
+  assert.equal($("#np-bill-lock"), null);
+  assert.equal($("#np-reopen"), null, "ofereceu reabrir com a cobranca viva");
+  const go = $("#np-go-menu");
+  assert.equal(go.getAttribute("aria-disabled"), "true", "a conta pedida travada deixou ir aos itens");
+  assert.equal(go.getAttribute("aria-describedby"), "np-charge", "o motivo da trava nao aponta para a cobranca");
+  assert.match(go.getAttribute("title") ?? "", /novoPedido\.mesa\.chargeLive/);
+  assert.ok($(`#${go.getAttribute("aria-describedby")}`), "o motivo apontado nao existe");
   await view.unmount();
 });
 
@@ -734,7 +776,9 @@ test("49/54/55/74/11: textos da mesa sem repeticao; o cabecalho nunca contradiz 
   await waitFor(() => $("#np-together"));
   assert.ok($("#np-who-sum").hasAttribute("data-warn"));
   assert.equal($("#np-who-sum .np-ok"), null, "o cabecalho mostrou 'pronto' com o rascunho alheio esperando");
-  assert.match($("#np-who-sum").textContent, /novoPedido\.mesa\.sumForeign 1/);
+  // O cabecalho e o cartao contam igual: unidades ("2x Chopp" sao 2 itens).
+  assert.match($("#np-who-sum").textContent, /novoPedido\.mesa\.sumForeign 2/);
+  assert.match($("#np-foreign-h").textContent, /novoPedido\.mesa\.foreign 2/);
   // A mesa some da lista: o titulo nao fica com o separador solto e o lado avisa.
   sal.state.tables = sal.state.tables.filter((table) => table.id !== "t3");
   await act(async () => {

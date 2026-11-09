@@ -761,8 +761,16 @@ function Progress() {
         id="np-go-menu"
         key="go"
         aria-disabled={blocked ? "true" : undefined}
-        aria-describedby={blocked ? "np-bill-lock" : undefined}
-        title={blocked ? (np.mesa.canReopen ? t("novoPedido.mesa.reopenFirst") : t("novoPedido.mesa.reopenAsk")) : undefined}
+        aria-describedby={blocked ? (np.mesa.charge ? "np-charge" : "np-bill-lock") : undefined}
+        title={
+          blocked
+            ? np.mesa.charge
+              ? t("novoPedido.mesa.chargeLive")
+              : np.mesa.canReopen
+                ? t("novoPedido.mesa.reopenFirst")
+                : t("novoPedido.mesa.reopenAsk")
+            : undefined
+        }
         onClick={() => !blocked && np.act.toItems()}
       >
         {t("novoPedido.entrega.toItems")}
