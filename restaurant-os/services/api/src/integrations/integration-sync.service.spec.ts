@@ -40,6 +40,7 @@ import {
   sweepConfirmationsWithoutEcho,
   WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
   webhookFallbackIntervalSeconds,
+  POLLING_SCHEDULE_MARGIN_MS,
   POLLING_STREAM_RETRY_FLOOR_MS,
   PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS,
   PROVIDER_WEBHOOK_LIMITS_BY_VERSION,
@@ -4176,10 +4177,14 @@ describe('piso do polling medido no GET (P1-5)', () => {
   it('scheduledAvailableAt: dentro dos 30 s agenda para ultimo + 30 s; fora, ou outro stream, roda ja', () => {
     const lastPoll = new Date(T0.getTime() - 10_000);
     expect(scheduledAvailableAt('orders', lastPoll, T0)).toEqual(
-      new Date(lastPoll.getTime() + POLLING_MIN_INTERVAL_MS),
+      new Date(
+        lastPoll.getTime() +
+          POLLING_MIN_INTERVAL_MS +
+          POLLING_SCHEDULE_MARGIN_MS,
+      ),
     );
     expect(
-      scheduledAvailableAt('orders', new Date(T0.getTime() - 31_000), T0),
+      scheduledAvailableAt('orders', new Date(T0.getTime() - 33_000), T0),
     ).toBeNull();
     expect(scheduledAvailableAt('orders', null, T0)).toBeNull();
     expect(scheduledAvailableAt('products', lastPoll, T0)).toBeNull();
@@ -4303,7 +4308,7 @@ describe('piso do polling medido no GET (P1-5)', () => {
     ).resolves.toEqual({ enqueued: 0, connections: 1, quiesced: 0 });
     expect(creates).toHaveLength(0);
     await expect(
-      harness(new Date(now.getTime() - 31_000)).enqueueDueConnections(now),
+      harness(new Date(now.getTime() - 33_000)).enqueueDueConnections(now),
     ).resolves.toEqual({ enqueued: 1, connections: 1, quiesced: 0 });
     expect(creates[0].data).toMatchObject({
       connectionId: 'conn-1',
@@ -5007,13 +5012,17 @@ describe('start(): "Sincronizar agora" respeita o piso do polling (P1-5)', () =>
     trigger: 'user:op-1',
   };
 
-  it('polling ha 10 s: a execucao nasce agendada para ultimo + 30 s', async () => {
+  it('polling ha 10 s: a execucao nasce agendada para ultimo + 30 s + folga', async () => {
     const lastPollAt = new Date(Date.now() - 10_000);
     const h = harness(lastPollAt);
     await h.service.start(input);
     expect(h.creates).toHaveLength(1);
     expect(h.creates[0].data.availableAt).toEqual(
-      new Date(lastPollAt.getTime() + POLLING_MIN_INTERVAL_MS),
+      new Date(
+        lastPollAt.getTime() +
+          POLLING_MIN_INTERVAL_MS +
+          POLLING_SCHEDULE_MARGIN_MS,
+      ),
     );
     expect(h.creates[0].data).toMatchObject({
       status: 'PENDING',
@@ -5322,9 +5331,9 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     expect(h.receiptFindFirst).not.toHaveBeenCalled();
   });
 
-  it('mesmo recuado, o polling NAO some: passados 121 s ele roda', async () => {
+  it('mesmo recuado, o polling NAO some: passados 123 s ele roda', async () => {
     const h = enqueueHarness({
-      lastPollAt: new Date(NOW.getTime() - 121_000),
+      lastPollAt: new Date(NOW.getTime() - 123_000),
       config: { ifoodEventDelivery: 'WEBHOOK' },
       webhookSecretRef: 'secret://ifood/webhook',
       recentReceipt: true,
@@ -5350,11 +5359,11 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
    * conexao para DEGRADED — entao a decisao mora AQUI, antes de existir
    * execucao: sem run, sem conexao rebaixada e sem uma chamada ao parceiro.
    */
-  const POLLED_31S_AGO = new Date(NOW.getTime() - 31_000);
+  const POLLED_33S_AGO = new Date(NOW.getTime() - 33_000);
 
   it('CONTROLE: conta ACTIVE enfileira normalmente (o fixture nao e um beco sem saida)', async () => {
     const h = enqueueHarness({
-      lastPollAt: POLLED_31S_AGO,
+      lastPollAt: POLLED_33S_AGO,
       config: {},
       webhookSecretRef: null,
       recentReceipt: false,
@@ -5370,7 +5379,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
 
   it('conta SUSPENDED sem pedido em voo: o polling PARA e nenhuma chamada e gasta', async () => {
     const h = enqueueHarness({
-      lastPollAt: POLLED_31S_AGO,
+      lastPollAt: POLLED_33S_AGO,
       config: {},
       webhookSecretRef: null,
       recentReceipt: false,
@@ -5391,7 +5400,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     [TenantLifecycleStatus.ANONYMIZED],
   ])('degrau %s tambem silencia a corrida', async (lifecycleStatus) => {
     const h = enqueueHarness({
-      lastPollAt: POLLED_31S_AGO,
+      lastPollAt: POLLED_33S_AGO,
       config: {},
       webhookSecretRef: null,
       recentReceipt: false,
@@ -5412,7 +5421,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
    */
   it('conta SUSPENDED COM pedido em voo: o polling CONTINUA ate o ultimo terminar', async () => {
     const h = enqueueHarness({
-      lastPollAt: POLLED_31S_AGO,
+      lastPollAt: POLLED_33S_AGO,
       config: {},
       webhookSecretRef: null,
       recentReceipt: false,
@@ -5429,7 +5438,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
 
   it('a contagem de pedidos em voo e escopada por tenant e ignora o que ja terminou', async () => {
     const h = enqueueHarness({
-      lastPollAt: POLLED_31S_AGO,
+      lastPollAt: POLLED_33S_AGO,
       config: {},
       webhookSecretRef: null,
       recentReceipt: false,
@@ -5456,7 +5465,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
 
   it('o estado da conta e lido em UM lote, e nao uma consulta por conexao', async () => {
     const h = enqueueHarness({
-      lastPollAt: POLLED_31S_AGO,
+      lastPollAt: POLLED_33S_AGO,
       config: {},
       webhookSecretRef: null,
       recentReceipt: false,
@@ -5490,7 +5499,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
 
     function contaCortada(extra: Record<string, unknown> = {}) {
       return enqueueHarness({
-        lastPollAt: POLLED_31S_AGO,
+        lastPollAt: POLLED_33S_AGO,
         config: {},
         webhookSecretRef: null,
         recentReceipt: false,
@@ -5523,7 +5532,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     it('CONTROLE: conta saudavel nao oferece nem fecha nada', async () => {
       delete process.env[CHAVE];
       const h = enqueueHarness({
-        lastPollAt: POLLED_31S_AGO,
+        lastPollAt: POLLED_33S_AGO,
         config: {},
         webhookSecretRef: null,
         recentReceipt: false,
@@ -5644,7 +5653,7 @@ describe('29/08 - recuo do polling quando o webhook e a via primaria', () => {
     it('conta reativada: a pausa que criamos e removida, mesmo com a chave desligada', async () => {
       delete process.env[CHAVE];
       const h = enqueueHarness({
-        lastPollAt: POLLED_31S_AGO,
+        lastPollAt: POLLED_33S_AGO,
         config: {},
         webhookSecretRef: null,
         recentReceipt: false,
