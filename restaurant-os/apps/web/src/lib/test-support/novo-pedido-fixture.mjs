@@ -52,6 +52,13 @@ export const translate = (key, values) => {
   return parts.length ? `${key} ${parts.join(" ")}` : key;
 };
 
+// O parser de dinheiro da casa (money-core), de verdade, numa loja pt-BR/BRL:
+// o "Outro" do dinheiro le como o Vender (critico A1).
+const realFormatting = loadComponent("ui/formatters.ts", {
+  "../i18n": { __esModule: true, default: { t: (key) => key } },
+});
+realFormatting.configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" });
+
 const category = { id: "lanches", name: "Lanches", sortOrder: 1, isActive: true, brands: [] };
 const drinks = { id: "bebidas", name: "Bebidas", sortOrder: 2, isActive: true, brands: [] };
 export const product = (id, name, priceCents, extra = {}) => ({
@@ -253,6 +260,7 @@ export function setupNovoPedido(options = {}) {
       formatTime: () => "18:00",
       formatNumber: (value) => String(value).replace(".", ","),
       getActiveFormatting: () => ({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" }),
+      parseMoneyInput: realFormatting.parseMoneyInput,
     },
     "../../ui/fly-to": { flyTo() {} },
     // O tempo real do painel: sem provedor nos testes; `realtime` simula o

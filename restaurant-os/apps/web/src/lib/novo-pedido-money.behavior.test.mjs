@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * DINHEIRO E REGRAS DA FILIAL NO NOVO PEDIDO (revisao W0-W3, achados 22, 23,
@@ -158,5 +158,72 @@ test("item fora da loja principal e de duas marcas: pede a marca e nunca sai sem
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.equal(np.calls.direct[0].body.brandId, "b-sabor");
+  await view.unmount();
+});
+
+/*
+ * A1 (critico, 09/11/2026): O "OUTRO VALOR" DO DINHEIRO LE COMO O VENDER.
+ *
+ * `text.replace(/\./g, "")` apagava o ponto: "10.5" virava R$ 105,00 e o troco
+ * de R$ 98,00 era gravado; "50.50" virava R$ 5.050,00. Agora o parser da casa
+ * (money-core): "10,5", "10,50" e "1.000,00" valem; "10.5" e "50.50" numa
+ * loja de virgula sao ambiguos, ficam recusados no proprio campo e nunca sao
+ * cobrados.
+ */
+async function otherCash(text) {
+  await click(tile("Coca-Cola Lata"));
+  await click($("#np-pay-first"));
+  await waitFor(() => $("#np-cash-other"), "o Outro nao apareceu");
+  await input($("#np-cash-other"), text);
+}
+
+const COCA_BILL = { id: "bill-1", totalCents: 800, paidCents: 0, status: "OPEN" };
+
+for (const ambiguous of ["10.5", "50.50"]) {
+  test(`A1: "${ambiguous}" no Outro e recusado no campo e nunca cobrado`, async () => {
+    const np = setupNovoPedido({ allowOverpayment: true, directResults: [{ bill: COCA_BILL }] });
+    const view = await np.open();
+    await otherCash(ambiguous);
+    // Nada vira valor: sem troco desenhado e sem o teto como desculpa (antes
+    // "50.50" virava R$ 5.050,00 e so o "Troco maximo" barrava).
+    assert.doesNotMatch($(".np-pay").textContent, /R\$ 98|R\$ 5\.0|5042|9700|novoPedido\.pay\.changeMax/);
+    await key($("#np-cash-other"), { key: "Enter" });
+    assert.equal($("#np-cash-other").getAttribute("aria-invalid"), "true");
+    assert.match($(".np-pay").textContent, /novoPedido\.pay\.otherFormat R\$ 10,50/);
+    assert.doesNotMatch($(".np-pay").textContent, /novoPedido\.pay\.changeMax/);
+    await click($(".np-primary"));
+    await settle(60);
+    assert.equal(np.calls.direct.length, 0, "criou o pedido com um valor ambiguo");
+    assert.equal(np.calls.payments.length, 0, "cobrou um valor ambiguo");
+    assert.equal(document.activeElement, $("#np-cash-other"), "o Falta nao levou ao campo recusado");
+    await view.unmount();
+  });
+}
+
+for (const [typed, cents] of [["10,5", 1050], ["10,50", 1050]]) {
+  test(`A1: "${typed}" vale R$ 10,50 e o troco e R$ 2,50`, async () => {
+    const np = setupNovoPedido({ allowOverpayment: true, directResults: [{ bill: COCA_BILL }] });
+    const view = await np.open();
+    await otherCash(typed);
+    assert.equal($("#np-cash-other").getAttribute("aria-invalid"), null);
+    await click($(".np-primary"));
+    await waitOutcome(np, 1);
+    assert.deepEqual(np.calls.payments[0].body, { method: "CASH", amountCents: cents });
+    assert.equal(np.calls.direct[0].body.payment.cashTenderedCents, cents);
+    assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.change R\$ 2,50/);
+    await view.unmount();
+  });
+}
+
+test('A1: "1.000,00" e mil reais (milhar com ponto): passa do teto do troco e o campo diz o teto', async () => {
+  const np = setupNovoPedido({ allowOverpayment: true, directResults: [{ bill: COCA_BILL }] });
+  const view = await np.open();
+  await otherCash("1.000,00");
+  // Lido como R$ 1.000,00 (e nao R$ 1,00, que seria "falta"): troco acima do teto.
+  assert.match($(".np-pay").textContent, /novoPedido\.pay\.changeMax R\$ 100,00/);
+  assert.doesNotMatch($(".np-pay").textContent, /novoPedido\.pay\.otherFormat/);
+  await click($(".np-primary"));
+  await settle(60);
+  assert.equal(np.calls.direct.length, 0);
   await view.unmount();
 });

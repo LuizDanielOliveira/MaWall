@@ -41,7 +41,7 @@ import {
 } from "../model/rules";
 import { addressOf, clientDone, deliveryFee, quoteReady, arrivalAt } from "../model/entrega";
 import { changeSuggestions } from "../../../components/orders/payment-choice";
-import { formatNumber, formatTime } from "../../../ui/formatters";
+import { formatNumber, formatTime, parseMoneyInput } from "../../../ui/formatters";
 import { formatPhone, looksLikePhone, normalizePhone, splitPhoneInput } from "../model/phone";
 import { useCustomerSuggestions } from "../../../components/orders/use-customer-suggestions";
 import { FitStreet, Money, PopFrame } from "./bits";
@@ -1356,6 +1356,13 @@ function PaySummary({ disabled }: { disabled: boolean }) {
   );
 }
 
+/** O "Outro" do dinheiro em centavos, pelo parser da casa; `null` = nao vale. */
+function cashOf(text: string): number | null {
+  if (!text) return null;
+  const parsed = parseMoneyInput(text);
+  return parsed.ok && parsed.cents > 0 ? parsed.cents : null;
+}
+
 function CashChips({ change = false, limit }: { change?: boolean; limit?: number }) {
   const np = useNp();
   const { t, draft } = np;
@@ -1365,12 +1372,19 @@ function CashChips({ change = false, limit }: { change?: boolean; limit?: number
   // canal: entrega, ou balcao e retirada). Cobrar agora: o valor entregue.
   const cap = limit ?? np.changeLimit;
   const chips = change ? changeSuggestions(total, cap) : receivedChips(total);
+  // O valor ja escolhido volta no formato da loja (o mesmo que o parser le).
   const [other, setOther] = useState(() =>
-    pay.cashCents && !chips.includes(pay.cashCents) ? (pay.cashCents / 100).toFixed(2).replace(".", ",") : "",
+    pay.cashCents && !chips.includes(pay.cashCents)
+      ? formatNumber(pay.cashCents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "",
   );
+  // "Outro" que o parser da casa recusou ("10.5" numa loja de virgula): avisa
+  // no proprio campo quando ele sai (ou no Enter) e nunca cobra (A1).
+  const [otherBad, setOtherBad] = useState(false);
   const patch = (value: Partial<typeof pay>) => np.dispatch({ type: "payment", patch: value });
   const pick = (cents: number) => {
     setOther("");
+    setOtherBad(false);
     patch({ cashCents: cents, editing: false });
     np.act.focus("#np-pay-first");
   };
@@ -1424,16 +1438,28 @@ function CashChips({ change = false, limit }: { change?: boolean; limit?: number
           autoComplete="off"
           placeholder={t("novoPedido.pay.other")}
           aria-label={t("novoPedido.pay.otherLabel")}
-          aria-invalid={(short || over) && other ? "true" : undefined}
+          aria-invalid={otherBad || ((short || over) && other) ? "true" : undefined}
           value={other}
           onChange={(event) => {
             const text = event.target.value.replace(/[^\d,.]/g, "");
             setOther(text);
-            const cents = Math.round(Number.parseFloat(text.replace(/\./g, "").replace(",", ".")) * 100);
-            patch({ cashCents: Number.isFinite(cents) && cents > 0 ? cents : null });
+            setOtherBad(false);
+            // O parser da casa (money-core, o mesmo do Vender): "10,5" e
+            // "1.000,00" valem; "10.5" e "50.50" numa loja de virgula sao
+            // ambiguos e nao viram valor (antes o ponto sumia: R$ 105,00).
+            patch({ cashCents: cashOf(text) });
+          }}
+          onBlur={() => {
+            if (other && cashOf(other) === null) setOtherBad(true);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && pay.cashCents && pay.cashCents >= total && !over) {
+            if (event.key !== "Enter" || event.ctrlKey || event.metaKey) return;
+            if (other && cashOf(other) === null) {
+              event.preventDefault();
+              setOtherBad(true);
+              return;
+            }
+            if (pay.cashCents && pay.cashCents >= total && !over) {
               event.preventDefault();
               patch({ editing: false });
               np.act.focus("#np-pay-first");
@@ -1441,7 +1467,11 @@ function CashChips({ change = false, limit }: { change?: boolean; limit?: number
           }}
         />
       </div>
-      {short ? (
+      {otherBad ? (
+        <p className="np-msg" data-tone="danger" role="status">
+          {t("novoPedido.pay.otherFormat", { example: np.money(1050) })}
+        </p>
+      ) : short ? (
         <p className="np-msg" data-tone="danger" role="status">
           {change ? t("novoPedido.pay.changeShort", { total: np.money(total) }) : t("novoPedido.pay.short", { total: np.money(total) })}
         </p>

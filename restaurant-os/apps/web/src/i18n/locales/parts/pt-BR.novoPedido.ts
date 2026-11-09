@@ -294,6 +294,7 @@ const ptBRNovoPedido = {
       noChange: "Sem troco",
       other: "Outro",
       otherLabel: "Outro valor",
+      otherFormat: "Valor inválido. Escreva como {{example}}.",
       received: "Valor recebido",
       short: "Recebido menor que o total de {{total}}.",
       change: "Trocar",

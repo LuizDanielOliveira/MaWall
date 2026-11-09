@@ -1746,7 +1746,8 @@ export function useNovoPedido(
         search: "#np-search",
         brand: "#np-brandfix",
         pay: "#np-pay-first",
-        cash: "#np-cash-first",
+        // O "Outro" recusado (ou curto, ou acima do teto) e onde se corrige.
+        cash: ['#np-cash-other[aria-invalid="true"]', "#np-cash-first"],
         wallet: "#np-wallet",
         phone: "#np-phone",
         name: "#np-name",

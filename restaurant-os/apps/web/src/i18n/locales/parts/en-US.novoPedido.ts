@@ -292,6 +292,7 @@ const enUSNovoPedido = {
       noChange: "Exact",
       other: "Other",
       otherLabel: "Other amount",
+      otherFormat: "Invalid amount. Write it as {{example}}.",
       received: "Amount received",
       short: "Received less than the {{total}} total.",
       change: "Change",
