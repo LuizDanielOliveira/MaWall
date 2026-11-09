@@ -380,6 +380,12 @@ test("W4: a folha da mesa e da casa: tokens, 44 px, sem rolagem, movimento reduz
   // Sem faixa vazia (M1): no lado, o cartao ocupa a coluna inteira, como no
   // prototipo (`.np-s1-mesa .np-s1-side .np-tdetail`), na proporcao 3:2.
   assert.match(rule(mesaCss, ".np-mesa"), /grid-template-columns: minmax\(0, 3fr\) minmax\(0, 2fr\);/);
+  // Em 1024 (largo ate 1100 px), metade a metade como no prototipo
+  // (2d-modal.css: "a conta da mesa um pouco mais larga").
+  assert.match(
+    mesaCss,
+    /@media \(max-width: 1100px\) \{\s*\.np-modal\[data-mode="wide"\] \.np-mesa \{\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/,
+  );
   assert.match(rule(mesaCss, ".np-mesa-side .np-tdetail"), /flex: 1 1 auto;/);
   // Em pe, o lado tem altura FIXA (nao depende da mesa escolhida): escolher nao
   // reorganiza a grade.

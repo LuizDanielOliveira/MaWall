@@ -18,6 +18,15 @@
   animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
 }
 
+/* Telas de 1024 (largo ate 1100 px): metade a metade, como no prototipo. A
+   conta da mesa ganha largura e os nomes cabem em 2 linhas; a proporcao nao
+   depende da mesa escolhida, entao a grade nao se reorganiza ao tocar. */
+@media (max-width: 1100px) {
+  .np-modal[data-mode="wide"] .np-mesa {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 /* Tablet em pe e celular: a grade em cima, a mesa escolhida embaixo, numa
    altura FIXA em todos os estados (sem mesa, livre, ocupada, conta pedida,
    rascunho alheio). Se o lado crescesse com a mesa escolhida, a caixa da
