@@ -39,8 +39,6 @@ test("a fila da operacao nunca recorta por marca", () => {
   // rotas seguem mostrando tudo, com o selo da marca.
   for (const dir of ["kds", "components/delivery", "features/commerce"]) {
     for (const path of sources(join(SRC, dir))) {
-      // Criar nao e fila: a entrega nova nasce na marca em que se esta.
-      if (path.endsWith("NewDeliveryModal.tsx")) continue;
       // A chamada toca para qualquer marca: so sai da marca ao abrir a lista.
       if (path.endsWith("StorefrontAlert.tsx")) continue;
       assert.doesNotMatch(
@@ -248,6 +246,9 @@ test("nenhuma tela passa marca gravada direto para o recorte da lente", () => {
   const passthrough = {
     "lib/brand-lens-scope.ts": /^brandId$/,
     "components/settings/campaign-target-scope.ts": /^store$/,
+    // O Novo pedido (08/11/2026) pergunta tudo por `inBrand`: a marca do
+    // rascunho nasce da lente e fala a lingua dela (null = todas).
+    "features/novo-pedido/model/catalog-model.ts": /^lensBrandId$/,
   };
   const offenders = [];
   let seen = 0;
@@ -312,8 +313,12 @@ test("a loja principal entra no seletor como a marca numero 1", () => {
   assert.match(provider, /id: MAIN_STORE_ID,/);
   assert.match(provider, /\.\.\.realBrands,/);
   // Ela nunca vai para o banco como marca.
+  // O "Novo pedido" (08/11/2026) guarda a marca no rascunho, nao na lente.
+  assert.match(
+    read("features/novo-pedido/model/payload.ts"),
+    /draft\.channel === "mesa" \? null : realBrandId\(draft\.brandId\)/,
+  );
   for (const file of [
-    "components/orders/NewOrderIntakeModal.tsx",
     "components/settings/CouponsBlock.tsx",
     "components/settings/StorefrontCampaignsBlock.tsx",
     "components/integrations/IntegrationSetupCenter.tsx",
@@ -463,12 +468,16 @@ test("a chave no ar diz qual loja desliga", () => {
 });
 
 test("o que nasce dentro de uma marca leva a marca, e so oferece o cardapio dela", () => {
-  for (const file of ["components/delivery/NewDeliveryModal.tsx", "components/sell/SellCenter.tsx"]) {
-    const source = read(file);
-    assert.match(source, /realBrandId\(activeBrandId\)/, file);
-    assert.match(source, /\{ brandId/, file);
-    assert.match(source, /productInBrand\(\w+, activeBrandId\)/, file);
-  }
+  const sell = read("components/sell/SellCenter.tsx");
+  assert.match(sell, /realBrandId\(activeBrandId\)/);
+  assert.match(sell, /\{ brandId/);
+  assert.match(sell, /productInBrand\(\w+, activeBrandId\)/);
+  // A entrega do "Novo pedido" (W3): a marca do pedido vai no corpo (fora da
+  // mesa) e o cardapio passa pela lente da marca (o mesmo `productInBrand`).
+  const payload = read("features/novo-pedido/model/payload.ts");
+  assert.match(payload, /const brandId = effectiveBrand\(draft\);[\s\S]*\.\.\.\(brandId \? \{ brandId \} : \{\}\),[\s\S]*items: draft\.lines\.map\(\(line\) => \{\s*const item: DeliveryItem/);
+  const catalog = read("features/novo-pedido/model/catalog-model.ts");
+  assert.match(catalog, /productInBrand\(product, lensBrandId\)/);
   const form = read("components/menu/ProductForm.tsx");
   assert.match(form, /requireCategory && !categoryId/);
 });

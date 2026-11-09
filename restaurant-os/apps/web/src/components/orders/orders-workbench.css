@@ -64,6 +64,14 @@
   border-radius: 9px;
   white-space: nowrap;
 }
+/* "Retomar (N)": rascunhos do Novo pedido em espera (08/11/2026). Mesmo
+   botao do "Novo pedido", na voz secundaria; o mesmo alvo de 44 px. */
+.orders-workbench .orders-new-delivery.orders-resume-held {
+  min-block-size: 2.75rem;
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
 .orders-workbench .orders-refresh-button {
   flex: 0 0 2.75rem;
   min-block-size: 2.75rem;

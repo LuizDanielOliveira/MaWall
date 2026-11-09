@@ -55,6 +55,7 @@ function corpo(folha, agulha) {
 const ALVOS = [
   { folha: "bancada", sel: ".orders-workbench .orders-origin-option", via: "caixa" },
   { folha: "bancada", sel: ".orders-workbench .orders-new-delivery", via: "caixa" },
+  { folha: "bancada", sel: ".orders-workbench .orders-new-delivery.orders-resume-held", via: "caixa" },
   { folha: "bancada", sel: ".orders-workbench .orders-refresh-button", via: "caixa" },
   { folha: "bancada", sel: ".orders-workbench .orders-chip {", via: "caixa" },
   {

@@ -77,9 +77,12 @@ const visualCssFiles = [
   // Folha da confirmacao "Despachar esta corrida" da Sinapse (chunk sob
   // demanda, Entregas V3 8.7): entra na lista no mesmo PR em que nasce.
   "apps/web/src/components/delivery/sinapse-dispatch.css",
-  // Folha do dialogo "Nova entrega" (viaja com Pedidos, nao com a Central):
-  // entra na lista no mesmo PR em que nasce, pelo mesmo motivo das de cima.
-  "apps/web/src/components/delivery/new-delivery-v2.css",
+  // Folhas do modal "Novo pedido" (chunks sob demanda, 08-09/11/2026): o
+  // modal e o passo de cliente e endereco da entrega (W3, que substituiu a
+  // folha do dialogo "Nova entrega"). Entram na lista no PR em que nascem.
+  "apps/web/src/features/novo-pedido/novo-pedido.css",
+  "apps/web/src/features/novo-pedido/entrega/novo-pedido-entrega.css",
+  "apps/web/src/features/novo-pedido/mesa/novo-pedido-mesa.css",
   // Folha da conciliacao D+1 (lazy, na aba Recebimento de Configuracoes).
   // Entra na lista no mesmo PR em que nasce: a lista e FIXA e uma folha nova
   // ficaria fora da proibicao de gradiente ate alguem lembrar dela.

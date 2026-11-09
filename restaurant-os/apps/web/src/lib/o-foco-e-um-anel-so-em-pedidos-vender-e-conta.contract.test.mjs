@@ -1367,6 +1367,20 @@ const CONTROLES = [
   },
   {
     tela: "Pedidos",
+    nome: "Retomar rascunho em espera",
+    caminho: [
+      "header.orders-center-header",
+      "div.orders-toolbar",
+      "div.orders-toolbar-actions",
+      "button.orders-new-delivery.orders-resume-held",
+    ],
+    prova: [
+      "components/orders/OrdersCenter.tsx",
+      /<button\s+className="orders-new-delivery orders-resume-held"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
     nome: "gatilho das ferramentas",
     caminho: [
       "header.orders-center-header",

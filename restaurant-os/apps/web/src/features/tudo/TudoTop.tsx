@@ -36,7 +36,13 @@ export function TudoTop({
   onQuery,
   drawer,
   canCreate,
+  noBranch = false,
   onNewOrder,
+  held = 0,
+  heldOpen = false,
+  onResumeHeld,
+  canUndoDiscard = false,
+  onUndoDiscard,
   picking,
   onStartPicking,
   onPause,
@@ -49,7 +55,16 @@ export function TudoTop({
   onQuery: (value: string) => void;
   drawer: { open: boolean; cents: number } | null;
   canCreate: boolean;
+  /** Sem filial ativa: o botao fica, desabilitado, e diz por que. */
+  noBranch?: boolean;
   onNewOrder: () => void;
+  /** Rascunhos do Novo pedido em espera (de quem esta logado). */
+  held?: number;
+  heldOpen?: boolean;
+  onResumeHeld?: (anchor: HTMLElement) => void;
+  /** Um rascunho acabou de ser descartado: da para desfazer por segundos. */
+  canUndoDiscard?: boolean;
+  onUndoDiscard?: () => void;
   picking: boolean;
   onStartPicking: () => void;
   onPause: (minutes: number) => void;
@@ -157,8 +172,53 @@ export function TudoTop({
           </b>
         </div>
       ) : null}
+      {canCreate && canUndoDiscard ? (
+        // Curto ("Desfazer"; so o icone na barra estreita), com o nome inteiro
+        // no rotulo: os 6 s do desfazer nao podem espremer a barra (M5).
+        <button
+          type="button"
+          className="tudo-btn tudo-undo"
+          data-variant="tonal"
+          data-size="lg"
+          aria-label={t("tudo.top.undoDiscard")}
+          title={t("tudo.top.undoDiscard")}
+          onClick={onUndoDiscard}
+        >
+          <Undo2 size={18} aria-hidden="true" />
+          <span className="tudo-btn-label">{t("tudo.top.undoShort")}</span>
+        </button>
+      ) : null}
+      {canCreate && held > 0 ? (
+        <button
+          type="button"
+          className="tudo-btn"
+          data-variant="ghost"
+          data-size="lg"
+          id="tt-retomar"
+          aria-haspopup="menu"
+          aria-expanded={heldOpen}
+          onClick={(event) => onResumeHeld?.(event.currentTarget)}
+        >
+          <i className="tudo-held-dot" aria-hidden="true" />
+          {t("tudo.top.resumeHeld", { count: held })}
+        </button>
+      ) : null}
+      {canCreate && noBranch ? (
+        <span className="tudo-nobranch" id="tt-nobranch" role="status">
+          {t("tudo.top.noBranch")}
+        </span>
+      ) : null}
       {canCreate ? (
-        <button type="button" className="tudo-btn" data-variant="primary" data-size="lg" onClick={onNewOrder}>
+        <button
+          type="button"
+          className="tudo-btn"
+          data-variant="primary"
+          data-size="lg"
+          id="tt-new"
+          disabled={noBranch}
+          aria-describedby={noBranch ? "tt-nobranch" : undefined}
+          onClick={onNewOrder}
+        >
           <Plus size={19} aria-hidden="true" />
           {t("tudo.top.newOrder")}
         </button>

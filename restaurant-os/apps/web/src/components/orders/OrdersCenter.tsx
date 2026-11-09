@@ -43,15 +43,16 @@ import { PrintButton } from "../documents/PrintButton";
 import { centralPrintingSupported } from "../../lib/desktop-bridge";
 import { CENTRAL_PRINT_CHANGE_EVENT } from "../../lib/central-print-preference";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
-import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
-import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
+import { useAuth } from "../../auth/use-auth";
+import type { SectionAccessContext } from "../../lib/section-access";
+import {
+  HeldDraftsPopover,
+  NovoPedidoModal,
+  prefetchNovoPedido,
+  useDraftOwner,
+  useHeldDrafts,
+} from "../../features/novo-pedido/novo-pedido-door";
 
-/*
- * A Tela de Tudo (07/11/2026) abre os MESMOS modais de novo pedido pelo modulo
- * desta secao (`loadSectionModule("orders")`), sob demanda: assim eles seguem
- * dentro do pacote de Pedidos, sem virar um pedaco compartilhado a mais.
- */
-export { NewDeliveryModal, NewOrderIntakeModal };
 import { orderIsEditable } from "./order-edit";
 import { withoutCentralTaken } from "../../lib/central-print-grace";
 import { withOrderEditLocale } from "./order-edit-locale";
@@ -96,6 +97,7 @@ import {
   type ChannelAutoPrintJob,
 } from "../../lib/channel-auto-print";
 import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useLandingSeen } from "../../lib/use-landing-seen";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   deriveRemoteDataState,
@@ -324,7 +326,6 @@ export function OrdersCenter({
   tables,
   canView,
   canCreate,
-  canCreateDelivery,
   canCancel,
   canEdit = false,
   canReview,
@@ -333,15 +334,21 @@ export function OrdersCenter({
   canDispatch,
   realtimeActive,
   onOpenTable,
-  onGoToFloor,
   onGoToKitchen,
   onGoToBar,
   onGoToBilling,
+  onOpenBill,
   onRefreshOperation,
   onRemoteStateChange,
   storefrontInbox,
   activationKey,
+  accessContext,
 }: {
+  /**
+   * As permissoes da sessao, para o "Novo pedido" decidir as abas e o
+   * "Cobrar agora" pelos mesmos manifestos das telas donas de cada coisa.
+   */
+  accessContext?: SectionAccessContext;
   /** Identidade da visita; a volta retida renova a mesma janela de uma montagem. */
   activationKey?: object;
   /**
@@ -357,7 +364,6 @@ export function OrdersCenter({
   tables: RestaurantTable[];
   canView: boolean;
   canCreate: boolean;
-  canCreateDelivery: boolean;
   canCancel: boolean;
   /** Editar o pedido sem mesa ja enviado (`EditOrderModal`). */
   canEdit?: boolean;
@@ -375,10 +381,11 @@ export function OrdersCenter({
   canDispatch: boolean;
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
-  onGoToFloor: () => void;
   onGoToKitchen: () => void;
   onGoToBar: () => void;
   onGoToBilling: () => void;
+  /** Abre a conta do pedido em Contas, onde o pagamento e registrado (#21). */
+  onOpenBill?: (billId: string) => void;
   onRefreshOperation: () => Promise<void>;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
@@ -539,6 +546,19 @@ export function OrdersCenter({
     () => new Map(),
   );
   /**
+   * O POUSO DO NOVO PEDIDO ("Troco R$ 21,10", "Falta receber R$ 28,90"):
+   * frase da sessao (o que o modal fez), nao dado do servidor. Fica no proprio
+   * pedido (linha e detalhe) ate o proximo pouso ou ate o operador abrir esse
+   * pedido e sair dele. Nunca some por relogio: troco que some antes de o
+   * caixa ver e dinheiro sem referencia.
+   */
+  const [landing, setLanding] = useState<{
+    orderId: string;
+    tone: "ok" | "warn";
+    text: string;
+  } | null>(null);
+  const clearLanding = useCallback(() => setLanding(null), []);
+  /**
    * ERRO DE ACAO, PRESO AO PEDIDO QUE O PRODUZIU.
    *
    * Aqui morava um `message: string | null` que virava cartao flutuante e
@@ -558,18 +578,38 @@ export function OrdersCenter({
   } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  const [newOrderStep, setNewOrderStep] = useState<
-    "intake" | "delivery" | null
-  >(null);
+  /*
+   * NOVO PEDIDO (08/11/2026): um modal so (balcao, retirada, entrega e mesa; a
+   * mesa lanca na conta pelo proprio modal, e fechar a conta e a NFC-e seguem
+   * no Caixa). `resumeKey` retoma um rascunho em espera. Fechar
+   * nunca apaga: o rascunho vai para "Retomar (N)". A entrega so aparece para
+   * quem a cria (`novoPedidoAbilities`, pelo manifesto de Pedidos).
+   */
+  const [novoPedido, setNovoPedido] = useState<{ resumeKey: string | null } | null>(null);
+  const [heldAnchor, setHeldAnchor] = useState<HTMLElement | null>(null);
+  const owner = useDraftOwner(useAuth().user);
+  const held = useHeldDrafts(owner);
+
+  // "N" abre o Novo pedido (fora de campo, sem outra camada aberta). Sem
+  // filial ativa nao ha de quem guardar o rascunho: o botao diz por que.
+  useEffect(() => {
+    if (!canCreate || !owner) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "n" && event.key !== "N") return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (document.querySelector("[role='dialog'][aria-modal='true']")) return;
+      event.preventDefault();
+      setNovoPedido((current) => current ?? { resumeKey: null });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canCreate, owner]);
 
   useEffect(() => {
-    if (
-      (newOrderStep === "intake" && !canCreate) ||
-      (newOrderStep === "delivery" && !canCreateDelivery)
-    ) {
-      setNewOrderStep(null);
-    }
-  }, [canCreate, canCreateDelivery, newOrderStep]);
+    if (novoPedido && !canCreate) setNovoPedido(null);
+  }, [canCreate, novoPedido]);
   const [autoPrint, setAutoPrint] = useState(readAutoPrintEnabled);
   useEffect(() => {
     const refresh = () => setAutoPrint(readAutoPrintEnabled());
@@ -1057,6 +1097,9 @@ export function OrdersCenter({
     });
   }, [listQuery.data]);
 
+  // O pouso sai quando o operador abre aquele pedido e depois sai dele.
+  useLandingSeen(landing?.orderId ?? null, selectedOrderId, clearLanding);
+
   const newOrderIds = useMemo(() => {
     const ids = new Set<string>();
     for (const [id, until] of newUntil) {
@@ -1537,15 +1580,47 @@ export function OrdersCenter({
           }
           actions={
             <>
+              {canCreate && held.count > 0 && (
+                <button
+                  className="orders-new-delivery orders-resume-held"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(heldAnchor)}
+                  onPointerEnter={prefetchNovoPedido}
+                  onClick={(event) =>
+                    setHeldAnchor(heldAnchor ? null : event.currentTarget)
+                  }
+                >
+                  {t("orders.center.resumeHeld", { count: held.count })}
+                </button>
+              )}
+              {canCreate && held.discarded && (
+                <button
+                  className="orders-new-delivery orders-resume-held"
+                  onClick={() => held.undo()}
+                >
+                  {t("orders.center.undoDiscard")}
+                </button>
+              )}
+              {/* Criar pedido nao depende da lista do host: o modal tem os
+                  proprios estados (cardapio com Tentar de novo, envio com
+                  chave fixa). Igual a Tela de Tudo e a tecla N (47/64). */}
               {canCreate && (
                 <button
                   className="orders-new-delivery"
-                  disabled={!isRemoteAuthorityKnown(ordersState)}
-                  onClick={() => setNewOrderStep("intake")}
+                  disabled={!owner}
+                  aria-describedby={owner ? undefined : "orders-new-nobranch"}
+                  onPointerEnter={prefetchNovoPedido}
+                  onFocus={prefetchNovoPedido}
+                  onClick={() => setNovoPedido({ resumeKey: null })}
                 >
                   <Plus size={16} /> {t("orders.center.newOrder")}
                 </button>
               )}
+              {canCreate && !owner ? (
+                <span className="orders-new-nobranch" id="orders-new-nobranch" role="status">
+                  {t("orders.center.noBranch")}
+                </span>
+              ) : null}
 
               <OrdersDisclosure
                 className="orders-tools"
@@ -1792,36 +1867,55 @@ export function OrdersCenter({
         </Suspense>
       )}</DialogPresence>
 
-      <DialogPresence>{newOrderStep === "intake" && token && canCreate && (
-        <NewOrderIntakeModal
+      {heldAnchor && owner && canCreate ? (
+        <Suspense fallback={null}>
+          <HeldDraftsPopover
+            owner={owner}
+            anchor={heldAnchor}
+            onClose={() => setHeldAnchor(null)}
+            onResume={(resumeKey) => {
+              setHeldAnchor(null);
+              setNovoPedido({ resumeKey });
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      <Suspense fallback={null}>
+      <DialogPresence>{novoPedido && token && canCreate && owner && (
+        <NovoPedidoModal
           token={token}
+          owner={owner}
+          accessContext={accessContext}
+          resumeKey={novoPedido.resumeKey}
           /*
            * Sem anuncio de sucesso: o pedido criado ENTRA na lista com o selo
            * NOVO por 120 s. E a mesma prova, no lugar certo — e ela leva o
-           * olho do operador ate o pedido, que um cartao no canto nao faz.
+           * olho do operador ate o pedido, que um cartao no canto nao faz. O
+           * selo vem do `outcome.orderId`, nao de "id que a lista nunca viu":
+           * a mesa pode lancar sobre o rascunho que ja estava na sessao (M2-6).
            */
-          onClose={(created) => {
-            setNewOrderStep(null);
-            if (created) void refresh();
-          }}
-          onOpenFloor={() => {
-            setNewOrderStep(null);
-            onGoToFloor();
-          }}
-          canOpenDelivery={canCreateDelivery}
-          onOpenDelivery={() => setNewOrderStep("delivery")}
-        />
-      )}</DialogPresence>
-
-      <DialogPresence>{newOrderStep === "delivery" && token && canCreateDelivery && (
-        <NewDeliveryModal
-          token={token}
-          onClose={(created) => {
-            setNewOrderStep(null);
-            if (created) void refresh();
+          onClose={(outcome) => {
+            setNovoPedido(null);
+            // Posto em espera: o foco vai para o "Retomar (N)", que acabou de
+            // ganhar o rascunho (sem conteudo, ele volta ao "Novo pedido").
+            if (outcome.kind === "held") {
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLElement>(".orders-resume-held")?.focus({ preventScroll: true }),
+              );
+            }
+            if (outcome.kind === "created") {
+              setLanding({ orderId: outcome.orderId, tone: outcome.tone === "warn" ? "warn" : "ok", text: outcome.feedback });
+              const until = Date.now() + 120_000;
+              setNewUntil((current) => new Map(current).set(outcome.orderId, until));
+              // Visto: a proxima leitura nao o marca de novo (um selo so).
+              seenOrderIdsRef.current?.add(outcome.orderId);
+              void refresh();
+            }
           }}
         />
       )}</DialogPresence>
+      </Suspense>
 
       <RemoteDataBoundary
         state={ordersState}
@@ -1864,6 +1958,7 @@ export function OrdersCenter({
               loading={listQuery.isLoading}
               scheduledByOrderId={scheduledByOrderId}
               newOrderIds={newOrderIds}
+              landing={landing}
               disputeDeadlineByOrderId={disputeDeadlineByOrderId}
               doneExpanded={doneExpanded}
               layoutKey={listLayoutKey}
@@ -1918,6 +2013,7 @@ export function OrdersCenter({
                   ? actionError.text
                   : null
               }
+              landing={landing && landing.orderId === selectedOrderId ? landing : null}
               onDismissActionError={() => setActionError(null)}
               onAccept={acceptChannelOrder}
               onReject={rejectChannelOrder}
@@ -1929,6 +2025,7 @@ export function OrdersCenter({
               onGoToKitchen={onGoToKitchen}
               onGoToBar={onGoToBar}
               onGoToBilling={onGoToBilling}
+              onOpenBill={can("bill.payment.register") && can("bill.view") ? onOpenBill : undefined}
               onClose={() => {
                 setSelectedOrderId(null);
               }}

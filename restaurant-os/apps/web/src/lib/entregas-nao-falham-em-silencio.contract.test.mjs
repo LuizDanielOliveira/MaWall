@@ -1813,15 +1813,24 @@ const entregadores = semComentarios(
 const ifood = semComentarios(
   ler(lib, "..", "components", "delivery", "IfoodDriverModal.tsx"),
 );
+/*
+ * A "Nova entrega" vive dentro do "Novo pedido" (W3, 09/11/2026): o dialogo e
+ * o do modal novo, e o passo de cliente e endereco leva a folha propria.
+ */
 const novaEntrega = semComentarios(
-  ler(lib, "..", "components", "delivery", "NewDeliveryModal.tsx"),
+  ler(lib, "..", "features", "novo-pedido", "NovoPedidoModal.tsx"),
 );
+const folhaNovoPedido = ler(lib, "..", "features", "novo-pedido", "novo-pedido.css");
 const folhaNovaEntrega = ler(
   lib,
   "..",
-  "components",
-  "delivery",
-  "new-delivery-v2.css",
+  "features",
+  "novo-pedido",
+  "entrega",
+  "novo-pedido-entrega.css",
+);
+const passoEntrega = semComentarios(
+  ler(lib, "..", "features", "novo-pedido", "entrega", "ClienteEntrega.tsx"),
 );
 const portaoDesign = ler(raiz, "scripts", "check-web-design-contract.mjs");
 
@@ -1998,25 +2007,30 @@ test("os quatro dialogos nascem no toque, na mola do sistema, e param sem movime
   ]) {
     assert.ok(reduzido.includes(seletor), `${seletor} nao para sem movimento`);
   }
-  /* "Nova entrega" abre a partir de Pedidos, sem a folha da Central: leva a
-     sua propria, com o mesmo desenho, e o portao de superficies planas a
-     audita desde o PR em que nasceu. */
-  assert.match(novaEntrega, /import "\.\/new-delivery-v2\.css";/);
-  assert.match(novaEntrega, /className="ndl-overlay rd-new-delivery-backdrop"/);
-  assert.match(novaEntrega, /className="ndl-modal is-wide rd-new-delivery"/);
-  assert.match(bloco(folhaNovaEntrega, ".ndl-modal.rd-new-delivery {"), origem);
+  /* A "Nova entrega" abre dentro do "Novo pedido" (W3), sem a folha da
+     Central: o dialogo nasce no toque na mola do sistema (folha do modal), o
+     passo de endereco leva a folha propria, e as duas estao no portao de
+     superficies planas desde o PR em que nasceram. */
+  assert.match(novaEntrega, /import "\.\/novo-pedido\.css";/);
+  assert.match(novaEntrega, /className="ds-modal-backdrop np-scrim"/);
+  assert.match(novaEntrega, /className="ds-modal np-modal"/);
+  assert.match(passoEntrega, /import "\.\/novo-pedido-entrega\.css";/);
+  assert.match(bloco(folhaNovoPedido, ".np-modal.ds-modal {"), origem);
+  assert.match(folhaNovoPedido, /animation: np-modal-in 360ms var\(--ros-ease-spring\) both;/);
   assert.match(
-    folhaNovaEntrega,
-    /animation: rd-new-delivery-in var\(--ros-duration-spring, 480ms\)/,
+    folhaNovoPedido,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*animation-name: np-fade !important/,
   );
   assert.match(
     folhaNovaEntrega,
-    /@media \(prefers-reduced-motion: reduce\) \{\s*\.ndl-overlay\.rd-new-delivery-backdrop,\s*\.ndl-modal\.rd-new-delivery \{\s*animation: none;/,
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*animation-name: np-fade !important/,
   );
+  assert.doesNotMatch(folhaNovoPedido, /gradient\(/);
   assert.doesNotMatch(folhaNovaEntrega, /gradient\(/);
+  assert.match(portaoDesign, /"apps\/web\/src\/features\/novo-pedido\/novo-pedido\.css",/);
   assert.match(
     portaoDesign,
-    /"apps\/web\/src\/components\/delivery\/new-delivery-v2\.css",/,
+    /"apps\/web\/src\/features\/novo-pedido\/entrega\/novo-pedido-entrega\.css",/,
   );
 });
 

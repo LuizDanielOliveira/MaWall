@@ -24,8 +24,14 @@ const readFile = async (alvo, opcoes) => {
  * ao mapa e ao balcao, e os botoes da Central atras de cada permissao), que so
  * se prova montando o `OperationalDashboard` e a Central de Entregas inteiros.
  */
-const [dashboardSource, deliverySource, courierSource, orderIntakeSource] =
-  await Promise.all([
+const [
+  dashboardSource,
+  deliverySource,
+  courierSource,
+  orderIntakeSource,
+  intakeAbilitiesSource,
+  intakeHeadSource,
+] = await Promise.all([
     readFile(
       new URL("../pages/OperationalDashboard.tsx", import.meta.url),
       "utf8",
@@ -41,8 +47,20 @@ const [dashboardSource, deliverySource, courierSource, orderIntakeSource] =
       ),
       "utf8",
     ),
+    /*
+     * O "Novo pedido" (08/11/2026): as abas do canal nascem das capacidades
+     * (`abilities.ts`, pelos manifestos) e o controle so as oferece se houver.
+     */
     readFile(
-      new URL("../components/orders/NewOrderIntakeModal.tsx", import.meta.url),
+      new URL("../features/novo-pedido/hooks/use-novo-pedido.ts", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../features/novo-pedido/model/abilities.ts", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../features/novo-pedido/ui/Sacola.tsx", import.meta.url),
       "utf8",
     ),
   ]);
@@ -93,9 +111,18 @@ test("delivery commands are rendered only behind their granular permissions", ()
     /canConfirmReturn &&\s*d\.status === "DELIVERED" &&\s*d\.settledAt &&\s*!d\.returnedAt/,
   );
   assert.match(courierSource, /tab === ["']team["']\s*&&\s*canManage/);
-  assert.match(orderIntakeSource, /canOpenDelivery &&/);
+  // Entrega so com `delivery.create` E a capacidade DELIVERY_ENABLED; mesa
+  // so com lancar e enviar no salao; cobrar so com `bill.payment.register`.
   assert.match(
-    dashboardSource,
-    /canCreateDelivery=\{sectionAllowsAction\(\s*"orders",\s*"order-create-delivery",\s*sectionAccessContext,\s*\)\}/,
+    intakeAbilitiesSource,
+    /delivery:\s*action\("orders", "order-create-delivery"\) &&\s*sectionAccessDecision\("delivery", \{ \.\.\.context, permissions: \["delivery\.view"\] \}\)\.allowed/,
   );
+  // O que `POST /bills/:id/payments` cobra, e so isso (como o Vender).
+  assert.match(intakeAbilitiesSource, /receive: can\("bill\.payment\.register"\)/);
+  assert.match(orderIntakeSource, /\.\.\.\(abilities\.delivery \? \(\["entrega"\] as const\) : \[\]\)/);
+  assert.match(orderIntakeSource, /\.\.\.\(abilities\.table \? \(\["mesa"\] as const\) : \[\]\)/);
+  assert.match(intakeHeadSource, /channel === "balcao" && !np\.canReceive && !draft\.created/);
+  // A entrega mora dentro do "Novo pedido" (W3): Pedidos passa o contexto de
+  // acesso inteiro e o modal decide pelo manifesto (acima), sem prop solta.
+  assert.doesNotMatch(dashboardSource, /canCreateDelivery=/);
 });

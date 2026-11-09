@@ -28,6 +28,8 @@ const stubs = {
   "./tudo-model": {
     minutesSince: (at, now) => Math.max(0, Math.floor((now - at) / 60_000)),
     minutesUntil: (at, now) => Math.max(0, Math.ceil((at - now) / 60_000)),
+    // A regra de quem deve (balcao e retirada) e a do modelo de verdade.
+    counterOwes: loadComponent("features/tudo/tudo-model.ts").counterOwes,
   },
   "./TudoMenu": { TudoMenu: () => null },
 };
@@ -196,3 +198,69 @@ test("barra da selecao: so o que vale para todos, e o porque do cancelar travado
 });
 
 void React;
+
+/* --------------------- 21: o balcao que ficou a receber --------------------- */
+
+const owing = (overrides = {}) =>
+  card({
+    source: "house",
+    kind: "counter",
+    stage: "prep",
+    next: null,
+    code: "B-4F21A",
+    name: "Rita",
+    totalCents: 2890,
+    paidCents: 0,
+    remainingCents: 2890,
+    deadlineAt: null,
+    cancel: { kind: "void" },
+    ...overrides,
+  });
+
+test("21: balcao e retirada com a conta aberta: o cartao diz 'falta' em alerta, sem pagamento parcial", async () => {
+  const cases = [
+    { kind: "counter", stage: "prep" },
+    { kind: "takeaway", stage: "prep" },
+    { kind: "counter", stage: "ready", next: "handOff" },
+  ];
+  for (const { kind, ...rest } of cases) {
+    const { props: p } = props({ card: owing({ kind, ...rest }) });
+    const view = await mount(TudoCardView, p);
+    const tone = [...view.element.querySelectorAll(".tudo-tone")].find((element) => element.textContent.includes("tudo.card.toReceive"));
+    assert.ok(tone, `${kind}: o cartao disse 'paga na retirada' com a conta aberta`);
+    assert.equal(tone.getAttribute("data-tone"), "warn");
+    await view.unmount();
+  }
+  // Entrega cobra na porta: nao e alerta.
+  const { props: door } = props({ card: owing({ kind: "delivery", stage: "ready", next: "dispatch" }) });
+  const view = await mount(TudoCardView, door);
+  assert.match(view.element.textContent, /tudo\.card\.payOnDelivery/);
+  await view.unmount();
+});
+
+test("21: a folha do pedido a receber oferece 'Receber', que abre a conta", async () => {
+  const sheetStubs = {
+    "react-i18next": { useTranslation: () => ({ t: (key, options) => (options?.amount ? `${key}:${options.amount}` : key) }) },
+    "./tudo-view": { money: (cents) => `R$ ${(cents / 100).toFixed(2)}`, clock: () => "20:00" },
+    "./tudo-model": { ticketLane: () => "kitchen" },
+    "../../ui/dialog-lifecycle": { useDialogLifecycle() {} },
+    "../../ui/press-origin": { applyPressOrigin() {} },
+    "../../lib/section-portals": { useSectionPortalTarget: () => document.body },
+  };
+  const { TudoDetailSheet } = loadComponent("features/tudo/TudoSheet.tsx", sheetStubs);
+  const abilities = { accept: false, reject: false, dispatch: false, handOff: true, cancel: false, kitchenReady: false, barReady: false };
+  const actions = { busy: new Set(), feedback: new Map() };
+  const base = { courierName: null, abilities, actions, onClose() {}, onAccept() {}, onReject() {}, onDispatch() {}, onHandOff() {}, onCancel() {}, onOpenOrders() {}, onOpenTable: null };
+  const opened = [];
+  const view = await mount(TudoDetailSheet, { ...base, card: owing(), onOpenBill: () => opened.push("bill") });
+  const receive = document.querySelector("#tudo-detail-receive");
+  assert.ok(receive, "a folha nao ofereceu Receber");
+  assert.equal(receive.textContent, "tudo.sheet.detail.receive:R$ 28.90");
+  await click(receive);
+  assert.deepEqual(opened, ["bill"]);
+  await view.unmount();
+  // Sem a permissao (a tela nao passa a acao), nada de Receber.
+  const plain = await mount(TudoDetailSheet, { ...base, card: owing() });
+  assert.equal(document.querySelector("#tudo-detail-receive"), null);
+  await plain.unmount();
+});

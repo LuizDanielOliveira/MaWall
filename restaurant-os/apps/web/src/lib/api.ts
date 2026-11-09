@@ -10922,11 +10922,11 @@ export const api = {
      * chave nova nao ha o que deduplicar, e uma resposta perdida seguida de
      * retentativa vira SEGUNDA venda de balcao e SEGUNDA conta.
      *
-     * Opcional de proposito: `NewOrderIntakeModal` ainda chama sem chave, e
-     * mudar aquele caminho e outro trabalho. Quem passa a chave ganha a
-     * protecao; quem nao passa fica exatamente como estava.
+     * Obrigatoria: o Vender passa a chave do rascunho da venda; o "Novo
+     * pedido" tem o cliente proprio (`features/novo-pedido/api`), sempre com
+     * a chave do rascunho. Venda de balcao sem chave nao existe mais.
      */
-    options: { idempotencyKey?: string } = {},
+    options: { idempotencyKey: string },
   ) {
     return apiFetch<{ order: Order }>("/orders/direct", {
       method: "POST",
@@ -11596,38 +11596,6 @@ export const api = {
         body: { address, ...(point ? { lat: point.lat, lng: point.lng } : {}) },
       },
     );
-  },
-  deliveryCreate(
-    token: string,
-    body: {
-      customerName: string;
-      phone?: string;
-      address: string;
-      lat?: number;
-      lng?: number;
-      outOfRangeReason?: string;
-      brandId?: string;
-      /** Como o cliente vai pagar na porta; o troco e conta do servidor. */
-      payment?: PanelPaymentChoice;
-      items: Array<{
-        productId: string;
-        qty: number;
-        /** Complementos da linha, como na venda de balcao. */
-        modifiers?: Array<{ modifierId: string; quantity: number }>;
-      }>;
-    },
-  ) {
-    return apiFetch<{
-      id: string;
-      code: string;
-      totalCents: number;
-      deliveryFeeCents: number | null;
-      addressLine: string;
-    }>("/delivery", {
-      token,
-      method: "POST",
-      body,
-    });
   },
   deliveryConfig(token: string) {
     return apiFetch<DeliveryConfig>("/delivery/config", { token });

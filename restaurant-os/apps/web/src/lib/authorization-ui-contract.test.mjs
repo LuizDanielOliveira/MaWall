@@ -310,11 +310,11 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
   assert.match(pad, /canEditDraft/);
   assert.match(pad, /canCancelDraft/);
   assert.match(pad, /canSend/);
-  assert.match(orders, /newOrderStep === "intake" && token && canCreate/);
-  assert.match(
-    orders,
-    /newOrderStep === "delivery" && token && canCreateDelivery/,
-  );
+  // O "Novo pedido" (08/11/2026) so monta com `order.create`; a entrega
+  // (W3, dentro dele) so aparece com `delivery.create`, decidida pelo
+  // manifesto de Pedidos em `novoPedidoAbilities` (operational-rbac).
+  assert.match(orders, /novoPedido && token && canCreate && owner/);
+  assert.match(orders, /accessContext=\{accessContext\}/);
   assert.match(alerts, /enabled: Boolean\(token && canViewShift\)/);
   assert.match(alerts, /manageAuthorityRef\.current = canManage/);
   assert.match(alerts, /!token \|\| !manageAuthorityRef\.current/);

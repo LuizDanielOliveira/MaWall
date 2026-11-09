@@ -185,6 +185,24 @@ test("pointer activation establishes the real launcher before the form opens", a
   }
 });
 
+test("the touch and compact edit target keeps 44px in the flex row, not the loose 36px basis", async () => {
+  for (const [width, touch] of [[768, false], [1023, false], [1024, true], [1920, true]]) {
+    const removeStyle = categoryStyles(width, touch);
+    const view = await mount(RailApp);
+    try {
+      const computed = window.getComputedStyle(view.element.querySelector(".mw-rail__edit"));
+      // In a row flex container the basis wins over `width`: 36px here made a 36x44 target.
+      assert.equal(computed.flexBasis, "44px", `${width}px touch=${touch}: flex-basis`);
+      assert.equal(computed.flexShrink, "0", `${width}px touch=${touch}: the pencil never shrinks`);
+      assert.equal(computed.width, "44px", `${width}px touch=${touch}: width`);
+      assert.equal(computed.height, "44px", `${width}px touch=${touch}: height`);
+    } finally {
+      await view.unmount();
+      removeStyle();
+    }
+  }
+});
+
 test("44px edit target has no absolute pseudo-element covering category selection", () => {
   for (const [width, touch] of [[768, false], [1023, false], [1024, true]]) {
     const removeStyle = categoryStyles(width, touch);

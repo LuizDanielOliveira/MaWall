@@ -208,8 +208,9 @@ test("a tela manda a chave, e so a apaga quando a venda confirma", () => {
 test("o cliente e o servidor continuam falando da mesma rota", () => {
   assert.match(
     clienteApi,
-    /options: \{ idempotencyKey\?: string \} = \{\},[\s\S]{0,200}"\/orders\/direct"/,
-    "a assinatura precisa aceitar a chave de fora",
+    // Desde a revisao W0-W3 (67) a chave e obrigatoria: venda sem chave nao existe.
+    /options: \{ idempotencyKey: string \},[\s\S]{0,200}"\/orders\/direct"/,
+    "a assinatura precisa exigir a chave de fora",
   );
   assert.match(
     controlador,

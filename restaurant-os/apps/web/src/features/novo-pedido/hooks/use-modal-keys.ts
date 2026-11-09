@@ -1,0 +1,107 @@
+import { useEffect, useRef, type RefObject } from "react";
+import { CHANNELS, type Channel } from "../model/draft";
+
+/*
+ * O TECLADO DO MODAL.
+ *
+ * Escuta o `document` (antes do `window`, onde o AppShell abre a paleta com
+ * "/" e Ctrl/Cmd+K): com o modal por cima, essas teclas sao DELE e param
+ * aqui (`stopPropagation`). Alt+1..4 troca o canal pelo `code` da tecla (no
+ * Mac a Option muda o caractere, nao o codigo). Ctrl/Cmd+Enter cria (ou
+ * adiciona o item em montagem). PgUp/PgDn paginam. 1-9 escolhem na montagem.
+ *
+ * O Esc em camadas nao mora aqui: e o `onClose` do `useDialogLifecycle`.
+ * Comentario sem acento (catraca de i18n).
+ */
+
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
+export type KeyBridge = {
+  confirmBuild?: () => void;
+  digit?: (n: number) => void;
+  page?: (dir: 1 | -1) => void;
+};
+
+export function useModalKeys(input: {
+  dialogRef: RefObject<HTMLElement | null>;
+  bridge: RefObject<KeyBridge>;
+  building: boolean;
+  view: "menu" | "build" | "conferir";
+  onSearch: () => void;
+  onChannel: (channel: Channel) => void;
+  onSubmit: () => void;
+}) {
+  const latest = useRef(input);
+  latest.current = input;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const current = latest.current;
+      const dialog = current.dialogRef.current;
+      if (!dialog || !dialog.isConnected || dialog.closest("[inert]")) return;
+      // So o dialogo de cima: outro modal aberto por cima (ou fora) manda.
+      const active = document.activeElement;
+      if (active && active !== document.body && !dialog.contains(active)) return;
+      // Modo teclado: as dicas de tecla (1-9, /, Alt+1..4) so aparecem depois
+      // de uma tecla de verdade, e somem no primeiro toque ou clique.
+      if (!MODIFIER_KEYS.has(event.key)) dialog.setAttribute("data-kbd", "");
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
+      const mod = event.ctrlKey || event.metaKey;
+      const stop = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+
+      if (event.altKey && !mod) {
+        const digit = /^Digit([1-4])$/.exec(event.code)?.[1];
+        if (digit) {
+          stop();
+          current.onChannel(CHANNELS[Number(digit) - 1]);
+          return;
+        }
+      }
+      if (mod && event.key === "Enter") {
+        stop();
+        if (current.building && current.bridge.current?.confirmBuild) current.bridge.current.confirmBuild();
+        else current.onSubmit();
+        return;
+      }
+      if (event.key === "/" && target instanceof HTMLInputElement && target.id === "np-search") {
+        stop();
+        target.select();
+        return;
+      }
+      if ((!typing && event.key === "/") || (mod && (event.key === "k" || event.key === "K"))) {
+        stop();
+        current.onSearch();
+        return;
+      }
+      if (!typing && (event.key === "PageDown" || event.key === "PageUp")) {
+        stop();
+        current.bridge.current?.page?.(event.key === "PageDown" ? 1 : -1);
+        return;
+      }
+      if (current.building && !typing && !mod && !event.altKey && /^[1-9]$/.test(event.key)) {
+        stop();
+        current.bridge.current?.digit?.(Number(event.key));
+        return;
+      }
+      if (
+        current.building &&
+        event.key === "Enter" &&
+        !typing &&
+        !(target && target.closest("button, a, [role='button']"))
+      ) {
+        stop();
+        current.bridge.current?.confirmBuild?.();
+      }
+    };
+    const onPointer = () => latest.current.dialogRef.current?.removeAttribute("data-kbd");
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, []);
+}

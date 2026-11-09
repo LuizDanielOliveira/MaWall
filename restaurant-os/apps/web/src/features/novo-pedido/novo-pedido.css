@@ -1,0 +1,3356 @@
+/*
+ * NOVO PEDIDO (08/11/2026) -- o modal no material da Tela de Tudo.
+ *
+ * So tokens da casa (--ros-*): o tema escuro e a cor da filial vem de graca.
+ * Sem gradiente (contrato de desenho). `tudo.css` so carrega com a Tela de
+ * Tudo; os primitivos usados aqui (botao, chip, cartao de raio 12 com barra
+ * de 3 px, pilula) sao copiados com os MESMOS valores, e um contrato confere
+ * os dois para nao se afastarem. Nada rola por dentro: tudo pagina.
+ */
+
+.np-scrim.ds-modal-backdrop {
+  padding: 0;
+  background: var(--ros-overlay);
+  backdrop-filter: none;
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+
+.np-modal.ds-modal {
+  --np-pad: 16px;
+  --np-gap: 12px;
+  --np-sunk: color-mix(in srgb, var(--ros-text) 7%, var(--ros-surface-raised));
+  --np-cart-w: clamp(464px, calc(430px + (80vw - 1040px) / 4), 470px);
+  display: flex;
+  flex-direction: column;
+  width: min(clamp(1040px, 80vw, 1240px), calc(100vw - 64px));
+  height: min(clamp(680px, 85vh, 760px), calc(100dvh - 64px));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-canvas);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  box-shadow: var(--ros-shadow-lg);
+  transform-origin: var(--ros-origin-x, 50%) var(--ros-origin-y, 50%);
+  animation: np-modal-in 360ms var(--ros-ease-spring) both;
+}
+
+/* Janela baixa (notebook com a barra do navegador, 1280 x 640): a margem de
+   16 px da janela estreita, 32 px a mais para a sacola caber. */
+@media (max-height: 720px) {
+  .np-modal.ds-modal[data-mode="wide"] {
+    height: calc(100dvh - 32px);
+  }
+}
+
+@media (max-width: 1279px) {
+  .np-modal.ds-modal[data-mode="wide"] {
+    --np-cart-w: 464px;
+    width: calc(100vw - 32px);
+    height: min(680px, calc(100dvh - 32px));
+  }
+}
+
+.np-modal.ds-modal[data-mode="portrait"] {
+  width: calc(100vw - 32px);
+  height: calc(100dvh - 32px);
+}
+
+.np-modal.ds-modal[data-mode="phone"] {
+  --np-pad: 12px;
+  --np-gap: 8px;
+  width: 100vw;
+  height: calc(100dvh - 48px);
+  align-self: end;
+  border-radius: var(--ros-radius-lg) var(--ros-radius-lg) 0 0;
+  animation: np-sheet-up var(--ros-duration-drawer) var(--ros-ease-drawer) both;
+}
+
+.np-scrim[data-dialog-exit] .np-modal {
+  animation: np-modal-out 180ms var(--ros-ease-exit) forwards;
+}
+
+@keyframes np-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes np-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes np-modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes np-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.np-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ------------------------------ primitivos ------------------------------ */
+
+.np-btn {
+  --np-btn-h: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--np-btn-h);
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-btn[data-v="primary"] {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+/* A3: o botao que ainda nao pode nao acende no hover. */
+.np-btn[data-v="primary"]:hover:not([aria-disabled="true"]):not(:disabled) {
+  background: var(--ros-brand-strong);
+}
+
+.np-btn[data-v="tonal"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.np-btn[data-v="ghost"] {
+  border-color: var(--ros-border);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+.np-btn[data-v="ghost"]:hover:not([aria-disabled="true"]):not(:disabled) {
+  background: var(--np-sunk);
+}
+
+.np-btn[data-v="danger"] {
+  background: var(--ros-danger);
+  color: var(--ros-on-brand);
+}
+
+.np-btn:active:not([aria-disabled="true"]):not(:disabled) {
+  transform: scale(0.97);
+}
+
+.np-btn[aria-disabled="true"],
+.np-btn:disabled {
+  border-color: var(--ros-border);
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.np-btn:focus-visible,
+.np-chip:focus-visible,
+.np-tile:focus-visible,
+.np-link:focus-visible,
+.np-icon-btn:focus-visible,
+.np-x:focus-visible,
+.np-espera:focus-visible,
+.np-brand:focus-visible,
+.np-seg button:focus-visible,
+.np-payopt:focus-visible,
+.np-xbtn:focus-visible,
+.np-pop-item:focus-visible,
+.np-flavor:focus-visible,
+.np-tabs button:focus-visible,
+.np-line-main:focus-visible,
+.np-split button:focus-visible,
+.np-legend button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-chip:hover:not([aria-disabled="true"]) {
+  background: var(--np-sunk);
+}
+
+.np-chip[aria-checked="true"],
+.np-chip[aria-pressed="true"],
+.np-chip[data-on] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.np-chip[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.np-chip[data-off] {
+  display: none;
+}
+
+.np-chip .np-ct {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-chip .np-pr {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.np-sq,
+.np-mk {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c, var(--mk, var(--ros-border-strong)));
+}
+
+.np-mk {
+  background: var(--mk, var(--ros-border-strong));
+}
+
+.np-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Desabilitado parece desabilitado: sem a cor da marca e sem o sublinhado (63). */
+.np-link:disabled,
+.np-link[aria-disabled="true"] {
+  color: var(--ros-text-muted);
+  text-decoration-color: transparent;
+  cursor: not-allowed;
+}
+
+.np-icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+.np-icon-btn:hover:not([aria-disabled="true"]):not(:disabled) {
+  background: var(--np-sunk);
+  color: var(--ros-text);
+}
+
+.np-icon-btn[aria-disabled="true"],
+.np-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.np-kbd {
+  display: none;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--ros-border);
+  border-radius: 6px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font: 700 var(--ros-text-xs) / 1 var(--ros-font-ui);
+}
+
+.np-input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-md);
+}
+
+/* O anel da casa, como na Tela de Tudo (62): os campos, a busca e a observacao. */
+.np-input:focus {
+  outline: none;
+  border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-input::placeholder {
+  color: var(--ros-text-muted);
+}
+
+.np-input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+
+.np-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.np-msg > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.np-msg[data-tone="warn"] > svg {
+  color: var(--ros-warning-strong);
+}
+
+.np-msg[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+.np-help {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.np-box {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+}
+
+.np-box[data-tone="warn"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+
+.np-brandbox {
+  flex-direction: row;
+  align-items: center;
+}
+
+.np-brandbox .np-msg {
+  flex: 1;
+}
+
+
+.np-one {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* -------------------------------- cabecalho ------------------------------ */
+
+.np-top {
+  flex: none;
+}
+
+.np-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px var(--np-pad) 8px;
+}
+
+.np-modal:not([data-mode="wide"]) .np-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.np-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.np-sp {
+  flex: 1 1 auto;
+}
+
+.np-title {
+  flex: none;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.np-seg {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+}
+
+.np-modal[data-mode="phone"] .np-seg {
+  flex: 1 1 auto;
+}
+
+.np-seg-ind {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border: 1px solid var(--ros-brand);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-soft);
+  pointer-events: none;
+}
+
+.np-seg-ind[data-ready] {
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-spring),
+    width var(--ros-duration-base) var(--ros-ease-spring);
+}
+
+.np-seg button {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.np-seg button[aria-checked="true"] {
+  color: var(--ros-text);
+}
+
+.np-seg button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.np-seg .np-ov {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  visibility: hidden;
+}
+
+.np-seg:focus-within .np-ov {
+  visibility: visible;
+}
+
+.np-modal[data-mode="phone"] .np-seg button {
+  padding: 0 6px;
+}
+
+.np-modal[data-mode="phone"] .np-seg button > svg {
+  display: none;
+}
+
+.np-brand {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+  max-width: 240px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  animation: np-pop-in var(--ros-duration-base) var(--ros-ease-spring) both;
+}
+
+.np-brand .np-nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-brand.np-static {
+  cursor: default;
+  color: var(--ros-text-soft);
+}
+
+.np-espera {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.np-espera:hover {
+  background: var(--np-sunk);
+}
+
+.np-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.np-x:hover {
+  background: var(--np-sunk);
+}
+
+.np-banners {
+  padding: 0 var(--np-pad) 8px;
+}
+
+.np-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.np-banner > svg {
+  flex: none;
+  color: var(--ros-warning-strong);
+}
+
+/* Sem contato com o servidor: o texto ocupa o meio e o "Tentar de novo" fica ao fim. */
+.np-banner-tx {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.np-banner > .np-link {
+  flex: none;
+  min-height: 44px;
+  margin: -8px 0;
+}
+
+/* --------------------------------- corpo --------------------------------- */
+
+.np-body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) var(--np-cart-w);
+  gap: 12px;
+  min-height: 0;
+  padding: 0 var(--np-pad) 12px;
+}
+
+.np-body.np-body-full {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.np-modal:not([data-mode="wide"]) .np-body {
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 8px;
+}
+
+.np-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-gap);
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+}
+
+.np-workin,
+.np-main,
+.np-xfade {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--np-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.np-xfade {
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+
+.np-workin {
+  animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
+}
+
+.np-cart-tab {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* --------------------------------- cardapio ------------------------------ */
+
+.np-catalog {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.np-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 6px 0 16px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+}
+
+.np-search:focus-within {
+  border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-md);
+  outline: none;
+}
+
+/* A pilula desenha o foco; o campo de dentro nunca ganha um segundo anel. */
+.np-modal .np-search input:focus,
+.np-modal .np-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.np-search input::placeholder {
+  color: var(--ros-text-muted);
+}
+
+.np-search .np-kbd {
+  margin-right: 8px;
+}
+
+/* As dicas de tecla so no modo teclado (a primeira tecla liga, o toque desliga). */
+.np-modal[data-kbd] .np-kbd {
+  display: inline-grid;
+}
+
+.np-cats {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* So os radios no grupo (66); os chips continuam itens da linha de `.np-cats`. */
+.np-cats-in {
+  display: contents;
+}
+
+/* A caixa passa 4 px da grade (o anel de foco do ladrilho da borda aparece inteiro). */
+.np-gridwrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: -4px;
+  overflow: hidden;
+}
+
+/* Cada linha tem a altura do maior ladrilho dela (M9); a pagina cheia estica as linhas ate o fim da caixa. */
+.np-grid {
+  padding: 4px;
+  display: grid;
+  grid-template-columns: repeat(var(--np-cols, 3), minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-content: start;
+  gap: 8px;
+  animation: np-page-in 240ms var(--ros-ease-standard) both;
+}
+
+.np-grid[data-full] {
+  height: 100%;
+  align-content: stretch;
+}
+
+.np-grid[data-rows] {
+  gap: 6px;
+}
+
+.np-grid[data-dir="prev"] {
+  --np-dx: -24px;
+}
+
+@keyframes np-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--np-dx, 24px));
+  }
+}
+
+.np-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 12px 11px 14px;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.np-tile::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--c, var(--ros-border-strong));
+}
+
+.np-tile:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.np-tile:active:not([aria-disabled="true"]) {
+  transform: scale(0.98);
+}
+
+.np-tile[data-in],
+.np-tile[data-in]:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-brand);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.np-tile[data-hl] {
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-tile[aria-disabled="true"] {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.np-tile[aria-disabled="true"] .np-nm {
+  color: var(--ros-text-soft);
+  text-decoration: line-through;
+}
+
+.np-tile .np-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A linha do nome tem a mesma altura do nome (o valor flutua nela). */
+.np-tile .np-r1 {
+  display: block;
+  min-width: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.np-tile .np-amt {
+  float: right;
+  margin-left: 8px;
+  font-family: var(--ros-font-ui);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* O nome contorna o valor (so a 1a linha estreita); quebra so entre palavras. */
+.np-tile .np-nm {
+  display: inline;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+/* A linha de baixo tem sempre 22 px (a conta da pagina usa esse numero). */
+.np-tile .np-r2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  line-height: 1.2;
+}
+
+/*
+ * Valor embaixo do nome (a pagina toda): o nome usa a largura inteira em ate
+ * 3 linhas e o "com opcoes" vira a seta ao lado do valor (a mesma das linhas
+ * do celular).
+ */
+.np-nw {
+  white-space: nowrap;
+}
+
+.np-grid[data-below] .np-tile .np-nm {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.np-tile .np-r2-below {
+  align-items: center;
+  gap: 2px;
+}
+
+.np-tile .np-r2-below .np-amt {
+  float: none;
+  margin: 0;
+}
+
+.np-opt {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.np-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
+.np-tag[data-tone="warn"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.np-q {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  font: 750 var(--ros-text-xs) / 1 var(--ros-font-ui);
+  font-variant-numeric: tabular-nums;
+  animation: np-pop-in var(--ros-duration-base) var(--ros-ease-spring) both;
+}
+
+.np-q.tick {
+  animation: np-bump var(--ros-duration-base) var(--ros-ease-spring) both;
+}
+
+@keyframes np-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes np-bump {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+.np-warnin {
+  position: absolute;
+  inset: auto 6px 6px 6px;
+  padding: 4px 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  text-align: center;
+  animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
+}
+
+.np-tile.np-row {
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 10px 6px 14px;
+}
+
+.np-tile.np-row .np-tx {
+  flex: 1 1 auto;
+}
+
+.np-tile.np-row .np-nm {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.np-tile.np-row .np-q {
+  position: static;
+}
+
+.np-tile.np-row > .np-amt {
+  flex: none;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-chev {
+  flex: none;
+  color: var(--ros-text-soft);
+}
+
+.np-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 16px;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  text-align: center;
+}
+
+.np-pager {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.np-pager-lbl {
+  min-width: 64px;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-dots {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 4px;
+}
+
+.np-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ros-border-strong);
+}
+
+.np-dots i[data-on] {
+  background: var(--ros-brand);
+}
+
+.np-tilewarn {
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+/* -------------------------------- montagem ------------------------------- */
+
+.np-build,
+.np-full {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.np-build-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.np-build-head h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ros-text-md);
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-build-head small {
+  flex: none;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.np-back {
+  flex: none;
+}
+
+.np-drop {
+  color: var(--ros-danger-strong);
+}
+
+.np-build-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.np-build-body.is-pizza {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.np-build-col {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.np-build-groups {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.np-build-groups > [hidden] {
+  display: none;
+}
+
+.np-sec-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+/* A dica do grupo nunca quebra: escolher nao muda a altura medida do grupo (R2). */
+.np-sec-h small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.np-sec-h small.np-reqok {
+  padding: 3px 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  font-weight: 750;
+}
+
+.np-sec-h small.np-req {
+  padding: 3px 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-weight: 750;
+}
+
+.np-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.np-group[data-miss] .np-sec-h .np-gname {
+  color: var(--ros-warning-strong);
+}
+
+.np-group[data-miss] .np-chip:not([aria-disabled="true"]),
+.np-group[data-miss] .np-flavor:not([aria-disabled="true"]) {
+  border-color: var(--ros-warning);
+}
+
+.np-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.np-opts .np-kbd {
+  height: 20px;
+  min-width: 20px;
+  padding: 0 5px;
+}
+
+.np-qopts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.np-qopt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 2px 2px 2px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+}
+
+.np-qopt[data-on] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.np-qopt .np-tx {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.np-qopt b {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.np-qopt small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.np-step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.np-step button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.np-step button:hover:not([aria-disabled="true"]) {
+  background: var(--np-sunk);
+}
+
+.np-step button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.np-step .np-gone,
+.np-build-groups[data-measure] .np-gone {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.np-step .np-n {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-step .np-n > span {
+  animation: np-digit 160ms var(--ros-ease-standard) both;
+}
+
+/* 44 px fixos (o "Trocar" e um alvo de 44): a divisao das paginas conta esse numero. */
+.np-earlier {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  margin: 0;
+  padding: 0 4px 0 12px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+}
+
+.np-earlier:empty {
+  background: transparent;
+}
+
+.np-earlier > svg {
+  flex: none;
+  color: var(--ros-success-strong);
+}
+
+.np-earlier .np-tx {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-inote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.np-lbl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+.np-build-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ros-border);
+}
+
+.np-build-foot .np-falta {
+  flex: 1 1 auto;
+}
+
+.np-build-foot #np-build-add {
+  min-height: 52px;
+  padding: 0 20px;
+  font-size: var(--ros-text-md);
+}
+
+.np-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * Celular (L2-3): o "Falta" numa linha so (o rodape nunca muda de altura,
+ * e a divisao dos grupos conta com isso) e, embaixo, a quantidade e o botao,
+ * que encolhe com reticencia por dentro e nunca e cortado pela borda.
+ */
+.np-modal[data-mode="phone"] .np-build-foot {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.np-modal[data-mode="phone"] .np-build-foot .np-falta {
+  flex: 1 1 100%;
+}
+
+.np-modal[data-mode="phone"] .np-build-foot .np-falta .np-one {
+  -webkit-line-clamp: 1;
+}
+
+.np-modal[data-mode="phone"] .np-build-foot #np-build-add {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 12px;
+  font-size: var(--ros-text-sm);
+}
+
+.np-modal[data-mode="phone"] .np-build-foot #np-build-add[data-next] > svg {
+  display: none;
+}
+
+.np-nudge {
+  animation: np-nudge 260ms var(--ros-ease-standard);
+}
+
+@keyframes np-nudge {
+  30% {
+    transform: translateX(-3px);
+  }
+  70% {
+    transform: translateX(3px);
+  }
+}
+
+/* pizza */
+.np-disc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.np-disc svg .np-half {
+  cursor: pointer;
+}
+
+.np-fillp {
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+
+.np-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.np-legend button,
+.np-legend-whole {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-legend-whole {
+  cursor: default;
+}
+
+.np-legend button[aria-pressed="true"] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+}
+
+.np-legend span {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.np-legend b {
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+}
+
+.np-rule {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.np-pz {
+  gap: 8px;
+}
+
+.np-pz .np-group {
+  gap: 6px;
+}
+
+/* Tamanho numa linha so (titulo e opcoes), como no prototipo. */
+.np-pz .np-pzsize {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
+/* Largo ate 1300 px (1024 e 1280): o chip de tamanho mais justo, como o
+   prototipo faz nessas larguras. A 1024 os 4 tamanhos quebravam em 2 linhas e
+   a lista de sabores perdia uma linha inteira (2 sabores por pagina, "1 de 5");
+   a 1280x640 o titulo "Tamanho" so cabe na linha dos chips assim, e a lista
+   ganha a segunda linha de sabores. */
+@media (max-width: 1300px) {
+  .np-modal[data-mode="wide"] .np-pz .np-pzsize {
+    column-gap: 4px;
+  }
+
+  .np-modal[data-mode="wide"] .np-pzsize .np-opts {
+    gap: 4px;
+  }
+
+  .np-modal[data-mode="wide"] .np-pzsize .np-chip {
+    padding: 0 7px;
+  }
+}
+
+/* Borda e os outros grupos da pizza: grade de colunas iguais, valor embaixo do nome. */
+.np-borda .np-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+}
+
+.np-borda .np-chip {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: 2px 8px;
+  border-radius: var(--ros-radius-sm);
+  line-height: 1.15;
+  text-align: center;
+}
+
+.np-flvgroup {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/*
+ * Busca e Inteira | Meio a meio numa linha (em 1024 a busca fica com ~130
+ * px, cabe "Metade 1..."); sem lugar, o interruptor desce inteiro (nunca
+ * cortado, L2-5).
+ */
+.np-flv-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.np-flvq {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.np-split {
+  display: flex;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+}
+
+.np-split button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.np-split button[aria-checked="true"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.np-flvbox {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Linha de 44 no minimo; cresce com o nome inteiro (M7). A paginacao conta a altura de cada linha. */
+.np-flavors {
+  display: grid;
+  grid-template-columns: repeat(var(--np-cols, 2), minmax(0, 1fr));
+  grid-auto-rows: minmax(44px, auto);
+  gap: 5px;
+}
+
+.np-flavor {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-flavor:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-border-strong);
+}
+
+.np-flavor[aria-pressed="true"] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.np-flavor[aria-disabled="true"] {
+  border-style: dashed;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.np-flavor[aria-disabled="true"] b {
+  color: var(--ros-text-soft);
+  text-decoration: line-through;
+}
+
+.np-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
+.np-flavor[aria-pressed="true"] .np-num {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+/* O nome inteiro, sem reticencia (M7); a linha do "Metade N" embaixo. Alturas de 1,2 (a paginacao usa). */
+.np-fx {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.np-fx b {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.np-half {
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
+.np-flavor .np-pr {
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.np-flavor .np-paused {
+  color: var(--ros-warning-strong);
+  font-weight: 750;
+}
+
+/*
+ * Celular (L2-5), como o prototipo: a pizza numa coluna so. Saem o desenho do
+ * disco, a regra (o valor esta no botao), a observacao do item e o titulo
+ * "2 - Sabores" (a busca ja diz) -- medido a 360 x 740, sem isso nao sobrava
+ * nenhuma linha de sabor; a observacao que ja existe fica guardada e sai na
+ * linha. As metades ficam lado a lado em cima, alvo para trocar a metade;
+ * Inteira | Meio a meio desce inteiro para a linha de baixo da busca.
+ */
+.np-modal[data-mode="phone"] .np-build-body.is-pizza {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.np-modal[data-mode="phone"] .np-disc > svg,
+.np-modal[data-mode="phone"] .np-disc .np-rule,
+.np-modal[data-mode="phone"] .np-disc .np-inote,
+.np-modal[data-mode="phone"] .np-flvgroup > .np-sec-h {
+  display: none;
+}
+
+.np-modal[data-mode="phone"] .np-disc {
+  gap: 6px;
+}
+
+.np-modal[data-mode="phone"] .np-legend {
+  flex-direction: row;
+}
+
+.np-modal[data-mode="phone"] .np-legend > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.np-modal[data-mode="phone"] .np-flvq,
+.np-modal[data-mode="phone"] .np-split {
+  flex: 1 1 100%;
+}
+
+.np-modal[data-mode="phone"] .np-split button {
+  flex: 1 1 0;
+}
+
+/* --------------------------------- sacola -------------------------------- */
+
+.np-cart {
+  gap: 8px;
+}
+
+.np-callname {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 48px;
+}
+
+.np-soft {
+  color: var(--ros-text-soft);
+  font-weight: 600;
+}
+
+.np-who {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.np-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.np-ok {
+  color: var(--ros-success-strong);
+}
+
+/* --------------------------- entrega na sacola --------------------------- */
+
+/* "Quem pede": o resumo do cliente mora so aqui (M2). Toque volta ao passo 1. */
+.np-who-sum {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-who-sum::before {
+  content: "";
+  align-self: stretch;
+  width: 3px;
+  margin: 4px 0;
+  border-radius: 3px;
+  background: var(--ros-border-strong);
+}
+
+.np-who-sum[data-done]::before {
+  background: var(--ros-success);
+}
+
+/* Mesa com a conta pedida (ou rascunho alheio): a barra fica ambar (M3). */
+.np-who-sum[data-warn]::before {
+  background: var(--ros-warning);
+}
+
+.np-who-sum[data-warn] > svg {
+  color: var(--ros-warning-strong);
+}
+
+.np-who-sum:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-border-strong);
+}
+
+.np-who-sum .np-tx {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.np-who-sum b {
+  overflow: hidden;
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-who-sum small {
+  min-width: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.np-who-sum[data-missing] small {
+  color: var(--ros-text-muted);
+}
+
+/* A rua que encolhe sem cortar palavra (R5): uma linha, o numero sempre fica. */
+.np-fit {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.np-fit[data-wrap] {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ------------------------- etapas da entrega (largo) ------------------------ */
+
+.np-prog {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.np-prog-step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.np-prog-step i {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.np-prog-step[aria-current="step"] {
+  color: var(--ros-text);
+}
+
+.np-prog-step[aria-current="step"] i {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.np-prog-back {
+  min-height: 44px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.np-prog-back:hover:not([aria-disabled="true"]) {
+  background: var(--np-sunk);
+}
+
+.np-prog-back[data-tone="ok"] i {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.np-prog-back[data-tone="warn"] {
+  border-color: var(--ros-warning);
+}
+
+.np-prog-back[data-tone="warn"] i {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.np-prog-back .np-miss {
+  color: var(--ros-warning-strong);
+  font-weight: 650;
+}
+
+.np-prog-back .np-lnk {
+  margin-left: 4px;
+  color: var(--ros-brand-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.np-prog-sep {
+  flex: 0 0 24px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ros-border-strong);
+}
+
+.np-prog .np-sp {
+  flex: 1 1 auto;
+}
+
+.np-prog #np-go-menu,
+.np-prog #np-skip {
+  flex: none;
+}
+
+.np-tabs button[data-done] .np-no {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.np-sugcard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--ros-brand);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-carthead {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+
+.np-carthead .np-sec-h {
+  flex: 1;
+  min-width: 0;
+}
+
+.np-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+}
+
+.np-ghost-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px dashed var(--ros-brand);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  white-space: nowrap;
+  animation: np-pop-in var(--ros-duration-base) var(--ros-ease-spring) both;
+}
+
+.np-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.np-more:hover {
+  background: var(--np-sunk);
+}
+
+.np-bump {
+  animation: np-bump var(--ros-duration-base) var(--ros-ease-spring) both;
+}
+
+.np-lines {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A linha: quantidade (coluna fixa de 116 px) · nome e escolhas inteiros · valor. */
+.np-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  column-gap: 4px;
+  align-items: start;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.np-line.has-fix {
+  grid-template-columns: 116px minmax(0, 1fr) auto;
+}
+
+.np-line[data-off] {
+  display: none;
+}
+
+.np-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  pointer-events: none;
+  animation: np-glow 900ms var(--ros-ease-standard) forwards;
+}
+
+@keyframes np-glow {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/*
+ * O chip da quantidade pela GEOMETRIA, sem atraso: fechado, o "2x" tem 28 px e
+ * fica no meio (44-72 px); o - ocupa 0-44 e o + 72-116, fora dele. Mouse: a
+ * linha abre ao passar por cima e o -/+ valem no 1o clique. Toque: o -/+ ficam
+ * escondidos e sem toque ate abrir; o 1o toque em qualquer ponto da coluna so
+ * abre. Teclado: o foco abre. O meio e o numero e nunca muda a quantidade.
+ */
+.np-qbox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 116px;
+  height: 44px;
+}
+
+.np-qbox > .np-qbtn {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.np-qbox .np-qty {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  white-space: nowrap;
+  height: 40px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  font: 750 var(--ros-text-sm) / 1 var(--ros-font-ui);
+  font-variant-numeric: tabular-nums;
+  transition:
+    width var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-qbox.np-ro > .np-qty {
+  grid-auto-flow: column;
+  border-style: dashed;
+  background: transparent;
+}
+
+.np-mul {
+  font-style: normal;
+}
+
+.np-qbox > .np-qm,
+.np-qbox > .np-qp {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-qbox > .np-qm {
+  left: 0;
+}
+
+.np-qbox > .np-qp {
+  right: 0;
+}
+
+.np-qbox > .np-qm[data-v="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+.np-qbox > .np-qm:hover,
+.np-qbox > .np-qp:hover {
+  background: var(--np-sunk);
+}
+
+.np-qbox > .np-qbtn:focus-visible {
+  outline: none;
+}
+
+.np-qbox > .np-qbtn:focus-visible .np-qty {
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-line[data-qty] .np-qbox:not(.np-ro) .np-qty,
+.np-line:has(.np-qbox :focus-visible) .np-qbox:not(.np-ro) .np-qty {
+  width: 116px;
+  border-color: var(--ros-brand);
+}
+
+.np-line[data-qty] .np-qbox:not(.np-ro) .np-mul,
+.np-line:has(.np-qbox :focus-visible) .np-qbox:not(.np-ro) .np-mul {
+  display: none;
+}
+
+.np-line[data-qty] .np-qbox > .np-qm,
+.np-line[data-qty] .np-qbox > .np-qp,
+.np-line:has(.np-qbox :focus-visible) .np-qbox > .np-qm,
+.np-line:has(.np-qbox :focus-visible) .np-qbox > .np-qp {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .np-line:hover .np-qbox:not(.np-ro) .np-qty {
+    width: 116px;
+    border-color: var(--ros-brand);
+  }
+
+  .np-line:hover .np-qbox:not(.np-ro) .np-mul {
+    display: none;
+  }
+
+  .np-line:hover .np-qbox > .np-qm,
+  .np-line:hover .np-qbox > .np-qp {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+}
+
+.np-qty .np-up {
+  animation: np-num-up var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+
+.np-qty .np-down {
+  animation: np-num-down var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+
+@keyframes np-num-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes np-num-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.np-line-main {
+  display: block;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-line-main .np-r1 {
+  display: block;
+}
+
+.np-line-main .np-pr {
+  float: right;
+  margin-left: 8px;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-line-main .np-nm {
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+/* Nome longo (passaria de 2 linhas com o valor ao lado, A4): o nome ganha a
+   largura toda; o valor vai para a linha dos complementos, ou desce. */
+.np-line-main .np-pr-ch {
+  display: none;
+}
+
+.np-line[data-pb][data-ch] .np-line-main .np-r1 > .np-pr {
+  display: none;
+}
+
+.np-line[data-pb][data-ch] .np-line-main .np-pr-ch {
+  display: inline;
+  color: var(--ros-text);
+}
+
+.np-line[data-pb]:not([data-ch]) .np-line-main .np-r1 {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.np-line[data-pb]:not([data-ch]) .np-line-main .np-r1 > .np-pr {
+  float: none;
+  align-self: flex-end;
+  margin-left: 0;
+}
+
+.np-line-main .np-ch {
+  display: block;
+  clear: right;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  line-height: 1.35;
+}
+
+.np-line-main .np-bad {
+  color: var(--ros-warning-strong);
+  font-weight: 700;
+}
+
+.np-line-main .np-why {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ros-warning-strong);
+  font-weight: 750;
+}
+
+/*
+ * Mesa: a linha que ja entrou no rascunho da mesa (falha no meio, retomada sem
+ * repetir). Ainda nao foi para a cozinha: tom neutro. So a que ja foi (pelo
+ * envio de outra pessoa) leva o verde de pronto.
+ */
+.np-line-main .np-sentline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ros-text-muted);
+  font-weight: 700;
+}
+
+.np-line-main .np-sentline[data-done] {
+  color: var(--ros-success-strong);
+}
+
+.np-fixacts {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Altura propria, centrado pelas margens: a sacola mede se o desenho cabe
+   (e o tira quando nao cabe, em vez de corta-lo). */
+.np-cart-empty {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-block: auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  text-align: center;
+}
+
+.np-removed {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px 0 12px;
+  overflow: hidden;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
+}
+
+.np-fuse {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: var(--ros-brand);
+  transform-origin: left;
+  animation: np-fuse 6s linear forwards;
+}
+
+@keyframes np-fuse {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.np-extras {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.np-xbtn {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.np-xbtn[data-on] {
+  border-color: var(--ros-brand);
+}
+
+/* A observacao escrita que este servidor nao guarda: o botao fica e avisa. */
+.np-xbtn[data-tone="warn"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+
+.np-xbtn.np-static {
+  cursor: default;
+  color: var(--ros-text-soft);
+}
+
+/*
+ * A observacao cresce com o texto e nao rola por dentro (68): a caixa tem a
+ * altura do que foi escrito (72 px no minimo) e a lista da sacola acima
+ * repagina primeiro ("N acima"). So com a coluna cheia (a lista ja no
+ * minimo) a caixa para de crescer: o rodape (Falta e o botao) nunca sai da
+ * tela.
+ */
+.np-note {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+
+/* A lista cede primeiro, ate a ultima linha (que nunca se esconde) ficar a vista. */
+.np-cart .np-lines {
+  flex-shrink: 1000;
+  min-height: 49px;
+}
+
+/* Sacola vazia sem o desenho (nao coube): a lista nao segura altura. */
+.np-cart .np-lines[data-bare] {
+  min-height: 0;
+}
+
+.np-note .np-row {
+  flex: none;
+  justify-content: space-between;
+}
+
+.np-note textarea {
+  flex: 0 1 auto;
+  min-height: 72px;
+  padding: 8px 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-md);
+  line-height: 1.35;
+  resize: none;
+  field-sizing: content;
+}
+
+.np-note textarea:focus {
+  outline: none;
+  border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* "Cobrar depois": como o cliente disse que vai pagar (vai na comanda). */
+.np-laterhow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.np-laterhow .np-row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.np-laterhow .np-lbl {
+  margin: 0 2px 0 0;
+}
+
+/* O teto da observacao, perto dele (a entrega guarda 200). */
+.np-notecount {
+  align-self: flex-end;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-notecount[data-over] {
+  color: var(--ros-danger-strong);
+}
+
+/* "Cobra o sabor mais caro" na linha da pizza meio a meio: alinhado como as
+   outras notas do item (o `.np-rule` da montagem centraliza), como no
+   prototipo (`.np-line-main .ch.rule`). Vale na sacola e no Conferir. */
+.np-ch.np-rule {
+  color: var(--ros-text-soft);
+  font-weight: 650;
+  text-align: left;
+}
+
+.np-pay {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* So escuta o foco da forma de pagar (M2): nao vira caixa na coluna. */
+.np-paywrap {
+  display: contents;
+}
+
+.np-payopts {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+  gap: 8px;
+}
+
+.np-payopt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 4px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.np-payopt:hover:not(:disabled) {
+  background: var(--np-sunk);
+}
+
+.np-payopt[aria-checked="true"] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.np-payopt:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.np-cash {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.np-cash .np-input {
+  flex: 1 1 88px;
+  width: 88px;
+}
+
+.np-pay-sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 2px 4px 2px 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+}
+
+.np-pay-sum .np-tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.np-pay-sum b {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+.np-pay-sum small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.np-pay-sum small.np-danger {
+  color: var(--ros-danger-strong);
+  font-weight: 750;
+}
+
+.np-wallet .np-msg {
+  font-size: var(--ros-text-xs);
+}
+
+.np-totals {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ros-border);
+}
+
+.np-det {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.np-tsm {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+}
+
+.np-cashnote {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.np-tot {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.np-tlab {
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+}
+
+.np-plusfee {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+.np-feetot {
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-tot b {
+  font-family: var(--ros-font-display);
+  font-size: 1.75rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-chg .np-tlab {
+  color: var(--ros-success-strong);
+}
+
+.np-modal:not([data-mode="wide"]) .np-tot b {
+  font-size: 1.375rem;
+}
+
+.np-money {
+  display: inline-flex;
+  white-space: nowrap;
+}
+
+.np-dg {
+  display: inline-block;
+}
+
+.np-dg-x {
+  display: inline-block;
+  animation: np-digit 180ms var(--ros-ease-standard) both;
+}
+
+@keyframes np-digit {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.np-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.np-falta {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 20px;
+  margin: 0;
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.np-falta:empty {
+  min-height: 0;
+}
+
+.np-falta > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.np-falta[data-ok] {
+  color: var(--ros-text);
+}
+
+.np-falta.np-err {
+  color: var(--ros-danger-strong);
+}
+
+.np-primary {
+  --np-btn-h: 52px;
+  width: 100%;
+  font-size: var(--ros-text-md);
+}
+
+.np-primary[data-state="ok"] {
+  background: var(--ros-success);
+  color: var(--ros-on-brand);
+}
+
+.np-paystat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 8px 12px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-info-soft);
+}
+
+.np-paystat[data-tone="danger"] {
+  background: var(--ros-danger-soft);
+}
+
+/* Pagamento sem resposta (A2): a conferir, nao recusado. */
+.np-paystat[data-tone="warn"] {
+  background: var(--ros-warning-soft);
+}
+
+.np-paystat[data-tone="warn"] .np-msg > svg {
+  color: var(--ros-warning-strong);
+}
+
+.np-paystat .np-msg {
+  flex: 1;
+}
+
+.np-actrow {
+  display: flex;
+  gap: 8px;
+}
+
+.np-actrow .np-btn {
+  flex: 1;
+}
+
+/* -------------------------------- conferir ------------------------------- */
+
+.np-full-wide {
+  padding: 4px 4px 0;
+}
+
+.np-cf-who {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.np-cf-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* O tamanho explicito: o `small` herdava o "smaller" do navegador e saia
+   com 10 px ("2 itens" ao lado de ITENS, critico M4). */
+.np-cf-h small {
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.np-cf-main {
+  margin: 0;
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+}
+
+.np-cf-sub {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.np-cf {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  column-count: 2;
+  column-gap: 28px;
+  column-fill: auto;
+}
+
+.np-modal:not([data-mode="wide"]) .np-cf {
+  column-count: 1;
+}
+
+.np-cf > [data-pg] {
+  break-inside: avoid;
+}
+
+.np-cf > [data-off] {
+  display: none;
+}
+
+.np-cf > .np-cf-blk {
+  padding: 8px 0;
+}
+
+.np-cf-foot {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: end;
+  gap: 24px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ros-border);
+}
+
+.np-cf-sum {
+  display: flex;
+  flex-direction: column;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.np-cf-total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 750;
+}
+
+.np-cf-total b {
+  font-family: var(--ros-font-display);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-cf-act {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* --------------------------- passos e barra (celular) -------------------- */
+
+.np-tabs {
+  display: grid;
+  flex: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+  padding: 3px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+}
+
+.np-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.np-tabs button[aria-selected="true"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+.np-no {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--np-sunk);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
+.np-tabs button[aria-selected="true"] .np-no {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.np-bar {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "status status status"
+    "falta falta falta"
+    "nav total primary";
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px var(--np-pad) calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised);
+}
+
+.np-bar > .np-paystat,
+.np-bar > .np-actrow,
+.np-bar > #np-retry-pay {
+  grid-column: 1 / -1;
+}
+
+.np-bar > .np-falta {
+  grid-area: falta;
+}
+
+.np-bar > .np-next {
+  grid-area: nav;
+}
+
+.np-bar > .np-bt {
+  display: flex;
+  grid-area: total;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.np-bt b {
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.np-bt small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-bar > .np-primary {
+  grid-area: primary;
+  width: auto;
+}
+
+.np-modal[data-mode="phone"] .np-bar {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "status status"
+    "falta falta"
+    "nav total"
+    "primary primary";
+}
+
+.np-modal[data-mode="phone"] .np-bar > .np-primary {
+  width: 100%;
+}
+
+.np-next .np-n {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
+/* -------------------------------- camadas -------------------------------- */
+
+.np-pop {
+  position: fixed;
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 260px;
+  max-width: min(400px, calc(100vw - 16px));
+  padding: 6px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-md);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  animation: np-pop-menu var(--ros-duration-fast) var(--ros-ease-enter) both;
+}
+
+@keyframes np-pop-menu {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.np-pop-held {
+  width: min(400px, calc(100vw - 16px));
+}
+
+.np-held {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Espera cheia: linhas compactas (o "Retomar" continua com 44 px). */
+.np-held[data-full] .np-pop-line {
+  min-height: 46px;
+  padding-block: 1px;
+}
+
+.np-pop-hint {
+  margin: 4px 8px;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.np-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-pop-item:hover:not([aria-disabled="true"]),
+.np-pop-item[data-active] {
+  background: var(--np-sunk, var(--ros-surface-soft));
+}
+
+.np-pop-item[aria-disabled="true"] {
+  color: var(--ros-text-muted);
+  cursor: not-allowed;
+}
+
+.np-pop-item[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+.np-pop-item .np-tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.np-pop-item small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.np-pop-item .np-end {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+.np-pop-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+
+.np-pop-confirm p {
+  margin: 0;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+.np-acts {
+  display: flex;
+  gap: 8px;
+}
+
+.np-acts .np-btn {
+  flex: 1;
+}
+
+.np-pop-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 4px 4px 10px;
+  border-top: 1px solid var(--ros-border);
+}
+
+.np-pop-line .np-tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.np-nm1 {
+  overflow: hidden;
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-pop-line small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.np-host-pop {
+  z-index: 1100;
+}
+
+.np-fly {
+  position: fixed;
+  z-index: 1400;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ros-brand);
+  box-shadow: 0 0 0 4px var(--ros-brand-soft);
+  pointer-events: none;
+}
+
+/* ----------------------------- menos movimento ---------------------------- */
+
+/*
+ * Movimento reduzido e modo leve (o padrao no Mac do dono) sao a MESMA lista:
+ * nada se move, so fades. O pavio do "Desfazer" vira um fade de 6 s (o tempo
+ * que falta continua a vista) e o aperto dos botoes nao encolhe. Um contrato
+ * confere que toda animacao com movimento da folha esta nas duas listas.
+ */
+@keyframes np-fuse-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-modal.ds-modal,
+  .np-modal.ds-modal[data-mode="phone"],
+  .np-scrim[data-dialog-exit] .np-modal,
+  .np-grid,
+  .np-q,
+  .np-q.tick,
+  .np-bump,
+  .np-brand,
+  .np-ghost-pill,
+  .np-dg-x,
+  .np-step .np-n > span,
+  .np-qty .np-up,
+  .np-qty .np-down,
+  .np-pop,
+  .np-nudge {
+    animation-name: np-fade !important;
+    animation-duration: 140ms !important;
+  }
+
+  .np-fuse {
+    animation-name: np-fuse-fade;
+  }
+
+  .np-seg-ind[data-ready],
+  .np-qbox .np-qty,
+  .np-btn,
+  .np-tile {
+    transition-property: opacity, background-color, border-color;
+  }
+
+  .np-btn:active:not([aria-disabled="true"]):not(:disabled),
+  .np-tile:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
+
+html[data-ros-power="lite"] .np-modal.ds-modal,
+html[data-ros-power="lite"] .np-modal.ds-modal[data-mode="phone"],
+html[data-ros-power="lite"] .np-scrim[data-dialog-exit] .np-modal,
+html[data-ros-power="lite"] .np-grid,
+html[data-ros-power="lite"] .np-q,
+html[data-ros-power="lite"] .np-q.tick,
+html[data-ros-power="lite"] .np-bump,
+html[data-ros-power="lite"] .np-brand,
+html[data-ros-power="lite"] .np-ghost-pill,
+html[data-ros-power="lite"] .np-dg-x,
+html[data-ros-power="lite"] .np-step .np-n > span,
+html[data-ros-power="lite"] .np-qty .np-up,
+html[data-ros-power="lite"] .np-qty .np-down,
+html[data-ros-power="lite"] .np-pop,
+html[data-ros-power="lite"] .np-nudge {
+  animation-name: np-fade !important;
+  animation-duration: 140ms !important;
+}
+
+html[data-ros-power="lite"] .np-fuse {
+  animation-name: np-fuse-fade;
+}
+
+html[data-ros-power="lite"] .np-seg-ind[data-ready],
+html[data-ros-power="lite"] .np-qbox .np-qty,
+html[data-ros-power="lite"] .np-btn,
+html[data-ros-power="lite"] .np-tile {
+  transition-property: opacity, background-color, border-color;
+}
+
+html[data-ros-power="lite"] .np-btn:active:not([aria-disabled="true"]):not(:disabled),
+html[data-ros-power="lite"] .np-tile:active:not([aria-disabled="true"]) {
+  transform: none;
+}

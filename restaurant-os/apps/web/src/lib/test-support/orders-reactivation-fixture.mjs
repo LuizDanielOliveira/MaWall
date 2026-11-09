@@ -99,8 +99,15 @@ export async function ordersReactivationFixture(t, {
     "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
-    "../delivery/NewDeliveryModal": { NewDeliveryModal: noop },
-    "./NewOrderIntakeModal": { NewOrderIntakeModal: noop },
+    // A porta leve do "Novo pedido" (08/11/2026): o modal e sob demanda.
+    "../../features/novo-pedido/novo-pedido-door": {
+      NovoPedidoModal: noop,
+      HeldDraftsPopover: noop,
+      prefetchNovoPedido() {},
+      useDraftOwner: () => null,
+      useHeldDrafts: () => ({ count: 0, discarded: null, undo() {} }),
+    },
+    "../../auth/use-auth": { useAuth: () => ({ user: null, token: null }) },
     "./OrderDetailPanel": { OrderDetailPanel: noop },
     "./OrdersDisclosure": { OrdersDisclosure: noop },
     "./OrdersMetrics": { OrdersMetrics: ({ now }) => React.createElement("output", { "data-metrics-now": true }, String(now)) },
@@ -132,9 +139,9 @@ export async function ordersReactivationFixture(t, {
   const { OrdersCenter } = loadComponent(source, stubs);
   const properties = {
     token: "synthetic-cookie", tables: [], canView: true,
-    canCreate: false, canCreateDelivery: false, canCancel: false, canReview: true,
+    canCreate: false, canCancel: false, canReview: true,
     canSignalReady: false, canConfirmDelivery: false, canDispatch: false,
-    realtimeActive: true, onOpenTable() {}, onGoToFloor() {}, onGoToKitchen() {},
+    realtimeActive: true, onOpenTable() {}, onGoToKitchen() {},
     onGoToBar() {}, onGoToBilling() {}, onRefreshOperation: async () => {},
   };
   let current = { hidden: false, visitToken };

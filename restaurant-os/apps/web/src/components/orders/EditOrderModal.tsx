@@ -218,7 +218,7 @@ export function EditOrderModal({
             type="button"
             className="ndl-x"
             onClick={() => onClose()}
-            aria-label={t("orders.intake.closeAria")}
+            aria-label={t("orders.edit.closeAria")}
           >
             <X size={18} />
           </button>
@@ -249,7 +249,7 @@ export function EditOrderModal({
                             changeCartQuantity(current, line.id, -1),
                           )
                         }
-                        aria-label={t("orders.intake.removeProduct", {
+                        aria-label={t("orders.edit.removeProduct", {
                           name: line.name,
                         })}
                       >
@@ -263,7 +263,7 @@ export function EditOrderModal({
                             changeCartQuantity(current, line.id, 1),
                           )
                         }
-                        aria-label={t("orders.intake.addProduct", {
+                        aria-label={t("orders.edit.addProduct", {
                           name: line.name,
                         })}
                       >
@@ -277,7 +277,7 @@ export function EditOrderModal({
                             removeCartLine(current, line.id),
                           )
                         }
-                        aria-label={t("orders.intake.dropLine", {
+                        aria-label={t("orders.edit.dropLine", {
                           name: line.name,
                         })}
                       >
@@ -292,7 +292,7 @@ export function EditOrderModal({
                 <label className="ndl-menu-search">
                   <Search size={14} />
                   <span className="sr-only">
-                    {t("orders.intake.menuSearchAria")}
+                    {t("orders.edit.menuSearchAria")}
                   </span>
                   <input
                     value={search}
@@ -304,7 +304,7 @@ export function EditOrderModal({
                 <div className="ndl-menu-list">
                   {productsQuery.isLoading && (
                     <p className="ndl-muted">
-                      {t("orders.intake.loadingMenu")}
+                      {t("orders.edit.loadingMenu")}
                     </p>
                   )}
                   {filtered.map((product) => {
@@ -322,14 +322,14 @@ export function EditOrderModal({
                             onClick={() => setChoosing(product)}
                           >
                             <Plus size={13} />
-                            {t("orders.intake.choose")}
+                            {t("orders.edit.choose")}
                           </button>
                         ) : (
                           <button
                             type="button"
                             className="ndl-choose"
                             onClick={() => bump(product, 1)}
-                            aria-label={t("orders.intake.addProduct", {
+                            aria-label={t("orders.edit.addProduct", {
                               name: product.name,
                             })}
                           >

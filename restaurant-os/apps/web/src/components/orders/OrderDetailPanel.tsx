@@ -71,7 +71,7 @@ import { orderIsEditable } from "./order-edit";
 import { withOrderEditLocale } from "./order-edit-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
-// (o mesmo pedaco do seletor do Novo pedido e da Nova entrega).
+// (`ordersEdit`): o "Novo pedido" grava, o detalhe do pedido mostra.
 const PaymentIntentDetailRow = lazy(
   withOrderEditLocale(() =>
     import("./PaymentIntentField").then((module) => ({
@@ -79,6 +79,17 @@ const PaymentIntentDetailRow = lazy(
     })),
   ),
 );
+// O que a conta de fato recebeu (L2-9), no mesmo pedaco e com o mesmo texto.
+const BillReceivedLine = lazy(
+  withOrderEditLocale(() =>
+    import("./PaymentIntentField").then((module) => ({
+      default: module.BillReceivedLine,
+    })),
+  ),
+);
+
+/** Conta de balcao e retirada que ainda espera pagamento (#21). */
+const RECEIVABLE_BILL = new Set(["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID"]);
 import {
   activeOrderStatuses,
   formatOrderMoney,
@@ -374,6 +385,7 @@ export function OrderDetailPanel({
   remoteAuthorityKnown,
   reviewing,
   actionError = null,
+  landing = null,
   onDismissActionError,
   onAccept,
   onReject,
@@ -383,6 +395,7 @@ export function OrderDetailPanel({
   onGoToKitchen,
   onGoToBar,
   onGoToBilling,
+  onOpenBill,
   onClose,
 }: {
   token: string | null;
@@ -421,6 +434,8 @@ export function OrderDetailPanel({
    * pedido, que so sai quando ele age ou a dispensa.
    */
   actionError?: string | null;
+  /** O pouso do novo pedido (troco, falta receber), enquanto ele esta aberto. */
+  landing?: { tone: "ok" | "warn"; text: string } | null;
   onDismissActionError?: () => void;
   onAccept: () => Promise<boolean>;
   onReject: (reason: string, cancellationCode?: string) => Promise<boolean>;
@@ -441,6 +456,11 @@ export function OrderDetailPanel({
   onGoToKitchen: () => void;
   onGoToBar: () => void;
   onGoToBilling: () => void;
+  /**
+   * Abre a conta em Contas, onde o pagamento e registrado. So chega com
+   * `bill.payment.register` (Pedidos decide).
+   */
+  onOpenBill?: (billId: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -1044,11 +1064,31 @@ export function OrderDetailPanel({
       ticket.kitchenStation?.type === "BAR" &&
       LIVE_TICKET_STATUSES.has(ticket.status),
   );
+  // Balcao e retirada que ficaram a receber ("Cobrar depois", recebimento
+  // que falhou): o "Receber" leva a conta em Contas (#21). Mesa paga na mesa;
+  // entrega, na porta.
+  const receivable =
+    onOpenBill &&
+    !table &&
+    order.bill &&
+    order.channel !== "DELIVERY" &&
+    order.channel !== "DINE_IN" &&
+    RECEIVABLE_BILL.has(order.bill.status) &&
+    order.bill.totalCents - order.bill.paidCents > 0
+      ? order.bill
+      : null;
+  // O que a conta recebeu, liquido de estorno (L2-9). So `order.bill` traz
+  // os pagamentos (a conta da mesa vem sem eles).
+  const receivedPayments = (order.bill?.payments ?? []).filter(
+    (payment) =>
+      payment.amountCents - (payment.reversals ?? []).reduce((sum, reversal) => sum + reversal.amountCents, 0) > 0,
+  );
   const hasLinks =
     Boolean(table?.id) ||
     hasKitchen ||
     hasBar ||
-    table?.status === "WAITING_PAYMENT";
+    table?.status === "WAITING_PAYMENT" ||
+    Boolean(receivable);
 
   // O passe antigo podia marcar DELIVERED antes da entrega no parceiro.
   // A mesma excecao do despacho preserva a conferencia e a conclusao desse
@@ -1516,6 +1556,14 @@ export function OrderDetailPanel({
                   {t("orders.detail.viewBill")}
                 </button>
               )}
+              {receivable && onOpenBill ? (
+                <button type="button" id="order-detail-receive" onClick={() => onOpenBill(receivable.id)}>
+                  <CreditCard size={14} aria-hidden="true" />
+                  {t("orders.detail.receiveBill", {
+                    amount: formatOrderMoney(receivable.totalCents - receivable.paidCents),
+                  })}
+                </button>
+              ) : null}
             </nav>
           )}
           {hasCommandBar && (
@@ -1527,6 +1575,11 @@ export function OrderDetailPanel({
                 * interrompe — nao e um comentario sobre o que ja aconteceu, e uma
                 * decisao pendente.
                 */}
+              {landing ? (
+                <p className="order-detail-landed" data-tone={landing.tone} role="status">
+                  {landing.text}
+                </p>
+              ) : null}
               {actionError && (
                 <p
                   className="order-detail-action-error"
@@ -3245,6 +3298,7 @@ export function OrderDetailPanel({
                 <PaymentIntentDetailRow
                   paymentIntent={order.paymentIntent}
                   cashTenderedCents={order.cashTenderedCents}
+                  agreed={receivedPayments.length > 0}
                 />
               </Suspense>
             )}
@@ -3339,6 +3393,11 @@ export function OrderDetailPanel({
                     amount: formatOrderMoney(bill.totalCents),
                   })}
                 </span>
+                {receivedPayments.length ? (
+                  <Suspense fallback={null}>
+                    <BillReceivedLine payments={receivedPayments} />
+                  </Suspense>
+                ) : null}
               </div>
             </div>
           </section>

@@ -300,6 +300,21 @@ function readyAtOf(order: Order): number | null {
   return latest;
 }
 
+/**
+ * Balcao e retirada com a conta aberta ("Cobrar depois", recebimento que
+ * falhou): o cartao diz "falta R$ X" em alerta enquanto a conta deve, como no
+ * prototipo, e a folha oferece "Receber" (#21). Entrega cobra na porta; iFood
+ * e link nao trazem a conta (`remainingCents` nulo).
+ */
+export function counterOwes(card: TudoCard) {
+  return (
+    (card.kind === "counter" || card.kind === "takeaway") &&
+    !card.prepaid &&
+    card.remainingCents !== null &&
+    card.remainingCents > 0
+  );
+}
+
 function billOf(order: Order) {
   return order.bill ?? order.session?.bill ?? null;
 }
@@ -597,6 +612,12 @@ export function buildBoard(input: {
   awaiting: readonly AwaitingChannelOrder[];
   tickets: readonly PublicOrderTicket[];
   now: number;
+  /**
+   * O cartao com o pouso do novo pedido ("Lancado · na cozinha", troco):
+   * primeiro na coluna enquanto o pouso dura, para nunca ficar atras do
+   * "+ N pedidos" (prototipo: `S.landed` no topo; Mesa 8/43).
+   */
+  landedKey?: string | null;
 }): TudoBoard {
   const { now } = input;
   const novos: TudoCard[] = [];
@@ -634,6 +655,12 @@ export function buildBoard(input: {
   novos.sort((a, b) => (a.deadlineAt ?? a.at + ACCEPT_SLA_MS) - (b.deadlineAt ?? b.at + ACCEPT_SLA_MS));
   prep.sort((a, b) => Number(b.late) - Number(a.late) || a.at - b.at);
   ready.sort((a, b) => a.at - b.at);
+  if (input.landedKey) {
+    for (const column of [novos, prep, ready]) {
+      const at = column.findIndex((card) => card.key === input.landedKey);
+      if (at > 0) column.unshift(...column.splice(at, 1));
+    }
+  }
   return { novos, prep, ready, byDelivery, byKey };
 }
 

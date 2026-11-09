@@ -26,15 +26,13 @@ import { useAuth } from "../../auth/use-auth";
 import { useRealtimeConnection } from "../../realtime/use-realtime";
 import { RemoteDataBoundary } from "../../components/remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../../components/remote-data/use-online-status";
-import { loadSectionModule } from "../../lib/section-access";
-import { retryableLazyComponent } from "../../lib/retryable-lazy";
-import type * as OrdersCenterModule from "../../components/orders/OrdersCenter";
 import { TUDO_ORDERS_LIMIT, ordersWindowStart, useMinuteClock } from "./use-tudo-data";
 import { useTudoActions, type BatchResult } from "./use-tudo-actions";
 import {
   buildBoard,
   buildCourierPanel,
   cardMatches,
+  counterOwes,
   courierChoices,
   selectionActions,
   type TudoCard,
@@ -58,6 +56,14 @@ import {
   TudoSwapSheet,
 } from "./TudoDeliverySheets";
 import { TudoCancelSheet } from "./TudoCancelSheet";
+import {
+  HeldDraftsPopover,
+  NovoPedidoModal,
+  prefetchNovoPedido,
+  useDraftOwner,
+  useHeldDrafts,
+} from "../novo-pedido/novo-pedido-door";
+import { useLandingSeen } from "../../lib/use-landing-seen";
 
 /*
  * TELA DE TUDO (07/11/2026, prototipo "Limpo" aprovado pelo dono).
@@ -83,7 +89,6 @@ export type TudoAccess = {
   tables: boolean;
   cash: boolean;
   create: boolean;
-  createDelivery: boolean;
   cancel: boolean;
   acceptChannel: boolean;
   reviewLink: boolean;
@@ -95,6 +100,8 @@ export type TudoAccess = {
   dispatch: boolean;
   deliver: boolean;
   collect: boolean;
+  /** Registrar pagamento em Contas (o "Receber" do balcao e da retirada). */
+  receive: boolean;
 };
 
 type SheetState =
@@ -111,25 +118,6 @@ type SheetState =
   | { kind: "result"; title: string; result: BatchResult };
 
 type MobileTab = "novos" | "prep" | "ready" | "side";
-
-/*
- * OS MODAIS DE NOVO PEDIDO chegam pelo MODULO DE PEDIDOS, sob demanda, no
- * toque em "Novo pedido". Importa-los direto daqui tirava-os de dentro do
- * pacote de Pedidos para um pedaco compartilhado novo (com CSS), e cada pedaco
- * novo pesa na lista de carregadores de toda rota. Quem ja passou por Pedidos
- * tem o modulo em cache; quem nao passou baixa uma vez.
- */
-// Ficam sob um Suspense proprio: esperar o modulo de Pedidos nunca derruba a tela.
-const NewOrderIntakeModal = retryableLazyComponent(() =>
-  loadSectionModule<typeof OrdersCenterModule>("orders").then((module) => ({
-    default: module.NewOrderIntakeModal,
-  })),
-);
-const NewDeliveryModal = retryableLazyComponent(() =>
-  loadSectionModule<typeof OrdersCenterModule>("orders").then((module) => ({
-    default: module.NewDeliveryModal,
-  })),
-);
 
 /**
  * O que esta pessoa pode ver e fazer aqui: as MESMAS decisoes das telas donas
@@ -154,7 +142,6 @@ function tudoAccess(context: SectionAccessContext): TudoAccess {
     tables: sees("tables", "tables"),
     cash: sees("cash", "cash-current"),
     create: can("orders", "order-create"),
-    createDelivery: can("orders", "order-create-delivery"),
     cancel: can("orders", "order-cancel"),
     acceptChannel: can("orders", "order-send"),
     reviewLink: inbox,
@@ -166,6 +153,7 @@ function tudoAccess(context: SectionAccessContext): TudoAccess {
     dispatch: can("delivery", "delivery-dispatch"),
     deliver: can("delivery", "delivery-confirm"),
     collect: can("delivery", "delivery-confirm") && can("delivery", "delivery-return"),
+    receive: can("billing", "bill-payment"),
   };
 }
 
@@ -189,11 +177,14 @@ export function TudoScreen({
   accessContext,
   onOpenTable,
   onGoTo,
+  onOpenBill,
   onRemoteStateChange,
 }: {
   accessContext: SectionAccessContext;
   onOpenTable: (tableId: string) => void;
   onGoTo: (section: "orders" | "delivery" | "billing" | "floor") => void;
+  /** Abre a conta em Contas, onde o pagamento e registrado (#21). */
+  onOpenBill?: (billId: string) => void;
   onRemoteStateChange?: (section: "tudo", state: RemoteDataState, updatedAt: number) => void;
 }) {
   const { t } = useTranslation();
@@ -213,7 +204,11 @@ export function TudoScreen({
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [sheet, setSheet] = useState<SheetState | null>(null);
-  const [newOrder, setNewOrder] = useState<"intake" | "delivery" | null>(null);
+  const [novoPedido, setNovoPedido] = useState<{ resumeKey: string | null } | null>(null);
+  const [heldAnchor, setHeldAnchor] = useState<HTMLElement | null>(null);
+  const owner = useDraftOwner(auth.user);
+  const held = useHeldDrafts(owner);
+
   const [mobileTab, setMobileTab] = useState<MobileTab>("novos");
   /** "Aceitar N" em andamento: o segundo toque nao repete o lote. */
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -329,10 +324,23 @@ export function TudoScreen({
   const preparingPage = preparingQuery.data;
   const partialPage = partialQuery.data;
   const readyPage = readyQuery.data;
-  const orders = useMemo(
+  const listed = useMemo(
     () => [sentPage, preparingPage, partialPage, readyPage].flatMap((page) => page?.data ?? []),
     [sentPage, preparingPage, partialPage, readyPage],
   );
+  // O pedido do pouso fora da pagina da coluna (mais de TUDO_ORDERS_LIMIT na
+  // cozinha, os mais antigos primeiro): busca so ele, para o cartao existir e
+  // ir ao topo (8/43). Quando a lista o traz, a busca para.
+  const landedOrderId = actions.landed?.startsWith("order:") ? actions.landed.slice("order:".length) : null;
+  const landedMissing = Boolean(landedOrderId) && !listed.some((order) => order.id === landedOrderId);
+  const landedQuery = useQuery({
+    queryKey: ["orders", "tudo", "landed", landedOrderId],
+    queryFn: () => api.order(token as string, landedOrderId as string),
+    enabled: ordersOn && landedMissing,
+    staleTime: 5_000,
+  });
+  const landedOrder = landedMissing ? (landedQuery.data ?? null) : null;
+  const orders = useMemo(() => (landedOrder ? [...listed, landedOrder] : listed), [landedOrder, listed]);
   const truncated = (
     [
       ["SENT", sentPage],
@@ -353,8 +361,9 @@ export function TudoScreen({
         awaiting: canQueryChannel ? (awaitingItems ?? []) : [],
         tickets: access.storefrontInbox ? (inboxItems ?? []) : [],
         now,
+        landedKey: actions.landed,
       }),
-    [access.storefrontInbox, awaitingItems, canQueryChannel, orders, inboxItems, now],
+    [access.storefrontInbox, awaitingItems, canQueryChannel, orders, inboxItems, now, actions.landed],
   );
   const overview = access.delivery ? (overviewQuery.data ?? null) : null;
   const panel = useMemo(() => buildCourierPanel(overview, board), [board, overview]);
@@ -455,9 +464,23 @@ export function TudoScreen({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (sheet || newOrder) return;
+      if (sheet || novoPedido) return;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
+      if (
+        (event.key === "n" || event.key === "N") &&
+        !typing &&
+        access.create &&
+        owner &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !document.querySelector("[role='dialog'][aria-modal='true']")
+      ) {
+        event.preventDefault();
+        setNovoPedido({ resumeKey: null });
+        return;
+      }
       if (event.key === "/" && !typing) {
         const input = rootRef.current?.querySelector<HTMLInputElement>(".tudo-search input");
         if (input) {
@@ -470,11 +493,22 @@ export function TudoScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [endPicking, newOrder, picking, sheet]);
+  }, [access.create, endPicking, novoPedido, owner, picking, sheet]);
+
+  // O modal do Novo pedido aquece no ocioso: o primeiro toque ja o encontra.
+  useEffect(() => {
+    if (!access.create) return;
+    const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 1_500));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = idle(() => prefetchNovoPedido());
+    return () => cancel(handle);
+  }, [access.create]);
 
   /* ------------------------------ Acoes ---------------------------------- */
 
   const closeSheet = useCallback(() => setSheet(null), []);
+  // O pouso sai quando o operador abre aquele pedido e depois sai dele.
+  useLandingSeen(actions.landed, sheet?.kind === "detail" ? sheet.key : null, actions.clearLanding);
   const finishSheet = useCallback(
     (feedbackKey: string | null, text: string, tone: "ok" | "warn" = "ok") => {
       setSheet(null);
@@ -674,6 +708,7 @@ export function TudoScreen({
             ? (overview.couriers.find((entry) => entry.id === card.courierId)?.name ?? null)
             : null;
         const abilities = cardAbilities(card);
+        const billId = card.order?.bill?.id ?? null;
         return (
           <TudoDetailSheet
             card={card}
@@ -703,6 +738,14 @@ export function TudoScreen({
             onCancel={() => setSheet({ kind: "cancel", keys: [card.key] })}
             onOpenOrders={() => onGoTo("orders")}
             onOpenTable={card.tableId ? () => onOpenTable(card.tableId as string) : null}
+            onOpenBill={
+              access.receive && onOpenBill && billId && counterOwes(card)
+                ? () => {
+                    closeSheet();
+                    onOpenBill(billId);
+                  }
+                : null
+            }
           />
         );
       }
@@ -924,7 +967,13 @@ export function TudoScreen({
           onQuery={setQuery}
           drawer={drawer}
           canCreate={access.create}
-          onNewOrder={() => setNewOrder("intake")}
+          noBranch={access.create && !owner}
+          onNewOrder={() => setNovoPedido({ resumeKey: null })}
+          held={held.count}
+          heldOpen={Boolean(heldAnchor)}
+          onResumeHeld={(anchor) => setHeldAnchor(heldAnchor ? null : anchor)}
+          canUndoDiscard={Boolean(held.discarded)}
+          onUndoDiscard={() => held.undo()}
           picking={picking}
           onStartPicking={() => setPicking(true)}
           onPause={(minutes) => void actions.pauseStore(minutes)}
@@ -999,24 +1048,47 @@ export function TudoScreen({
 
       <DialogPresence>{sheetNode}</DialogPresence>
 
+      {heldAnchor && owner && access.create ? (
+        <Suspense fallback={null}>
+          <HeldDraftsPopover
+            owner={owner}
+            anchor={heldAnchor}
+            onClose={() => setHeldAnchor(null)}
+            onResume={(resumeKey) => {
+              setHeldAnchor(null);
+              setNovoPedido({ resumeKey });
+            }}
+          />
+        </Suspense>
+      ) : null}
+
       <Suspense fallback={null}>
       <DialogPresence>
-        {newOrder === "intake" && token && access.create ? (
-          <NewOrderIntakeModal
+        {novoPedido && token && access.create && owner ? (
+          <NovoPedidoModal
             token={token}
-            onClose={() => setNewOrder(null)}
-            onOpenFloor={() => {
-              setNewOrder(null);
-              onGoTo("floor");
+            owner={owner}
+            accessContext={accessContext}
+            resumeKey={novoPedido.resumeKey}
+            onClose={(outcome) => {
+              setNovoPedido(null);
+              if (outcome.kind === "held") {
+                // Posto em espera: o foco vai para o "Retomar (N)".
+                requestAnimationFrame(() =>
+                  document.getElementById("tt-retomar")?.focus({ preventScroll: true }),
+                );
+              }
+              if (outcome.kind === "created") {
+                // O pouso: o cartao do pedido diz o que aconteceu (troco, falta
+                // receber, "Lancado · na cozinha") ate o proximo pouso ou ate o
+                // operador abrir o pedido, primeiro na coluna (todo canal,
+                // inclusive a Mesa). No retrato, a aba vai a Preparando, onde o
+                // pedido feito na casa entra.
+                actions.land(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
+                setMobileTab("prep");
+              }
             }}
-            canOpenDelivery={access.createDelivery && access.delivery}
-            onOpenDelivery={() => setNewOrder("delivery")}
           />
-        ) : null}
-      </DialogPresence>
-      <DialogPresence>
-        {newOrder === "delivery" && token && access.createDelivery ? (
-          <NewDeliveryModal token={token} onClose={() => setNewOrder(null)} />
         ) : null}
       </DialogPresence>
       </Suspense>
