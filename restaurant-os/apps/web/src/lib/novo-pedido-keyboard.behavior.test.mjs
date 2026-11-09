@@ -76,6 +76,28 @@ test("Enter na busca adiciona o destacado com a quantidade da frente ('3 coca')"
   await view.unmount();
 });
 
+test("depois do Enter na busca o texto fica selecionado: o proximo nome substitui (critico A, M1)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  const search = $("#np-search");
+  search.focus();
+  const { input } = await import("./test-support/component-harness.mjs");
+  await input(search, "coca");
+  await key(search, { key: "Enter" });
+  assert.match($(".np-lines .np-line").textContent, /Coca-Cola Lata/);
+  // Com o texto inteiro selecionado, "guarana" troca "coca" em vez de virar
+  // "cocaguarana".
+  await waitFor(
+    () =>
+      document.activeElement === search &&
+      search.value === "coca" &&
+      search.selectionStart === 0 &&
+      search.selectionEnd === search.value.length,
+    "a busca nao ficou selecionada depois do Enter",
+  );
+  await view.unmount();
+});
+
 test("as dicas de tecla so no modo teclado: a primeira tecla liga, o toque desliga", async () => {
   const np = setupNovoPedido();
   const view = await np.open();

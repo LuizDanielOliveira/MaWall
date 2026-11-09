@@ -184,8 +184,11 @@ export function Catalog() {
       const entry = result.list[clamp(ui.hl, 0, result.list.length - 1)];
       const tile = gridRef.current?.querySelector<HTMLElement>(".np-tile[data-hl]") ?? null;
       if (entry) np.act.tapProduct(entry, tile, result.qty);
+      // O campo e lido AGORA: depois do evento o React zera `currentTarget`, e
+      // o `select()` dentro do quadro nunca rodava (o proximo nome grudava no
+      // anterior: "coca lataguarana"). Selecionado, o proximo nome substitui.
+      const input = event.currentTarget;
       requestAnimationFrame(() => {
-        const input = event.currentTarget;
         if (document.activeElement === input) input.select();
       });
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
