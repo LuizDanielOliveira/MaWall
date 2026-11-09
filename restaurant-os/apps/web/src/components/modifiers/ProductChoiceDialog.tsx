@@ -62,8 +62,10 @@ export function ProductChoiceDialog({
   const detail = detailQuery.data ?? null;
   const groups = choosableGroups(detail);
   const basePriceCents = detail?.priceCents ?? product.priceCents;
+  // Os grupos so existem com o detalhe carregado: o tipo do montador vem dele.
   const unitPriceCents =
-    basePriceCents + getSelectedModifiersTotal(groups, selections);
+    basePriceCents +
+    getSelectedModifiersTotal(groups, selections, detail?.builderKind);
   const missing = groups
     .map((group) => getModifierSelectionError(group, selections))
     .filter(Boolean);

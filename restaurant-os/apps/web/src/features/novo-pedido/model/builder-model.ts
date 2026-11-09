@@ -238,11 +238,12 @@ export function blockedGroups(groups: readonly ModifierGroup[]) {
 
 /** Preco unitario do item montado (o mesmo calculo do servidor). */
 export function unitPrice(
-  product: Pick<Product, "priceCents">,
+  product: Pick<Product, "priceCents" | "builderKind">,
   groups: readonly ModifierGroup[],
   choices: readonly Choice[],
 ) {
-  return product.priceCents + getSelectedModifiersTotal([...groups], [...choices]);
+  // O tipo do montador decide se o tamanho escala o sabor, como no servidor.
+  return product.priceCents + getSelectedModifiersTotal([...groups], [...choices], product.builderKind);
 }
 
 /**
