@@ -34,6 +34,7 @@ import {
   NO_INTAKE_CONTEXT,
   openTable,
   releaseKey,
+  releasePaymentKey,
   releaseTableKeys,
   resumeTableBill,
   sendTableOrder,
@@ -140,6 +141,7 @@ import {
   type TableProgress,
 } from "../model/mesa";
 import { classifyError } from "../model/refusal";
+import { classifyPaymentError, paymentFate, type PaymentFate } from "../model/payment-outcome";
 import {
   cashAmountToRegister,
   changeDue,
@@ -1676,8 +1678,9 @@ export function useNovoPedido(
         finish({ kind: "empty" });
         return;
       }
-      // Recebendo: o dinheiro esta no meio; o botao diz "Recebendo...".
-      if (current.submit.state === "sending" && current.submit.stage === "receive") return;
+      // Recebendo, ou relendo a conta antes de dizer se entrou: o dinheiro
+      // esta no meio; o botao diz "Recebendo..." ou "Conferindo...".
+      if (current.submit.state === "sending" && (current.submit.stage === "receive" || current.submit.stage === "check")) return;
       if (current.created) {
         actions.payLater();
         return;
@@ -1714,26 +1717,8 @@ export function useNovoPedido(
       void send();
     },
     receive: () => void receive(),
-    payLater: () => {
-      const current = draftRef.current;
-      const created = current.created;
-      if (!created) return;
-      dropDraft(ownerRef.current, current.key);
-      finish({
-        kind: "created",
-        orderId: created.orderId,
-        code: created.code,
-        channel: current.channel,
-        tone: "warn",
-        feedback: t("novoPedido.landed.due", { amount: formatCurrency(created.totalCents) }),
-      });
-    },
-    otherMethod: () => {
-      dispatch({ type: "payment", patch: { method: null, cashCents: null, cardKind: null, editing: true, mode: "agora" } });
-      dispatch({ type: "submit", submit: { state: "created", tries: draftRef.current.submit.tries } });
-      setUi({ walletAsk: false });
-      focus("#np-pay-first");
-    },
+    payLater: () => void payLater(),
+    otherMethod: () => void otherMethod(),
     goToMissing: () => {
       const lack = missing;
       if (!lack) return;
@@ -2519,44 +2504,179 @@ export function useNovoPedido(
     try {
       const { idempotencyKey } = await api.registerBillPayment(token, created.billId, body);
       await api.confirmBillPaymentIntent(created.billId, body, idempotencyKey);
-      void queryClient.invalidateQueries({ queryKey: ["cash-register-current"] });
-      void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      void queryClient.invalidateQueries({ queryKey: ["bills"] });
-      dropDraft(ownerRef.current, current.key);
-      const changeCents =
-        pay.method === "dinheiro" && pay.cashCents && pay.cashCents > created.totalCents
-          ? pay.cashCents - created.totalCents
-          : 0;
-      dispatch({ type: "submit", submit: { state: "ok", tries, msg: created.code } });
-      later(
-        () =>
-          finish({
-            kind: "created",
-            orderId: created.orderId,
-            code: created.code,
-            channel: current.channel,
-            tone: "ok",
-            feedback: changeCents
-              ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
-              : t("novoPedido.landed.paid"),
-          }),
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
-      );
+      landReceived(current, { kind: "received", ours: true }, tries);
     } catch (error) {
-      if (isCashRegisterRequired(error)) {
+      const verdict = isCashRegisterRequired(error) ? ({ kind: "wallet" } as const) : classifyPaymentError(error);
+      if (verdict.kind === "wallet") {
         dispatch({ type: "submit", submit: { state: "created", tries } });
         setUi({ walletAsk: true });
         focus("#np-wallet");
-      } else {
-        const submit = { state: "payfail" as const, tries, msg: operatorErrorMessage(error, t, t("novoPedido.receive.failed")) };
-        dispatch({ type: "submit", submit });
-        // A tela saiu no meio do recebimento: fica em espera, "falta receber".
-        if (closedRef.current || unmountedRef.current) holdDraft({ ...draftRef.current, submit });
-        focus("#np-retry-pay");
+        return;
       }
+      if (verdict.kind === "check") {
+        // Sem resposta, 5xx ou "conta ja paga" (A2): a conta diz se entrou.
+        // Nunca "nao passou" sem ler; paga ou coberta pousa recebido.
+        dispatch({ type: "submit", submit: { state: "sending", stage: "check", tries } });
+        const fate = await readFate(created.billId, body);
+        if (fate?.kind === "received") {
+          await releasePaymentKey(created.billId, body).catch(() => undefined);
+          landReceived(current, fate, tries);
+          return;
+        }
+        payUnknown(tries, fate === null);
+        return;
+      }
+      // Recusa definitiva (4xx com motivo): o pagamento nao entrou.
+      const submit = { state: "payfail" as const, tries, msg: operatorErrorMessage(error, t, "") };
+      dispatch({ type: "submit", submit });
+      // A tela saiu no meio do recebimento: fica em espera, "falta receber".
+      if (closedRef.current || unmountedRef.current) holdDraft({ ...draftRef.current, submit });
+      focus("#np-retry-pay");
     } finally {
       sendingRef.current = false;
     }
+  }
+
+  /**
+   * A conta como esta agora, para dizer se o recebimento entrou (A2). `null`
+   * = nao deu para ler (sem rede de novo).
+   */
+  async function readFate(billId: string, attempt: { method: string; amountCents: number } | null) {
+    try {
+      return paymentFate(await api.bill(token, billId), attempt);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Incerto e a conta ainda deve (ou nao deu para ler): mesma chave no retry. */
+  function payUnknown(tries: number, unread: boolean) {
+    const submit = { state: "payunknown" as const, tries, ...(unread ? { msg: "unread" } : {}) };
+    dispatch({ type: "submit", submit });
+    if (closedRef.current || unmountedRef.current) holdDraft({ ...draftRef.current, submit });
+    focus("#np-retry-pay");
+  }
+
+  /**
+   * Recebido: pela resposta, ou pela conta relida (paga ou coberta). O troco
+   * so quando o pagamento e desta tela; paga por outro caminho, o cartao diz
+   * "Conta ja paga" (e o caixa nao cobra de novo).
+   */
+  function landReceived(current: Draft, fate: Extract<PaymentFate, { kind: "received" }>, tries: number) {
+    const created = current.created;
+    if (!created) return;
+    void queryClient.invalidateQueries({ queryKey: ["cash-register-current"] });
+    void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["bills"] });
+    dropDraft(ownerRef.current, current.key);
+    const pay = current.payment;
+    const changeCents =
+      fate.ours && pay.method === "dinheiro" && pay.cashCents && pay.cashCents > created.totalCents
+        ? pay.cashCents - created.totalCents
+        : 0;
+    dispatch({ type: "submit", submit: { state: "ok", tries, msg: created.code } });
+    later(
+      () =>
+        finish({
+          kind: "created",
+          orderId: created.orderId,
+          code: created.code,
+          channel: current.channel,
+          tone: "ok",
+          feedback: !fate.ours
+            ? t("novoPedido.landed.alreadyPaid")
+            : changeCents
+              ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
+              : t("novoPedido.landed.paid"),
+        }),
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+    );
+  }
+
+  /**
+   * X ou "Cobrar depois" com o pedido criado: rele a conta ANTES de dizer
+   * "Falta receber" (A2). Paga: pousa recebida. Devendo: o que a conta diz
+   * que falta. Sem conseguir ler, depois de uma tentativa de receber: "a
+   * conferir", nunca "Falta receber".
+   */
+  async function payLater() {
+    if (sendingRef.current) return;
+    const current = draftRef.current;
+    const created = current.created;
+    if (!created) return;
+    const tries = current.submit.tries;
+    const attempt = created.paying?.body ?? null;
+    let fate: PaymentFate | null = null;
+    if (created.billId) {
+      sendingRef.current = true;
+      dispatch({ type: "submit", submit: { state: "sending", stage: "check", tries } });
+      try {
+        fate = await readFate(created.billId, attempt);
+      } finally {
+        sendingRef.current = false;
+      }
+    }
+    if (fate?.kind === "received") {
+      if (attempt && created.billId) await releasePaymentKey(created.billId, attempt).catch(() => undefined);
+      landReceived(current, fate, tries);
+      return;
+    }
+    // So o recebimento INCERTO impede o "Falta receber" sem a conta: a recusa
+    // definitiva (e a carteira) provam que nada entrou por esta tela.
+    const uncertain = current.submit.state === "payunknown";
+    dropDraft(ownerRef.current, current.key);
+    finish({
+      kind: "created",
+      orderId: created.orderId,
+      code: created.code,
+      channel: current.channel,
+      tone: "warn",
+      feedback:
+        fate?.kind === "due"
+          ? t("novoPedido.landed.due", { amount: formatCurrency(fate.remainingCents) })
+          : fate?.kind === "cancelled"
+            ? t("novoPedido.landed.billCancelled")
+            : uncertain && created.billId
+              ? t("novoPedido.landed.payCheck")
+              : t("novoPedido.landed.due", { amount: formatCurrency(created.totalCents) }),
+    });
+  }
+
+  /**
+   * "Outra forma". Depois de um recebimento incerto, so com a conta relida:
+   * paga, pousa recebida (nunca uma segunda cobranca); sem conseguir ler,
+   * fica no incerto ("Tentar de novo" e a mesma chave).
+   */
+  async function otherMethod() {
+    if (sendingRef.current) return;
+    const current = draftRef.current;
+    const created = current.created;
+    const tries = current.submit.tries;
+    if (created?.billId && current.submit.state === "payunknown") {
+      sendingRef.current = true;
+      dispatch({ type: "submit", submit: { state: "sending", stage: "check", tries } });
+      let fate: PaymentFate | null = null;
+      try {
+        fate = await readFate(created.billId, created.paying?.body ?? null);
+      } finally {
+        sendingRef.current = false;
+      }
+      if (fate?.kind === "received") {
+        if (created.paying) await releasePaymentKey(created.billId, created.paying.body).catch(() => undefined);
+        landReceived(current, fate, tries);
+        return;
+      }
+      if (fate === null) {
+        payUnknown(tries, true);
+        return;
+      }
+    }
+    // O estado volta a "criado" ANTES da forma: com "Conferindo..." no ar, o
+    // redutor recusaria a troca da forma.
+    dispatch({ type: "submit", submit: { state: "created", tries } });
+    dispatch({ type: "payment", patch: { method: null, cashCents: null, cardKind: null, editing: true, mode: "agora" } });
+    setUi({ walletAsk: false });
+    focus("#np-pay-first");
   }
 
   const productsState: Np["productsState"] = productsQuery.isError && !productsQuery.data

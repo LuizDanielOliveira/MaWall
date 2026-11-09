@@ -2788,6 +2788,15 @@
   background: var(--ros-danger-soft);
 }
 
+/* Pagamento sem resposta (A2): a conferir, nao recusado. */
+.np-paystat[data-tone="warn"] {
+  background: var(--ros-warning-soft);
+}
+
+.np-paystat[data-tone="warn"] .np-msg > svg {
+  color: var(--ros-warning-strong);
+}
+
 .np-paystat .np-msg {
   flex: 1;
 }

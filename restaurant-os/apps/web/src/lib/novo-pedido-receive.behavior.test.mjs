@@ -94,10 +94,205 @@ test("o pagamento que falha nunca recria o pedido; Tentar de novo so recebe; Cob
   await waitFor(() => np.calls.payments.length === 2 && $("#np-retry-pay"));
   assert.equal(np.calls.direct.length, 1, "Tentar de novo nao cria outro pedido");
   await click($("#np-pay-later"));
-  assert.equal(np.outcomes.length, 1);
+  // "Cobrar depois" le a conta antes de dizer quanto falta (A2).
+  await waitOutcome(np, 1);
+  assert.equal(np.calls.bills.length, 1);
   assert.equal(np.outcomes[0].tone, "warn");
   assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.due R\$ 31,90/);
   assert.equal(np.calls.direct.length, 1);
+  await view.unmount();
+});
+
+/*
+ * A2 (critico, 09/11/2026): O PAGAMENTO COM A RESPOSTA PERDIDA.
+ *
+ * O pedido chega ao servidor e a resposta nao volta. A tela dizia "Nao foi
+ * possivel conectar ao servidor. Verifique se a API esta em execucao. O
+ * pagamento nao passou." e o X pousava "Falta receber" numa conta PAGA: o caixa
+ * passava de novo na maquininha. Agora o incerto rele a conta antes de dizer
+ * qualquer coisa: paga e recebido (com o troco); devendo, "Tentar de novo"
+ * repete o MESMO corpo (a mesma chave); "Outra forma" e "Cobrar depois" tambem
+ * releem antes.
+ */
+const LOST = Object.assign(
+  new Error("Nao foi possivel conectar ao servidor. Verifique se a API esta em execucao."),
+  { status: 0 },
+);
+const PAID_BY_US = {
+  status: "PAID",
+  totalCents: 3190,
+  paidCents: 3190,
+  payments: [{ method: "CASH", amountCents: 3190 }],
+};
+const STILL_DUE = { status: "PAYMENT_REQUESTED", totalCents: 3190, paidCents: 0 };
+
+function neverSaidFailed() {
+  const text = $(".np-modal")?.textContent ?? document.body.textContent;
+  assert.doesNotMatch(text, /novoPedido\.receive\.failed/);
+  assert.doesNotMatch(text, /API|servidor/);
+}
+
+test("A2: resposta perdida e a conta paga: recebido com o troco, sem segunda cobranca", async () => {
+  const np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }],
+    billReads: [PAID_BY_US],
+  });
+  const view = await np.open();
+  await chargeCash(np, "R$ 50");
+  await click($(".np-primary"));
+  await waitOutcome(np, 1, "a conta paga nao pousou como recebida");
+  neverSaidFailed();
+  assert.equal(np.calls.payments.length, 1, "nunca cobra de novo");
+  assert.deepEqual(np.calls.bills, ["bill-1"]);
+  assert.equal(np.outcomes[0].tone, "ok");
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.change R\$ 18,10/);
+  await view.unmount();
+});
+
+test("A2: resposta perdida e a conta ainda devendo: a conferir, e Tentar de novo repete o mesmo corpo", async () => {
+  const np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }, { ok: true }],
+    billReads: [STILL_DUE],
+  });
+  const view = await np.open();
+  await chargeCash(np, "R$ 50");
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-retry-pay"), "o incerto nao apareceu");
+  neverSaidFailed();
+  assert.match($(".np-paystat").textContent, /novoPedido\.receive\.unknown/);
+  assert.equal($(".np-paystat").dataset.tone, "warn");
+  // O botao principal some: so a faixa com as tres saidas.
+  assert.equal($(".np-primary:not(#np-retry-pay)"), null);
+  assert.equal(np.outcomes.length, 0);
+  await click($("#np-retry-pay"));
+  await waitOutcome(np, 1);
+  assert.equal(np.calls.payments.length, 2);
+  assert.deepEqual(np.calls.payments[1].body, np.calls.payments[0].body, "mesmo corpo, mesma chave");
+  assert.equal(np.calls.direct.length, 1);
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.change R\$ 18,10/);
+  await view.unmount();
+});
+
+test("A2: sem rede nem para reler, a faixa diz que nao deu para conferir (nunca 'nao passou')", async () => {
+  const np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }],
+    billReads: [{ error: LOST }],
+  });
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.pix"));
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-retry-pay"), "o incerto nao apareceu");
+  neverSaidFailed();
+  assert.match($(".np-paystat").textContent, /novoPedido\.receive\.unread/);
+  await view.unmount();
+});
+
+test("A2: Outra forma numa conta ja paga rele a conta e pousa recebido, sem cobrar de novo", async () => {
+  const np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }],
+    billReads: [{ error: LOST }, PAID_BY_US],
+  });
+  const view = await np.open();
+  await chargeCash(np, "R$ 50");
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-retry-pay"), "o incerto nao apareceu");
+  await click(button("novoPedido.receive.otherMethod"));
+  await waitOutcome(np, 1, "a conta paga nao pousou");
+  neverSaidFailed();
+  assert.equal(np.calls.payments.length, 1);
+  assert.equal(np.calls.bills.length, 2);
+  assert.equal(np.outcomes[0].tone, "ok");
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.change R\$ 18,10/);
+  await view.unmount();
+});
+
+test("A2: Outra forma quando o servidor diz 'ja esta paga' (400): conta relida, Conta ja paga, nunca contradicao", async () => {
+  const alreadyPaid = Object.assign(new Error("Esta conta já está paga."), {
+    status: 400,
+    payload: { code: "BILL_ALREADY_PAID", message: "Esta conta já está paga." },
+  });
+  const np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }, { error: alreadyPaid }],
+    // depois da perda: ainda devendo; na "Outra forma": devendo (o primeiro
+    // ainda nao gravou); depois do 400: paga pelo dinheiro da 1a tentativa.
+    billReads: [STILL_DUE, STILL_DUE, PAID_BY_US],
+  });
+  const view = await np.open();
+  await chargeCash(np, "R$ 50");
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-retry-pay"), "o incerto nao apareceu");
+  await click(button("novoPedido.receive.otherMethod"));
+  // A conta relida ainda devia: as formas abrem (o resumo do dinheiro sai).
+  await waitFor(() => $(".np-payopts"), "as formas nao abriram");
+  await click(button("novoPedido.pay.card"));
+  await click(button("novoPedido.pay.credit"));
+  await click($(".np-primary"));
+  await waitOutcome(np, 1, "a conta paga nao pousou");
+  neverSaidFailed();
+  assert.equal(np.calls.payments.length, 2);
+  assert.equal(np.calls.payments[1].body.method, "CREDIT_MACHINE");
+  // Paga pelo dinheiro: o cartao desta tela nao entrou, entao sem troco.
+  assert.equal(np.outcomes[0].tone, "ok");
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.alreadyPaid/);
+  await view.unmount();
+});
+
+test("A2: X e Cobrar depois depois de um pagamento incerto releem a conta antes de pousar", async () => {
+  // Paga entre a perda e o X: pousa recebida, nunca "Falta receber".
+  let np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }],
+    billReads: [STILL_DUE, PAID_BY_US],
+  });
+  let view = await np.open();
+  await chargeCash(np, "R$ 50");
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-retry-pay"), "o incerto nao apareceu");
+  await click($("#np-close"));
+  await waitOutcome(np, 1);
+  assert.equal(np.outcomes[0].tone, "ok");
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.change R\$ 18,10/);
+  await view.unmount();
+
+  // Ainda devendo: "Falta receber" com o que a CONTA diz que falta.
+  clearHeld();
+  np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }],
+    billReads: [STILL_DUE, { status: "PARTIALLY_PAID", totalCents: 3190, paidCents: 1000 }],
+  });
+  view = await np.open();
+  await chargeCash(np, "R$ 50");
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-pay-later"), "o incerto nao apareceu");
+  await click($("#np-pay-later"));
+  await waitOutcome(np, 1);
+  assert.equal(np.outcomes[0].tone, "warn");
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.due R\$ 21,90/);
+  await view.unmount();
+
+  // Sem conseguir ler: "a conferir", nunca "Falta receber".
+  clearHeld();
+  np = setupNovoPedido({
+    directResults: [{ bill: BILL }],
+    paymentResults: [{ error: LOST }],
+    billReads: [STILL_DUE, { error: LOST }],
+  });
+  view = await np.open();
+  await chargeCash(np, "R$ 50");
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-pay-later"), "o incerto nao apareceu");
+  await click($("#np-pay-later"));
+  await waitOutcome(np, 1);
+  assert.equal(np.outcomes[0].tone, "warn");
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.payCheck/);
+  assert.doesNotMatch(np.outcomes[0].feedback, /landed\.due/);
   await view.unmount();
 });
 

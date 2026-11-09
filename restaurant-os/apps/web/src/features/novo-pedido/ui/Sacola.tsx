@@ -219,7 +219,7 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       {noFoot ? null : (
         <div className="np-foot">
           <PayStatus />
-          {draft.submit.state === "payfail" ? null : (
+          {draft.submit.state === "payfail" || draft.submit.state === "payunknown" ? null : (
             <>
               <Falta />
               <Primary />
@@ -1077,7 +1077,9 @@ function Pay() {
     return (
       <section className="np-pay">
         {title}
-        <PaySummary disabled={frozen || draft.submit.state === "payfail"} />
+        <PaySummary
+          disabled={frozen || draft.submit.state === "payfail" || draft.submit.state === "payunknown"}
+        />
         {np.cashClosed && charging ? <WalletHint /> : null}
         {np.ui.walletAsk ? <WalletAsk /> : null}
       </section>
@@ -1697,11 +1699,13 @@ export function Primary() {
         <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
         {draft.submit.stage === "receive"
           ? t("novoPedido.primary.receiving")
-          : draft.submit.stage === "resume"
-            ? t("novoPedido.primary.resuming")
-            : draft.channel === "mesa"
-              ? t("novoPedido.primary.launching")
-              : t("novoPedido.primary.sending")}
+          : draft.submit.stage === "check"
+            ? t("novoPedido.primary.checking")
+            : draft.submit.stage === "resume"
+              ? t("novoPedido.primary.resuming")
+              : draft.channel === "mesa"
+                ? t("novoPedido.primary.launching")
+                : t("novoPedido.primary.sending")}
       </>
     );
   } else if (state === "ok") {
@@ -1767,6 +1771,36 @@ export function PayStatus() {
             <AlertTriangle size={16} aria-hidden="true" />
             <span>
               <b>{t("novoPedido.receive.head", { code: created.code })}</b> {draft.submit.msg} {t("novoPedido.receive.failed")}
+            </span>
+          </p>
+        </div>
+        <button type="button" id="np-retry-pay" className="np-btn np-primary" data-v="primary" onClick={np.act.receive}>
+          <RotateCcw size={18} aria-hidden="true" />
+          {t("novoPedido.receive.retry", { total })}
+        </button>
+        <div className="np-actrow">
+          <button type="button" className="np-btn" data-v="ghost" onClick={np.act.otherMethod}>
+            {t("novoPedido.receive.otherMethod")}
+          </button>
+          <button type="button" className="np-btn" data-v="ghost" id="np-pay-later" onClick={np.act.payLater}>
+            {t("novoPedido.receive.later")}
+          </button>
+        </div>
+      </>
+    );
+  }
+  if (state === "payunknown") {
+    // Sem resposta e a conta relida ainda deve (ou nao deu para ler): nunca
+    // "nao passou". "Tentar de novo" e a mesma chave; "Outra forma" e
+    // "Cobrar depois" releem a conta antes de dizer qualquer coisa (A2).
+    return (
+      <>
+        <div className="np-paystat" data-tone="warn" role="alert">
+          <p className="np-msg">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>
+              <b>{t("novoPedido.receive.head", { code: created.code })}</b>{" "}
+              {draft.submit.msg === "unread" ? t("novoPedido.receive.unread") : t("novoPedido.receive.unknown")}
             </span>
           </p>
         </div>

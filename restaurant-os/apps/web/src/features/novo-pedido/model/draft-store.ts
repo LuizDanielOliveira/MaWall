@@ -151,8 +151,12 @@ export function readHeld(owner: Owner | null, options: Options = {}): HeldDraft[
     .filter((draft) => draft.live !== TAB)
     .map((stored) => {
       const { live: _live, ...draft } = stored;
+      // Saiu no meio do recebimento (pedido ja criado): o pagamento fica a
+      // conferir, nunca "nao passou" (A2); antes de criar, o envio incerto.
       const back: HeldDraft =
-        draft.submit?.state === "sending" ? { ...draft, submit: { ...draft.submit, state: "unknown" as const } } : draft;
+        draft.submit?.state === "sending"
+          ? { ...draft, submit: { ...draft.submit, state: draft.created ? ("payunknown" as const) : ("unknown" as const) } }
+          : draft;
       if (liveElsewhere(stored, now)) back.elsewhere = true;
       return back;
     })

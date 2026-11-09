@@ -76,6 +76,12 @@ export type SubmitState =
   | "refused"
   | "created"
   | "payfail"
+  /**
+   * Recebimento sem resposta e a conta relida ainda deve (ou nao deu para
+   * reler): nunca "nao passou". "Tentar de novo" repete o mesmo corpo com a
+   * mesma chave (A2, `payment-outcome.ts`).
+   */
+  | "payunknown"
   | "ok"
   /** Criado, aberto ou apagado em outra aba: congela aqui (`where` diz qual). */
   | "elsewhere";
@@ -95,8 +101,11 @@ export type Submit = {
   state: SubmitState;
   /** O corpo congelado do envio (ver `SentBody`). */
   sent?: SentBody;
-  /** O que esta acontecendo agora: reabrir a conta, criar o pedido ou receber. */
-  stage?: "resume" | "create" | "receive";
+  /**
+   * O que esta acontecendo agora: reabrir a conta, criar o pedido, receber ou
+   * reler a conta antes de dizer se o pagamento entrou (A2).
+   */
+  stage?: "resume" | "create" | "receive" | "check";
   /**
    * Falha da mesa com texto proprio: a conta nao reabriu (nada foi lancado),
    * reabriu e os itens nao entraram, a conta ja estava pedida (o servidor

@@ -1,7 +1,9 @@
 import { apiFetch, type Order } from "../../../lib/api";
 import {
   clearCommandIdempotencyKey,
+  clearPaymentIntentIdempotencyKey,
   commandIdempotencyKey,
+  paymentIntentIdempotencyKey,
 } from "../../../lib/payment-intent-idempotency.js";
 import type { DeliveryBody, DirectBody } from "../model/payload";
 import type { SessionBill, TableItemBody } from "../model/mesa";
@@ -203,4 +205,18 @@ export async function intakeContext(token: string): Promise<IntakeContext> {
     if (status === 404 || status === 405 || status === 403) return NO_INTAKE_CONTEXT;
     throw error;
   }
+}
+
+/**
+ * Recebimento sem resposta que a conta relida provou (A2): a chave dele sai
+ * do aparelho, como `confirmBillPaymentIntent` faz no sucesso. A chave nasce
+ * da mesma intencao de `api.registerBillPayment` (conta + corpo).
+ */
+export async function releasePaymentKey(
+  billId: string,
+  body: { method: string; amountCents: number; walletReason?: string },
+) {
+  const intent = { billId, ...body };
+  const key = await paymentIntentIdempotencyKey(intent);
+  await clearPaymentIntentIdempotencyKey(intent, key);
 }

@@ -638,7 +638,9 @@ function HeldList({
         const tag = there
           ? t("novoPedido.held.elsewhere")
           : draft.created
-            ? t("novoPedido.held.due", { total: formatCurrency(draft.created.totalCents) })
+            ? draft.submit.state === "payunknown"
+              ? t("novoPedido.held.payCheck")
+              : t("novoPedido.held.due", { total: formatCurrency(draft.created.totalCents) })
             : draft.submit.state === "unknown"
               ? t("novoPedido.held.frozen")
               : half
@@ -888,7 +890,7 @@ function Bar() {
   return (
     <footer className="np-bar" data-oncart={onCart ? "" : undefined}>
       <PayStatus />
-      {draft.submit.state === "payfail" ? null : (
+      {draft.submit.state === "payfail" || draft.submit.state === "payunknown" ? null : (
         <>
           {block ? (
             <p className="np-falta" id="np-falta" data-block="" role="status">

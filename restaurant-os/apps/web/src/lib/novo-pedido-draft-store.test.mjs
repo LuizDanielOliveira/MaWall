@@ -73,7 +73,7 @@ test("envio que saiu sem resposta volta congelado (unknown), nunca como novo", (
   assert.equal(back.submit.tries, 1);
 });
 
-test("pedido criado com o recebimento no meio volta como 'falta receber': o criado e o corpo congelado ficam", () => {
+test("pedido criado com o recebimento no meio volta como 'pagamento a conferir' (A2): o criado e o corpo congelado ficam", () => {
   const storage = fakeStorage();
   const created = {
     orderId: "o1",
@@ -85,7 +85,9 @@ test("pedido criado com o recebimento no meio volta como 'falta receber': o cria
   const sent = { kind: "direct", body: { channel: "COUNTER", items: [{ productId: "p", quantity: 1 }] }, charging: true };
   store.holdDraft(draft("c", { created, submit: { state: "sending", stage: "receive", tries: 1, sent } }), { storage, now: 1 });
   const [back] = store.readHeld(OWNER, { storage, now: 2 });
-  assert.equal(back.submit.state, "unknown");
+  // O pagamento pode ter entrado: nunca "falta receber" nem "nao passou" sem
+  // reler a conta; "Tentar de novo" repete o mesmo corpo (a mesma chave).
+  assert.equal(back.submit.state, "payunknown");
   assert.deepEqual(back.created, created, "o pedido criado (e o recebimento congelado) se perdeu");
   assert.deepEqual(back.submit.sent, sent, "o corpo congelado se perdeu");
 });

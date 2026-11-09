@@ -99,10 +99,13 @@ export async function unmountAll() {
 }
 
 export function setupNovoPedido(options = {}) {
-  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [] };
+  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [], bills: [] };
   const deliveryQueue = [...(options.deliveryResults ?? [])];
   const queue = [...(options.directResults ?? [])];
   const payQueue = [...(options.paymentResults ?? [])];
+  // A conta relida depois de um recebimento incerto (A2): cada leitura tira
+  // a proxima da fila (`{ error }` = a leitura tambem falha).
+  const billQueue = [...(options.billReads ?? [])];
   const outcomes = [];
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
@@ -182,6 +185,13 @@ export function setupNovoPedido(options = {}) {
     },
     confirmBillPaymentIntent: async (billId, body, key) => {
       calls.confirms.push({ billId, body: structuredClone(body), key });
+    },
+    bill: async (_token, billId) => {
+      calls.bills.push(billId);
+      const next = billQueue.shift();
+      if (!next) throw Object.assign(new Error("sem leitura da conta no teste"), { status: 503 });
+      if (next.error) throw next.error;
+      return { id: billId, payments: [], ...next };
     },
     deliveryLocation: async () =>
       options.location ?? {

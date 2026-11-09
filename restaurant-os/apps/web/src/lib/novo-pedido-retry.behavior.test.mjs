@@ -201,11 +201,12 @@ test("recarregar NO MEIO do recebimento: o retomado so recebe, com o mesmo corpo
   assert.deepEqual(first.calls.payments[0].body, { method: "CASH", amountCents: 5000 });
   await reload(view);
 
-  // A outra aba le "enviando" como incerto; a regra da filial chegou outra.
+  // A outra aba le "recebendo" como pagamento a conferir (A2); a regra da
+  // filial chegou outra.
   const { again, held, view: resumed } = await resume({ allowOverpayment: false });
-  assert.equal(held.submit.state, "unknown");
+  assert.equal(held.submit.state, "payunknown");
   assert.ok(held.created, "o pedido criado se perdeu na espera");
-  await click($(".np-primary"));
+  await click($("#np-retry-pay"));
   await waitOutcome(again, 1, "nao terminou de receber");
   assert.equal(again.calls.direct.length, 0, "retomar criou o pedido de novo");
   assert.deepEqual(again.calls.payments.map((call) => call.body), [{ method: "CASH", amountCents: 5000 }], "o recebimento mudou de valor");

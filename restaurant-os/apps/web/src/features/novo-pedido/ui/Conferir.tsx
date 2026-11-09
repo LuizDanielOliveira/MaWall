@@ -264,7 +264,7 @@ export function Conferir() {
           </div>
           <div className="np-cf-act">
             <PayStatus />
-            {draft.submit.state === "payfail" ? null : (
+            {draft.submit.state === "payfail" || draft.submit.state === "payunknown" ? null : (
               <>
                 <Falta />
                 <Primary />
