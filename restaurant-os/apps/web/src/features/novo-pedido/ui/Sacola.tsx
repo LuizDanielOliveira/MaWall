@@ -597,6 +597,9 @@ function QuemMesa() {
   const loading = Boolean(chosen && !view && mesa.tablesState !== "ready");
   const offList = Boolean(chosen && !view && !loading);
   const turned = mesa.turn.kind !== "ok";
+  // Conta pedida (travada ou liberada pela filial) fica ambar, como o ladrilho
+  // e o cartao da mesa (revisao da Mesa, 67).
+  const bill = Boolean(chosen && view?.requested && !chosen.progress.resumed);
   const title = !chosen
     ? t("novoPedido.mesa.pick")
     : view
@@ -610,10 +613,10 @@ function QuemMesa() {
   else if (mesa.charge) sub = t("novoPedido.mesa.sumCharge");
   else if (blocked) sub = mesa.canReopen ? t("novoPedido.mesa.sumBlocked") : t("novoPedido.mesa.sumBlockedAsk");
   else if (mesa.foreignCount) sub = t("novoPedido.mesa.sumForeign", { count: mesa.foreignUnits ?? mesa.foreignCount });
-  else if (view?.requested && !chosen.progress.resumed) sub = chosen.reopen ? t("novoPedido.mesa.sumReopen") : t("novoPedido.mesa.sumAfter");
+  else if (bill) sub = chosen.reopen ? t("novoPedido.mesa.sumReopen") : t("novoPedido.mesa.sumAfter");
   else if (free) sub = t("novoPedido.mesa.sumFree", { count: chosen.people });
   else sub = view?.people ? t("novoPedido.mesa.peopleCount", { count: view.people }) : t("novoPedido.mesa.pickSub");
-  const warn = blocked || offList || turned || Boolean(mesa.charge) || Boolean(mesa.foreignCount);
+  const warn = blocked || bill || offList || turned || Boolean(mesa.charge) || Boolean(mesa.foreignCount);
   const ok = Boolean(chosen && view && !warn);
   return (
     <button

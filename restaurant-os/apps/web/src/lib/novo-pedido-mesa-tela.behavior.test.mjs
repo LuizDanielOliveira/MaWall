@@ -269,6 +269,11 @@ test("conta pedida que a filial deixa lancar: o cartao e ambar, nao azul", async
   await click(tableTile("03"));
   await waitFor(() => /novoPedido\.mesa\.billAfter/.test($(".np-mesa-side")?.textContent ?? ""), "faltou o aviso de conta pedida");
   assert.equal($(".np-mesa-side .np-tdetail")?.getAttribute("data-tone"), "bill", "a conta pedida ficou azul no cartao");
+  // A sacola concorda com o cartao: a cabeca da mesa fica ambar, sem o verde de pronto.
+  const head = $("#np-who-sum");
+  assert.ok(head, "faltou a cabeca da mesa na sacola");
+  assert.equal(head.hasAttribute("data-warn"), true, "a cabeca da mesa nao ficou ambar com a conta pedida");
+  assert.equal(head.hasAttribute("data-done"), false, "a cabeca da mesa ficou verde com a conta pedida");
   await view.unmount();
 });
 
