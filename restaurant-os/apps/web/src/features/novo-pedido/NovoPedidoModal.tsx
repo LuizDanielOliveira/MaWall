@@ -52,6 +52,7 @@ import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
 import { Money, PopFrame } from "./ui/bits";
+import { roveKeys } from "./ui/rove";
 
 /*
  * O MODAL "NOVO PEDIDO" (W1/W2 do plano). Chunk sob demanda, aberto pela porta
@@ -116,6 +117,12 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     }
     if (ui.qtyKey) {
       setUi({ qtyKey: null });
+      return;
+    }
+    // Celular/tablet em pe com a montagem guardada atras da aba Sacola (L2-4):
+    // o Esc volta a ela, nunca cancela o que o operador nem esta vendo.
+    if (ui.view === "build" && mode !== "wide" && ui.tab === "cart") {
+      setUi({ tab: "menu" });
       return;
     }
     if (ui.view === "build") {
@@ -204,18 +211,24 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       <>
         <div className="np-body">
           <section className="np-main" aria-label={t("novoPedido.title")}>
-            {ui.view === "build" && ui.build ? null : <StepTabs />}
-            <div className="np-xfade" key={`${ui.tab}|${ui.view}`}>
+            {ui.view === "build" && ui.build && mode === "phone" ? null : <StepTabs />}
+            <div
+              className="np-xfade"
+              key={`${ui.tab}|${ui.view}`}
+              id="np-tabpanel"
+              role="tabpanel"
+              aria-labelledby={`np-tab-${ui.tab}`}
+            >
               {onClient ? (
                 step1
+              ) : ui.tab === "cart" && ui.view !== "conferir" ? (
+                <div className="np-cart np-cart-tab">
+                  <Sacola noFoot />
+                </div>
               ) : ui.view === "build" && ui.build ? (
                 <Builder />
               ) : ui.view === "conferir" && draft.lines.length ? (
                 <Conferir />
-              ) : ui.tab === "cart" ? (
-                <div className="np-cart np-cart-tab">
-                  <Sacola noFoot />
-                </div>
               ) : (
                 <Catalog />
               )}
@@ -744,17 +757,23 @@ function StepTabs() {
     ["cart", count ? t("novoPedido.steps.cartCount", { count }) : t("novoPedido.steps.cart")],
   ];
   return (
-    <div className="np-tabs" role="tablist" aria-label={t("novoPedido.steps.tabs")}>
+    // As setas andam entre as abas (66); Enter ou Espaco abre o passo.
+    <div className="np-tabs" role="tablist" aria-label={t("novoPedido.steps.tabs")} onKeyDown={(event) => roveKeys(event, 1)}>
       {tabs.map(([id, label], index) => (
         <button
           type="button"
           key={id}
           role="tab"
+          id={`np-tab-${id}`}
+          aria-controls="np-tabpanel"
+          data-rv=""
+          tabIndex={ui.tab === id ? 0 : -1}
           aria-selected={ui.tab === id && ui.view !== "conferir"}
           data-done={id === "client" && stepDone ? "" : undefined}
           onClick={() => {
-            setUi({ tab: id, view: "menu" });
-            if (id === "menu") np.act.focus("#np-search");
+            // So o Conferir volta ao cardapio; a montagem fica guardada atras da aba (L2-4).
+            setUi((u) => ({ tab: id, ...(u.view === "conferir" ? { view: "menu" as const } : {}) }));
+            if (id === "menu") np.act.focus(ui.view === "build" ? [".np-build [data-first]", "#np-build-back"] : "#np-search");
             if (id === "client") np.act.focus(draft.channel === "mesa" ? [".np-table[aria-checked='true']", "#np-table-first"] : "#np-phone");
           }}
         >
@@ -800,8 +819,10 @@ function Bar() {
       title={block ?? undefined}
       onClick={() => {
         if (block) return;
-        setUi({ tab: next.tab, view: "menu" });
-        if (next.tab === "menu") np.act.focus("#np-search");
+        // So o Conferir volta ao cardapio; a montagem fica guardada atras da
+        // aba Sacola e volta inteira (L2-4: as escolhas nunca se perdem).
+        setUi((u) => ({ tab: next.tab, ...(u.view === "conferir" ? { view: "menu" as const } : {}) }));
+        if (next.tab === "menu") np.act.focus(ui.view === "build" ? [".np-build [data-first]", "#np-build-back"] : "#np-search");
       }}
     >
       {next.back ? <ChevronLeft size={18} aria-hidden="true" /> : null}

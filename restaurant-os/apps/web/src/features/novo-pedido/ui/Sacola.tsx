@@ -93,7 +93,8 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
     // aberto) ou a altura da lista.
   }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys, np.mode]);
 
-  const building = ui.view === "build" && ui.build && !ui.build.editKey ? ui.build : null;
+  // A montagem em curso, mesmo com a aba Sacola por cima (L2-4).
+  const building = ui.build && !ui.build.editKey ? ui.build : null;
   const count = itemCount(draft.lines);
   const rows: ReactNode[] = [];
   draft.lines.forEach((line, index) => {
@@ -279,6 +280,8 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
       event.preventDefault();
       event.stopPropagation();
       np.setUi({ qtyKey: null });
+      // O foco volta ao chip (o -/+ voltam a esconder).
+      np.act.focus(`[data-k="${line.key}"] .np-qbtn`);
     }
   };
   const fresh = ui.fresh?.key === line.key ? ui.fresh.n : 0;
@@ -306,7 +309,11 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
               className="np-qbtn"
               aria-label={t("novoPedido.cart.qty", { name: line.name, count: line.qty })}
               aria-expanded={open}
-              onClick={() => np.setUi({ qtyKey: open ? null : line.key })}
+              onClick={() => {
+                np.setUi({ qtyKey: open ? null : line.key });
+                // Aberto pelo teclado (ou toque), o foco vai ao "+": Enter de novo soma um (57).
+                if (!open) np.act.focus(`[data-k="${line.key}"] .np-qp`);
+              }}
             >
               <span className="np-qty">
                 <span className={tick ? `np-${tick.dir}` : undefined} key={`n${line.qty}`}>
