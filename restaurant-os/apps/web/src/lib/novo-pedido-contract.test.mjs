@@ -341,7 +341,9 @@ test("W3: observacao do item e da entrega so com o servidor que as guarda", () =
   assert.match(controller, /const deliveryNote = intakeState === "known" && intake\.features\.includes\(INTAKE_FEATURE\.deliveryNote\);/);
   assert.match(controller, /const itemNotes = intakeState === "known" && intake\.features\.includes\(INTAKE_FEATURE\.itemNotes\);/);
   const payload = read("../features/novo-pedido/model/payload.ts");
-  assert.match(payload, /\.\.\.\(ctx\.deliveryNote && note \? \{ note: note\.slice\(0, 200\) \} : \{\}\)/);
+  // A3: o corte da nota e por ponto de codigo, no teto da porta (200); o Falta
+  // ja barrou o que nao cabe na nota da comanda (`deliveryNoteRoom`).
+  assert.match(payload, /\.\.\.\(ctx\.deliveryNote && note \? \{ note: Array\.from\(note\)\.slice\(0, DELIVERY_NOTE_MAX\)\.join\(""\) \} : \{\}\)/);
   assert.match(payload, /if \(ctx\.itemNotes && itemNote\) item\.notes = itemNote\.slice\(0, 140\);/);
 });
 
