@@ -339,6 +339,14 @@ test("Mesa 52: o portao mede a grade de verdade, o corte, as paginas e o filtro 
     )
     .replace(/^\s*\/\/.*$/gm, "");
   assert.ok(variant.length > 100, "o trecho da resposta mudou de lugar");
+  // O rascunho em espera da mesa escolhida sai antes da foto: senao vazava para
+  // o caso seguinte de Pedidos ("Retomar" a mais, so em alguns tamanhos).
+  const afterTable = orders.slice(orders.indexOf("result.checks.push(tableCheck);"));
+  assert.ok(
+    afterTable.indexOf('key.startsWith("mawall:novo-pedido:v1:")') > 0 &&
+      afterTable.indexOf('key.startsWith("mawall:novo-pedido:v1:")') < afterTable.indexOf("orderOpener.click();"),
+    "a limpeza do rascunho em espera saiu de antes da foto",
+  );
   assert.match(variant, /globalThis\.__restaurantOsQualityManyTables === true/);
   assert.match(variant, /url\.pathname === "\/api\/tables"/);
   assert.doesNotMatch(variant, /sessionStorage/);

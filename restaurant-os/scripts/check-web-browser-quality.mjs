@@ -9827,6 +9827,17 @@ async function browserInteractionAudit(pathname) {
         }
       }
       result.checks.push(tableCheck);
+      // A escolha da mesa livre deixou um rascunho em espera (o Esc da Mesa o
+      // guarda). Ele sai aqui, antes da foto: sem isto ele vazava para o caso
+      // seguinte de Pedidos, que nascia com "Retomar" (um interativo e uma
+      // ancora a mais) so em alguns tamanhos, conforme o tempo do fechamento.
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith("mawall:novo-pedido:v1:")) localStorage.removeItem(key);
+        }
+      } catch {
+        // Sem armazenamento, nao ha rascunho a tirar.
+      }
       /*
        * A foto de interacao de Pedidos e a prova visual do Novo pedido: o Esc
        * acima fechou o dialogo, entao o "Novo pedido" reabre e a foto sai com
