@@ -133,7 +133,7 @@ function ClientForm() {
   const np = useNp();
   const { t, draft } = np;
   const address = addressOf(draft);
-  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok";
+  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok" || draft.submit.state === "elsewhere";
   const phone = draft.customer.phone;
   const name = draft.customer.name;
   const [term, setTerm] = useState("");
@@ -653,7 +653,7 @@ function FeeLine() {
   const { t, draft } = np;
   const address = addressOf(draft);
   if (!address.place) return null;
-  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok";
+  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok" || draft.submit.state === "elsewhere";
   if (!address.confirmed) {
     return (
       <button type="button" id="np-confirm" className="np-btn np-confirm" data-v="tonal" disabled={frozen} onClick={() => np.act.confirmAddress()}>

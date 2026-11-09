@@ -146,3 +146,66 @@ test("descartar e explicito e tem Desfazer", () => {
   assert.deepEqual(store.readHeld(DISCARD).map((value) => value.key), ["gone"]);
   assert.equal(store.pendingDiscard(DISCARD), null);
 });
+
+/* --------------------- duas abas, cota cheia, validade -------------------- */
+
+function liveIn(storage, key, tab, savedAt) {
+  const name = store.heldKey(OWNER);
+  const raw = JSON.parse(storage.getItem(name));
+  for (const item of raw.drafts) if (item.key === key) Object.assign(item, { live: tab, savedAt });
+  storage.setItem(name, JSON.stringify(raw));
+}
+
+test("duas abas: o vivo de outra aba (batimento recente) nao e tomado nem retomado; parado ha mais de 30 s, e", () => {
+  const storage = fakeStorage();
+  store.holdDraft(draft("x"), { storage, now: 100_000 });
+  liveIn(storage, "x", "outra-aba", 100_000);
+  const [seen] = store.readHeld(OWNER, { storage, now: 110_000 });
+  assert.equal(seen.elsewhere, true, "o vivo da outra aba nao veio marcado");
+  // Esta aba nao toma o rascunho que a outra abriu.
+  assert.equal(store.saveLive(draft("x"), { storage, now: 110_000 }), "taken");
+  assert.equal(JSON.parse(storage.getItem(store.heldKey(OWNER))).drafts[0].live, "outra-aba");
+  // A outra aba parou de bater: volta a ser da espera e esta pode abrir.
+  assert.equal(store.readHeld(OWNER, { storage, now: 140_001 })[0].elsewhere, undefined);
+  assert.equal(store.saveLive(draft("x"), { storage, now: 140_001 }), "saved");
+});
+
+test("cota cheia (setItem falha, getItem funciona): por em espera avisa e a memoria guarda a versao nova", () => {
+  for (const old of [null, "velha"]) {
+    const storage = fakeStorage();
+    const name = store.heldKey(OWNER);
+    if (old) store.saveLive(draft("q", { note: old }), { storage, now: 1 });
+    storage.setItem = () => {
+      throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+    };
+    assert.equal(store.holdDraft(draft("q", { note: "nova" }), { storage, now: 2 }), false, "a espera falhou calada");
+    const [back] = store.readHeld(OWNER, { storage, now: 3 });
+    assert.equal(back?.note, "nova", `com versao ${old ?? "nenhuma"} no aparelho, a espera voltou errada`);
+    // A versao velha nao fica no aparelho para outra aba retomar.
+    assert.equal(storage.map.has(name), false);
+    store.purgeAllHeld(storage);
+  }
+});
+
+test("vencido (12 h) sai do disco na leitura, nao so da lista", () => {
+  const storage = fakeStorage();
+  store.holdDraft(draft("old"), { storage, now: 0 });
+  store.holdDraft(draft("new"), { storage, now: 6 * 60 * 60 * 1000 });
+  const twelve = 12 * 60 * 60 * 1000;
+  assert.deepEqual(store.readHeld(OWNER, { storage, now: twelve + 1 }).map((item) => item.key), ["new"]);
+  const raw = JSON.parse(storage.getItem(store.heldKey(OWNER)));
+  assert.deepEqual(raw.drafts.map((item) => item.key), ["new"], "o vencido continuou no aparelho");
+  store.readHeld(OWNER, { storage, now: 2 * twelve });
+  assert.equal(storage.map.has(store.heldKey(OWNER)), false, "tudo vencido e a chave ficou");
+});
+
+test("lapide de criado: a outra aba sabe o codigo do pedido criado por este rascunho (12 h)", () => {
+  const storage = fakeStorage();
+  store.markCreated(OWNER, "k1", "o1", "#B-1", { storage, now: 1_000 });
+  assert.equal(store.createdCode(OWNER, "k1", { storage, now: 2_000 }), "#B-1");
+  assert.equal(store.createdCode(OWNER, "k2", { storage, now: 2_000 }), null);
+  assert.equal(store.createdCode(OWNER, "k1", { storage, now: 1_000 + 12 * 60 * 60 * 1000 }), null);
+  // Sair da conta apaga tambem as lapides.
+  store.purgeAllHeld(storage);
+  assert.equal(store.createdCode(OWNER, "k1", { storage, now: 2_000 }), null);
+});

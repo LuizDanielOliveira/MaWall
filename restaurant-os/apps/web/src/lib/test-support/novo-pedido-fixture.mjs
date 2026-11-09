@@ -89,6 +89,15 @@ export const CATALOG = [
   product("coca", "Coca-Cola Lata", 800, { category: drinks }),
 ];
 
+/**
+ * Modais ainda montados: o batimento do rascunho (a cada 10 s) seguraria o
+ * processo de teste vivo se um caso falhar antes do `unmount`.
+ */
+const mounted = new Set();
+export async function unmountAll() {
+  for (const view of [...mounted]) await view.unmount();
+}
+
 export function setupNovoPedido(options = {}) {
   const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [] };
   const deliveryQueue = [...(options.deliveryResults ?? [])];
@@ -106,6 +115,8 @@ export function setupNovoPedido(options = {}) {
     if (path === "/orders/direct") {
       calls.direct.push({ body: structuredClone(init.body), key: init.idempotencyKey });
       const next = queue.shift() ?? { ok: true };
+      // `wait`: a resposta so chega quando a promessa resolve.
+      if (next.wait) await next.wait;
       if (next.error) throw next.error;
       return {
         order: {
@@ -200,9 +211,20 @@ export function setupNovoPedido(options = {}) {
     },
   };
   class ApiError extends Error {}
+  // Cada montagem desenha o modal na sua propria caixa: duas "abas" (dois
+  // grafos de modulo, dois TAB) podem estar abertas no mesmo documento.
+  let portal = null;
+  const root = () => {
+    if (!portal || !portal.isConnected) {
+      portal = document.createElement("div");
+      portal.className = "np-test-root";
+      document.body.append(portal);
+    }
+    return portal;
+  };
   const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", {
     "../../lib/api": { api, apiFetch, ApiError },
-    "../../lib/section-portals": { useSectionPortalTarget: () => document.body },
+    "../../lib/section-portals": { useSectionPortalTarget: root },
     "../../i18n": { default: { t: (key) => key, language: "pt-BR" } },
     "react-i18next": { useTranslation: () => ({ t: translate, i18n: { language: "pt-BR" } }) },
     "../../ui/formatters": {
@@ -267,10 +289,20 @@ export function setupNovoPedido(options = {}) {
       },
       (child) => React.createElement(QueryClientProvider, { client }, child),
     );
+    mounted.add(view);
+    const unmount = view.unmount;
+    view.unmount = async () => {
+      if (!mounted.delete(view)) return;
+      await unmount();
+    };
     if (waitTiles) await waitFor(() => document.querySelector(".np-tile"), "o cardapio nao chegou");
     return view;
   }
-  return { open, calls, outcomes, store, client };
+  const scoped = {
+    $: (selector) => root().querySelector(selector),
+    $$: (selector) => [...root().querySelectorAll(selector)],
+  };
+  return { open, calls, outcomes, store, client, root, ...scoped };
 }
 
 export const $ = (selector) => document.querySelector(selector);

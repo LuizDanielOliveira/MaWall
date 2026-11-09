@@ -77,6 +77,10 @@ export type Ui = {
   recheck: { price: number; gone: number } | null;
   walletAsk: boolean;
   walletReason: string;
+  /** Por em espera nao coube no aparelho: o aviso fica e o segundo fechar sai. */
+  holdFailed: boolean;
+  /** O canal do rascunho nao existe mais para esta pessoa: virou outro. */
+  notice: "deliveryOff" | "tableOff" | null;
 };
 
 export type BrandOption = { id: string; name: string; count: number };

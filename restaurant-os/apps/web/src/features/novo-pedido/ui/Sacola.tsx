@@ -792,7 +792,7 @@ function Pay() {
   const { t, draft } = np;
   const pay = draft.payment;
   const channel = draft.channel;
-  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok";
+  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok" || draft.submit.state === "elsewhere";
   const patch = (value: Partial<typeof pay>) => np.dispatch({ type: "payment", patch: value });
   const pickMethod = (method: PayMethod) => {
     patch({ method, cashCents: null, cardKind: null, editing: method === "dinheiro" || method === "cartao" });
@@ -938,7 +938,7 @@ function PayEntrega() {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
-  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok";
+  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok" || draft.submit.state === "elsewhere";
   const options: Array<{ id: PayMethod; icon: typeof Banknote; key: string }> = [
     ...METHODS,
     ...(np.acceptsVoucher ? [{ id: "vale" as const, icon: Ticket, key: "voucher" }] : []),
@@ -1296,6 +1296,15 @@ export function Falta() {
   // Mesa: a conta nao reabriu (nada foi lancado) ou reabriu e os itens nao
   // entraram. Tentar de novo retoma do ponto, sem reabrir duas vezes.
   const mesaText = draft.submit.code ? t(`novoPedido.mesa.${draft.submit.code}`, { code: draft.table?.code ?? "" }) : null;
+  if (state === "elsewhere") {
+    // A outra aba criou, abriu ou apagou este rascunho: o motivo fica aqui.
+    return (
+      <p className="np-falta np-err" id="np-falta" role="alert">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{t(`novoPedido.submit.elsewhere.${draft.submit.where ?? "taken"}`, { code: draft.submit.msg ?? "" })}</span>
+      </p>
+    );
+  }
   if (state === "unknown") {
     return (
       <p className="np-falta np-err" id="np-falta" role="alert" key={`e${draft.submit.tries}`}>
@@ -1371,6 +1380,8 @@ export function Primary() {
         {t("novoPedido.primary.retry", { total })}
       </>
     );
+  } else if (state === "elsewhere") {
+    content = t("novoPedido.primary.closeHere");
   } else {
     content = (
       <>

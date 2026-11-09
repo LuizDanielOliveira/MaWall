@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, OWNER, settle, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * NUNCA UM PEDIDO EM DOBRO (revisao W0-W3, achados 2, 4, 7 e 26).
@@ -21,6 +21,10 @@ import { $, button, clearHeld, OWNER, settle, setupNovoPedido, tile, waitOutcome
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
 });
 
 const networkDown = () => Object.assign(new Error("Sem conexao"), { status: 0 });

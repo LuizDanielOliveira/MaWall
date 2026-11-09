@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * A ENTREGA DENTRO DO "NOVO PEDIDO" (W3, 09/11/2026).
@@ -28,6 +28,10 @@ import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, waitOutco
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
 });
 
 const candidate = (id, street, houseNumber, extra = {}) => ({

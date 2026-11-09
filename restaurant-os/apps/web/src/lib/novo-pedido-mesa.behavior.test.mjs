@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, OWNER, clearHeld, settle, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, clearHeld, OWNER, settle, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 import { cents, freeTable, occupied, offline, openMesa, pickAndItems, salao, tableTile, writes } from "./test-support/salao-fake.mjs";
 
 /*
@@ -34,6 +34,10 @@ import { cents, freeTable, occupied, offline, openMesa, pickAndItems, salao, tab
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
 });
 
 test("sequencia e chaves: abre a livre, cria, uma linha por item e envia com a nota real; sem marca", async () => {

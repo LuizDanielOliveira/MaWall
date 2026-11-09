@@ -74,7 +74,9 @@ export type SubmitState =
   | "refused"
   | "created"
   | "payfail"
-  | "ok";
+  | "ok"
+  /** Criado, aberto ou apagado em outra aba: congela aqui (`where` diz qual). */
+  | "elsewhere";
 
 /**
  * O corpo do primeiro envio, gravado com o rascunho (sobrevive a recarregar
@@ -102,6 +104,8 @@ export type Submit = {
   msg?: string;
   /** Faltou o motivo da carteira (sem caixa aberto). */
   wallet?: boolean;
+  /** "elsewhere": a outra aba criou (`msg` = codigo), abriu ou apagou. */
+  where?: "created" | "taken" | "dropped";
   tries: number;
 };
 
@@ -244,6 +248,7 @@ export function isFrozen(draft: Draft) {
     draft.submit.state === "sending" ||
     draft.submit.state === "unknown" ||
     draft.submit.state === "ok" ||
+    draft.submit.state === "elsewhere" ||
     draft.created !== null
   );
 }
@@ -414,7 +419,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
     case "payment": {
       // Depois de criado, so a forma de RECEBER muda; o corpo do pedido nao.
       if (draft.submit.state === "sending" || draft.submit.state === "unknown") return draft;
-      if (draft.submit.state === "ok") return draft;
+      if (draft.submit.state === "ok" || draft.submit.state === "elsewhere") return draft;
       return { ...draft, payment: { ...draft.payment, ...action.patch } };
     }
     case "submit":

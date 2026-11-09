@@ -36,8 +36,8 @@ import { formatCurrency } from "../../ui/formatters";
 import { useNovoPedido, type NovoPedidoProps } from "./hooks/use-novo-pedido";
 import { useModalKeys, type KeyBridge } from "./hooks/use-modal-keys";
 import { NpContext, useNp } from "./np-context";
-import { CHANNELS, type Draft, type Owner } from "./model/draft";
-import { discardDraft, heldVersion, pendingDiscard, readHeld, subscribeHeld, undoDiscard } from "./model/draft-store";
+import { CHANNELS, type Owner } from "./model/draft";
+import { discardDraft, heldVersion, pendingDiscard, readHeld, subscribeHeld, undoDiscard, type HeldDraft } from "./model/draft-store";
 import { deliveryClientMissing, itemCount, totalOf } from "./model/rules";
 import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
@@ -331,12 +331,26 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
     <div className="np-top">
       {head}
       {description}
-      {np.storeBanner ? (
+      {np.storeBanner || np.ui.holdFailed || np.ui.notice ? (
         <div className="np-banners">
-          <p className="np-banner" data-tone="warn">
-            <AlertTriangle size={16} aria-hidden="true" />
-            {np.storeBanner}
-          </p>
+          {np.ui.holdFailed ? (
+            <p className="np-banner" data-tone="warn" role="alert" id="np-holdfail">
+              <AlertTriangle size={16} aria-hidden="true" />
+              {t("novoPedido.held.noSpace")}
+            </p>
+          ) : null}
+          {np.ui.notice ? (
+            <p className="np-banner" data-tone="warn" role="status" id="np-notice">
+              <AlertTriangle size={16} aria-hidden="true" />
+              {t(`novoPedido.notice.${np.ui.notice}`)}
+            </p>
+          ) : null}
+          {np.storeBanner ? (
+            <p className="np-banner" data-tone="warn">
+              <AlertTriangle size={16} aria-hidden="true" />
+              {np.storeBanner}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {np.ui.pop?.id === "held" ? <HeldMenu /> : null}
@@ -369,7 +383,7 @@ function ChannelSwitch() {
   };
   // A mesa ja aberta (ou a conta reaberta) por este rascunho prende o canal.
   const locked =
-    draft.created !== null || draft.submit.state === "sending" || draft.submit.state === "unknown" || np.mesa.started;
+    draft.created !== null || draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "elsewhere" || np.mesa.started;
   return (
     <div className="np-seg" role="radiogroup" aria-label={t("novoPedido.channel.group")} ref={ref} onKeyDown={onKey}>
       <span className="np-seg-ind" ref={indicator} aria-hidden="true" />
@@ -531,7 +545,7 @@ function HeldList({
   onResume,
 }: {
   owner: Owner;
-  drafts: Draft[];
+  drafts: HeldDraft[];
   onResume: (key: string) => void;
 }) {
   const { t } = useTranslation();
@@ -555,25 +569,43 @@ function HeldList({
         const minutes = Math.max(1, Math.round((Date.now() - draft.born) / 60_000));
         const count = itemCount(draft.lines);
         const channel = t(`novoPedido.channel.${draft.channel}`);
+        // Aberto em outra aba: nao se retoma nem se apaga daqui. Pedido criado
+        // que falta receber: retomar vai direto ao recebimento; nao se apaga.
+        const there = Boolean(draft.elsewhere);
+        const keep = there || draft.submit.state === "unknown" || Boolean(draft.created);
+        const tag = there
+          ? t("novoPedido.held.elsewhere")
+          : draft.created
+            ? t("novoPedido.held.due", { total: formatCurrency(draft.created.totalCents) })
+            : draft.submit.state === "unknown"
+              ? t("novoPedido.held.frozen")
+              : "";
         return (
-          <div className="np-pop-line" key={draft.key}>
+          <div className="np-pop-line" key={draft.key} data-elsewhere={there ? "" : undefined}>
             <span className="np-tx">
               <b className="np-nm1">{name}</b>
               <small>
                 {count
                   ? t("novoPedido.held.line", { channel, count, total: formatCurrency(totalOf(draft)), minutes })
                   : t("novoPedido.held.empty", { channel, minutes })}
-                {draft.submit.state === "unknown" ? ` · ${t("novoPedido.held.frozen")}` : ""}
+                {tag ? ` · ${tag}` : ""}
               </small>
             </span>
-            <button type="button" className="np-btn" data-v="tonal" data-autofocus={index === 0 ? "" : undefined} onClick={() => onResume(draft.key)}>
+            <button
+              type="button"
+              className="np-btn"
+              data-v="tonal"
+              data-autofocus={index === 0 && !there ? "" : undefined}
+              disabled={there}
+              onClick={() => onResume(draft.key)}
+            >
               {t("novoPedido.held.resume")}
             </button>
             <button
               type="button"
               className="np-icon-btn"
               aria-label={t("novoPedido.held.discard", { name })}
-              disabled={draft.submit.state === "unknown"}
+              disabled={keep}
               onClick={() => discardDraft(owner, draft)}
             >
               <Trash2 size={18} aria-hidden="true" />

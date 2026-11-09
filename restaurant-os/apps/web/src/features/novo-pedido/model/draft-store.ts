@@ -7,11 +7,19 @@
  * "Desfazer".
  *
  * Onde mora: `localStorage`, numa chave por tenant + filial + usuario. Cada
- * rascunho vence em 12 h, e ficam no maximo 10. O rascunho guarda nome,
- * telefone e endereco do cliente (LGPD): a porta apaga TODOS os rascunhos
- * deste aparelho quando alguem sai da conta, e ao abrir descarta o que nao e
- * do dono atual. Sem armazenamento (aba privada, cota cheia) tudo continua na
- * memoria da aba, sem erro.
+ * rascunho vence em 12 h (e sai do disco na leitura), e ficam no maximo 10.
+ * O rascunho guarda nome, telefone e endereco do cliente (LGPD): a porta
+ * apaga TODOS os rascunhos deste aparelho quando alguem sai da conta, e ao
+ * abrir descarta o que nao e do dono atual. Sem armazenamento (aba privada,
+ * cota cheia) o rascunho fica na memoria da aba, e quem guarda fica sabendo
+ * (`holdDraft` devolve `false`): por em espera nunca falha calado.
+ *
+ * Duas abas: o rascunho aberto e "vivo" de uma aba so. O modal renova o
+ * batimento a cada ~10 s; vivo de outra aba com batimento recente aparece
+ * como "Aberto em outra aba" (sem Retomar, sem apagar) e `saveLive` nunca
+ * toma um rascunho vivo de outra aba. Criar deixa uma lapide (chave,
+ * pedido, codigo; 12 h) para a outra aba que tenha o mesmo rascunho aberto
+ * congelar e dizer "Criado na outra aba".
  *
  * O lado leve (contar, avisar, apagar no logout) e o estado da aba moram em
  * `held-signal.ts`, que viaja com a porta; este modulo chega com o modal.
@@ -22,10 +30,14 @@ import {
   browserStorage,
   discard,
   emitHeld,
+  HELD_TTL_MS,
   heldKey,
+  liveElsewhere,
   memory,
+  memoryOnly,
   pendingDiscard,
   readAll,
+  readRaw,
   TAB,
   type StorageLike,
   type Stored,
@@ -48,63 +60,134 @@ const UNDO_MS = 6_000;
 
 type Options = { storage?: StorageLike | null; now?: number };
 
-function writeRaw(key: string, value: string | null, storage: StorageLike | null) {
+/**
+ * Grava (ou apaga) a chave. Devolve se ficou no armazenamento do aparelho.
+ * Cota cheia: tira a versao velha da chave (o que ela ocupava e quase todo o
+ * espaco que a nova precisa) e tenta mais uma vez; se ainda falhar, a memoria
+ * desta aba passa a mandar na chave ate uma escrita dar certo.
+ */
+function writeRaw(key: string, value: string | null, storage: StorageLike | null): boolean {
   if (value === null) memory.delete(key);
   else memory.set(key, value);
-  if (!storage) return;
+  if (!storage) return false;
   try {
     if (value === null) storage.removeItem(key);
-    else storage.setItem(key, value);
+    else {
+      try {
+        storage.setItem(key, value);
+      } catch {
+        storage.removeItem(key);
+        storage.setItem(key, value);
+      }
+    }
+    memoryOnly.delete(key);
+    return true;
   } catch {
-    /* sem armazenamento: fica so na memoria desta aba */
+    memoryOnly.add(key);
+    return false;
   }
 }
 
-function writeAll(owner: Owner, drafts: Stored[], storage: StorageLike | null) {
+function writeAll(owner: Owner, drafts: Stored[], storage: StorageLike | null): boolean {
   const kept = [...drafts].sort((a, b) => b.savedAt - a.savedAt);
   const live = kept.filter((draft) => draft.live);
   const held = kept.filter((draft) => !draft.live).slice(0, MAX_HELD);
   const all = [...live, ...held];
-  writeRaw(heldKey(owner), all.length ? JSON.stringify({ v: 1, drafts: all }) : null, storage);
+  return writeRaw(heldKey(owner), all.length ? JSON.stringify({ v: 1, drafts: all }) : null, storage);
 }
 
 const storageOf = (options: Options) =>
   options.storage === undefined ? browserStorage() : options.storage;
 
+/** Um rascunho da lista "Em espera"; `elsewhere` = aberto em outra aba. */
+export type HeldDraft = Draft & { elsewhere?: boolean };
+
 /**
  * O que a pessoa ve em "Em espera": os rascunhos dela, mais novos primeiro,
  * sem o que esta aberto nesta aba. Um envio que nao teve resposta volta
- * congelado ("unknown"): a tentativa seguinte reenvia a mesma chave.
+ * congelado ("unknown"): a tentativa seguinte reenvia a mesma chave. O vivo
+ * de outra aba (batimento recente) vem marcado `elsewhere`.
  */
-export function readHeld(owner: Owner | null, options: Options = {}): Draft[] {
+export function readHeld(owner: Owner | null, options: Options = {}): HeldDraft[] {
   if (!owner) return [];
-  return readAll(owner, storageOf(options), options.now ?? Date.now())
+  const now = options.now ?? Date.now();
+  return readAll(owner, storageOf(options), now)
     .filter((draft) => draft.live !== TAB)
-    .map(({ live: _live, ...draft }) =>
-      draft.submit?.state === "sending"
-        ? { ...draft, submit: { ...draft.submit, state: "unknown" as const } }
-        : draft,
-    )
+    .map((stored) => {
+      const { live: _live, ...draft } = stored;
+      const back: HeldDraft =
+        draft.submit?.state === "sending" ? { ...draft, submit: { ...draft.submit, state: "unknown" as const } } : draft;
+      if (liveElsewhere(stored, now)) back.elsewhere = true;
+      return back;
+    })
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
-function upsert(draft: Draft, live: string | undefined, storage: StorageLike | null, now: number) {
-  const others = readAll(draft.owner, storage, now).filter((item) => item.key !== draft.key);
+/** "saved" no aparelho, "memory" so nesta aba, "taken" = vivo de outra aba. */
+export type SaveResult = "saved" | "memory" | "taken";
+
+function upsert(draft: Draft, live: string | undefined, storage: StorageLike | null, now: number): SaveResult {
+  const all = readAll(draft.owner, storage, now);
+  const mine = all.find((item) => item.key === draft.key);
+  // Nunca toma o rascunho que outra aba abriu (ela retomou depois desta).
+  if (live && mine && liveElsewhere(mine, now)) return "taken";
+  const others = all.filter((item) => item.key !== draft.key);
   const stored: Stored = { ...draft, savedAt: now };
   if (live) stored.live = live;
   else delete stored.live;
-  writeAll(draft.owner, [stored, ...others], storage);
+  return writeAll(draft.owner, [stored, ...others], storage) ? "saved" : "memory";
 }
 
-/** O rascunho aberto, gravado a cada mudanca: recarregar o manda para a espera. */
-export function saveLive(draft: Draft, options: Options = {}) {
-  upsert(draft, TAB, storageOf(options), options.now ?? Date.now());
+/** O rascunho aberto, gravado a cada mudanca e no batimento. */
+export function saveLive(draft: Draft, options: Options = {}): SaveResult {
+  return upsert(draft, TAB, storageOf(options), options.now ?? Date.now());
 }
 
-/** Fechar sem perder: o rascunho vai para "Em espera". */
-export function holdDraft(draft: Draft, options: Options = {}) {
-  upsert(draft, undefined, storageOf(options), options.now ?? Date.now());
+/**
+ * Fechar sem perder: o rascunho vai para "Em espera". Devolve `false` quando
+ * nao coube no aparelho (fica so na memoria desta aba): quem fecha avisa.
+ */
+export function holdDraft(draft: Draft, options: Options = {}): boolean {
+  const result = upsert(draft, undefined, storageOf(options), options.now ?? Date.now());
   emitHeld();
+  return result === "saved";
+}
+
+/**
+ * Onde esta o rascunho que esta aba tem aberto: "here" (vivo daqui ou em
+ * espera), "taken" (outra aba o abriu) ou "gone" (saiu do aparelho).
+ */
+export function whereIs(owner: Owner, key: string, options: Options = {}): "here" | "taken" | "gone" {
+  const found = readAll(owner, storageOf(options), options.now ?? Date.now()).find((item) => item.key === key);
+  if (!found) return "gone";
+  return found.live && found.live !== TAB ? "taken" : "here";
+}
+
+/* --------------------------- lapide de criado ---------------------------- */
+
+type Done = { key: string; orderId: string; code: string; at: number };
+const doneKey = (owner: Owner) => `${heldKey(owner)}:done`;
+
+function readDone(owner: Owner, storage: StorageLike | null, now: number): Done[] {
+  try {
+    const parsed = JSON.parse(readRaw(doneKey(owner), storage) ?? "[]") as Done[];
+    return Array.isArray(parsed) ? parsed.filter((item) => item && now - item.at < HELD_TTL_MS) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** O pedido deste rascunho foi criado: a outra aba que o tenha aberto congela. */
+export function markCreated(owner: Owner, key: string, orderId: string, code: string, options: Options = {}) {
+  const storage = storageOf(options);
+  const now = options.now ?? Date.now();
+  const done = [{ key, orderId, code, at: now }, ...readDone(owner, storage, now).filter((item) => item.key !== key)].slice(0, 20);
+  writeRaw(doneKey(owner), JSON.stringify(done), storage);
+}
+
+/** O codigo do pedido criado (noutra aba) por este rascunho, se houver. */
+export function createdCode(owner: Owner, key: string, options: Options = {}): string | null {
+  return readDone(owner, storageOf(options), options.now ?? Date.now()).find((item) => item.key === key)?.code ?? null;
 }
 
 /** Some da lista (criado com sucesso, ou retomado: passa a ser o vivo). */
@@ -118,12 +201,17 @@ export function dropDraft(owner: Owner, key: string, options: Options = {}) {
   emitHeld();
 }
 
-/** Retomar: tira da espera e devolve o rascunho para abrir. */
+/** Retomar: tira da espera e devolve o rascunho para abrir (nunca o de outra aba). */
 export function takeDraft(owner: Owner, key: string): Draft | null {
-  const found = readHeld(owner).find((draft) => draft.key === key) ?? null;
-  if (found) saveLive(found);
+  const found = readHeld(owner).find((draft) => draft.key === key && !draft.elsewhere) ?? null;
+  if (found) {
+    const { elsewhere: _elsewhere, ...draft } = found;
+    saveLive(draft);
+    emitHeld();
+    return draft;
+  }
   emitHeld();
-  return found;
+  return null;
 }
 
 /** Descartar e explicito e tem "Desfazer" por alguns segundos. */

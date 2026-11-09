@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, waitFor } from "./test-support/component-harness.mjs";
-import { $, clearHeld, key, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, clearHeld, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O TECLADO DO "NOVO PEDIDO" (W1, 08/11/2026).
@@ -15,6 +15,10 @@ import { $, clearHeld, key, setupNovoPedido, tile, waitOutcome } from "./test-su
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
 });
 
 test("'/' e Ctrl+K focam a busca e nunca chegam ao window (a paleta do AppShell)", async () => {

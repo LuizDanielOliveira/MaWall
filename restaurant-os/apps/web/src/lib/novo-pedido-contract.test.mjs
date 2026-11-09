@@ -80,7 +80,11 @@ test("o dialogo usa a fiacao da casa: portal da secao, ciclo de vida, origem do 
   assert.match(modal, /className="ds-modal-backdrop np-scrim"/);
   // Fechar pelo veu, pelo X ou pelo ultimo Esc poe em espera (nunca apaga).
   assert.match(modal, /if \(event\.target === event\.currentTarget\) np\.act\.close\(\)/);
-  assert.match(controller, /if \(hasContent\(current\)\) \{\s*holdDraft\(current\);\s*finish\(\{ kind: "held" \}\);/);
+  // Sem espaco no aparelho o primeiro fechar avisa e so o segundo sai.
+  assert.match(
+    controller,
+    /if \(hasContent\(current\)\) \{[^}]*if \(!holdDraft\(current\) && !uiRef\.current\.holdFailed\) \{\s*setUi\(\{ holdFailed: true \}\);\s*return;\s*\}\s*finish\(\{ kind: "held" \}\);/,
+  );
 });
 
 test("a porta e leve: o modal e o texto chegam sob demanda, em dois saltos", () => {

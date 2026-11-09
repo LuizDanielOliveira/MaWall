@@ -33,6 +33,13 @@ const ptBRNovoPedido = {
       undo: "Desfazer",
       frozen: "envio a confirmar",
       none: "Nenhum pedido em espera.",
+      elsewhere: "aberto em outra aba",
+      due: "falta receber {{total}}",
+      noSpace: "Sem espaço neste aparelho: o pedido fica só nesta aba. Feche de novo para sair assim.",
+    },
+    notice: {
+      deliveryOff: "Entrega indisponível para você agora: virou retirada (o endereço fica guardado).",
+      tableOff: "Mesa indisponível para você agora: virou balcão (a mesa fica guardada).",
     },
     brand: {
       main: "Loja principal",
@@ -329,6 +336,7 @@ const ptBRNovoPedido = {
       sending: "Criando…",
       receiving: "Recebendo…",
       retry: "Tentar de novo · {{total}}",
+      closeHere: "Fechar",
       done: "Pedido {{code}} criado",
       doneCounter: "{{code}} na cozinha",
     },
@@ -370,6 +378,11 @@ const ptBRNovoPedido = {
       unknown: "Não deu para confirmar o envio. Tentar de novo não duplica o pedido.",
       refused: "O servidor recusou o pedido.",
       gate: "Este recurso está bloqueado na sua conta.",
+      elsewhere: {
+        created: "Criado na outra aba, pedido {{code}}.",
+        taken: "Aberto em outra aba: continue por lá.",
+        dropped: "Apagado em outra aba.",
+      },
     },
     receive: {
       head: "{{code}} na cozinha.",

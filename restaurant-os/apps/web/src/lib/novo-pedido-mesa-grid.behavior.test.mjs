@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, clearHeld, key, settle, tile } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, clearHeld, key, settle, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 import { openMesa, salao, tableTile } from "./test-support/salao-fake.mjs";
 
 /*
@@ -62,6 +62,10 @@ window.HTMLElement.prototype.getClientRects = function getClientRects() {
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
 });
 
 const code = (n) => String(n).padStart(2, "0");

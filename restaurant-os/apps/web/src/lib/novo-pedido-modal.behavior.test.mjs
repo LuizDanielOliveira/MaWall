@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, OWNER, settle, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O MODAL "NOVO PEDIDO" MONTADO DE VERDADE (W1, 08/11/2026).
@@ -16,6 +16,10 @@ import { $, $$, button, clearHeld, key, OWNER, settle, setupNovoPedido, tile, wa
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
 });
 
 test("abre no balcao com a busca focada e o produto simples entra na sacola", async () => {

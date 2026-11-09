@@ -32,6 +32,13 @@ const enUSNovoPedido = {
       undo: "Undo",
       frozen: "send not confirmed",
       none: "No orders on hold.",
+      elsewhere: "open in another tab",
+      due: "{{total}} still to receive",
+      noSpace: "No space on this device: the order stays in this tab only. Close again to leave like that.",
+    },
+    notice: {
+      deliveryOff: "Delivery is not available to you now: it became pickup (the address is kept).",
+      tableOff: "Tables are not available to you now: it became counter (the table is kept).",
     },
     brand: {
       main: "Main store",
@@ -328,6 +335,7 @@ const enUSNovoPedido = {
       sending: "Creating…",
       receiving: "Receiving…",
       retry: "Try again · {{total}}",
+      closeHere: "Close",
       done: "Order {{code}} created",
       doneCounter: "{{code}} in the kitchen",
     },
@@ -369,6 +377,11 @@ const enUSNovoPedido = {
       unknown: "Could not confirm the send. Trying again never duplicates the order.",
       refused: "The server refused the order.",
       gate: "This feature is blocked on your account.",
+      elsewhere: {
+        created: "Created in another tab, order {{code}}.",
+        taken: "Open in another tab: carry on there.",
+        dropped: "Deleted in another tab.",
+      },
     },
     receive: {
       head: "{{code}} in the kitchen.",

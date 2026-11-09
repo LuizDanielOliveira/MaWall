@@ -137,7 +137,7 @@ function TableGrid() {
   const shown = list.slice(current * per, current * per + per);
   const active = Math.max(0, shown.findIndex((table) => table.id === draft.table?.tableId));
   const free = mesa.tables.filter((table) => table.tone === "free").length;
-  const locked = mesa.started || draft.submit.state === "sending" || draft.submit.state === "unknown";
+  const locked = mesa.started || draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "elsewhere";
   const amountOf = (table: TableView) =>
     (table.tone === "busy" || table.tone === "kitchen" || table.tone === "call") && table.billCents != null
       ? table.billCents

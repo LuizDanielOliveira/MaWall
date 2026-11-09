@@ -54,7 +54,11 @@ import {
 } from "../model/draft";
 import {
   dropDraft,
+  createdCode,
   heldCount,
+  heldKey,
+  markCreated,
+  whereIs,
   heldVersion,
   holdDraft,
   discardDraft,
@@ -187,6 +191,8 @@ const INITIAL_UI: Ui = {
   recheck: null,
   walletAsk: false,
   walletReason: "",
+  holdFailed: false,
+  notice: null,
 };
 
 const PAY_METHOD: Record<string, PaymentMethod> = {
@@ -251,24 +257,116 @@ export function useNovoPedido(
   /* ----------------------------- persistencia ----------------------------- */
 
   const closedRef = useRef(false);
+  // Desmontado sem fechar (o host saiu da tela, a permissao caiu): o rascunho
+  // ja foi para a espera; o envio em voo nao o grava mais como vivo nem cobra.
+  const unmountedRef = useRef(false);
+  // Esta aba ja gravou este rascunho (sumir do aparelho depois e obra de outra).
+  const persistedRef = useRef(Boolean(props.resumeKey));
+  /** O rascunho continua desta aba: aberto, com conteudo, nada concluido. */
+  const isLive = useCallback(
+    (current: Draft) =>
+      !closedRef.current &&
+      !unmountedRef.current &&
+      hasContent(current) &&
+      current.submit.state !== "ok" &&
+      current.submit.state !== "elsewhere",
+    [],
+  );
+  /** A outra aba criou, abriu ou apagou este rascunho: congela e diz. */
+  const leftElsewhere = useCallback(
+    (where: "created" | "taken" | "dropped", code: string | null) => {
+      dispatch({
+        type: "submit",
+        submit: { state: "elsewhere", where, tries: draftRef.current.submit.tries, ...(code ? { msg: code } : {}) },
+      });
+      setUi({ pop: null, popAnchor: null });
+    },
+    [setUi],
+  );
+  const keepLive = useCallback(
+    (current: Draft) => {
+      if (saveLive(current) === "taken") leftElsewhere("taken", null);
+      else persistedRef.current = true;
+    },
+    [leftElsewhere],
+  );
+  /** Gravar o rascunho no meio de um envio: vivo, ou em espera se a tela saiu. */
+  const persist = useCallback(
+    (next: Draft) => {
+      if (closedRef.current || unmountedRef.current) holdDraft(next);
+      else keepLive(next);
+    },
+    [keepLive],
+  );
   useEffect(() => {
     if (closedRef.current) return;
     const timer = window.setTimeout(() => {
-      if (closedRef.current || draft.submit.state === "ok") return;
-      if (hasContent(draft)) saveLive(draft);
-      else dropDraft(ownerRef.current, draft.key);
+      if (closedRef.current || unmountedRef.current || draft.submit.state === "ok" || draft.submit.state === "elsewhere") return;
+      if (hasContent(draft)) keepLive(draft);
+      else {
+        dropDraft(ownerRef.current, draft.key);
+        persistedRef.current = false;
+      }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [draft]);
+  }, [draft, keepLive]);
   useEffect(() => {
-    // Recarregar com o modal aberto: o ultimo toque nao espera os 250 ms.
-    const flush = () => {
+    // Batimento: o rascunho aberto continua "desta aba" para as outras.
+    const beat = window.setInterval(() => {
       const current = draftRef.current;
-      if (!closedRef.current && hasContent(current) && current.submit.state !== "ok") saveLive(current);
+      if (isLive(current)) keepLive(current);
+    }, 10_000);
+    // Recarregar: o rascunho vai para a espera ja (a aba nova mostra
+    // "Retomar" na hora). Pagina guardada pelo navegador ("voltar"): viva.
+    const hide = (event: PageTransitionEvent) => {
+      const current = draftRef.current;
+      if (!isLive(current)) return;
+      if (event.persisted) keepLive(current);
+      else holdDraft(current);
     };
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, []);
+    const show = (event: PageTransitionEvent) => {
+      const current = draftRef.current;
+      if (event.persisted && isLive(current)) keepLive(current);
+    };
+    // Outra aba criou, abriu ou apagou ESTE rascunho: congela aqui.
+    const owner = ownerRef.current;
+    const prefix = heldKey(owner);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && !event.key.startsWith(prefix)) return;
+      const current = draftRef.current;
+      if (closedRef.current || current.submit.state === "ok" || current.submit.where === "created") return;
+      const code = createdCode(owner, current.key);
+      const where = code ? "created" : whereIs(owner, current.key);
+      // Ja congelado (aberto ou apagado la): so a noticia de criado muda o texto.
+      if (current.submit.state === "elsewhere" && where !== "created") return;
+      if (where === "here" || (where === "gone" && !persistedRef.current)) return;
+      leftElsewhere(where === "gone" ? "dropped" : where, code);
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearInterval(beat);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [isLive, keepLive, leftElsewhere]);
+  useEffect(() => {
+    // Desmontar sem fechar (o host saiu, a permissao caiu): o rascunho vai
+    // para a espera, nunca fica "vivo" escondido. No modo estrito do React
+    // (desenvolvimento) a remontagem devolve o vivo na hora.
+    unmountedRef.current = false;
+    if (persistedRef.current && isLive(draftRef.current)) keepLive(draftRef.current);
+    const owner = ownerRef.current;
+    return () => {
+      unmountedRef.current = true;
+      const current = draftRef.current;
+      if (closedRef.current || current.submit.state === "ok" || current.submit.state === "elsewhere") return;
+      if (hasContent(current)) holdDraft(current);
+      else dropDraft(owner, current.key);
+    };
+  }, [isLive, keepLive]);
 
   /* --------------------------------- dados -------------------------------- */
 
@@ -279,6 +377,18 @@ export function useNovoPedido(
   });
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  // Rascunho num canal que esta pessoa nao tem mais (permissao ou recurso
+  // perdido, ou retomado de antes): vira retirada (a mesa, balcao) com aviso;
+  // o endereco e a mesa ficam guardados. Congelado (envio no meio) nao muda.
+  useEffect(() => {
+    const current = draftRef.current;
+    if (channels.includes(current.channel) || isFrozen(current)) return;
+    if (current.channel === "mesa" && mesaStarted(current.table)) return;
+    const to: Channel = current.channel === "mesa" ? "balcao" : "retirada";
+    dispatch({ type: "channel", channel: to });
+    setUi({ notice: current.channel === "mesa" ? "tableOff" : "deliveryOff", tab: "menu", view: "menu" });
+  }, [channels, draft.channel, setUi]);
 
   const intakeQuery = useQuery({
     queryKey: ["orders", "intake-context"],
@@ -1178,12 +1288,24 @@ export function useNovoPedido(
     close: () => {
       const current = draftRef.current;
       if (current.submit.state === "ok") return;
+      // Criado, aberto ou apagado em outra aba: a outra cuida; aqui so sai.
+      if (current.submit.state === "elsewhere") {
+        finish({ kind: "empty" });
+        return;
+      }
+      // Recebendo: o dinheiro esta no meio; o botao diz "Recebendo...".
+      if (current.submit.state === "sending" && current.submit.stage === "receive") return;
       if (current.created) {
         actions.payLater();
         return;
       }
       if (hasContent(current)) {
-        holdDraft(current);
+        // Sem espaco no aparelho: avisa no proprio modal e so fecha no
+        // segundo toque (o rascunho fica so nesta aba ate recarregar).
+        if (!holdDraft(current) && !uiRef.current.holdFailed) {
+          setUi({ holdFailed: true });
+          return;
+        }
         finish({ kind: "held" });
       } else {
         dropDraft(ownerRef.current, current.key);
@@ -1194,6 +1316,10 @@ export function useNovoPedido(
       const current = draftRef.current;
       const state = current.submit.state;
       if (state === "sending" || state === "ok") return;
+      if (state === "elsewhere") {
+        actions.close();
+        return;
+      }
       if (missing) {
         actions.goToMissing();
         return;
@@ -1279,8 +1405,11 @@ export function useNovoPedido(
       if (current.submit.state === "sending") return;
       const next = takeDraft(ownerRef.current, key);
       if (!next) return;
-      if (hasContent(current) && !current.created) holdDraft(current);
+      // O que estava aberto vai para a espera, inclusive o pedido criado que
+      // falta receber (retomado, volta direto para o recebimento).
+      if (hasContent(current)) holdDraft(current);
       else dropDraft(ownerRef.current, current.key);
+      persistedRef.current = true;
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
       const toClient = needsStep1(next);
@@ -1315,7 +1444,7 @@ export function useNovoPedido(
     const identity = directIdentity(current, body);
     const tries = current.submit.tries + 1;
     dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries, sent } });
-    saveLive({ ...current, submit: { state: "sending", stage: "create", tries, sent } });
+    keepLive({ ...current, submit: { state: "sending", stage: "create", tries, sent } });
     try {
       const key = await fixedKey(identity);
       const result = await createDirect(token, body, key);
@@ -1325,6 +1454,7 @@ export function useNovoPedido(
       void queryClient.invalidateQueries({ queryKey: ["bar"] });
       const order = result.order;
       const code = order.code ?? `#${order.id.slice(0, 6).toUpperCase()}`;
+      markCreated(ownerRef.current, current.key, order.id, code);
       if (charging && order.bill?.id) {
         const created = {
           orderId: order.id,
@@ -1332,14 +1462,20 @@ export function useNovoPedido(
           code,
           totalCents: Math.max(0, (order.bill.totalCents ?? totalOf(current)) - (order.bill.paidCents ?? 0)),
         };
+        if (closedRef.current || unmountedRef.current) {
+          // Fechado durante o envio: o pedido existe e fica em espera para
+          // receber. Nunca cobra com a tela fechada.
+          holdDraft({ ...current, created, submit: { state: "created", tries, sent } });
+          return;
+        }
         dispatch({ type: "created", created });
         dispatch({ type: "submit", submit: { state: "created", tries, sent } });
-        saveLive({ ...current, created, submit: { state: "created", tries, sent } });
+        keepLive({ ...current, created, submit: { state: "created", tries, sent } });
         sendingRef.current = false;
         void receive({ ...current, created });
         return;
       }
-      if (closedRef.current) {
+      if (closedRef.current || unmountedRef.current) {
         dropDraft(ownerRef.current, current.key);
         return;
       }
@@ -1367,13 +1503,15 @@ export function useNovoPedido(
           : "refused";
         const problems: Record<string, LineProblem> = {};
         for (const key of verdict.lineKeys) problems[key] = { kind };
-        dispatch({ type: "submit", submit: { state: "refused", tries, msg: verdict.message || t("novoPedido.submit.refused") } });
+        const submit = { state: "refused" as const, tries, msg: verdict.message || t("novoPedido.submit.refused") };
+        dispatch({ type: "submit", submit });
         if (verdict.lineKeys.length) dispatch({ type: "mark", problems });
+        if (closedRef.current || unmountedRef.current) holdDraft({ ...current, submit });
         void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
         focus(verdict.lineKeys.length ? ".np-line[data-bad] .np-fix" : ".np-primary");
       } else {
         dispatch({ type: "submit", submit: { state: "unknown", tries, sent } });
-        if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries, sent } });
+        persist({ ...current, submit: { state: "unknown", tries, sent } });
         focus(".np-primary");
       }
     } finally {
@@ -1392,7 +1530,7 @@ export function useNovoPedido(
     const identity = deliveryIdentity(current, body);
     const tries = current.submit.tries + 1;
     dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries, sent } });
-    saveLive({ ...current, submit: { state: "sending", stage: "create", tries, sent } });
+    keepLive({ ...current, submit: { state: "sending", stage: "create", tries, sent } });
     try {
       const key = await fixedKey(identity);
       const result = await createDelivery(token, body, key);
@@ -1403,8 +1541,9 @@ export function useNovoPedido(
       void queryClient.invalidateQueries({ queryKey: ["bar"] });
       rememberPlace(ownerRef.current, current);
       dropDraft(ownerRef.current, current.key);
-      if (closedRef.current) return;
       const code = result.code || `#${result.orderId.slice(0, 6).toUpperCase()}`;
+      markCreated(ownerRef.current, current.key, result.orderId, code);
+      if (closedRef.current || unmountedRef.current) return;
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       later(
         () =>
@@ -1428,13 +1567,15 @@ export function useNovoPedido(
           : "refused";
         const problems: Record<string, LineProblem> = {};
         for (const key of verdict.lineKeys) problems[key] = { kind };
-        dispatch({ type: "submit", submit: { state: "refused", tries, msg: verdict.message || t("novoPedido.submit.refused") } });
+        const submit = { state: "refused" as const, tries, msg: verdict.message || t("novoPedido.submit.refused") };
+        dispatch({ type: "submit", submit });
         if (verdict.lineKeys.length) dispatch({ type: "mark", problems });
+        if (closedRef.current || unmountedRef.current) holdDraft({ ...current, submit });
         void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
         focus(verdict.lineKeys.length ? ".np-line[data-bad] .np-fix" : ".np-primary");
       } else {
         dispatch({ type: "submit", submit: { state: "unknown", tries, sent } });
-        if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries, sent } });
+        persist({ ...current, submit: { state: "unknown", tries, sent } });
         focus(".np-primary");
       }
     } finally {
@@ -1464,7 +1605,7 @@ export function useNovoPedido(
     const record = (patch: Partial<TableProgress>) => {
       progress = { ...progress, ...patch };
       dispatch({ type: "progress", patch });
-      if (!closedRef.current) saveLive(snapshot({ state: "sending", stage, tries }));
+      persist(snapshot({ state: "sending", stage, tries }));
     };
     const sending = (next: "resume" | "create") => {
       stage = next;
@@ -1472,13 +1613,13 @@ export function useNovoPedido(
     };
     const stop = (submit: Draft["submit"], target: string) => {
       dispatch({ type: "submit", submit });
-      if (!closedRef.current) saveLive(snapshot(submit));
+      persist(snapshot(submit));
       focus(target);
     };
     const freshTables = () =>
       queryClient.fetchQuery({ queryKey: ["tables"], queryFn: () => api.tables(token), staleTime: 0 });
     sending("create");
-    saveLive(snapshot({ state: "sending", stage: "create", tries }));
+    keepLive(snapshot({ state: "sending", stage: "create", tries }));
     try {
       // A mesa como esta AGORA (a sessao e a conta podem ter mudado).
       const raw = (await freshTables()).find((table) => table.id === mesa.tableId);
@@ -1575,8 +1716,9 @@ export function useNovoPedido(
       void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
       void queryClient.invalidateQueries({ queryKey: ["bar"] });
       dropDraft(ownerRef.current, start.key);
-      if (closedRef.current) return;
       const code = t("novoPedido.mesa.code", { code: mesa.code });
+      markCreated(ownerRef.current, start.key, orderId, code);
+      if (closedRef.current || unmountedRef.current) return;
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       const finalId = orderId;
       later(
@@ -1666,7 +1808,7 @@ export function useNovoPedido(
     if (!kept) {
       const paying = { ...created, paying: { pick, body } };
       dispatch({ type: "created", created: paying });
-      saveLive({ ...current, created: paying, submit: { state: "sending", stage: "receive", tries } });
+      persist({ ...current, created: paying, submit: { state: "sending", stage: "receive", tries } });
     }
     dispatch({ type: "submit", submit: { state: "sending", stage: "receive", tries } });
     try {
@@ -1701,14 +1843,10 @@ export function useNovoPedido(
         setUi({ walletAsk: true });
         focus("#np-wallet");
       } else {
-        dispatch({
-          type: "submit",
-          submit: {
-            state: "payfail",
-            tries,
-            msg: operatorErrorMessage(error, t, t("novoPedido.receive.failed")),
-          },
-        });
+        const submit = { state: "payfail" as const, tries, msg: operatorErrorMessage(error, t, t("novoPedido.receive.failed")) };
+        dispatch({ type: "submit", submit });
+        // A tela saiu no meio do recebimento: fica em espera, "falta receber".
+        if (closedRef.current || unmountedRef.current) holdDraft({ ...draftRef.current, submit });
         focus("#np-retry-pay");
       }
     } finally {

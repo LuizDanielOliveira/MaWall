@@ -10,6 +10,12 @@ import type { Draft, Owner } from "./draft";
 
 export const HELD_PREFIX = "mawall:novo-pedido:v1:";
 export const HELD_TTL_MS = 12 * 60 * 60 * 1000;
+/**
+ * O rascunho aberto renova `savedAt` a cada ~10 s (batimento). Vivo de outra
+ * aba com batimento mais novo que isto esta "Aberto em outra aba": nao se
+ * retoma nem se apaga daqui.
+ */
+export const LIVE_MS = 30_000;
 
 export type Stored = Draft & { live?: string };
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem"> & {
@@ -21,6 +27,8 @@ export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem"> & 
 export const TAB = Math.random().toString(36).slice(2, 10);
 /** Sem armazenamento (aba privada, cota cheia), os rascunhos ficam aqui. */
 export const memory = new Map<string, string>();
+/** Chaves cuja ultima escrita falhou no armazenamento: a memoria manda nelas. */
+export const memoryOnly = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 /** O ultimo descarte, para o "Desfazer" (alguns segundos). */
@@ -39,6 +47,7 @@ export function browserStorage(): StorageLike | null {
 }
 
 export function readRaw(key: string, storage: StorageLike | null): string | null {
+  if (memoryOnly.has(key)) return memory.get(key) ?? null;
   if (storage) {
     try {
       return storage.getItem(key);
@@ -63,14 +72,23 @@ function sameOwner(left: Owner | undefined, right: Owner) {
   );
 }
 
-/** Os rascunhos guardados desta pessoa que ainda valem (12 h). */
+/** Vivo de outra aba com batimento recente: aberto la, nao aqui. */
+export function liveElsewhere(draft: Stored, now: number) {
+  return Boolean(draft.live && draft.live !== TAB && now - draft.savedAt < LIVE_MS);
+}
+
+/**
+ * Os rascunhos guardados desta pessoa que ainda valem (12 h). O que venceu
+ * sai tambem do disco na leitura (nome, telefone e endereco nao ficam).
+ */
 export function readAll(owner: Owner, storage: StorageLike | null, now: number): Stored[] {
-  const raw = readRaw(heldKey(owner), storage);
+  const key = heldKey(owner);
+  const raw = readRaw(key, storage);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as { v?: number; drafts?: unknown[] };
     if (parsed?.v !== 1 || !Array.isArray(parsed.drafts)) return [];
-    return parsed.drafts.filter((value): value is Stored => {
+    const kept = parsed.drafts.filter((value): value is Stored => {
       const draft = value as Partial<Stored> | null;
       return Boolean(
         draft &&
@@ -82,6 +100,15 @@ export function readAll(owner: Owner, storage: StorageLike | null, now: number):
           sameOwner(draft.owner, owner),
       );
     });
+    if (kept.length < parsed.drafts.length && storage && !memoryOnly.has(key)) {
+      try {
+        if (kept.length) storage.setItem(key, JSON.stringify({ v: 1, drafts: kept }));
+        else storage.removeItem(key);
+      } catch {
+        /* a proxima escrita do modal compacta */
+      }
+    }
+    return kept;
   } catch {
     return [];
   }
@@ -119,6 +146,7 @@ export function purgeAllHeld(storage: StorageLike | null = browserStorage()) {
   for (const key of [...memory.keys()]) {
     if (key.startsWith(HELD_PREFIX)) memory.delete(key);
   }
+  memoryOnly.clear();
   discard.last = null;
   removeKeys(storage, (key) => key.startsWith(HELD_PREFIX));
   emitHeld();

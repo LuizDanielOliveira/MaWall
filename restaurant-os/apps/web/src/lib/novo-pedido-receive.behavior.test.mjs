@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * "COBRAR AGORA" NO BALCAO (W2, 08/11/2026).
@@ -24,6 +24,10 @@ const BILL = { id: "bill-1", totalCents: 2890, paidCents: 0, status: "OPEN" };
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
 });
 
 async function chargeCash(np, chip) {
