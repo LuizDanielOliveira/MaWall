@@ -416,6 +416,50 @@
   font-size: var(--ros-text-xs);
 }
 
+/* No rascunho alheio o "+ N itens" e um botao de 44 px que abre a lista
+   inteira ali mesmo; aberta, a paginacao ("1 de 2") e o "Recolher" ficam no pe
+   da lista, um abaixo do outro (critico da Mesa, B3). */
+.np-tlines li.np-tmore[data-btn] {
+  padding-block: 0;
+}
+
+.np-tlines li.np-tmore[data-open] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding-block: 4px 0;
+}
+
+.np-tmore-btn {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-tmore-btn b {
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* O anel por dentro: a lista medida corta o que passa da borda dela. */
+.np-tmore-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ros-focus-color);
+}
+
 /* ----------------------------- menos movimento ---------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
