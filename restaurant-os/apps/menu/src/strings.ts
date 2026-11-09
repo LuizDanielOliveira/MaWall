@@ -49,9 +49,6 @@ export const t = {
     featuredBadge: "Destaque",
     // O small da secao de mais pedidos (Tela 01, msec-head).
     popularHint: "os mais pedidos da casa",
-    // Tempo de preparo do ITEM, quando o cardapio o manda. "~" porque cozinha
-    // nao e deterministica: numero seco viraria promessa.
-    prepChip: (min: number) => `~${min} min`,
     soldOutLong: "Este item acabou por hoje e não pode ser adicionado.",
     empty: "O cardápio ainda não foi publicado.",
     emptyHint: "Fale com o restaurante para saber o que tem hoje.",
@@ -248,8 +245,10 @@ export const t = {
     recoveringOrder: "Verificando pedido…",
     pixTiming: "Você paga pelo Pix na próxima etapa.",
     cardTiming: "Pagamento sujeito à confirmação do seu banco.",
-    pickupPaymentTiming: "Você paga na retirada. Este envio não faz uma cobrança online.",
-    deliveryPaymentTiming: "Você paga na entrega. Este envio não faz uma cobrança online.",
+    // Curta e numa linha (09/11/2026): "Este envio nao faz uma cobranca
+    // online" quebrava em tres linhas no celular e soava como aviso de erro.
+    pickupPaymentTiming: "Nada é cobrado agora: você paga ao retirar.",
+    deliveryPaymentTiming: "Nada é cobrado agora: você paga na entrega.",
     // O convite de voltar ao cardapio de dentro do resumo (mockup .ck-add).
     // O "+" e parte do rotulo do mockup, nao um icone.
     addMore: "+ Adicionar mais itens",
@@ -492,10 +491,11 @@ export const t = {
     cash: "Dinheiro",
     card: "Cartão na entrega",
     pix: "Pix na entrega",
-    // Na retirada o pagamento acontece no balcão: "na entrega" faria o cliente
-    // esperar em casa por um entregador que não vai sair.
-    cardPickup: "Cartão na retirada",
-    pixPickup: "Pix na retirada",
+    // O MESMO NOME na entrega e na retirada (09/11/2026, pedido do dono): é a
+    // forma que o cliente conhece do iFood. Onde se paga quem diz é a linha de
+    // apoio do card ("Você paga no balcão, ao retirar") e o título do grupo.
+    cardPickup: "Cartão na entrega",
+    pixPickup: "Pix na entrega",
     // AS BANDEIRAS NO RÓTULO. Ninguém diz "vou pagar com vale-refeição": diz
     // "vocês têm Sodexo?". O cliente procura o nome que está no cartão da
     // carteira dele, e "Vale-refeição" sozinho faz metade não reconhecer o
@@ -573,10 +573,14 @@ export const t = {
     // a página quebrou.
     prepayRequired: (teto: string) =>
       `Acima de ${teto}, esta loja recebe só com pagamento na hora do pedido.`,
+    // Respostas curtas a pergunta, numa linha cada (09/11/2026): "Levo o valor
+    // exato" e "Vou precisar de troco" quebravam no meio do botão.
     needsChange: "Precisa de troco?",
-    exactAmount: "Levo o valor exato",
-    exactOnly: "Leve o valor exato ou escolha outra forma de pagamento.",
-    needChange: "Vou precisar de troco",
+    exactAmount: "Não preciso",
+    exactOnly: "Sem troco aqui: separe o valor certinho.",
+    needChange: "Sim, preciso",
+    exactConfirm: "Levo o valor certinho",
+    changePlaceholder: "Ex.: 50,00",
     changeBack: (troco: string) => `Troco de ${troco}.`,
     changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,
     changeInvalid: "Informe com quanto você vai pagar. Ex.: 50,00",

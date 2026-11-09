@@ -76,7 +76,8 @@ test("a busca do cardapio filtra 150 ms depois da ultima tecla, sem prender o ca
   const menuScreen = fonte("./screens/MenuScreen.tsx");
   assert.match(menuScreen, /useDebouncedValue\(term, SEARCH_DEBOUNCE_MS\)/);
   // O filtro le o valor ASSENTADO...
-  assert.match(menuScreen, /discoverMenu\(categories \?\? \[\], query, filters, sort, favorites\)/);
+  // (09/11/2026: sem a gaveta de filtros a ordem e sempre a da casa.)
+  assert.match(menuScreen, /discoverMenu\(categories \?\? \[\], query, filters, "house", favorites\)/);
   // ...e o campo, o imediato.
   assert.match(menuScreen, /value=\{term\}/);
 });

@@ -233,7 +233,9 @@
 }
 
 .shop-change__choice label {
-  flex: 1 1 9rem;
+  /* 7rem (09/11/2026): "Não preciso" e "Sim, preciso" cabem lado a lado num
+     celular de 360px; com 9rem cada uma ia para uma linha. */
+  flex: 1 1 7rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--ros-line);
   border-radius: 0.75rem;
