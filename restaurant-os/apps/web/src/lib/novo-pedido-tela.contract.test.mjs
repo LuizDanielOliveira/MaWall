@@ -361,3 +361,21 @@ test("40: a marca sem produto diz 'Nenhum produto' (pt conta 0 como singular)", 
   assert.equal(instance.t("novoPedido.brand.products", { count: 3 }), "3 produtos");
   assert.equal(instance.t("novoPedido.brand.products", { count: 0, lng: "en-US" }), "No products");
 });
+
+test("critico A, B2: 'Cobra o sabor mais caro' na sacola e no Conferir alinha a esquerda, como as outras notas do item", () => {
+  const note = rule(css, ".np-ch.np-rule");
+  assert.match(note, /text-align: left;/);
+  assert.match(note, /font-weight: 650;/);
+  // O `.np-rule` da montagem continua centralizado (a regra embaixo do disco).
+  assert.match(rule(css, ".np-rule"), /text-align: center;/);
+});
+
+test("critico A, B5: em 1024 os tamanhos da pizza cabem numa linha (chip justo), e os sabores ganham a linha", () => {
+  const block = css.slice(css.indexOf("/* 1024 (largo ate 1100 px): os tamanhos numa linha so"));
+  const media = block.slice(block.indexOf("@media (max-width: 1100px) {"), block.indexOf("\n}\n") + 2);
+  assert.match(media, /\.np-modal\[data-mode="wide"\] \.np-pz \.np-pzsize \{\s*column-gap: 4px;/);
+  assert.match(media, /\.np-modal\[data-mode="wide"\] \.np-pzsize \.np-opts \{\s*gap: 4px;/);
+  assert.match(media, /\.np-modal\[data-mode="wide"\] \.np-pzsize \.np-chip \{\s*padding: 0 7px;/);
+  // O chip continua com o alvo de 44 de altura.
+  assert.doesNotMatch(media, /min-height|height:/);
+});
