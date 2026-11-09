@@ -1,0 +1,349 @@
+/*
+ * O RASCUNHO DO NOVO PEDIDO (W0 do plano do modal "Novo pedido").
+ *
+ * Tudo aqui e puro: sem React, sem rede, sem armazenamento. O modal guarda o
+ * rascunho num `useReducer` com este `reduceDraft`, o `draft-store` o persiste
+ * e os testes de `lib/novo-pedido-*.test.mjs` exercitam as mesmas funcoes.
+ *
+ * Regras que nasceram da critica do prototipo e moram aqui:
+ * - trocar de canal NUNCA apaga dado: o que nao serve no canal novo continua
+ *   guardado no rascunho e volta quando o canal volta;
+ * - tirar uma linha deixa um "Desfazer" (o rascunho guarda a linha e o lugar);
+ * - linha igual (produto + escolhas ordenadas + observacao) soma, nao duplica;
+ * - quantidade de 1 a 100 por linha; o servidor recusa acima.
+ *
+ * Comentario sem acento de proposito (catraca de i18n).
+ */
+
+export type Channel = "balcao" | "retirada" | "entrega" | "mesa";
+
+export const CHANNELS: readonly Channel[] = [
+  "balcao",
+  "retirada",
+  "entrega",
+  "mesa",
+];
+
+/** Uma escolha de complemento: o servidor so quer o id e a quantidade. */
+export type Choice = { modifierId: string; quantity: number };
+
+export type LineProblem = {
+  kind: "soldout" | "price" | "brand" | "refused";
+  /** Preco novo (centavos) quando o preco mudou desde que a linha entrou. */
+  toCents?: number;
+};
+
+export type Line = {
+  key: string;
+  productId: string;
+  /** Nome do produto quando a linha entrou (a sacola le de volta sem rede). */
+  name: string;
+  qty: number;
+  modifiers: Choice[];
+  /** Frase pronta das escolhas ("Ao ponto · 2x Bacon"). */
+  summary: string;
+  note: string;
+  /** Preco unitario visto na tela ao somar (estimativa; o servidor decide). */
+  unitCents: number;
+  /** Preco-base do produto ao somar: a reconferencia compara com o atual. */
+  baseCents: number;
+  bad?: LineProblem | null;
+};
+
+export type PayMethod = "dinheiro" | "cartao" | "pix" | "vale";
+
+export type Payment = {
+  /** Balcao: cobrar agora (depois de criar) ou deixar a conta aberta. */
+  mode: "depois" | "agora";
+  method: PayMethod | null;
+  cardKind: "CREDIT" | "DEBIT" | null;
+  /** Dinheiro: quanto o cliente entregou; 0 = sem troco; null = falta dizer. */
+  cashCents: number | null;
+  /** O seletor esta aberto (false = so o resumo com "Trocar"). */
+  editing: boolean;
+};
+
+export type SubmitState =
+  | "idle"
+  | "sending"
+  | "unknown"
+  | "refused"
+  | "created"
+  | "payfail"
+  | "ok";
+
+export type Submit = {
+  state: SubmitState;
+  /** O que esta acontecendo agora: criar o pedido ou receber. */
+  stage?: "create" | "receive";
+  /** Mensagem do servidor (recusa) ou codigo da falha de recebimento. */
+  msg?: string;
+  /** Faltou o motivo da carteira (sem caixa aberto). */
+  wallet?: boolean;
+  tries: number;
+};
+
+export type Created = {
+  orderId: string;
+  billId: string | null;
+  code: string;
+  totalCents: number;
+};
+
+export type Owner = { tenantId: string; branchId: string; userId: string };
+
+export type Draft = {
+  v: 1;
+  /** Identidade do rascunho (uuid): base das chaves de idempotencia. */
+  key: string;
+  born: number;
+  savedAt: number;
+  owner: Owner;
+  channel: Channel;
+  /** Marca do pedido no idioma da lente ("none" = loja principal). */
+  brandId: string | null;
+  brandAuto: boolean;
+  customer: { phone: string; name: string; customerId: string | null };
+  /** Guardado como veio do canal Entrega (W3); o balcao nunca o le. */
+  address: Record<string, unknown> | null;
+  /** Guardado como veio do canal Mesa (W4); o balcao nunca o le. */
+  table: Record<string, unknown> | null;
+  lines: Line[];
+  note: string;
+  when: { kind: "asap" };
+  payment: Payment;
+  submit: Submit;
+  created: Created | null;
+};
+
+export const EMPTY_PAYMENT: Payment = Object.freeze({
+  mode: "depois",
+  method: null,
+  cardKind: null,
+  cashCents: null,
+  editing: true,
+}) as Payment;
+
+export const MAX_LINE_QTY = 100;
+
+export function randomKey(): string {
+  const cryptoImpl = globalThis.crypto;
+  if (cryptoImpl && typeof cryptoImpl.randomUUID === "function") {
+    return cryptoImpl.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  cryptoImpl?.getRandomValues?.(bytes);
+  if (!bytes.some(Boolean)) {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function newDraft(input: {
+  owner: Owner;
+  channel: Channel;
+  brandId: string | null;
+  now?: number;
+  key?: string;
+}): Draft {
+  const now = input.now ?? Date.now();
+  return {
+    v: 1,
+    key: input.key ?? randomKey(),
+    born: now,
+    savedAt: now,
+    owner: { ...input.owner },
+    channel: input.channel,
+    brandId: input.channel === "mesa" ? null : input.brandId,
+    brandAuto: false,
+    customer: { phone: "", name: "", customerId: null },
+    address: null,
+    table: null,
+    lines: [],
+    note: "",
+    when: { kind: "asap" },
+    payment: { ...EMPTY_PAYMENT },
+    submit: { state: "idle", tries: 0 },
+    created: null,
+  };
+}
+
+/** Assinatura da linha: produto + escolhas ordenadas + observacao. */
+export function lineSignature(line: Pick<Line, "productId" | "modifiers" | "note">) {
+  const parts = line.modifiers
+    .filter((choice) => choice.quantity > 0)
+    .map((choice) => `${choice.modifierId}x${choice.quantity}`)
+    .sort();
+  return JSON.stringify([line.productId, parts, line.note.trim()]);
+}
+
+export const clampQty = (qty: number) =>
+  Math.max(1, Math.min(MAX_LINE_QTY, Math.trunc(qty) || 1));
+
+/**
+ * O rascunho esta congelado: o envio saiu e a resposta nao voltou (ou ja
+ * criou). Nada que mude o corpo do pedido pode acontecer: tentar de novo
+ * precisa reenviar EXATAMENTE o mesmo corpo com a mesma chave.
+ */
+export function isFrozen(draft: Draft) {
+  return (
+    draft.submit.state === "sending" ||
+    draft.submit.state === "unknown" ||
+    draft.submit.state === "ok" ||
+    draft.created !== null
+  );
+}
+
+export type DraftAction =
+  | { type: "load"; draft: Draft }
+  | { type: "channel"; channel: Channel }
+  | { type: "brand"; brandId: string | null; auto?: boolean }
+  | { type: "customer"; patch: Partial<Draft["customer"]> }
+  | { type: "note"; note: string }
+  | { type: "add"; line: Line }
+  | { type: "replace"; key: string; line: Line }
+  | { type: "qty"; key: string; delta: number }
+  | { type: "remove"; key: string }
+  | { type: "insert"; line: Line; index: number }
+  | { type: "lines"; lines: Line[] }
+  | { type: "acceptPrice"; key: string }
+  | { type: "payment"; patch: Partial<Payment> }
+  | { type: "submit"; submit: Submit }
+  | { type: "created"; created: Created | null }
+  | { type: "mark"; problems: Record<string, LineProblem | null> };
+
+/** Linhas mudaram: a recusa anterior deixa de valer quando nada mais e ruim. */
+function afterLinesChanged(draft: Draft): Draft {
+  if (draft.submit.state !== "refused") return draft;
+  if (draft.lines.some((line) => line.bad)) return draft;
+  return { ...draft, submit: { state: "idle", tries: draft.submit.tries } };
+}
+
+/**
+ * Soma a linha ao rascunho. Linha com a mesma assinatura soma quantidade (e
+ * a chave dela continua a mesma); senao entra no fim.
+ */
+export function addLine(draft: Draft, line: Line): { draft: Draft; key: string } {
+  const signature = lineSignature(line);
+  const existing = draft.lines.find(
+    (candidate) => candidate.key !== line.key && lineSignature(candidate) === signature,
+  );
+  if (existing) {
+    return {
+      key: existing.key,
+      draft: {
+        ...draft,
+        lines: draft.lines.map((candidate) =>
+          candidate.key === existing.key
+            ? { ...candidate, qty: clampQty(candidate.qty + line.qty) }
+            : candidate,
+        ),
+      },
+    };
+  }
+  return {
+    key: line.key,
+    draft: { ...draft, lines: [...draft.lines, { ...line, qty: clampQty(line.qty) }] },
+  };
+}
+
+export function reduceDraft(draft: Draft, action: DraftAction): Draft {
+  const frozen = isFrozen(draft);
+  switch (action.type) {
+    case "load":
+      return action.draft;
+    case "channel": {
+      if (frozen || draft.channel === action.channel) return draft;
+      // Nada se perde: a marca so fica de fora enquanto o canal for Mesa.
+      const resetSubmit =
+        draft.submit.state === "refused"
+          ? { state: "idle" as const, tries: draft.submit.tries }
+          : draft.submit;
+      return { ...draft, channel: action.channel, submit: resetSubmit };
+    }
+    case "brand":
+      if (frozen) return draft;
+      return { ...draft, brandId: action.brandId, brandAuto: Boolean(action.auto) };
+    case "customer":
+      if (frozen) return draft;
+      return { ...draft, customer: { ...draft.customer, ...action.patch } };
+    case "note":
+      if (frozen) return draft;
+      return { ...draft, note: action.note.slice(0, 300) };
+    case "add":
+      if (frozen) return draft;
+      return afterLinesChanged(addLine(draft, action.line).draft);
+    case "replace": {
+      if (frozen) return draft;
+      const index = draft.lines.findIndex((line) => line.key === action.key);
+      const lines =
+        index < 0
+          ? [...draft.lines, action.line]
+          : draft.lines.map((line) => (line.key === action.key ? action.line : line));
+      return afterLinesChanged({ ...draft, lines });
+    }
+    case "qty": {
+      if (frozen) return draft;
+      return {
+        ...draft,
+        lines: draft.lines.map((line) =>
+          line.key === action.key ? { ...line, qty: clampQty(line.qty + action.delta) } : line,
+        ),
+      };
+    }
+    case "remove":
+      if (frozen) return draft;
+      return afterLinesChanged({
+        ...draft,
+        lines: draft.lines.filter((line) => line.key !== action.key),
+      });
+    case "insert": {
+      if (frozen) return draft;
+      if (draft.lines.some((line) => line.key === action.line.key)) return draft;
+      const lines = [...draft.lines];
+      lines.splice(Math.max(0, Math.min(action.index, lines.length)), 0, action.line);
+      return { ...draft, lines };
+    }
+    case "lines":
+      if (frozen) return draft;
+      return afterLinesChanged({ ...draft, lines: action.lines });
+    case "acceptPrice":
+      if (frozen) return draft;
+      return afterLinesChanged({
+        ...draft,
+        lines: draft.lines.map((line) =>
+          line.key === action.key && line.bad?.kind === "price"
+            ? {
+                ...line,
+                unitCents: line.bad.toCents ?? line.unitCents,
+                baseCents: line.baseCents + ((line.bad.toCents ?? line.unitCents) - line.unitCents),
+                bad: null,
+              }
+            : line,
+        ),
+      });
+    case "payment": {
+      // Depois de criado, so a forma de RECEBER muda; o corpo do pedido nao.
+      if (draft.submit.state === "sending" || draft.submit.state === "unknown") return draft;
+      if (draft.submit.state === "ok") return draft;
+      return { ...draft, payment: { ...draft.payment, ...action.patch } };
+    }
+    case "submit":
+      return { ...draft, submit: action.submit };
+    case "created":
+      return { ...draft, created: action.created };
+    case "mark":
+      return {
+        ...draft,
+        lines: draft.lines.map((line) =>
+          Object.hasOwn(action.problems, line.key)
+            ? { ...line, bad: action.problems[line.key] }
+            : line,
+        ),
+      };
+    default:
+      return draft;
+  }
+}

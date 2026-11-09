@@ -310,11 +310,10 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
   assert.match(pad, /canEditDraft/);
   assert.match(pad, /canCancelDraft/);
   assert.match(pad, /canSend/);
-  assert.match(orders, /newOrderStep === "intake" && token && canCreate/);
-  assert.match(
-    orders,
-    /newOrderStep === "delivery" && token && canCreateDelivery/,
-  );
+  // O "Novo pedido" (08/11/2026) so monta com `order.create`; a entrega
+  // (ainda o modal de antes) so com `delivery.create`.
+  assert.match(orders, /novoPedido && token && canCreate && owner/);
+  assert.match(orders, /newDelivery && token && canCreateDelivery/);
   assert.match(alerts, /enabled: Boolean\(token && canViewShift\)/);
   assert.match(alerts, /manageAuthorityRef\.current = canManage/);
   assert.match(alerts, /!token \|\| !manageAuthorityRef\.current/);

@@ -192,6 +192,27 @@ test("erro de cardapio no NewDeliveryModal nao se disfarca de catalogo vazio", (
   );
 });
 
+test("erro de cardapio no Novo pedido nao se disfarca de catalogo vazio", async () => {
+  // O mesmo diagnostico do NewDeliveryModal, na grade do "Novo pedido"
+  // (08/11/2026): falha de carga e alerta com "Tentar novamente"; vazio so
+  // depois de carregar; busca sem resultado e categoria vazia sao outra frase.
+  const catalog = (await read("../features/novo-pedido/ui/Catalog.tsx")).replace(/\r\n/g, "\n");
+  const controller = (await read("../features/novo-pedido/hooks/use-novo-pedido.ts")).replace(/\r\n/g, "\n");
+  assert.match(
+    catalog,
+    /if \(np\.productsState === "error"\) \{\s*body = \(\s*<div className="np-empty" role="alert">[\s\S]*?t\("novoPedido\.catalog\.error"\)[\s\S]*?onClick=\{np\.retryProducts\}/,
+  );
+  assert.match(catalog, /\} else if \(np\.productsState === "loading"\) \{/);
+  assert.match(
+    catalog,
+    /result\.term\s*\?\s*t\("novoPedido\.catalog\.empty"[\s\S]*?: mine\s*\?\s*t\("novoPedido\.catalog\.emptyCategory"\)\s*: t\("novoPedido\.catalog\.emptyMenu"\)/,
+  );
+  assert.match(
+    controller,
+    /productsQuery\.isError && !productsQuery\.data\s*\?\s*"error"/,
+  );
+});
+
 test("toda chave nova de entrega existe nos DOIS catalogos", () => {
   const novas = [
     "percentEmpty:",

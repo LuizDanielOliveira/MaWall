@@ -58,6 +58,13 @@ import {
   TudoSwapSheet,
 } from "./TudoDeliverySheets";
 import { TudoCancelSheet } from "./TudoCancelSheet";
+import {
+  HeldDraftsPopover,
+  NovoPedidoModal,
+  prefetchNovoPedido,
+  useDraftOwner,
+  useHeldDrafts,
+} from "../novo-pedido/novo-pedido-door";
 
 /*
  * TELA DE TUDO (07/11/2026, prototipo "Limpo" aprovado pelo dono).
@@ -113,18 +120,13 @@ type SheetState =
 type MobileTab = "novos" | "prep" | "ready" | "side";
 
 /*
- * OS MODAIS DE NOVO PEDIDO chegam pelo MODULO DE PEDIDOS, sob demanda, no
- * toque em "Novo pedido". Importa-los direto daqui tirava-os de dentro do
- * pacote de Pedidos para um pedaco compartilhado novo (com CSS), e cada pedaco
- * novo pesa na lista de carregadores de toda rota. Quem ja passou por Pedidos
- * tem o modulo em cache; quem nao passou baixa uma vez.
+ * A "NOVA ENTREGA" chega pelo MODULO DE PEDIDOS, sob demanda, enquanto a
+ * entrega nao vive dentro do "Novo pedido" (W3): importa-la direto daqui a
+ * tiraria do pacote de Pedidos para um pedaco compartilhado novo. O "Novo
+ * pedido" vem da porta propria (`features/novo-pedido`), no mesmo chunk sob
+ * demanda que Pedidos usa, aquecido no ocioso desta tela.
  */
-// Ficam sob um Suspense proprio: esperar o modulo de Pedidos nunca derruba a tela.
-const NewOrderIntakeModal = retryableLazyComponent(() =>
-  loadSectionModule<typeof OrdersCenterModule>("orders").then((module) => ({
-    default: module.NewOrderIntakeModal,
-  })),
-);
+// Fica sob um Suspense proprio: esperar o modulo de Pedidos nunca derruba a tela.
 const NewDeliveryModal = retryableLazyComponent(() =>
   loadSectionModule<typeof OrdersCenterModule>("orders").then((module) => ({
     default: module.NewDeliveryModal,
@@ -213,7 +215,12 @@ export function TudoScreen({
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [sheet, setSheet] = useState<SheetState | null>(null);
-  const [newOrder, setNewOrder] = useState<"intake" | "delivery" | null>(null);
+  const [novoPedido, setNovoPedido] = useState<{ resumeKey: string | null } | null>(null);
+  const [newDelivery, setNewDelivery] = useState(false);
+  const [heldAnchor, setHeldAnchor] = useState<HTMLElement | null>(null);
+  const owner = useDraftOwner(auth.user);
+  const held = useHeldDrafts(owner);
+
   const [mobileTab, setMobileTab] = useState<MobileTab>("novos");
   /** "Aceitar N" em andamento: o segundo toque nao repete o lote. */
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -455,9 +462,22 @@ export function TudoScreen({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (sheet || newOrder) return;
+      if (sheet || novoPedido || newDelivery) return;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
+      if (
+        (event.key === "n" || event.key === "N") &&
+        !typing &&
+        access.create &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !document.querySelector("[role='dialog'][aria-modal='true']")
+      ) {
+        event.preventDefault();
+        setNovoPedido({ resumeKey: null });
+        return;
+      }
       if (event.key === "/" && !typing) {
         const input = rootRef.current?.querySelector<HTMLInputElement>(".tudo-search input");
         if (input) {
@@ -470,7 +490,16 @@ export function TudoScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [endPicking, newOrder, picking, sheet]);
+  }, [access.create, endPicking, newDelivery, novoPedido, picking, sheet]);
+
+  // O modal do Novo pedido aquece no ocioso: o primeiro toque ja o encontra.
+  useEffect(() => {
+    if (!access.create) return;
+    const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 1_500));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = idle(() => prefetchNovoPedido());
+    return () => cancel(handle);
+  }, [access.create]);
 
   /* ------------------------------ Acoes ---------------------------------- */
 
@@ -924,7 +953,12 @@ export function TudoScreen({
           onQuery={setQuery}
           drawer={drawer}
           canCreate={access.create}
-          onNewOrder={() => setNewOrder("intake")}
+          onNewOrder={() => setNovoPedido({ resumeKey: null })}
+          held={held.count}
+          heldOpen={Boolean(heldAnchor)}
+          onResumeHeld={(anchor) => setHeldAnchor(heldAnchor ? null : anchor)}
+          canUndoDiscard={Boolean(held.discarded)}
+          onUndoDiscard={() => held.undo()}
           picking={picking}
           onStartPicking={() => setPicking(true)}
           onPause={(minutes) => void actions.pauseStore(minutes)}
@@ -999,24 +1033,50 @@ export function TudoScreen({
 
       <DialogPresence>{sheetNode}</DialogPresence>
 
+      {heldAnchor && owner && access.create ? (
+        <Suspense fallback={null}>
+          <HeldDraftsPopover
+            owner={owner}
+            anchor={heldAnchor}
+            onClose={() => setHeldAnchor(null)}
+            onResume={(resumeKey) => {
+              setHeldAnchor(null);
+              setNovoPedido({ resumeKey });
+            }}
+          />
+        </Suspense>
+      ) : null}
+
       <Suspense fallback={null}>
       <DialogPresence>
-        {newOrder === "intake" && token && access.create ? (
-          <NewOrderIntakeModal
+        {novoPedido && token && access.create && owner ? (
+          <NovoPedidoModal
             token={token}
-            onClose={() => setNewOrder(null)}
-            onOpenFloor={() => {
-              setNewOrder(null);
-              onGoTo("floor");
+            owner={owner}
+            accessContext={accessContext}
+            resumeKey={novoPedido.resumeKey}
+            onClose={(outcome) => {
+              setNovoPedido(null);
+              if (outcome.kind === "held") {
+                // Posto em espera: o foco vai para o "Retomar (N)".
+                requestAnimationFrame(() =>
+                  document.getElementById("tt-retomar")?.focus({ preventScroll: true }),
+                );
+              }
+              if (outcome.kind === "created") {
+                // O pouso: o cartao do pedido diz o que aconteceu (troco, falta receber).
+                actions.say(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
+              } else if (outcome.kind === "handoff") {
+                if (outcome.to === "delivery") setNewDelivery(true);
+                else onGoTo("floor");
+              }
             }}
-            canOpenDelivery={access.createDelivery && access.delivery}
-            onOpenDelivery={() => setNewOrder("delivery")}
           />
         ) : null}
       </DialogPresence>
       <DialogPresence>
-        {newOrder === "delivery" && token && access.createDelivery ? (
-          <NewDeliveryModal token={token} onClose={() => setNewOrder(null)} />
+        {newDelivery && token && access.createDelivery ? (
+          <NewDeliveryModal token={token} onClose={() => setNewDelivery(false)} />
         ) : null}
       </DialogPresence>
       </Suspense>

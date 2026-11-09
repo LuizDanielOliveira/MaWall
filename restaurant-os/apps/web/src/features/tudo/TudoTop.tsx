@@ -37,6 +37,11 @@ export function TudoTop({
   drawer,
   canCreate,
   onNewOrder,
+  held = 0,
+  heldOpen = false,
+  onResumeHeld,
+  canUndoDiscard = false,
+  onUndoDiscard,
   picking,
   onStartPicking,
   onPause,
@@ -50,6 +55,13 @@ export function TudoTop({
   drawer: { open: boolean; cents: number } | null;
   canCreate: boolean;
   onNewOrder: () => void;
+  /** Rascunhos do Novo pedido em espera (de quem esta logado). */
+  held?: number;
+  heldOpen?: boolean;
+  onResumeHeld?: (anchor: HTMLElement) => void;
+  /** Um rascunho acabou de ser descartado: da para desfazer por segundos. */
+  canUndoDiscard?: boolean;
+  onUndoDiscard?: () => void;
   picking: boolean;
   onStartPicking: () => void;
   onPause: (minutes: number) => void;
@@ -157,8 +169,29 @@ export function TudoTop({
           </b>
         </div>
       ) : null}
+      {canCreate && canUndoDiscard ? (
+        <button type="button" className="tudo-btn" data-variant="tonal" data-size="lg" onClick={onUndoDiscard}>
+          <Undo2 size={18} aria-hidden="true" />
+          {t("tudo.top.undoDiscard")}
+        </button>
+      ) : null}
+      {canCreate && held > 0 ? (
+        <button
+          type="button"
+          className="tudo-btn"
+          data-variant="ghost"
+          data-size="lg"
+          id="tt-retomar"
+          aria-haspopup="menu"
+          aria-expanded={heldOpen}
+          onClick={(event) => onResumeHeld?.(event.currentTarget)}
+        >
+          <i className="tudo-held-dot" aria-hidden="true" />
+          {t("tudo.top.resumeHeld", { count: held })}
+        </button>
+      ) : null}
       {canCreate ? (
-        <button type="button" className="tudo-btn" data-variant="primary" data-size="lg" onClick={onNewOrder}>
+        <button type="button" className="tudo-btn" data-variant="primary" data-size="lg" id="tt-new" onClick={onNewOrder}>
           <Plus size={19} aria-hidden="true" />
           {t("tudo.top.newOrder")}
         </button>

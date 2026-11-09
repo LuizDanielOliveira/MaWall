@@ -8,6 +8,13 @@
 const ptBROrdersEdit = {
   orders: {
     edit: {
+      closeAria: "Fechar novo pedido",
+      menuSearchAria: "Buscar no cardápio",
+      loadingMenu: "Carregando cardápio…",
+      removeProduct: "Remover {{name}}",
+      addProduct: "Adicionar {{name}}",
+      choose: "Escolher",
+      dropLine: "Remover a linha de {{name}}",
       kicker: "Pedido já feito",
       title: "Editar {{code}}",
       reviewTitle: "Revisar {{code}}",

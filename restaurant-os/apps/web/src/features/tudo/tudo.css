@@ -90,6 +90,14 @@
   box-shadow: 0 0 0 3px var(--ros-success-soft);
 }
 
+/* "Retomar (N)": rascunho do Novo pedido em espera (features/novo-pedido). */
+.tudo-held-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ros-brand);
+}
+
 .tudo-store[data-state="paused"] .tudo-store-dot {
   background: var(--ros-warning);
   box-shadow: 0 0 0 3px var(--ros-warning-soft);

@@ -1,0 +1,60 @@
+/*
+ * O QUE ESTA PESSOA PODE FAZER NO NOVO PEDIDO.
+ *
+ * As MESMAS decisoes das telas donas de cada coisa (manifestos de
+ * `lib/section-access.js`), como `tudoAccess` faz na Tela de Tudo: quem nao
+ * cria entrega em Pedidos nao cria aqui; quem nao recebe na Conta nao recebe
+ * aqui. Aba sem permissao SOME ("porta pintada e pior que porta ausente").
+ *
+ * Comentario sem acento de proposito (catraca de i18n).
+ */
+import {
+  sectionAccessDecision,
+  sectionAllowsAction,
+  sectionAllowsQuery,
+  type SectionAccessContext,
+} from "../../../lib/section-access";
+
+export type NovoPedidoAbilities = {
+  open: boolean;
+  delivery: boolean;
+  deliveryMap: boolean;
+  table: boolean;
+  tableOpen: boolean;
+  tableReopen: boolean;
+  receive: boolean;
+  outOfRange: boolean;
+  customerSuggest: boolean;
+};
+
+export function novoPedidoAbilities(
+  context: SectionAccessContext,
+  can: (permission: string) => boolean = (permission) =>
+    (context.permissions ?? []).includes(permission),
+): NovoPedidoAbilities {
+  const action = (section: Parameters<typeof sectionAllowsAction>[0], id: string) =>
+    sectionAllowsAction(section, id, context);
+  const open = action("orders", "order-create");
+  return {
+    open,
+    // A capacidade de entregas (DELIVERY_ENABLED) vem com o manifesto de
+    // Entregas: sem ela, a aba nao existe nem para quem tem a permissao. A
+    // pergunta e feita a decisao da secao com a permissao de ver garantida,
+    // para sobrar so a capacidade (a mesma regra, sem copiar a chave).
+    delivery:
+      action("orders", "order-create-delivery") &&
+      sectionAccessDecision("delivery", { ...context, permissions: ["delivery.view"] }).allowed,
+    deliveryMap: can("delivery.view"),
+    table:
+      action("floor", "order-create") &&
+      action("floor", "order-item-add") &&
+      action("floor", "order-send") &&
+      sectionAllowsQuery("floor", "tables", context),
+    tableOpen: action("floor", "table-open"),
+    tableReopen: action("floor", "bill-request"),
+    receive: action("billing", "bill-payment"),
+    // Ate a S3 a regra e so de tela: gerente (configura a entrega) libera.
+    outOfRange: can("delivery.config.manage"),
+    customerSuggest: can("order.create"),
+  };
+}

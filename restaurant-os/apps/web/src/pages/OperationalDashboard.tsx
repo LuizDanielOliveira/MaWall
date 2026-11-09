@@ -1930,6 +1930,7 @@ export function OperationalDashboard() {
           <>
             <OrdersCenter
               activationKey={activeSectionVisit}
+              accessContext={sectionAccessContext}
               storefrontInbox={{
                 canReview: sectionAllowsQuery(
                   "orders",

@@ -8,6 +8,13 @@
 const enUSOrdersEdit = {
   orders: {
     edit: {
+      closeAria: "Close new order",
+      menuSearchAria: "Search the menu",
+      loadingMenu: "Loading menu…",
+      removeProduct: "Remove {{name}}",
+      addProduct: "Add {{name}}",
+      choose: "Choose",
+      dropLine: "Remove the {{name}} line",
       kicker: "Placed order",
       title: "Edit {{code}}",
       reviewTitle: "Review {{code}}",

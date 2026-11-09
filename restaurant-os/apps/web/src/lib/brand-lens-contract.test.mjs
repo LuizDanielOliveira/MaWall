@@ -248,6 +248,9 @@ test("nenhuma tela passa marca gravada direto para o recorte da lente", () => {
   const passthrough = {
     "lib/brand-lens-scope.ts": /^brandId$/,
     "components/settings/campaign-target-scope.ts": /^store$/,
+    // O Novo pedido (08/11/2026) pergunta tudo por `inBrand`: a marca do
+    // rascunho nasce da lente e fala a lingua dela (null = todas).
+    "features/novo-pedido/model/catalog-model.ts": /^lensBrandId$/,
   };
   const offenders = [];
   let seen = 0;
@@ -312,8 +315,12 @@ test("a loja principal entra no seletor como a marca numero 1", () => {
   assert.match(provider, /id: MAIN_STORE_ID,/);
   assert.match(provider, /\.\.\.realBrands,/);
   // Ela nunca vai para o banco como marca.
+  // O "Novo pedido" (08/11/2026) guarda a marca no rascunho, nao na lente.
+  assert.match(
+    read("features/novo-pedido/model/payload.ts"),
+    /draft\.channel === "mesa" \? null : realBrandId\(draft\.brandId\)/,
+  );
   for (const file of [
-    "components/orders/NewOrderIntakeModal.tsx",
     "components/settings/CouponsBlock.tsx",
     "components/settings/StorefrontCampaignsBlock.tsx",
     "components/integrations/IntegrationSetupCenter.tsx",

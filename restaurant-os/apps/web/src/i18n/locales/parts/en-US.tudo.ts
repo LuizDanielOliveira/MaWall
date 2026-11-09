@@ -26,6 +26,8 @@ const enUSTudo = {
       drawer: "In the drawer",
       drawerClosed: "Register closed",
       newOrder: "New order",
+      resumeHeld: "Resume ({{count}})",
+      undoDiscard: "Undo discard",
       noMatch: "No order matches “{{query}}”",
     },
     selection: {

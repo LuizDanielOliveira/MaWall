@@ -27,6 +27,8 @@ const ptBRTudo = {
       drawer: "Na gaveta",
       drawerClosed: "Caixa fechado",
       newOrder: "Novo pedido",
+      resumeHeld: "Retomar ({{count}})",
+      undoDiscard: "Desfazer descarte",
       noMatch: "Nenhum pedido com “{{query}}”",
     },
     selection: {

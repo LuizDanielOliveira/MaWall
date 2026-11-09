@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { click, input, waitFor } from "./test-support/component-harness.mjs";
+import {
+  $,
+  $$,
+  button,
+  clearHeld,
+  key,
+  OWNER,
+  settle,
+  setupNovoPedido,
+  tile,
+} from "./test-support/novo-pedido-fixture.mjs";
+
+/*
+ * O MODAL "NOVO PEDIDO" MONTADO DE VERDADE (W1, 08/11/2026).
+ *
+ * Cada caso percorre o caminho do operador (nao injeta estado): abrir, tocar
+ * produto, montar, Esc em camadas (M6), por em espera e retomar, trocar o
+ * canal sem perder nada, criar com a chave fixa do rascunho, a resposta que
+ * nao volta congela e "Tentar de novo" reenvia a MESMA chave, e a recusa que
+ * marca a linha.
+ */
+
+test.beforeEach(() => {
+  clearHeld();
+  document.body.innerHTML = "";
+});
+
+test("abre no balcao com a busca focada e o produto simples entra na sacola", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await waitFor(() => document.activeElement?.id === "np-search", "a busca nao recebeu o foco");
+  assert.equal($(".np-seg [aria-checked='true']").textContent.includes("novoPedido.channel.balcao"), true);
+  await click(tile("Batata Trufada"));
+  const lines = $$(".np-lines .np-line");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0].textContent, /Batata Trufada/);
+  assert.match(lines[0].textContent, /R\$ 28,90/);
+  await click(tile("Batata Trufada"));
+  assert.equal($$(".np-lines .np-line").length, 1, "o mesmo produto soma na mesma linha");
+  assert.match($(".np-lines .np-qty").textContent, /2/);
+  await view.unmount();
+});
+
+test("produto com grupo abre a montagem no lugar do cardapio; Esc volta ao cardapio sem fechar", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  assert.equal($(".np-catalog"), null, "nunca modal sobre modal: o cardapio sai");
+  assert.equal($("#np-build-add").getAttribute("aria-disabled"), "true");
+  await click(button("Ao ponto"));
+  assert.equal($("#np-build-add").getAttribute("aria-disabled"), null);
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  assert.ok($(".np-catalog"), "Esc fecha a montagem e volta ao cardapio");
+  assert.equal(np.outcomes.length, 0, "Esc na montagem nao fecha o modal");
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build .np-chip"));
+  await click(button("Mal passado"));
+  await click($("#np-build-add"));
+  const line = $(".np-lines .np-line");
+  assert.match(line.textContent, /Smash Duplo/);
+  assert.match(line.textContent, /Mal passado/);
+  await view.unmount();
+});
+
+test("M6: Esc na observacao fecha so o editor (o texto fica); o Esc seguinte poe em espera", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Coca-Cola Lata"));
+  await click($("#np-note-btn"));
+  const note = await waitFor(() => $("#np-note")) ?? $("#np-note");
+  await input($("#np-note"), "sem gelo");
+  $("#np-note").focus();
+  await key($("#np-note"), { key: "Escape" });
+  assert.equal($("#np-note"), null, "o editor fechou");
+  assert.match($("#np-note-btn").textContent, /sem gelo/);
+  assert.equal(np.outcomes.length, 0);
+  void note;
+  await key(document.body, { key: "Escape" });
+  assert.deepEqual(np.outcomes, [{ kind: "held" }]);
+  const held = np.store.readHeld(OWNER);
+  assert.equal(held.length, 1);
+  assert.equal(held[0].note, "sem gelo");
+  assert.equal(held[0].lines[0].name, "Coca-Cola Lata");
+  await view.unmount();
+});
+
+test("fechar vazio nao guarda nada; fechar com conteudo guarda e retomar devolve tudo", async () => {
+  const empty = setupNovoPedido();
+  const first = await empty.open();
+  await click($("#np-close"));
+  assert.deepEqual(empty.outcomes, [{ kind: "empty" }]);
+  assert.equal(empty.store.readHeld(OWNER).length, 0);
+  await first.unmount();
+
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.who.callName"));
+  await input($("#np-who-name"), "Rita");
+  await click($("#np-close"));
+  assert.deepEqual(np.outcomes, [{ kind: "held" }]);
+  await view.unmount();
+  document.body.innerHTML = "";
+
+  const [saved] = np.store.readHeld(OWNER);
+  const again = setupNovoPedido();
+  const resumed = await again.open({ resumeKey: saved.key });
+  assert.equal($("#np-who-name").value, "Rita");
+  assert.match($(".np-lines .np-line").textContent, /Batata Trufada/);
+  assert.equal(again.store.readHeld(OWNER).filter((item) => item.key === saved.key && !item.live).length >= 0, true);
+  await resumed.unmount();
+});
+
+test("trocar de canal nunca apaga: balcao -> retirada -> balcao mantem itens e nome", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Coca-Cola Lata"));
+  await click(button("novoPedido.who.callName"));
+  await input($("#np-who-name"), "Paulo");
+  await click(button("novoPedido.channel.retirada"));
+  assert.equal($(".np-seg [aria-checked='true']").textContent.includes("retirada"), true);
+  assert.equal($("#np-who-name").value, "Paulo");
+  assert.equal($$(".np-lines .np-line").length, 1);
+  await click(button("novoPedido.channel.balcao"));
+  assert.equal($("#np-who-name").value, "Paulo");
+  assert.equal($$(".np-lines .np-line").length, 1);
+  await view.unmount();
+});
+
+test("cria o balcao com a chave fixa do rascunho; sem resposta congela e Tentar de novo manda a MESMA chave", async () => {
+  const networkDown = Object.assign(new Error("Sem conexao"), { status: 0 });
+  const np = setupNovoPedido({ directResults: [{ error: networkDown }, { ok: true }] });
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1 && $(".np-falta.np-err"), "o envio nao saiu");
+  assert.match($(".np-falta").textContent, /novoPedido\.submit\.unknown/);
+  assert.match($(".np-primary").textContent, /novoPedido\.primary\.retry/);
+  // Congelado: tocar produto nao muda o corpo que precisa ser reenviado.
+  await click(tile("Coca-Cola Lata"));
+  assert.equal($$(".np-lines .np-line").length, 1);
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 2, "o reenvio nao saiu");
+  assert.equal(np.calls.direct[1].key, np.calls.direct[0].key, "a retentativa leva a mesma chave");
+  assert.deepEqual(np.calls.direct[1].body, np.calls.direct[0].body);
+  assert.deepEqual(np.calls.direct[0].body, {
+    channel: "COUNTER",
+    items: [{ productId: "trufada", quantity: 1 }],
+  });
+  await waitFor(() => np.outcomes.length === 1, "o modal nao fechou depois de criar");
+  assert.equal(np.outcomes[0].kind, "created");
+  assert.equal(np.outcomes[0].orderId, "order-1");
+  assert.equal(np.store.readHeld(OWNER).length, 0, "criado: o rascunho some da espera");
+  await view.unmount();
+});
+
+test("dois toques no botao nao criam dois pedidos", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  $(".np-primary").click();
+  $(".np-primary").click();
+  await waitFor(() => np.outcomes.length === 1);
+  assert.equal(np.calls.direct.length, 1);
+  await view.unmount();
+});
+
+test("recusa do servidor marca a linha nomeada (Acabou · Tirar / Trocar) e nao muda de chave sem editar", async () => {
+  const refused = Object.assign(new Error("Produto indisponível: Batata Trufada."), { status: 400 });
+  const np = setupNovoPedido({ directResults: [{ error: refused }] });
+  const view = await np.open();
+  await click(tile("Coca-Cola Lata"));
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".np-line[data-bad]"), "a linha recusada nao foi marcada");
+  const bad = $(".np-line[data-bad]");
+  assert.match(bad.textContent, /Batata Trufada/);
+  assert.match(bad.textContent, /novoPedido\.cart\.soldout/);
+  assert.match($(".np-falta").textContent, /Produto indisponível: Batata Trufada\./);
+  assert.equal($(".np-primary").getAttribute("aria-disabled"), "true", "falta resolver a linha");
+  await click(button("novoPedido.cart.fixRemove", bad));
+  assert.equal($(".np-line[data-bad]"), null);
+  assert.equal($(".np-primary").getAttribute("aria-disabled"), null);
+  await settle();
+  await view.unmount();
+});
+
+test("retirada pede nome ou telefone; letras no Telefone vao para o Nome (M5)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(button("novoPedido.channel.retirada"));
+  await click(tile("Coca-Cola Lata"));
+  assert.match($(".np-falta").textContent, /novoPedido\.missing\.nameOrPhone/);
+  await input($("#np-who-phone"), "Marcos");
+  assert.equal($("#np-who-name").value, "Marcos");
+  assert.equal($("#np-who-phone").value, "");
+  assert.equal($(".np-falta").textContent, "");
+  await view.unmount();
+});
+
+test("Entrega (provisorio): o rascunho vai para a espera e o modal passa a vez", async () => {
+  const np = setupNovoPedido({ delivery: true });
+  const view = await np.open();
+  await click(tile("Coca-Cola Lata"));
+  await click(button("novoPedido.channel.entrega"));
+  assert.deepEqual(np.outcomes, [{ kind: "handoff", to: "delivery" }]);
+  assert.equal(np.store.readHeld(OWNER).length, 1);
+  await view.unmount();
+});

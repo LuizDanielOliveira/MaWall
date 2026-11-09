@@ -100,7 +100,15 @@ export async function ordersReactivationFixture(t, {
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
     "../delivery/NewDeliveryModal": { NewDeliveryModal: noop },
-    "./NewOrderIntakeModal": { NewOrderIntakeModal: noop },
+    // A porta leve do "Novo pedido" (08/11/2026): o modal e sob demanda.
+    "../../features/novo-pedido/novo-pedido-door": {
+      NovoPedidoModal: noop,
+      HeldDraftsPopover: noop,
+      prefetchNovoPedido() {},
+      useDraftOwner: () => null,
+      useHeldDrafts: () => ({ count: 0, discarded: null, undo() {} }),
+    },
+    "../../auth/use-auth": { useAuth: () => ({ user: null, token: null }) },
     "./OrderDetailPanel": { OrderDetailPanel: noop },
     "./OrdersDisclosure": { OrdersDisclosure: noop },
     "./OrdersMetrics": { OrdersMetrics: ({ now }) => React.createElement("output", { "data-metrics-now": true }, String(now)) },

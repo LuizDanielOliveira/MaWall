@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { readFileSync as bytesDoArquivo } from "node:fs";
+import test from "node:test";
+
+/*
+ * O CONTRATO DO MODAL "NOVO PEDIDO" (W1/W2, 08/11/2026).
+ *
+ * O que nao se mede no jsdom e nao pode voltar atras sem alguem ver:
+ * - material da Tela de Tudo (os mesmos valores de `tudo.css`);
+ * - so tokens da casa (a cor de destaque e da filial: nada de teal ou
+ *   terracota escritos a mao), sem gradiente;
+ * - o botao que ainda nao pode nao acende no hover (A3);
+ * - alvos de 44 px, letra de 12 px para cima, movimento reduzido so com fade;
+ * - o chip da quantidade pela geometria (coluna de 116 px) e a sacola larga
+ *   (>= 464 px) para o nome caber em 2 linhas (A4);
+ * - nada rola por dentro;
+ * - mensagens operacionais curtas (cabem em 2 linhas a 360 px);
+ * - arquivos novos sem acento (a catraca de i18n conta ate comentario).
+ */
+const read = (path) =>
+  bytesDoArquivo(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+const css = read("../features/novo-pedido/novo-pedido.css");
+const tudo = read("../features/tudo/tudo.css");
+const modal = read("../features/novo-pedido/NovoPedidoModal.tsx");
+const controller = read("../features/novo-pedido/hooks/use-novo-pedido.ts");
+const door = read("../features/novo-pedido/novo-pedido-door.ts");
+const ptBR = read("../i18n/locales/parts/pt-BR.novoPedido.ts");
+const enUS = read("../i18n/locales/parts/en-US.novoPedido.ts");
+
+const NEW_SOURCES = [
+  "../features/novo-pedido/NovoPedidoModal.tsx",
+  "../features/novo-pedido/novo-pedido-door.ts",
+  "../features/novo-pedido/novo-pedido-locale.ts",
+  "../features/novo-pedido/np-context.ts",
+  "../features/novo-pedido/api/novo-pedido-client.ts",
+  "../features/novo-pedido/hooks/use-novo-pedido.ts",
+  "../features/novo-pedido/hooks/use-modal-keys.ts",
+  "../features/novo-pedido/hooks/use-box.ts",
+  "../features/novo-pedido/model/draft.ts",
+  "../features/novo-pedido/model/rules.ts",
+  "../features/novo-pedido/model/draft-store.ts",
+  "../features/novo-pedido/model/catalog-model.ts",
+  "../features/novo-pedido/model/builder-model.ts",
+  "../features/novo-pedido/model/payload.ts",
+  "../features/novo-pedido/model/refusal.ts",
+  "../features/novo-pedido/model/abilities.ts",
+  "../features/novo-pedido/model/phone.ts",
+  "../features/novo-pedido/ui/Catalog.tsx",
+  "../features/novo-pedido/ui/Builder.tsx",
+  "../features/novo-pedido/ui/Sacola.tsx",
+  "../features/novo-pedido/ui/Conferir.tsx",
+  "../features/novo-pedido/ui/bits.tsx",
+  "../features/novo-pedido/ui/rove.ts",
+  "../features/novo-pedido/ui/pay-text.ts",
+  "../features/novo-pedido/novo-pedido-hop.ts",
+  "../features/novo-pedido/novo-pedido-lazy.ts",
+  "../features/novo-pedido/model/held-signal.ts",
+];
+
+const rule = (sheet, selector) => {
+  const at = sheet.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `sem a regra ${selector}`);
+  return sheet.slice(sheet.indexOf("{", at) + 1, sheet.indexOf("}", at));
+};
+
+test("o dialogo usa a fiacao da casa: portal da secao, ciclo de vida, origem do toque", () => {
+  assert.match(modal, /useSectionPortalTarget\(\)/);
+  assert.match(modal, /useDialogLifecycle\(dialogRef, escapeLayer\)/);
+  assert.match(modal, /applyPressOrigin\(dialogRef\.current\)/);
+  assert.match(modal, /className="ds-modal np-modal"/);
+  assert.match(modal, /className="ds-modal-backdrop np-scrim"/);
+  // Fechar pelo veu, pelo X ou pelo ultimo Esc poe em espera (nunca apaga).
+  assert.match(modal, /if \(event\.target === event\.currentTarget\) np\.act\.close\(\)/);
+  assert.match(controller, /if \(hasContent\(current\)\) \{\s*holdDraft\(current\);\s*finish\(\{ kind: "held" \}\);/);
+});
+
+test("a porta e leve: o modal e o texto chegam sob demanda, em dois saltos", () => {
+  const hop = read("../features/novo-pedido/novo-pedido-hop.ts");
+  // A porta so conhece o salto; a lista de dependencias do modal mora nele.
+  assert.match(door, /import\("\.\/novo-pedido-hop"\)/);
+  assert.match(hop, /import\("\.\/novo-pedido-lazy"\), ensureNovoPedidoLocale\(\)/);
+  for (const heavy of ["NovoPedidoModal", "novo-pedido-lazy", "draft-store", "abilities", "novo-pedido-locale"]) {
+    assert.doesNotMatch(door, new RegExp(`^import [^;]* from "[^"]*${heavy}"`, "m"), heavy);
+  }
+  assert.doesNotMatch(door, /\.css"/);
+});
+
+test("material da Tela de Tudo: os mesmos valores do botao, do cartao e do nome", () => {
+  const tudoBtn = rule(tudo, ".tudo-btn");
+  const npBtn = rule(css, ".np-btn");
+  for (const property of ["border-radius", "font-weight", "gap"]) {
+    const value = (body) => body.match(new RegExp(`${property}:\\s*([^;]+);`))?.[1];
+    assert.equal(value(npBtn), value(tudoBtn), `botao: ${property}`);
+  }
+  const card = rule(tudo, ".tudo-card");
+  const tile = rule(css, ".np-tile");
+  assert.match(card, /padding: 10px 12px 11px 14px/);
+  assert.match(tile, /padding: 10px 12px 11px 14px/);
+  assert.match(tudo, /--tudo-card-radius: var\(--ros-radius-sm, 0\.75rem\)/);
+  assert.match(tile, /border-radius: var\(--ros-radius-sm\)/);
+  assert.match(rule(tudo, ".tudo-card::before"), /width: 3px/);
+  assert.match(rule(css, ".np-tile::before"), /width: 3px/);
+  assert.match(rule(css, ".np-tile .np-nm"), /font-family: var\(--ros-font-display\);[\s\S]*font-weight: 750/);
+  assert.match(rule(css, ".np-modal.ds-modal"), /border-radius: var\(--ros-radius-lg\)/);
+});
+
+test("so tokens da casa: nenhuma cor escrita a mao, nenhum gradiente", () => {
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
+  assert.doesNotMatch(css, /\brgba?\(|\bhsla?\(/);
+  assert.doesNotMatch(css, /gradient\(/);
+  for (const path of NEW_SOURCES) {
+    assert.doesNotMatch(read(path), /#[0-9a-fA-F]{6}\b/, path);
+  }
+});
+
+test("A3: o botao que ainda nao pode nao acende no hover", () => {
+  for (const [, selector] of css.matchAll(/^([^{}\n]*:hover[^{}\n]*)\{/gm)) {
+    if (/\.np-btn|\.np-chip|\.np-tile|\.np-icon-btn|\.np-step/.test(selector)) {
+      assert.match(selector, /:not\(\[aria-disabled="true"\]\)/, selector);
+    }
+  }
+});
+
+test("alvos de 44 px e letra de 12 px para cima", () => {
+  for (const selector of [".np-btn", ".np-chip", ".np-link", ".np-icon-btn", ".np-x", ".np-espera", ".np-brand", ".np-input", ".np-xbtn", ".np-pop-item", ".np-more"]) {
+    const body = rule(css, selector);
+    const size = body.match(/(?:min-height|height|--np-btn-h):\s*(\d+)px/);
+    assert.ok(size && Number(size[1]) >= 44, `${selector} abaixo de 44 px`);
+  }
+  assert.doesNotMatch(css, /font-size:\s*(?:[0-9]|1[01])px/);
+  assert.doesNotMatch(css, /var\(--ros-text-2xs\)/);
+});
+
+test("o chip da quantidade pela geometria: coluna de 116 px, - em 0-44, + em 72-116, sem atraso", () => {
+  assert.match(rule(css, ".np-line"), /grid-template-columns: 116px minmax\(0, 1fr\)/);
+  assert.match(rule(css, ".np-qbox"), /width: 116px/);
+  assert.match(rule(css, ".np-qbox .np-qty"), /width: 28px/);
+  const sides = rule(css, ".np-qbox > .np-qm,\n.np-qbox > .np-qp");
+  assert.match(sides, /width: 44px/);
+  assert.match(sides, /visibility: hidden/);
+  assert.match(sides, /pointer-events: none/);
+  assert.match(css, /\n\.np-qbox > \.np-qm \{\s*left: 0;/);
+  assert.match(css, /\n\.np-qbox > \.np-qp \{\s*right: 0;/);
+  // Mouse abre no hover (so onde ha hover de verdade); teclado abre no foco.
+  assert.match(css, /@media \(hover: hover\) \{\s*\.np-line:hover \.np-qbox:not\(\.np-ro\) \.np-qty/);
+  assert.match(css, /\.np-line:has\(\.np-qbox :focus-visible\) \.np-qbox > \.np-qm/);
+  assert.doesNotMatch(css, /transition-delay|setTimeout/);
+});
+
+test("A4: a sacola tem 464 px ou mais a partir de 1024 (o nome cabe em 2 linhas)", () => {
+  assert.match(rule(css, ".np-modal.ds-modal"), /--np-cart-w: clamp\(464px, calc\(430px \+ \(80vw - 1040px\) \/ 4\), 470px\)/);
+  assert.match(css, /@media \(max-width: 1279px\) \{\s*\.np-modal\.ds-modal\[data-mode="wide"\] \{\s*--np-cart-w: 464px;/);
+  assert.doesNotMatch(rule(css, ".np-line-main .np-nm"), /line-clamp|ellipsis/);
+});
+
+test("nada rola por dentro do modal", () => {
+  assert.doesNotMatch(css, /overflow(?:-[xy])?:\s*(?:auto|scroll)/);
+});
+
+test("movimento reduzido: so fade (e o modo leve do Mac tambem)", () => {
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(reduced, /animation-name: np-fade !important/);
+  assert.match(css, /html\[data-ros-power="lite"\] \.np-modal\.ds-modal/);
+  assert.match(css, /@keyframes np-fade \{\s*from \{\s*opacity: 0;\s*\}\s*\}/);
+});
+
+test("abas atras das capacidades: entrega e mesa so aparecem para quem pode", () => {
+  assert.match(controller, /\.\.\.\(abilities\.delivery \? \(\["entrega"\] as const\) : \[\]\)/);
+  assert.match(controller, /\.\.\.\(abilities\.table \? \(\["mesa"\] as const\) : \[\]\)/);
+  assert.match(controller, /const canReceive = abilities\.receive;/);
+});
+
+test("mensagens operacionais curtas (proxy de 2 linhas a 360 px)", () => {
+  const LIMIT = 110;
+  for (const [name, source] of [["pt-BR", ptBR], ["en-US", enUS]]) {
+    for (const section of ["missing", "submit", "receive", "pay", "banner"]) {
+      const at = source.indexOf(`\n    ${section}: {`);
+      const body = source.slice(at, source.indexOf("\n    },", at));
+      for (const [, text] of body.matchAll(/:\s*"([^"]+)"/g)) {
+        assert.ok(text.length <= LIMIT, `${name} ${section}: "${text}" tem ${text.length}`);
+      }
+    }
+  }
+});
+
+test("arquivos novos sem acento (nem em comentario) e sem texto cru no JSX", () => {
+  for (const path of NEW_SOURCES) {
+    const source = read(path);
+    assert.doesNotMatch(source, /[áâãàéêíóôõúçÁÂÃÀÉÊÍÓÔÕÚÇ]/, path);
+    if (path.endsWith(".tsx")) {
+      for (const [, text] of source.matchAll(/>\s*([^<>{}\n]*?)\s*</g)) {
+        assert.doesNotMatch(text, /[A-Za-z]{2,}\s+[A-Za-z]{2,}/, `${path}: "${text}"`);
+      }
+    }
+  }
+});
+
+test("ladrilho estreito: o valor desce para baixo do nome na pagina toda (nunca corta palavra)", () => {
+  const catalog = read("../features/novo-pedido/ui/Catalog.tsx");
+  // Pela largura do texto: a primeira palavra ao lado do valor, e as linhas que cabem.
+  assert.match(catalog, /if \(textWidth\(words\[0\], font\) > beside\) return true;/);
+  assert.match(catalog, /return lines > allowed;/);
+  assert.match(catalog, /data-below=\{below \? "" : undefined\}/);
+  // Lado a lado o nome contorna o valor (so a 1a linha estreita), como no prototipo.
+  assert.match(rule(css, ".np-tile .np-nm"), /display: inline;/);
+  assert.match(rule(css, ".np-grid[data-below] .np-tile .np-nm"), /-webkit-line-clamp: 2/);
+  assert.match(rule(css, ".np-tile .np-r2-below .np-amt"), /float: none/);
+});
+
+test("dicas de tecla so no modo teclado (como o prototipo)", () => {
+  assert.match(rule(css, ".np-kbd"), /display: none/);
+  assert.match(rule(css, ".np-modal[data-kbd] .np-kbd"), /display: inline-grid/);
+  const keys = read("../features/novo-pedido/hooks/use-modal-keys.ts");
+  assert.match(keys, /if \(!MODIFIER_KEYS\.has\(event\.key\)\) dialog\.setAttribute\("data-kbd", ""\)/);
+  assert.match(keys, /document\.addEventListener\("pointerdown", onPointer, true\)/);
+});
+
+test("pizza: sabores em linhas de 44 px, tamanho numa linha e borda em colunas (o espaco vai para os sabores)", () => {
+  const builder = read("../features/novo-pedido/ui/Builder.tsx");
+  assert.match(rule(css, ".np-flavors"), /grid-auto-rows: 44px;\s*gap: 5px;/);
+  assert.match(builder, /const rowH = 44;\s*const rowGap = 5;/);
+  assert.match(rule(css, ".np-pz .np-pzsize"), /flex-direction: row;/);
+  assert.match(rule(css, ".np-borda .np-opts"), /grid-template-columns: repeat\(auto-fill, minmax\(92px, 1fr\)\)/);
+  assert.match(rule(css, ".np-split button"), /min-height: 44px;/);
+});

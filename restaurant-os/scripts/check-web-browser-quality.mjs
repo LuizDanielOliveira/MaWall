@@ -6649,7 +6649,7 @@ async function browserInteractionAudit(pathname) {
 
     const dialogRect = rect(dialog);
     const dialogBody = dialog.querySelector(
-      ".ds-modal-body, .pc-drawer-scroll, .waiter-sheet-body, .cash-dialog-body, .inventory-dialog-body, .ndl-body, .order-channel-body, .doc-modal-scroll",
+      ".ds-modal-body, .pc-drawer-scroll, .waiter-sheet-body, .cash-dialog-body, .inventory-dialog-body, .ndl-body, .np-body, .doc-modal-scroll",
     );
     const bodyStyle =
       dialogBody instanceof HTMLElement ? getComputedStyle(dialogBody) : null;
@@ -9338,15 +9338,21 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/orders") {
+    /*
+     * O "Novo pedido" (08/11/2026) e um modal so, que pagina em vez de rolar
+     * (`.np-body` sem estouro). Ate a entrega viver dentro dele (W3), a aba
+     * Entrega passa o rascunho para a espera e abre o formulario de entrega
+     * de antes: a passagem continua medida aqui.
+     */
     const orderOpener = findButtonByText("novo pedido");
     await auditDialogLifecycle({
       name: "order-intake",
       opener: orderOpener,
-      dialogSelector: '.order-intake-modal[role="dialog"][aria-modal="true"]',
+      dialogSelector: '.np-modal[role="dialog"][aria-modal="true"]',
     });
 
     const intake = document.querySelector(
-      '.order-intake-modal[role="dialog"][aria-modal="true"]',
+      '.np-modal[role="dialog"][aria-modal="true"]',
     );
     const deliveryTrigger = intake ? findButtonByText("entrega", intake) : null;
     if (!(deliveryTrigger instanceof HTMLElement)) {
@@ -9356,9 +9362,7 @@ async function browserInteractionAudit(pathname) {
       deliveryTrigger.click();
       const deliveryDialog = await waitFor(() => {
         const candidate = [...document.querySelectorAll(".ndl-modal")].find(
-          (element) =>
-            !element.classList.contains("order-intake-modal") &&
-            isVisible(element),
+          (element) => isVisible(element),
         );
         return candidate ?? null;
       });
@@ -9418,7 +9422,7 @@ async function browserInteractionAudit(pathname) {
         orderOpener.click();
         await waitFor(() =>
           document.querySelector(
-            '.order-intake-modal[role="dialog"][aria-modal="true"]',
+            '.np-modal[role="dialog"][aria-modal="true"]',
           ),
         );
         await settle();

@@ -1,0 +1,712 @@
+import "./novo-pedido.css";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import {
+  AlertTriangle,
+  Bike,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  ShoppingBag,
+  Store,
+  Trash2,
+  Undo2,
+  UtensilsCrossed,
+  X,
+} from "lucide-react";
+import { useSectionPortalTarget } from "../../lib/section-portals";
+import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { applyPressOrigin } from "../../ui/press-origin";
+import { formatCurrency } from "../../ui/formatters";
+import { useNovoPedido, type NovoPedidoProps } from "./hooks/use-novo-pedido";
+import { useModalKeys, type KeyBridge } from "./hooks/use-modal-keys";
+import { NpContext, useNp } from "./np-context";
+import { CHANNELS, type Draft, type Owner } from "./model/draft";
+import { discardDraft, heldVersion, pendingDiscard, readHeld, subscribeHeld, undoDiscard } from "./model/draft-store";
+import { itemCount, totalOf } from "./model/rules";
+import { inBrand } from "./model/catalog-model";
+import { Catalog } from "./ui/Catalog";
+import { Builder } from "./ui/Builder";
+import { Conferir } from "./ui/Conferir";
+import { Falta, PayStatus, Primary, Sacola } from "./ui/Sacola";
+import { payText } from "./ui/pay-text";
+import { Money, PopFrame } from "./ui/bits";
+
+/*
+ * O MODAL "NOVO PEDIDO" (W1/W2 do plano). Chunk sob demanda, aberto pela porta
+ * (`novo-pedido-door.ts`) em Pedidos e na Tela de Tudo.
+ *
+ * - Moldura propria com as pecas do `Modal` da casa (portal da secao,
+ *   `useDialogLifecycle`, origem do toque): o interruptor de canal fica no
+ *   cabecalho sem poluir o nome acessivel do dialogo.
+ * - Um tamanho so que acompanha a tela; a sacola fica fixa a direita (>= 464 px
+ *   a partir de 1024). Tablet em pe e celular: passos Cardapio · Sacola com a
+ *   barra do total embaixo. Nada rola por dentro: tudo pagina.
+ * - Fechar (X, Esc, veu) poe em espera; nada se perde.
+ *
+ * Comentario sem acento (catraca de i18n).
+ */
+
+export type { NovoPedidoOutcome, NovoPedidoProps } from "./hooks/use-novo-pedido";
+
+const CHANNEL_ICON = { balcao: Store, retirada: ShoppingBag, entrega: Bike, mesa: UtensilsCrossed } as const;
+const IS_MAC =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+
+export default function NovoPedidoModal(props: NovoPedidoProps) {
+  const portalTarget = useSectionPortalTarget();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const keys = useRef<KeyBridge>({});
+  const np = useNovoPedido(props, dialogRef, keys);
+  const titleId = useId();
+  const descriptionId = useId();
+
+  // Esc em camadas: menu -> editor -> -/+ -> montagem -> sacola (passos) ->
+  // Conferir -> por ultimo poe em espera. O X e o veu poem em espera direto.
+  const escapeLayer = () => {
+    const { ui, setUi, act, draft, mode } = np;
+    const active = document.activeElement;
+    if (ui.pop) {
+      act.closePop();
+      return;
+    }
+    if (ui.noteOpen && active?.closest(".np-note")) {
+      setUi({ noteOpen: false });
+      act.focus("#np-note-btn");
+      return;
+    }
+    if (draft.payment.editing && draft.payment.method && active?.closest(".np-pay")) {
+      if (draft.payment.method === "dinheiro" && draft.payment.cashCents == null) {
+        np.dispatch({ type: "payment", patch: { method: null } });
+      } else {
+        np.dispatch({ type: "payment", patch: { editing: false } });
+      }
+      act.focus("#np-pay-first");
+      return;
+    }
+    if (ui.qtyKey) {
+      setUi({ qtyKey: null });
+      return;
+    }
+    if (ui.view === "build") {
+      act.cancelBuild();
+      return;
+    }
+    if (mode !== "wide" && ui.tab === "cart") {
+      setUi({ tab: "menu" });
+      return;
+    }
+    if (ui.view === "conferir") {
+      setUi({ view: "menu" });
+      act.focus("#np-search");
+      return;
+    }
+    act.close();
+  };
+  useDialogLifecycle(dialogRef, escapeLayer);
+  useLayoutEffect(() => {
+    if (dialogRef.current) applyPressOrigin(dialogRef.current);
+  }, []);
+
+  useModalKeys({
+    dialogRef,
+    bridge: keys,
+    building: np.ui.view === "build",
+    view: np.ui.view,
+    onSearch: () => {
+      const { ui, setUi, act } = np;
+      if (ui.view === "build" && ui.build) {
+        act.focus("#np-flv-q, .np-build [data-first]", true);
+        return;
+      }
+      setUi({ view: "menu", tab: "menu", build: null });
+      act.focus("#np-search", true);
+    },
+    onChannel: (channel) => np.act.setChannel(channel),
+    onSubmit: () => np.act.submit(),
+  });
+
+  if (!portalTarget) return null;
+  const { mode, ui, draft, t } = np;
+  let body;
+  if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
+    body = (
+      <div className="np-body np-body-full">
+        <Conferir />
+      </div>
+    );
+  } else if (mode === "wide") {
+    body = (
+      <div className="np-body">
+        <section className="np-col np-work" aria-label={t("novoPedido.title")}>
+          <div className="np-workin" key={ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}>
+            {ui.view === "build" && ui.build ? <Builder /> : <Catalog />}
+          </div>
+        </section>
+        <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
+          <Sacola />
+        </aside>
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        <div className="np-body">
+          <section className="np-main" aria-label={t("novoPedido.title")}>
+            {ui.view === "build" && ui.build ? null : <StepTabs />}
+            <div className="np-xfade" key={`${ui.tab}|${ui.view}`}>
+              {ui.view === "build" && ui.build ? (
+                <Builder />
+              ) : ui.view === "conferir" && draft.lines.length ? (
+                <Conferir />
+              ) : ui.tab === "cart" ? (
+                <div className="np-cart np-cart-tab">
+                  <Sacola noFoot />
+                </div>
+              ) : (
+                <Catalog />
+              )}
+            </div>
+          </section>
+        </div>
+        {ui.view === "build" && mode === "phone" ? null : <Bar />}
+      </>
+    );
+  }
+
+  return createPortal(
+    <div
+      className="ds-modal-backdrop np-scrim"
+      data-ui-version="2"
+      data-ui-scope="portal"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) np.act.close();
+      }}
+    >
+      <NpContext.Provider value={np}>
+        <div
+          ref={dialogRef}
+          className="ds-modal np-modal"
+          data-mode={mode}
+          data-channel={draft.channel}
+          data-view={ui.view}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          aria-describedby={descriptionId}
+          tabIndex={-1}
+        >
+          <Head titleId={titleId} descriptionId={descriptionId} />
+          {body}
+        </div>
+      </NpContext.Provider>
+    </div>,
+    portalTarget,
+  );
+}
+
+function Head({ titleId, descriptionId }: { titleId: string; descriptionId: string }) {
+  const np = useNp();
+  const { t, mode } = np;
+  const held =
+    np.heldCount > 0 ? (
+      <button
+        type="button"
+        className="np-espera"
+        id="np-espera"
+        aria-haspopup="menu"
+        aria-expanded={np.ui.pop?.id === "held"}
+        onClick={(event) => np.act.openPop({ id: "held" }, event.currentTarget)}
+      >
+        <Clock size={16} aria-hidden="true" />
+        {t("novoPedido.held.button", { count: np.heldCount })}
+      </button>
+    ) : null;
+  const close = (
+    <button type="button" className="np-x" id="np-close" aria-label={t("novoPedido.close")} title={t("novoPedido.close")} onClick={np.act.close}>
+      <X size={20} aria-hidden="true" />
+    </button>
+  );
+  const title = (
+    <h2 className="np-title" id={titleId}>
+      {t("novoPedido.title")}
+    </h2>
+  );
+  const description = (
+    <p id={descriptionId} className="np-sr">
+      {t("novoPedido.description")}
+    </p>
+  );
+  const brand = np.brands.length >= 2 ? <BrandChip /> : null;
+  let head;
+  if (mode === "wide") {
+    head = (
+      <header className="np-head">
+        {title}
+        <ChannelSwitch />
+        {brand}
+        <span className="np-sp" />
+        {held}
+        {close}
+      </header>
+    );
+  } else if (mode === "portrait") {
+    head = (
+      <header className="np-head">
+        <div className="np-head-row">
+          {title}
+          <span className="np-sp" />
+          {held}
+          {close}
+        </div>
+        <div className="np-head-row">
+          <ChannelSwitch />
+          <span className="np-sp" />
+          {brand}
+        </div>
+      </header>
+    );
+  } else {
+    head = (
+      <header className="np-head">
+        <div className="np-head-row">
+          {title}
+          <span className="np-sp" />
+          {brand}
+          {held}
+          {close}
+        </div>
+        <div className="np-head-row">
+          <ChannelSwitch />
+        </div>
+      </header>
+    );
+  }
+  return (
+    <div className="np-top">
+      {head}
+      {description}
+      {np.storeBanner ? (
+        <div className="np-banners">
+          <p className="np-banner" data-tone="warn">
+            <AlertTriangle size={16} aria-hidden="true" />
+            {np.storeBanner}
+          </p>
+        </div>
+      ) : null}
+      {np.ui.pop?.id === "held" ? <HeldMenu /> : null}
+    </div>
+  );
+}
+
+function ChannelSwitch() {
+  const np = useNp();
+  const { t, draft, channels } = np;
+  const ref = useRef<HTMLDivElement | null>(null);
+  const indicator = useRef<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const on = element?.querySelector<HTMLElement>("[aria-checked='true']");
+    const mark = indicator.current;
+    if (!on || !mark) return;
+    mark.style.width = `${on.offsetWidth}px`;
+    mark.style.transform = `translateX(${on.offsetLeft}px)`;
+    if (!mark.hasAttribute("data-ready")) requestAnimationFrame(() => mark.setAttribute("data-ready", ""));
+  });
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = channels.indexOf(draft.channel);
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = channels[(index + step + channels.length) % channels.length];
+    np.act.setChannel(next);
+    np.act.focus(".np-seg [aria-checked='true']");
+  };
+  const locked = draft.created !== null || draft.submit.state === "sending" || draft.submit.state === "unknown";
+  return (
+    <div className="np-seg" role="radiogroup" aria-label={t("novoPedido.channel.group")} ref={ref} onKeyDown={onKey}>
+      <span className="np-seg-ind" ref={indicator} aria-hidden="true" />
+      {channels.map((channel) => {
+        const Icon = CHANNEL_ICON[channel];
+        const n = CHANNELS.indexOf(channel) + 1;
+        const on = draft.channel === channel;
+        return (
+          <button
+            type="button"
+            key={channel}
+            role="radio"
+            aria-checked={on}
+            aria-disabled={locked && !on ? "true" : undefined}
+            tabIndex={on ? 0 : -1}
+            aria-keyshortcuts={`Alt+${n}`}
+            onClick={() => np.act.setChannel(channel)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            {t(`novoPedido.channel.${channel}`)}
+            <span className="np-kbd np-ov" aria-hidden="true">
+              {IS_MAC ? t("novoPedido.channel.keyOpt", { n }) : t("novoPedido.channel.keyAlt", { n })}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function BrandChip() {
+  const np = useNp();
+  const { t, draft } = np;
+  if (draft.channel === "mesa") {
+    return <span className="np-brand np-static">{t("novoPedido.brand.mesa")}</span>;
+  }
+  const name = draft.brandId ? np.brandName(draft.brandId) : "";
+  const color = Math.max(0, np.brands.findIndex((brand) => brand.id === draft.brandId)) % 6 + 1;
+  return (
+    <>
+      <button
+        type="button"
+        className="np-brand"
+        id="np-brand"
+        aria-haspopup="menu"
+        aria-expanded={np.ui.pop?.id === "brand"}
+        title={draft.brandAuto ? t("novoPedido.brand.auto") : t("novoPedido.brand.menu")}
+        onClick={(event) => np.act.openPop({ id: "brand" }, event.currentTarget)}
+        key={`b${draft.brandId ?? ""}`}
+      >
+        <span className="np-mk" style={draft.brandId ? { ["--mk" as string]: `var(--ros-cat-${color})` } : undefined} aria-hidden="true" />
+        <span className="np-nm">{name || t("novoPedido.brand.pick")}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {np.ui.pop?.id === "brand" ? <BrandMenu /> : null}
+    </>
+  );
+}
+
+function BrandMenu() {
+  const np = useNp();
+  const { t, draft, ui } = np;
+  const pop = ui.pop?.id === "brand" ? ui.pop : null;
+  const confirm = pop && "confirm" in pop ? pop.confirm : undefined;
+  const outOf = (brandId: string) =>
+    draft.lines.filter((line) => {
+      const product = np.productById.get(line.productId);
+      return product ? !inBrand(product, brandId) : false;
+    }).length;
+  if (confirm) {
+    const leave = outOf(confirm);
+    const keep = draft.lines.length - leave;
+    return (
+      <PopFrame label={t("novoPedido.brand.menu")} focusKey={`c${confirm}`}>
+        <div className="np-pop-confirm">
+          <p>{t("novoPedido.brand.confirm", { name: np.brandName(confirm) })}</p>
+          <p className="np-pop-hint">
+            {[keep ? t("novoPedido.brand.keep", { count: keep }) : "", leave ? t("novoPedido.brand.leave", { count: leave }) : ""]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+          <div className="np-acts">
+            <button type="button" className="np-btn" data-v="primary" onClick={() => np.act.setBrand(confirm, true)}>
+              {keep ? t("novoPedido.brand.switchKeep", { count: keep }) : t("novoPedido.brand.switch")}
+            </button>
+            <button type="button" className="np-btn" data-v="ghost" data-autofocus="" onClick={np.act.closePop}>
+              {t("novoPedido.brand.cancel")}
+            </button>
+          </div>
+        </div>
+      </PopFrame>
+    );
+  }
+  return (
+    <PopFrame label={t("novoPedido.brand.menu")} focusKey="list">
+      <p className="np-pop-hint">{t("novoPedido.brand.hint")}</p>
+      {np.brands.map((brand, index) => (
+        <button
+          type="button"
+          key={brand.id}
+          className="np-pop-item"
+          role="menuitemradio"
+          aria-checked={draft.brandId === brand.id}
+          data-autofocus={draft.brandId === brand.id || (!draft.brandId && index === 0) ? "" : undefined}
+          onClick={() => {
+            if (draft.brandId && draft.brandId !== brand.id && outOf(brand.id)) {
+              np.setUi({ pop: { id: "brand", confirm: brand.id } });
+            } else {
+              np.act.setBrand(brand.id);
+            }
+          }}
+        >
+          <span className="np-mk" style={{ ["--mk" as string]: `var(--ros-cat-${(index % 6) + 1})` }} aria-hidden="true" />
+          <span className="np-tx">
+            <b>{brand.name}</b>
+            <small>{t("novoPedido.brand.products", { count: brand.count })}</small>
+          </span>
+          {draft.brandId === brand.id ? <Check size={18} aria-hidden="true" /> : null}
+        </button>
+      ))}
+      {!draft.lines.length ? (
+        <button
+          type="button"
+          className="np-pop-item"
+          role="menuitemradio"
+          aria-checked={!draft.brandId}
+          onClick={() => np.act.setBrand(null)}
+        >
+          <span className="np-mk" aria-hidden="true" />
+          <span className="np-tx">
+            <b>{t("novoPedido.brand.byFirst")}</b>
+            <small>{t("novoPedido.brand.byFirstHint")}</small>
+          </span>
+        </button>
+      ) : null}
+    </PopFrame>
+  );
+}
+
+/** "Em espera (N)" dentro do modal: troca o pedido aberto por um guardado. */
+function HeldMenu() {
+  const np = useNp();
+  const owner = np.draft.owner;
+  const version = useSyncExternalStore(subscribeHeld, heldVersion, heldVersion);
+  const list = useMemo(() => {
+    void version;
+    return readHeld(owner);
+  }, [owner, version]);
+  return (
+    <PopFrame label={np.t("novoPedido.held.button", { count: list.length })} focusKey="held" className="np-pop-held">
+      <HeldList owner={owner} drafts={list} onResume={np.act.resumeHeld} />
+    </PopFrame>
+  );
+}
+
+function HeldList({
+  owner,
+  drafts,
+  onResume,
+}: {
+  owner: Owner;
+  drafts: Draft[];
+  onResume: (key: string) => void;
+}) {
+  const { t } = useTranslation();
+  const discarded = pendingDiscard(owner);
+  return (
+    <>
+      <p className="np-pop-hint">{t("novoPedido.held.hint")}</p>
+      {discarded ? (
+        <div className="np-pop-line np-removed">
+          <span>{t("novoPedido.held.discarded", { name: discarded.customer.name.trim() || t("novoPedido.held.noName") })}</span>
+          <button type="button" className="np-link" onClick={() => undoDiscard(owner)}>
+            <Undo2 size={16} aria-hidden="true" />
+            {t("novoPedido.held.undo")}
+          </button>
+          <i className="np-fuse" aria-hidden="true" />
+        </div>
+      ) : null}
+      {drafts.length ? null : <p className="np-pop-hint">{t("novoPedido.held.none")}</p>}
+      {drafts.map((draft, index) => {
+        const name = draft.customer.name.trim() || t("novoPedido.held.noName");
+        const minutes = Math.max(1, Math.round((Date.now() - draft.born) / 60_000));
+        const count = itemCount(draft.lines);
+        const channel = t(`novoPedido.channel.${draft.channel}`);
+        return (
+          <div className="np-pop-line" key={draft.key}>
+            <span className="np-tx">
+              <b className="np-nm1">{name}</b>
+              <small>
+                {count
+                  ? t("novoPedido.held.line", { channel, count, total: formatCurrency(totalOf(draft)), minutes })
+                  : t("novoPedido.held.empty", { channel, minutes })}
+                {draft.submit.state === "unknown" ? ` · ${t("novoPedido.held.frozen")}` : ""}
+              </small>
+            </span>
+            <button type="button" className="np-btn" data-v="tonal" data-autofocus={index === 0 ? "" : undefined} onClick={() => onResume(draft.key)}>
+              {t("novoPedido.held.resume")}
+            </button>
+            <button
+              type="button"
+              className="np-icon-btn"
+              aria-label={t("novoPedido.held.discard", { name })}
+              disabled={draft.submit.state === "unknown"}
+              onClick={() => discardDraft(owner, draft)}
+            >
+              <Trash2 size={18} aria-hidden="true" />
+            </button>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** Celular e tablet em pe: Cardapio · Sacola. */
+function StepTabs() {
+  const np = useNp();
+  const { t, ui, setUi, draft } = np;
+  const count = itemCount(draft.lines);
+  const tabs: Array<["menu" | "cart", string]> = [
+    ["menu", t("novoPedido.steps.menu")],
+    ["cart", count ? t("novoPedido.steps.cartCount", { count }) : t("novoPedido.steps.cart")],
+  ];
+  return (
+    <div className="np-tabs" role="tablist" aria-label={t("novoPedido.steps.tabs")}>
+      {tabs.map(([id, label], index) => (
+        <button
+          type="button"
+          key={id}
+          role="tab"
+          aria-selected={ui.tab === id && ui.view !== "conferir"}
+          onClick={() => {
+            setUi({ tab: id, view: "menu" });
+            if (id === "menu") np.act.focus("#np-search");
+          }}
+        >
+          <span className="np-no">{index + 1}</span>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A barra de baixo (celular e tablet em pe): proximo passo, total e o botao. */
+function Bar() {
+  const np = useNp();
+  const { t, ui, setUi, draft } = np;
+  const onCart = ui.tab === "cart";
+  const count = itemCount(draft.lines);
+  const next = onCart
+    ? { tab: "menu" as const, text: t("novoPedido.steps.backMenu"), back: true }
+    : { tab: "cart" as const, text: t("novoPedido.steps.nextCart"), back: false };
+  // Como no prototipo: o total e o numero da barra; a forma escolhida (com o
+  // "recebe R$ 100") e a linha de baixo. O troco grande mora na sacola.
+  const sub = draft.payment.method && (draft.channel !== "balcao" || draft.payment.mode === "agora")
+    ? payText(np).main
+    : count
+      ? t("novoPedido.cart.count", { count })
+      : t("novoPedido.steps.emptyCart");
+  const nav = (
+    <button
+      type="button"
+      className="np-btn np-next"
+      id="np-next"
+      data-v="ghost"
+      onClick={() => {
+        setUi({ tab: next.tab, view: "menu" });
+        if (next.tab === "menu") np.act.focus("#np-search");
+      }}
+    >
+      {next.back ? <ChevronLeft size={18} aria-hidden="true" /> : null}
+      {next.text}
+      {next.back ? null : <ChevronRight size={18} aria-hidden="true" />}
+      {next.back ? null : <span className="np-n">{count}</span>}
+    </button>
+  );
+  return (
+    <footer className="np-bar" data-oncart={onCart ? "" : undefined}>
+      <PayStatus />
+      {draft.submit.state === "payfail" ? null : (
+        <>
+          <Falta />
+          {nav}
+          {/* No passo Sacola o total ja esta nos totais e no botao: aqui so a volta. */}
+          {onCart ? (
+            <span className="np-bt" aria-hidden="true" />
+          ) : (
+            <div className="np-bt">
+              <b>
+                <Money text={np.money(np.total)} />
+              </b>
+              <small>{sub}</small>
+            </div>
+          )}
+          <Primary />
+        </>
+      )}
+    </footer>
+  );
+}
+
+/* --------------------------- popover do host ----------------------------- */
+
+/**
+ * "Retomar (N)" nos hosts (Pedidos, Tela de Tudo): a lista dos rascunhos em
+ * espera, ancorada no botao. Chega no mesmo chunk do modal.
+ */
+export function HeldPopover({
+  owner,
+  anchor,
+  onResume,
+  onClose,
+}: {
+  owner: Owner;
+  anchor: HTMLElement | null;
+  onResume: (key: string) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const version = useSyncExternalStore(subscribeHeld, heldVersion, heldVersion);
+  const drafts = useMemo(() => {
+    void version;
+    return readHeld(owner);
+  }, [owner, version]);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const { t } = useTranslation();
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || !anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const width = element.offsetWidth;
+    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
+    const next = { left, top: r.bottom + 6 };
+    if (!place || place.left !== next.left || place.top !== next.top) setPlace(next);
+  }, [anchor, place, drafts]);
+  useLayoutEffect(() => {
+    ref.current?.querySelector<HTMLElement>("[data-autofocus], button")?.focus({ preventScroll: true });
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (ref.current?.contains(target) || anchor?.contains(target)) return;
+      onClose();
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      anchor?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [anchor, onClose]);
+  const portalTarget = typeof document !== "undefined" ? document.body : null;
+  if (!portalTarget) return null;
+  return createPortal(
+    <div
+      ref={ref}
+      className="np-pop np-pop-held np-host-pop"
+      role="menu"
+      aria-label={t("novoPedido.held.button", { count: drafts.length })}
+      data-ui-version="2"
+      data-ui-scope="portal"
+      style={place ? { left: place.left, top: place.top } : { left: -9999, top: -9999 }}
+    >
+      <HeldList owner={owner} drafts={drafts} onResume={onResume} />
+    </div>,
+    portalTarget,
+  );
+}
+

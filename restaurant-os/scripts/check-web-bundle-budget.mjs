@@ -186,6 +186,11 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     // pede "Ver como o cliente ve".
     "StorefrontPreview-",
   ],
+  // O modal "Novo pedido" (08/11/2026): as duas portas (Pedidos e a Tela de
+  // Tudo) importam so a porta leve; o modal e o texto dele chegam no toque em
+  // "Novo pedido" (ou no ocioso da Tela de Tudo), nunca na abertura da rota.
+  orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-"],
+  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-"],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];

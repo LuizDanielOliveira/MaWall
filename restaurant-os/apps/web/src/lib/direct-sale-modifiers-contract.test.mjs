@@ -30,7 +30,10 @@ const readFileSync = (alvo, opcoes) => {
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const sell = read("../components/sell/SellCenter.tsx");
-const intake = read("../components/orders/NewOrderIntakeModal.tsx");
+// O "Novo pedido" (08/11/2026): a montagem no lugar do cardapio e o corpo.
+const intakeBuilder = read("../features/novo-pedido/ui/Builder.tsx");
+const intakeController = read("../features/novo-pedido/hooks/use-novo-pedido.ts");
+const intakePayload = read("../features/novo-pedido/model/payload.ts");
 const dialog = read("../components/modifiers/ProductChoiceDialog.tsx");
 const api = read("./api.ts");
 const dto = read(
@@ -252,17 +255,17 @@ test("Vender abre a escolha em vez de mandar um pedido que sera recusado", () =>
 });
 
 test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
-  assert.match(intake, /import \{ ProductChoiceDialog \}/);
-  assert.match(intake, /items: cartToDirectItems\(lines\)/);
+  // Produto com grupo abre a MONTAGEM no lugar do cardapio (nunca modal
+  // sobre modal); as escolhas vao no corpo como ids e quantidades, ordenadas.
+  assert.match(intakeController, /if \(entry\.hasChoices\) \{\s*openBuilder\(product\);/);
+  assert.match(intakeBuilder, /queryFn: \(\) => api\.product\(np\.token, build\.productId\)/);
+  assert.match(intakeController, /modifiers: choices,\s*summary: describeChoices\(/);
   assert.match(
-    intake,
-    /needsChoice \?[\s\S]*?onClick=\{\(\) => setChoosing\(product\)\}/,
+    intakePayload,
+    /item\.modifiers = modifiers\.map\(\(choice\) => \(\{\s*modifierId: choice\.modifierId,\s*quantity: choice\.quantity,\s*\}\)\)/,
   );
-  // A linha configurada precisa de controle proprio: ela nao cabe no passo da
-  // grade, que soma por produto.
-  assert.match(intake, /\{configured\.length > 0 && \(/);
-  assert.match(intake, /line\.modifierSummary/);
-  assert.doesNotMatch(intake, /useState<Record<string, number>>/);
+  // A frase das escolhas aparece na linha da sacola (a previa da comanda).
+  assert.match(read("../features/novo-pedido/ui/Sacola.tsx"), /\{line\.summary \? <span className="np-ch">\{line\.summary\}<\/span> : null\}/);
 });
 
 test("grupo obrigatorio sem opcao ativa e dito, nao disfarcado de escolha", () => {
@@ -361,12 +364,10 @@ test("os dois catalogos falam do seletor", () => {
         `${locale} sem modifiers.choice.${key}`,
       );
     }
-    assert.match(
-      catalog,
-      /chosenTitle:/,
-      `${locale} sem orders.intake.chosenTitle`,
-    );
-    assert.match(catalog, /dropLine:/, `${locale} sem orders.intake.dropLine`);
+    // `orders.intake` saiu do nucleo com o modal antigo (08/11/2026); o
+    // "Tirar a linha" do Editar pedido mora na parte dele.
+    const edit = read(`../i18n/locales/parts/${locale}.ordersEdit.ts`);
+    assert.match(edit, /dropLine:/, `${locale} sem orders.edit.dropLine`);
     assert.match(catalog, /needsChoice:/, `${locale} sem sell.needsChoice`);
   }
 });

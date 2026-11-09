@@ -44,14 +44,23 @@ import { centralPrintingSupported } from "../../lib/desktop-bridge";
 import { CENTRAL_PRINT_CHANGE_EVENT } from "../../lib/central-print-preference";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
-import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
+import { useAuth } from "../../auth/use-auth";
+import type { SectionAccessContext } from "../../lib/section-access";
+import {
+  HeldDraftsPopover,
+  NovoPedidoModal,
+  prefetchNovoPedido,
+  useDraftOwner,
+  useHeldDrafts,
+} from "../../features/novo-pedido/novo-pedido-door";
 
 /*
- * A Tela de Tudo (07/11/2026) abre os MESMOS modais de novo pedido pelo modulo
- * desta secao (`loadSectionModule("orders")`), sob demanda: assim eles seguem
- * dentro do pacote de Pedidos, sem virar um pedaco compartilhado a mais.
+ * A Tela de Tudo (07/11/2026) abre a "Nova entrega" pelo modulo desta secao
+ * (`loadSectionModule("orders")`), sob demanda, enquanto a entrega nao vive
+ * dentro do modal "Novo pedido" (W3). O "Novo pedido" mora na porta propria
+ * (`features/novo-pedido`), num chunk sob demanda que as duas telas dividem.
  */
-export { NewDeliveryModal, NewOrderIntakeModal };
+export { NewDeliveryModal };
 import { orderIsEditable } from "./order-edit";
 import { withoutCentralTaken } from "../../lib/central-print-grace";
 import { withOrderEditLocale } from "./order-edit-locale";
@@ -341,7 +350,13 @@ export function OrdersCenter({
   onRemoteStateChange,
   storefrontInbox,
   activationKey,
+  accessContext,
 }: {
+  /**
+   * As permissoes da sessao, para o "Novo pedido" decidir as abas e o
+   * "Cobrar agora" pelos mesmos manifestos das telas donas de cada coisa.
+   */
+  accessContext?: SectionAccessContext;
   /** Identidade da visita; a volta retida renova a mesma janela de uma montagem. */
   activationKey?: object;
   /**
@@ -558,18 +573,37 @@ export function OrdersCenter({
   } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  const [newOrderStep, setNewOrderStep] = useState<
-    "intake" | "delivery" | null
-  >(null);
+  /*
+   * NOVO PEDIDO (08/11/2026): um modal so (balcao e retirada; entrega e mesa
+   * ainda passam pelo caminho de antes). `resumeKey` retoma um rascunho em
+   * espera. Fechar nunca apaga: o rascunho vai para "Retomar (N)".
+   */
+  const [novoPedido, setNovoPedido] = useState<{ resumeKey: string | null } | null>(null);
+  const [newDelivery, setNewDelivery] = useState(false);
+  const [heldAnchor, setHeldAnchor] = useState<HTMLElement | null>(null);
+  const owner = useDraftOwner(useAuth().user);
+  const held = useHeldDrafts(owner);
+
+  // "N" abre o Novo pedido (fora de campo, sem outra camada aberta).
+  useEffect(() => {
+    if (!canCreate) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "n" && event.key !== "N") return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (document.querySelector("[role='dialog'][aria-modal='true']")) return;
+      event.preventDefault();
+      setNovoPedido((current) => current ?? { resumeKey: null });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canCreate]);
 
   useEffect(() => {
-    if (
-      (newOrderStep === "intake" && !canCreate) ||
-      (newOrderStep === "delivery" && !canCreateDelivery)
-    ) {
-      setNewOrderStep(null);
-    }
-  }, [canCreate, canCreateDelivery, newOrderStep]);
+    if (novoPedido && !canCreate) setNovoPedido(null);
+    if (newDelivery && !canCreateDelivery) setNewDelivery(false);
+  }, [canCreate, canCreateDelivery, newDelivery, novoPedido]);
   const [autoPrint, setAutoPrint] = useState(readAutoPrintEnabled);
   useEffect(() => {
     const refresh = () => setAutoPrint(readAutoPrintEnabled());
@@ -1537,11 +1571,34 @@ export function OrdersCenter({
           }
           actions={
             <>
+              {canCreate && held.count > 0 && (
+                <button
+                  className="orders-new-delivery orders-resume-held"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(heldAnchor)}
+                  onPointerEnter={prefetchNovoPedido}
+                  onClick={(event) =>
+                    setHeldAnchor(heldAnchor ? null : event.currentTarget)
+                  }
+                >
+                  {t("orders.center.resumeHeld", { count: held.count })}
+                </button>
+              )}
+              {canCreate && held.discarded && (
+                <button
+                  className="orders-new-delivery orders-resume-held"
+                  onClick={() => held.undo()}
+                >
+                  {t("orders.center.undoDiscard")}
+                </button>
+              )}
               {canCreate && (
                 <button
                   className="orders-new-delivery"
                   disabled={!isRemoteAuthorityKnown(ordersState)}
-                  onClick={() => setNewOrderStep("intake")}
+                  onPointerEnter={prefetchNovoPedido}
+                  onFocus={prefetchNovoPedido}
+                  onClick={() => setNovoPedido({ resumeKey: null })}
                 >
                   <Plus size={16} /> {t("orders.center.newOrder")}
                 </button>
@@ -1792,32 +1849,58 @@ export function OrdersCenter({
         </Suspense>
       )}</DialogPresence>
 
-      <DialogPresence>{newOrderStep === "intake" && token && canCreate && (
-        <NewOrderIntakeModal
+      {heldAnchor && owner && canCreate ? (
+        <Suspense fallback={null}>
+          <HeldDraftsPopover
+            owner={owner}
+            anchor={heldAnchor}
+            onClose={() => setHeldAnchor(null)}
+            onResume={(resumeKey) => {
+              setHeldAnchor(null);
+              setNovoPedido({ resumeKey });
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      <Suspense fallback={null}>
+      <DialogPresence>{novoPedido && token && canCreate && owner && (
+        <NovoPedidoModal
           token={token}
+          owner={owner}
+          accessContext={accessContext}
+          resumeKey={novoPedido.resumeKey}
           /*
            * Sem anuncio de sucesso: o pedido criado ENTRA na lista com o selo
            * NOVO por 120 s. E a mesma prova, no lugar certo — e ela leva o
            * olho do operador ate o pedido, que um cartao no canto nao faz.
            */
-          onClose={(created) => {
-            setNewOrderStep(null);
-            if (created) void refresh();
+          onClose={(outcome) => {
+            setNovoPedido(null);
+            // Posto em espera: o foco vai para o "Retomar (N)", que acabou de
+            // ganhar o rascunho (sem conteudo, ele volta ao "Novo pedido").
+            if (outcome.kind === "held") {
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLElement>(".orders-resume-held")?.focus({ preventScroll: true }),
+              );
+            }
+            if (outcome.kind === "created") void refresh();
+            if (outcome.kind === "handoff" && outcome.to === "delivery") {
+              setNewDelivery(true);
+            }
+            if (outcome.kind === "handoff" && outcome.to === "floor") {
+              onGoToFloor();
+            }
           }}
-          onOpenFloor={() => {
-            setNewOrderStep(null);
-            onGoToFloor();
-          }}
-          canOpenDelivery={canCreateDelivery}
-          onOpenDelivery={() => setNewOrderStep("delivery")}
         />
       )}</DialogPresence>
+      </Suspense>
 
-      <DialogPresence>{newOrderStep === "delivery" && token && canCreateDelivery && (
+      <DialogPresence>{newDelivery && token && canCreateDelivery && (
         <NewDeliveryModal
           token={token}
           onClose={(created) => {
-            setNewOrderStep(null);
+            setNewDelivery(false);
             if (created) void refresh();
           }}
         />

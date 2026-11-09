@@ -16,17 +16,23 @@ const [
   tableOperation,
   appStyles,
   documentStyles,
+  intakeStyles,
+  intakeCatalog,
+  intakeCart,
 ] = await Promise.all([
   read("../components/cash/CashDialogs.tsx"),
   read("../components/inventory/InventoryDialogs.tsx"),
   read("../components/delivery/NewDeliveryModal.tsx"),
-  read("../components/orders/NewOrderIntakeModal.tsx"),
+  read("../features/novo-pedido/NovoPedidoModal.tsx"),
   read("../components/documents/DocumentPreviewModal.tsx"),
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/DeliverySettlementModal.tsx"),
   read("../components/table-action/TableOperationModal.tsx"),
   read("../styles.css"),
   read("../documents.print.css"),
+  read("../features/novo-pedido/novo-pedido.css"),
+  read("../features/novo-pedido/ui/Catalog.tsx"),
+  read("../features/novo-pedido/ui/Sacola.tsx"),
 ]);
 
 /*
@@ -78,7 +84,10 @@ test("cash and inventory dialogs keep chrome fixed around a scroll region", () =
 
 test("order intake and delivery have an initial target and viewport-safe body", () => {
   assert.match(delivery, /data-autofocus/);
-  assert.match(intake, /data-autofocus/);
+  // O "Novo pedido" (08/11/2026) abre na busca do cardapio (balcao) ou no
+  // nome de quem vem buscar (retirada): o alvo inicial mora nas pecas dele.
+  assert.match(intakeCatalog, /id="np-search"\s*data-autofocus=/);
+  assert.match(intakeCart, /id="np-who-name"\s*data-autofocus=/);
   assert.match(
     appStyles,
     /\.ndl-modal\s*\{[^}]*max-height:\s*min\(900px, calc\(100dvh - 40px\)\)/,
@@ -88,10 +97,17 @@ test("order intake and delivery have an initial target and viewport-safe body", 
     /\.ndl-body\s*\{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/,
   );
   assert.match(appStyles, /\.ndl-foot\s*\{[^}]*flex:\s*0 0 auto/);
+  /*
+   * O "Novo pedido" NAO rola por dentro (regra do dono): a moldura tem um
+   * tamanho so que acompanha a tela (nunca maior que a janela) e o corpo
+   * esconde o que sobra, porque tudo la dentro pagina.
+   */
   assert.match(
-    appStyles,
-    /\.order-channel-body\s*\{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/,
+    intakeStyles,
+    /\.np-modal\.ds-modal\s*\{[^}]*width:\s*min\(clamp\(1040px, 80vw, 1240px\), calc\(100vw - 64px\)\)[^}]*height:\s*min\(clamp\(680px, 85vh, 760px\), calc\(100dvh - 64px\)\)[^}]*overflow:\s*hidden/,
   );
+  assert.match(intakeStyles, /\.np-col\s*\{[^}]*min-height:\s*0[^}]*overflow:\s*hidden/);
+  assert.doesNotMatch(intakeStyles, /overflow(?:-y)?:\s*(?:auto|scroll)/);
 });
 
 test("document preview owns Escape above the table-operation layer", () => {
