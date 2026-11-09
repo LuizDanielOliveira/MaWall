@@ -957,6 +957,9 @@ function Pay() {
   const channel = draft.channel;
   const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok" || draft.submit.state === "elsewhere";
   const patch = (value: Partial<typeof pay>) => np.dispatch({ type: "payment", patch: value });
+  // A observacao aberta: o pagamento vira uma linha, para ela caber sem
+  // rolar por dentro (68). A mesa fecha a conta na mesa e nao tem forma aqui.
+  if (np.ui.noteOpen && !draft.created && channel !== "mesa") return <PayCompact frozen={frozen} />;
   const pickMethod = (method: PayMethod) => {
     patch({ method, cashCents: null, cardKind: null, editing: method === "dinheiro" || method === "cartao" });
     np.setUi({ walletAsk: np.ui.walletAsk });
@@ -1221,6 +1224,48 @@ function PayEntrega() {
       </div>
       {pay.method === "dinheiro" ? <CashChips change /> : null}
     </section>
+  );
+}
+
+/**
+ * O pagamento numa linha enquanto a observacao esta aberta (68), no molde do
+ * resumo do pagamento: a forma escolhida (ou o que falta escolher) e o
+ * "Trocar", que fecha a observacao (o texto fica) e volta as opcoes.
+ */
+function PayCompact({ frozen }: { frozen: boolean }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const pay = draft.payment;
+  const channel = draft.channel;
+  const later = channel === "balcao" && (pay.mode === "depois" || !np.canReceive);
+  const text = pay.method
+    ? payText(np).main
+    : later
+      ? t("novoPedido.conferir.payLater")
+      : channel === "retirada"
+        ? t("novoPedido.conferir.payPickup")
+        : t("novoPedido.conferir.payTbd");
+  const Icon = pay.method === "cartao" ? CreditCard : pay.method === "pix" ? QrCode : pay.method === "vale" ? Ticket : pay.method ? Banknote : Clock;
+  return (
+    <div className="np-pay-sum np-pay-compact" id="np-pay-compact">
+      <Icon size={18} aria-hidden="true" />
+      <span className="np-tx">
+        <b>{text}</b>
+      </span>
+      {frozen ? null : (
+        <button
+          type="button"
+          className="np-link"
+          id="np-pay-first"
+          onClick={() => {
+            np.setUi({ noteOpen: false });
+            np.act.focus("#np-pay-first");
+          }}
+        >
+          {t("novoPedido.pay.change")}
+        </button>
+      )}
+    </div>
   );
 }
 

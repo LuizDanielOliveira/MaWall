@@ -1552,6 +1552,9 @@ export function useNovoPedido(
               : "menu",
         view: (u.view === "conferir" && lack.focus === "search") || lack.client ? "menu" : u.view,
         whoOpen: lack.focus === "who" ? true : u.whoOpen,
+        // A forma (ou o valor) que falta mora nas opcoes: a observacao aberta
+        // as deixa numa linha so (68), entao ela fecha (o texto fica).
+        noteOpen: ["pay", "cash", "wallet"].includes(lack.focus) ? false : u.noteOpen,
       }));
       const targets: Record<string, FocusTarget> = {
         build: "#np-build-add",

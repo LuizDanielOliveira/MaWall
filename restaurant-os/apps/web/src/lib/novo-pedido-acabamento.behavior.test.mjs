@@ -360,3 +360,28 @@ test("24: espera cheia: a lista fica compacta e sem a dica, para caber abaixo do
   assert.equal($$(".np-held .np-pop-line").length, 10);
   await view.unmount();
 });
+
+test("68: observacao aberta: o pagamento vira uma linha; 'Trocar' e a falta da forma fecham a observacao (o texto fica)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click($("#np-note-btn"));
+  await waitFor(() => $("#np-note"), "a observacao nao abriu");
+  await input($("#np-note"), "Separar os molhos");
+  assert.ok($("#np-pay-compact"), "o pagamento continuou inteiro com a observacao aberta");
+  assert.equal($(".np-payopts"), null);
+  assert.match($("#np-pay-compact").textContent, /novoPedido\.conferir\.payLater/);
+  await click($("#np-pay-compact #np-pay-first"));
+  await waitFor(() => $(".np-payopts"), "o 'Trocar' nao voltou as opcoes");
+  assert.equal($("#np-note"), null, "a observacao continuou aberta");
+  // Cobrar agora em dinheiro, sem o valor: a falta leva ao valor e fecha a observacao.
+  await click(button("novoPedido.pay.cash"));
+  await click($("#np-note-btn"));
+  await waitFor(() => $("#np-pay-compact"));
+  assert.equal($("#np-note").value, "Separar os molhos", "o texto da observacao se perdeu");
+  await click($(".np-primary"));
+  await waitFor(() => document.activeElement?.id === "np-cash-first", "a falta do valor nao levou as notas");
+  assert.equal($("#np-note"), null);
+  assert.equal(np.calls.direct.length, 0);
+  await view.unmount();
+});
