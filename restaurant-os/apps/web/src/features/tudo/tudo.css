@@ -54,8 +54,11 @@
   flex-shrink: 0;
 }
 
+/* O svg recebe `max-width: 100%` de um reset: sem o `none`, encolhe com a
+   caixa do botao. */
 .tudo-btn > svg {
   flex-shrink: 0;
+  max-width: none;
 }
 
 .tudo-store-wrap {
@@ -1897,8 +1900,9 @@
     width: clamp(150px, 20vw, 260px);
   }
 
-  /* O "Desfazer" de 6 s vira so o icone (44 px), com o nome no rotulo. */
-  .tudo-undo {
+  /* O "Desfazer" de 6 s vira so o icone (44 px), com o nome no rotulo. Duas
+     classes: precisa vencer o padding de `.tudo-btn[data-size="lg"]`. */
+  .tudo-btn.tudo-undo {
     width: 44px;
     padding: 0;
   }

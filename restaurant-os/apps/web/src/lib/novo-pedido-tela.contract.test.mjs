@@ -155,8 +155,43 @@ test("M5 (critico): o 'Desfazer' da Tela de Tudo nunca espreme o topo; o icone n
   // na barra estreita.
   assert.match(top, /className="tudo-btn tudo-undo"[\s\S]*?aria-label=\{t\("tudo\.top\.undoDiscard"\)\}[\s\S]*?\{t\("tudo\.top\.undoShort"\)\}/);
   const narrow = tudo.slice(tudo.indexOf("@media (max-width: 1180px) {"), tudo.indexOf("@media (max-width: 900px) {"));
-  assert.match(narrow, /\.tudo-undo \{\s*width: 44px;\s*padding: 0;\s*\}/);
   assert.match(narrow, /\.tudo-undo \.tudo-btn-label \{\s*display: none;\s*\}/);
+});
+
+/** Especificidade (ids, classes/atributos/pseudo-classes, elementos) de um seletor. */
+function specificity(selector) {
+  const ids = (selector.match(/#[\w-]+/g) ?? []).length;
+  const classes = (selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length;
+  const elements = (selector.replace(/\[[^\]]+\]/g, "").match(/(^|[\s>+~])[a-z][\w-]*/gi) ?? []).length;
+  return [ids, classes, elements];
+}
+
+function compareSpecificity(a, b) {
+  for (let index = 0; index < 3; index += 1) if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
+  return 0;
+}
+
+test("M5 (critico, 1024 px): o Desfazer so com o icone vence o padding do lg, e o icone nao segue o max-width do reset", () => {
+  // A 1024 o Desfazer tinha 44 px mas seguia com o padding de 20 px do
+  // `data-size="lg"` (especificidade maior que a da regra estreita): sobravam
+  // 2 px de caixa, e o svg (que recebe `max-width: 100%` de um reset) ficava
+  // com 2 px, um ponto no lugar do icone.
+  const { rules } = rulesOf(read("../features/tudo/tudo.css"));
+  const icon = rules.find(({ selectors, context }) => !context && selectors.includes(".tudo-btn > svg"));
+  assert.ok(icon, "sem a regra do icone de botao");
+  assert.match(icon.body, /max-width: none;/, "o icone de botao ainda encolhe com a caixa");
+  const lgSelector = '.tudo-btn[data-size="lg"]';
+  const lgIndex = rules.findIndex(({ selectors, context }) => !context && selectors.includes(lgSelector));
+  assert.ok(lgIndex >= 0 && /padding: 0 20px;/.test(rules[lgIndex].body));
+  const narrowIndex = rules.findIndex(
+    ({ selectors, body, context }) =>
+      /max-width: 1180px/.test(context) && selectors.some((one) => /\.tudo-undo$/.test(one)) && /padding: 0;/.test(body),
+  );
+  assert.ok(narrowIndex >= 0, "sem a regra estreita do Desfazer");
+  assert.match(rules[narrowIndex].body, /width: 44px;/);
+  const narrowSelector = rules[narrowIndex].selectors.find((one) => /\.tudo-undo$/.test(one));
+  const verdict = compareSpecificity(specificity(narrowSelector), specificity(lgSelector));
+  assert.ok(verdict > 0 || (verdict === 0 && narrowIndex > lgIndex), `${narrowSelector} perde o padding para ${lgSelector}`);
 });
 
 test("63: todo botao com `disabled` no modal tem cara de desabilitado", () => {
