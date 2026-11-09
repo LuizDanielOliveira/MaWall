@@ -82,6 +82,7 @@ const visualCssFiles = [
   // folha do dialogo "Nova entrega"). Entram na lista no PR em que nascem.
   "apps/web/src/features/novo-pedido/novo-pedido.css",
   "apps/web/src/features/novo-pedido/entrega/novo-pedido-entrega.css",
+  "apps/web/src/features/novo-pedido/mesa/novo-pedido-mesa.css",
   // Folha da conciliacao D+1 (lazy, na aba Recebimento de Configuracoes).
   // Entra na lista no mesmo PR em que nasce: a lista e FIXA e uma folha nova
   // ficaria fora da proibicao de gradiente ate alguem lembrar dela.

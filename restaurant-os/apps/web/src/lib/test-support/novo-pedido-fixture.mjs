@@ -98,6 +98,10 @@ export function setupNovoPedido(options = {}) {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
   const apiFetch = async (path, init = {}) => {
+    // Mesa (W4): o salao de mentira do teste responde as rotas da mesa.
+    if (options.tableServer && /^\/(table-sessions\/open|orders|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
+      return options.tableServer(path, init);
+    }
     if (path === "/orders/direct") {
       calls.direct.push({ body: structuredClone(init.body), key: init.idempotencyKey });
       const next = queue.shift() ?? { ok: true };
@@ -138,6 +142,7 @@ export function setupNovoPedido(options = {}) {
     throw new Error(`rota inesperada ${path}`);
   };
   const api = {
+    tables: async () => (options.tableServer ? options.tableServer("GET /tables", {}) : []),
     products: async () => options.products ?? CATALOG,
     product: async (_token, id) => (options.products ?? CATALOG).find((item) => item.id === id),
     cashRegisterCurrent: async () => options.cashRegister ?? { cashRegister: { status: "OPEN" } },
@@ -224,7 +229,8 @@ export function setupNovoPedido(options = {}) {
           allowOverpayment: options.allowOverpayment ?? false,
           publicOrderMaxChangeCents: 10_000,
           requireOpenCashRegisterForPayments: false,
-          allowNewOrdersAfterBillRequested: false,
+          allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
+          requireCleanBeforeNewSession: true,
           publicOrderAcceptsVoucher: false,
         },
       }),
@@ -234,9 +240,9 @@ export function setupNovoPedido(options = {}) {
     open: true,
     delivery: options.delivery ?? false,
     deliveryMap: options.deliveryMap ?? Boolean(options.delivery),
-    table: false,
-    tableOpen: false,
-    tableReopen: false,
+    table: options.table ?? false,
+    tableOpen: options.tableOpen ?? Boolean(options.table),
+    tableReopen: options.tableReopen ?? false,
     receive: options.receive ?? true,
     outOfRange: options.outOfRange ?? false,
     customerSuggest: Boolean(options.customers),

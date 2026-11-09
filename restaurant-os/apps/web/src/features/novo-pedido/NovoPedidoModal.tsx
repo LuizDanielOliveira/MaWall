@@ -71,6 +71,9 @@ export type { NovoPedidoOutcome, NovoPedidoProps } from "./hooks/use-novo-pedido
  */
 const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEntrega"));
 
+/** O passo 1 da mesa (a grade e a conta da escolhida): so com o canal Mesa. */
+const MesaPanel = retryableLazyComponent(() => import("./mesa/MesaPanel"));
+
 const CHANNEL_ICON = { balcao: Store, retirada: ShoppingBag, entrega: Bike, mesa: UtensilsCrossed } as const;
 const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -150,17 +153,18 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
 
   if (!portalTarget) return null;
   const { mode, ui, draft, t } = np;
-  const onClient = draft.channel === "entrega" && ui.tab === "client";
+  const onMesa = draft.channel === "mesa";
+  const onClient = (draft.channel === "entrega" || onMesa) && ui.tab === "client";
   const step1 = (
     <Suspense
       fallback={
         <div className="np-empty" role="status">
           <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
-          <span>{t("novoPedido.entrega.loading")}</span>
+          <span>{onMesa ? t("novoPedido.mesa.loading") : t("novoPedido.entrega.loading")}</span>
         </div>
       }
     >
-      <ClienteEntrega />
+      {onMesa ? <MesaPanel /> : <ClienteEntrega />}
     </Suspense>
   );
   let body;
@@ -177,7 +181,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           <Progress />
           <div
             className="np-workin"
-            key={onClient ? "client" : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}
+            key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}
           >
             {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : <Catalog />}
           </div>
@@ -363,7 +367,9 @@ function ChannelSwitch() {
     np.act.setChannel(next);
     np.act.focus(".np-seg [aria-checked='true']");
   };
-  const locked = draft.created !== null || draft.submit.state === "sending" || draft.submit.state === "unknown";
+  // A mesa ja aberta (ou a conta reaberta) por este rascunho prende o canal.
+  const locked =
+    draft.created !== null || draft.submit.state === "sending" || draft.submit.state === "unknown" || np.mesa.started;
   return (
     <div className="np-seg" role="radiogroup" aria-label={t("novoPedido.channel.group")} ref={ref} onKeyDown={onKey}>
       <span className="np-seg-ind" ref={indicator} aria-hidden="true" />
@@ -579,6 +585,20 @@ function HeldList({
   );
 }
 
+/** O passo 1 da mesa: pronto, o que falta e se a conta trava a ida aos itens. */
+function mesaStep(np: ReturnType<typeof useNp>) {
+  const mesa = np.draft.table;
+  const blocked = Boolean(mesa && np.mesa.locked && !mesa.reopen && !mesa.progress.resumed);
+  const lack = !mesa
+    ? { code: "table" as const, name: "", count: 0 }
+    : blocked
+      ? { code: "reopenBill" as const, name: mesa.code, count: 0 }
+      : np.mesa.foreignCount
+        ? { code: "foreignDraft" as const, name: "", count: np.mesa.foreignCount }
+        : null;
+  return { done: Boolean(mesa) && !lack, lack, blocked };
+}
+
 /**
  * A linha de etapas da entrega (largo): "1 Cliente e endereco - 2 Itens".
  * No passo 2 vira o atalho de volta, com o que falta; o resumo do cliente
@@ -588,12 +608,14 @@ function HeldList({
 function Progress() {
   const np = useNp();
   const { t, ui, draft, mode } = np;
-  if (mode !== "wide" || draft.channel !== "entrega") return null;
+  if (mode !== "wide" || (draft.channel !== "entrega" && draft.channel !== "mesa")) return null;
   if (ui.tab !== "client" && ui.view === "build") return null;
   const onClient = ui.tab === "client";
-  const done = clientDone(draft);
-  const lack = deliveryClientMissing(draft);
-  const label = t("novoPedido.entrega.step1");
+  const mesa = draft.channel === "mesa";
+  const step = mesa ? mesaStep(np) : null;
+  const done = step ? step.done : clientDone(draft);
+  const lack = step ? step.lack : deliveryClientMissing(draft);
+  const label = mesa ? t("novoPedido.mesa.step1") : t("novoPedido.entrega.step1");
   const first = onClient ? (
     <span className="np-prog-step" aria-current="step" key="s1">
       <i>1</i>
@@ -610,13 +632,28 @@ function Progress() {
     >
       <i>{done ? <Check size={14} aria-hidden="true" /> : "1"}</i>
       {label}
-      {done || !lack ? null : <span className="np-miss">{t("novoPedido.entrega.stepMiss", { what: t(`novoPedido.missing.${lack.code}`) })}</span>}
+      {done || !lack ? null : (
+        <span className="np-miss">
+          {t("novoPedido.entrega.stepMiss", { what: t(`novoPedido.missing.${lack.code}`, { name: lack.name ?? "", count: lack.count ?? 0 }) })}
+        </span>
+      )}
       <span className="np-lnk">{done ? t("novoPedido.entrega.change") : t("novoPedido.entrega.complete")}</span>
     </button>
   );
+  // Mesa com a conta travada: "Ir para os itens" fica, mas nao anda (M3).
+  const blocked = Boolean(step?.blocked);
   const act = onClient ? (
-    done ? (
-      <button type="button" className="np-btn" data-v="primary" id="np-go-menu" key="go" onClick={np.act.toItems}>
+    done || (mesa && draft.table) ? (
+      <button
+        type="button"
+        className="np-btn"
+        data-v="primary"
+        id="np-go-menu"
+        key="go"
+        aria-disabled={blocked ? "true" : undefined}
+        title={blocked ? t("novoPedido.mesa.reopenFirst") : undefined}
+        onClick={() => !blocked && np.act.toItems()}
+      >
         {t("novoPedido.entrega.toItems")}
         <ArrowRight size={18} aria-hidden="true" />
       </button>
@@ -645,8 +682,10 @@ function StepTabs() {
   const np = useNp();
   const { t, ui, setUi, draft } = np;
   const count = itemCount(draft.lines);
+  const stepDone = draft.channel === "mesa" ? mesaStep(np).done : clientDone(draft);
   const tabs: Array<["client" | "menu" | "cart", string]> = [
     ...(draft.channel === "entrega" ? [["client", t("novoPedido.steps.client")] as ["client", string]] : []),
+    ...(draft.channel === "mesa" ? [["client", t("novoPedido.mesa.step1")] as ["client", string]] : []),
     ["menu", t("novoPedido.steps.menu")],
     ["cart", count ? t("novoPedido.steps.cartCount", { count }) : t("novoPedido.steps.cart")],
   ];
@@ -658,14 +697,14 @@ function StepTabs() {
           key={id}
           role="tab"
           aria-selected={ui.tab === id && ui.view !== "conferir"}
-          data-done={id === "client" && clientDone(draft) ? "" : undefined}
+          data-done={id === "client" && stepDone ? "" : undefined}
           onClick={() => {
             setUi({ tab: id, view: "menu" });
             if (id === "menu") np.act.focus("#np-search");
-            if (id === "client") np.act.focus("#np-phone");
+            if (id === "client") np.act.focus(draft.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone");
           }}
         >
-          <span className="np-no">{id === "client" && clientDone(draft) ? <Check size={14} aria-hidden="true" /> : index + 1}</span>
+          <span className="np-no">{id === "client" && stepDone ? <Check size={14} aria-hidden="true" /> : index + 1}</span>
           {label}
         </button>
       ))}

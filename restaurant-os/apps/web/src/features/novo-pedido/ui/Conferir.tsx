@@ -68,7 +68,9 @@ export function Conferir() {
   const address = draft.channel === "entrega" ? addressOf(draft) : null;
   const quote = address ? quoteReady(address) : null;
   const head =
-    draft.channel === "entrega"
+    draft.channel === "mesa"
+      ? t("novoPedido.conferir.mesa", { code: draft.table?.code ?? "" })
+      : draft.channel === "entrega"
       ? t("novoPedido.conferir.entrega", {
           who: [name, phone].filter(Boolean).join(" · ") || t("novoPedido.conferir.retiradaNoName"),
         })
@@ -93,11 +95,15 @@ export function Conferir() {
       ? np.prepMinutes
         ? t("novoPedido.extras.readyIn", { minutes: np.prepMinutes })
         : t("novoPedido.extras.readyAsap")
-      : t("novoPedido.conferir.balcaoSub");
+      : draft.channel === "mesa"
+        ? t("novoPedido.conferir.mesaSub")
+        : t("novoPedido.conferir.balcaoSub");
   const pay = draft.payment;
   const chosen = payText(np);
   const payTxt = draft.created
     ? t("novoPedido.conferir.payDue")
+    : draft.channel === "mesa"
+      ? t("novoPedido.pay.tableHelp")
     : draft.channel === "balcao" && (pay.mode === "depois" || !np.canReceive)
       ? t("novoPedido.conferir.payLater")
       : pay.method

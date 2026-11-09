@@ -1046,8 +1046,6 @@ export function TudoScreen({
               if (outcome.kind === "created") {
                 // O pouso: o cartao do pedido diz o que aconteceu (troco, falta receber).
                 actions.say(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
-              } else if (outcome.kind === "handoff") {
-                onGoTo("floor");
               }
             }}
           />

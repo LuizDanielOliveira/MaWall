@@ -19,6 +19,7 @@ import {
   User,
   Loader2,
   Ticket,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
@@ -91,7 +92,7 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
 
   return (
     <>
-      {draft.channel === "entrega" ? <QuemPede /> : <Who />}
+      {draft.channel === "entrega" ? <QuemPede /> : draft.channel === "mesa" ? <QuemMesa /> : <Who />}
       <div className="np-carthead">
         <h3 className="np-sec-h">
           {t("novoPedido.cart.items")}
@@ -216,7 +217,9 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
   const np = useNp();
   const { t, ui, draft } = np;
   const open = ui.qtyKey === line.key;
-  const locked = isFrozen(draft);
+  // Mesa: a linha que ja entrou no pedido da mesa nao muda mais por aqui.
+  const sent = draft.channel === "mesa" && Boolean(draft.table?.progress.sent.includes(line.key));
+  const locked = isFrozen(draft) || sent;
   const bad = line.bad ?? null;
   const outBrand = np.otherBrandKeys.has(line.key);
   const tick = ui.tick?.key === line.key ? ui.tick : null;
@@ -304,6 +307,12 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
         </span>
         {line.summary ? <span className="np-ch">{line.summary}</span> : null}
         {line.note ? <span className="np-ch">{t("novoPedido.cart.itemNote", { note: line.note })}</span> : null}
+        {sent ? (
+          <span className="np-ch np-sentline">
+            <Check size={14} aria-hidden="true" />
+            {t("novoPedido.mesa.lineSent")}
+          </span>
+        ) : null}
         {outBrand ? <span className="np-ch np-bad">{t("novoPedido.brand.line", { brand: np.brandName(draft.brandId) })}</span> : null}
         {bad ? (
           <span className="np-ch np-why">
@@ -482,6 +491,54 @@ function QuemPede() {
   );
 }
 
+
+/** Mesa: a escolhida e o estado da conta, so na sacola (M2). Toque volta ao passo 1. */
+function QuemMesa() {
+  const np = useNp();
+  const { t, draft, mesa } = np;
+  const chosen = draft.table;
+  const view = mesa.view;
+  const blocked = Boolean(chosen && mesa.locked && !chosen.reopen && !chosen.progress.resumed);
+  const free = Boolean(chosen && view && !view.sessionId && !chosen.progress.sessionId);
+  const status = view ? t(`novoPedido.mesa.tone.${view.tone}`) : "";
+  const title = chosen ? t("novoPedido.mesa.head", { code: chosen.code, status }) : t("novoPedido.mesa.pick");
+  let sub: string;
+  if (!chosen) sub = t("novoPedido.mesa.pickHint");
+  else if (blocked) sub = t("novoPedido.mesa.sumBlocked");
+  else if (view?.requested && !chosen.progress.resumed) sub = chosen.reopen ? t("novoPedido.mesa.sumReopen") : t("novoPedido.mesa.billAfter");
+  else if (free) sub = t("novoPedido.mesa.sumFree", { count: chosen.people });
+  else
+    sub = [
+      view?.people ? t("novoPedido.mesa.peopleCount", { count: view.people }) : "",
+      mesa.onBill != null ? t("novoPedido.mesa.sumOnBill", { amount: np.money(mesa.onBill) }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <button
+      type="button"
+      className="np-who-sum"
+      id="np-who-sum"
+      data-done={chosen && !blocked && !mesa.foreignCount ? "" : undefined}
+      data-missing={chosen ? undefined : ""}
+      data-warn={blocked || mesa.foreignCount ? "" : undefined}
+      onClick={np.act.goClient}
+      aria-label={t("novoPedido.mesa.whoAria", { who: [title, sub].filter(Boolean).join(", ") })}
+    >
+      {blocked ? (
+        <Lock size={18} aria-hidden="true" />
+      ) : chosen ? (
+        <Check size={18} aria-hidden="true" className="np-ok" />
+      ) : (
+        <UtensilsCrossed size={18} aria-hidden="true" />
+      )}
+      <span className="np-tx">
+        <b>{title}</b>
+        <small>{sub}</small>
+      </span>
+    </button>
+  );
+}
 
 function Who() {
   const np = useNp();
@@ -669,7 +726,9 @@ function Extras() {
               ? t("novoPedido.extras.noteRetirada")
               : draft.channel === "entrega"
                 ? t("novoPedido.extras.noteEntrega")
-                : t("novoPedido.extras.noteBalcao")
+                : draft.channel === "mesa"
+                  ? t("novoPedido.extras.noteMesa")
+                  : t("novoPedido.extras.noteBalcao")
           }
           value={draft.note}
           onChange={(event) => np.dispatch({ type: "note", note: event.target.value })}
@@ -742,6 +801,19 @@ function Pay() {
   };
 
   if (channel === "entrega" && !draft.created) return <PayEntrega />;
+
+  // Mesa: a conta fecha na mesa, com a maquininha (o garcom leva so ela).
+  if (channel === "mesa") {
+    return (
+      <section className="np-pay">
+        <h3 className="np-sec-h">
+          {t("novoPedido.pay.tableTitle")}
+          <small>{t("novoPedido.pay.tableSub")}</small>
+        </h3>
+        <p className="np-help">{t("novoPedido.pay.tableHelp")}</p>
+      </section>
+    );
+  }
 
   if (channel === "balcao" && !np.canReceive && !draft.created) {
     return (
@@ -1163,10 +1235,15 @@ export function Totals() {
       </div>
     );
   }
+  const tableAfter =
+    draft.channel === "mesa" && np.mesa.view?.sessionId && np.mesa.onBill != null && items
+      ? t("novoPedido.totals.tableAfter", { amount: np.money(np.mesa.onBill + items) })
+      : null;
   return (
     <div className="np-totals" aria-live="polite">
       <div className="np-det">
         <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>
+        {tableAfter ? <span>{tableAfter}</span> : null}
         {feeText ? (
           <span className="np-feetot" key={`f${fee ?? "x"}`}>
             {feeText}
@@ -1190,11 +1267,14 @@ export function Falta() {
   const np = useNp();
   const { t, draft, missing } = np;
   const state = draft.submit.state;
+  // Mesa: a conta nao reabriu (nada foi lancado) ou reabriu e os itens nao
+  // entraram. Tentar de novo retoma do ponto, sem reabrir duas vezes.
+  const mesaText = draft.submit.code ? t(`novoPedido.mesa.${draft.submit.code}`, { code: draft.table?.code ?? "" }) : null;
   if (state === "unknown") {
     return (
       <p className="np-falta np-err" id="np-falta" role="alert" key={`e${draft.submit.tries}`}>
         <AlertTriangle size={16} aria-hidden="true" />
-        <span>{t("novoPedido.submit.unknown")}</span>
+        <span>{mesaText ?? t("novoPedido.submit.unknown")}</span>
       </p>
     );
   }
@@ -1202,7 +1282,7 @@ export function Falta() {
     return (
       <p className="np-falta np-err" id="np-falta" role="alert">
         <AlertTriangle size={16} aria-hidden="true" />
-        <span>{draft.submit.msg || t("novoPedido.submit.refused")}</span>
+        <span>{mesaText ?? (draft.submit.msg || t("novoPedido.submit.refused"))}</span>
       </p>
     );
   }
@@ -1215,6 +1295,7 @@ export function Falta() {
           : t(`novoPedido.missing.${missing.code}`, {
               total: missing.total != null ? np.money(missing.total) : "",
               max: missing.max != null ? np.money(missing.max) : "",
+              name: missing.name ?? "",
             });
     return (
       <p className="np-falta" id="np-falta" role="status">
@@ -1237,7 +1318,13 @@ export function Primary() {
     content = (
       <>
         <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
-        {draft.submit.stage === "receive" ? t("novoPedido.primary.receiving") : t("novoPedido.primary.sending")}
+        {draft.submit.stage === "receive"
+          ? t("novoPedido.primary.receiving")
+          : draft.submit.stage === "resume"
+            ? t("novoPedido.primary.resuming")
+            : draft.channel === "mesa"
+              ? t("novoPedido.primary.launching")
+              : t("novoPedido.primary.sending")}
       </>
     );
   } else if (state === "ok") {
@@ -1246,7 +1333,9 @@ export function Primary() {
         <Check size={20} aria-hidden="true" />
         {draft.channel === "balcao"
           ? t("novoPedido.primary.doneCounter", { code: draft.submit.msg ?? "" })
-          : t("novoPedido.primary.done", { code: draft.submit.msg ?? "" })}
+          : draft.channel === "mesa"
+            ? t("novoPedido.primary.doneTable", { code: draft.submit.msg ?? "" })
+            : t("novoPedido.primary.done", { code: draft.submit.msg ?? "" })}
       </>
     );
   } else if (state === "unknown") {
@@ -1259,7 +1348,9 @@ export function Primary() {
   } else {
     content = (
       <>
-        {t(`novoPedido.primary.${np.primary}`)}
+        {draft.channel === "mesa" && !draft.table
+          ? t("novoPedido.primary.launchTableAny")
+          : t(`novoPedido.primary.${np.primary}`, { code: draft.table?.code ?? "" })}
         {" · "}
         <Money text={total} />
       </>

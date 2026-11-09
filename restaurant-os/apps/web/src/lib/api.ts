@@ -10922,9 +10922,9 @@ export const api = {
      * chave nova nao ha o que deduplicar, e uma resposta perdida seguida de
      * retentativa vira SEGUNDA venda de balcao e SEGUNDA conta.
      *
-     * Opcional de proposito: `NewOrderIntakeModal` ainda chama sem chave, e
-     * mudar aquele caminho e outro trabalho. Quem passa a chave ganha a
-     * protecao; quem nao passa fica exatamente como estava.
+     * Opcional de proposito: o "Novo pedido" tem o cliente proprio
+     * (`features/novo-pedido/api`), sempre com a chave do rascunho. Quem passa
+     * a chave ganha a protecao; quem nao passa fica exatamente como estava.
      */
     options: { idempotencyKey?: string } = {},
   ) {

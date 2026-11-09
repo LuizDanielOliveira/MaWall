@@ -9343,7 +9343,9 @@ async function browserInteractionAudit(pathname) {
      * (`.np-body` sem estouro). A entrega vive dentro dele (W3, 09/11/2026):
      * a aba Entrega troca o passo no MESMO dialogo (cliente e endereco), com o
      * foco dentro, contido na tela e sem rolagem; Esc fecha (pondo em espera)
-     * e devolve o foco ao "Novo pedido".
+     * e devolve o foco ao "Novo pedido". A mesa tambem (W4, 09/11/2026): a aba
+     * Mesa troca o passo para a grade de mesas no MESMO dialogo, contida, com
+     * o foco dentro e sem rolagem (quem nao lanca em mesa nao ve a aba).
      */
     const orderOpener = findButtonByText("novo pedido");
     await auditDialogLifecycle({
@@ -9385,6 +9387,46 @@ async function browserInteractionAudit(pathname) {
       const bodyOverflow = body ? body.scrollHeight - body.clientHeight : null;
       const transitionBodyLocked =
         getComputedStyle(document.body).overflow === "hidden";
+      const tableTrigger = step?.querySelector(
+        '.np-seg [role="radio"][aria-keyshortcuts="Alt+4"]',
+      );
+      const tableCheck = {
+        name: "order-table-step",
+        present: tableTrigger instanceof HTMLElement,
+      };
+      if (tableTrigger instanceof HTMLElement) {
+        tableTrigger.click();
+        const panel = await waitFor(() => {
+          const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+          const mesa = dialog?.querySelector(".np-mesa");
+          return mesa && isVisible(mesa) ? mesa : null;
+        });
+        await settle();
+        const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+        const tableRect = rect(dialog);
+        const tableBody = dialog?.querySelector(".np-body");
+        tableCheck.visible = panel instanceof HTMLElement;
+        tableCheck.sameDialog = document.querySelectorAll('.np-modal[role="dialog"]').length === 1;
+        tableCheck.contained = Boolean(
+          tableRect &&
+          tableRect.top >= -1 &&
+          tableRect.left >= -1 &&
+          tableRect.right <= window.innerWidth + 1 &&
+          tableRect.bottom <= window.innerHeight + 1,
+        );
+        tableCheck.focused = Boolean(dialog?.contains(document.activeElement));
+        tableCheck.bodyOverflow = tableBody ? tableBody.scrollHeight - tableBody.clientHeight : null;
+        if (!tableCheck.visible || !tableCheck.sameDialog || !tableCheck.contained) {
+          failures.push("table channel does not open inside the same contained dialog");
+        }
+        if (!tableCheck.focused) {
+          failures.push("table step did not keep focus inside the dialog");
+        }
+        if (tableCheck.bodyOverflow === null || tableCheck.bodyOverflow > 2) {
+          failures.push("table step scrolls inside the order dialog");
+        }
+      }
+      result.checks.push(tableCheck);
       document.dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Escape",

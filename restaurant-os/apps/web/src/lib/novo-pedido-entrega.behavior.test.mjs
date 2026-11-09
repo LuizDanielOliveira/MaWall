@@ -19,7 +19,10 @@ import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile } from "./
  * - cliente salvo: o ultimo endereco e cotado pelo ponto, sem nova busca;
  * - fora da area: "Virar retirada" mantem a sacola; "Entregar mesmo assim"
  *   so para quem libera, com motivo;
- * - `POST /delivery` com a chave do rascunho (a mesma ao tentar de novo).
+ * - `POST /delivery` com a chave do rascunho (a mesma ao tentar de novo);
+ * - o passo NUNCA muda sozinho: ir para os itens e sempre um gesto (Enter no
+ *   ultimo campo, "Ir para os itens", o cliente salvo aceito). Quem digita a
+ *   referencia com pausas, com a cotacao chegando no meio, continua no campo.
  */
 
 test.beforeEach(() => {
@@ -151,7 +154,7 @@ test("cotacao atrasada de um ponto velho nunca substitui a da casa nova", async 
   await click($("#np-approx"));
   await click($("#np-confirm"));
   await waitFor(() => np.calls.quotes.length === 2);
-  // Pronto o cliente, o modal segue sozinho para os itens: a taxa fica na sacola.
+  // A taxa fica na sacola (que o largo mostra ao lado do passo 1).
   await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nova nao chegou");
   releaseFirst();
   await settle(30);
@@ -197,8 +200,10 @@ test("criar: so com endereco revisado + taxa pronta + forma; corpo, ponto e chav
   await input($("#np-compl"), "Apto 12");
   await input($("#np-ref"), "portao azul");
   await click($("#np-confirm"));
-  // Cliente pronto: o modal segue sozinho para os itens, com a taxa na sacola.
   await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
+  // Cliente pronto: o passo continua o mesmo ate o gesto ("Ir para os itens").
+  assert.equal(tile("Batata Trufada"), undefined, "o passo mudou sozinho");
+  await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"), "nao seguiu para os itens");
   // Sem itens e sem forma o botao nao cria.
   await click($(".np-primary"));
@@ -245,6 +250,8 @@ test("cliente salvo: Enter aceita e o ultimo endereco e cotado pelo ponto, sem n
   await settle(300);
   await waitFor(() => $("#np-sug .np-pop-item"), "o cliente salvo nao apareceu");
   await key($("#np-phone"), { key: "Enter" });
+  // Aceitar o cartao e o gesto de seguir: o endereco salvo ja esta confirmado.
+  await waitFor(() => tile("Batata Trufada"), "aceitar o cliente salvo nao seguiu para os itens");
   await waitFor(() => np.calls.quotes.length === 1, "o endereco salvo nao foi cotado");
   assert.deepEqual(np.calls.quotes[0].point, { lat: -23.49, lng: -47.44 });
   assert.equal(np.calls.searches.length, 0, "buscou de novo o endereco salvo");
@@ -345,5 +352,41 @@ test("so a rua: mover o pino nao certifica o numero; S/N e escolha explicita", a
   await click($("#np-confirm"));
   await waitFor(() => np.calls.quotes.length === 1, "S/N com o pino movido nao cotou");
   assert.deepEqual(np.calls.quotes[0].point, { lat: -23.61, lng: -47.51 }, "a cotacao nao usou o pino do operador");
+  await view.unmount();
+});
+
+test("o passo nunca muda sozinho: digitar a referencia com pausas, com a cotacao chegando no meio", async () => {
+  let release;
+  const { np, view } = await openDelivery({
+    quote: (label, point) =>
+      new Promise((done) =>
+        (release = () =>
+          done({ lat: point.lat, lng: point.lng, label, distanceKm: 2.4, feeCents: 500, outOfRange: false, originConfigured: true, estimated: false, etaMinutes: 12, geometry: null, zoneIndex: 0, maxKm: 10, courierPay: null })),
+      ),
+  });
+  const { act } = await import("./test-support/component-harness.mjs");
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => np.calls.quotes.length === 1, "nao cotou");
+  const ref = $("#np-ref");
+  await act(async () => ref.focus());
+  for (const [index, typed] of ["po", "port", "portao", "portao az", "portao azul"].entries()) {
+    await input($("#np-ref"), typed);
+    // A resposta da cotacao chega no meio da digitacao.
+    if (index === 2) release();
+    await settle(index === 2 ? 60 : 450);
+    assert.ok($(".np-client"), `o passo 1 sumiu depois de "${typed}"`);
+    assert.equal(tile("Batata Trufada"), undefined, `o cardapio entrou sozinho depois de "${typed}"`);
+    assert.equal(document.activeElement?.id, "np-ref", `o foco saiu da referencia depois de "${typed}"`);
+  }
+  assert.equal($("#np-ref").value, "portao azul");
+  await waitFor(() => /R\$ 5,00/.test($(".np-fee")?.textContent ?? ""), "a taxa nao chegou");
+  assert.equal(document.activeElement?.id, "np-ref", "a taxa pronta tirou o foco do campo");
+  // Enter no ultimo campo do cliente e o gesto: agora sim, os itens.
+  await key($("#np-ref"), { key: "Enter" });
+  await waitFor(() => tile("Batata Trufada"), "Enter na referencia nao seguiu para os itens");
+  await waitFor(() => document.activeElement?.id === "np-search", "o foco nao foi para a busca do cardapio");
   await view.unmount();
 });

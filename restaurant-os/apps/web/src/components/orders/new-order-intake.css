@@ -1,10 +1,11 @@
 /*
- * Restaurant OS — Nova comanda (balcao/retirada) e Nova entrega: superficie de escolha
+ * Restaurant OS — Editar pedido (`EditOrderModal`): superficie de escolha
  *
- * O modal inteiro ainda mora no substrato legado (`styles.css`, familia
- * `.ndl-*`): migra-lo por completo e uma refatoracao propria, porque a
- * familia divide um grupo de `:focus-visible` e duas media queries com
- * `.order-channel-*` e `.addr-*`. O que nasce novo, porem, nasce aqui — na
+ * A nova comanda e a nova entrega vivem no "Novo pedido" desde 09/11/2026
+ * (`features/novo-pedido`), e a familia `.order-channel-*` saiu. O editar
+ * ainda mora no substrato legado (`styles.css`, familia `.ndl-*`): migra-lo
+ * por completo e uma refatoracao propria, porque a familia divide um grupo
+ * de `:focus-visible` e duas media queries. O que nasce novo, porem, nasce aqui — na
  * camada V2, falando `--ros-*` — que e a regra que o gate `token-adoption`
  * defende: o legado so encolhe.
  *
@@ -284,63 +285,4 @@
   .order-edit-paper {
     animation: none;
   }
-}
-
-/* Sugestao de cliente salvo, embaixo dos campos, no modal de pedido e de entrega. */
-.customer-suggest-list {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  border-radius: var(--ros-radius-md, 10px);
-  border: 1px solid var(--ros-border);
-  background: var(--ros-surface);
-  animation: order-edit-in var(--ros-duration-fast, 120ms)
-    var(--ros-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) both;
-}
-
-.customer-suggest-list button {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 7px 9px;
-  border: none;
-  border-radius: var(--ros-radius-sm, 8px);
-  background: none;
-  color: var(--ros-text);
-  text-align: left;
-  cursor: pointer;
-}
-
-.customer-suggest-list button:hover,
-.customer-suggest-list button:focus-visible {
-  background: color-mix(in srgb, var(--ros-brand-action) 9%, var(--ros-surface));
-  outline: none;
-}
-
-.customer-suggest-list strong {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.78125rem;
-  font-weight: 700;
-}
-
-.customer-suggest-list span {
-  font-size: 0.6875rem;
-  color: var(--ros-text-muted);
-  overflow-wrap: anywhere;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .customer-suggest-list {
-    animation: none;
-  }
-}
-
-/* Forma de pagamento (07/11/2026): a linha inteira do formulario, abaixo da
-   observacao. O `label.ndl-full` do legado so vale para label. */
-.ndl-fields > .ndl-payment {
-  grid-column: 1 / -1;
-  min-width: 0;
 }

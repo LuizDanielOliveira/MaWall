@@ -1,0 +1,321 @@
+/* ========================================================================== */
+/* NOVO PEDIDO · MESA (passo 1: a mesa e a conta dela)                        */
+/*                                                                            */
+/* Viaja com o chunk sob demanda do passo (`MesaPanel.tsx`): balcao, retirada */
+/* e entrega nunca baixam esta folha. A grade segue a Tela de Tudo (livre     */
+/* tracejada, ocupada em azul, conta pedida em ambar). So tokens `--ros-*`,   */
+/* nada rola por dentro (o que nao cabe pagina ou vira "+ N itens"), alvos    */
+/* de 44 px, movimento reduzido so com fade.                                  */
+/* ========================================================================== */
+
+.np-mesa {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--np-pad);
+  min-height: 0;
+  animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
+}
+
+/* Tablet em pe e celular: a grade em cima, a mesa escolhida embaixo. */
+.np-mesa.np-mesa-one {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.np-mesa-grid,
+.np-mesa-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.np-mesa-one .np-mesa-side {
+  max-height: 44vh;
+}
+
+.np-tfilter {
+  flex: none;
+}
+
+.np-tablesbox {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.np-tables {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--tw));
+  grid-auto-rows: var(--th);
+  gap: 6px;
+  padding: 2px;
+}
+
+.np-table {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-table:active:not([aria-disabled="true"]) {
+  transform: scale(0.96);
+}
+
+.np-table:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-table b {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.np-table small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-table[data-tone="free"] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.np-table[data-tone="busy"],
+.np-table[data-tone="kitchen"],
+.np-table[data-tone="call"] {
+  border-color: var(--ros-info);
+  background: var(--ros-info-soft);
+}
+
+.np-table[data-tone="bill"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+
+.np-table[aria-checked="true"] {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 2px var(--ros-brand);
+}
+
+.np-table[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.np-table[aria-checked="true"][aria-disabled="true"] {
+  opacity: 1;
+}
+
+.np-tlegend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.np-tlegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.np-tlegend i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 4px;
+}
+
+.np-tlegend i[data-tone="free"] {
+  border-style: dashed;
+}
+
+.np-tlegend i[data-tone="busy"] {
+  border-color: var(--ros-info);
+  background: var(--ros-info-soft);
+}
+
+.np-tlegend i[data-tone="bill"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+
+/* ------------------------------ a mesa escolhida -------------------------- */
+
+/* O cartao nunca estica vazio (M1): cresce com o que tem e encolhe a lista. */
+.np-tdetail {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-left: 4px solid var(--ros-info);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-tdetail[data-tone="free"] {
+  border-left-color: var(--ros-border);
+  border-left-style: dashed;
+}
+
+.np-tdetail[data-tone="bill"] {
+  border-left-color: var(--ros-warning);
+}
+
+.np-thead {
+  font-size: var(--ros-text-md);
+  font-weight: 750;
+}
+
+.np-kv {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.np-kv .np-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.np-ttot {
+  padding-top: 8px;
+  border-top: 1px solid var(--ros-border);
+  font-weight: 700;
+}
+
+.np-ttot b {
+  font-size: var(--ros-text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.np-billblock {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.np-msg[data-tone="ok"] > svg {
+  color: var(--ros-success-strong);
+}
+
+.np-foreign {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+}
+
+.np-foreign .np-btn {
+  align-self: flex-start;
+}
+
+.np-tlines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.np-tlines-fit {
+  flex: 0 1 auto;
+  min-height: 32px;
+  overflow: hidden;
+}
+
+/* A linha ocupa a largura do cartao (a medida de leitura da casa limita li). */
+.np-tlines li {
+  display: flex;
+  flex: none;
+  max-inline-size: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  border-bottom: 1px solid var(--ros-border);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.np-tlines li > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-tlines li > b {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-tlines li[data-off] {
+  display: none;
+}
+
+.np-tlines li.np-tmore {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+}
+
+/* ----------------------------- menos movimento ---------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .np-mesa,
+  .np-tdetail {
+    animation-name: np-fade !important;
+  }
+
+  .np-table {
+    transition: none;
+  }
+}
+
+html[data-ros-power="lite"] .np-mesa,
+html[data-ros-power="lite"] .np-tdetail {
+  animation: none;
+}

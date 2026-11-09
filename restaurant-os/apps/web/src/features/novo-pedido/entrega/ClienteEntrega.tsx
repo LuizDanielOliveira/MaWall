@@ -151,9 +151,12 @@ function ClientForm() {
   const settled = enabled && term.trim() === debounced && suggestQuery.isSuccess;
   const suggestions = settled ? (suggestQuery.data ?? []).slice(0, 3) : [];
   // A lista so existe enquanto o caixa esta no telefone ou no nome: seguir
-  // para o endereco sem aceitar a fecha (nada fica ocupando a coluna).
+  // para o endereco sem aceitar a fecha (nada fica ocupando a coluna). Com o
+  // endereco ja escolhido ela nao volta: aceitar trocaria o endereco que o
+  // caixa decidiu, e o cartao empurraria o numero e a referencia para fora.
   const [typing, setTyping] = useState(false);
-  const listOpen = typing && suggestions.length > 0 && Boolean(term) && dismissed !== term && !frozen;
+  const listOpen =
+    typing && suggestions.length > 0 && Boolean(term) && dismissed !== term && !frozen && !address.place;
   const focusProps = {
     onFocus: () => setTyping(true),
     onBlur: () => setTyping(false),

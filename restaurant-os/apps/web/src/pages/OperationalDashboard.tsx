@@ -1989,7 +1989,6 @@ export function OperationalDashboard() {
               )}
               realtimeActive={connected}
               onOpenTable={focusTableInFloor}
-              onGoToFloor={() => setActiveSection("floor")}
               onGoToKitchen={() => setActiveSection("kitchen")}
               onGoToBar={() => setActiveSection("bar")}
               onGoToBilling={() => setActiveSection("billing")}

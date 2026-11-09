@@ -16,6 +16,7 @@
  */
 
 import type { DeliveryAddress } from "./entrega";
+import type { MesaDraft, TableProgress } from "./mesa";
 
 export type Channel = "balcao" | "retirada" | "entrega" | "mesa";
 
@@ -76,8 +77,13 @@ export type SubmitState =
 
 export type Submit = {
   state: SubmitState;
-  /** O que esta acontecendo agora: criar o pedido ou receber. */
-  stage?: "create" | "receive";
+  /** O que esta acontecendo agora: reabrir a conta, criar o pedido ou receber. */
+  stage?: "resume" | "create" | "receive";
+  /**
+   * Falha da mesa com texto proprio: a conta nao reabriu (nada foi lancado)
+   * ou reabriu e os itens nao entraram.
+   */
+  code?: "resumeFailed" | "reopenedNoItems";
   /** Mensagem do servidor (recusa) ou codigo da falha de recebimento. */
   msg?: string;
   /** Faltou o motivo da carteira (sem caixa aberto). */
@@ -108,8 +114,8 @@ export type Draft = {
   customer: { phone: string; name: string; customerId: string | null };
   /** O endereco da entrega (W3). Trocar de canal guarda; o balcao nunca o le. */
   address: DeliveryAddress | null;
-  /** Guardado como veio do canal Mesa (W4); o balcao nunca o le. */
-  table: Record<string, unknown> | null;
+  /** A mesa escolhida e o progresso do lancamento (W4); o balcao nunca le. */
+  table: MesaDraft | null;
   lines: Line[];
   note: string;
   when: { kind: "asap" };
@@ -206,6 +212,11 @@ export const clampQty = (qty: number) =>
  * criou). Nada que mude o corpo do pedido pode acontecer: tentar de novo
  * precisa reenviar EXATAMENTE o mesmo corpo com a mesma chave.
  */
+/** Linhas que ja entraram no pedido da mesa: nao mudam mais por aqui. */
+export function sentKeys(draft: Pick<Draft, "table">): ReadonlySet<string> {
+  return new Set(draft.table?.progress.sent ?? []);
+}
+
 export function isFrozen(draft: Draft) {
   return (
     draft.submit.state === "sending" ||
@@ -221,6 +232,9 @@ export type DraftAction =
   | { type: "brand"; brandId: string | null; auto?: boolean }
   | { type: "customer"; patch: Partial<Draft["customer"]> }
   | { type: "address"; patch: Partial<DeliveryAddress> }
+  | { type: "table"; table: MesaDraft | null }
+  | { type: "tablePatch"; patch: Partial<Omit<MesaDraft, "progress" | "tableId" | "code">> }
+  | { type: "progress"; patch: Partial<TableProgress> }
   | { type: "note"; note: string }
   | { type: "add"; line: Line }
   | { type: "replace"; key: string; line: Line }
@@ -294,6 +308,20 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       const base = draft.address ?? null;
       return { ...draft, address: { ...(base ?? EMPTY_ADDRESS_SHAPE), ...action.patch } as DeliveryAddress };
     }
+    case "table":
+      if (frozen) return draft;
+      return { ...draft, table: action.table };
+    case "tablePatch":
+      if (frozen || !draft.table) return draft;
+      return { ...draft, table: { ...draft.table, ...action.patch } };
+    case "progress":
+      // O servidor ja fez o passo: grava mesmo durante o envio (e o que
+      // permite retomar sem repetir).
+      if (!draft.table) return draft;
+      return {
+        ...draft,
+        table: { ...draft.table, progress: { ...draft.table.progress, ...action.patch } },
+      };
     case "note":
       if (frozen) return draft;
       return { ...draft, note: action.note.slice(0, 300) };
@@ -301,7 +329,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       if (frozen) return draft;
       return afterLinesChanged(addLine(draft, action.line).draft);
     case "replace": {
-      if (frozen) return draft;
+      if (frozen || sentKeys(draft).has(action.key)) return draft;
       const index = draft.lines.findIndex((line) => line.key === action.key);
       const lines =
         index < 0
@@ -310,7 +338,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       return afterLinesChanged({ ...draft, lines });
     }
     case "qty": {
-      if (frozen) return draft;
+      if (frozen || sentKeys(draft).has(action.key)) return draft;
       return {
         ...draft,
         lines: draft.lines.map((line) =>
@@ -319,7 +347,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       };
     }
     case "remove":
-      if (frozen) return draft;
+      if (frozen || sentKeys(draft).has(action.key)) return draft;
       return afterLinesChanged({
         ...draft,
         lines: draft.lines.filter((line) => line.key !== action.key),
@@ -331,9 +359,13 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       lines.splice(Math.max(0, Math.min(action.index, lines.length)), 0, action.line);
       return { ...draft, lines };
     }
-    case "lines":
+    case "lines": {
       if (frozen) return draft;
-      return afterLinesChanged({ ...draft, lines: action.lines });
+      // O que ja entrou na mesa fica (esvaziar a sacola nao tira da conta).
+      const sent = sentKeys(draft);
+      const kept = draft.lines.filter((line) => sent.has(line.key) && !action.lines.some((next) => next.key === line.key));
+      return afterLinesChanged({ ...draft, lines: [...kept, ...action.lines] });
+    }
     case "acceptPrice":
       if (frozen) return draft;
       return afterLinesChanged({

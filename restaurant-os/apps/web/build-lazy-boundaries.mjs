@@ -42,6 +42,9 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
   // endereco: chegam so quando o canal Entrega abre dentro do modal.
   "ClienteEntrega-": "src/features/novo-pedido/entrega/ClienteEntrega.tsx",
   "AddressMiniMap-": "src/components/delivery/AddressMiniMap.tsx",
+  // O passo da mesa (W4, 09/11/2026): a grade e a conta da mesa chegam so
+  // quando o canal Mesa abre dentro do modal.
+  "MesaPanel-": "src/features/novo-pedido/mesa/MesaPanel.tsx",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";

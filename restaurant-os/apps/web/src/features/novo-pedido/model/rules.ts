@@ -15,6 +15,7 @@
  */
 import type { Channel, Draft, Line } from "./draft";
 import { addressOf, clientMissing, deliveryFee } from "./entrega";
+import type { TableView } from "./mesa";
 
 export type MissingCode =
   | "finishBuild"
@@ -23,6 +24,9 @@ export type MissingCode =
   | "customerName2"
   | "nameOrPhone"
   | "table"
+  | "tableGone"
+  | "reopenBill"
+  | "foreignDraft"
   | "product"
   | "otherBrand"
   | "payHow"
@@ -70,7 +74,10 @@ export type Missing = {
     | "confirm"
     | "quote"
     | "out"
-    | "reason";
+    | "reason"
+    | "table"
+    | "reopen"
+    | "foreign";
   /** E coisa do passo 1 (cliente e endereco). */
   client?: boolean;
 };
@@ -87,6 +94,16 @@ export type RuleContext = {
   walletReason?: string;
   /** Teto de troco da entrega (`panelChangeLimit(settings, "delivery")`). */
   changeLimit?: number;
+  /** A mesa escolhida como o salao a ve agora (W4). */
+  mesa?: {
+    view: TableView | null;
+    /** Conta pedida e a filial nao deixa lancar depois dela. */
+    locked: boolean;
+    /** `bill.request_payment` e a conta visivel: pode reabrir. */
+    canReopen: boolean;
+    /** Itens alheios no rascunho da sessao, ainda sem "Enviar junto". */
+    foreign: number;
+  };
 };
 
 export const onlyDigits = (value: string) => String(value || "").replace(/\D/g, "");
@@ -210,8 +227,26 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
     const client = deliveryClientMissing(draft);
     if (client) return client;
   }
-  if (channel === "mesa" && !draft.table) return { code: "table", focus: "who" };
+  if (channel === "mesa") {
+    const mesa = draft.table;
+    if (!mesa) return { code: "table", focus: "table", client: true };
+    const view = ctx.mesa?.view ?? null;
+    const started = Boolean(mesa.progress.opened || mesa.progress.resumed || mesa.progress.orderId || mesa.progress.sent.length);
+    // A mesa saiu do alcance (bloqueada, paga, sumiu) antes de qualquer passo.
+    if (!started && ctx.mesa && (!view || !view.selectable)) {
+      return { code: "tableGone", name: mesa.code, focus: "table", client: true };
+    }
+  }
   if (!draft.lines.length) return { code: "product", focus: "search" };
+  if (channel === "mesa" && draft.table && ctx.mesa) {
+    const mesa = draft.table;
+    if (ctx.mesa.locked && !mesa.reopen && !mesa.progress.resumed) {
+      return { code: "reopenBill", name: mesa.code, focus: ctx.mesa.canReopen ? "reopen" : "table", client: true };
+    }
+    if (ctx.mesa.foreign) {
+      return { code: "foreignDraft", count: ctx.mesa.foreign, focus: "foreign", client: true };
+    }
+  }
   if (ctx.otherBrandLines) {
     return { code: "otherBrand", count: ctx.otherBrandLines, focus: "brand" };
   }
@@ -239,11 +274,12 @@ export type PrimaryCode =
   | "createAndProduce"
   | "createPickup"
   | "createDelivery"
-  | "launchTable";
+  | "launchTable"
+  | "reopenAndLaunch";
 
-export function primaryLabel(draft: Draft, canReceive: boolean): PrimaryCode {
+export function primaryLabel(draft: Draft, canReceive: boolean, reopening = false): PrimaryCode {
   if (draft.created) return "receive";
-  if (draft.channel === "mesa") return "launchTable";
+  if (draft.channel === "mesa") return reopening ? "reopenAndLaunch" : "launchTable";
   if (draft.channel === "balcao") {
     return chargesNow(draft, canReceive) ? "chargeAndProduce" : "createAndProduce";
   }

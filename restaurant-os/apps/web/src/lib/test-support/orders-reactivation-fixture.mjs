@@ -141,7 +141,7 @@ export async function ordersReactivationFixture(t, {
     token: "synthetic-cookie", tables: [], canView: true,
     canCreate: false, canCreateDelivery: false, canCancel: false, canReview: true,
     canSignalReady: false, canConfirmDelivery: false, canDispatch: false,
-    realtimeActive: true, onOpenTable() {}, onGoToFloor() {}, onGoToKitchen() {},
+    realtimeActive: true, onOpenTable() {}, onGoToKitchen() {},
     onGoToBar() {}, onGoToBilling() {}, onRefreshOperation: async () => {},
   };
   let current = { hidden: false, visitToken };

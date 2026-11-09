@@ -15,7 +15,10 @@ import test from "node:test";
  *   (>= 464 px) para o nome caber em 2 linhas (A4);
  * - nada rola por dentro;
  * - mensagens operacionais curtas (cabem em 2 linhas a 360 px);
- * - arquivos novos sem acento (a catraca de i18n conta ate comentario).
+ * - arquivos novos sem acento (a catraca de i18n conta ate comentario);
+ * - W3: o passo nunca muda sozinho (ir para os itens e sempre um gesto);
+ * - W4: a mesa chega sob demanda, pelas rotas de verdade, sem a nota padrao
+ *   de `api.sendOrder` e sem marca.
  */
 const read = (path) =>
   bytesDoArquivo(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -59,6 +62,8 @@ const NEW_SOURCES = [
   "../features/novo-pedido/model/entrega.ts",
   "../features/novo-pedido/model/recent-places.ts",
   "../features/novo-pedido/entrega/ClienteEntrega.tsx",
+  "../features/novo-pedido/model/mesa.ts",
+  "../features/novo-pedido/mesa/MesaPanel.tsx",
 ];
 
 const rule = (sheet, selector) => {
@@ -177,7 +182,7 @@ test("abas atras das capacidades: entrega e mesa so aparecem para quem pode", ()
 test("mensagens operacionais curtas (proxy de 2 linhas a 360 px)", () => {
   const LIMIT = 110;
   for (const [name, source] of [["pt-BR", ptBR], ["en-US", enUS]]) {
-    for (const section of ["missing", "submit", "receive", "pay", "banner", "entrega"]) {
+    for (const section of ["missing", "submit", "receive", "pay", "banner", "entrega", "mesa"]) {
       const at = source.indexOf(`\n    ${section}: {`);
       const body = source.slice(at, source.indexOf("\n    },", at));
       for (const [, text] of body.matchAll(/:\s*"([^"]+)"/g)) {
@@ -267,7 +272,7 @@ test("W3: M2: o resumo do cliente mora so na sacola", () => {
   const progress = modal.slice(modal.indexOf("function Progress()"), modal.indexOf("/** Celular e tablet em pe"));
   assert.doesNotMatch(progress, /customer\./, "a linha de etapas repete o cliente");
   const sacola = read("../features/novo-pedido/ui/Sacola.tsx");
-  assert.match(sacola, /\{draft\.channel === "entrega" \? <QuemPede \/> : <Who \/>\}/);
+  assert.match(sacola, /\{draft\.channel === "entrega" \? <QuemPede \/> : draft\.channel === "mesa" \? <QuemMesa \/> : <Who \/>\}/);
 });
 
 test("W3: fora da area: liberar so com a permissao; sem ela, o aviso de gerente", () => {
@@ -287,4 +292,66 @@ test("W3: observacao do item e da entrega so com o servidor que as guarda", () =
   const payload = read("../features/novo-pedido/model/payload.ts");
   assert.match(payload, /\.\.\.\(ctx\.deliveryNote && note \? \{ note: note\.slice\(0, 200\) \} : \{\}\)/);
   assert.match(payload, /if \(ctx\.itemNotes && itemNote\) item\.notes = itemNote\.slice\(0, 140\);/);
+});
+
+/* --------------------------------- W3 (ajuste) --------------------------- */
+
+test("W3: a cotacao pronta nunca troca o passo; so o foco anda, e nunca tira o foco de um campo", () => {
+  const after = controller.slice(controller.indexOf("const afterQuote = useCallback("), controller.indexOf("const runQuote = useCallback("));
+  assert.doesNotMatch(after, /setUi\(/, "a cotacao pronta troca o passo sozinha");
+  assert.match(after, /active\.matches\("input, textarea, select, \[contenteditable\]"\)\) return;/);
+});
+
+/* --------------------------------- W4 ----------------------------------- */
+
+const mesaCss = read("../features/novo-pedido/mesa/novo-pedido-mesa.css");
+const mesaPanel = read("../features/novo-pedido/mesa/MesaPanel.tsx");
+const client = read("../features/novo-pedido/api/novo-pedido-client.ts");
+
+test("W4: a mesa chega sob demanda, so com o canal Mesa; o salao nao e mais destino", () => {
+  assert.match(modal, /const MesaPanel = retryableLazyComponent\(\(\) => import\("\.\/mesa\/MesaPanel"\)\);/);
+  assert.doesNotMatch(modal, /^import [^;]* from "\.\/mesa\//m);
+  assert.match(mesaPanel, /import "\.\/novo-pedido-mesa\.css";/);
+  assert.doesNotMatch(controller, /kind: "handoff"/);
+  assert.doesNotMatch(controller, /holdDraft\(current\);\s*else dropDraft\(ownerRef\.current, current\.key\);\s*finish\(\{ kind: "handoff"/);
+});
+
+test("W4: a folha da mesa e da casa: tokens, 44 px, sem rolagem, movimento reduzido", () => {
+  assert.doesNotMatch(mesaCss, /#[0-9a-fA-F]{3,8}/);
+  assert.doesNotMatch(mesaCss, /rgba?\(|hsla?\(|gradient\(/);
+  assert.doesNotMatch(mesaCss, /overflow(?:-[xy])?:\s*(?:auto|scroll)/);
+  assert.doesNotMatch(mesaCss, /font-size:\s*\d+px/);
+  assert.match(rule(mesaCss, ".np-table"), /min-height: 44px/);
+  // O cartao da mesa nunca estica vazio (M1): cresce com o que tem.
+  assert.match(rule(mesaCss, ".np-tdetail"), /flex: 0 1 auto;/);
+  const reduced = mesaCss.slice(mesaCss.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(reduced, /animation-name: np-fade !important/);
+});
+
+test("W4: as rotas de verdade, uma chave por passo; o envio nunca usa api.sendOrder", () => {
+  assert.match(client, /apiFetch<\{ id: string \}>\(`\/table-sessions\/open`, \{ method: "POST", token, body, idempotencyKey \}\)/);
+  assert.match(client, /apiFetch<Order>\(`\/orders`, \{ method: "POST", token, body: \{ tableSessionId \}, idempotencyKey \}\)/);
+  assert.match(client, /apiFetch<Order>\(`\/orders\/\$\{orderId\}\/items`, \{ method: "POST", token, body, idempotencyKey \}\)/);
+  assert.match(client, /apiFetch<Order>\(`\/orders\/\$\{orderId\}\/send`, \{ method: "PATCH", token, body, idempotencyKey \}\)/);
+  assert.match(client, /`\/bills\/\$\{billId\}\/resume`/);
+  const code = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const source of [controller, client, mesaPanel].map(code)) {
+    assert.doesNotMatch(source, /api\.sendOrder|api\.createOrder|api\.addOrderItem|api\.openTableSession|api\.resumeBill/);
+  }
+  const mesaModel = read("../features/novo-pedido/model/mesa.ts");
+  assert.match(mesaModel, /return note \? \{ note \} : \{\};/);
+  assert.doesNotMatch(code(mesaModel), /brandId/);
+  for (const step of ["open", "resume", "order", "item", "send"]) {
+    assert.match(controller, new RegExp(`mesaIdentity\\("${step}", start,`), step);
+  }
+});
+
+test("W4: conta pedida trava (M3) e reabrir e so intencao; sem a permissao, o aviso de quem reabre", () => {
+  assert.match(mesaPanel, /id="np-reopen" onClick=\{np\.act\.reopenBill\}/);
+  assert.match(mesaPanel, /t\("novoPedido\.mesa\.managerOnly"\)/);
+  assert.match(modal, /aria-disabled=\{blocked \? "true" : undefined\}/);
+  const reopen = controller.slice(controller.indexOf("reopenBill: () => {"), controller.indexOf("keepBill: () => {"));
+  assert.doesNotMatch(reopen, /resumeTableBill/, "reabrir saiu na hora, nao ao lancar");
+  assert.match(ptBR, /resumeFailed: "Não deu para reabrir a conta\. Nada foi lançado\."/);
+  assert.match(ptBR, /reopenedNoItems: "A conta da mesa \{\{code\}\} continua reaberta, mas os itens não entraram\."/);
 });

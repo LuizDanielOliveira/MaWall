@@ -1695,6 +1695,15 @@
   background: var(--ros-success);
 }
 
+/* Mesa com a conta pedida (ou rascunho alheio): a barra fica ambar (M3). */
+.np-who-sum[data-warn]::before {
+  background: var(--ros-warning);
+}
+
+.np-who-sum[data-warn] > svg {
+  color: var(--ros-warning-strong);
+}
+
 .np-who-sum:hover:not([aria-disabled="true"]) {
   border-color: var(--ros-border-strong);
 }
@@ -2021,6 +2030,7 @@
 }
 
 .np-qbox.np-ro > .np-qty {
+  grid-auto-flow: column;
   border-style: dashed;
   background: transparent;
 }
@@ -2187,6 +2197,15 @@
   gap: 4px;
   color: var(--ros-warning-strong);
   font-weight: 750;
+}
+
+/* Mesa: a linha que ja entrou no pedido (falha no meio, retomada sem repetir). */
+.np-line-main .np-sentline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ros-success-strong);
+  font-weight: 700;
 }
 
 .np-fixacts {

@@ -4,6 +4,7 @@ import {
   commandIdempotencyKey,
 } from "../../../lib/payment-intent-idempotency.js";
 import type { DeliveryBody, DirectBody } from "../model/payload";
+import type { TableItemBody } from "../model/mesa";
 import { NP_KEY_PREFIX } from "../model/payload";
 
 /*
@@ -94,6 +95,46 @@ export function createDelivery(token: string, body: DeliveryBody, idempotencyKey
     body,
     idempotencyKey,
   });
+}
+
+/*
+ * MESA (W4): as rotas de verdade do salao, uma chave fixa por passo. Abrir a
+ * sessao e reabrir a conta nao tem idempotencia no servidor: o progresso
+ * gravado no rascunho e quem garante que nao repetem (e o 409 de "mesa ja
+ * aberta" e lido como a sessao que ja existe).
+ */
+
+/** `POST /table-sessions/open`: so para a mesa livre. */
+export function openTable(token: string, body: { tableId: string; partySize: number }, idempotencyKey: string) {
+  return apiFetch<{ id: string }>(`/table-sessions/open`, { method: "POST", token, body, idempotencyKey });
+}
+
+/** `POST /orders`: devolve o RASCUNHO que a sessao ja tem, se houver. */
+export function createTableOrder(token: string, tableSessionId: string, idempotencyKey: string) {
+  return apiFetch<Order>(`/orders`, { method: "POST", token, body: { tableSessionId }, idempotencyKey });
+}
+
+/** `POST /orders/:id/items`: uma linha por chamada, com a nota do item. */
+export function addTableItem(token: string, orderId: string, body: TableItemBody, idempotencyKey: string) {
+  return apiFetch<Order>(`/orders/${orderId}/items`, { method: "POST", token, body, idempotencyKey });
+}
+
+/**
+ * `PATCH /orders/:id/send` com a nota REAL do pedido, ou sem nota. Nunca o
+ * `api.sendOrder`: ele poe "Pedido enviado pelo dashboard web" na comanda.
+ */
+export function sendTableOrder(token: string, orderId: string, body: { note?: string }, idempotencyKey: string) {
+  return apiFetch<Order>(`/orders/${orderId}/send`, { method: "PATCH", token, body, idempotencyKey });
+}
+
+/** `PATCH /bills/:id/resume` (`bill.request_payment`): a conta pedida volta a aceitar itens. */
+export function resumeTableBill(token: string, billId: string, idempotencyKey: string) {
+  return apiFetch<{ id: string; status: string }>(`/bills/${billId}/resume`, { method: "PATCH", token, idempotencyKey });
+}
+
+/** `GET /orders/session/:id`: o que ja esta na conta da mesa (e o rascunho). */
+export function sessionOrders(token: string, tableSessionId: string) {
+  return apiFetch<Order[]>(`/orders/session/${tableSessionId}`, { token });
 }
 
 /**

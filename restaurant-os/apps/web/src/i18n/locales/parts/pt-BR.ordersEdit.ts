@@ -54,40 +54,16 @@ const ptBROrdersEdit = {
           "A praça fica sem itens: sai o aviso de comanda cancelada.",
       },
     },
-    customerSuggest: {
-      aria: "Clientes salvos",
-    },
     // Forma de pagamento do pedido feito no painel (07/11/2026): sai na
     // comanda, na via do entregador e no detalhe do pedido.
     payment: {
       title: "Pagamento",
-      required: "obrigatório",
-      optional: "opcional",
-      question: "Como o cliente vai pagar?",
       method: {
         CASH_ON_DELIVERY: "Dinheiro",
         CARD_ON_DELIVERY: "Cartão",
         PIX_ON_DELIVERY: "Pix",
         VOUCHER_ON_DELIVERY: "Vale",
       },
-      methodHint: {
-        CASH_ON_DELIVERY: "em espécie",
-        CARD_ON_DELIVERY: "na maquininha",
-        PIX_ON_DELIVERY: "chave da loja",
-        VOUCHER_ON_DELIVERY: "refeição",
-      },
-      changeFor: "Troco para",
-      noChange: "Sem troco",
-      otherAmount: "Outro valor",
-      otherAmountAria: "Valor da nota em dinheiro",
-      changeDelivery: "Levar {{change}} de troco",
-      changeCounter: "Troco de {{change}}",
-      exact: "Cliente paga o valor exato.",
-      counterChangeOff:
-        "O caixa desta loja não registra troco: o valor é conferido na hora.",
-      belowTotal: "Menor que o total de {{total}}.",
-      aboveMax: "Troco acima do limite de {{max}} desta loja.",
-      pickOne: "Escolha como o cliente vai pagar.",
       summary: "{{method}}",
       summaryChange: "{{method}} · troco para {{tendered}}",
       summaryExact: "{{method}} · sem troco",

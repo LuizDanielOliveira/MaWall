@@ -8,6 +8,7 @@ import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
 import type { Picks, PizzaState } from "./model/builder-model";
+import type { SessionLine, TableView } from "./model/mesa";
 
 /*
  * O que as pecas do modal dividem: o rascunho, o estado de tela e as acoes.
@@ -80,6 +81,32 @@ export type Ui = {
 
 export type BrandOption = { id: string; name: string; count: number };
 
+/** A mesa como o salao a ve agora (W4): a grade, a escolhida e a conta dela. */
+export type MesaState = {
+  tables: TableView[];
+  tablesState: "loading" | "error" | "ready";
+  retryTables: () => void;
+  /** A mesa escolhida no rascunho, como esta agora. */
+  view: TableView | null;
+  /** O que ja esta na conta da escolhida (o rascunho da sessao por ultimo). */
+  lines: SessionLine[] | null;
+  linesState: "idle" | "loading" | "error" | "ready";
+  /** Itens alheios do rascunho da sessao, ainda sem "Enviar junto". */
+  foreign: SessionLine[];
+  /** Quantos itens alheios faltam confirmar (mesmo antes da conta recarregar). */
+  foreignCount: number;
+  /** Total na conta (a conta do servidor, ou a soma dos itens). */
+  onBill: number | null;
+  /** A filial deixa lancar depois da conta pedida. */
+  allowAfterRequest: boolean;
+  /** Conta pedida trava itens novos agora. */
+  locked: boolean;
+  /** Pode reabrir: `bill.request_payment` e a conta visivel. */
+  canReopen: boolean;
+  /** Algum passo ja foi feito no servidor (a mesa nao troca mais). */
+  started: boolean;
+};
+
 export type Np = {
   t: TFunction;
   money: (cents: number) => string;
@@ -117,6 +144,8 @@ export type Np = {
   /** A loja aceita vale na porta. */
   acceptsVoucher: boolean;
   storeBanner: string | null;
+  /** Mesa (W4). */
+  mesa: MesaState;
   otherBrandKeys: Set<string>;
   heldCount: number;
   /** Acoes */
@@ -168,6 +197,14 @@ export type Actions = {
   goClient: () => void;
   /** Vai para os itens (passo 2). */
   toItems: () => void;
+  /* mesa (W4) */
+  pickTable: (tableId: string) => void;
+  setPeople: (people: number) => void;
+  /** "Reabrir a conta": so marca a intencao; o PATCH sai ao lancar. */
+  reopenBill: () => void;
+  keepBill: () => void;
+  /** "Enviar junto": os itens alheios do rascunho da sessao vao no envio. */
+  sendTogether: () => void;
 };
 
 export const NpContext = createContext<Np | null>(null);

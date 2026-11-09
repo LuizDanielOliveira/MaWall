@@ -333,7 +333,6 @@ export function OrdersCenter({
   canDispatch,
   realtimeActive,
   onOpenTable,
-  onGoToFloor,
   onGoToKitchen,
   onGoToBar,
   onGoToBilling,
@@ -380,7 +379,6 @@ export function OrdersCenter({
   canDispatch: boolean;
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
-  onGoToFloor: () => void;
   onGoToKitchen: () => void;
   onGoToBar: () => void;
   onGoToBilling: () => void;
@@ -1874,9 +1872,6 @@ export function OrdersCenter({
               );
             }
             if (outcome.kind === "created") void refresh();
-            if (outcome.kind === "handoff" && outcome.to === "floor") {
-              onGoToFloor();
-            }
           }}
         />
       )}</DialogPresence>

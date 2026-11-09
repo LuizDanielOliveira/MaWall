@@ -4,8 +4,8 @@ import { orderAmendApi } from "../../lib/order-amend-client";
 import { suggestionTermIsUseful } from "./order-edit";
 
 /**
- * Clientes salvos para o modal de pedido (`CustomerSuggestList`), com um
- * respiro de digitacao: cada tecla nao vira uma consulta.
+ * Clientes salvos para o "Novo pedido" (a sacola do balcao e da retirada),
+ * com um respiro de digitacao: cada tecla nao vira uma consulta.
  */
 const DEBOUNCE_MS = 250;
 

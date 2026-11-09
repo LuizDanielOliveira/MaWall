@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ModifierGroup, type OrderCustomerSuggestion, type PaymentMethod, type Product } from "../../../lib/api";
+import { api, type ModifierGroup, type OrderCustomerSuggestion, type PaymentMethod, type Product, type RestaurantTable } from "../../../lib/api";
 import { invalidateDeliveryQueries } from "../../../realtime/delivery-query-invalidation";
 import { useBranchSettingsContext } from "../../../app/use-branch-settings-context";
 import { useAuth } from "../../../auth/use-auth";
@@ -21,13 +21,19 @@ import { panelChangeLimit } from "../../../components/orders/payment-choice";
 import { flyTo } from "../../../ui/fly-to";
 import { formatCurrency, formatTime } from "../../../ui/formatters";
 import {
+  addTableItem,
   createDelivery,
   createDirect,
+  createTableOrder,
   fixedKey,
   INTAKE_FEATURE,
   intakeContext,
   NO_INTAKE_CONTEXT,
+  openTable,
   releaseKey,
+  resumeTableBill,
+  sendTableOrder,
+  sessionOrders,
 } from "../api/novo-pedido-client";
 import { novoPedidoAbilities, type NovoPedidoAbilities } from "../model/abilities";
 import type { SectionAccessContext } from "../../../lib/section-access";
@@ -83,6 +89,26 @@ import {
   type Point,
 } from "../model/entrega";
 import { rememberPlace } from "../model/recent-places";
+import {
+  billLocked,
+  draftItemIds,
+  foreignIds,
+  foreignLines,
+  mesaIdentity,
+  mesaStarted,
+  newMesa,
+  PEOPLE_MAX,
+  PEOPLE_MIN,
+  pendingLines,
+  reopenAtSend,
+  sessionLines,
+  sessionTotal,
+  sortTables,
+  tableItemBody,
+  tableSendBody,
+  tableView,
+  type TableProgress,
+} from "../model/mesa";
 import { classifyError } from "../model/refusal";
 import {
   cashAmountToRegister,
@@ -103,7 +129,6 @@ import { modeFor, type Actions, type BuildState, type Mode, type Np, type Pop, t
 
 export type NovoPedidoOutcome =
   | { kind: "held" | "empty" | "discarded" }
-  | { kind: "handoff"; to: "floor" }
   | {
       kind: "created";
       orderId: string;
@@ -127,6 +152,13 @@ export type NovoPedidoProps = {
 
 /** O ultimo canal usado nesta aba: o modal abre nele. */
 let lastChannel: Channel = "balcao";
+
+/** Abre no passo 1: entrega sem cliente pronto, mesa sem mesa escolhida. */
+function needsStep1(draft: Draft) {
+  if (draft.channel === "entrega") return !clientDone(draft);
+  if (draft.channel === "mesa") return !draft.table;
+  return false;
+}
 
 const INITIAL_UI: Ui = {
   view: "menu",
@@ -194,10 +226,7 @@ export function useNovoPedido(
     const owner = ownerRef.current;
     const resumed = props.resumeKey ? takeDraft(owner, props.resumeKey) : null;
     if (resumed) return resumed;
-    const start =
-      lastChannel === "balcao" || lastChannel === "retirada" || (lastChannel === "entrega" && channels.includes("entrega"))
-        ? lastChannel
-        : "balcao";
+    const start = lastChannel === "balcao" || lastChannel === "retirada" || channels.includes(lastChannel) ? lastChannel : "balcao";
     return newDraft({
       owner,
       channel: start,
@@ -207,9 +236,7 @@ export function useNovoPedido(
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  const [ui, setUiState] = useState<Ui>(() =>
-    draft.channel === "entrega" && !clientDone(draft) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI,
-  );
+  const [ui, setUiState] = useState<Ui>(() => (needsStep1(draft) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI));
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const setUi = useCallback((patch: Partial<Ui> | ((ui: Ui) => Partial<Ui>)) => {
@@ -257,6 +284,66 @@ export function useNovoPedido(
   const intake = intakeQuery.data ?? NO_INTAKE_CONTEXT;
   const itemNotes = intake.features.includes(INTAKE_FEATURE.itemNotes);
   const deliveryNote = intake.features.includes(INTAKE_FEATURE.deliveryNote);
+
+  /* --------------------------------- mesa --------------------------------- */
+
+  // As mesas do painel (a mesma chave da Tela de Tudo e do salao: um
+  // observador a mais, nenhum pedido a mais) e o que ja esta na conta da
+  // escolhida. So com o canal Mesa aberto.
+  const onMesa = draft.channel === "mesa" && abilities.table;
+  const tablesQuery = useQuery({
+    queryKey: ["tables"],
+    queryFn: () => api.tables(token),
+    enabled: onMesa,
+    staleTime: 5_000,
+  });
+  const allowAfterRequest = settings?.allowNewOrdersAfterBillRequested === true;
+  const cleanRequired =
+    (settings as { requireCleanBeforeNewSession?: boolean } | null | undefined)?.requireCleanBeforeNewSession !== false;
+  const viewOf = useCallback(
+    (table: RestaurantTable) => tableView(table, { canOpen: abilities.tableOpen, cleanRequired }),
+    [abilities.tableOpen, cleanRequired],
+  );
+  const tableViews = useMemo(() => sortTables(tablesQuery.data ?? []).map(viewOf), [tablesQuery.data, viewOf]);
+  const mesaView = draft.table ? tableViews.find((view) => view.id === draft.table?.tableId) ?? null : null;
+  const sessionId = mesaView?.sessionId ?? draft.table?.progress.sessionId ?? null;
+  const sessionQuery = useQuery({
+    queryKey: ["orders", "session", sessionId],
+    queryFn: () => sessionOrders(token, sessionId as string),
+    enabled: onMesa && Boolean(sessionId),
+    staleTime: 5_000,
+    retry: false,
+  });
+  const billLines = useMemo(
+    () => (sessionId ? (sessionQuery.data ? sessionLines(sessionQuery.data) : null) : []),
+    [sessionId, sessionQuery.data],
+  );
+  const foreign = useMemo(() => foreignLines(billLines, draft.table), [billLines, draft.table]);
+  const foreignPending = useMemo(() => foreignIds(billLines, draft.table), [billLines, draft.table]);
+  const tableIsLocked = billLocked(mesaView, allowAfterRequest);
+  const canReopen = abilities.tableReopen && Boolean(mesaView?.billId);
+  const mesaState = {
+    tables: tableViews,
+    tablesState:
+      tablesQuery.isError && !tablesQuery.data ? ("error" as const) : tablesQuery.data ? ("ready" as const) : ("loading" as const),
+    retryTables: () => void tablesQuery.refetch(),
+    view: mesaView,
+    lines: billLines,
+    linesState: !sessionId
+      ? ("idle" as const)
+      : sessionQuery.isError && !sessionQuery.data
+        ? ("error" as const)
+        : sessionQuery.data
+          ? ("ready" as const)
+          : ("loading" as const),
+    foreign,
+    foreignCount: foreignPending.length,
+    onBill: sessionTotal(mesaView, billLines),
+    allowAfterRequest,
+    locked: tableIsLocked,
+    canReopen,
+    started: mesaStarted(draft.table),
+  };
 
   const canReceive = abilities.receive;
   const canSeeCash = (auth.user?.permissions ?? []).includes("cash_register.view");
@@ -356,8 +443,12 @@ export function useNovoPedido(
     walletNeeded: ui.walletAsk,
     walletReason: ui.walletReason,
     changeLimit,
+    mesa:
+      draft.channel === "mesa" && tablesQuery.data
+        ? { view: mesaView, locked: tableIsLocked, canReopen, foreign: foreignPending.length }
+        : undefined,
   });
-  const primary = primaryLabel(draft, canReceive);
+  const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
   const total = totalOf(draft);
   const change = changeDue(draft, canReceive);
   const allowOverpayment = settings?.allowOverpayment === true;
@@ -605,29 +696,26 @@ export function useNovoPedido(
     dispatch({ type: "address", patch });
   }, []);
 
+  // A cotacao chegou. O passo NUNCA muda sozinho: quem ainda digita
+  // (complemento, referencia, nome) nao perde o campo nem a tela. Ir para os
+  // itens e sempre um gesto (Enter no ultimo campo, "Ir para os itens", o
+  // cliente salvo aceito). Aqui so o foco anda, e so quando ninguem esta num
+  // campo de texto: para o proximo gesto obvio.
   const afterQuote = useCallback(
     (out: boolean) => {
       if (uiRef.current.tab !== "client") return;
       const root = dialogRef.current;
       const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== root && active.matches("input, textarea, select, [contenteditable]")) return;
       const idle = !active || active === document.body || active === root || Boolean(active.closest(".np-client"));
       if (!idle) return;
       if (out) {
         focus("#np-out-first");
         return;
       }
-      if (draftRef.current.customer.name.trim().length < 2) {
-        focus("#np-name");
-        return;
-      }
-      if (mode === "wide") {
-        setUi({ tab: "menu", view: "menu" });
-        focus("#np-search");
-      } else {
-        focus("#np-go-menu");
-      }
+      focus(draftRef.current.customer.name.trim().length < 2 ? "#np-name" : "#np-go-menu");
     },
-    [dialogRef, focus, mode, setUi],
+    [dialogRef, focus],
   );
 
   const runQuote = useCallback(
@@ -698,9 +786,13 @@ export function useNovoPedido(
       const next = { ...address, confirmed: true, tried: false };
       dispatch({ type: "address", patch: { confirmed: true, tried: false } });
       void runQuote(next, true);
-      if (!auto && document.activeElement?.id === "np-confirm") focus("#np-num, #np-name");
+      // O botao some com a confirmacao: o foco fica no numero (o campo vizinho),
+      // nunca no nome (uma lista de selecao `#a, #b` acha o primeiro da pagina).
+      if (!auto && document.activeElement?.id === "np-confirm") {
+        focus(dialogRef.current?.querySelector("#np-num:not(:disabled)") ? "#np-num" : "#np-compl");
+      }
     },
-    [focus, patchAddress, runQuote],
+    [dialogRef, focus, patchAddress, runQuote],
   );
 
   // Rascunho retomado (ou reaberto) com o endereco confirmado: a taxa pode ter
@@ -717,17 +809,12 @@ export function useNovoPedido(
     setChannel: (channel) => {
       const current = draftRef.current;
       if (current.channel === channel || isFrozen(current) || !channels.includes(channel)) return;
-      if (channel === "mesa") {
-        // Provisorio (ate a W4): a mesa abre no salao, como hoje. Nada se
-        // perde: o rascunho fica em espera.
-        if (hasContent(current)) holdDraft(current);
-        else dropDraft(ownerRef.current, current.key);
-        finish({ kind: "handoff", to: "floor" });
-        return;
-      }
+      // A mesa ja aberta (ou a conta reaberta) por este rascunho prende o canal:
+      // trocar deixaria a mesa aberta sem o pedido.
+      if (current.channel === "mesa" && mesaStarted(current.table)) return;
       lastChannel = channel;
       dispatch({ type: "channel", channel });
-      const toClient = channel === "entrega" && !clientDone(current);
+      const toClient = needsStep1({ ...current, channel });
       setUi((u) => ({
         pop: null,
         popAnchor: null,
@@ -739,6 +826,10 @@ export function useNovoPedido(
         const address = addressOf(current);
         if (address.confirmed && address.place && address.quote?.state !== "ready") void runQuote(address);
         focus(toClient ? "#np-phone" : "#np-search");
+        return;
+      }
+      if (channel === "mesa") {
+        focus(toClient ? ".np-table[aria-checked='true'], #np-table-first, #np-tables-retry" : "#np-search");
         return;
       }
       focus(channel === "retirada" && mode !== "wide" ? "#np-search" : channel === "retirada" ? "#np-who-name" : "#np-search");
@@ -827,7 +918,17 @@ export function useNovoPedido(
         quoteEpoch.current += 1;
         dispatch({ type: "address", patch: next });
         // Cliente salvo: cota pelo ponto do ultimo endereco, sem nova busca.
-        void runQuote(next, true);
+        // Aceitar o cartao (Enter ou toque) e o gesto de seguir: o endereco ja
+        // esta confirmado, entao vai para os itens agora, com a taxa a caminho
+        // (a sacola mostra "calculando" e, fora da area, o "Falta" diz o que
+        // decidir). Nada muda de passo quando a resposta chega.
+        void runQuote(next);
+        if (customer.name.trim().length >= 2) {
+          setUi({ tab: "menu", view: "menu" });
+          focus("#np-search");
+        } else {
+          focus("#np-name");
+        }
         return;
       }
       focus(current.channel === "entrega" ? "#np-addr" : "#np-search");
@@ -844,12 +945,49 @@ export function useNovoPedido(
         quote: "#np-quote-retry, #np-phone",
         out: "#np-out-first",
         reason: "#np-reason",
+        table: ".np-table[aria-checked='true'], #np-table-first",
+        reopen: "#np-reopen",
+        foreign: "#np-together",
       };
-      focus((lack && target[lack]) || "#np-phone");
+      const fallback = draftRef.current.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone";
+      focus((lack && target[lack]) || fallback);
     },
     toItems: () => {
       setUi({ tab: "menu", view: "menu" });
       focus(uiRef.current.view === "build" ? ".np-build [data-first]" : "#np-search");
+    },
+
+    pickTable: (tableId) => {
+      const current = draftRef.current;
+      if (isFrozen(current) || mesaStarted(current.table)) return;
+      const view = tableViews.find((item) => item.id === tableId);
+      if (!view || !view.selectable) return;
+      if (current.table?.tableId !== tableId) dispatch({ type: "table", table: newMesa(view) });
+      focus(".np-table[aria-checked='true']");
+    },
+    setPeople: (people) => {
+      if (!draftRef.current.table) return;
+      dispatch({
+        type: "tablePatch",
+        patch: { people: Math.max(PEOPLE_MIN, Math.min(PEOPLE_MAX, Math.trunc(people) || PEOPLE_MIN)) },
+      });
+    },
+    reopenBill: () => {
+      if (!canReopen || !draftRef.current.table) return;
+      // So a intencao: nada sai agora. Desistir (outra mesa, Esc, espera)
+      // deixa a conta pedida como estava.
+      dispatch({ type: "tablePatch", patch: { reopen: true } });
+      focus("#np-go-menu, #np-keepbill");
+    },
+    keepBill: () => {
+      dispatch({ type: "tablePatch", patch: { reopen: false } });
+      focus("#np-reopen");
+    },
+    sendTogether: () => {
+      const current = draftRef.current;
+      if (!current.table || !foreignPending.length) return;
+      dispatch({ type: "tablePatch", patch: { together: [...current.table.together, ...foreignPending] } });
+      focus(current.lines.length ? ".np-primary" : "#np-go-menu, #np-skip");
     },
 
     tapProduct,
@@ -1050,6 +1188,9 @@ export function useNovoPedido(
         quote: "#np-quote-retry, .np-fee",
         out: "#np-out-first",
         reason: "#np-reason",
+        table: ".np-table[aria-checked='true'], #np-table-first",
+        reopen: "#np-reopen",
+        foreign: "#np-together",
       }[lack.focus];
       focus(target);
     },
@@ -1070,9 +1211,9 @@ export function useNovoPedido(
       else dropDraft(ownerRef.current, current.key);
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
-      const toClient = next.channel === "entrega" && !clientDone(next);
+      const toClient = needsStep1(next);
       setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
-      focus(toClient ? "#np-phone" : "#np-search");
+      focus(toClient ? (next.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone") : "#np-search");
     },
     focus,
   };
@@ -1085,6 +1226,10 @@ export function useNovoPedido(
     if (sendingRef.current) return;
     if (draftRef.current.channel === "entrega") {
       await sendDelivery();
+      return;
+    }
+    if (draftRef.current.channel === "mesa") {
+      await sendTable();
       return;
     }
     sendingRef.current = true;
@@ -1199,7 +1344,7 @@ export function useNovoPedido(
       const verdict = classifyError(error, current.lines);
       if (verdict.kind === "refused") {
         const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
-          verdict.message.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(),
+          verdict.message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
         )
           ? "soldout"
           : "refused";
@@ -1213,6 +1358,181 @@ export function useNovoPedido(
         dispatch({ type: "submit", submit: { state: "unknown", tries } });
         if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries } });
         focus(".np-primary");
+      }
+    } finally {
+      sendingRef.current = false;
+    }
+  }
+
+  /*
+   * MESA: abrir a sessao (livre) -> reabrir a conta (so com a intencao) ->
+   * `POST /orders` (o rascunho da sessao) -> uma linha por `POST /items` ->
+   * `PATCH /send` com a nota real. Cada passo concluido vai para o rascunho
+   * (`tableProgress`) antes do proximo: uma falha no meio retoma do ponto
+   * exato, sem abrir de novo, sem reabrir duas vezes e sem duplicar linha.
+   * Cada passo tem a sua chave fixa.
+   */
+  async function sendTable() {
+    if (sendingRef.current) return;
+    const start = draftRef.current;
+    const mesa = start.table;
+    if (!mesa) return;
+    sendingRef.current = true;
+    const tries = start.submit.tries + 1;
+    let progress: TableProgress = { ...mesa.progress, sent: [...mesa.progress.sent] };
+    let stage: "resume" | "create" = "create";
+    let lineKey: string | null = null;
+    const snapshot = (submit: Draft["submit"]): Draft => ({ ...start, table: { ...mesa, progress }, submit });
+    const record = (patch: Partial<TableProgress>) => {
+      progress = { ...progress, ...patch };
+      dispatch({ type: "progress", patch });
+      if (!closedRef.current) saveLive(snapshot({ state: "sending", stage, tries }));
+    };
+    const sending = (next: "resume" | "create") => {
+      stage = next;
+      dispatch({ type: "submit", submit: { state: "sending", stage: next, tries } });
+    };
+    const stop = (submit: Draft["submit"], target: string) => {
+      dispatch({ type: "submit", submit });
+      if (!closedRef.current) saveLive(snapshot(submit));
+      focus(target);
+    };
+    const freshTables = () =>
+      queryClient.fetchQuery({ queryKey: ["tables"], queryFn: () => api.tables(token), staleTime: 0 });
+    sending("create");
+    saveLive(snapshot({ state: "sending", stage: "create", tries }));
+    try {
+      // A mesa como esta AGORA (a sessao e a conta podem ter mudado).
+      const raw = (await freshTables()).find((table) => table.id === mesa.tableId);
+      const view = raw ? viewOf(raw) : null;
+      if (!view || view.closed || (!view.sessionId && !progress.sessionId && !view.openable)) {
+        stop({ state: "refused", tries, msg: t("novoPedido.mesa.gone", { code: mesa.code }) }, ".np-primary");
+        return;
+      }
+      if (billLocked(view, allowAfterRequest) && !progress.resumed) {
+        if (!mesa.reopen) {
+          // A conta foi pedida enquanto o operador lancava: a decisao e dele.
+          stop({ state: "idle", tries }, "#np-reopen, .np-primary");
+          return;
+        }
+        if (!view.billId || !abilities.tableReopen) {
+          stop({ state: "refused", tries, code: "resumeFailed", msg: t("novoPedido.mesa.managerOnly") }, ".np-primary");
+          return;
+        }
+        sending("resume");
+        try {
+          const identity = mesaIdentity("resume", start, view.billId);
+          const key = await fixedKey(identity);
+          await resumeTableBill(token, view.billId, key);
+          await releaseKey(identity, key).catch(() => undefined);
+        } catch (error) {
+          const verdict = classifyError(error, []);
+          stop(
+            verdict.kind === "refused"
+              ? { state: "refused", tries, code: "resumeFailed", msg: verdict.message }
+              : { state: "unknown", tries, code: "resumeFailed" },
+            ".np-primary",
+          );
+          return;
+        }
+        record({ resumed: true });
+        sending("create");
+      }
+      // A sessao: a aberta, a que este rascunho abriu, ou abrir a livre agora.
+      let session = view.sessionId ?? progress.sessionId;
+      if (!session) {
+        const identity = mesaIdentity("open", start, [view.id, mesa.people]);
+        const key = await fixedKey(identity);
+        try {
+          session = (await openTable(token, { tableId: view.id, partySize: mesa.people }, key)).id;
+        } catch (error) {
+          // "Mesa ja possui sessao aberta": a primeira tentativa abriu (ou
+          // alguem abriu agora). Os itens entram na sessao que existe.
+          if ((error as { status?: unknown })?.status !== 409) throw error;
+          session = (await freshTables()).find((table) => table.id === view.id)?.currentSessionId ?? null;
+          if (!session) throw error;
+        }
+        await releaseKey(identity, key).catch(() => undefined);
+        record({ sessionId: session, opened: true });
+      } else if (progress.sessionId !== session) {
+        record({ sessionId: session });
+      }
+      // O rascunho da sessao. O servidor devolve o que ja existe: com itens
+      // que nao sao deste modal, mostra e pede "Enviar junto" antes (Q4).
+      let orderId = progress.orderId;
+      if (!orderId) {
+        const identity = mesaIdentity("order", start, session);
+        const key = await fixedKey(identity);
+        const order = await createTableOrder(token, session, key);
+        await releaseKey(identity, key).catch(() => undefined);
+        orderId = order.id;
+        const base = draftItemIds(order);
+        record({ orderId, base });
+        const together = new Set(mesa.together);
+        if (base.some((id) => !together.has(id))) {
+          void queryClient.invalidateQueries({ queryKey: ["orders", "session", session] });
+          setUi({ tab: "client", view: "menu" });
+          stop({ state: "idle", tries }, "#np-together");
+          return;
+        }
+      }
+      for (const line of pendingLines({ lines: start.lines, table: { ...mesa, progress } })) {
+        lineKey = line.key;
+        const body = tableItemBody(line);
+        const identity = mesaIdentity("item", start, [line.key, body]);
+        const key = await fixedKey(identity);
+        await addTableItem(token, orderId, body, key);
+        await releaseKey(identity, key).catch(() => undefined);
+        record({ sent: [...progress.sent, line.key] });
+      }
+      lineKey = null;
+      const sendBody = tableSendBody(start);
+      const identity = mesaIdentity("send", start, [orderId, sendBody]);
+      const key = await fixedKey(identity);
+      await sendTableOrder(token, orderId, sendBody, key);
+      await releaseKey(identity, key).catch(() => undefined);
+      void queryClient.invalidateQueries({ queryKey: ["tables"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
+      void queryClient.invalidateQueries({ queryKey: ["bar"] });
+      dropDraft(ownerRef.current, start.key);
+      if (closedRef.current) return;
+      const code = t("novoPedido.mesa.code", { code: mesa.code });
+      dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
+      const finalId = orderId;
+      later(
+        () =>
+          finish({
+            kind: "created",
+            orderId: finalId,
+            code,
+            channel: "mesa",
+            tone: "ok",
+            feedback: t("novoPedido.landed.table"),
+          }),
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      );
+    } catch (error) {
+      const verdict = classifyError(error, start.lines);
+      // Reabriu e nada entrou ainda: a mensagem diz que a conta segue reaberta.
+      const code = progress.resumed && !progress.sent.length ? ("reopenedNoItems" as const) : undefined;
+      if (verdict.kind === "refused") {
+        const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
+          verdict.message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
+        )
+          ? "soldout"
+          : "refused";
+        const keys = verdict.lineKeys.length ? verdict.lineKeys : lineKey ? [lineKey] : [];
+        const problems: Record<string, LineProblem> = {};
+        for (const key of keys) problems[key] = { kind };
+        if (keys.length) dispatch({ type: "mark", problems });
+        void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
+        stop(
+          { state: "refused", tries, code, msg: verdict.message || t("novoPedido.submit.refused") },
+          keys.length ? ".np-line[data-bad] .np-fix" : ".np-primary",
+        );
+      } else {
+        stop({ state: "unknown", tries, code }, ".np-primary");
       }
     } finally {
       sendingRef.current = false;
@@ -1335,6 +1655,7 @@ export function useNovoPedido(
     changeLimit,
     acceptsVoucher: settings?.publicOrderAcceptsVoucher === true,
     storeBanner,
+    mesa: mesaState,
     otherBrandKeys,
     heldCount: held,
     act: actions,

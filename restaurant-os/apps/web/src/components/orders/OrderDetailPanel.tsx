@@ -71,7 +71,7 @@ import { orderIsEditable } from "./order-edit";
 import { withOrderEditLocale } from "./order-edit-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
-// (o mesmo pedaco do seletor do Novo pedido e da Nova entrega).
+// (`ordersEdit`): o "Novo pedido" grava, o detalhe do pedido mostra.
 const PaymentIntentDetailRow = lazy(
   withOrderEditLocale(() =>
     import("./PaymentIntentField").then((module) => ({
