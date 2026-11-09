@@ -169,9 +169,7 @@
 .shop-app .shop-cats__item { flex: 0 0 auto; min-height: 2.75rem; padding: .5rem .875rem; border: 1px solid var(--store-border); border-radius: 999px; background: var(--store-surface); color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 700; }
 .shop-app .shop-cats__item.is-active { background: var(--store-ink-surface); color: var(--store-ink-on); border-color: var(--store-ink-surface); }
 .shop-app .shop-cats__underline { display: none; }
-.shop-refinements { margin: .25rem 1rem; font-size: var(--store-text-label); }
-.shop-refinements > summary { min-height: 2.75rem; padding: .625rem .25rem; color: var(--store-text-muted); cursor: pointer; }
-.shop-app .shop-discovery { margin: 0 0 .75rem; }
+.shop-app .shop-favbar { margin: .25rem 1rem 0; }
 .shop-app .shop-section { padding: 1.25rem 1rem 0; margin: 0; }
 .shop-app .shop-section__title { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; padding: 0; font-size: var(--store-text-section); font-family: var(--store-font-display); letter-spacing: var(--store-track-tight); }
 .shop-app .shop-section__hint { font-size: var(--store-text-label); margin-left: auto; }
@@ -402,4 +400,20 @@
 @media (prefers-reduced-motion: reduce) {
   .shop-banners__rail { scroll-behavior: auto; }
 }
+/* ACABAMENTO DA VITRINE (09/11/2026, pedido do dono: "nada quebrado"). O nome
+   quebra de forma equilibrada (`pretty`), o detalhe do cadastro ("1 ou 2
+   sabores") desce para uma linha menor, as juncoes curtas ("(8 pedaços)",
+   "2 sabores") nao se partem (state/product-name.ts) e o preco ("R$ 47,00")
+   e uma peca so. O `overflow-wrap: anywhere` fica: e a garantia de reflow da
+   camada a11y, e so parte palavra que nao cabe sozinha na linha. */
+.shop-app .shop-card__name { text-wrap: pretty; }
+.shop-app .shop-card__name-detail,
+.shop-app .shop-product__name-detail { display: block; margin-top: .125rem; font-size: var(--store-text-support); font-weight: 600; letter-spacing: 0; color: var(--store-text-muted); }
+.shop-app .shop-card__amount { display: inline-flex; align-items: baseline; gap: .375rem; white-space: nowrap; }
+/* O troco em respostas curtas e valores de um toque. */
+.shop-app .shop-change__amount { display: flex; flex-direction: column; gap: .5rem; }
+.shop-app .shop-change__quick { display: flex; flex-wrap: wrap; gap: .5rem; }
+.shop-app .shop-change__quick button { min-block-size: 2.75rem; padding: 0 .875rem; border: 1px solid var(--store-border-ui); border-radius: 999px; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-support); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.shop-app .shop-change__quick button.is-on { border-color: var(--ros-brand-action); background: var(--ros-brand-soft); color: var(--ros-brand-strong); }
+.shop-app .shop-change__only { margin-block-start: .75rem; }
 }

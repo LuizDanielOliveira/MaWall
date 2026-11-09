@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { PaymentIntent } from '../api';
 import { MAX_MONEY_INPUT_CENTS, money, parseMoney } from '../format';
+import { changeSuggestions } from '../state/change-suggestions';
 import { paymentCardsFor, type PaymentPolicy } from '../state/online-payment';
 import { t } from '../strings';
 import { tx } from '../strings-checkout';
@@ -189,6 +190,7 @@ export function CashChangeField({
   onNeedsChange,
   onTendered,
   error,
+  revealError = false,
   disabled = false,
 }: {
   totalCents: number;
@@ -200,6 +202,8 @@ export function CashChangeField({
   onNeedsChange: (needs: boolean) => void;
   onTendered: (value: string) => void;
   error: string | null;
+  /** O cliente ja tentou enviar: o erro aparece no campo mesmo vazio. */
+  revealError?: boolean;
   disabled?: boolean;
 }) {
   const parsed = parseMoney(tendered, { currency, locale }, {
@@ -211,9 +215,32 @@ export function CashChangeField({
   const changeCents =
     cents !== null && cents >= totalCents ? cents - totalCents : null;
 
+  /*
+   * LOJA SEM TROCO NESTA MODALIDADE (09/11/2026): a linha diz o que fazer e
+   * sobra UMA resposta, ativa ("Levo o valor certinho"), no lugar do "Vou
+   * precisar de troco" apagado que o cliente nao entendia. Continua sendo uma
+   * escolha do cliente, e nao um padrao silencioso: se a politica de troco
+   * muda no meio do pedido, quem tinha pedido troco precisa confirmar de novo
+   * (checkout-continuity.behavior.test.ts).
+   */
+  const noChange = maxChangeCents === 0;
+  const quick = changeSuggestions(totalCents, maxChangeCents);
+  // O erro so depois de o cliente digitar: logo apos "Sim, preciso" o campo
+  // esta vazio de proposito, e pintar de vermelho ali era gritar por nada. O
+  // envio continua barrado pela mesma regra (validateChange) ate ele responder.
+  const shownError = tendered.trim() || revealError ? error : null;
+  const asInput = (value: number) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value / 100);
+
   return (
     <fieldset className="shop-change" disabled={disabled}>
       <legend className="shop-field__label">{t.payment.needsChange}</legend>
+      {noChange ? (
+        <p className="shop-field__hint shop-change__only">{t.payment.exactOnly}</p>
+      ) : null}
       <div className="shop-change__choice">
         <label className={needsChange === false ? 'is-on' : ''}>
           <input
@@ -222,36 +249,53 @@ export function CashChangeField({
             checked={needsChange === false}
             onChange={() => onNeedsChange(false)}
           />
-          <span>{t.payment.exactAmount}</span>
+          <span>{noChange ? t.payment.exactConfirm : t.payment.exactAmount}</span>
         </label>
-        <label className={needsChange === true ? 'is-on' : ''}>
+        {noChange ? null : <label className={needsChange === true ? 'is-on' : ''}>
           <input
             type="radio"
             name="cash-change"
             checked={needsChange === true}
-            disabled={maxChangeCents === 0}
             onChange={() => onNeedsChange(true)}
           />
           <span>{t.payment.needChange}</span>
-        </label>
+        </label>}
       </div>
 
-      {maxChangeCents === 0 ? <p className="shop-field__hint">{t.payment.exactOnly}</p> : null}
-      {needsChange ? (
-        <label className="shop-field">
-          <span className="shop-field__label">{t.payment.changeFor}</span>
-          <input
-            inputMode="decimal"
-            value={tendered}
-            disabled={disabled}
-            onChange={(event) => onTendered(event.target.value)}
-            placeholder={money(totalCents, { currency, locale })}
-            aria-invalid={error ? 'true' : undefined}
-            aria-describedby={error ? 'change-error' : 'change-hint'}
-          />
-          {error ? (
+      {needsChange && !noChange ? (
+        <div className="shop-change__amount">
+          <label className="shop-field">
+            <span className="shop-field__label">{t.payment.changeFor}</span>
+            <input
+              inputMode="decimal"
+              value={tendered}
+              disabled={disabled}
+              onChange={(event) => onTendered(event.target.value)}
+              placeholder={t.payment.changePlaceholder}
+              aria-invalid={shownError ? 'true' : undefined}
+              aria-describedby={shownError ? 'change-error' : 'change-hint'}
+            />
+          </label>
+          {quick.length ? (
+            <div className="shop-change__quick" role="group" aria-label={t.payment.changeFor}>
+              {quick.map((value) => {
+                const label = asInput(value);
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    className={cents === value ? 'is-on' : ''}
+                    onClick={() => onTendered(label)}
+                  >
+                    {money(value, { currency, locale })}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {shownError ? (
             <span className="shop-field__error" id="change-error" role="alert">
-              {error}
+              {shownError}
             </span>
           ) : (
             <span className="shop-field__hint" id="change-hint">
@@ -264,7 +308,7 @@ export function CashChangeField({
                   )}
             </span>
           )}
-        </label>
+        </div>
       ) : null}
     </fieldset>
   );
