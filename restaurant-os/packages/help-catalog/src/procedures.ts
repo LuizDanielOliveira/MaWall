@@ -209,11 +209,14 @@ const enviarPedido: HelpProcedure = {
       "Confira se ele é de bar: bebidas vão para a fila do bar. Se estiver na fila errada, a categoria do produto é o que decide — corrija no cardápio.",
       "Check whether it is a bar item: drinks go to the bar queue. If it is in the wrong queue, the product's category decides — fix it in the menu.",
     ),
+    // O painel da mesa do Salao nao tem fila local (so o app do garcom e o KDS
+    // tem): cada item sobe ao tocar, e o que nao subiu fica na comanda com
+    // Repetir e Descartar, travando o envio da rodada.
     problema(
       "A conexão caiu durante o envio.",
       "The connection dropped during sending.",
-      "O pedido fica na fila local e é enviado sozinho quando a rede volta. Não lance de novo, ou o item sai duplicado.",
-      "The order stays in the local queue and is sent by itself when the network returns. Do not place it again, or the item comes out duplicated.",
+      "O painel da mesa não tem fila: o item que não subiu fica na comanda com Repetir e Descartar, e a rodada só é enviada depois que você repete ou descarta. Quando a rede voltar, toque em Repetir na linha; não lance o produto de novo, ou ele entra duas vezes.",
+      "The table panel has no queue: the item that did not upload stays on the tab with Retry and Discard, and the round is only sent after you retry or discard it. When the network returns, tap Retry on that line; do not place the product again, or it goes in twice.",
     ),
   ],
   requiredPermissions: ["order.create"],
@@ -223,8 +226,8 @@ const enviarPedido: HelpProcedure = {
 };
 
 /*
- * Pedidos lanca pelo modal "Novo pedido" (Balcao, Retirada, Entrega e Mesa no
- * mesmo lugar), e nao mais pelo painel da mesa do Salao. O envio que cai no
+ * Pedidos e a Tela de Tudo lancam pelo modal "Novo pedido" (Balcao, Retirada,
+ * Entrega e Mesa no mesmo lugar), e nao pelo painel da mesa do Salao. O envio que cai no
  * meio NAO se refaz a mao: "Tentar de novo" repete com a mesma chave e nao
  * duplica — o contrario do "nao lance de novo" que valia para o painel antigo.
  */
@@ -247,8 +250,8 @@ const lancarNovoPedido: HelpProcedure = {
   ],
   steps: [
     step(
-      "Em Pedidos, toque em Novo pedido (ou aperte N) e escolha o canal: Balcão, Retirada, Entrega ou Mesa.",
-      "In Orders, tap New order (or press N) and pick the channel: Counter, Pickup, Delivery or Table.",
+      "Em Pedidos ou na Tela de Tudo, toque em Novo pedido (ou aperte N) e escolha o canal: Balcão, Retirada, Entrega ou Mesa.",
+      "In Orders or on the Everything screen, tap New order (or press N) and pick the channel: Counter, Pickup, Delivery or Table.",
       "O pedido abre na mesma janela. Na Mesa, aparece a grade de mesas, e a escolhida mostra o que já está na conta.",
       "The order opens in the same window. On Table, the table grid appears, and the chosen table shows what is already on the bill.",
     ),
@@ -291,7 +294,7 @@ const lancarNovoPedido: HelpProcedure = {
   ],
   requiredPermissions: ["order.create", "product.view"],
   permissionMode: "all",
-  surfaceIds: ["dashboard.orders.main"],
+  surfaceIds: ["dashboard.orders.main", "dashboard.tudo.main"],
   contentStatus: "STRUCTURAL_ONLY",
 };
 
@@ -1847,6 +1850,7 @@ export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>>
     "dashboard.overview": [atenderMesa, tratarAlerta],
     "dashboard.sell": [venderNoBalcao],
     "dashboard.orders": [aceitarPedidoDeCanal, lancarNovoPedido],
+    "dashboard.tudo": [lancarNovoPedido],
     "dashboard.menu": [destravarProduto],
     "dashboard.inventory": [movimentarEstoque],
     "dashboard.customers": [cadastrarCliente],
