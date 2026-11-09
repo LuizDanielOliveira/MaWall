@@ -1,6 +1,8 @@
 import 'reflect-metadata';
+import { ValidationPipe } from '@nestjs/common';
 import { OrderChannel } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import { createCommandFingerprint } from '../domain-events/canonical-command-fingerprint';
 import type { IdempotencyService } from '../domain-events/idempotency.service';
 import { CreateDirectOrderDto } from './dto/create-direct-order.dto';
 import type {
@@ -31,7 +33,11 @@ describe('OrdersController.createDirect com complementos', () => {
 
   function buildController() {
     const received: DirectOrderInput[] = [];
-    const commands: Array<{ unorderedArrayPaths?: readonly string[] }> = [];
+    const commands: Array<{
+      scope?: string;
+      request?: unknown;
+      unorderedArrayPaths?: readonly string[];
+    }> = [];
 
     const directOrders = {
       create: (_actor: JwtPayload, input: DirectOrderInput) => {
@@ -42,10 +48,16 @@ describe('OrdersController.createDirect com complementos', () => {
 
     const idempotency = {
       runTransactional: (command: {
+        scope?: string;
+        request?: unknown;
         unorderedArrayPaths?: readonly string[];
         handler: (context: unknown) => Promise<unknown>;
       }) => {
-        commands.push({ unorderedArrayPaths: command.unorderedArrayPaths });
+        commands.push({
+          scope: command.scope,
+          request: command.request,
+          unorderedArrayPaths: command.unorderedArrayPaths,
+        });
         return command.handler({});
       },
     } as unknown as IdempotencyService;
@@ -117,5 +129,79 @@ describe('OrdersController.createDirect com complementos', () => {
       '/items',
       '/items/*/modifiers',
     ]);
+  });
+
+  /*
+   * A OBSERVACAO DO ITEM (08/11/2026). O corpo passa pelo pipe com a MESMA
+   * configuracao do servidor (`api.bootstrap.ts`), porque e o DTO transformado
+   * que chega ao controller e a impressao digital.
+   */
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  });
+  const throughPipe = (body: unknown) =>
+    pipe.transform(body, {
+      type: 'body',
+      metatype: CreateDirectOrderDto,
+    }) as Promise<CreateDirectOrderDto>;
+
+  it('forwards each item note, trimmed, and leaves the others without one', async () => {
+    const { controller, received } = buildController();
+    const dto = await throughPipe({
+      channel: OrderChannel.TAKEAWAY,
+      items: [
+        { productId: 'prod-burger', quantity: 1, notes: '  sem cebola ' },
+        { productId: 'prod-water', quantity: 2, notes: '   ' },
+        { productId: 'prod-fries', quantity: 1 },
+      ],
+    });
+
+    await controller.createDirect(user, dto, 'idem-key-0001');
+
+    expect(received[0].items[0]).toMatchObject({ notes: 'sem cebola' });
+    // Vazio e ausente: nenhum `notes` chega ao servico nas outras duas.
+    expect('notes' in received[0].items[1]).toBe(false);
+    expect('notes' in received[0].items[2]).toBe(false);
+  });
+
+  /*
+   * A IMPRESSAO DIGITAL INCLUI A OBSERVACAO. A mesma chave com outro recado e
+   * OUTRO pedido (o kernel recusa como conflito em vez de devolver o recibo do
+   * primeiro, que sairia na comanda sem o "sem cebola"). E o mesmo recado com
+   * espaco a mais, ou com os itens em outra ordem, continua sendo o MESMO.
+   */
+  it('puts the item note in the idempotency fingerprint', async () => {
+    const digestOf = async (items: unknown[]) => {
+      const { controller, commands } = buildController();
+      const dto = await throughPipe({ channel: OrderChannel.COUNTER, items });
+      await controller.createDirect(user, dto, 'idem-key-0001');
+      const [command] = commands;
+      return createCommandFingerprint(
+        {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          scope: command.scope ?? '',
+          actorId: 'user-1',
+          payload: command.request,
+        },
+        { unorderedArrayPaths: command.unorderedArrayPaths },
+      ).digest;
+    };
+    const burger = (notes?: string) => ({
+      productId: 'prod-burger',
+      quantity: 1,
+      ...(notes === undefined ? {} : { notes }),
+    });
+    const water = { productId: 'prod-water', quantity: 1 };
+
+    const plain = await digestOf([burger(), water]);
+    const noOnion = await digestOf([burger('sem cebola'), water]);
+
+    expect(noOnion).not.toBe(plain);
+    expect(await digestOf([burger('sem tomate'), water])).not.toBe(noOnion);
+    expect(await digestOf([water, burger('  sem cebola  ')])).toBe(noOnion);
+    expect(await digestOf([burger('   '), water])).toBe(plain);
   });
 });

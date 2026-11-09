@@ -546,6 +546,11 @@ export class DeliveryController {
       lat: body.lat,
       lng: body.lng,
       outOfRangeReason: body.outOfRangeReason,
+      // A observacao livre ja chega aparada pelo DTO; ausente continua
+      // ausente. Os itens seguem inteiros abaixo, com a observacao de cada um.
+      // As duas entram na impressao digital pelo corpo HTTP
+      // (`@RequireTransactionalMutations('delivery')`).
+      ...(body.note ? { note: body.note } : {}),
       ...(body.payment
         ? {
             paymentIntent: {

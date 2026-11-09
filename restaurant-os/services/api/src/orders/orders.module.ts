@@ -12,6 +12,7 @@ import { OrderStateQueryService } from './order-state.query';
 import { DirectOrderService } from './direct-order.service';
 import { OrderAmendService } from './order-amend.service';
 import { OrderCustomerBookService } from './order-customer-book.service';
+import { OrderIntakeContextService } from './order-intake-context.service';
 
 @Module({
   // `CommercialModule` entra por causa do `PosCoreGate`: sem ele declarado
@@ -28,6 +29,7 @@ import { OrderCustomerBookService } from './order-customer-book.service';
     DirectOrderService,
     OrderCustomerBookService,
     OrderAmendService,
+    OrderIntakeContextService,
   ],
   exports: [
     OrdersService,

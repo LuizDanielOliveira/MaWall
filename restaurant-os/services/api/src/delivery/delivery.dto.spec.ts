@@ -227,3 +227,68 @@ describe('Delivery DTOs', () => {
     ).rejects.toThrow();
   });
 });
+
+/**
+ * AS DUAS OBSERVACOES DA ENTREGA DO PAINEL (08/11/2026): a de cada item (a
+ * mesma regra do balcao, teto 140) e a livre do pedido (teto 200). O pipe roda
+ * com a MESMA configuracao do servidor: o que sai daqui e o que o servico
+ * recebe.
+ */
+describe('CreateDeliveryDto: observacoes', () => {
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  });
+  const body = (extra: Record<string, unknown>, notes?: unknown) => ({
+    customerName: 'Marina Alves',
+    address: 'Rua das Flores, 123',
+    items: [
+      {
+        productId: 'product-1',
+        qty: 1,
+        ...(notes === undefined ? {} : { notes }),
+      },
+    ],
+    ...extra,
+  });
+  const run = (value: unknown) =>
+    pipe.transform(value, {
+      type: 'body',
+      metatype: CreateDeliveryDto,
+    }) as Promise<CreateDeliveryDto>;
+
+  it('aceita as duas observacoes e as entrega aparadas', async () => {
+    const dto = await run(
+      body({ note: '  deixar na portaria ' }, ' sem cebola  '),
+    );
+    expect(dto.note).toBe('deixar na portaria');
+    expect(dto.items[0].notes).toBe('sem cebola');
+  });
+
+  it.each(['', '   ', null])(
+    'observacao vazia (%p) vira ausente nos dois niveis',
+    async (empty) => {
+      const dto = await run(body({ note: empty }, empty));
+      expect(dto.note).toBeUndefined();
+      expect(dto.items[0].notes).toBeUndefined();
+    },
+  );
+
+  it('segura o teto da observacao do item em 140', async () => {
+    await expect(run(body({}, 'a'.repeat(140)))).resolves.toBeDefined();
+    await expect(run(body({}, 'a'.repeat(141)))).rejects.toThrow();
+  });
+
+  it('segura o teto da observacao da entrega em 200', async () => {
+    await expect(
+      run(body({ note: `  ${'b'.repeat(200)}  ` })),
+    ).resolves.toBeDefined();
+    await expect(run(body({ note: 'b'.repeat(201) }))).rejects.toThrow();
+  });
+
+  it('recusa observacao que nao e texto em vez de descarta-la', async () => {
+    await expect(run(body({ note: 7 }))).rejects.toThrow();
+    await expect(run(body({}, ['sem cebola']))).rejects.toThrow();
+  });
+});

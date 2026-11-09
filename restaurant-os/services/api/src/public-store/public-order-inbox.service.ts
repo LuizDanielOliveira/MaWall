@@ -1674,6 +1674,13 @@ export class PublicOrderInboxService
             modifierId: modifier.modifierId,
             quantity: modifier.quantity,
           })),
+          // A observacao do cliente no item ("sem cebola") vai para
+          // `OrderItem.notes`, que a comanda imprime embaixo do item — como o
+          // caminho da mesa sempre fez (`aceitarNaMesa`). Ate 08/11/2026 ela
+          // morria aqui na entrega e na retirada. Ja chega saneada e cortada
+          // na entrada (`sanitizeText`, `ITEM_NOTE_MAX`); `DirectOrderService`
+          // nao poe teto de proposito: pedido pago nao e recusado por recado.
+          notes: line.note ?? undefined,
         })),
       },
       // MESMA transação do `Order`. Duas coisas moram aqui:

@@ -1,5 +1,9 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { DirectOrderModifierDto } from '../orders/dto/create-direct-order.dto';
+import {
+  ITEM_NOTE_MAX_LENGTH,
+  trimmedOrAbsent,
+} from '../orders/dto/optional-text';
 import { PanelPaymentIntentDto } from '../orders/dto/panel-payment-intent.dto';
 import {
   ArrayMaxSize,
@@ -31,6 +35,7 @@ import {
   MAX_MONEY_INPUT_CENTS,
   MAX_PUBLIC_ORDER_CENTS,
 } from '@restaurant-os/money-core';
+import { DELIVERY_NOTE_MAX_LENGTH } from './delivery-fulfillment-note';
 import { COLLECT_RESOLUTION_OUTCOMES } from './delivery-run-collect-plan';
 import {
   DELIVERY_INCIDENT_INSTRUCTION_MAX_LENGTH,
@@ -163,6 +168,17 @@ export class DeliveryItemDto {
   @ValidateNested({ each: true })
   @Type(() => DirectOrderModifierDto)
   modifiers?: DirectOrderModifierDto[];
+
+  /**
+   * OBSERVACAO DO ITEM, a mesma da venda de balcao (`DirectOrderItemDto.notes`):
+   * mesmo teto e mesma normalizacao, para os dois caminhos envelhecerem
+   * juntos. Vai para `OrderItem.notes` do pedido que a entrega cria.
+   */
+  @IsOptional()
+  @Transform(trimmedOrAbsent)
+  @IsString()
+  @MaxLength(ITEM_NOTE_MAX_LENGTH)
+  notes?: string;
 }
 
 export class CreateDeliveryDto {
@@ -217,6 +233,21 @@ export class CreateDeliveryDto {
   @MinLength(3)
   @MaxLength(200)
   outOfRangeReason?: string;
+
+  /**
+   * OBSERVACAO LIVRE DA ENTREGA ("deixar na portaria", "troco ja separado").
+   *
+   * Ate 08/11/2026 nao havia onde escrever: `Order.fulfillmentNote` da entrega
+   * do painel era ocupada pelo endereco, e o recado do telefone morria no
+   * papel de rascunho do caixa. Ela entra na MESMA nota, depois do endereco e
+   * do motivo de fora do raio (`deliveryFulfillmentNote`), para quem ja le essa
+   * nota (comanda, KDS, cartao do pedido) continuar lendo o endereco primeiro.
+   */
+  @IsOptional()
+  @Transform(trimmedOrAbsent)
+  @IsString()
+  @MaxLength(DELIVERY_NOTE_MAX_LENGTH)
+  note?: string;
 
   /**
    * Como o cliente vai pagar na porta. Opcional no contrato (telas antigas
