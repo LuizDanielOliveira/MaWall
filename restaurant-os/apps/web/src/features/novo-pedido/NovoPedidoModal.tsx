@@ -580,9 +580,12 @@ function HeldList({
 }) {
   const { t } = useTranslation();
   const discarded = pendingDiscard(owner);
+  // Espera cheia (10, e o descarte com Desfazer): linhas compactas e sem a
+  // dica, para a lista inteira caber abaixo do botao a 768 px de altura (24).
+  const full = drafts.length >= 9;
   return (
-    <>
-      <p className="np-pop-hint">{t("novoPedido.held.hint")}</p>
+    <div className="np-held" data-full={full ? "" : undefined}>
+      {full ? null : <p className="np-pop-hint">{t("novoPedido.held.hint")}</p>}
       {discarded ? (
         <div className="np-pop-line np-removed">
           <span>
@@ -647,7 +650,7 @@ function HeldList({
           </div>
         );
       })}
-    </>
+    </div>
   );
 }
 

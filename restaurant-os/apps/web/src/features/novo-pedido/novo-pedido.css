@@ -2935,6 +2935,18 @@
   width: min(400px, calc(100vw - 16px));
 }
 
+.np-held {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Espera cheia: linhas compactas (o "Retomar" continua com 44 px). */
+.np-held[data-full] .np-pop-line {
+  min-height: 46px;
+  padding-block: 1px;
+}
+
 .np-pop-hint {
   margin: 4px 8px;
   color: var(--ros-text-soft);

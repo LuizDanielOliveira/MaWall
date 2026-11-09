@@ -341,3 +341,22 @@ test("4 (retirada): a lista vinda do Nome nao vem marcada e o Enter segue; com o
   assert.equal($(".np-sugcard"), null, "o Nome buscou com o telefone completo digitado");
   await view.unmount();
 });
+
+test("24: espera cheia: a lista fica compacta e sem a dica, para caber abaixo do botao", async () => {
+  const np = setupNovoPedido();
+  const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
+  const { newDraft } = loadComponent("features/novo-pedido/model/draft.ts");
+  const now = Date.now();
+  for (let index = 0; index < 10; index += 1) {
+    const draft = newDraft({ owner: OWNER, channel: "balcao", brandId: null, now: now - 60_000 + index, key: `cheia-${index}` });
+    np.store.holdDraft({ ...draft, customer: { ...draft.customer, name: `Cliente ${index + 1}` } }, { now: now - 60_000 + index });
+  }
+  const view = await np.open();
+  await waitFor(() => $("#np-espera"), "o botao Em espera nao apareceu");
+  await click($("#np-espera"));
+  await waitFor(() => $(".np-held"), "a lista em espera nao abriu");
+  assert.ok($(".np-held").hasAttribute("data-full"), "a espera cheia nao compactou");
+  assert.equal($$(".np-held .np-pop-hint").some((element) => element.textContent.includes("novoPedido.held.hint")), false, "a dica ocupou a linha que faltava");
+  assert.equal($$(".np-held .np-pop-line").length, 10);
+  await view.unmount();
+});
