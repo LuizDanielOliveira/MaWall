@@ -302,29 +302,36 @@ function ClientForm() {
         {listOpen ? (
           <div className="np-sugcard" id="np-sug" role="listbox" aria-label={t("novoPedido.who.savedList")} key="sug">
             <p className="np-pop-hint">{t("novoPedido.who.saved", { count: suggestions.length })}</p>
-            {suggestions.map((pick, position) => (
-              <button
-                type="button"
-                key={pick.id}
-                className="np-pop-item"
-                role="option"
-                aria-selected={position === index}
-                data-active={position === index ? "" : undefined}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => accept(position)}
-              >
-                <User size={18} aria-hidden="true" />
-                <span className="np-tx">
-                  <b>{pick.name}</b>
-                  <small>
-                    {[pick.phone ? formatPhone(pick.phone) : "", pick.lastDelivery?.label.split(" \u2014 ")[0].split(", ").slice(0, 2).join(", ") ?? ""]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
-                </span>
-                {pick.lastDelivery ? <span className="np-end">{ago(t, pick.lastDelivery.at)}</span> : null}
-              </button>
-            ))}
+            {suggestions.map((pick, position) => {
+              // B6: a rua e o que o caixa confere antes do Enter: linha
+              // propria, inteira (o tipo abrevia e quebra em duas antes de
+              // cortar); o telefone vem depois.
+              const where = lastStreet(pick.lastDelivery?.label);
+              return (
+                <button
+                  type="button"
+                  key={pick.id}
+                  className="np-pop-item"
+                  role="option"
+                  aria-selected={position === index}
+                  data-active={position === index ? "" : undefined}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => accept(position)}
+                >
+                  <User size={18} aria-hidden="true" />
+                  <span className="np-tx">
+                    <b>{pick.name}</b>
+                    {where ? (
+                      <small className="np-addrline">
+                        <FitStreet street={where.street} tail={where.tail} />
+                      </small>
+                    ) : null}
+                    {pick.phone ? <small>{formatPhone(pick.phone)}</small> : null}
+                  </span>
+                  {pick.lastDelivery ? <span className="np-end">{ago(t, pick.lastDelivery.at)}</span> : null}
+                </button>
+              );
+            })}
           </div>
         ) : null}
         <div className="np-field">
@@ -373,6 +380,19 @@ function ClientForm() {
       <AddressBlock frozen={frozen} />
     </>
   );
+}
+
+/**
+ * A rua e o numero do ultimo endereco salvo ("Rua X, 120 \u2014 Apto 1, Centro,
+ * ..."): o que a sugestao mostra para o caixa conferir (B6). `null` = sem
+ * endereco.
+ */
+function lastStreet(label: string | undefined): { street: string; tail: string } | null {
+  const head = (label ?? "").split(" \u2014 ")[0].trim();
+  if (!head) return null;
+  const parts = head.split(", ");
+  if (parts.length < 2) return { street: head, tail: "" };
+  return { street: parts[0], tail: `, ${parts[1]}` };
 }
 
 /* ------------------------------ endereco -------------------------------- */

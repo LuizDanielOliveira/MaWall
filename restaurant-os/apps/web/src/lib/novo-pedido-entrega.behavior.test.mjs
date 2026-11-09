@@ -267,6 +267,29 @@ test("cliente salvo: Enter aceita e o ultimo endereco e cotado pelo ponto, sem n
   await view.unmount();
 });
 
+test("B6 (critico): a sugestao de cliente salvo mostra a rua e o numero numa linha propria, inteira; o telefone depois", async () => {
+  const { view } = await openDelivery({
+    customers: [
+      {
+        id: "c-gustavo",
+        name: "Gustavo Reis",
+        phone: "15988881005",
+        lastDelivery: { label: "Rua Humberto de Campos, 120 \u2014 Apto 3, Centro, Sorocaba", lat: -23.49, lng: -47.44, at: "2026-11-01T12:00:00.000Z" },
+      },
+    ],
+  });
+  await input($("#np-phone"), "159888");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"), "o cliente salvo nao apareceu");
+  const item = $("#np-sug .np-pop-item");
+  const [street, phone] = [...item.querySelectorAll(".np-tx small")];
+  // A rua inteira com o numero (a FitStreet abrevia e quebra antes de cortar).
+  assert.ok(street.classList.contains("np-addrline"));
+  assert.equal(street.textContent, "Rua Humberto de Campos, 120");
+  assert.equal(phone.textContent, "(15) 98888-1005");
+  await view.unmount();
+});
+
 test("fora da area: 'Virar retirada' mantem a sacola; sem permissao, so gerente libera", async () => {
   const out = (label, point) => ({ lat: point.lat, lng: point.lng, label, distanceKm: 12.4, feeCents: 1200, outOfRange: true, originConfigured: true, estimated: false, etaMinutes: 35, geometry: null, zoneIndex: -1, maxKm: 10, courierPay: null });
   const { view } = await openDelivery({ quote: out });
