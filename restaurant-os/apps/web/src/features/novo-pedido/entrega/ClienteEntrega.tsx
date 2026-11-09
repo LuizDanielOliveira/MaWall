@@ -1,5 +1,5 @@
 import "./novo-pedido-entrega.css";
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -91,6 +91,11 @@ function numberInQuery(query: string): string {
 export default function ClienteEntrega() {
   const np = useNp();
   const { mode, draft } = np;
+  // Primeira abertura: o pedaco chegou depois do foco pedido (o Telefone).
+  const { flushFocus } = np.act;
+  useLayoutEffect(() => {
+    flushFocus();
+  }, [flushFocus]);
   const address = addressOf(draft);
   const wide = mode === "wide";
   const locationQuery = useQuery({
@@ -348,6 +353,8 @@ function AddressSearch({ frozen }: { frozen: boolean }) {
   const query = address.query;
   const debounced = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const [active, setActive] = useState(0);
+  // Esc fecha a lista (o texto e o foco ficam); digitar a reabre.
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const enabled = debounced.length >= SEARCH_MIN;
   const search = useQuery({
     queryKey: ["delivery-address-search", debounced],
@@ -359,7 +366,7 @@ function AddressSearch({ frozen }: { frozen: boolean }) {
   const current = query.trim() === debounced;
   // Nada rola por dentro: na tela baixa cabem 3 resultados, na alta 4.
   const max = np.mode !== "phone" && window.innerHeight >= 860 ? 4 : 3;
-  const candidates = current && enabled ? (search.data?.candidates ?? []).slice(0, max) : [];
+  const candidates = current && enabled && dismissed !== query ? (search.data?.candidates ?? []).slice(0, max) : [];
   const searching = query.trim().length >= SEARCH_MIN && (!current || search.isFetching);
   const recent = useMemo(() => readRecent(draft.owner).slice(0, np.mode === "phone" ? 2 : 3), [draft.owner, np.mode]);
   const pick = (candidate: AddressCandidate) => {
@@ -369,6 +376,12 @@ function AddressSearch({ frozen }: { frozen: boolean }) {
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.ctrlKey || event.metaKey) return;
     const n = candidates.length;
+    if (event.key === "Escape" && n) {
+      event.preventDefault();
+      event.stopPropagation();
+      setDismissed(query);
+      return;
+    }
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && n) {
       event.preventDefault();
       setActive((value) => (value + (event.key === "ArrowDown" ? 1 : n - 1)) % n);

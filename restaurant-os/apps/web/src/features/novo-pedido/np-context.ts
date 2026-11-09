@@ -227,6 +227,8 @@ export type Actions = {
   acceptCustomer: (customer: OrderCustomerSuggestion) => void;
   /** Volta ao passo 1 (cliente e endereco). */
   goClient: () => void;
+  /** Cumpre o foco que ficou pendente (o passo chegou depois do pedido). */
+  flushFocus: () => void;
   /** Vai para os itens (passo 2). */
   toItems: () => void;
   /* mesa (W4) */

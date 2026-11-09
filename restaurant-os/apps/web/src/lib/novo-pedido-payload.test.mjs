@@ -125,3 +125,102 @@ test("corpo diferente ou outro rascunho: identidade nova (chave nova)", () => {
   assert.notEqual(a, payload.directIdentity(otherDraft, payload.directBody(otherDraft, ctx)));
   assert.ok(a.startsWith('["np-v1","direct","draft-1"'));
 });
+
+/* --------------------------- entrega (revisao 32) ------------------------- */
+
+const place = (over = {}) => ({
+  id: "aguirre",
+  label: "Rua Dom Aguirre, 1500",
+  street: "Rua Dom Aguirre",
+  houseNumber: "1500",
+  lat: -23.51,
+  lng: -47.46,
+  approx: false,
+  whole: false,
+  kind: "address",
+  city: "Sorocaba",
+  state: "SP",
+  district: "Centro",
+  ...over,
+});
+const delivery = (over = {}, addressOver = {}) => ({
+  ...draft({
+    channel: "entrega",
+    customer: { name: " Juliana Prado ", phone: "(15) 99630-2214", customerId: null },
+    payment: { mode: "depois", method: "cartao", cardKind: null, cashCents: null, editing: false },
+    note: " deixar na portaria ",
+  }),
+  address: {
+    query: "",
+    place: place(),
+    number: "1500",
+    noNumber: false,
+    complement: "Apto 12",
+    reference: "",
+    pin: null,
+    approxOk: false,
+    confirmed: true,
+    tried: false,
+    quote: { state: "ready", feeCents: 500, km: 2.4, out: false },
+    force: false,
+    reason: "",
+    ...addressOver,
+  },
+  ...over,
+});
+const dctx = { itemNotes: false, deliveryNote: false };
+
+test("entrega: nome, telefone, endereco composto, ponto confirmado e itens com qty", () => {
+  const body = payload.deliveryBody(delivery(), dctx);
+  assert.equal(body.customerName, "Juliana Prado");
+  assert.equal(body.phone, "15996302214");
+  assert.equal(body.address, "Rua Dom Aguirre, 1500 — Apto 12, Centro, Sorocaba, SP");
+  assert.equal(body.lat, -23.51);
+  assert.equal(body.lng, -47.46);
+  assert.deepEqual(body.items[0], { productId: "smash", qty: 2, modifiers: [{ modifierId: "bacon", quantity: 1 }, { modifierId: "aoponto", quantity: 1 }] });
+  assert.deepEqual(body.items[1], { productId: "coca", qty: 1 });
+  assert.equal("note" in body, false, "nota sem o servidor que a guarda");
+  assert.equal("outOfRangeReason" in body, false);
+  assert.equal("brandId" in body, false);
+});
+
+test("entrega: a nota so com delivery-note (ate 200); a do item so com item-notes (ate 140)", () => {
+  const noted = delivery({ note: "a".repeat(260), lines: [line({ note: "b".repeat(200) })] });
+  assert.equal("note" in payload.deliveryBody(noted, dctx), false);
+  assert.equal(payload.deliveryBody(noted, { ...dctx, deliveryNote: true }).note.length, 200);
+  assert.equal("notes" in payload.deliveryBody(noted, dctx).items[0], false);
+  assert.equal(payload.deliveryBody(noted, { ...dctx, itemNotes: true }).items[0].notes.length, 140);
+});
+
+test("entrega: as quatro formas; o troco so com dinheiro", () => {
+  const forms = { dinheiro: "CASH_ON_DELIVERY", cartao: "CARD_ON_DELIVERY", pix: "PIX_ON_DELIVERY", vale: "VOUCHER_ON_DELIVERY" };
+  for (const [method, intent] of Object.entries(forms)) {
+    const body = payload.deliveryBody(delivery({ payment: { mode: "depois", method, cardKind: null, cashCents: 10_000, editing: false } }), dctx);
+    assert.deepEqual(body.payment, { paymentIntent: intent, cashTenderedCents: method === "dinheiro" ? 10_000 : null });
+  }
+});
+
+test("entrega: fora da area so com liberacao e motivo (>= 3, ate 200); marca real", () => {
+  const out = (force, reason) => delivery({}, { quote: { state: "ready", feeCents: 1200, km: 12.4, out: true }, force, reason });
+  assert.equal("outOfRangeReason" in payload.deliveryBody(out(false, "cliente antigo"), dctx), false);
+  assert.equal("outOfRangeReason" in payload.deliveryBody(out(true, "ok"), dctx), false);
+  assert.equal(payload.deliveryBody(out(true, "c".repeat(300)), dctx).outOfRangeReason.length, 200);
+  assert.equal(payload.deliveryBody(delivery({ brandId: "b-sabor" }), dctx).brandId, "b-sabor");
+  assert.equal("brandId" in payload.deliveryBody(delivery({ brandId: "none" }), dctx), false);
+});
+
+test("entrega: a identidade ignora a ordem dos itens e muda com o corpo ou o rascunho", () => {
+  const one = delivery();
+  const body = payload.deliveryBody(one, dctx);
+  const swapped = payload.deliveryBody({ ...one, lines: [...one.lines].reverse() }, dctx);
+  assert.equal(payload.deliveryIdentity(one, body), payload.deliveryIdentity(one, swapped));
+  assert.ok(payload.deliveryIdentity(one, body).startsWith('["np-v1","delivery","draft-1"'));
+  const other = payload.deliveryBody(delivery({ note: "x" }), { ...dctx, deliveryNote: true });
+  assert.notEqual(payload.deliveryIdentity(one, body), payload.deliveryIdentity(one, other));
+  assert.notEqual(payload.deliveryIdentity(one, body), payload.deliveryIdentity({ key: "draft-2" }, body));
+});
+
+test("o numero digitado vence o do provedor no endereco que vai (72)", () => {
+  const body = payload.deliveryBody(delivery({}, { number: "1502", approxOk: true }), dctx);
+  assert.match(body.address, /^Rua Dom Aguirre, 1502/);
+});

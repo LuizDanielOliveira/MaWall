@@ -219,6 +219,8 @@ test("criar: so com endereco revisado + taxa pronta + forma; corpo, ponto e chav
   await click($(".np-primary"));
   await waitFor(() => np.calls.delivery.length === 1, "nao criou");
   const sent = np.calls.delivery[0];
+  // O numero conferido e o que foi cotado (72).
+  assert.match(np.calls.quotes.at(-1).label, /^Rua Dom Aguirre, 1500/);
   assert.equal(sent.body.customerName, "Juliana Prado");
   assert.equal(sent.body.phone, "15996302214");
   assert.equal(sent.body.address, "Rua Dom Aguirre, 1500 — Apto 12, Centro, Sorocaba, SP · Ref.: portao azul");
@@ -392,5 +394,46 @@ test("o passo nunca muda sozinho: digitar a referencia com pausas, com a cotacao
   await key($("#np-ref"), { key: "Enter" });
   await waitFor(() => tile("Batata Trufada"), "Enter na referencia nao seguiu para os itens");
   await waitFor(() => document.activeElement?.id === "np-search", "o foco nao foi para a busca do cardapio");
+  await view.unmount();
+});
+
+test("14/16: abrir a Entrega leva o foco ao Telefone (o passo chega sob demanda)", async () => {
+  const { view } = await openDelivery();
+  await waitFor(() => document.activeElement?.id === "np-phone", "o foco nao foi para o Telefone");
+  await view.unmount();
+});
+
+test("19: Esc com a lista de enderecos aberta fecha so a lista; o texto e o foco ficam, e o Esc seguinte guarda", async () => {
+  const { np, view } = await openDelivery();
+  await typeAddress("rua aguirre");
+  $("#np-addr").focus();
+  await key($("#np-addr"), { key: "Escape" });
+  assert.deepEqual(np.outcomes, [], "o Esc da lista pos o pedido em espera");
+  assert.equal($("#np-addrlist"), null, "a lista continuou aberta");
+  assert.equal($("#np-addr").value, "rua aguirre");
+  assert.equal(document.activeElement?.id, "np-addr");
+  await key($("#np-addr"), { key: "Escape" });
+  await waitFor(() => np.outcomes.length === 1, "o segundo Esc nao guardou");
+  assert.equal(np.outcomes[0].kind, "held");
+  await view.unmount();
+});
+
+test("39: o Conferir mostra a taxa da entrega no rodape", async () => {
+  const { view } = await openDelivery();
+  await input($("#np-phone"), "15996302214");
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"));
+  await click(tile("Batata Trufada"));
+  await click($("#np-cartmenu"));
+  const open = await waitFor(() => $$("button").find((element) => element.textContent.includes("novoPedido.cart.conferir")), "o Conferir nao apareceu no menu");
+  void open;
+  await click($$("button").find((element) => element.textContent.includes("novoPedido.cart.conferir")));
+  await waitFor(() => $("#np-cf-fee"), "o Conferir nao mostrou a taxa");
+  assert.match($("#np-cf-fee").textContent, /novoPedido\.totals\.fee R\$ 5,00/);
   await view.unmount();
 });

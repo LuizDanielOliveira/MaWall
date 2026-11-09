@@ -229,6 +229,15 @@
 
 /* ------------------------------ Botoes --------------------------------- */
 
+/* Sem filial ativa: a frase ao lado do "Novo pedido" (ate 2 linhas). */
+.tudo-nobranch {
+  max-inline-size: 15rem;
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
 .tudo-btn {
   --tudo-btn-h: 40px;
   display: inline-flex;

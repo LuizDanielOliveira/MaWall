@@ -190,3 +190,24 @@ test("tirar a ultima linha recusada volta o botao ao normal", () => {
   draft = reduceDraft(draft, { type: "remove", key: "l1" });
   assert.equal(draft.submit.state, "idle");
 });
+
+test("trocar de canal mantem o rascunho inteiro: endereco cotado, forma, nota e marca (74)", () => {
+  let draft = { ...base("entrega"), brandId: "b-sabor", note: "portao azul" };
+  draft = reduceDraft(draft, { type: "add", line: line() });
+  draft = reduceDraft(draft, {
+    type: "address",
+    patch: {
+      place: { id: "p", label: "Rua A, 10", street: "Rua A", houseNumber: "10", lat: -23.5, lng: -47.4, whole: true, kind: "address" },
+      number: "10",
+      complement: "Apto 1",
+      reference: "portao",
+      confirmed: true,
+      quote: { state: "ready", feeCents: 500, km: 2, out: false },
+    },
+  });
+  draft = reduceDraft(draft, { type: "payment", patch: { mode: "agora", method: "pix", editing: false } });
+  const before = draft;
+  draft = reduceDraft(draft, { type: "channel", channel: "retirada" });
+  draft = reduceDraft(draft, { type: "channel", channel: "entrega" });
+  assert.deepEqual({ ...draft, channel: before.channel }, before);
+});

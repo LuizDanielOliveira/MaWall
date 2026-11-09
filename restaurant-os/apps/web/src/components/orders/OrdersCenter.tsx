@@ -586,9 +586,10 @@ export function OrdersCenter({
   const owner = useDraftOwner(useAuth().user);
   const held = useHeldDrafts(owner);
 
-  // "N" abre o Novo pedido (fora de campo, sem outra camada aberta).
+  // "N" abre o Novo pedido (fora de campo, sem outra camada aberta). Sem
+  // filial ativa nao ha de quem guardar o rascunho: o botao diz por que.
   useEffect(() => {
-    if (!canCreate) return;
+    if (!canCreate || !owner) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "n" && event.key !== "N") return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
@@ -600,7 +601,7 @@ export function OrdersCenter({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canCreate]);
+  }, [canCreate, owner]);
 
   useEffect(() => {
     if (novoPedido && !canCreate) setNovoPedido(null);
@@ -1602,6 +1603,8 @@ export function OrdersCenter({
               {canCreate && (
                 <button
                   className="orders-new-delivery"
+                  disabled={!owner}
+                  aria-describedby={owner ? undefined : "orders-new-nobranch"}
                   onPointerEnter={prefetchNovoPedido}
                   onFocus={prefetchNovoPedido}
                   onClick={() => setNovoPedido({ resumeKey: null })}
@@ -1609,6 +1612,11 @@ export function OrdersCenter({
                   <Plus size={16} /> {t("orders.center.newOrder")}
                 </button>
               )}
+              {canCreate && !owner ? (
+                <span className="orders-new-nobranch" id="orders-new-nobranch" role="status">
+                  {t("orders.center.noBranch")}
+                </span>
+              ) : null}
 
               <OrdersDisclosure
                 className="orders-tools"

@@ -571,7 +571,11 @@ function HeldList({
       <p className="np-pop-hint">{t("novoPedido.held.hint")}</p>
       {discarded ? (
         <div className="np-pop-line np-removed">
-          <span>{t("novoPedido.held.discarded", { name: discarded.customer.name.trim() || t("novoPedido.held.noName") })}</span>
+          <span>
+            {t(discarded.full ? "novoPedido.held.full" : "novoPedido.held.discarded", {
+              name: discarded.customer.name.trim() || t("novoPedido.held.noName"),
+            })}
+          </span>
           <button type="button" className="np-link" onClick={() => undoDiscard(owner)}>
             <Undo2 size={16} aria-hidden="true" />
             {t("novoPedido.held.undo")}

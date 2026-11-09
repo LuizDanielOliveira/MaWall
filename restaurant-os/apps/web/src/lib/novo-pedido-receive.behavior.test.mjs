@@ -19,7 +19,9 @@ import { $, button, clearHeld, setupNovoPedido, tile, unmountAll, waitOutcome } 
  * - sem `bill.payment.register`, o "Cobrar agora" nao existe.
  */
 
-const BILL = { id: "bill-1", totalCents: 2890, paidCents: 0, status: "OPEN" };
+// A conta do servidor NAO e o total da sacola (2890): receber o valor errado
+// aparece (revisao 35).
+const BILL = { id: "bill-1", totalCents: 3190, paidCents: 0, status: "OPEN" };
 
 test.beforeEach(() => {
   clearHeld();
@@ -51,13 +53,13 @@ test("dinheiro: cria, recebe nas duas chamadas e o troco e o numero grande", asy
     paymentIntent: "CASH_ON_DELIVERY",
     cashTenderedCents: null,
   });
-  assert.deepEqual(np.calls.payments, [{ billId: "bill-1", body: { method: "CASH", amountCents: 2890 } }]);
+  assert.deepEqual(np.calls.payments, [{ billId: "bill-1", body: { method: "CASH", amountCents: 3190 } }]);
   assert.deepEqual(np.calls.confirms, [
-    { billId: "bill-1", body: { method: "CASH", amountCents: 2890 }, key: "pay-1" },
+    { billId: "bill-1", body: { method: "CASH", amountCents: 3190 }, key: "pay-1" },
   ]);
   assert.equal(np.outcomes[0].kind, "created");
   assert.equal(np.outcomes[0].tone, "ok");
-  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.change R\$ 21,10/);
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.change R\$ 18,10/);
   await view.unmount();
 });
 
@@ -94,7 +96,7 @@ test("o pagamento que falha nunca recria o pedido; Tentar de novo so recebe; Cob
   await click($("#np-pay-later"));
   assert.equal(np.outcomes.length, 1);
   assert.equal(np.outcomes[0].tone, "warn");
-  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.due R\$ 28,90/);
+  assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.due R\$ 31,90/);
   assert.equal(np.calls.direct.length, 1);
   await view.unmount();
 });
@@ -117,7 +119,7 @@ test("sem caixa aberto: pede o motivo e recebe na carteira com ele", async () =>
   assert.equal(np.calls.direct.length, 1);
   assert.deepEqual(np.calls.payments[1].body, {
     method: "PIX_EXTERNAL",
-    amountCents: 2890,
+    amountCents: 3190,
     walletReason: "caixa abre as 18h",
   });
   await view.unmount();
@@ -145,5 +147,16 @@ test("Cobrar depois (padrao) cria sem receber e o cartao diz que foi para a cozi
   await waitOutcome(np, 1);
   assert.equal(np.calls.payments.length, 0);
   assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.created/);
+  await view.unmount();
+});
+
+test("conta ja paga em parte: recebe so o que falta (3190 - 1000 = 2190)", async () => {
+  const np = setupNovoPedido({ directResults: [{ bill: { ...BILL, paidCents: 1000 } }] });
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.pix"));
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.deepEqual(np.calls.payments[0].body, { method: "PIX_EXTERNAL", amountCents: 2190 });
   await view.unmount();
 });

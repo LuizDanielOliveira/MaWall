@@ -30,6 +30,7 @@ const ptBRNovoPedido = {
       resume: "Retomar",
       discard: "Descartar o pedido de {{name}}",
       discarded: "{{name}} descartado",
+      full: "Espera cheia: {{name}} foi apagado",
       undo: "Desfazer",
       frozen: "envio a confirmar",
       none: "Nenhum pedido em espera.",

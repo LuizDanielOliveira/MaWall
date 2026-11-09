@@ -27,6 +27,7 @@ const ptBRTudo = {
       drawer: "Na gaveta",
       drawerClosed: "Caixa fechado",
       newOrder: "Novo pedido",
+      noBranch: "Sem filial ativa. Saia e entre de novo escolhendo a filial.",
       resumeHeld: "Retomar ({{count}})",
       undoDiscard: "Desfazer descarte",
       noMatch: "Nenhum pedido com “{{query}}”",

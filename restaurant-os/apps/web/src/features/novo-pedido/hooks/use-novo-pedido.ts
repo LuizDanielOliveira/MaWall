@@ -691,12 +691,19 @@ export function useNovoPedido(
 
   /* --------------------------------- foco ---------------------------------- */
 
+  // O foco pedido para um elemento que ainda nao chegou (o passo da entrega
+  // vem num pedaco sob demanda): fica pendente e o passo o cumpre ao montar.
+  const pendingFocus = useRef<{ selector: string; select: boolean } | null>(null);
   const focus = useCallback(
     (selector: string, select = false) => {
+      pendingFocus.current = null;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const element = dialogRef.current?.querySelector<HTMLElement>(selector);
-          if (!element) return;
+          if (!element) {
+            pendingFocus.current = { selector, select };
+            return;
+          }
           element.focus({ preventScroll: true });
           if (select && element instanceof HTMLInputElement) element.select();
         }),
@@ -1174,6 +1181,10 @@ export function useNovoPedido(
       };
       const fallback = draftRef.current.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone";
       focus((lack && target[lack]) || fallback);
+    },
+    flushFocus: () => {
+      const pending = pendingFocus.current;
+      if (pending) focus(pending.selector, pending.select);
     },
     toItems: () => {
       setUi({ tab: "menu", view: "menu" });

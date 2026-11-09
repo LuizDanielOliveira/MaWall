@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
-import { payText } from "./pay-text";
+import { payText, feeLabel } from "./pay-text";
 import type { Line, PayMethod } from "../model/draft";
 import {
   MAX_NAME,
@@ -60,12 +60,27 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const box = useBox(ref);
   const [hidden, setHidden] = useState(0);
+  // Linhas cujo nome passou de 2 linhas com o valor ao lado: o valor desce
+  // (A4). Fica marcado por linha e largura, para nao oscilar.
+  const priceBelow = useRef(new Set<string>());
 
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     const kids = [...element.children].filter((kid): kid is HTMLElement => kid.hasAttribute("data-line"));
     kids.forEach((kid) => kid.removeAttribute("data-off"));
+    const width = Math.round(box.w);
+    for (const kid of kids) {
+      const key = kid.getAttribute("data-k");
+      if (!key) continue;
+      const id = `${key}|${width}`;
+      if (!priceBelow.current.has(id)) {
+        const name = kid.querySelector(".np-nm");
+        if (name && name.getClientRects().length > 2) priceBelow.current.add(id);
+      }
+      if (priceBelow.current.has(id)) kid.setAttribute("data-pb", "");
+      else kid.removeAttribute("data-pb");
+    }
     const outer = (kid: HTMLElement) => {
       const style = getComputedStyle(kid);
       return kid.offsetHeight + (Number.parseFloat(style.marginTop) || 0) + (Number.parseFloat(style.marginBottom) || 0);
@@ -1321,18 +1336,7 @@ export function Totals() {
   const items = itemsTotal(draft.lines);
   const delivery = draft.channel === "entrega" && !draft.created;
   const fee = delivery ? deliveryFee(draft) : null;
-  const address = delivery ? addressOf(draft) : null;
-  const feeText = !delivery
-    ? null
-    : fee != null
-      ? t("novoPedido.totals.fee", { amount: np.money(fee) })
-      : address?.quote?.state === "loading"
-        ? t("novoPedido.totals.feeLoading")
-        : address?.quote?.state === "error"
-          ? t("novoPedido.totals.feeRetry")
-          : quoteReady(address!)?.out
-          ? t("novoPedido.totals.feeDecide")
-          : t("novoPedido.totals.feeNone");
+  const feeText = feeLabel(np);
   if (np.change) {
     return (
       <div className="np-totals np-has-change" aria-live="polite">

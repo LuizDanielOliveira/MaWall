@@ -450,6 +450,7 @@ export function TudoScreen({
         (event.key === "n" || event.key === "N") &&
         !typing &&
         access.create &&
+        owner &&
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey &&
@@ -471,7 +472,7 @@ export function TudoScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [access.create, endPicking, novoPedido, picking, sheet]);
+  }, [access.create, endPicking, novoPedido, owner, picking, sheet]);
 
   // O modal do Novo pedido aquece no ocioso: o primeiro toque ja o encontra.
   useEffect(() => {
@@ -936,6 +937,7 @@ export function TudoScreen({
           onQuery={setQuery}
           drawer={drawer}
           canCreate={access.create}
+          noBranch={access.create && !owner}
           onNewOrder={() => setNovoPedido({ resumeKey: null })}
           held={held.count}
           heldOpen={Boolean(heldAnchor)}

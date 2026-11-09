@@ -1639,6 +1639,7 @@ const ptBR = {
       kicker: "Supervisão operacional",
       title: "Central de Pedidos",
       newOrder: "Novo pedido",
+      noBranch: "Sem filial ativa. Saia e entre de novo escolhendo a filial.",
       resumeHeld: "Retomar ({{count}})",
       undoDiscard: "Desfazer descarte",
       liveOn: "Atualização ao vivo",

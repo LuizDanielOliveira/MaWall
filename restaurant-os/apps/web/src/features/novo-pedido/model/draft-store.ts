@@ -88,12 +88,38 @@ function writeRaw(key: string, value: string | null, storage: StorageLike | null
   }
 }
 
-function writeAll(owner: Owner, drafts: Stored[], storage: StorageLike | null): boolean {
+/**
+ * Grava a lista. Passou de 10 em espera: o mais antigo sai (`cut`), e quem
+ * guardou transforma isso num descarte explicito, com "Desfazer". O desfazer
+ * passa por cima do teto (sem cascata).
+ */
+function writeAll(
+  owner: Owner,
+  drafts: Stored[],
+  storage: StorageLike | null,
+  cap = true,
+): { ok: boolean; cut: Stored[] } {
   const kept = [...drafts].sort((a, b) => b.savedAt - a.savedAt);
   const live = kept.filter((draft) => draft.live);
-  const held = kept.filter((draft) => !draft.live).slice(0, MAX_HELD);
+  const waiting = kept.filter((draft) => !draft.live);
+  const held = cap ? waiting.slice(0, MAX_HELD) : waiting;
   const all = [...live, ...held];
-  return writeRaw(heldKey(owner), all.length ? JSON.stringify({ v: 1, drafts: all }) : null, storage);
+  const ok = writeRaw(heldKey(owner), all.length ? JSON.stringify({ v: 1, drafts: all }) : null, storage);
+  return { ok, cut: cap ? waiting.slice(MAX_HELD) : [] };
+}
+
+function remember(owner: Owner, draft: Draft, reason?: "full") {
+  discard.last = { owner: heldKey(owner), draft, until: Date.now() + UNDO_MS, ...(reason ? { reason } : {}) };
+  emitHeld();
+  const timer = setTimeout(() => {
+    if (discard.last && discard.last.draft === draft) {
+      discard.last = null;
+      emitHeld();
+    }
+  }, UNDO_MS);
+  // No Node (testes) o temporizador do desfazer nao segura o processo vivo;
+  // no navegador `setTimeout` devolve um numero e a chamada opcional some.
+  (timer as unknown as { unref?: () => void }).unref?.();
 }
 
 const storageOf = (options: Options) =>
@@ -126,7 +152,13 @@ export function readHeld(owner: Owner | null, options: Options = {}): HeldDraft[
 /** "saved" no aparelho, "memory" so nesta aba, "taken" = vivo de outra aba. */
 export type SaveResult = "saved" | "memory" | "taken";
 
-function upsert(draft: Draft, live: string | undefined, storage: StorageLike | null, now: number): SaveResult {
+function upsert(
+  draft: Draft,
+  live: string | undefined,
+  storage: StorageLike | null,
+  now: number,
+  cap = true,
+): SaveResult {
   const all = readAll(draft.owner, storage, now);
   const mine = all.find((item) => item.key === draft.key);
   // Nunca toma o rascunho que outra aba abriu (ela retomou depois desta).
@@ -135,7 +167,13 @@ function upsert(draft: Draft, live: string | undefined, storage: StorageLike | n
   const stored: Stored = { ...draft, savedAt: now };
   if (live) stored.live = live;
   else delete stored.live;
-  return writeAll(draft.owner, [stored, ...others], storage) ? "saved" : "memory";
+  const { ok, cut } = writeAll(draft.owner, [stored, ...others], storage, cap);
+  // Espera cheia: o mais antigo foi apagado, e isso e um descarte com Desfazer.
+  if (cut.length) {
+    const { live: _live, ...oldest } = cut[0];
+    remember(draft.owner, oldest, "full");
+  }
+  return ok ? "saved" : "memory";
 }
 
 /** O rascunho aberto, gravado a cada mudanca e no batimento. */
@@ -147,8 +185,8 @@ export function saveLive(draft: Draft, options: Options = {}): SaveResult {
  * Fechar sem perder: o rascunho vai para "Em espera". Devolve `false` quando
  * nao coube no aparelho (fica so na memoria desta aba): quem fecha avisa.
  */
-export function holdDraft(draft: Draft, options: Options = {}): boolean {
-  const result = upsert(draft, undefined, storageOf(options), options.now ?? Date.now());
+export function holdDraft(draft: Draft, options: Options & { uncapped?: boolean } = {}): boolean {
+  const result = upsert(draft, undefined, storageOf(options), options.now ?? Date.now(), !options.uncapped);
   emitHeld();
   return result === "saved";
 }
@@ -197,6 +235,7 @@ export function dropDraft(owner: Owner, key: string, options: Options = {}) {
     owner,
     readAll(owner, storage, options.now ?? Date.now()).filter((item) => item.key !== key),
     storage,
+    false,
   );
   emitHeld();
 }
@@ -217,23 +256,15 @@ export function takeDraft(owner: Owner, key: string): Draft | null {
 /** Descartar e explicito e tem "Desfazer" por alguns segundos. */
 export function discardDraft(owner: Owner, draft: Draft) {
   dropDraft(owner, draft.key);
-  discard.last = { owner: heldKey(owner), draft, until: Date.now() + UNDO_MS };
-  emitHeld();
-  const timer = setTimeout(() => {
-    if (discard.last && discard.last.draft === draft) {
-      discard.last = null;
-      emitHeld();
-    }
-  }, UNDO_MS);
-  // No Node (testes) o temporizador do desfazer nao segura o processo vivo;
-  // no navegador `setTimeout` devolve um numero e a chamada opcional some.
-  (timer as unknown as { unref?: () => void }).unref?.();
+  remember(owner, draft);
 }
 
 export function undoDiscard(owner: Owner): Draft | null {
-  const draft = pendingDiscard(owner);
-  if (!draft) return null;
+  const last = discard.last;
+  if (!last || !pendingDiscard(owner)) return null;
   discard.last = null;
-  holdDraft(draft);
-  return draft;
+  // O desfazer passa por cima do teto: nunca empurra outro para fora. Volta
+  // o rascunho como era (sem a marca `full` que so a faixa usa).
+  holdDraft(last.draft, { uncapped: true });
+  return last.draft;
 }

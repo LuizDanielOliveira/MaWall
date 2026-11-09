@@ -1,4 +1,18 @@
 import type { useNp } from "../np-context";
+import { addressOf, deliveryFee, quoteReady } from "../model/entrega";
+
+/** A frase da taxa da entrega pelo estado da cotacao (sacola e Conferir). */
+export function feeLabel(np: ReturnType<typeof useNp>): string | null {
+  const { t, draft } = np;
+  if (draft.channel !== "entrega" || draft.created) return null;
+  const fee = deliveryFee(draft);
+  const address = addressOf(draft);
+  if (fee != null) return t("novoPedido.totals.fee", { amount: np.money(fee) });
+  if (address.quote?.state === "loading") return t("novoPedido.totals.feeLoading");
+  if (address.quote?.state === "error") return t("novoPedido.totals.feeRetry");
+  if (quoteReady(address)?.out) return t("novoPedido.totals.feeDecide");
+  return t("novoPedido.totals.feeNone");
+}
 
 /*
  * A FRASE DA FORMA DE PAGAMENTO ("Dinheiro · recebe R$ 100", "Cartao na

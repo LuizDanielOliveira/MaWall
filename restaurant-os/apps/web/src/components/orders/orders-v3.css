@@ -544,6 +544,15 @@
   color: var(--ros-info-strong);
 }
 
+/* Sem filial ativa: o "Novo pedido" diz por que nao abre (ate 2 linhas). */
+.orders-center .orders-new-nobranch {
+  max-inline-size: 16rem;
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
 /* O pouso do novo pedido: o troco (ou o que falta receber) fica no pedido. */
 .orders-center .order-row-landed,
 .orders-center .order-detail-landed {

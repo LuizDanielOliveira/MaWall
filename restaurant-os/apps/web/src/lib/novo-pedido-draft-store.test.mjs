@@ -209,3 +209,20 @@ test("lapide de criado: a outra aba sabe o codigo do pedido criado por este rasc
   store.purgeAllHeld(storage);
   assert.equal(store.createdCode(OWNER, "k1", { storage, now: 2_000 }), null);
 });
+
+test("24: a 11a na espera apaga o mais antigo como um descarte, com Desfazer; desfazer nao empurra outro para fora", () => {
+  const FULL = { tenantId: "t8", branchId: "b8", userId: "u8" };
+  const item = (key, at) => ({ ...draft(key), owner: FULL, savedAt: at });
+  const t0 = Date.now() - 60_000;
+  for (let index = 0; index < 11; index += 1) store.holdDraft(item(`d${index}`, t0 + index), { now: t0 + index });
+  const pending = store.pendingDiscard(FULL);
+  assert.equal(pending?.key, "d0", "o mais antigo saiu calado");
+  assert.equal(pending.full, true);
+  assert.equal(store.readHeld(FULL).length, 10);
+  const back = store.undoDiscard(FULL);
+  assert.equal(back?.key, "d0");
+  assert.equal("full" in back, false, "a marca da faixa foi gravada no rascunho");
+  assert.equal(store.readHeld(FULL).length, 11, "o desfazer empurrou outro para fora");
+  assert.equal(store.pendingDiscard(FULL), null);
+  store.purgeAllHeld();
+});

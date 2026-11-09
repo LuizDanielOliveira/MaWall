@@ -29,6 +29,7 @@ const enUSNovoPedido = {
       resume: "Resume",
       discard: "Discard the order of {{name}}",
       discarded: "{{name}} discarded",
+      full: "On hold is full: {{name}} was deleted",
       undo: "Undo",
       frozen: "send not confirmed",
       none: "No orders on hold.",

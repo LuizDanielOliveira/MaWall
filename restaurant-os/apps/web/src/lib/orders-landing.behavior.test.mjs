@@ -18,8 +18,7 @@ const query = require("@tanstack/react-query");
 const { QueryClient, QueryClientProvider } = query;
 const noop = () => null;
 
-test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido o tira; sem relogio", async () => {
-  const seen = { list: null, detail: null, modal: null };
+async function mountOrders(seen, OWNER) {
   const empty = { total: 0, totalCents: 0, lateCount: 0, byStatus: {}, byOrigin: {} };
   const transport = {
     orders: async () => ({ data: [], total: 0 }),
@@ -33,7 +32,6 @@ test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido 
       return key in target ? target[key] : async () => [];
     },
   });
-  const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
   const stubs = {
     "../../lib/api": { api },
     "../../auth/permissions": { usePermissions: () => ({ can: () => true }) },
@@ -108,6 +106,12 @@ test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido 
     onRefreshOperation: async () => {},
   };
   const view = await mount(OrdersCenter, properties, (child) => React.createElement(QueryClientProvider, { client }, child));
+  return { view, client };
+}
+
+test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido o tira; sem relogio", async () => {
+  const seen = { list: null, detail: null, modal: null };
+  const { view, client } = await mountOrders(seen, { tenantId: "t1", branchId: "b1", userId: "u1" });
   try {
     const newOrder = await waitFor(
       () => [...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder") && !element.disabled),
@@ -133,6 +137,29 @@ test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido 
     await act(async () => seen.list.onSelect("o2"));
     await waitFor(() => seen.list.landing === null, "sair do pedido nao tirou o pouso");
     assert.equal(seen.detail?.landing ?? null, null);
+  } finally {
+    await view.unmount();
+    client.clear();
+  }
+});
+
+test("43: sem filial ativa, 'Novo pedido' fica desabilitado e diz por que; a tecla N nao abre", async () => {
+  const seen = { list: null, detail: null, modal: null };
+  const { view, client } = await mountOrders(seen, null);
+  try {
+    const button = await waitFor(
+      () => [...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder")),
+      "o botao Novo pedido sumiu",
+    );
+    void button;
+    const newOrder = [...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder"));
+    assert.equal(newOrder.disabled, true, "o botao ficou habilitado e mudo");
+    assert.match(view.element.querySelector("#orders-new-nobranch")?.textContent ?? "", /orders\.center\.noBranch/);
+    await act(async () => {
+      window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "n", bubbles: true, cancelable: true }));
+    });
+    await flush();
+    assert.equal(seen.modal, null, "a tecla N abriu o modal sem filial");
   } finally {
     await view.unmount();
     client.clear();

@@ -11,7 +11,7 @@ import {
 import { formatPhone } from "../model/phone";
 import { Pager } from "./bits";
 import { Falta, LineRow, PayStatus, Primary, Removed } from "./Sacola";
-import { payText } from "./pay-text";
+import { payText, feeLabel } from "./pay-text";
 import { addressOf, composeAddress, quoteReady } from "../model/entrega";
 import { formatNumber } from "../../../ui/formatters";
 
@@ -67,6 +67,7 @@ export function Conferir() {
   }, [page, pages, draft, ui, box.w, box.h, np.total, np.change]);
 
   const total = np.total;
+  const fee = feeLabel(np);
   const name = draft.customer.name.trim();
   const phone = onlyDigits(draft.customer.phone).length >= PHONE_MIN_SEND ? formatPhone(draft.customer.phone) : "";
   const brand = np.brandName(draft.brandId);
@@ -164,6 +165,19 @@ export function Conferir() {
       </section>,
     );
   }
+  // Fora do largo nao ha rodape: Itens, Entrega, Total e Troco viram um bloco.
+  if (!wide) {
+    rows.push(
+      <section className="np-cf-blk" data-pg="" key="sum" id="np-cf-sum">
+        <p className="np-cf-sub">{t("novoPedido.conferir.itemsSum", { amount: np.money(itemsTotal(draft.lines)) })}</p>
+        {fee ? <p className="np-cf-sub">{fee}</p> : null}
+        <p className="np-cf-main">
+          {t("novoPedido.totals.total")} {np.money(np.total)}
+        </p>
+        {np.change ? <p className="np-cf-sub">{t("novoPedido.conferir.changeSum", { amount: np.money(np.change) })}</p> : null}
+      </section>,
+    );
+  }
   rows.push(
     <section className="np-cf-blk" data-pg="" key="pay">
       <h4 className="np-cf-h">{t("novoPedido.conferir.payment")}</h4>
@@ -204,6 +218,7 @@ export function Conferir() {
         <div className="np-cf-foot">
           <div className="np-cf-sum">
             <span>{t("novoPedido.conferir.itemsSum", { amount: np.money(itemsTotal(draft.lines)) })}</span>
+            {fee ? <span id="np-cf-fee">{fee}</span> : null}
             {np.change ? <span>{t("novoPedido.conferir.changeSum", { amount: np.money(np.change) })}</span> : null}
           </div>
           <div className="np-cf-total">

@@ -36,6 +36,7 @@ export function TudoTop({
   onQuery,
   drawer,
   canCreate,
+  noBranch = false,
   onNewOrder,
   held = 0,
   heldOpen = false,
@@ -54,6 +55,8 @@ export function TudoTop({
   onQuery: (value: string) => void;
   drawer: { open: boolean; cents: number } | null;
   canCreate: boolean;
+  /** Sem filial ativa: o botao fica, desabilitado, e diz por que. */
+  noBranch?: boolean;
   onNewOrder: () => void;
   /** Rascunhos do Novo pedido em espera (de quem esta logado). */
   held?: number;
@@ -190,8 +193,22 @@ export function TudoTop({
           {t("tudo.top.resumeHeld", { count: held })}
         </button>
       ) : null}
+      {canCreate && noBranch ? (
+        <span className="tudo-nobranch" id="tt-nobranch" role="status">
+          {t("tudo.top.noBranch")}
+        </span>
+      ) : null}
       {canCreate ? (
-        <button type="button" className="tudo-btn" data-variant="primary" data-size="lg" id="tt-new" onClick={onNewOrder}>
+        <button
+          type="button"
+          className="tudo-btn"
+          data-variant="primary"
+          data-size="lg"
+          id="tt-new"
+          disabled={noBranch}
+          aria-describedby={noBranch ? "tt-nobranch" : undefined}
+          onClick={onNewOrder}
+        >
           <Plus size={19} aria-hidden="true" />
           {t("tudo.top.newOrder")}
         </button>

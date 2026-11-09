@@ -1569,6 +1569,7 @@ const enUS: TranslationResource = {
       kicker: "Operational supervision",
       title: "Orders Center",
       newOrder: "New order",
+      noBranch: "No active branch. Sign out and in again choosing the branch.",
       resumeHeld: "Resume ({{count}})",
       undoDiscard: "Undo discard",
       liveOn: "Live updates",

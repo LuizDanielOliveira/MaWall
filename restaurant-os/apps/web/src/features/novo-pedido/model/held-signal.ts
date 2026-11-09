@@ -32,7 +32,7 @@ export const memoryOnly = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 /** O ultimo descarte, para o "Desfazer" (alguns segundos). */
-export const discard: { last: { owner: string; draft: Draft; until: number } | null } = { last: null };
+export const discard: { last: { owner: string; draft: Draft; until: number; reason?: "full" } | null } = { last: null };
 
 export function heldKey(owner: Owner) {
   return `${HELD_PREFIX}${owner.tenantId}:${owner.branchId}:${owner.userId}`;
@@ -120,11 +120,11 @@ export function heldCount(owner: Owner | null) {
   return readAll(owner, browserStorage(), Date.now()).filter((draft) => draft.live !== TAB).length;
 }
 
-export function pendingDiscard(owner: Owner | null): Draft | null {
+export function pendingDiscard(owner: Owner | null): (Draft & { full?: boolean }) | null {
   const last = discard.last;
   if (!owner || !last) return null;
   if (last.owner !== heldKey(owner) || Date.now() > last.until) return null;
-  return last.draft;
+  return last.reason === "full" ? { ...last.draft, full: true } : last.draft;
 }
 
 function removeKeys(storage: StorageLike | null, doomed: (key: string) => boolean) {
