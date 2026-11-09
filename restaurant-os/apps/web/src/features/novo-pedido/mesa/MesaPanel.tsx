@@ -238,6 +238,10 @@ function TableGrid() {
             className="np-tables"
             role="radiogroup"
             aria-label={t("novoPedido.mesa.group")}
+            // O tamanho da pagina e o total que a grade declara: o portao de
+            // navegador confere os ladrilhos desenhados contra eles.
+            data-page-size={per}
+            data-total={list.length}
             style={{ ["--cols" as string]: fit.cols, ["--tw" as string]: `${fit.w}px`, ["--th" as string]: `${fit.h}px` }}
             onKeyDown={onKey}
           >

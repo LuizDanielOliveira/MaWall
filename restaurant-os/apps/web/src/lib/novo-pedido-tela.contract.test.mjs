@@ -207,8 +207,52 @@ test("66: o chip '+N' das categorias nao tem aria-checked e o grupo de radios so
 test("70: a foto de interacao de Pedidos sai com o Novo pedido aberto", () => {
   const gate = read("../../../../scripts/check-web-browser-quality.mjs");
   const orders = gate.slice(gate.indexOf('if (pathname === "/app/orders")'), gate.indexOf('if (pathname === "/app/sell")'));
-  assert.match(orders, /if \(deliveryClosed && orderOpener\?\.isConnected\) \{\s*orderOpener\.click\(\);/);
-  assert.match(orders, /return dialog && isVisible\(dialog\) \? dialog : null;/);
+  // Depois do ciclo da Mesa (que fecha com o Esc dela), o "Novo pedido" reabre
+  // para a foto.
+  const afterTable = orders.slice(orders.indexOf("result.checks.push(tableCheck);"));
+  assert.match(afterTable, /if \(!document\.querySelector\("\.np-modal"\) && orderOpener\?\.isConnected\) \{\s*orderOpener\.click\(\);/);
+  assert.match(afterTable, /return dialog && isVisible\(dialog\) \? dialog : null;/);
+});
+
+test("Mesa 59: o Esc da Entrega parte da Entrega; a Mesa tem ciclo, Esc e volta do foco proprios", () => {
+  const gate = read("../../../../scripts/check-web-browser-quality.mjs");
+  const orders = gate.slice(gate.indexOf('if (pathname === "/app/orders")'), gate.indexOf('if (pathname === "/app/sell")'));
+  const firstEsc = orders.indexOf('key: "Escape"');
+  const deliveryRecord = orders.indexOf('name: "order-delivery-step"');
+  const tableClick = orders.indexOf("tableTrigger.click();");
+  assert.ok(firstEsc > 0 && firstEsc < deliveryRecord && deliveryRecord < tableClick, "o Esc da Entrega vem antes da Mesa");
+  assert.ok(orders.indexOf('const tableTrigger = tableDialog?.querySelector(') > deliveryRecord, "a Mesa abre no dialogo reaberto");
+  assert.match(orders, /tableCheck\.closed = Boolean\(await waitFor\(\(\) => !document\.querySelector\("\.np-modal"\) \|\| null\)\);/);
+  assert.match(orders, /tableCheck\.focusRestored = document\.activeElement === orderOpener/);
+  assert.match(orders, /tableCheck\.transitionBodyLocked = getComputedStyle\(document\.body\)\.overflow === "hidden";/);
+  assert.match(orders, /failures\.push\("order dialog on the table step does not close and restore its launcher"\)/);
+});
+
+test("Mesa 52: o portao mede a grade de verdade, o corte, as paginas e o filtro com 40 mesas", () => {
+  const gate = read("../../../../scripts/check-web-browser-quality.mjs");
+  const orders = gate.slice(gate.indexOf('if (pathname === "/app/orders")'), gate.indexOf('if (pathname === "/app/sell")'));
+  // Sem a aba com o dono da fixture: reprova, nao pula.
+  assert.match(orders, /if \(!tableCheck\.present\) \{\s*failures\.push\("order intake hides the table channel from the fixture owner"\);/);
+  // A variante de 40 mesas liga ANTES do 1o GET /api/tables (o clique na aba).
+  const many = orders.indexOf("globalThis.__restaurantOsQualityManyTables = true");
+  assert.ok(many > 0 && many < orders.indexOf("tableTrigger.click();"));
+  for (const field of [
+    "gridVisible", "alerts", "focusOnGrid", "stablePage", "tilesClipped", "boxOverflow", "sideContained",
+    "lowContrast", "pagesOk", "filterOk", "filterEscClears", "gridStableOnPick", "cardContained", "cardOverflow",
+  ]) {
+    assert.match(orders, new RegExp(`tableCheck\\.${field}`), field);
+  }
+  // A variante e inerte, da pagina (nao do sessionStorage) e so de GET /api/tables;
+  // a fixture compartilhada das mesas continua com 8.
+  const variant = gate
+    .slice(gate.indexOf("// MESAS DE SOBRA"), gate.indexOf("const value = activeFixtures[url.pathname];"))
+    .replace(/^\s*\/\/.*$/gm, "");
+  assert.match(variant, /globalThis\.__restaurantOsQualityManyTables === true/);
+  assert.match(variant, /url\.pathname === "\/api\/tables"/);
+  assert.doesNotMatch(variant, /sessionStorage/);
+  assert.doesNotMatch(variant, /`|\$\{/, "o trecho vive dentro de um modelo de texto");
+  const shared = gate.slice(gate.indexOf("const operationalTables = ["), gate.indexOf("].map(([id, code, status, currentSessionId], index) => ({"));
+  assert.equal((shared.match(/\["quality-table-\d+"/g) ?? []).length, 8);
 });
 
 test("40: a marca sem produto diz 'Nenhum produto' (pt conta 0 como singular)", async () => {
