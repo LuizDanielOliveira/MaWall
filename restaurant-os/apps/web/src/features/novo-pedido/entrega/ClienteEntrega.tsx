@@ -39,7 +39,8 @@ import {
 import { readRecent } from "../model/recent-places";
 import { formatPhone, looksLikePhone, normalizePhone, splitNamePaste, splitPhoneInput } from "../model/phone";
 import { onlyDigits } from "../model/rules";
-import { FitStreet, phoneBackspace } from "../ui/bits";
+import { FitStreet } from "../ui/bits";
+import { phoneBackspace } from "../ui/phone-keys";
 
 /*
  * O PASSO 1 DA ENTREGA: cliente e endereco (chunk sob demanda, so ao abrir o

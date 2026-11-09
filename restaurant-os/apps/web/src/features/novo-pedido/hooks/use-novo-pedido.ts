@@ -2672,12 +2672,9 @@ export function useNovoPedido(
     if (created?.billId && current.submit.state === "payunknown") {
       sendingRef.current = true;
       dispatch({ type: "submit", submit: { state: "sending", stage: "check", tries } });
-      let fate: PaymentFate | null = null;
-      try {
-        fate = await readFate(created.billId, created.paying?.body ?? null);
-      } finally {
+      const fate = await readFate(created.billId, created.paying?.body ?? null).finally(() => {
         sendingRef.current = false;
-      }
+      });
       if (fate?.kind === "received") {
         if (created.paying) await releasePaymentKey(created.billId, created.paying.body).catch(() => undefined);
         landReceived(current, fate, tries);

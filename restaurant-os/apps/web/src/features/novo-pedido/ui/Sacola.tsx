@@ -44,7 +44,8 @@ import { changeSuggestions } from "../../../components/orders/payment-choice";
 import { formatNumber, formatTime, parseMoneyInput } from "../../../ui/formatters";
 import { formatPhone, looksLikePhone, normalizePhone, splitNamePaste, splitPhoneInput } from "../model/phone";
 import { useCustomerSuggestions } from "../../../components/orders/use-customer-suggestions";
-import { FitStreet, Money, PopFrame, phoneBackspace } from "./bits";
+import { FitStreet, Money, PopFrame } from "./bits";
+import { phoneBackspace } from "./phone-keys";
 import { roveKeys } from "./rove";
 
 /*
