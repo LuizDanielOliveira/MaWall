@@ -18,10 +18,13 @@ const query = require("@tanstack/react-query");
 const { QueryClient, QueryClientProvider } = query;
 const noop = () => null;
 
-async function mountOrders(seen, OWNER, { can = () => true, extra = {} } = {}) {
+async function mountOrders(seen, OWNER, { can = () => true, extra = {}, orders = () => [] } = {}) {
   const empty = { total: 0, totalCents: 0, lateCount: 0, byStatus: {}, byOrigin: {} };
   const transport = {
-    orders: async () => ({ data: [], total: 0 }),
+    orders: async () => {
+      const data = orders();
+      return { data, total: data.length };
+    },
     ordersSummary: async () => empty,
     channelDisputes: async () => [],
     channelOrdersAwaitingCursor: async () => ({ items: [], summary: { total: 0, oldestCreatedAt: null } }),
@@ -198,5 +201,37 @@ test("21: Pedidos so passa o 'Receber' a quem registra pagamento e ve Contas", a
       await denied.view.unmount();
       denied.client.clear();
     }
+  }
+});
+
+test("M2-6: lancar sobre o rascunho que a lista ja via (a mesa) acende o selo NOVO, um so", async () => {
+  const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
+  const draft = { id: "o-garcom", status: "DRAFT", items: [], kitchenTickets: [], payments: [], totalCents: 2890 };
+  let current = [draft];
+  const seen = { list: null, detail: null, modal: null };
+  const { view, client } = await mountOrders(seen, OWNER, { orders: () => current });
+  try {
+    // A primeira leitura ja traz o rascunho do garcom: nunca acende sozinha.
+    await waitFor(() => seen.list && seen.list.loading === false, "a primeira leitura nao chegou");
+    await flush();
+    assert.equal(seen.list.newOrderIds.has("o-garcom"), false);
+    await click([...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder")));
+    await waitFor(() => seen.modal, "o modal nao abriu");
+    current = [{ ...draft, status: "SENT" }];
+    await act(async () => {
+      seen.modal.onClose({ kind: "created", orderId: "o-garcom", code: "#M-03", channel: "mesa", tone: "ok", feedback: "Lancado · na cozinha" });
+    });
+    await flush();
+    assert.equal(seen.list.newOrderIds.has("o-garcom"), true, "o pedido lancado sobre o rascunho nao ganhou o selo NOVO");
+    // A releitura (agora SENT) nao duplica nem apaga o selo.
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    await flush();
+    assert.equal(seen.list.newOrderIds.has("o-garcom"), true);
+    assert.equal([...seen.list.newOrderIds].filter((id) => id === "o-garcom").length, 1);
+  } finally {
+    await view.unmount();
+    client.clear();
   }
 });

@@ -1891,7 +1891,9 @@ export function OrdersCenter({
           /*
            * Sem anuncio de sucesso: o pedido criado ENTRA na lista com o selo
            * NOVO por 120 s. E a mesma prova, no lugar certo — e ela leva o
-           * olho do operador ate o pedido, que um cartao no canto nao faz.
+           * olho do operador ate o pedido, que um cartao no canto nao faz. O
+           * selo vem do `outcome.orderId`, nao de "id que a lista nunca viu":
+           * a mesa pode lancar sobre o rascunho que ja estava na sessao (M2-6).
            */
           onClose={(outcome) => {
             setNovoPedido(null);
@@ -1904,6 +1906,10 @@ export function OrdersCenter({
             }
             if (outcome.kind === "created") {
               setLanding({ orderId: outcome.orderId, tone: outcome.tone === "warn" ? "warn" : "ok", text: outcome.feedback });
+              const until = Date.now() + 120_000;
+              setNewUntil((current) => new Map(current).set(outcome.orderId, until));
+              // Visto: a proxima leitura nao o marca de novo (um selo so).
+              seenOrderIdsRef.current?.add(outcome.orderId);
               void refresh();
             }
           }}
