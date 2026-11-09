@@ -2549,6 +2549,11 @@
   gap: 8px;
 }
 
+/* So escuta o foco da forma de pagar (M2): nao vira caixa na coluna. */
+.np-paywrap {
+  display: contents;
+}
+
 .np-payopts {
   display: grid;
   grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));

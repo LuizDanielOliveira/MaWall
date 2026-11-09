@@ -55,6 +55,9 @@ import { roveKeys } from "./rove";
  * Comentario sem acento (catraca de i18n).
  */
 
+/** A sacola e a previa da comanda: pelo menos tantas linhas a vista (A4, M2). */
+const LINES_MIN = 4;
+
 export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   const np = useNp();
   const { t, ui, draft } = np;
@@ -64,6 +67,12 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   // Linhas cujo nome passaria de 2 linhas com o valor ao lado (A4): decidido
   // por linha, nome e largura, antes da conta do "N acima".
   const priceBelow = useRef<PriceBelowCache>(new Map());
+  // M2 (critico): a forma de pagar cede a lista. `payTight` = a forma inteira
+  // deixaria menos que LINES_MIN linhas a vista; `payFocus` = o operador esta
+  // mexendo nela (inteira enquanto isso); `fullPay` = a altura dela inteira.
+  const [payTight, setPayTight] = useState(false);
+  const [payFocus, setPayFocus] = useState(false);
+  const fullPay = useRef(0);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -89,9 +98,28 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       }
     }
     if (off !== hidden) setHidden(off);
+    // A FORMA DE PAGAR CEDE A LISTA (M2, prototipo A4): com menos linhas a
+    // vista que o minimo (4, ou todas quando sao menos), a forma vira uma
+    // linha, como com a observacao aberta (68). Volta inteira so quando,
+    // medida, ainda deixaria o minimo: a decisao nunca oscila.
+    const pay = element.parentElement?.querySelector<HTMLElement>(".np-pay, #np-pay-compact");
+    const want = Math.min(LINES_MIN, kids.length);
+    if (pay && !payFocus) {
+      if (!payTight) {
+        // So a forma inteira conta (com a observacao aberta ela ja e a linha).
+        if (kids.length - off < want && pay.matches(".np-pay")) {
+          fullPay.current = pay.offsetHeight;
+          setPayTight(true);
+        }
+      } else {
+        const extra = Math.max(0, fullPay.current - pay.offsetHeight);
+        const needed = kids.slice(kids.length - want).reduce((total, kid) => total + outer(kid), 0);
+        if (limit - extra + 0.5 >= needed) setPayTight(false);
+      }
+    }
     // Mede de novo quando muda o pedido, a tela (desfazer, montagem, chip
     // aberto) ou a altura da lista.
-  }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys, np.mode]);
+  }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys, np.mode, payTight, payFocus]);
 
   // A montagem em curso, mesmo com a aba Sacola por cima (L2-4).
   const building = ui.build && !ui.build.editKey ? ui.build : null;
@@ -214,7 +242,19 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
         ) : null}
       </div>
       <Extras />
-      <Pay />
+      {/* `display: contents`: so para saber quando o operador esta mexendo na
+          forma (ela fica inteira); a linha compacta nao conta (M2). */}
+      <div
+        className="np-paywrap"
+        onFocus={(event) => {
+          if (!(event.target as Element).closest("#np-pay-compact")) setPayFocus(true);
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPayFocus(false);
+        }}
+      >
+        <Pay tight={payTight && !payFocus} onExpand={() => setPayFocus(true)} />
+      </div>
       <Totals />
       {noFoot ? null : (
         <div className="np-foot">
@@ -1031,7 +1071,7 @@ const METHODS: Array<{ id: PayMethod; icon: typeof Banknote; key: string }> = [
   { id: "pix", icon: QrCode, key: "pix" },
 ];
 
-function Pay() {
+function Pay({ tight = false, onExpand }: { tight?: boolean; onExpand?: () => void }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
@@ -1040,7 +1080,14 @@ function Pay() {
   const patch = (value: Partial<typeof pay>) => np.dispatch({ type: "payment", patch: value });
   // A observacao aberta: o pagamento vira uma linha, para ela caber sem
   // rolar por dentro (68). A mesa fecha a conta na mesa e nao tem forma aqui.
-  if (np.ui.noteOpen && !draft.created && channel !== "mesa") return <PayCompact frozen={frozen} />;
+  if (np.ui.noteOpen && !draft.created && channel !== "mesa") return <PayCompact frozen={frozen} onExpand={onExpand} />;
+  // A lista sem o minimo de linhas a vista (M2): no balcao e na retirada a
+  // forma vira a mesma linha, menos quando o que falta e dela (o Falta leva
+  // ate as opcoes) ou o recebimento ja comecou.
+  const payMissing = Boolean(np.missing && ["pay", "cash", "wallet"].includes(np.missing.focus));
+  if (tight && !draft.created && (channel === "balcao" || channel === "retirada") && !payMissing && !np.ui.walletAsk) {
+    return <PayCompact frozen={frozen} onExpand={onExpand} />;
+  }
   const pickMethod = (method: PayMethod) => {
     patch({ method, cashCents: null, cardKind: null, editing: method === "dinheiro" || method === "cartao" });
     np.setUi({ walletAsk: np.ui.walletAsk });
@@ -1315,7 +1362,7 @@ function PayEntrega() {
  * resumo do pagamento: a forma escolhida (ou o que falta escolher) e o
  * "Trocar", que fecha a observacao (o texto fica) e volta as opcoes.
  */
-function PayCompact({ frozen }: { frozen: boolean }) {
+function PayCompact({ frozen, onExpand }: { frozen: boolean; onExpand?: () => void }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
@@ -1341,7 +1388,10 @@ function PayCompact({ frozen }: { frozen: boolean }) {
           className="np-link"
           id="np-pay-first"
           onClick={() => {
+            // Fecha a observacao (68) e abre a forma inteira enquanto o
+            // operador mexe nela (M2).
             np.setUi({ noteOpen: false });
+            onExpand?.();
             np.act.focus("#np-pay-first");
           }}
         >
