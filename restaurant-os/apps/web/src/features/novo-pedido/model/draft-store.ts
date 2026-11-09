@@ -265,20 +265,17 @@ export function dropDraft(owner: Owner, key: string, options: Options = {}) {
   emitHeld();
 }
 
-/**
- * Retomar: tira da espera e devolve o rascunho para abrir (nunca o de outra
- * aba). O aviso da espera sai depois (microtarefa): o modal retoma no
- * inicializador do redutor, DURANTE a renderizacao, e avisar ali acordava
- * quem mostra a espera na mesma arvore no meio dela (critico B7: "Cannot
- * update a component (TudoScreen) while rendering NovoPedidoModal").
- */
+/** Retomar: tira da espera e devolve o rascunho para abrir (nunca o de outra aba). */
 export function takeDraft(owner: Owner, key: string): Draft | null {
   const found = readHeld(owner).find((draft) => draft.key === key && !draft.elsewhere) ?? null;
-  queueMicrotask(emitHeld);
-  if (!found) return null;
-  const { elsewhere: _elsewhere, ...draft } = found;
-  saveLive(draft);
-  return draft;
+  if (found) {
+    const { elsewhere: _elsewhere, ...draft } = found;
+    saveLive(draft);
+    emitHeld();
+    return draft;
+  }
+  emitHeld();
+  return null;
 }
 
 /** Descartar e explicito e tem "Desfazer" por alguns segundos. */
