@@ -1,7 +1,7 @@
 import "./novo-pedido-mesa.css";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AlertTriangle, Check, Lock, Minus, Plus, RotateCcw, Search, Users } from "lucide-react";
-import { useNp } from "../np-context";
+import { useNp, type Np } from "../np-context";
 import { useBox, clamp } from "../hooks/use-box";
 import { roveKeys } from "../ui/rove";
 import { Pager } from "../ui/bits";
@@ -202,6 +202,29 @@ function TableGrid() {
     return level ? np.money(cents).replace(/[^\d.,\s-]/g, "").trim() : np.money(cents);
   };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => roveKeys(event, fit.cols);
+  // PgUp/PgDn com o foco na grade viram a pagina das mesas e o foco vai a
+  // primeira mesa dela (B6); fora da grade seguem para quem as tinha.
+  const turnPage = useRef<(dir: 1 | -1) => void>(() => {});
+  turnPage.current = (dir) => {
+    const next = clamp(current + dir, 0, pages - 1);
+    if (next === current) return;
+    setUi({ tablePage: next });
+    np.act.focus("#np-table-first");
+  };
+  const keys = np.keys;
+  useLayoutEffect(() => {
+    const bridge = keys.current;
+    if (!bridge) return;
+    const previous = bridge.page;
+    const mine = (dir: 1 | -1) => {
+      if (document.activeElement?.closest(".np-mesa-grid") || !previous) turnPage.current(dir);
+      else previous(dir);
+    };
+    bridge.page = mine;
+    return () => {
+      if (bridge.page === mine) bridge.page = previous;
+    };
+  }, [keys]);
   return (
     <div className="np-mesa-grid">
       {many ? (
@@ -295,6 +318,7 @@ function TableGrid() {
           nextLabel={t("novoPedido.mesa.next")}
           onPage={(next) => setUi({ tablePage: next })}
           dots={false}
+          skipOff
         />
       ) : null}
       <div className="np-tlegend" aria-hidden="true">
@@ -323,6 +347,20 @@ function minutesSince(iso: string | null) {
 }
 
 /**
+ * Ha quanto tempo a mesa esta aberta: "ha 12 min" ate a primeira hora, depois
+ * "ha 2 h 05" e, de 10 h para cima, "ha 40 h". Mora na linha das pessoas: a
+ * cabeca ("Mesa 03 · ocupada") cabe numa linha mesmo no cartao estreito de
+ * 1366 px, e nunca "ha 2411 min" (B5).
+ */
+function sinceText(t: Np["t"], minutes: number) {
+  if (!minutes) return "";
+  if (minutes < 60) return t("novoPedido.mesa.sinceMin", { minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 10) return t("novoPedido.mesa.sinceHours", { hours });
+  return t("novoPedido.mesa.sinceHm", { hours, mins: String(minutes % 60).padStart(2, "0") });
+}
+
+/**
  * O que a mesa escolhida pede antes de lancar e que so ela sabe dizer: o
  * cliente mudou (ou a conta foi para outra mesa), ha cobranca viva na conta,
  * ou ela ja recebeu parte deste pedido (nao troca mais). Cada aviso cabe em 2
@@ -334,6 +372,12 @@ function TableNotes() {
   const chosen = draft.table;
   if (!chosen) return null;
   const turn = mesa.turn;
+  // O gesto nao conseguiu conferir a conta antiga (sem contato): diz no cartao.
+  const failed = np.ui.adoptFailed ? (
+    <p className="np-help" role="status" id="np-adopt-failed">
+      {t("novoPedido.mesa.adoptFailed")}
+    </p>
+  ) : null;
   if (turn.kind === "moved") {
     return (
       <div className="np-billblock" key="moved">
@@ -344,6 +388,7 @@ function TableNotes() {
         <button type="button" className="np-btn" data-v="primary" id="np-adopt" onClick={np.act.adoptTable}>
           {t("novoPedido.mesa.goTo", { code: turn.to.code })}
         </button>
+        {failed}
       </div>
     );
   }
@@ -357,6 +402,7 @@ function TableNotes() {
         <button type="button" className="np-btn" data-v="primary" id="np-adopt" onClick={np.act.adoptTable}>
           {t(turn.free ? "novoPedido.mesa.adoptFree" : "novoPedido.mesa.adopt")}
         </button>
+        {failed}
       </div>
     );
   }
@@ -516,12 +562,14 @@ function Detail() {
       <h3 className="np-sec-h">{t("novoPedido.mesa.billTitle")}</h3>
       {/* Conta pedida e ambar mesmo quando a filial deixa lancar (prototipo). */}
       <div className="np-tdetail" data-tone={view.requested && !chosen.progress.resumed ? "bill" : "busy"}>
-        <b className="np-thead">
-          {minutes
-            ? t("novoPedido.mesa.headSince", { code: view.code, status: t(`novoPedido.mesa.tone.${view.tone}`), minutes })
-            : t("novoPedido.mesa.head", { code: view.code, status: t(`novoPedido.mesa.tone.${view.tone}`) })}
-        </b>
-        {view.people ? <span className="np-help">{t("novoPedido.mesa.peopleCount", { count: view.people })}</span> : null}
+        <b className="np-thead">{t("novoPedido.mesa.head", { code: view.code, status: t(`novoPedido.mesa.tone.${view.tone}`) })}</b>
+        {view.people || minutes ? (
+          <span className="np-help" id="np-tsince">
+            {[view.people ? t("novoPedido.mesa.peopleCount", { count: view.people }) : "", sinceText(t, minutes)]
+              .filter(Boolean)
+              .join(" \u00b7 ")}
+          </span>
+        ) : null}
         <TableNotes />
         {mesa.turn.kind === "ok" ? bill : null}
         <Foreign />
@@ -662,7 +710,8 @@ function BillLines() {
  * A lista medida: monta com a lista (a medida nasce com ela). O nome quebra
  * em ate 2 linhas (o rascunho alheio, `full`, sai inteiro), entao a altura de
  * cada linha varia: a medida corre de novo quando o conteudo muda, e nao so
- * quando muda a quantidade de linhas.
+ * quando muda a quantidade de linhas. O rascunho alheio nunca vira so
+ * "+ N itens": o caixa confirma vendo pelo menos o primeiro nome (B3).
  */
 function FitLines({ lines, full = false }: { lines: SessionLine[]; full?: boolean }) {
   const np = useNp();
@@ -676,20 +725,27 @@ function FitLines({ lines, full = false }: { lines: SessionLine[]; full?: boolea
     if (!list) return;
     const rows = [...list.querySelectorAll<HTMLElement>("li[data-row]")];
     rows.forEach((row) => row.removeAttribute("data-off"));
+    const more = list.querySelector<HTMLElement>("li.np-tmore");
+    more?.removeAttribute("data-off");
+    // Quantas linhas ficam sempre a vista: o rascunho alheio, uma.
+    const keep = full ? Math.min(1, rows.length) : 0;
     let off = 0;
-    for (let index = rows.length - 1; index >= 0 && list.scrollHeight > list.clientHeight + 1; index -= 1) {
+    for (let index = rows.length - 1; index >= keep && list.scrollHeight > list.clientHeight + 1; index -= 1) {
       rows[index].setAttribute("data-off", "");
       off += 1;
     }
-    if (off && rows.length - off > 0) {
+    if (off && rows.length - off > keep) {
       // A linha "+ N itens" ocupa uma linha: esconde mais uma se faltar lugar.
       if (list.scrollHeight > list.clientHeight + 1) {
         rows[rows.length - off - 1].setAttribute("data-off", "");
         off += 1;
       }
     }
+    // A conta ja enviada sem lugar nem para o "+ N itens" (o rascunho alheio
+    // tomou o cartao): some inteira, e o total da conta segue no pe (B3).
+    if (!full && off === rows.length && more && list.scrollHeight > list.clientHeight + 1) more.setAttribute("data-off", "");
     if (off !== hidden) setHidden(off);
-  }, [box.h, box.w, hidden, content]);
+  }, [box.h, box.w, full, hidden, content]);
   // "+ N itens" conta unidades, como o aviso: "2× Frango" escondido sao 2.
   const rest = hidden ? lines.slice(lines.length - hidden) : [];
   return (

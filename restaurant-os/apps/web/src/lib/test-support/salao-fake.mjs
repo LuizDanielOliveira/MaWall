@@ -247,7 +247,18 @@ export function salao({ tables, sessions = [], allowAfter = false, pct = 10, bil
     if (sessionOrders) {
       reads.push({ path, at: Date.now() });
       if (sessionGate) await sessionGate.promise;
-      return structuredClone(state.sessions.get(sessionOrders[1])?.orders ?? []);
+      // Como o servidor (`ensureSessionOpen`): sessao fechada ou cancelada nao se le.
+      const session = state.sessions.get(sessionOrders[1]);
+      if (!session || session.status !== "OPEN") throw fail("Sessão de mesa aberta não encontrada");
+      return structuredClone(session.orders);
+    }
+    // `GET /orders/:id`: um pedido, em qualquer estado da sessao.
+    const oneOrder = /^\/orders\/([^/]+)$/.exec(path);
+    if (oneOrder && method === "GET") {
+      reads.push({ path, at: Date.now() });
+      const found = findOrder(oneOrder[1]);
+      if (!found) throw fail("Pedido não encontrado", 404);
+      return structuredClone(found.order);
     }
     const sessionBill = /^\/(?:table-sessions\/([^/]+)\/bill|bills\/session\/([^/]+))$/.exec(path);
     if (sessionBill && method === "GET") {

@@ -314,20 +314,32 @@
   padding: 8px 0;
 }
 
-/* O rascunho alheio divide o cartao com a conta: a lista dele e medida (o
-   que nao cabe vira "+ N itens") e nunca passa de 40% do cartao; o aviso, o
-   "Enviar junto" e o total da conta nunca saem por baixo. */
+/* O rascunho alheio divide o cartao com a conta, e TEM a vez: e o que o caixa
+   confirma no "Enviar junto" (Q4), entao os nomes aparecem antes das linhas
+   ja enviadas (critico da Mesa, B3). A lista dele e medida (o que nao cabe
+   vira "+ N itens", nunca todos); o aviso, o "Enviar junto" e o total da
+   conta nunca saem por baixo. */
 .np-foreign {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  max-height: 40%;
   padding: 8px;
   border: 1px solid var(--ros-warning);
   border-radius: var(--ros-radius-sm);
   background: var(--ros-warning-soft);
+}
+
+/* A conta ja enviada ocupa so o que sobra: com pouco espaco ela vira
+   "+ N itens" (ou some, com o total no pe) antes de o rascunho alheio perder
+   um nome. */
+.np-tdetail > .np-tlines-fit:not(.np-tlines-full) {
+  flex: 1 1 0;
+}
+
+.np-foreign ~ .np-tlines-fit:not(.np-tlines-full) {
+  min-height: 0;
 }
 
 .np-foreign > .np-msg,
