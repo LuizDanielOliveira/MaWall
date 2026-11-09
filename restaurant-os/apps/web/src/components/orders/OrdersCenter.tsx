@@ -579,8 +579,9 @@ export function OrdersCenter({
   const [cancelling, setCancelling] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   /*
-   * NOVO PEDIDO (08/11/2026): um modal so (balcao, retirada e entrega; a mesa
-   * ainda passa pelo salao). `resumeKey` retoma um rascunho em espera. Fechar
+   * NOVO PEDIDO (08/11/2026): um modal so (balcao, retirada, entrega e mesa; a
+   * mesa lanca na conta pelo proprio modal, e fechar a conta e a NFC-e seguem
+   * no Caixa). `resumeKey` retoma um rascunho em espera. Fechar
    * nunca apaga: o rascunho vai para "Retomar (N)". A entrega so aparece para
    * quem a cria (`novoPedidoAbilities`, pelo manifesto de Pedidos).
    */

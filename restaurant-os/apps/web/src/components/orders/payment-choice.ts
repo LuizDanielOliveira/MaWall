@@ -1,42 +1,16 @@
-import type { PanelPaymentChoice, PanelPaymentIntent } from "../../lib/api";
-
 /**
- * A FORMA DE PAGAMENTO DO PEDIDO FEITO NO PAINEL (07/11/2026).
+ * O TETO DO TROCO E AS NOTAS SUGERIDAS do pedido feito no painel (07/11/2026).
  *
- * O dono: "em criar pedidos, tanto balcao, retirada e principalmente entrega,
- * nao tem como colocar opcao de pagamento, dai nao sai opcao de pagamento em
- * lugar nenhum, principalmente na comanda". Este modulo e a parte pura do
- * seletor (sem React), para o teste conferir as regras sem montar a tela.
+ * O seletor de forma de pagamento que morava aqui saiu na onda 5: o "Novo
+ * pedido" (`features/novo-pedido`) tem o proprio, e as regras do troco (nota
+ * abaixo do total, troco acima do teto, no balcao, na retirada e na entrega)
+ * moram em `features/novo-pedido/model/rules.ts`. Ficam so as duas medidas que
+ * ele usa.
  *
  * A tela so ajuda: quem decide e o servidor (`resolvePanelPaymentIntent`), que
  * calcula o troco sobre o total da transacao e recusa nota menor que o total
- * ou troco acima do teto da filial. Aqui as mesmas regras viram aviso antes
- * do clique, para o operador nao descobrir o erro no 400.
+ * ou troco acima do teto da filial.
  */
-
-/** Na ordem do balcao brasileiro: o que mais se usa primeiro. */
-export const PANEL_PAYMENT_INTENTS: readonly PanelPaymentIntent[] = [
-  "CASH_ON_DELIVERY",
-  "CARD_ON_DELIVERY",
-  "PIX_ON_DELIVERY",
-  "VOUCHER_ON_DELIVERY",
-];
-
-export type PaymentDraft = {
-  paymentIntent: PanelPaymentIntent | null;
-  /** Dinheiro: com quanto o cliente vai pagar; nulo = leva contado. */
-  cashTenderedCents: number | null;
-};
-
-export const EMPTY_PAYMENT: PaymentDraft = Object.freeze({
-  paymentIntent: null,
-  cashTenderedCents: null,
-});
-
-export type PaymentIssue =
-  | { key: "pickOne" }
-  | { key: "belowTotal"; totalCents: number }
-  | { key: "aboveMax"; maxChangeCents: number };
 
 /**
  * O teto de troco desta tela, pela regra do servidor (`publicCashChangeLimit`):
@@ -72,54 +46,4 @@ export function changeSuggestions(
     if (note - totalCents <= maxChangeCents) found.add(note);
   }
   return [...found].sort((a, b) => a - b).slice(0, 3);
-}
-
-/** O que impede o envio, com o mesmo criterio do servidor. */
-export function paymentIssue(
-  draft: PaymentDraft,
-  rules: { totalCents: number; maxChangeCents: number; required: boolean },
-): PaymentIssue | null {
-  if (!draft.paymentIntent) return rules.required ? { key: "pickOne" } : null;
-  if (
-    draft.paymentIntent !== "CASH_ON_DELIVERY" ||
-    draft.cashTenderedCents === null
-  ) {
-    return null;
-  }
-  if (draft.cashTenderedCents < rules.totalCents) {
-    return { key: "belowTotal", totalCents: rules.totalCents };
-  }
-  if (draft.cashTenderedCents - rules.totalCents > rules.maxChangeCents) {
-    return { key: "aboveMax", maxChangeCents: rules.maxChangeCents };
-  }
-  return null;
-}
-
-/** O troco que a tela mostra; o que vale e o que o servidor calcular. */
-export function changePreview(
-  draft: PaymentDraft,
-  totalCents: number,
-): number | null {
-  if (
-    draft.paymentIntent !== "CASH_ON_DELIVERY" ||
-    draft.cashTenderedCents === null ||
-    draft.cashTenderedCents < totalCents
-  ) {
-    return null;
-  }
-  return draft.cashTenderedCents - totalCents;
-}
-
-/** O corpo da requisicao: troco so em dinheiro; sem escolha, nada. */
-export function paymentBody(
-  draft: PaymentDraft,
-): PanelPaymentChoice | undefined {
-  if (!draft.paymentIntent) return undefined;
-  return {
-    paymentIntent: draft.paymentIntent,
-    cashTenderedCents:
-      draft.paymentIntent === "CASH_ON_DELIVERY"
-        ? draft.cashTenderedCents
-        : null,
-  };
 }

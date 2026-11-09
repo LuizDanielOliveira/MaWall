@@ -1,6 +1,6 @@
 /*
  * Parte "ordersEdit" do catalogo pt-BR: o modal de EDITAR o pedido ja feito e
- * a sugestao de cliente salvo dos modais de pedido (06/11/2026). Fora do nucleo
+ * a forma de pagamento mostrada no detalhe do pedido (06/11/2026). Fora do nucleo
  * e fora de `LOCALE_PARTS`, como a nota fiscal: o texto chega com o proprio
  * chunk sob demanda (`components/orders/order-edit-locale.ts`). No nucleo fica
  * so o rotulo do botao "Editar pedido".
