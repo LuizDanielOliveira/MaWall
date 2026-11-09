@@ -270,11 +270,19 @@ test("servico 10%: o cartao fecha (itens + servico = Na conta) e a projecao e a 
   assert.match($("#np-bill-service").textContent, /novoPedido\.mesa\.servicePct 10/);
   assert.equal(lineCents().reduce((sum, value) => sum + value, 0) + service, total, "linhas + servico nao dao o Na conta");
   assert.equal(total, sal.billOf("t3").totalCents);
-  // Sacola vazia: so os fatos (itens e o que ja esta na conta), sem "+ servico" sobre nada.
+  // Sacola vazia: so os fatos, sem "+ servico" sobre nada. No passo 1 do
+  // largo o cartao ja mostra a conta: a sacola nao a repete (M2, 11/69), nem
+  // no cabecalho (so as pessoas, como no prototipo).
   assert.match($("#np-table-items")?.textContent ?? "", /novoPedido\.totals\.items R\$/);
-  assert.equal(cents($("#np-table-now")?.textContent)[0], total, "a sacola vazia nao disse o que ja esta na conta");
+  assert.equal($("#np-table-now"), null, "a conta apareceu de novo nos totais com o cartao na tela");
+  assert.doesNotMatch($("#np-who-sum").textContent, /R\$/, "o cabecalho da sacola repetiu o valor da conta");
+  assert.match($("#np-who-sum").textContent, /novoPedido\.mesa\.peopleCount 4/);
+  const amounts = (text) => (text.match(/R\$ 42,79/g) ?? []).length;
+  assert.equal(amounts($(".np-mesa-side").textContent) + amounts($(".np-cart").textContent), 1, "a conta da mesa aparece mais de uma vez fora do ladrilho");
   await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"));
+  // No passo dos itens o cartao saiu da tela: a conta mora nos totais.
+  assert.equal(cents($("#np-table-now")?.textContent)[0], total, "a sacola vazia nao disse o que ja esta na conta");
   await click(tile("Batata Trufada"));
   await click(tile("Coca-Cola Lata"));
   // 3890 + 2890 + 800 = 7580; servico (sobre o subtotal inteiro) 758; conta 8338.
@@ -316,13 +324,18 @@ test("falha parcial: a linha que ja entrou no rascunho nao conta duas vezes; a p
   await waitFor(() => $("#np-table-after"), "a projecao nao apareceu");
   const before = cents($("#np-table-after").textContent)[0];
   assert.equal(before, 8338);
+  const billReads = sal.reads(/bills\/session/).length;
   await click($(".np-primary"));
   await waitFor(() => $(".np-primary")?.getAttribute("data-state") === "unknown", "a falha incerta nao apareceu");
-  // As duas linhas estao no rascunho da sessao (ainda nao na conta) e a tela
-  // le de novo: a projecao continua a mesma, sem somar o rascunho por cima.
+  // As duas linhas estao no rascunho da sessao (ainda nao na conta). A da Coca
+  // ficou EM DUVIDA (gravou? a resposta se perdeu): ela pode estar nos dois
+  // lados (sacola e rascunho). Ate a retentativa resolver, nada de projecao
+  // (que somaria a Coca duas vezes): so os fatos. A tela relida prova isso.
   assert.equal(sal.orderOf("t3").find((order) => order.status === "DRAFT").items.length, 2);
-  await settle(80);
-  assert.equal(cents($("#np-table-after").textContent)[0], before, "a linha do rascunho contou duas vezes");
+  await waitFor(() => sal.reads(/bills\/session/).length > billReads, "a conta nao foi relida depois da falha");
+  await settle(30);
+  assert.equal($("#np-table-after"), null, "projetou com a linha em duvida (pode contar duas vezes)");
+  assert.ok($("#np-table-items"), "sem a projecao, os fatos sumiram");
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.equal(sal.billOf("t3").totalCents, before, "a conta final nao e a projetada");
@@ -337,13 +350,19 @@ test("envio gravado e resposta perdida: a projecao nao soma de novo o que ja est
   await waitFor(() => $("#np-table-after"));
   await click($(".np-primary"));
   await waitFor(() => $(".np-primary")?.getAttribute("data-state") === "unknown", "a falha incerta nao apareceu");
-  await settle(80);
-  // O pedido ja foi para a conta (8338): a projecao e a conta de agora.
+  // O pedido ja foi para a conta (8338). O caixa da um desconto de R$ 5,00 no
+  // meio: o valor certo depois da releitura (7838) e diferente do de antes
+  // (8338), entao a prova so passa se a releitura chegou e nao somou de novo
+  // o pedido ja enviado (que daria 7838 + 3690 + servico).
   assert.equal(sal.billOf("t3").totalCents, 8338);
-  assert.equal(cents($("#np-table-after").textContent)[0], 8338, "somou de novo o pedido ja enviado");
+  sal.billOf("t3").discountCents = 500;
+  sal.recalc(sal.billOf("t3"));
+  await np.client.invalidateQueries({ queryKey: ["table-session-bill"] });
+  await np.client.invalidateQueries({ queryKey: ["orders", "session"] });
+  await waitFor(() => cents($("#np-table-after")?.textContent)[0] === 7838, `a projecao nao e a conta relida: ${$("#np-table-after")?.textContent}`);
   await click($(".np-primary"));
   await waitOutcome(np, 1);
-  assert.equal(sal.billOf("t3").totalCents, 8338, "a retentativa mudou a conta");
+  assert.equal(sal.billOf("t3").totalCents, 7838, "a retentativa mudou a conta");
   await view.unmount();
 });
 

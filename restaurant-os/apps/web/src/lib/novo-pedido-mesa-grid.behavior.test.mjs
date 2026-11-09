@@ -102,7 +102,7 @@ function session(n, { billStatus = "OPEN", draft = false } = {}) {
  * 40 mesas, chegando FORA de ordem (a grade ordena): 03 ocupada, 09 com a
  * conta pedida, 12 com rascunho de garcom, o resto livre.
  */
-function quarenta() {
+function quarenta(extra = {}) {
   const tables = [];
   for (let n = 40; n >= 1; n -= 1) {
     const table = { id: `t${n}`, code: code(n), sortOrder: n, status: "AVAILABLE", currentSessionId: null };
@@ -114,6 +114,7 @@ function quarenta() {
   return salao({
     tables,
     sessions: [session(3), session(9, { billStatus: "PAYMENT_REQUESTED" }), session(12, { draft: true })],
+    ...extra,
   });
 }
 
@@ -155,6 +156,48 @@ test("40 mesas: ordem do salao, 20 por pagina, filtro pelo numero, e a pagina na
   assert.equal(tableTile("30").getAttribute("aria-disabled"), "true", "mesa suja escolhivel");
   await key($("#np-tfilter"), { key: "Enter" });
   await waitFor(() => tableTile("03")?.getAttribute("aria-checked") === "true", "Enter no filtro nao escolheu a primeira");
+  // 51: a primeira do filtro travada (01 bloqueada) e a segunda escolhivel: o
+  // Enter pula a travada e escolhe a 10 (nunca a primeira da lista as cegas).
+  sal.tableOf("t1").status = "BLOCKED";
+  await act(async () => {
+    await np.client.invalidateQueries({ queryKey: ["tables"] });
+  });
+  await input($("#np-tfilter"), "1");
+  await waitFor(() => codes()[0] === "01", "o filtro '1' nao mostrou a 01 primeiro");
+  assert.equal(tableTile("01").getAttribute("aria-disabled"), "true", "a mesa bloqueada ficou escolhivel");
+  await key($("#np-tfilter"), { key: "Enter" });
+  await waitFor(() => tableTile("10")?.getAttribute("aria-checked") === "true", "Enter no filtro nao pulou a mesa travada");
+  assert.notEqual(tableTile("01").getAttribute("aria-checked"), "true", "Enter escolheu a mesa travada");
+  // Nenhuma do filtro pode: o Enter nao muda a mesa escolhida.
+  await input($("#np-tfilter"), "30");
+  await waitFor(() => codes().length === 1, "o filtro '30' nao filtrou");
+  await key($("#np-tfilter"), { key: "Enter" });
+  await settle(30);
+  assert.equal(tableTile("30").getAttribute("aria-checked"), "false", "Enter escolheu a mesa suja");
+  await view.unmount();
+});
+
+test("72: sem a permissao de abrir mesa, a livre trava e diz por que; a ocupada continua lancando (e nada abre)", async () => {
+  // O servidor de mentira tambem recusa abrir sem a permissao (403).
+  const sal = quarenta({ canOpen: false });
+  const { np, view } = await openMesa(sal, { tableReopen: true, tableOpen: false });
+  await waitFor(() => codes().length === 20);
+  assert.match($(".np-mesa-grid").textContent, /novoPedido\.mesa\.cantOpen/, "faltou o aviso de quem abre mesa");
+  assert.equal(tableTile("05").getAttribute("aria-disabled"), "true", "a mesa livre ficou escolhivel sem a permissao");
+  await click(tableTile("05"));
+  await key(tableTile("05"), { key: "Enter" });
+  await settle(30);
+  assert.notEqual(tableTile("05").getAttribute("aria-checked"), "true", "escolheu a mesa livre sem a permissao");
+  // A ocupada (03) segue o caminho normal: lanca sem abrir mesa nenhuma.
+  await click(tableTile("03"));
+  await waitFor(() => tableTile("03")?.getAttribute("aria-checked") === "true");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"));
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  for (let round = 0; round < 6 && !np.outcomes.length; round += 1) await settle(400);
+  assert.equal(np.outcomes[0]?.kind, "created", "a ocupada nao lancou");
+  assert.equal(sal.calls(/table-sessions\/open/).length, 0, "abriu mesa sem a permissao");
   await view.unmount();
 });
 
@@ -206,7 +249,8 @@ test("tablet em pe: 'Proximo: cardapio' nao anda sem mesa nem com a conta travad
     await click(next());
     assert.ok($(".np-mesa"), "o clique no botao travado saiu da mesa");
     await click(tableTile("09"));
-    await waitFor(() => /novoPedido\.mesa\.reopenFirst/.test($("#np-falta")?.textContent ?? ""), "a conta travada nao disse por que");
+    // O "Falta" do pedido diz a trava (a mesma frase do largo, 15/42).
+    await waitFor(() => /novoPedido\.missing\.reopenBill\s+09/.test($("#np-falta")?.textContent ?? ""), "a conta travada nao disse por que");
     assert.equal(next().getAttribute("aria-disabled"), "true");
     await click(tableTile("05"));
     await waitFor(() => next().getAttribute("aria-disabled") === null, "com a mesa livre o proximo passo nao liberou");

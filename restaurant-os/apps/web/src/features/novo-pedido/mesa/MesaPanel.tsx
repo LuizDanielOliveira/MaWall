@@ -322,16 +322,91 @@ function minutesSince(iso: string | null) {
   return Number.isFinite(at) ? Math.max(0, Math.floor((Date.now() - at) / 60_000)) : 0;
 }
 
+/**
+ * O que a mesa escolhida pede antes de lancar e que so ela sabe dizer: o
+ * cliente mudou (ou a conta foi para outra mesa), ha cobranca viva na conta,
+ * ou ela ja recebeu parte deste pedido (nao troca mais). Cada aviso cabe em 2
+ * linhas e tem a saida no proprio cartao (sem toast).
+ */
+function TableNotes() {
+  const np = useNp();
+  const { t, draft, mesa } = np;
+  const chosen = draft.table;
+  if (!chosen) return null;
+  const turn = mesa.turn;
+  if (turn.kind === "moved") {
+    return (
+      <div className="np-billblock" key="moved">
+        <p className="np-msg" data-tone="warn" role="status">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>{t("novoPedido.mesa.moved", { code: chosen.code, to: turn.to.code })}</span>
+        </p>
+        <button type="button" className="np-btn" data-v="primary" id="np-adopt" onClick={np.act.adoptTable}>
+          {t("novoPedido.mesa.goTo", { code: turn.to.code })}
+        </button>
+      </div>
+    );
+  }
+  if (turn.kind === "turned") {
+    return (
+      <div className="np-billblock" key="turned">
+        <p className="np-msg" data-tone="warn" role="status">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>{t(turn.free ? "novoPedido.mesa.turnedFree" : "novoPedido.mesa.turned", { code: chosen.code })}</span>
+        </p>
+        <button type="button" className="np-btn" data-v="primary" id="np-adopt" onClick={np.act.adoptTable}>
+          {t(turn.free ? "novoPedido.mesa.adoptFree" : "novoPedido.mesa.adopt")}
+        </button>
+      </div>
+    );
+  }
+  if (mesa.charge) {
+    return (
+      <p className="np-msg" data-tone="warn" role="status" id="np-charge" key="charge">
+        <Lock size={16} aria-hidden="true" />
+        <span>{t(mesa.charge === "terminal" ? "novoPedido.mesa.chargeTerminal" : "novoPedido.mesa.chargeOnline")}</span>
+      </p>
+    );
+  }
+  if (mesa.started) {
+    return (
+      <p className="np-help" id="np-started" key="started">
+        {t("novoPedido.mesa.startedHere", { code: chosen.code })}
+      </p>
+    );
+  }
+  return null;
+}
+
 function Detail() {
   const np = useNp();
   const { t, draft, mesa } = np;
   const chosen = draft.table;
   const view = mesa.view;
-  if (!chosen || !view) {
+  if (!chosen) {
     return (
       <section className="np-mesa-side" aria-label={t("novoPedido.mesa.step1")} key="none">
-        <h3 className="np-sec-h">{t("novoPedido.mesa.step1")}</h3>
-        <p className="np-help">{t("novoPedido.mesa.pickHint")}</p>
+        <h3 className="np-sec-h">{t("novoPedido.mesa.billTitle")}</h3>
+        <p className="np-help">{t("novoPedido.mesa.sideHint")}</p>
+      </section>
+    );
+  }
+  if (!view) {
+    // Escolhida, mas a lista ainda nao chegou ou nao a tem mais.
+    const loading = mesa.tablesState !== "ready";
+    return (
+      <section className="np-mesa-side" aria-label={t("novoPedido.mesa.code", { code: chosen.code })} key={`nv${chosen.tableId}`}>
+        <h3 className="np-sec-h">{t("novoPedido.mesa.code", { code: chosen.code })}</h3>
+        {loading ? (
+          <p className="np-help" role="status">
+            {t("novoPedido.mesa.reading")}
+          </p>
+        ) : (
+          <p className="np-msg" data-tone="warn" role="status">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{t("novoPedido.mesa.offList", { code: chosen.code })}</span>
+          </p>
+        )}
       </section>
     );
   }
@@ -342,7 +417,8 @@ function Detail() {
         <h3 className="np-sec-h">{t("novoPedido.mesa.freeTitle")}</h3>
         <div className="np-tdetail" data-tone="free">
           <b className="np-thead">{t("novoPedido.mesa.headFree", { code: view.code })}</b>
-          <p className="np-help">{t("novoPedido.mesa.opensOnLaunch")}</p>
+          <TableNotes />
+          {mesa.turn.kind === "ok" ? <p className="np-help">{t("novoPedido.mesa.opensOnLaunch")}</p> : null}
           <div className="np-kv">
             <span className="np-lbl" id="np-people-lbl">
               <Users size={16} aria-hidden="true" />
@@ -387,11 +463,17 @@ function Detail() {
       </p>
     );
   } else if (mesa.locked && intent) {
+    // Conta com pagamento (ou dividida): reabrir a tira da fila do Caixa ate
+    // pedirem a conta de novo. O aviso diz isso junto da intencao (M2-3).
     bill = (
       <div className="np-billblock" key="intent">
         <p className="np-msg" data-tone="warn">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t("novoPedido.mesa.reopenAtLaunch", { code: view.code })}</span>
+          <span>
+            {mesa.paid || mesa.splits
+              ? t("novoPedido.mesa.reopenAtLaunchPaid", { code: view.code, amount: np.money(mesa.paid) })
+              : t("novoPedido.mesa.reopenAtLaunch", { code: view.code })}
+          </span>
         </p>
         <button type="button" className="np-link" id="np-keepbill" disabled={mesa.started} onClick={np.act.keepBill}>
           {t("novoPedido.mesa.keepBill")}
@@ -407,7 +489,9 @@ function Detail() {
           <Lock size={16} aria-hidden="true" />
           <span>{t("novoPedido.mesa.billLocked")}</span>
         </p>
-        {mesa.canReopen ? (
+        {mesa.charge ? null : mesa.canReopen ? (
+          // Com cobranca viva na conta nao se oferece reabrir: a volta da conta
+          // para aberta e o que quebra a cobranca (M2-2).
           <button type="button" className="np-btn" data-v="primary" id="np-reopen" onClick={np.act.reopenBill}>
             {t("novoPedido.mesa.reopen")}
           </button>
@@ -435,7 +519,8 @@ function Detail() {
             : t("novoPedido.mesa.head", { code: view.code, status: t(`novoPedido.mesa.tone.${view.tone}`) })}
         </b>
         {view.people ? <span className="np-help">{t("novoPedido.mesa.peopleCount", { count: view.people })}</span> : null}
-        {bill}
+        <TableNotes />
+        {mesa.turn.kind === "ok" ? bill : null}
         <Foreign />
         <BillLines />
       </div>
@@ -447,12 +532,32 @@ function Detail() {
  * O rascunho de outra pessoa na mesa: aparece com o nome inteiro, e so vai
  * com "Enviar junto". A lista e medida como a da conta: o que nao cabe vira
  * "+ N itens" com o valor, e o aviso, o botao e o total da conta nunca saem do
- * cartao. O aviso conta unidades ("2× Frango" sao 2 itens).
+ * cartao. O aviso conta unidades ("2× Frango" sao 2 itens). Depois do
+ * "Enviar junto" os itens continuam aqui, marcados "vai junto", com o valor:
+ * o envio leva o rascunho inteiro, e a conta da mesa fica com eles.
  */
 function Foreign() {
   const np = useNp();
   const { t, mesa } = np;
-  if (!mesa.foreignCount) return null;
+  if (!mesa.foreignCount && !mesa.together.length) return null;
+  if (!mesa.foreignCount) {
+    return (
+      <div className="np-foreign" role="group" aria-labelledby="np-foreign-h" data-done="">
+        <p className="np-msg" data-tone="ok" id="np-foreign-h">
+          <Check size={16} aria-hidden="true" />
+          <span>{t("novoPedido.mesa.togetherOk", { count: mesa.together.length })}</span>
+        </p>
+        <ul className="np-tlines">
+          {mesa.together.map((line) => (
+            <li key={line.id}>
+              <span>{t("novoPedido.mesa.lineQty", { qty: line.qty, name: line.name })}</span>
+              <b>{np.money(line.cents)}</b>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
   return (
     <div className="np-foreign" role="group" aria-labelledby="np-foreign-h">
       <p className="np-msg" data-tone="warn" id="np-foreign-h">
@@ -532,6 +637,12 @@ function BillLines() {
           <span>{t("novoPedido.mesa.onBill")}</span>
           <b>{np.money(bill.totalCents)}</b>
         </div>
+        {mesa.paid ? (
+          <div className="np-kv np-tsvc" id="np-bill-paid">
+            <span>{t("novoPedido.mesa.paidSoFar", { amount: np.money(mesa.paid) })}</span>
+            <b>{t("novoPedido.mesa.due", { amount: np.money(Math.max(0, bill.totalCents - mesa.paid)) })}</b>
+          </div>
+        ) : null}
       </>
     );
   }

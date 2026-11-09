@@ -421,7 +421,15 @@ test("W4: as rotas de verdade, uma chave por passo; o envio nunca usa api.sendOr
   assert.match(client, /apiFetch<Order>\(`\/orders`, \{ method: "POST", token, body: \{ tableSessionId \}, idempotencyKey \}\)/);
   assert.match(client, /apiFetch<Order>\(`\/orders\/\$\{orderId\}\/items`, \{ method: "POST", token, body, idempotencyKey \}\)/);
   assert.match(client, /apiFetch<Order>\(`\/orders\/\$\{orderId\}\/send`, \{ method: "PATCH", token, body, idempotencyKey \}\)/);
-  assert.match(client, /`\/bills\/\$\{billId\}\/resume`/);
+  // 64: a reabertura tambem leva a chave (o servidor exige em toda escrita).
+  assert.match(client, /apiFetch<\{ id: string; status: string \}>\(`\/bills\/\$\{billId\}\/resume`, \{ method: "PATCH", token, idempotencyKey \}\)/);
+  // M2-1/M2-2: a conta vem de `GET /bills/session/:id` (com o pago e as
+  // cobrancas) e a chave dela esta no roteador do tempo real.
+  assert.match(client, /apiFetch<SessionBill>\(`\/bills\/session\/\$\{tableSessionId\}`, \{ token \}\)/);
+  const router = read("../realtime/realtime-query-router.ts");
+  const tableKeys = router.slice(router.indexOf("const tableKeys = ["), router.indexOf("];", router.indexOf("const tableKeys = [")));
+  assert.match(tableKeys, /"table-session-bill"/, "a conta da mesa do novo pedido saiu do tempo real");
+  assert.match(controller, /queryKey: \["table-session-bill", sessionId\]/);
   const code = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   for (const source of [controller, client, mesaPanel].map(code)) {
     assert.doesNotMatch(source, /api\.sendOrder|api\.createOrder|api\.addOrderItem|api\.openTableSession|api\.resumeBill/);

@@ -14,6 +14,7 @@ import { Falta, LineRow, PayStatus, Primary, Removed } from "./Sacola";
 import { payText, feeLabel } from "./pay-text";
 import { markPriceBelow, type PriceBelowCache } from "./price-below";
 import { addressOf, composeAddress, quoteReady } from "../model/entrega";
+import { reopenAtSend } from "../model/mesa";
 import { formatNumber } from "../../../ui/formatters";
 
 /*
@@ -109,6 +110,27 @@ export function Conferir() {
       : draft.channel === "mesa"
         ? t("novoPedido.conferir.mesaSub")
         : t("novoPedido.conferir.balcaoSub");
+  // Mesa (66, como no prototipo): quantas pessoas, o que ja esta na conta e
+  // quanto ela fica (a MESMA projecao da sacola, na regra do servidor), e o
+  // aviso de que a conta pedida reabre ao lancar. Cada uma numa linha curta.
+  const mesaSubs: string[] = [];
+  if (draft.channel === "mesa" && draft.table) {
+    const table = draft.table;
+    const view = np.mesa.view;
+    const free = !view?.sessionId && !table.progress.sessionId;
+    const people = free ? table.people : view?.people ?? null;
+    if (people) mesaSubs.push(t("novoPedido.mesa.peopleCount", { count: people }));
+    if (!free && np.mesa.onBill != null) {
+      mesaSubs.push(
+        np.mesa.projection
+          ? t("novoPedido.conferir.mesaBill", { now: np.money(np.mesa.onBill), after: np.money(np.mesa.projection.totalCents) })
+          : t("novoPedido.mesa.sumOnBill", { amount: np.money(np.mesa.onBill) }),
+      );
+    }
+    const together = np.mesa.together.reduce((sum, line) => sum + line.cents, 0);
+    if (together) mesaSubs.push(t("novoPedido.totals.tableTogether", { amount: np.money(together) }));
+    if (reopenAtSend(table, view, np.mesa.allowAfterRequest)) mesaSubs.push(t("novoPedido.mesa.reopenAtLaunch", { code: table.code }));
+  }
   const pay = draft.payment;
   const chosen = payText(np);
   const payTxt = draft.created
@@ -131,7 +153,15 @@ export function Conferir() {
     <section className="np-cf-blk np-cf-who" data-pg="">
       <h4 className="np-cf-h">{brand ? t("novoPedido.conferir.brand", { brand }) : t("novoPedido.conferir.plain")}</h4>
       <p className="np-cf-main">{head}</p>
-      <p className="np-cf-sub">{sub}</p>
+      {mesaSubs.length ? (
+        mesaSubs.map((text, index) => (
+          <p className="np-cf-sub" key={index}>
+            {text}
+          </p>
+        ))
+      ) : (
+        <p className="np-cf-sub">{sub}</p>
+      )}
     </section>
   );
 

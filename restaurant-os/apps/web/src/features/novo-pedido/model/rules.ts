@@ -13,7 +13,7 @@
  *
  * Comentario sem acento de proposito (catraca de i18n).
  */
-import { isFrozen, type Channel, type Draft, type Line } from "./draft";
+import { isFrozen, sentKeys, type Channel, type Draft, type Line } from "./draft";
 import { addressOf, clientMissing, deliveryFee } from "./entrega";
 import type { TableView } from "./mesa";
 
@@ -25,7 +25,12 @@ export type MissingCode =
   | "nameOrPhone"
   | "table"
   | "tableGone"
+  | "tableTurned"
+  | "tableMoved"
+  | "chargeLive"
+  | "channelOff"
   | "reopenBill"
+  | "reopenBillAsk"
   | "foreignDraft"
   | "product"
   | "otherBrand"
@@ -83,6 +88,8 @@ export type Missing = {
     | "table"
     | "reopen"
     | "foreign"
+    | "turn"
+    | "channel"
     | "intake"
     | "pickBrand"
     | "note";
@@ -118,7 +125,20 @@ export type RuleContext = {
     canReopen: boolean;
     /** Itens alheios no rascunho da sessao, ainda sem "Enviar junto". */
     foreign: number;
+    /**
+     * A mesa mudou de atendimento desde a escolha ("turned": outro cliente ou
+     * fechada) ou a conta foi para outra mesa ("moved", `turnTo` = a mesa).
+     */
+    turn?: "turned" | "moved" | null;
+    turnTo?: string;
+    /** Cobranca viva na conta (maquininha, Pix): nada pode mudar o total. */
+    charge?: boolean;
   };
+  /**
+   * O canal do rascunho nao existe mais para esta pessoa e o rascunho nao pode
+   * virar outro (mesa com passo no servidor, ou envio no meio).
+   */
+  channelOff?: boolean;
   /**
    * O que o servidor anunciou (`intake-context`). Fora de "known", o corpo
    * largaria a observacao do item e a da entrega: o envio espera.
@@ -250,7 +270,13 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
     }
     return null;
   }
-  const bad = draft.lines.filter((line) => line.bad).length;
+  // O canal sumiu para esta pessoa e o rascunho nao pode virar outro (mesa com
+  // passo no servidor): nada sai daqui (nem consertar linha adianta); o Salao
+  // ou o Caixa concluem.
+  if (ctx.channelOff) return { code: "channelOff", focus: "channel" };
+  // Linha que ja esta no servidor nunca pede conserto (o reducer nem a marca).
+  const onServer = sentKeys(draft);
+  const bad = draft.lines.filter((line) => line.bad && !onServer.has(line.key)).length;
   if (bad) return { code: "resolveLines", count: bad, focus: "lines" };
   const channel = draft.channel;
   // Telefone comecado e incompleto (1 a 7 digitos): nunca some em silencio.
@@ -265,22 +291,31 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   if (channel === "mesa") {
     const mesa = draft.table;
     if (!mesa) return { code: "table", focus: "table", client: true };
-    const view = ctx.mesa?.view ?? null;
-    const started = Boolean(mesa.progress.opened || mesa.progress.resumed || mesa.progress.orderId || mesa.progress.sent.length);
+    const m = ctx.mesa;
+    const view = m?.view ?? null;
+    const started = Boolean(
+      mesa.progress.opened || mesa.progress.resumed || mesa.progress.orderId || mesa.progress.sent.length || mesa.progress.launched?.length,
+    );
     // A mesa saiu do alcance (bloqueada, paga, sumiu) antes de qualquer passo.
-    if (!started && ctx.mesa && (!view || !view.selectable)) {
+    if (!started && m && (!view || !view.selectable)) {
       return { code: "tableGone", name: mesa.code, focus: "table", client: true };
+    }
+    // Os bloqueios da mesa vem ANTES de "um produto" (M3): com a conta travada
+    // a sacola vazia nao pede item que nunca vai poder entrar, e o botao leva
+    // a saida (reabrir, trocar de mesa), nunca ao cardapio.
+    if (m?.turn === "moved") return { code: "tableMoved", name: m.turnTo ?? "", focus: "turn", client: true };
+    if (m?.turn === "turned") return { code: "tableTurned", name: mesa.code, focus: "turn", client: true };
+    if (m?.charge) return { code: "chargeLive", focus: "table", client: true };
+    if (m?.locked && !mesa.reopen && !mesa.progress.resumed) {
+      return m.canReopen
+        ? { code: "reopenBill", name: mesa.code, focus: "reopen", client: true }
+        : { code: "reopenBillAsk", name: mesa.code, focus: "table", client: true };
     }
   }
   if (!draft.lines.length) return { code: "product", focus: "search" };
-  if (channel === "mesa" && draft.table && ctx.mesa) {
-    const mesa = draft.table;
-    if (ctx.mesa.locked && !mesa.reopen && !mesa.progress.resumed) {
-      return { code: "reopenBill", name: mesa.code, focus: ctx.mesa.canReopen ? "reopen" : "table", client: true };
-    }
-    if (ctx.mesa.foreign) {
-      return { code: "foreignDraft", count: ctx.mesa.foreign, focus: "foreign", client: true };
-    }
+  // O rascunho alheio nao trava "Ir para os itens" (Q4): vem depois do produto.
+  if (channel === "mesa" && draft.table && ctx.mesa?.foreign) {
+    return { code: "foreignDraft", count: ctx.mesa.foreign, focus: "foreign", client: true };
   }
   // Observacao que o corpo largaria (o servidor ainda nao disse se a guarda):
   // espera o intake. Congelado reenvia o corpo gravado; a mesa manda sempre.

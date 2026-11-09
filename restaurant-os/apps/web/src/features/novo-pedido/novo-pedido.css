@@ -2351,13 +2351,21 @@
   font-weight: 750;
 }
 
-/* Mesa: a linha que ja entrou no pedido (falha no meio, retomada sem repetir). */
+/*
+ * Mesa: a linha que ja entrou no rascunho da mesa (falha no meio, retomada sem
+ * repetir). Ainda nao foi para a cozinha: tom neutro. So a que ja foi (pelo
+ * envio de outra pessoa) leva o verde de pronto.
+ */
 .np-line-main .np-sentline {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--ros-success-strong);
+  color: var(--ros-text-muted);
   font-weight: 700;
+}
+
+.np-line-main .np-sentline[data-done] {
+  color: var(--ros-success-strong);
 }
 
 .np-fixacts {

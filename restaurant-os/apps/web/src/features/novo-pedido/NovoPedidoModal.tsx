@@ -36,7 +36,9 @@ import { formatCurrency } from "../../ui/formatters";
 import { useNovoPedido, type NovoPedidoProps } from "./hooks/use-novo-pedido";
 import { useModalKeys, type KeyBridge } from "./hooks/use-modal-keys";
 import { NpContext, useNp } from "./np-context";
-import { CHANNELS, type Owner } from "./model/draft";
+import { CHANNELS, type Draft, type Owner } from "./model/draft";
+import { mesaStarted } from "./model/mesa";
+import { releaseTableKeys } from "./api/novo-pedido-client";
 import { discardDraft, heldVersion, pendingDiscard, readHeld, subscribeHeld, undoDiscard, type HeldDraft } from "./model/draft-store";
 import {
   deliveryClientMissing,
@@ -288,8 +290,18 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
         {t("novoPedido.held.button", { count: np.heldCount })}
       </button>
     ) : null;
+  // Mesa lancando: o X (e o Esc e o veu) espera os passos terminarem aqui.
+  const launching = np.draft.channel === "mesa" && np.draft.submit.state === "sending";
   const close = (
-    <button type="button" className="np-x" id="np-close" aria-label={t("novoPedido.close")} title={t("novoPedido.close")} onClick={np.act.close}>
+    <button
+      type="button"
+      className="np-x"
+      id="np-close"
+      aria-label={launching ? t("novoPedido.mesa.closeWait") : t("novoPedido.close")}
+      title={launching ? t("novoPedido.mesa.closeWait") : t("novoPedido.close")}
+      aria-disabled={launching ? "true" : undefined}
+      onClick={np.act.close}
+    >
       <X size={20} aria-hidden="true" />
     </button>
   );
@@ -569,6 +581,15 @@ function HeldMenu() {
   );
 }
 
+/**
+ * O nome do rascunho na lista "Em espera": o rascunho de mesa nunca tem nome
+ * de cliente; o que o distingue e a mesa ("Mesa 03", como no prototipo).
+ */
+function heldTitle(draft: Draft, t: (key: string, values?: Record<string, unknown>) => string) {
+  if (draft.channel === "mesa" && draft.table) return t("novoPedido.mesa.code", { code: draft.table.code });
+  return draft.customer.name.trim() || t("novoPedido.held.noName");
+}
+
 function HeldList({
   owner,
   drafts,
@@ -590,7 +611,7 @@ function HeldList({
         <div className="np-pop-line np-removed">
           <span>
             {t(discarded.full ? "novoPedido.held.full" : "novoPedido.held.discarded", {
-              name: discarded.customer.name.trim() || t("novoPedido.held.noName"),
+              name: heldTitle(discarded, t),
             })}
           </span>
           <button type="button" className="np-link" onClick={() => undoDiscard(owner)}>
@@ -602,21 +623,27 @@ function HeldList({
       ) : null}
       {drafts.length ? null : <p className="np-pop-hint">{t("novoPedido.held.none")}</p>}
       {drafts.map((draft, index) => {
-        const name = draft.customer.name.trim() || t("novoPedido.held.noName");
+        const name = heldTitle(draft, t);
         const minutes = Math.max(1, Math.round((Date.now() - draft.born) / 60_000));
         const count = itemCount(draft.lines);
         const channel = t(`novoPedido.channel.${draft.channel}`);
         // Aberto em outra aba: nao se retoma nem se apaga daqui. Pedido criado
         // que falta receber: retomar vai direto ao recebimento; nao se apaga.
+        // Mesa com passo no servidor (mesa aberta, conta reaberta, itens no
+        // rascunho da sessao): apagar daqui deixaria o servidor pela metade; o
+        // descarte (com o aviso do que fica la) e de dentro do pedido.
         const there = Boolean(draft.elsewhere);
-        const keep = there || draft.submit.state === "unknown" || Boolean(draft.created);
+        const half = draft.channel === "mesa" && mesaStarted(draft.table);
+        const keep = there || draft.submit.state === "unknown" || Boolean(draft.created) || half;
         const tag = there
           ? t("novoPedido.held.elsewhere")
           : draft.created
             ? t("novoPedido.held.due", { total: formatCurrency(draft.created.totalCents) })
             : draft.submit.state === "unknown"
               ? t("novoPedido.held.frozen")
-              : "";
+              : half
+                ? t("novoPedido.mesa.heldHalf")
+                : "";
         return (
           <div className="np-pop-line" key={draft.key} data-elsewhere={there ? "" : undefined}>
             <span className="np-tx">
@@ -643,7 +670,12 @@ function HeldList({
               className="np-icon-btn"
               aria-label={t("novoPedido.held.discard", { name })}
               disabled={keep}
-              onClick={() => discardDraft(owner, draft)}
+              onClick={() => {
+                discardDraft(owner, draft);
+                // As chaves de um passo de mesa recusado (nada no servidor)
+                // saem do aparelho; o "Desfazer" as traz no progresso.
+                void releaseTableKeys(draft.table?.progress.keys);
+              }}
             >
               <Trash2 size={18} aria-hidden="true" />
             </button>
@@ -654,14 +686,19 @@ function HeldList({
   );
 }
 
-/** O passo 1 da mesa: pronto, o que falta e se a conta trava a ida aos itens. */
+/**
+ * O passo 1 da mesa: pronto, o que falta e se a conta trava a ida aos itens.
+ * O que falta e o mesmo "Falta" do pedido (a regra poe os bloqueios da mesa
+ * antes de "um produto"), entao largo e retrato dizem a mesma frase.
+ */
 function mesaStep(np: ReturnType<typeof useNp>) {
   const mesa = np.draft.table;
   const blocked = Boolean(mesa && np.mesa.locked && !mesa.reopen && !mesa.progress.resumed);
+  const missing = np.missing;
   const lack = !mesa
     ? { code: "table" as const, name: "", count: 0 }
-    : blocked
-      ? { code: "reopenBill" as const, name: mesa.code, count: 0 }
+    : missing?.client
+      ? { code: missing.code, name: missing.name ?? "", count: missing.count ?? 0 }
       : np.mesa.foreignCount
         ? { code: "foreignDraft" as const, name: "", count: np.mesa.foreignUnits ?? np.mesa.foreignCount }
         : null;
@@ -707,7 +744,10 @@ function Progress() {
           {t("novoPedido.entrega.stepMiss", { what: t(`novoPedido.missing.${lack.code}`, { name: lack.name ?? "", count: lack.count ?? 0 }) })}
         </span>
       )}
-      <span className="np-lnk">{done ? t("novoPedido.entrega.change") : t("novoPedido.entrega.complete")}</span>
+      <span className="np-lnk">
+        {/* A mesa que ja recebeu parte do pedido nao troca mais: so se ve (47). */}
+        {done ? (mesa && np.mesa.started ? t("novoPedido.mesa.seeTable") : t("novoPedido.entrega.change")) : t("novoPedido.entrega.complete")}
+      </span>
     </button>
   );
   // Mesa com a conta travada: "Ir para os itens" fica, mas nao anda (M3).
@@ -722,7 +762,7 @@ function Progress() {
         key="go"
         aria-disabled={blocked ? "true" : undefined}
         aria-describedby={blocked ? "np-bill-lock" : undefined}
-        title={blocked ? t("novoPedido.mesa.reopenFirst") : undefined}
+        title={blocked ? (np.mesa.canReopen ? t("novoPedido.mesa.reopenFirst") : t("novoPedido.mesa.reopenAsk")) : undefined}
         onClick={() => !blocked && np.act.toItems()}
       >
         {t("novoPedido.entrega.toItems")}
@@ -808,21 +848,23 @@ function Bar() {
       ? t("novoPedido.cart.count", { count })
       : t("novoPedido.steps.emptyCart");
   // Mesa no passo 1: "Proximo: cardapio" segue a regra do "Ir para os itens"
-  // do largo: sem mesa ou com a conta travada, nao anda, e o porque fica no
-  // lugar do "Falta" (o "Falta" do pedido diria "um produto").
+  // do largo: sem mesa ou com a conta travada, nao anda. Sem mesa, o porque
+  // fica no lugar do "Falta"; com a conta travada, o "Falta" do pedido ja diz
+  // a mesma frase do largo (reabrir, ou trocar de mesa sem a permissao).
   const step = draft.channel === "mesa" && ui.tab === "client" ? mesaStep(np) : null;
-  const block = step ? (!draft.table ? t("novoPedido.mesa.pickFirst") : step.blocked ? t("novoPedido.mesa.reopenFirst") : null) : null;
+  const block = step && !draft.table ? t("novoPedido.mesa.pickFirst") : null;
+  const navOff = Boolean(block || step?.blocked);
   const nav = (
     <button
       type="button"
       className="np-btn np-next"
       id="np-next"
       data-v="ghost"
-      aria-disabled={block ? "true" : undefined}
-      aria-describedby={block ? "np-falta" : undefined}
+      aria-disabled={navOff ? "true" : undefined}
+      aria-describedby={navOff ? "np-falta" : undefined}
       title={block ?? undefined}
       onClick={() => {
-        if (block) return;
+        if (navOff) return;
         // So o Conferir volta ao cardapio; a montagem fica guardada atras da
         // aba Sacola e volta inteira (L2-4: as escolhas nunca se perdem).
         setUi((u) => ({ tab: next.tab, ...(u.view === "conferir" ? { view: "menu" as const } : {}) }));

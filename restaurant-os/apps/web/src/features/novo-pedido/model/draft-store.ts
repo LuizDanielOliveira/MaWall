@@ -26,6 +26,7 @@
  * Comentario sem acento de proposito (catraca de i18n).
  */
 import type { Draft, Owner } from "./draft";
+import { mesaStarted } from "./mesa";
 import {
   browserStorage,
   discard,
@@ -89,9 +90,16 @@ function writeRaw(key: string, value: string | null, storage: StorageLike | null
 }
 
 /**
+ * Rascunho de mesa com passo feito no servidor (mesa aberta, conta reaberta,
+ * itens no rascunho da sessao): apagar daqui deixaria o servidor pela metade
+ * sem ninguem saber. Ele nunca sai pelo teto da espera.
+ */
+const tableStarted = (draft: Stored) => draft.channel === "mesa" && mesaStarted(draft.table);
+
+/**
  * Grava a lista. Passou de 10 em espera: o mais antigo sai (`cut`), e quem
  * guardou transforma isso num descarte explicito, com "Desfazer". O desfazer
- * passa por cima do teto (sem cascata).
+ * passa por cima do teto (sem cascata). A mesa comecada fica fora da conta.
  */
 function writeAll(
   owner: Owner,
@@ -102,10 +110,12 @@ function writeAll(
   const kept = [...drafts].sort((a, b) => b.savedAt - a.savedAt);
   const live = kept.filter((draft) => draft.live);
   const waiting = kept.filter((draft) => !draft.live);
-  const held = cap ? waiting.slice(0, MAX_HELD) : waiting;
+  const pinned = waiting.filter(tableStarted);
+  const others = waiting.filter((draft) => !tableStarted(draft));
+  const held = cap ? [...pinned, ...others.slice(0, MAX_HELD)] : waiting;
   const all = [...live, ...held];
   const ok = writeRaw(heldKey(owner), all.length ? JSON.stringify({ v: 1, drafts: all }) : null, storage);
-  return { ok, cut: cap ? waiting.slice(MAX_HELD) : [] };
+  return { ok, cut: cap ? others.slice(MAX_HELD) : [] };
 }
 
 function remember(owner: Owner, draft: Draft, reason?: "full") {
@@ -189,6 +199,17 @@ export function holdDraft(draft: Draft, options: Options & { uncapped?: boolean 
   const result = upsert(draft, undefined, storageOf(options), options.now ?? Date.now(), !options.uncapped);
   emitHeld();
   return result === "saved";
+}
+
+/**
+ * O rascunho como esta gravado no aparelho agora (outra aba pode te-lo levado
+ * mais longe): o lancamento da mesa junta o progresso dele antes de sair.
+ */
+export function storedDraft(owner: Owner, key: string, options: Options = {}): Draft | null {
+  const found = readAll(owner, storageOf(options), options.now ?? Date.now()).find((item) => item.key === key);
+  if (!found) return null;
+  const { live: _live, ...draft } = found;
+  return draft;
 }
 
 /**

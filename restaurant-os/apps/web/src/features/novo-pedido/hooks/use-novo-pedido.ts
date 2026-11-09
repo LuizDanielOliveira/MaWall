@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useReducer,
@@ -10,8 +11,9 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ModifierGroup, type OrderCustomerSuggestion, type PaymentMethod, type Product, type RestaurantTable } from "../../../lib/api";
+import { api, type ModifierGroup, type Order, type OrderCustomerSuggestion, type PaymentMethod, type Product, type RestaurantTable } from "../../../lib/api";
 import { invalidateDeliveryQueries } from "../../../realtime/delivery-query-invalidation";
+import { RealtimeConnectionContext } from "../../../realtime/use-realtime";
 import { useBranchSettingsContext } from "../../../app/use-branch-settings-context";
 import { useOperationalFlags } from "../../../lib/use-operational-flags";
 import { useAuth } from "../../../auth/use-auth";
@@ -32,6 +34,7 @@ import {
   NO_INTAKE_CONTEXT,
   openTable,
   releaseKey,
+  releaseTableKeys,
   resumeTableBill,
   sendTableOrder,
   sessionBill,
@@ -46,6 +49,7 @@ import {
   newDraft,
   randomKey,
   reduceDraft,
+  sentKeys,
   type Channel,
   type Draft,
   type Line,
@@ -64,6 +68,7 @@ import {
   holdDraft,
   discardDraft,
   saveLive,
+  storedDraft,
   subscribeHeld,
   takeDraft,
 } from "../model/draft-store";
@@ -71,6 +76,7 @@ import {
   ALL,
   brandsOfProduct,
   catalogEntries,
+  fold,
   inBrand,
   sellableIds,
   type CatalogEntry,
@@ -101,12 +107,20 @@ import { rememberPlace } from "../model/recent-places";
 import { formatPhone } from "../model/phone";
 import {
   billLocked,
+  cancelledIds,
+  contextRefusal,
   draftItemIds,
+  EMPTY_PROGRESS,
   foreignIds,
   foreignLines,
+  itemsAfterAdd,
+  liveCharge,
+  mergeProgress,
   mesaIdentity,
   mesaStarted,
   newMesa,
+  orderFate,
+  paidOf,
   PEOPLE_MAX,
   PEOPLE_MIN,
   pendingLines,
@@ -118,7 +132,11 @@ import {
   sortTables,
   tableItemBody,
   tableSendBody,
+  tableTurn,
   tableView,
+  togetherLines,
+  type MesaDraft,
+  type SessionBill,
   type TableProgress,
 } from "../model/mesa";
 import { classifyError } from "../model/refusal";
@@ -268,7 +286,12 @@ const CLIENT_FOCUS: Record<string, FocusTarget> = {
   table: [".np-table[aria-checked='true']", "#np-table-first"],
   reopen: "#np-reopen",
   foreign: "#np-together",
+  // Mesa que mudou de atendimento: o gesto ("Usar a conta nova", "Ir para a mesa").
+  turn: "#np-adopt",
 };
+
+/** Outra aba levou o rascunho no meio do lancamento da mesa: para tudo aqui. */
+const TAKEN = new Error("np-mesa-taken");
 
 export function useNovoPedido(
   props: NovoPedidoProps,
@@ -493,13 +516,34 @@ export function useNovoPedido(
   // observador a mais, nenhum pedido a mais) e o que ja esta na conta da
   // escolhida. So com o canal Mesa aberto.
   const onMesa = draft.channel === "mesa" && abilities.table;
+  // Sem o tempo real (socket caido), a mesa le de novo a cada 3 s, como o
+  // salao: a conta de outro aparelho nunca fica velha na tela.
+  const realtime = useContext(RealtimeConnectionContext);
+  const poll = onMesa && realtime && !realtime.connected ? 3_000 : false;
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token),
     enabled: onMesa,
     staleTime: 5_000,
+    refetchInterval: poll,
   });
-  const allowAfterRequest = flags.allowNewOrdersAfterBillRequested;
+  // "Lancar depois da conta pedida" vem das flags operacionais (como o
+  // Vender), com o estado a vista: enquanto nao chegam, a regra e
+  // DESCONHECIDA (nem trava a mesa, nem reabre a conta: o servidor decide).
+  // A recusa do servidor ("a conta ja foi solicitada") prova a trava.
+  const flagsQuery = useQuery({
+    queryKey: ["operational-flags"],
+    queryFn: () => api.operationalFlags(token),
+    enabled: Boolean(token),
+    staleTime: 60_000,
+  });
+  const allowAfterKnown =
+    draft.submit.code === "billRequested"
+      ? false
+      : typeof flagsQuery.data?.allowNewOrdersAfterBillRequested === "boolean"
+        ? flagsQuery.data.allowNewOrdersAfterBillRequested
+        : null;
+  const allowAfterRequest = allowAfterKnown !== false;
   const cleanRequired =
     (settings as { requireCleanBeforeNewSession?: boolean } | null | undefined)?.requireCleanBeforeNewSession !== false;
   const viewOf = useCallback(
@@ -515,9 +559,12 @@ export function useNovoPedido(
     enabled: onMesa && Boolean(sessionId),
     staleTime: 5_000,
     retry: false,
+    refetchInterval: poll,
   });
-  // A conta do servidor (itens, servico, desconto e total): so com `bill.view`
-  // (o mesmo sinal que faz a lista de mesas trazer a conta).
+  // A conta do servidor (itens, servico, desconto, total, o que ja recebeu e
+  // as cobrancas): so com `bill.view` (o mesmo sinal que faz a lista de mesas
+  // trazer a conta). A chave esta no roteador do tempo real: desconto, envio
+  // de outro aparelho, conta pedida ou reaberta e cancelamento a releem.
   const billVisible = Boolean(mesaView?.billId);
   const billQuery = useQuery({
     queryKey: ["table-session-bill", sessionId],
@@ -525,17 +572,59 @@ export function useNovoPedido(
     enabled: onMesa && Boolean(sessionId) && billVisible,
     staleTime: 5_000,
     retry: false,
+    refetchInterval: poll,
   });
+  /*
+   * A CONTA E OS PEDIDOS DA MESMA EPOCA. A projecao junta duas leituras (a
+   * conta e os pedidos da sessao) que chegam cada uma no seu tempo: conta nova
+   * com pedidos velhos soma o envio duas vezes; pedidos novos com conta velha
+   * nao o somam. So vale o par lido junto: nenhuma das duas buscando, nenhuma
+   * com erro mais novo que o dado. No meio de uma releitura fica o ultimo par
+   * coerente (a linha nao pisca nem mente); com erro, so os fatos.
+   */
+  // O par tambem precisa ser lido DEPOIS do ultimo passo do lancamento: o
+  // progresso (o que ja entrou no rascunho) e o rascunho lido tem de contar a
+  // mesma historia, senao a linha recem-enviada some dos dois lados.
+  // Marcado por cada passo do lancamento (e pelo gesto da mesa virada), na
+  // hora do passo; outro rascunho (retomado) zera: o progresso dele nao nasceu
+  // agora.
+  const progressAt = useRef(0);
+  const progressKey = useRef(draft.key);
+  if (progressKey.current !== draft.key) {
+    progressKey.current = draft.key;
+    progressAt.current = 0;
+  }
+  const pairRef = useRef<{ sessionId: string; bill: SessionBill | null; orders: Order[]; at: number } | null>(null);
+  const settled = (query: { isFetching: boolean; isError: boolean; errorUpdatedAt: number; dataUpdatedAt: number }) =>
+    !query.isFetching && !(query.isError && query.errorUpdatedAt >= query.dataUpdatedAt);
+  const billSettled = !billVisible || (settled(billQuery) && billQuery.data !== undefined);
+  if (sessionId && sessionQuery.data && settled(sessionQuery) && billSettled) {
+    const bill = billVisible ? billQuery.data ?? null : null;
+    const old = pairRef.current;
+    if (!old || old.sessionId !== sessionId || old.bill !== bill || old.orders !== sessionQuery.data) {
+      const at = billVisible ? Math.min(sessionQuery.dataUpdatedAt, billQuery.dataUpdatedAt) : sessionQuery.dataUpdatedAt;
+      pairRef.current = { sessionId, bill, orders: sessionQuery.data, at };
+    }
+  }
+  const failed =
+    (billVisible && billQuery.isError && billQuery.errorUpdatedAt >= billQuery.dataUpdatedAt) ||
+    (sessionQuery.isError && sessionQuery.errorUpdatedAt >= sessionQuery.dataUpdatedAt);
+  const pair = sessionId && !failed && pairRef.current?.sessionId === sessionId ? pairRef.current : null;
+  // O par serve o cartao (a conta e uma leitura so); a projecao exige ainda
+  // que ele seja mais novo que o ultimo passo do lancamento.
+  const freshPair = pair && pair.at > progressAt.current ? pair : null;
   const orderLines = useMemo(
     () => (sessionId ? (sessionQuery.data ? sessionLines(sessionQuery.data) : null) : []),
     [sessionId, sessionQuery.data],
   );
   const draftFallback = mesaView?.draftItems;
-  const foreign = useMemo(() => foreignLines(orderLines, draft.table), [orderLines, draft.table]);
+  const cancelled = useMemo(() => cancelledIds(sessionQuery.data), [sessionQuery.data]);
   const foreignPending = useMemo(
-    () => foreignIds(orderLines, draft.table, draftFallback ?? []),
-    [orderLines, draft.table, draftFallback],
+    () => foreignIds(orderLines, draft.table, draftFallback ?? [], cancelled),
+    [orderLines, draft.table, draftFallback, cancelled],
   );
+  const foreign = useMemo(() => foreignLines(orderLines, foreignPending), [orderLines, foreignPending]);
+  const together = useMemo(() => togetherLines(orderLines, draft.table), [orderLines, draft.table]);
   // O aviso e o "Falta" contam UNIDADES ("2 itens" para "2× Frango"); a
   // logica (o bloco, o Falta, "Enviar junto") segue nas linhas pendentes. Sem
   // as linhas carregadas, so se sabe quantas linhas sao.
@@ -548,30 +637,56 @@ export function useNovoPedido(
   );
   const tableIsLocked = billLocked(mesaView, allowAfterRequest);
   const canReopen = abilities.tableReopen && Boolean(mesaView?.billId);
-  const billNow = billVisible ? billQuery.data ?? null : null;
+  const billNow = billVisible ? pair?.bill ?? null : null;
+  // A cobranca viva vem da leitura mais nova da conta (nunca da guardada).
+  const charge = billVisible ? liveCharge(billQuery.data) : null;
   const servicePercent =
     typeof (settings as { serviceFeePercent?: unknown } | null | undefined)?.serviceFeePercent === "number"
       ? (settings as { serviceFeePercent: number }).serviceFeePercent
       : null;
   const cartCents = useMemo(() => draft.lines.reduce((sum, line) => sum + line.unitCents * line.qty, 0), [draft.lines]);
+  const pendingCents = useMemo(
+    () => pendingLines({ lines: draft.lines, table: draft.table }).reduce((sum, line) => sum + line.unitCents * line.qty, 0),
+    [draft.lines, draft.table],
+  );
+  // A mesa mudou de atendimento desde a escolha? (no meio do envio, quem
+  // decide e o proprio envio, que le a mesa de novo).
+  const frozenNow = isFrozen(draft);
+  const tablesLoaded = Boolean(tablesQuery.data);
+  const turn = useMemo(
+    () => (tablesLoaded && !frozenNow ? tableTurn(draft.table, mesaView, tableViews) : ({ kind: "ok" } as const)),
+    [draft.table, frozenNow, mesaView, tableViews, tablesLoaded],
+  );
+  // Congelado (envio no meio, ou sem resposta): quem confere o rascunho alheio
+  // e o proprio envio, com o rascunho inteiro que o servidor devolve (e os
+  // itens deste modal que a mesma chave traz de volta). A tela nao pede
+  // "Enviar junto" por um item que pode ser deste mesmo pedido.
+  const foreignWaiting = frozenNow ? 0 : foreignPending.length;
   // A projecao exata da conta depois de lancar (a regra do servidor); sem os
-  // dados para ela, `null` e a sacola mostra so os fatos.
+  // dados para ela, `null` e a sacola mostra so os fatos. Durante o envio
+  // fica a de antes (o progresso anda antes de a leitura voltar).
+  const lastProjection = useRef<{ totalCents: number; serviceCents: number } | null>(null);
   const projection = useMemo(() => {
     const mesa = draft.table;
     if (!mesa || !draft.lines.length) return null;
+    if (draft.submit.state === "sending") return lastProjection.current;
+    // Conta pedida com a regra da filial ainda desconhecida: nao se sabe se a
+    // taxa trava ou se a conta reabre.
+    if (mesaView?.requested && allowAfterKnown === null) return null;
     return projectBill({
-      bill: billNow,
+      bill: billVisible ? freshPair?.bill ?? null : null,
       free: !sessionId,
       percent: servicePercent,
       reopening: reopenAtSend(mesa, mesaView, allowAfterRequest),
       addCents: centsToBill({
-        cartCents,
-        orders: sessionId ? sessionQuery.data ?? null : [],
+        pendingCents,
+        orders: sessionId ? freshPair?.orders ?? null : [],
         mesa,
         hasSession: Boolean(sessionId),
       }),
     });
-  }, [allowAfterRequest, billNow, cartCents, draft.lines.length, draft.table, mesaView, servicePercent, sessionId, sessionQuery.data]);
+  }, [allowAfterKnown, allowAfterRequest, billVisible, draft.lines.length, draft.submit.state, draft.table, freshPair, mesaView, pendingCents, servicePercent, sessionId]);
+  if (draft.submit.state !== "sending") lastProjection.current = projection;
   const mesaState = {
     tables: tableViews,
     tablesState:
@@ -590,10 +705,10 @@ export function useNovoPedido(
     billLines: billLinesOf(billNow),
     billState: !billVisible || !sessionId
       ? ("none" as const)
-      : billQuery.isError && !billQuery.data
-        ? ("error" as const)
-        : billQuery.data
-          ? ("ready" as const)
+      : billNow
+        ? ("ready" as const)
+        : failed
+          ? ("error" as const)
           : ("loading" as const),
     retryBill: () => {
       if (billQuery.isError) void billQuery.refetch();
@@ -602,11 +717,17 @@ export function useNovoPedido(
     servicePercent,
     projection,
     cartCents,
-    foreign,
-    foreignCount: foreignPending.length,
-    foreignUnits,
+    foreign: frozenNow ? [] : foreign,
+    foreignCount: foreignWaiting,
+    foreignUnits: frozenNow ? null : foreignUnits,
+    together,
     onBill: billNow ? billNow.totalCents : mesaView?.billCents ?? null,
+    paid: billNow ? paidOf(billNow) : mesaView?.paidCents ?? 0,
+    splits: billNow?.splits?.length ?? 0,
+    charge,
+    turn,
     allowAfterRequest,
+    allowAfterKnown,
     locked: tableIsLocked,
     canReopen,
     started: mesaStarted(draft.table),
@@ -692,7 +813,11 @@ export function useNovoPedido(
     const problems: Record<string, LineProblem | null> = {};
     let price = 0;
     let gone = 0;
+    // Linha que ja esta no servidor (rascunho da mesa) tem o preco e a vez que
+    // o servidor gravou: nao se reconfere (nada a aceitar, nada a tirar daqui).
+    const onServer = sentKeys({ table: draft.table });
     for (const line of draft.lines) {
+      if (onServer.has(line.key)) continue;
       const product = productById.get(line.productId);
       const entry = entries.find((item) => item.product.id === line.productId);
       if (!product || !entry || entry.unavailable) {
@@ -707,7 +832,7 @@ export function useNovoPedido(
       dispatch({ type: "mark", problems });
       setUi({ recheck: { price, gone } });
     }
-  }, [draft.created, draft.lines, draft.submit.state, entries, productById, productsQuery.isSuccess, setUi]);
+  }, [draft.created, draft.lines, draft.submit.state, draft.table, entries, productById, productsQuery.isSuccess, setUi]);
 
   /* --------------------------------- regras -------------------------------- */
 
@@ -733,8 +858,17 @@ export function useNovoPedido(
     counterChangeLimit,
     mesa:
       draft.channel === "mesa" && tablesQuery.data
-        ? { view: mesaView, locked: tableIsLocked, canReopen, foreign: foreignUnits ?? foreignPending.length }
+        ? {
+            view: mesaView,
+            locked: tableIsLocked,
+            canReopen,
+            foreign: foreignWaiting ? foreignUnits ?? foreignWaiting : 0,
+            turn: turn.kind === "ok" ? null : turn.kind,
+            turnTo: turn.kind === "moved" ? turn.to.code : undefined,
+            charge: Boolean(charge),
+          }
         : undefined,
+    channelOff: draft.channel === "mesa" && !channels.includes("mesa"),
     intake: intakeState,
   });
   const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
@@ -1002,7 +1136,8 @@ export function useNovoPedido(
     (key: string) => {
       const current = draftRef.current;
       const index = current.lines.findIndex((line) => line.key === key);
-      if (index < 0 || isFrozen(current)) return;
+      // A linha que ja esta na mesa nao sai daqui: nada de "Desfazer" falso.
+      if (index < 0 || isFrozen(current) || sentKeys(current).has(key)) return;
       const line = current.lines[index];
       const at = Date.now();
       dispatch({ type: "remove", key });
@@ -1332,6 +1467,11 @@ export function useNovoPedido(
       focus(lack.focus === "quote" ? ["#np-quote-retry"] : CLIENT_FOCUS[lack.focus] ?? "#np-phone");
     },
     toItems: () => {
+      // Mesa com a conta travada (sem a intencao de reabrir): "Ir para os itens"
+      // nao anda, nem por aqui (M3; a trava nao mora so no botao).
+      const current = draftRef.current;
+      const mesa = current.channel === "mesa" ? current.table : null;
+      if (mesa && tableIsLocked && !mesa.reopen && !mesa.progress.resumed) return;
       setUi({ tab: "menu", view: "menu" });
       focus(uiRef.current.view === "build" ? ".np-build [data-first]" : "#np-search");
     },
@@ -1369,7 +1509,8 @@ export function useNovoPedido(
       });
     },
     reopenBill: () => {
-      if (!canReopen || !draftRef.current.table) return;
+      // Com cobranca viva na conta, reabrir quebraria a cobranca (M2-2).
+      if (!canReopen || !draftRef.current.table || charge) return;
       // So a intencao: nada sai agora. Desistir (outra mesa, Esc, espera)
       // deixa a conta pedida como estava.
       dispatch({ type: "tablePatch", patch: { reopen: true } });
@@ -1385,6 +1526,7 @@ export function useNovoPedido(
       dispatch({ type: "tablePatch", patch: { together: [...current.table.together, ...foreignPending] } });
       focus(current.lines.length ? ".np-primary" : ["#np-go-menu", "#np-skip"]);
     },
+    adoptTable: () => void adoptTable(),
 
     tapProduct,
     openBuilder,
@@ -1399,7 +1541,7 @@ export function useNovoPedido(
     },
     incLine: (key, delta) => {
       const line = draftRef.current.lines.find((item) => item.key === key);
-      if (!line || isFrozen(draftRef.current)) return;
+      if (!line || isFrozen(draftRef.current) || sentKeys(draftRef.current).has(key)) return;
       if (delta < 0 && line.qty <= 1) {
         removeLine(key);
         return;
@@ -1416,7 +1558,7 @@ export function useNovoPedido(
     },
     editLine: (key, fromConferir) => {
       const line = draftRef.current.lines.find((item) => item.key === key);
-      if (!line) return;
+      if (!line || sentKeys(draftRef.current).has(key)) return;
       const product =
         productById.get(line.productId) ??
         ({ id: line.productId, name: line.name, priceCents: line.baseCents } as Product);
@@ -1424,7 +1566,7 @@ export function useNovoPedido(
     },
     swapLine: (key) => {
       const line = draftRef.current.lines.find((item) => item.key === key);
-      if (!line) return;
+      if (!line || isFrozen(draftRef.current) || sentKeys(draftRef.current).has(key)) return;
       const product = productById.get(line.productId);
       removeLine(key);
       setUi({
@@ -1437,6 +1579,7 @@ export function useNovoPedido(
       focus("#np-search");
     },
     acceptPrice: (key) => {
+      if (sentKeys(draftRef.current).has(key)) return;
       dispatch({ type: "acceptPrice", key });
       setUi({ recheck: null });
       focus(".np-primary");
@@ -1505,12 +1648,21 @@ export function useNovoPedido(
     discard: () => {
       const current = draftRef.current;
       if (current.submit.state === "sending") return;
+      // Itens deste pedido ja no rascunho da mesa: descartar daqui os deixaria
+      // orfaos na comanda (o garcom os enviaria; o caixa nao pede a conta). O
+      // menu nem oferece; o caminho e lancar, ou o Salao tira (30/32/57).
+      if (current.channel === "mesa" && current.table?.progress.sent.length) return;
       discardDraft(ownerRef.current, current);
+      // As chaves dos passos da mesa voltam com o "Desfazer" (moram no progresso).
+      void releaseTableKeys(current.table?.progress.keys);
       finish({ kind: "discarded" });
     },
     close: () => {
       const current = draftRef.current;
       if (current.submit.state === "ok") return;
+      // Mesa lancando: o passo em voo e os seguintes acabam aqui, com a tela
+      // aberta (o prototipo nao fecha no envio; o botao diz "Lancando...").
+      if (current.channel === "mesa" && current.submit.state === "sending") return;
       // Criado, aberto ou apagado em outra aba: a outra cuida; aqui so sai.
       if (current.submit.state === "elsewhere") {
         finish({ kind: "empty" });
@@ -1616,6 +1768,8 @@ export function useNovoPedido(
         table: CLIENT_FOCUS.table,
         reopen: "#np-reopen",
         foreign: "#np-together",
+        turn: "#np-adopt",
+        channel: ".np-primary",
         intake: ["#np-intake-retry", ".np-primary"],
         pickBrand: "#np-brand",
         note: ["#np-note", "#np-note-btn"],
@@ -1661,7 +1815,8 @@ export function useNovoPedido(
       return;
     }
     if (draftRef.current.channel === "mesa") {
-      await sendTable();
+      // A Mesa sumiu para esta pessoa (M2-9): nada sai pelo canal que ela nao tem.
+      if (channels.includes("mesa")) await sendTable();
       return;
     }
     sendingRef.current = true;
@@ -1848,182 +2003,463 @@ export function useNovoPedido(
    * `PATCH /send` com a nota real. Cada passo concluido vai para o rascunho
    * (`tableProgress`) antes do proximo: uma falha no meio retoma do ponto
    * exato, sem abrir de novo, sem reabrir duas vezes e sem duplicar linha.
-   * Cada passo tem a sua chave fixa.
+   *
+   * A CHAVE DE CADA PASSO e gravada no progresso ANTES de o passo sair e so e
+   * solta quando o rascunho acaba (lancado ou descartado). Qualquer copia do
+   * rascunho que repetir um passo (outra aba, recarregar, a espera, uma
+   * gravacao que nao coube) repete a chave, e o servidor devolve o recibo em
+   * vez de criar a linha de novo.
+   *
+   * Antes de sair, o envio confere o que pode ter mudado: outra aba (abriu,
+   * criou ou levou o rascunho mais longe), a mesa (outro cliente, conta para
+   * outra mesa), o rascunho de pedido (o garcom pode te-lo enviado ou
+   * cancelado), a conta (pedida de novo, cobranca viva na maquininha ou no
+   * Pix) e, logo antes do envio, o rascunho inteiro (item de outra pessoa que
+   * chegou no meio pede "Enviar junto").
    */
   async function sendTable() {
     if (sendingRef.current) return;
     const start = draftRef.current;
-    const mesa = start.table;
-    if (!mesa) return;
+    if (!start.table) return;
+    const owner = ownerRef.current;
+    // Outra aba criou, abriu ou apagou este rascunho: nada sai daqui.
+    const createdThere = createdCode(owner, start.key);
+    if (createdThere) {
+      leftElsewhere("created", createdThere);
+      return;
+    }
+    const where = whereIs(owner, start.key);
+    if (where === "taken" || (where === "gone" && persistedRef.current)) {
+      leftElsewhere(where === "gone" ? "dropped" : "taken", null);
+      return;
+    }
     sendingRef.current = true;
     const tries = start.submit.tries + 1;
-    let progress: TableProgress = { ...mesa.progress, sent: [...mesa.progress.sent] };
+    let mesa: MesaDraft = start.table;
+    // A copia gravada no aparelho pode ter ido mais longe (outra aba levou o
+    // rascunho, lancou um pedaco e o pos em espera): o que um passo fez no
+    // servidor nunca e esquecido.
+    const stored = storedDraft(owner, start.key)?.table;
+    let progress: TableProgress = mergeProgress(
+      { ...mesa.progress, sent: [...mesa.progress.sent] },
+      stored && stored.tableId === mesa.tableId ? stored.progress : null,
+    );
     let stage: "resume" | "create" = "create";
     let lineKey: string | null = null;
+    const round = () => progress.round ?? 0;
     const snapshot = (submit: Draft["submit"]): Draft => ({ ...start, table: { ...mesa, progress }, submit });
+    const save = (next: Draft) => {
+      // O flush do `pagehide` le o ref: ele ve o passo recem-feito.
+      draftRef.current = next;
+      if (closedRef.current || unmountedRef.current) {
+        // A tela saiu: em espera, so por cima da propria copia (nunca da que
+        // outra aba abriu, nem ressuscitando a que outra aba lancou).
+        if (whereIs(owner, start.key) === "here" && !createdCode(owner, start.key)) holdDraft(next);
+        return;
+      }
+      const result = saveLive(next);
+      if (result === "taken") {
+        leftElsewhere("taken", null);
+        throw TAKEN;
+      }
+      persistedRef.current = true;
+      // Sem espaco no aparelho: o progresso fica so nesta aba (a chave de cada
+      // passo tambem); recarregar no meio perde a protecao. Avisa no topo.
+      if (result === "memory") setUi({ notice: "tableMemory" });
+    };
     const record = (patch: Partial<TableProgress>) => {
       progress = { ...progress, ...patch };
+      // A conta e os pedidos lidos antes deste passo nao contam a historia dele.
+      progressAt.current = Date.now();
       dispatch({ type: "progress", patch });
-      persist(snapshot({ state: "sending", stage, tries }));
+      save(snapshot({ state: "sending", stage, tries }));
+    };
+    const sync = (patch: Partial<Pick<MesaDraft, "together" | "reopen">>) => {
+      mesa = { ...mesa, ...patch };
+      dispatch({ type: "tableSync", patch });
+    };
+    /** A chave do passo: a gravada (outra copia ja a usou) ou uma nova, gravada antes de sair. */
+    const stepKey = async (identity: string, extra: Partial<TableProgress> = {}) => {
+      const kept = progress.keys?.[identity];
+      const key = kept ?? (await fixedKey(identity));
+      record({ ...extra, ...(kept ? {} : { keys: { ...(progress.keys ?? {}), [identity]: key } }) });
+      return key;
     };
     const sending = (next: "resume" | "create") => {
       stage = next;
       dispatch({ type: "submit", submit: { state: "sending", stage: next, tries } });
     };
-    const stop = (submit: Draft["submit"], target: string) => {
+    const stop = (submit: Draft["submit"], target: FocusTarget) => {
       dispatch({ type: "submit", submit });
-      persist(snapshot(submit));
+      try {
+        save(snapshot(submit));
+      } catch {
+        /* outra aba o levou: ela cuida */
+      }
+      // A conta e os pedidos da mesa podem ter mudado no meio (reaberta, um
+      // item ja no rascunho, outra pessoa): a projecao le de novo, depois do
+      // ultimo passo.
+      void queryClient.invalidateQueries({ queryKey: ["tables"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders", "session"] });
+      void queryClient.invalidateQueries({ queryKey: ["table-session-bill"] });
       focus(target);
     };
     const freshTables = () =>
       queryClient.fetchQuery({ queryKey: ["tables"], queryFn: () => api.tables(token), staleTime: 0 });
-    sending("create");
-    keepLive(snapshot({ state: "sending", stage: "create", tries }));
-    try {
-      // A mesa como esta AGORA (a sessao e a conta podem ter mudado).
-      const raw = (await freshTables()).find((table) => table.id === mesa.tableId);
-      const view = raw ? viewOf(raw) : null;
-      if (!view || view.closed || (!view.sessionId && !progress.sessionId && !view.openable)) {
-        stop({ state: "refused", tries, msg: t("novoPedido.mesa.gone", { code: mesa.code }) }, ".np-primary");
-        return;
-      }
-      if (billLocked(view, allowAfterRequest) && !progress.resumed) {
-        if (!mesa.reopen) {
-          // A conta foi pedida enquanto o operador lancava: a decisao e dele.
-          stop({ state: "idle", tries }, "#np-reopen, .np-primary");
-          return;
-        }
-        if (!view.billId || !abilities.tableReopen) {
-          stop({ state: "refused", tries, code: "resumeFailed", msg: t("novoPedido.mesa.managerOnly") }, ".np-primary");
-          return;
-        }
-        sending("resume");
-        try {
-          const identity = mesaIdentity("resume", start, view.billId);
-          const key = await fixedKey(identity);
-          await resumeTableBill(token, view.billId, key);
-          await releaseKey(identity, key).catch(() => undefined);
-        } catch (error) {
-          const verdict = classifyError(error, []);
-          stop(
-            verdict.kind === "refused"
-              ? { state: "refused", tries, code: "resumeFailed", msg: verdict.message }
-              : { state: "unknown", tries, code: "resumeFailed" },
-            ".np-primary",
-          );
-          return;
-        }
-        record({ resumed: true });
-        sending("create");
-      }
-      // A sessao: a aberta, a que este rascunho abriu, ou abrir a livre agora.
-      let session = view.sessionId ?? progress.sessionId;
-      if (!session) {
-        const identity = mesaIdentity("open", start, [view.id, mesa.people]);
-        const key = await fixedKey(identity);
-        try {
-          session = (await openTable(token, { tableId: view.id, partySize: mesa.people }, key)).id;
-        } catch (error) {
-          // "Mesa ja possui sessao aberta": a primeira tentativa abriu (ou
-          // alguem abriu agora). Os itens entram na sessao que existe.
-          if ((error as { status?: unknown })?.status !== 409) throw error;
-          session = (await freshTables()).find((table) => table.id === view.id)?.currentSessionId ?? null;
-          if (!session) throw error;
-        }
-        await releaseKey(identity, key).catch(() => undefined);
-        record({ sessionId: session, opened: true });
-      } else if (progress.sessionId !== session) {
-        record({ sessionId: session });
-      }
-      // O rascunho da sessao. O servidor devolve o que ja existe: com itens
-      // que nao sao deste modal, mostra e pede "Enviar junto" antes (Q4).
-      let orderId = progress.orderId;
-      if (!orderId) {
-        const identity = mesaIdentity("order", start, session);
-        const key = await fixedKey(identity);
-        const order = await createTableOrder(token, session, key);
-        await releaseKey(identity, key).catch(() => undefined);
-        orderId = order.id;
-        const base = draftItemIds(order);
-        record({ orderId, base });
-        const together = new Set(mesa.together);
-        if (base.some((id) => !together.has(id))) {
-          void queryClient.invalidateQueries({ queryKey: ["orders", "session", session] });
-          setUi({ tab: "client", view: "menu" });
-          stop({ state: "idle", tries }, "#np-together");
-          return;
+    const freshOrders = (session: string) =>
+      queryClient.fetchQuery({ queryKey: ["orders", "session", session], queryFn: () => sessionOrders(token, session), staleTime: 0 });
+    // A regra da filial lida agora; sem resposta, desconhecida (nunca reabre por padrao).
+    const freshAllowAfter = () =>
+      queryClient
+        .fetchQuery({ queryKey: ["operational-flags"], queryFn: () => api.operationalFlags(token), staleTime: 0 })
+        .then((value) =>
+          typeof value?.allowNewOrdersAfterBillRequested === "boolean" ? value.allowNewOrdersAfterBillRequested : null,
+        )
+        .catch(() => null);
+    const body = (line: (typeof start.lines)[number]) => tableItemBody(line);
+    const itemIdentity = (orderId: string, line: (typeof start.lines)[number]) =>
+      mesaIdentity("item", start, [orderId, line.key, body(line)], round());
+    /**
+     * O rascunho de pedido deste modal ainda e rascunho? O garcom pode te-lo
+     * enviado (as linhas dele ja estao na cozinha) ou alguem pode te-lo
+     * cancelado (as linhas dele nao foram a lugar nenhum). Linha em duvida
+     * (`POST /items` sem resposta) repete a MESMA chave no pedido velho: o
+     * recibo diz se ela entrou antes do envio.
+     */
+    const reconcile = async (orders: Order[]): Promise<"draft" | "left" | "cancelled"> => {
+      const orderId = progress.orderId;
+      if (!orderId) return "draft";
+      const fate = orderFate(orders, orderId);
+      if (fate === "draft") return fate;
+      let sent = progress.sent;
+      const doubt = progress.doubt ? start.lines.find((line) => line.key === progress.doubt) : null;
+      if (fate === "left" && doubt) {
+        const key = progress.keys?.[itemIdentity(orderId, doubt)];
+        if (key) {
+          try {
+            await addTableItem(token, orderId, body(doubt), key);
+            sent = [...sent, doubt.key];
+          } catch (error) {
+            // Recusa do servidor: a linha nao entrou no pedido velho (segue pendente).
+            if (classifyError(error, []).kind !== "refused") throw error;
+          }
         }
       }
-      for (const line of pendingLines({ lines: start.lines, table: { ...mesa, progress } })) {
-        lineKey = line.key;
-        const body = tableItemBody(line);
-        const identity = mesaIdentity("item", start, [line.key, body]);
-        const key = await fixedKey(identity);
-        await addTableItem(token, orderId, body, key);
-        await releaseKey(identity, key).catch(() => undefined);
-        record({ sent: [...progress.sent, line.key] });
-      }
-      lineKey = null;
-      const sendBody = tableSendBody(start);
-      const identity = mesaIdentity("send", start, [orderId, sendBody]);
-      const key = await fixedKey(identity);
-      await sendTableOrder(token, orderId, sendBody, key);
-      await releaseKey(identity, key).catch(() => undefined);
+      record({
+        orderId: null,
+        base: null,
+        own: [],
+        sent: [],
+        doubt: null,
+        gone: [...(progress.gone ?? []), orderId],
+        ...(fate === "left" ? { launched: [...(progress.launched ?? []), ...sent] } : {}),
+      });
+      if (mesa.together.length) sync({ together: [] });
+      return fate;
+    };
+    /** O rascunho inteiro no servidor: item de outra pessoa que nao foi mandado junto para aqui. */
+    const strangers = (order: Pick<Order, "items">) => {
+      const ok = new Set([...(progress.own ?? []), ...mesa.together]);
+      return draftItemIds(order).filter((id) => !ok.has(id));
+    };
+    const askTogether = (ids: string[]) => {
+      record({ base: [...new Set([...(progress.base ?? []), ...ids])] });
+      setUi({ tab: "client", view: "menu" });
+      stop({ state: "idle", tries }, "#np-together");
+    };
+    const land = (orderId: string) => {
       void queryClient.invalidateQueries({ queryKey: ["tables"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["table-session-bill"] });
       void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
       void queryClient.invalidateQueries({ queryKey: ["bar"] });
-      dropDraft(ownerRef.current, start.key);
+      dropDraft(owner, start.key);
       const code = t("novoPedido.mesa.code", { code: mesa.code });
-      markCreated(ownerRef.current, start.key, orderId, code);
+      markCreated(owner, start.key, orderId, code);
+      // O rascunho acabou: as chaves dos passos podem sair do aparelho.
+      void releaseTableKeys(progress.keys);
       if (closedRef.current || unmountedRef.current) return;
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
-      const finalId = orderId;
+      const reopened = progress.resumed;
       later(
         () =>
           finish({
             kind: "created",
-            orderId: finalId,
+            orderId,
             code,
             channel: "mesa",
             tone: "ok",
-            feedback: t("novoPedido.landed.table"),
+            feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
           }),
         window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
       );
+    };
+
+    /** Uma passada inteira. `false` = parou (com o motivo ja na tela). */
+    const run = async (): Promise<boolean> => {
+      const [tables, allowAfter] = await Promise.all([freshTables(), freshAllowAfter()]);
+      // 1. O rascunho de pedido deste modal (so numa retomada).
+      let lastOrder: Order | null = null;
+      if (progress.orderId && progress.sessionId) {
+        const orders = await freshOrders(progress.sessionId);
+        if ((await reconcile(orders)) === "draft") lastOrder = orders.find((order) => order.id === progress.orderId) ?? null;
+      }
+      // Tudo ja foi para a cozinha (pelo envio de outra pessoa): pousa.
+      const lastGone = progress.gone?.at(-1) ?? null;
+      if (!progress.orderId && lastGone && !pendingLines({ lines: start.lines, table: { ...mesa, progress } }).length) {
+        land(lastGone);
+        return true;
+      }
+      // 2. A mesa como esta AGORA (a sessao e a conta podem ter mudado).
+      const views = sortTables(tables).map(viewOf);
+      const view = views.find((table) => table.id === mesa.tableId) ?? null;
+      const openable = Boolean(view?.openable && abilities.tableOpen);
+      if (!view || view.closed || (!view.sessionId && !progress.sessionId && !openable)) {
+        stop({ state: "refused", tries, msg: t("novoPedido.mesa.gone", { code: mesa.code }) }, ".np-primary");
+        return false;
+      }
+      // O cliente da mesa mudou (ou a conta foi para outra mesa): nunca troca
+      // sozinho. O cartao da mesa diz o que houve e oferece o gesto.
+      if (tableTurn(mesa, view, views).kind !== "ok") {
+        setUi({ tab: "client", view: "menu" });
+        stop({ state: "idle", tries }, "#np-adopt");
+        return false;
+      }
+      // 3. Cobranca viva na conta (maquininha esperando, Pix pendente): nada
+      // pode mudar o total enquanto o provedor cobra o valor de agora (M2-2).
+      if (view.sessionId && view.billId) {
+        const bill = await queryClient
+          .fetchQuery({ queryKey: ["table-session-bill", view.sessionId], queryFn: () => sessionBill(token, view.sessionId as string), staleTime: 0 })
+          .catch(() => null);
+        const live = liveCharge(bill);
+        if (live) {
+          stop(
+            { state: "refused", tries, code: "chargeLive", msg: t(live === "terminal" ? "novoPedido.mesa.chargeTerminal" : "novoPedido.mesa.chargeOnline") },
+            ".np-primary",
+          );
+          return false;
+        }
+      }
+      // 4. Conta pedida. A regra da filial lida agora; desconhecida, o servidor
+      // decide (nunca reabre por um valor padrao).
+      if (progress.resumed && view.requested) {
+        // Pediram a conta de novo depois de este rascunho reabri-la: a
+        // decisao volta ao operador.
+        record({ resumed: false });
+        sync({ reopen: false });
+      }
+      if (view.requested && allowAfter === false && !progress.resumed) {
+        if (!mesa.reopen) {
+          stop({ state: "idle", tries }, ["#np-reopen", ".np-primary"]);
+          return false;
+        }
+        if (!view.billId || !abilities.tableReopen) {
+          stop({ state: "refused", tries, code: "resumeFailed", msg: t("novoPedido.mesa.managerOnly") }, ".np-primary");
+          return false;
+        }
+        sending("resume");
+        const key = await stepKey(mesaIdentity("resume", start, [view.billId, progress.resumes ?? 0], round()));
+        try {
+          await resumeTableBill(token, view.billId, key);
+        } catch (error) {
+          const verdict = classifyError(error, []);
+          stop(
+            verdict.kind === "refused"
+              ? { state: "refused", tries, code: contextRefusal(error) === "charge" ? "chargeLive" : "resumeFailed", msg: verdict.message }
+              : { state: "unknown", tries, code: "resumeFailed" },
+            ".np-primary",
+          );
+          return false;
+        }
+        record({ resumed: true, resumes: (progress.resumes ?? 0) + 1 });
+        sending("create");
+      }
+      // 5. A sessao: a aberta (a mesma de antes: a virada parou acima) ou abrir a livre agora.
+      let session = view.sessionId;
+      if (!session) {
+        const key = await stepKey(mesaIdentity("open", start, [view.id, mesa.people], round()));
+        try {
+          session = (await openTable(token, { tableId: view.id, partySize: mesa.people }, key)).id;
+          record({ sessionId: session, opened: true });
+        } catch (error) {
+          // "Mesa ja possui sessao aberta": a primeira tentativa abriu (o
+          // recibo responde) ou alguem abriu agora. Os itens entram na sessao
+          // que existe (a escolhida estava livre: e o caso do garcom que abriu
+          // para a mesma familia).
+          if ((error as { status?: unknown })?.status !== 409) throw error;
+          session = (await freshTables()).find((table) => table.id === view.id)?.currentSessionId ?? null;
+          if (!session) throw error;
+          record({ sessionId: session });
+        }
+      } else if (progress.sessionId !== session) {
+        record({ sessionId: session });
+      }
+      // 6. O rascunho da sessao. O servidor devolve o que ja existe: com itens
+      // que nao sao deste modal, mostra e pede "Enviar junto" antes (Q4).
+      let orderId = progress.orderId;
+      if (!orderId) {
+        const key = await stepKey(mesaIdentity("order", start, [session, lastGone], round()));
+        const order = await createTableOrder(token, session, key);
+        orderId = order.id;
+        lastOrder = order;
+        const own = new Set(progress.own ?? []);
+        record({ orderId, base: draftItemIds(order).filter((id) => !own.has(id)) });
+        const waiting = strangers(order);
+        if (waiting.length) {
+          askTogether(waiting);
+          return false;
+        }
+      }
+      // 7. As linhas que faltam, uma por `POST /items`. A resposta e o rascunho
+      // inteiro: dela sai o item deste modal (e quem mais pos item no meio).
+      for (const line of pendingLines({ lines: start.lines, table: { ...mesa, progress } })) {
+        lineKey = line.key;
+        const key = await stepKey(itemIdentity(orderId, line), { doubt: line.key });
+        const order = await addTableItem(token, orderId, body(line), key);
+        lastOrder = order;
+        const known = new Set([...(progress.base ?? []), ...(progress.own ?? []), ...mesa.together]);
+        const { mine, others } = itemsAfterAdd(order, known, body(line));
+        record({
+          sent: [...progress.sent, line.key],
+          own: mine ? [...(progress.own ?? []), mine] : progress.own ?? [],
+          base: others.length ? [...(progress.base ?? []), ...others] : progress.base,
+          doubt: null,
+        });
+      }
+      lineKey = null;
+      // 8. Logo antes do envio: o rascunho inteiro como o servidor o tem.
+      // Item de outra pessoa que chegou no meio (o garcom lanca item a item no
+      // mesmo rascunho) nunca vai para a cozinha sem "Enviar junto" (Q4).
+      if (!lastOrder) lastOrder = (await freshOrders(session)).find((order) => order.id === orderId) ?? null;
+      const waiting = lastOrder ? strangers(lastOrder) : [];
+      if (waiting.length) {
+        askTogether(waiting);
+        return false;
+      }
+      // 9. O envio: o rascunho inteiro vai para a cozinha e para a conta.
+      const sendBody = tableSendBody(start);
+      const key = await stepKey(mesaIdentity("send", start, [orderId, sendBody], round()));
+      await sendTableOrder(token, orderId, sendBody, key);
+      land(orderId);
+      return true;
+    };
+
+    sending("create");
+    try {
+      save(snapshot({ state: "sending", stage: "create", tries }));
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await run();
+          return;
+        } catch (error) {
+          // O rascunho de pedido deixou de ser rascunho no meio (o garcom o
+          // enviou, ou alguem o cancelou): concilia e passa de novo, uma vez.
+          const orderId = progress.orderId;
+          const session = progress.sessionId;
+          if (error === TAKEN || attempt > 0 || contextRefusal(error) !== "order" || !orderId || !session) throw error;
+          const orders = await freshOrders(session).catch(() => null);
+          if (!orders || orderFate(orders, orderId) === "draft") throw error;
+          await reconcile(orders);
+          lineKey = null;
+        }
+      }
     } catch (error) {
-      // A conta e os pedidos da mesa podem ter mudado no meio (reaberta, um
-      // item ja no rascunho): a projecao le de novo.
-      void queryClient.invalidateQueries({ queryKey: ["tables"] });
-      void queryClient.invalidateQueries({ queryKey: ["orders", "session"] });
-      void queryClient.invalidateQueries({ queryKey: ["table-session-bill"] });
+      if (error === TAKEN) return;
       const verdict = classifyError(error, start.lines);
       // Reabriu e nada entrou ainda: a mensagem diz que a conta segue reaberta.
-      const code = progress.resumed && !progress.sent.length ? ("reopenedNoItems" as const) : undefined;
+      const reopened = progress.resumed && !progress.sent.length ? ("reopenedNoItems" as const) : undefined;
       if (verdict.kind === "refused") {
-        const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
-          verdict.message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
-        )
-          ? "soldout"
-          : "refused";
-        const keys = verdict.lineKeys.length ? verdict.lineKeys : lineKey ? [lineKey] : [];
-        const problems: Record<string, LineProblem> = {};
-        for (const key of keys) problems[key] = { kind };
-        if (keys.length) dispatch({ type: "mark", problems });
+        const context = contextRefusal(error);
+        // So recusa de ITEM marca linha (a da frase, ou a que estava saindo); a
+        // da conta, da sessao ou do pedido fica na faixa do botao. E nunca
+        // marca linha que ja esta no servidor.
+        const done = new Set([...progress.sent, ...(progress.launched ?? [])]);
+        const keys = context ? [] : (verdict.lineKeys.length ? verdict.lineKeys : lineKey ? [lineKey] : []).filter((key) => !done.has(key));
+        const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(fold(verdict.message)) ? "soldout" : "refused";
+        if (progress.doubt) {
+          // Recusa: o passo nao gravou nada (a linha nao esta em duvida).
+          progress = { ...progress, doubt: null };
+          dispatch({ type: "progress", patch: { doubt: null } });
+        }
+        if (keys.length) dispatch({ type: "mark", problems: Object.fromEntries(keys.map((key) => [key, { kind }])) });
         void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
+        const code = context === "billRequested" ? "billRequested" : context === "charge" ? "chargeLive" : reopened;
         stop(
           { state: "refused", tries, code, msg: verdict.message || t("novoPedido.submit.refused") },
           keys.length ? ".np-line[data-bad] .np-fix" : ".np-primary",
         );
       } else {
-        stop({ state: "unknown", tries, code }, ".np-primary");
+        stop({ state: "unknown", tries, code: reopened }, ".np-primary");
       }
     } finally {
       sendingRef.current = false;
     }
   }
 
+  /**
+   * "Usar a conta nova" / "Abrir de novo" / "Ir para a mesa 05": o gesto que a
+   * mesa virada pede. A conta que foi para outra mesa segue o cliente. A mesa
+   * com outro cliente (ou fechada) recomeca os passos do lancamento na sessao
+   * de agora; o que ja foi para a cozinha fica, e o que estava no rascunho da
+   * sessao velha volta a faltar so se aquele rascunho foi cancelado.
+   */
+  async function adoptTable() {
+    const current = draftRef.current;
+    const mesa = current.table;
+    if (!mesa || isFrozen(current) || sendingRef.current) return;
+    const tables = await queryClient
+      .fetchQuery({ queryKey: ["tables"], queryFn: () => api.tables(token), staleTime: 0 })
+      .catch(() => null);
+    if (!tables) return;
+    const views = sortTables(tables).map(viewOf);
+    const view = views.find((table) => table.id === mesa.tableId) ?? null;
+    const turn = tableTurn(mesa, view, views);
+    if (!view || turn.kind === "ok") return;
+    if (turn.kind === "moved") {
+      dispatch({ type: "table", table: { ...mesa, tableId: turn.to.id, code: turn.to.code } });
+      focus([".np-table[aria-checked='true']", ".np-primary"]);
+      return;
+    }
+    const progress = mesa.progress;
+    let launched = progress.launched ?? [];
+    if (progress.orderId && progress.sessionId && progress.sent.length) {
+      // As linhas no rascunho da sessao velha: foram com o envio de alguem
+      // (ficam) ou foram canceladas com ela (voltam a faltar)?
+      const orders = await queryClient
+        .fetchQuery({
+          queryKey: ["orders", "session", progress.sessionId],
+          queryFn: () => sessionOrders(token, progress.sessionId as string),
+          staleTime: 0,
+        })
+        .catch(() => null);
+      if (!orders) return;
+      if (orderFate(orders, progress.orderId) === "left") launched = [...launched, ...progress.sent];
+    }
+    const next: MesaDraft = {
+      ...mesa,
+      seen: view.sessionId,
+      reopen: false,
+      together: [],
+      progress: progress.sessionId
+        ? {
+            ...EMPTY_PROGRESS,
+            sent: [],
+            launched,
+            keys: progress.keys,
+            gone: [...(progress.gone ?? []), ...(progress.orderId ? [progress.orderId] : [])],
+            resumes: progress.resumes,
+            round: (progress.round ?? 0) + 1,
+          }
+        : progress,
+    };
+    progressAt.current = Date.now();
+    dispatch({ type: "table", table: next });
+    if (current.submit.state === "refused") dispatch({ type: "submit", submit: { state: "idle", tries: current.submit.tries } });
+    // A conta e os pedidos da sessao de agora, lidos depois do gesto.
+    void queryClient.invalidateQueries({ queryKey: ["orders", "session"] });
+    void queryClient.invalidateQueries({ queryKey: ["table-session-bill"] });
+    focus(current.lines.length ? ".np-primary" : ["#np-go-menu", ".np-primary"]);
+  }
 
   async function receive(base?: Draft) {
     if (sendingRef.current) return;

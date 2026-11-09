@@ -98,10 +98,11 @@ export type Submit = {
   /** O que esta acontecendo agora: reabrir a conta, criar o pedido ou receber. */
   stage?: "resume" | "create" | "receive";
   /**
-   * Falha da mesa com texto proprio: a conta nao reabriu (nada foi lancado)
-   * ou reabriu e os itens nao entraram.
+   * Falha da mesa com texto proprio: a conta nao reabriu (nada foi lancado),
+   * reabriu e os itens nao entraram, a conta ja estava pedida (o servidor
+   * provou a trava da filial) ou ha cobranca viva na conta.
    */
-  code?: "resumeFailed" | "reopenedNoItems";
+  code?: "resumeFailed" | "reopenedNoItems" | "billRequested" | "chargeLive";
   /** Mensagem do servidor (recusa) ou codigo da falha de recebimento. */
   msg?: string;
   /** Faltou o motivo da carteira (sem caixa aberto). */
@@ -239,15 +240,25 @@ export const clampQty = (qty: number) =>
   Math.max(1, Math.min(MAX_LINE_QTY, Math.trunc(qty) || 1));
 
 /**
+ * Linhas que ja estao no servidor (no rascunho da mesa ou ja na cozinha): nao
+ * mudam mais por aqui, nem ganham marca de "ruim" (o servidor ja as aceitou).
+ */
+export function sentKeys(draft: Pick<Draft, "table">): ReadonlySet<string> {
+  return new Set([...(draft.table?.progress.sent ?? []), ...(draft.table?.progress.launched ?? [])]);
+}
+
+/** As linhas ja no servidor perdem a marca de "ruim" (rascunho gravado com ela). */
+function withoutBadOnSent(draft: Draft): Draft {
+  const sent = sentKeys(draft);
+  if (!sent.size || !draft.lines.some((line) => line.bad && sent.has(line.key))) return draft;
+  return { ...draft, lines: draft.lines.map((line) => (line.bad && sent.has(line.key) ? { ...line, bad: null } : line)) };
+}
+
+/**
  * O rascunho esta congelado: o envio saiu e a resposta nao voltou (ou ja
  * criou). Nada que mude o corpo do pedido pode acontecer: tentar de novo
  * precisa reenviar EXATAMENTE o mesmo corpo com a mesma chave.
  */
-/** Linhas que ja entraram no pedido da mesa: nao mudam mais por aqui. */
-export function sentKeys(draft: Pick<Draft, "table">): ReadonlySet<string> {
-  return new Set(draft.table?.progress.sent ?? []);
-}
-
 export function isFrozen(draft: Draft) {
   return (
     draft.submit.state === "sending" ||
@@ -275,6 +286,8 @@ export type DraftAction =
   | { type: "table"; table: MesaDraft | null }
   | { type: "tablePatch"; patch: Partial<Omit<MesaDraft, "progress" | "tableId" | "code">> }
   | { type: "progress"; patch: Partial<TableProgress> }
+  /** O lancamento da mesa ajusta a mesa no meio do envio (fatos do servidor). */
+  | { type: "tableSync"; patch: Partial<Pick<MesaDraft, "together" | "reopen">> }
   | { type: "note"; note: string }
   | { type: "add"; line: Line }
   | { type: "replace"; key: string; line: Line }
@@ -328,7 +341,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
   const frozen = isFrozen(draft);
   switch (action.type) {
     case "load":
-      return action.draft;
+      return withoutBadOnSent(action.draft);
     case "channel": {
       if (frozen || draft.channel === action.channel) return draft;
       // Nada se perde: a marca so fica de fora enquanto o canal for Mesa.
@@ -370,6 +383,11 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
         ...draft,
         table: { ...draft.table, progress: { ...draft.table.progress, ...action.patch } },
       };
+    case "tableSync":
+      // Fatos do lancamento (o rascunho alheio foi embora, a conta foi pedida
+      // de novo): valem mesmo com o rascunho congelado, como o progresso.
+      if (!draft.table) return draft;
+      return { ...draft, table: { ...draft.table, ...action.patch } };
     case "note":
       if (frozen) return draft;
       return { ...draft, note: action.note.slice(0, 300) };
@@ -415,7 +433,8 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       return afterLinesChanged({ ...draft, lines: [...kept, ...action.lines] });
     }
     case "acceptPrice":
-      if (frozen) return draft;
+      // A linha ja no servidor tem o preco que o servidor gravou: nada a aceitar.
+      if (frozen || sentKeys(draft).has(action.key)) return draft;
       return afterLinesChanged({
         ...draft,
         lines: draft.lines.map((line) =>
@@ -439,15 +458,19 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       return { ...draft, submit: action.submit };
     case "created":
       return { ...draft, created: action.created };
-    case "mark":
+    case "mark": {
+      // A linha que ja esta no servidor nunca vira "ruim": Tirar e Trocar nao
+      // a tiram de la, e o envio ficaria preso num conserto impossivel.
+      const sent = sentKeys(draft);
       return {
         ...draft,
         lines: draft.lines.map((line) =>
-          Object.hasOwn(action.problems, line.key)
+          Object.hasOwn(action.problems, line.key) && !sent.has(line.key)
             ? { ...line, bad: action.problems[line.key] }
             : line,
         ),
       };
+    }
     default:
       return draft;
   }

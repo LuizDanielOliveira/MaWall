@@ -102,8 +102,11 @@ export type Ui = {
   walletReason: string;
   /** Por em espera nao coube no aparelho: o aviso fica e o segundo fechar sai. */
   holdFailed: boolean;
-  /** O canal do rascunho nao existe mais para esta pessoa: virou outro. */
-  notice: "deliveryOff" | "tableOff" | null;
+  /**
+   * O canal do rascunho nao existe mais para esta pessoa: virou outro. Ou o
+   * aparelho nao guarda o progresso do lancamento da mesa (sem espaco).
+   */
+  notice: "deliveryOff" | "tableOff" | "tableMemory" | null;
   /**
    * Filtro e pagina da grade de mesas: vivem aqui (e nao no passo) para
    * sobreviver a ida aos itens e volta; zeram ao trocar de canal e com
@@ -147,10 +150,22 @@ export type MesaState = {
    * enquanto as linhas nao chegaram (vale `foreignCount`). A logica conta linhas.
    */
   foreignUnits: number | null;
+  /** Itens alheios que o operador mandou junto (vao no envio, com o valor). */
+  together: SessionLine[];
   /** Total na conta (a conta do servidor, ou a soma dos itens). */
   onBill: number | null;
+  /** O que a conta ja recebeu (0 sem pagamento ou sem `bill.view`). */
+  paid: number;
+  /** Divisoes da conta (o pagamento por partes). */
+  splits: number;
+  /** Cobranca viva na conta: "terminal" (maquininha) ou "online" (Pix, link). */
+  charge: "terminal" | "online" | null;
+  /** A mesa mudou de atendimento desde a escolha, ou a conta foi para outra mesa. */
+  turn: { kind: "ok" } | { kind: "turned"; free: boolean } | { kind: "moved"; to: TableView };
   /** A filial deixa lancar depois da conta pedida. */
   allowAfterRequest: boolean;
+  /** A mesma regra com o estado a vista: `null` = ainda nao se sabe (o servidor decide). */
+  allowAfterKnown: boolean | null;
   /** Conta pedida trava itens novos agora. */
   locked: boolean;
   /** Pode reabrir: `bill.request_payment` e a conta visivel. */
@@ -285,6 +300,12 @@ export type Actions = {
   keepBill: () => void;
   /** "Enviar junto": os itens alheios do rascunho da sessao vao no envio. */
   sendTogether: () => void;
+  /**
+   * A mesa mudou de atendimento: "Usar a conta nova" / "Abrir de novo" (os
+   * passos recomecam na sessao de agora) ou "Ir para a mesa 05" (a conta foi
+   * para outra mesa e o rascunho segue o cliente).
+   */
+  adoptTable: () => void;
 };
 
 export const NpContext = createContext<Np | null>(null);

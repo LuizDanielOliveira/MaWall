@@ -98,11 +98,21 @@ export function createDelivery(token: string, body: DeliveryBody, idempotencyKey
 }
 
 /*
- * MESA (W4): as rotas de verdade do salao, uma chave fixa por passo. Abrir a
- * sessao e reabrir a conta nao tem idempotencia no servidor: o progresso
- * gravado no rascunho e quem garante que nao repetem (e o 409 de "mesa ja
- * aberta" e lido como a sessao que ja existe).
+ * MESA (W4): as rotas de verdade do salao, uma chave fixa por passo. Todas
+ * tem recibo por chave no servidor (abrir a sessao e reabrir a conta tambem:
+ * `@RequireTransactionalMutations` da classe), e todas EXIGEM a chave. A chave
+ * de cada passo vai para o progresso do rascunho antes do passo sair e so e
+ * liberada quando o rascunho acaba (lancado ou descartado): qualquer copia do
+ * rascunho que repetir um passo repete a chave, e o servidor devolve o recibo.
+ * O 409 de "mesa ja aberta" e lido como a sessao que ja existe.
  */
+
+/** Solta as chaves de todos os passos de um rascunho de mesa (ele acabou). */
+export async function releaseTableKeys(keys: Record<string, string> | null | undefined) {
+  for (const [identity, key] of Object.entries(keys ?? {})) {
+    await releaseKey(identity, key).catch(() => undefined);
+  }
+}
 
 /** `POST /table-sessions/open`: so para a mesa livre. */
 export function openTable(token: string, body: { tableId: string; partySize: number }, idempotencyKey: string) {
@@ -138,12 +148,13 @@ export function sessionOrders(token: string, tableSessionId: string) {
 }
 
 /**
- * `GET /table-sessions/:id/bill` (`bill.view`): a conta como o servidor a
- * soma (itens, servico, desconto e total). E dela que sai o "Na conta" e a
- * projecao "Conta da mesa fica".
+ * `GET /bills/session/:id` (`bill.view`): a conta como o servidor a soma
+ * (itens, servico, desconto e total), o que ela ja recebeu e as cobrancas do
+ * provedor (maquininha, Pix). E dela que sai o "Na conta", a projecao "Conta
+ * da mesa fica" e a trava da cobranca viva.
  */
 export function sessionBill(token: string, tableSessionId: string) {
-  return apiFetch<SessionBill>(`/table-sessions/${tableSessionId}/bill`, { token });
+  return apiFetch<SessionBill>(`/bills/session/${tableSessionId}`, { token });
 }
 
 /**

@@ -278,7 +278,7 @@ test("falha ao ler a conta: o aviso e anunciado e 'Tentar de novo' le de novo so
   let orderReads = 0;
   const flaky = async (path, init) => {
     if (/^\/orders\/session\//.test(path)) orderReads += 1;
-    if (failBill && /\/table-sessions\/.+\/bill$/.test(path)) {
+    if (failBill && /^\/(?:table-sessions\/[^/]+\/bill|bills\/session\/[^/]+)$/.test(path)) {
       failBill = false;
       throw Object.assign(new Error("fora do ar"), { status: 503 });
     }

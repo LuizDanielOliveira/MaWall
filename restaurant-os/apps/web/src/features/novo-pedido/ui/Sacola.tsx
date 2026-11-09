@@ -257,10 +257,12 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
   const np = useNp();
   const { t, ui, draft } = np;
   const open = ui.qtyKey === line.key;
-  // Mesa: a linha que ja entrou no pedido da mesa nao muda mais por aqui.
-  const sent = draft.channel === "mesa" && Boolean(draft.table?.progress.sent.includes(line.key));
+  // Mesa: a linha que ja entrou no rascunho da mesa (ou ja foi para a cozinha
+  // pelo envio de outra pessoa) nao muda mais por aqui e nunca pede conserto.
+  const launched = draft.channel === "mesa" && Boolean(draft.table?.progress.launched?.includes(line.key));
+  const sent = launched || (draft.channel === "mesa" && Boolean(draft.table?.progress.sent.includes(line.key)));
   const locked = isFrozen(draft) || sent;
-  const bad = line.bad ?? null;
+  const bad = sent ? null : line.bad ?? null;
   const outBrand = np.otherBrandKeys.has(line.key);
   const tick = ui.tick?.key === line.key ? ui.tick : null;
   const total = np.money(line.unitCents * line.qty);
@@ -366,9 +368,16 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
             <span className="np-ch np-bad">{t("novoPedido.cart.itemNoteNotSent", { note: line.note })}</span>
           )
         ) : null}
-        {sent ? (
-          <span className="np-ch np-sentline">
+        {launched ? (
+          <span className="np-ch np-sentline" data-done="">
             <Check size={14} aria-hidden="true" />
+            {t("novoPedido.mesa.lineLaunched")}
+          </span>
+        ) : sent ? (
+          // No rascunho da mesa, ainda NAO foi para a cozinha nem para a conta
+          // (isso so acontece no envio): tom neutro, sem o "pronto".
+          <span className="np-ch np-sentline">
+            <Clock size={14} aria-hidden="true" />
             {t("novoPedido.mesa.lineSent")}
           </span>
         ) : null}
@@ -428,10 +437,22 @@ function CartMenu() {
       </div>
     );
   } else if (confirm === "discard") {
+    // Mesa com passo no servidor: o que fica la (mesa aberta, conta reaberta,
+    // rascunho de pedido vazio) e dito antes; "Manter" e o foco (30/57).
+    const mesa = draft.channel === "mesa" ? draft.table : null;
+    const stays = mesa
+      ? mesa.progress.opened
+        ? "discardMesaOpened"
+        : mesa.progress.resumed
+          ? "discardMesaResumed"
+          : mesa.progress.orderId
+            ? "discardMesaDraft"
+            : null
+      : null;
     body = (
       <div className="np-pop-confirm">
         <p>{t("novoPedido.cart.discardConfirm")}</p>
-        <p className="np-pop-hint">{t("novoPedido.cart.discardHint")}</p>
+        <p className="np-pop-hint">{stays ? t(`novoPedido.mesa.${stays}`, { code: mesa?.code ?? "" }) : t("novoPedido.cart.discardHint")}</p>
         <div className="np-acts">
           <button type="button" className="np-btn" data-v="danger" onClick={np.act.discard}>
             {t("novoPedido.cart.discardDo")}
@@ -470,16 +491,24 @@ function CartMenu() {
           <Trash2 size={18} aria-hidden="true" />
           {t("novoPedido.cart.empty")}
         </button>
-        <button
-          type="button"
-          className="np-pop-item"
-          role="menuitem"
-          data-tone="danger"
-          onClick={() => np.setUi({ pop: { id: "cart", confirm: "discard" } })}
-        >
-          <Trash2 size={18} aria-hidden="true" />
-          {t("novoPedido.cart.discard")}
-        </button>
+        {draft.channel === "mesa" && draft.table?.progress.sent.length ? (
+          // Itens ja no rascunho da mesa: descartar daqui os deixaria orfaos na
+          // comanda. O caminho e lancar (ou o Salao tira) (32).
+          <p className="np-pop-hint" id="np-nodiscard">
+            {t("novoPedido.mesa.cantDiscard", { count: draft.table.progress.sent.length, code: draft.table.code })}
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="np-pop-item"
+            role="menuitem"
+            data-tone="danger"
+            onClick={() => np.setUi({ pop: { id: "cart", confirm: "discard" } })}
+          >
+            <Trash2 size={18} aria-hidden="true" />
+            {t("novoPedido.cart.discard")}
+          </button>
+        )}
         <p className="np-pop-hint">{t("novoPedido.cart.menuHint")}</p>
       </>
     );
@@ -551,7 +580,13 @@ function QuemPede() {
 }
 
 
-/** Mesa: a escolhida e o estado da conta, so na sacola (M2). Toque volta ao passo 1. */
+/**
+ * Mesa: a escolhida e o estado dela, so na sacola (M2). Toque volta ao passo 1.
+ * O valor da conta NAO mora aqui: ele fica no cartao da mesa (passo 1) e nos
+ * totais (a sacola so diz as pessoas, como no prototipo). O cabecalho nunca
+ * contradiz o cartao: trava, rascunho alheio, mesa que mudou, cobranca viva e
+ * mesa fora da lista tem texto e icone proprios.
+ */
 function QuemMesa() {
   const np = useNp();
   const { t, draft, mesa } = np;
@@ -559,34 +594,45 @@ function QuemMesa() {
   const view = mesa.view;
   const blocked = Boolean(chosen && mesa.locked && !chosen.reopen && !chosen.progress.resumed);
   const free = Boolean(chosen && view && !view.sessionId && !chosen.progress.sessionId);
-  const status = view ? t(`novoPedido.mesa.tone.${view.tone}`) : "";
-  const title = chosen ? t("novoPedido.mesa.head", { code: chosen.code, status }) : t("novoPedido.mesa.pick");
+  const loading = Boolean(chosen && !view && mesa.tablesState !== "ready");
+  const offList = Boolean(chosen && !view && !loading);
+  const turned = mesa.turn.kind !== "ok";
+  const title = !chosen
+    ? t("novoPedido.mesa.pick")
+    : view
+      ? t("novoPedido.mesa.head", { code: chosen.code, status: t(`novoPedido.mesa.tone.${view.tone}`) })
+      : t("novoPedido.mesa.code", { code: chosen.code });
   let sub: string;
-  if (!chosen) sub = t("novoPedido.mesa.pickHint");
-  else if (blocked) sub = t("novoPedido.mesa.sumBlocked");
-  else if (view?.requested && !chosen.progress.resumed) sub = chosen.reopen ? t("novoPedido.mesa.sumReopen") : t("novoPedido.mesa.billAfter");
+  if (!chosen) sub = t("novoPedido.mesa.pickSub");
+  else if (loading) sub = t("novoPedido.mesa.reading");
+  else if (offList) sub = t("novoPedido.mesa.sumOffList");
+  else if (turned) sub = t("novoPedido.mesa.sumTurned");
+  else if (mesa.charge) sub = t("novoPedido.mesa.sumCharge");
+  else if (blocked) sub = mesa.canReopen ? t("novoPedido.mesa.sumBlocked") : t("novoPedido.mesa.sumBlockedAsk");
+  else if (mesa.foreignCount) sub = t("novoPedido.mesa.sumForeign", { count: mesa.foreignCount });
+  else if (view?.requested && !chosen.progress.resumed) sub = chosen.reopen ? t("novoPedido.mesa.sumReopen") : t("novoPedido.mesa.sumAfter");
   else if (free) sub = t("novoPedido.mesa.sumFree", { count: chosen.people });
-  else
-    sub = [
-      view?.people ? t("novoPedido.mesa.peopleCount", { count: view.people }) : "",
-      mesa.onBill != null ? t("novoPedido.mesa.sumOnBill", { amount: np.money(mesa.onBill) }) : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  else sub = view?.people ? t("novoPedido.mesa.peopleCount", { count: view.people }) : t("novoPedido.mesa.pickSub");
+  const warn = blocked || offList || turned || Boolean(mesa.charge) || Boolean(mesa.foreignCount);
+  const ok = Boolean(chosen && view && !warn);
   return (
     <button
       type="button"
       className="np-who-sum"
       id="np-who-sum"
-      data-done={chosen && !blocked && !mesa.foreignCount ? "" : undefined}
+      data-done={ok ? "" : undefined}
       data-missing={chosen ? undefined : ""}
-      data-warn={blocked || mesa.foreignCount ? "" : undefined}
+      data-warn={chosen && warn ? "" : undefined}
       onClick={np.act.goClient}
-      aria-label={t("novoPedido.mesa.whoAria", { who: [title, sub].filter(Boolean).join(", ") })}
+      aria-label={t(mesa.started ? "novoPedido.mesa.whoAriaSeen" : "novoPedido.mesa.whoAria", {
+        who: [title, sub].filter(Boolean).join(", "),
+      })}
     >
-      {blocked ? (
+      {blocked || mesa.charge ? (
         <Lock size={18} aria-hidden="true" />
-      ) : chosen ? (
+      ) : chosen && warn ? (
+        <AlertTriangle size={18} aria-hidden="true" />
+      ) : ok ? (
         <Check size={18} aria-hidden="true" className="np-ok" />
       ) : (
         <UtensilsCrossed size={18} aria-hidden="true" />
@@ -1500,32 +1546,46 @@ export function Totals() {
     );
   }
   // Mesa: a conta depois de lancar, na regra do servidor (com a taxa de
-  // servico e o desconto). Sem os dados para a conta exata, so os fatos: o
-  // que ha na conta agora e estes itens com o servico por cima (sacola vazia:
-  // so os itens, como nos outros canais).
+  // servico e o desconto). Sem os dados para a conta exata, so os fatos: os
+  // itens (com "+ servico" so quando se sabe que ha servico) e o que ha na
+  // conta agora. O valor da conta mora num lugar so por tela (M2): no passo 1
+  // do largo o cartao da mesa ja o mostra, entao aqui nao se repete.
+  const mesa = np.mesa;
+  const cardShown = np.mode === "wide" && np.ui.tab === "client";
+  const serviceKnown = mesa.servicePercent != null ? mesa.servicePercent > 0 : Boolean(mesa.bill?.serviceFeeCents);
+  const otherCents = (lines: { cents: number }[]) => lines.reduce((sum, line) => sum + line.cents, 0);
   const mesaRows =
     draft.channel === "mesa" && !draft.created ? (
-      np.mesa.projection ? (
+      mesa.projection ? (
         <>
           <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>
+          {mesa.together.length ? (
+            <span id="np-table-together">{t("novoPedido.totals.tableTogether", { amount: np.money(otherCents(mesa.together)) })}</span>
+          ) : null}
+          {mesa.foreign.length ? (
+            <span id="np-table-foreign">{t("novoPedido.totals.tableForeign", { amount: np.money(otherCents(mesa.foreign)) })}</span>
+          ) : null}
           <span id="np-table-after">
-            {np.mesa.projection.serviceCents
+            {mesa.projection.serviceCents
               ? t("novoPedido.totals.tableAfterService", {
-                  amount: np.money(np.mesa.projection.totalCents),
-                  service: np.money(np.mesa.projection.serviceCents),
+                  amount: np.money(mesa.projection.totalCents),
+                  service: np.money(mesa.projection.serviceCents),
                 })
-              : t("novoPedido.totals.tableAfter", { amount: np.money(np.mesa.projection.totalCents) })}
+              : t("novoPedido.totals.tableAfter", { amount: np.money(mesa.projection.totalCents) })}
           </span>
+          {mesa.paid ? (
+            <span id="np-table-due">{t("novoPedido.totals.tableDue", { amount: np.money(Math.max(0, mesa.projection.totalCents - mesa.paid)) })}</span>
+          ) : null}
         </>
       ) : (
         <>
           <span id="np-table-items">
-            {np.mesa.servicePercent === 0 || !draft.lines.length
-              ? t("novoPedido.totals.items", { amount: np.money(items) })
-              : t("novoPedido.totals.tableItemsService", { amount: np.money(items) })}
+            {serviceKnown && draft.lines.length
+              ? t("novoPedido.totals.tableItemsService", { amount: np.money(items) })
+              : t("novoPedido.totals.items", { amount: np.money(items) })}
           </span>
-          {np.mesa.onBill != null ? (
-            <span id="np-table-now">{t("novoPedido.totals.tableNow", { amount: np.money(np.mesa.onBill) })}</span>
+          {mesa.onBill != null && !cardShown ? (
+            <span id="np-table-now">{t("novoPedido.totals.tableNow", { amount: np.money(mesa.onBill) })}</span>
           ) : null}
         </>
       )
@@ -1566,6 +1626,16 @@ export function Falta() {
       <p className="np-falta np-err" id="np-falta" role="alert">
         <AlertTriangle size={16} aria-hidden="true" />
         <span>{t(`novoPedido.submit.elsewhere.${draft.submit.where ?? "taken"}`, { code: draft.submit.msg ?? "" })}</span>
+      </p>
+    );
+  }
+  if (missing?.code === "channelOff") {
+    // A Mesa sumiu para esta pessoa com o lancamento comecado: nada sai daqui,
+    // nem o "Tentar de novo" (o motivo vence a falha incerta).
+    return (
+      <p className="np-falta np-err" id="np-falta" role="alert">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{t("novoPedido.missing.channelOff")}</span>
       </p>
     );
   }
@@ -1610,8 +1680,13 @@ export function Primary() {
   const np = useNp();
   const { t, draft } = np;
   const state = draft.submit.state;
-  const blocked = Boolean(np.missing) && (state === "idle" || state === "refused" || state === "created");
-  const total = np.money(np.total);
+  const blocked =
+    (Boolean(np.missing) && (state === "idle" || state === "refused" || state === "created")) ||
+    np.missing?.code === "channelOff";
+  // Mesa: o envio leva o rascunho inteiro da sessao; com itens de outra pessoa
+  // mandados junto, o botao diz o valor que vai para a cozinha (38).
+  const together = draft.channel === "mesa" ? np.mesa.together.reduce((sum, line) => sum + line.cents, 0) : 0;
+  const total = np.money(np.total + together);
   let content;
   if (state === "sending") {
     content = (

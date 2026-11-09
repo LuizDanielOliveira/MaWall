@@ -109,7 +109,7 @@ export function setupNovoPedido(options = {}) {
   });
   const apiFetch = async (path, init = {}) => {
     // Mesa (W4): o salao de mentira do teste responde as rotas da mesa.
-    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|orders|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
+    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
       return options.tableServer(path, init);
     }
     if (path === "/orders/direct") {
@@ -164,10 +164,14 @@ export function setupNovoPedido(options = {}) {
     product: async (_token, id) => (options.products ?? CATALOG).find((item) => item.id === id),
     cashRegisterCurrent: async () => options.cashRegister ?? { cashRegister: { status: "OPEN" } },
     // As flags operacionais (como o Vender): abertas a quem opera.
-    operationalFlags: async () => ({
-      allowOverpayment: options.allowOverpayment ?? false,
-      allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
-    }),
+    operationalFlags: async () => {
+      // `flags: "down"`: a rota das flags nao responde (a regra fica desconhecida).
+      if (options.flags === "down") throw Object.assign(new Error("fora"), { status: 503 });
+      return {
+        allowOverpayment: options.allowOverpayment ?? false,
+        allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
+      };
+    },
     registerBillPayment: async (_token, billId, body) => {
       calls.payments.push({ billId, body: structuredClone(body) });
       const next = payQueue.shift() ?? { ok: true };
@@ -241,6 +245,9 @@ export function setupNovoPedido(options = {}) {
       getActiveFormatting: () => ({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" }),
     },
     "../../ui/fly-to": { flyTo() {} },
+    // O tempo real do painel: sem provedor nos testes; `realtime` simula o
+    // socket (`{ connected: false }` = caido, a mesa le de novo sozinha).
+    "../../realtime/use-realtime": { RealtimeConnectionContext: React.createContext(options.realtime ?? null) },
     "../../components/delivery/AddressMiniMap": {
       AddressMiniMap: (props) => {
         calls.map = props;
