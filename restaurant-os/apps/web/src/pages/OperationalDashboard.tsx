@@ -1689,6 +1689,9 @@ export function OperationalDashboard() {
     setActiveSection(target.section);
   }
 
+  // O "Receber" do pedido de balcao e retirada abre a conta em Contas (#21).
+  const openBill = (billId: string) => openOperationalTarget({ section: "billing", entity: "bill", entityId: billId, label: "" });
+
   function canOpenHandoffSource(target: HandoffDestination) {
     return handoffDestinationValid(target) && visibleSections.includes(target.section) &&
       sectionAccessDecision(target.section, sectionAccessContext).allowed &&
@@ -1992,6 +1995,7 @@ export function OperationalDashboard() {
               onGoToKitchen={() => setActiveSection("kitchen")}
               onGoToBar={() => setActiveSection("bar")}
               onGoToBilling={() => setActiveSection("billing")}
+              onOpenBill={openBill}
               onRefreshOperation={refreshOperationalData}
               onRemoteStateChange={reportOrdersRemoteState}
             />
@@ -2007,6 +2011,7 @@ export function OperationalDashboard() {
             accessContext={sectionAccessContext}
             onOpenTable={focusTableInFloor}
             onGoTo={setActiveSection}
+            onOpenBill={openBill}
             onRemoteStateChange={reportRemoteState}
           />
         );

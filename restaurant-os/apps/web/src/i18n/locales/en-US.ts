@@ -1730,6 +1730,7 @@ const enUS: TranslationResource = {
       viewKitchen: "View kitchen",
       viewBar: "View bar",
       viewBill: "View bill",
+      receiveBill: "Receive {{amount}}",
       cancelOrder: "Cancel order",
       cancelReason: "Cancellation reason",
       cancelReasonPlaceholder: "Provide the reason for audit",

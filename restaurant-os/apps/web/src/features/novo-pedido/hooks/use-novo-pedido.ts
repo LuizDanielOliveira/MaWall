@@ -86,6 +86,7 @@ import {
   addressOf,
   clientDone,
   composeAddress,
+  deliveryFee,
   EMPTY_ADDRESS,
   needsApproxCheck,
   needsNumber,
@@ -215,6 +216,9 @@ const PAY_METHOD: Record<string, PaymentMethod> = {
   // Vale: registrado como a Conta e o Vender registram (metodo VOUCHER).
   vale: "VOUCHER",
 };
+
+/** O foco pendente vale enquanto o pedaco do passo chega (rede lenta). */
+const PENDING_FOCUS_MS = 5_000;
 
 export function useNovoPedido(
   props: NovoPedidoProps,
@@ -649,6 +653,7 @@ export function useNovoPedido(
     allowOverpayment,
   };
   const changeLimit = panelChangeLimit(payRules, "delivery");
+  const counterChangeLimit = panelChangeLimit(payRules, "counter");
   const missing = missingOf(draft, {
     building: building || null,
     canReceive,
@@ -657,6 +662,7 @@ export function useNovoPedido(
     walletNeeded: ui.walletAsk,
     walletReason: ui.walletReason,
     changeLimit,
+    counterChangeLimit,
     mesa:
       draft.channel === "mesa" && tablesQuery.data
         ? { view: mesaView, locked: tableIsLocked, canReopen, foreign: foreignPending.length }
@@ -666,7 +672,6 @@ export function useNovoPedido(
   const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
   const total = totalOf(draft);
   const change = changeDue(draft, canReceive);
-  const counterChangeLimit = panelChangeLimit(payRules, "counter");
 
   const heldTick = useSyncExternalStore(subscribeHeld, heldVersion, heldVersion);
   const held = useMemo(() => {
@@ -692,8 +697,10 @@ export function useNovoPedido(
   /* --------------------------------- foco ---------------------------------- */
 
   // O foco pedido para um elemento que ainda nao chegou (o passo da entrega
-  // vem num pedaco sob demanda): fica pendente e o passo o cumpre ao montar.
-  const pendingFocus = useRef<{ selector: string; select: boolean } | null>(null);
+  // vem num pedaco sob demanda): fica pendente por pouco tempo e o passo o
+  // cumpre UMA vez, ao montar. Nunca depois: um foco velho cumprido no meio
+  // da digitacao tirava o caixa do campo (Referencia -> Numero).
+  const pendingFocus = useRef<{ selector: string; select: boolean; at: number } | null>(null);
   const focus = useCallback(
     (selector: string, select = false) => {
       pendingFocus.current = null;
@@ -701,7 +708,7 @@ export function useNovoPedido(
         requestAnimationFrame(() => {
           const element = dialogRef.current?.querySelector<HTMLElement>(selector);
           if (!element) {
-            pendingFocus.current = { selector, select };
+            pendingFocus.current = { selector, select, at: Date.now() };
             return;
           }
           element.focus({ preventScroll: true });
@@ -711,6 +718,11 @@ export function useNovoPedido(
     },
     [dialogRef],
   );
+  const flushFocus = useCallback(() => {
+    const pending = pendingFocus.current;
+    pendingFocus.current = null;
+    if (pending && Date.now() - pending.at < PENDING_FOCUS_MS) focus(pending.selector, pending.select);
+  }, [focus]);
 
   const flyToLine = useCallback(
     (from: HTMLElement | null, key: string) => {
@@ -1182,10 +1194,7 @@ export function useNovoPedido(
       const fallback = draftRef.current.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone";
       focus((lack && target[lack]) || fallback);
     },
-    flushFocus: () => {
-      const pending = pendingFocus.current;
-      if (pending) focus(pending.selector, pending.select);
-    },
+    flushFocus,
     toItems: () => {
       setUi({ tab: "menu", view: "menu" });
       focus(uiRef.current.view === "build" ? ".np-build [data-first]" : "#np-search");
@@ -1519,7 +1528,7 @@ export function useNovoPedido(
     // Congelado (resposta que nao voltou): o MESMO corpo do primeiro envio, e a
     // chave dele. So um rascunho editavel refaz o corpo com o contexto da hora.
     const frozen = frozenSent(current, "direct");
-    const body = frozen ? frozen.body : directBody(current, { itemNotes, counterChangeLimit, canReceive });
+    const body = frozen ? frozen.body : directBody(current, { itemNotes, counterChangeLimit });
     const charging = frozen ? frozen.charging : chargesNow(current, canReceive);
     const sent: SentBody = { kind: "direct", body, charging };
     const identity = directIdentity(current, body);
@@ -1629,6 +1638,19 @@ export function useNovoPedido(
       const code = result.code || `#${result.orderId.slice(0, 6).toUpperCase()}`;
       markCreated(ownerRef.current, current.key, result.orderId, code);
       if (closedRef.current || unmountedRef.current) return;
+      // O servidor mede a distancia de novo ao criar: se a taxa mudou, o
+      // operador fica sabendo o total (e o troco) que vale (L2-8).
+      const promisedFee = deliveryFee(current);
+      const recalculated = promisedFee != null && result.deliveryFeeCents != null && result.deliveryFeeCents !== promisedFee;
+      const cash = current.payment.method === "dinheiro" ? current.payment.cashCents ?? 0 : 0;
+      const landing = recalculated
+        ? cash > result.totalCents
+          ? t("novoPedido.landed.feeChangedCash", {
+              change: formatCurrency(cash - result.totalCents),
+              was: formatCurrency(Math.max(0, cash - totalOf(current))),
+            })
+          : t("novoPedido.landed.feeChanged", { total: formatCurrency(result.totalCents), was: formatCurrency(totalOf(current)) })
+        : t("novoPedido.landed.delivery", { amount: formatCurrency(result.totalCents) });
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       later(
         () =>
@@ -1637,8 +1659,8 @@ export function useNovoPedido(
             orderId: result.orderId,
             code,
             channel: "entrega",
-            tone: "ok",
-            feedback: t("novoPedido.landed.delivery", { amount: formatCurrency(result.totalCents) }),
+            tone: recalculated ? "warn" : "ok",
+            feedback: landing,
           }),
         window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
       );
@@ -1980,6 +2002,7 @@ export function useNovoPedido(
     intakeState,
     retryIntake,
     changeLimit,
+    counterChangeLimit,
     acceptsVoucher: settings?.publicOrderAcceptsVoucher === true,
     storeBanner,
     mesa: mesaState,

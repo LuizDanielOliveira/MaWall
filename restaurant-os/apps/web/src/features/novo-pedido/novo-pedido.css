@@ -2190,13 +2190,27 @@
   line-height: 1.3;
 }
 
-/* Nome longo (passaria de 2 linhas com o valor ao lado): o valor desce. */
-.np-line[data-pb] .np-line-main .np-r1 {
+/* Nome longo (passaria de 2 linhas com o valor ao lado, A4): o nome ganha a
+   largura toda; o valor vai para a linha dos complementos, ou desce. */
+.np-line-main .np-pr-ch {
+  display: none;
+}
+
+.np-line[data-pb][data-ch] .np-line-main .np-r1 > .np-pr {
+  display: none;
+}
+
+.np-line[data-pb][data-ch] .np-line-main .np-pr-ch {
+  display: inline;
+  color: var(--ros-text);
+}
+
+.np-line[data-pb]:not([data-ch]) .np-line-main .np-r1 {
   display: flex;
   flex-direction: column-reverse;
 }
 
-.np-line[data-pb] .np-line-main .np-pr {
+.np-line[data-pb]:not([data-ch]) .np-line-main .np-r1 > .np-pr {
   float: none;
   align-self: flex-end;
   margin-left: 0;
@@ -2349,6 +2363,24 @@
 .np-note textarea:focus {
   outline: none;
   border-color: var(--ros-brand);
+}
+
+/* "Cobrar depois": como o cliente disse que vai pagar (vai na comanda). */
+.np-laterhow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.np-laterhow .np-row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.np-laterhow .np-lbl {
+  margin: 0 2px 0 0;
 }
 
 /* O teto da observacao, perto dele (a entrega guarda 200). */

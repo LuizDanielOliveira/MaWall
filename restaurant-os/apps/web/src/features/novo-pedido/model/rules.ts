@@ -107,6 +107,8 @@ export type RuleContext = {
   walletReason?: string;
   /** Teto de troco da entrega (`panelChangeLimit(settings, "delivery")`). */
   changeLimit?: number;
+  /** Teto do "troco para" no balcao e na retirada (0 = a loja nao registra troco). */
+  counterChangeLimit?: number;
   /** A mesa escolhida como o salao a ve agora (W4). */
   mesa?: {
     view: TableView | null;
@@ -308,6 +310,15 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
     if (ctx.walletNeeded && (ctx.walletReason ?? "").trim().length < 3) {
       return { code: "walletReason", focus: "wallet" };
     }
+  }
+  // A nota que vai na comanda (balcao e retirada): nunca abaixo do total nem
+  // com troco acima do teto da loja (#79, #33). O servidor recusaria, ou a
+  // comanda diria "valor exato" calada.
+  const cap = ctx.counterChangeLimit ?? 0;
+  const cash = draft.payment.method === "dinheiro" ? draft.payment.cashCents : null;
+  if ((channel === "balcao" || channel === "retirada") && cash) {
+    if (cash < total) return { code: "changeShort", total, focus: "cash" };
+    if (cap > 0 && cash - total > cap) return { code: "changeMax", max: cap, focus: "cash" };
   }
   return null;
 }

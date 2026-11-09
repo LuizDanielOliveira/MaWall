@@ -335,6 +335,7 @@ const ptBRTudo = {
         readyDone: "Pronto",
         openOrders: "Abrir em Pedidos",
         openTable: "Abrir a mesa",
+        receive: "Receber {{amount}}",
         cancel: "Cancelar pedido",
         reject: "Recusar pedido",
         noItems: "Sem itens",

@@ -1827,6 +1827,7 @@ const ptBR = {
       viewKitchen: "Ver cozinha",
       viewBar: "Ver bar",
       viewBill: "Ver conta",
+      receiveBill: "Receber {{amount}}",
       cancelOrder: "Cancelar pedido",
       cancelReason: "Motivo do cancelamento",
       cancelReasonPlaceholder: "Informe o motivo para auditoria",

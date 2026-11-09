@@ -12,6 +12,7 @@ import { formatPhone } from "../model/phone";
 import { Pager } from "./bits";
 import { Falta, LineRow, PayStatus, Primary, Removed } from "./Sacola";
 import { payText, feeLabel } from "./pay-text";
+import { markPriceBelow, type PriceBelowCache } from "./price-below";
 import { addressOf, composeAddress, quoteReady } from "../model/entrega";
 import { formatNumber } from "../../../ui/formatters";
 
@@ -31,11 +32,15 @@ export function Conferir() {
   const box = useBox(ref);
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState<Array<[number, number]>>([[0, 0]]);
+  const priceBelow = useRef<PriceBelowCache>(new Map());
 
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     const kids = [...element.children].filter((kid): kid is HTMLElement => kid.hasAttribute("data-pg"));
+    // Nome longo (A4): decidido na forma normal, antes de paginar.
+    kids.forEach((kid) => kid.removeAttribute("data-off"));
+    markPriceBelow(element.querySelectorAll<HTMLElement>(".np-line[data-k]"), priceBelow.current, `${Math.round(box.w)}|${mode}`);
     const frame = element.getBoundingClientRect();
     const result: Array<[number, number]> = [];
     let start = 0;
@@ -64,7 +69,7 @@ export function Conferir() {
     if (JSON.stringify(result) !== JSON.stringify(pages)) setPages(result);
     if (current !== page) setPage(current);
     // Mede de novo quando muda o pedido, a tela (desfazer, montagem) ou o tamanho.
-  }, [page, pages, draft, ui, box.w, box.h, np.total, np.change]);
+  }, [page, pages, draft, ui, box.w, box.h, np.total, np.change, mode]);
 
   const total = np.total;
   const fee = feeLabel(np);
@@ -111,7 +116,9 @@ export function Conferir() {
     : draft.channel === "mesa"
       ? t("novoPedido.pay.tableHelp")
     : draft.channel === "balcao" && (pay.mode === "depois" || !np.canReceive)
-      ? t("novoPedido.conferir.payLater")
+      ? pay.method
+        ? chosen.main
+        : t("novoPedido.conferir.payLater")
       : pay.method
         ? chosen.main
         : draft.channel === "retirada"

@@ -32,6 +32,7 @@ import {
   buildBoard,
   buildCourierPanel,
   cardMatches,
+  counterOwes,
   courierChoices,
   selectionActions,
   type TudoCard,
@@ -99,6 +100,8 @@ export type TudoAccess = {
   dispatch: boolean;
   deliver: boolean;
   collect: boolean;
+  /** Registrar pagamento em Contas (o "Receber" do balcao e da retirada). */
+  receive: boolean;
 };
 
 type SheetState =
@@ -150,6 +153,7 @@ function tudoAccess(context: SectionAccessContext): TudoAccess {
     dispatch: can("delivery", "delivery-dispatch"),
     deliver: can("delivery", "delivery-confirm"),
     collect: can("delivery", "delivery-confirm") && can("delivery", "delivery-return"),
+    receive: can("billing", "bill-payment"),
   };
 }
 
@@ -173,11 +177,14 @@ export function TudoScreen({
   accessContext,
   onOpenTable,
   onGoTo,
+  onOpenBill,
   onRemoteStateChange,
 }: {
   accessContext: SectionAccessContext;
   onOpenTable: (tableId: string) => void;
   onGoTo: (section: "orders" | "delivery" | "billing" | "floor") => void;
+  /** Abre a conta em Contas, onde o pagamento e registrado (#21). */
+  onOpenBill?: (billId: string) => void;
   onRemoteStateChange?: (section: "tudo", state: RemoteDataState, updatedAt: number) => void;
 }) {
   const { t } = useTranslation();
@@ -687,6 +694,7 @@ export function TudoScreen({
             ? (overview.couriers.find((entry) => entry.id === card.courierId)?.name ?? null)
             : null;
         const abilities = cardAbilities(card);
+        const billId = card.order?.bill?.id ?? null;
         return (
           <TudoDetailSheet
             card={card}
@@ -716,6 +724,14 @@ export function TudoScreen({
             onCancel={() => setSheet({ kind: "cancel", keys: [card.key] })}
             onOpenOrders={() => onGoTo("orders")}
             onOpenTable={card.tableId ? () => onOpenTable(card.tableId as string) : null}
+            onOpenBill={
+              access.receive && onOpenBill && billId && counterOwes(card)
+                ? () => {
+                    closeSheet();
+                    onOpenBill(billId);
+                  }
+                : null
+            }
           />
         );
       }

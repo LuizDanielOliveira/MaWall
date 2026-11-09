@@ -300,6 +300,21 @@ function readyAtOf(order: Order): number | null {
   return latest;
 }
 
+/**
+ * Balcao e retirada com a conta aberta ("Cobrar depois", recebimento que
+ * falhou): o cartao diz "falta R$ X" em alerta enquanto a conta deve, como no
+ * prototipo, e a folha oferece "Receber" (#21). Entrega cobra na porta; iFood
+ * e link nao trazem a conta (`remainingCents` nulo).
+ */
+export function counterOwes(card: TudoCard) {
+  return (
+    (card.kind === "counter" || card.kind === "takeaway") &&
+    !card.prepaid &&
+    card.remainingCents !== null &&
+    card.remainingCents > 0
+  );
+}
+
 function billOf(order: Order) {
   return order.bill ?? order.session?.bill ?? null;
 }

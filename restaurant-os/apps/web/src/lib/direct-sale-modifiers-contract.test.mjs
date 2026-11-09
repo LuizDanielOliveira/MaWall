@@ -265,7 +265,11 @@ test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
     /item\.modifiers = modifiers\.map\(\(choice\) => \(\{\s*modifierId: choice\.modifierId,\s*quantity: choice\.quantity,\s*\}\)\)/,
   );
   // A frase das escolhas aparece na linha da sacola (a previa da comanda).
-  assert.match(read("../features/novo-pedido/ui/Sacola.tsx"), /\{line\.summary \? <span className="np-ch">\{line\.summary\}<\/span> : null\}/);
+  // (O nome longo leva o valor para o comeco dessa linha, A4.)
+  assert.match(
+    read("../features/novo-pedido/ui/Sacola.tsx"),
+    /\{line\.summary \? \(\s*<span className="np-ch">\s*<span className="np-pr np-pr-ch">\{total\}<\/span>\s*\{line\.summary\}\s*<\/span>\s*\) : null\}/,
+  );
 });
 
 test("grupo obrigatorio sem opcao ativa e dito, nao disfarcado de escolha", () => {

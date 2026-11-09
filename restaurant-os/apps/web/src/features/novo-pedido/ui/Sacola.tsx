@@ -24,6 +24,7 @@ import {
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
 import { payText, feeLabel } from "./pay-text";
+import { markPriceBelow, type PriceBelowCache } from "./price-below";
 import type { Line, PayMethod } from "../model/draft";
 import {
   MAX_NAME,
@@ -60,27 +61,16 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const box = useBox(ref);
   const [hidden, setHidden] = useState(0);
-  // Linhas cujo nome passou de 2 linhas com o valor ao lado: o valor desce
-  // (A4). Fica marcado por linha e largura, para nao oscilar.
-  const priceBelow = useRef(new Set<string>());
+  // Linhas cujo nome passaria de 2 linhas com o valor ao lado (A4): decidido
+  // por linha, nome e largura, antes da conta do "N acima".
+  const priceBelow = useRef<PriceBelowCache>(new Map());
 
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     const kids = [...element.children].filter((kid): kid is HTMLElement => kid.hasAttribute("data-line"));
     kids.forEach((kid) => kid.removeAttribute("data-off"));
-    const width = Math.round(box.w);
-    for (const kid of kids) {
-      const key = kid.getAttribute("data-k");
-      if (!key) continue;
-      const id = `${key}|${width}`;
-      if (!priceBelow.current.has(id)) {
-        const name = kid.querySelector(".np-nm");
-        if (name && name.getClientRects().length > 2) priceBelow.current.add(id);
-      }
-      if (priceBelow.current.has(id)) kid.setAttribute("data-pb", "");
-      else kid.removeAttribute("data-pb");
-    }
+    markPriceBelow(kids, priceBelow.current, `${Math.round(box.w)}|${np.mode}`);
     const outer = (kid: HTMLElement) => {
       const style = getComputedStyle(kid);
       return kid.offsetHeight + (Number.parseFloat(style.marginTop) || 0) + (Number.parseFloat(style.marginBottom) || 0);
@@ -101,7 +91,7 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
     if (off !== hidden) setHidden(off);
     // Mede de novo quando muda o pedido, a tela (desfazer, montagem, chip
     // aberto) ou a altura da lista.
-  }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys]);
+  }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys, np.mode]);
 
   const building = ui.view === "build" && ui.build && !ui.build.editKey ? ui.build : null;
   const count = itemCount(draft.lines);
@@ -299,6 +289,7 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
       data-k={line.key}
       data-bad={bad || outBrand ? "" : undefined}
       data-qty={open ? "" : undefined}
+      data-ch={line.summary ? "" : undefined}
       onKeyDown={onKey}
     >
       {fresh ? <i className="np-glow" key={`g${fresh}`} aria-hidden="true" /> : null}
@@ -354,7 +345,12 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
           <span className="np-pr">{total}</span>
           <span className="np-nm">{line.name}</span>
         </span>
-        {line.summary ? <span className="np-ch">{line.summary}</span> : null}
+        {line.summary ? (
+          <span className="np-ch">
+            <span className="np-pr np-pr-ch">{total}</span>
+            {line.summary}
+          </span>
+        ) : null}
         {line.rule ? <span className="np-ch np-rule">{t("novoPedido.cart.pizzaRule")}</span> : null}
         {line.note ? (
           np.itemNotes || draft.channel === "mesa" ? (
@@ -673,10 +669,22 @@ function Who({ step = false }: { step?: boolean }) {
     );
   }
 
+  // O proximo passo depois de dizer quem e: no largo, os itens (a busca, ou
+  // o passo 2 da retirada); fora dele (aba Sacola), o botao quando nada
+  // falta, ou o que falta (L2-6).
+  const onward = () => {
+    if (np.mode === "wide") {
+      if (step) np.act.toItems();
+      else np.act.focus("#np-search");
+      return;
+    }
+    if (np.missing) np.act.goToMissing();
+    else np.act.focus(".np-primary");
+  };
   const accept = (pick: (typeof suggestions)[number]) => {
     np.dispatch({ type: "customer", patch: { name: pick.name, phone: onlyDigits(pick.phone ?? ""), customerId: pick.id } });
     setTerm("");
-    np.act.focus("#np-search");
+    onward();
   };
   const listKeys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!showList) return;
@@ -731,7 +739,7 @@ function Who({ step = false }: { step?: boolean }) {
             if (!event.defaultPrevented && event.key === "Enter") {
               event.preventDefault();
               if (channel === "retirada" && !pickupWhoDone(draft)) np.act.focus("#np-who-phone");
-              else np.act.toItems();
+              else onward();
             }
           }}
         />
@@ -775,7 +783,7 @@ function Who({ step = false }: { step?: boolean }) {
             if (!event.defaultPrevented && event.key === "Enter") {
               event.preventDefault();
               if (channel === "retirada" && !pickupWhoDone(draft)) np.act.focus("#np-who-name");
-              else np.act.toItems();
+              else onward();
             }
           }}
         />
@@ -957,6 +965,7 @@ function Pay() {
           <Lock size={16} aria-hidden="true" />
           {t("novoPedido.pay.noReceive")}
         </p>
+        <LaterMethod frozen={frozen} />
       </section>
     );
   }
@@ -980,7 +989,15 @@ function Pay() {
   );
 
   const charging = created || (channel === "balcao" && pay.mode === "agora");
-  if (pay.method && !pay.editing && (charging || channel === "retirada")) {
+  // Troco acima do teto do balcao: as notas ficam abertas, com o aviso, onde
+  // o valor se corrige (#79); o resumo esconderia o problema.
+  const overCap =
+    !created &&
+    pay.method === "dinheiro" &&
+    Boolean(pay.cashCents) &&
+    np.counterChangeLimit > 0 &&
+    (pay.cashCents ?? 0) - np.total > np.counterChangeLimit;
+  if (pay.method && !pay.editing && !overCap && (charging || channel === "retirada")) {
     return (
       <section className="np-pay">
         {title}
@@ -1032,13 +1049,20 @@ function Pay() {
               disabled={frozen}
               onClick={() => {
                 if (option.id === "later") {
-                  patch(channel === "retirada" ? { method: null, editing: true } : { mode: "depois", method: null, cashCents: null, cardKind: null, editing: true });
+                  // Cobrar depois guarda a forma que o cliente disse (#78); a
+                  // nota so fica quando a loja registra troco.
+                  patch(
+                    channel === "retirada"
+                      ? { method: null, editing: true }
+                      : { mode: "depois", editing: true, ...(np.counterChangeLimit > 0 ? {} : { cashCents: null }) },
+                  );
                   return;
                 }
                 if (channel === "balcao" && !created) patch({ mode: "agora" });
                 if (channel === "retirada") {
-                  patch({ method: option.id, cashCents: null, cardKind: null, editing: false });
-                  np.act.focus("#np-pay-first");
+                  const askChange = option.id === "dinheiro" && np.counterChangeLimit > 0;
+                  patch({ method: option.id, cashCents: null, cardKind: null, editing: askChange });
+                  np.act.focus(askChange ? "#np-cash-first" : "#np-pay-first");
                   return;
                 }
                 pickMethod(option.id);
@@ -1052,6 +1076,10 @@ function Pay() {
       </div>
       {charging && pay.method === "dinheiro" ? <CashChips /> : null}
       {charging && pay.method === "cartao" ? <CardKind /> : null}
+      {channel === "retirada" && pay.method === "dinheiro" && (pay.editing || overCap) && np.counterChangeLimit > 0 ? (
+        <CashChips change limit={np.counterChangeLimit} />
+      ) : null}
+      {channel === "balcao" && !created && pay.mode === "depois" ? <LaterMethod frozen={frozen} /> : null}
       {channel === "retirada" && !pay.method ? <p className="np-help">{t("novoPedido.pay.pickupLater")}</p> : null}
       {np.cashClosed && charging ? <WalletHint /> : null}
       {np.ui.walletAsk ? <WalletAsk /> : null}
@@ -1059,6 +1087,48 @@ function Pay() {
   );
 }
 
+
+/**
+ * "Cobrar depois" no balcao (ou sem a permissao de receber): como o cliente
+ * disse que vai pagar, opcional. Vai na comanda (#78); o "troco para" so com
+ * o teto do balcao (a loja que nao registra troco imprime valor exato).
+ */
+function LaterMethod({ frozen }: { frozen: boolean }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const pay = draft.payment;
+  const patch = (value: Partial<typeof pay>) => np.dispatch({ type: "payment", patch: value });
+  return (
+    <div className="np-laterhow">
+      <div className="np-row" role="group" aria-labelledby="np-laterhow-lbl">
+        <span className="np-lbl" id="np-laterhow-lbl">
+          {t("novoPedido.pay.laterHow")}
+        </span>
+        {METHODS.map((option) => {
+          const Icon = option.icon;
+          const on = pay.method === option.id;
+          return (
+            <button
+              type="button"
+              key={option.id}
+              className="np-chip"
+              id={`np-later-${option.id}`}
+              aria-pressed={on}
+              disabled={frozen}
+              onClick={() =>
+                patch(on ? { method: null, cashCents: null } : { mode: "depois", method: option.id, cashCents: null, cardKind: null })
+              }
+            >
+              <Icon size={16} aria-hidden="true" />
+              {t(`novoPedido.pay.${option.key}`)}
+            </button>
+          );
+        })}
+      </div>
+      {pay.method === "dinheiro" && np.counterChangeLimit > 0 ? <CashChips change limit={np.counterChangeLimit} /> : null}
+    </div>
+  );
+}
 
 /**
  * Entrega: como o cliente paga NA PORTA, obrigatorio (sem isto a comanda e a
@@ -1166,14 +1236,15 @@ function PaySummary({ disabled }: { disabled: boolean }) {
   );
 }
 
-function CashChips({ change = false }: { change?: boolean }) {
+function CashChips({ change = false, limit }: { change?: boolean; limit?: number }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
   const total = np.total;
-  // Entrega: "troco para quanto" (notas acima do total, so as que cabem no
-  // teto de troco da loja). Balcao: o valor que o cliente entregou.
-  const chips = change ? changeSuggestions(total, np.changeLimit) : receivedChips(total);
+  // "Troco para quanto" (notas acima do total, so as que cabem no teto do
+  // canal: entrega, ou balcao e retirada). Cobrar agora: o valor entregue.
+  const cap = limit ?? np.changeLimit;
+  const chips = change ? changeSuggestions(total, cap) : receivedChips(total);
   const [other, setOther] = useState(() =>
     pay.cashCents && !chips.includes(pay.cashCents) ? (pay.cashCents / 100).toFixed(2).replace(".", ",") : "",
   );
@@ -1185,7 +1256,11 @@ function CashChips({ change = false }: { change?: boolean }) {
   };
   const active = Math.max(0, pay.cashCents === 0 ? 0 : chips.indexOf(pay.cashCents ?? -1) + 1);
   const short = pay.cashCents && pay.cashCents > 0 && pay.cashCents < total;
-  const over = change && pay.cashCents && pay.cashCents - total > np.changeLimit;
+  // Troco acima do teto: no "troco para" (o teto do canal) e no recebido do
+  // balcao quando a loja registra troco (#79).
+  const overBy = pay.cashCents ? pay.cashCents - total : 0;
+  const over = change ? overBy > cap : np.counterChangeLimit > 0 && overBy > np.counterChangeLimit;
+  const shownCap = change ? cap : np.counterChangeLimit;
   return (
     <>
       <div
@@ -1252,7 +1327,7 @@ function CashChips({ change = false }: { change?: boolean }) {
         </p>
       ) : over ? (
         <p className="np-msg" data-tone="danger" role="status">
-          {t("novoPedido.pay.changeMax", { max: np.money(np.changeLimit) })}
+          {t("novoPedido.pay.changeMax", { max: np.money(shownCap) })}
         </p>
       ) : null}
     </>

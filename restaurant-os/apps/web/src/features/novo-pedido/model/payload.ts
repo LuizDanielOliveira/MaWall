@@ -39,8 +39,6 @@ export type PayloadContext = {
   itemNotes: boolean;
   /** Teto de troco do balcao (`panelChangeLimit(settings, "counter")`). */
   counterChangeLimit: number;
-  /** "Cobrar agora" existe para esta pessoa (`bill.payment.register`). */
-  canReceive: boolean;
 };
 
 /** A marca vai so fora da mesa (`create-order` e `add-order-item` nao a tem). */
@@ -49,18 +47,18 @@ export function effectiveBrand(draft: Pick<Draft, "channel" | "brandId">) {
 }
 
 /**
- * A forma de pagamento que sai na comanda. Retirada: o que o cliente disse
- * (sem troco: ele paga no caixa). Balcao com "Cobrar agora": a forma escolhida;
- * o troco so vai quando a loja deixa registrar acima do total (senao o
- * servidor recusa a nota maior que o total).
+ * A forma de pagamento que sai na comanda: a que o cliente disse, com
+ * "Cobrar agora" ou "Cobrar depois", com ou sem a permissao de receber (#78,
+ * como o #513 imprimia). O "troco para" vai no balcao e na retirada so quando
+ * a loja deixa troco acima do total e dentro do teto (senao o servidor recusa
+ * a nota maior que o total, #33).
  */
 export function paymentIntentOf(
   draft: Draft,
-  ctx: Pick<PayloadContext, "counterChangeLimit" | "canReceive">,
+  ctx: Pick<PayloadContext, "counterChangeLimit">,
 ): PanelPaymentChoice | undefined {
   const pay = draft.payment;
   if (!pay.method) return undefined;
-  if (draft.channel === "balcao" && (pay.mode !== "agora" || !ctx.canReceive)) return undefined;
   const intent =
     pay.method === "dinheiro"
       ? "CASH_ON_DELIVERY"
@@ -70,7 +68,7 @@ export function paymentIntentOf(
           ? "PIX_ON_DELIVERY"
           : "VOUCHER_ON_DELIVERY";
   let cash: number | null = null;
-  if (draft.channel === "balcao" && pay.method === "dinheiro" && pay.cashCents) {
+  if ((draft.channel === "balcao" || draft.channel === "retirada") && pay.method === "dinheiro" && pay.cashCents) {
     const total = totalOf(draft);
     if (pay.cashCents >= total && pay.cashCents - total <= ctx.counterChangeLimit) {
       cash = pay.cashCents;

@@ -18,7 +18,7 @@ const query = require("@tanstack/react-query");
 const { QueryClient, QueryClientProvider } = query;
 const noop = () => null;
 
-async function mountOrders(seen, OWNER) {
+async function mountOrders(seen, OWNER, { can = () => true, extra = {} } = {}) {
   const empty = { total: 0, totalCents: 0, lateCount: 0, byStatus: {}, byOrigin: {} };
   const transport = {
     orders: async () => ({ data: [], total: 0 }),
@@ -34,7 +34,7 @@ async function mountOrders(seen, OWNER) {
   });
   const stubs = {
     "../../lib/api": { api },
-    "../../auth/permissions": { usePermissions: () => ({ can: () => true }) },
+    "../../auth/permissions": { usePermissions: () => ({ can }) },
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
     "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
     "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
@@ -104,6 +104,7 @@ async function mountOrders(seen, OWNER) {
     onGoToBar() {},
     onGoToBilling() {},
     onRefreshOperation: async () => {},
+    ...extra,
   };
   const view = await mount(OrdersCenter, properties, (child) => React.createElement(QueryClientProvider, { client }, child));
   return { view, client };
@@ -163,5 +164,39 @@ test("43: sem filial ativa, 'Novo pedido' fica desabilitado e diz por que; a tec
   } finally {
     await view.unmount();
     client.clear();
+  }
+});
+
+test("21: Pedidos so passa o 'Receber' a quem registra pagamento e ve Contas", async () => {
+  const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
+  const opened = [];
+  const seen = { list: null, detail: null, modal: null };
+  const allowed = await mountOrders(seen, OWNER, { extra: { onOpenBill: (billId) => opened.push(billId) } });
+  try {
+    await waitFor(() => seen.list, "a lista nao montou");
+    await act(async () => seen.list.onSelect("o1"));
+    await waitFor(() => seen.detail, "o detalhe nao montou");
+    assert.equal(typeof seen.detail.onOpenBill, "function", "quem registra pagamento ficou sem o Receber");
+    seen.detail.onOpenBill("bill-1");
+    assert.deepEqual(opened, ["bill-1"]);
+  } finally {
+    await allowed.view.unmount();
+    allowed.client.clear();
+  }
+  for (const missing of ["bill.payment.register", "bill.view"]) {
+    const other = { list: null, detail: null, modal: null };
+    const denied = await mountOrders(other, OWNER, {
+      can: (permission) => permission !== missing,
+      extra: { onOpenBill: () => opened.push("nao") },
+    });
+    try {
+      await waitFor(() => other.list, "a lista nao montou");
+      await act(async () => other.list.onSelect("o1"));
+      await waitFor(() => other.detail, "o detalhe nao montou");
+      assert.equal(other.detail.onOpenBill, undefined, `sem ${missing} o Receber chegou ao detalhe`);
+    } finally {
+      await denied.view.unmount();
+      denied.client.clear();
+    }
   }
 });

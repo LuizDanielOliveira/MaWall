@@ -14,7 +14,7 @@ const payload = loadComponent("features/novo-pedido/model/payload.ts");
 const { newDraft } = loadComponent("features/novo-pedido/model/draft.ts");
 
 const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
-const ctx = { itemNotes: false, counterChangeLimit: 10_000, canReceive: true };
+const ctx = { itemNotes: false, counterChangeLimit: 10_000 };
 const line = (over = {}) => ({
   key: "l1",
   productId: "smash",
@@ -85,8 +85,36 @@ test("balcao com Cobrar agora: a forma vai na comanda; o troco so dentro do teto
     paymentIntent: "CASH_ON_DELIVERY",
     cashTenderedCents: null,
   });
-  // Sem permissao de receber, o balcao nao cobra: nada de forma.
-  assert.equal(payload.directBody(charging, { ...ctx, canReceive: false }).payment, undefined);
+});
+
+test("78: com 'Cobrar depois' (e sem a permissao de receber) a forma vai na comanda; a nota so dentro do teto", () => {
+  const later = (payment) => draft({ payment: { mode: "depois", cardKind: null, cashCents: null, editing: false, ...payment } });
+  assert.deepEqual(payload.directBody(later({ method: "cartao" }), ctx).payment, {
+    paymentIntent: "CARD_ON_DELIVERY",
+    cashTenderedCents: null,
+  });
+  assert.deepEqual(payload.directBody(later({ method: "dinheiro", cashCents: 10_000 }), ctx).payment, {
+    paymentIntent: "CASH_ON_DELIVERY",
+    cashTenderedCents: 10_000,
+  });
+  assert.deepEqual(payload.directBody(later({ method: "dinheiro", cashCents: 10_000 }), { ...ctx, counterChangeLimit: 0 }).payment, {
+    paymentIntent: "CASH_ON_DELIVERY",
+    cashTenderedCents: null,
+  });
+  // Sem forma escolhida, nada de forma (a comanda diz "confirmar com o cliente").
+  assert.equal(payload.directBody(later({ method: null }), ctx).payment, undefined);
+});
+
+test("33: retirada em dinheiro: o 'troco para' vai com o teto do balcao; abaixo do total ou sem teto, nao", () => {
+  const pickup = (cashCents) =>
+    draft({
+      channel: "retirada",
+      customer: { name: "Rita", phone: "", customerId: null },
+      payment: { mode: "depois", method: "dinheiro", cardKind: null, cashCents, editing: false },
+    });
+  assert.equal(payload.directBody(pickup(10_000), ctx).payment.cashTenderedCents, 10_000);
+  assert.equal(payload.directBody(pickup(10_000), { ...ctx, counterChangeLimit: 0 }).payment.cashTenderedCents, null);
+  assert.equal(payload.directBody(pickup(2_000), ctx).payment.cashTenderedCents, null);
 });
 
 test("marca: o id real vai fora da mesa; a loja principal (none) nao manda marca", () => {

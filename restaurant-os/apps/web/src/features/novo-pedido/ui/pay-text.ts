@@ -50,7 +50,9 @@ export function payText(np: ReturnType<typeof useNp>): { main: string; sub: stri
     return {
       main:
         pay.method === "dinheiro"
-          ? t("novoPedido.pay.sumPickupCash")
+          ? pay.cashCents && pay.cashCents > total
+            ? t("novoPedido.pay.sumPickupCashChange", { amount: np.money(pay.cashCents).replace(/,00$/, "") })
+            : t("novoPedido.pay.sumPickupCash")
           : pay.method === "cartao"
             ? t("novoPedido.pay.sumPickupCard")
             : pay.method === "pix"
@@ -58,6 +60,16 @@ export function payText(np: ReturnType<typeof useNp>): { main: string; sub: stri
               : t("novoPedido.pay.sumPickupVoucher"),
       sub: "",
     };
+  }
+  // Balcao com "Cobrar depois" (ou sem a permissao de receber): a forma que
+  // vai na comanda (#78).
+  if (draft.channel === "balcao" && !draft.created && (pay.mode === "depois" || !np.canReceive)) {
+    if (!pay.method) return { main: t("novoPedido.pay.later"), sub: "" };
+    if (pay.method === "dinheiro" && pay.cashCents && pay.cashCents > total) {
+      return { main: t("novoPedido.pay.sumLaterCashChange", { amount: np.money(pay.cashCents).replace(/,00$/, "") }), sub: "" };
+    }
+    const word = { dinheiro: "sumLaterCash", cartao: "sumLaterCard", pix: "sumLaterPix", vale: "sumLaterVoucher" }[pay.method];
+    return { main: t(`novoPedido.pay.${word}`), sub: "" };
   }
   if (pay.method === "dinheiro") {
     if (pay.cashCents) {

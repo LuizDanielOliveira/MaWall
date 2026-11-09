@@ -43,14 +43,20 @@ export function PaymentIntentSummary({
 export function PaymentIntentDetailRow({
   paymentIntent,
   cashTenderedCents,
+  agreed = false,
 }: {
   paymentIntent: PublicOrderPaymentIntent;
   cashTenderedCents: number | null | undefined;
+  /**
+   * A conta ja recebeu: a forma gravada no pedido e o que foi COMBINADO ao
+   * criar, nao o pagamento (que pode ter sido outro, L2-9).
+   */
+  agreed?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <div>
-      <span>{t("orders.payment.title")}</span>
+      <span>{t(agreed ? "orders.payment.agreed" : "orders.payment.title")}</span>
       <strong>
         <PaymentIntentSummary
           paymentIntent={paymentIntent}
@@ -59,4 +65,31 @@ export function PaymentIntentDetailRow({
       </strong>
     </div>
   );
+}
+
+/**
+ * O que a conta recebeu, por forma e liquido de estorno ("Recebido: Debito
+ * R$ 28,90"), no detalhe do pedido (L2-9). Quem chama ja filtrou os que
+ * sobraram acima de zero.
+ */
+export function BillReceivedLine({
+  payments,
+}: {
+  payments: Array<{ method: string; amountCents: number; reversals?: Array<{ amountCents: number }> }>;
+}) {
+  const { t } = useTranslation();
+  const byMethod = new Map<string, number>();
+  for (const payment of payments) {
+    const net = payment.amountCents - (payment.reversals ?? []).reduce((sum, reversal) => sum + reversal.amountCents, 0);
+    if (net > 0) byMethod.set(payment.method, (byMethod.get(payment.method) ?? 0) + net);
+  }
+  const list = [...byMethod]
+    .map(([method, cents]) =>
+      t("orders.payment.receivedPart", {
+        method: t(`orders.payment.received.${method}`, { defaultValue: method }),
+        amount: formatCurrency(cents),
+      }),
+    )
+    .join(" · ");
+  return <span id="order-bill-received">{t("orders.payment.receivedLine", { list })}</span>;
 }

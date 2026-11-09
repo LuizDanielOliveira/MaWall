@@ -211,3 +211,32 @@ test("trocar de canal mantem o rascunho inteiro: endereco cotado, forma, nota e 
   draft = reduceDraft(draft, { type: "channel", channel: "entrega" });
   assert.deepEqual({ ...draft, channel: before.channel }, before);
 });
+
+test("79/33: a nota da comanda (balcao e retirada) nunca abaixo do total nem com troco acima do teto", () => {
+  const total = 4490;
+  const counter = (patch) => pay(withLines(base(), line()), patch);
+  const pickup = (patch) => pay(withLines({ ...base("retirada"), customer: { name: "Rita", phone: "", customerId: null } }, line()), patch);
+  const cap = { counterChangeLimit: 10_000 };
+  // Cobrar agora: R$ 200 para R$ 44,90 passa do teto de R$ 100.
+  assert.deepEqual(rules.missing(counter({ mode: "agora", method: "dinheiro", cashCents: 20_000 }), ctx(cap)), {
+    code: "changeMax",
+    max: 10_000,
+    focus: "cash",
+  });
+  assert.equal(rules.missing(counter({ mode: "agora", method: "dinheiro", cashCents: 10_000 }), ctx(cap)), null);
+  // Loja sem troco no balcao (teto 0): a tela nao barra (o caixa da o troco).
+  assert.equal(rules.missing(counter({ mode: "agora", method: "dinheiro", cashCents: 20_000 }), ctx({ counterChangeLimit: 0 })), null);
+  // Cobrar depois: o "troco para" tambem obedece ao teto e ao total.
+  assert.equal(rules.missing(counter({ mode: "depois", method: "dinheiro", cashCents: 20_000 }), ctx(cap)).code, "changeMax");
+  assert.deepEqual(rules.missing(counter({ mode: "depois", method: "dinheiro", cashCents: 2_000 }), ctx(cap)), {
+    code: "changeShort",
+    total,
+    focus: "cash",
+  });
+  // Retirada: o mesmo.
+  assert.equal(rules.missing(pickup({ method: "dinheiro", cashCents: 20_000 }), ctx(cap)).code, "changeMax");
+  assert.equal(rules.missing(pickup({ method: "dinheiro", cashCents: 2_000 }), ctx(cap)).code, "changeShort");
+  assert.equal(rules.missing(pickup({ method: "dinheiro", cashCents: 5_000 }), ctx(cap)), null);
+  // "Sem troco" (0) nunca trava.
+  assert.equal(rules.missing(pickup({ method: "dinheiro", cashCents: 0 }), ctx(cap)), null);
+});

@@ -437,3 +437,59 @@ test("39: o Conferir mostra a taxa da entrega no rodape", async () => {
   assert.match($("#np-cf-fee").textContent, /novoPedido\.totals\.fee R\$ 5,00/);
   await view.unmount();
 });
+
+async function createCashDelivery(result) {
+  const { np, view } = await openDelivery({ deliveryResults: [{ result }] });
+  await input($("#np-phone"), "15996302214");
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"));
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.cash"));
+  await waitFor(() => $$(".np-cash .np-chip").find((element) => element.textContent === "R$ 50"), "sem a nota de R$ 50");
+  await click($$(".np-cash .np-chip").find((element) => element.textContent === "R$ 50"));
+  await click($(".np-primary"));
+  await waitOutcome(np, 1, "a entrega criada nao fechou o modal");
+  return { np, view };
+}
+
+test("L2-8: o servidor mediu a taxa de novo e mudou o troco: o pouso diz o troco que vale, em alerta", async () => {
+  // Tela: 28,90 + 5,00 = 33,90, troco para 50 = 16,10. Servidor: taxa 7,00, total 35,90, troco 14,10.
+  const { np, view } = await createCashDelivery({ totalCents: 3590, deliveryFeeCents: 700 });
+  assert.equal(np.outcomes[0].tone, "warn");
+  assert.equal(np.outcomes[0].feedback, "novoPedido.landed.feeChangedCash R$ 14,10 R$ 16,10");
+  await view.unmount();
+});
+
+test("L2-8: a mesma taxa: o pouso de sempre", async () => {
+  const { np, view } = await createCashDelivery({ totalCents: 3390, deliveryFeeCents: 500 });
+  assert.equal(np.outcomes[0].tone, "ok");
+  assert.equal(np.outcomes[0].feedback, "novoPedido.landed.delivery R$ 33,90");
+  await view.unmount();
+});
+
+test("um foco que nao achou o campo nunca e cumprido depois, no meio da digitacao", async () => {
+  const { np, view } = await openDelivery();
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await input($("#np-num"), "1600");
+  // Conferir o aproximado pede o foco no "Confirmar"; o clique rapido confirma
+  // antes do quadro, o botao some e o foco pedido fica sem alvo (pendente).
+  await click($("#np-approx"));
+  await click($("#np-confirm"));
+  await waitFor(() => np.calls.quotes.length === 1, "nao cotou");
+  await settle(80);
+  // Corrigir o numero desfaz a confirmacao: o "Confirmar" volta a existir, e o
+  // foco velho nao pode ser cumprido no meio da digitacao.
+  $("#np-num").focus();
+  await input($("#np-num"), "160");
+  await input($("#np-num"), "1602");
+  await settle(80);
+  assert.equal(document.activeElement?.id, "np-num", "um foco velho tirou o caixa do Numero");
+  await view.unmount();
+});

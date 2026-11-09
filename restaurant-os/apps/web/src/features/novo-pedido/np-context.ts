@@ -173,6 +173,8 @@ export type Np = {
   retryIntake: () => void;
   /** Teto de troco da entrega. */
   changeLimit: number;
+  /** Teto do "troco para" no balcao e na retirada (0 = a loja nao registra troco). */
+  counterChangeLimit: number;
   /** A loja aceita vale na porta. */
   acceptsVoucher: boolean;
   storeBanner: string | null;

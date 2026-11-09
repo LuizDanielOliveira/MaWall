@@ -58,6 +58,23 @@ const ptBROrdersEdit = {
     // comanda, na via do entregador e no detalhe do pedido.
     payment: {
       title: "Pagamento",
+      agreed: "Combinado ao criar",
+      receivedLine: "Recebido: {{list}}",
+      receivedPart: "{{method}} {{amount}}",
+      received: {
+        CASH: "Dinheiro",
+        CREDIT_MACHINE: "Crédito",
+        DEBIT_MACHINE: "Débito",
+        PIX_EXTERNAL: "Pix",
+        PIX_ONLINE: "Pix online",
+        CARD_ONLINE: "Cartão online",
+        CARD_TERMINAL_CREDIT: "Crédito",
+        CARD_TERMINAL_DEBIT: "Débito",
+        CHANNEL_PREPAID: "Pago no canal",
+        VOUCHER: "Vale",
+        COURTESY: "Cortesia",
+        PENDING: "A confirmar",
+      },
       method: {
         CASH_ON_DELIVERY: "Dinheiro",
         CARD_ON_DELIVERY: "Cartão",

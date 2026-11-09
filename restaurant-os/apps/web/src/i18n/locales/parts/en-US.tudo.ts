@@ -333,6 +333,7 @@ const enUSTudo = {
         readyStation: "{{station}} ready",
         readyDone: "Ready",
         openOrders: "Open in Orders",
+        receive: "Receive {{amount}}",
         openTable: "Open the table",
         cancel: "Cancel order",
         reject: "Decline order",

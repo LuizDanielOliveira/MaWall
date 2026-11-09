@@ -223,3 +223,97 @@ test("61: o endereco recente guarda o numero conferido e nao pede conferir de no
 });
 
 void key;
+
+async function inPortrait(run) {
+  const before = window.innerWidth;
+  window.innerWidth = 820;
+  globalThis.innerWidth = 820;
+  try {
+    await run();
+  } finally {
+    window.innerWidth = before;
+    globalThis.innerWidth = before;
+  }
+}
+
+const cartTab = () => $$(".np-tabs [role='tab']").at(-1);
+
+test("L2-6: fora do largo, Enter no Nome/Telefone da retirada vai ao que falta, ou ao botao", async () => {
+  await inPortrait(async () => {
+    const np = setupNovoPedido();
+    const view = await np.open();
+    await click(button("novoPedido.channel.retirada"));
+    // Sacola vazia: falta um produto, e o Enter leva ao Cardapio (a busca).
+    await click(cartTab());
+    await waitFor(() => $("#np-who-name"), "a aba Sacola nao mostrou o Nome");
+    await input($("#np-who-name"), "Rita");
+    await key($("#np-who-name"), { key: "Enter" });
+    await waitFor(() => document.activeElement?.id === "np-search", "Enter com a sacola vazia nao levou a busca");
+    // Com o item e nada faltando, o Enter poe o foco no botao (o teclado fecha).
+    await click(tile("Batata Trufada"));
+    await click(cartTab());
+    await waitFor(() => $("#np-who-phone"));
+    await input($("#np-who-phone"), "15998124410");
+    await key($("#np-who-phone"), { key: "Enter" });
+    await waitFor(() => document.activeElement?.classList.contains("np-primary"), "Enter com tudo pronto nao foi ao botao");
+    await view.unmount();
+  });
+});
+
+test("L2-7: fora do largo, Esc no Conferir aberto pela Sacola fecha o Conferir e volta a Sacola", async () => {
+  await inPortrait(async () => {
+    const np = setupNovoPedido();
+    const view = await np.open();
+    await click(tile("Batata Trufada"));
+    await click(cartTab());
+    await waitFor(() => $("#np-cartmenu"), "a aba Sacola nao abriu");
+    await click($("#np-cartmenu"));
+    await click(button("novoPedido.cart.conferir"));
+    await waitFor(() => $(".np-cf-who"), "o Conferir nao abriu");
+    await key(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => !$(".np-cf-who"), "o 1o Esc nao fechou o Conferir");
+    assert.equal(cartTab().getAttribute("aria-selected"), "true", "o Esc caiu no Cardapio, nao na Sacola de onde veio");
+    await waitFor(() => document.activeElement?.id === "np-cartmenu", "o foco nao voltou ao menu da Sacola");
+    assert.deepEqual(np.outcomes, []);
+    await view.unmount();
+  });
+});
+
+test("53: nome longo: mede na forma normal, guarda por linha e largura e nao oscila", () => {
+  const { markPriceBelow } = loadComponent("features/novo-pedido/ui/price-below.ts");
+  let measured = 0;
+  const row = (key, name, size) => {
+    const line = document.createElement("div");
+    line.className = "np-line";
+    line.setAttribute("data-k", key);
+    const nm = document.createElement("span");
+    nm.className = "np-nm";
+    nm.textContent = name;
+    // Marcada (valor embaixo), o nome vira um bloco so: uma caixa.
+    nm.getClientRects = () => {
+      measured += 1;
+      return { length: line.hasAttribute("data-pb") ? 1 : size.lines };
+    };
+    line.append(nm);
+    return line;
+  };
+  const cache = new Map();
+  const longSize = { lines: 3 };
+  const long = row("a", "Combo Familia Smash Duplo com Batata Trufada e Refrigerante", longSize);
+  const short = row("b", "Coca", { lines: 1 });
+  markPriceBelow([long, short], cache, "464|wide");
+  assert.equal(long.hasAttribute("data-pb"), true);
+  assert.equal(short.hasAttribute("data-pb"), false);
+  // Mesma largura: nao mede de novo (marcada, a medida diria 1 linha).
+  const before = measured;
+  markPriceBelow([long, short], cache, "464|wide");
+  assert.equal(measured, before, "mediu de novo na mesma largura");
+  assert.equal(long.hasAttribute("data-pb"), true, "a marcacao oscilou");
+  // Outra largura em que ainda nao cabe: mede na forma normal e continua marcada.
+  markPriceBelow([long], cache, "500|wide");
+  assert.equal(long.hasAttribute("data-pb"), true, "mediu marcada e tirou o valor de baixo");
+  // Sacola larga em que cabe em 2: o valor volta ao lado.
+  longSize.lines = 2;
+  markPriceBelow([long], cache, "900|wide");
+  assert.equal(long.hasAttribute("data-pb"), false);
+});

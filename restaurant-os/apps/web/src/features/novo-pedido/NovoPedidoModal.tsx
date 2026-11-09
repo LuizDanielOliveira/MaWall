@@ -122,13 +122,14 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       act.cancelBuild();
       return;
     }
-    if (mode !== "wide" && ui.tab === "cart") {
-      setUi({ tab: "menu" });
-      return;
-    }
+    // O Conferir fecha primeiro e o operador volta a aba de onde veio (L2-7).
     if (ui.view === "conferir") {
       setUi({ view: "menu" });
-      act.focus("#np-search");
+      act.focus(mode !== "wide" && ui.tab === "cart" ? "#np-cartmenu" : ".np-more, #np-search");
+      return;
+    }
+    if (mode !== "wide" && ui.tab === "cart") {
+      setUi({ tab: "menu" });
       return;
     }
     act.close();

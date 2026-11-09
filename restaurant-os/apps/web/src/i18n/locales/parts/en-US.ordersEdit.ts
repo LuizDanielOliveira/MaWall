@@ -57,6 +57,23 @@ const enUSOrdersEdit = {
     },
     payment: {
       title: "Payment",
+      agreed: "Agreed at creation",
+      receivedLine: "Received: {{list}}",
+      receivedPart: "{{method}} {{amount}}",
+      received: {
+        CASH: "Cash",
+        CREDIT_MACHINE: "Credit",
+        DEBIT_MACHINE: "Debit",
+        PIX_EXTERNAL: "Pix",
+        PIX_ONLINE: "Online Pix",
+        CARD_ONLINE: "Online card",
+        CARD_TERMINAL_CREDIT: "Credit",
+        CARD_TERMINAL_DEBIT: "Debit",
+        CHANNEL_PREPAID: "Paid on the channel",
+        VOUCHER: "Voucher",
+        COURTESY: "Courtesy",
+        PENDING: "To confirm",
+      },
       method: {
         CASH_ON_DELIVERY: "Cash",
         CARD_ON_DELIVERY: "Card",

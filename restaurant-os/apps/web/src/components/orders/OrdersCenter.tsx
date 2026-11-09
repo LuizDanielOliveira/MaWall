@@ -337,6 +337,7 @@ export function OrdersCenter({
   onGoToKitchen,
   onGoToBar,
   onGoToBilling,
+  onOpenBill,
   onRefreshOperation,
   onRemoteStateChange,
   storefrontInbox,
@@ -383,6 +384,8 @@ export function OrdersCenter({
   onGoToKitchen: () => void;
   onGoToBar: () => void;
   onGoToBilling: () => void;
+  /** Abre a conta do pedido em Contas, onde o pagamento e registrado (#21). */
+  onOpenBill?: (billId: string) => void;
   onRefreshOperation: () => Promise<void>;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
@@ -2015,6 +2018,7 @@ export function OrdersCenter({
               onGoToKitchen={onGoToKitchen}
               onGoToBar={onGoToBar}
               onGoToBilling={onGoToBilling}
+              onOpenBill={can("bill.payment.register") && can("bill.view") ? onOpenBill : undefined}
               onClose={() => {
                 setSelectedOrderId(null);
               }}

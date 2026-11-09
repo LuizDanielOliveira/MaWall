@@ -152,6 +152,8 @@ export function setupNovoPedido(options = {}) {
         totalCents: 5000,
         deliveryFeeCents: 500,
         addressLine: init.body.address,
+        // `result`: o que o servidor mediu de novo ao criar (taxa, total).
+        ...(next.result ?? {}),
       };
     }
     throw new Error(`rota inesperada ${path}`);
