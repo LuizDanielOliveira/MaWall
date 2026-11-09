@@ -22,6 +22,11 @@ export type NovoPedidoAbilities = {
   delivery: boolean;
   deliveryMap: boolean;
   table: boolean;
+  /**
+   * Ler os pedidos da mesa (`GET /orders/session/:id` cobra `order.view`). A
+   * aba Mesa nao depende disso; sem ela, tentar ler de novo nao adianta.
+   */
+  tableLines: boolean;
   tableOpen: boolean;
   tableReopen: boolean;
   receive: boolean;
@@ -50,13 +55,20 @@ export function novoPedidoAbilities(
       action("orders", "order-create-delivery") &&
       sectionAccessDecision("delivery", { ...context, permissions: ["delivery.view"] }).allowed,
     deliveryMap: can("delivery.view"),
+    // A Mesa do modal usa as rotas que a secao "tables" (a da Tela de Tudo, cujo
+    // visual o modal segue) declara: mesas (table.view), abrir, criar, itens,
+    // enviar e pedir a conta. A secao "floor" exige tambem o mapa do salao
+    // (floor_map.view), que nenhuma rota da Mesa cobra: escondia a aba de quem
+    // o servidor deixaria lancar. Quem tem a "floor" tem a "tables", entao
+    // ninguem perde a aba.
     table:
-      action("floor", "order-create") &&
-      action("floor", "order-item-add") &&
-      action("floor", "order-send") &&
-      sectionAllowsQuery("floor", "tables", context),
-    tableOpen: action("floor", "table-open"),
-    tableReopen: action("floor", "bill-request"),
+      action("tables", "order-create") &&
+      action("tables", "order-item-add") &&
+      action("tables", "order-send") &&
+      sectionAllowsQuery("tables", "tables", context),
+    tableLines: can("order.view"),
+    tableOpen: action("tables", "table-open"),
+    tableReopen: action("tables", "bill-request"),
     receive: can("bill.payment.register"),
     // Ate a S3 a regra e so de tela: gerente (configura a entrega) libera.
     // Com a S3 anunciada (`out-of-range-permission`), vale a chave dela.

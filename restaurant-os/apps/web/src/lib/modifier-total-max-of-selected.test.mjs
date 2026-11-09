@@ -84,6 +84,7 @@ test("with a size group, the priciest half scales by the chosen size", () => {
     getSelectedModifiersTotal(
       [sabores, tamanho],
       pick("broto", "alho", "calabresa2"),
+      "HALF_AND_HALF",
     ),
     2950,
   );
@@ -91,7 +92,50 @@ test("with a size group, the priciest half scales by the chosen size", () => {
     getSelectedModifiersTotal(
       [sabores, tamanho],
       pick("grande", "alho", "calabresa2"),
+      "HALF_AND_HALF",
     ),
+    5900,
+  );
+});
+
+/*
+ * O TAMANHO SO ESCALA NO MONTADOR EXPLICITO, como `builderConfiguration` do
+ * servidor (revisao da Mesa, achado 21). O admin desliga o meio a meio da
+ * pizza (builderKind volta a NONE) e deixa os grupos "Sabores" (HALVES) e
+ * "Tamanho" (SIZE, 1,25x): o servidor cai no caminho legado e grava so o
+ * sabor mais caro (R$ 59), e a tela cobrava o escalado (R$ 73,75).
+ */
+const tamanhoGrande = group(
+  "tamanho",
+  [option("media", 0, { priceMultiplierBps: 10000 }), option("gigante", 0, { priceMultiplierBps: 12500 })],
+  { pricingMode: "ADDITIVE", builderRole: "SIZE", maxSelected: 1, minSelected: 1 },
+);
+
+test("produto NONE com metades e tamanho: o servidor nao escala, e a tela tambem nao", () => {
+  const escolha = pick("gigante", "alho", "calabresa2");
+  assert.equal(getSelectedModifiersTotal([sabores, tamanhoGrande], escolha, "NONE"), 5900);
+  assert.equal(getSelectedModifiersTotal([sabores, tamanhoGrande], escolha, undefined), 5900);
+  assert.equal(getSelectedModifiersTotal([sabores, tamanhoGrande], escolha, "HALF_AND_HALF"), 7375);
+});
+
+test("HALF_AND_HALF so com grupos sem papel e o caminho legado: sem escala", () => {
+  const saboresSemPapel = group("sabores", [option("alho", 4900), option("calabresa2", 5900)], { pricingMode: "MAX_OF_SELECTED" });
+  const tamanhoSemPapel = group("tamanho", [option("gigante", 0, { priceMultiplierBps: 12500 })], { pricingMode: "ADDITIVE", maxSelected: 1 });
+  assert.equal(
+    getSelectedModifiersTotal([saboresSemPapel, tamanhoSemPapel], pick("gigante", "alho", "calabresa2"), "HALF_AND_HALF"),
+    5900,
+  );
+});
+
+test("montador que o servidor nao aceita (dois tamanhos, multiplicador fora da faixa): sem escala", () => {
+  const outroTamanho = group("tamanho2", [option("x", 0, { priceMultiplierBps: 15000 })], { pricingMode: "ADDITIVE", builderRole: "SIZE", maxSelected: 1 });
+  assert.equal(
+    getSelectedModifiersTotal([sabores, tamanhoGrande, outroTamanho], pick("gigante", "alho", "calabresa2"), "HALF_AND_HALF"),
+    5900,
+  );
+  const foraDaFaixa = group("tamanho", [option("enorme", 0, { priceMultiplierBps: 200000 })], { pricingMode: "ADDITIVE", builderRole: "SIZE", maxSelected: 1 });
+  assert.equal(
+    getSelectedModifiersTotal([sabores, foraDaFaixa], pick("enorme", "alho", "calabresa2"), "HALF_AND_HALF"),
     5900,
   );
 });

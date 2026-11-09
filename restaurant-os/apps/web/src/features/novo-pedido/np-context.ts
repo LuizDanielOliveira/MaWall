@@ -104,6 +104,13 @@ export type Ui = {
   holdFailed: boolean;
   /** O canal do rascunho nao existe mais para esta pessoa: virou outro. */
   notice: "deliveryOff" | "tableOff" | null;
+  /**
+   * Filtro e pagina da grade de mesas: vivem aqui (e nao no passo) para
+   * sobreviver a ida aos itens e volta; zeram ao trocar de canal e com
+   * rascunho novo. `null` = a pagina da mesa escolhida.
+   */
+  tableQuery: string;
+  tablePage: number | null;
 };
 
 export type BrandOption = { id: string; name: string; count: number };
@@ -123,6 +130,8 @@ export type MesaState = {
   /** Os itens da conta, no formato das linhas do cartao. */
   billLines: SessionLine[] | null;
   billState: "none" | "loading" | "error" | "ready";
+  /** Le de novo so o que falhou: a conta, os pedidos da sessao ou os dois. */
+  retryBill: () => void;
   /** A taxa de servico da filial (`settings.view`); sem ela, `null`. */
   servicePercent: number | null;
   /** O que a conta fica depois de lancar (a regra do servidor), ou `null`. */
@@ -133,6 +142,11 @@ export type MesaState = {
   foreign: SessionLine[];
   /** Quantos itens alheios faltam confirmar (mesmo antes da conta recarregar). */
   foreignCount: number;
+  /**
+   * As UNIDADES desses itens ("2× Frango" sao 2), para o texto; `null`
+   * enquanto as linhas nao chegaram (vale `foreignCount`). A logica conta linhas.
+   */
+  foreignUnits: number | null;
   /** Total na conta (a conta do servidor, ou a soma dos itens). */
   onBill: number | null;
   /** A filial deixa lancar depois da conta pedida. */

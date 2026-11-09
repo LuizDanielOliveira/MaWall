@@ -3,24 +3,29 @@
 /*                                                                            */
 /* Viaja com o chunk sob demanda do passo (`MesaPanel.tsx`): balcao, retirada */
 /* e entrega nunca baixam esta folha. A grade segue a Tela de Tudo (livre     */
-/* tracejada, ocupada em azul, conta pedida em ambar). So tokens `--ros-*`,   */
-/* nada rola por dentro (o que nao cabe pagina ou vira "+ N itens"), alvos    */
-/* de 44 px, movimento reduzido so com fade.                                  */
+/* tracejada, ocupada em azul, conta pedida e chamado em ambar). So tokens    */
+/* `--ros-*`, nada rola por dentro (o que nao cabe pagina ou vira "+ N        */
+/* itens"), alvos de 44 px, movimento reduzido so com fade.                   */
 /* ========================================================================== */
 
+/* A proporcao do prototipo (3:2): a grade ganha largura e o lado nao sobra. */
 .np-mesa {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: var(--np-pad);
   min-height: 0;
   animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
 }
 
-/* Tablet em pe e celular: a grade em cima, a mesa escolhida embaixo. */
+/* Tablet em pe e celular: a grade em cima, a mesa escolhida embaixo, numa
+   altura FIXA em todos os estados (sem mesa, livre, ocupada, conta pedida,
+   rascunho alheio). Se o lado crescesse com a mesa escolhida, a caixa da
+   grade encolheria e os ladrilhos mudariam de lugar debaixo do dedo. */
 .np-mesa.np-mesa-one {
+  --np-mesa-side-h: 44vh;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) var(--np-mesa-side-h);
 }
 
 .np-mesa-grid,
@@ -33,7 +38,7 @@
 }
 
 .np-mesa-one .np-mesa-side {
-  max-height: 44vh;
+  height: var(--np-mesa-side-h);
 }
 
 .np-tfilter {
@@ -107,15 +112,28 @@
 }
 
 .np-table[data-tone="busy"],
-.np-table[data-tone="kitchen"],
-.np-table[data-tone="call"] {
+.np-table[data-tone="kitchen"] {
   border-color: var(--ros-info);
   background: var(--ros-info-soft);
 }
 
-.np-table[data-tone="bill"] {
+/* Chamou e conta pedida: ambar, como na Tela de Tudo. */
+.np-table[data-tone="bill"],
+.np-table[data-tone="call"] {
   border-color: var(--ros-warning);
   background: var(--ros-warning-soft);
+}
+
+/* O subtexto sobre o fundo tingido usa a cor forte do tom (o cinza apagado
+   ficava abaixo de 4,5:1 no tema claro), como o prototipo e a Tudo. */
+.np-table[data-tone="busy"] small,
+.np-table[data-tone="kitchen"] small {
+  color: var(--ros-info-strong);
+}
+
+.np-table[data-tone="bill"] small,
+.np-table[data-tone="call"] small {
+  color: var(--ros-warning-strong);
 }
 
 .np-table[aria-checked="true"] {
@@ -130,6 +148,12 @@
 
 .np-table[aria-checked="true"][aria-disabled="true"] {
   opacity: 1;
+}
+
+/* A escolhida com o foco do teclado ganha o anel inteiro (a borda da marca
+   fica): sem isto o anel de 2 px da escolha escondia o foco. */
+.np-table[aria-checked="true"]:focus-visible {
+  box-shadow: var(--ros-focus-ring);
 }
 
 .np-tlegend {
@@ -171,29 +195,54 @@
 
 /* ------------------------------ a mesa escolhida -------------------------- */
 
-/* O cartao nunca estica vazio (M1): cresce com o que tem e encolhe a lista. */
+/* O cartao segue a gramatica da Tela de Tudo: borda de 1 px e a barra de 3 px
+   recuada a esquerda, na cor do estado. No lado, ocupa a coluna inteira
+   (prototipo): o total da conta fica no pe e a lista encolhe para caber. */
 .np-tdetail {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 12px;
+  padding: 12px 12px 12px 14px;
   overflow: hidden;
   border: 1px solid var(--ros-border);
-  border-left: 4px solid var(--ros-info);
   border-radius: var(--ros-radius-sm);
   background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
   animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
 }
 
-.np-tdetail[data-tone="free"] {
-  border-left-color: var(--ros-border);
-  border-left-style: dashed;
+.np-tdetail::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ros-info);
 }
 
-.np-tdetail[data-tone="bill"] {
-  border-left-color: var(--ros-warning);
+.np-mesa-side .np-tdetail {
+  flex: 1 1 auto;
+}
+
+.np-tdetail[data-tone="free"]::before {
+  background: var(--ros-border-strong);
+}
+
+.np-tdetail[data-tone="bill"]::before {
+  background: var(--ros-warning);
+}
+
+/* Mesa livre: o seletor de pessoas no meio do cartao, e nao uma faixa vazia
+   embaixo dele. */
+.np-tdetail[data-tone="free"] .np-kv {
+  margin-block: auto;
+}
+
+.np-mesa-side .np-tdetail .np-ttot {
+  margin-top: auto;
 }
 
 .np-thead {
@@ -251,15 +300,32 @@
   color: var(--ros-success-strong);
 }
 
+/* Falha ao ler a conta: o aviso e o "Tentar de novo", sem esticar o cartao. */
+.np-tdetail .np-tbillerr {
+  flex: none;
+  height: auto;
+  padding: 8px 0;
+}
+
+/* O rascunho alheio divide o cartao com a conta: a lista dele e medida (o
+   que nao cabe vira "+ N itens") e nunca passa de 40% do cartao; o aviso, o
+   "Enviar junto" e o total da conta nunca saem por baixo. */
 .np-foreign {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 6px;
+  min-height: 0;
+  max-height: 40%;
   padding: 8px;
   border: 1px solid var(--ros-warning);
   border-radius: var(--ros-radius-sm);
   background: var(--ros-warning-soft);
+}
+
+.np-foreign > .np-msg,
+.np-foreign > .np-btn {
+  flex: none;
 }
 
 .np-foreign .np-btn {
@@ -280,30 +346,46 @@
   overflow: hidden;
 }
 
-/* A linha ocupa a largura do cartao (a medida de leitura da casa limita li). */
+/* A linha ocupa a largura do cartao (a medida de leitura da casa limita li).
+   O nome quebra em ate 2 linhas, sem reticencias (A4); o valor fica alinhado
+   a primeira linha do nome. */
 .np-tlines li {
   display: flex;
   flex: none;
   max-inline-size: none;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   min-height: 32px;
+  padding-block: 6px;
   border-bottom: 1px solid var(--ros-border);
   font-size: var(--ros-text-sm);
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .np-tlines li > span {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* O item de outra pessoa e o que o caixa confirma: o nome sai inteiro. */
+.np-tlines-full li > span {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
 }
 
 .np-tlines li > b {
   flex: none;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .np-tlines li[data-off] {
@@ -326,9 +408,23 @@
   .np-table {
     transition: none;
   }
+
+  .np-table:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
 }
 
+/* O modo leve espelha o reduzido: sem entrada animada, sem transicao e sem o
+   aperto no ladrilho. */
 html[data-ros-power="lite"] .np-mesa,
 html[data-ros-power="lite"] .np-tdetail {
   animation: none;
+}
+
+html[data-ros-power="lite"] .np-table {
+  transition: none;
+}
+
+html[data-ros-power="lite"] .np-table:active:not([aria-disabled="true"]) {
+  transform: none;
 }

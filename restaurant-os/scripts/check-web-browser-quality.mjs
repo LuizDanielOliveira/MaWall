@@ -9470,6 +9470,19 @@ async function browserInteractionAudit(pathname) {
           "order dialog on the delivery step does not close and restore its launcher",
         );
       }
+      /*
+       * A foto de interacao de Pedidos e a prova visual do Novo pedido: o Esc
+       * acima fechou o dialogo, entao o "Novo pedido" reabre e a foto sai com
+       * ele aberto (como `auditDialogLifecycle` deixa os das outras rotas).
+       */
+      if (deliveryClosed && orderOpener?.isConnected) {
+        orderOpener.click();
+        await waitFor(() => {
+          const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+          return dialog && isVisible(dialog) ? dialog : null;
+        });
+        await settle();
+      }
     }
   }
 

@@ -279,6 +279,7 @@ export function setupNovoPedido(options = {}) {
     delivery: options.delivery ?? false,
     deliveryMap: options.deliveryMap ?? Boolean(options.delivery),
     table: options.table ?? false,
+    tableLines: options.tableLines ?? true,
     tableOpen: options.tableOpen ?? Boolean(options.table),
     tableReopen: options.tableReopen ?? false,
     receive: options.receive ?? true,

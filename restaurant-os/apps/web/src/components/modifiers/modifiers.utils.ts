@@ -53,12 +53,22 @@ export function getModifierSelectionError(
  *
  * - `ADDITIVE` (o padrao): cada opcao soma o proprio preco vezes a quantidade.
  * - `MAX_OF_SELECTED`: o grupo cobra SO a opcao mais cara, uma vez.
- * - Montador explicito (grupo `HALVES` + grupo `SIZE`): o sabor mais caro e
- *   escalado pelo multiplicador do tamanho escolhido, como no servidor.
+ * - Montador EXPLICITO: o sabor mais caro e escalado pelo multiplicador do
+ *   tamanho escolhido. Explicito e o que `builderConfiguration` do servidor
+ *   (`services/api/src/orders/builder-pricing.ts`) chama assim: produto
+ *   `HALF_AND_HALF`, algum grupo com papel, exatamente um grupo de metades
+ *   ativo, no maximo um de tamanho, e o multiplicador na faixa que o servidor
+ *   aceita. Fora disso o caminho e o legado, sem escala — por exemplo o
+ *   produto que voltou a `NONE` e ficou com os grupos de metades e tamanho: o
+ *   servidor grava so o sabor mais caro, e a tela cobrava o escalado.
+ *
+ * `builderKind` e obrigatorio de proposito: quem esquecer de passar ganha um
+ * erro de tipo, e nao um preco que diverge da conta em silencio.
  */
 export function getSelectedModifiersTotal(
   groups: ModifierGroup[],
   selections: ModifierSelection[],
+  builderKind: string | null | undefined,
 ) {
   const groupOf = new Map<string, ModifierGroup>();
   const priceOf = new Map<string, number>();
@@ -72,16 +82,30 @@ export function getSelectedModifiersTotal(
   }
 
   const activeGroups = groups.filter((group) => group.isActive !== false);
-  const halves = activeGroups.filter((group) => group.builderRole === "HALVES");
-  const sizes = activeGroups.filter((group) => group.builderRole === "SIZE");
-  const sizeGroup = halves.length === 1 && sizes.length === 1 ? sizes[0] : null;
+  const explicit =
+    builderKind === "HALF_AND_HALF" &&
+    !groups.every(
+      (group) => !group.builderRole || group.builderRole === "STANDARD",
+    );
+  const halves = explicit
+    ? activeGroups.filter((group) => group.builderRole === "HALVES")
+    : [];
+  const sizes = explicit
+    ? activeGroups.filter((group) => group.builderRole === "SIZE")
+    : [];
+  const halvesGroup =
+    halves.length === 1 && sizes.length <= 1 ? halves[0] : null;
+  const sizeGroup = halvesGroup ? (sizes[0] ?? null) : null;
   const sizeChoice = sizeGroup
     ? selections.find(
         (selection) => groupOf.get(selection.modifierId)?.id === sizeGroup.id,
       )
     : undefined;
-  const sizeMultiplier = sizeChoice
+  const chosenMultiplier = sizeChoice
     ? (multiplierOf.get(sizeChoice.modifierId) ?? 10000)
+    : 10000;
+  const sizeMultiplier = validBuilderMultiplier(chosenMultiplier)
+    ? chosenMultiplier
     : 10000;
 
   let total = 0;
@@ -97,12 +121,17 @@ export function getSelectedModifiersTotal(
   }
   for (const [groupId, priciest] of maxByGroup) {
     const scaled =
-      sizeGroup && halves[0]?.id === groupId && sizeMultiplier !== 10000
+      sizeGroup && halvesGroup?.id === groupId && sizeMultiplier !== 10000
         ? scaleByBasisPoints(priciest, sizeMultiplier)
         : priciest;
     total += scaled;
   }
   return total;
+}
+
+/** A faixa do multiplicador de tamanho que o servidor aceita (`validBuilderMultiplier`). */
+function validBuilderMultiplier(value: number) {
+  return Number.isSafeInteger(value) && value >= 2500 && value <= 100000;
 }
 
 /** O preco escalado como o servidor faz; fora da faixa, fica o preco cru. */

@@ -14,19 +14,23 @@ import { filterTables, PEOPLE_MAX, PEOPLE_MIN, type SessionLine, type TableView 
  * total, conta pedida em ambar), do tamanho que a coluna comporta: poucas
  * mesas = alvos grandes; muitas = filtro pelo numero e paginas. Ao lado (ou
  * embaixo, em pe), a mesa escolhida: livre pede as pessoas; ocupada mostra o
- * que ja esta na conta com os precos, ocupando a coluna sem cartao vazio (M1).
+ * que ja esta na conta com os precos. O cartao ocupa a coluna inteira, como no
+ * prototipo. A altura do lado nao depende da mesa escolhida: escolher nao
+ * reorganiza a grade.
  *
  * Conta pedida (M3): o bloqueio aparece ja aqui, com a saida. "Reabrir a
  * conta" so marca a intencao (o PATCH sai ao lancar, logo antes dos itens);
  * sem a permissao, "So gerente ou caixa reabre. Ou troque a mesa."
  *
- * Rascunho de outra pessoa na mesa (Q4): os itens aparecem e "Enviar junto"
- * e a confirmacao de que vao para a cozinha com os deste pedido.
+ * Rascunho de outra pessoa na mesa (Q4): os itens aparecem com o nome inteiro
+ * e "Enviar junto" e a confirmacao de que vao para a cozinha com os deste
+ * pedido.
  *
  * Teclado: as setas andam pela grade na ordem dela (Home e End vao as
  * pontas, como no prototipo); Enter ou Espaco escolhem a mesa e, quando nada
  * trava (conta pedida sem reabrir, rascunho alheio esperando), seguem aos
- * itens, como "Ir para os itens". O toque so escolhe.
+ * itens, como "Ir para os itens". O toque so escolhe. Esc no filtro com texto
+ * so limpa o filtro.
  *
  * Comentario sem acento (catraca de i18n).
  */
@@ -69,6 +73,22 @@ export default function MesaPanel() {
   );
 }
 
+/**
+ * O foco pedido antes de a grade existir (o pedaco sob demanda, ou as mesas
+ * que chegam depois de `GET /tables`) fica pendente no hook; quem chega o
+ * cumpre ao montar, uma vez. O hook so foca se o operador nao foi para outro
+ * lugar enquanto esperava.
+ */
+function useArrivedFocus() {
+  const { flushFocus } = useNp().act;
+  const done = useRef(false);
+  useLayoutEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    flushFocus();
+  }, [flushFocus]);
+}
+
 function Tables() {
   const np = useNp();
   const { t, mesa } = np;
@@ -77,14 +97,7 @@ function Tables() {
     return (
       <div className="np-mesa-grid" key="state">
         {mesa.tablesState === "error" ? (
-          <div className="np-empty" role="alert">
-            <AlertTriangle size={18} aria-hidden="true" />
-            <span>{t("novoPedido.mesa.loadError")}</span>
-            <button type="button" className="np-btn" data-v="ghost" id="np-tables-retry" onClick={mesa.retryTables}>
-              <RotateCcw size={16} aria-hidden="true" />
-              {t("novoPedido.mesa.retry")}
-            </button>
-          </div>
+          <TablesError />
         ) : (
           <div className="np-empty" role="status">
             <span>{t("novoPedido.mesa.loading")}</span>
@@ -105,12 +118,31 @@ function Tables() {
   return <TableGrid key="grid" />;
 }
 
+function TablesError() {
+  const np = useNp();
+  const { t, mesa } = np;
+  useArrivedFocus();
+  return (
+    <div className="np-empty" role="alert">
+      <AlertTriangle size={18} aria-hidden="true" />
+      <span>{t("novoPedido.mesa.loadError")}</span>
+      <button type="button" className="np-btn" data-v="ghost" id="np-tables-retry" onClick={mesa.retryTables}>
+        <RotateCcw size={16} aria-hidden="true" />
+        {t("novoPedido.mesa.retry")}
+      </button>
+    </div>
+  );
+}
+
 /** A grade pronta: monta junto da caixa medida (a medida nasce com ela). */
 function TableGrid() {
   const np = useNp();
-  const { t, draft, mesa } = np;
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState<number | null>(null);
+  const { t, draft, mesa, ui, setUi } = np;
+  useArrivedFocus();
+  // Filtro e pagina moram no estado de tela do modal: ir aos itens e voltar
+  // (ou trocar de aba em pe) nao os perde.
+  const query = ui.tableQuery;
+  const page = ui.tablePage;
   const boxRef = useRef<HTMLDivElement | null>(null);
   const box = useBox(boxRef);
   // Valor que nao cabe no ladrilho: primeiro sem o sinal da moeda, depois a
@@ -135,6 +167,22 @@ function TableGrid() {
   const selectedAt = list.findIndex((table) => table.id === draft.table?.tableId);
   const current = clamp(page ?? (selectedAt >= 0 ? Math.floor(selectedAt / per) : 0), 0, pages - 1);
   const shown = list.slice(current * per, current * per + per);
+  // A medida mudou por causa legitima (a janela, a lista que recarregou) com
+  // o mesmo filtro: a pagina segue a primeira mesa que estava a vista, e nao o
+  // indice, que trocaria as mesas debaixo do operador.
+  const anchor = useRef({ per, query, first: shown[0]?.id ?? null });
+  useLayoutEffect(() => {
+    const last = anchor.current;
+    if (last.per !== per && last.query === query && page != null && last.first) {
+      const at = list.findIndex((table) => table.id === last.first);
+      const next = at >= 0 ? Math.floor(at / per) : page;
+      if (next !== page) {
+        setUi({ tablePage: next });
+        return;
+      }
+    }
+    anchor.current = { per, query, first: shown[0]?.id ?? null };
+  });
   const active = Math.max(0, shown.findIndex((table) => table.id === draft.table?.tableId));
   const free = mesa.tables.filter((table) => table.tone === "free").length;
   const locked = mesa.started || draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "elsewhere";
@@ -166,11 +214,16 @@ function TableGrid() {
             placeholder={t("novoPedido.mesa.filter")}
             aria-label={t("novoPedido.mesa.filterLabel")}
             value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPage(0);
-            }}
+            onChange={(event) => setUi({ tableQuery: event.target.value, tablePage: 0 })}
             onKeyDown={(event) => {
+              // Esc com texto so limpa o filtro, como a busca do cardapio; com
+              // o filtro vazio, segue para as camadas do modal.
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                event.stopPropagation();
+                setUi({ tableQuery: "", tablePage: 0 });
+                return;
+              }
               if (event.key !== "Enter") return;
               event.preventDefault();
               const first = list.find((table) => table.selectable);
@@ -236,7 +289,7 @@ function TableGrid() {
           label={t("novoPedido.catalog.page", { page: current + 1, pages })}
           prevLabel={t("novoPedido.mesa.prev")}
           nextLabel={t("novoPedido.mesa.next")}
-          onPage={setPage}
+          onPage={(next) => setUi({ tablePage: next })}
           dots={false}
         />
       ) : null}
@@ -342,8 +395,10 @@ function Detail() {
       </div>
     );
   } else if (mesa.locked) {
+    // O "Ir para os itens" travado aponta para este bloco (`aria-describedby`):
+    // o motivo nao fica so no `title`.
     bill = (
-      <div className="np-billblock" key="lock">
+      <div className="np-billblock" key="lock" id="np-bill-lock">
         <p className="np-msg" data-tone="warn">
           <Lock size={16} aria-hidden="true" />
           <span>{t("novoPedido.mesa.billLocked")}</span>
@@ -368,7 +423,8 @@ function Detail() {
   return (
     <section className="np-mesa-side" aria-label={t("novoPedido.mesa.billTitle")} key={`occ${view.id}`}>
       <h3 className="np-sec-h">{t("novoPedido.mesa.billTitle")}</h3>
-      <div className="np-tdetail" data-tone={mesa.locked && !chosen.progress.resumed ? "bill" : "busy"}>
+      {/* Conta pedida e ambar mesmo quando a filial deixa lancar (prototipo). */}
+      <div className="np-tdetail" data-tone={view.requested && !chosen.progress.resumed ? "bill" : "busy"}>
         <b className="np-thead">
           {minutes
             ? t("novoPedido.mesa.headSince", { code: view.code, status: t(`novoPedido.mesa.tone.${view.tone}`), minutes })
@@ -383,7 +439,12 @@ function Detail() {
   );
 }
 
-/** O rascunho de outra pessoa na mesa: aparece, e so vai com "Enviar junto". */
+/**
+ * O rascunho de outra pessoa na mesa: aparece com o nome inteiro, e so vai
+ * com "Enviar junto". A lista e medida como a da conta: o que nao cabe vira
+ * "+ N itens" com o valor, e o aviso, o botao e o total da conta nunca saem do
+ * cartao. O aviso conta unidades ("2× Frango" sao 2 itens).
+ */
 function Foreign() {
   const np = useNp();
   const { t, mesa } = np;
@@ -392,16 +453,9 @@ function Foreign() {
     <div className="np-foreign" role="group" aria-labelledby="np-foreign-h">
       <p className="np-msg" data-tone="warn" id="np-foreign-h">
         <AlertTriangle size={16} aria-hidden="true" />
-        <span>{t("novoPedido.mesa.foreign", { count: mesa.foreignCount })}</span>
+        <span>{t("novoPedido.mesa.foreign", { count: mesa.foreignUnits ?? mesa.foreignCount })}</span>
       </p>
-      <ul className="np-tlines">
-        {mesa.foreign.map((line) => (
-          <li key={line.id}>
-            <span>{t("novoPedido.mesa.lineQty", { qty: line.qty, name: line.name })}</span>
-            <b>{np.money(line.cents)}</b>
-          </li>
-        ))}
-      </ul>
+      {mesa.foreign.length ? <FitLines lines={mesa.foreign} full /> : null}
       <button type="button" className="np-btn" data-v="primary" id="np-together" onClick={np.act.sendTogether}>
         {t("novoPedido.mesa.together")}
       </button>
@@ -414,7 +468,8 @@ function Foreign() {
  * as linhas sao os itens da conta e a soma fecha: itens + servico - desconto =
  * "Na conta". Sem ela, so os itens enviados (sem total: falta o servico). A
  * lista ocupa o que sobra da coluna e o que nao cabe vira "+ N itens" com o
- * valor deles (nunca rola, nunca deixa cartao vazio).
+ * valor deles (nunca rola). Falha na leitura: o aviso e anunciado e tem
+ * "Tentar de novo".
  */
 function BillLines() {
   const np = useNp();
@@ -423,7 +478,21 @@ function BillLines() {
     return <p className="np-help">{t("novoPedido.mesa.billLoading")}</p>;
   }
   if (mesa.billState === "error" || (mesa.billState === "none" && mesa.linesState === "error")) {
-    return <p className="np-help">{t("novoPedido.mesa.billError")}</p>;
+    // Sem `order.view` os pedidos da mesa nunca vao ler: "Tentar de novo" so
+    // aparece quando ler de novo pode dar certo.
+    const canRetry = mesa.billState === "error" || np.abilities.tableLines;
+    return (
+      <div className="np-empty np-tbillerr" role="alert">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{t("novoPedido.mesa.billError")}</span>
+        {canRetry ? (
+          <button type="button" className="np-btn" data-v="ghost" id="np-bill-retry" onClick={mesa.retryBill}>
+            <RotateCcw size={16} aria-hidden="true" />
+            {t("novoPedido.mesa.retry")}
+          </button>
+        ) : null}
+      </div>
+    );
   }
   const bill = mesa.bill;
   if (bill) {
@@ -477,13 +546,19 @@ function BillLines() {
   );
 }
 
-/** A lista medida: monta com a lista (a medida nasce com ela). */
-function FitLines({ lines }: { lines: SessionLine[] }) {
+/**
+ * A lista medida: monta com a lista (a medida nasce com ela). O nome quebra
+ * em ate 2 linhas (o rascunho alheio, `full`, sai inteiro), entao a altura de
+ * cada linha varia: a medida corre de novo quando o conteudo muda, e nao so
+ * quando muda a quantidade de linhas.
+ */
+function FitLines({ lines, full = false }: { lines: SessionLine[]; full?: boolean }) {
   const np = useNp();
   const { t } = np;
   const ref = useRef<HTMLUListElement | null>(null);
   const box = useBox(ref);
   const [hidden, setHidden] = useState(0);
+  const content = lines.map((line) => `${line.id}:${line.qty}:${line.name}`).join("|");
   useLayoutEffect(() => {
     const list = ref.current;
     if (!list) return;
@@ -502,9 +577,11 @@ function FitLines({ lines }: { lines: SessionLine[] }) {
       }
     }
     if (off !== hidden) setHidden(off);
-  }, [box.h, box.w, hidden, lines.length]);
+  }, [box.h, box.w, hidden, content]);
+  // "+ N itens" conta unidades, como o aviso: "2× Frango" escondido sao 2.
+  const rest = hidden ? lines.slice(lines.length - hidden) : [];
   return (
-    <ul className="np-tlines np-tlines-fit" ref={ref}>
+    <ul className={`np-tlines np-tlines-fit${full ? " np-tlines-full" : ""}`} ref={ref}>
       {lines.map((line) => (
         <li key={line.id} data-row="">
           <span>{t("novoPedido.mesa.lineQty", { qty: line.qty, name: line.name })}</span>
@@ -513,8 +590,8 @@ function FitLines({ lines }: { lines: SessionLine[] }) {
       ))}
       {hidden ? (
         <li className="np-tmore" key="more">
-          <span>{t("novoPedido.mesa.moreLines", { count: hidden })}</span>
-          <b>{np.money(lines.slice(lines.length - hidden).reduce((sum, line) => sum + line.cents, 0))}</b>
+          <span>{t("novoPedido.mesa.moreLines", { count: rest.reduce((sum, line) => sum + line.qty, 0) })}</span>
+          <b>{np.money(rest.reduce((sum, line) => sum + line.cents, 0))}</b>
         </li>
       ) : null}
     </ul>

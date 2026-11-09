@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadComponent } from "./test-support/component-harness.mjs";
+
+/*
+ * O ACABAMENTO DA TELA DO NOVO PEDIDO (revisao W0-W3, achados 40, 62, 63,
+ * 66, 68, 70, 71 e celular L2-3/L2-5): o que o jsdom nao mede e nao pode
+ * voltar sem alguem ver.
+ */
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const SHEETS = {
+  modal: read("../features/novo-pedido/novo-pedido.css"),
+  entrega: read("../features/novo-pedido/entrega/novo-pedido-entrega.css"),
+  mesa: read("../features/novo-pedido/mesa/novo-pedido-mesa.css"),
+};
+const css = SHEETS.modal;
+
+const rule = (sheet, selector) => {
+  const at = sheet.indexOf(`\n${selector} {`);
+  assert.ok(at >= 0, `sem a regra ${selector}`);
+  return sheet.slice(sheet.indexOf("{", at) + 1, sheet.indexOf("}", at));
+};
+
+/** Regras com o contexto de @ de cada uma (parser minimo, sem comentarios). */
+function rulesOf(sheet) {
+  const text = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [];
+  const keyframes = new Map();
+  const stack = [];
+  let buffer = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "{") {
+      const head = buffer.trim();
+      buffer = "";
+      let depth = 1;
+      let end = index + 1;
+      for (; end < text.length && depth > 0; end += 1) {
+        if (text[end] === "{") depth += 1;
+        else if (text[end] === "}") depth -= 1;
+      }
+      const body = text.slice(index + 1, end - 1);
+      if (head.startsWith("@keyframes")) {
+        keyframes.set(head.split(/\s+/)[1], body);
+        index = end - 1;
+      } else if (head.startsWith("@")) {
+        stack.push(head);
+      } else {
+        const selectors = head.split(",").map((part) => part.replace(/\s+/g, " ").trim());
+        rules.push({ selectors, body, context: stack.join(" ") });
+        index = end - 1;
+      }
+    } else if (char === "}") {
+      stack.pop();
+      buffer = "";
+    } else {
+      buffer += char;
+    }
+  }
+  return { rules, keyframes };
+}
+
+const LITE = 'html[data-ros-power="lite"] ';
+
+test("71: movimento reduzido e modo leve cobrem TODA animacao com movimento, transicao de transform e aperto", () => {
+  for (const [name, sheet] of Object.entries(SHEETS)) {
+    const { rules, keyframes } = rulesOf(sheet);
+    // Uma animacao tambem pode usar o keyframe de outra folha do modal (np-fade mora na principal).
+    const allFrames = new Map([...rulesOf(SHEETS.modal).keyframes, ...keyframes]);
+    const moving = (frame) => /transform/.test(allFrames.get(frame) ?? "");
+    const reduced = new Map();
+    const lite = new Map();
+    for (const { selectors, body, context } of rules) {
+      for (const selector of selectors) {
+        if (/prefers-reduced-motion/.test(context)) reduced.set(selector, `${reduced.get(selector) ?? ""}${body}`);
+        else if (selector.startsWith(LITE)) lite.set(selector.slice(LITE.length), `${lite.get(selector.slice(LITE.length)) ?? ""}${body}`);
+      }
+    }
+    const covered = (selector, what, check) => {
+      for (const [mode, map] of [["reduzido", reduced], ["leve", lite]]) {
+        assert.ok(map.has(selector), `${name}: ${selector} (${what}) fora do modo ${mode}`);
+        assert.match(map.get(selector), check, `${name}: ${selector} no modo ${mode} ainda se move`);
+      }
+    };
+    for (const { selectors, body, context } of rules) {
+      if (/prefers-reduced-motion/.test(context) || selectors.some((selector) => selector.startsWith(LITE))) continue;
+      const animation = body.match(/(?:^|;)\s*animation:\s*([\w-]+)/)?.[1];
+      const transition = body.match(/(?:^|;)\s*transition:\s*([^;]+)/)?.[1] ?? "";
+      const pressed = /(?:^|;)\s*transform:\s*(?!none)/.test(body);
+      for (const selector of selectors) {
+        if (animation && moving(animation)) {
+          covered(selector, `anima ${animation}`, /animation-name: (np-fade|np-fuse-fade)|animation: none/);
+        }
+        if (/\b(transform|width)\b/.test(transition)) {
+          covered(selector, "transicao com movimento", /transition-property: opacity, background-color, border-color|transition: none/);
+        }
+        if (pressed && /:active/.test(selector)) covered(selector, "aperto", /transform: none/);
+      }
+    }
+    // O que entra no lugar so apaga e acende.
+    for (const map of [reduced, lite]) {
+      for (const body of map.values()) {
+        const frame = body.match(/animation-name: ([\w-]+)/)?.[1];
+        if (frame) assert.ok(!moving(frame), `${name}: ${frame} no modo reduzido/leve ainda se move`);
+      }
+    }
+  }
+  // O pavio do Desfazer nao some no leve (o padrao do Mac do dono): vira um fade de 6 s.
+  assert.match(rule(css, "@keyframes np-fuse-fade"), /to \{\s*opacity: 0;/);
+  assert.match(rule(css, `${LITE}.np-fuse`), /animation-name: np-fuse-fade;/);
+});
+
+test("62: o anel de foco dos campos e o da casa (como a Tela de Tudo), e a observacao tem anel", () => {
+  for (const selector of [".np-input:focus", ".np-search:focus-within", ".np-note textarea:focus"]) {
+    assert.match(rule(css, selector), /box-shadow: var\(--ros-focus-ring\);/, selector);
+  }
+  assert.doesNotMatch(css, /0 0 0 3px var\(--ros-brand-soft\)/, "o halo a mao voltou");
+  assert.match(rule(SHEETS.entrega, ".np-check:has(input:focus-visible)"), /box-shadow: var\(--ros-focus-ring\);/);
+  // Um anel so: o quadradinho nao ganha o anel global por dentro.
+  assert.match(rule(SHEETS.entrega, ".np-check input:focus-visible"), /outline: none;\s*box-shadow: none;/);
+});
+
+test("63: todo botao com `disabled` no modal tem cara de desabilitado", () => {
+  const root = fileURLToPath(new URL("../features/novo-pedido/", import.meta.url));
+  const files = [];
+  (function walk(dir) {
+    for (const entry of readdirSync(dir)) {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (path.endsWith(".tsx")) files.push(path);
+    }
+  })(root);
+  const sheets = Object.values(SHEETS).join("\n");
+  const found = new Set();
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    for (const [, attributes] of source.matchAll(/<button\b((?:[^>]|=>)*?)\sdisabled=\{/g)) {
+      const first = attributes.match(/className="([^" ]+)/)?.[1];
+      if (!first) continue;
+      found.add(first);
+      assert.ok(
+        sheets.includes(`.${first}:disabled`) || sheets.includes(`.${first}[aria-disabled`),
+        `.${first} desabilitado parece pronto`,
+      );
+    }
+  }
+  for (const name of ["np-link", "np-recent-i"]) assert.ok(found.has(name), `${name} saiu da varredura`);
+  assert.match(rule(css, '.np-link:disabled,\n.np-link[aria-disabled="true"]'), /color: var\(--ros-text-muted\);\s*text-decoration-color: transparent;/);
+  assert.match(rule(SHEETS.entrega, ".np-recent-i:disabled"), /opacity: 0\.55;/);
+});
+
+test("68: a observacao cresce com o texto (a lista repagina antes) e o rodape nunca sai da tela", () => {
+  const body = rule(css, ".np-note textarea");
+  assert.match(body, /flex: 0 1 auto;\s*min-height: 72px;/);
+  assert.match(body, /field-sizing: content;/);
+  assert.doesNotMatch(body, /(?:^|\s)height:/, "altura fixa: o texto passa e rola por dentro");
+  assert.doesNotMatch(body, /max-height/);
+  // A caixa so cede com a coluna cheia: a lista da sacola cede antes, ate a ultima linha.
+  assert.match(rule(css, ".np-note"), /flex: 0 1 auto;[\s\S]*min-height: 0;/);
+  assert.match(rule(css, ".np-cart .np-lines"), /flex-shrink: 1000;\s*min-height: 49px;/);
+});
+
+test("L2-3: no celular o rodape da montagem quebra a linha e o botao encolhe por dentro", () => {
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-build-foot'), /flex-wrap: wrap;/);
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-build-foot .np-falta'), /flex: 1 1 100%;/);
+  // O "Falta" numa linha so: o rodape nunca muda de altura (a divisao dos grupos conta com ele).
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-build-foot .np-falta .np-one'), /-webkit-line-clamp: 1;/);
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-build-foot #np-build-add'), /flex: 1 1 0;\s*min-width: 0;/);
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-build-foot #np-build-add[data-next] > svg'), /display: none;/);
+  assert.match(rule(css, ".np-cut"), /min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
+  const builder = read("../features/novo-pedido/ui/Builder.tsx");
+  assert.match(builder, /data-next=""/);
+  assert.match(builder, /<span className="np-cut">\{next\.text\}<\/span>/);
+});
+
+test("L2-5: no celular a pizza e uma coluna so e Inteira | Meio a meio nunca e cortado", () => {
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-build-body.is-pizza'), /grid-template-columns: minmax\(0, 1fr\);/);
+  // Como o prototipo (medido a 360 x 740: sem isso nao sobrava nenhuma linha de sabor).
+  assert.match(
+    rule(
+      css,
+      '.np-modal[data-mode="phone"] .np-disc > svg,\n.np-modal[data-mode="phone"] .np-disc .np-rule,\n.np-modal[data-mode="phone"] .np-disc .np-inote,\n.np-modal[data-mode="phone"] .np-flvgroup > .np-sec-h',
+    ),
+    /display: none;/,
+  );
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-legend'), /flex-direction: row;/);
+  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-flvq,\n.np-modal[data-mode="phone"] .np-split'), /flex: 1 1 100%;/);
+  // Em qualquer largura: a busca encolhe e o interruptor desce inteiro.
+  assert.match(rule(css, ".np-flv-head"), /flex-wrap: wrap;/);
+  assert.match(rule(css, ".np-flvq"), /min-width: 0;/);
+});
+
+test("66: o chip '+N' das categorias nao tem aria-checked e o grupo de radios so tem radios", () => {
+  const catalog = read("../features/novo-pedido/ui/Catalog.tsx");
+  const more = catalog.slice(catalog.indexOf('id="np-cats-more"') - 200, catalog.indexOf('id="np-cats-more"') + 400);
+  assert.doesNotMatch(more, /aria-checked/);
+  assert.match(more, /data-on=\{hiddenSelected \? "" : undefined\}/);
+  assert.match(catalog, /<div className="np-cats-in" role="radiogroup"/);
+  assert.match(rule(css, ".np-cats-in"), /display: contents;/);
+  assert.match(css, /\.np-chip\[data-on\] \{/);
+});
+
+test("70: a foto de interacao de Pedidos sai com o Novo pedido aberto", () => {
+  const gate = read("../../../../scripts/check-web-browser-quality.mjs");
+  const orders = gate.slice(gate.indexOf('if (pathname === "/app/orders")'), gate.indexOf('if (pathname === "/app/sell")'));
+  assert.match(orders, /if \(deliveryClosed && orderOpener\?\.isConnected\) \{\s*orderOpener\.click\(\);/);
+  assert.match(orders, /return dialog && isVisible\(dialog\) \? dialog : null;/);
+});
+
+test("40: a marca sem produto diz 'Nenhum produto' (pt conta 0 como singular)", async () => {
+  const require = createRequire(import.meta.url);
+  const i18next = require("i18next");
+  const ptBR = loadComponent("i18n/locales/parts/pt-BR.novoPedido.ts").default;
+  const enUS = loadComponent("i18n/locales/parts/en-US.novoPedido.ts").default;
+  const instance = i18next.createInstance();
+  await instance.init({
+    lng: "pt-BR",
+    fallbackLng: false,
+    resources: { "pt-BR": { translation: ptBR }, "en-US": { translation: enUS } },
+    interpolation: { escapeValue: false },
+  });
+  assert.equal(instance.t("novoPedido.brand.products", { count: 0 }), "Nenhum produto");
+  assert.equal(instance.t("novoPedido.brand.products", { count: 1 }), "1 produto");
+  assert.equal(instance.t("novoPedido.brand.products", { count: 3 }), "3 produtos");
+  assert.equal(instance.t("novoPedido.brand.products", { count: 0, lng: "en-US" }), "No products");
+});

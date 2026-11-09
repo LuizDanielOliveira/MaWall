@@ -15,8 +15,11 @@ import {
   groupMin,
   groupStyle,
   MAX_PER_OPTION,
+  keepTop,
   minPizzaPrice,
   newPizza,
+  pagesByHeight,
+  pageWith,
   pickFlavor,
   pickOption,
   picksFromChoices,
@@ -25,27 +28,38 @@ import {
   setHalf,
   unitPrice,
   type BuildMissing,
+  type PageRange,
 } from "../model/builder-model";
-import { fold } from "../model/catalog-model";
+import { fold, lineCount, wordsOf } from "../model/catalog-model";
 import { Money, Pager } from "./bits";
+import { sheetFont, tabular, textWidth } from "./text-measure";
 import { roveKeys } from "./rove";
 
 /*
  * A MONTAGEM DO ITEM, no lugar do cardapio (nunca modal sobre modal).
  *
- * - Grupos paginados pela altura medida; a divisao fica FIXA enquanto a
- *   montagem esta aberta neste tamanho (escolher nunca muda grupo de pagina,
- *   R2). Nas paginas seguintes, o que ja foi escolhido aparece numa linha.
+ * - Grupos paginados pela altura medida da COLUNA inteira (a linha do que ja
+ *   foi escolhido e o paginador entram na conta), entao a divisao nao depende
+ *   da pagina aberta: escolher ou trocar de pagina nunca muda grupo de pagina
+ *   (R2). Se a caixa mudar de tamanho, a pagina segue o grupo do topo.
  * - A trava de 350 ms vale so na abertura (o 2o toque de um toque duplo no
- *   produto nao escolhe a 1a opcao) e da sinal no proprio botao (B-5).
+ *   produto nao vale em NENHUM botao da montagem) e da sinal no proprio botao
+ *   (B-5).
  * - Pizza: tamanho, inteira ou meio a meio, sabores (cobra o mais caro, #512)
- *   e os outros grupos (borda) embaixo.
+ *   e os outros grupos (borda) embaixo. Os sabores paginam pela altura de
+ *   cada linha (o nome inteiro, M7).
  *
  * Comentario sem acento (catraca de i18n).
  */
 
 const OPEN_GUARD_MS = 350;
-const EARLIER_H = 40;
+/** `.np-earlier` e `.np-pager`: 44 px cada (o alvo do "Trocar" e das setas). */
+const EARLIER_H = 44;
+const PAGER_H = 44;
+/** Sabores: linha minima de 44 (o alvo), 5 entre linhas e 6 ate o paginador. */
+const FLAVOR_ROW = 44;
+const FLAVOR_GAP = 5;
+const FLAVOR_PAGER = PAGER_H + 6;
 
 function nudge(target: HTMLElement) {
   target.classList.remove("np-nudge");
@@ -60,13 +74,24 @@ function nudge(target: HTMLElement) {
  */
 let paintedAt = Number.POSITIVE_INFINITY;
 
-/** O toque chegou cedo demais depois de abrir: nao vale, e diz que nao valeu. */
-function guarded(_build: BuildState, event: MouseEvent<HTMLElement>) {
-  if (event.detail === 0) return false;
-  if (performance.now() - paintedAt >= OPEN_GUARD_MS) return false;
-  nudge(event.currentTarget);
-  return true;
+/**
+ * O toque chegou cedo demais depois de abrir: nao vale, e diz que nao valeu.
+ * Uma trava so, na captura do corpo da montagem: vale para TODO botao dela
+ * (opcoes, tamanho, sabores, Inteira/Meio a meio, metades, "Trocar",
+ * paginadores). O teclado (`detail === 0`) passa sempre.
+ */
+function guardEarly(event: MouseEvent<HTMLElement>) {
+  if (event.detail === 0) return;
+  if (performance.now() - paintedAt >= OPEN_GUARD_MS) return;
+  const button = (event.target as HTMLElement).closest("button");
+  if (!button || !event.currentTarget.contains(button)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  nudge(button);
 }
+
+const gapOf = (element: Element, fallback: number) =>
+  Number.parseFloat(getComputedStyle(element).rowGap) || fallback;
 
 export function Builder() {
   const np = useNp();
@@ -214,7 +239,7 @@ export function Builder() {
           <span>{t("novoPedido.build.blocked", { group: blocked[0].name })}</span>
         </p>
       ) : null}
-      <div className={`np-build-body${pizza ? " is-pizza" : ""}`}>
+      <div className={`np-build-body${pizza ? " is-pizza" : ""}`} onClickCapture={guardEarly}>
         {pizza && build.pizza ? (
           <PizzaBody detail={detail} groups={groups} pizza={pizza} build={build} />
         ) : (
@@ -235,12 +260,10 @@ export function Builder() {
   );
 }
 
-type Split = { key: string; pages: Array<[number, number]> };
+type Split = { key: string; pages: PageRange[] };
 
-function pageMapOf(groups: ModifierGroup[], pages: Array<[number, number]>) {
-  return new Map(
-    groups.map((group, index) => [group.id, pages.findIndex(([from, to]) => index >= from && index < to)]),
-  );
+function pageMapOf(groups: ModifierGroup[], pages: PageRange[]) {
+  return new Map(groups.map((group, index) => [group.id, pageWith(pages, index)]));
 }
 
 function BuildFoot({
@@ -265,6 +288,8 @@ function BuildFoot({
   const np = useNp();
   const { t, setUi } = np;
   // "Proximo: <grupo>" quando esta pagina esta pronta e o que falta esta noutra.
+  // No celular o nome longo do grupo encolhe com reticencia DENTRO do botao
+  // (`.np-cut`), nunca cortado pela borda do modal.
   let next: { text: string; back: boolean; page: number } | null = null;
   if (lack && lack.kind === "group" && pageOf) {
     const target = pageOf.get(lack.group.id);
@@ -318,6 +343,7 @@ function BuildFoot({
           id="np-build-add"
           className="np-btn"
           data-v="primary"
+          data-next=""
           ref={addRef}
           onClick={() => {
             setUi({ build: { ...build, page: next.page } });
@@ -325,7 +351,7 @@ function BuildFoot({
           }}
         >
           {next.back ? <ChevronLeft size={18} aria-hidden="true" /> : null}
-          {next.text}
+          <span className="np-cut">{next.text}</span>
           {next.back ? null : <ChevronRight size={18} aria-hidden="true" />}
         </button>
       ) : (
@@ -364,44 +390,46 @@ function GroupsBody({
 }) {
   const np = useNp();
   const { t, setUi } = np;
+  const colRef = useRef<HTMLDivElement | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
-  const box = useBox(ref);
+  // A coluna inteira, nao a caixa dos grupos: a linha do que ja foi
+  // escolhido e o paginador moram nela, entao a altura medida e a mesma em
+  // qualquer pagina (a caixa dos grupos encolhia 54 px na 2a pagina e a
+  // divisao mudava debaixo do operador, R2).
+  const box = useBox(colRef);
   const total = groups.length + (np.itemNotes ? 1 : 0);
   // O campo da observacao conta: quando o recurso chega (ou some), a divisao
   // e medida de novo uma vez; depois fica fixa.
   const key = `${build.productId}|${build.editKey ?? ""}|${Math.round(box.w)}x${Math.round(box.h)}|${total}`;
 
   useLayoutEffect(() => {
+    const col = colRef.current;
     const element = ref.current;
-    if (!element || !box.w || (split && split.key === key)) return;
+    if (!col || !element || !box.w || (split && split.key === key)) return;
+    // Com a chave nova ainda nao ha paginas: todos os grupos estao a vista
+    // nesta pintura (que nao chega a tela) e medem a altura natural.
     const kids = [...element.children].filter((kid): kid is HTMLElement => kid.hasAttribute("data-pg"));
-    kids.forEach((kid) => kid.removeAttribute("hidden"));
     element.setAttribute("data-measure", "");
     const heights = kids.map((kid) => kid.offsetHeight);
     element.removeAttribute("data-measure");
-    const gap = Number.parseFloat(getComputedStyle(element).rowGap) || 12;
-    const height = element.clientHeight;
-    const pages: Array<[number, number]> = [];
-    let start = 0;
-    let used = 0;
-    heights.forEach((h, index) => {
-      const limit = pages.length ? height - EARLIER_H : height;
-      if (index > start && used + gap + h > limit + 0.5) {
-        pages.push([start, index]);
-        start = index;
-        used = h;
-      } else {
-        used += (index > start ? gap : 0) + h;
-      }
+    const colGap = gapOf(col, 10);
+    const pages = pagesByHeight(heights, {
+      height: col.clientHeight,
+      gap: gapOf(element, 12),
+      pager: PAGER_H + colGap,
+      later: EARLIER_H + colGap,
     });
-    pages.push([start, kids.length]);
     onSplit({ key, pages });
+    // Mudou de tamanho com o operador no meio: a pagina segue o grupo do topo.
+    if (split && build.page > 0) {
+      const page = keepTop(split.pages, build.page, pages);
+      if (page !== build.page) setUi({ build: { ...build, page } });
+    }
   });
 
   const pages = split?.key === key ? split.pages : null;
   const page = pages ? clamp(build.page, 0, pages.length - 1) : 0;
-  const pageOfIndex = (index: number) =>
-    pages ? pages.findIndex(([from, to]) => index >= from && index < to) : 0;
+  const pageOfIndex = (index: number) => (pages ? pageWith(pages, index) : 0);
   const visible = (index: number) => !pages || pageOfIndex(index) === page;
 
   const missingGroup = build.tried && lack?.kind === "group" ? lack.group.id : null;
@@ -446,15 +474,20 @@ function GroupsBody({
   }
 
   return (
-    <div className="np-build-col">
+    <div className="np-build-col" ref={colRef}>
       {pages && page > 0 ? (
-        <p className="np-earlier">
-          <Check size={16} aria-hidden="true" />
-          <span className="np-tx">{earlier.join(" · ")}</span>
-          <button type="button" className="np-link" onClick={() => setUi({ build: { ...build, page: 0 } })}>
-            {t("novoPedido.build.earlierChange")}
-          </button>
-        </p>
+        earlier.length ? (
+          <p className="np-earlier">
+            <Check size={16} aria-hidden="true" />
+            <span className="np-tx">{earlier.join(" · ")}</span>
+            <button type="button" className="np-link" onClick={() => setUi({ build: { ...build, page: 0 } })}>
+              {t("novoPedido.build.earlierChange")}
+            </button>
+          </p>
+        ) : (
+          // Nada escolhido antes: o lugar da linha fica (a pagina nao pula).
+          <div className="np-earlier" aria-hidden="true" />
+        )
       ) : null}
       <div className="np-build-groups" ref={ref}>
         {groups.map((group, index) => {
@@ -511,7 +544,7 @@ function GroupsBody({
                             aria-hidden={qty ? undefined : "true"}
                             tabIndex={qty ? 0 : -1}
                             aria-label={t("novoPedido.build.less", { name: option.name })}
-                            onClick={(event) => !guarded(build, event) && pick(group, option, -1)}
+                            onClick={() => pick(group, option, -1)}
                           >
                             <Minus size={16} aria-hidden="true" />
                           </button>
@@ -523,7 +556,7 @@ function GroupsBody({
                             data-first={index === 0 && optionIndex === 0 ? "" : undefined}
                             aria-label={t("novoPedido.build.more", { name: option.name })}
                             aria-disabled={count >= max || qty >= MAX_PER_OPTION ? "true" : undefined}
-                            onClick={(event) => !guarded(build, event) && pick(group, option, 1)}
+                            onClick={() => pick(group, option, 1)}
                           >
                             <Plus size={16} aria-hidden="true" />
                           </button>
@@ -552,7 +585,7 @@ function GroupsBody({
                         aria-checked={style === "radio" ? on : undefined}
                         aria-pressed={style === "radio" ? undefined : on}
                         aria-disabled={style !== "radio" && !on && count >= max ? "true" : undefined}
-                        onClick={(event) => !guarded(build, event) && pick(group, option, 1)}
+                        onClick={() => pick(group, option, 1)}
                       >
                         {showDigits && optionIndex < 9 ? (
                           <span className="np-kbd" aria-hidden="true">
@@ -649,23 +682,75 @@ function PizzaBody({
       ...(build.sizeId ? [{ modifierId: build.sizeId, quantity: 1 }] : []),
     ]) - detail.priceCents;
   const query = fold(build.flavorQuery).trim();
-  const list = query ? flavors.filter((flavor) => fold(flavor.name).includes(query)) : flavors;
+  const list = useMemo(
+    () => (query ? flavors.filter((flavor) => fold(flavor.name).includes(query)) : flavors),
+    [flavors, query],
+  );
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const box = useBox(boxRef);
   const colMin = box.w && box.w < 380 ? 158 : 186;
-  const cols = clamp(Math.floor((box.w + 6) / (colMin + 6)), 1, 4);
-  // Linha do sabor de 44 px (o alvo minimo) com 5 px entre elas; o paginador
-  // (44 px + 6 de folga) so ocupa lugar quando nao cabe tudo numa pagina.
-  const rowH = 44;
-  const rowGap = 5;
-  const rowsFit = Math.max(1, Math.floor((box.h + rowGap) / (rowH + rowGap)));
-  const perOne = cols * rowsFit;
-  const per =
-    list.length > perOne ? cols * Math.max(1, Math.floor((box.h - 50 + rowGap) / (rowH + rowGap))) : perOne;
-  const pages = Math.max(1, Math.ceil(list.length / Math.max(1, per)));
-  const page = clamp(build.page, 0, pages - 1);
-  const shown = list.slice(page * per, page * per + per);
+  const cols = clamp(Math.floor((box.w + FLAVOR_GAP) / (colMin + FLAVOR_GAP)), 1, 4);
+  const colW = (box.w - FLAVOR_GAP * (cols - 1)) / cols;
+  const meio = state.half === "meio";
+  // O nome do sabor inteiro, em quantas linhas precisar (M7): cada linha da
+  // grade tem a altura do maior sabor dela (44 no minimo, o alvo) e as paginas
+  // somam as linhas. No meio a meio todo sabor ja conta a linha do "Metade
+  // N": escolher nunca empurra um sabor para a pagina seguinte. O preco conta
+  // pelo mais largo (o maior tamanho), entao trocar o tamanho tambem nao.
+  const money = np.money;
+  const measure = useMemo(() => {
+    const element = boxRef.current;
+    if (!element || !box.w) return null;
+    const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const nameFont = sheetFont(element, 700, "0.8125rem", "--ros-font-ui");
+    const priceFont = sheetFont(element, 650, "--ros-text-xs", "--ros-font-ui");
+    const sizesAll = pizza.size ? activeOptions(pizza.size) : [];
+    let price = textWidth(t("novoPedido.build.flavorPaused"), priceFont);
+    for (const flavor of flavors) {
+      for (const size of sizesAll.length ? sizesAll : [null]) {
+        const cents =
+          unitPrice(detail, groups, [
+            { modifierId: flavor.id, quantity: 1 },
+            ...(size ? [{ modifierId: size.id, quantity: 1 }] : []),
+          ]) - detail.priceCents;
+        price = Math.max(price, textWidth(tabular(money(cents)), priceFont));
+      }
+    }
+    return {
+      name: (text: string) => textWidth(text, nameFont),
+      price,
+      line: 0.8125 * root * 1.2,
+      half: 0.75 * root * 1.2,
+    };
+  }, [box.w, detail, flavors, groups, money, pizza.size, t]);
+  const pages = useMemo<PageRange[]>(() => {
+    // Respiro 8 + borda 2; o nome divide a linha com o numero (22), o preco e os dois espacos de 8.
+    const room = colW - 20 - 22 - 16 - (measure?.price ?? 0);
+    const heightOf = (flavor: Modifier) => {
+      if (!measure) return FLAVOR_ROW;
+      const lines = lineCount(wordsOf(flavor.name), measure.name, room, room);
+      return Math.max(FLAVOR_ROW, 10 + lines * measure.line + (meio ? measure.half : 0));
+    };
+    const rows: number[] = [];
+    for (let at = 0; at < list.length; at += cols) rows.push(Math.max(...list.slice(at, at + cols).map(heightOf)));
+    return pagesByHeight(rows, { height: box.h, gap: FLAVOR_GAP, pager: FLAVOR_PAGER }).map(
+      ([from, to]): PageRange => [from * cols, Math.min(list.length, to * cols)],
+    );
+  }, [box.h, colW, cols, list, measure, meio]);
+  const page = clamp(build.page, 0, pages.length - 1);
+  const shown = list.slice(pages[page][0], pages[page][1]);
+  // A divisao mudou com o operador numa pagina adiante (Inteira/Meio a meio,
+  // tamanho da caixa): a pagina segue o sabor que estava no topo. A conta de
+  // antes da caixa medida nao vale (voltar a montagem mantem a pagina).
+  const lastPages = useRef<PageRange[] | null>(null);
+  useLayoutEffect(() => {
+    const before = lastPages.current;
+    lastPages.current = measure && box.h ? pages : null;
+    if (!before || !lastPages.current || before === pages || build.page === 0) return;
+    const at = keepTop(before, build.page, pages);
+    if (at !== build.page) setUi({ build: { ...build, page: at } });
+  });
 
   const flavorHint =
     build.hint && build.hint.kind !== "max"
@@ -778,7 +863,7 @@ function PizzaBody({
                   data-first={index === 0 ? "" : undefined}
                   role="radio"
                   aria-checked={build.sizeId === size.id}
-                  onClick={(event) => !guarded(build, event) && setUi({ build: { ...build, sizeId: size.id } })}
+                  onClick={() => setUi({ build: { ...build, sizeId: size.id } })}
                 >
                   {size.name}
                 </button>
@@ -852,7 +937,7 @@ function PizzaBody({
                             ? t("novoPedido.build.flavorPausedAria", { name: flavor.name })
                             : t("novoPedido.build.flavorAria", { name: flavor.name, price: np.money(priceOfFlavor(flavor)) })
                         }
-                        onClick={(event) => !guarded(build, event) && choose(flavor)}
+                        onClick={() => choose(flavor)}
                       >
                         <span className="np-num" aria-hidden="true">
                           {index < 9 ? index + 1 : ""}
@@ -874,12 +959,12 @@ function PizzaBody({
                 <p className="np-help">{t("novoPedido.build.noFlavorFound", { query: build.flavorQuery.slice(0, 20) })}</p>
               )
             ) : null}
-            {pages > 1 ? (
+            {pages.length > 1 ? (
               <Pager
                 page={page}
-                pages={pages}
+                pages={pages.length}
                 dots={false}
-                label={t("novoPedido.catalog.page", { page: page + 1, pages })}
+                label={t("novoPedido.catalog.page", { page: page + 1, pages: pages.length })}
                 prevLabel={t("novoPedido.build.flavorsPrev")}
                 nextLabel={t("novoPedido.build.flavorsNext")}
                 onPage={(next) => setUi({ build: { ...build, page: next } })}
@@ -921,8 +1006,7 @@ function PizzaExtraGroup({ group, build, n }: { group: ModifierGroup; build: Bui
               aria-checked={style === "radio" ? on : undefined}
               aria-pressed={style === "radio" ? undefined : on}
               aria-disabled={style !== "radio" && !on && count >= groupMax(group) ? "true" : undefined}
-              onClick={(event) => {
-                if (guarded(build, event)) return;
+              onClick={() => {
                 const result = pickOption(build.picks, group, option.id, 1);
                 setUi({ build: { ...build, picks: result.picks } });
               }}

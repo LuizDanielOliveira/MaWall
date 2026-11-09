@@ -55,6 +55,7 @@ const NEW_SOURCES = [
   "../features/novo-pedido/ui/Conferir.tsx",
   "../features/novo-pedido/ui/bits.tsx",
   "../features/novo-pedido/ui/rove.ts",
+  "../features/novo-pedido/ui/text-measure.ts",
   "../features/novo-pedido/ui/pay-text.ts",
   "../features/novo-pedido/novo-pedido-hop.ts",
   "../features/novo-pedido/novo-pedido-lazy.ts",
@@ -185,13 +186,26 @@ test("abas atras das capacidades: entrega e mesa so aparecem para quem pode", ()
 
 test("mensagens operacionais curtas (proxy de 2 linhas a 360 px)", () => {
   const LIMIT = 110;
+  // Toda secao do arquivo e medida (uma secao nova entra sozinha), os dois
+  // idiomas tem as mesmas, e as que a regra do dono vigia nao podem sumir:
+  // uma secao renomeada, reindentada ou sem fim nunca passa calada (52).
+  const sectionsOf = (source) => [...source.matchAll(/\n {4}([a-zA-Z]+): \{/g)].map((match) => match[1]);
+  const watched = ["missing", "submit", "receive", "pay", "banner", "entrega", "mesa", "cart", "landed", "held", "notice"];
+  assert.deepEqual(sectionsOf(enUS), sectionsOf(ptBR), "pt-BR e en-US com secoes diferentes");
   for (const [name, source] of [["pt-BR", ptBR], ["en-US", enUS]]) {
-    for (const section of ["missing", "submit", "receive", "pay", "banner", "entrega", "mesa"]) {
+    const sections = sectionsOf(source);
+    for (const section of watched) assert.ok(sections.includes(section), `${name}: secao ${section} ausente`);
+    for (const section of sections) {
       const at = source.indexOf(`\n    ${section}: {`);
-      const body = source.slice(at, source.indexOf("\n    },", at));
-      for (const [, text] of body.matchAll(/:\s*"([^"]+)"/g)) {
+      assert.ok(at >= 0, `${name}: secao ${section} ausente`);
+      const end = source.indexOf("\n    },", at);
+      assert.ok(end > at, `${name}: secao ${section} sem fim`);
+      let counted = 0;
+      for (const [, text] of source.slice(at, end).matchAll(/:\s*"([^"]+)"/g)) {
+        counted += 1;
         assert.ok(text.length <= LIMIT, `${name} ${section}: "${text}" tem ${text.length}`);
       }
+      assert.ok(counted > 0, `${name} ${section}: nenhuma mensagem medida`);
     }
   }
 });
@@ -210,14 +224,32 @@ test("arquivos novos sem acento (nem em comentario) e sem texto cru no JSX", () 
 
 test("ladrilho estreito: o valor desce para baixo do nome na pagina toda (nunca corta palavra)", () => {
   const catalog = read("../features/novo-pedido/ui/Catalog.tsx");
-  // Pela largura do texto: a primeira palavra ao lado do valor, e as linhas que cabem.
-  assert.match(catalog, /if \(textWidth\(words\[0\], font\) > beside\) return true;/);
-  assert.match(catalog, /return lines > allowed;/);
+  const model = read("../features/novo-pedido/model/catalog-model.ts");
+  // Pela largura do texto: a primeira palavra ao lado do valor, e o nome lado a lado em ate 3 linhas.
+  assert.match(model, /if \(measure\.name\(words\[0\]\) > beside - 1\) return true;/);
+  assert.match(model, /return lineCount\(words, measure\.name, beside, inner\) > TILE\.lines;/);
+  // Decidido junto com a divisao da pagina (N7: nunca misturado na pagina).
+  assert.match(catalog, /const below = current\.below;/);
   assert.match(catalog, /data-below=\{below \? "" : undefined\}/);
   // Lado a lado o nome contorna o valor (so a 1a linha estreita), como no prototipo.
   assert.match(rule(css, ".np-tile .np-nm"), /display: inline;/);
-  assert.match(rule(css, ".np-grid[data-below] .np-tile .np-nm"), /-webkit-line-clamp: 2/);
+  assert.match(rule(css, ".np-grid[data-below] .np-tile .np-nm"), /-webkit-line-clamp: 3/);
   assert.match(rule(css, ".np-tile .np-r2-below .np-amt"), /float: none/);
+});
+
+test("18 (M9): o ladrilho tem a altura do conteudo; a conta da pagina usa os numeros da folha", () => {
+  // A linha da grade cresce com o maior ladrilho; so a pagina cheia estica.
+  assert.match(rule(css, ".np-grid"), /grid-auto-rows: auto;\s*align-content: start;/);
+  assert.match(rule(css, ".np-grid[data-full]"), /height: 100%;\s*align-content: stretch;/);
+  assert.doesNotMatch(css, /--np-tile-h/);
+  // TILE (catalog-model): respiro 10/11 + borda = 23, nome 16 x 1,2, linha de baixo 22 + 4, minimo 52.
+  const model = read("../features/novo-pedido/model/catalog-model.ts");
+  assert.match(model, /pad: 23,\s*side: 28,\s*line: 19\.2,\s*meta: 26,\s*lines: 3,\s*min: 52,/);
+  assert.match(rule(css, ".np-tile"), /min-height: 52px;\s*padding: 10px 12px 11px 14px;/);
+  assert.match(rule(css, ".np-tile .np-r1"), /font-size: 1rem;\s*line-height: 1\.2;/);
+  assert.match(rule(css, ".np-tile .np-r2"), /min-height: 22px;/);
+  assert.match(rule(css, ".np-tile .np-tx"), /gap: 4px;/);
+  assert.match(rule(css, ".np-tile.np-row"), /min-height: 48px;\s*padding: 6px 10px 6px 14px;/);
 });
 
 test("dicas de tecla so no modo teclado (como o prototipo)", () => {
@@ -228,10 +260,14 @@ test("dicas de tecla so no modo teclado (como o prototipo)", () => {
   assert.match(keys, /document\.addEventListener\("pointerdown", onPointer, true\)/);
 });
 
-test("pizza: sabores em linhas de 44 px, tamanho numa linha e borda em colunas (o espaco vai para os sabores)", () => {
+test("pizza: sabores em linhas de 44 px ou mais (o nome inteiro, M7), tamanho numa linha e borda em colunas", () => {
   const builder = read("../features/novo-pedido/ui/Builder.tsx");
-  assert.match(rule(css, ".np-flavors"), /grid-auto-rows: 44px;\s*gap: 5px;/);
-  assert.match(builder, /const rowH = 44;\s*const rowGap = 5;/);
+  assert.match(rule(css, ".np-flavors"), /grid-auto-rows: minmax\(44px, auto\);\s*gap: 5px;/);
+  assert.match(builder, /const FLAVOR_ROW = 44;\s*const FLAVOR_GAP = 5;/);
+  // O nome do sabor escolhido nunca sai cortado em 1 linha com reticencia.
+  assert.doesNotMatch(css, /\.np-flavor\[data-half\] \.np-fx b/);
+  assert.doesNotMatch(rule(css, ".np-fx b"), /line-clamp|ellipsis|overflow/);
+  assert.match(rule(css, ".np-fx"), /line-height: 1\.2;/);
   assert.match(rule(css, ".np-pz .np-pzsize"), /flex-direction: row;/);
   assert.match(rule(css, ".np-borda .np-opts"), /grid-template-columns: repeat\(auto-fill, minmax\(92px, 1fr\)\)/);
   assert.match(rule(css, ".np-split button"), /min-height: 44px;/);
@@ -341,10 +377,37 @@ test("W4: a folha da mesa e da casa: tokens, 44 px, sem rolagem, movimento reduz
   assert.doesNotMatch(mesaCss, /overflow(?:-[xy])?:\s*(?:auto|scroll)/);
   assert.doesNotMatch(mesaCss, /font-size:\s*\d+px/);
   assert.match(rule(mesaCss, ".np-table"), /min-height: 44px/);
-  // O cartao da mesa nunca estica vazio (M1): cresce com o que tem.
-  assert.match(rule(mesaCss, ".np-tdetail"), /flex: 0 1 auto;/);
+  // Sem faixa vazia (M1): no lado, o cartao ocupa a coluna inteira, como no
+  // prototipo (`.np-s1-mesa .np-s1-side .np-tdetail`), na proporcao 3:2.
+  assert.match(rule(mesaCss, ".np-mesa"), /grid-template-columns: minmax\(0, 3fr\) minmax\(0, 2fr\);/);
+  assert.match(rule(mesaCss, ".np-mesa-side .np-tdetail"), /flex: 1 1 auto;/);
+  // Em pe, o lado tem altura FIXA (nao depende da mesa escolhida): escolher nao
+  // reorganiza a grade.
+  assert.match(rule(mesaCss, ".np-mesa-one .np-mesa-side"), /height: var\(--np-mesa-side-h\);/);
+  assert.doesNotMatch(rule(mesaCss, ".np-mesa-one .np-mesa-side"), /max-height/);
+  // A gramatica do cartao da Tela de Tudo: borda de 1 px e a barra de 3 px recuada.
+  assert.match(rule(mesaCss, ".np-tdetail"), /border: 1px solid var\(--ros-border\);/);
+  assert.doesNotMatch(rule(mesaCss, ".np-tdetail"), /border-left: 4px/);
+  assert.match(rule(mesaCss, ".np-tdetail::before"), /inset: 8px auto 8px 0;\s*width: 3px;/);
+  // A4: o nome quebra em ate 2 linhas, sem reticencias; o item alheio sai inteiro.
+  const name = rule(mesaCss, ".np-tlines li > span");
+  assert.match(name, /-webkit-line-clamp: 2;/);
+  assert.doesNotMatch(name, /nowrap|ellipsis/);
+  assert.match(rule(mesaCss, ".np-tlines-full li > span"), /-webkit-line-clamp: none;/);
+  // Contraste: o subtexto do ladrilho tingido usa a cor forte do tom; a
+  // escolhida com o foco do teclado ganha o anel inteiro.
+  assert.match(rule(mesaCss, '.np-table[data-tone="kitchen"] small'), /color: var\(--ros-info-strong\);/);
+  assert.match(rule(mesaCss, '.np-table[data-tone="call"] small'), /color: var\(--ros-warning-strong\);/);
+  assert.match(rule(mesaCss, '.np-table[aria-checked="true"]:focus-visible'), /box-shadow: var\(--ros-focus-ring\);/);
   const reduced = mesaCss.slice(mesaCss.indexOf("@media (prefers-reduced-motion: reduce)"));
   assert.match(reduced, /animation-name: np-fade !important/);
+  // O modo leve espelha o reduzido: todo seletor do bloco reduzido aparece no leve.
+  const reducedBlock = reduced.slice(0, reduced.indexOf("\n}\n"));
+  const reducedSelectors = [...reducedBlock.matchAll(/^\s+(\.[^,{]+?)\s*[,{]/gm)].map((match) => match[1].trim());
+  assert.ok(reducedSelectors.length >= 3, "o bloco reduzido mudou de forma");
+  for (const selector of reducedSelectors) {
+    assert.ok(mesaCss.includes(`html[data-ros-power="lite"] ${selector}`), `o modo leve nao cobre ${selector}`);
+  }
 });
 
 test("W4: as rotas de verdade, uma chave por passo; o envio nunca usa api.sendOrder", () => {
