@@ -498,7 +498,9 @@ test("voltar do endereço exige nova escolha de troco se modalidade ou política
       const choices = screen.element.querySelectorAll<HTMLInputElement>(
         'input[name="cash-change"]',
       );
-      assert.equal(choices[1].disabled, changed.maxChangeCents === 0);
+      // Sem troco, a pergunta tem UMA resposta (ativa) em vez de uma apagada.
+      assert.equal(choices.length, changed.maxChangeCents === 0 ? 1 : 2);
+      assert.equal(choices[0].disabled, false);
       await click(choices[0]);
       await click(screen.element.querySelector('button[type="submit"]'));
       assert.equal(submitted.length, 1);

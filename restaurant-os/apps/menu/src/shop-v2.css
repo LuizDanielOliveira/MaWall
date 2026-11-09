@@ -2546,25 +2546,6 @@
 }
 
 /*
- * O SELO DE TEMPO do card — etiqueta apagada ao lado do preco. O tamanho de
- * etiqueta so passa no contraste porque a cor e a muted (5,40:1 no papel,
- * 5,97:1 no cartao); a faint nao entra em texto deste tamanho.
- */
-.shop-card__prep {
-  font-family: var(--store-font-ui);
-  font-size: var(--store-text-support);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--store-text-muted);
-  /* Tinta de 8% do ink no lugar do elevado (1,11:1, invisivel — auditoria).
-     Muted sobre a tinta: 5,10:1 claro / 5,52:1 escuro. */
-  background: color-mix(in srgb, var(--store-text) 8%, transparent);
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--store-radius-pill);
-  white-space: nowrap;
-}
-
-/*
  * ENTRADA ESCALONADA DAS CELULAS — so na primeira carga.
  *
  * A classe `section-stagger` e posta pelo MenuScreen no primeiro render com

@@ -284,19 +284,6 @@
   min-width: 0;
 }
 
-/* O selo de tempo com o relojinho (mockup .time). */
-.shop-card__prep {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: var(--store-chip);
-}
-
-.shop-card__prep .shop-icon {
-  width: 0.6875rem;
-  height: 0.6875rem;
-}
-
 /* O "+" ancorado no canto da thumb com a borda de 3px da cor do cartao — o
    recorte que o faz "sair" da foto. 44px (piso; mockup pede 38) e anel da
    marca na sombra. right/bottom 7px: a thumb toca o padding de 14px, entao

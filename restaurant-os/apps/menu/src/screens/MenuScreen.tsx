@@ -41,7 +41,6 @@ import {
   discoverMenu,
   EMPTY_FILTERS,
   type DiscoveryFilters,
-  type MenuSort,
 } from "../state/menu-discovery";
 import { useMenuFavorites } from "../components/useMenuFavorites";
 
@@ -195,15 +194,14 @@ export function MenuScreen({
   const wide = useMediaQuery("(min-width: 62rem)");
   const [term, setTerm] = useState("");
   const [filters, setFilters] = useState<DiscoveryFilters>(EMPTY_FILTERS);
-  const [sort, setSort] = useState<MenuSort>("house");
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const {
     favorites,
     toggle: toggleSaved,
     notice: favoriteNotice,
   } = useMenuFavorites(store?.slug ?? "");
-  const refined =
-    filters.available || filters.quick || filters.saved || sort !== "house";
+  // Sem a gaveta de filtros (09/11/2026) sobra so o atalho de favoritos: e o
+  // unico refinamento que o cliente ainda alcanca.
+  const refined = filters.saved;
   const catalogRef = useRef<HTMLElement>(null);
   const focusAfterRemove = useRef<number | null>(null);
   const toggleFavorite = useCallback(
@@ -273,13 +271,13 @@ export function MenuScreen({
    * "Bebidas" não achar a cerveja mais vendida da casa.
    */
   const sections = useMemo(() => {
-    return discoverMenu(categories ?? [], query, filters, sort, favorites);
-  }, [categories, query, filters, sort, favorites]);
+    return discoverMenu(categories ?? [], query, filters, "house", favorites);
+  }, [categories, query, filters, favorites]);
   const resultCount = query || refined ? countItems(sections) : null;
   const categoryRevealed = useRef<number | null>(null);
   useEffect(() => {
     if (!categoryRequest || !categories?.some((category) => category.id === categoryRequest.id)) return;
-    setTerm(""); setFilters(EMPTY_FILTERS); setSort("house");
+    setTerm(""); setFilters(EMPTY_FILTERS);
   }, [categoryRequest, categories]);
   useLayoutEffect(() => {
     if (!categoryRequest || query || refined || categoryRevealed.current === categoryRequest.sequence || !sections.some((section) => section.id === categoryRequest.id)) return;
@@ -504,115 +502,34 @@ export function MenuScreen({
         )}
 
         {!wide ? <div className="shop-mobilecats">{categoryControls}</div> : null}
-        {!emptyMenu ? (
-          <details className="shop-refinements"><summary>{ta.home.filters}</summary><div className="shop-discovery">
-            <div
-              className="shop-discovery__filters"
-              role="group"
-              aria-label="Explorar cardápio"
+        {/* SEM O "FILTRAR CARDAPIO" (09/11/2026, pedido do dono): a gaveta de
+            filtros e ordenacao abria um bloco a mais entre as categorias e o
+            cardapio, que quase ninguem usava num cardapio de poucas secoes. A
+            busca e as categorias continuam; o aviso do favorito (o coracao do
+            cartao) segue respondendo aqui. O atalho "Favoritos" fica, mas so
+            aparece para quem ja salvou algum prato: sem ele, o coracao do
+            cartao guardaria pratos que ninguem conseguiria ver. */}
+        {!emptyMenu && (favorites.size > 0 || filters.saved) ? (
+          <div className="shop-discovery__filters shop-favbar">
+            <button
+              type="button"
+              data-discovery-favorites
+              aria-pressed={filters.saved}
+              onClick={() =>
+                setFilters((current) => ({
+                  ...current,
+                  saved: !current.saved,
+                }))
+              }
             >
-              <button
-                type="button"
-                data-discovery-favorites
-                aria-pressed={filters.saved}
-                onClick={() =>
-                  setFilters((current) => ({
-                    ...current,
-                    saved: !current.saved,
-                  }))
-                }
-              >
-                <Icon name="heart" /> Favoritos
-              </button>
-              <button
-                type="button"
-                aria-expanded={filtersOpen}
-                aria-controls="menu-discovery-options"
-                onClick={() => setFiltersOpen((current) => !current)}
-              >
-                Filtrar e ordenar
-                {filters.available || filters.quick || sort !== "house"
-                  ? " · ativo"
-                  : ""}
-              </button>
-            </div>
-            <div
-              id="menu-discovery-options"
-              hidden={!filtersOpen}
-              className="shop-discovery__options shop-step-in"
-            >
-              <div
-                className="shop-discovery__filters"
-                role="group"
-                aria-label="Filtrar cardápio"
-              >
-                <button
-                  type="button"
-                  aria-pressed={filters.available}
-                  onClick={() =>
-                    setFilters((current) => ({
-                      ...current,
-                      available: !current.available,
-                    }))
-                  }
-                >
-                  Disponíveis
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filters.quick}
-                  onClick={() =>
-                    setFilters((current) => ({
-                      ...current,
-                      quick: !current.quick,
-                    }))
-                  }
-                >
-                  <Icon name="clock" /> Até 15 min
-                </button>
-              </div>
-              <div className="shop-discovery__line">
-                <p className="shop-discovery__context">Ordenar por</p>
-                <label className="shop-discovery__sort">
-                  <span className="shop-sr">Ordenar cardápio</span>
-                  <select
-                    value={sort}
-                    onChange={(event) =>
-                      setSort(event.target.value as MenuSort)
-                    }
-                  >
-                    <option value="house">Ordem da casa</option>
-                    <option value="price">Menor preço</option>
-                    <option value="time">Menor tempo</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-            {refined ? (
-              <p className="shop-discovery__context" aria-live="polite">
-                {filters.quick ? "Até 15 min de preparo, sem a entrega. " : ""}
-                {resultCount ?? 0} {resultCount === 1 ? "opção" : "opções"}
-                {filters.saved ? " · Favoritos neste aparelho" : ""}
-              </p>
-            ) : null}
-            {favoriteNotice ? (
-              <p role="status" className="shop-field__hint">
-                {favoriteNotice}
-              </p>
-            ) : null}
-            {refined ? (
-              <button
-                type="button"
-                className="shop-discovery__clear"
-                onClick={() => {
-                  setFilters(EMPTY_FILTERS);
-                  setSort("house");
-                }}
-              >
-                Limpar filtros
-              </button>
-            ) : null}
-          </div></details>
+              <Icon name="heart" /> Favoritos
+            </button>
+          </div>
+        ) : null}
+        {favoriteNotice ? (
+          <p role="status" className="shop-field__hint">
+            {favoriteNotice}
+          </p>
         ) : null}
 
         {!afterMode && !open ? (
@@ -657,9 +574,7 @@ export function MenuScreen({
             title={
               filters.saved && !query
                 ? "Seus favoritos ficam aqui"
-                : query
-                  ? t.menu.searchNone(query)
-                  : "Nenhum produto com esses filtros"
+                : t.menu.searchNone(query)
             }
             body={
               filters.saved && !query
@@ -671,7 +586,6 @@ export function MenuScreen({
               onClick: () => {
                 setTerm("");
                 setFilters(EMPTY_FILTERS);
-                setSort("house");
               },
             }}
           />
