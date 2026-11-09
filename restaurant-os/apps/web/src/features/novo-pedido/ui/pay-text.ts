@@ -62,5 +62,6 @@ export function payText(np: ReturnType<typeof useNp>): { main: string; sub: stri
       sub: "",
     };
   }
+  if (pay.method === "vale") return { main: t("novoPedido.pay.sumVoucher"), sub: "" };
   return { main: t("novoPedido.pay.sumPix"), sub: "" };
 }

@@ -97,6 +97,7 @@ import {
   type ChannelAutoPrintJob,
 } from "../../lib/channel-auto-print";
 import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
+import { useLandingSeen } from "../../lib/use-landing-seen";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   deriveRemoteDataState,
@@ -541,6 +542,19 @@ export function OrdersCenter({
   const [newUntil, setNewUntil] = useState<ReadonlyMap<string, number>>(
     () => new Map(),
   );
+  /**
+   * O POUSO DO NOVO PEDIDO ("Troco R$ 21,10", "Falta receber R$ 28,90"):
+   * frase da sessao (o que o modal fez), nao dado do servidor. Fica no proprio
+   * pedido (linha e detalhe) ate o proximo pouso ou ate o operador abrir esse
+   * pedido e sair dele. Nunca some por relogio: troco que some antes de o
+   * caixa ver e dinheiro sem referencia.
+   */
+  const [landing, setLanding] = useState<{
+    orderId: string;
+    tone: "ok" | "warn";
+    text: string;
+  } | null>(null);
+  const clearLanding = useCallback(() => setLanding(null), []);
   /**
    * ERRO DE ACAO, PRESO AO PEDIDO QUE O PRODUZIU.
    *
@@ -1078,6 +1092,9 @@ export function OrdersCenter({
     });
   }, [listQuery.data]);
 
+  // O pouso sai quando o operador abre aquele pedido e depois sai dele.
+  useLandingSeen(landing?.orderId ?? null, selectedOrderId, clearLanding);
+
   const newOrderIds = useMemo(() => {
     const ids = new Set<string>();
     for (const [id, until] of newUntil) {
@@ -1579,10 +1596,12 @@ export function OrdersCenter({
                   {t("orders.center.undoDiscard")}
                 </button>
               )}
+              {/* Criar pedido nao depende da lista do host: o modal tem os
+                  proprios estados (cardapio com Tentar de novo, envio com
+                  chave fixa). Igual a Tela de Tudo e a tecla N (47/64). */}
               {canCreate && (
                 <button
                   className="orders-new-delivery"
-                  disabled={!isRemoteAuthorityKnown(ordersState)}
                   onPointerEnter={prefetchNovoPedido}
                   onFocus={prefetchNovoPedido}
                   onClick={() => setNovoPedido({ resumeKey: null })}
@@ -1871,7 +1890,10 @@ export function OrdersCenter({
                 document.querySelector<HTMLElement>(".orders-resume-held")?.focus({ preventScroll: true }),
               );
             }
-            if (outcome.kind === "created") void refresh();
+            if (outcome.kind === "created") {
+              setLanding({ orderId: outcome.orderId, tone: outcome.tone === "warn" ? "warn" : "ok", text: outcome.feedback });
+              void refresh();
+            }
           }}
         />
       )}</DialogPresence>
@@ -1918,6 +1940,7 @@ export function OrdersCenter({
               loading={listQuery.isLoading}
               scheduledByOrderId={scheduledByOrderId}
               newOrderIds={newOrderIds}
+              landing={landing}
               disputeDeadlineByOrderId={disputeDeadlineByOrderId}
               doneExpanded={doneExpanded}
               layoutKey={listLayoutKey}
@@ -1972,6 +1995,7 @@ export function OrdersCenter({
                   ? actionError.text
                   : null
               }
+              landing={landing && landing.orderId === selectedOrderId ? landing : null}
               onDismissActionError={() => setActionError(null)}
               onAccept={acceptChannelOrder}
               onReject={rejectChannelOrder}

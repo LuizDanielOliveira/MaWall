@@ -361,3 +361,13 @@ test("W4: conta pedida trava (M3) e reabrir e so intencao; sem a permissao, o av
   assert.match(ptBR, /resumeFailed: "Não deu para reabrir a conta\. Nada foi lançado\."/);
   assert.match(ptBR, /reopenedNoItems: "A conta da mesa \{\{code\}\} continua reaberta, mas os itens não entraram\."/);
 });
+
+/* --------------------- revisao W0-W3: o pouso nos hosts -------------------- */
+
+test("revisao 25/28: as duas telas pousam o novo pedido sem relogio (o comportamento mora em landing-line e orders-landing)", () => {
+  const tudo = read("../features/tudo/TudoScreen.tsx");
+  const close = tudo.slice(tudo.indexOf("<NovoPedidoModal"), tudo.indexOf("</DialogPresence>", tudo.indexOf("<NovoPedidoModal")));
+  assert.match(close, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\)/);
+  assert.doesNotMatch(close, /actions\.say\(/, "o pouso da Tela de Tudo voltou para o relogio do say");
+  assert.match(tudo, /useLandingSeen\(actions\.landed, sheet\?\.kind === "detail" \? sheet\.key : null, actions\.clearLanding\)/);
+});

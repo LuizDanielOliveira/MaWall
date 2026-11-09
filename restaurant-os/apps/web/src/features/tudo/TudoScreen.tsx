@@ -62,6 +62,7 @@ import {
   useDraftOwner,
   useHeldDrafts,
 } from "../novo-pedido/novo-pedido-door";
+import { useLandingSeen } from "../../lib/use-landing-seen";
 
 /*
  * TELA DE TUDO (07/11/2026, prototipo "Limpo" aprovado pelo dono).
@@ -484,6 +485,8 @@ export function TudoScreen({
   /* ------------------------------ Acoes ---------------------------------- */
 
   const closeSheet = useCallback(() => setSheet(null), []);
+  // O pouso sai quando o operador abre aquele pedido e depois sai dele.
+  useLandingSeen(actions.landed, sheet?.kind === "detail" ? sheet.key : null, actions.clearLanding);
   const finishSheet = useCallback(
     (feedbackKey: string | null, text: string, tone: "ok" | "warn" = "ok") => {
       setSheet(null);
@@ -1044,8 +1047,9 @@ export function TudoScreen({
                 );
               }
               if (outcome.kind === "created") {
-                // O pouso: o cartao do pedido diz o que aconteceu (troco, falta receber).
-                actions.say(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
+                // O pouso: o cartao do pedido diz o que aconteceu (troco, falta
+                // receber) ate o proximo pouso ou ate o operador abrir o pedido.
+                actions.land(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
               }
             }}
           />

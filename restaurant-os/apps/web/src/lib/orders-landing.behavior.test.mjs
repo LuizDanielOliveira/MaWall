@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+
+/*
+ * PEDIDOS: O POUSO DO NOVO PEDIDO FICA NO PROPRIO PEDIDO (revisao W0-W3,
+ * achado 25).
+ *
+ * A Central de Pedidos de verdade, com a lista, o detalhe e o modal trocados
+ * por sondas: o modal fecha com "criado" e a frase do pouso ("Troco R$ 21,10")
+ * vai para a linha do pedido e para o detalhe dele, sem relogio, ate o proximo
+ * pouso ou ate o operador abrir o pedido e sair dele.
+ */
+
+const require = createRequire(import.meta.url);
+const query = require("@tanstack/react-query");
+const { QueryClient, QueryClientProvider } = query;
+const noop = () => null;
+
+test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido o tira; sem relogio", async () => {
+  const seen = { list: null, detail: null, modal: null };
+  const empty = { total: 0, totalCents: 0, lateCount: 0, byStatus: {}, byOrigin: {} };
+  const transport = {
+    orders: async () => ({ data: [], total: 0 }),
+    ordersSummary: async () => empty,
+    channelDisputes: async () => [],
+    channelOrdersAwaitingCursor: async () => ({ items: [], summary: { total: 0, oldestCreatedAt: null } }),
+    order: async (_token, id) => ({ id, status: "SENT", items: [], kitchenTickets: [], payments: [], totalCents: 2890 }),
+  };
+  const api = new Proxy(transport, {
+    get(target, key) {
+      return key in target ? target[key] : async () => [];
+    },
+  });
+  const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
+  const stubs = {
+    "../../lib/api": { api },
+    "../../auth/permissions": { usePermissions: () => ({ can: () => true }) },
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
+    "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
+    "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
+    "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
+    "../documents/PrintButton": { PrintButton: noop },
+    "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
+    "../../features/novo-pedido/novo-pedido-door": {
+      NovoPedidoModal: (props) => {
+        seen.modal = props;
+        return null;
+      },
+      HeldDraftsPopover: noop,
+      prefetchNovoPedido() {},
+      useDraftOwner: () => OWNER,
+      useHeldDrafts: () => ({ count: 0, discarded: null, undo() {} }),
+    },
+    "../../auth/use-auth": { useAuth: () => ({ user: { id: "u1", tenantId: "t1", branchId: "b1" }, token: "tok" }) },
+    "./OrderDetailPanel": {
+      OrderDetailPanel: (props) => {
+        seen.detail = props;
+        return null;
+      },
+    },
+    "./OrdersDisclosure": { OrdersDisclosure: noop },
+    "./OrdersMetrics": { OrdersMetrics: noop },
+    "./OrdersList": {
+      OrdersList: (props) => {
+        seen.list = props;
+        return null;
+      },
+    },
+    // A barra so desenha os botoes que a Central lhe passa (o "Novo pedido").
+    "./OrdersToolbar": { OrdersToolbar: ({ actions }) => React.createElement("div", null, actions) },
+    "./use-origin-summaries": {
+      useOriginSummaries: (_token, _range, summary) => ({ ifoodSummary: summary, linkSummary: summary, houseSummary: summary }),
+    },
+    "../remote-data/RemoteDataBoundary": { RemoteDataBoundary: ({ children }) => children },
+    "../remote-data/use-online-status": { useOnlineStatus: () => true },
+  };
+  for (const [id, path] of Object.entries({
+    "./orders-origin-counts": "components/orders/orders-origin-counts.ts",
+    "./orders-summary-scope": "components/orders/orders-summary-scope.ts",
+    "./use-orders-row-flip": "components/orders/use-orders-row-flip.ts",
+    "../../lib/channel-auto-print": "lib/channel-auto-print.js",
+    "../../lib/remote-data-state": "lib/remote-data-state.ts",
+  })) stubs[id] = loadComponent(path);
+  stubs["./orders.utils"] = loadComponent("components/orders/orders.utils.ts", {
+    "../../ui/formatters": { getActiveFormatting: () => ({ timeZone: "America/Sao_Paulo" }) },
+  });
+  const { OrdersCenter } = loadComponent("components/orders/OrdersCenter.tsx", stubs);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  const properties = {
+    token: "tok",
+    tables: [],
+    canView: true,
+    canCreate: true,
+    canCreateDelivery: false,
+    canCancel: false,
+    canReview: true,
+    canSignalReady: false,
+    canConfirmDelivery: false,
+    canDispatch: false,
+    realtimeActive: true,
+    onOpenTable() {},
+    onGoToKitchen() {},
+    onGoToBar() {},
+    onGoToBilling() {},
+    onRefreshOperation: async () => {},
+  };
+  const view = await mount(OrdersCenter, properties, (child) => React.createElement(QueryClientProvider, { client }, child));
+  try {
+    const newOrder = await waitFor(
+      () => [...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder") && !element.disabled),
+      "o botao Novo pedido nao ficou pronto",
+    );
+    void newOrder;
+    await click([...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder")));
+    await waitFor(() => seen.modal, "o modal nao abriu");
+    await act(async () => {
+      seen.modal.onClose({ kind: "created", orderId: "o1", code: "#B-1", channel: "balcao", tone: "ok", feedback: "Troco R$ 21,10" });
+    });
+    await flush();
+    assert.deepEqual(seen.list.landing, { orderId: "o1", tone: "ok", text: "Troco R$ 21,10" }, "o pouso nao chegou a linha do pedido");
+    // Sem relogio: passa do tempo que antes apagava.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 2_600));
+    });
+    await flush();
+    assert.equal(seen.list.landing?.text, "Troco R$ 21,10", "o troco sumiu sozinho");
+    // Abrir o pedido: o detalhe tambem diz; sair dele tira o pouso.
+    await act(async () => seen.list.onSelect("o1"));
+    await waitFor(() => seen.detail?.landing?.text === "Troco R$ 21,10", "o detalhe do pedido nao disse o troco");
+    await act(async () => seen.list.onSelect("o2"));
+    await waitFor(() => seen.list.landing === null, "sair do pedido nao tirou o pouso");
+    assert.equal(seen.detail?.landing ?? null, null);
+  } finally {
+    await view.unmount();
+    client.clear();
+  }
+});

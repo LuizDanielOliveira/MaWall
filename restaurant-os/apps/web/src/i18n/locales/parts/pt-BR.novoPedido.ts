@@ -290,6 +290,7 @@ const ptBRNovoPedido = {
       sumCard: "Cartão · {{kind}} na maquininha",
       sumCardNoKind: "Cartão",
       sumPix: "Pix · confirme o pagamento",
+      sumVoucher: "Vale · confirme o recebimento",
       sumPickupCash: "Dinheiro na retirada",
       sumPickupCard: "Cartão na retirada",
       sumPickupPix: "Pix na retirada",
@@ -347,6 +348,8 @@ const ptBRNovoPedido = {
     missing: {
       label: "Falta: {{what}}.",
       intakeLoading: "conferir as observações com o servidor",
+      pickBrand_one: "escolher a marca (o item não é da loja principal)",
+      pickBrand_other: "escolher a marca ({{count}} itens não são da loja principal)",
       intakeFailed: "contato com o servidor para as observações (Tentar de novo, no topo)",
       finishBuild: "terminar {{name}}",
       resolveLines_one: "resolver {{count}} item",

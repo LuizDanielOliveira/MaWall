@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type ModifierGroup, type OrderCustomerSuggestion, type PaymentMethod, type Product, type RestaurantTable } from "../../../lib/api";
 import { invalidateDeliveryQueries } from "../../../realtime/delivery-query-invalidation";
 import { useBranchSettingsContext } from "../../../app/use-branch-settings-context";
+import { useOperationalFlags } from "../../../lib/use-operational-flags";
 import { useAuth } from "../../../auth/use-auth";
 import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
 import { isCashRegisterRequired } from "../../../lib/payment-error-code.js";
@@ -204,6 +205,8 @@ function clientRefusal(error: unknown) {
 const PAY_METHOD: Record<string, PaymentMethod> = {
   dinheiro: "CASH",
   pix: "PIX_EXTERNAL",
+  // Vale: registrado como a Conta e o Vender registram (metodo VOUCHER).
+  vale: "VOUCHER",
 };
 
 export function useNovoPedido(
@@ -218,6 +221,9 @@ export function useNovoPedido(
   const auth = useAuth();
   const streetSale = auth.user?.operationalView === "STREET";
   const { token } = props;
+  // Regras da filial que o operador precisa: as do Vender (flags operacionais,
+  // abertas a quem opera, sem `settings.view`).
+  const flags = useOperationalFlags(token);
   const contextAbilities = useMemo(
     () => novoPedidoAbilities(props.accessContext ?? {}),
     [props.accessContext],
@@ -427,7 +433,7 @@ export function useNovoPedido(
     enabled: onMesa,
     staleTime: 5_000,
   });
-  const allowAfterRequest = settings?.allowNewOrdersAfterBillRequested === true;
+  const allowAfterRequest = flags.allowNewOrdersAfterBillRequested;
   const cleanRequired =
     (settings as { requireCleanBeforeNewSession?: boolean } | null | undefined)?.requireCleanBeforeNewSession !== false;
   const viewOf = useCallback(
@@ -584,6 +590,16 @@ export function useNovoPedido(
     }
     return keys;
   }, [draft.lines, effBrand, productById]);
+  // Regra das marcas (#500): sem marca escolhida, o pedido iria para a loja
+  // principal; item que a principal nao vende (categoria escondida dela) e que
+  // e de duas ou mais marcas pede a marca antes de sair. Nunca sai sem marca.
+  const mainExcluded = useMemo(() => {
+    if (brandIds.length < 2 || draft.channel === "mesa" || draft.brandId !== null) return 0;
+    return draft.lines.filter((line) => {
+      const product = productById.get(line.productId);
+      return product ? !inBrand(product, MAIN_STORE_ID) : false;
+    }).length;
+  }, [brandIds.length, draft.brandId, draft.channel, draft.lines, productById]);
 
   /* ------------------------- reconferencia ao retomar ----------------------- */
 
@@ -615,11 +631,20 @@ export function useNovoPedido(
   /* --------------------------------- regras -------------------------------- */
 
   const building = ui.view === "build" && ui.build ? productById.get(ui.build.productId)?.name ?? "" : null;
-  const changeLimit = panelChangeLimit(settings, "delivery");
+  // Sobrepagamento vem das flags (como no Vender). O teto do troco so vem das
+  // configuracoes: sem `settings.view` ele e desconhecido, e a tela nao barra
+  // (o servidor decide e a recusa aparece no proprio pedido).
+  const allowOverpayment = flags.allowOverpayment;
+  const payRules = {
+    publicOrderMaxChangeCents: settings?.publicOrderMaxChangeCents ?? Number.POSITIVE_INFINITY,
+    allowOverpayment,
+  };
+  const changeLimit = panelChangeLimit(payRules, "delivery");
   const missing = missingOf(draft, {
     building: building || null,
     canReceive,
     otherBrandLines: otherBrandKeys.size,
+    mainExcludedLines: mainExcluded,
     walletNeeded: ui.walletAsk,
     walletReason: ui.walletReason,
     changeLimit,
@@ -632,8 +657,7 @@ export function useNovoPedido(
   const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
   const total = totalOf(draft);
   const change = changeDue(draft, canReceive);
-  const allowOverpayment = settings?.allowOverpayment === true;
-  const counterChangeLimit = panelChangeLimit(settings, "counter");
+  const counterChangeLimit = panelChangeLimit(payRules, "counter");
 
   const heldTick = useSyncExternalStore(subscribeHeld, heldVersion, heldVersion);
   const held = useMemo(() => {
@@ -1406,6 +1430,7 @@ export function useNovoPedido(
         reopen: "#np-reopen",
         foreign: "#np-together",
         intake: "#np-intake-retry, .np-primary",
+        pickBrand: "#np-brand",
       }[lack.focus];
       focus(target);
     },
@@ -1460,6 +1485,7 @@ export function useNovoPedido(
     const sent: SentBody = { kind: "direct", body, charging };
     const identity = directIdentity(current, body);
     const tries = current.submit.tries + 1;
+    let handedOff = false;
     dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries, sent } });
     keepLive({ ...current, submit: { state: "sending", stage: "create", tries, sent } });
     try {
@@ -1488,7 +1514,10 @@ export function useNovoPedido(
         dispatch({ type: "created", created });
         dispatch({ type: "submit", submit: { state: "created", tries, sent } });
         keepLive({ ...current, created, submit: { state: "created", tries, sent } });
+        // A trava passa ao recebimento: ele a liga antes de qualquer espera e
+        // a solta no proprio fim; o `finally` daqui nao a solta no meio.
         sendingRef.current = false;
+        handedOff = true;
         void receive({ ...current, created });
         return;
       }
@@ -1532,7 +1561,7 @@ export function useNovoPedido(
         focus(".np-primary");
       }
     } finally {
-      sendingRef.current = false;
+      if (!handedOff) sendingRef.current = false;
     }
   }
 
@@ -1802,6 +1831,8 @@ export function useNovoPedido(
           ? PAY_METHOD[pay.method]
           : undefined;
     if (!method) {
+      // Nunca mudo: abre a escolha da forma (o Falta diz o que falta).
+      dispatch({ type: "payment", patch: { editing: true } });
       focus("#np-pay-first");
       return;
     }

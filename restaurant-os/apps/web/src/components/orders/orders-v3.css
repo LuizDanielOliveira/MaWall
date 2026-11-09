@@ -544,6 +544,34 @@
   color: var(--ros-info-strong);
 }
 
+/* O pouso do novo pedido: o troco (ou o que falta receber) fica no pedido. */
+.orders-center .order-row-landed,
+.orders-center .order-detail-landed {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--ros-success);
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 0.75rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-row-landed[data-tone="warn"],
+.orders-center .order-detail-landed[data-tone="warn"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-detail-landed {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
 .orders-center .order-row-new i {
   inline-size: 7px;
   block-size: 7px;

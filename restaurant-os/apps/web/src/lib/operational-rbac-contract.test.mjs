@@ -117,7 +117,8 @@ test("delivery commands are rendered only behind their granular permissions", ()
     intakeAbilitiesSource,
     /delivery:\s*action\("orders", "order-create-delivery"\) &&\s*sectionAccessDecision\("delivery", \{ \.\.\.context, permissions: \["delivery\.view"\] \}\)\.allowed/,
   );
-  assert.match(intakeAbilitiesSource, /receive: action\("billing", "bill-payment"\)/);
+  // O que `POST /bills/:id/payments` cobra, e so isso (como o Vender).
+  assert.match(intakeAbilitiesSource, /receive: can\("bill\.payment\.register"\)/);
   assert.match(orderIntakeSource, /\.\.\.\(abilities\.delivery \? \(\["entrega"\] as const\) : \[\]\)/);
   assert.match(orderIntakeSource, /\.\.\.\(abilities\.table \? \(\["mesa"\] as const\) : \[\]\)/);
   assert.match(intakeHeadSource, /channel === "balcao" && !np\.canReceive && !draft\.created/);

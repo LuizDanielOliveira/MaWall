@@ -390,6 +390,7 @@ export function arrivalAt(
   prepMinutes: number | null,
   routeMinutes: number | null,
 ): number | null {
-  if (routeMinutes == null) return null;
-  return now + ((prepMinutes ?? 0) + routeMinutes) * 60_000;
+  // Sem o preparo do servidor nao ha horario honesto: o texto fica neutro.
+  if (routeMinutes == null || prepMinutes == null) return null;
+  return now + (prepMinutes + routeMinutes) * 60_000;
 }

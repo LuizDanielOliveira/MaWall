@@ -3,8 +3,10 @@
  *
  * As MESMAS decisoes das telas donas de cada coisa (manifestos de
  * `lib/section-access.js`), como `tudoAccess` faz na Tela de Tudo: quem nao
- * cria entrega em Pedidos nao cria aqui; quem nao recebe na Conta nao recebe
- * aqui. Aba sem permissao SOME ("porta pintada e pior que porta ausente").
+ * cria entrega em Pedidos nao cria aqui. Receber ("Cobrar agora") exige so o
+ * que o servidor cobra em `POST /bills/:id/payments` (`bill.payment.register`),
+ * como o Vender. Aba sem permissao SOME ("porta pintada e pior que porta
+ * ausente").
  *
  * Comentario sem acento de proposito (catraca de i18n).
  */
@@ -52,7 +54,7 @@ export function novoPedidoAbilities(
       sectionAllowsQuery("floor", "tables", context),
     tableOpen: action("floor", "table-open"),
     tableReopen: action("floor", "bill-request"),
-    receive: action("billing", "bill-payment"),
+    receive: can("bill.payment.register"),
     // Ate a S3 a regra e so de tela: gerente (configura a entrega) libera.
     outOfRange: can("delivery.config.manage"),
     customerSuggest: can("order.create"),

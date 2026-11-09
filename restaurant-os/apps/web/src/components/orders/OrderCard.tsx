@@ -201,6 +201,7 @@ export const OrderCard = memo(function OrderCard({
   now,
   scheduled,
   isNew,
+  landing,
   deliveredBy,
   disputeDeadlineByOrderId,
   onSelect,
@@ -215,6 +216,11 @@ export const OrderCard = memo(function OrderCard({
   scheduled?: string | null;
   /** Chegou depois da primeira leitura autoritativa e ainda nao foi aberto. */
   isNew?: boolean;
+  /**
+   * O pouso do novo pedido feito agora (troco, falta receber). Excecao a regra
+   * de dinheiro do servidor: e a frase do proprio modal, desta sessao.
+   */
+  landing?: { tone: "ok" | "warn"; text: string };
   /**
    * `deliveredBy` da logistica, quando o chamador o tem. A LISTA nao o recebe
    * hoje — e por isso a tabela tem um ramo proprio para a ausencia, em vez de
@@ -344,6 +350,11 @@ export const OrderCard = memo(function OrderCard({
               {t("orders.row.isNew")}
             </span>
           )}
+          {landing ? (
+            <span className="order-row-landed" data-tone={landing.tone} role="status">
+              {landing.text}
+            </span>
+          ) : null}
         </span>
 
         {order.brand ? (

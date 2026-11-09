@@ -289,6 +289,7 @@ const enUSNovoPedido = {
       sumCard: "Card · {{kind}} on the terminal",
       sumCardNoKind: "Card",
       sumPix: "Pix · confirm the payment",
+      sumVoucher: "Voucher · confirm the payment",
       sumPickupCash: "Cash at pickup",
       sumPickupCard: "Card at pickup",
       sumPickupPix: "Pix at pickup",
@@ -346,6 +347,8 @@ const enUSNovoPedido = {
     missing: {
       label: "Missing: {{what}}.",
       intakeLoading: "checking the notes with the server",
+      pickBrand_one: "picking the brand (the item is not sold by the main store)",
+      pickBrand_other: "picking the brand ({{count}} items are not sold by the main store)",
       intakeFailed: "contact with the server for the notes (Try again, at the top)",
       finishBuild: "finish {{name}}",
       resolveLines_one: "fix {{count}} item",

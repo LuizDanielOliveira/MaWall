@@ -374,6 +374,7 @@ export function OrderDetailPanel({
   remoteAuthorityKnown,
   reviewing,
   actionError = null,
+  landing = null,
   onDismissActionError,
   onAccept,
   onReject,
@@ -421,6 +422,8 @@ export function OrderDetailPanel({
    * pedido, que so sai quando ele age ou a dispensa.
    */
   actionError?: string | null;
+  /** O pouso do novo pedido (troco, falta receber), enquanto ele esta aberto. */
+  landing?: { tone: "ok" | "warn"; text: string } | null;
   onDismissActionError?: () => void;
   onAccept: () => Promise<boolean>;
   onReject: (reason: string, cancellationCode?: string) => Promise<boolean>;
@@ -1527,6 +1530,11 @@ export function OrderDetailPanel({
                 * interrompe — nao e um comentario sobre o que ja aconteceu, e uma
                 * decisao pendente.
                 */}
+              {landing ? (
+                <p className="order-detail-landed" data-tone={landing.tone} role="status">
+                  {landing.text}
+                </p>
+              ) : null}
               {actionError && (
                 <p
                   className="order-detail-action-error"

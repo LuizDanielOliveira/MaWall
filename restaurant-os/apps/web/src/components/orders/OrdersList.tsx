@@ -65,6 +65,7 @@ export function OrdersList({
   loading,
   scheduledByOrderId,
   newOrderIds,
+  landing,
   disputeDeadlineByOrderId,
   doneExpanded,
   layoutKey = "",
@@ -89,6 +90,8 @@ export function OrdersList({
   scheduledByOrderId?: ReadonlyMap<string, string | null>;
   /** Chegaram depois da primeira leitura autoritativa: ganham o selo NOVO. */
   newOrderIds?: ReadonlySet<string>;
+  /** O pouso do novo pedido (troco, falta receber): fica no proprio pedido. */
+  landing?: { orderId: string; tone: "ok" | "warn"; text: string } | null;
   /** Prazo da disputa aberta, por pedido. */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
   doneExpanded: boolean;
@@ -210,6 +213,7 @@ export function OrdersList({
                         scheduledByOrderId,
                       )}
                       isNew={newOrderIds?.has(order.id)}
+                      landing={landing && landing.orderId === order.id ? landing : undefined}
                       disputeDeadlineByOrderId={disputeDeadlineByOrderId}
                       onSelect={onSelect}
                     />

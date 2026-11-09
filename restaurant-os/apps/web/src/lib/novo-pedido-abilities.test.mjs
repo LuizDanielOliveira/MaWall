@@ -34,6 +34,12 @@ test("atendente sem `bill.payment.register`: o Cobrar agora some", () => {
   assert.equal(can.receive, false);
 });
 
+test("Cobrar agora exige so o que o servidor cobra: `bill.payment.register` (sem `bill.view`, como o Vender)", () => {
+  const can = novoPedidoAbilities({ permissions: ["order.view", "order.create", "product.view", "bill.payment.register"] });
+  assert.equal(can.receive, true, "a permissao que o POST /bills/:id/payments cobra nao bastou");
+  assert.equal(novoPedidoAbilities({ permissions: ["order.view", "order.create", "product.view", "bill.view"] }).receive, false);
+});
+
 test("entrega so com a permissao E a capacidade de entregas ligada", () => {
   const permissions = [...caixa, "delivery.create", "delivery.view"];
   assert.equal(novoPedidoAbilities({ permissions }).delivery, false);

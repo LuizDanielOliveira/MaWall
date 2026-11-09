@@ -161,6 +161,11 @@ export function setupNovoPedido(options = {}) {
     products: async () => options.products ?? CATALOG,
     product: async (_token, id) => (options.products ?? CATALOG).find((item) => item.id === id),
     cashRegisterCurrent: async () => options.cashRegister ?? { cashRegister: { status: "OPEN" } },
+    // As flags operacionais (como o Vender): abertas a quem opera.
+    operationalFlags: async () => ({
+      allowOverpayment: options.allowOverpayment ?? false,
+      allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
+    }),
     registerBillPayment: async (_token, billId, body) => {
       calls.payments.push({ billId, body: structuredClone(body) });
       const next = payQueue.shift() ?? { ok: true };
@@ -252,15 +257,17 @@ export function setupNovoPedido(options = {}) {
       }),
     },
     "../../app/use-branch-settings-context": {
+      // `settings: null` = quem nao tem `settings.view` (o garcom de fabrica).
       useBranchSettingsContext: () => ({
-        settings: {
+        settings: options.settings === null ? null : {
           allowOverpayment: options.allowOverpayment ?? false,
           publicOrderMaxChangeCents: 10_000,
           requireOpenCashRegisterForPayments: false,
           allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
           serviceFeePercent: options.serviceFeePercent === undefined ? 10 : options.serviceFeePercent,
           requireCleanBeforeNewSession: true,
-          publicOrderAcceptsVoucher: false,
+          publicOrderAcceptsVoucher: options.acceptsVoucher ?? false,
+          ...(options.settings ?? {}),
         },
       }),
     },

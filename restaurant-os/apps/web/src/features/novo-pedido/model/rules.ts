@@ -47,7 +47,8 @@ export type MissingCode =
   | "changeShort"
   | "changeMax"
   | "intakeLoading"
-  | "intakeFailed";
+  | "intakeFailed"
+  | "pickBrand";
 
 export type Missing = {
   code: MissingCode;
@@ -80,7 +81,8 @@ export type Missing = {
     | "table"
     | "reopen"
     | "foreign"
-    | "intake";
+    | "intake"
+    | "pickBrand";
   /** E coisa do passo 1 (cliente e endereco). */
   client?: boolean;
 };
@@ -92,6 +94,11 @@ export type RuleContext = {
   canReceive: boolean;
   /** Linhas que nao sao da marca do pedido (contadas fora, pela lente). */
   otherBrandLines?: number;
+  /**
+   * Sem marca escolhida: linhas que a loja principal nao vende e que sao de
+   * duas ou mais marcas (o pedido nao pode sair sem `brandId`).
+   */
+  mainExcludedLines?: number;
   /** Sem caixa aberto, receber agora pede o motivo da carteira. */
   walletNeeded?: boolean;
   walletReason?: string;
@@ -263,6 +270,9 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   }
   if (ctx.otherBrandLines) {
     return { code: "otherBrand", count: ctx.otherBrandLines, focus: "brand" };
+  }
+  if (ctx.mainExcludedLines) {
+    return { code: "pickBrand", count: ctx.mainExcludedLines, focus: "pickBrand" };
   }
   const name = draft.customer.name.trim();
   if ((channel === "retirada" || channel === "balcao") && name.length === 1) {
