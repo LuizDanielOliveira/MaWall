@@ -130,7 +130,8 @@ test("trocar de canal nunca apaga: balcao -> retirada -> balcao mantem itens e n
   await input($("#np-who-name"), "Paulo");
   await click(button("novoPedido.channel.retirada"));
   assert.equal($(".np-seg [aria-checked='true']").textContent.includes("retirada"), true);
-  assert.equal($("#np-who-name").value, "Paulo");
+  // No largo a retirada mostra quem retira no resumo da sacola (prototipo).
+  assert.match($("#np-who-sum").textContent, /Paulo/);
   assert.equal($$(".np-lines .np-line").length, 1);
   await click(button("novoPedido.channel.balcao"));
   assert.equal($("#np-who-name").value, "Paulo");
@@ -223,12 +224,22 @@ test("retirada pede nome ou telefone; letras no Telefone vao para o Nome (M5)", 
   const np = setupNovoPedido();
   const view = await np.open();
   await click(button("novoPedido.channel.retirada"));
+  // Largo: a retirada abre no passo 1 "Para quem", com o foco no Telefone.
+  await waitFor(() => document.activeElement?.id === "np-who-phone", "o passo 1 da retirada nao pos o foco no Telefone");
+  await click($("#np-skip"));
+  await waitFor(() => tile("Coca-Cola Lata"));
   await click(tile("Coca-Cola Lata"));
   assert.match($(".np-falta").textContent, /novoPedido\.missing\.nameOrPhone/);
+  await click($("#np-who-sum"));
+  await waitFor(() => $("#np-who-phone"));
   await input($("#np-who-phone"), "Marcos");
   assert.equal($("#np-who-name").value, "Marcos");
   assert.equal($("#np-who-phone").value, "");
   assert.equal($(".np-falta").textContent, "");
+  // 73: Enter no Nome com a retirada pronta vai aos itens (a busca).
+  $("#np-who-name").focus();
+  await key($("#np-who-name"), { key: "Enter" });
+  await waitFor(() => document.activeElement?.id === "np-search", "Enter no Nome pronto nao foi aos itens");
   await view.unmount();
 });
 

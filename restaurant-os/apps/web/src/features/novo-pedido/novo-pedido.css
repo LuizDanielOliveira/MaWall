@@ -2339,6 +2339,24 @@
   border-color: var(--ros-brand);
 }
 
+/* O teto da observacao, perto dele (a entrega guarda 200). */
+.np-notecount {
+  align-self: flex-end;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-notecount[data-over] {
+  color: var(--ros-danger-strong);
+}
+
+/* "Cobra o sabor mais caro" na linha da pizza meio a meio. */
+.np-ch.np-rule {
+  color: var(--ros-text-soft);
+}
+
 .np-pay {
   display: flex;
   flex: none;

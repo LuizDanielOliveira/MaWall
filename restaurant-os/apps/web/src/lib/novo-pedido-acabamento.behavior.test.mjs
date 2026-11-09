@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { click, input, loadComponent, waitFor } from "./test-support/component-harness.mjs";
+import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+
+/*
+ * ACABAMENTO DO NOVO PEDIDO (revisao W0-W3, achados 12, 15/17, 20/30, 27, 38,
+ * 44, 58, 61 e 65).
+ */
+
+test.beforeEach(() => {
+  clearHeld();
+  document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
+});
+
+const phone = loadComponent("features/novo-pedido/model/phone.ts");
+const draftModel = loadComponent("features/novo-pedido/model/draft.ts");
+
+test("12: o telefone nunca termina num separador, entao Backspace sempre apaga um digito", () => {
+  assert.equal(phone.formatPhone("1"), "(1");
+  assert.equal(phone.formatPhone("15"), "(15");
+  assert.equal(phone.formatPhone("159"), "(15) 9");
+  for (let n = 1; n <= 11; n += 1) {
+    const shown = phone.formatPhone("15998124410".slice(0, n));
+    assert.ok(/\d$/.test(shown), `${n} digitos terminam em separador: "${shown}"`);
+  }
+});
+
+test("58: nome ate 120 e sacola ate 50 linhas, como o servidor (a 51a linha nao entra e avisa)", () => {
+  let draft = draftModel.newDraft({ owner: { tenantId: "t", branchId: "b", userId: "u" }, channel: "balcao", brandId: null, key: "k" });
+  draft = draftModel.reduceDraft(draft, { type: "customer", patch: { name: "x".repeat(200) } });
+  assert.equal(draft.customer.name.length, 120);
+  const line = (index) => ({ key: `l${index}`, productId: `p${index}`, name: `P${index}`, qty: 1, modifiers: [], summary: "", note: "", unitCents: 100, baseCents: 100 });
+  for (let index = 0; index < 50; index += 1) draft = draftModel.reduceDraft(draft, { type: "add", line: line(index) });
+  assert.equal(draft.lines.length, 50);
+  const extra = draftModel.addLine(draft, line(50));
+  assert.equal(extra.full, true, "a 51a linha nao avisou");
+  assert.equal(extra.draft.lines.length, 50);
+});
+
+test("20/30: telefone sem DDD (9 digitos) vai no corpo como digitado; comecado (5) trava com Falta", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(button("novoPedido.channel.retirada"));
+  await waitFor(() => $("#np-who-phone"), "o passo 1 da retirada nao abriu");
+  await input($("#np-who-phone"), "99812");
+  await input($("#np-who-name"), "Rita");
+  await key($("#np-who-name"), { key: "Enter" });
+  await waitFor(() => tile("Batata Trufada"), "Enter no Nome pronto nao foi aos itens");
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  assert.equal(np.calls.direct.length, 0, "saiu com telefone pela metade, calado");
+  assert.match($("#np-falta").textContent, /novoPedido\.missing\.phoneShort/);
+  await click($("#np-who-sum"));
+  await waitFor(() => $("#np-who-phone"));
+  await input($("#np-who-phone"), "998124410");
+  await key($("#np-who-phone"), { key: "Enter" });
+  await waitFor(() => tile("Batata Trufada"));
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.equal(np.calls.direct[0].body.customerPhone, "998124410", "o telefone sem DDD sumiu do corpo");
+  await view.unmount();
+});
+
+test("27: colar 'nome + telefone' no Telefone separa: letras no Nome, digitos no Telefone", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(button("novoPedido.channel.retirada"));
+  await waitFor(() => $("#np-who-phone"), "o passo 1 da retirada nao abriu");
+  const field = $("#np-who-phone");
+  const paste = new window.Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "Marcos +55 15 99812-4410" } });
+  field.dispatchEvent(paste);
+  await settle(30);
+  assert.equal($("#np-who-name").value, "Marcos");
+  assert.equal($("#np-who-phone").value, "(15) 99812-4410", "os digitos colados se perderam");
+  await view.unmount();
+});
+
+test("15/17: a observacao da entrega acima de 200 nao corta calada: o contador avisa e o envio espera", async () => {
+  const np = setupNovoPedido({ delivery: true });
+  const view = await np.open();
+  // 260 caracteres escritos no balcao (teto 300) e a troca para a entrega.
+  await click(tile("Batata Trufada"));
+  await click($("#np-note-btn"));
+  await waitFor(() => $("#np-note"));
+  await input($("#np-note"), "a".repeat(260));
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"));
+  assert.equal(np.calls.delivery.length, 0);
+  // O texto continua inteiro e o campo conta contra o teto da entrega.
+  if (!$("#np-note")) await click($("#np-note-btn"));
+  await waitFor(() => $("#np-note"));
+  assert.equal($("#np-note").value.length, 260, "trocar de canal cortou a observacao");
+  assert.match($("#np-note-count")?.textContent ?? "", /novoPedido\.extras\.noteCount 260 200/);
+  assert.equal($("#np-note-count").hasAttribute("data-over"), true);
+  await view.unmount();
+  // A regra com a entrega completa: o que falta e encurtar (-60), nao outra coisa.
+  const rules = loadComponent("features/novo-pedido/model/rules.ts");
+  const ready = {
+    ...draftModel.newDraft({ owner: { tenantId: "t", branchId: "b", userId: "u" }, channel: "entrega", brandId: null, key: "k2" }),
+    note: "a".repeat(260),
+    customer: { name: "Juliana Prado", phone: "15996302214", customerId: null },
+    payment: { mode: "depois", method: "cartao", cardKind: null, cashCents: null, editing: false },
+    lines: [{ key: "l", productId: "p", name: "P", qty: 1, modifiers: [], summary: "", note: "", unitCents: 100, baseCents: 100 }],
+    address: {
+      query: "",
+      place: { id: "x", label: "Rua A, 10", street: "Rua A", houseNumber: "10", lat: -23.5, lng: -47.4, whole: true, kind: "address" },
+      number: "10",
+      noNumber: false,
+      complement: "",
+      reference: "",
+      pin: null,
+      approxOk: true,
+      confirmed: true,
+      tried: false,
+      quote: { state: "ready", feeCents: 500, km: 2, out: false, label: "Rua A, 10", lat: -23.5, lng: -47.4, etaMinutes: 10 },
+      force: false,
+      reason: "",
+    },
+  };
+  assert.equal(rules.noteMax("entrega"), 200);
+  assert.equal(rules.noteMax("balcao"), 300);
+  assert.deepEqual(rules.missing(ready, { canReceive: true, changeLimit: 10_000 }), { code: "noteLong", count: 60, focus: "note" });
+  assert.equal(rules.missing({ ...ready, note: "a".repeat(200) }, { canReceive: true, changeLimit: 10_000 }), null);
+});
+
+test("38: a pizza meio a meio diz na linha que cobra o sabor mais caro", async () => {
+  const option = (id, priceCents = 0, extra = {}) => ({ id, name: id, priceCents, isActive: true, ...extra });
+  const group = (id, modifiers, extra = {}) => ({
+    id,
+    name: id,
+    isActive: true,
+    isRequired: false,
+    minSelected: 0,
+    maxSelected: 1,
+    pricingMode: "ADDITIVE",
+    builderRole: "STANDARD",
+    modifiers,
+    ...extra,
+  });
+  const tamanho = group("tamanho", [option("Grande", 0, { priceMultiplierBps: 10000 })], {
+    builderRole: "SIZE",
+    isRequired: true,
+    minSelected: 1,
+    maxSelected: 1,
+  });
+  const sabores = group("sabores", [option("Calabresa", 5400), option("Quatro queijos", 4900)], {
+    builderRole: "HALVES",
+    pricingMode: "MAX_OF_SELECTED",
+    isRequired: true,
+    minSelected: 1,
+    maxSelected: 2,
+  });
+  const pizza = {
+    id: "pz",
+    name: "Pizza salgada",
+    priceCents: 0,
+    isActive: true,
+    isAvailable: true,
+    sortOrder: 0,
+    categoryId: "lanches",
+    category: { id: "lanches", name: "Lanches", sortOrder: 1, isActive: true, brands: [] },
+    kitchenStationId: "k",
+    kitchenStation: { id: "k", isActive: true },
+    builderKind: "HALF_AND_HALF",
+    modifierGroups: [{ modifierGroup: tamanho }, { modifierGroup: sabores }],
+  };
+  const np = setupNovoPedido({ products: [pizza] });
+  const view = await np.open();
+  await click(tile("Pizza salgada"));
+  await waitFor(() => $(".np-build"), "a montagem nao abriu");
+  const half = $$(".np-build button").find((element) => /novoPedido\.build\.half/.test(element.textContent) && !/Short/.test(element.textContent));
+  if (half) await click(half);
+  for (const name of ["Calabresa", "Quatro queijos"]) {
+    const chip = await waitFor(() => $$(".np-build button").find((element) => element.textContent.includes(name)), `o sabor ${name} nao apareceu`);
+    void chip;
+    await click($$(".np-build button").find((element) => element.textContent.includes(name)));
+  }
+  await click($("#np-build-add"));
+  await waitFor(() => $(".np-lines .np-line"), "a pizza nao entrou");
+  assert.match($(".np-lines .np-line").textContent, /novoPedido\.cart\.pizzaRule/, "a linha nao diz que cobra o sabor mais caro");
+  await view.unmount();
+});
+
+test("65: esvaziar a sacola diz 'tirados da sacola', nao 'na troca de marca'", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click(tile("Coca-Cola Lata"));
+  const menu = $("#np-cartmenu") ?? $$("button").find((element) => /novoPedido\.cart\.menu/.test(element.getAttribute("aria-label") ?? ""));
+  await click(menu);
+  const empty = () => $$("button").find((element) => element.textContent.trim() === "novoPedido.cart.empty");
+  await waitFor(empty, "o Esvaziar nao apareceu");
+  await click(empty());
+  const doIt = () => $$("button").find((element) => element.textContent.includes("novoPedido.cart.emptyDo"));
+  await waitFor(doIt, "a confirmacao do Esvaziar nao apareceu");
+  await click(doIt());
+  await waitFor(() => /novoPedido\.cart\.emptied 2/.test($(".np-removed")?.textContent ?? ""), "o desfazer nao disse 'tirados da sacola'");
+  assert.doesNotMatch($(".np-removed").textContent, /novoPedido\.brand\.removed/);
+  await view.unmount();
+});
+
+test("61: o endereco recente guarda o numero conferido e nao pede conferir de novo", () => {
+  const recent = loadComponent("features/novo-pedido/model/recent-places.ts");
+  const entrega = loadComponent("features/novo-pedido/model/entrega.ts");
+  const storage = new Map();
+  const fake = {
+    getItem: (name) => (storage.has(name) ? storage.get(name) : null),
+    setItem: (name, value) => storage.set(name, String(value)),
+    removeItem: (name) => storage.delete(name),
+  };
+  const owner = { tenantId: "t", branchId: "b", userId: "u" };
+  const place = { id: "rua", label: "Rua Dom Aguirre", street: "Rua Dom Aguirre", houseNumber: null, lat: -23.5, lng: -47.4, approx: true, whole: false, kind: "street", city: "Sorocaba", state: "SP", district: "Centro" };
+  const address = { ...entrega.emptyAddress?.() ?? {}, query: "", place, number: "1502", noNumber: false, complement: "", reference: "", pin: null, approxOk: true, confirmed: true, tried: false, quote: null, force: false, reason: "" };
+  recent.rememberPlace(owner, { address }, { storage: fake, now: 1 });
+  const [back] = recent.readRecent(owner, { storage: fake, now: 2 });
+  assert.equal(back.place.houseNumber, "1502", "o numero conferido nao ficou no lugar recente");
+});
+
+void key;

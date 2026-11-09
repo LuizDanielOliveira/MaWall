@@ -139,7 +139,7 @@ export async function ordersReactivationFixture(t, {
   const { OrdersCenter } = loadComponent(source, stubs);
   const properties = {
     token: "synthetic-cookie", tables: [], canView: true,
-    canCreate: false, canCreateDelivery: false, canCancel: false, canReview: true,
+    canCreate: false, canCancel: false, canReview: true,
     canSignalReady: false, canConfirmDelivery: false, canDispatch: false,
     realtimeActive: true, onOpenTable() {}, onGoToKitchen() {},
     onGoToBar() {}, onGoToBilling() {}, onRefreshOperation: async () => {},

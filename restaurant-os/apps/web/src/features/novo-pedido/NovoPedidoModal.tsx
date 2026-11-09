@@ -38,13 +38,18 @@ import { useModalKeys, type KeyBridge } from "./hooks/use-modal-keys";
 import { NpContext, useNp } from "./np-context";
 import { CHANNELS, type Owner } from "./model/draft";
 import { discardDraft, heldVersion, pendingDiscard, readHeld, subscribeHeld, undoDiscard, type HeldDraft } from "./model/draft-store";
-import { deliveryClientMissing, itemCount, totalOf } from "./model/rules";
+import {
+  deliveryClientMissing,
+  itemCount,
+  totalOf,
+  pickupWhoDone,
+} from "./model/rules";
 import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
 import { Builder } from "./ui/Builder";
 import { Conferir } from "./ui/Conferir";
-import { Falta, PayStatus, Primary, Sacola } from "./ui/Sacola";
+import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
 import { Money, PopFrame } from "./ui/bits";
 
@@ -154,7 +159,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   if (!portalTarget) return null;
   const { mode, ui, draft, t } = np;
   const onMesa = draft.channel === "mesa";
-  const onClient = (draft.channel === "entrega" || onMesa) && ui.tab === "client";
+  // Retirada tem passo 1 so no modo largo, como no prototipo ("Para quem").
+  const onPickup = draft.channel === "retirada" && mode === "wide";
+  const onClient = (draft.channel === "entrega" || onMesa || onPickup) && ui.tab === "client";
   const step1 = (
     <Suspense
       fallback={
@@ -164,7 +171,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
         </div>
       }
     >
-      {onMesa ? <MesaPanel /> : <ClienteEntrega />}
+      {onMesa ? <MesaPanel /> : onPickup ? <PickupStep /> : <ClienteEntrega />}
     </Suspense>
   );
   let body;
@@ -649,14 +656,15 @@ function mesaStep(np: ReturnType<typeof useNp>) {
 function Progress() {
   const np = useNp();
   const { t, ui, draft, mode } = np;
-  if (mode !== "wide" || (draft.channel !== "entrega" && draft.channel !== "mesa")) return null;
+  if (mode !== "wide" || draft.channel === "balcao") return null;
   if (ui.tab !== "client" && ui.view === "build") return null;
   const onClient = ui.tab === "client";
   const mesa = draft.channel === "mesa";
+  const pickup = draft.channel === "retirada";
   const step = mesa ? mesaStep(np) : null;
-  const done = step ? step.done : clientDone(draft);
-  const lack = step ? step.lack : deliveryClientMissing(draft);
-  const label = mesa ? t("novoPedido.mesa.step1") : t("novoPedido.entrega.step1");
+  const done = step ? step.done : pickup ? pickupWhoDone(draft) : clientDone(draft);
+  const lack = step ? step.lack : pickup ? (done ? null : { code: "nameOrPhone" as const, name: "", count: 0 }) : deliveryClientMissing(draft);
+  const label = mesa ? t("novoPedido.mesa.step1") : pickup ? t("novoPedido.who.forWhomPickup") : t("novoPedido.entrega.step1");
   const first = onClient ? (
     <span className="np-prog-step" aria-current="step" key="s1">
       <i>1</i>

@@ -15,7 +15,7 @@ import type { PanelPaymentChoice } from "../../../lib/api";
 import { realBrandId } from "../../../lib/brand-lens";
 import type { Draft } from "./draft";
 import { addressOf, composeAddress, pointOf } from "./entrega";
-import { onlyDigits, totalOf } from "./rules";
+import { onlyDigits, PHONE_MIN_SEND, totalOf } from "./rules";
 
 export type DirectItem = {
   productId: string;
@@ -90,7 +90,7 @@ export function directBody(draft: Draft, ctx: PayloadContext): DirectBody {
     channel: draft.channel === "retirada" ? "TAKEAWAY" : "COUNTER",
     ...(brandId ? { brandId } : {}),
     ...(name ? { customerName: name } : {}),
-    ...(phone.length >= 10 ? { customerPhone: phone } : {}),
+    ...(phone.length >= PHONE_MIN_SEND ? { customerPhone: phone } : {}),
     ...(note ? { fulfillmentNote: note } : {}),
     ...(payment ? { payment } : {}),
     items: draft.lines.map((line) => {
@@ -196,7 +196,7 @@ export function deliveryBody(draft: Draft, ctx: DeliveryContext): DeliveryBody {
   const reason = address.reason.trim();
   return {
     customerName: draft.customer.name.trim(),
-    ...(phone.length >= 10 ? { phone } : {}),
+    ...(phone.length >= PHONE_MIN_SEND ? { phone } : {}),
     address: composeAddress(address),
     ...(point ? { lat: point.lat, lng: point.lng } : {}),
     ...(quote?.out && address.force && reason.length >= 3 ? { outOfRangeReason: reason.slice(0, 200) } : {}),

@@ -23,7 +23,9 @@ export function normalizePhone(raw: string, defaultDdd: string | null = null): s
 export function formatPhone(value: string): string {
   const digits = onlyDigits(value).slice(0, 11);
   if (!digits) return "";
-  if (digits.length <= 2) return `(${digits}${digits.length === 2 ? ") " : ""}`;
+  // O ") " so entra com o 3o digito: nenhum comprimento termina em
+  // separador, entao Backspace no fim sempre apaga um digito (12).
+  if (digits.length <= 2) return `(${digits}`;
   const ddd = digits.slice(0, 2);
   const rest = digits.slice(2);
   let body = rest;

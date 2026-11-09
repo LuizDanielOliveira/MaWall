@@ -25,8 +25,19 @@ import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
 import { payText } from "./pay-text";
 import type { Line, PayMethod } from "../model/draft";
-import { isFrozen } from "../model/draft";
-import { itemCount, itemsTotal, onlyDigits, pickupWhoDone, receivedChips } from "../model/rules";
+import {
+  MAX_NAME,
+  isFrozen,
+} from "../model/draft";
+import {
+  itemCount,
+  itemsTotal,
+  onlyDigits,
+  pickupWhoDone,
+  receivedChips,
+  noteMax,
+  PHONE_MIN_SEND,
+} from "../model/rules";
 import { addressOf, clientDone, deliveryFee, quoteReady, arrivalAt } from "../model/entrega";
 import { changeSuggestions } from "../../../components/orders/payment-choice";
 import { formatNumber, formatTime } from "../../../ui/formatters";
@@ -92,7 +103,21 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
 
   return (
     <>
-      {draft.channel === "entrega" ? <QuemPede /> : draft.channel === "mesa" ? <QuemMesa /> : <Who />}
+      {draft.channel === "entrega" ? (
+        <QuemPede />
+      ) : draft.channel === "mesa" ? (
+        <QuemMesa />
+      ) : draft.channel === "retirada" && np.mode === "wide" ? (
+        <QuemRetira />
+      ) : (
+        <Who />
+      )}
+      {ui.cartFull ? (
+        <p className="np-msg" data-tone="warn" role="status" id="np-cartfull" key={`full${ui.cartFull}`}>
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>{t("novoPedido.catalog.warnFull")}</span>
+        </p>
+      ) : null}
       <div className="np-carthead">
         <h3 className="np-sec-h">
           {t("novoPedido.cart.items")}
@@ -145,7 +170,16 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       ) : null}
       {ui.brandUndo ? (
         <div className="np-removed" key={`bu${ui.brandUndo.at}`}>
-          <span>{t("novoPedido.brand.removed", { count: ui.brandUndo.count })}</span>
+          <span>
+            {t(
+              ui.brandUndo.reason === "empty"
+                ? "novoPedido.cart.emptied"
+                : ui.brandUndo.reason === "conflict"
+                  ? "novoPedido.brand.conflictRemoved"
+                  : "novoPedido.brand.removed",
+              { count: ui.brandUndo.count },
+            )}
+          </span>
           <button type="button" id="np-undo-brand" className="np-link" onClick={np.act.undoBrand}>
             <Undo2 size={16} aria-hidden="true" />
             {t("novoPedido.cart.undo")}
@@ -306,6 +340,7 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
           <span className="np-nm">{line.name}</span>
         </span>
         {line.summary ? <span className="np-ch">{line.summary}</span> : null}
+        {line.rule ? <span className="np-ch np-rule">{t("novoPedido.cart.pizzaRule")}</span> : null}
         {line.note ? (
           np.itemNotes || draft.channel === "mesa" ? (
             <span className="np-ch">{t("novoPedido.cart.itemNote", { note: line.note })}</span>
@@ -452,7 +487,7 @@ function QuemPede() {
   const place = address.place;
   const quote = quoteReady(address);
   const name = draft.customer.name.trim();
-  const phone = onlyDigits(draft.customer.phone).length >= 10 ? formatPhone(draft.customer.phone) : "";
+  const phone = onlyDigits(draft.customer.phone).length >= PHONE_MIN_SEND ? formatPhone(draft.customer.phone) : "";
   const done = clientDone(draft);
   const title = name ? (phone ? `${name} · ${phone}` : name) : phone || t("novoPedido.entrega.whoTitle");
   let street = "";
@@ -546,7 +581,51 @@ function QuemMesa() {
   );
 }
 
-function Who() {
+/**
+ * Retirada no modo largo (prototipo aprovado): o passo 1 "Para quem" na
+ * coluna de trabalho. Telefone ou nome; os clientes salvos aparecem ao
+ * digitar (o "Retiraram ha pouco" espera a S6).
+ */
+export function PickupStep() {
+  const np = useNp();
+  return (
+    <div className="np-s1 np-s1-one np-client np-pickup">
+      <div className="np-s1-form">
+        <Who step />
+        <p className="np-help">{np.t("novoPedido.who.pickupHelp")}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Retirada no modo largo: o resumo de quem retira (o passo 1 e o lugar de editar). */
+function QuemRetira() {
+  const np = useNp();
+  const { t, draft } = np;
+  const name = draft.customer.name.trim();
+  const phone = onlyDigits(draft.customer.phone).length >= PHONE_MIN_SEND ? formatPhone(draft.customer.phone) : "";
+  const done = pickupWhoDone(draft);
+  const title = name ? (phone ? `${name} · ${phone}` : name) : phone || t("novoPedido.who.forWhomPickup");
+  return (
+    <button
+      type="button"
+      className="np-who-sum"
+      id="np-who-sum"
+      data-done={done ? "" : undefined}
+      data-missing={done ? undefined : ""}
+      onClick={np.act.goClient}
+      aria-label={t("novoPedido.who.pickupAria", { who: title })}
+    >
+      {done ? <Check size={18} aria-hidden="true" className="np-ok" /> : <User size={18} aria-hidden="true" />}
+      <span className="np-tx">
+        <b>{title}</b>
+      </span>
+      <span className="np-lnk">{done ? t("novoPedido.entrega.change") : t("novoPedido.entrega.complete")}</span>
+    </button>
+  );
+}
+
+function Who({ step = false }: { step?: boolean }) {
   const np = useNp();
   const { t, draft, ui, setUi } = np;
   const channel = draft.channel;
@@ -601,7 +680,7 @@ function Who() {
   };
   const done = channel === "retirada" && pickupWhoDone(draft);
   return (
-    <section className="np-who" aria-label={t("novoPedido.who.forWhom")}>
+    <section className={`np-who${step ? " np-who-step" : ""}`} aria-label={t("novoPedido.who.forWhom")}>
       <span className="np-lbl">
         {channel === "retirada" ? t("novoPedido.who.forWhomPickup") : t("novoPedido.who.forWhom")}
         {done ? <Check size={14} aria-hidden="true" className="np-ok" /> : null}
@@ -609,8 +688,9 @@ function Who() {
       <div className="np-row">
         <input
           id="np-who-name"
-          data-autofocus={channel === "retirada" && np.mode === "wide" ? "" : undefined}
+          data-autofocus={undefined}
           className="np-input"
+          maxLength={MAX_NAME}
           autoComplete="off"
           disabled={frozen}
           placeholder={channel === "balcao" ? t("novoPedido.who.callPlaceholder") : t("novoPedido.who.pickupNamePlaceholder")}
@@ -635,12 +715,14 @@ function Who() {
             listKeys(event);
             if (!event.defaultPrevented && event.key === "Enter") {
               event.preventDefault();
-              np.act.focus(channel === "retirada" && !onlyDigits(phone).length ? "#np-who-phone" : "#np-search");
+              if (channel === "retirada" && !pickupWhoDone(draft)) np.act.focus("#np-who-phone");
+              else np.act.toItems();
             }
           }}
         />
         <input
           id="np-who-phone"
+          data-autofocus={step ? "" : undefined}
           className="np-input"
           inputMode="tel"
           autoComplete="off"
@@ -648,6 +730,18 @@ function Who() {
           placeholder={t("novoPedido.who.phonePlaceholder")}
           aria-label={t("novoPedido.who.phone")}
           value={formatPhone(phone)}
+          onPaste={(event) => {
+            const pasted = splitPhoneInput(event.clipboardData.getData("text"));
+            if (!pasted.letters || pasted.phone.length < PHONE_MIN_SEND) return;
+            event.preventDefault();
+            const next = normalizePhone(pasted.phone);
+            np.dispatch({
+              type: "customer",
+              patch: { name: `${name}${name && !name.endsWith(" ") ? " " : ""}${pasted.letters}`.trimStart(), phone: next, customerId: null },
+            });
+            setTerm(next);
+            setIndex(0);
+          }}
           onChange={(event) => {
             const { phone: digits, letters } = splitPhoneInput(event.target.value);
             if (letters) {
@@ -665,7 +759,8 @@ function Who() {
             listKeys(event);
             if (!event.defaultPrevented && event.key === "Enter") {
               event.preventDefault();
-              np.act.focus("#np-search");
+              if (channel === "retirada" && !pickupWhoDone(draft)) np.act.focus("#np-who-name");
+              else np.act.toItems();
             }
           }}
         />
@@ -725,7 +820,8 @@ function Extras() {
         </div>
         <textarea
           id="np-note"
-          maxLength={300}
+          maxLength={Math.max(noteMax(draft.channel), draft.note.length)}
+          aria-describedby={draft.note.length > noteMax(draft.channel) - 30 ? "np-note-count" : undefined}
           disabled={isFrozen(draft)}
           placeholder={
             draft.channel === "retirada"
@@ -739,6 +835,11 @@ function Extras() {
           value={draft.note}
           onChange={(event) => np.dispatch({ type: "note", note: event.target.value })}
         />
+        {draft.note.length > noteMax(draft.channel) - 30 ? (
+          <span className="np-notecount" id="np-note-count" data-over={draft.note.length > noteMax(draft.channel) ? "" : undefined}>
+            {t("novoPedido.extras.noteCount", { used: draft.note.length, max: noteMax(draft.channel) })}
+          </span>
+        ) : null}
       </div>
     );
   }

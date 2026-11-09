@@ -2,7 +2,12 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
-import { itemCount, itemsTotal, onlyDigits } from "../model/rules";
+import {
+  itemCount,
+  itemsTotal,
+  onlyDigits,
+  PHONE_MIN_SEND,
+} from "../model/rules";
 import { formatPhone } from "../model/phone";
 import { Pager } from "./bits";
 import { Falta, LineRow, PayStatus, Primary, Removed } from "./Sacola";
@@ -63,7 +68,7 @@ export function Conferir() {
 
   const total = np.total;
   const name = draft.customer.name.trim();
-  const phone = onlyDigits(draft.customer.phone).length >= 10 ? formatPhone(draft.customer.phone) : "";
+  const phone = onlyDigits(draft.customer.phone).length >= PHONE_MIN_SEND ? formatPhone(draft.customer.phone) : "";
   const brand = np.brandName(draft.brandId);
   const address = draft.channel === "entrega" ? addressOf(draft) : null;
   const quote = address ? quoteReady(address) : null;

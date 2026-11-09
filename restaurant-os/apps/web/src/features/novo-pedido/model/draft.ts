@@ -38,6 +38,8 @@ export type LineProblem = {
 };
 
 export type Line = {
+  /** Pizza meio a meio com dois sabores: cobra o sabor mais caro (o texto vai na linha). */
+  rule?: "max";
   key: string;
   productId: string;
   /** Nome do produto quando a linha entrou (a sacola le de volta sem rede). */
@@ -159,6 +161,9 @@ export const EMPTY_PAYMENT: Payment = Object.freeze({
 }) as Payment;
 
 export const MAX_LINE_QTY = 100;
+/** O servidor recusa nome acima de 120 e sacola acima de 50 linhas (58). */
+export const MAX_NAME = 120;
+export const MAX_LINES = 50;
 
 /** Os campos do endereco vazio (o mesmo de `entrega.ts`, sem importar valor). */
 const EMPTY_ADDRESS_SHAPE = {
@@ -294,7 +299,7 @@ function afterLinesChanged(draft: Draft): Draft {
  * Soma a linha ao rascunho. Linha com a mesma assinatura soma quantidade (e
  * a chave dela continua a mesma); senao entra no fim.
  */
-export function addLine(draft: Draft, line: Line): { draft: Draft; key: string } {
+export function addLine(draft: Draft, line: Line): { draft: Draft; key: string; full?: boolean } {
   const signature = lineSignature(line);
   const existing = draft.lines.find(
     (candidate) => candidate.key !== line.key && lineSignature(candidate) === signature,
@@ -312,6 +317,7 @@ export function addLine(draft: Draft, line: Line): { draft: Draft; key: string }
       },
     };
   }
+  if (draft.lines.length >= MAX_LINES) return { key: line.key, draft, full: true };
   return {
     key: line.key,
     draft: { ...draft, lines: [...draft.lines, { ...line, qty: clampQty(line.qty) }] },
@@ -337,7 +343,14 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       return { ...draft, brandId: action.brandId, brandAuto: Boolean(action.auto) };
     case "customer":
       if (frozen) return draft;
-      return { ...draft, customer: { ...draft.customer, ...action.patch } };
+      return {
+        ...draft,
+        customer: {
+          ...draft.customer,
+          ...action.patch,
+          ...(action.patch.name !== undefined ? { name: action.patch.name.slice(0, MAX_NAME) } : {}),
+        },
+      };
     case "address": {
       if (frozen) return draft;
       const base = draft.address ?? null;

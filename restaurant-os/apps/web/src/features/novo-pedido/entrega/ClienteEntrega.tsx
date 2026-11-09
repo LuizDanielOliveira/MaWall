@@ -139,7 +139,8 @@ function ClientForm() {
   const [term, setTerm] = useState("");
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState("");
-  const debounced = useDebounced(term.trim(), SUGGEST_DEBOUNCE_MS);
+  // O servidor aceita ate 80 no termo da busca (58).
+  const debounced = useDebounced(term.trim().slice(0, 80), SUGGEST_DEBOUNCE_MS);
   const enabled = np.abilities.customerSuggest && suggestionTermIsUseful(debounced);
   const suggestQuery = useQuery({
     queryKey: ["orders", "customer-suggestions", debounced],
@@ -148,7 +149,7 @@ function ClientForm() {
     retry: false,
     staleTime: 30_000,
   });
-  const settled = enabled && term.trim() === debounced && suggestQuery.isSuccess;
+  const settled = enabled && term.trim().slice(0, 80) === debounced && suggestQuery.isSuccess;
   const suggestions = settled ? (suggestQuery.data ?? []).slice(0, 3) : [];
   // A lista so existe enquanto o caixa esta no telefone ou no nome: seguir
   // para o endereco sem aceitar a fecha (nada fica ocupando a coluna). Com o
@@ -233,6 +234,18 @@ function ClientForm() {
             }}
             onPaste={(event) => {
               const text = event.clipboardData.getData("text");
+              const pasted = splitPhoneInput(text);
+              // "Marcos +55 15 99812-4410": letras no Nome, digitos no Telefone.
+              if (pasted.letters && pasted.phone.length >= 8) {
+                event.preventDefault();
+                const next = normalizePhone(pasted.phone);
+                np.dispatch({
+                  type: "customer",
+                  patch: { name: `${name}${name && !name.endsWith(" ") ? " " : ""}${pasted.letters}`.trimStart(), phone: next, customerId: null },
+                });
+                setTerm(next);
+                return;
+              }
               if (!looksLikePhone(text)) return;
               event.preventDefault();
               const next = normalizePhone(text);
@@ -555,8 +568,8 @@ function ApproxBox({ address, frozen }: { address: DeliveryAddress; frozen: bool
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              np.act.address({ approxOk: true, tried: false });
-              np.act.confirmAddress();
+              // Um Enter so: marca e confirma (o patch entra antes da regra).
+              np.act.confirmAddress(false, { approxOk: true, tried: false });
             }
           }}
         />

@@ -128,6 +128,8 @@ import {
   missing as missingOf,
   primaryLabel,
   totalOf,
+  itemCount,
+  pickupWhoDone,
 } from "../model/rules";
 import type { KeyBridge } from "./use-modal-keys";
 import { modeFor, type Actions, type BuildState, type IntakeState, type Mode, type Np, type Pop, type Ui } from "../np-context";
@@ -163,10 +165,14 @@ export type NovoPedidoProps = {
 /** O ultimo canal usado nesta aba: o modal abre nele. */
 let lastChannel: Channel = "balcao";
 
-/** Abre no passo 1: entrega sem cliente pronto, mesa sem mesa escolhida. */
-function needsStep1(draft: Draft) {
+/**
+ * Abre no passo 1: entrega sem cliente pronto, mesa sem mesa escolhida e,
+ * no modo largo (prototipo aprovado), retirada sem "para quem".
+ */
+function needsStep1(draft: Draft, mode: Mode) {
   if (draft.channel === "entrega") return !clientDone(draft);
   if (draft.channel === "mesa") return !draft.table;
+  if (draft.channel === "retirada") return mode === "wide" && !pickupWhoDone(draft);
   return false;
 }
 
@@ -194,6 +200,7 @@ const INITIAL_UI: Ui = {
   walletReason: "",
   holdFailed: false,
   notice: null,
+  cartFull: null,
 };
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
@@ -259,7 +266,9 @@ export function useNovoPedido(
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  const [ui, setUiState] = useState<Ui>(() => (needsStep1(draft) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI));
+  const [ui, setUiState] = useState<Ui>(() =>
+    needsStep1(draft, modeFor(window.innerWidth)) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI,
+  );
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const setUi = useCallback((patch: Partial<Ui> | ((ui: Ui) => Partial<Ui>)) => {
@@ -750,7 +759,13 @@ export function useNovoPedido(
 
   const pushLine = useCallback(
     (line: Line, from: HTMLElement | null, product: Product) => {
-      const { key } = addLine(draftRef.current, line);
+      const { key, full } = addLine(draftRef.current, line);
+      if (full) {
+        const at = Date.now();
+        setUi({ cartFull: at });
+        later(() => setUi((u) => (u.cartFull === at ? { cartFull: null } : {})), 4_200);
+        return;
+      }
       const merged = key !== line.key;
       autoBrand(product);
       dispatch({ type: "add", line });
@@ -762,7 +777,7 @@ export function useNovoPedido(
       });
       flyToLine(from, key);
     },
-    [autoBrand, flyToLine, setUi],
+    [autoBrand, flyToLine, later, setUi],
   );
 
   const openBuilder = useCallback(
@@ -861,6 +876,8 @@ export function useNovoPedido(
         note: build.note.trim(),
         unitCents: unit,
         baseCents: detail.priceCents,
+        // Meio a meio com os dois sabores: "Cobra o sabor mais caro" (38).
+        ...(build.pizza?.half === "meio" && build.pizza.flavors[0] && build.pizza.flavors[1] ? { rule: "max" as const } : {}),
       };
       if (build.editKey) {
         dispatch({ type: "replace", key: build.editKey, line });
@@ -885,7 +902,7 @@ export function useNovoPedido(
       dispatch({ type: "remove", key });
       setUi({ removed: { line, index, at }, qtyKey: null });
       later(() => setUi((u) => (u.removed?.at === at ? { removed: null } : {})), 6_000);
-      focus(uiRef.current.view === "conferir" ? "#np-undo-full" : "#np-undo-line");
+      focus("#np-undo-full, #np-undo-line");
     },
     [focus, later, setUi],
   );
@@ -970,10 +987,11 @@ export function useNovoPedido(
   );
 
   const confirmAddress = useCallback(
-    (auto = false) => {
+    (auto = false, patch?: Partial<DeliveryAddress>) => {
       const current = draftRef.current;
-      const address = addressOf(current);
       if (isFrozen(current)) return;
+      if (patch) patchAddress(patch);
+      const address = { ...addressOf(current), ...patch };
       if (!address.place) {
         focus("#np-addr");
         return;
@@ -1019,7 +1037,7 @@ export function useNovoPedido(
       if (current.channel === "mesa" && mesaStarted(current.table)) return;
       lastChannel = channel;
       dispatch({ type: "channel", channel });
-      const toClient = needsStep1({ ...current, channel });
+      const toClient = needsStep1({ ...current, channel }, mode);
       setUi((u) => ({
         pop: null,
         popAnchor: null,
@@ -1037,7 +1055,7 @@ export function useNovoPedido(
         focus(toClient ? ".np-table[aria-checked='true'], #np-table-first, #np-tables-retry" : "#np-search");
         return;
       }
-      focus(channel === "retirada" && mode !== "wide" ? "#np-search" : channel === "retirada" ? "#np-who-name" : "#np-search");
+      focus(channel === "retirada" && toClient ? "#np-who-phone" : "#np-search");
     },
     address: (patch) => {
       if (isFrozen(draftRef.current)) return;
@@ -1074,7 +1092,7 @@ export function useNovoPedido(
       patchAddress(unconfirmed({ place: null, query: "", pin: null, approxOk: false, number: "", noNumber: false }));
       focus("#np-addr");
     },
-    confirmAddress: (auto) => confirmAddress(auto),
+    confirmAddress: (auto, patch) => confirmAddress(auto, patch),
     requote: () => {
       const address = addressOf(draftRef.current);
       if (address.confirmed) void runQuote(address);
@@ -1279,7 +1297,7 @@ export function useNovoPedido(
       if (out.length) {
         const at = Date.now();
         setUi({
-          brandUndo: { lines: current.lines, brandId: current.brandId, auto: current.brandAuto, count: out.length, at },
+          brandUndo: { lines: current.lines, brandId: current.brandId, auto: current.brandAuto, count: out.length, at, reason: "brand" },
         });
         later(() => setUi((u) => (u.brandUndo?.at === at ? { brandUndo: null } : {})), 8_000);
         dispatch({ type: "lines", lines: current.lines.filter((line) => !out.includes(line)) });
@@ -1301,7 +1319,15 @@ export function useNovoPedido(
       const at = Date.now();
       const kept = current.lines.filter((line) => !otherBrandKeys.has(line.key));
       setUi({
-        brandUndo: { lines: current.lines, brandId: current.brandId, auto: current.brandAuto, count: current.lines.length - kept.length, at },
+        brandUndo: {
+          lines: current.lines,
+          brandId: current.brandId,
+          auto: current.brandAuto,
+          count: itemCount(current.lines) - itemCount(kept),
+          at,
+          reason: "conflict",
+        },
+        removed: null,
       });
       later(() => setUi((u) => (u.brandUndo?.at === at ? { brandUndo: null } : {})), 8_000);
       dispatch({ type: "lines", lines: kept });
@@ -1310,7 +1336,8 @@ export function useNovoPedido(
       const current = draftRef.current;
       const at = Date.now();
       setUi({
-        brandUndo: { lines: current.lines, brandId: current.brandId, auto: current.brandAuto, count: current.lines.length, at },
+        brandUndo: { lines: current.lines, brandId: current.brandId, auto: current.brandAuto, count: itemCount(current.lines), at, reason: "empty" },
+        removed: null,
         pop: null,
         popAnchor: null,
         view: "menu",
@@ -1431,6 +1458,7 @@ export function useNovoPedido(
         foreign: "#np-together",
         intake: "#np-intake-retry, .np-primary",
         pickBrand: "#np-brand",
+        note: "#np-note, #np-note-btn",
       }[lack.focus];
       focus(target);
     },
@@ -1454,7 +1482,7 @@ export function useNovoPedido(
       persistedRef.current = true;
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
-      const toClient = needsStep1(next);
+      const toClient = needsStep1(next, mode);
       setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
       focus(toClient ? (next.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone") : "#np-search");
     },

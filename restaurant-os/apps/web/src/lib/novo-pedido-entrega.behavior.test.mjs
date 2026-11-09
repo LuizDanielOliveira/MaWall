@@ -282,7 +282,7 @@ test("fora da area: 'Virar retirada' mantem a sacola; sem permissao, so gerente 
   await click($("#np-out-first"));
   assert.equal($(".np-seg [aria-checked='true']").textContent.includes("novoPedido.channel.retirada"), true);
   assert.match($(".np-lines").textContent, /Coca-Cola Lata/);
-  assert.equal($("#np-who-name").value, "Juliana Prado");
+  assert.match($("#np-who-sum").textContent, /Juliana Prado/, "virar retirada perdeu o nome");
   await view.unmount();
 });
 

@@ -276,7 +276,11 @@ test("W3: M2: o resumo do cliente mora so na sacola", () => {
   const progress = modal.slice(modal.indexOf("function Progress()"), modal.indexOf("/** Celular e tablet em pe"));
   assert.doesNotMatch(progress, /customer\./, "a linha de etapas repete o cliente");
   const sacola = read("../features/novo-pedido/ui/Sacola.tsx");
-  assert.match(sacola, /\{draft\.channel === "entrega" \? <QuemPede \/> : draft\.channel === "mesa" \? <QuemMesa \/> : <Who \/>\}/);
+  // Entrega, mesa e (no largo) retirada: o resumo; o lugar de editar e o passo 1.
+  assert.match(
+    sacola,
+    /draft\.channel === "entrega" \? \(\s*<QuemPede \/>\s*\) : draft\.channel === "mesa" \? \(\s*<QuemMesa \/>\s*\) : draft\.channel === "retirada" && np\.mode === "wide" \? \(\s*<QuemRetira \/>\s*\) : \(\s*<Who \/>\s*\)/,
+  );
 });
 
 test("W3: fora da area: liberar so com a permissao; sem ela, o aviso de gerente", () => {

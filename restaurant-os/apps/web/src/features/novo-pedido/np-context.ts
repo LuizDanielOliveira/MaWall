@@ -69,8 +69,18 @@ export type Ui = {
   pop: Pop | null;
   popAnchor: HTMLElement | null;
   removed: { line: Line; index: number; at: number } | null;
-  brandUndo: { lines: Line[]; brandId: string | null; auto: boolean; count: number; at: number } | null;
+  brandUndo: {
+    lines: Line[];
+    brandId: string | null;
+    auto: boolean;
+    count: number;
+    at: number;
+    /** O que tirou os itens: trocar a marca, esvaziar a sacola ou tirar os de outra marca. */
+    reason: "brand" | "empty" | "conflict";
+  } | null;
   tileWarn: { productId: string; kind: "paused" | "brand"; at: number } | null;
+  /** A 51a linha nao entrou (o servidor recusa acima de 50): aviso na sacola. */
+  cartFull: number | null;
   noteOpen: boolean;
   whoOpen: boolean;
   /** Linha com o -/+ aberto no toque. */
@@ -209,7 +219,7 @@ export type Actions = {
   address: (patch: Partial<DeliveryAddress>) => void;
   pickPlace: (place: Place, number?: string, noNumber?: boolean) => void;
   changeAddress: () => void;
-  confirmAddress: (auto?: boolean) => void;
+  confirmAddress: (auto?: boolean, patch?: Partial<DeliveryAddress>) => void;
   requote: () => void;
   movePin: (point: Point) => void;
   forceOut: () => void;

@@ -13,7 +13,7 @@ export function useCustomerSuggestions(token: string, term: string) {
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
     const timer = window.setTimeout(
-      () => setDebounced(term.trim()),
+      () => setDebounced(term.trim().slice(0, 80)),
       DEBOUNCE_MS,
     );
     return () => window.clearTimeout(timer);
@@ -26,5 +26,6 @@ export function useCustomerSuggestions(token: string, term: string) {
     retry: false,
     staleTime: 30_000,
   });
-  return enabled && term.trim() === debounced ? (query.data ?? []) : [];
+  // O servidor aceita ate 80 caracteres no termo.
+  return enabled && term.trim().slice(0, 80) === debounced ? (query.data ?? []) : [];
 }

@@ -8,7 +8,7 @@
 const enUSOrdersEdit = {
   orders: {
     edit: {
-      closeAria: "Close new order",
+      closeAria: "Close order editing",
       menuSearchAria: "Search the menu",
       loadingMenu: "Loading menu…",
       removeProduct: "Remove {{name}}",

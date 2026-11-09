@@ -10922,11 +10922,11 @@ export const api = {
      * chave nova nao ha o que deduplicar, e uma resposta perdida seguida de
      * retentativa vira SEGUNDA venda de balcao e SEGUNDA conta.
      *
-     * Opcional de proposito: o "Novo pedido" tem o cliente proprio
-     * (`features/novo-pedido/api`), sempre com a chave do rascunho. Quem passa
-     * a chave ganha a protecao; quem nao passa fica exatamente como estava.
+     * Obrigatoria: o Vender passa a chave do rascunho da venda; o "Novo
+     * pedido" tem o cliente proprio (`features/novo-pedido/api`), sempre com
+     * a chave do rascunho. Venda de balcao sem chave nao existe mais.
      */
-    options: { idempotencyKey?: string } = {},
+    options: { idempotencyKey: string },
   ) {
     return apiFetch<{ order: Order }>("/orders/direct", {
       method: "POST",

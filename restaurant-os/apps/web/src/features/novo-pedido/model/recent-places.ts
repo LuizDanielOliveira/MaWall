@@ -61,7 +61,18 @@ export function rememberPlace(
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   const now = options.now ?? Date.now();
   const entry: RecentPlace = {
-    place: { ...address.place, lat: point.lat, lng: point.lng, approx: false, usedAt: new Date(now).toISOString(), km: null, id: `recent:${now}` },
+    // O numero conferido passa a ser o do lugar: o recente nao pede a
+    // conferencia de novo (61).
+    place: {
+      ...address.place,
+      houseNumber: address.noNumber ? null : address.number.trim() || null,
+      lat: point.lat,
+      lng: point.lng,
+      approx: false,
+      usedAt: new Date(now).toISOString(),
+      km: null,
+      id: `recent:${now}`,
+    },
     number: numberOf(address) === "S/N" ? "" : address.number.trim(),
     noNumber: address.noNumber,
     at: now,

@@ -48,7 +48,9 @@ export type MissingCode =
   | "changeMax"
   | "intakeLoading"
   | "intakeFailed"
-  | "pickBrand";
+  | "pickBrand"
+  | "noteLong"
+  | "phoneShort";
 
 export type Missing = {
   code: MissingCode;
@@ -82,7 +84,8 @@ export type Missing = {
     | "reopen"
     | "foreign"
     | "intake"
-    | "pickBrand";
+    | "pickBrand"
+    | "note";
   /** E coisa do passo 1 (cliente e endereco). */
   client?: boolean;
 };
@@ -122,6 +125,16 @@ export type RuleContext = {
 };
 
 export const onlyDigits = (value: string) => String(value || "").replace(/\D/g, "");
+
+/**
+ * Teto da observacao do pedido: a entrega guarda 200 (o servidor corta o
+ * resto), os outros canais 300. Trocar de canal nunca corta o texto: acima do
+ * teto, o envio espera o operador encurtar (15/17).
+ */
+export const noteMax = (channel: Channel) => (channel === "entrega" ? 200 : 300);
+
+/** O servidor guarda o telefone a partir de 8 digitos (com ou sem DDD). */
+export const PHONE_MIN_SEND = 8;
 
 export function itemsTotal(lines: readonly Line[]) {
   return lines.reduce((sum, line) => sum + line.unitCents * line.qty, 0);
@@ -238,6 +251,11 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   const bad = draft.lines.filter((line) => line.bad).length;
   if (bad) return { code: "resolveLines", count: bad, focus: "lines" };
   const channel = draft.channel;
+  // Telefone comecado e incompleto (1 a 7 digitos): nunca some em silencio.
+  const phoneDigits = onlyDigits(draft.customer.phone).length;
+  if (channel !== "mesa" && phoneDigits > 0 && phoneDigits < PHONE_MIN_SEND) {
+    return { code: "phoneShort", focus: channel === "entrega" ? "phone" : "who", client: channel === "entrega" };
+  }
   if (channel === "entrega") {
     const client = deliveryClientMissing(draft);
     if (client) return client;
@@ -274,6 +292,8 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   if (ctx.mainExcludedLines) {
     return { code: "pickBrand", count: ctx.mainExcludedLines, focus: "pickBrand" };
   }
+  const note = draft.note.trim().length;
+  if (note > noteMax(channel)) return { code: "noteLong", count: note - noteMax(channel), focus: "note" };
   const name = draft.customer.name.trim();
   if ((channel === "retirada" || channel === "balcao") && name.length === 1) {
     return { code: "customerName2", focus: "who" };
