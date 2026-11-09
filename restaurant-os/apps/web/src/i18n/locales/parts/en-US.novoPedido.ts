@@ -71,6 +71,8 @@ const enUSNovoPedido = {
       paused: "Online store paused until {{time}}. Manual orders still go in: tell the wait.",
       pausedNoTime: "Online store paused. Manual orders still go in: tell the wait.",
       closed: "Online store closed now. Manual orders still go in: tell the wait.",
+      intakeDown: "No contact with the server: notes, brand, online store and prep time not checked.",
+      retry: "Try again",
     },
     catalog: {
       search: "Search the menu",
@@ -194,6 +196,7 @@ const enUSNovoPedido = {
       removed: "{{name}} removed",
       undo: "Undo",
       itemNote: "Note: {{note}}",
+      itemNoteNotSent: "Note not sent to this server: {{note}}",
       soldout: "Ran out · remove or swap",
       priceChanged: "Price changed: {{from}} → {{to}}",
       refused: "Refused by the server · remove or swap",
@@ -238,6 +241,7 @@ const enUSNovoPedido = {
     extras: {
       note: "Note",
       noteShort: "Note: {{note}}",
+      noteNotSent: "Note not sent to this server",
       noteLabel: "Order note",
       noteDone: "Done",
       noteBalcao: "E.g.: customer waits at the register",
@@ -341,6 +345,8 @@ const enUSNovoPedido = {
     },
     missing: {
       label: "Missing: {{what}}.",
+      intakeLoading: "checking the notes with the server",
+      intakeFailed: "contact with the server for the notes (Try again, at the top)",
       finishBuild: "finish {{name}}",
       resolveLines_one: "fix {{count}} item",
       resolveLines_other: "fix {{count}} items",

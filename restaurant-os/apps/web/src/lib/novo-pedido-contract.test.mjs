@@ -292,7 +292,9 @@ test("W3: R5: a rua encolhe sem cortar palavra e o numero fica", () => {
 });
 
 test("W3: observacao do item e da entrega so com o servidor que as guarda", () => {
-  assert.match(controller, /const deliveryNote = intake\.features\.includes\(INTAKE_FEATURE\.deliveryNote\);/);
+  // So o servidor CONHECIDO decide (sem contato o envio com nota espera).
+  assert.match(controller, /const deliveryNote = intakeState === "known" && intake\.features\.includes\(INTAKE_FEATURE\.deliveryNote\);/);
+  assert.match(controller, /const itemNotes = intakeState === "known" && intake\.features\.includes\(INTAKE_FEATURE\.itemNotes\);/);
   const payload = read("../features/novo-pedido/model/payload.ts");
   assert.match(payload, /\.\.\.\(ctx\.deliveryNote && note \? \{ note: note\.slice\(0, 200\) \} : \{\}\)/);
   assert.match(payload, /if \(ctx\.itemNotes && itemNote\) item\.notes = itemNote\.slice\(0, 140\);/);

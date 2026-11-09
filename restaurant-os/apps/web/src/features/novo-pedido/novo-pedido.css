@@ -624,6 +624,18 @@
   color: var(--ros-warning-strong);
 }
 
+/* Sem contato com o servidor: o texto ocupa o meio e o "Tentar de novo" fica ao fim. */
+.np-banner-tx {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.np-banner > .np-link {
+  flex: none;
+  min-height: 44px;
+  margin: -8px 0;
+}
+
 /* --------------------------------- corpo --------------------------------- */
 
 .np-body {
@@ -2286,6 +2298,12 @@
 
 .np-xbtn[data-on] {
   border-color: var(--ros-brand);
+}
+
+/* A observacao escrita que este servidor nao guarda: o botao fica e avisa. */
+.np-xbtn[data-tone="warn"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
 }
 
 .np-xbtn.np-static {

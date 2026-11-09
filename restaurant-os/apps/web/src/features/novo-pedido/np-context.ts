@@ -49,6 +49,9 @@ export type Pop =
   | { id: "held" }
   | { id: "cats" };
 
+/** O que o servidor anunciou ao abrir (`intake-context`). */
+export type IntakeState = "known" | "loading" | "error";
+
 export type Ui = {
   view: "menu" | "build" | "conferir";
   /**
@@ -151,9 +154,13 @@ export type Np = {
   allowOverpayment: boolean;
   cashClosed: boolean;
   prepMinutes: number | null;
+  /** O campo da observacao do item aparece (some so com o recurso ausente confirmado). */
   itemNotes: boolean;
-  /** `note` livre da entrega (servidor com "delivery-note"). */
+  /** O campo da observacao da entrega aparece (idem, "delivery-note"). */
   deliveryNote: boolean;
+  /** O que o servidor anuncia (`intake-context`): conhecido, carregando ou sem contato. */
+  intakeState: IntakeState;
+  retryIntake: () => void;
   /** Teto de troco da entrega. */
   changeLimit: number;
   /** A loja aceita vale na porta. */

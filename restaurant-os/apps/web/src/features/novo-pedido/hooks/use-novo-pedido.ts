@@ -129,7 +129,7 @@ import {
   totalOf,
 } from "../model/rules";
 import type { KeyBridge } from "./use-modal-keys";
-import { modeFor, type Actions, type BuildState, type Mode, type Np, type Pop, type Ui } from "../np-context";
+import { modeFor, type Actions, type BuildState, type IntakeState, type Mode, type Np, type Pop, type Ui } from "../np-context";
 
 /*
  * O CONTROLE DO MODAL: rascunho, tela, dados e acoes. A tela (`*.tsx`) so
@@ -194,6 +194,12 @@ const INITIAL_UI: Ui = {
   holdFailed: false,
   notice: null,
 };
+
+/** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
+function clientRefusal(error: unknown) {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500;
+}
 
 const PAY_METHOD: Record<string, PaymentMethod> = {
   dinheiro: "CASH",
@@ -394,11 +400,20 @@ export function useNovoPedido(
     queryKey: ["orders", "intake-context"],
     queryFn: () => intakeContext(token),
     staleTime: 60_000,
-    retry: false,
+    // Sem contato (5xx, rede, tempo esgotado): mais duas tentativas, curtas.
+    // Recusa do servidor (4xx) nao se repete.
+    retry: (count, error) => count < 2 && !clientRefusal(error),
+    retryDelay: (attempt) => 500 * 2 ** attempt,
   });
+  // Tres estados: "known" (o servidor respondeu, inclusive o 404 de API
+  // antiga, que e "sem recursos"), "loading" e "error" (sem contato). So o
+  // conhecido decide o que vai no corpo; sem contato, o campo de observacao
+  // continua na tela e o pedido com observacao espera (Falta + Tentar de novo).
+  const intakeState: IntakeState = intakeQuery.data ? "known" : intakeQuery.isError ? "error" : "loading";
   const intake = intakeQuery.data ?? NO_INTAKE_CONTEXT;
-  const itemNotes = intake.features.includes(INTAKE_FEATURE.itemNotes);
-  const deliveryNote = intake.features.includes(INTAKE_FEATURE.deliveryNote);
+  const itemNotes = intakeState === "known" && intake.features.includes(INTAKE_FEATURE.itemNotes);
+  const deliveryNote = intakeState === "known" && intake.features.includes(INTAKE_FEATURE.deliveryNote);
+  const retryIntake = useCallback(() => void intakeQuery.refetch(), [intakeQuery]);
 
   /* --------------------------------- mesa --------------------------------- */
 
@@ -612,6 +627,7 @@ export function useNovoPedido(
       draft.channel === "mesa" && tablesQuery.data
         ? { view: mesaView, locked: tableIsLocked, canReopen, foreign: foreignPending.length }
         : undefined,
+    intake: intakeState,
   });
   const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
   const total = totalOf(draft);
@@ -1389,6 +1405,7 @@ export function useNovoPedido(
         table: ".np-table[aria-checked='true'], #np-table-first",
         reopen: "#np-reopen",
         foreign: "#np-together",
+        intake: "#np-intake-retry, .np-primary",
       }[lack.focus];
       focus(target);
     },
@@ -1886,8 +1903,12 @@ export function useNovoPedido(
     allowOverpayment,
     cashClosed,
     prepMinutes,
-    itemNotes,
-    deliveryNote,
+    // O campo de observacao so some quando o servidor DISSE que nao tem o
+    // recurso (404 de API antiga); sem contato ele fica (o envio espera).
+    itemNotes: intakeState !== "known" || itemNotes,
+    deliveryNote: intakeState !== "known" || deliveryNote,
+    intakeState,
+    retryIntake,
     changeLimit,
     acceptsVoucher: settings?.publicOrderAcceptsVoucher === true,
     storeBanner,

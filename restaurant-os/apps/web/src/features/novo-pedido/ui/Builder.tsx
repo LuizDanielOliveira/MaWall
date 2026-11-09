@@ -366,8 +366,10 @@ function GroupsBody({
   const { t, setUi } = np;
   const ref = useRef<HTMLDivElement | null>(null);
   const box = useBox(ref);
-  const key = `${build.productId}|${build.editKey ?? ""}|${Math.round(box.w)}x${Math.round(box.h)}`;
   const total = groups.length + (np.itemNotes ? 1 : 0);
+  // O campo da observacao conta: quando o recurso chega (ou some), a divisao
+  // e medida de novo uma vez; depois fica fixa.
+  const key = `${build.productId}|${build.editKey ?? ""}|${Math.round(box.w)}x${Math.round(box.h)}|${total}`;
 
   useLayoutEffect(() => {
     const element = ref.current;

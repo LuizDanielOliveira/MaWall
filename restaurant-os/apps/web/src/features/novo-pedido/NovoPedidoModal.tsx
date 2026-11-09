@@ -331,8 +331,17 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
     <div className="np-top">
       {head}
       {description}
-      {np.storeBanner || np.ui.holdFailed || np.ui.notice ? (
+      {np.storeBanner || np.ui.holdFailed || np.ui.notice || np.intakeState === "error" ? (
         <div className="np-banners">
+          {np.intakeState === "error" ? (
+            <p className="np-banner" data-tone="warn" role="status" id="np-intake-down">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span className="np-banner-tx">{t("novoPedido.banner.intakeDown")}</span>
+              <button type="button" className="np-link" id="np-intake-retry" onClick={np.retryIntake}>
+                {t("novoPedido.banner.retry")}
+              </button>
+            </p>
+          ) : null}
           {np.ui.holdFailed ? (
             <p className="np-banner" data-tone="warn" role="alert" id="np-holdfail">
               <AlertTriangle size={16} aria-hidden="true" />

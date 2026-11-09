@@ -13,7 +13,7 @@
  *
  * Comentario sem acento de proposito (catraca de i18n).
  */
-import type { Channel, Draft, Line } from "./draft";
+import { isFrozen, type Channel, type Draft, type Line } from "./draft";
 import { addressOf, clientMissing, deliveryFee } from "./entrega";
 import type { TableView } from "./mesa";
 
@@ -45,7 +45,9 @@ export type MissingCode =
   | "outReason"
   | "changeFor"
   | "changeShort"
-  | "changeMax";
+  | "changeMax"
+  | "intakeLoading"
+  | "intakeFailed";
 
 export type Missing = {
   code: MissingCode;
@@ -77,7 +79,8 @@ export type Missing = {
     | "reason"
     | "table"
     | "reopen"
-    | "foreign";
+    | "foreign"
+    | "intake";
   /** E coisa do passo 1 (cliente e endereco). */
   client?: boolean;
 };
@@ -104,6 +107,11 @@ export type RuleContext = {
     /** Itens alheios no rascunho da sessao, ainda sem "Enviar junto". */
     foreign: number;
   };
+  /**
+   * O que o servidor anunciou (`intake-context`). Fora de "known", o corpo
+   * largaria a observacao do item e a da entrega: o envio espera.
+   */
+  intake?: "known" | "loading" | "error";
 };
 
 export const onlyDigits = (value: string) => String(value || "").replace(/\D/g, "");
@@ -246,6 +254,12 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
     if (ctx.mesa.foreign) {
       return { code: "foreignDraft", count: ctx.mesa.foreign, focus: "foreign", client: true };
     }
+  }
+  // Observacao que o corpo largaria (o servidor ainda nao disse se a guarda):
+  // espera o intake. Congelado reenvia o corpo gravado; a mesa manda sempre.
+  if (ctx.intake && ctx.intake !== "known" && channel !== "mesa" && !isFrozen(draft)) {
+    const notes = draft.lines.some((line) => line.note.trim()) || (channel === "entrega" && draft.note.trim());
+    if (notes) return { code: ctx.intake === "error" ? "intakeFailed" : "intakeLoading", focus: "intake" };
   }
   if (ctx.otherBrandLines) {
     return { code: "otherBrand", count: ctx.otherBrandLines, focus: "brand" };

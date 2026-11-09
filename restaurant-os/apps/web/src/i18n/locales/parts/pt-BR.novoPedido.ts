@@ -72,6 +72,8 @@ const ptBRNovoPedido = {
       paused: "Loja online pausada até {{time}}. O pedido manual entra: avise o tempo.",
       pausedNoTime: "Loja online pausada. O pedido manual entra: avise o tempo.",
       closed: "Loja online fechada agora. O pedido manual entra: avise o tempo.",
+      intakeDown: "Sem contato com o servidor: observações, marca, loja online e prazo não conferidos.",
+      retry: "Tentar de novo",
     },
     catalog: {
       search: "Buscar no cardápio",
@@ -195,6 +197,7 @@ const ptBRNovoPedido = {
       removed: "{{name}} tirado",
       undo: "Desfazer",
       itemNote: "Obs.: {{note}}",
+      itemNoteNotSent: "Obs. não sai neste servidor: {{note}}",
       soldout: "Acabou · tirar ou trocar",
       priceChanged: "Preço mudou: {{from}} → {{to}}",
       refused: "Recusado pelo servidor · tirar ou trocar",
@@ -239,6 +242,7 @@ const ptBRNovoPedido = {
     extras: {
       note: "Observação",
       noteShort: "Obs.: {{note}}",
+      noteNotSent: "Obs. não sai neste servidor",
       noteLabel: "Observação do pedido",
       noteDone: "Pronto",
       noteBalcao: "Ex.: cliente espera no caixa",
@@ -342,6 +346,8 @@ const ptBRNovoPedido = {
     },
     missing: {
       label: "Falta: {{what}}.",
+      intakeLoading: "conferir as observações com o servidor",
+      intakeFailed: "contato com o servidor para as observações (Tentar de novo, no topo)",
       finishBuild: "terminar {{name}}",
       resolveLines_one: "resolver {{count}} item",
       resolveLines_other: "resolver {{count}} itens",

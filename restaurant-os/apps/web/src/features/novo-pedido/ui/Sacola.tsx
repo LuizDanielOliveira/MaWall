@@ -306,7 +306,13 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
           <span className="np-nm">{line.name}</span>
         </span>
         {line.summary ? <span className="np-ch">{line.summary}</span> : null}
-        {line.note ? <span className="np-ch">{t("novoPedido.cart.itemNote", { note: line.note })}</span> : null}
+        {line.note ? (
+          np.itemNotes || draft.channel === "mesa" ? (
+            <span className="np-ch">{t("novoPedido.cart.itemNote", { note: line.note })}</span>
+          ) : (
+            <span className="np-ch np-bad">{t("novoPedido.cart.itemNoteNotSent", { note: line.note })}</span>
+          )
+        ) : null}
         {sent ? (
           <span className="np-ch np-sentline">
             <Check size={14} aria-hidden="true" />
@@ -750,8 +756,10 @@ function Extras() {
           : t("novoPedido.extras.deliverNow")
         : null;
   // Entrega: a observacao livre so existe com o servidor que a guarda
-  // ("delivery-note"); antes dele o endereco ocupava a nota inteira.
-  const noteAllowed = draft.channel !== "entrega" || np.deliveryNote;
+  // ("delivery-note"); antes dele o endereco ocupava a nota inteira. Texto ja
+  // escrito nunca some: o botao fica e diz que a observacao nao sai.
+  const dropped = draft.channel === "entrega" && !np.deliveryNote && Boolean(draft.note.trim());
+  const noteAllowed = draft.channel !== "entrega" || np.deliveryNote || dropped;
   return (
     <div className="np-extras">
       {noteAllowed ? (
@@ -760,13 +768,20 @@ function Extras() {
         className="np-xbtn"
         id="np-note-btn"
         data-on={draft.note ? "" : undefined}
+        data-tone={dropped ? "warn" : undefined}
         onClick={() => {
           setUi({ noteOpen: true });
           np.act.focus("#np-note");
         }}
       >
         <FileText size={16} aria-hidden="true" />
-        <span className="np-one">{draft.note ? t("novoPedido.extras.noteShort", { note: draft.note }) : t("novoPedido.extras.note")}</span>
+        <span className="np-one">
+          {dropped
+            ? t("novoPedido.extras.noteNotSent")
+            : draft.note
+              ? t("novoPedido.extras.noteShort", { note: draft.note })
+              : t("novoPedido.extras.note")}
+        </span>
       </button>
       ) : null}
       {when ? (
