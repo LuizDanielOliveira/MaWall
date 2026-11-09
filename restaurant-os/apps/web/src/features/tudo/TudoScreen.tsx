@@ -26,9 +26,6 @@ import { useAuth } from "../../auth/use-auth";
 import { useRealtimeConnection } from "../../realtime/use-realtime";
 import { RemoteDataBoundary } from "../../components/remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../../components/remote-data/use-online-status";
-import { loadSectionModule } from "../../lib/section-access";
-import { retryableLazyComponent } from "../../lib/retryable-lazy";
-import type * as OrdersCenterModule from "../../components/orders/OrdersCenter";
 import { TUDO_ORDERS_LIMIT, ordersWindowStart, useMinuteClock } from "./use-tudo-data";
 import { useTudoActions, type BatchResult } from "./use-tudo-actions";
 import {
@@ -90,7 +87,6 @@ export type TudoAccess = {
   tables: boolean;
   cash: boolean;
   create: boolean;
-  createDelivery: boolean;
   cancel: boolean;
   acceptChannel: boolean;
   reviewLink: boolean;
@@ -119,20 +115,6 @@ type SheetState =
 
 type MobileTab = "novos" | "prep" | "ready" | "side";
 
-/*
- * A "NOVA ENTREGA" chega pelo MODULO DE PEDIDOS, sob demanda, enquanto a
- * entrega nao vive dentro do "Novo pedido" (W3): importa-la direto daqui a
- * tiraria do pacote de Pedidos para um pedaco compartilhado novo. O "Novo
- * pedido" vem da porta propria (`features/novo-pedido`), no mesmo chunk sob
- * demanda que Pedidos usa, aquecido no ocioso desta tela.
- */
-// Fica sob um Suspense proprio: esperar o modulo de Pedidos nunca derruba a tela.
-const NewDeliveryModal = retryableLazyComponent(() =>
-  loadSectionModule<typeof OrdersCenterModule>("orders").then((module) => ({
-    default: module.NewDeliveryModal,
-  })),
-);
-
 /**
  * O que esta pessoa pode ver e fazer aqui: as MESMAS decisoes das telas donas
  * de cada coisa (manifestos de `lib/section-access.js`). Quem nao despacha em
@@ -156,7 +138,6 @@ function tudoAccess(context: SectionAccessContext): TudoAccess {
     tables: sees("tables", "tables"),
     cash: sees("cash", "cash-current"),
     create: can("orders", "order-create"),
-    createDelivery: can("orders", "order-create-delivery"),
     cancel: can("orders", "order-cancel"),
     acceptChannel: can("orders", "order-send"),
     reviewLink: inbox,
@@ -216,7 +197,6 @@ export function TudoScreen({
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [novoPedido, setNovoPedido] = useState<{ resumeKey: string | null } | null>(null);
-  const [newDelivery, setNewDelivery] = useState(false);
   const [heldAnchor, setHeldAnchor] = useState<HTMLElement | null>(null);
   const owner = useDraftOwner(auth.user);
   const held = useHeldDrafts(owner);
@@ -462,7 +442,7 @@ export function TudoScreen({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (sheet || novoPedido || newDelivery) return;
+      if (sheet || novoPedido) return;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
       if (
@@ -490,7 +470,7 @@ export function TudoScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [access.create, endPicking, newDelivery, novoPedido, picking, sheet]);
+  }, [access.create, endPicking, novoPedido, picking, sheet]);
 
   // O modal do Novo pedido aquece no ocioso: o primeiro toque ja o encontra.
   useEffect(() => {
@@ -1067,16 +1047,10 @@ export function TudoScreen({
                 // O pouso: o cartao do pedido diz o que aconteceu (troco, falta receber).
                 actions.say(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
               } else if (outcome.kind === "handoff") {
-                if (outcome.to === "delivery") setNewDelivery(true);
-                else onGoTo("floor");
+                onGoTo("floor");
               }
             }}
           />
-        ) : null}
-      </DialogPresence>
-      <DialogPresence>
-        {newDelivery && token && access.createDelivery ? (
-          <NewDeliveryModal token={token} onClose={() => setNewDelivery(false)} />
         ) : null}
       </DialogPresence>
       </Suspense>

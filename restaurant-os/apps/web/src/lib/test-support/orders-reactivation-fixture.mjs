@@ -99,7 +99,6 @@ export async function ordersReactivationFixture(t, {
     "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
-    "../delivery/NewDeliveryModal": { NewDeliveryModal: noop },
     // A porta leve do "Novo pedido" (08/11/2026): o modal e sob demanda.
     "../../features/novo-pedido/novo-pedido-door": {
       NovoPedidoModal: noop,

@@ -89,7 +89,8 @@ export const CATALOG = [
 ];
 
 export function setupNovoPedido(options = {}) {
-  const calls = { direct: [], payments: [], confirms: [] };
+  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [] };
+  const deliveryQueue = [...(options.deliveryResults ?? [])];
   const queue = [...(options.directResults ?? [])];
   const payQueue = [...(options.paymentResults ?? [])];
   const outcomes = [];
@@ -115,7 +116,25 @@ export function setupNovoPedido(options = {}) {
       error.status = 404;
       throw error;
     }
-    if (path === "/orders/customer-suggestions") return [];
+    if (path === "/orders/customer-suggestions") {
+      const search = init.query?.search ?? "";
+      return (options.customers ?? []).filter(
+        (customer) => (customer.phone ?? "").includes(search) || customer.name.toLowerCase().includes(String(search).toLowerCase()),
+      );
+    }
+    if (path === "/delivery") {
+      calls.delivery.push({ body: structuredClone(init.body), key: init.idempotencyKey });
+      const next = deliveryQueue.shift() ?? { ok: true };
+      if (next.error) throw next.error;
+      return {
+        id: "delivery-1",
+        orderId: "order-9",
+        code: "#D-77A1",
+        totalCents: 5000,
+        deliveryFeeCents: 500,
+        addressLine: init.body.address,
+      };
+    }
     throw new Error(`rota inesperada ${path}`);
   };
   const api = {
@@ -131,6 +150,43 @@ export function setupNovoPedido(options = {}) {
     confirmBillPaymentIntent: async (billId, body, key) => {
       calls.confirms.push({ billId, body: structuredClone(body), key });
     },
+    deliveryLocation: async () =>
+      options.location ?? {
+        name: "Loja",
+        lat: -23.5,
+        lng: -47.45,
+        addressLabel: "Loja",
+        mapboxToken: null,
+        deliveryConfig: { maxKm: 10, zones: [{ maxKm: 3, feeCents: 500 }, { maxKm: 6, feeCents: 800 }, { maxKm: 10, feeCents: 1200 }] },
+      },
+    deliveryAddressSearch: async (_token, query) => {
+      calls.searches.push(query);
+      const found = options.search ? options.search(query) : [];
+      return { originConfigured: true, maxKm: 10, candidates: found };
+    },
+    deliveryQuotePoint: async (_token, label, point) => {
+      calls.quotes.push({ label, point });
+      const answer = options.quote ? options.quote(label, point, calls.quotes.length) : null;
+      const value = await answer;
+      if (value instanceof Error) throw value;
+      return (
+        value ?? {
+          lat: point.lat,
+          lng: point.lng,
+          label,
+          distanceKm: 2.4,
+          feeCents: 500,
+          outOfRange: false,
+          originConfigured: true,
+          estimated: false,
+          etaMinutes: 12,
+          geometry: null,
+          zoneIndex: 0,
+          maxKm: 10,
+          courierPay: null,
+        }
+      );
+    },
   };
   class ApiError extends Error {}
   const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", {
@@ -141,9 +197,16 @@ export function setupNovoPedido(options = {}) {
     "../../ui/formatters": {
       formatCurrency: (cents) => `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`,
       formatTime: () => "18:00",
+      formatNumber: (value) => String(value).replace(".", ","),
       getActiveFormatting: () => ({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" }),
     },
     "../../ui/fly-to": { flyTo() {} },
+    "../../components/delivery/AddressMiniMap": {
+      AddressMiniMap: (props) => {
+        calls.map = props;
+        return React.createElement("div", { className: "amm-shell", "data-point": props.point ? `${props.point.lat},${props.point.lng}` : "" });
+      },
+    },
     "../../auth/use-auth": {
       useAuth: () => ({
         token: "tok",
@@ -162,6 +225,7 @@ export function setupNovoPedido(options = {}) {
           publicOrderMaxChangeCents: 10_000,
           requireOpenCashRegisterForPayments: false,
           allowNewOrdersAfterBillRequested: false,
+          publicOrderAcceptsVoucher: false,
         },
       }),
     },
@@ -169,16 +233,16 @@ export function setupNovoPedido(options = {}) {
   const abilities = {
     open: true,
     delivery: options.delivery ?? false,
-    deliveryMap: false,
+    deliveryMap: options.deliveryMap ?? Boolean(options.delivery),
     table: false,
     tableOpen: false,
     tableReopen: false,
     receive: options.receive ?? true,
-    outOfRange: false,
-    customerSuggest: false,
+    outOfRange: options.outOfRange ?? false,
+    customerSuggest: Boolean(options.customers),
   };
   const store = loadComponent("features/novo-pedido/model/draft-store.ts");
-  async function open(props = {}) {
+  async function open(props = {}, waitTiles = true) {
     const view = await mount(
       module.default,
       {
@@ -190,7 +254,7 @@ export function setupNovoPedido(options = {}) {
       },
       (child) => React.createElement(QueryClientProvider, { client }, child),
     );
-    await waitFor(() => document.querySelector(".np-tile"), "o cardapio nao chegou");
+    if (waitTiles) await waitFor(() => document.querySelector(".np-tile"), "o cardapio nao chegou");
     return view;
   }
   return { open, calls, outcomes, store, client };

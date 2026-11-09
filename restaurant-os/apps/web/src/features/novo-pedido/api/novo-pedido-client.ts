@@ -3,7 +3,7 @@ import {
   clearCommandIdempotencyKey,
   commandIdempotencyKey,
 } from "../../../lib/payment-intent-idempotency.js";
-import type { DirectBody } from "../model/payload";
+import type { DeliveryBody, DirectBody } from "../model/payload";
 import { NP_KEY_PREFIX } from "../model/payload";
 
 /*
@@ -76,6 +76,27 @@ export function createDirect(token: string, body: DirectBody, idempotencyKey: st
 }
 
 /**
+ * `POST /delivery`: a entrega nasce PENDING com o pedido ja enviado. A rota tem
+ * idempotencia pela classe (`delivery.create`, recibo de 24 h): a mesma chave
+ * devolve a mesma entrega.
+ */
+export function createDelivery(token: string, body: DeliveryBody, idempotencyKey: string) {
+  return apiFetch<{
+    id: string;
+    orderId: string;
+    code: string;
+    totalCents: number;
+    deliveryFeeCents: number | null;
+    addressLine: string;
+  }>(`/delivery`, {
+    method: "POST",
+    token,
+    body,
+    idempotencyKey,
+  });
+}
+
+/**
  * O que o servidor sabe do pedido manual (S1): recursos ligados, loja online
  * pausada ou fechada, preparo e marcas, para quem so tem `order.create`.
  * 404 (servidor anterior a S1) = nenhum recurso: a tela fica como hoje.
@@ -98,6 +119,8 @@ export const NO_INTAKE_CONTEXT: IntakeContext = Object.freeze({
 export const INTAKE_FEATURE = Object.freeze({
   /** `notes` por item em `POST /orders/direct` e `POST /delivery`. */
   itemNotes: "item-notes",
+  /** `note` livre em `POST /delivery` (sai na comanda depois do endereco). */
+  deliveryNote: "delivery-note",
 });
 
 export async function intakeContext(token: string): Promise<IntakeContext> {

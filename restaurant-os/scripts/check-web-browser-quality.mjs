@@ -9340,9 +9340,10 @@ async function browserInteractionAudit(pathname) {
   if (pathname === "/app/orders") {
     /*
      * O "Novo pedido" (08/11/2026) e um modal so, que pagina em vez de rolar
-     * (`.np-body` sem estouro). Ate a entrega viver dentro dele (W3), a aba
-     * Entrega passa o rascunho para a espera e abre o formulario de entrega
-     * de antes: a passagem continua medida aqui.
+     * (`.np-body` sem estouro). A entrega vive dentro dele (W3, 09/11/2026):
+     * a aba Entrega troca o passo no MESMO dialogo (cliente e endereco), com o
+     * foco dentro, contido na tela e sem rolagem; Esc fecha (pondo em espera)
+     * e devolve o foco ao "Novo pedido".
      */
     const orderOpener = findButtonByText("novo pedido");
     await auditDialogLifecycle({
@@ -9354,23 +9355,24 @@ async function browserInteractionAudit(pathname) {
     const intake = document.querySelector(
       '.np-modal[role="dialog"][aria-modal="true"]',
     );
-    const deliveryTrigger = intake ? findButtonByText("entrega", intake) : null;
+    const deliveryTrigger = intake
+      ? intake.querySelector('.np-seg [role="radio"][aria-keyshortcuts="Alt+3"]')
+      : null;
     if (!(deliveryTrigger instanceof HTMLElement)) {
-      failures.push("order intake exposes no delivery handoff");
+      failures.push("order intake exposes no delivery channel");
     } else {
       deliveryTrigger.focus({ preventScroll: true });
       deliveryTrigger.click();
-      const deliveryDialog = await waitFor(() => {
-        const candidate = [...document.querySelectorAll(".ndl-modal")].find(
-          (element) => isVisible(element),
-        );
-        return candidate ?? null;
+      const step = await waitFor(() => {
+        const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+        const phone = dialog?.querySelector("#np-phone");
+        return phone && isVisible(phone) ? dialog : null;
       });
       await settle();
-      const deliveryRect = rect(deliveryDialog);
+      const dialogs = document.querySelectorAll('.np-modal[role="dialog"]').length;
+      const deliveryRect = rect(step);
       const deliveryFocused = Boolean(
-        deliveryDialog instanceof HTMLElement &&
-        deliveryDialog.contains(document.activeElement),
+        step instanceof HTMLElement && step.contains(document.activeElement),
       );
       const deliveryContained = Boolean(
         deliveryRect &&
@@ -9379,6 +9381,8 @@ async function browserInteractionAudit(pathname) {
         deliveryRect.right <= window.innerWidth + 1 &&
         deliveryRect.bottom <= window.innerHeight + 1,
       );
+      const body = step?.querySelector(".np-body");
+      const bodyOverflow = body ? body.scrollHeight - body.clientHeight : null;
       const transitionBodyLocked =
         getComputedStyle(document.body).overflow === "hidden";
       document.dispatchEvent(
@@ -9390,42 +9394,39 @@ async function browserInteractionAudit(pathname) {
         }),
       );
       const deliveryClosed = await waitFor(
-        () => !document.querySelector(".ndl-modal") || null,
+        () => !document.querySelector(".np-modal") || null,
       );
       await settle();
-      const handoffFocusRestored = document.activeElement === orderOpener;
+      const handoffFocusRestored = document.activeElement === orderOpener ||
+        Boolean(document.activeElement?.closest(".orders-resume-held"));
       result.checks.push({
-        name: "order-delivery-dialog-handoff",
-        visible: deliveryDialog instanceof HTMLElement,
+        name: "order-delivery-step",
+        visible: step instanceof HTMLElement,
+        sameDialog: dialogs === 1,
         deliveryRect,
         deliveryContained,
         deliveryFocused,
+        bodyOverflow,
         transitionBodyLocked,
         deliveryClosed: Boolean(deliveryClosed),
         handoffFocusRestored,
       });
-      if (!(deliveryDialog instanceof HTMLElement) || !deliveryContained) {
-        failures.push("delivery handoff does not open a contained dialog");
+      if (!(step instanceof HTMLElement) || !deliveryContained || dialogs !== 1) {
+        failures.push("delivery channel does not open inside the same contained dialog");
       }
       if (!deliveryFocused) {
-        failures.push("delivery handoff dialog did not receive focus");
+        failures.push("delivery step did not keep focus inside the dialog");
+      }
+      if (bodyOverflow === null || bodyOverflow > 2) {
+        failures.push("delivery step scrolls inside the order dialog");
       }
       if (!transitionBodyLocked) {
-        failures.push("delivery handoff briefly unlocks background scroll");
+        failures.push("delivery step briefly unlocks background scroll");
       }
       if (!deliveryClosed || !handoffFocusRestored) {
         failures.push(
-          "delivery handoff does not close and restore its launcher",
+          "order dialog on the delivery step does not close and restore its launcher",
         );
-      }
-      if (deliveryClosed && orderOpener?.isConnected) {
-        orderOpener.click();
-        await waitFor(() =>
-          document.querySelector(
-            '.np-modal[role="dialog"][aria-modal="true"]',
-          ),
-        );
-        await settle();
       }
     }
   }

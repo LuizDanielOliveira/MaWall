@@ -1,8 +1,9 @@
 import { createContext, useContext, type RefObject } from "react";
 import type { KeyBridge } from "./hooks/use-modal-keys";
 import type { TFunction } from "i18next";
-import type { ModifierGroup, Product } from "../../lib/api";
+import type { ModifierGroup, OrderCustomerSuggestion, Product } from "../../lib/api";
 import type { Channel, Draft, DraftAction, Line } from "./model/draft";
+import type { DeliveryAddress, Place, Point } from "./model/entrega";
 import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
@@ -49,8 +50,11 @@ export type Pop =
 
 export type Ui = {
   view: "menu" | "build" | "conferir";
-  /** Celular e tablet em pe: passo Cardapio ou Sacola. */
-  tab: "menu" | "cart";
+  /**
+   * O passo: Cliente (entrega: passo 1 na coluna de trabalho), Cardapio ou
+   * Sacola (a sacola so e passo no celular e no tablet em pe).
+   */
+  tab: "client" | "menu" | "cart";
   category: string;
   query: string;
   page: number;
@@ -106,6 +110,12 @@ export type Np = {
   cashClosed: boolean;
   prepMinutes: number | null;
   itemNotes: boolean;
+  /** `note` livre da entrega (servidor com "delivery-note"). */
+  deliveryNote: boolean;
+  /** Teto de troco da entrega. */
+  changeLimit: number;
+  /** A loja aceita vale na porta. */
+  acceptsVoucher: boolean;
   storeBanner: string | null;
   otherBrandKeys: Set<string>;
   heldCount: number;
@@ -143,6 +153,21 @@ export type Actions = {
   closePop: () => void;
   resumeHeld: (key: string) => void;
   focus: (selector: string, select?: boolean) => void;
+  /* entrega (W3) */
+  /** Muda o endereco; o que muda o ponto desfaz a confirmacao. */
+  address: (patch: Partial<DeliveryAddress>) => void;
+  pickPlace: (place: Place, number?: string, noNumber?: boolean) => void;
+  changeAddress: () => void;
+  confirmAddress: (auto?: boolean) => void;
+  requote: () => void;
+  movePin: (point: Point) => void;
+  forceOut: () => void;
+  toPickup: () => void;
+  acceptCustomer: (customer: OrderCustomerSuggestion) => void;
+  /** Volta ao passo 1 (cliente e endereco). */
+  goClient: () => void;
+  /** Vai para os itens (passo 2). */
+  toItems: () => void;
 };
 
 export const NpContext = createContext<Np | null>(null);

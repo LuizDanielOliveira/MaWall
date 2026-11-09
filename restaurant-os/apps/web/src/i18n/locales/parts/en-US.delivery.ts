@@ -7,11 +7,12 @@
  * a parte junto (`withLocalePart("delivery")`), entao nenhum componente chega
  * a renderizar com chave crua.
  *
- * O NAMESPACE FICA DIVIDIDO. `delivery.address`, `delivery.location` e
- * `delivery.new` continuam no nucleo porque Configuracoes
- * (DeliveryLocationCard) e Pedidos (NewDeliveryModal, AddressPicker) os leem
- * fora desta fronteira; `delivery.status` e pequeno e generico. A fusao
- * deep do i18next junta as duas metades na mesma arvore.
+ * O NAMESPACE FICA DIVIDIDO. `delivery.address` e `delivery.location`
+ * continuam no nucleo porque Configuracoes (DeliveryLocationCard) e o "Novo
+ * pedido" (o mapa do endereco, `AddressMiniMap`) os leem fora desta
+ * fronteira; `delivery.status` e pequeno e generico. `delivery.new` saiu com
+ * o modal antigo de entrega (W3 do "Novo pedido", 09/11/2026). A fusao deep
+ * do i18next junta as duas metades na mesma arvore.
  *
  * POR QUE SAIU DO NUCLEO em 27/09/2026. O nucleo e baixado por TODA rota do
  * painel, e Entregas V2 levou a ele centenas de chaves que so a Central le. O

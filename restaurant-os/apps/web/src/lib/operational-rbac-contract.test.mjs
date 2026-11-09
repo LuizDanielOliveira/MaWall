@@ -121,8 +121,7 @@ test("delivery commands are rendered only behind their granular permissions", ()
   assert.match(orderIntakeSource, /\.\.\.\(abilities\.delivery \? \(\["entrega"\] as const\) : \[\]\)/);
   assert.match(orderIntakeSource, /\.\.\.\(abilities\.table \? \(\["mesa"\] as const\) : \[\]\)/);
   assert.match(intakeHeadSource, /channel === "balcao" && !np\.canReceive && !draft\.created/);
-  assert.match(
-    dashboardSource,
-    /canCreateDelivery=\{sectionAllowsAction\(\s*"orders",\s*"order-create-delivery",\s*sectionAccessContext,\s*\)\}/,
-  );
+  // A entrega mora dentro do "Novo pedido" (W3): Pedidos passa o contexto de
+  // acesso inteiro e o modal decide pelo manifesto (acima), sem prop solta.
+  assert.doesNotMatch(dashboardSource, /canCreateDelivery=/);
 });

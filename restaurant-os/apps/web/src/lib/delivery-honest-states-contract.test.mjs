@@ -34,7 +34,6 @@ const readCatalogWithDelivery = async (locale) =>
 const [
   courier,
   location,
-  newDelivery,
   ptBr,
   enUs,
   deliveryCss,
@@ -47,7 +46,6 @@ const [
 ] = await Promise.all([
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/DeliveryLocationCard.tsx"),
-  read("../components/delivery/NewDeliveryModal.tsx"),
   // Core + delivery + deliveryOnDemand: registration validation arrives with
   // CourierOperationsModal, which waits for its existing locale boundary.
   readCatalogWithDelivery("pt-BR"),
@@ -175,27 +173,11 @@ test("salvar zonas de entrega falha em voz alta e nunca sobre um estado nao lido
   );
 });
 
-test("erro de cardapio no NewDeliveryModal nao se disfarca de catalogo vazio", () => {
-  assert.match(
-    newDelivery,
-    /\{productsQuery\.isError && \(\s*<div className="ndl-quote is-out" role="alert">[\s\S]*?t\("delivery\.new\.menuLoadError"\)[\s\S]*?onClick=\{\(\) => void productsQuery\.refetch\(\)\}/,
-  );
-  assert.match(
-    newDelivery,
-    /!productsQuery\.isLoading &&\s*!productsQuery\.isError &&\s*filtered\.length === 0/,
-    "a mensagem de lista vazia so pode aparecer quando a carga deu certo",
-  );
-  assert.match(
-    newDelivery,
-    /search\.trim\(\)\s*\?\s*t\("delivery\.new\.noSearchResults"\)\s*:\s*t\("delivery\.new\.noProducts"\)/,
-    "busca sem resultado e catalogo vazio sao diagnosticos diferentes",
-  );
-});
-
 test("erro de cardapio no Novo pedido nao se disfarca de catalogo vazio", async () => {
-  // O mesmo diagnostico do NewDeliveryModal, na grade do "Novo pedido"
-  // (08/11/2026): falha de carga e alerta com "Tentar novamente"; vazio so
-  // depois de carregar; busca sem resultado e categoria vazia sao outra frase.
+  // O diagnostico que nasceu no modal antigo de entrega, agora na grade do
+  // "Novo pedido" (08/11/2026), que serve balcao, retirada e entrega (W3):
+  // falha de carga e alerta com "Tentar novamente"; vazio so depois de
+  // carregar; busca sem resultado e categoria vazia sao outra frase.
   const catalog = (await read("../features/novo-pedido/ui/Catalog.tsx")).replace(/\r\n/g, "\n");
   const controller = (await read("../features/novo-pedido/hooks/use-novo-pedido.ts")).replace(/\r\n/g, "\n");
   assert.match(
@@ -223,8 +205,8 @@ test("toda chave nova de entrega existe nos DOIS catalogos", () => {
     "countUnknown:",
     "zonesLoadError:",
     "zonesSaveError:",
-    "menuLoadError:",
-    "noSearchResults:",
+    // `menuLoadError` e `noSearchResults` sairam com o modal antigo de entrega
+    // (W3): o cardapio do "Novo pedido" diz o mesmo em `novoPedido.catalog`.
   ];
   for (const chave of novas) {
     assert.ok(ptBr.includes(chave), `pt-BR sem ${chave}`);

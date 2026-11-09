@@ -127,7 +127,8 @@ export function purgeAllHeld(storage: StorageLike | null = browserStorage()) {
 /** Ao abrir: rascunho de outra pessoa (aparelho compartilhado) nao fica. */
 export function purgeForeignHeld(owner: Owner, storage: StorageLike | null = browserStorage()) {
   const mine = heldKey(owner);
-  removeKeys(storage, (key) => key.startsWith(HELD_PREFIX) && key !== mine);
+  // Os enderecos usados ha pouco moram em `${mine}:recent`: sao do mesmo dono.
+  removeKeys(storage, (key) => key.startsWith(HELD_PREFIX) && key !== mine && !key.startsWith(`${mine}:`));
 }
 
 let listening = false;

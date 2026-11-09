@@ -10,6 +10,28 @@ export function payText(np: ReturnType<typeof useNp>): { main: string; sub: stri
   const { t, draft } = np;
   const pay = draft.payment;
   const total = np.total;
+  if (draft.channel === "entrega" && !draft.created) {
+    // A porta: o entregador leva o troco (ou a maquininha).
+    if (pay.method === "dinheiro") {
+      if (pay.cashCents) {
+        const change = pay.cashCents - total;
+        return {
+          main: t("novoPedido.pay.sumDeliveryCash", { amount: np.money(pay.cashCents).replace(/,00$/, "") }),
+          sub: change > 0 ? t("novoPedido.pay.sumDeliveryTake", { amount: np.money(change) }) : "",
+        };
+      }
+      return { main: t("novoPedido.pay.sumCashExact"), sub: "" };
+    }
+    return {
+      main:
+        pay.method === "cartao"
+          ? t("novoPedido.pay.sumDeliveryCard")
+          : pay.method === "pix"
+            ? t("novoPedido.pay.sumDeliveryPix")
+            : t("novoPedido.pay.sumDeliveryVoucher"),
+      sub: "",
+    };
+  }
   if (draft.channel === "retirada" && !draft.created) {
     return {
       main:

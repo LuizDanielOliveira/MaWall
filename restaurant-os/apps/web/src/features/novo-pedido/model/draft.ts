@@ -15,6 +15,8 @@
  * Comentario sem acento de proposito (catraca de i18n).
  */
 
+import type { DeliveryAddress } from "./entrega";
+
 export type Channel = "balcao" | "retirada" | "entrega" | "mesa";
 
 export const CHANNELS: readonly Channel[] = [
@@ -104,8 +106,8 @@ export type Draft = {
   brandId: string | null;
   brandAuto: boolean;
   customer: { phone: string; name: string; customerId: string | null };
-  /** Guardado como veio do canal Entrega (W3); o balcao nunca o le. */
-  address: Record<string, unknown> | null;
+  /** O endereco da entrega (W3). Trocar de canal guarda; o balcao nunca o le. */
+  address: DeliveryAddress | null;
   /** Guardado como veio do canal Mesa (W4); o balcao nunca o le. */
   table: Record<string, unknown> | null;
   lines: Line[];
@@ -125,6 +127,23 @@ export const EMPTY_PAYMENT: Payment = Object.freeze({
 }) as Payment;
 
 export const MAX_LINE_QTY = 100;
+
+/** Os campos do endereco vazio (o mesmo de `entrega.ts`, sem importar valor). */
+const EMPTY_ADDRESS_SHAPE = {
+  query: "",
+  place: null,
+  number: "",
+  noNumber: false,
+  complement: "",
+  reference: "",
+  pin: null,
+  approxOk: false,
+  confirmed: false,
+  tried: false,
+  quote: null,
+  force: false,
+  reason: "",
+};
 
 export function randomKey(): string {
   const cryptoImpl = globalThis.crypto;
@@ -201,6 +220,7 @@ export type DraftAction =
   | { type: "channel"; channel: Channel }
   | { type: "brand"; brandId: string | null; auto?: boolean }
   | { type: "customer"; patch: Partial<Draft["customer"]> }
+  | { type: "address"; patch: Partial<DeliveryAddress> }
   | { type: "note"; note: string }
   | { type: "add"; line: Line }
   | { type: "replace"; key: string; line: Line }
@@ -269,6 +289,11 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
     case "customer":
       if (frozen) return draft;
       return { ...draft, customer: { ...draft.customer, ...action.patch } };
+    case "address": {
+      if (frozen) return draft;
+      const base = draft.address ?? null;
+      return { ...draft, address: { ...(base ?? EMPTY_ADDRESS_SHAPE), ...action.patch } as DeliveryAddress };
+    }
     case "note":
       if (frozen) return draft;
       return { ...draft, note: action.note.slice(0, 300) };

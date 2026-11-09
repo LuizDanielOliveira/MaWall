@@ -14,6 +14,7 @@
  * Comentario sem acento de proposito (catraca de i18n).
  */
 import type { Channel, Draft, Line } from "./draft";
+import { addressOf, clientMissing, deliveryFee } from "./entrega";
 
 export type MissingCode =
   | "finishBuild"
@@ -29,15 +30,49 @@ export type MissingCode =
   | "cashReceived"
   | "cashShort"
   | "cardKind"
-  | "walletReason";
+  | "walletReason"
+  | "address"
+  | "houseNumber"
+  | "approx"
+  | "confirmAddress"
+  | "quoting"
+  | "quoteFailed"
+  | "outDecide"
+  | "outReason"
+  | "changeFor"
+  | "changeShort"
+  | "changeMax";
 
 export type Missing = {
   code: MissingCode;
   /** Valor para o texto (nome do produto aberto, quantidade de linhas). */
   name?: string;
   count?: number;
+  /** Teto de troco (entrega). */
+  max?: number;
+  /** Total (entrega: "troco para R$ X ou mais"). */
+  total?: number;
   /** Onde o foco vai quando o operador toca o botao com algo faltando. */
-  focus: "build" | "lines" | "who" | "search" | "brand" | "pay" | "cash" | "wallet";
+  focus:
+    | "build"
+    | "lines"
+    | "who"
+    | "search"
+    | "brand"
+    | "pay"
+    | "cash"
+    | "wallet"
+    | "phone"
+    | "name"
+    | "addr"
+    | "num"
+    | "approx"
+    | "confirm"
+    | "quote"
+    | "out"
+    | "reason";
+  /** E coisa do passo 1 (cliente e endereco). */
+  client?: boolean;
 };
 
 export type RuleContext = {
@@ -50,6 +85,8 @@ export type RuleContext = {
   /** Sem caixa aberto, receber agora pede o motivo da carteira. */
   walletNeeded?: boolean;
   walletReason?: string;
+  /** Teto de troco da entrega (`panelChangeLimit(settings, "delivery")`). */
+  changeLimit?: number;
 };
 
 export const onlyDigits = (value: string) => String(value || "").replace(/\D/g, "");
@@ -62,9 +99,20 @@ export function itemCount(lines: readonly Line[]) {
   return lines.reduce((sum, line) => sum + line.qty, 0);
 }
 
-/** Total do pedido. No balcao e na retirada nao ha taxa. */
-export function totalOf(draft: Pick<Draft, "lines" | "created">) {
-  return draft.created ? draft.created.totalCents : itemsTotal(draft.lines);
+/** Total do pedido. So a entrega tem taxa (quando a cotacao esta pronta). */
+export function totalOf(draft: Pick<Draft, "lines" | "created"> & Partial<Pick<Draft, "channel" | "address">>) {
+  if (draft.created) return draft.created.totalCents;
+  const fee = draft.channel === "entrega" ? deliveryFee({ channel: "entrega", address: draft.address ?? null }) : null;
+  return itemsTotal(draft.lines) + (fee ?? 0);
+}
+
+/** Endereco com algo digitado ou escolhido (Esc com so "rua das" guarda). */
+function addressTyped(draft: Draft) {
+  if (!draft.address) return false;
+  const address = addressOf(draft);
+  return Boolean(
+    address.query.trim() || address.place || address.complement.trim() || address.reference.trim(),
+  );
 }
 
 /** Algo digitado conta: Esc com so o nome guarda o rascunho. */
@@ -75,7 +123,7 @@ export function hasContent(draft: Draft | null | undefined) {
       draft.customer.name.trim() ||
       onlyDigits(draft.customer.phone).length > 2 ||
       draft.note.trim() ||
-      draft.address ||
+      addressTyped(draft) ||
       draft.table ||
       draft.created,
   );
@@ -107,6 +155,42 @@ function cashMissing(draft: Draft, total: number, word: "payHow" | "receiveHow")
   return null;
 }
 
+/** Entrega: a forma e obrigatoria; dinheiro pede "troco para quanto". */
+function deliveryPayMissing(draft: Draft, total: number, max: number | undefined): Missing | null {
+  const pay = draft.payment;
+  if (!pay.method) return { code: "payHow", focus: "pay" };
+  if (pay.method !== "dinheiro") return null;
+  if (pay.cashCents == null) return { code: "changeFor", focus: "cash" };
+  if (pay.cashCents > 0 && pay.cashCents < total) return { code: "changeShort", total, focus: "cash" };
+  if (pay.cashCents > 0 && max != null && pay.cashCents - total > max) {
+    return { code: "changeMax", max, focus: "cash" };
+  }
+  return null;
+}
+
+const CLIENT_MISSING: Record<NonNullable<ReturnType<typeof clientMissing>>, Pick<Missing, "code" | "focus">> = {
+  phoneOrName: { code: "customerName", focus: "phone" },
+  name2: { code: "customerName2", focus: "name" },
+  address: { code: "address", focus: "addr" },
+  houseNumber: { code: "houseNumber", focus: "num" },
+  approx: { code: "approx", focus: "approx" },
+  confirmAddress: { code: "confirmAddress", focus: "confirm" },
+  quoting: { code: "quoting", focus: "quote" },
+  quoteFailed: { code: "quoteFailed", focus: "quote" },
+  outDecide: { code: "outDecide", focus: "out" },
+  outReason: { code: "outReason", focus: "reason" },
+};
+
+/** O que falta no passo 1 da entrega, ja no formato do "Falta". */
+export function deliveryClientMissing(draft: Draft): Missing | null {
+  const lack = clientMissing(draft);
+  if (!lack) return null;
+  const entry = CLIENT_MISSING[lack];
+  const name = draft.customer.name.trim();
+  const code = lack === "name2" && !name ? "customerName" : entry.code;
+  return { code, focus: entry.focus, client: true };
+}
+
 export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   if (!draft) return null;
   if (ctx.building) return { code: "finishBuild", name: ctx.building, focus: "build" };
@@ -122,6 +206,10 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   const bad = draft.lines.filter((line) => line.bad).length;
   if (bad) return { code: "resolveLines", count: bad, focus: "lines" };
   const channel = draft.channel;
+  if (channel === "entrega") {
+    const client = deliveryClientMissing(draft);
+    if (client) return client;
+  }
   if (channel === "mesa" && !draft.table) return { code: "table", focus: "who" };
   if (!draft.lines.length) return { code: "product", focus: "search" };
   if (ctx.otherBrandLines) {
@@ -134,9 +222,7 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   if (channel === "retirada" && !pickupWhoDone(draft)) {
     return { code: "nameOrPhone", focus: "who" };
   }
-  if (channel === "entrega" && name.length < 2) {
-    return { code: name ? "customerName2" : "customerName", focus: "who" };
-  }
+  if (channel === "entrega") return deliveryPayMissing(draft, total, ctx.changeLimit);
   if (chargesNow(draft, ctx.canReceive)) {
     const pay = cashMissing(draft, total, "payHow");
     if (pay) return pay;
@@ -172,7 +258,11 @@ export function primaryLabel(draft: Draft, canReceive: boolean): PrimaryCode {
 export function changeDue(draft: Draft, canReceive: boolean): number {
   const pay = draft.payment;
   if (pay.method !== "dinheiro" || !pay.cashCents) return 0;
-  const charging = draft.created !== null || chargesNow(draft, canReceive);
+  // Entrega: o troco que o entregador leva (so com a taxa conhecida).
+  const charging =
+    draft.created !== null ||
+    chargesNow(draft, canReceive) ||
+    (draft.channel === "entrega" && deliveryFee(draft) != null);
   if (!charging) return 0;
   const total = totalOf(draft);
   return pay.cashCents > total ? pay.cashCents - total : 0;

@@ -189,8 +189,11 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
   // O modal "Novo pedido" (08/11/2026): as duas portas (Pedidos e a Tela de
   // Tudo) importam so a porta leve; o modal e o texto dele chegam no toque em
   // "Novo pedido" (ou no ocioso da Tela de Tudo), nunca na abertura da rota.
-  orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-"],
-  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-"],
+  // A entrega (W3) vive no modal: o passo de endereco e o mapa so chegam
+  // quando o canal Entrega abre (o modal antigo de entrega e o seletor de
+  // endereco sairam do fecho estatico de Pedidos).
+  orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-"],
+  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-"],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];

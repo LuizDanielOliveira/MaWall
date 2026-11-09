@@ -1957,11 +1957,6 @@ export function OperationalDashboard() {
                 "order-create",
                 sectionAccessContext,
               )}
-              canCreateDelivery={sectionAllowsAction(
-                "orders",
-                "order-create-delivery",
-                sectionAccessContext,
-              )}
               canCancel={sectionAllowsAction(
                 "orders",
                 "order-cancel",

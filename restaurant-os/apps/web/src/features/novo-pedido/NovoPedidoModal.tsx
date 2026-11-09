@@ -1,5 +1,6 @@
 import "./novo-pedido.css";
 import {
+  Suspense,
   useId,
   useLayoutEffect,
   useMemo,
@@ -12,12 +13,14 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
+  ArrowRight,
   Bike,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Loader2,
   ShoppingBag,
   Store,
   Trash2,
@@ -26,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useSectionPortalTarget } from "../../lib/section-portals";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
 import { formatCurrency } from "../../ui/formatters";
@@ -34,7 +38,8 @@ import { useModalKeys, type KeyBridge } from "./hooks/use-modal-keys";
 import { NpContext, useNp } from "./np-context";
 import { CHANNELS, type Draft, type Owner } from "./model/draft";
 import { discardDraft, heldVersion, pendingDiscard, readHeld, subscribeHeld, undoDiscard } from "./model/draft-store";
-import { itemCount, totalOf } from "./model/rules";
+import { deliveryClientMissing, itemCount, totalOf } from "./model/rules";
+import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
 import { Builder } from "./ui/Builder";
@@ -59,6 +64,12 @@ import { Money, PopFrame } from "./ui/bits";
  */
 
 export type { NovoPedidoOutcome, NovoPedidoProps } from "./hooks/use-novo-pedido";
+
+/**
+ * O passo 1 da entrega (cliente, endereco, mapa) chega so quando o canal
+ * Entrega abre: o balcao e a retirada nunca baixam o mapa nem a busca.
+ */
+const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEntrega"));
 
 const CHANNEL_ICON = { balcao: Store, retirada: ShoppingBag, entrega: Bike, mesa: UtensilsCrossed } as const;
 const IS_MAC =
@@ -139,6 +150,19 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
 
   if (!portalTarget) return null;
   const { mode, ui, draft, t } = np;
+  const onClient = draft.channel === "entrega" && ui.tab === "client";
+  const step1 = (
+    <Suspense
+      fallback={
+        <div className="np-empty" role="status">
+          <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
+          <span>{t("novoPedido.entrega.loading")}</span>
+        </div>
+      }
+    >
+      <ClienteEntrega />
+    </Suspense>
+  );
   let body;
   if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
     body = (
@@ -150,8 +174,12 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     body = (
       <div className="np-body">
         <section className="np-col np-work" aria-label={t("novoPedido.title")}>
-          <div className="np-workin" key={ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}>
-            {ui.view === "build" && ui.build ? <Builder /> : <Catalog />}
+          <Progress />
+          <div
+            className="np-workin"
+            key={onClient ? "client" : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}
+          >
+            {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : <Catalog />}
           </div>
         </section>
         <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
@@ -166,7 +194,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           <section className="np-main" aria-label={t("novoPedido.title")}>
             {ui.view === "build" && ui.build ? null : <StepTabs />}
             <div className="np-xfade" key={`${ui.tab}|${ui.view}`}>
-              {ui.view === "build" && ui.build ? (
+              {onClient ? (
+                step1
+              ) : ui.view === "build" && ui.build ? (
                 <Builder />
               ) : ui.view === "conferir" && draft.lines.length ? (
                 <Conferir />
@@ -549,12 +579,74 @@ function HeldList({
   );
 }
 
+/**
+ * A linha de etapas da entrega (largo): "1 Cliente e endereco - 2 Itens".
+ * No passo 2 vira o atalho de volta, com o que falta; o resumo do cliente
+ * mora so na sacola (M2). Cada forma tem chave propria (A2: a ordem dos
+ * filhos nunca se mistura).
+ */
+function Progress() {
+  const np = useNp();
+  const { t, ui, draft, mode } = np;
+  if (mode !== "wide" || draft.channel !== "entrega") return null;
+  if (ui.tab !== "client" && ui.view === "build") return null;
+  const onClient = ui.tab === "client";
+  const done = clientDone(draft);
+  const lack = deliveryClientMissing(draft);
+  const label = t("novoPedido.entrega.step1");
+  const first = onClient ? (
+    <span className="np-prog-step" aria-current="step" key="s1">
+      <i>1</i>
+      {label}
+    </span>
+  ) : (
+    <button
+      type="button"
+      className="np-prog-step np-prog-back"
+      id="np-step1"
+      key="s1b"
+      data-tone={done ? "ok" : "warn"}
+      onClick={np.act.goClient}
+    >
+      <i>{done ? <Check size={14} aria-hidden="true" /> : "1"}</i>
+      {label}
+      {done || !lack ? null : <span className="np-miss">{t("novoPedido.entrega.stepMiss", { what: t(`novoPedido.missing.${lack.code}`) })}</span>}
+      <span className="np-lnk">{done ? t("novoPedido.entrega.change") : t("novoPedido.entrega.complete")}</span>
+    </button>
+  );
+  const act = onClient ? (
+    done ? (
+      <button type="button" className="np-btn" data-v="primary" id="np-go-menu" key="go" onClick={np.act.toItems}>
+        {t("novoPedido.entrega.toItems")}
+        <ArrowRight size={18} aria-hidden="true" />
+      </button>
+    ) : (
+      <button type="button" className="np-link" id="np-skip" key="skip" onClick={np.act.toItems}>
+        {t("novoPedido.entrega.itemsFirst")}
+      </button>
+    )
+  ) : null;
+  return (
+    <nav className={`np-prog${onClient ? "" : " np-is-sum"}`} key={`prog-${onClient ? "client" : "items"}`} aria-label={t("novoPedido.steps.tabs")}>
+      {first}
+      <span className="np-prog-sep" aria-hidden="true" />
+      <span className="np-prog-step" aria-current={onClient ? undefined : "step"} key="s2">
+        <i>2</i>
+        {t("novoPedido.entrega.step2")}
+      </span>
+      <span className="np-sp" />
+      {act}
+    </nav>
+  );
+}
+
 /** Celular e tablet em pe: Cardapio · Sacola. */
 function StepTabs() {
   const np = useNp();
   const { t, ui, setUi, draft } = np;
   const count = itemCount(draft.lines);
-  const tabs: Array<["menu" | "cart", string]> = [
+  const tabs: Array<["client" | "menu" | "cart", string]> = [
+    ...(draft.channel === "entrega" ? [["client", t("novoPedido.steps.client")] as ["client", string]] : []),
     ["menu", t("novoPedido.steps.menu")],
     ["cart", count ? t("novoPedido.steps.cartCount", { count }) : t("novoPedido.steps.cart")],
   ];
@@ -566,12 +658,14 @@ function StepTabs() {
           key={id}
           role="tab"
           aria-selected={ui.tab === id && ui.view !== "conferir"}
+          data-done={id === "client" && clientDone(draft) ? "" : undefined}
           onClick={() => {
             setUi({ tab: id, view: "menu" });
             if (id === "menu") np.act.focus("#np-search");
+            if (id === "client") np.act.focus("#np-phone");
           }}
         >
-          <span className="np-no">{index + 1}</span>
+          <span className="np-no">{id === "client" && clientDone(draft) ? <Check size={14} aria-hidden="true" /> : index + 1}</span>
           {label}
         </button>
       ))}
@@ -587,7 +681,9 @@ function Bar() {
   const count = itemCount(draft.lines);
   const next = onCart
     ? { tab: "menu" as const, text: t("novoPedido.steps.backMenu"), back: true }
-    : { tab: "cart" as const, text: t("novoPedido.steps.nextCart"), back: false };
+    : ui.tab === "client"
+      ? { tab: "menu" as const, text: t("novoPedido.steps.nextMenu"), back: false }
+      : { tab: "cart" as const, text: t("novoPedido.steps.nextCart"), back: false };
   // Como no prototipo: o total e o numero da barra; a forma escolhida (com o
   // "recebe R$ 100") e a linha de baixo. O troco grande mora na sacola.
   const sub = draft.payment.method && (draft.channel !== "balcao" || draft.payment.mode === "agora")
@@ -609,7 +705,7 @@ function Bar() {
       {next.back ? <ChevronLeft size={18} aria-hidden="true" /> : null}
       {next.text}
       {next.back ? null : <ChevronRight size={18} aria-hidden="true" />}
-      {next.back ? null : <span className="np-n">{count}</span>}
+      {next.back || next.tab !== "cart" ? null : <span className="np-n">{count}</span>}
     </button>
   );
   return (

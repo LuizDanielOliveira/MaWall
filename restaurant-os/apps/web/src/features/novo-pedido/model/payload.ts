@@ -14,6 +14,7 @@
 import type { PanelPaymentChoice } from "../../../lib/api";
 import { realBrandId } from "../../../lib/brand-lens";
 import type { Draft } from "./draft";
+import { addressOf, composeAddress, pointOf } from "./entrega";
 import { onlyDigits, totalOf } from "./rules";
 
 export type DirectItem = {
@@ -138,4 +139,110 @@ export const NP_KEY_PREFIX = "restaurant-os:novo-pedido:v1:";
 /** A identidade do envio: muda so quando o corpo muda (ou e outro rascunho). */
 export function directIdentity(draft: Pick<Draft, "key">, body: DirectBody): string {
   return JSON.stringify(["np-v1", "direct", draft.key, canonicalBody(body)]);
+}
+
+/* -------------------------------- entrega -------------------------------- */
+
+export type DeliveryItem = {
+  productId: string;
+  qty: number;
+  modifiers?: Array<{ modifierId: string; quantity: number }>;
+  notes?: string;
+};
+
+export type DeliveryBody = {
+  customerName: string;
+  phone?: string;
+  address: string;
+  lat?: number;
+  lng?: number;
+  outOfRangeReason?: string;
+  brandId?: string;
+  note?: string;
+  payment?: PanelPaymentChoice;
+  items: DeliveryItem[];
+};
+
+export type DeliveryContext = {
+  /** `items[].notes` (anunciado por `intake-context`: "item-notes"). */
+  itemNotes: boolean;
+  /** `note` livre da entrega ("delivery-note"). */
+  deliveryNote: boolean;
+};
+
+/**
+ * `POST /delivery`. O ponto CONFIRMADO na tela viaja junto (sem ele o
+ * servidor geocodificaria o texto de novo e poderia discordar do mapa). A
+ * forma de pagamento e obrigatoria; o troco vai so com dinheiro.
+ */
+export function deliveryBody(draft: Draft, ctx: DeliveryContext): DeliveryBody {
+  const address = addressOf(draft);
+  const point = pointOf(address);
+  const brandId = effectiveBrand(draft);
+  const phone = onlyDigits(draft.customer.phone);
+  const note = draft.note.trim();
+  const pay = draft.payment;
+  const intent =
+    pay.method === "dinheiro"
+      ? "CASH_ON_DELIVERY"
+      : pay.method === "cartao"
+        ? "CARD_ON_DELIVERY"
+        : pay.method === "pix"
+          ? "PIX_ON_DELIVERY"
+          : pay.method === "vale"
+            ? "VOUCHER_ON_DELIVERY"
+            : null;
+  const quote = address.quote?.state === "ready" ? address.quote : null;
+  const reason = address.reason.trim();
+  return {
+    customerName: draft.customer.name.trim(),
+    ...(phone.length >= 10 ? { phone } : {}),
+    address: composeAddress(address),
+    ...(point ? { lat: point.lat, lng: point.lng } : {}),
+    ...(quote?.out && address.force && reason.length >= 3 ? { outOfRangeReason: reason.slice(0, 200) } : {}),
+    ...(brandId ? { brandId } : {}),
+    ...(ctx.deliveryNote && note ? { note: note.slice(0, 200) } : {}),
+    ...(intent
+      ? {
+          payment: {
+            paymentIntent: intent,
+            cashTenderedCents: intent === "CASH_ON_DELIVERY" && pay.cashCents ? pay.cashCents : null,
+          },
+        }
+      : {}),
+    items: draft.lines.map((line) => {
+      const item: DeliveryItem = { productId: line.productId, qty: line.qty };
+      const modifiers = line.modifiers.filter((choice) => choice.quantity > 0);
+      if (modifiers.length) {
+        item.modifiers = modifiers.map((choice) => ({ modifierId: choice.modifierId, quantity: choice.quantity }));
+      }
+      const itemNote = line.note.trim();
+      if (ctx.itemNotes && itemNote) item.notes = itemNote.slice(0, 140);
+      return item;
+    }),
+  };
+}
+
+/** A identidade da entrega: o corpo inteiro, itens e escolhas em ordem fixa. */
+export function deliveryIdentity(draft: Pick<Draft, "key">, body: DeliveryBody): string {
+  const canonical = [
+    body.customerName,
+    body.phone ?? null,
+    body.address,
+    body.lat ?? null,
+    body.lng ?? null,
+    body.outOfRangeReason ?? null,
+    body.brandId ?? null,
+    body.note ?? null,
+    body.payment ? [body.payment.paymentIntent, body.payment.cashTenderedCents] : null,
+    body.items
+      .map((item) => [
+        item.productId,
+        item.qty,
+        (item.modifiers ?? []).map((choice) => [choice.modifierId, choice.quantity]).sort(compare),
+        item.notes ?? null,
+      ])
+      .sort(compare),
+  ];
+  return JSON.stringify(["np-v1", "delivery", draft.key, canonical]);
 }

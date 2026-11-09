@@ -56,6 +56,9 @@ const NEW_SOURCES = [
   "../features/novo-pedido/novo-pedido-hop.ts",
   "../features/novo-pedido/novo-pedido-lazy.ts",
   "../features/novo-pedido/model/held-signal.ts",
+  "../features/novo-pedido/model/entrega.ts",
+  "../features/novo-pedido/model/recent-places.ts",
+  "../features/novo-pedido/entrega/ClienteEntrega.tsx",
 ];
 
 const rule = (sheet, selector) => {
@@ -174,7 +177,7 @@ test("abas atras das capacidades: entrega e mesa so aparecem para quem pode", ()
 test("mensagens operacionais curtas (proxy de 2 linhas a 360 px)", () => {
   const LIMIT = 110;
   for (const [name, source] of [["pt-BR", ptBR], ["en-US", enUS]]) {
-    for (const section of ["missing", "submit", "receive", "pay", "banner"]) {
+    for (const section of ["missing", "submit", "receive", "pay", "banner", "entrega"]) {
       const at = source.indexOf(`\n    ${section}: {`);
       const body = source.slice(at, source.indexOf("\n    },", at));
       for (const [, text] of body.matchAll(/:\s*"([^"]+)"/g)) {
@@ -223,4 +226,65 @@ test("pizza: sabores em linhas de 44 px, tamanho numa linha e borda em colunas (
   assert.match(rule(css, ".np-pz .np-pzsize"), /flex-direction: row;/);
   assert.match(rule(css, ".np-borda .np-opts"), /grid-template-columns: repeat\(auto-fill, minmax\(92px, 1fr\)\)/);
   assert.match(rule(css, ".np-split button"), /min-height: 44px;/);
+});
+
+/* --------------------------------- W3 ----------------------------------- */
+
+const entregaCss = read("../features/novo-pedido/entrega/novo-pedido-entrega.css");
+const step = read("../features/novo-pedido/entrega/ClienteEntrega.tsx");
+
+test("W3: o passo da entrega e o mapa chegam sob demanda, so com o canal Entrega", () => {
+  assert.match(modal, /const ClienteEntrega = retryableLazyComponent\(\(\) => import\("\.\/entrega\/ClienteEntrega"\)\);/);
+  assert.doesNotMatch(modal, /^import [^;]* from "\.\/entrega\//m);
+  assert.match(step, /import "\.\/novo-pedido-entrega\.css";/);
+  assert.match(step, /import \{ AddressMiniMap \} from "\.\.\/\.\.\/\.\.\/components\/delivery\/AddressMiniMap";/);
+});
+
+test("W3: a folha do passo e da casa: tokens, 44 px, sem rolagem, movimento reduzido", () => {
+  assert.doesNotMatch(entregaCss, /#[0-9a-fA-F]{3,8}/);
+  assert.doesNotMatch(entregaCss, /rgba?\(|hsla?\(|gradient\(/);
+  assert.doesNotMatch(entregaCss, /overflow(?:-[xy])?:\s*(?:auto|scroll)/);
+  assert.doesNotMatch(entregaCss, /font-size:\s*\d+px/);
+  for (const selector of [".np-check", ".np-recent-i"]) {
+    assert.match(rule(entregaCss, selector), /min-height: 44px/, selector);
+  }
+  assert.match(rule(css, ".np-prog-back"), /min-height: 44px/);
+  assert.match(rule(css, ".np-who-sum"), /min-height: 48px/);
+  const reduced = entregaCss.slice(entregaCss.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(reduced, /animation-name: np-fade !important/);
+});
+
+test("W3: A1/A2: cada ramo e um elemento so, com chave estavel", () => {
+  // A busca e o cartao do endereco nunca convivem; o numero e um ramo proprio.
+  assert.match(step, /\{place \? <AddressCard key=\{`card:\$\{place\.id\}`\} address=\{address\} frozen=\{frozen\} \/> : <AddressSearch key="search" frozen=\{frozen\} \/>\}/);
+  assert.match(step, /<NumberRow key="num"/);
+  assert.match(step, /<ApproxBox key="apx"/);
+  // A linha de etapas troca de forma com chave propria.
+  assert.match(modal, /key=\{`prog-\$\{onClient \? "client" : "items"\}`\}/);
+});
+
+test("W3: M2: o resumo do cliente mora so na sacola", () => {
+  const progress = modal.slice(modal.indexOf("function Progress()"), modal.indexOf("/** Celular e tablet em pe"));
+  assert.doesNotMatch(progress, /customer\./, "a linha de etapas repete o cliente");
+  const sacola = read("../features/novo-pedido/ui/Sacola.tsx");
+  assert.match(sacola, /\{draft\.channel === "entrega" \? <QuemPede \/> : <Who \/>\}/);
+});
+
+test("W3: fora da area: liberar so com a permissao; sem ela, o aviso de gerente", () => {
+  assert.match(step, /\{np\.abilities\.outOfRange \? \(\s*<button type="button" className="np-btn" data-v="ghost" onClick=\{np\.act\.forceOut\}>/);
+  assert.match(step, /t\("novoPedido\.entrega\.managerOnly"\)/);
+  assert.match(step, /id="np-out-first"[^>]*onClick=\{np\.act\.toPickup\}/);
+});
+
+test("W3: R5: a rua encolhe sem cortar palavra e o numero fica", () => {
+  const bits = read("../features/novo-pedido/ui/bits.tsx");
+  assert.match(bits, /const options = streetCandidates\(street\);/);
+  assert.match(bits, /<span ref=\{streetRef\}>\{pick\}<\/span>\s*\{tail\}/);
+});
+
+test("W3: observacao do item e da entrega so com o servidor que as guarda", () => {
+  assert.match(controller, /const deliveryNote = intake\.features\.includes\(INTAKE_FEATURE\.deliveryNote\);/);
+  const payload = read("../features/novo-pedido/model/payload.ts");
+  assert.match(payload, /\.\.\.\(ctx\.deliveryNote && note \? \{ note: note\.slice\(0, 200\) \} : \{\}\)/);
+  assert.match(payload, /if \(ctx\.itemNotes && itemNote\) item\.notes = itemNote\.slice\(0, 140\);/);
 });

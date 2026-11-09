@@ -4231,9 +4231,9 @@ html::view-transition-group(.rd-queue-row) {
    do sistema (`--ros-ease-spring`, `--ros-duration-spring`), o fundo so
    esmaece. No celular, onde o substrato transforma o dialogo em folha
    inferior (styles.css: 640px para `.rd-modal`, 700px para `.rd-settlement`),
-   ele sobe do polegar na mola de gaveta. O dialogo "Nova entrega" abre a
-   partir de Pedidos, sem esta folha: a regra dele vive em
-   `new-delivery-v2.css`, com o mesmo desenho.
+   ele sobe do polegar na mola de gaveta. A "Nova entrega" vive dentro do
+   "Novo pedido" (W3), que abre a partir de Pedidos e da Tela de Tudo com a
+   folha propria (`features/novo-pedido`), sem esta.
 
    Superficie plana: as folhas v2 nao levam gradiente (check-web-design-contract).
    ========================================================================== */

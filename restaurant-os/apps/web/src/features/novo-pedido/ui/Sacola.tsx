@@ -18,6 +18,7 @@ import {
   Undo2,
   User,
   Loader2,
+  Ticket,
 } from "lucide-react";
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
@@ -25,9 +26,12 @@ import { payText } from "./pay-text";
 import type { Line, PayMethod } from "../model/draft";
 import { isFrozen } from "../model/draft";
 import { itemCount, itemsTotal, onlyDigits, pickupWhoDone, receivedChips } from "../model/rules";
+import { addressOf, clientDone, deliveryFee, quoteReady, arrivalAt } from "../model/entrega";
+import { changeSuggestions } from "../../../components/orders/payment-choice";
+import { formatNumber, formatTime } from "../../../ui/formatters";
 import { formatPhone, looksLikePhone, normalizePhone, splitPhoneInput } from "../model/phone";
 import { useCustomerSuggestions } from "../../../components/orders/use-customer-suggestions";
-import { Money, PopFrame } from "./bits";
+import { FitStreet, Money, PopFrame } from "./bits";
 import { roveKeys } from "./rove";
 
 /*
@@ -87,7 +91,7 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
 
   return (
     <>
-      <Who />
+      {draft.channel === "entrega" ? <QuemPede /> : <Who />}
       <div className="np-carthead">
         <h3 className="np-sec-h">
           {t("novoPedido.cart.items")}
@@ -421,6 +425,64 @@ function CartMenu() {
 
 /* -------------------------------- quem ---------------------------------- */
 
+/**
+ * Entrega: o resumo de quem pede (M2: mora so aqui). Toque volta ao passo 1.
+ * "Ana Beatriz Campos · (15) 99734-1208" / "Estr. do Ipatinga, 4200 · 12,4 km
+ * · R$ 12,00": a rua encolhe sem perder o numero (R5).
+ */
+function QuemPede() {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const place = address.place;
+  const quote = quoteReady(address);
+  const name = draft.customer.name.trim();
+  const phone = onlyDigits(draft.customer.phone).length >= 10 ? formatPhone(draft.customer.phone) : "";
+  const done = clientDone(draft);
+  const title = name ? (phone ? `${name} · ${phone}` : name) : phone || t("novoPedido.entrega.whoTitle");
+  let street = "";
+  let tail = "";
+  if (place) {
+    if (place.whole) {
+      const parts = place.label.split(" · ")[0].split(", ");
+      street = parts[0] ?? "";
+      tail = parts[1] ? `, ${parts[1]}` : "";
+    } else {
+      street = place.street;
+      tail = address.noNumber ? ", S/N" : address.number.trim() ? `, ${address.number.trim()}` : "";
+    }
+    if (address.complement.trim()) tail += ` · ${address.complement.trim()}`;
+    if (quote && quote.km != null) {
+      const km = t("novoPedido.entrega.km", { km: formatNumber(quote.km, { maximumFractionDigits: 1 }) });
+      tail += ` · ${km} · ${quote.out ? t("novoPedido.entrega.outShort") : np.money(quote.feeCents ?? 0)}`;
+    }
+  }
+  return (
+    <button
+      type="button"
+      className="np-who-sum"
+      id="np-who-sum"
+      data-done={done ? "" : undefined}
+      data-missing={name || place ? undefined : ""}
+      onClick={np.act.goClient}
+      aria-label={t("novoPedido.entrega.whoAria", { who: [title, place ? `${street}${tail}` : ""].filter(Boolean).join(", ") })}
+    >
+      {done ? <Check size={18} aria-hidden="true" className="np-ok" /> : <User size={18} aria-hidden="true" />}
+      <span className="np-tx">
+        <b>{title}</b>
+        {place ? (
+          <small className="np-addrline">
+            <FitStreet street={street} tail={tail} />
+          </small>
+        ) : (
+          <small>{name ? t("novoPedido.entrega.whoNoAddress") : t("novoPedido.entrega.whoHint")}</small>
+        )}
+      </span>
+    </button>
+  );
+}
+
+
 function Who() {
   const np = useNp();
   const { t, draft, ui, setUi } = np;
@@ -602,7 +664,13 @@ function Extras() {
           id="np-note"
           maxLength={300}
           disabled={isFrozen(draft)}
-          placeholder={draft.channel === "retirada" ? t("novoPedido.extras.noteRetirada") : t("novoPedido.extras.noteBalcao")}
+          placeholder={
+            draft.channel === "retirada"
+              ? t("novoPedido.extras.noteRetirada")
+              : draft.channel === "entrega"
+                ? t("novoPedido.extras.noteEntrega")
+                : t("novoPedido.extras.noteBalcao")
+          }
           value={draft.note}
           onChange={(event) => np.dispatch({ type: "note", note: event.target.value })}
         />
@@ -610,14 +678,24 @@ function Extras() {
     );
   }
   if (draft.payment.editing && draft.payment.method === "dinheiro" && np.mode !== "wide") return null;
+  const quote = draft.channel === "entrega" ? quoteReady(addressOf(draft)) : null;
+  const arrival = quote && !quote.out ? arrivalAt(Date.now(), np.prepMinutes, quote.etaMinutes) : null;
   const when =
     draft.channel === "retirada"
       ? np.prepMinutes
         ? t("novoPedido.extras.readyIn", { minutes: np.prepMinutes })
         : t("novoPedido.extras.readyAsap")
-      : null;
+      : draft.channel === "entrega"
+        ? arrival
+          ? t("novoPedido.extras.arrives", { time: formatTime(arrival) })
+          : t("novoPedido.extras.deliverNow")
+        : null;
+  // Entrega: a observacao livre so existe com o servidor que a guarda
+  // ("delivery-note"); antes dele o endereco ocupava a nota inteira.
+  const noteAllowed = draft.channel !== "entrega" || np.deliveryNote;
   return (
     <div className="np-extras">
+      {noteAllowed ? (
       <button
         type="button"
         className="np-xbtn"
@@ -631,6 +709,7 @@ function Extras() {
         <FileText size={16} aria-hidden="true" />
         <span className="np-one">{draft.note ? t("novoPedido.extras.noteShort", { note: draft.note }) : t("novoPedido.extras.note")}</span>
       </button>
+      ) : null}
       {when ? (
         <span className="np-xbtn np-static">
           <Clock size={16} aria-hidden="true" />
@@ -661,6 +740,8 @@ function Pay() {
     np.setUi({ walletAsk: np.ui.walletAsk });
     np.act.focus(method === "dinheiro" ? "#np-cash-first" : method === "cartao" ? "#np-card-first" : "#np-pay-first");
   };
+
+  if (channel === "entrega" && !draft.created) return <PayEntrega />;
 
   if (channel === "balcao" && !np.canReceive && !draft.created) {
     return (
@@ -776,13 +857,84 @@ function Pay() {
 }
 
 
+/**
+ * Entrega: como o cliente paga NA PORTA, obrigatorio (sem isto a comanda e a
+ * via do entregador diziam "Confirmar com a loja"). Dinheiro pergunta o
+ * troco; cartao e Pix so avisam o que o entregador leva.
+ */
+function PayEntrega() {
+  const np = useNp();
+  const { t, draft } = np;
+  const pay = draft.payment;
+  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok";
+  const options: Array<{ id: PayMethod; icon: typeof Banknote; key: string }> = [
+    ...METHODS,
+    ...(np.acceptsVoucher ? [{ id: "vale" as const, icon: Ticket, key: "voucher" }] : []),
+  ];
+  const missingPay = !pay.method;
+  const title = (
+    <h3 className="np-sec-h">
+      {t("novoPedido.pay.pickupTitle")}
+      <small className={missingPay ? "np-req" : "np-reqok"}>{t("novoPedido.pay.required")}</small>
+    </h3>
+  );
+  if (pay.method && !pay.editing) {
+    return (
+      <section className="np-pay">
+        {title}
+        <PaySummary disabled={frozen} />
+      </section>
+    );
+  }
+  const active = Math.max(0, options.findIndex((option) => option.id === pay.method));
+  return (
+    <section className="np-pay">
+      {title}
+      <div
+        className="np-payopts"
+        role="radiogroup"
+        aria-label={t("novoPedido.pay.group")}
+        style={{ ["--n" as string]: String(options.length) }}
+        onKeyDown={(event) => roveKeys(event, 1)}
+      >
+        {options.map((option, index) => {
+          const Icon = option.icon;
+          return (
+            <button
+              type="button"
+              key={option.id}
+              className="np-payopt"
+              id={index === 0 ? "np-pay-first" : undefined}
+              data-rv=""
+              tabIndex={index === active ? 0 : -1}
+              role="radio"
+              aria-checked={pay.method === option.id}
+              disabled={frozen}
+              onClick={() => {
+                const cash = option.id === "dinheiro";
+                np.dispatch({ type: "payment", patch: { method: option.id, cashCents: null, cardKind: null, editing: cash } });
+                np.act.focus(cash ? "#np-cash-first" : "#np-pay-first");
+              }}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {t(`novoPedido.pay.${option.key}`)}
+            </button>
+          );
+        })}
+      </div>
+      {pay.method === "dinheiro" ? <CashChips change /> : null}
+    </section>
+  );
+}
+
 function PaySummary({ disabled }: { disabled: boolean }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
   const text = payText(np);
-  const short = pay.method === "dinheiro" && pay.cashCents && pay.cashCents > 0 && pay.cashCents < np.total;
-  const Icon = pay.method === "cartao" ? CreditCard : pay.method === "pix" ? QrCode : Banknote;
+  const short =
+    pay.method === "dinheiro" && pay.cashCents && pay.cashCents > 0 && pay.cashCents < np.total && np.draft.channel !== "entrega";
+  const Icon = pay.method === "cartao" ? CreditCard : pay.method === "pix" ? QrCode : pay.method === "vale" ? Ticket : Banknote;
   return (
     <div className="np-pay-sum">
       <Icon size={18} aria-hidden="true" />
@@ -811,12 +963,14 @@ function PaySummary({ disabled }: { disabled: boolean }) {
   );
 }
 
-function CashChips() {
+function CashChips({ change = false }: { change?: boolean }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
   const total = np.total;
-  const chips = receivedChips(total);
+  // Entrega: "troco para quanto" (notas acima do total, so as que cabem no
+  // teto de troco da loja). Balcao: o valor que o cliente entregou.
+  const chips = change ? changeSuggestions(total, np.changeLimit) : receivedChips(total);
   const [other, setOther] = useState(() =>
     pay.cashCents && !chips.includes(pay.cashCents) ? (pay.cashCents / 100).toFixed(2).replace(".", ",") : "",
   );
@@ -828,12 +982,13 @@ function CashChips() {
   };
   const active = Math.max(0, pay.cashCents === 0 ? 0 : chips.indexOf(pay.cashCents ?? -1) + 1);
   const short = pay.cashCents && pay.cashCents > 0 && pay.cashCents < total;
+  const over = change && pay.cashCents && pay.cashCents - total > np.changeLimit;
   return (
     <>
       <div
         className="np-cash"
         role="radiogroup"
-        aria-label={t("novoPedido.pay.received")}
+        aria-label={change ? t("novoPedido.pay.changeFor") : t("novoPedido.pay.received")}
         onKeyDown={(event) => {
           if ((event.target as HTMLElement).tagName !== "INPUT") roveKeys(event, 1);
         }}
@@ -871,7 +1026,7 @@ function CashChips() {
           autoComplete="off"
           placeholder={t("novoPedido.pay.other")}
           aria-label={t("novoPedido.pay.otherLabel")}
-          aria-invalid={short && other ? "true" : undefined}
+          aria-invalid={(short || over) && other ? "true" : undefined}
           value={other}
           onChange={(event) => {
             const text = event.target.value.replace(/[^\d,.]/g, "");
@@ -880,7 +1035,7 @@ function CashChips() {
             patch({ cashCents: Number.isFinite(cents) && cents > 0 ? cents : null });
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && pay.cashCents && pay.cashCents >= total) {
+            if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && pay.cashCents && pay.cashCents >= total && !over) {
               event.preventDefault();
               patch({ editing: false });
               np.act.focus("#np-pay-first");
@@ -890,7 +1045,11 @@ function CashChips() {
       </div>
       {short ? (
         <p className="np-msg" data-tone="danger" role="status">
-          {t("novoPedido.pay.short", { total: np.money(total) })}
+          {change ? t("novoPedido.pay.changeShort", { total: np.money(total) }) : t("novoPedido.pay.short", { total: np.money(total) })}
+        </p>
+      ) : over ? (
+        <p className="np-msg" data-tone="danger" role="status">
+          {t("novoPedido.pay.changeMax", { max: np.money(np.changeLimit) })}
         </p>
       ) : null}
     </>
@@ -972,16 +1131,31 @@ export function Totals() {
   const np = useNp();
   const { t, draft } = np;
   const items = itemsTotal(draft.lines);
+  const delivery = draft.channel === "entrega" && !draft.created;
+  const fee = delivery ? deliveryFee(draft) : null;
+  const address = delivery ? addressOf(draft) : null;
+  const feeText = !delivery
+    ? null
+    : fee != null
+      ? t("novoPedido.totals.fee", { amount: np.money(fee) })
+      : address?.quote?.state === "loading"
+        ? t("novoPedido.totals.feeLoading")
+        : address?.quote?.state === "error"
+          ? t("novoPedido.totals.feeRetry")
+          : quoteReady(address!)?.out
+          ? t("novoPedido.totals.feeDecide")
+          : t("novoPedido.totals.feeNone");
   if (np.change) {
     return (
       <div className="np-totals np-has-change" aria-live="polite">
         <div className="np-det">
+          {delivery ? <span>{t("novoPedido.totals.itemsFee", { items: np.money(items), fee: np.money(fee ?? 0) })}</span> : null}
           <span className="np-tsm">
             {t("novoPedido.totals.total")} <b>{np.money(np.total)}</b>
           </span>
         </div>
         <div className="np-tot np-chg">
-          <span className="np-tlab">{t("novoPedido.totals.change")}</span>
+          <span className="np-tlab">{delivery ? t("novoPedido.totals.takeChange") : t("novoPedido.totals.change")}</span>
           <b>
             <Money text={np.money(np.change)} />
           </b>
@@ -993,12 +1167,18 @@ export function Totals() {
     <div className="np-totals" aria-live="polite">
       <div className="np-det">
         <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>
+        {feeText ? (
+          <span className="np-feetot" key={`f${fee ?? "x"}`}>
+            {feeText}
+          </span>
+        ) : null}
       </div>
       <div className="np-tot">
         <span className="np-tlab">{t("novoPedido.totals.total")}</span>
         <b>
           <Money text={np.money(np.total)} />
         </b>
+        {delivery && fee == null && draft.lines.length ? <small className="np-plusfee">{t("novoPedido.totals.plusFee")}</small> : null}
       </div>
     </div>
   );
@@ -1032,7 +1212,10 @@ export function Falta() {
         ? t("novoPedido.missing.finishBuild", { name: (missing.name ?? "").slice(0, 24) })
         : missing.count !== undefined
           ? t(`novoPedido.missing.${missing.code}`, { count: missing.count })
-          : t(`novoPedido.missing.${missing.code}`);
+          : t(`novoPedido.missing.${missing.code}`, {
+              total: missing.total != null ? np.money(missing.total) : "",
+              max: missing.max != null ? np.money(missing.max) : "",
+            });
     return (
       <p className="np-falta" id="np-falta" role="status">
         <AlertTriangle size={16} aria-hidden="true" />

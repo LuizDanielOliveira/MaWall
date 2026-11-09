@@ -202,12 +202,14 @@ test("retirada pede nome ou telefone; letras no Telefone vao para o Nome (M5)", 
   await view.unmount();
 });
 
-test("Entrega (provisorio): o rascunho vai para a espera e o modal passa a vez", async () => {
+test("Entrega (W3) abre no MESMO dialogo, no passo 1; a sacola fica", async () => {
   const np = setupNovoPedido({ delivery: true });
   const view = await np.open();
   await click(tile("Coca-Cola Lata"));
   await click(button("novoPedido.channel.entrega"));
-  assert.deepEqual(np.outcomes, [{ kind: "handoff", to: "delivery" }]);
-  assert.equal(np.store.readHeld(OWNER).length, 1);
+  assert.deepEqual(np.outcomes, [], "a entrega nao passa mais a vez para outro formulario");
+  await waitFor(() => document.querySelector("#np-phone"), "o passo 1 da entrega nao abriu");
+  assert.equal(document.querySelectorAll(".np-modal[role='dialog']").length, 1);
+  assert.match(document.querySelector(".np-lines").textContent, /Coca-Cola Lata/);
   await view.unmount();
 });

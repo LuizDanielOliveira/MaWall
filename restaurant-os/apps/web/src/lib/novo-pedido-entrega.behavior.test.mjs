@@ -1,0 +1,349 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { click, input, waitFor } from "./test-support/component-harness.mjs";
+import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile } from "./test-support/novo-pedido-fixture.mjs";
+
+/*
+ * A ENTREGA DENTRO DO "NOVO PEDIDO" (W3, 09/11/2026).
+ *
+ * Porta as provas de `address-precision.behavior` (o modal antigo de entrega
+ * e o `AddressPicker`) para o passo 1 do modal novo, e prende o que a critica
+ * do prototipo achou:
+ * - cotacao atrasada de um ponto velho nunca substitui a da casa nova;
+ * - endereco interpolado (o mapa achou a rua, nao a porta) pede conferencia;
+ * - sem numero pede o numero ou "Sem numero" explicito (A1: o campo #np-num
+ *   existe e recebe o foco; tres "Trocar" deixam um cartao e nenhum id
+ *   repetido);
+ * - criar so com endereco revisado + cotacao pronta + forma de pagamento;
+ * - cotacao que falhou: "Tentar de novo" e nunca taxa zero;
+ * - cliente salvo: o ultimo endereco e cotado pelo ponto, sem nova busca;
+ * - fora da area: "Virar retirada" mantem a sacola; "Entregar mesmo assim"
+ *   so para quem libera, com motivo;
+ * - `POST /delivery` com a chave do rascunho (a mesma ao tentar de novo).
+ */
+
+test.beforeEach(() => {
+  clearHeld();
+  document.body.innerHTML = "";
+});
+
+const candidate = (id, street, houseNumber, extra = {}) => ({
+  id,
+  label: houseNumber ? `${street}, ${houseNumber}` : street,
+  fullLabel: `${street}${houseNumber ? `, ${houseNumber}` : ""}, Centro, Sorocaba, SP`,
+  lat: -23.51,
+  lng: -47.46,
+  precisionMeters: 8,
+  street,
+  houseNumber,
+  accuracy: houseNumber ? "rooftop" : null,
+  numberMatched: houseNumber ? true : null,
+  kind: houseNumber ? "address" : "street",
+  postalCode: null,
+  city: "Sorocaba",
+  state: "SP",
+  district: "Centro",
+  distanceKm: 2.1,
+  feeCents: 500,
+  outOfRange: false,
+  ...extra,
+});
+
+const AGUIRRE = candidate("aguirre", "Rua Dom Aguirre", "1500");
+const IPATINGA = candidate("ipatinga", "Estrada do Ipatinga", null, { lat: -23.6, lng: -47.5 });
+
+async function openDelivery(options = {}) {
+  const np = setupNovoPedido({
+    delivery: true,
+    search: (query) => (/ipatinga/i.test(query) ? [IPATINGA] : /aguirre/i.test(query) ? [AGUIRRE] : []),
+    ...options,
+  });
+  const view = await np.open();
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"), "o passo 1 da entrega nao abriu");
+  return { np, view };
+}
+
+async function typeAddress(text) {
+  await input($("#np-addr"), text);
+  await settle(380);
+  await waitFor(() => $("#np-addrlist .np-pop-item"), `a busca por "${text}" nao listou`);
+}
+
+async function fillName(name = "Juliana Prado") {
+  await input($("#np-name"), name);
+}
+
+test("A1: endereco sem numero mostra o Numero e poe o foco nele; Enter so confirma com numero", async () => {
+  const { np, view } = await openDelivery();
+  await fillName();
+  await typeAddress("estrada ipatinga");
+  await key($("#np-addr"), { key: "Enter" });
+  await waitFor(() => $("#np-num"), "o campo Numero nao existe depois de escolher o endereco");
+  await waitFor(() => document.activeElement?.id === "np-num", "o foco nao foi para o Numero");
+  assert.equal($$("#np-addr").length, 0, "a busca velha continua na tela");
+  assert.equal($$(".np-addr-card").length, 1);
+  // Sem numero, confirmar nao cota: pede o numero (ou "Sem numero").
+  await key($("#np-num"), { key: "Enter" });
+  assert.equal(np.calls.quotes.length, 0, "cotou sem numero");
+  assert.equal($("#np-num").getAttribute("aria-invalid"), "true");
+  await view.unmount();
+});
+
+test("A1: tres 'Trocar' deixam um cartao, uma busca e nenhum id repetido", async () => {
+  const { view } = await openDelivery();
+  for (let round = 0; round < 3; round += 1) {
+    await typeAddress(round % 2 ? "rua aguirre" : "estrada ipatinga");
+    await click($("#np-addrlist .np-pop-item"));
+    await waitFor(() => $(".np-addr-card"), "o cartao nao apareceu");
+    await click($("#np-addr-change"));
+    await waitFor(() => $("#np-addr"), "a busca nao voltou");
+  }
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await waitFor(() => $(".np-addr-card"));
+  assert.equal($$(".np-addr-card").length, 1);
+  assert.equal($$("#np-addr").length, 0);
+  const ids = $$("[id]").map((element) => element.id);
+  const repeated = ids.filter((id, index) => ids.indexOf(id) !== index);
+  assert.deepEqual(repeated, [], `ids repetidos: ${repeated.join(", ")}`);
+  await view.unmount();
+});
+
+test("interpolado pede conferencia; 'Sem numero' e explicito; conferido, cota pelo ponto", async () => {
+  const { np, view } = await openDelivery();
+  await fillName();
+  await typeAddress("estrada ipatinga");
+  await click($("#np-addrlist .np-pop-item"));
+  await waitFor(() => $("#np-num"));
+  await click($(".np-numrow input[type='checkbox']"));
+  assert.equal($("#np-num").disabled, true, "Sem numero nao travou o Numero");
+  // A rua (sem a porta) e aproximada: confirmar pede a conferencia.
+  await waitFor(() => $("#np-approx"), "o aproximado nao pediu conferencia");
+  await click($("#np-confirm"));
+  assert.equal(np.calls.quotes.length, 0, "cotou sem conferir o aproximado");
+  await click($("#np-approx"));
+  await click($("#np-confirm"));
+  await waitFor(() => np.calls.quotes.length === 1, "nao cotou depois de conferido");
+  assert.deepEqual(np.calls.quotes[0].point, { lat: IPATINGA.lat, lng: IPATINGA.lng });
+  assert.match(np.calls.quotes[0].label, /^Estrada do Ipatinga, S\/N/);
+  await view.unmount();
+});
+
+test("cotacao atrasada de um ponto velho nunca substitui a da casa nova", async () => {
+  let releaseFirst;
+  const { np, view } = await openDelivery({
+    quote: (label, point, n) =>
+      n === 1
+        ? new Promise((done) =>
+            (releaseFirst = () =>
+              done({ lat: point.lat, lng: point.lng, label, distanceKm: 9.9, feeCents: 1200, outOfRange: false, originConfigured: true, estimated: false, etaMinutes: 30, geometry: null, zoneIndex: 2, maxKm: 10, courierPay: null })),
+          )
+        : { lat: point.lat, lng: point.lng, label, distanceKm: 2.4, feeCents: 500, outOfRange: false, originConfigured: true, estimated: false, etaMinutes: 12, geometry: null, zoneIndex: 0, maxKm: 10, courierPay: null },
+  });
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => np.calls.quotes.length === 1);
+  // O caixa troca o numero antes da primeira resposta: a casa e outra.
+  await input($("#np-num"), "1600");
+  await click($("#np-approx"));
+  await click($("#np-confirm"));
+  await waitFor(() => np.calls.quotes.length === 2);
+  // Pronto o cliente, o modal segue sozinho para os itens: a taxa fica na sacola.
+  await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nova nao chegou");
+  releaseFirst();
+  await settle(30);
+  const fee = $(".np-totals").textContent;
+  assert.match(fee, /R\$ 5,00/, `a taxa velha venceu: ${fee}`);
+  assert.doesNotMatch(fee, /12,00/);
+  await view.unmount();
+});
+
+test("cotacao que falhou: 'Tentar de novo', nunca taxa zero, e o botao nao cria", async () => {
+  let fail = true;
+  const { np, view } = await openDelivery({
+    quote: () => (fail ? new Error("timeout") : undefined),
+  });
+  await click(button("novoPedido.channel.balcao"));
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"));
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-quote-retry"), "a falha da cotacao nao ofereceu Tentar de novo");
+  assert.match($(".np-totals").textContent, /novoPedido\.totals\.feeRetry/);
+  assert.doesNotMatch($(".np-totals").textContent, /novoPedido\.totals\.fee R\$ 0,00/);
+  await click($(".np-primary"));
+  assert.equal(np.calls.delivery.length, 0, "criou sem taxa");
+  fail = false;
+  await click($("#np-quote-retry"));
+  await waitFor(() => /R\$ 5,00/.test($(".np-fee")?.textContent ?? ""), "Tentar de novo nao cotou");
+  await view.unmount();
+});
+
+test("criar: so com endereco revisado + taxa pronta + forma; corpo, ponto e chave fixa", async () => {
+  const { np, view } = await openDelivery({
+    intake: { features: ["item-notes", "delivery-note"], store: null, prepMinutes: { min: 20, max: 30 }, brands: [] },
+    deliveryResults: [{ error: Object.assign(new Error("rede"), { status: 0 }) }],
+  });
+  await input($("#np-phone"), "15996302214");
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await input($("#np-compl"), "Apto 12");
+  await input($("#np-ref"), "portao azul");
+  await click($("#np-confirm"));
+  // Cliente pronto: o modal segue sozinho para os itens, com a taxa na sacola.
+  await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
+  await waitFor(() => tile("Batata Trufada"), "nao seguiu para os itens");
+  // Sem itens e sem forma o botao nao cria.
+  await click($(".np-primary"));
+  assert.equal(np.calls.delivery.length, 0);
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  assert.equal(np.calls.delivery.length, 0, "criou sem a forma de pagamento");
+  await click(button("novoPedido.pay.card"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 1, "nao criou");
+  const sent = np.calls.delivery[0];
+  assert.equal(sent.body.customerName, "Juliana Prado");
+  assert.equal(sent.body.phone, "15996302214");
+  assert.equal(sent.body.address, "Rua Dom Aguirre, 1500 — Apto 12, Centro, Sorocaba, SP · Ref.: portao azul");
+  assert.equal(sent.body.lat, AGUIRRE.lat);
+  assert.equal(sent.body.lng, AGUIRRE.lng);
+  assert.deepEqual(sent.body.payment, { paymentIntent: "CARD_ON_DELIVERY", cashTenderedCents: null });
+  assert.deepEqual(sent.body.items, [{ productId: "trufada", qty: 1 }]);
+  assert.ok(sent.key, "sem chave de idempotencia");
+  // A rede caiu: Tentar de novo reenvia o MESMO corpo com a MESMA chave.
+  await waitFor(() => $("#np-falta.np-err, .np-falta")?.textContent.includes("novoPedido.submit.unknown"), "o incerto nao apareceu");
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 2);
+  assert.equal(np.calls.delivery[1].key, sent.key);
+  assert.deepEqual(np.calls.delivery[1].body, sent.body);
+  await waitFor(() => np.outcomes.length === 1, "a entrega criada nao fechou o modal");
+  assert.equal(np.outcomes[0].kind, "created");
+  assert.equal(np.outcomes[0].orderId, "order-9");
+  await view.unmount();
+});
+
+test("cliente salvo: Enter aceita e o ultimo endereco e cotado pelo ponto, sem nova busca", async () => {
+  const { np, view } = await openDelivery({
+    customers: [
+      {
+        id: "c-gustavo",
+        name: "Gustavo Reis",
+        phone: "15998124410",
+        lastDelivery: { label: "Rua Dom Aguirre, 1500, Santa Rosalia, Sorocaba", lat: -23.49, lng: -47.44, at: "2026-11-01T12:00:00.000Z" },
+      },
+    ],
+  });
+  await input($("#np-phone"), "159981");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"), "o cliente salvo nao apareceu");
+  await key($("#np-phone"), { key: "Enter" });
+  await waitFor(() => np.calls.quotes.length === 1, "o endereco salvo nao foi cotado");
+  assert.deepEqual(np.calls.quotes[0].point, { lat: -23.49, lng: -47.44 });
+  assert.equal(np.calls.searches.length, 0, "buscou de novo o endereco salvo");
+  await waitFor(() => $("#np-who-sum")?.hasAttribute("data-done"), "o resumo na sacola nao fechou o cliente");
+  assert.match($("#np-who-sum").textContent, /Gustavo Reis/);
+  assert.match($("#np-who-sum").textContent, /Rua Dom Aguirre/);
+  await view.unmount();
+});
+
+test("fora da area: 'Virar retirada' mantem a sacola; sem permissao, so gerente libera", async () => {
+  const out = (label, point) => ({ lat: point.lat, lng: point.lng, label, distanceKm: 12.4, feeCents: 1200, outOfRange: true, originConfigured: true, estimated: false, etaMinutes: 35, geometry: null, zoneIndex: -1, maxKm: 10, courierPay: null });
+  const { view } = await openDelivery({ quote: out });
+  await click(button("novoPedido.channel.balcao"));
+  await click(tile("Coca-Cola Lata"));
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"));
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-out-first"), "o fora da area nao apareceu");
+  assert.equal(button("novoPedido.entrega.force"), undefined, "quem nao libera viu Entregar mesmo assim");
+  assert.ok($(".np-lockline"), "faltou o aviso de que so gerente libera");
+  await click($("#np-out-first"));
+  assert.equal($(".np-seg [aria-checked='true']").textContent.includes("novoPedido.channel.retirada"), true);
+  assert.match($(".np-lines").textContent, /Coca-Cola Lata/);
+  assert.equal($("#np-who-name").value, "Juliana Prado");
+  await view.unmount();
+});
+
+test("fora da area liberado: o motivo vai como outOfRangeReason e a taxa e a mais distante", async () => {
+  const out = (label, point) => ({ lat: point.lat, lng: point.lng, label, distanceKm: 12.4, feeCents: 1200, outOfRange: true, originConfigured: true, estimated: false, etaMinutes: 35, geometry: null, zoneIndex: -1, maxKm: 10, courierPay: null });
+  const { np, view } = await openDelivery({ quote: out, outOfRange: true });
+  await click(button("novoPedido.channel.balcao"));
+  await click(tile("Coca-Cola Lata"));
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"));
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-out-first"));
+  await click(button("novoPedido.entrega.force"));
+  await waitFor(() => $("#np-reason"));
+  await input($("#np-reason"), "Cliente antigo, gerente liberou");
+  await click(button("novoPedido.pay.pix"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 1, "nao criou a entrega liberada");
+  assert.equal(np.calls.delivery[0].body.outOfRangeReason, "Cliente antigo, gerente liberou");
+  assert.match($(".np-totals").textContent, /R\$ 12,00/);
+  await view.unmount();
+});
+
+test("a lista da busca so diz a distancia aproximada; a taxa e so do ponto escolhido, por rota", async () => {
+  const { np, view } = await openDelivery();
+  await typeAddress("rua aguirre");
+  const item = $("#np-addrlist .np-pop-item");
+  assert.match(item.querySelector(".np-end").textContent, /novoPedido\.entrega\.kmApprox/);
+  assert.doesNotMatch(item.textContent, /R\$/, "a lista mostrou taxa como se fosse a final");
+  assert.equal(np.calls.quotes.length, 0, "cotou antes de escolher e confirmar");
+  await view.unmount();
+});
+
+test("trocar o endereco com a cotacao pendente: a resposta velha e descartada", async () => {
+  let release;
+  const { np, view } = await openDelivery({
+    quote: (label, point) =>
+      new Promise((done) =>
+        (release = () =>
+          done({ lat: point.lat, lng: point.lng, label, distanceKm: 5, feeCents: 1000, outOfRange: false, originConfigured: true, estimated: false, etaMinutes: 20, geometry: null, zoneIndex: 1, maxKm: 10, courierPay: null })),
+      ),
+  });
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => np.calls.quotes.length === 1);
+  await click($("#np-addr-change"));
+  await waitFor(() => $("#np-addr"));
+  release();
+  await settle(30);
+  assert.doesNotMatch($(".np-totals").textContent, /10,00/, "a taxa do endereco trocado voltou");
+  assert.equal($(".np-fee"), null);
+  await view.unmount();
+});
+
+test("so a rua: mover o pino nao certifica o numero; S/N e escolha explicita", async () => {
+  const { np, view } = await openDelivery();
+  await fillName();
+  await typeAddress("estrada ipatinga");
+  await click($("#np-addrlist .np-pop-item"));
+  await waitFor(() => np.calls.map?.point, "o mapa nao recebeu o ponto");
+  const { act } = await import("./test-support/component-harness.mjs");
+  await act(async () => np.calls.map.onPinMove({ lat: -23.61, lng: -47.51 }));
+  await click($("#np-confirm"));
+  assert.equal(np.calls.quotes.length, 0, "o pino certificou uma porta sem numero");
+  assert.equal($("#np-num").getAttribute("aria-invalid"), "true");
+  await click($(".np-numrow input[type='checkbox']"));
+  await click($("#np-confirm"));
+  await waitFor(() => np.calls.quotes.length === 1, "S/N com o pino movido nao cotou");
+  assert.deepEqual(np.calls.quotes[0].point, { lat: -23.61, lng: -47.51 }, "a cotacao nao usou o pino do operador");
+  await view.unmount();
+});

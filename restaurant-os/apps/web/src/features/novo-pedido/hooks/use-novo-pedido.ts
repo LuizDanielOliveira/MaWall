@@ -10,7 +10,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ModifierGroup, type PaymentMethod, type Product } from "../../../lib/api";
+import { api, type ModifierGroup, type OrderCustomerSuggestion, type PaymentMethod, type Product } from "../../../lib/api";
+import { invalidateDeliveryQueries } from "../../../realtime/delivery-query-invalidation";
 import { useBranchSettingsContext } from "../../../app/use-branch-settings-context";
 import { useAuth } from "../../../auth/use-auth";
 import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
@@ -20,6 +21,7 @@ import { panelChangeLimit } from "../../../components/orders/payment-choice";
 import { flyTo } from "../../../ui/fly-to";
 import { formatCurrency, formatTime } from "../../../ui/formatters";
 import {
+  createDelivery,
   createDirect,
   fixedKey,
   INTAKE_FEATURE,
@@ -65,7 +67,22 @@ import {
   describeChoices,
   unitPrice,
 } from "../model/builder-model";
-import { directBody, directIdentity } from "../model/payload";
+import { deliveryBody, deliveryIdentity, directBody, directIdentity } from "../model/payload";
+import {
+  addressOf,
+  clientDone,
+  composeAddress,
+  EMPTY_ADDRESS,
+  needsApproxCheck,
+  needsNumber,
+  placeFromSaved,
+  pointOf,
+  unconfirmed,
+  type DeliveryAddress,
+  type Place,
+  type Point,
+} from "../model/entrega";
+import { rememberPlace } from "../model/recent-places";
 import { classifyError } from "../model/refusal";
 import {
   cashAmountToRegister,
@@ -86,7 +103,7 @@ import { modeFor, type Actions, type BuildState, type Mode, type Np, type Pop, t
 
 export type NovoPedidoOutcome =
   | { kind: "held" | "empty" | "discarded" }
-  | { kind: "handoff"; to: "delivery" | "floor" }
+  | { kind: "handoff"; to: "floor" }
   | {
       kind: "created";
       orderId: string;
@@ -177,7 +194,10 @@ export function useNovoPedido(
     const owner = ownerRef.current;
     const resumed = props.resumeKey ? takeDraft(owner, props.resumeKey) : null;
     if (resumed) return resumed;
-    const start = lastChannel === "balcao" || lastChannel === "retirada" ? lastChannel : "balcao";
+    const start =
+      lastChannel === "balcao" || lastChannel === "retirada" || (lastChannel === "entrega" && channels.includes("entrega"))
+        ? lastChannel
+        : "balcao";
     return newDraft({
       owner,
       channel: start,
@@ -187,7 +207,9 @@ export function useNovoPedido(
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  const [ui, setUiState] = useState<Ui>(INITIAL_UI);
+  const [ui, setUiState] = useState<Ui>(() =>
+    draft.channel === "entrega" && !clientDone(draft) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI,
+  );
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const setUi = useCallback((patch: Partial<Ui> | ((ui: Ui) => Partial<Ui>)) => {
@@ -234,6 +256,7 @@ export function useNovoPedido(
   });
   const intake = intakeQuery.data ?? NO_INTAKE_CONTEXT;
   const itemNotes = intake.features.includes(INTAKE_FEATURE.itemNotes);
+  const deliveryNote = intake.features.includes(INTAKE_FEATURE.deliveryNote);
 
   const canReceive = abilities.receive;
   const canSeeCash = (auth.user?.permissions ?? []).includes("cash_register.view");
@@ -325,12 +348,14 @@ export function useNovoPedido(
   /* --------------------------------- regras -------------------------------- */
 
   const building = ui.view === "build" && ui.build ? productById.get(ui.build.productId)?.name ?? "" : null;
+  const changeLimit = panelChangeLimit(settings, "delivery");
   const missing = missingOf(draft, {
     building: building || null,
     canReceive,
     otherBrandLines: otherBrandKeys.size,
     walletNeeded: ui.walletAsk,
     walletReason: ui.walletReason,
+    changeLimit,
   });
   const primary = primaryLabel(draft, canReceive);
   const total = totalOf(draft);
@@ -569,23 +594,264 @@ export function useNovoPedido(
     [focus, later, setUi],
   );
 
+  /* ------------------------------- entrega -------------------------------- */
+
+  // A cotacao e do servidor e so vale a ultima pedida: cada pedido leva uma
+  // epoca, e a resposta de uma epoca velha (ponto anterior, numero anterior)
+  // e descartada em vez de sobrescrever a taxa da casa nova.
+  const quoteEpoch = useRef(0);
+  const patchAddress = useCallback((patch: Partial<DeliveryAddress>) => {
+    if (patch.confirmed === false || patch.place !== undefined || patch.pin !== undefined) quoteEpoch.current += 1;
+    dispatch({ type: "address", patch });
+  }, []);
+
+  const afterQuote = useCallback(
+    (out: boolean) => {
+      if (uiRef.current.tab !== "client") return;
+      const root = dialogRef.current;
+      const active = document.activeElement;
+      const idle = !active || active === document.body || active === root || Boolean(active.closest(".np-client"));
+      if (!idle) return;
+      if (out) {
+        focus("#np-out-first");
+        return;
+      }
+      if (draftRef.current.customer.name.trim().length < 2) {
+        focus("#np-name");
+        return;
+      }
+      if (mode === "wide") {
+        setUi({ tab: "menu", view: "menu" });
+        focus("#np-search");
+      } else {
+        focus("#np-go-menu");
+      }
+    },
+    [dialogRef, focus, mode, setUi],
+  );
+
+  const runQuote = useCallback(
+    async (address: DeliveryAddress, advance = false) => {
+      const point = pointOf(address);
+      if (!address.place || !point) return;
+      const mine = ++quoteEpoch.current;
+      dispatch({ type: "address", patch: { quote: { state: "loading" } } });
+      try {
+        const quote = await api.deliveryQuotePoint(token, composeAddress(address), point);
+        if (mine !== quoteEpoch.current) return;
+        const km = quote.distanceKm;
+        const fee = quote.feeCents;
+        if (
+          typeof km !== "number" ||
+          !Number.isFinite(km) ||
+          km < 0 ||
+          typeof fee !== "number" ||
+          !Number.isInteger(fee) ||
+          fee < 0 ||
+          typeof quote.outOfRange !== "boolean"
+        ) {
+          throw new Error(quote.originConfigured === false ? "NO_ORIGIN" : "BAD_QUOTE");
+        }
+        dispatch({
+          type: "address",
+          patch: {
+            quote: {
+              state: "ready",
+              km,
+              feeCents: fee,
+              etaMinutes: typeof quote.etaMinutes === "number" ? quote.etaMinutes : null,
+              out: quote.outOfRange,
+              estimated: quote.estimated === true,
+              maxKm: quote.maxKm,
+            },
+          },
+        });
+        if (advance) afterQuote(quote.outOfRange);
+      } catch {
+        if (mine !== quoteEpoch.current) return;
+        // A cotacao falhou: o ponto continua valido, a taxa nao. Nunca zero.
+        dispatch({ type: "address", patch: { quote: { state: "error" } } });
+      }
+    },
+    [afterQuote, token],
+  );
+
+  const confirmAddress = useCallback(
+    (auto = false) => {
+      const current = draftRef.current;
+      const address = addressOf(current);
+      if (isFrozen(current)) return;
+      if (!address.place) {
+        focus("#np-addr");
+        return;
+      }
+      if (needsNumber(address)) {
+        patchAddress({ tried: true });
+        focus("#np-num");
+        return;
+      }
+      if (needsApproxCheck(address)) {
+        patchAddress({ tried: true });
+        focus("#np-approx");
+        return;
+      }
+      const next = { ...address, confirmed: true, tried: false };
+      dispatch({ type: "address", patch: { confirmed: true, tried: false } });
+      void runQuote(next, true);
+      if (!auto && document.activeElement?.id === "np-confirm") focus("#np-num, #np-name");
+    },
+    [focus, patchAddress, runQuote],
+  );
+
+  // Rascunho retomado (ou reaberto) com o endereco confirmado: a taxa pode ter
+  // mudado desde entao. Cota de novo uma vez por rascunho.
+  const requotedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (draft.channel !== "entrega" || requotedFor.current === draft.key || isFrozen(draft)) return;
+    requotedFor.current = draft.key;
+    const address = addressOf(draft);
+    if (address.confirmed && address.place) void runQuote(address);
+  }, [draft, runQuote]);
+
   const actions: Actions = {
     setChannel: (channel) => {
       const current = draftRef.current;
       if (current.channel === channel || isFrozen(current) || !channels.includes(channel)) return;
-      if (channel === "entrega" || channel === "mesa") {
-        // Provisorio (W1): a entrega abre no formulario de entrega e a mesa no
-        // salao, como hoje. Nada se perde: o rascunho fica em espera.
+      if (channel === "mesa") {
+        // Provisorio (ate a W4): a mesa abre no salao, como hoje. Nada se
+        // perde: o rascunho fica em espera.
         if (hasContent(current)) holdDraft(current);
         else dropDraft(ownerRef.current, current.key);
-        finish({ kind: "handoff", to: channel === "entrega" ? "delivery" : "floor" });
+        finish({ kind: "handoff", to: "floor" });
         return;
       }
       lastChannel = channel;
       dispatch({ type: "channel", channel });
-      setUi({ pop: null, popAnchor: null, page: 0 });
+      const toClient = channel === "entrega" && !clientDone(current);
+      setUi((u) => ({
+        pop: null,
+        popAnchor: null,
+        page: 0,
+        tab: toClient ? "client" : u.tab === "client" ? "menu" : u.tab,
+        view: toClient && u.view === "conferir" ? "menu" : u.view,
+      }));
+      if (channel === "entrega") {
+        const address = addressOf(current);
+        if (address.confirmed && address.place && address.quote?.state !== "ready") void runQuote(address);
+        focus(toClient ? "#np-phone" : "#np-search");
+        return;
+      }
       focus(channel === "retirada" && mode !== "wide" ? "#np-search" : channel === "retirada" ? "#np-who-name" : "#np-search");
     },
+    address: (patch) => {
+      if (isFrozen(draftRef.current)) return;
+      patchAddress(patch);
+    },
+    pickPlace: (place: Place, number?: string, noNumber?: boolean) => {
+      if (isFrozen(draftRef.current)) return;
+      const typed = number ?? place.houseNumber ?? "";
+      patchAddress(
+        unconfirmed({
+          place,
+          query: "",
+          number: typed,
+          noNumber: Boolean(noNumber),
+          pin: null,
+          approxOk: false,
+        }),
+      );
+      const next: DeliveryAddress = {
+        ...addressOf(draftRef.current),
+        place,
+        number: typed,
+        noNumber: Boolean(noNumber),
+        pin: null,
+        approxOk: false,
+        confirmed: false,
+      };
+      // A1: sem numero, o foco vai para o Numero (que existe agora); com tudo
+      // certo, espera no "Confirmar endereco" (Enter confirma).
+      focus(needsNumber(next) ? "#np-num" : needsApproxCheck(next) ? "#np-approx" : "#np-confirm");
+    },
+    changeAddress: () => {
+      if (isFrozen(draftRef.current)) return;
+      patchAddress(unconfirmed({ place: null, query: "", pin: null, approxOk: false, number: "", noNumber: false }));
+      focus("#np-addr");
+    },
+    confirmAddress: (auto) => confirmAddress(auto),
+    requote: () => {
+      const address = addressOf(draftRef.current);
+      if (address.confirmed) void runQuote(address);
+    },
+    movePin: (point: Point) => {
+      const current = draftRef.current;
+      if (isFrozen(current)) return;
+      const address = addressOf(current);
+      if (!address.place) return;
+      patchAddress({ pin: point, approxOk: true });
+      if (address.confirmed) void runQuote({ ...address, pin: point, approxOk: true });
+    },
+    forceOut: () => {
+      patchAddress({ force: true });
+      focus("#np-reason");
+    },
+    toPickup: () => {
+      // "Virar retirada": a sacola, o nome e o telefone ficam; o endereco fica
+      // guardado no rascunho (voltar para Entrega o traz de volta).
+      actions.setChannel("retirada");
+    },
+    acceptCustomer: (customer: OrderCustomerSuggestion) => {
+      const current = draftRef.current;
+      if (isFrozen(current)) return;
+      dispatch({
+        type: "customer",
+        patch: { name: customer.name, phone: (customer.phone ?? "").replace(/\D/g, ""), customerId: customer.id },
+      });
+      const saved = customer.lastDelivery;
+      if (current.channel === "entrega" && saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lng)) {
+        const next: DeliveryAddress = {
+          ...EMPTY_ADDRESS,
+          ...addressOf(current),
+          place: placeFromSaved(saved, customer.id),
+          query: "",
+          number: "",
+          noNumber: false,
+          pin: null,
+          approxOk: false,
+          confirmed: true,
+          tried: false,
+          force: false,
+          reason: "",
+          quote: null,
+        };
+        quoteEpoch.current += 1;
+        dispatch({ type: "address", patch: next });
+        // Cliente salvo: cota pelo ponto do ultimo endereco, sem nova busca.
+        void runQuote(next, true);
+        return;
+      }
+      focus(current.channel === "entrega" ? "#np-addr" : "#np-search");
+    },
+    goClient: () => {
+      setUi({ tab: "client", view: "menu", pop: null, popAnchor: null });
+      const lack = missing?.client ? missing.focus : null;
+      const target: Record<string, string> = {
+        name: "#np-name",
+        addr: "#np-addr",
+        num: "#np-num",
+        approx: "#np-approx",
+        confirm: "#np-confirm",
+        quote: "#np-quote-retry, #np-phone",
+        out: "#np-out-first",
+        reason: "#np-reason",
+      };
+      focus((lack && target[lack]) || "#np-phone");
+    },
+    toItems: () => {
+      setUi({ tab: "menu", view: "menu" });
+      focus(uiRef.current.view === "build" ? ".np-build [data-first]" : "#np-search");
+    },
+
     tapProduct,
     openBuilder,
     confirmBuild,
@@ -754,8 +1020,16 @@ export function useNovoPedido(
       if (!lack) return;
       const toCart = ["who", "pay", "cash", "wallet", "lines", "brand"].includes(lack.focus);
       setUi((u) => ({
-        tab: mode === "wide" ? u.tab : toCart ? "cart" : "menu",
-        view: u.view === "conferir" && lack.focus === "search" ? "menu" : u.view,
+        tab: lack.client
+          ? "client"
+          : mode === "wide"
+            ? u.tab === "client" && lack.focus === "search"
+              ? "menu"
+              : u.tab
+            : toCart
+              ? "cart"
+              : "menu",
+        view: (u.view === "conferir" && lack.focus === "search") || lack.client ? "menu" : u.view,
         whoOpen: lack.focus === "who" ? true : u.whoOpen,
       }));
       const target = {
@@ -767,6 +1041,15 @@ export function useNovoPedido(
         pay: "#np-pay-first",
         cash: "#np-cash-first",
         wallet: "#np-wallet",
+        phone: "#np-phone",
+        name: "#np-name",
+        addr: "#np-addr",
+        num: "#np-num",
+        approx: "#np-approx",
+        confirm: "#np-confirm",
+        quote: "#np-quote-retry, .np-fee",
+        out: "#np-out-first",
+        reason: "#np-reason",
       }[lack.focus];
       focus(target);
     },
@@ -787,8 +1070,9 @@ export function useNovoPedido(
       else dropDraft(ownerRef.current, current.key);
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
-      setUiState({ ...INITIAL_UI });
-      focus("#np-search");
+      const toClient = next.channel === "entrega" && !clientDone(next);
+      setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
+      focus(toClient ? "#np-phone" : "#np-search");
     },
     focus,
   };
@@ -799,6 +1083,10 @@ export function useNovoPedido(
 
   async function send() {
     if (sendingRef.current) return;
+    if (draftRef.current.channel === "entrega") {
+      await sendDelivery();
+      return;
+    }
     sendingRef.current = true;
     const current = draftRef.current;
     const body = directBody(current, { itemNotes, counterChangeLimit, canReceive });
@@ -871,6 +1159,66 @@ export function useNovoPedido(
       sendingRef.current = false;
     }
   }
+
+  /** Entrega: `POST /delivery` com a chave do rascunho; a forma ja vai junto. */
+  async function sendDelivery() {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    const current = draftRef.current;
+    const body = deliveryBody(current, { itemNotes, deliveryNote });
+    const identity = deliveryIdentity(current, body);
+    const tries = current.submit.tries + 1;
+    dispatch({ type: "submit", submit: { state: "sending", stage: "create", tries } });
+    saveLive({ ...current, submit: { state: "sending", stage: "create", tries } });
+    try {
+      const key = await fixedKey(identity);
+      const result = await createDelivery(token, body, key);
+      await releaseKey(identity, key).catch(() => undefined);
+      void invalidateDeliveryQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
+      void queryClient.invalidateQueries({ queryKey: ["bar"] });
+      rememberPlace(ownerRef.current, current);
+      dropDraft(ownerRef.current, current.key);
+      if (closedRef.current) return;
+      const code = result.code || `#${result.orderId.slice(0, 6).toUpperCase()}`;
+      dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
+      later(
+        () =>
+          finish({
+            kind: "created",
+            orderId: result.orderId,
+            code,
+            channel: "entrega",
+            tone: "ok",
+            feedback: t("novoPedido.landed.delivery", { amount: formatCurrency(result.totalCents) }),
+          }),
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      );
+    } catch (error) {
+      const verdict = classifyError(error, current.lines);
+      if (verdict.kind === "refused") {
+        const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
+          verdict.message.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(),
+        )
+          ? "soldout"
+          : "refused";
+        const problems: Record<string, LineProblem> = {};
+        for (const key of verdict.lineKeys) problems[key] = { kind };
+        dispatch({ type: "submit", submit: { state: "refused", tries, msg: verdict.message || t("novoPedido.submit.refused") } });
+        if (verdict.lineKeys.length) dispatch({ type: "mark", problems });
+        void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
+        focus(verdict.lineKeys.length ? ".np-line[data-bad] .np-fix" : ".np-primary");
+      } else {
+        dispatch({ type: "submit", submit: { state: "unknown", tries } });
+        if (!closedRef.current) saveLive({ ...current, submit: { state: "unknown", tries } });
+        focus(".np-primary");
+      }
+    } finally {
+      sendingRef.current = false;
+    }
+  }
+
 
   async function receive(base?: Draft) {
     if (sendingRef.current) return;
@@ -983,6 +1331,9 @@ export function useNovoPedido(
     cashClosed,
     prepMinutes,
     itemNotes,
+    deliveryNote,
+    changeLimit,
+    acceptsVoucher: settings?.publicOrderAcceptsVoucher === true,
     storeBanner,
     otherBrandKeys,
     heldCount: held,

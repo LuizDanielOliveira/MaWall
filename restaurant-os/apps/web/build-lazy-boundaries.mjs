@@ -38,6 +38,10 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
   "NovoPedidoModal-": "src/features/novo-pedido/NovoPedidoModal.tsx",
   "pt-BR.novoPedido-": "src/i18n/locales/parts/pt-BR.novoPedido.ts",
   "en-US.novoPedido-": "src/i18n/locales/parts/en-US.novoPedido.ts",
+  // O passo de cliente e endereco da entrega (W3, 09/11/2026) e o mapa do
+  // endereco: chegam so quando o canal Entrega abre dentro do modal.
+  "ClienteEntrega-": "src/features/novo-pedido/entrega/ClienteEntrega.tsx",
+  "AddressMiniMap-": "src/components/delivery/AddressMiniMap.tsx",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";

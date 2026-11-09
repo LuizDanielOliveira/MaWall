@@ -1,0 +1,811 @@
+import "./novo-pedido-entrega.css";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Clock,
+  Loader2,
+  Lock,
+  MapPin,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  User,
+} from "lucide-react";
+import { api, type AddressCandidate, type DeliveryLocation } from "../../../lib/api";
+import { orderAmendApi } from "../../../lib/order-amend-client";
+import { suggestionTermIsUseful } from "../../../components/orders/order-edit";
+import { AddressMiniMap } from "../../../components/delivery/AddressMiniMap";
+import { formatNumber, formatTime } from "../../../ui/formatters";
+import { useNp } from "../np-context";
+import {
+  addressOf,
+  arrivalAt,
+  candidateParts,
+  contextLine,
+  needsApproxCheck,
+  needsNumber,
+  NUMBER_MAX,
+  COMPLEMENT_MAX,
+  REFERENCE_MAX,
+  placeFromCandidate,
+  pointOf,
+  quoteReady,
+  unconfirmed,
+  type DeliveryAddress,
+} from "../model/entrega";
+import { readRecent } from "../model/recent-places";
+import { formatPhone, looksLikePhone, normalizePhone, splitPhoneInput } from "../model/phone";
+import { onlyDigits } from "../model/rules";
+import { FitStreet } from "../ui/bits";
+
+/*
+ * O PASSO 1 DA ENTREGA: cliente e endereco (chunk sob demanda, so ao abrir o
+ * canal Entrega).
+ *
+ * Telefone primeiro: o cliente salvo aparece enquanto o caixa digita, e
+ * aceitar traz o ultimo endereco ja cotado pelo ponto (sem nova busca). Cliente
+ * novo: nome, busca do endereco, numero (A1: o campo existe sempre que o
+ * endereco escolhido nao tem numero), conferencia do aproximado, complemento e
+ * referencia. O mapa cresce com as faixas de entrega embaixo (M1); a taxa e a
+ * chegada (preparo + rua) aparecem na linha da taxa. Fora da area: "Virar
+ * retirada" ou "Entregar mesmo assim" com motivo, so para quem libera.
+ *
+ * Cada ramo condicional e um elemento so, com chave estavel (A1/A2): trocar o
+ * endereco tres vezes deixa um cartao, uma busca e nenhum id repetido.
+ *
+ * Comentario sem acento (catraca de i18n).
+ */
+
+const SEARCH_DEBOUNCE_MS = 320;
+const SEARCH_MIN = 3;
+const SUGGEST_DEBOUNCE_MS = 250;
+
+function useDebounced(value: string, ms: number) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return debounced;
+}
+
+/** "hoje", "ha 3 dias", "ha 2 meses": quando o cliente usou o endereco. */
+function ago(t: ReturnType<typeof useNp>["t"], iso: string | null): string {
+  if (!iso) return "";
+  const days = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
+  if (!(days >= 0)) return "";
+  if (days < 1) return t("novoPedido.entrega.agoToday");
+  if (days < 60) return t("novoPedido.entrega.agoDays", { count: days });
+  return t("novoPedido.entrega.agoMonths", { count: Math.floor(days / 30) });
+}
+
+/** O numero no fim da busca ("estrada ipatinga 450"): vira o numero da casa. */
+function numberInQuery(query: string): string {
+  const found = /(?:,\s*|\s)(\d{1,6}[A-Za-z]?)\s*$/.exec(query.trim());
+  return found ? found[1] : "";
+}
+
+export default function ClienteEntrega() {
+  const np = useNp();
+  const { mode, draft } = np;
+  const address = addressOf(draft);
+  const wide = mode === "wide";
+  const locationQuery = useQuery({
+    queryKey: ["delivery-location"],
+    queryFn: () => api.deliveryLocation(np.token),
+    enabled: np.abilities.deliveryMap,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const location = locationQuery.data ?? null;
+  const quote = quoteReady(address);
+  const showOut = Boolean(quote?.out);
+  // M1: sem endereco e sem "usados ha pouco", a coluna do formulario ficaria
+  // vazia embaixo da busca; as faixas sobem para la e o mapa cresce sozinho.
+  const hasRecent = useMemo(() => readRecent(draft.owner).length > 0, [draft.owner]);
+  const zonesLeft = wide && !address.place && !hasRecent && !address.query.trim();
+  return (
+    <div className={`np-s1 np-client${wide ? "" : " np-s1-one"}`} data-step="client">
+      <div className="np-s1-form">
+        <ClientForm />
+        {zonesLeft ? <Zones location={location} /> : null}
+        {wide ? null : <FeeLine />}
+        {wide || !showOut ? null : <OutBox />}
+        {wide ? null : <MapBox location={location} />}
+      </div>
+      {wide ? (
+        <div className="np-s1-side">
+          <MapBox location={location} />
+          <FeeLine />
+          {showOut ? <OutBox /> : zonesLeft ? null : <Zones location={location} />}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ------------------------------ cliente --------------------------------- */
+
+function ClientForm() {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok";
+  const phone = draft.customer.phone;
+  const name = draft.customer.name;
+  const [term, setTerm] = useState("");
+  const [index, setIndex] = useState(0);
+  const [dismissed, setDismissed] = useState("");
+  const debounced = useDebounced(term.trim(), SUGGEST_DEBOUNCE_MS);
+  const enabled = np.abilities.customerSuggest && suggestionTermIsUseful(debounced);
+  const suggestQuery = useQuery({
+    queryKey: ["orders", "customer-suggestions", debounced],
+    queryFn: () => orderAmendApi.customers(np.token, debounced),
+    enabled,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const settled = enabled && term.trim() === debounced && suggestQuery.isSuccess;
+  const suggestions = settled ? (suggestQuery.data ?? []).slice(0, 3) : [];
+  // A lista so existe enquanto o caixa esta no telefone ou no nome: seguir
+  // para o endereco sem aceitar a fecha (nada fica ocupando a coluna).
+  const [typing, setTyping] = useState(false);
+  const listOpen = typing && suggestions.length > 0 && Boolean(term) && dismissed !== term && !frozen;
+  const focusProps = {
+    onFocus: () => setTyping(true),
+    onBlur: () => setTyping(false),
+  };
+  const isNew = settled && !suggestions.length && onlyDigits(phone).length >= 10 && !draft.customer.customerId;
+  const tag = draft.customer.customerId ? t("novoPedido.entrega.house") : isNew ? t("novoPedido.entrega.newCustomer") : "";
+
+  const accept = (index: number) => {
+    const pick = suggestions[Math.min(index, suggestions.length - 1)];
+    if (!pick) return;
+    setTerm("");
+    np.act.acceptCustomer(pick);
+  };
+  const listKeys = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!listOpen) return false;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setIndex((current) => (current + (event.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);
+      return true;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      accept(index);
+      return true;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setDismissed(term);
+      return true;
+    }
+    return false;
+  };
+  const nextAfterName = () => {
+    if (!address.place) np.act.focus("#np-addr");
+    else if (needsNumber(address)) np.act.focus("#np-num");
+    else if (!address.confirmed) np.act.confirmAddress();
+    else np.act.toItems();
+  };
+
+  return (
+    <>
+      <div className="np-pair" key="pair">
+        <div className="np-field">
+          <label htmlFor="np-phone">
+            {t("novoPedido.who.phone")}
+            {tag ? <span className="np-fieldtag" data-tone={draft.customer.customerId ? "ok" : undefined}>{tag}</span> : null}
+          </label>
+          <input
+            id="np-phone"
+            className="np-input"
+            inputMode="tel"
+            autoComplete="off"
+            data-autofocus=""
+            disabled={frozen}
+            placeholder={t("novoPedido.entrega.phonePlaceholder")}
+            value={formatPhone(phone)}
+            aria-autocomplete="list"
+            aria-expanded={listOpen}
+            aria-controls={listOpen ? "np-sug" : undefined}
+            {...focusProps}
+            onChange={(event) => {
+              const { phone: digits, letters } = splitPhoneInput(event.target.value);
+              if (letters) {
+                // M5: letra no Telefone vai para o Nome, sem se perder.
+                np.dispatch({ type: "customer", patch: { name: `${name}${name && !name.endsWith(" ") ? " " : ""}${letters}`.trimStart() } });
+                np.act.focus("#np-name");
+                return;
+              }
+              const next = normalizePhone(digits);
+              np.dispatch({ type: "customer", patch: { phone: next, customerId: null } });
+              setTerm(next);
+              setIndex(0);
+            }}
+            onPaste={(event) => {
+              const text = event.clipboardData.getData("text");
+              if (!looksLikePhone(text)) return;
+              event.preventDefault();
+              const next = normalizePhone(text);
+              np.dispatch({ type: "customer", patch: { phone: next, customerId: null } });
+              setTerm(next);
+            }}
+            onKeyDown={(event) => {
+              if (listKeys(event)) return;
+              if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
+                event.preventDefault();
+                np.act.focus(name.trim().length >= 2 ? (address.place ? "#np-num, #np-confirm" : "#np-addr") : "#np-name");
+              }
+            }}
+          />
+        </div>
+        {listOpen ? (
+          <div className="np-sugcard" id="np-sug" role="listbox" aria-label={t("novoPedido.who.savedList")} key="sug">
+            <p className="np-pop-hint">{t("novoPedido.who.saved", { count: suggestions.length })}</p>
+            {suggestions.map((pick, position) => (
+              <button
+                type="button"
+                key={pick.id}
+                className="np-pop-item"
+                role="option"
+                aria-selected={position === index}
+                data-active={position === index ? "" : undefined}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => accept(position)}
+              >
+                <User size={18} aria-hidden="true" />
+                <span className="np-tx">
+                  <b>{pick.name}</b>
+                  <small>
+                    {[pick.phone ? formatPhone(pick.phone) : "", pick.lastDelivery?.label.split(" \u2014 ")[0].split(", ").slice(0, 2).join(", ") ?? ""]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                </span>
+                {pick.lastDelivery ? <span className="np-end">{ago(t, pick.lastDelivery.at)}</span> : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="np-field">
+          <label htmlFor="np-name">{t("novoPedido.who.name")}</label>
+          <input
+            id="np-name"
+            className="np-input"
+            autoComplete="off"
+            disabled={frozen}
+            maxLength={120}
+            placeholder={t("novoPedido.entrega.namePlaceholder")}
+            aria-invalid={draft.customer.name.trim().length === 1 ? "true" : undefined}
+            {...focusProps}
+            value={name}
+            onChange={(event) => {
+              np.dispatch({ type: "customer", patch: { name: event.target.value, customerId: null } });
+              setTerm(event.target.value);
+              setIndex(0);
+            }}
+            onKeyDown={(event) => {
+              if (listKeys(event)) return;
+              if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
+                event.preventDefault();
+                nextAfterName();
+              }
+            }}
+          />
+        </div>
+      </div>
+      <AddressBlock frozen={frozen} />
+    </>
+  );
+}
+
+/* ------------------------------ endereco -------------------------------- */
+
+function AddressBlock({ frozen }: { frozen: boolean }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const place = address.place;
+  return (
+    <div className="np-addrblk" key="addr">
+      <h3 className="np-sec-h">{t("novoPedido.entrega.address")}</h3>
+      {place ? <AddressCard key={`card:${place.id}`} address={address} frozen={frozen} /> : <AddressSearch key="search" frozen={frozen} />}
+      {place && !place.whole ? <NumberRow key="num" address={address} frozen={frozen} /> : null}
+      {place && !place.whole && (place.approx || needsApproxCheck(address) || address.approxOk) && !address.pin ? (
+        <ApproxBox key="apx" address={address} frozen={frozen} />
+      ) : null}
+      {place ? <ComplementRow key="compl" address={address} frozen={frozen} /> : null}
+    </div>
+  );
+}
+
+function AddressSearch({ frozen }: { frozen: boolean }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const query = address.query;
+  const debounced = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
+  const [active, setActive] = useState(0);
+  const enabled = debounced.length >= SEARCH_MIN;
+  const search = useQuery({
+    queryKey: ["delivery-address-search", debounced],
+    queryFn: () => api.deliveryAddressSearch(np.token, debounced),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const current = query.trim() === debounced;
+  // Nada rola por dentro: na tela baixa cabem 3 resultados, na alta 4.
+  const max = np.mode !== "phone" && window.innerHeight >= 860 ? 4 : 3;
+  const candidates = current && enabled ? (search.data?.candidates ?? []).slice(0, max) : [];
+  const searching = query.trim().length >= SEARCH_MIN && (!current || search.isFetching);
+  const recent = useMemo(() => readRecent(draft.owner).slice(0, np.mode === "phone" ? 2 : 3), [draft.owner, np.mode]);
+  const pick = (candidate: AddressCandidate) => {
+    const place = placeFromCandidate(candidate);
+    np.act.pickPlace(place, place.houseNumber ?? (numberInQuery(query) || undefined));
+  };
+  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.ctrlKey || event.metaKey) return;
+    const n = candidates.length;
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && n) {
+      event.preventDefault();
+      setActive((value) => (value + (event.key === "ArrowDown" ? 1 : n - 1)) % n);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (n && !searching) pick(candidates[Math.min(active, n - 1)]);
+    }
+  };
+  return (
+    <div className="np-addr-q">
+      <label className="np-search">
+        {searching ? <Loader2 size={18} className="ndl-spin" aria-hidden="true" /> : <Search size={18} aria-hidden="true" />}
+        <input
+          id="np-addr"
+          autoComplete="off"
+          disabled={frozen}
+          maxLength={200}
+          placeholder={t("novoPedido.entrega.searchPlaceholder")}
+          aria-label={t("novoPedido.entrega.searchLabel")}
+          aria-autocomplete="list"
+          aria-expanded={candidates.length > 0}
+          aria-controls={candidates.length ? "np-addrlist" : undefined}
+          value={query}
+          onChange={(event) => {
+            np.act.address({ query: event.target.value });
+            setActive(0);
+          }}
+          onKeyDown={onKey}
+        />
+      </label>
+      {query.trim() ? (
+        candidates.length ? (
+          <div className="np-addrlist" id="np-addrlist" role="listbox" aria-label={t("novoPedido.entrega.results")}>
+            {candidates.map((candidate, position) => (
+              <button
+                type="button"
+                key={candidate.id}
+                className="np-pop-item"
+                role="option"
+                aria-selected={position === active}
+                data-active={position === active ? "" : undefined}
+                data-out={candidate.outOfRange ? "" : undefined}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => pick(candidate)}
+              >
+                <MapPin size={18} aria-hidden="true" />
+                <span className="np-tx">
+                  <b>
+                    <FitStreet street={candidateParts(candidate).street} tail={candidate.houseNumber ? `, ${candidate.houseNumber}` : ""} />
+                  </b>
+                  <small>{candidateParts(candidate).context.join(" · ")}</small>
+                </span>
+                <span className="np-end">
+                  {candidate.outOfRange
+                    ? t("novoPedido.entrega.outShort")
+                    : candidate.distanceKm != null
+                      ? t("novoPedido.entrega.kmApprox", { km: formatNumber(candidate.distanceKm, { maximumFractionDigits: 1 }) })
+                      : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="np-help" role="status">
+            {query.trim().length < SEARCH_MIN
+              ? t("novoPedido.entrega.keepTyping")
+              : searching
+                ? t("novoPedido.entrega.searching")
+                : search.isError
+                  ? t("novoPedido.entrega.searchError")
+                  : t("novoPedido.entrega.noResults")}
+          </p>
+        )
+      ) : recent.length ? (
+        <div className="np-recent">
+          <span className="np-lbl">{t("novoPedido.entrega.recent")}</span>
+          {recent.map((item) => (
+            <button
+              type="button"
+              key={item.place.id}
+              className="np-recent-i"
+              disabled={frozen}
+              onClick={() => np.act.pickPlace(item.place, item.number, item.noNumber)}
+            >
+              <Clock size={16} aria-hidden="true" />
+              <span className="np-tx">
+                <b>
+                  <FitStreet street={item.place.street} tail={`, ${item.noNumber ? "S/N" : item.number}`} />
+                </b>
+                <small>{contextLine(item.place)}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="np-help">{t("novoPedido.entrega.searchHint")}</p>
+      )}
+    </div>
+  );
+}
+
+function AddressCard({ address, frozen }: { address: DeliveryAddress; frozen: boolean }) {
+  const np = useNp();
+  const { t } = np;
+  const place = address.place!;
+  const quote = quoteReady(address);
+  const ok = address.confirmed && quote && !quote.out;
+  const head = place.whole ? place.label.split(" · ")[0].split(", ").slice(0, 2) : [place.street];
+  const tail = place.whole ? "" : address.noNumber ? ", S/N" : address.number.trim() ? `, ${address.number.trim()}` : "";
+  const context = contextLine(place);
+  return (
+    <div className="np-addr-card" data-ok={ok ? "" : undefined}>
+      {ok ? <Check size={18} aria-hidden="true" className="np-ok" /> : <MapPin size={18} aria-hidden="true" />}
+      <div className="np-tx">
+        <b className="np-street">
+          <FitStreet street={head[0] ?? ""} tail={place.whole ? (head[1] ? `, ${head[1]}` : "") : tail} />
+        </b>
+        <small>
+          {[context, place.usedAt && place.whole ? t("novoPedido.entrega.usedAt", { when: ago(t, place.usedAt) }) : ""]
+            .filter(Boolean)
+            .join(" · ")}
+        </small>
+      </div>
+      <button type="button" className="np-link" id="np-addr-change" disabled={frozen} onClick={np.act.changeAddress}>
+        {t("novoPedido.entrega.change")}
+      </button>
+    </div>
+  );
+}
+
+function NumberRow({ address, frozen }: { address: DeliveryAddress; frozen: boolean }) {
+  const np = useNp();
+  const { t } = np;
+  const missing = address.tried && needsNumber(address);
+  return (
+    <div className="np-numrow">
+      <div className="np-field np-numfield">
+        <label htmlFor="np-num">{t("novoPedido.entrega.number")}</label>
+        <input
+          id="np-num"
+          className="np-input"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={NUMBER_MAX}
+          disabled={frozen || address.noNumber}
+          aria-invalid={missing ? "true" : undefined}
+          value={address.number}
+          onChange={(event) => {
+            const value = event.target.value.replace(/[^\dA-Za-z\- ]/g, "").slice(0, NUMBER_MAX);
+            np.act.address(address.confirmed ? unconfirmed({ number: value }) : { number: value, tried: false });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
+              event.preventDefault();
+              if (address.confirmed) np.act.toItems();
+              else np.act.confirmAddress();
+            }
+          }}
+        />
+      </div>
+      <label className="np-check">
+        <input
+          type="checkbox"
+          checked={address.noNumber}
+          disabled={frozen}
+          onChange={(event) => {
+            const noNumber = event.target.checked;
+            np.act.address(unconfirmed({ noNumber, number: noNumber ? "" : address.number }));
+          }}
+        />
+        {t("novoPedido.entrega.noNumber")}
+      </label>
+    </div>
+  );
+}
+
+function ApproxBox({ address, frozen }: { address: DeliveryAddress; frozen: boolean }) {
+  const np = useNp();
+  const { t } = np;
+  return (
+    <div className="np-box np-approx" data-tone="warn" data-tried={address.tried && needsApproxCheck(address) ? "" : undefined}>
+      <p className="np-msg">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{t("novoPedido.entrega.approx")}</span>
+      </p>
+      <label className="np-check">
+        <input
+          id="np-approx"
+          type="checkbox"
+          checked={address.approxOk}
+          disabled={frozen}
+          onChange={(event) => {
+            const approxOk = event.target.checked;
+            np.act.address(address.confirmed && !approxOk ? unconfirmed({ approxOk }) : { approxOk, tried: false });
+            if (approxOk) np.act.focus("#np-confirm");
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              np.act.address({ approxOk: true, tried: false });
+              np.act.confirmAddress();
+            }
+          }}
+        />
+        {t("novoPedido.entrega.approxOk")}
+      </label>
+    </div>
+  );
+}
+
+function ComplementRow({ address, frozen }: { address: DeliveryAddress; frozen: boolean }) {
+  const np = useNp();
+  const { t } = np;
+  const enter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    if (!address.confirmed) np.act.confirmAddress();
+    else np.act.toItems();
+  };
+  return (
+    <div className="np-field np-complfield">
+      <span className="np-lbl">{t("novoPedido.entrega.complementTitle")}</span>
+      <div className="np-row">
+        <input
+          id="np-compl"
+          className="np-input"
+          autoComplete="off"
+          maxLength={COMPLEMENT_MAX}
+          disabled={frozen}
+          placeholder={t("novoPedido.entrega.complementPlaceholder")}
+          aria-label={t("novoPedido.entrega.complement")}
+          value={address.complement}
+          onChange={(event) => np.act.address({ complement: event.target.value })}
+          onKeyDown={enter}
+        />
+        <input
+          id="np-ref"
+          className="np-input"
+          autoComplete="off"
+          maxLength={REFERENCE_MAX}
+          disabled={frozen}
+          placeholder={t("novoPedido.entrega.referencePlaceholder")}
+          aria-label={t("novoPedido.entrega.reference")}
+          value={address.reference}
+          onChange={(event) => np.act.address({ reference: event.target.value })}
+          onKeyDown={enter}
+        />
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ mapa e taxa ------------------------------ */
+
+function MapBox({ location }: { location: DeliveryLocation | null }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const point = pointOf(address);
+  const quote = quoteReady(address);
+  const out = Boolean(quote?.out);
+  const approx = Boolean(address.place && !address.pin && (address.place.approx || needsApproxCheck(address)));
+  const origin = location?.lat != null && location?.lng != null ? { lat: location.lat, lng: location.lng } : null;
+  const maxKm = quote?.maxKm ?? location?.deliveryConfig?.maxKm ?? 10;
+  // O pino so arrasta no mapa de verdade (com token); no croqui a conferencia
+  // e com o cliente.
+  const draggable = Boolean(location?.mapboxToken);
+  const hint = !point
+    ? t("novoPedido.entrega.mapReach", { km: formatNumber(maxKm, { maximumFractionDigits: 1 }) })
+    : approx
+      ? draggable
+        ? t("novoPedido.entrega.mapApprox")
+        : t("novoPedido.entrega.mapApproxSketch")
+      : draggable
+        ? t("novoPedido.entrega.mapWrongPin")
+        : "";
+  return (
+    <div className="np-map" data-grow={approx || out ? "" : undefined} data-empty={point ? undefined : ""}>
+      <AddressMiniMap
+        token={location?.mapboxToken ?? null}
+        origin={origin}
+        point={point}
+        zones={location?.deliveryConfig?.zones ?? []}
+        maxKm={maxKm}
+        outOfRange={out}
+        onPinMove={(next) => np.act.movePin(next)}
+      />
+      {out || !hint ? null : <span className="np-maplbl">{hint}</span>}
+    </div>
+  );
+}
+
+function FeeLine() {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  if (!address.place) return null;
+  const frozen = draft.submit.state === "sending" || draft.submit.state === "unknown" || draft.submit.state === "ok";
+  if (!address.confirmed) {
+    return (
+      <button type="button" id="np-confirm" className="np-btn np-confirm" data-v="tonal" disabled={frozen} onClick={() => np.act.confirmAddress()}>
+        <Check size={18} aria-hidden="true" />
+        {t("novoPedido.entrega.confirm")}
+        <span className="np-kbd" aria-hidden="true">
+          {t("novoPedido.entrega.enter")}
+        </span>
+      </button>
+    );
+  }
+  const quote = address.quote;
+  if (!quote || quote.state === "loading") {
+    return (
+      <p className="np-fee" data-wait="" role="status" key="wait">
+        <Loader2 size={16} className="ndl-spin" aria-hidden="true" />
+        <span>{t("novoPedido.entrega.quoting")}</span>
+      </p>
+    );
+  }
+  if (quote.state === "error") {
+    return (
+      <div className="np-fee" data-tone="danger" role="alert" key="err">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{t("novoPedido.entrega.quoteFailed")}</span>
+        <button type="button" className="np-link" id="np-quote-retry" onClick={np.act.requote}>
+          <RotateCcw size={16} aria-hidden="true" />
+          {t("novoPedido.entrega.retry")}
+        </button>
+      </div>
+    );
+  }
+  const km = quote.km != null ? formatNumber(quote.km, { maximumFractionDigits: 1 }) : "";
+  const fee = quote.feeCents != null ? np.money(quote.feeCents) : "";
+  if (quote.out) {
+    if (!address.force) return null;
+    return (
+      <p className="np-fee" data-tone="warn" role="status" key="out">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{t("novoPedido.entrega.feeOut", { km, fee })}</span>
+      </p>
+    );
+  }
+  const at = arrivalAt(Date.now(), np.prepMinutes, quote.etaMinutes);
+  const line = at
+    ? t("novoPedido.entrega.feeEta", { km, fee, time: formatTime(at) })
+    : t("novoPedido.entrega.fee", { km, fee });
+  const goMenu =
+    np.mode !== "wide" && np.missing?.client !== true ? (
+      <button type="button" id="np-go-menu" className="np-btn" data-v="primary" onClick={np.act.toItems}>
+        {t("novoPedido.steps.menu")}
+        <ArrowRight size={18} aria-hidden="true" />
+      </button>
+    ) : null;
+  return (
+    <div className="np-feerow" key={`fee${quote.km}`}>
+      <p className="np-fee" role="status">
+        <Check size={16} aria-hidden="true" className="np-ok" />
+        <span>
+          {line}
+          {quote.estimated ? ` ${t("novoPedido.entrega.estimated")}` : ""}
+        </span>
+      </p>
+      {goMenu}
+    </div>
+  );
+}
+
+function OutBox() {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const quote = quoteReady(address);
+  if (!quote?.out) return null;
+  const km = quote.km != null ? formatNumber(quote.km, { maximumFractionDigits: 1 }) : "";
+  const max = formatNumber(quote.maxKm, { maximumFractionDigits: 1 });
+  return (
+    <div className="np-out" role="group" aria-label={t("novoPedido.entrega.outGroup")}>
+      <p className="np-msg" data-tone="warn">
+        <AlertTriangle size={16} aria-hidden="true" />
+        <span>{t("novoPedido.entrega.out", { km, max })}</span>
+      </p>
+      {address.force ? (
+        <div className="np-field" key="reason">
+          <label htmlFor="np-reason">{t("novoPedido.entrega.reasonLabel")}</label>
+          <input
+            id="np-reason"
+            className="np-input"
+            autoComplete="off"
+            maxLength={200}
+            placeholder={t("novoPedido.entrega.reasonPlaceholder")}
+            aria-invalid={address.tried && address.reason.trim().length < 3 ? "true" : undefined}
+            value={address.reason}
+            onChange={(event) => np.act.address({ reason: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && address.reason.trim().length >= 3) {
+                event.preventDefault();
+                np.act.toItems();
+              }
+            }}
+          />
+          <p className="np-help">
+            {t("novoPedido.entrega.farthest", { fee: quote.feeCents != null ? np.money(quote.feeCents) : "" })}
+          </p>
+        </div>
+      ) : (
+        <div className="np-acts" key="acts">
+          <button type="button" id="np-out-first" className="np-btn" data-v="primary" onClick={np.act.toPickup}>
+            <ShoppingBag size={18} aria-hidden="true" />
+            {t("novoPedido.entrega.toPickup")}
+          </button>
+          {np.abilities.outOfRange ? (
+            <button type="button" className="np-btn" data-v="ghost" onClick={np.act.forceOut}>
+              {t("novoPedido.entrega.force")}
+            </button>
+          ) : (
+            <p className="np-help np-lockline">
+              <Lock size={14} aria-hidden="true" />
+              {t("novoPedido.entrega.managerOnly")}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Zones({ location }: { location: DeliveryLocation | null }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const zones = location?.deliveryConfig?.zones ?? [];
+  if (!zones.length) return null;
+  const quote = quoteReady(addressOf(draft));
+  const maxKm = location?.deliveryConfig?.maxKm ?? zones[zones.length - 1].maxKm;
+  const current = quote && quote.km != null ? (quote.out ? -1 : zones.findIndex((zone) => quote.km! <= zone.maxKm)) : -2;
+  const km = (value: number) => formatNumber(value, { maximumFractionDigits: 1 });
+  return (
+    <section className="np-zonesblk" aria-label={t("novoPedido.entrega.zones")}>
+      <h3 className="np-sec-h">{t("novoPedido.entrega.zones")}</h3>
+      <ul className="np-zones">
+        {zones.map((zone, position) => (
+          <li key={`${zone.maxKm}:${zone.feeCents}`} aria-current={position === current ? "true" : undefined}>
+            <span>
+              {position
+                ? t("novoPedido.entrega.zoneRange", { from: km(zones[position - 1].maxKm), to: km(zone.maxKm) })
+                : t("novoPedido.entrega.zoneFirst", { to: km(zone.maxKm) })}
+            </span>
+            <b>{np.money(zone.feeCents)}</b>
+          </li>
+        ))}
+        <li aria-current={current === -1 ? "true" : undefined}>
+          <span>{t("novoPedido.entrega.zoneBeyond", { km: km(maxKm) })}</span>
+          <b>{t("novoPedido.entrega.zoneManager")}</b>
+        </li>
+      </ul>
+    </section>
+  );
+}

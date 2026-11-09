@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useNp } from "../np-context";
+import { useBox } from "../hooks/use-box";
+import { streetCandidates } from "../model/entrega";
 
 /*
  * Pecas pequenas do modal. Comentario sem acento (catraca de i18n).
@@ -134,3 +136,60 @@ export function PopFrame({ label, children, focusKey, className }: { label: stri
   );
 }
 
+/**
+ * A rua que cabe numa linha sem cortar palavra (R5): a forma inteira, depois
+ * o tipo abreviado (R., Av., Estr.), depois sem palavras do meio. O numero
+ * (`tail`) nunca sai. O nome inteiro fica no `title`.
+ */
+export function FitStreet({ street, tail }: { street: string; tail: string }) {
+  const hostRef = useRef<HTMLSpanElement | null>(null);
+  const streetRef = useRef<HTMLSpanElement | null>(null);
+  const box = useBox(hostRef);
+  const [pick, setPick] = useState(street);
+  const [wrap, setWrap] = useState(false);
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const element = streetRef.current;
+    if (!host || !element || !box.w) return;
+    const options = streetCandidates(street);
+    host.removeAttribute("data-wrap");
+    let chosen: string | null = null;
+    for (const option of options) {
+      element.textContent = option;
+      if (host.scrollWidth <= host.clientWidth + 0.5) {
+        chosen = option;
+        break;
+      }
+    }
+    // Nem a forma mais curta cabe numa linha: a rua quebra em 2 linhas (por
+    // palavras), na forma mais longa que ainda cabe nas duas com o numero.
+    const nextWrap = chosen === null;
+    if (nextWrap) {
+      host.setAttribute("data-wrap", "");
+      for (const option of options) {
+        element.textContent = option;
+        if (host.scrollHeight <= host.clientHeight + 0.5) {
+          chosen = option;
+          break;
+        }
+      }
+      host.removeAttribute("data-wrap");
+    }
+    const nextPick = chosen ?? options[options.length - 1];
+    element.textContent = pick;
+    if (wrap) host.setAttribute("data-wrap", "");
+    if (nextPick !== pick) setPick(nextPick);
+    if (nextWrap !== wrap) setWrap(nextWrap);
+  }, [street, tail, box.w, pick, wrap]);
+  return (
+    <span
+      className="np-fit"
+      ref={hostRef}
+      data-wrap={wrap ? "" : undefined}
+      title={pick !== street ? `${street}${tail}` : undefined}
+    >
+      <span ref={streetRef}>{pick}</span>
+      {tail}
+    </span>
+  );
+}

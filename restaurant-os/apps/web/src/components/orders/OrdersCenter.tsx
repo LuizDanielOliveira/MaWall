@@ -43,7 +43,6 @@ import { PrintButton } from "../documents/PrintButton";
 import { centralPrintingSupported } from "../../lib/desktop-bridge";
 import { CENTRAL_PRINT_CHANGE_EVENT } from "../../lib/central-print-preference";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
-import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { useAuth } from "../../auth/use-auth";
 import type { SectionAccessContext } from "../../lib/section-access";
 import {
@@ -54,13 +53,6 @@ import {
   useHeldDrafts,
 } from "../../features/novo-pedido/novo-pedido-door";
 
-/*
- * A Tela de Tudo (07/11/2026) abre a "Nova entrega" pelo modulo desta secao
- * (`loadSectionModule("orders")`), sob demanda, enquanto a entrega nao vive
- * dentro do modal "Novo pedido" (W3). O "Novo pedido" mora na porta propria
- * (`features/novo-pedido`), num chunk sob demanda que as duas telas dividem.
- */
-export { NewDeliveryModal };
 import { orderIsEditable } from "./order-edit";
 import { withoutCentralTaken } from "../../lib/central-print-grace";
 import { withOrderEditLocale } from "./order-edit-locale";
@@ -333,7 +325,6 @@ export function OrdersCenter({
   tables,
   canView,
   canCreate,
-  canCreateDelivery,
   canCancel,
   canEdit = false,
   canReview,
@@ -372,7 +363,6 @@ export function OrdersCenter({
   tables: RestaurantTable[];
   canView: boolean;
   canCreate: boolean;
-  canCreateDelivery: boolean;
   canCancel: boolean;
   /** Editar o pedido sem mesa ja enviado (`EditOrderModal`). */
   canEdit?: boolean;
@@ -574,12 +564,12 @@ export function OrdersCenter({
   const [cancelling, setCancelling] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   /*
-   * NOVO PEDIDO (08/11/2026): um modal so (balcao e retirada; entrega e mesa
-   * ainda passam pelo caminho de antes). `resumeKey` retoma um rascunho em
-   * espera. Fechar nunca apaga: o rascunho vai para "Retomar (N)".
+   * NOVO PEDIDO (08/11/2026): um modal so (balcao, retirada e entrega; a mesa
+   * ainda passa pelo salao). `resumeKey` retoma um rascunho em espera. Fechar
+   * nunca apaga: o rascunho vai para "Retomar (N)". A entrega so aparece para
+   * quem a cria (`novoPedidoAbilities`, pelo manifesto de Pedidos).
    */
   const [novoPedido, setNovoPedido] = useState<{ resumeKey: string | null } | null>(null);
-  const [newDelivery, setNewDelivery] = useState(false);
   const [heldAnchor, setHeldAnchor] = useState<HTMLElement | null>(null);
   const owner = useDraftOwner(useAuth().user);
   const held = useHeldDrafts(owner);
@@ -602,8 +592,7 @@ export function OrdersCenter({
 
   useEffect(() => {
     if (novoPedido && !canCreate) setNovoPedido(null);
-    if (newDelivery && !canCreateDelivery) setNewDelivery(false);
-  }, [canCreate, canCreateDelivery, newDelivery, novoPedido]);
+  }, [canCreate, novoPedido]);
   const [autoPrint, setAutoPrint] = useState(readAutoPrintEnabled);
   useEffect(() => {
     const refresh = () => setAutoPrint(readAutoPrintEnabled());
@@ -1885,9 +1874,6 @@ export function OrdersCenter({
               );
             }
             if (outcome.kind === "created") void refresh();
-            if (outcome.kind === "handoff" && outcome.to === "delivery") {
-              setNewDelivery(true);
-            }
             if (outcome.kind === "handoff" && outcome.to === "floor") {
               onGoToFloor();
             }
@@ -1895,16 +1881,6 @@ export function OrdersCenter({
         />
       )}</DialogPresence>
       </Suspense>
-
-      <DialogPresence>{newDelivery && token && canCreateDelivery && (
-        <NewDeliveryModal
-          token={token}
-          onClose={(created) => {
-            setNewDelivery(false);
-            if (created) void refresh();
-          }}
-        />
-      )}</DialogPresence>
 
       <RemoteDataBoundary
         state={ordersState}

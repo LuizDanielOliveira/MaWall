@@ -7,6 +7,8 @@ import { formatPhone } from "../model/phone";
 import { Pager } from "./bits";
 import { Falta, LineRow, PayStatus, Primary, Removed } from "./Sacola";
 import { payText } from "./pay-text";
+import { addressOf, composeAddress, quoteReady } from "../model/entrega";
+import { formatNumber } from "../../../ui/formatters";
 
 /*
  * CONFERIR COM O CLIENTE: a comanda inteira, para ler ao cliente, editavel no
@@ -63,8 +65,14 @@ export function Conferir() {
   const name = draft.customer.name.trim();
   const phone = onlyDigits(draft.customer.phone).length >= 10 ? formatPhone(draft.customer.phone) : "";
   const brand = np.brandName(draft.brandId);
+  const address = draft.channel === "entrega" ? addressOf(draft) : null;
+  const quote = address ? quoteReady(address) : null;
   const head =
-    draft.channel === "retirada"
+    draft.channel === "entrega"
+      ? t("novoPedido.conferir.entrega", {
+          who: [name, phone].filter(Boolean).join(" · ") || t("novoPedido.conferir.retiradaNoName"),
+        })
+      : draft.channel === "retirada"
       ? t("novoPedido.conferir.retirada", {
           who: [name, phone].filter(Boolean).join(" · ") || t("novoPedido.conferir.retiradaNoName"),
         })
@@ -72,7 +80,16 @@ export function Conferir() {
         ? t("novoPedido.conferir.balcaoCall", { name })
         : t("novoPedido.conferir.balcao");
   const sub =
-    draft.channel === "retirada"
+    address
+      ? [
+          composeAddress(address),
+          quote && quote.km != null
+            ? t("novoPedido.entrega.km", { km: formatNumber(quote.km, { maximumFractionDigits: 1 }) })
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : draft.channel === "retirada"
       ? np.prepMinutes
         ? t("novoPedido.extras.readyIn", { minutes: np.prepMinutes })
         : t("novoPedido.extras.readyAsap")

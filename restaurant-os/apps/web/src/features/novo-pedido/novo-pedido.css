@@ -1167,6 +1167,14 @@
   font-weight: 650;
 }
 
+.np-sec-h small.np-reqok {
+  padding: 3px 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  font-weight: 750;
+}
+
 .np-sec-h small.np-req {
   padding: 3px 8px;
   border-radius: var(--ros-radius-pill);
@@ -1652,6 +1660,197 @@
   color: var(--ros-success-strong);
 }
 
+/* --------------------------- entrega na sacola --------------------------- */
+
+/* "Quem pede": o resumo do cliente mora so aqui (M2). Toque volta ao passo 1. */
+.np-who-sum {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-who-sum::before {
+  content: "";
+  align-self: stretch;
+  width: 3px;
+  margin: 4px 0;
+  border-radius: 3px;
+  background: var(--ros-border-strong);
+}
+
+.np-who-sum[data-done]::before {
+  background: var(--ros-success);
+}
+
+.np-who-sum:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-border-strong);
+}
+
+.np-who-sum .np-tx {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.np-who-sum b {
+  overflow: hidden;
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-who-sum small {
+  min-width: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.np-who-sum[data-missing] small {
+  color: var(--ros-text-muted);
+}
+
+/* A rua que encolhe sem cortar palavra (R5): uma linha, o numero sempre fica. */
+.np-fit {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.np-fit[data-wrap] {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ------------------------- etapas da entrega (largo) ------------------------ */
+
+.np-prog {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.np-prog-step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.np-prog-step i {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.np-prog-step[aria-current="step"] {
+  color: var(--ros-text);
+}
+
+.np-prog-step[aria-current="step"] i {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.np-prog-back {
+  min-height: 44px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.np-prog-back:hover:not([aria-disabled="true"]) {
+  background: var(--np-sunk);
+}
+
+.np-prog-back[data-tone="ok"] i {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.np-prog-back[data-tone="warn"] {
+  border-color: var(--ros-warning);
+}
+
+.np-prog-back[data-tone="warn"] i {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.np-prog-back .np-miss {
+  color: var(--ros-warning-strong);
+  font-weight: 650;
+}
+
+.np-prog-back .np-lnk {
+  margin-left: 4px;
+  color: var(--ros-brand-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.np-prog-sep {
+  flex: 0 0 24px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ros-border-strong);
+}
+
+.np-prog .np-sp {
+  flex: 1 1 auto;
+}
+
+.np-prog #np-go-menu,
+.np-prog #np-skip {
+  flex: none;
+}
+
+.np-tabs button[data-done] .np-no {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
 .np-sugcard {
   display: flex;
   flex-direction: column;
@@ -1809,6 +2008,7 @@
   display: grid;
   place-items: center;
   width: 28px;
+  white-space: nowrap;
   height: 40px;
   border: 1px solid var(--ros-border);
   border-radius: 12px;
@@ -2241,6 +2441,16 @@
   font-weight: 750;
 }
 
+.np-plusfee {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+.np-feetot {
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
 .np-tot b {
   font-family: var(--ros-font-display);
   font-size: 1.75rem;
@@ -2464,7 +2674,8 @@
 .np-tabs {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 6px;
   padding: 3px;
   border: 1px solid var(--ros-border);

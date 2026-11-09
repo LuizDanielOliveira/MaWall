@@ -22,7 +22,8 @@ const [
 ] = await Promise.all([
   read("../components/cash/CashDialogs.tsx"),
   read("../components/inventory/InventoryDialogs.tsx"),
-  read("../components/delivery/NewDeliveryModal.tsx"),
+  // A entrega vive no "Novo pedido" (W3): o passo de cliente e endereco.
+  read("../features/novo-pedido/entrega/ClienteEntrega.tsx"),
   read("../features/novo-pedido/NovoPedidoModal.tsx"),
   read("../components/documents/DocumentPreviewModal.tsx"),
   read("../components/delivery/CourierOperationsModal.tsx"),
@@ -46,7 +47,7 @@ const [
  * foco) e a geometria das folhas, que o jsdom nao mede.
  */
 test("specialized dialogs use the shared topmost lifecycle", () => {
-  for (const source of [cash, inventory, delivery, intake, documentPreview]) {
+  for (const source of [cash, inventory, intake, documentPreview]) {
     assert.match(source, /import \{ createPortal \} from "react-dom"/);
     assert.match(source, /useDialogLifecycle\(/);
     assert.match(source, /return createPortal\(/);
@@ -83,7 +84,8 @@ test("cash and inventory dialogs keep chrome fixed around a scroll region", () =
 });
 
 test("order intake and delivery have an initial target and viewport-safe body", () => {
-  assert.match(delivery, /data-autofocus/);
+  // Entrega (W3): o passo 1 abre no telefone (o cliente salvo aparece ali).
+  assert.match(delivery, /id="np-phone"[\s\S]{0,120}data-autofocus=""/);
   // O "Novo pedido" (08/11/2026) abre na busca do cardapio (balcao) ou no
   // nome de quem vem buscar (retirada): o alvo inicial mora nas pecas dele.
   assert.match(intakeCatalog, /id="np-search"\s*data-autofocus=/);
