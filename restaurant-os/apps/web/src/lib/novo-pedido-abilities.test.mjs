@@ -68,6 +68,28 @@ test("mesa: lancar, por item e enviar no salao, e ver as mesas", () => {
   assert.equal(can.tableReopen, false);
 });
 
+test("mesa segue a secao das mesas (a da Tela de Tudo): sem o mapa do salao, que nenhuma rota da Mesa cobra", () => {
+  // As rotas da Mesa cobram table.view, order.create, order.item.add,
+  // order.send_to_kitchen (e table.session.open / bill.request_payment para
+  // abrir e reabrir). floor_map.view so o mapa do salao cobra.
+  const semMapa = [...caixa, "table.view", "order.item.add", "order.send_to_kitchen", "table.session.open", "bill.request_payment"];
+  const can = novoPedidoAbilities({ permissions: semMapa });
+  assert.equal(can.table, true, "a aba Mesa sumiu de quem o servidor deixa lancar");
+  assert.equal(can.tableOpen, true);
+  assert.equal(can.tableReopen, true);
+  // Ninguem perde: com o mapa continua igual; sem ver as mesas, nao ha aba.
+  assert.equal(novoPedidoAbilities({ permissions: [...semMapa, "floor_map.view"] }).table, true);
+  assert.equal(novoPedidoAbilities({ permissions: semMapa.filter((key) => key !== "table.view") }).table, false);
+  assert.equal(novoPedidoAbilities({ permissions: [...caixa, "floor_map.view", "table.view"] }).table, false, "lancar sem enviar abriu a aba");
+});
+
+test("ler os itens da mesa e order.view (o que GET /orders/session/:id cobra), e nao decide a aba", () => {
+  const mesa = ["order.create", "product.view", "table.view", "order.item.add", "order.send_to_kitchen"];
+  assert.equal(novoPedidoAbilities({ permissions: mesa }).table, true);
+  assert.equal(novoPedidoAbilities({ permissions: mesa }).tableLines, false);
+  assert.equal(novoPedidoAbilities({ permissions: [...mesa, "order.view"] }).tableLines, true);
+});
+
 test("sem `order.create` nada abre", () => {
   assert.equal(novoPedidoAbilities({ permissions: ["order.view", "product.view"] }).open, false);
 });

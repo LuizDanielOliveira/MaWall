@@ -299,6 +299,22 @@ test("falha ao ler a conta: o aviso e anunciado e 'Tentar de novo' le de novo so
   await view.unmount();
 });
 
+test("sem order.view (nem bill.view): o aviso da conta aparece sem um 'Tentar de novo' que nunca daria certo", async () => {
+  const sal = salao(occupied({ billView: false }));
+  const denied = async (path, init) => {
+    if (/^\/orders\/session\//.test(path)) throw Object.assign(new Error("Sem permissao"), { status: 403 });
+    return sal.server(path, init);
+  };
+  const np = setupNovoPedido({ table: true, tableServer: denied, tableLines: false });
+  const view = await np.open();
+  await click($('.np-seg [role="radio"][aria-keyshortcuts="Alt+4"]'));
+  await waitFor(() => $(".np-table"), "a grade de mesas nao abriu");
+  await click(tableTile("03"));
+  await waitFor(() => /novoPedido\.mesa\.billError/.test($(".np-mesa-side [role='alert']")?.textContent ?? ""), "a falha nao foi anunciada");
+  assert.equal($("#np-bill-retry"), null, "ofereceu tentar de novo sem a permissao de ler");
+  await view.unmount();
+});
+
 test("conta travada: o 'Ir para os itens' aponta para o motivo no cartao, e nao so para o title", async () => {
   const sal = salao(occupied({ billStatus: "PAYMENT_REQUESTED", tableStatus: "WAITING_PAYMENT" }));
   const { view } = await openMesa(sal, { tableReopen: true });

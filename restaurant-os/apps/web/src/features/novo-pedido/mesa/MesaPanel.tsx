@@ -478,14 +478,19 @@ function BillLines() {
     return <p className="np-help">{t("novoPedido.mesa.billLoading")}</p>;
   }
   if (mesa.billState === "error" || (mesa.billState === "none" && mesa.linesState === "error")) {
+    // Sem `order.view` os pedidos da mesa nunca vao ler: "Tentar de novo" so
+    // aparece quando ler de novo pode dar certo.
+    const canRetry = mesa.billState === "error" || np.abilities.tableLines;
     return (
       <div className="np-empty np-tbillerr" role="alert">
         <AlertTriangle size={16} aria-hidden="true" />
         <span>{t("novoPedido.mesa.billError")}</span>
-        <button type="button" className="np-btn" data-v="ghost" id="np-bill-retry" onClick={mesa.retryBill}>
-          <RotateCcw size={16} aria-hidden="true" />
-          {t("novoPedido.mesa.retry")}
-        </button>
+        {canRetry ? (
+          <button type="button" className="np-btn" data-v="ghost" id="np-bill-retry" onClick={mesa.retryBill}>
+            <RotateCcw size={16} aria-hidden="true" />
+            {t("novoPedido.mesa.retry")}
+          </button>
+        ) : null}
       </div>
     );
   }
