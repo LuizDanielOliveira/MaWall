@@ -174,6 +174,7 @@
     "<rootDir>/products/product-gallery.integration.spec.ts",
     "<rootDir>/products/showcase-order.integration.spec.ts",
     "<rootDir>/public-store/cupom-fecha-no-aceite.integration.spec.ts",
+    "<rootDir>/public-store/nota-do-item-no-aceite.integration.spec.ts",
     "<rootDir>/public-store/liberacao-nao-se-perde.integration.spec.ts",
     "<rootDir>/public-store/stranded-paid-release.integration.spec.ts",
     "<rootDir>/public-store/cardapio-loja-e-estacao.integration.spec.ts",
