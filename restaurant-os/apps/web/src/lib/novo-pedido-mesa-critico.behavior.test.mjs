@@ -47,15 +47,31 @@ Object.defineProperty(window.HTMLElement.prototype, "clientHeight", {
     return this.classList?.contains("np-tablesbox") ? gridBox.h : height.get.call(this);
   },
 });
+/**
+ * A altura de cada peca da lista medida: linha 40 px; o "+ N itens" (botao de
+ * 44 px), e aberta, com a paginacao (50 px) acima do "Recolher".
+ */
+const pieceHeight = (piece) => {
+  if (piece.classList?.contains("np-pager")) return 50;
+  if (piece.classList?.contains("np-tmore")) return 44 + (piece.querySelector(".np-pager") ? 50 : 0);
+  return 40;
+};
+const inForeignList = (element) => foreignRoom != null && Boolean(element.closest?.(".np-foreign .np-tlines-fit"));
 Object.defineProperty(window.HTMLElement.prototype, "scrollHeight", {
   configurable: true,
   get() {
     if (foreignList(this)) {
-      return [...this.children]
-        .filter((row) => !row.hasAttribute("data-off"))
-        .reduce((sum, row) => sum + (row.classList.contains("np-tmore") ? 41 : 40), 0);
+      return [...this.children].filter((row) => !row.hasAttribute("data-off")).reduce((sum, row) => sum + pieceHeight(row), 0);
     }
     return scrollHeight.get.call(this);
+  },
+});
+const offsetHeight = Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, "offsetHeight");
+Object.defineProperty(window.HTMLElement.prototype, "offsetHeight", {
+  configurable: true,
+  get() {
+    if (inForeignList(this) && !foreignList(this)) return pieceHeight(this);
+    return offsetHeight.get.call(this);
   },
 });
 const clientRects = window.HTMLElement.prototype.getClientRects;
@@ -275,6 +291,69 @@ test("B3: rascunho alheio com 2, 3 e 6 linhas e pouco lugar: o caixa ve sempre o
     assert.ok(after.length >= 1, `${count} linhas: depois do 'Enviar junto' nenhum nome a vista`);
     await view.unmount();
   }
+});
+
+const LONG = [
+  "Hamburguer artesanal de costela com cheddar e bacon",
+  "Porcao de batata rustica com alecrim e maionese defumada",
+  "Salada caesar com frango grelhado e croutons da casa",
+];
+
+test("B3: o '+ N itens' do rascunho alheio e um botao que abre a lista inteira ali, em paginas medidas (nunca rola), e a mesa trocada volta fechada", async () => {
+  // 100 px: fechada cabem 1 linha e o botao; aberta, sem contar a paginacao e
+  // o "Recolher" (94 px), caberiam 2 linhas por pagina e o pe estouraria.
+  foreignRoom = 100;
+  const waiter = LONG.map((name, index) => ({
+    id: `i-l${index}`,
+    productId: `pl${index}`,
+    quantity: index + 1,
+    status: "DRAFT",
+    unitPriceCents: 1500,
+    totalCents: 1500 * (index + 1),
+    product: { name },
+  }));
+  const sal = salao(occupied({ draftItems: waiter }));
+  const { view } = await openMesa(sal);
+  await click(tableTile("03"));
+  await waitFor(() => $(".np-foreign .np-tmore-btn"), "o '+ N itens' nao virou botao");
+  const named = () => $$(".np-foreign li[data-row]:not([data-off])").map((row) => row.textContent);
+  const toggle = () => $(".np-foreign .np-tmore-btn");
+  // Fechada: o primeiro nome e o botao com o resto (unidades e valor).
+  assert.deepEqual(named(), [`novoPedido.mesa.lineQty 1 ${LONG[0]}R$ 15,00`]);
+  assert.equal(toggle().getAttribute("aria-expanded"), "false");
+  assert.match(toggle().textContent, /novoPedido\.mesa\.moreLines 5R\$ 75,00/);
+  assert.equal(toggle().tagName, "BUTTON", "o '+ N itens' nao abre pelo teclado (Enter e Espaco)");
+  assert.equal(toggle().getAttribute("aria-controls"), $(".np-foreign .np-tlines-fit").id);
+  // Aberta: nao cabe nem com a conta cedendo, entao vai em paginas, uma linha cada.
+  await click(toggle());
+  await waitFor(() => toggle()?.getAttribute("aria-expanded") === "true", "o botao nao abriu a lista");
+  assert.match(toggle().textContent, /novoPedido\.mesa\.foreignLess/);
+  const pager = () => $(".np-foreign .np-pager");
+  await waitFor(() => pager(), "a lista aberta que nao cabe nao paginou");
+  const seen = [];
+  for (let index = 0; index < LONG.length; index += 1) {
+    assert.match(pager().textContent, new RegExp(`novoPedido\\.catalog\\.page ${index + 1} ${LONG.length}`));
+    assert.equal(named().length, 1, `pagina ${index + 1}: ${named().join(" | ")}`);
+    seen.push(named()[0]);
+    const next = $$(".np-foreign .np-pager button").at(-1);
+    if (index < LONG.length - 1) await click(next);
+    else assert.equal(next.getAttribute("aria-disabled"), "true");
+  }
+  assert.deepEqual(
+    seen,
+    LONG.map((name, index) => `novoPedido.mesa.lineQty ${index + 1} ${name}R$ ${(15 * (index + 1)).toFixed(2).replace(".", ",")}`),
+    "a lista aberta nao mostrou todos os nomes inteiros, com quantidade e valor",
+  );
+  // O "Enviar junto" fica.
+  assert.ok($("#np-together"), "o 'Enviar junto' saiu do cartao com a lista aberta");
+  // Trocar de mesa e voltar: fechada.
+  await click(tableTile("05"));
+  await waitFor(() => !$(".np-foreign"), "a mesa nao trocou");
+  await click(tableTile("03"));
+  await waitFor(() => toggle(), "o rascunho alheio nao voltou");
+  assert.equal(toggle().getAttribute("aria-expanded"), "false", "a lista voltou aberta depois de trocar de mesa");
+  assert.equal(named().length, 1);
+  await view.unmount();
 });
 
 test("B3: no cartao, a conta ja enviada cede o lugar antes do rascunho alheio (sem o teto de 40%)", () => {

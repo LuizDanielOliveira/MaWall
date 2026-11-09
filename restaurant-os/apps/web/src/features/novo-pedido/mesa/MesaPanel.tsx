@@ -1,5 +1,5 @@
 import "./novo-pedido-mesa.css";
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AlertTriangle, Check, Lock, Minus, Plus, RotateCcw, Search, Users } from "lucide-react";
 import { useNp, type Np } from "../np-context";
 import { useBox, clamp } from "../hooks/use-box";
@@ -712,13 +712,26 @@ function BillLines() {
  * cada linha varia: a medida corre de novo quando o conteudo muda, e nao so
  * quando muda a quantidade de linhas. O rascunho alheio nunca vira so
  * "+ N itens": o caixa confirma vendo pelo menos o primeiro nome (B3).
+ *
+ * No rascunho alheio o "+ N itens" e um botao que abre a lista inteira ali
+ * mesmo (nome inteiro, quantidade e valor). Aberta, a lista vai em paginas
+ * medidas ("1 de 2") quando nem com a conta enviada cedendo o lugar ela cabe:
+ * nunca rola, e o "Enviar junto" e o total da conta ficam no cartao. O cartao
+ * monta de novo ao trocar de mesa, entao ela volta fechada.
  */
+/** A linha da paginacao na lista aberta: os botoes de 44 px e o respiro. */
+const PAGER_ROW = 50;
+
 function FitLines({ lines, full = false }: { lines: SessionLine[]; full?: boolean }) {
   const np = useNp();
   const { t } = np;
   const ref = useRef<HTMLUListElement | null>(null);
   const box = useBox(ref);
   const [hidden, setHidden] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [starts, setStarts] = useState<number[]>([0]);
+  const [page, setPage] = useState(0);
+  const listId = useId();
   const content = lines.map((line) => `${line.id}:${line.qty}:${line.name}`).join("|");
   useLayoutEffect(() => {
     const list = ref.current;
@@ -727,6 +740,37 @@ function FitLines({ lines, full = false }: { lines: SessionLine[]; full?: boolea
     rows.forEach((row) => row.removeAttribute("data-off"));
     const more = list.querySelector<HTMLElement>("li.np-tmore");
     more?.removeAttribute("data-off");
+    if (open) {
+      // Aberta: com todas as linhas na tela, a lista fica no lugar que o cartao
+      // da (espremida). Cabe tudo: uma pagina so. Nao cabe: cada pagina leva
+      // as linhas que cabem acima dos controles (o "Recolher" e a paginacao,
+      // contada mesmo antes de aparecer, para a medida nao oscilar), e pelo
+      // menos uma.
+      const next = [0];
+      if (list.scrollHeight > list.clientHeight + 1) {
+        const pager = more?.querySelector<HTMLElement>(".np-pager") ?? null;
+        const controls = (more?.offsetHeight ?? 0) - (pager?.offsetHeight ?? 0) + (pager?.offsetHeight || PAGER_ROW);
+        const room = list.clientHeight - controls;
+        let used = 0;
+        rows.forEach((row, index) => {
+          const height = row.offsetHeight;
+          if (index > next[next.length - 1] && used + height > room + 1) {
+            next.push(index);
+            used = 0;
+          }
+          used += height;
+        });
+      }
+      if (next.join() !== starts.join()) setStarts(next);
+      const current = Math.min(page, next.length - 1);
+      const from = next[current];
+      const to = next[current + 1] ?? rows.length;
+      rows.forEach((row, index) => {
+        if (index < from || index >= to) row.setAttribute("data-off", "");
+      });
+      if (current !== page) setPage(current);
+      return;
+    }
     // Quantas linhas ficam sempre a vista: o rascunho alheio, uma.
     const keep = full ? Math.min(1, rows.length) : 0;
     let off = 0;
@@ -745,21 +789,63 @@ function FitLines({ lines, full = false }: { lines: SessionLine[]; full?: boolea
     // tomou o cartao): some inteira, e o total da conta segue no pe (B3).
     if (!full && off === rows.length && more && list.scrollHeight > list.clientHeight + 1) more.setAttribute("data-off", "");
     if (off !== hidden) setHidden(off);
-  }, [box.h, box.w, full, hidden, content]);
+  }, [box.h, box.w, full, hidden, content, open, page, starts]);
   // "+ N itens" conta unidades, como o aviso: "2× Frango" escondido sao 2.
   const rest = hidden ? lines.slice(lines.length - hidden) : [];
+  const moreText = t("novoPedido.mesa.moreLines", { count: rest.reduce((sum, line) => sum + line.qty, 0) });
+  const moreCents = np.money(rest.reduce((sum, line) => sum + line.cents, 0));
+  const pages = starts.length;
+  const current = Math.min(page, pages - 1);
+  // O mesmo botao abre e fecha (o foco fica nele); Enter e Espaco sao do botao.
+  const toggle = full ? (
+    <button
+      type="button"
+      key="toggle"
+      className="np-tmore-btn"
+      aria-expanded={open}
+      aria-controls={listId}
+      onClick={() => {
+        setOpen(!open);
+        setPage(0);
+      }}
+    >
+      {open ? (
+        <span>{t("novoPedido.mesa.foreignLess")}</span>
+      ) : (
+        <>
+          <span>{moreText}</span>
+          <b>{moreCents}</b>
+        </>
+      )}
+    </button>
+  ) : null;
   return (
-    <ul className={`np-tlines np-tlines-fit${full ? " np-tlines-full" : ""}`} ref={ref}>
+    <ul className={`np-tlines np-tlines-fit${full ? " np-tlines-full" : ""}`} ref={ref} id={listId}>
       {lines.map((line) => (
         <li key={line.id} data-row="">
           <span>{t("novoPedido.mesa.lineQty", { qty: line.qty, name: line.name })}</span>
           <b>{np.money(line.cents)}</b>
         </li>
       ))}
-      {hidden ? (
-        <li className="np-tmore" key="more">
-          <span>{t("novoPedido.mesa.moreLines", { count: rest.reduce((sum, line) => sum + line.qty, 0) })}</span>
-          <b>{np.money(rest.reduce((sum, line) => sum + line.cents, 0))}</b>
+      {hidden || open ? (
+        <li className="np-tmore" key="more" data-open={open ? "" : undefined} data-btn={toggle ? "" : undefined}>
+          {open && pages > 1 ? (
+            <Pager
+              key="pager"
+              page={current}
+              pages={pages}
+              label={t("novoPedido.catalog.page", { page: current + 1, pages })}
+              prevLabel={t("novoPedido.mesa.foreignPrev")}
+              nextLabel={t("novoPedido.mesa.foreignNext")}
+              onPage={setPage}
+              dots={false}
+              skipOff
+            />
+          ) : null}
+          {toggle ?? [
+            <span key="text">{moreText}</span>,
+            <b key="cents">{moreCents}</b>,
+          ]}
         </li>
       ) : null}
     </ul>
