@@ -36,10 +36,10 @@ import {
   onlyDigits,
   pickupWhoDone,
   receivedChips,
-  noteMax,
+  noteLimit,
   PHONE_MIN_SEND,
 } from "../model/rules";
-import { addressOf, clientDone, deliveryFee, quoteReady, arrivalAt } from "../model/entrega";
+import { addressOf, clientDone, deliveryFee, noteSize, quoteReady, arrivalAt } from "../model/entrega";
 import { changeSuggestions } from "../../../components/orders/payment-choice";
 import { formatNumber, formatTime, parseMoneyInput } from "../../../ui/formatters";
 import { formatPhone, looksLikePhone, normalizePhone, splitPhoneInput } from "../model/phone";
@@ -897,6 +897,9 @@ function Extras() {
   const { t, draft, ui, setUi } = np;
   if (draft.created) return null;
   if (ui.noteOpen) {
+    // Como o servidor conta (uma linha, ponto de codigo) e o que cabe.
+    const noteUsed = noteSize(draft.note);
+    const noteRoom = noteLimit(draft);
     return (
       <div className="np-note">
         <div className="np-row">
@@ -914,10 +917,13 @@ function Extras() {
             {t("novoPedido.extras.noteDone")}
           </button>
         </div>
+        {/* Sem maxLength: o navegador cortaria a colagem calado. O contador
+            diz o espaco que sobra de verdade (na entrega, o que o endereco e
+            o motivo deixam na nota da comanda) e o Falta barra acima (A3). */}
         <textarea
           id="np-note"
-          maxLength={Math.max(noteMax(draft.channel), draft.note.length)}
-          aria-describedby={draft.note.length > noteMax(draft.channel) - 30 ? "np-note-count" : undefined}
+          aria-describedby={noteUsed > noteRoom - 30 ? "np-note-count" : undefined}
+          aria-invalid={noteUsed > noteRoom ? "true" : undefined}
           disabled={isFrozen(draft)}
           placeholder={
             draft.channel === "retirada"
@@ -931,9 +937,9 @@ function Extras() {
           value={draft.note}
           onChange={(event) => np.dispatch({ type: "note", note: event.target.value })}
         />
-        {draft.note.length > noteMax(draft.channel) - 30 ? (
-          <span className="np-notecount" id="np-note-count" data-over={draft.note.length > noteMax(draft.channel) ? "" : undefined}>
-            {t("novoPedido.extras.noteCount", { used: draft.note.length, max: noteMax(draft.channel) })}
+        {noteUsed > noteRoom - 30 ? (
+          <span className="np-notecount" id="np-note-count" data-over={noteUsed > noteRoom ? "" : undefined}>
+            {t("novoPedido.extras.noteCount", { used: noteUsed, max: noteRoom })}
           </span>
         ) : null}
       </div>

@@ -281,6 +281,51 @@ export function composeAddress(address: DeliveryAddress): string {
 export const quoteReady = (address: DeliveryAddress) =>
   address.quote?.state === "ready" ? address.quote : null;
 
+/**
+ * O motivo do fora do raio que o envio leva: so com a taxa calculada fora do
+ * raio, "Entregar mesmo assim" e 3 letras ou mais (o mesmo corte de 200 do
+ * corpo de `POST /delivery`).
+ */
+export function outReasonSent(address: DeliveryAddress): string | null {
+  const reason = address.reason.trim();
+  return quoteReady(address)?.out && address.force && reason.length >= 3 ? reason.slice(0, 200) : null;
+}
+
+/** Os tetos do servidor (`delivery-fulfillment-note.ts`). */
+export const DELIVERY_NOTE_MAX = 200;
+const FULFILLMENT_NOTE_MAX = 300;
+
+/** Uma linha so, como o servidor guarda a nota (quebra de linha vira espaco). */
+function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+}
+
+/** O tamanho da observacao como o servidor conta: uma linha, ponto de codigo. */
+export function noteSize(note: string): number {
+  return Array.from(oneLine(note)).length;
+}
+
+/**
+ * QUANTO CABE DE VERDADE NA OBSERVACAO DA ENTREGA (critico A3, 09/11/2026).
+ *
+ * O servidor junta numa linha so o endereco, o motivo do fora do raio e
+ * "Obs.: " + a observacao, e corta tudo em 300 (`deliveryFulfillmentNote`).
+ * O contador dizia 200/200 e a comanda saia cortada em "trabalho...": com
+ * endereco longo ou motivo, a nota sumia inteira. Aqui a mesma composicao:
+ * o que sobra para a observacao, nunca mais que os 200 da porta. Passar disso
+ * barra no Falta; nada e cortado calado. (A correcao de fundo e a S2: colunas
+ * proprias para complemento, referencia e observacao.)
+ */
+export function deliveryNoteRoom(draft: Pick<Draft, "address">): number {
+  const address = addressOf(draft);
+  const reason = outReasonSent(address);
+  const head = [oneLine(composeAddress(address)), reason ? `Fora do raio liberado: ${oneLine(reason)}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  const used = Array.from(head).length + (head ? Array.from(" · ").length : 0) + Array.from("Obs.: ").length;
+  return Math.max(0, Math.min(DELIVERY_NOTE_MAX, FULFILLMENT_NOTE_MAX - used));
+}
+
 /** Fora da area e ninguem liberou (ou liberou sem motivo). */
 export function outOfArea(address: DeliveryAddress): boolean {
   return Boolean(quoteReady(address)?.out);

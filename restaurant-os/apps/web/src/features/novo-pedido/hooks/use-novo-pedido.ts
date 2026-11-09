@@ -1722,7 +1722,7 @@ export function useNovoPedido(
     goToMissing: () => {
       const lack = missing;
       if (!lack) return;
-      const toCart = ["who", "pay", "cash", "wallet", "lines", "brand"].includes(lack.focus);
+      const toCart = ["who", "pay", "cash", "wallet", "lines", "brand", "note"].includes(lack.focus);
       setUi((u) => ({
         tab: lack.client
           ? "client"
@@ -1736,8 +1736,9 @@ export function useNovoPedido(
         view: (u.view === "conferir" && lack.focus === "search") || lack.client ? "menu" : u.view,
         whoOpen: lack.focus === "who" ? true : u.whoOpen,
         // A forma (ou o valor) que falta mora nas opcoes: a observacao aberta
-        // as deixa numa linha so (68), entao ela fecha (o texto fica).
-        noteOpen: ["pay", "cash", "wallet"].includes(lack.focus) ? false : u.noteOpen,
+        // as deixa numa linha so (68), entao ela fecha (o texto fica). A
+        // observacao longa demais abre, com o contador a vista (A3).
+        noteOpen: lack.focus === "note" ? true : ["pay", "cash", "wallet"].includes(lack.focus) ? false : u.noteOpen,
       }));
       const targets: Record<string, FocusTarget> = {
         build: "#np-build-add",

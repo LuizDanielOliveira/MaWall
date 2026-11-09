@@ -123,8 +123,9 @@ test("15/17: a observacao da entrega acima de 200 nao corta calada: o contador a
       reason: "",
     },
   };
-  assert.equal(rules.noteMax("entrega"), 200);
-  assert.equal(rules.noteMax("balcao"), 300);
+  // Endereco curto: sobram os 200 da porta; nos outros canais, 300 (A3).
+  assert.equal(rules.noteLimit(ready), 200);
+  assert.equal(rules.noteLimit({ channel: "balcao", address: null }), 300);
   assert.deepEqual(rules.missing(ready, { canReceive: true, changeLimit: 10_000 }), { code: "noteLong", count: 60, focus: "note" });
   assert.equal(rules.missing({ ...ready, note: "a".repeat(200) }, { canReceive: true, changeLimit: 10_000 }), null);
 });

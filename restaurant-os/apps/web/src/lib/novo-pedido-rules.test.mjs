@@ -240,3 +240,30 @@ test("79/33: a nota da comanda (balcao e retirada) nunca abaixo do total nem com
   // "Sem troco" (0) nunca trava.
   assert.equal(rules.missing(pickup({ method: "dinheiro", cashCents: 0 }), ctx(cap)), null);
 });
+
+test("A3: a observacao conta como o servidor (uma linha, ponto de codigo) e a entrega so tem o que sobra dos 300", () => {
+  const entrega = loadComponent("features/novo-pedido/model/entrega.ts");
+  // Emoji e um; quebra de linha vira um espaco; as pontas saem.
+  const typed = ["  ola ", "", " mundo 🙂 "].join(String.fromCharCode(10));
+  assert.equal(entrega.noteSize(typed), Array.from("ola mundo 🙂").length);
+  const place = { id: "x", label: "Rua A, 10", street: "Rua A", houseNumber: "10", lat: -23.5, lng: -47.4, whole: true, kind: "address" };
+  const address = (extra = {}) => ({
+    query: "", place, number: "10", noNumber: false, complement: "", reference: "", pin: null, approxOk: true,
+    confirmed: true, tried: false,
+    quote: { state: "ready", feeCents: 500, km: 2, out: false, label: "Rua A, 10", lat: -23.5, lng: -47.4, etaMinutes: 10 },
+    force: false, reason: "", ...extra,
+  });
+  // Endereco curto: os 200 da porta.
+  assert.equal(entrega.deliveryNoteRoom({ address: address() }), 200);
+  // Endereco de 280: 300 - 280 - " · " - "Obs.: " = 11.
+  const long = { ...place, label: "R".repeat(280) };
+  assert.equal(entrega.deliveryNoteRoom({ address: address({ place: long }) }), 11);
+  // Motivo do fora do raio liberado: desconta " · Fora do raio liberado: " + motivo.
+  const out = address({ quote: { ...address().quote, out: true }, force: true, reason: "x".repeat(100) });
+  assert.equal(entrega.deliveryNoteRoom({ address: out }), 300 - (9 + 3 + 23 + 100) - 9);
+  // Motivo sem a liberacao nao vai no corpo e nao desconta.
+  assert.equal(entrega.deliveryNoteRoom({ address: { ...out, force: false } }), 200);
+  // Endereco que ja enche a nota: nada cabe (nunca negativo).
+  assert.equal(entrega.deliveryNoteRoom({ address: address({ place: { ...place, label: "R".repeat(300) } }) }), 0);
+  assert.equal(rules.noteLimit({ channel: "retirada", address: null }), 300);
+});

@@ -14,7 +14,7 @@
  * Comentario sem acento de proposito (catraca de i18n).
  */
 import { isFrozen, sentKeys, type Channel, type Draft, type Line } from "./draft";
-import { addressOf, clientMissing, deliveryFee } from "./entrega";
+import { addressOf, clientMissing, deliveryFee, deliveryNoteRoom, noteSize } from "./entrega";
 import type { TableView } from "./mesa";
 
 export type MissingCode =
@@ -149,11 +149,13 @@ export type RuleContext = {
 export const onlyDigits = (value: string) => String(value || "").replace(/\D/g, "");
 
 /**
- * Teto da observacao do pedido: a entrega guarda 200 (o servidor corta o
- * resto), os outros canais 300. Trocar de canal nunca corta o texto: acima do
- * teto, o envio espera o operador encurtar (15/17).
+ * Teto da observacao do pedido: os outros canais guardam 300; a entrega, o
+ * que sobra na nota da comanda depois do endereco e do motivo do fora do raio
+ * (nunca mais que 200, `deliveryNoteRoom`, A3). Trocar de canal nunca corta o
+ * texto: acima do teto, o envio espera o operador encurtar (15/17).
  */
-export const noteMax = (channel: Channel) => (channel === "entrega" ? 200 : 300);
+export const noteLimit = (draft: Pick<Draft, "channel" | "address">) =>
+  draft.channel === "entrega" ? deliveryNoteRoom(draft) : 300;
 
 /** O servidor guarda o telefone a partir de 8 digitos (com ou sem DDD). */
 export const PHONE_MIN_SEND = 8;
@@ -329,8 +331,9 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   if (ctx.mainExcludedLines) {
     return { code: "pickBrand", count: ctx.mainExcludedLines, focus: "pickBrand" };
   }
-  const note = draft.note.trim().length;
-  if (note > noteMax(channel)) return { code: "noteLong", count: note - noteMax(channel), focus: "note" };
+  const note = noteSize(draft.note);
+  const room = noteLimit(draft);
+  if (note > room) return { code: "noteLong", count: note - room, focus: "note" };
   const name = draft.customer.name.trim();
   if ((channel === "retirada" || channel === "balcao") && name.length === 1) {
     return { code: "customerName2", focus: "who" };

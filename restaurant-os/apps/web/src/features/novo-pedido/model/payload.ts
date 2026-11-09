@@ -14,7 +14,7 @@
 import type { PanelPaymentChoice } from "../../../lib/api";
 import { realBrandId } from "../../../lib/brand-lens";
 import type { Draft } from "./draft";
-import { addressOf, composeAddress, pointOf } from "./entrega";
+import { addressOf, composeAddress, DELIVERY_NOTE_MAX, outReasonSent, pointOf } from "./entrega";
 import { onlyDigits, PHONE_MIN_SEND, totalOf } from "./rules";
 
 export type DirectItem = {
@@ -190,16 +190,17 @@ export function deliveryBody(draft: Draft, ctx: DeliveryContext): DeliveryBody {
           : pay.method === "vale"
             ? "VOUCHER_ON_DELIVERY"
             : null;
-  const quote = address.quote?.state === "ready" ? address.quote : null;
-  const reason = address.reason.trim();
+  const reason = outReasonSent(address);
   return {
     customerName: draft.customer.name.trim(),
     ...(phone.length >= PHONE_MIN_SEND ? { phone } : {}),
     address: composeAddress(address),
     ...(point ? { lat: point.lat, lng: point.lng } : {}),
-    ...(quote?.out && address.force && reason.length >= 3 ? { outOfRangeReason: reason.slice(0, 200) } : {}),
+    ...(reason ? { outOfRangeReason: reason } : {}),
     ...(brandId ? { brandId } : {}),
-    ...(ctx.deliveryNote && note ? { note: note.slice(0, 200) } : {}),
+    // Pontos de codigo, como o servidor conta: o Falta ja barrou o que nao
+    // cabe (`deliveryNoteRoom`), entao este corte nunca corta (A3).
+    ...(ctx.deliveryNote && note ? { note: Array.from(note).slice(0, DELIVERY_NOTE_MAX).join("") } : {}),
     ...(intent
       ? {
           payment: {

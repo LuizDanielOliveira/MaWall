@@ -802,3 +802,100 @@ test("S3: o servidor recusa a liberacao (403): a caixa do fora da area diz que s
   assert.deepEqual(np.outcomes, [], "o modal fechou como se tivesse criado");
   await view.unmount();
 });
+
+/*
+ * A3 (critico, 09/11/2026): A OBSERVACAO DA ENTREGA NUNCA SAI CORTADA CALADA.
+ *
+ * O servidor junta endereco + " · Fora do raio liberado: " + motivo +
+ * " · Obs.: " + observacao numa linha e corta em 300
+ * (`delivery-fulfillment-note.ts`). O contador dizia 200/200 e a comanda
+ * saia "...trabalho...". Agora ele mostra o que sobra de verdade, e passar
+ * disso barra no Falta.
+ */
+const NOTE_INTAKE = { features: ["item-notes", "delivery-note"], store: null, prepMinutes: null, brands: [] };
+// O que o servidor monta (`deliveryFulfillmentNote`), para conferir o corpo.
+const serverNote = (body) =>
+  [body.address, body.outOfRangeReason ? `Fora do raio liberado: ${body.outOfRangeReason}` : null, body.note ? `Obs.: ${body.note}` : null]
+    .filter(Boolean)
+    .join(" · ");
+
+async function deliveryWithNote({ np, complement, reference, note, reason = null }) {
+  await input($("#np-phone"), "15996302214");
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await input($("#np-compl"), complement);
+  await input($("#np-ref"), reference);
+  await click($("#np-confirm"));
+  if (reason) {
+    await waitFor(() => $("#np-out-first"), "o fora da area nao apareceu");
+    await click(button("novoPedido.entrega.force"));
+    await waitFor(() => $("#np-reason"));
+    await input($("#np-reason"), reason);
+  } else {
+    await waitFor(() => /novoPedido\.totals\.fee/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
+  }
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"), "nao seguiu para os itens");
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.card"));
+  await click($("#np-note-btn"));
+  await waitFor(() => $("#np-note"));
+  await input($("#np-note"), note);
+  return np;
+}
+
+const LONG_REFERENCE = "portao azul ao lado da padaria do seu joao, casa de esquina com muro alto e cachorro bravo";
+const ADDRESS_LONG =
+  "Rua Dom Aguirre, 1500 — Apto 12 bloco B fundos, Centro, Sorocaba, SP · Ref.: " + LONG_REFERENCE;
+const ROOM_LONG = 300 - (Array.from(ADDRESS_LONG).length + " · ".length + "Obs.: ".length);
+
+test("A3: endereco longo: o contador diz o espaco que sobra, passar barra no Falta e o enviado cabe inteiro", async () => {
+  const { np, view } = await openDelivery({ intake: NOTE_INTAKE });
+  assert.ok(ROOM_LONG > 0 && ROOM_LONG < 200, `o teste precisa de um endereco que coma a nota (sobra ${ROOM_LONG})`);
+  const note = "Interfone quebrado, ligar ao chegar. ".repeat(6).trim().slice(0, 200);
+  await deliveryWithNote({ np, complement: "Apto 12 bloco B fundos", reference: LONG_REFERENCE, note });
+  // 200 escritos: o contador conta contra o que sobra, nao contra 200.
+  assert.match($("#np-note-count").textContent, new RegExp(`novoPedido\\.extras\\.noteCount 200 ${ROOM_LONG}`));
+  assert.equal($("#np-note-count").hasAttribute("data-over"), true);
+  assert.equal($("#np-note").getAttribute("aria-invalid"), "true");
+  assert.match($(".np-falta").textContent, new RegExp(`novoPedido\\.missing\\.noteLong ${200 - ROOM_LONG}`));
+  await click($(".np-primary"));
+  assert.equal(np.calls.delivery.length, 0, "criou com a observacao que o servidor cortaria");
+  // Encurtada ao que cabe: cria, e a nota da comanda cabe inteira nos 300.
+  const fits = note.slice(0, ROOM_LONG).trimEnd();
+  await input($("#np-note"), fits);
+  assert.equal($("#np-note-count").hasAttribute("data-over"), false);
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 1, "nao criou com a observacao que cabe");
+  const body = np.calls.delivery[0].body;
+  assert.equal(body.address, ADDRESS_LONG);
+  assert.equal(body.note, fits, "a observacao foi cortada no corpo");
+  assert.ok(Array.from(serverNote(body)).length <= 300, "a nota da comanda passaria de 300 (o servidor cortaria)");
+  await view.unmount();
+});
+
+test("A3: o motivo do fora da area tambem ocupa a nota: o contador desconta e o enviado cabe", async () => {
+  const out = (label, point) => ({ lat: point.lat, lng: point.lng, label, distanceKm: 12.4, feeCents: 1200, outOfRange: true, originConfigured: true, estimated: false, etaMinutes: 35, geometry: null, zoneIndex: -1, maxKm: 10, courierPay: null });
+  const { np, view } = await openDelivery({ intake: NOTE_INTAKE, quote: out, outOfRange: true });
+  const reason = "Cliente antigo da casa, o gerente liberou por telefone: entregar com o motoboy da noite";
+  const address = "Rua Dom Aguirre, 1500 — Apto 12, Centro, Sorocaba, SP · Ref.: portao azul";
+  const room =
+    300 -
+    (Array.from(address).length + " · ".length + Array.from(`Fora do raio liberado: ${reason}`).length + " · ".length + "Obs.: ".length);
+  assert.ok(room > 0 && room < 200, `o teste precisa de um motivo que coma a nota (sobra ${room})`);
+  const note = "b".repeat(room + 5);
+  await deliveryWithNote({ np, complement: "Apto 12", reference: "portao azul", note, reason });
+  assert.match($("#np-note-count").textContent, new RegExp(`novoPedido\\.extras\\.noteCount ${room + 5} ${room}`));
+  assert.match($(".np-falta").textContent, /novoPedido\.missing\.noteLong 5/);
+  await click($(".np-primary"));
+  assert.equal(np.calls.delivery.length, 0);
+  await input($("#np-note"), "b".repeat(room));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 1, "nao criou");
+  const body = np.calls.delivery[0].body;
+  assert.equal(body.outOfRangeReason, reason);
+  assert.equal(body.note, "b".repeat(room));
+  assert.equal(Array.from(serverNote(body)).length, 300, "a nota da comanda nao bateu exatamente o teto");
+  await view.unmount();
+});
