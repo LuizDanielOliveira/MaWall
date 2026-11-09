@@ -372,10 +372,37 @@ test("W4: a folha da mesa e da casa: tokens, 44 px, sem rolagem, movimento reduz
   assert.doesNotMatch(mesaCss, /overflow(?:-[xy])?:\s*(?:auto|scroll)/);
   assert.doesNotMatch(mesaCss, /font-size:\s*\d+px/);
   assert.match(rule(mesaCss, ".np-table"), /min-height: 44px/);
-  // O cartao da mesa nunca estica vazio (M1): cresce com o que tem.
-  assert.match(rule(mesaCss, ".np-tdetail"), /flex: 0 1 auto;/);
+  // Sem faixa vazia (M1): no lado, o cartao ocupa a coluna inteira, como no
+  // prototipo (`.np-s1-mesa .np-s1-side .np-tdetail`), na proporcao 3:2.
+  assert.match(rule(mesaCss, ".np-mesa"), /grid-template-columns: minmax\(0, 3fr\) minmax\(0, 2fr\);/);
+  assert.match(rule(mesaCss, ".np-mesa-side .np-tdetail"), /flex: 1 1 auto;/);
+  // Em pe, o lado tem altura FIXA (nao depende da mesa escolhida): escolher nao
+  // reorganiza a grade.
+  assert.match(rule(mesaCss, ".np-mesa-one .np-mesa-side"), /height: var\(--np-mesa-side-h\);/);
+  assert.doesNotMatch(rule(mesaCss, ".np-mesa-one .np-mesa-side"), /max-height/);
+  // A gramatica do cartao da Tela de Tudo: borda de 1 px e a barra de 3 px recuada.
+  assert.match(rule(mesaCss, ".np-tdetail"), /border: 1px solid var\(--ros-border\);/);
+  assert.doesNotMatch(rule(mesaCss, ".np-tdetail"), /border-left: 4px/);
+  assert.match(rule(mesaCss, ".np-tdetail::before"), /inset: 8px auto 8px 0;\s*width: 3px;/);
+  // A4: o nome quebra em ate 2 linhas, sem reticencias; o item alheio sai inteiro.
+  const name = rule(mesaCss, ".np-tlines li > span");
+  assert.match(name, /-webkit-line-clamp: 2;/);
+  assert.doesNotMatch(name, /nowrap|ellipsis/);
+  assert.match(rule(mesaCss, ".np-tlines-full li > span"), /-webkit-line-clamp: none;/);
+  // Contraste: o subtexto do ladrilho tingido usa a cor forte do tom; a
+  // escolhida com o foco do teclado ganha o anel inteiro.
+  assert.match(rule(mesaCss, '.np-table[data-tone="kitchen"] small'), /color: var\(--ros-info-strong\);/);
+  assert.match(rule(mesaCss, '.np-table[data-tone="call"] small'), /color: var\(--ros-warning-strong\);/);
+  assert.match(rule(mesaCss, '.np-table[aria-checked="true"]:focus-visible'), /box-shadow: var\(--ros-focus-ring\);/);
   const reduced = mesaCss.slice(mesaCss.indexOf("@media (prefers-reduced-motion: reduce)"));
   assert.match(reduced, /animation-name: np-fade !important/);
+  // O modo leve espelha o reduzido: todo seletor do bloco reduzido aparece no leve.
+  const reducedBlock = reduced.slice(0, reduced.indexOf("\n}\n"));
+  const reducedSelectors = [...reducedBlock.matchAll(/^\s+(\.[^,{]+?)\s*[,{]/gm)].map((match) => match[1].trim());
+  assert.ok(reducedSelectors.length >= 3, "o bloco reduzido mudou de forma");
+  for (const selector of reducedSelectors) {
+    assert.ok(mesaCss.includes(`html[data-ros-power="lite"] ${selector}`), `o modo leve nao cobre ${selector}`);
+  }
 });
 
 test("W4: as rotas de verdade, uma chave por passo; o envio nunca usa api.sendOrder", () => {

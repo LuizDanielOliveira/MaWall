@@ -660,7 +660,7 @@ function mesaStep(np: ReturnType<typeof useNp>) {
     : blocked
       ? { code: "reopenBill" as const, name: mesa.code, count: 0 }
       : np.mesa.foreignCount
-        ? { code: "foreignDraft" as const, name: "", count: np.mesa.foreignCount }
+        ? { code: "foreignDraft" as const, name: "", count: np.mesa.foreignUnits ?? np.mesa.foreignCount }
         : null;
   return { done: Boolean(mesa) && !lack, lack, blocked };
 }
@@ -718,6 +718,7 @@ function Progress() {
         id="np-go-menu"
         key="go"
         aria-disabled={blocked ? "true" : undefined}
+        aria-describedby={blocked ? "np-bill-lock" : undefined}
         title={blocked ? t("novoPedido.mesa.reopenFirst") : undefined}
         onClick={() => !blocked && np.act.toItems()}
       >

@@ -216,6 +216,8 @@ const INITIAL_UI: Ui = {
   notice: null,
   cartFull: null,
   phoneSwap: null,
+  tableQuery: "",
+  tablePage: null,
 };
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
@@ -530,6 +532,16 @@ export function useNovoPedido(
     () => foreignIds(orderLines, draft.table, draftFallback ?? []),
     [orderLines, draft.table, draftFallback],
   );
+  // O aviso e o "Falta" contam UNIDADES ("2 itens" para "2× Frango"); a
+  // logica (o bloco, o Falta, "Enviar junto") segue nas linhas pendentes. Sem
+  // as linhas carregadas, so se sabe quantas linhas sao.
+  const foreignUnits = useMemo(
+    () =>
+      foreign.length && foreign.length === foreignPending.length
+        ? foreign.reduce((sum, line) => sum + line.qty, 0)
+        : null,
+    [foreign, foreignPending],
+  );
   const tableIsLocked = billLocked(mesaView, allowAfterRequest);
   const canReopen = abilities.tableReopen && Boolean(mesaView?.billId);
   const billNow = billVisible ? billQuery.data ?? null : null;
@@ -579,11 +591,16 @@ export function useNovoPedido(
         : billQuery.data
           ? ("ready" as const)
           : ("loading" as const),
+    retryBill: () => {
+      if (billQuery.isError) void billQuery.refetch();
+      if (sessionQuery.isError) void sessionQuery.refetch();
+    },
     servicePercent,
     projection,
     cartCents,
     foreign,
     foreignCount: foreignPending.length,
+    foreignUnits,
     onBill: billNow ? billNow.totalCents : mesaView?.billCents ?? null,
     allowAfterRequest,
     locked: tableIsLocked,
@@ -712,7 +729,7 @@ export function useNovoPedido(
     counterChangeLimit,
     mesa:
       draft.channel === "mesa" && tablesQuery.data
-        ? { view: mesaView, locked: tableIsLocked, canReopen, foreign: foreignPending.length }
+        ? { view: mesaView, locked: tableIsLocked, canReopen, foreign: foreignUnits ?? foreignPending.length }
         : undefined,
     intake: intakeState,
   });
@@ -744,18 +761,26 @@ export function useNovoPedido(
   /* --------------------------------- foco ---------------------------------- */
 
   // O foco pedido para um elemento que ainda nao chegou (o passo da entrega
-  // vem num pedaco sob demanda): fica pendente por pouco tempo e o passo o
-  // cumpre UMA vez, ao montar. Nunca depois: um foco velho cumprido no meio
-  // da digitacao tirava o caixa do campo (Referencia -> Numero).
-  const pendingFocus = useRef<{ selector: FocusTarget; select: boolean; at: number } | null>(null);
+  // vem num pedaco sob demanda; a grade da mesa, depois de `GET /tables`):
+  // fica pendente por pouco tempo e o passo o cumpre UMA vez, ao montar.
+  // Nunca depois: um foco velho cumprido no meio da digitacao tirava o caixa
+  // do campo (Referencia -> Numero). So o pedido MAIS NOVO vale: a seta no
+  // interruptor de canal pede a grade e logo depois o proprio radio, e o
+  // primeiro nao pode sobrar pendente para roubar o foco do radio quando as
+  // mesas chegarem.
+  const pendingFocus = useRef<{ selector: FocusTarget; select: boolean; at: number; from: Element | null } | null>(null);
+  const focusTurn = useRef(0);
   const focus = useCallback(
     (selector: FocusTarget, select = false) => {
       pendingFocus.current = null;
+      const turn = ++focusTurn.current;
+      const from = document.activeElement;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          if (turn !== focusTurn.current) return;
           const element = focusable(dialogRef.current, selector);
           if (!element) {
-            pendingFocus.current = { selector, select, at: Date.now() };
+            pendingFocus.current = { selector, select, at: Date.now(), from };
             return;
           }
           element.focus({ preventScroll: true });
@@ -768,8 +793,19 @@ export function useNovoPedido(
   const flushFocus = useCallback(() => {
     const pending = pendingFocus.current;
     pendingFocus.current = null;
-    if (pending && Date.now() - pending.at < PENDING_FOCUS_MS) focus(pending.selector, pending.select);
-  }, [focus]);
+    if (!pending || Date.now() - pending.at >= PENDING_FOCUS_MS) return;
+    // So cumpre se o operador nao foi para outro lugar enquanto o passo
+    // chegava: o foco segue onde o pedido o deixou, caiu no corpo (o campo de
+    // antes desmontou) ou esta no proprio dialogo, no canal ou nas abas.
+    const active = document.activeElement;
+    const stayed =
+      !active ||
+      active === document.body ||
+      active === dialogRef.current ||
+      active === pending.from ||
+      Boolean(active.closest(".np-seg, .np-tabs"));
+    if (stayed) focus(pending.selector, pending.select);
+  }, [dialogRef, focus]);
 
   const flyToLine = useCallback(
     (from: HTMLElement | null, key: string) => {
@@ -1131,6 +1167,8 @@ export function useNovoPedido(
         pop: null,
         popAnchor: null,
         page: 0,
+        tableQuery: "",
+        tablePage: null,
         tab: toClient ? "client" : u.tab === "client" ? "menu" : u.tab,
         view: toClient && u.view === "conferir" ? "menu" : u.view,
       }));
