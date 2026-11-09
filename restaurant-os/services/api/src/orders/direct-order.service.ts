@@ -101,8 +101,36 @@ export type DirectOrderInput = {
      * `resolveModifiers`, nunca daqui.
      */
     modifiers?: Array<{ modifierId: string; quantity: number }>;
+    /**
+     * Observacao do item escrita por quem lancou ("sem cebola"). Vai para
+     * `OrderItem.notes`, junto do aviso de praca desviada quando ha um (ver
+     * `joinItemNotes`). O teto mora na porta (`ITEM_NOTE_MAX_LENGTH` nos DTOs
+     * do balcao e da entrega), e nao aqui: este servico tambem materializa
+     * pedido JA PAGO do link, e um teto mais curto que o da vitrine recusaria
+     * o pedido pago por causa de um recado.
+     */
+    notes?: string;
   }>;
 };
+
+/**
+ * A NOTA DO ITEM NA COMANDA: o recado de quem pediu primeiro, o aviso do
+ * sistema depois ("sem cebola · Praça Bar desligada: veio para Cozinha.").
+ *
+ * Os dois moram na MESMA coluna (`OrderItem.notes`) porque e ela que a comanda
+ * imprime e o KDS mostra; uma segunda coluna seria um segundo lugar para o
+ * cozinheiro deixar de olhar. O recado vem primeiro porque e o que muda o
+ * prato; o aviso so explica de onde ele veio. Vazio e espaco somem: nenhum
+ * " · " pendurado, e `null` quando nao sobra nada.
+ */
+export function joinItemNotes(
+  ...notes: Array<string | null | undefined>
+): string | null {
+  const parts = notes
+    .map((note) => (typeof note === 'string' ? note.trim() : ''))
+    .filter((note) => note.length > 0);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
 
 /** As formas que o painel pode escolher: so as da porta, nunca online. */
 export const PANEL_PAYMENT_INTENTS = [
@@ -361,8 +389,9 @@ export class DirectOrderService {
             kitchenStationId: stationId,
             quantity: requested.quantity,
             unitPriceCents,
-            // O aviso vai na comanda: e a cozinha que recebe o item do Bar.
-            notes: detourNoteOf(product.id),
+            // O recado de quem pediu e o aviso de praca desviada vao juntos na
+            // comanda: e a cozinha que recebe o item do Bar.
+            notes: joinItemNotes(requested.notes, detourNoteOf(product.id)),
             status: hasStation
               ? OrderItemStatus.IN_PREPARATION
               : OrderItemStatus.DELIVERED,

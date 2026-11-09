@@ -495,6 +495,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /orders/auto-print-candidates | order.view',
   'GET /orders/auto-print-receipts | order.view',
   'GET /orders/customer-suggestions | order.create',
+  'GET /orders/intake-context | order.create',
   'GET /orders/projection/consistency | order.view',
   'GET /orders/projection/session/:tableSessionId | order.view',
   'GET /orders/session/:tableSessionId | order.view',

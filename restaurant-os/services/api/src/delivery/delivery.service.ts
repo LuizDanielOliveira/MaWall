@@ -50,6 +50,11 @@ import {
 import { positionIsFresh, returnIsLate } from './courier-run';
 import { measureRouteDistance } from './delivery-distance.service';
 import { computeDeliveryPromise } from './delivery-promise';
+import {
+  DELIVERY_NOTE_MAX_LENGTH,
+  deliveryFulfillmentNote,
+} from './delivery-fulfillment-note';
+import { ITEM_NOTE_MAX_LENGTH } from '../orders/dto/optional-text';
 import { RoutingProvider, type RouteOption } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
@@ -7216,6 +7221,8 @@ export class DeliveryService {
       lat?: number;
       lng?: number;
       outOfRangeReason?: string;
+      /** Observacao livre da entrega. Ver `deliveryFulfillmentNote`. */
+      note?: string;
       brandId?: string;
       /** Como o cliente vai pagar na porta (escolhido no painel). */
       paymentIntent?: PanelPaymentIntentInput;
@@ -7224,6 +7231,8 @@ export class DeliveryService {
         qty: number;
         /** Complementos da linha; o preco sai do banco em `resolveModifiers`. */
         modifiers?: Array<{ modifierId: string; quantity?: number }>;
+        /** Observacao do item; vai para `OrderItem.notes`. */
+        notes?: string;
       }>;
     },
   ) {
@@ -7271,6 +7280,26 @@ export class DeliveryService {
           }
         }
       }
+      // Mesmo argumento dos complementos: o teto da porta vale para quem
+      // chamar este metodo sem passar pelo DTO.
+      if (
+        line.notes !== undefined &&
+        (typeof line.notes !== 'string' ||
+          line.notes.trim().length > ITEM_NOTE_MAX_LENGTH)
+      ) {
+        throw new BadRequestException(
+          `Observação do item com mais de ${ITEM_NOTE_MAX_LENGTH} caracteres.`,
+        );
+      }
+    }
+    if (
+      input.note !== undefined &&
+      (typeof input.note !== 'string' ||
+        input.note.trim().length > DELIVERY_NOTE_MAX_LENGTH)
+    ) {
+      throw new BadRequestException(
+        `Observação da entrega com mais de ${DELIVERY_NOTE_MAX_LENGTH} caracteres.`,
+      );
     }
 
     // Taxa de entrega pela ZONA (distância real da loja até o endereço).
@@ -7413,10 +7442,14 @@ export class DeliveryService {
         customerAddress: { label: geo.label, lat: geo.lat, lng: geo.lng },
         // O motivo da exceção viaja COM o pedido, não só no log de auditoria:
         // quem monta, quem despacha e quem confere o fechamento leem a mesma
-        // frase, sem precisar cruzar duas telas para entender a taxa.
-        fulfillmentNote: input.outOfRangeReason
-          ? `${geo.label} · Fora do raio liberado: ${input.outOfRangeReason}`
-          : geo.label,
+        // frase, sem precisar cruzar duas telas para entender a taxa. A
+        // observação livre do operador vem depois dele, e o endereço continua
+        // primeiro (a ordem é contrato: ver `deliveryFulfillmentNote`).
+        fulfillmentNote: deliveryFulfillmentNote({
+          addressLabel: geo.label,
+          outOfRangeReason: input.outOfRangeReason,
+          note: input.note,
+        }),
         extraFeeCents: deliveryFeeCents ?? 0,
         // O troco e conferido contra o total COM a taxa, dentro da transacao.
         ...(input.paymentIntent ? { paymentIntent: input.paymentIntent } : {}),
@@ -7434,6 +7467,8 @@ export class DeliveryService {
                 })),
               }
             : {}),
+          // O recado do item segue para `OrderItem.notes`, como no balcao.
+          ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
         })),
       },
       (tx, order) =>
