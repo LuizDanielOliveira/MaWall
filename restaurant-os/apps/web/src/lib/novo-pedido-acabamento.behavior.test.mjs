@@ -30,6 +30,29 @@ test("12: o telefone nunca termina num separador, entao Backspace sempre apaga u
   }
 });
 
+test("B4 (critico): Backspace logo depois de '-' ou ') ' apaga o digito de antes e o cursor fica ali", () => {
+  // "(15) 99812-|4410": apaga o 2 e o cursor fica antes do "-".
+  const afterDash = phone.backspaceOverSeparator("(15) 99812-4410", 11);
+  assert.deepEqual(afterDash, { digits: "1599814410", caretDigits: 6 });
+  assert.equal(phone.formatPhone(afterDash.digits), "(15) 9981-4410");
+  assert.equal(phone.caretAfterDigits("(15) 9981-4410", 6), 9);
+  // "(15) |99812-4410": apaga o 5 do DDD.
+  const afterParen = phone.backspaceOverSeparator("(15) 99812-4410", 5);
+  assert.deepEqual(afterParen, { digits: "1998124410", caretDigits: 1 });
+  assert.equal(phone.caretAfterDigits(phone.formatPhone(afterParen.digits), 1), 2);
+  // Depois de um digito, ou no comeco: o navegador cuida.
+  assert.equal(phone.backspaceOverSeparator("(15) 99812-4410", 10), null);
+  assert.equal(phone.backspaceOverSeparator("(15) 99812-4410", 1), null);
+  assert.equal(phone.backspaceOverSeparator("(15) 99812-4410", 0), null);
+});
+
+test("B3 (critico): 'nome + telefone' colado no Nome separa; nome com numero curto fica inteiro", () => {
+  assert.deepEqual(phone.splitNamePaste("", "Maria Souza +55 15 99812-4410"), { name: "Maria Souza", phone: "15998124410" });
+  assert.deepEqual(phone.splitNamePaste("Dona", "Maria (15) 99812-4410"), { name: "Dona Maria", phone: "15998124410" });
+  assert.equal(phone.splitNamePaste("", "Mesa 4"), null);
+  assert.equal(phone.splitNamePaste("", "Maria Souza"), null);
+});
+
 test("58: nome ate 120 e sacola ate 50 linhas, como o servidor (a 51a linha nao entra e avisa)", () => {
   let draft = draftModel.newDraft({ owner: { tenantId: "t", branchId: "b", userId: "u" }, channel: "balcao", brandId: null, key: "k" });
   draft = draftModel.reduceDraft(draft, { type: "customer", patch: { name: "x".repeat(200) } });
@@ -63,6 +86,37 @@ test("20/30: telefone sem DDD (9 digitos) vai no corpo como digitado; comecado (
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.equal(np.calls.direct[0].body.customerPhone, "998124410", "o telefone sem DDD sumiu do corpo");
+  await view.unmount();
+});
+
+test("B3 (critico): colar 'nome + telefone' no NOME da retirada separa, como no Telefone", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(button("novoPedido.channel.retirada"));
+  await waitFor(() => $("#np-who-name"), "o passo 1 da retirada nao abriu");
+  const paste = new window.Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "Maria Souza +55 15 99812-4410" } });
+  $("#np-who-name").dispatchEvent(paste);
+  await settle(30);
+  assert.equal($("#np-who-name").value, "Maria Souza");
+  assert.equal($("#np-who-phone").value, "(15) 99812-4410", "o telefone colado no Nome ficou no Nome");
+  await view.unmount();
+});
+
+test("B4 (critico): no campo, Backspace depois do '-' apaga o 2 e o cursor nao pula para o fim", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(button("novoPedido.channel.retirada"));
+  await waitFor(() => $("#np-who-phone"), "o passo 1 da retirada nao abriu");
+  const field = $("#np-who-phone");
+  await input(field, "15998124410");
+  assert.equal(field.value, "(15) 99812-4410");
+  field.focus();
+  field.setSelectionRange(11, 11);
+  await key(field, { key: "Backspace" });
+  await settle(40);
+  assert.equal($("#np-who-phone").value, "(15) 9981-4410", "o Backspace depois do '-' nao apagou nada");
+  assert.equal($("#np-who-phone").selectionStart, 9, "o cursor pulou para o fim");
   await view.unmount();
 });
 

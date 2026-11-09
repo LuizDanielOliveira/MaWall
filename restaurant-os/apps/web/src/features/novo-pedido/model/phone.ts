@@ -53,3 +53,47 @@ export function looksLikePhone(raw: string): boolean {
   const text = String(raw ?? "").trim();
   return /^[+\d()\-.\s]+$/.test(text) && onlyDigits(text).length >= 8;
 }
+
+/**
+ * "Maria Souza +55 15 99812-4410" colado no NOME (critico B3): as letras vao
+ * para o Nome (depois do que ja havia), os digitos para o Telefone, como a
+ * mesma colagem no Telefone ja fazia. `null` = colagem comum (sem telefone
+ * junto, ou numero curto demais para ser um).
+ */
+export function splitNamePaste(current: string, pasted: string): { name: string; phone: string } | null {
+  const split = splitPhoneInput(pasted);
+  if (!split.letters || split.phone.length < 8) return null;
+  const name = `${current}${current && !current.endsWith(" ") ? " " : ""}${split.letters}`.trimStart();
+  return { name, phone: normalizePhone(split.phone) };
+}
+
+/**
+ * Backspace logo depois de um separador ("-", ") ") no telefone formatado
+ * (critico B4): apagar so o separador nao muda os digitos, o campo voltava
+ * igual e o cursor pulava para o fim. Aqui apaga o digito ANTES do separador
+ * e diz onde o cursor fica (depois de quantos digitos). `null` = Backspace
+ * comum (o navegador cuida).
+ */
+export function backspaceOverSeparator(
+  value: string,
+  caret: number,
+): { digits: string; caretDigits: number } | null {
+  if (caret <= 0 || /\d/.test(value[caret - 1] ?? "")) return null;
+  let at = caret;
+  while (at > 0 && !/\d/.test(value[at - 1])) at -= 1;
+  if (at === 0) return null;
+  const before = onlyDigits(value.slice(0, at)).length;
+  const digits = onlyDigits(value);
+  return { digits: digits.slice(0, before - 1) + digits.slice(before), caretDigits: before - 1 };
+}
+
+/** A posicao no texto formatado logo depois de `count` digitos. */
+export function caretAfterDigits(formatted: string, count: number): number {
+  if (count <= 0) return formatted.startsWith("(") ? 1 : 0;
+  let seen = 0;
+  for (let index = 0; index < formatted.length; index += 1) {
+    if (/\d/.test(formatted[index])) seen += 1;
+    if (seen === count) return index + 1;
+  }
+  return formatted.length;
+}

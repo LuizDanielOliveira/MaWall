@@ -37,9 +37,9 @@ import {
   type DeliveryAddress,
 } from "../model/entrega";
 import { readRecent } from "../model/recent-places";
-import { formatPhone, looksLikePhone, normalizePhone, splitPhoneInput } from "../model/phone";
+import { formatPhone, looksLikePhone, normalizePhone, splitNamePaste, splitPhoneInput } from "../model/phone";
 import { onlyDigits } from "../model/rules";
-import { FitStreet } from "../ui/bits";
+import { FitStreet, phoneBackspace } from "../ui/bits";
 
 /*
  * O PASSO 1 DA ENTREGA: cliente e endereco (chunk sob demanda, so ao abrir o
@@ -211,6 +211,20 @@ function ClientForm() {
     else if (!address.confirmed) np.act.confirmAddress();
     else np.act.advanceClient();
   };
+  // Os digitos do Telefone (digitados, ou o Backspace sobre o separador).
+  const typedPhone = (digits: string) => {
+    const next = normalizePhone(digits);
+    // Telefone trocado depois do cliente aceito: o endereco salvo dele fica
+    // (nada se perde), mas volta a pedir a conferencia (41).
+    const linked = draft.customer.customerId;
+    if (linked && next !== onlyDigits(phone) && address.place?.id === `saved:${linked}` && address.confirmed) {
+      np.act.address(unconfirmed({}));
+    }
+    if (np.ui.phoneSwap) np.setUi({ phoneSwap: null });
+    np.dispatch({ type: "customer", patch: { phone: next, customerId: null } });
+    setTerm(next);
+    setIndex(0);
+  };
 
   return (
     <>
@@ -241,17 +255,7 @@ function ClientForm() {
                 np.act.focus("#np-name");
                 return;
               }
-              const next = normalizePhone(digits);
-              // Telefone trocado depois do cliente aceito: o endereco salvo
-              // dele fica (nada se perde), mas volta a pedir a conferencia (41).
-              const linked = draft.customer.customerId;
-              if (linked && next !== onlyDigits(phone) && address.place?.id === `saved:${linked}` && address.confirmed) {
-                np.act.address(unconfirmed({}));
-              }
-              if (np.ui.phoneSwap) np.setUi({ phoneSwap: null });
-              np.dispatch({ type: "customer", patch: { phone: next, customerId: null } });
-              setTerm(next);
-              setIndex(0);
+              typedPhone(digits);
             }}
             onPaste={(event) => {
               const text = event.clipboardData.getData("text");
@@ -274,6 +278,8 @@ function ClientForm() {
               setTerm(next);
             }}
             onKeyDown={(event) => {
+              // B4: Backspace logo depois de "-" ou ") " apaga o digito de antes.
+              if (phoneBackspace(event, typedPhone)) return;
               if (listKeys(event)) return;
               if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
                 event.preventDefault();
@@ -338,6 +344,16 @@ function ClientForm() {
               // Com o telefone completo, ele e a chave: o Nome nao busca (4).
               setTerm(onlyDigits(phone).length >= 10 ? "" : event.target.value);
               setIndex(-1);
+            }}
+            onPaste={(event) => {
+              // B3: "nome + telefone" colado no Nome separa os dois.
+              const split = splitNamePaste(name, event.clipboardData.getData("text"));
+              if (!split) return;
+              event.preventDefault();
+              if (np.ui.phoneSwap) np.setUi({ phoneSwap: null });
+              np.dispatch({ type: "customer", patch: { name: split.name.slice(0, 120), phone: split.phone, customerId: null } });
+              setTerm(split.phone);
+              setIndex(0);
             }}
             onKeyDown={(event) => {
               if (listKeys(event)) return;

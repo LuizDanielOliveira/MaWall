@@ -42,9 +42,9 @@ import {
 import { addressOf, clientDone, deliveryFee, noteSize, quoteReady, arrivalAt } from "../model/entrega";
 import { changeSuggestions } from "../../../components/orders/payment-choice";
 import { formatNumber, formatTime, parseMoneyInput } from "../../../ui/formatters";
-import { formatPhone, looksLikePhone, normalizePhone, splitPhoneInput } from "../model/phone";
+import { formatPhone, looksLikePhone, normalizePhone, splitNamePaste, splitPhoneInput } from "../model/phone";
 import { useCustomerSuggestions } from "../../../components/orders/use-customer-suggestions";
-import { FitStreet, Money, PopFrame } from "./bits";
+import { FitStreet, Money, PopFrame, phoneBackspace } from "./bits";
 import { roveKeys } from "./rove";
 
 /*
@@ -799,7 +799,15 @@ function Who({ step = false }: { step?: boolean }) {
               const digits = normalizePhone(text);
               np.dispatch({ type: "customer", patch: { phone: digits } });
               setTerm(digits);
+              return;
             }
+            // B3: "nome + telefone" colado no Nome separa os dois, como no Telefone.
+            const split = splitNamePaste(name, text);
+            if (!split) return;
+            event.preventDefault();
+            np.dispatch({ type: "customer", patch: { name: split.name.slice(0, MAX_NAME), phone: split.phone, customerId: null } });
+            setTerm(split.phone);
+            setIndex(0);
           }}
           onKeyDown={(event) => {
             listKeys(event);
@@ -847,6 +855,17 @@ function Who({ step = false }: { step?: boolean }) {
             setIndex(0);
           }}
           onKeyDown={(event) => {
+            // B4: Backspace logo depois de "-" ou ") " apaga o digito de antes.
+            if (
+              phoneBackspace(event, (digits) => {
+                const next = normalizePhone(digits);
+                np.dispatch({ type: "customer", patch: { phone: next, customerId: null } });
+                setTerm(next);
+                setIndex(0);
+              })
+            ) {
+              return;
+            }
             listKeys(event);
             if (!event.defaultPrevented && event.key === "Enter") {
               event.preventDefault();
