@@ -1560,7 +1560,11 @@
   min-height: 0;
 }
 
-/* Busca e Inteira | Meio a meio numa linha; sem lugar, o interruptor desce inteiro (nunca cortado, L2-5). */
+/*
+ * Busca e Inteira | Meio a meio numa linha (em 1024 a busca fica com ~130
+ * px, cabe "Metade 1..."); sem lugar, o interruptor desce inteiro (nunca
+ * cortado, L2-5).
+ */
 .np-flv-head {
   display: flex;
   flex-wrap: wrap;
@@ -1568,7 +1572,7 @@
 }
 
 .np-flvq {
-  flex: 1 1 160px;
+  flex: 1 1 120px;
   min-width: 0;
   min-height: 44px;
 }
@@ -1707,9 +1711,11 @@
 
 /*
  * Celular (L2-5), como o prototipo: a pizza numa coluna so. Saem o desenho do
- * disco e a regra (o valor esta no botao); as metades ficam lado a lado em
- * cima, alvo para trocar a metade; Inteira | Meio a meio desce inteiro para a
- * linha de baixo da busca.
+ * disco, a regra (o valor esta no botao), a observacao do item e o titulo
+ * "2 - Sabores" (a busca ja diz) -- medido a 360 x 740, sem isso nao sobrava
+ * nenhuma linha de sabor; a observacao que ja existe fica guardada e sai na
+ * linha. As metades ficam lado a lado em cima, alvo para trocar a metade;
+ * Inteira | Meio a meio desce inteiro para a linha de baixo da busca.
  */
 .np-modal[data-mode="phone"] .np-build-body.is-pizza {
   grid-template-columns: minmax(0, 1fr);
@@ -1718,7 +1724,9 @@
 }
 
 .np-modal[data-mode="phone"] .np-disc > svg,
-.np-modal[data-mode="phone"] .np-disc .np-rule {
+.np-modal[data-mode="phone"] .np-disc .np-rule,
+.np-modal[data-mode="phone"] .np-disc .np-inote,
+.np-modal[data-mode="phone"] .np-flvgroup > .np-sec-h {
   display: none;
 }
 
@@ -2443,23 +2451,34 @@
   color: var(--ros-text-soft);
 }
 
+/*
+ * A observacao cresce com o texto e nao rola por dentro (68): a caixa tem a
+ * altura do que foi escrito (72 px no minimo) e a lista da sacola acima
+ * repagina primeiro ("N acima"). So com a coluna cheia (a lista ja no
+ * minimo) a caixa para de crescer: o rodape (Falta e o botao) nunca sai da
+ * tela.
+ */
 .np-note {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 4px;
+  min-height: 0;
+}
+
+/* A lista cede primeiro, ate a ultima linha (que nunca se esconde) ficar a vista. */
+.np-cart .np-lines {
+  flex-shrink: 1000;
+  min-height: 49px;
 }
 
 .np-note .np-row {
+  flex: none;
   justify-content: space-between;
 }
 
-/*
- * A observacao cresce com o texto e nunca rola por dentro (68): a caixa tem
- * a altura do que foi escrito (72 px no minimo) e a lista da sacola acima
- * repagina ("N acima"), como o resto da sacola.
- */
 .np-note textarea {
+  flex: 0 1 auto;
   min-height: 72px;
   padding: 8px 12px;
   border: 1px solid var(--ros-border-strong);

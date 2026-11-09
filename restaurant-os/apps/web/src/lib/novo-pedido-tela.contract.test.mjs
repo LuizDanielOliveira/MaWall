@@ -153,12 +153,15 @@ test("63: todo botao com `disabled` no modal tem cara de desabilitado", () => {
   assert.match(rule(SHEETS.entrega, ".np-recent-i:disabled"), /opacity: 0\.55;/);
 });
 
-test("68: a observacao cresce com o texto e nunca rola por dentro", () => {
+test("68: a observacao cresce com o texto (a lista repagina antes) e o rodape nunca sai da tela", () => {
   const body = rule(css, ".np-note textarea");
+  assert.match(body, /flex: 0 1 auto;\s*min-height: 72px;/);
   assert.match(body, /field-sizing: content;/);
-  assert.match(body, /min-height: 72px;/);
   assert.doesNotMatch(body, /(?:^|\s)height:/, "altura fixa: o texto passa e rola por dentro");
   assert.doesNotMatch(body, /max-height/);
+  // A caixa so cede com a coluna cheia: a lista da sacola cede antes, ate a ultima linha.
+  assert.match(rule(css, ".np-note"), /flex: 0 1 auto;[\s\S]*min-height: 0;/);
+  assert.match(rule(css, ".np-cart .np-lines"), /flex-shrink: 1000;\s*min-height: 49px;/);
 });
 
 test("L2-3: no celular o rodape da montagem quebra a linha e o botao encolhe por dentro", () => {
@@ -176,7 +179,14 @@ test("L2-3: no celular o rodape da montagem quebra a linha e o botao encolhe por
 
 test("L2-5: no celular a pizza e uma coluna so e Inteira | Meio a meio nunca e cortado", () => {
   assert.match(rule(css, '.np-modal[data-mode="phone"] .np-build-body.is-pizza'), /grid-template-columns: minmax\(0, 1fr\);/);
-  assert.match(rule(css, '.np-modal[data-mode="phone"] .np-disc > svg,\n.np-modal[data-mode="phone"] .np-disc .np-rule'), /display: none;/);
+  // Como o prototipo (medido a 360 x 740: sem isso nao sobrava nenhuma linha de sabor).
+  assert.match(
+    rule(
+      css,
+      '.np-modal[data-mode="phone"] .np-disc > svg,\n.np-modal[data-mode="phone"] .np-disc .np-rule,\n.np-modal[data-mode="phone"] .np-disc .np-inote,\n.np-modal[data-mode="phone"] .np-flvgroup > .np-sec-h',
+    ),
+    /display: none;/,
+  );
   assert.match(rule(css, '.np-modal[data-mode="phone"] .np-legend'), /flex-direction: row;/);
   assert.match(rule(css, '.np-modal[data-mode="phone"] .np-flvq,\n.np-modal[data-mode="phone"] .np-split'), /flex: 1 1 100%;/);
   // Em qualquer largura: a busca encolhe e o interruptor desce inteiro.
