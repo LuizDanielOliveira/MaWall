@@ -302,6 +302,59 @@ export function describeChoices(
   return parts.filter(Boolean).join(" · ");
 }
 
+/** Uma pagina: do bloco `[0]` (incluso) ao `[1]` (fora). */
+export type PageRange = [number, number];
+
+/**
+ * Paginas pela altura medida (nunca rolagem). Os blocos de `heights` entram
+ * em ordem enquanto cabem em `room.height`, com `room.gap` entre eles. Quando
+ * tudo nao cabe numa pagina, o paginador (`room.pager`, ja com o espaco ate
+ * ele) sai da altura de todas, e da 2a pagina em diante `room.later` tambem
+ * (a linha do que ja foi escolhido). A conta so depende das alturas e da
+ * caixa inteira, nunca da pagina aberta: trocar de pagina nao refaz a divisao
+ * (R2). Um bloco maior que a pagina fica sozinho nela.
+ */
+export function pagesByHeight(
+  heights: readonly number[],
+  room: { height: number; gap: number; pager?: number; later?: number },
+): PageRange[] {
+  const fit = (first: number, rest: number) => {
+    const pages: PageRange[] = [];
+    let start = 0;
+    let used = 0;
+    heights.forEach((height, index) => {
+      const limit = pages.length ? rest : first;
+      if (index > start && used + room.gap + height > limit + 0.5) {
+        pages.push([start, index]);
+        start = index;
+        used = height;
+      } else {
+        used += (index > start ? room.gap : 0) + height;
+      }
+    });
+    pages.push([start, heights.length]);
+    return pages;
+  };
+  const later = room.later ?? 0;
+  const one = fit(room.height, room.height - later);
+  if (one.length < 2 || !room.pager) return one;
+  return fit(room.height - room.pager, room.height - room.pager - later);
+}
+
+/** A pagina que tem o bloco `index` (-1 fora de todas). */
+export const pageWith = (pages: readonly PageRange[], index: number) =>
+  pages.findIndex(([from, to]) => index >= from && index < to);
+
+/**
+ * A divisao mudou (a caixa mudou de tamanho com o operador no meio): a pagina
+ * aberta continua mostrando o bloco que estava no topo dela.
+ */
+export function keepTop(before: readonly PageRange[], page: number, after: readonly PageRange[]): number {
+  const open = before[Math.max(0, Math.min(page, before.length - 1))];
+  const at = open ? pageWith(after, open[0]) : -1;
+  return at >= 0 ? at : Math.max(0, Math.min(page, after.length - 1));
+}
+
 /** Reabrir uma linha na montagem: escolhas de volta para os grupos. */
 export function picksFromChoices(
   groups: readonly ModifierGroup[],

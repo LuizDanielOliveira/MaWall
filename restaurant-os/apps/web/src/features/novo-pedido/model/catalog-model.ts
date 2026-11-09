@@ -196,3 +196,162 @@ export function nameParts(name: string): Array<{ text: string; keep: boolean }> 
     .filter((text) => text !== "")
     .map((text) => ({ text, keep: /-/.test(text) && !/\s/.test(text) }));
 }
+
+/** As palavras como o ladrilho quebra: so no espaco comum (`nameParts` cola o resto). */
+export const wordsOf = (name: string) =>
+  nameParts(name)
+    .map((part) => part.text)
+    .join("")
+    .split(/ +/)
+    .filter(Boolean);
+
+/**
+ * Quantas linhas um texto ocupa quebrando so entre palavras, como o
+ * navegador: a 1a linha tem `first` de largura (o nome contorna o valor), as
+ * outras `rest`. `measure` da a largura na fonte da tela (canvas); sem fonte
+ * para medir (0), tudo cabe numa linha. Na duvida (1 px), conta uma linha a
+ * mais: sobra um respiro, nunca falta lugar.
+ */
+export function lineCount(words: readonly string[], measure: (text: string) => number, first: number, rest: number) {
+  const space = measure(" ");
+  let lines = 1;
+  let limit = first;
+  let used = -1;
+  for (const word of words) {
+    const width = measure(word);
+    if (used < 0) {
+      used = width;
+    } else if (used + space + width <= limit - 1) {
+      used += space + width;
+    } else {
+      lines += 1;
+      limit = rest;
+      used = width;
+    }
+  }
+  return lines;
+}
+
+/**
+ * O LADRILHO PELA ALTURA DO CONTEUDO (M9, N7). Os numeros sao os da folha
+ * (`.np-tile`, `.np-tile .np-r1`, `.np-tile .np-r2`): respiro 10/11 e borda,
+ * nome de 16 px x 1,2 contornando o valor, a linha de baixo ("com opcoes",
+ * etiqueta, valor embaixo) de 22 px com 4 de espaco. O nome tem ate 3 linhas,
+ * tambem no celular em linhas (nome e valor lado a lado, 15 px x 1,2).
+ */
+export const TILE = {
+  pad: 23,
+  side: 28,
+  line: 19.2,
+  meta: 26,
+  lines: 3,
+  min: 52,
+  rowPad: 14,
+  rowSide: 24,
+  rowLine: 18,
+  rowLines: 3,
+  rowMin: 48,
+  /** Celular: o selo da quantidade, o valor e a seta dividem a linha com o nome. */
+  rowBadge: 34,
+  rowChevron: 26,
+} as const;
+
+export type TileText = {
+  name: string;
+  /** O valor que o ladrilho mostra ("" = sem valor ainda). */
+  amount: string;
+  paused: boolean;
+  /** Tem a linha de baixo lado a lado ("com opcoes", outra marca, pausado). */
+  meta: boolean;
+  /** Celular: a seta de "com opcoes" ao lado do valor. */
+  chevron: boolean;
+};
+
+export type TileMeasure = {
+  name: (text: string) => number;
+  amount: (text: string) => number;
+};
+
+/**
+ * O ladrilho pede o valor embaixo do nome? A 1a palavra nao cabe ao lado do
+ * valor, ou o nome lado a lado passaria de 3 linhas. Vale para a pagina toda.
+ */
+export function tileNeedsBelow(tile: TileText, width: number, measure: TileMeasure) {
+  if (tile.paused || !tile.amount) return false;
+  const words = wordsOf(tile.name);
+  if (!words.length) return false;
+  const inner = width - TILE.side;
+  const beside = inner - measure.amount(tile.amount) - 8;
+  if (measure.name(words[0]) > beside - 1) return true;
+  return lineCount(words, measure.name, beside, inner) > TILE.lines;
+}
+
+/** A altura natural do ladrilho (o maior da linha da grade decide a linha). */
+export function tileHeight(tile: TileText, width: number, below: boolean, measure: TileMeasure, rows = false) {
+  const words = wordsOf(tile.name);
+  if (rows) {
+    const room =
+      width - TILE.rowSide - TILE.rowBadge - measure.amount(tile.amount) - 10 - (tile.chevron ? TILE.rowChevron : 0);
+    const lines = Math.min(TILE.rowLines, lineCount(words, measure.name, room, room));
+    return Math.max(TILE.rowMin, TILE.rowPad + lines * TILE.rowLine);
+  }
+  const inner = width - TILE.side;
+  const beside = below || tile.paused || !tile.amount ? inner : inner - measure.amount(tile.amount) - 8;
+  const lines = Math.min(TILE.lines, lineCount(words, measure.name, beside, inner));
+  return Math.max(TILE.min, TILE.pad + lines * TILE.line + (below || tile.meta ? TILE.meta : 0));
+}
+
+export type TilePage = { start: number; end: number; below: boolean };
+
+/**
+ * As paginas do cardapio pela altura das linhas da grade (cada linha tem a
+ * altura do maior ladrilho dela). Se um ladrilho da pagina pede o valor
+ * embaixo, a pagina toda leva o valor embaixo (N7) e as alturas sao refeitas
+ * nesse arranjo. So depende da lista, da caixa e da fonte: tocar um produto
+ * ou mudar a sacola nunca reorganiza a pagina.
+ */
+export function pageTiles(
+  tiles: readonly TileText[],
+  grid: { cols: number; width: number; height: number; gap: number; rows: boolean },
+  measure: TileMeasure,
+): TilePage[] {
+  if (!tiles.length) return [{ start: 0, end: 0, below: false }];
+  const cols = Math.max(1, grid.cols);
+  const needs = tiles.map((tile) => !grid.rows && tileNeedsBelow(tile, grid.width, measure));
+  const rowHeight = (from: number, below: boolean) => {
+    let height = 0;
+    for (let index = from; index < Math.min(from + cols, tiles.length); index += 1) {
+      height = Math.max(height, tileHeight(tiles[index], grid.width, below, measure, grid.rows));
+    }
+    return height;
+  };
+  const pages: TilePage[] = [];
+  let rows: number[] = [];
+  let start = 0;
+  let used = 0;
+  let below = false;
+  for (let from = 0; from < tiles.length; from += cols) {
+    const rowNeeds = needs.slice(from, from + cols).some(Boolean);
+    if (rows.length) {
+      const nextBelow: boolean = below || rowNeeds;
+      const usedNow =
+        nextBelow && !below
+          ? rows.reduce((sum, row, index) => sum + (index ? grid.gap : 0) + rowHeight(row, true), 0)
+          : used;
+      const need = grid.gap + rowHeight(from, nextBelow);
+      if (usedNow + need <= grid.height + 0.5) {
+        below = nextBelow;
+        used = usedNow + need;
+        rows.push(from);
+        continue;
+      }
+      pages.push({ start, end: from, below });
+      start = from;
+    }
+    below = rowNeeds;
+    rows = [from];
+    used = rowHeight(from, below);
+  }
+  pages.push({ start, end: tiles.length, below });
+  return pages;
+}

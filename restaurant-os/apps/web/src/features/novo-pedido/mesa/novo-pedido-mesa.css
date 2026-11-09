@@ -326,9 +326,21 @@
   .np-table {
     transition: none;
   }
+
+  .np-table:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
 }
 
 html[data-ros-power="lite"] .np-mesa,
 html[data-ros-power="lite"] .np-tdetail {
   animation: none;
+}
+
+html[data-ros-power="lite"] .np-table {
+  transition: none;
+}
+
+html[data-ros-power="lite"] .np-table:active:not([aria-disabled="true"]) {
+  transform: none;
 }

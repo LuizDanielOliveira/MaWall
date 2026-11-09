@@ -166,6 +166,11 @@
   background: var(--np-sunk);
 }
 
+/* Desabilitado parece desabilitado (o envio esta em andamento, A3 ao contrario). */
+.np-recent-i:disabled {
+  opacity: 0.55;
+}
+
 .np-recent-i > svg {
   flex: none;
   color: var(--ros-text-muted);
@@ -280,6 +285,17 @@
   height: 20px;
   margin: 0;
   accent-color: var(--ros-brand);
+}
+
+/* O anel da casa na caixa inteira, um anel so (como a Tela de Tudo): o quadradinho nao ganha outro. */
+.np-check:has(input:focus-visible) {
+  border-radius: var(--ros-radius-sm);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-check input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .np-approx {
@@ -566,6 +582,9 @@
 }
 
 html[data-ros-power="lite"] .np-s1,
+html[data-ros-power="lite"] .np-addrlist,
+html[data-ros-power="lite"] .np-addr-card,
+html[data-ros-power="lite"] .np-fee,
 html[data-ros-power="lite"] .np-out {
   animation: none;
 }

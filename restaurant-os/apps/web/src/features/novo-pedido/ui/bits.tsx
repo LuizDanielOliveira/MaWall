@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
@@ -96,10 +96,61 @@ export function Pager({
   );
 }
 
-/** Camada flutuante ancorada no gatilho; o foco entra e o Esc devolve. */
+const MENU_ITEM = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+
+/**
+ * Camada flutuante ancorada no gatilho; o foco entra e o Esc devolve.
+ *
+ * O papel segue o que esta dentro (66): com itens de menu e um `menu` (as
+ * setas andam entre eles, Home e End vao as pontas) e a dica que nao e item
+ * (`.np-pop-hint`) vira a descricao dele, fora da arvore do menu; a
+ * confirmacao ("Trocar para ...?", "Esvaziar") e a lista do "Em espera" sao
+ * um `group` com o nome, nunca um menu sem item de menu.
+ */
 export function PopFrame({ label, children, focusKey, className }: { label: string; children: ReactNode; focusKey: string; className?: string }) {
   const np = useNp();
   const ref = useRef<HTMLDivElement | null>(null);
+  const hintId = useId();
+  const marked = useRef<HTMLElement[]>([]);
+  const [menu, setMenu] = useState(true);
+  // Antes do foco entrar (a ordem dos efeitos): o leitor ja ouve o papel certo.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const next = Boolean(element.querySelector(MENU_ITEM));
+    element.setAttribute("role", next ? "menu" : "group");
+    const hints = next ? [...element.querySelectorAll<HTMLElement>(":scope > .np-pop-hint")] : [];
+    for (const old of marked.current) if (!hints.includes(old)) old.removeAttribute("aria-hidden");
+    hints.forEach((hint, index) => {
+      if (!hint.id) hint.id = `${hintId}-${index}`;
+      hint.setAttribute("aria-hidden", "true");
+    });
+    marked.current = hints;
+    if (hints.length) element.setAttribute("aria-describedby", hints.map((hint) => hint.id).join(" "));
+    else element.removeAttribute("aria-describedby");
+    if (next !== menu) setMenu(next);
+    // `children`: o conteudo trocou (menu <-> confirmacao), olha de novo.
+  }, [children, hintId, menu]);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!menu) return;
+    const step = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, number>)[event.key];
+    if (step === undefined && event.key !== "Home" && event.key !== "End") return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>(MENU_ITEM)];
+    if (!items.length) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? items.length - 1
+          : at < 0
+            ? step > 0
+              ? 0
+              : items.length - 1
+            : (at + step + items.length) % items.length;
+    items[next].focus();
+  };
   useLayoutEffect(() => {
     const element = ref.current;
     const anchor = np.ui.popAnchor;
@@ -130,7 +181,13 @@ export function PopFrame({ label, children, focusKey, className }: { label: stri
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, [np]);
   return (
-    <div className={`np-pop${className ? ` ${className}` : ""}`} role="menu" aria-label={label} ref={ref}>
+    <div
+      className={`np-pop${className ? ` ${className}` : ""}`}
+      role={menu ? "menu" : "group"}
+      aria-label={label}
+      ref={ref}
+      onKeyDown={onKeyDown}
+    >
       {children}
     </div>
   );

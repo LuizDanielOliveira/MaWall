@@ -216,7 +216,8 @@
 }
 
 .np-chip[aria-checked="true"],
-.np-chip[aria-pressed="true"] {
+.np-chip[aria-pressed="true"],
+.np-chip[data-on] {
   border-color: var(--ros-brand);
   background: var(--ros-brand-soft);
   color: var(--ros-text);
@@ -276,6 +277,14 @@
   cursor: pointer;
 }
 
+/* Desabilitado parece desabilitado: sem a cor da marca e sem o sublinhado (63). */
+.np-link:disabled,
+.np-link[aria-disabled="true"] {
+  color: var(--ros-text-muted);
+  text-decoration-color: transparent;
+  cursor: not-allowed;
+}
+
 .np-icon-btn {
   display: grid;
   flex: none;
@@ -327,10 +336,11 @@
   font-size: var(--ros-text-md);
 }
 
+/* O anel da casa, como na Tela de Tudo (62): os campos, a busca e a observacao. */
 .np-input:focus {
   outline: none;
   border-color: var(--ros-brand);
-  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+  box-shadow: var(--ros-focus-ring);
 }
 
 .np-input::placeholder {
@@ -721,7 +731,7 @@
 
 .np-search:focus-within {
   border-color: var(--ros-brand);
-  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+  box-shadow: var(--ros-focus-ring);
 }
 
 .np-search input {
@@ -764,6 +774,11 @@
   overflow: hidden;
 }
 
+/* So os radios no grupo (66); os chips continuam itens da linha de `.np-cats`. */
+.np-cats-in {
+  display: contents;
+}
+
 /* A caixa passa 4 px da grade (o anel de foco do ladrilho da borda aparece inteiro). */
 .np-gridwrap {
   position: relative;
@@ -773,13 +788,20 @@
   overflow: hidden;
 }
 
+/* Cada linha tem a altura do maior ladrilho dela (M9); a pagina cheia estica as linhas ate o fim da caixa. */
 .np-grid {
   padding: 4px;
   display: grid;
   grid-template-columns: repeat(var(--np-cols, 3), minmax(0, 1fr));
-  grid-auto-rows: var(--np-tile-h, 96px);
+  grid-auto-rows: auto;
+  align-content: start;
   gap: 8px;
   animation: np-page-in 240ms var(--ros-ease-standard) both;
+}
+
+.np-grid[data-full] {
+  height: 100%;
+  align-content: stretch;
 }
 
 .np-grid[data-rows] {
@@ -802,6 +824,7 @@
   display: flex;
   align-items: flex-start;
   min-width: 0;
+  min-height: 52px;
   padding: 10px 12px 11px 14px;
   overflow: hidden;
   border: 1px solid var(--ros-border);
@@ -895,15 +918,19 @@
   line-height: 1.2;
 }
 
+/* A linha de baixo tem sempre 22 px (a conta da pagina usa esse numero). */
 .np-tile .np-r2 {
   display: flex;
+  align-items: center;
   gap: 6px;
+  min-height: 22px;
+  line-height: 1.2;
 }
 
 /*
  * Valor embaixo do nome (a pagina toda): o nome usa a largura inteira em ate
- * 2 linhas e o "com opcoes" vira a seta ao lado do valor (a mesma das linhas
- * do celular), para caber na altura do ladrilho.
+ * 3 linhas e o "com opcoes" vira a seta ao lado do valor (a mesma das linhas
+ * do celular).
  */
 .np-nw {
   white-space: nowrap;
@@ -913,7 +940,7 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
 .np-tile .np-r2-below {
@@ -999,6 +1026,7 @@
 .np-tile.np-row {
   align-items: center;
   gap: 10px;
+  min-height: 48px;
   padding: 6px 10px 6px 14px;
 }
 
@@ -1011,7 +1039,7 @@
   overflow: hidden;
   font-size: 0.9375rem;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
 .np-tile.np-row .np-q {
@@ -1173,10 +1201,12 @@
   line-height: 1.2;
 }
 
+/* A dica do grupo nunca quebra: escolher nao muda a altura medida do grupo (R2). */
 .np-sec-h small {
   color: var(--ros-text-soft);
   font-size: var(--ros-text-xs);
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .np-sec-h small.np-reqok {
@@ -1310,18 +1340,23 @@
   animation: np-digit 160ms var(--ros-ease-standard) both;
 }
 
+/* 44 px fixos (o "Trocar" e um alvo de 44): a divisao das paginas conta esse numero. */
 .np-earlier {
   display: flex;
   flex: none;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  height: 44px;
   margin: 0;
   padding: 0 4px 0 12px;
   border-radius: var(--ros-radius-sm);
   background: var(--ros-surface-raised);
   font-size: var(--ros-text-sm);
   font-weight: 650;
+}
+
+.np-earlier:empty {
+  background: transparent;
 }
 
 .np-earlier > svg {
@@ -1369,6 +1404,41 @@
   min-height: 52px;
   padding: 0 20px;
   font-size: var(--ros-text-md);
+}
+
+.np-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * Celular (L2-3): o "Falta" numa linha so (o rodape nunca muda de altura,
+ * e a divisao dos grupos conta com isso) e, embaixo, a quantidade e o botao,
+ * que encolhe com reticencia por dentro e nunca e cortado pela borda.
+ */
+.np-modal[data-mode="phone"] .np-build-foot {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.np-modal[data-mode="phone"] .np-build-foot .np-falta {
+  flex: 1 1 100%;
+}
+
+.np-modal[data-mode="phone"] .np-build-foot .np-falta .np-one {
+  -webkit-line-clamp: 1;
+}
+
+.np-modal[data-mode="phone"] .np-build-foot #np-build-add {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 12px;
+  font-size: var(--ros-text-sm);
+}
+
+.np-modal[data-mode="phone"] .np-build-foot #np-build-add[data-next] > svg {
+  display: none;
 }
 
 .np-nudge {
@@ -1490,13 +1560,16 @@
   min-height: 0;
 }
 
+/* Busca e Inteira | Meio a meio numa linha; sem lugar, o interruptor desce inteiro (nunca cortado, L2-5). */
 .np-flv-head {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .np-flvq {
-  flex: 1 1 auto;
+  flex: 1 1 160px;
+  min-width: 0;
   min-height: 44px;
 }
 
@@ -1538,16 +1611,12 @@
   overflow: hidden;
 }
 
+/* Linha de 44 no minimo; cresce com o nome inteiro (M7). A paginacao conta a altura de cada linha. */
 .np-flavors {
   display: grid;
   grid-template-columns: repeat(var(--np-cols, 2), minmax(0, 1fr));
-  grid-auto-rows: 44px;
+  grid-auto-rows: minmax(44px, auto);
   gap: 5px;
-}
-
-/* Escolhido no meio a meio ("Metade 1" embaixo): o nome fica numa linha so. */
-.np-flavor[data-half] .np-fx b {
-  -webkit-line-clamp: 1;
 }
 
 .np-flavor {
@@ -1604,20 +1673,18 @@
   color: var(--ros-on-brand);
 }
 
+/* O nome inteiro, sem reticencia (M7); a linha do "Metade N" embaixo. Alturas de 1,2 (a paginacao usa). */
 .np-fx {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  line-height: 1.2;
 }
 
 .np-fx b {
-  display: -webkit-box;
-  overflow: hidden;
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.2;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
 }
 
 .np-half {
@@ -1636,6 +1703,45 @@
 .np-flavor .np-paused {
   color: var(--ros-warning-strong);
   font-weight: 750;
+}
+
+/*
+ * Celular (L2-5), como o prototipo: a pizza numa coluna so. Saem o desenho do
+ * disco e a regra (o valor esta no botao); as metades ficam lado a lado em
+ * cima, alvo para trocar a metade; Inteira | Meio a meio desce inteiro para a
+ * linha de baixo da busca.
+ */
+.np-modal[data-mode="phone"] .np-build-body.is-pizza {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.np-modal[data-mode="phone"] .np-disc > svg,
+.np-modal[data-mode="phone"] .np-disc .np-rule {
+  display: none;
+}
+
+.np-modal[data-mode="phone"] .np-disc {
+  gap: 6px;
+}
+
+.np-modal[data-mode="phone"] .np-legend {
+  flex-direction: row;
+}
+
+.np-modal[data-mode="phone"] .np-legend > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.np-modal[data-mode="phone"] .np-flvq,
+.np-modal[data-mode="phone"] .np-split {
+  flex: 1 1 100%;
+}
+
+.np-modal[data-mode="phone"] .np-split button {
+  flex: 1 1 0;
 }
 
 /* --------------------------------- sacola -------------------------------- */
@@ -2348,8 +2454,13 @@
   justify-content: space-between;
 }
 
+/*
+ * A observacao cresce com o texto e nunca rola por dentro (68): a caixa tem
+ * a altura do que foi escrito (72 px no minimo) e a lista da sacola acima
+ * repagina ("N acima"), como o resto da sacola.
+ */
 .np-note textarea {
-  height: 72px;
+  min-height: 72px;
   padding: 8px 12px;
   border: 1px solid var(--ros-border-strong);
   border-radius: var(--ros-radius-sm);
@@ -2357,12 +2468,15 @@
   color: var(--ros-text);
   font: inherit;
   font-size: var(--ros-text-md);
+  line-height: 1.35;
   resize: none;
+  field-sizing: content;
 }
 
 .np-note textarea:focus {
   outline: none;
   border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
 }
 
 /* "Cobrar depois": como o cliente disse que vai pagar (vai na comanda). */
@@ -3062,8 +3176,21 @@
 
 /* ----------------------------- menos movimento ---------------------------- */
 
+/*
+ * Movimento reduzido e modo leve (o padrao no Mac do dono) sao a MESMA lista:
+ * nada se move, so fades. O pavio do "Desfazer" vira um fade de 6 s (o tempo
+ * que falta continua a vista) e o aperto dos botoes nao encolhe. Um contrato
+ * confere que toda animacao com movimento da folha esta nas duas listas.
+ */
+@keyframes np-fuse-fade {
+  to {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .np-modal.ds-modal,
+  .np-modal.ds-modal[data-mode="phone"],
   .np-scrim[data-dialog-exit] .np-modal,
   .np-grid,
   .np-q,
@@ -3082,7 +3209,7 @@
   }
 
   .np-fuse {
-    animation: none;
+    animation-name: np-fuse-fade;
   }
 
   .np-seg-ind[data-ready],
@@ -3091,12 +3218,44 @@
   .np-tile {
     transition-property: opacity, background-color, border-color;
   }
+
+  .np-btn:active:not([aria-disabled="true"]):not(:disabled),
+  .np-tile:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
 }
 
 html[data-ros-power="lite"] .np-modal.ds-modal,
+html[data-ros-power="lite"] .np-modal.ds-modal[data-mode="phone"],
+html[data-ros-power="lite"] .np-scrim[data-dialog-exit] .np-modal,
 html[data-ros-power="lite"] .np-grid,
 html[data-ros-power="lite"] .np-q,
+html[data-ros-power="lite"] .np-q.tick,
+html[data-ros-power="lite"] .np-bump,
+html[data-ros-power="lite"] .np-brand,
+html[data-ros-power="lite"] .np-ghost-pill,
 html[data-ros-power="lite"] .np-dg-x,
-html[data-ros-power="lite"] .np-pop {
+html[data-ros-power="lite"] .np-step .np-n > span,
+html[data-ros-power="lite"] .np-qty .np-up,
+html[data-ros-power="lite"] .np-qty .np-down,
+html[data-ros-power="lite"] .np-pop,
+html[data-ros-power="lite"] .np-nudge {
   animation-name: np-fade !important;
+  animation-duration: 140ms !important;
+}
+
+html[data-ros-power="lite"] .np-fuse {
+  animation-name: np-fuse-fade;
+}
+
+html[data-ros-power="lite"] .np-seg-ind[data-ready],
+html[data-ros-power="lite"] .np-qbox .np-qty,
+html[data-ros-power="lite"] .np-btn,
+html[data-ros-power="lite"] .np-tile {
+  transition-property: opacity, background-color, border-color;
+}
+
+html[data-ros-power="lite"] .np-btn:active:not([aria-disabled="true"]):not(:disabled),
+html[data-ros-power="lite"] .np-tile:active:not([aria-disabled="true"]) {
+  transform: none;
 }

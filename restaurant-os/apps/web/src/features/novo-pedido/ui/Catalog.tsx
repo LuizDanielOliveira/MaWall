@@ -10,29 +10,34 @@ import {
   categoryChips,
   inBrand,
   nameParts,
+  pageTiles,
   PAUSED,
   visibleEntries,
   type CatalogEntry,
+  type TileMeasure,
 } from "../model/catalog-model";
 import { builderGroups, minPizzaPrice, pizzaGroups } from "../model/builder-model";
 import { Pager, PopFrame } from "./bits";
+import { sheetFont, tabular, textWidth } from "./text-measure";
 
 /*
- * O CARDAPIO: busca, categorias e a grade paginada (nunca rolagem). A grade
- * tem ladrilhos de altura fixa por modo, entao a divisao das paginas so muda
- * quando a caixa muda: tocar um produto nunca reorganiza a pagina.
+ * O CARDAPIO: busca, categorias e a grade paginada (nunca rolagem). Cada
+ * linha da grade tem a altura do maior ladrilho dela (o nome em ate 3 linhas,
+ * medido pela largura do texto), e as paginas somam as linhas ate a caixa
+ * (M9, N7). A divisao so depende da lista, da caixa e da fonte: tocar um
+ * produto ou mudar a sacola nunca reorganiza a pagina.
  * Comentario sem acento (catraca de i18n).
  */
 
-/** Altura do ladrilho por modo: o minimo que cabe nome em 2 linhas + detalhe, e o teto. */
-const TILE_H = {
-  wide: { min: 88, max: 112 },
-  portrait: { min: 88, max: 112 },
-  phone: { min: 48, max: 56 },
-} as const;
-
 /** Folga em volta da grade (px), do tamanho do anel de foco. */
 const RING = 4;
+
+/**
+ * Pizza meio a meio ainda sem o "a partir de" (o detalhe chega depois): a
+ * conta usa um valor de dois algarismos, para a pagina nao mudar quando ele
+ * chegar.
+ */
+const PRICE_RESERVE = 9_999;
 
 export function Catalog() {
   const np = useNp();
@@ -57,23 +62,57 @@ export function Catalog() {
     [np.entries, ui.category, ui.query],
   );
 
-  const gap = mode === "phone" ? 6 : 8;
+  const rows = mode === "phone";
+  const gap = rows ? 6 : 8;
   // A caixa tem uma folga de RING em volta da grade, para o anel de foco do
   // ladrilho da borda nao ser cortado; a grade usa a caixa menos a folga.
   const area = { w: Math.max(0, box.w - RING * 2), h: Math.max(0, box.h - RING * 2) };
-  const minW = mode === "phone" ? 9_999 : area.w && area.w < 540 ? 144 : 168;
+  const minW = rows ? 9_999 : area.w && area.w < 540 ? 144 : 168;
   const cols = clamp(Math.floor((area.w + gap) / (minW + gap)), 1, 6);
-  const rows = Math.max(1, Math.floor((area.h + gap) / (TILE_H[mode].min + gap)));
-  // As linhas dividem a altura toda (nunca sobra um buraco embaixo da grade).
-  const tileH = Math.max(
-    TILE_H[mode].min,
-    Math.min(TILE_H[mode].max, Math.floor((area.h - gap * (rows - 1)) / rows)),
-  );
-  const per = Math.max(1, cols * rows);
-  const pages = Math.max(1, Math.ceil(result.list.length / per));
-  const page = clamp(ui.page, 0, pages - 1);
-  const shown = result.list.slice(page * per, page * per + per);
-  const hlOnPage = result.term ? clamp(ui.hl - page * per, 0, shown.length - 1) : 0;
+  const tileW = Math.floor((area.w - gap * (cols - 1)) / cols);
+
+  // A fonte da folha, lida da caixa: muda com a largura (modo) e quando as
+  // fontes chegam (a mesma fonte mede outra largura).
+  const [fontsTick, setFontsTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void document.fonts?.ready.then(() => alive && setFontsTick((tick) => tick + 1));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const [measure, setMeasure] = useState<TileMeasure | null>(null);
+  useLayoutEffect(() => {
+    const element = gridRef.current;
+    if (!element || !tileW) return;
+    const nameFont = sheetFont(element, 750, rows ? "0.9375rem" : "1rem", "--ros-font-display");
+    const amountFont = sheetFont(element, 700, "--ros-text-sm", "--ros-font-ui");
+    setMeasure({
+      name: (text) => textWidth(text, nameFont),
+      amount: (text) => textWidth(tabular(text), amountFont),
+    });
+  }, [rows, tileW, fontsTick]);
+  const money = np.money;
+  const pages = useMemo(() => {
+    if (!measure) return [{ start: 0, end: result.list.length, below: false }];
+    const tiles = result.list.map((entry) => {
+      const paused = Boolean(entry.unavailable);
+      const halves = entry.product.builderKind === "HALF_AND_HALF" && !paused;
+      return {
+        name: entry.product.name,
+        amount: rows && paused ? t("novoPedido.catalog.pausedTag") : money(halves ? PRICE_RESERVE : entry.product.priceCents),
+        paused,
+        meta: paused || entry.otherBrand || entry.hasChoices,
+        chevron: entry.hasChoices && !paused,
+      };
+    });
+    return pageTiles(tiles, { cols, width: tileW, height: area.h, gap, rows }, measure);
+  }, [measure, result.list, rows, cols, tileW, area.h, gap, money, t]);
+  const page = clamp(ui.page, 0, pages.length - 1);
+  const current = pages[page];
+  const shown = result.list.slice(current.start, current.end);
+  const hlOnPage = result.term ? clamp(ui.hl - current.start, 0, shown.length - 1) : 0;
+  const pageOf = (index: number) => Math.max(0, pages.findIndex((range) => index >= range.start && index < range.end));
 
   // Pizza meio a meio custa pelos sabores: o ladrilho mostra o menor preco
   // (o "a partir de" da montagem), nunca o R$ 0,00 do produto. O detalhe vem
@@ -106,30 +145,9 @@ export function Catalog() {
     const pizza = pizzaGroups(detail);
     fromPrice.set(detail.id, pizza ? minPizzaPrice(detail, builderGroups(detail), pizza) : detail.priceCents);
   }
-  const priceKey = [...fromPrice].join(",");
-
-  // O valor desce para baixo do nome (a pagina inteira, como no prototipo)
-  // quando a primeira palavra de algum nome nao cabe ao lado do valor ou o
-  // nome lado a lado passaria das linhas que cabem no ladrilho. A conta e
-  // pela largura do texto (canvas), nao pelo arranjo da tela: vale nos dois
-  // arranjos e acompanha o valor que chega depois (pizza) e a fonte.
-  const [below, setBelow] = useState(false);
-  const [fontsTick, setFontsTick] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    void document.fonts?.ready.then(() => alive && setFontsTick((tick) => tick + 1));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  const shownKey = shown.map((entry) => entry.product.id).join(",");
-  // Mede de novo quando muda o que esta na pagina, o tamanho, um valor que
-  // chegou (pizza) ou a fonte.
-  useLayoutEffect(() => {
-    const tiles = mode === "phone" ? [] : [...(gridRef.current?.querySelectorAll<HTMLElement>(".np-grid .np-tile") ?? [])];
-    const needs = tiles.some(tileNeedsBelow);
-    if (needs !== below) setBelow(needs);
-  }, [mode, below, shownKey, priceKey, fontsTick, area.w, area.h, tileH, cols]);
+  // O valor desce para baixo do nome na pagina inteira (N7), decidido junto
+  // com a divisao das paginas.
+  const below = current.below;
 
   const inCart = useMemo(() => {
     const map = new Map<string, number>();
@@ -138,9 +156,9 @@ export function Catalog() {
   }, [draft.lines]);
 
   const goPage = (next: number) => {
-    const target = clamp(next, 0, pages - 1);
+    const target = clamp(next, 0, pages.length - 1);
     if (target === page) return;
-    setUi({ page: target, pageDir: target > page ? 1 : -1, hl: result.term ? target * per : ui.hl });
+    setUi({ page: target, pageDir: target > page ? 1 : -1, hl: result.term ? pages[target].start : ui.hl });
   };
 
   // A grade conhece a paginacao: PgUp/PgDn do teclado chegam por aqui.
@@ -173,7 +191,7 @@ export function Catalog() {
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const hl = clamp(ui.hl + (event.key === "ArrowDown" ? 1 : -1), 0, result.list.length - 1);
-      const target = Math.floor(hl / per);
+      const target = pageOf(hl);
       setUi({ hl, page: target, pageDir: target >= page ? 1 : -1 });
     }
   };
@@ -229,16 +247,17 @@ export function Catalog() {
         </span>
       </div>
     );
-  } else if (box.w) {
+  } else if (box.w && measure) {
     body = (
       <div
         className="np-grid"
         key={`g${ui.category}|${result.term}|${page}|${brand ?? ""}`}
         data-dir={ui.pageDir > 0 ? "next" : "prev"}
-        data-rows={mode === "phone" ? "" : undefined}
+        data-rows={rows ? "" : undefined}
         data-below={below ? "" : undefined}
-        style={{ ["--np-cols" as string]: String(cols), ["--np-tile-h" as string]: `${tileH}px` }}
-        aria-label={t("novoPedido.catalog.grid", { page: page + 1, pages })}
+        data-full={page < pages.length - 1 ? "" : undefined}
+        style={{ ["--np-cols" as string]: String(cols) }}
+        aria-label={t("novoPedido.catalog.grid", { page: page + 1, pages: pages.length })}
         role="group"
         onKeyDown={(event) => roveKeys(event, cols)}
       >
@@ -248,11 +267,11 @@ export function Catalog() {
             entry={entry}
             color={colorOf.get(entry.product.category?.id ?? entry.product.categoryId ?? "__none") ?? 1}
             count={inCart.get(entry.product.id) ?? 0}
-            highlighted={Boolean(result.term) && page * per + index === ui.hl}
+            highlighted={Boolean(result.term) && current.start + index === ui.hl}
             tab={index === hlOnPage ? 0 : -1}
             qty={result.qty}
             warn={warn && warn.productId === entry.product.id ? warn.kind : null}
-            rows={mode === "phone"}
+            rows={rows}
             below={below}
             fromCents={fromPrice.get(entry.product.id) ?? null}
           />
@@ -330,8 +349,8 @@ export function Catalog() {
       ) : (
         <Pager
           page={page}
-          pages={pages}
-          label={t("novoPedido.catalog.page", { page: page + 1, pages })}
+          pages={pages.length}
+          label={t("novoPedido.catalog.page", { page: page + 1, pages: pages.length })}
           prevLabel={t("novoPedido.catalog.prev")}
           nextLabel={t("novoPedido.catalog.next")}
           onPage={goPage}
@@ -339,65 +358,6 @@ export function Catalog() {
       )}
     </div>
   );
-}
-
-let measureContext: CanvasRenderingContext2D | null | undefined;
-
-function textWidth(text: string, font: string) {
-  if (measureContext === undefined) {
-    // Sem `document.fonts` nao ha fonte para medir (jsdom, por exemplo): fica lado a lado.
-    measureContext =
-      typeof document === "undefined" || !("fonts" in document)
-        ? null
-        : document.createElement("canvas").getContext("2d");
-  }
-  if (!measureContext) return 0;
-  measureContext.font = font;
-  return measureContext.measureText(text).width;
-}
-
-const fontOf = (element: Element) => {
-  const style = getComputedStyle(element);
-  return `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-};
-
-/**
- * O ladrilho pede o valor embaixo do nome? Sim quando a primeira palavra nao
- * cabe ao lado do valor, ou quando o nome ao lado do valor passa das linhas
- * que cabem (a altura do ladrilho menos a linha do "com opcoes").
- */
-function tileNeedsBelow(tile: HTMLElement) {
-  const name = tile.querySelector<HTMLElement>(".np-nm");
-  const amount = tile.querySelector<HTMLElement>(".np-amt");
-  const amountText = amount?.textContent ?? "";
-  if (!name || !amount || !amountText) return false;
-  const style = getComputedStyle(tile);
-  const inner = tile.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  if (!(inner > 0)) return false;
-  const font = fontOf(name);
-  const beside = inner - textWidth(amountText, fontOf(amount)) - 8;
-  const words = (name.textContent ?? "").split(" ").filter(Boolean);
-  if (!words.length) return false;
-  if (textWidth(words[0], font) > beside) return true;
-  const lineHeight = parseFloat(getComputedStyle(name).lineHeight) || 19;
-  // A linha do "com opcoes" (ou da etiqueta) e o espaco entre as duas.
-  const meta = tile.querySelector(".np-r2 .np-opt, .np-r2 .np-tag, .np-r2-below .np-chev") ? 26 : 0;
-  const room = tile.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - meta;
-  const allowed = Math.max(1, Math.floor(room / lineHeight));
-  let lines = 1;
-  let width = beside;
-  let used = 0;
-  for (const word of words) {
-    const add = textWidth(used ? ` ${word}` : word, font);
-    if (used && used + add > width) {
-      lines += 1;
-      width = inner;
-      used = textWidth(word, font);
-    } else {
-      used += add;
-    }
-  }
-  return lines > allowed;
 }
 
 /** Liga PgUp/PgDn do teclado a esta grade enquanto ela esta na tela. */
@@ -462,38 +422,36 @@ function Categories({
   const hiddenSelected = over.includes(current);
   const active = Math.max(0, list.findIndex((chip) => chip.id === current));
   const pick = (id: string) => setUi({ category: id, query: "", page: 0, hl: 0, pop: null, popAnchor: null });
+  // O grupo de radios tem so os radios (66): o "+N" e o menu ficam ao lado,
+  // na mesma linha medida (`.np-cats-in` nao desenha caixa).
   return (
-    <div
-      className="np-cats"
-      role="radiogroup"
-      aria-label={t("novoPedido.catalog.categories")}
-      ref={ref}
-      onKeyDown={(event) => roveKeys(event, 1)}
-    >
-      {list.map((chip, index) => (
-        <button
-          type="button"
-          key={chip.id}
-          className="np-chip"
-          data-chip={chip.id}
-          data-rv=""
-          tabIndex={index === active ? 0 : -1}
-          role="radio"
-          aria-checked={current === chip.id}
-          onClick={() => pick(chip.id)}
-        >
-          {chip.color ? <span className="np-sq" style={{ ["--c" as string]: `var(--ros-cat-${chip.color})` }} aria-hidden="true" /> : null}
-          {chip.name}
-          <span className="np-ct">{chip.count}</span>
-        </button>
-      ))}
+    <div className="np-cats" ref={ref} onKeyDown={(event) => roveKeys(event, 1)}>
+      <div className="np-cats-in" role="radiogroup" aria-label={t("novoPedido.catalog.categories")}>
+        {list.map((chip, index) => (
+          <button
+            type="button"
+            key={chip.id}
+            className="np-chip"
+            data-chip={chip.id}
+            data-rv=""
+            tabIndex={index === active ? 0 : -1}
+            role="radio"
+            aria-checked={current === chip.id}
+            onClick={() => pick(chip.id)}
+          >
+            {chip.color ? <span className="np-sq" style={{ ["--c" as string]: `var(--ros-cat-${chip.color})` }} aria-hidden="true" /> : null}
+            {chip.name}
+            <span className="np-ct">{chip.count}</span>
+          </button>
+        ))}
+      </div>
       {over.length ? (
         <button
           type="button"
           className="np-chip"
           id="np-cats-more"
           aria-haspopup="menu"
-          aria-checked={hiddenSelected}
+          data-on={hiddenSelected ? "" : undefined}
           aria-expanded={ui.pop?.id === "cats"}
           onClick={(event) => np.act.openPop({ id: "cats" }, event.currentTarget)}
         >

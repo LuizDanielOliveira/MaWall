@@ -50,6 +50,8 @@ const ptBRNovoPedido = {
       hint: "Um pedido leva uma marca. A comanda sai com ela.",
       byFirst: "Pelo 1º item",
       byFirstHint: "Mostra todas as marcas até o 1º item só de uma",
+      // pt conta 0 como singular (CLDR): sem _zero a marca vazia dizia "0 produto".
+      products_zero: "Nenhum produto",
       products_one: "{{count}} produto",
       products_other: "{{count}} produtos",
       confirm: "Trocar para {{name}}?",

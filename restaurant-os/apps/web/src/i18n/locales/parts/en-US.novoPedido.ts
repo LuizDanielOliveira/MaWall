@@ -49,6 +49,7 @@ const enUSNovoPedido = {
       hint: "One order, one brand. The ticket prints with it.",
       byFirst: "From the 1st item",
       byFirstHint: "Shows every brand until the 1st single-brand item",
+      products_zero: "No products",
       products_one: "{{count}} product",
       products_other: "{{count}} products",
       confirm: "Switch to {{name}}?",
