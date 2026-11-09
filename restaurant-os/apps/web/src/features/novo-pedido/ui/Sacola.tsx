@@ -68,12 +68,21 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   // Linhas cujo nome passaria de 2 linhas com o valor ao lado (A4): decidido
   // por linha, nome e largura, antes da conta do "N acima".
   const priceBelow = useRef<PriceBelowCache>(new Map());
-  // M2 (critico): a forma de pagar cede a lista. `payTight` = a forma inteira
-  // deixaria menos que LINES_MIN linhas a vista; `payFocus` = o operador esta
-  // mexendo nela (inteira enquanto isso); `fullPay` = a altura dela inteira.
+  // A SACOLA CABE INTEIRA, sem cortar e sem rolar (M2; 1280 x 640, achado do
+  // portao). Faltando altura, cede um por vez, nesta ordem: as linhas de cima
+  // ("N acima"), a forma de pagar (vira uma linha), o desenho da sacola vazia
+  // e, por ultimo, o botao da observacao (quando a forma inteira e obrigatoria,
+  // como o dinheiro sem valor). Volta na ordem inversa e so o que, medido,
+  // cabe: a decisao nunca oscila. `payFocus` = o operador esta mexendo na
+  // forma (inteira enquanto isso); `fullPay`, `emptyNeed` e `extrasNeed` = as
+  // alturas de quem cedeu, para saber se ele cabe de volta.
   const [payTight, setPayTight] = useState(false);
   const [payFocus, setPayFocus] = useState(false);
+  const [emptyOff, setEmptyOff] = useState(false);
+  const [extrasOff, setExtrasOff] = useState(false);
   const fullPay = useRef(0);
+  const emptyNeed = useRef(0);
+  const extrasNeed = useRef(0);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -99,28 +108,58 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       }
     }
     if (off !== hidden) setHidden(off);
-    // A FORMA DE PAGAR CEDE A LISTA (M2, prototipo A4): com menos linhas a
-    // vista que o minimo (4, ou todas quando sao menos), a forma vira uma
-    // linha, como com a observacao aberta (68). Volta inteira so quando,
-    // medida, ainda deixaria o minimo: a decisao nunca oscila.
-    const pay = element.parentElement?.querySelector<HTMLElement>(".np-pay, #np-pay-compact");
+    const col = element.parentElement;
+    if (!col) return;
+    // A forma inteira (".np-pay") ou ja a linha; a observacao aberta (68), a
+    // mesa e a entrega nao viram linha, e o que falta da forma a deixa inteira.
+    const pay = col.querySelector<HTMLElement>(".np-pay, #np-pay-compact");
+    const payFull = Boolean(pay?.matches(".np-pay"));
+    // O desenho da sacola vazia tem altura propria (nao estica): medido
+    // enquanto aparece, para saber se cabe de volta.
+    const empty = element.querySelector<HTMLElement>(".np-cart-empty");
+    if (empty) emptyNeed.current = empty.offsetHeight;
+    const bare = !kids.length && (Boolean(empty) || emptyOff);
+    // Com linhas na sacola nao ha desenho: a lista volta a segurar a altura dela.
+    if (emptyOff && kids.length) {
+      setEmptyOff(false);
+      return;
+    }
     const want = Math.min(LINES_MIN, kids.length);
-    if (pay && !payFocus) {
-      if (!payTight) {
-        // So a forma inteira conta (com a observacao aberta ela ja e a linha).
-        if (kids.length - off < want && pay.matches(".np-pay")) {
-          fullPay.current = pay.offsetHeight;
-          setPayTight(true);
+    // O que a lista precisa a vista: as ultimas `want` linhas (4, ou todas
+    // quando sao menos, prototipo A4) ou o desenho da sacola vazia inteiro.
+    const needed = bare
+      ? emptyOff
+        ? 0
+        : emptyNeed.current
+      : kids.slice(kids.length - want).reduce((total, kid) => total + outer(kid), 0);
+    const floor = Number.parseFloat(getComputedStyle(element).minHeight) || 0;
+    // A coluna estoura (o botao sairia cortado) ou a lista ficaria sem o minimo.
+    const spill = col.scrollHeight - col.clientHeight > 0.5;
+    const short = bare ? !emptyOff && limit + 0.5 < needed : kids.length - off < want;
+    if (spill || short) {
+      if (pay && payFull && !payTight && !payFocus) {
+        fullPay.current = pay.offsetHeight;
+        setPayTight(true);
+      } else if (bare && !emptyOff) {
+        setEmptyOff(true);
+      } else if (spill && !extrasOff) {
+        const extras = col.querySelector<HTMLElement>(".np-extras");
+        if (extras) {
+          extrasNeed.current = extras.offsetHeight + (Number.parseFloat(getComputedStyle(col).rowGap) || 0);
+          setExtrasOff(true);
         }
-      } else {
-        const extra = Math.max(0, fullPay.current - pay.offsetHeight);
-        const needed = kids.slice(kids.length - want).reduce((total, kid) => total + outer(kid), 0);
-        if (limit - extra + 0.5 >= needed) setPayTight(false);
       }
+    } else if (extrasOff) {
+      if (limit - extrasNeed.current + 0.5 >= Math.max(needed, floor)) setExtrasOff(false);
+    } else if (emptyOff) {
+      if (limit + 0.5 >= emptyNeed.current) setEmptyOff(false);
+    } else if (pay && payTight && !payFull && !payFocus) {
+      const extra = Math.max(0, fullPay.current - pay.offsetHeight);
+      if (limit - extra + 0.5 >= Math.max(needed, floor)) setPayTight(false);
     }
     // Mede de novo quando muda o pedido, a tela (desfazer, montagem, chip
     // aberto) ou a altura da lista.
-  }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys, np.mode, payTight, payFocus]);
+  }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys, np.mode, payTight, payFocus, emptyOff, extrasOff]);
 
   // A montagem em curso, mesmo com a aba Sacola por cima (L2-4).
   const building = ui.build && !ui.build.editKey ? ui.build : null;
@@ -233,16 +272,17 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
           </button>
         </div>
       ) : null}
-      <div className="np-lines" ref={ref}>
+      <div className="np-lines" ref={ref} data-bare={emptyOff ? "" : undefined}>
         {rows}
-        {!draft.lines.length && !ui.removed ? (
+        {!draft.lines.length && !ui.removed && !emptyOff ? (
           <div className="np-cart-empty">
             <ShoppingBag size={28} aria-hidden="true" />
             {building ? t("novoPedido.cart.emptyBuild") : t("novoPedido.cart.emptyStart")}
           </div>
         ) : null}
       </div>
-      <Extras />
+      {/* A observacao aberta (o Falta da nota leva ate ela) nunca some. */}
+      {extrasOff && !ui.noteOpen ? null : <Extras />}
       {/* `display: contents`: so para saber quando o operador esta mexendo na
           forma (ela fica inteira); a linha compacta nao conta (M2). */}
       <div

@@ -37,6 +37,14 @@
   animation: np-modal-in 360ms var(--ros-ease-spring) both;
 }
 
+/* Janela baixa (notebook com a barra do navegador, 1280 x 640): a margem de
+   16 px da janela estreita, 32 px a mais para a sacola caber. */
+@media (max-height: 720px) {
+  .np-modal.ds-modal[data-mode="wide"] {
+    height: calc(100dvh - 32px);
+  }
+}
+
 @media (max-width: 1279px) {
   .np-modal.ds-modal[data-mode="wide"] {
     --np-cart-w: 464px;
@@ -2392,10 +2400,13 @@
   align-items: center;
 }
 
+/* Altura propria, centrado pelas margens: a sacola mede se o desenho cabe
+   (e o tira quando nao cabe, em vez de corta-lo). */
 .np-cart-empty {
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
+  margin-block: auto;
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -2497,6 +2508,11 @@
 .np-cart .np-lines {
   flex-shrink: 1000;
   min-height: 49px;
+}
+
+/* Sacola vazia sem o desenho (nao coube): a lista nao segura altura. */
+.np-cart .np-lines[data-bare] {
+  min-height: 0;
 }
 
 .np-note .np-row {
