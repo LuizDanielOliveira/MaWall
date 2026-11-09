@@ -730,13 +730,22 @@ function Bar() {
     : count
       ? t("novoPedido.cart.count", { count })
       : t("novoPedido.steps.emptyCart");
+  // Mesa no passo 1: "Proximo: cardapio" segue a regra do "Ir para os itens"
+  // do largo: sem mesa ou com a conta travada, nao anda, e o porque fica no
+  // lugar do "Falta" (o "Falta" do pedido diria "um produto").
+  const step = draft.channel === "mesa" && ui.tab === "client" ? mesaStep(np) : null;
+  const block = step ? (!draft.table ? t("novoPedido.mesa.pickFirst") : step.blocked ? t("novoPedido.mesa.reopenFirst") : null) : null;
   const nav = (
     <button
       type="button"
       className="np-btn np-next"
       id="np-next"
       data-v="ghost"
+      aria-disabled={block ? "true" : undefined}
+      aria-describedby={block ? "np-falta" : undefined}
+      title={block ?? undefined}
       onClick={() => {
+        if (block) return;
         setUi({ tab: next.tab, view: "menu" });
         if (next.tab === "menu") np.act.focus("#np-search");
       }}
@@ -752,7 +761,14 @@ function Bar() {
       <PayStatus />
       {draft.submit.state === "payfail" ? null : (
         <>
-          <Falta />
+          {block ? (
+            <p className="np-falta" id="np-falta" data-block="" role="status">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span className="np-one">{block}</span>
+            </p>
+          ) : (
+            <Falta />
+          )}
           {nav}
           {/* No passo Sacola o total ja esta nos totais e no botao: aqui so a volta. */}
           {onCart ? (

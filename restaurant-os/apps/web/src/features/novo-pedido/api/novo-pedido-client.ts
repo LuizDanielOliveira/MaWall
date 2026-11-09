@@ -4,7 +4,7 @@ import {
   commandIdempotencyKey,
 } from "../../../lib/payment-intent-idempotency.js";
 import type { DeliveryBody, DirectBody } from "../model/payload";
-import type { TableItemBody } from "../model/mesa";
+import type { SessionBill, TableItemBody } from "../model/mesa";
 import { NP_KEY_PREFIX } from "../model/payload";
 
 /*
@@ -132,9 +132,18 @@ export function resumeTableBill(token: string, billId: string, idempotencyKey: s
   return apiFetch<{ id: string; status: string }>(`/bills/${billId}/resume`, { method: "PATCH", token, idempotencyKey });
 }
 
-/** `GET /orders/session/:id`: o que ja esta na conta da mesa (e o rascunho). */
+/** `GET /orders/session/:id`: os pedidos da mesa (inclusive o rascunho). */
 export function sessionOrders(token: string, tableSessionId: string) {
   return apiFetch<Order[]>(`/orders/session/${tableSessionId}`, { token });
+}
+
+/**
+ * `GET /table-sessions/:id/bill` (`bill.view`): a conta como o servidor a
+ * soma (itens, servico, desconto e total). E dela que sai o "Na conta" e a
+ * projecao "Conta da mesa fica".
+ */
+export function sessionBill(token: string, tableSessionId: string) {
+  return apiFetch<SessionBill>(`/table-sessions/${tableSessionId}/bill`, { token });
 }
 
 /**

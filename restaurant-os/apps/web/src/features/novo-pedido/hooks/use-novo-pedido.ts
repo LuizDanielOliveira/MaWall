@@ -33,6 +33,7 @@ import {
   releaseKey,
   resumeTableBill,
   sendTableOrder,
+  sessionBill,
   sessionOrders,
 } from "../api/novo-pedido-client";
 import { novoPedidoAbilities, type NovoPedidoAbilities } from "../model/abilities";
@@ -101,8 +102,10 @@ import {
   PEOPLE_MIN,
   pendingLines,
   reopenAtSend,
+  billLines as billLinesOf,
+  centsToBill,
+  projectBill,
   sessionLines,
-  sessionTotal,
   sortTables,
   tableItemBody,
   tableSendBody,
@@ -314,21 +317,59 @@ export function useNovoPedido(
     staleTime: 5_000,
     retry: false,
   });
-  const billLines = useMemo(
+  // A conta do servidor (itens, servico, desconto e total): so com `bill.view`
+  // (o mesmo sinal que faz a lista de mesas trazer a conta).
+  const billVisible = Boolean(mesaView?.billId);
+  const billQuery = useQuery({
+    queryKey: ["table-session-bill", sessionId],
+    queryFn: () => sessionBill(token, sessionId as string),
+    enabled: onMesa && Boolean(sessionId) && billVisible,
+    staleTime: 5_000,
+    retry: false,
+  });
+  const orderLines = useMemo(
     () => (sessionId ? (sessionQuery.data ? sessionLines(sessionQuery.data) : null) : []),
     [sessionId, sessionQuery.data],
   );
-  const foreign = useMemo(() => foreignLines(billLines, draft.table), [billLines, draft.table]);
-  const foreignPending = useMemo(() => foreignIds(billLines, draft.table), [billLines, draft.table]);
+  const draftFallback = mesaView?.draftItems;
+  const foreign = useMemo(() => foreignLines(orderLines, draft.table), [orderLines, draft.table]);
+  const foreignPending = useMemo(
+    () => foreignIds(orderLines, draft.table, draftFallback ?? []),
+    [orderLines, draft.table, draftFallback],
+  );
   const tableIsLocked = billLocked(mesaView, allowAfterRequest);
   const canReopen = abilities.tableReopen && Boolean(mesaView?.billId);
+  const billNow = billVisible ? billQuery.data ?? null : null;
+  const servicePercent =
+    typeof (settings as { serviceFeePercent?: unknown } | null | undefined)?.serviceFeePercent === "number"
+      ? (settings as { serviceFeePercent: number }).serviceFeePercent
+      : null;
+  const cartCents = useMemo(() => draft.lines.reduce((sum, line) => sum + line.unitCents * line.qty, 0), [draft.lines]);
+  // A projecao exata da conta depois de lancar (a regra do servidor); sem os
+  // dados para ela, `null` e a sacola mostra so os fatos.
+  const projection = useMemo(() => {
+    const mesa = draft.table;
+    if (!mesa || !draft.lines.length) return null;
+    return projectBill({
+      bill: billNow,
+      free: !sessionId,
+      percent: servicePercent,
+      reopening: reopenAtSend(mesa, mesaView, allowAfterRequest),
+      addCents: centsToBill({
+        cartCents,
+        orders: sessionId ? sessionQuery.data ?? null : [],
+        mesa,
+        hasSession: Boolean(sessionId),
+      }),
+    });
+  }, [allowAfterRequest, billNow, cartCents, draft.lines.length, draft.table, mesaView, servicePercent, sessionId, sessionQuery.data]);
   const mesaState = {
     tables: tableViews,
     tablesState:
       tablesQuery.isError && !tablesQuery.data ? ("error" as const) : tablesQuery.data ? ("ready" as const) : ("loading" as const),
     retryTables: () => void tablesQuery.refetch(),
     view: mesaView,
-    lines: billLines,
+    lines: orderLines,
     linesState: !sessionId
       ? ("idle" as const)
       : sessionQuery.isError && !sessionQuery.data
@@ -336,9 +377,21 @@ export function useNovoPedido(
         : sessionQuery.data
           ? ("ready" as const)
           : ("loading" as const),
+    bill: billNow,
+    billLines: billLinesOf(billNow),
+    billState: !billVisible || !sessionId
+      ? ("none" as const)
+      : billQuery.isError && !billQuery.data
+        ? ("error" as const)
+        : billQuery.data
+          ? ("ready" as const)
+          : ("loading" as const),
+    servicePercent,
+    projection,
+    cartCents,
     foreign,
     foreignCount: foreignPending.length,
-    onBill: sessionTotal(mesaView, billLines),
+    onBill: billNow ? billNow.totalCents : mesaView?.billCents ?? null,
     allowAfterRequest,
     locked: tableIsLocked,
     canReopen,
@@ -957,12 +1010,29 @@ export function useNovoPedido(
       focus(uiRef.current.view === "build" ? ".np-build [data-first]" : "#np-search");
     },
 
-    pickTable: (tableId) => {
+    pickTable: (tableId, options = {}) => {
       const current = draftRef.current;
-      if (isFrozen(current) || mesaStarted(current.table)) return;
+      if (isFrozen(current)) return;
       const view = tableViews.find((item) => item.id === tableId);
       if (!view || !view.selectable) return;
-      if (current.table?.tableId !== tableId) dispatch({ type: "table", table: newMesa(view) });
+      const same = current.table?.tableId === tableId;
+      if (!same) {
+        if (mesaStarted(current.table)) return;
+        dispatch({ type: "table", table: newMesa(view) });
+      }
+      // Enter ou Espaco na mesa e o gesto de seguir (como "Ir para os itens"):
+      // vai aos itens quando nada trava (conta pedida sem reabrir, rascunho
+      // alheio esperando o "Enviar junto").
+      if (options.advance) {
+        const mesa = same ? current.table : null;
+        const locked = billLocked(view, allowAfterRequest) && !(mesa && (mesa.reopen || mesa.progress.resumed));
+        const waiting = same ? foreignPending.length > 0 : view.draftItems.length > 0;
+        if (!locked && !waiting) {
+          setUi({ tab: "menu", view: "menu" });
+          focus("#np-search");
+          return;
+        }
+      }
       focus(".np-table[aria-checked='true']");
     },
     setPeople: (people) => {
@@ -1493,6 +1563,7 @@ export function useNovoPedido(
       await releaseKey(identity, key).catch(() => undefined);
       void queryClient.invalidateQueries({ queryKey: ["tables"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["table-session-bill"] });
       void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
       void queryClient.invalidateQueries({ queryKey: ["bar"] });
       dropDraft(ownerRef.current, start.key);
@@ -1513,6 +1584,11 @@ export function useNovoPedido(
         window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
       );
     } catch (error) {
+      // A conta e os pedidos da mesa podem ter mudado no meio (reaberta, um
+      // item ja no rascunho): a projecao le de novo.
+      void queryClient.invalidateQueries({ queryKey: ["tables"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders", "session"] });
+      void queryClient.invalidateQueries({ queryKey: ["table-session-bill"] });
       const verdict = classifyError(error, start.lines);
       // Reabriu e nada entrou ainda: a mensagem diz que a conta segue reaberta.
       const code = progress.resumed && !progress.sent.length ? ("reopenedNoItems" as const) : undefined;

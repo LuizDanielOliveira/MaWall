@@ -1235,15 +1235,41 @@ export function Totals() {
       </div>
     );
   }
-  const tableAfter =
-    draft.channel === "mesa" && np.mesa.view?.sessionId && np.mesa.onBill != null && items
-      ? t("novoPedido.totals.tableAfter", { amount: np.money(np.mesa.onBill + items) })
-      : null;
+  // Mesa: a conta depois de lancar, na regra do servidor (com a taxa de
+  // servico e o desconto). Sem os dados para a conta exata, so os fatos: o
+  // que ha na conta agora e estes itens com o servico por cima (sacola vazia:
+  // so os itens, como nos outros canais).
+  const mesaRows =
+    draft.channel === "mesa" && !draft.created ? (
+      np.mesa.projection ? (
+        <>
+          <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>
+          <span id="np-table-after">
+            {np.mesa.projection.serviceCents
+              ? t("novoPedido.totals.tableAfterService", {
+                  amount: np.money(np.mesa.projection.totalCents),
+                  service: np.money(np.mesa.projection.serviceCents),
+                })
+              : t("novoPedido.totals.tableAfter", { amount: np.money(np.mesa.projection.totalCents) })}
+          </span>
+        </>
+      ) : (
+        <>
+          <span id="np-table-items">
+            {np.mesa.servicePercent === 0 || !draft.lines.length
+              ? t("novoPedido.totals.items", { amount: np.money(items) })
+              : t("novoPedido.totals.tableItemsService", { amount: np.money(items) })}
+          </span>
+          {np.mesa.onBill != null ? (
+            <span id="np-table-now">{t("novoPedido.totals.tableNow", { amount: np.money(np.mesa.onBill) })}</span>
+          ) : null}
+        </>
+      )
+    ) : null;
   return (
     <div className="np-totals" aria-live="polite">
       <div className="np-det">
-        <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>
-        {tableAfter ? <span>{tableAfter}</span> : null}
+        {mesaRows ?? <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>}
         {feeText ? (
           <span className="np-feetot" key={`f${fee ?? "x"}`}>
             {feeText}

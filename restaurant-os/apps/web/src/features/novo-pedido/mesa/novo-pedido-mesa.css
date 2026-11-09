@@ -215,6 +215,19 @@
   gap: 6px;
 }
 
+/* Servico e desconto: a conta fecha na frente do caixa (itens + servico -
+   desconto = "Na conta"). */
+.np-tsvc {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.np-tsvc b {
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
 .np-ttot {
   padding-top: 8px;
   border-top: 1px solid var(--ros-border);

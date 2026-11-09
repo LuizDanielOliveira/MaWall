@@ -109,6 +109,11 @@ export type TableView = {
   openable: boolean;
   /** O operador pode escolher (com a permissao de abrir para as livres). */
   selectable: boolean;
+  /**
+   * Itens do rascunho que a sessao ja tem (ids), vindos da propria lista de
+   * mesas: sabe do rascunho alheio antes de a conta da mesa carregar.
+   */
+  draftItems: string[];
 };
 
 const REQUESTED = new Set(["PAYMENT_REQUESTED", "PARTIALLY_PAID"]);
@@ -142,6 +147,9 @@ export function tableView(
   else tone = "busy";
   const selectable =
     tone !== "blocked" && tone !== "dirty" && tone !== "paid" && (!free || (openable && options.canOpen));
+  const draftItems = (session?.orders ?? [])
+    .filter((order) => order.status === "DRAFT")
+    .flatMap((order) => (order.items ?? []).filter((item) => item.status !== "CANCELLED").map((item) => item.id));
   return {
     id: table.id,
     code: table.code,
@@ -155,10 +163,15 @@ export function tableView(
     openedAt: session?.openedAt ?? null,
     openable,
     selectable,
+    draftItems,
   };
 }
 
-/** Na ordem do salao (a mesma da Tela de Tudo). */
+/**
+ * Na ordem do salao e da Tela de Tudo: `sortOrder`, depois o numero da mesa
+ * (natural: 2 antes de 10). Nunca pelo estado: a mesa que muda de estado nao
+ * muda de lugar na grade.
+ */
 export function sortTables(tables: readonly RestaurantTable[]) {
   return [...tables].sort(
     (a, b) =>
@@ -223,11 +236,110 @@ export function sessionLines(orders: readonly Order[] | null | undefined): Sessi
   return lines.sort((a, b) => Number(a.draft) - Number(b.draft));
 }
 
-/** Total do que ja esta na conta (a conta do servidor quando ela viaja). */
-export function sessionTotal(view: TableView | null, lines: readonly SessionLine[] | null) {
-  if (view?.billCents != null) return view.billCents;
-  if (!lines) return null;
-  return lines.reduce((sum, line) => sum + line.cents, 0);
+/*
+ * A CONTA DA MESA COMO O SERVIDOR A GUARDA (`GET /table-sessions/:id/bill`,
+ * com `bill.view`). As linhas sao os itens da conta (o que o servidor somou),
+ * e o total e o dele: itens + servico - desconto. Sem `bill.view` a conta nao
+ * viaja e a tela nao imprime total nenhum (os itens do pedido sozinhos nao
+ * sao o total: falta a taxa de servico).
+ */
+export type SessionBill = {
+  id: string;
+  status: string;
+  subtotalCents: number;
+  serviceFeeCents: number;
+  discountCents: number;
+  totalCents: number;
+  items?: Array<{ id: string; nameSnapshot: string; quantity: number; totalCents: number }>;
+};
+
+/** Os itens da conta, no formato das linhas do cartao. */
+export function billLines(bill: SessionBill | null | undefined): SessionLine[] | null {
+  if (!bill) return null;
+  return (bill.items ?? []).map((item) => ({
+    id: item.id,
+    orderId: "",
+    name: item.nameSnapshot,
+    qty: item.quantity,
+    cents: item.totalCents,
+    draft: false,
+  }));
+}
+
+/** A taxa de servico de um subtotal: a mesma conta do servidor (`recalculateBill`). */
+export function serviceFeeOf(subtotalCents: number, percent: number) {
+  return Math.round(subtotalCents * (percent / 100));
+}
+
+/**
+ * O QUE A CONTA DA MESA FICA DEPOIS DE LANCAR, pela regra do servidor
+ * (`recalculateBill` em `orders.service` e `bills.service`):
+ * - subtotal = itens da conta + o que entra no envio;
+ * - a taxa de servico acompanha o subtotal enquanto a conta esta ABERTA
+ *   (`Math.round(subtotal * pct / 100)`) e TRAVA na conta pedida (a filial
+ *   que deixa lancar depois da conta pedida nao muda a taxa); reabrir a conta
+ *   volta a acompanhar;
+ * - total = max(subtotal + taxa - desconto, 0). Nao existe couvert.
+ * Sem a conta (falta `bill.view`) ou sem a taxa da filial (`settings.view`)
+ * nao ha projecao exata: `null`, e a tela mostra so os fatos.
+ */
+export function projectBill(input: {
+  bill: Pick<SessionBill, "status" | "subtotalCents" | "serviceFeeCents" | "discountCents"> | null;
+  free: boolean;
+  percent: number | null;
+  reopening: boolean;
+  addCents: number | null;
+}): { totalCents: number; serviceCents: number } | null {
+  if (input.addCents == null) return null;
+  const percent = input.percent;
+  if (input.free) {
+    // Mesa livre: a conta nasce no envio, aberta e sem desconto.
+    if (percent == null) return null;
+    const service = serviceFeeOf(input.addCents, percent);
+    return { totalCents: Math.max(input.addCents + service, 0), serviceCents: service };
+  }
+  const bill = input.bill;
+  if (!bill) return null;
+  const open = bill.status === "OPEN" || input.reopening;
+  if (open && percent == null) return null;
+  const subtotal = bill.subtotalCents + input.addCents;
+  const service = open ? serviceFeeOf(subtotal, percent as number) : bill.serviceFeeCents;
+  return { totalCents: Math.max(subtotal + service - bill.discountCents, 0), serviceCents: service };
+}
+
+/**
+ * O que entra na conta quando o rascunho da sessao for enviado (os itens so
+ * viram conta no `PATCH /send`, nunca no `POST /items`): todas as linhas da
+ * sacola (inclusive as que ja entraram no rascunho numa tentativa anterior)
+ * mais os itens alheios do rascunho, que vao junto. Se o pedido deste modal
+ * ja foi enviado (a resposta se perdeu), tudo ja esta na conta: zero. `null`
+ * quando ainda nao da para saber (pedidos da sessao nao carregaram, ou o
+ * rascunho que o servidor devolveu ainda nao apareceu na leitura).
+ */
+export function centsToBill(input: {
+  cartCents: number;
+  orders: readonly Order[] | null;
+  mesa: MesaDraft;
+  hasSession: boolean;
+}): number | null {
+  if (!input.hasSession) return input.cartCents;
+  const orders = input.orders;
+  if (!orders) return null;
+  const mine = input.mesa.progress.orderId;
+  if (mine && orders.some((order) => order.id === mine && order.status !== "DRAFT")) return 0;
+  const draftItems = orders
+    .filter((order) => order.status === "DRAFT")
+    .flatMap((order) => (order.items ?? []).filter((item) => item.status !== "CANCELLED"));
+  const base = input.mesa.progress.base;
+  if (base && base.some((id) => !draftItems.some((item) => item.id === id))) return null;
+  const foreign = base ? draftItems.filter((item) => base.includes(item.id)) : draftItems;
+  return (
+    input.cartCents +
+    foreign.reduce(
+      (sum, item) => sum + (typeof item.totalCents === "number" ? item.totalCents : item.unitPriceCents * item.quantity),
+      0,
+    )
+  );
 }
 
 /**
@@ -237,14 +349,21 @@ export function sessionTotal(view: TableView | null, lines: readonly SessionLine
  * receber o rascunho, todo item dele e alheio; depois, so os que ja estavam
  * nele (`base`).
  */
-export function foreignIds(lines: readonly SessionLine[] | null, mesa: MesaDraft | null): string[] {
+export function foreignIds(
+  lines: readonly SessionLine[] | null,
+  mesa: MesaDraft | null,
+  fallback: readonly string[] = [],
+): string[] {
   if (!mesa) return [];
   const ok = new Set(mesa.together);
   // Depois do `POST /orders` a lista e a do servidor (gravada no progresso):
   // nao depende da conta recarregar, entao lancar de novo logo em seguida nao
   // leva o rascunho alheio sem a confirmacao.
   if (mesa.progress.base) return mesa.progress.base.filter((id) => !ok.has(id));
-  return (lines ?? []).filter((line) => line.draft && !ok.has(line.id)).map((line) => line.id);
+  // Antes de os pedidos da sessao carregarem, vale o que a lista de mesas ja
+  // diz do rascunho (`draftItems`).
+  if (!lines) return fallback.filter((id) => !ok.has(id));
+  return lines.filter((line) => line.draft && !ok.has(line.id)).map((line) => line.id);
 }
 
 /** Os itens alheios que a conta ja mostra (nome, quantidade e preco). */

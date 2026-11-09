@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import {
   React,
@@ -99,7 +100,7 @@ export function setupNovoPedido(options = {}) {
   });
   const apiFetch = async (path, init = {}) => {
     // Mesa (W4): o salao de mentira do teste responde as rotas da mesa.
-    if (options.tableServer && /^\/(table-sessions\/open|orders|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
+    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|orders|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
       return options.tableServer(path, init);
     }
     if (path === "/orders/direct") {
@@ -230,6 +231,7 @@ export function setupNovoPedido(options = {}) {
           publicOrderMaxChangeCents: 10_000,
           requireOpenCashRegisterForPayments: false,
           allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
+          serviceFeePercent: options.serviceFeePercent === undefined ? 10 : options.serviceFeePercent,
           requireCleanBeforeNewSession: true,
           publicOrderAcceptsVoucher: false,
         },
@@ -282,6 +284,17 @@ export async function key(target, init) {
     target.dispatchEvent(new window.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
   });
   await flush();
+}
+
+/**
+ * O modal fecha ~650 ms depois do envio (o "Lancado" do botao, pelo caminho
+ * real). O `waitFor` padrao da 1 s: sob carga (um verificador mediu clique
+ * 648 ms + espera 796 ms com 64 processos ocupados em 16 CPUs) a sobra some.
+ * Aqui a espera vai ate 2,4 s e o numero de fechamentos tem de ser exato.
+ */
+export async function waitOutcome(np, count = 1, message = "o modal nao fechou") {
+  for (let round = 0; round < 6 && np.outcomes.length < count; round += 1) await settle(400);
+  assert.equal(np.outcomes.length, count, message);
 }
 
 export async function settle(ms = 30) {

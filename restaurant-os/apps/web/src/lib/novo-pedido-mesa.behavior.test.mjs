@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, OWNER, button, clearHeld, setupNovoPedido, settle, tile } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, OWNER, clearHeld, settle, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { cents, freeTable, occupied, offline, openMesa, pickAndItems, salao, tableTile, writes } from "./test-support/salao-fake.mjs";
 
 /*
  * A MESA DENTRO DO "NOVO PEDIDO" (W4, 09/11/2026).
@@ -21,222 +22,19 @@ import { $, $$, OWNER, button, clearHeld, setupNovoPedido, settle, tile } from "
  * lancado."; reaberta e os itens nao entraram, sem reabrir duas vezes; sem a
  * permissao, so gerente ou caixa; `allowNewOrdersAfterBillRequested`; mesa sem
  * marca; rascunho de outra pessoa so vai com "Enviar junto" (Q4).
+ *
+ * Dinheiro: o cartao da mesa fecha (itens + servico - desconto = "Na conta",
+ * com os numeros do servidor) e "Conta da mesa fica" e EXATAMENTE a conta que
+ * o servidor de mentira soma depois de lancar (a regra de `recalculateBill`):
+ * servico de 10% e de 0%, mesa livre, conta pedida com a taxa travada, falha
+ * parcial (a linha que ja entrou no rascunho nao conta duas vezes) e envio
+ * gravado com a resposta perdida. Sem `bill.view`, so os fatos.
  */
 
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
 });
-
-const PRICES = { trufada: 2890, coca: 800, smash: 3890 };
-const NAMES = { trufada: "Batata Trufada", coca: "Coca-Cola Lata", smash: "Smash Duplo", chopp: "Chopp" };
-const offline = () => Object.assign(new Error("rede"), { status: 0 });
-
-function salao({ tables, sessions = [], allowAfter = false }) {
-  let next = 1;
-  const id = (prefix) => `${prefix}-${next++}`;
-  const log = [];
-  const receipts = new Map();
-  const failures = [];
-  // A conta da sessao pode demorar a recarregar (rede lenta): o teste segura.
-  let sessionGate = null;
-  const state = {
-    tables: tables.map((table) => ({ sortOrder: 0, currentSessionId: null, status: "AVAILABLE", ...table })),
-    sessions: new Map(sessions.map((session) => [session.id, structuredClone(session)])),
-  };
-  const tableOf = (tableId) => state.tables.find((table) => table.id === tableId);
-  const findOrder = (orderId) => {
-    for (const session of state.sessions.values()) {
-      const order = session.orders.find((item) => item.id === orderId);
-      if (order) return { session, order };
-    }
-    throw Object.assign(new Error("Pedido nao encontrado"), { status: 404 });
-  };
-  const view = () =>
-    state.tables.map((table) => {
-      const session = table.currentSessionId ? state.sessions.get(table.currentSessionId) : null;
-      return {
-        ...table,
-        sessions: session
-          ? [{ id: session.id, partySize: session.partySize, openedAt: session.openedAt, status: "OPEN", bill: { ...session.bill } }]
-          : [],
-      };
-    });
-  const apply = (method, path, body) => {
-    if (method === "POST" && path === "/table-sessions/open") {
-      const table = tableOf(body.tableId);
-      if (table.currentSessionId) throw Object.assign(new Error("Mesa já possui sessão aberta"), { status: 409 });
-      const session = {
-        id: id("s"),
-        tableId: table.id,
-        partySize: body.partySize,
-        openedAt: new Date().toISOString(),
-        bill: { id: id("bill"), status: "OPEN", totalCents: 0, paidCents: 0 },
-        orders: [],
-      };
-      state.sessions.set(session.id, session);
-      table.currentSessionId = session.id;
-      table.status = "OCCUPIED";
-      return { id: session.id };
-    }
-    if (method === "POST" && path === "/orders") {
-      const session = state.sessions.get(body.tableSessionId);
-      if (!allowAfter && ["PAYMENT_REQUESTED", "PARTIALLY_PAID"].includes(session.bill.status)) {
-        throw Object.assign(new Error("A conta já foi solicitada. Não é possível alterar pedidos."), { status: 400 });
-      }
-      const draft = session.orders.find((order) => order.status === "DRAFT");
-      if (draft) return structuredClone(draft);
-      const order = { id: id("o"), status: "DRAFT", tableSessionId: session.id, items: [] };
-      session.orders.push(order);
-      return structuredClone(order);
-    }
-    let match = /^\/orders\/([^/]+)\/items$/.exec(path);
-    if (method === "POST" && match) {
-      const { order } = findOrder(match[1]);
-      const unit = PRICES[body.productId] ?? 1000;
-      order.items.push({
-        id: id("i"),
-        productId: body.productId,
-        quantity: body.quantity,
-        notes: body.notes ?? null,
-        status: "DRAFT",
-        unitPriceCents: unit,
-        totalCents: unit * body.quantity,
-        product: { name: NAMES[body.productId] ?? body.productId },
-      });
-      return structuredClone(order);
-    }
-    match = /^\/orders\/([^/]+)\/send$/.exec(path);
-    if (method === "PATCH" && match) {
-      const { session, order } = findOrder(match[1]);
-      order.status = "SENT";
-      order.fulfillmentNote = body?.note ?? null;
-      order.items.forEach((item) => (item.status = "SENT"));
-      session.bill.totalCents += order.items.reduce((sum, item) => sum + item.totalCents, 0);
-      tableOf(session.tableId).status = "ORDER_IN_PROGRESS";
-      return structuredClone(order);
-    }
-    match = /^\/bills\/([^/]+)\/resume$/.exec(path);
-    if (method === "PATCH" && match) {
-      const session = [...state.sessions.values()].find((item) => item.bill.id === match[1]);
-      session.bill.status = "OPEN";
-      tableOf(session.tableId).status = "OCCUPIED";
-      return { id: session.bill.id, status: "OPEN" };
-    }
-    throw new Error(`rota inesperada ${method} ${path}`);
-  };
-  const server = async (path, init) => {
-    if (path === "GET /tables") return structuredClone(view());
-    const session = /^\/orders\/session\/(.+)$/.exec(path);
-    if (session) {
-      if (sessionGate) await sessionGate.promise;
-      return structuredClone(state.sessions.get(session[1])?.orders ?? []);
-    }
-    const method = init.method ?? "GET";
-    const body = init.body === undefined ? undefined : structuredClone(init.body);
-    log.push({ method, path, body, key: init.idempotencyKey });
-    const failure = failures.findIndex((item) => item.when(method, path, body));
-    const rule = failure >= 0 ? failures.splice(failure, 1)[0] : null;
-    if (rule && !rule.afterCommit) throw rule.error();
-    // O recibo da chave: a mesma chave devolve a mesma resposta, sem repetir.
-    const receiptKey = init.idempotencyKey ? `${method} ${path} ${init.idempotencyKey}` : null;
-    // Abrir a sessao e reabrir a conta nao tem idempotencia no servidor.
-    const replayable = receiptKey && !path.startsWith("/table-sessions") && !path.endsWith("/resume");
-    let result;
-    if (replayable && receipts.has(receiptKey)) {
-      result = structuredClone(receipts.get(receiptKey));
-    } else {
-      result = apply(method, path, body);
-      if (replayable) receipts.set(receiptKey, structuredClone(result));
-    }
-    if (rule?.afterCommit) throw rule.error();
-    return result;
-  };
-  return {
-    server,
-    log,
-    state,
-    /** Falha a proxima chamada que casar; `afterCommit` = gravou e a resposta se perdeu. */
-    fail: (when, error = offline, afterCommit = false) => failures.push({ when, error, afterCommit }),
-    calls: (pattern) => log.filter((entry) => pattern.test(`${entry.method} ${entry.path}`)),
-    /** Segura a leitura da conta da sessao ate `release()`. */
-    holdSession: () => {
-      let release;
-      const promise = new Promise((done) => (release = done));
-      sessionGate = { promise };
-      return () => {
-        sessionGate = null;
-        release();
-      };
-    },
-    orderOf: (tableId) => {
-      const table = tableOf(tableId);
-      return state.sessions.get(table.currentSessionId)?.orders ?? [];
-    },
-  };
-}
-
-const freeTable = (id, code) => ({ id, code, status: "AVAILABLE" });
-
-/** Mesa 03 ocupada, com um item ja enviado na conta. */
-function occupied({ billStatus = "OPEN", tableStatus = "OCCUPIED", draftItems = [], allowAfter = false } = {}) {
-  const orders = [
-    {
-      id: "o-old",
-      status: "SENT",
-      tableSessionId: "s-03",
-      items: [
-        { id: "i-old", productId: "smash", quantity: 1, status: "SENT", unitPriceCents: 3890, totalCents: 3890, product: { name: "Smash Duplo" } },
-      ],
-    },
-  ];
-  if (draftItems.length) orders.push({ id: "o-draft", status: "DRAFT", tableSessionId: "s-03", items: draftItems });
-  return {
-    allowAfter,
-    tables: [
-      freeTable("t1", "01"),
-      { id: "t3", code: "03", status: tableStatus, currentSessionId: "s-03" },
-      freeTable("t5", "05"),
-    ],
-    sessions: [
-      {
-        id: "s-03",
-        tableId: "t3",
-        partySize: 4,
-        openedAt: new Date(Date.now() - 25 * 60_000).toISOString(),
-        bill: { id: "bill-03", status: billStatus, totalCents: 3890, paidCents: 0 },
-        orders,
-      },
-    ],
-  };
-}
-
-const tableTile = (code) => $$(".np-table").find((element) => element.querySelector("b")?.textContent === code);
-
-async function openMesa(sal, options = {}) {
-  const np = setupNovoPedido({ table: true, tableServer: sal.server, ...options });
-  const view = await np.open();
-  await click(button("novoPedido.channel.mesa"));
-  await waitFor(() => $(".np-table"), "a grade de mesas nao abriu");
-  return { np, view };
-}
-
-async function pickAndItems(code, products = ["Batata Trufada", "Coca-Cola Lata"]) {
-  await click(tableTile(code));
-  await waitFor(() => tableTile(code)?.getAttribute("aria-checked") === "true", `a mesa ${code} nao ficou escolhida`);
-  await waitFor(() => $("#np-go-menu, #np-skip"), "faltou o caminho para os itens");
-  await click($("#np-go-menu") ?? $("#np-skip"));
-  await waitFor(() => tile(products[0]), "o cardapio nao abriu");
-  for (const name of products) await click(tile(name));
-}
-
-/** O modal fecha ~650 ms depois do "Lancado" (o voo do botao): espera com folga. */
-async function waitOutcome(np, count, message) {
-  for (let round = 0; round < 6 && np.outcomes.length < count; round += 1) await settle(400);
-  assert.ok(np.outcomes.length >= count, message);
-}
-
-const writes = (sal) => sal.log.map((entry) => `${entry.method} ${entry.path}`);
 
 test("sequencia e chaves: abre a livre, cria, uma linha por item e envia com a nota real; sem marca", async () => {
   const sal = salao({ tables: [freeTable("t5", "05"), freeTable("t6", "06")] });
@@ -255,6 +53,9 @@ test("sequencia e chaves: abre a livre, cria, uma linha por item e envia com a n
   await click($("#np-note-btn"));
   await input($("#np-note"), "servir junto");
   assert.match($(".np-primary").textContent, /novoPedido\.primary\.launchTable 05/);
+  // Mesa livre com servico de 10%: 2890 + 800 = 3690, servico 369, conta 4059.
+  const [after, afterService] = cents($("#np-table-after")?.textContent);
+  assert.deepEqual([after, afterService], [4059, 369], "a projecao da mesa livre nao e a do servidor");
   await click($(".np-primary"));
   await waitOutcome(np, 1, "lancar na mesa nao fechou o modal");
   assert.deepEqual(writes(sal), [
@@ -280,6 +81,7 @@ test("sequencia e chaves: abre a livre, cria, uma linha por item e envia com a n
   assert.equal(np.outcomes[0].channel, "mesa");
   assert.equal(np.outcomes[0].orderId, "o-3");
   assert.equal(sal.state.tables.find((table) => table.id === "t5").status, "ORDER_IN_PROGRESS");
+  assert.equal(sal.billOf("t5").totalCents, after, "a conta do servidor nao e a projetada");
   await view.unmount();
 });
 
@@ -383,9 +185,14 @@ test("allowNewOrdersAfterBillRequested: conta pedida aceita itens sem reabrir", 
   await click($("#np-go-menu"));
   await waitFor(() => tile("Coca-Cola Lata"));
   await click(tile("Coca-Cola Lata"));
+  // Conta pedida trava a taxa no valor da hora (389): 3890 + 800 + 389 = 5079.
+  await waitFor(() => $("#np-table-after"), "a projecao nao apareceu");
+  const [after, service] = cents($("#np-table-after").textContent);
+  assert.deepEqual([after, service], [5079, 389], "a taxa da conta pedida nao ficou travada na projecao");
   await click($(".np-primary"));
   await waitOutcome(np, 1, "o modal nao fechou");
   assert.equal(sal.calls(/resume$/).length, 0, "reabriu sem precisar");
+  assert.equal(sal.billOf("t3").totalCents, after, "a conta do servidor nao e a projetada");
   await view.unmount();
 });
 
@@ -440,5 +247,113 @@ test("rascunho alheio que so aparece no POST /orders: para, mostra e continua se
   await waitOutcome(np, 1, "o modal nao fechou");
   assert.equal(sal.calls(/^POST \/orders$/).length, 1, "pediu o rascunho de novo");
   assert.deepEqual(writes(sal).slice(1), ["POST /orders/o-late/items", "PATCH /orders/o-late/send"]);
+  await view.unmount();
+});
+
+/* ------------------------------- dinheiro -------------------------------- */
+
+const lineCents = () => $$(".np-tlines-fit li[data-row] b").map((element) => cents(element.textContent)[0]);
+
+test("servico 10%: o cartao fecha (itens + servico = Na conta) e a projecao e a conta do servidor depois de lancar", async () => {
+  const sal = salao(occupied({ pct: 10 }));
+  const { np, view } = await openMesa(sal, { serviceFeePercent: 10 });
+  await click(tableTile("03"));
+  await waitFor(() => $("#np-bill-total"), "a conta da mesa nao apareceu");
+  const service = cents($("#np-bill-service")?.textContent)[0];
+  const total = cents($("#np-bill-total").textContent)[0];
+  assert.deepEqual(lineCents(), [3890]);
+  assert.equal(service, 389, "faltou a linha do servico");
+  assert.match($("#np-bill-service").textContent, /novoPedido\.mesa\.servicePct 10/);
+  assert.equal(lineCents().reduce((sum, value) => sum + value, 0) + service, total, "linhas + servico nao dao o Na conta");
+  assert.equal(total, sal.billOf("t3").totalCents);
+  // Sacola vazia: so os fatos (itens e o que ja esta na conta), sem "+ servico" sobre nada.
+  assert.match($("#np-table-items")?.textContent ?? "", /novoPedido\.totals\.items R\$/);
+  assert.equal(cents($("#np-table-now")?.textContent)[0], total, "a sacola vazia nao disse o que ja esta na conta");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"));
+  await click(tile("Batata Trufada"));
+  await click(tile("Coca-Cola Lata"));
+  // 3890 + 2890 + 800 = 7580; servico (sobre o subtotal inteiro) 758; conta 8338.
+  await waitFor(() => $("#np-table-after"), "a projecao nao apareceu");
+  const [after, afterService] = cents($("#np-table-after").textContent);
+  assert.deepEqual([after, afterService], [8338, 758]);
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.equal(sal.billOf("t3").totalCents, after, "a projecao nao foi a conta do servidor");
+  await view.unmount();
+});
+
+test("servico 0%: sem linha de servico; a conta fica itens da conta + itens novos", async () => {
+  const sal = salao(occupied({ pct: 0 }));
+  const { np, view } = await openMesa(sal, { serviceFeePercent: 0 });
+  await click(tableTile("03"));
+  await waitFor(() => $("#np-bill-total"), "a conta da mesa nao apareceu");
+  assert.equal($("#np-bill-service"), null, "linha de servico com a taxa em zero");
+  assert.equal(cents($("#np-bill-total").textContent)[0], 3890);
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"));
+  await click(tile("Batata Trufada"));
+  await click(tile("Coca-Cola Lata"));
+  await waitFor(() => $("#np-table-after"), "a projecao nao apareceu");
+  assert.match($("#np-table-after").textContent, /novoPedido\.totals\.tableAfter R\$/);
+  assert.deepEqual(cents($("#np-table-after").textContent), [7580]);
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.equal(sal.billOf("t3").totalCents, 7580);
+  await view.unmount();
+});
+
+test("falha parcial: a linha que ja entrou no rascunho nao conta duas vezes; a projecao e a conta final", async () => {
+  const sal = salao(occupied({ pct: 10 }));
+  // A segunda linha grava no rascunho da sessao e a resposta se perde.
+  sal.fail((method, path, body) => method === "POST" && /\/items$/.test(path) && body.productId === "coca", offline, true);
+  const { np, view } = await openMesa(sal, { serviceFeePercent: 10 });
+  await pickAndItems("03");
+  await waitFor(() => $("#np-table-after"), "a projecao nao apareceu");
+  const before = cents($("#np-table-after").textContent)[0];
+  assert.equal(before, 8338);
+  await click($(".np-primary"));
+  await waitFor(() => $(".np-primary")?.getAttribute("data-state") === "unknown", "a falha incerta nao apareceu");
+  // As duas linhas estao no rascunho da sessao (ainda nao na conta) e a tela
+  // le de novo: a projecao continua a mesma, sem somar o rascunho por cima.
+  assert.equal(sal.orderOf("t3").find((order) => order.status === "DRAFT").items.length, 2);
+  await settle(80);
+  assert.equal(cents($("#np-table-after").textContent)[0], before, "a linha do rascunho contou duas vezes");
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.equal(sal.billOf("t3").totalCents, before, "a conta final nao e a projetada");
+  await view.unmount();
+});
+
+test("envio gravado e resposta perdida: a projecao nao soma de novo o que ja esta na conta", async () => {
+  const sal = salao(occupied({ pct: 10 }));
+  sal.fail((method, path) => method === "PATCH" && path.endsWith("/send"), offline, true);
+  const { np, view } = await openMesa(sal, { serviceFeePercent: 10 });
+  await pickAndItems("03");
+  await waitFor(() => $("#np-table-after"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".np-primary")?.getAttribute("data-state") === "unknown", "a falha incerta nao apareceu");
+  await settle(80);
+  // O pedido ja foi para a conta (8338): a projecao e a conta de agora.
+  assert.equal(sal.billOf("t3").totalCents, 8338);
+  assert.equal(cents($("#np-table-after").textContent)[0], 8338, "somou de novo o pedido ja enviado");
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.equal(sal.billOf("t3").totalCents, 8338, "a retentativa mudou a conta");
+  await view.unmount();
+});
+
+test("sem bill.view: o cartao mostra so os itens enviados e a sacola so os fatos (sem total inventado)", async () => {
+  const sal = salao(occupied({ billView: false }));
+  const { view } = await openMesa(sal, { serviceFeePercent: 10 });
+  await click(tableTile("03"));
+  await waitFor(() => $("#np-bill-items"), "os itens enviados nao apareceram");
+  assert.equal($("#np-bill-total"), null, "Na conta sem a conta do servidor");
+  assert.deepEqual(cents($("#np-bill-items").textContent), [3890]);
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"));
+  await click(tile("Batata Trufada"));
+  assert.equal($("#np-table-after"), null, "projetou sem a conta do servidor");
+  assert.match($("#np-table-items")?.textContent ?? "", /novoPedido\.totals\.tableItemsService R\$ 28,90/);
   await view.unmount();
 });

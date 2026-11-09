@@ -8,7 +8,7 @@ import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
 import type { Picks, PizzaState } from "./model/builder-model";
-import type { SessionLine, TableView } from "./model/mesa";
+import type { SessionBill, SessionLine, TableView } from "./model/mesa";
 
 /*
  * O que as pecas do modal dividem: o rascunho, o estado de tela e as acoes.
@@ -91,6 +91,17 @@ export type MesaState = {
   /** O que ja esta na conta da escolhida (o rascunho da sessao por ultimo). */
   lines: SessionLine[] | null;
   linesState: "idle" | "loading" | "error" | "ready";
+  /** A conta do servidor (com `bill.view`): itens, servico, desconto e total. */
+  bill: SessionBill | null;
+  /** Os itens da conta, no formato das linhas do cartao. */
+  billLines: SessionLine[] | null;
+  billState: "none" | "loading" | "error" | "ready";
+  /** A taxa de servico da filial (`settings.view`); sem ela, `null`. */
+  servicePercent: number | null;
+  /** O que a conta fica depois de lancar (a regra do servidor), ou `null`. */
+  projection: { totalCents: number; serviceCents: number } | null;
+  /** Os itens da sacola, somados (o valor deste pedido). */
+  cartCents: number;
   /** Itens alheios do rascunho da sessao, ainda sem "Enviar junto". */
   foreign: SessionLine[];
   /** Quantos itens alheios faltam confirmar (mesmo antes da conta recarregar). */
@@ -198,7 +209,8 @@ export type Actions = {
   /** Vai para os itens (passo 2). */
   toItems: () => void;
   /* mesa (W4) */
-  pickTable: (tableId: string) => void;
+  /** `advance`: Enter ou Espaco na mesa, que segue aos itens quando nada trava. */
+  pickTable: (tableId: string, options?: { advance?: boolean }) => void;
   setPeople: (people: number) => void;
   /** "Reabrir a conta": so marca a intencao; o PATCH sai ao lancar. */
   reopenBill: () => void;

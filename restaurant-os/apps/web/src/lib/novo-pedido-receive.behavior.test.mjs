@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, setupNovoPedido, tile } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * "COBRAR AGORA" NO BALCAO (W2, 08/11/2026).
@@ -41,7 +41,7 @@ test("dinheiro: cria, recebe nas duas chamadas e o troco e o numero grande", asy
   assert.match($(".np-chg").textContent, /R\$ 21,10/);
   assert.match($(".np-primary").textContent, /novoPedido\.primary\.chargeAndProduce/);
   await click($(".np-primary"));
-  await waitFor(() => np.outcomes.length === 1, "nao terminou de receber");
+  await waitOutcome(np, 1, "nao terminou de receber");
   assert.equal(np.calls.direct.length, 1);
   assert.deepEqual(np.calls.direct[0].body.payment, {
     paymentIntent: "CASH_ON_DELIVERY",
@@ -62,7 +62,7 @@ test("Q1: com allowOverpayment registra o valor recebido", async () => {
   const view = await np.open();
   await chargeCash(np, "R$ 50");
   await click($(".np-primary"));
-  await waitFor(() => np.outcomes.length === 1);
+  await waitOutcome(np, 1);
   assert.deepEqual(np.calls.payments[0].body, { method: "CASH", amountCents: 5000 });
   assert.deepEqual(np.calls.direct[0].body.payment, {
     paymentIntent: "CASH_ON_DELIVERY",
@@ -109,7 +109,7 @@ test("sem caixa aberto: pede o motivo e recebe na carteira com ele", async () =>
   assert.match($(".np-falta").textContent, /novoPedido\.missing\.walletReason/);
   await input($("#np-wallet"), "caixa abre as 18h");
   await click($(".np-primary"));
-  await waitFor(() => np.outcomes.length === 1);
+  await waitOutcome(np, 1);
   assert.equal(np.calls.direct.length, 1);
   assert.deepEqual(np.calls.payments[1].body, {
     method: "PIX_EXTERNAL",
@@ -127,7 +127,7 @@ test("sem bill.payment.register o Cobrar agora some: o balcao so cria", async ()
   assert.match($(".np-pay").textContent, /novoPedido\.pay\.noReceive/);
   assert.match($(".np-primary").textContent, /novoPedido\.primary\.createAndProduce/);
   await click($(".np-primary"));
-  await waitFor(() => np.outcomes.length === 1);
+  await waitOutcome(np, 1);
   assert.equal(np.calls.payments.length, 0);
   assert.equal("payment" in np.calls.direct[0].body, false);
   await view.unmount();
@@ -138,7 +138,7 @@ test("Cobrar depois (padrao) cria sem receber e o cartao diz que foi para a cozi
   const view = await np.open();
   await click(tile("Batata Trufada"));
   await click($(".np-primary"));
-  await waitFor(() => np.outcomes.length === 1);
+  await waitOutcome(np, 1);
   assert.equal(np.calls.payments.length, 0);
   assert.match(np.outcomes[0].feedback, /novoPedido\.landed\.created/);
   await view.unmount();

@@ -131,12 +131,15 @@ export function discardDraft(owner: Owner, draft: Draft) {
   dropDraft(owner, draft.key);
   discard.last = { owner: heldKey(owner), draft, until: Date.now() + UNDO_MS };
   emitHeld();
-  setTimeout(() => {
+  const timer = setTimeout(() => {
     if (discard.last && discard.last.draft === draft) {
       discard.last = null;
       emitHeld();
     }
   }, UNDO_MS);
+  // No Node (testes) o temporizador do desfazer nao segura o processo vivo;
+  // no navegador `setTimeout` devolve um numero e a chamada opcional some.
+  (timer as unknown as { unref?: () => void }).unref?.();
 }
 
 export function undoDiscard(owner: Owner): Draft | null {

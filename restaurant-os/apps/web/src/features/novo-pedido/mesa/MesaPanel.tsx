@@ -23,6 +23,11 @@ import { filterTables, PEOPLE_MAX, PEOPLE_MIN, type SessionLine, type TableView 
  * Rascunho de outra pessoa na mesa (Q4): os itens aparecem e "Enviar junto"
  * e a confirmacao de que vao para a cozinha com os deste pedido.
  *
+ * Teclado: as setas andam pela grade na ordem dela (Home e End vao as
+ * pontas, como no prototipo); Enter ou Espaco escolhem a mesa e, quando nada
+ * trava (conta pedida sem reabrir, rascunho alheio esperando), seguem aos
+ * itens, como "Ir para os itens". O toque so escolhe.
+ *
  * Comentario sem acento (catraca de i18n).
  */
 
@@ -108,6 +113,18 @@ function TableGrid() {
   const [page, setPage] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const box = useBox(boxRef);
+  // Valor que nao cabe no ladrilho: primeiro sem o sinal da moeda, depois a
+  // palavra do estado (a do prototipo). Dinheiro nunca sai cortado nem
+  // arredondado; o valor inteiro fica no cartao e no nome da mesa.
+  const [shrink, setShrink] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const over = [...(boxRef.current?.querySelectorAll<HTMLElement>(".np-table small[data-fit]") ?? [])]
+      .filter((small) => small.scrollWidth > small.clientWidth + 1)
+      .map((small) => small.dataset.fit ?? "");
+    if (over.length) {
+      setShrink((old) => ({ ...old, ...Object.fromEntries(over.map((key) => [key, (old[key] ?? 0) + 1])) }));
+    }
+  });
   const many = mesa.tables.length > MANY;
   const list = useMemo(() => filterTables(mesa.tables, query), [mesa.tables, query]);
   // A grade tem 2 px de folga de cada lado (o anel do foco): fora da conta, a
@@ -121,14 +138,22 @@ function TableGrid() {
   const active = Math.max(0, shown.findIndex((table) => table.id === draft.table?.tableId));
   const free = mesa.tables.filter((table) => table.tone === "free").length;
   const locked = mesa.started || draft.submit.state === "sending" || draft.submit.state === "unknown";
-  const word = (table: TableView) =>
+  const amountOf = (table: TableView) =>
     (table.tone === "busy" || table.tone === "kitchen" || table.tone === "call") && table.billCents != null
-      ? np.money(table.billCents)
-      : t(`novoPedido.mesa.tone.${table.tone}`);
-  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === " " && (event.target as HTMLElement).matches(".np-table")) event.preventDefault();
-    roveKeys(event, fit.cols);
+      ? table.billCents
+      : null;
+  const word = (table: TableView) => {
+    const cents = amountOf(table);
+    return cents != null ? np.money(cents) : t(`novoPedido.mesa.tone.${table.tone}`);
   };
+  const fitKey = (table: TableView) => `${table.id}|${fit.w}|${amountOf(table)}`;
+  const tileText = (table: TableView) => {
+    const cents = amountOf(table);
+    const level = shrink[fitKey(table)] ?? 0;
+    if (cents == null || level >= 2) return t(`novoPedido.mesa.tone.${table.tone}`);
+    return level ? np.money(cents).replace(/[^\d.,\s-]/g, "").trim() : np.money(cents);
+  };
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => roveKeys(event, fit.cols);
   return (
     <div className="np-mesa-grid">
       {many ? (
@@ -182,9 +207,21 @@ function TableGrid() {
                   onClick={() => {
                     if (!off) np.act.pickTable(table.id);
                   }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    // O clique nativo do Enter/Espaco nao corre: a escolha (e a
+                    // ida aos itens) e daqui.
+                    event.preventDefault();
+                    if (!off) np.act.pickTable(table.id, { advance: true });
+                  }}
+                  onKeyUp={(event) => {
+                    if (event.key === " ") event.preventDefault();
+                  }}
                 >
                   <b>{table.code}</b>
-                  <small>{word(table)}</small>
+                  <small data-fit={amountOf(table) != null && (shrink[fitKey(table)] ?? 0) < 2 ? fitKey(table) : undefined}>
+                    {tileText(table)}
+                  </small>
                 </button>
               );
             })}
@@ -365,7 +402,7 @@ function Foreign() {
           </li>
         ))}
       </ul>
-      <button type="button" className="np-btn" data-v="tonal" id="np-together" onClick={np.act.sendTogether}>
+      <button type="button" className="np-btn" data-v="primary" id="np-together" onClick={np.act.sendTogether}>
         {t("novoPedido.mesa.together")}
       </button>
     </div>
@@ -373,22 +410,67 @@ function Foreign() {
 }
 
 /**
- * O que ja esta na conta, com os precos. A lista ocupa o que sobra da coluna
- * e o que nao cabe vira "+ N itens" (nunca rola, nunca deixa cartao vazio).
+ * O que ja esta na conta, com os precos. Com a conta do servidor (`bill.view`)
+ * as linhas sao os itens da conta e a soma fecha: itens + servico - desconto =
+ * "Na conta". Sem ela, so os itens enviados (sem total: falta o servico). A
+ * lista ocupa o que sobra da coluna e o que nao cabe vira "+ N itens" com o
+ * valor deles (nunca rola, nunca deixa cartao vazio).
  */
 function BillLines() {
   const np = useNp();
   const { t, mesa } = np;
+  if (mesa.billState === "loading" || (mesa.billState === "none" && mesa.linesState === "loading")) {
+    return <p className="np-help">{t("novoPedido.mesa.billLoading")}</p>;
+  }
+  if (mesa.billState === "error" || (mesa.billState === "none" && mesa.linesState === "error")) {
+    return <p className="np-help">{t("novoPedido.mesa.billError")}</p>;
+  }
+  const bill = mesa.bill;
+  if (bill) {
+    const lines = mesa.billLines ?? [];
+    // O rotulo da taxa diz a porcentagem so quando ela e a da conta (aberta e
+    // igual a conta da filial); a conta pedida trava a taxa no valor da hora.
+    const pct =
+      mesa.servicePercent != null &&
+      bill.status === "OPEN" &&
+      Math.round(bill.subtotalCents * (mesa.servicePercent / 100)) === bill.serviceFeeCents
+        ? mesa.servicePercent
+        : null;
+    return (
+      <>
+        {lines.length ? <FitLines lines={lines} /> : <p className="np-help">{t("novoPedido.mesa.billEmpty")}</p>}
+        {bill.serviceFeeCents ? (
+          <div className="np-kv np-tsvc" id="np-bill-service">
+            <span>
+              {pct != null
+                ? t("novoPedido.mesa.servicePct", { pct: String(pct).replace(".", ",") })
+                : t("novoPedido.mesa.service")}
+            </span>
+            <b>{np.money(bill.serviceFeeCents)}</b>
+          </div>
+        ) : null}
+        {bill.discountCents ? (
+          <div className="np-kv np-tsvc" id="np-bill-discount">
+            <span>{t("novoPedido.mesa.discount")}</span>
+            <b>{t("novoPedido.mesa.minus", { amount: np.money(bill.discountCents) })}</b>
+          </div>
+        ) : null}
+        <div className="np-kv np-ttot" id="np-bill-total">
+          <span>{t("novoPedido.mesa.onBill")}</span>
+          <b>{np.money(bill.totalCents)}</b>
+        </div>
+      </>
+    );
+  }
   const sent = (mesa.lines ?? []).filter((line) => !line.draft);
-  if (mesa.linesState === "loading") return <p className="np-help">{t("novoPedido.mesa.billLoading")}</p>;
-  if (mesa.linesState === "error") return <p className="np-help">{t("novoPedido.mesa.billError")}</p>;
+  const itemsCents = sent.reduce((sum, line) => sum + line.cents, 0);
   return (
     <>
       {sent.length ? <FitLines lines={sent} /> : <p className="np-help">{t("novoPedido.mesa.billEmpty")}</p>}
-      {mesa.onBill != null ? (
-        <div className="np-kv np-ttot">
-          <span>{t("novoPedido.mesa.onBill")}</span>
-          <b>{np.money(mesa.onBill)}</b>
+      {sent.length ? (
+        <div className="np-kv np-ttot" id="np-bill-items">
+          <span>{t("novoPedido.mesa.itemsSent")}</span>
+          <b>{np.money(itemsCents)}</b>
         </div>
       ) : null}
     </>
@@ -432,6 +514,7 @@ function FitLines({ lines }: { lines: SessionLine[] }) {
       {hidden ? (
         <li className="np-tmore" key="more">
           <span>{t("novoPedido.mesa.moreLines", { count: hidden })}</span>
+          <b>{np.money(lines.slice(lines.length - hidden).reduce((sum, line) => sum + line.cents, 0))}</b>
         </li>
       ) : null}
     </ul>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, waitFor } from "./test-support/component-harness.mjs";
-import { $, clearHeld, key, setupNovoPedido, tile } from "./test-support/novo-pedido-fixture.mjs";
+import { $, clearHeld, key, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O TECLADO DO "NOVO PEDIDO" (W1, 08/11/2026).
@@ -53,7 +53,7 @@ test("Ctrl+Enter cria o pedido (o mesmo caminho do botao)", async () => {
   await click(tile("Coca-Cola Lata"));
   await key(document.body, { key: "Enter", ctrlKey: true });
   await waitFor(() => np.calls.direct.length === 1, "Ctrl+Enter nao criou");
-  await waitFor(() => np.outcomes.length === 1);
+  await waitOutcome(np, 1);
   assert.equal(np.outcomes[0].kind, "created");
   await view.unmount();
 });

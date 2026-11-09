@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * A ENTREGA DENTRO DO "NOVO PEDIDO" (W3, 09/11/2026).
@@ -229,7 +229,7 @@ test("criar: so com endereco revisado + taxa pronta + forma; corpo, ponto e chav
   await waitFor(() => np.calls.delivery.length === 2);
   assert.equal(np.calls.delivery[1].key, sent.key);
   assert.deepEqual(np.calls.delivery[1].body, sent.body);
-  await waitFor(() => np.outcomes.length === 1, "a entrega criada nao fechou o modal");
+  await waitOutcome(np, 1, "a entrega criada nao fechou o modal");
   assert.equal(np.outcomes[0].kind, "created");
   assert.equal(np.outcomes[0].orderId, "order-9");
   await view.unmount();

@@ -1,17 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import {
-  $,
-  $$,
-  button,
-  clearHeld,
-  key,
-  OWNER,
-  settle,
-  setupNovoPedido,
-  tile,
-} from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, OWNER, settle, setupNovoPedido, tile, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O MODAL "NOVO PEDIDO" MONTADO DE VERDADE (W1, 08/11/2026).
@@ -151,7 +141,7 @@ test("cria o balcao com a chave fixa do rascunho; sem resposta congela e Tentar 
     channel: "COUNTER",
     items: [{ productId: "trufada", quantity: 1 }],
   });
-  await waitFor(() => np.outcomes.length === 1, "o modal nao fechou depois de criar");
+  await waitOutcome(np, 1, "o modal nao fechou depois de criar");
   assert.equal(np.outcomes[0].kind, "created");
   assert.equal(np.outcomes[0].orderId, "order-1");
   assert.equal(np.store.readHeld(OWNER).length, 0, "criado: o rascunho some da espera");
@@ -164,7 +154,7 @@ test("dois toques no botao nao criam dois pedidos", async () => {
   await click(tile("Batata Trufada"));
   $(".np-primary").click();
   $(".np-primary").click();
-  await waitFor(() => np.outcomes.length === 1);
+  await waitOutcome(np, 1);
   assert.equal(np.calls.direct.length, 1);
   await view.unmount();
 });
