@@ -698,8 +698,11 @@ export class IntegrationSyncService {
         intervalSeconds,
         nowValue,
       );
+      // Folga so no polling de eventos (`orders`): e o unico com piso.
       const dueBefore = new Date(
-        nowValue.getTime() - connectionIntervalSeconds * 1_000,
+        nowValue.getTime() -
+          connectionIntervalSeconds * 1_000 -
+          (stream === 'orders' ? POLLING_SCHEDULE_MARGIN_MS : 0),
       );
 
       // O intervalo e medido do ULTIMO GET de polling (`lastPollAt`), nao do
@@ -1626,7 +1629,12 @@ export class IntegrationSyncService {
           () => pageAbort.abort(),
         );
         assertWithinDeadline(executionDeadline);
-        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs);
+        // O instante em que o GET saiu DE FATO, quando o adapter sabe: a
+        // marca de antes do `pull` chega cedo demais quando o token e buscado
+        // antes do GET, e a proxima leitura saia antes dos 30 s.
+        await renewRunLease(this.prisma, run.id, leaseToken, limits.leaseMs, {
+          pollAt: pollInstantOf(page),
+        });
         if (page.records.length > limits.pageSize) {
           throw new IntegrationAdapterError(
             'INTEGRATION_PAGE_LIMIT_EXCEEDED',
@@ -3308,9 +3316,10 @@ export async function renewRunLease(
    * `lastPollAt` — o instante do GET de polling que o piso de 30 s mede
    * (P1-5). Na mesma escrita do lease, sem uma ida extra ao banco.
    */
-  options: { markPoll?: boolean } = {},
+  options: { markPoll?: boolean; pollAt?: Date | null } = {},
 ) {
   const now = new Date();
+  const lastPollAt = options.pollAt ?? (options.markPoll ? now : null);
   const renewed = await db.integrationSyncRun.updateMany({
     where: {
       id: runId,
@@ -3320,7 +3329,7 @@ export async function renewRunLease(
     },
     data: {
       leaseUntil: new Date(now.getTime() + leaseMs),
-      ...(options.markPoll ? { lastPollAt: now } : {}),
+      ...(lastPollAt ? { lastPollAt } : {}),
     },
   });
   if (renewed.count !== 1) {
@@ -3337,6 +3346,23 @@ export async function renewRunLease(
  * polling de eventos); snapshot de catalogo/fiscal nao tem essa regra.
  */
 export const POLLING_MIN_INTERVAL_MS = 30_000;
+
+/**
+ * FOLGA DO AGENDAMENTO (09/11/2026). O piso de 30 s era cumprido NO LIMITE:
+ * `lastPollAt` e gravado ANTES do GET e a proxima execucao saia aos 30,0 s.
+ * Qualquer diferenca de latencia entre duas respostas (2 s numa, 0,3 s na
+ * outra) virava intervalo de 28 s no medidor, e a rede tambem pode encurtar o
+ * intervalo que o iFood mede do lado dele. Na conta da Caserita (3 lojas) isso
+ * acendeu `POLLING_TOO_FAST` todo dia: 1 a 8 vezes por loja, minimo de 27 s.
+ * O agendamento passa a esperar o piso + esta folga; o LIMIAR do medidor
+ * continua em 30 s (`ifood-misuse-metrics.ts`).
+ *
+ * A folga cobre so o tremor da rede. O atraso GRANDE (buscar token novo antes
+ * do GET: depois de cada implantacao e a cada vencimento, 1 a 3 s) e corrigido
+ * na origem: o adapter devolve `polledAtMs`, o instante em que o GET saiu de
+ * fato, e e ele que vira `lastPollAt` (ver `pollInstantOf`).
+ */
+export const POLLING_SCHEDULE_MARGIN_MS = 1_000;
 
 /**
  * Instante do ULTIMO GET de polling desta conexao/stream, ou null.
@@ -3370,7 +3396,8 @@ export function scheduledAvailableAt(
   now: Date,
 ): Date | null {
   if (stream !== 'orders' || !lastPollAt) return null;
-  const earliest = lastPollAt.getTime() + POLLING_MIN_INTERVAL_MS;
+  const earliest =
+    lastPollAt.getTime() + POLLING_MIN_INTERVAL_MS + POLLING_SCHEDULE_MARGIN_MS;
   return earliest > now.getTime() ? new Date(earliest) : null;
 }
 
@@ -3381,7 +3408,21 @@ export function scheduledAvailableAt(
  * janela do primeiro — medido pela propria tela de uso indevido. Os outros
  * streams (snapshot de catalogo, fiscal) continuam com o backoff curto.
  */
-export const POLLING_STREAM_RETRY_FLOOR_MS = 30_000;
+/**
+ * `polledAtMs` da pagina, quando o adapter informa (iFood: o instante do GET
+ * de polling, depois do token). Valor fora de forma, ou no futuro, e
+ * ignorado: a marca de antes do `pull` continua valendo.
+ */
+export function pollInstantOf(page: unknown, nowMs = Date.now()): Date | null {
+  if (!page || typeof page !== 'object') return null;
+  const value = (page as { polledAtMs?: unknown }).polledAtMs;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  if (value <= 0 || value > nowMs) return null;
+  return new Date(value);
+}
+
+export const POLLING_STREAM_RETRY_FLOOR_MS =
+  POLLING_MIN_INTERVAL_MS + POLLING_SCHEDULE_MARGIN_MS;
 
 export function integrationRetryDelayMs(
   runId: string,
