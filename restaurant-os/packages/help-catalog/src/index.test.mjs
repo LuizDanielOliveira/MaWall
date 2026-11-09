@@ -172,6 +172,27 @@ test("receipt declaration and cashier review keep separate authority and financi
   assert.match(JSON.stringify(review.troubleshooting), /Não registre um pagamento manual/);
 });
 
+test("Orders and the Everything screen teach the New order modal; the floor table panel promises no local queue", () => {
+  // Pedidos e a Tela de Tudo abrem o mesmo "Novo pedido": nenhuma das duas
+  // ensina o painel da mesa, cujo "nao lance de novo" contradiz o modal.
+  for (const path of ["/app/orders", "/app/tudo"]) {
+    const ids = matchHelpPage(path).procedures.map((row) => row.procedureId);
+    assert.ok(ids.includes("orders.new-order"), `${path} ensina o Novo pedido`);
+    assert.equal(ids.includes("floor.send-order"), false, `${path} nao ensina o painel da mesa`);
+  }
+  const newOrder = matchHelpPage("/app/tudo").procedures.find((row) => row.procedureId === "orders.new-order");
+  assert.match(newOrder.steps[0].action["pt-BR"], /Em Pedidos ou na Tela de Tudo/);
+  assert.match(JSON.stringify(newOrder.troubleshooting), /Tentar de novo/);
+  // O painel da mesa do Salao nao tem fila local (so o app do garcom e o KDS
+  // tem): a ajuda dele nao promete envio sozinho quando a rede volta.
+  const sendOrder = matchHelpPage("/app/floor").procedures.find((row) => row.procedureId === "floor.send-order");
+  for (const locale of ["pt-BR", "en-US"]) {
+    const answers = sendOrder.troubleshooting.map((row) => row.resolution[locale]).join(" ");
+    assert.doesNotMatch(answers, /fila local|enviado sozinho|local queue|sent by itself/i);
+  }
+  assert.match(JSON.stringify(sendOrder.troubleshooting), /Repetir/);
+});
+
 test("search is deterministic, accent-insensitive and permission-aware", () => {
   const aiCatalog = catalogWithReviewedPage("dashboard.ai");
   const aiPage = aiCatalog.pages.find((page) => page.pageId === "dashboard.ai");
