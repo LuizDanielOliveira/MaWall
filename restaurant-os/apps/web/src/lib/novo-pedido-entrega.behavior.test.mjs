@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { click, input, waitFor } from "./test-support/component-harness.mjs";
+import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
 import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
@@ -491,5 +491,136 @@ test("um foco que nao achou o campo nunca e cumprido depois, no meio da digitaca
   await input($("#np-num"), "1602");
   await settle(80);
   assert.equal(document.activeElement?.id, "np-num", "um foco velho tirou o caixa do Numero");
+  await view.unmount();
+});
+
+/* ------------------ revisao da Mesa: o foco no passo da entrega ------------------ */
+
+const OUT_QUOTE = (label, point) => ({
+  lat: point.lat,
+  lng: point.lng,
+  label,
+  distanceKm: 12.4,
+  feeCents: 1200,
+  outOfRange: true,
+  originConfigured: true,
+  estimated: false,
+  etaMinutes: 30,
+  geometry: null,
+  zoneIndex: null,
+  maxKm: 10,
+  courierPay: null,
+});
+
+async function pickAguirre() {
+  await input($("#np-phone"), "15996302214");
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await waitFor(() => $("#np-num"), "o Numero nao apareceu");
+}
+
+test("19: fora da area pelo teclado: o 2o Enter vai ao 'Virar retirada', nunca aos itens sem decidir", async () => {
+  const { view } = await openDelivery({ quote: OUT_QUOTE });
+  await pickAguirre();
+  $("#np-num").focus();
+  await key($("#np-num"), { key: "Enter" });
+  await waitFor(() => $("#np-out-first"), "a cotacao fora da area nao chegou");
+  assert.equal(document.activeElement?.id, "np-num", "a resposta tirou o caixa do Numero");
+  await key($("#np-num"), { key: "Enter" });
+  await waitFor(() => document.activeElement?.id === "np-out-first", "o Enter nao levou a decisao");
+  assert.equal(tile("Batata Trufada"), undefined, "o Enter foi aos itens sem a decisao");
+  await view.unmount();
+});
+
+test("19: Enter com a taxa calculando: a resposta cumpre o pedido de seguir (tambem no 'Tentar de novo')", async () => {
+  let release;
+  const { view } = await openDelivery({ quote: () => new Promise((done) => (release = done)) });
+  await pickAguirre();
+  await click($("#np-confirm"));
+  $("#np-compl").focus();
+  await key($("#np-compl"), { key: "Enter" });
+  assert.equal(tile("Batata Trufada"), undefined, "seguiu sem a taxa");
+  await act(async () => release(undefined));
+  await waitFor(() => tile("Batata Trufada"), "a taxa chegou e o pedido de seguir se perdeu");
+  await view.unmount();
+
+  // A cotacao refeita pelo "Tentar de novo" (sem o avanco do Confirmar).
+  let attempt = 0;
+  let later;
+  const second = await openDelivery({
+    quote: () => {
+      attempt += 1;
+      return attempt === 1 ? new Error("timeout") : new Promise((done) => (later = done));
+    },
+  });
+  await pickAguirre();
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-quote-retry"), "a falha nao ofereceu Tentar de novo");
+  $("#np-quote-retry").focus();
+  await click($("#np-quote-retry"));
+  $("#np-compl").focus();
+  await key($("#np-compl"), { key: "Enter" });
+  assert.equal(tile("Batata Trufada"), undefined, "seguiu sem a taxa");
+  await act(async () => later(undefined));
+  await waitFor(() => tile("Batata Trufada"), "a taxa refeita chegou e o pedido de seguir se perdeu");
+  await second.view.unmount();
+});
+
+test("61: confirmar com a cotacao instantanea: o foco fica no Numero", async () => {
+  const { view } = await openDelivery();
+  await pickAguirre();
+  $("#np-confirm").focus();
+  await click($("#np-confirm"));
+  assert.equal(document.activeElement?.id, "np-num", "o foco nao foi ao campo vizinho na hora");
+  await settle(80);
+  assert.equal(document.activeElement?.id, "np-num", "a cotacao rapida tirou o foco do Numero");
+  await view.unmount();
+});
+
+test("63: a falta 'taxa falhou' leva ao 'Tentar de novo'; Enter no Telefone com S/N confirmado vai ao Complemento", async () => {
+  const { view } = await openDelivery({ quote: () => new Error("timeout") });
+  await click(button("novoPedido.channel.balcao"));
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"));
+  await input($("#np-phone"), "15996302214");
+  await fillName();
+  await typeAddress("rua aguirre");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-quote-retry"), "a falha nao ofereceu Tentar de novo");
+  $("#np-name").focus();
+  await click($(".np-primary"));
+  await waitFor(() => document.activeElement?.id === "np-quote-retry", "a falta nao levou ao Tentar de novo");
+  await view.unmount();
+
+  const second = await openDelivery();
+  await fillName();
+  await typeAddress("estrada ipatinga");
+  await click($("#np-addrlist .np-pop-item"));
+  await click($(".np-numrow input[type='checkbox']"));
+  await waitFor(() => $("#np-approx"), "S/N nao pediu a conferencia");
+  await click($("#np-approx"));
+  await click($("#np-confirm"));
+  await waitFor(() => second.np.calls.quotes.length === 1, "S/N conferido nao cotou");
+  $("#np-phone").focus();
+  await key($("#np-phone"), { key: "Enter" });
+  await waitFor(() => document.activeElement?.id === "np-compl", "Enter no Telefone parou no Numero desabilitado");
+  await second.view.unmount();
+});
+
+test("71: 'Tentar de novo' da cotacao deixa o foco no Numero, nunca no body", async () => {
+  let fail = true;
+  const { view } = await openDelivery({ quote: () => (fail ? new Error("timeout") : undefined) });
+  await pickAguirre();
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-quote-retry"));
+  fail = false;
+  $("#np-quote-retry").focus();
+  await click($("#np-quote-retry"));
+  await settle(80);
+  assert.equal(document.activeElement?.id, "np-num", "o foco caiu no body");
+  await waitFor(() => /R\$ 5,00/.test($(".np-fee")?.textContent ?? ""), "Tentar de novo nao cotou");
   await view.unmount();
 });

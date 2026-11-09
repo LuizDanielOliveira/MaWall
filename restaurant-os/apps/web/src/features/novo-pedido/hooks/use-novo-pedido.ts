@@ -131,9 +131,20 @@ import {
   totalOf,
   itemCount,
   pickupWhoDone,
+  deliveryClientMissing,
 } from "../model/rules";
 import type { KeyBridge } from "./use-modal-keys";
-import { modeFor, type Actions, type BuildState, type IntakeState, type Mode, type Np, type Pop, type Ui } from "../np-context";
+import {
+  modeFor,
+  type Actions,
+  type BuildState,
+  type IntakeState,
+  type Mode,
+  type Np,
+  type Pop,
+  type Ui,
+  type FocusTarget,
+} from "../np-context";
 
 /*
  * O CONTROLE DO MODAL: rascunho, tela, dados e acoes. A tela (`*.tsx`) so
@@ -219,6 +230,39 @@ const PAY_METHOD: Record<string, PaymentMethod> = {
 
 /** O foco pendente vale enquanto o pedaco do passo chega (rede lenta). */
 const PENDING_FOCUS_MS = 5_000;
+
+/**
+ * O alvo do foco: um seletor, ou o primeiro de uma lista em ordem de
+ * preferencia que existe, nao esta desabilitado e recebe foco (63).
+ */
+function focusable(root: HTMLElement | null | undefined, target: FocusTarget): HTMLElement | null {
+  if (!root) return null;
+  if (typeof target === "string") return root.querySelector<HTMLElement>(target);
+  for (const selector of target) {
+    const element = root.querySelector<HTMLElement>(selector);
+    if (!element) continue;
+    if ((element as HTMLButtonElement).disabled || element.getAttribute("aria-disabled") === "true") continue;
+    if (!element.matches("input, button, select, textarea, a[href], [tabindex]")) continue;
+    return element;
+  }
+  return null;
+}
+
+/** Onde cada falta do passo 1 leva o foco (goClient e o Enter do passo). */
+const CLIENT_FOCUS: Record<string, FocusTarget> = {
+  phone: "#np-phone",
+  name: "#np-name",
+  addr: "#np-addr",
+  num: "#np-num",
+  approx: "#np-approx",
+  confirm: "#np-confirm",
+  quote: ["#np-quote-retry", "#np-phone"],
+  out: "#np-out-first",
+  reason: "#np-reason",
+  table: [".np-table[aria-checked='true']", "#np-table-first"],
+  reopen: "#np-reopen",
+  foreign: "#np-together",
+};
 
 export function useNovoPedido(
   props: NovoPedidoProps,
@@ -700,13 +744,13 @@ export function useNovoPedido(
   // vem num pedaco sob demanda): fica pendente por pouco tempo e o passo o
   // cumpre UMA vez, ao montar. Nunca depois: um foco velho cumprido no meio
   // da digitacao tirava o caixa do campo (Referencia -> Numero).
-  const pendingFocus = useRef<{ selector: string; select: boolean; at: number } | null>(null);
+  const pendingFocus = useRef<{ selector: FocusTarget; select: boolean; at: number } | null>(null);
   const focus = useCallback(
-    (selector: string, select = false) => {
+    (selector: FocusTarget, select = false) => {
       pendingFocus.current = null;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          const element = dialogRef.current?.querySelector<HTMLElement>(selector);
+          const element = focusable(dialogRef.current, selector);
           if (!element) {
             pendingFocus.current = { selector, select, at: Date.now() };
             return;
@@ -877,7 +921,7 @@ export function useNovoPedido(
       const lack = buildMissing(groups, build.picks, build.pizza, build.sizeId);
       if (lack) {
         setUi({ build: { ...build, tried: true } });
-        focus(".np-group[data-miss] button:not([aria-disabled='true']), #np-build-add");
+        focus([".np-group[data-miss] button:not([aria-disabled='true'])", "#np-build-add"]);
         return;
       }
       const choices = choicesOf(build.picks, build.pizza, build.sizeId);
@@ -921,7 +965,7 @@ export function useNovoPedido(
       dispatch({ type: "remove", key });
       setUi({ removed: { line, index, at }, qtyKey: null });
       later(() => setUi((u) => (u.removed?.at === at ? { removed: null } : {})), 6_000);
-      focus("#np-undo-full, #np-undo-line");
+      focus(["#np-undo-full", "#np-undo-line"]);
     },
     [focus, later, setUi],
   );
@@ -932,8 +976,13 @@ export function useNovoPedido(
   // epoca, e a resposta de uma epoca velha (ponto anterior, numero anterior)
   // e descartada em vez de sobrescrever a taxa da casa nova.
   const quoteEpoch = useRef(0);
+  // O Enter pediu para seguir com a taxa calculando (19): a resposta cumpre.
+  const advanceAsked = useRef(false);
   const patchAddress = useCallback((patch: Partial<DeliveryAddress>) => {
-    if (patch.confirmed === false || patch.place !== undefined || patch.pin !== undefined) quoteEpoch.current += 1;
+    if (patch.confirmed === false || patch.place !== undefined || patch.pin !== undefined) {
+      quoteEpoch.current += 1;
+      advanceAsked.current = false;
+    }
     dispatch({ type: "address", patch });
   }, []);
 
@@ -944,19 +993,31 @@ export function useNovoPedido(
   // campo de texto: para o proximo gesto obvio.
   const afterQuote = useCallback(
     (out: boolean) => {
+      // O Enter pediu para seguir (19): a guarda de quem digita nao vale, o
+      // gesto foi dele. Sem o pedido, o foco nunca sai de um campo de texto.
+      const asked = advanceAsked.current;
+      advanceAsked.current = false;
       if (uiRef.current.tab !== "client") return;
       const root = dialogRef.current;
       const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== root && active.matches("input, textarea, select, [contenteditable]")) return;
-      const idle = !active || active === document.body || active === root || Boolean(active.closest(".np-client"));
-      if (!idle) return;
+      if (!asked) {
+        if (active instanceof HTMLElement && active !== root && active.matches("input, textarea, select, [contenteditable]")) return;
+        const idle = !active || active === document.body || active === root || Boolean(active.closest(".np-client"));
+        if (!idle) return;
+      }
       if (out) {
         focus("#np-out-first");
         return;
       }
-      focus(draftRef.current.customer.name.trim().length < 2 ? "#np-name" : "#np-go-menu");
+      const named = draftRef.current.customer.name.trim().length >= 2;
+      if (asked && named) {
+        setUi({ tab: "menu", view: "menu" });
+        focus("#np-search");
+        return;
+      }
+      focus(named ? "#np-go-menu" : "#np-name");
     },
-    [dialogRef, focus],
+    [dialogRef, focus, setUi],
   );
 
   const runQuote = useCallback(
@@ -995,14 +1056,19 @@ export function useNovoPedido(
             },
           },
         });
-        if (advance) afterQuote(quote.outOfRange);
+        if (advance || advanceAsked.current) afterQuote(quote.outOfRange);
       } catch {
         if (mine !== quoteEpoch.current) return;
         // A cotacao falhou: o ponto continua valido, a taxa nao. Nunca zero.
         dispatch({ type: "address", patch: { quote: { state: "error" } } });
+        // Quem pediu para seguir vai ao "Tentar de novo" (19).
+        if (advanceAsked.current) {
+          advanceAsked.current = false;
+          focus("#np-quote-retry");
+        }
       }
     },
-    [afterQuote, token],
+    [afterQuote, focus, token],
   );
 
   const confirmAddress = useCallback(
@@ -1025,14 +1091,15 @@ export function useNovoPedido(
         focus("#np-approx");
         return;
       }
+      // O botao some com a confirmacao: o foco vai ao campo vizinho AGORA, com
+      // o botao e os campos ainda na tela. Num quadro depois, uma cotacao que
+      // voltasse antes acharia o foco no body e o levaria embora (61).
+      if (!auto && document.activeElement?.id === "np-confirm") {
+        focusable(dialogRef.current, ["#np-num", "#np-compl"])?.focus({ preventScroll: true });
+      }
       const next = { ...address, confirmed: true, tried: false };
       dispatch({ type: "address", patch: { confirmed: true, tried: false } });
       void runQuote(next, true);
-      // O botao some com a confirmacao: o foco fica no numero (o campo vizinho),
-      // nunca no nome (uma lista de selecao `#a, #b` acha o primeiro da pagina).
-      if (!auto && document.activeElement?.id === "np-confirm") {
-        focus(dialogRef.current?.querySelector("#np-num:not(:disabled)") ? "#np-num" : "#np-compl");
-      }
     },
     [dialogRef, focus, patchAddress, runQuote],
   );
@@ -1071,7 +1138,7 @@ export function useNovoPedido(
         return;
       }
       if (channel === "mesa") {
-        focus(toClient ? ".np-table[aria-checked='true'], #np-table-first, #np-tables-retry" : "#np-search");
+        focus(toClient ? [".np-table[aria-checked='true']", "#np-table-first", "#np-tables-retry"] : "#np-search");
         return;
       }
       focus(channel === "retirada" && toClient ? "#np-who-phone" : "#np-search");
@@ -1113,8 +1180,15 @@ export function useNovoPedido(
     },
     confirmAddress: (auto, patch) => confirmAddress(auto, patch),
     requote: () => {
-      const address = addressOf(draftRef.current);
-      if (address.confirmed) void runQuote(address);
+      const current = draftRef.current;
+      const address = addressOf(current);
+      if (!address.confirmed || isFrozen(current)) return;
+      // O "Tentar de novo" sai da tela com o "Calculando": o foco vai a um
+      // campo estavel do passo, nunca ao body nem aos itens (71).
+      if (document.activeElement?.id === "np-quote-retry") {
+        focusable(dialogRef.current, ["#np-num", "#np-compl"])?.focus({ preventScroll: true });
+      }
+      void runQuote(address);
     },
     movePin: (point: Point) => {
       const current = draftRef.current;
@@ -1178,23 +1252,22 @@ export function useNovoPedido(
     goClient: () => {
       setUi({ tab: "client", view: "menu", pop: null, popAnchor: null });
       const lack = missing?.client ? missing.focus : null;
-      const target: Record<string, string> = {
-        name: "#np-name",
-        addr: "#np-addr",
-        num: "#np-num",
-        approx: "#np-approx",
-        confirm: "#np-confirm",
-        quote: "#np-quote-retry, #np-phone",
-        out: "#np-out-first",
-        reason: "#np-reason",
-        table: ".np-table[aria-checked='true'], #np-table-first",
-        reopen: "#np-reopen",
-        foreign: "#np-together",
-      };
-      const fallback = draftRef.current.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone";
-      focus((lack && target[lack]) || fallback);
+      const fallback = draftRef.current.channel === "mesa" ? CLIENT_FOCUS.table : "#np-phone";
+      focus((lack && CLIENT_FOCUS[lack]) || fallback);
     },
     flushFocus,
+    advanceClient: () => {
+      const lack = deliveryClientMissing(draftRef.current);
+      if (!lack) {
+        actions.toItems();
+        return;
+      }
+      if (lack.code === "quoting") {
+        advanceAsked.current = true;
+        return;
+      }
+      focus(lack.focus === "quote" ? ["#np-quote-retry"] : CLIENT_FOCUS[lack.focus] ?? "#np-phone");
+    },
     toItems: () => {
       setUi({ tab: "menu", view: "menu" });
       focus(uiRef.current.view === "build" ? ".np-build [data-first]" : "#np-search");
@@ -1237,7 +1310,7 @@ export function useNovoPedido(
       // So a intencao: nada sai agora. Desistir (outra mesa, Esc, espera)
       // deixa a conta pedida como estava.
       dispatch({ type: "tablePatch", patch: { reopen: true } });
-      focus("#np-go-menu, #np-keepbill");
+      focus(["#np-go-menu", "#np-keepbill"]);
     },
     keepBill: () => {
       dispatch({ type: "tablePatch", patch: { reopen: false } });
@@ -1247,7 +1320,7 @@ export function useNovoPedido(
       const current = draftRef.current;
       if (!current.table || !foreignPending.length) return;
       dispatch({ type: "tablePatch", patch: { together: [...current.table.together, ...foreignPending] } });
-      focus(current.lines.length ? ".np-primary" : "#np-go-menu, #np-skip");
+      focus(current.lines.length ? ".np-primary" : ["#np-go-menu", "#np-skip"]);
     },
 
     tapProduct,
@@ -1455,7 +1528,7 @@ export function useNovoPedido(
         view: (u.view === "conferir" && lack.focus === "search") || lack.client ? "menu" : u.view,
         whoOpen: lack.focus === "who" ? true : u.whoOpen,
       }));
-      const target = {
+      const targets: Record<string, FocusTarget> = {
         build: "#np-build-add",
         lines: ".np-line[data-bad] .np-fix",
         who: "#np-who-name",
@@ -1470,17 +1543,19 @@ export function useNovoPedido(
         num: "#np-num",
         approx: "#np-approx",
         confirm: "#np-confirm",
-        quote: "#np-quote-retry, .np-fee",
+        // A taxa calculando nao tem alvo: o foco fica onde esta (63).
+        quote: ["#np-quote-retry"],
         out: "#np-out-first",
         reason: "#np-reason",
-        table: ".np-table[aria-checked='true'], #np-table-first",
+        table: CLIENT_FOCUS.table,
         reopen: "#np-reopen",
         foreign: "#np-together",
-        intake: "#np-intake-retry, .np-primary",
+        intake: ["#np-intake-retry", ".np-primary"],
         pickBrand: "#np-brand",
-        note: "#np-note, #np-note-btn",
-      }[lack.focus];
-      focus(target);
+        note: ["#np-note", "#np-note-btn"],
+      };
+      const target = targets[lack.focus];
+      if (target) focus(target);
     },
     openPop: (pop: Pop, anchor) => {
       setUi((u) => (u.pop?.id === pop.id && !("confirm" in pop && pop.confirm) ? { pop: null, popAnchor: null } : { pop, popAnchor: anchor ?? u.popAnchor }));
@@ -1504,7 +1579,7 @@ export function useNovoPedido(
       dispatch({ type: "load", draft: next });
       const toClient = needsStep1(next, mode);
       setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
-      focus(toClient ? (next.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone") : "#np-search");
+      focus(toClient ? (next.channel === "mesa" ? CLIENT_FOCUS.table : "#np-phone") : "#np-search");
     },
     focus,
   };

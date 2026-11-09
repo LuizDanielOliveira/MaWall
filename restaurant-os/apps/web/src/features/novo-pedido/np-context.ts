@@ -188,6 +188,9 @@ export type Np = {
   keys: RefObject<KeyBridge>;
 };
 
+/** Alvo de foco: um seletor, ou seletores em ordem de preferencia. */
+export type FocusTarget = string | readonly string[];
+
 export type Actions = {
   setChannel: (channel: Channel) => void;
   tapProduct: (entry: CatalogEntry, from: HTMLElement | null, qty?: number) => void;
@@ -215,7 +218,12 @@ export type Actions = {
   openPop: (pop: Pop, anchor: HTMLElement | null) => void;
   closePop: () => void;
   resumeHeld: (key: string) => void;
-  focus: (selector: string, select?: boolean) => void;
+  /**
+   * Foco no proximo quadro. Uma lista (array) e uma ordem de preferencia: o
+   * primeiro que existe, nao esta desabilitado e recebe foco (63). Uma string
+   * com virgula acharia o primeiro da PAGINA, nunca o preferido.
+   */
+  focus: (selector: FocusTarget, select?: boolean) => void;
   /* entrega (W3) */
   /** Muda o endereco; o que muda o ponto desfaz a confirmacao. */
   address: (patch: Partial<DeliveryAddress>) => void;
@@ -233,6 +241,12 @@ export type Actions = {
   flushFocus: () => void;
   /** Vai para os itens (passo 2). */
   toItems: () => void;
+  /**
+   * O Enter (gesto) no passo da entrega com o endereco confirmado: aos itens
+   * so com o cliente pronto; senao, ao que falta no proprio passo. Com a taxa
+   * calculando, o pedido de seguir fica guardado e a resposta o cumpre (19).
+   */
+  advanceClient: () => void;
   /* mesa (W4) */
   /** `advance`: Enter ou Espaco na mesa, que segue aos itens quando nada trava. */
   pickTable: (tableId: string, options?: { advance?: boolean }) => void;

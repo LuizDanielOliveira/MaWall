@@ -125,7 +125,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     // O Conferir fecha primeiro e o operador volta a aba de onde veio (L2-7).
     if (ui.view === "conferir") {
       setUi({ view: "menu" });
-      act.focus(mode !== "wide" && ui.tab === "cart" ? "#np-cartmenu" : ".np-more, #np-search");
+      act.focus(mode !== "wide" && ui.tab === "cart" ? "#np-cartmenu" : [".np-more", "#np-search"]);
       return;
     }
     if (mode !== "wide" && ui.tab === "cart") {
@@ -147,7 +147,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     onSearch: () => {
       const { ui, setUi, act } = np;
       if (ui.view === "build" && ui.build) {
-        act.focus("#np-flv-q, .np-build [data-first]", true);
+        act.focus(["#np-flv-q", ".np-build [data-first]"], true);
         return;
       }
       setUi({ view: "menu", tab: "menu", build: null });
@@ -755,7 +755,7 @@ function StepTabs() {
           onClick={() => {
             setUi({ tab: id, view: "menu" });
             if (id === "menu") np.act.focus("#np-search");
-            if (id === "client") np.act.focus(draft.channel === "mesa" ? ".np-table[aria-checked='true'], #np-table-first" : "#np-phone");
+            if (id === "client") np.act.focus(draft.channel === "mesa" ? [".np-table[aria-checked='true']", "#np-table-first"] : "#np-phone");
           }}
         >
           <span className="np-no">{id === "client" && stepDone ? <Check size={14} aria-hidden="true" /> : index + 1}</span>

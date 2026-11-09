@@ -308,7 +308,11 @@ test("W3: observacao do item e da entrega so com o servidor que as guarda", () =
 
 test("W3: a cotacao pronta nunca troca o passo; so o foco anda, e nunca tira o foco de um campo", () => {
   const after = controller.slice(controller.indexOf("const afterQuote = useCallback("), controller.indexOf("const runQuote = useCallback("));
-  assert.doesNotMatch(after, /setUi\(/, "a cotacao pronta troca o passo sozinha");
+  // So o Enter de quem pediu para seguir com a taxa calculando leva aos itens
+  // quando ela chega (revisao da Mesa, 19); a resposta sozinha, nunca.
+  const gesture = /if \(asked && named\) \{\s*setUi\(\{ tab: "menu", view: "menu" \}\);\s*focus\("#np-search"\);\s*return;\s*\}/;
+  assert.match(after, gesture, "o pedido de seguir do Enter mudou de forma");
+  assert.doesNotMatch(after.replace(gesture, ""), /setUi\(/, "a cotacao pronta troca o passo sozinha");
   assert.match(after, /active\.matches\("input, textarea, select, \[contenteditable\]"\)\) return;/);
 });
 

@@ -195,7 +195,7 @@ export function Conferir() {
 
   const back = () => {
     np.setUi({ view: "menu" });
-    np.act.focus(".np-more, #np-search");
+    np.act.focus([".np-more", "#np-search"]);
   };
 
   return (

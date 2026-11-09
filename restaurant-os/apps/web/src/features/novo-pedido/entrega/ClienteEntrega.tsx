@@ -200,7 +200,7 @@ function ClientForm() {
     if (!address.place) np.act.focus("#np-addr");
     else if (needsNumber(address)) np.act.focus("#np-num");
     else if (!address.confirmed) np.act.confirmAddress();
-    else np.act.toItems();
+    else np.act.advanceClient();
   };
 
   return (
@@ -261,7 +261,18 @@ function ClientForm() {
               if (listKeys(event)) return;
               if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
                 event.preventDefault();
-                np.act.focus(name.trim().length >= 2 ? (address.place ? "#np-num, #np-confirm" : "#np-addr") : "#np-name");
+                // Como o protocolo do Nome, mas so movendo o foco (63).
+                np.act.focus(
+                  name.trim().length < 2
+                    ? "#np-name"
+                    : !address.place
+                      ? "#np-addr"
+                      : needsNumber(address)
+                        ? "#np-num"
+                        : !address.confirmed
+                          ? "#np-confirm"
+                          : ["#np-num", "#np-compl"],
+                );
               }
             }}
           />
@@ -536,7 +547,7 @@ function NumberRow({ address, frozen }: { address: DeliveryAddress; frozen: bool
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
               event.preventDefault();
-              if (address.confirmed) np.act.toItems();
+              if (address.confirmed) np.act.advanceClient();
               else np.act.confirmAddress();
             }
           }}
@@ -599,7 +610,7 @@ function ComplementRow({ address, frozen }: { address: DeliveryAddress; frozen: 
     if (event.key !== "Enter" || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     if (!address.confirmed) np.act.confirmAddress();
-    else np.act.toItems();
+    else np.act.advanceClient();
   };
   return (
     <div className="np-field np-complfield">
@@ -777,7 +788,7 @@ function OutBox() {
             onKeyDown={(event) => {
               if (event.key === "Enter" && address.reason.trim().length >= 3) {
                 event.preventDefault();
-                np.act.toItems();
+                np.act.advanceClient();
               }
             }}
           />
