@@ -388,10 +388,16 @@ export function unconfirmed(patch: Partial<DeliveryAddress>): Partial<DeliveryAd
 
 /**
  * A rua que nao cabe encolhe sem cortar palavra: abrevia o tipo (Rua -> R.,
- * Avenida -> Av., Estrada -> Estr.) e depois tira palavras do meio, sempre
- * mantendo a ultima (R5 da critica: "Estr. do Ipatinga, 4200", nunca
- * "Estrada d..., 4200").
+ * Avenida -> Av., Estrada -> Estr.) e so depois tira palavras do meio, sempre
+ * com a reticencia no lugar delas e mantendo a primeira e a ultima (R5 da
+ * critica: "Estr. do Ipatinga, 4200", nunca "Estrada d..., 4200"). Sem a
+ * reticencia, "Avenida Doutor Antonio Carlos Comitre" virava "Av. Doutor
+ * Comitre", uma rua que nao existe, e duas ruas viravam iguais (critico M6).
+ * `FitStreet` so usa as formas cortadas quando nem a inteira cabe em duas
+ * linhas.
  */
+export const STREET_CUT = "…";
+
 const STREET_ABBR: Array<[RegExp, string]> = [
   [/^Rua(?=\s)/, "R."],
   [/^Avenida(?=\s)/, "Av."],
@@ -418,12 +424,13 @@ export function streetCandidates(full: string): string[] {
   const words = short.split(/\s+/);
   const head = typed ? [words[0]] : [];
   const rest = typed ? words.slice(1) : words;
-  if (rest.length > 1) {
+  if (rest.length > 2) {
+    const first = rest[0];
     const last = rest[rest.length - 1];
-    let middle = rest.slice(0, -1);
+    let middle = rest.slice(1, -1);
     while (middle.length) {
       middle = middle.slice(0, -1);
-      out.push([...head, ...middle, last].join(" "));
+      out.push([...head, first, ...middle, STREET_CUT, last].join(" "));
     }
   }
   return out;

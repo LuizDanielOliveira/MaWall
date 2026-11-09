@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Reac
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
-import { streetCandidates } from "../model/entrega";
+import { STREET_CUT, streetCandidates } from "../model/entrega";
 
 /*
  * Pecas pequenas do modal. Comentario sem acento (catraca de i18n).
@@ -194,8 +194,10 @@ export function PopFrame({ label, children, focusKey, className }: { label: stri
 }
 
 /**
- * A rua que cabe numa linha sem cortar palavra (R5): a forma inteira, depois
- * o tipo abreviado (R., Av., Estr.), depois sem palavras do meio. O numero
+ * A rua que cabe sem cortar palavra (R5): numa linha, a forma inteira ou com
+ * o tipo abreviado (R., Av., Estr.); senao, em duas linhas, a mesma ordem; so
+ * quando nem assim cabe, sem palavras do meio e com a reticencia no lugar
+ * delas (M6: "Av. Doutor Comitre" era uma rua que nao existe). O numero
  * (`tail`) nunca sai. O nome inteiro fica no `title`.
  */
 export function FitStreet({ street, tail }: { street: string; tail: string }) {
@@ -211,14 +213,15 @@ export function FitStreet({ street, tail }: { street: string; tail: string }) {
     const options = streetCandidates(street);
     host.removeAttribute("data-wrap");
     let chosen: string | null = null;
-    for (const option of options) {
+    // Numa linha, so o nome inteiro (abreviar o tipo nao muda a rua).
+    for (const option of options.filter((candidate) => !candidate.includes(STREET_CUT))) {
       element.textContent = option;
       if (host.scrollWidth <= host.clientWidth + 0.5) {
         chosen = option;
         break;
       }
     }
-    // Nem a forma mais curta cabe numa linha: a rua quebra em 2 linhas (por
+    // O nome inteiro nao cabe numa linha: a rua quebra em 2 linhas (por
     // palavras), na forma mais longa que ainda cabe nas duas com o numero.
     const nextWrap = chosen === null;
     if (nextWrap) {
