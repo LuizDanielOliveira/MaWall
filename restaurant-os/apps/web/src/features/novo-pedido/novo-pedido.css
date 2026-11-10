@@ -1566,20 +1566,53 @@
   }
 }
 
-/* Borda e os outros grupos da pizza: grade de colunas iguais, valor embaixo do nome. */
-.np-borda .np-opts {
+/*
+ * As opcoes de todo grupo da montagem (massa e borda, tamanho, extras, radio
+ * ou caixa): grade com as colunas que a largura medida comporta
+ * (`model/option-layout.ts`). O nome quebra em ate 2 linhas e o preco fica na
+ * linha dele; nenhum chip corta texto nem passa por cima do vizinho (a grade
+ * fixa de 92 px com o texto sem quebra imprimia os nomes longos uns sobre os
+ * outros). Os numeros da medida sao estes: respiro 5/10, nome 14 x 1,2, preco
+ * 12 x 1,2, espaco 6.
+ */
+.np-opts.np-optgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(var(--np-opt-cols, 1), minmax(0, 1fr));
+  gap: 6px;
 }
 
-.np-borda .np-chip {
-  flex-direction: column;
-  justify-content: center;
-  gap: 0;
-  padding: 2px 8px;
+.np-optgrid .np-chip {
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 5px 10px;
   border-radius: var(--ros-radius-sm);
-  line-height: 1.15;
-  text-align: center;
+  line-height: 1.2;
+  text-align: left;
+  white-space: normal;
+}
+
+.np-optgrid .np-ctx {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.np-optgrid .np-nm {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: break-word;
+}
+
+.np-optgrid .np-pr {
+  white-space: nowrap;
+}
+
+/* O tamanho divide a linha com o titulo quando cabe; senao desce inteiro. */
+.np-pzsize .np-optgrid {
+  flex: 1 1 260px;
 }
 
 .np-flvgroup {
