@@ -48,6 +48,7 @@ import type {
   TicketChannelInfo,
   TicketDocumentData,
 } from './documents.types';
+import { adjustmentReasonText, asciiUpper } from '../orders/order-adjustments';
 
 /** Texto util ou nada — string vazia nao e dado. */
 function textOrNull(value: unknown): string | null {
@@ -670,6 +671,7 @@ export class DocumentsService {
       serviceFeeCents: bill.serviceFeeCents,
       discountCents: bill.discountCents,
       totalCents: bill.totalCents,
+      ...billAdjustmentTexts(bill),
     };
 
     const branch = this.withBrand(
@@ -705,6 +707,7 @@ export class DocumentsService {
       discountCents: bill.discountCents,
       totalCents: bill.totalCents,
       paidCents: bill.paidCents,
+      ...billAdjustmentTexts(bill),
       status: bill.status,
       payments: bill.payments.map((payment) => ({
         method: payment.method,
@@ -1032,4 +1035,43 @@ export class DocumentsService {
 
     return { ok: true };
   }
+}
+
+/**
+ * OS AJUSTES DA CONTA NO PAPEL (10/11/2026): o motivo do desconto, o servico
+ * trocado e quem aprovou, ja em ASCII maiusculo.
+ */
+export function billAdjustmentTexts(bill: {
+  discountReason?: string | null;
+  discountNote?: string | null;
+  discountApprovedByName?: string | null;
+  serviceFeeOverridePercent?: number | null;
+  serviceReason?: string | null;
+  serviceNote?: string | null;
+  serviceApprovedByName?: string | null;
+}) {
+  const serviceReason = adjustmentReasonText(
+    bill.serviceReason,
+    bill.serviceNote,
+  );
+  const override = bill.serviceFeeOverridePercent;
+  return {
+    discountReasonText: adjustmentReasonText(
+      bill.discountReason,
+      bill.discountNote,
+    ),
+    serviceText:
+      override === null || override === undefined
+        ? null
+        : override === 0
+          ? `SEM SERVICO${serviceReason ? ` (${serviceReason})` : ''}`
+          : `SERVICO ${override}%${serviceReason ? ` (${serviceReason})` : ''}`,
+    approvedBy: [
+      ...new Set(
+        [bill.discountApprovedByName, bill.serviceApprovedByName]
+          .filter((name): name is string => Boolean(name?.trim()))
+          .map(asciiUpper),
+      ),
+    ],
+  };
 }

@@ -46,6 +46,11 @@ interface BillData {
   totalCents: number;
   paidCents?: number;
   payments?: Array<{ method: string; amountCents: number }>;
+  /** Ajustes (10/11/2026), ja em ASCII maiusculo. */
+  discountReasonText?: string | null;
+  /** "SEM SERVICO (CORTESIA)" ou "SERVICO 5% (CLIENTE FREQUENTE)". */
+  serviceText?: string | null;
+  approvedBy?: string[];
 }
 
 interface PaymentReceiptData {
@@ -568,15 +573,20 @@ function renderTicketCharge(
   }
   if (charge.discountCents > 0) {
     builder.row(
-      charge.discountLabel
-        ? `Desconto (${printableText(charge.discountLabel)})`
-        : 'Desconto',
+      charge.discountReasonText
+        ? `DESCONTO (${printableText(charge.discountReasonText)})`
+        : charge.discountLabel
+          ? `Desconto (${printableText(charge.discountLabel)})`
+          : 'Desconto',
       `-${money(charge.discountCents, branch)}`,
     );
   }
   builder.hr('-');
   wideRow(builder, 'TOTAL', money(charge.totalCents, branch));
   builder.hr('-');
+  for (const name of charge.approvedBy ?? []) {
+    builder.line(`APROVADO ${printableText(name)}`);
+  }
 
   if (charge.status === 'PAID') {
     wideCentered(builder, 'PAGO');
@@ -876,10 +886,20 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
 
   builder.hr().row('Subtotal', money(data.subtotalCents, envelope.branch));
   if (data.serviceFeeCents > 0) {
-    builder.row('Serviço', money(data.serviceFeeCents, envelope.branch));
+    builder.row(
+      data.serviceText ? printableText(data.serviceText) : 'Serviço',
+      money(data.serviceFeeCents, envelope.branch),
+    );
+  } else if (data.serviceText) {
+    builder.line(printableText(data.serviceText));
   }
   if (data.discountCents > 0) {
-    builder.row('Desconto', `-${money(data.discountCents, envelope.branch)}`);
+    builder.row(
+      data.discountReasonText
+        ? `DESCONTO (${printableText(data.discountReasonText)})`
+        : 'Desconto',
+      `-${money(data.discountCents, envelope.branch)}`,
+    );
   }
   builder
     .hr('=')
@@ -889,6 +909,10 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
     .doubleHeight(false)
     .bold(false)
     .hr('=');
+
+  for (const name of data.approvedBy ?? []) {
+    builder.line(`APROVADO ${printableText(name)}`);
+  }
 
   if (data.payments && data.payments.length > 0) {
     builder.hr();
