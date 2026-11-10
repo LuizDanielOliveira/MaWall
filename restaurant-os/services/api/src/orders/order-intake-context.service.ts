@@ -32,6 +32,16 @@ export const ORDER_INTAKE_FEATURES = Object.freeze([
   'item-notes',
   // `note` livre em `POST /delivery`, que o endereco nao apaga mais.
   'delivery-note',
+  // Ajustes do pedido (10/11/2026, `order-adjustments.ts`): desconto com
+  // motivo em `POST /orders/direct` e `POST /delivery`; taxa trocada em
+  // `POST /delivery`; acrescimo; servico da conta (`PATCH /bills/:id/service`);
+  // aprovacao do gerente (`POST /auth/step-up/approve` e a lista de quem
+  // aprova em `GET /auth/step-up/approvers`).
+  'order-discount',
+  'delivery-fee-override',
+  'order-surcharge',
+  'bill-service-adjust',
+  'manager-approval',
 ] as const);
 
 export type OrderIntakeFeature = (typeof ORDER_INTAKE_FEATURES)[number];

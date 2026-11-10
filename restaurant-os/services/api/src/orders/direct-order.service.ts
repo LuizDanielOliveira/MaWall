@@ -39,6 +39,14 @@ import {
   NO_ACTIVE_STATION_MESSAGE,
   saleAvailabilityBlocker,
 } from '../products/sale-availability';
+import { randomUUID } from 'node:crypto';
+import type { Approver } from '../auth/approval-grant.service';
+import {
+  planPanelDiscount,
+  planPanelSurcharge,
+  type PanelDiscountInput,
+  type PanelSurchargeInput,
+} from './order-adjustments';
 
 export type DirectOrderInput = {
   channel: Exclude<OrderChannel, 'DINE_IN'>;
@@ -94,6 +102,23 @@ export type DirectOrderInput = {
    * total desta transacao (na entrega, ja com a taxa).
    */
   paymentIntent?: PanelPaymentIntentInput;
+  /**
+   * AJUSTES DO PAINEL (10/11/2026, ver `order-adjustments.ts`): desconto com
+   * motivo sobre os ITENS e um acrescimo. Conferidos AQUI, dentro da
+   * transacao, contra o subtotal dos itens que o banco precificou. O desconto
+   * e autorizado (comprovante do gerente, ou a permissao de quem lanca) pelo
+   * chamador, DENTRO da mesma transacao: pedido que nao nasce devolve o
+   * comprovante.
+   */
+  panelAdjustments?: {
+    discount?: PanelDiscountInput | null;
+    surcharges?: PanelSurchargeInput[] | null;
+    authorizeDiscount?: (
+      tx: Prisma.TransactionClient,
+      discountCents: number,
+      orderId: string,
+    ) => Promise<Approver | null>;
+  };
   items: Array<{
     productId: string;
     quantity: number;
@@ -271,6 +296,11 @@ export class DirectOrderService {
       input.paymentIntent && origin === OrderOrigin.INTERNAL
         ? await this.settings.getBranchSettings(user)
         : null;
+    // As regras de desconto da filial valem aqui como no `PATCH .../discount`.
+    const discountSettings =
+      (input.panelAdjustments?.discount?.discountCents ?? 0) > 0
+        ? (intentSettings ?? (await this.settings.getBranchSettings(user)))
+        : null;
 
     const {
       streetSale,
@@ -291,7 +321,29 @@ export class DirectOrderService {
         return sum + unit * requested.quantity;
       }, 0);
       const extraFeeCents = Math.max(0, input.extraFeeCents ?? 0);
-      const discountCents = Math.max(0, input.discountCents ?? 0);
+      const panel = input.panelAdjustments;
+      const panelDiscount = panel?.discount
+        ? planPanelDiscount(subtotalCents, panel.discount)
+        : null;
+      const surcharge = planPanelSurcharge(panel?.surcharges);
+      const surchargeCents = surcharge?.cents ?? 0;
+      if (panelDiscount && (input.discountCents ?? 0) > 0) {
+        throw new BadRequestException('Pedido com dois descontos.');
+      }
+      if (panelDiscount && discountSettings) {
+        assertBranchDiscountRules(
+          discountSettings,
+          panelDiscount.cents,
+          subtotalCents,
+        );
+      }
+      const orderId = randomUUID();
+      const discountApprover =
+        panelDiscount && panel?.authorizeDiscount
+          ? await panel.authorizeDiscount(tx, panelDiscount.cents, orderId)
+          : null;
+      const discountCents =
+        Math.max(0, input.discountCents ?? 0) + (panelDiscount?.cents ?? 0);
       /*
        * A SOMA DAS LINHAS DA CONTA: comida mais taxa, sem o desconto.
        *
@@ -299,7 +351,7 @@ export class DirectOrderService {
        * `bill.create` abaixo para o porque. Ele sai do total, e o total e o que
        * o cliente paga.
        */
-      const billLinesCents = subtotalCents + extraFeeCents;
+      const billLinesCents = subtotalCents + extraFeeCents + surchargeCents;
       // Piso em zero: um cupom maior que a conta nao pode fazer o restaurante
       // dever dinheiro ao cliente. `CouponsService` ja limita o desconto ao
       // subtotal; este piso e a rede embaixo, para o dia em que outro chamador
@@ -337,6 +389,7 @@ export class DirectOrderService {
 
       const order = await tx.order.create({
         data: {
+          id: orderId,
           tenantId: user.tenantId,
           branchId,
           brandId: input.brandId ?? null,
@@ -350,6 +403,13 @@ export class DirectOrderService {
           fulfillmentNote: input.fulfillmentNote?.trim() || null,
           paymentIntent: paymentIntent?.paymentIntent ?? null,
           cashTenderedCents: paymentIntent?.cashTenderedCents ?? null,
+          discountCents,
+          discountReason: panelDiscount?.reason ?? null,
+          discountNote: panelDiscount?.note ?? null,
+          discountApprovedById: discountApprover?.id ?? null,
+          discountApprovedByName: discountApprover?.name ?? null,
+          surchargeName: surcharge?.name ?? null,
+          surchargeCents,
           subtotalCents,
           totalCents,
           status: hasProduction
@@ -515,6 +575,10 @@ export class DirectOrderService {
           subtotalCents: billLinesCents,
           serviceFeeCents: 0,
           discountCents,
+          discountReason: panelDiscount?.reason ?? null,
+          discountNote: panelDiscount?.note ?? null,
+          discountApprovedById: discountApprover?.id ?? null,
+          discountApprovedByName: discountApprover?.name ?? null,
           totalCents,
         },
       });
@@ -546,6 +610,22 @@ export class DirectOrderService {
                   quantity: 1,
                   unitPriceCents: extraFeeCents,
                   totalCents: extraFeeCents,
+                },
+              ]
+            : []),
+          // O acrescimo e uma linha da conta como a taxa: entra no subtotal da
+          // conta (`billLinesCents`) e o desconto nunca o alcanca.
+          ...(surcharge
+            ? [
+                {
+                  tenantId: user.tenantId,
+                  branchId,
+                  billId: bill.id,
+                  orderItemId: null,
+                  nameSnapshot: surcharge.name,
+                  quantity: 1,
+                  unitPriceCents: surcharge.cents,
+                  totalCents: surcharge.cents,
                 },
               ]
             : []),
@@ -1072,5 +1152,33 @@ export class DirectOrderService {
 
   private json(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+}
+
+/**
+ * As duas regras de desconto da filial (Configuracoes > Caixa), as mesmas do
+ * `PATCH /bills/:id/discount`: desconto ligado e dentro do teto percentual
+ * sobre os itens.
+ */
+export function assertBranchDiscountRules(
+  settings: { allowDiscounts: boolean; defaultDiscountLimitPercent: number },
+  discountCents: number,
+  itemsSubtotalCents: number,
+) {
+  if (!settings.allowDiscounts) {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'BILL_DISCOUNTS_DISABLED',
+      message: 'Descontos estão desabilitados nas configurações da filial.',
+    });
+  }
+  const percent =
+    itemsSubtotalCents > 0 ? (discountCents / itemsSubtotalCents) * 100 : 0;
+  if (percent > settings.defaultDiscountLimitPercent) {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'BILL_DISCOUNT_OVER_LIMIT',
+      message: `Desconto de ${Math.round(percent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
+    });
   }
 }

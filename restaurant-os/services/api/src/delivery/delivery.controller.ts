@@ -46,6 +46,10 @@ import { DeliveryRunReplanService } from './delivery-run-replan.service';
 import { DeliveryRunService } from './delivery-run.service';
 import { DeliveryIncidentService } from './delivery-incident.service';
 import { DeliveryService } from './delivery.service';
+import { ApprovalGrantService } from '../auth/approval-grant.service';
+import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
+import { panelAdjustmentsFrom } from '../orders/panel-adjustments-input';
 import {
   AddressSearchDto,
   AssignDeliveryDto,
@@ -163,6 +167,12 @@ export class DeliveryController {
      * injeta de verdade.
      */
     @Optional() private readonly replans?: DeliveryRunReplanService,
+    /*
+     * AJUSTES DO PEDIDO (10/11/2026): comprovante do gerente e o limite do
+     * desconto alto. No FIM pelo mesmo contrato de construcao por posicao.
+     */
+    @Optional() private readonly approvals?: ApprovalGrantService,
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
   ) {}
 
   /*
@@ -517,6 +527,7 @@ export class DeliveryController {
   async create(
     @CurrentUser() user: JwtPayload,
     @Body() body: CreateDeliveryDto,
+    @CurrentPermissions() permissions: string[] = [],
   ) {
     /*
      * A VENDA ESTA COMECANDO, E COMECAR E O QUE A DOUTRINA FECHA.
@@ -560,6 +571,38 @@ export class DeliveryController {
           }
         : {}),
       items: body.items,
+      panelAdjustments: panelAdjustmentsFrom(
+        body,
+        user,
+        permissions,
+        this.approvals,
+        (cents) =>
+          this.financialStepUp?.isHighDiscount(cents) ?? cents >= 5_000,
+      ),
+      ...(body.deliveryFeeOverrideCents !== undefined
+        ? {
+            feeOverride: {
+              cents: body.deliveryFeeOverrideCents,
+              reason: body.deliveryFeeOverrideReason ?? null,
+              note: body.deliveryFeeOverrideNote ?? null,
+              // Dentro da transacao do pedido: entrega que nao nasce devolve o
+              // comprovante. Quem tem a permissao troca sem gerente.
+              authorize: (tx, cents, orderId) => {
+                if (!this.approvals) {
+                  throw new ServiceUnavailableException(
+                    'Aprovação indisponível.',
+                  );
+                }
+                return this.approvals.authorizeWithin(tx, user, permissions, {
+                  action: 'order.delivery_fee.override',
+                  amountCents: cents,
+                  token: body.deliveryFeeApprovalToken ?? null,
+                  ref: `order:${orderId}`,
+                });
+              },
+            },
+          }
+        : {}),
     });
   }
 

@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { ITEM_NOTE_MAX_LENGTH, trimmedOrAbsent } from './optional-text';
 import { PanelPaymentIntentDto } from './panel-payment-intent.dto';
+import { PanelOrderAdjustmentsDto } from './order-adjustments.dto';
 
 /**
  * UMA ESCOLHA DE COMPLEMENTO.
@@ -87,7 +88,8 @@ export class DirectOrderItemDto {
   notes?: string;
 }
 
-export class CreateDirectOrderDto {
+/** Os ajustes (desconto, acrescimo) vem de `PanelOrderAdjustmentsDto`. */
+export class CreateDirectOrderDto extends PanelOrderAdjustmentsDto {
   @IsEnum(OrderChannel)
   channel!: OrderChannel;
 

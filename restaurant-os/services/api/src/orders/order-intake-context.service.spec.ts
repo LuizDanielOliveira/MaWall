@@ -102,7 +102,16 @@ describe('OrderIntakeContextService', () => {
     const { service } = prismaFor({});
     const context = await service.read(USER, NOW);
 
-    expect(context.features).toEqual(['item-notes', 'delivery-note']);
+    expect(context.features).toEqual([
+      'item-notes',
+      'delivery-note',
+      // Ajustes do pedido (10/11/2026).
+      'order-discount',
+      'delivery-fee-override',
+      'order-surcharge',
+      'bill-service-adjust',
+      'manager-approval',
+    ]);
     expect(context.features).toEqual([...ORDER_INTAKE_FEATURES]);
   });
 
