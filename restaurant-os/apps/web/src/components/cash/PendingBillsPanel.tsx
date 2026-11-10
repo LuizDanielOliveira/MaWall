@@ -30,6 +30,12 @@ import { billPaymentTargets, type BillPaymentTarget } from "../billing/payment-b
  *   ABRIR A CONTA na tela de operacao, para os casos que precisam de desconto,
  *   divisao, estorno ou cancelamento.
  *
+ * ENTREGA CANCELADA. O pagamento comum e recusado (a entrega nao vai mais), e
+ * os chips de sempre so falhariam. A linha diz "Entrega cancelada" e troca as
+ * saidas por duas explicitas, cada uma confirmada no proprio botao:
+ * RECEBER MESMO ASSIM (o dinheiro entrou) e FECHAR SEM RECEBER (sem pagamento,
+ * a conta sai como cancelada).
+ *
  * O painel nao esconde o motivo do bloqueio atras de um aviso generico: ele
  * mostra a divida e o caminho.
  */
@@ -50,6 +56,7 @@ export function PendingBillsPanel({
   onLoadBill,
   onSettle,
   onCloseBill,
+  onVoidBill,
   onOpenBill,
 }: {
   bills: PendingBill[];
@@ -58,8 +65,10 @@ export function PendingBillsPanel({
   canReceive: boolean;
   canClose: boolean;
   onLoadBill: (billId: string) => Promise<Bill>;
-  onSettle: (billId: string, method: PaymentMethod, target: BillPaymentTarget) => Promise<boolean>;
+  onSettle: (billId: string, method: PaymentMethod, target: BillPaymentTarget,
+    acknowledgeCancelledDelivery?: boolean) => Promise<boolean>;
   onCloseBill: (billId: string) => void;
+  onVoidBill: (billId: string) => void;
   onOpenBill: (bill: PendingBill) => void;
 }) {
   const { t } = useTranslation();
@@ -68,6 +77,9 @@ export function PendingBillsPanel({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
+  // Confirmacao no proprio elemento: o 1o toque arma, o 2o executa.
+  const [armedMethod, setArmedMethod] = useState<PaymentMethod | null>(null);
+  const [voidArmed, setVoidArmed] = useState<string | null>(null);
 
   async function expand(billId: string) {
     if (busy || loading || !canReceive) return;
@@ -76,6 +88,8 @@ export function PendingBillsPanel({
       return;
     }
     setExpanded(billId);
+    setArmedMethod(null);
+    setVoidArmed(null);
     setDetail(null);
     setLoadError(null);
     setTargetId(null);
@@ -113,10 +127,15 @@ export function PendingBillsPanel({
           const targets = detail?.id === bill.id && detail.paidCents === bill.paidCents &&
             detail.totalCents === bill.totalCents ? billPaymentTargets(detail) : [];
           const target = targets.find((candidate) => (candidate.billSplitId ?? '') === targetId) ?? targets[0];
+          const cancelled = bill.deliveryCancelled === true;
+          const canVoid = cancelled && canClose && bill.paidCents <= 0 && bill.remainingCents > 0;
           return (
             <li key={bill.id} className="cash-pending-row">
               <div className="cash-pending-info">
                 <strong>{billLabel(t, bill)}</strong>
+                {cancelled && (
+                  <em className="cash-pending-cancelled">{t("cash.pending.deliveryCancelled")}</em>
+                )}
                 <span>
                   {t("cash.pending.amounts", {
                     total: formatCashMoney(bill.totalCents),
@@ -140,8 +159,21 @@ export function PendingBillsPanel({
                     aria-expanded={open}
                   >
                     <Wallet size={14} />
-                    {t("cash.pending.receive")}
+                    {t(cancelled ? "cash.pending.receiveAnyway" : "cash.pending.receive")}
                     <ChevronDown size={13} className={open ? "is-open" : ""} />
+                  </button>
+                )}
+                {canVoid && voidArmed !== bill.id && (
+                  <button
+                    type="button"
+                    className="cash-pending-void"
+                    disabled={busy}
+                    onClick={() => {
+                      setExpanded(null);
+                      setVoidArmed(bill.id);
+                    }}
+                  >
+                    {t("cash.pending.voidBill")}
                   </button>
                 )}
                 {bill.remainingCents <= 0 && canClose && (
@@ -163,6 +195,27 @@ export function PendingBillsPanel({
                   <ArrowRight size={14} />
                 </button>
               </div>
+
+              {canVoid && voidArmed === bill.id && (
+                <div className="cash-pending-confirm" role="group">
+                  <p>{t("cash.pending.voidConfirm", { amount: formatCashMoney(bill.remainingCents) })}</p>
+                  <button
+                    type="button"
+                    className="cash-pending-void"
+                    disabled={busy}
+                    onClick={() => {
+                      setVoidArmed(null);
+                      onVoidBill(bill.id);
+                    }}
+                  >
+                    {busy ? <Loader2 size={13} className="ndl-spin" /> : null}
+                    {t("cash.pending.voidConfirmAction")}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setVoidArmed(null)}>
+                    {t("cash.pending.voidBack")}
+                  </button>
+                </div>
+              )}
 
               {open && bill.remainingCents > 0 && (
                 <div className="cash-pending-methods" role="group">
@@ -194,23 +247,35 @@ export function PendingBillsPanel({
                     })}
                   </p>
                   <div>
-                    {QUICK_METHODS.map((method) => (
-                      <button
-                        key={method}
-                        type="button"
-                        disabled={busy || !canReceive}
-                        onClick={async () => {
-                          if (await onSettle(bill.id, method, target)) setExpanded(null);
-                        }}
-                      >
-                        {busy ? (
-                          <Loader2 size={13} className="ndl-spin" />
-                        ) : null}
-                        {paymentMethodLabel(t, method)}
-                      </button>
-                    ))}
+                    {QUICK_METHODS.map((method) => {
+                      const armed = cancelled && armedMethod === method;
+                      return (
+                        <button
+                          key={method}
+                          type="button"
+                          className={armed ? "cash-pending-armed" : undefined}
+                          aria-pressed={cancelled ? armed : undefined}
+                          disabled={busy || !canReceive}
+                          onClick={async () => {
+                            if (cancelled && !armed) {
+                              setArmedMethod(method);
+                              return;
+                            }
+                            setArmedMethod(null);
+                            if (await onSettle(bill.id, method, target, cancelled)) setExpanded(null);
+                          }}
+                        >
+                          {busy ? (
+                            <Loader2 size={13} className="ndl-spin" />
+                          ) : null}
+                          {armed
+                            ? t("cash.pending.confirmMethod", { method: paymentMethodLabel(t, method) })
+                            : paymentMethodLabel(t, method)}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <small>{t("cash.pending.methodHint")}</small>
+                  <small>{t(cancelled ? "cash.pending.cancelledHint" : "cash.pending.methodHint")}</small>
                   </>}
                   {!loading && !loadError && detail?.id === bill.id && !target && (
                     <p role="status">{t("cash.pending.balanceChanged")}</p>

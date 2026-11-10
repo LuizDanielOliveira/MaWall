@@ -8268,6 +8268,8 @@ export type PendingBill = {
   tableCode: string | null;
   orderCode: string | null;
   channel: string | null;
+  /** Entrega cancelada: pagamento comum e recusado; o caixa decide explicitamente. */
+  deliveryCancelled?: boolean;
 };
 
 export type PendingBillsSummary = {
@@ -11945,6 +11947,8 @@ export const api = {
        * carteira por este motivo." So surte efeito sem caixa aberto.
        */
       walletReason?: string;
+      /** "Receber mesmo assim" a conta de uma entrega cancelada. */
+      acknowledgeCancelledDelivery?: boolean;
     },
   ) {
     const intent = { billId, ...body };
@@ -12027,6 +12031,7 @@ export const api = {
       billSplitId?: string;
       /** Faz parte da identidade do intent; sem ele a chave limpa e outra. */
       walletReason?: string;
+      acknowledgeCancelledDelivery?: boolean;
     },
     idempotencyKey: string,
   ) {
@@ -12040,6 +12045,8 @@ export const api = {
     body?: {
       note?: string;
       force?: boolean;
+      /** "Fechar sem receber": conta de entrega cancelada, sem pagamento. */
+      voidCancelledDelivery?: boolean;
     },
   ) {
     return apiFetch<Bill>(`/bills/${billId}/close`, {
@@ -12047,7 +12054,8 @@ export const api = {
       token,
       body: body ?? {},
     }).then((bill) => {
-      announceBillClosed(bill.id);
+      // "Fechar sem receber" devolve a conta CANCELADA: sem nota fiscal a vigiar.
+      if (bill.status === "CLOSED") announceBillClosed(bill.id);
       return bill;
     });
   },

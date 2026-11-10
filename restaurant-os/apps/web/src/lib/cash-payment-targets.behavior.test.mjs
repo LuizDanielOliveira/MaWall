@@ -29,6 +29,7 @@ async function setup(t, initial = fixture(), options = {}) {
   let closeFailure = options.closeFailure ?? false;
   const payments = [];
   const closes = [];
+  const closeBodies = [];
   const confirms = [];
   const reads = [];
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
@@ -39,7 +40,7 @@ async function setup(t, initial = fixture(), options = {}) {
     cashRegisterUnlinkedPayments: async () => ({ count: 0, amountCents: 0, records: [] }),
     cashWallet: async () => ({ entries: [], balanceCents: 0, heldCount: 0, byMethod: [] }),
     cashRegisterPendingBills: async () => {
-      const bills = currentBill.status === 'CLOSED' ? [] : [{ ...currentBill, remainingCents: Math.max(0, currentBill.totalCents - currentBill.paidCents) }];
+      const bills = currentBill.status === 'CLOSED' || currentBill.status === 'CANCELLED' ? [] : [{ ...currentBill, remainingCents: Math.max(0, currentBill.totalCents - currentBill.paidCents) }];
       return { bills, count: bills.length, remainingCents: bills.reduce((sum, bill) => sum + bill.remainingCents, 0) };
     },
     bill: async (_token, id) => { reads.push(id); return structuredClone(currentBill); },
@@ -54,10 +55,11 @@ async function setup(t, initial = fixture(), options = {}) {
       return { bill: structuredClone(currentBill), idempotencyKey: 'fixture-intent' };
     },
     confirmBillPaymentIntent: async (...args) => confirms.push(args),
-    closeBill: async (_token, id) => {
+    closeBill: async (_token, id, body) => {
       closes.push(id);
+      closeBodies.push(body ?? null);
       if (closeFailure) throw new Error('Closure refused');
-      currentBill.status = 'CLOSED';
+      currentBill.status = body?.voidCancelledDelivery ? 'CANCELLED' : 'CLOSED';
       return structuredClone(currentBill);
     },
   };
@@ -77,7 +79,7 @@ async function setup(t, initial = fixture(), options = {}) {
     await click(action());
     await waitFor(() => method());
   }
-  return { ...ui, payments, closes, confirms, reads, client, action, method, expand,
+  return { ...ui, payments, closes, closeBodies, confirms, reads, client, action, method, expand,
     permitClose: () => { closeFailure = false; },
     async externalReceipt(cents) {
       currentBill.paidCents += cents;
@@ -189,6 +191,43 @@ test('pending receipt disables target/method controls and a background balance c
   assert.equal(ui.payments[0].payment.amountCents, 8000);
   await act(async () => delay.resolve());
   await waitFor(() => ui.element.querySelector('.cash-pending') === null);
+});
+
+test('a cancelled delivery is named in place and "receive anyway" pays only after confirming on the chip', async (t) => {
+  const ui = await setup(t, fixture({ channel: 'DELIVERY', deliveryCancelled: true }));
+  assert.match(ui.element.querySelector('.cash-pending-cancelled').textContent, /deliveryCancelled/);
+  assert.match(ui.action().textContent, /receiveAnyway/);
+  await ui.expand();
+  await click(ui.method());
+  assert.equal(ui.payments.length, 0, 'the first tap only arms the method');
+  assert.match(ui.method().textContent, /confirmMethod/);
+  await click(ui.method());
+  await waitFor(() => ui.element.querySelector('.cash-pending') === null);
+  assert.equal(ui.payments.length, 1);
+  assert.equal(ui.payments[0].payment.acknowledgeCancelledDelivery, true);
+  assert.deepEqual(ui.closes, ['bill-A']);
+});
+
+test('"close without collecting" voids an unpaid cancelled-delivery bill after an in-place confirmation', async (t) => {
+  const ui = await setup(t, fixture({ channel: 'DELIVERY', deliveryCancelled: true }));
+  const voidButton = () => ui.element.querySelector('.cash-pending-void');
+  await click(voidButton());
+  assert.equal(ui.closes.length, 0, 'the first tap only asks for confirmation');
+  assert.match(ui.element.querySelector('.cash-pending-confirm').textContent, /voidConfirm/);
+  await click(voidButton());
+  await waitFor(() => ui.element.querySelector('.cash-pending') === null);
+  assert.equal(ui.payments.length, 0);
+  assert.deepEqual(ui.closeBodies, [{ voidCancelledDelivery: true }]);
+});
+
+test('a live delivery keeps the plain receipt and never offers closing without collecting', async (t) => {
+  const ui = await setup(t, fixture({ channel: 'DELIVERY', deliveryCancelled: false }));
+  assert.equal(ui.element.querySelector('.cash-pending-void'), null);
+  assert.equal(ui.element.querySelector('.cash-pending-cancelled'), null);
+  await ui.expand();
+  await click(ui.method());
+  await waitFor(() => ui.element.querySelector('.cash-pending') === null);
+  assert.equal(Object.hasOwn(ui.payments[0].payment, 'acknowledgeCancelledDelivery'), false);
 });
 
 test('legacy PENDING wallet entries cannot be selected or withdrawn as received money', async (t) => {

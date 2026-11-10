@@ -1686,6 +1686,7 @@ export class BillsService {
         );
       }
 
+      let cancelledDeliveryAcknowledged = false;
       // A conta ja esta sob FOR UPDATE por `recalculateBill`. Entrega vem
       // depois dela na hierarquia global; cancelamento usa a mesma ordem. A
       // releitura sob as duas travas elimina os dois interleavings perigosos:
@@ -1715,12 +1716,20 @@ export class BillsService {
             },
             select: { status: true },
           });
-          if (delivery?.status === 'CANCELLED') {
+          if (
+            delivery?.status === 'CANCELLED' &&
+            dto.acknowledgeCancelledDelivery !== true
+          ) {
             throw new ConflictException({
               code: 'DELIVERY_CANCELLED_PAYMENT_BLOCKED',
               message:
                 'A entrega foi cancelada. Nenhum novo pagamento pode ser registrado nesta conta.',
             });
+          }
+          // Entrega cancelada com o "receber mesmo assim" explicito do caixa:
+          // o pagamento entra e fica marcado na auditoria.
+          if (delivery?.status === 'CANCELLED') {
+            cancelledDeliveryAcknowledged = true;
           }
         }
       }
@@ -2150,9 +2159,29 @@ export class BillsService {
             changeCents,
             cashRegisterId: openCashRegister?.id ?? null,
             billSplitId: dto.billSplitId ?? null,
+            ...(cancelledDeliveryAcknowledged
+              ? { cancelledDeliveryAcknowledged: true }
+              : {}),
           }),
         ),
       });
+      if (cancelledDeliveryAcknowledged) {
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'bill.payment_on_cancelled_delivery',
+          entity: 'Bill',
+          entityId: bill.id,
+          metadata: this.toJson(
+            withAuditSubject(user, {
+              method: dto.method,
+              amountCents: creditedCents,
+              deliveryId: paidDelivery.id,
+            }),
+          ),
+        });
+      }
 
       // Sob o kernel transacional, quem conclui a linha e o proprio kernel,
       // nesta mesma transacao e sob a cerca do `leaseOwner`. Concluir aqui
@@ -2668,6 +2697,9 @@ export class BillsService {
   }
 
   async close(user: JwtPayload, billId: string, dto: CloseBillDto) {
+    if (dto.voidCancelledDelivery === true) {
+      return this.voidCancelledDeliveryBill(user, billId);
+    }
     const branchId = this.getBranchId(user);
 
     const [bill, regionalization] = await Promise.all([
@@ -2982,6 +3014,120 @@ export class BillsService {
    * reverte junto. O que fica de fora daqui é o que é específico do salão —
    * recálculo, exigência de PAID, travas de mesa e o evento de sessão.
    */
+  /**
+   * "FECHAR SEM RECEBER" A CONTA DE UMA ENTREGA CANCELADA.
+   *
+   * A conta ficava pendente para sempre: a entrega cancelada recusa pagamento
+   * e o fechamento exige a conta PAGA, e o caixa nao fechava. Aqui ela cai
+   * como cancelada pelo mesmo CAS do cancelamento do pedido (`paidCents: 0`,
+   * status ainda aberto), sob a trava da conta e da entrega relida. Com
+   * dinheiro registrado ou cobranca viva, recusa: isso e estorno no caixa.
+   */
+  private async voidCancelledDeliveryBill(user: JwtPayload, billId: string) {
+    const branchId = this.getBranchId(user);
+    const bill = await this.getBillForAction(user.tenantId, branchId, billId);
+    if (bill.status === BillStatus.CANCELLED) {
+      throw recusa('BILL_CANCELLED', 'Conta cancelada');
+    }
+    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
+      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
+    }
+    if (!bill.orderId) {
+      throw new BadRequestException(
+        'Só a conta de uma entrega cancelada fecha sem receber.',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const recalculated = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
+      const deliveryRef = await tx.deliveryOrder.findFirst({
+        where: { tenantId: user.tenantId, branchId, orderId: bill.orderId },
+        select: { id: true },
+      });
+      if (!deliveryRef) {
+        throw new BadRequestException(
+          'Só a conta de uma entrega cancelada fecha sem receber.',
+        );
+      }
+      await lockDeliveryForUpdate(tx, user.tenantId, branchId, deliveryRef.id);
+      const delivery = await tx.deliveryOrder.findFirst({
+        where: { id: deliveryRef.id, tenantId: user.tenantId, branchId },
+        select: { status: true },
+      });
+      if (delivery?.status !== 'CANCELLED') {
+        throw new ConflictException({
+          code: 'DELIVERY_NOT_CANCELLED',
+          message:
+            'A entrega desta conta não está cancelada. Receba o pagamento normalmente.',
+        });
+      }
+      const liveCharge = await tx.paymentCharge.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          billId: bill.id,
+          status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
+        },
+        select: { id: true },
+      });
+      if (recalculated.paidCents > 0 || liveCharge) {
+        throw new ConflictException({
+          code: 'BILL_HAS_PAYMENT',
+          message:
+            'A conta já tem pagamento registrado ou cobrança em andamento. Estorne no caixa antes de fechar sem receber.',
+        });
+      }
+      const now = new Date();
+      const voided = await tx.bill.updateMany({
+        where: {
+          id: bill.id,
+          tenantId: user.tenantId,
+          branchId,
+          status: {
+            in: [
+              BillStatus.OPEN,
+              BillStatus.PAYMENT_REQUESTED,
+              BillStatus.PARTIALLY_PAID,
+            ],
+          },
+          paidCents: 0,
+        },
+        data: {
+          status: BillStatus.CANCELLED,
+          closedAt: now,
+          closedBy: user.sub,
+        },
+      });
+      if (voided.count !== 1) {
+        throw new ConflictException({
+          code: 'BILL_HAS_PAYMENT',
+          message:
+            'A conta mudou enquanto era fechada. Atualize e tente novamente.',
+        });
+      }
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.voided_cancelled_delivery',
+        entity: 'Bill',
+        entityId: bill.id,
+        before: this.toJson(recalculated),
+        metadata: this.toJson(
+          withAuditSubject(user, {
+            deliveryId: deliveryRef.id,
+            totalCents: recalculated.totalCents,
+          }),
+        ),
+      });
+    });
+    return this.findOne(user, billId);
+  }
+
   async closeBillWithin(
     tx: Prisma.TransactionClient,
     user: JwtPayload,

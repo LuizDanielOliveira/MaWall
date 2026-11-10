@@ -524,8 +524,32 @@ export function CashCenter({
     }
   }
 
+  /**
+   * "Fechar sem receber" a conta de uma entrega cancelada, sem pagamento: o
+   * servidor a cancela pelo CAS de `paidCents: 0` e ela sai das pendentes.
+   */
+  async function voidPendingBill(billId: string) {
+    if (!token || !canCloseBill || pendingBillInFlight.current ||
+      !requireCashAuthority(pendingBillsAuthorityKnown)) return;
+    const bill = pendingBillsQuery.data?.bills.find((entry) => entry.id === billId);
+    if (!bill?.deliveryCancelled || bill.paidCents > 0) return;
+    pendingBillInFlight.current = true;
+    setLinkingBusy(true);
+    try {
+      updatePendingBalance(await api.closeBill(token, billId, { voidCancelledDelivery: true }));
+      setMessage(t("cash.pending.voidedSuccess"));
+    } catch (error) {
+      setMessage(getCashErrorMessage(t, error));
+    } finally {
+      await refresh().catch(() => undefined);
+      pendingBillInFlight.current = false;
+      setLinkingBusy(false);
+    }
+  }
+
   /** Register only the displayed target. Closing has a separate recovery action. */
-  async function settlePendingBill(billId: string, method: PaymentMethod, target: BillPaymentTarget) {
+  async function settlePendingBill(billId: string, method: PaymentMethod, target: BillPaymentTarget,
+    acknowledgeCancelledDelivery = false) {
     if (!token || !canReceiveBill || pendingBillInFlight.current ||
       !requireCashAuthority(pendingBillsAuthorityKnown) || target.amountCents <= 0) return false;
     pendingBillInFlight.current = true;
@@ -537,6 +561,7 @@ export function CashCenter({
         amountCents: target.amountCents,
         note: t("cash.pending.paymentNote"),
         ...(target.billSplitId ? { billSplitId: target.billSplitId } : {}),
+        ...(acknowledgeCancelledDelivery ? { acknowledgeCancelledDelivery: true } : {}),
       };
       const result = await api.registerBillPayment(token, billId, payment);
       registered = result.bill;
@@ -1043,6 +1068,7 @@ export function CashCenter({
                 onLoadBill={(billId) => api.bill(token as string, billId)}
                 onSettle={settlePendingBill}
                 onCloseBill={(billId) => void closePendingBill(billId)}
+                onVoidBill={(billId) => void voidPendingBill(billId)}
                 onOpenBill={(bill) => {
                   // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
                   // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.

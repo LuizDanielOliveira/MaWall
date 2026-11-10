@@ -2152,4 +2152,206 @@ describe('BillsService workflow guards', () => {
       PaymentMethod.CARD_TERMINAL_DEBIT,
     ]);
   });
+
+  describe('conta de entrega cancelada', () => {
+    const deliveryBill = {
+      ...bill,
+      orderId: 'order-1',
+      status: BillStatus.PAYMENT_REQUESTED,
+      totalCents: 2_000,
+      paidCents: 0,
+    };
+
+    function cancelledDeliveryTx(
+      options: {
+        deliveryStatus?: string;
+        payments?: Array<Record<string, unknown>>;
+      } = {},
+    ) {
+      const payments = options.payments ?? [];
+      const recorded = {
+        id: 'payment-cancelled',
+        method: PaymentMethod.PIX_EXTERNAL,
+        amountCents: 2_000,
+        tenderedCents: 2_000,
+        changeCents: 0,
+        reversals: [],
+      };
+      return {
+        billReceiptDeclaration: {
+          aggregate: jest
+            .fn()
+            .mockResolvedValue({ _sum: { amountCents: null } }),
+        },
+        $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked-row' }]),
+        bill: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce({
+              ...deliveryBill,
+              serviceFeeCents: 0,
+              discountCents: 0,
+              items: [{ totalCents: 2_000 }],
+              payments,
+            })
+            .mockResolvedValue({
+              ...deliveryBill,
+              serviceFeeCents: 0,
+              discountCents: 0,
+              items: [{ totalCents: 2_000 }],
+              payments: [...payments, recorded],
+            }),
+          update: jest
+            .fn()
+            .mockImplementation(({ data }) =>
+              Promise.resolve({ ...deliveryBill, ...data }),
+            ),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        deliveryOrder: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValueOnce({ id: 'delivery-1' })
+            .mockResolvedValue({
+              status: options.deliveryStatus ?? 'CANCELLED',
+            }),
+        },
+        cashRegister: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }),
+        },
+        externalPaymentRecord: {
+          create: jest.fn().mockResolvedValue(recorded),
+        },
+        billSplit: { count: jest.fn().mockResolvedValue(0) },
+        paymentCharge: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        idempotencyKey: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        tableSessionEvent: {
+          create: jest.fn().mockResolvedValue({ id: 'event-1' }),
+        },
+      };
+    }
+
+    function serviceFor(tx: ReturnType<typeof cancelledDeliveryTx>) {
+      const created = createService({
+        bill: { findFirst: jest.fn().mockResolvedValue(deliveryBill) },
+        $transaction: jest
+          .fn()
+          .mockImplementation(
+            (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+          ),
+      });
+      jest
+        .spyOn(created.service, 'findOne')
+        .mockResolvedValue({ ...deliveryBill } as never);
+      return created;
+    }
+
+    it('keeps refusing a payment without the explicit acknowledgement', async () => {
+      const tx = cancelledDeliveryTx();
+      const { service } = serviceFor(tx);
+
+      await expect(
+        service.registerPayment(
+          user as never,
+          deliveryBill.id,
+          { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_000 },
+          'payment-cancelled-delivery-001',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'DELIVERY_CANCELLED_PAYMENT_BLOCKED' },
+      });
+      expect(tx.externalPaymentRecord.create).not.toHaveBeenCalled();
+    });
+
+    it('records the payment with acknowledgeCancelledDelivery and audits it', async () => {
+      const tx = cancelledDeliveryTx();
+      const { service, audit } = serviceFor(tx);
+
+      await service.registerPayment(
+        user as never,
+        deliveryBill.id,
+        {
+          method: PaymentMethod.PIX_EXTERNAL,
+          amountCents: 2_000,
+          acknowledgeCancelledDelivery: true,
+        },
+        'payment-cancelled-delivery-002',
+      );
+
+      expect(tx.externalPaymentRecord.create).toHaveBeenCalledTimes(1);
+      // A entrega foi relida sob a trava: o "sim" nao pula a protecao da corrida.
+      expect(tx.deliveryOrder.findFirst).toHaveBeenCalledTimes(2);
+      expect(audit.createWithin).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({
+          action: 'bill.payment_on_cancelled_delivery',
+          entityId: deliveryBill.id,
+        }),
+      );
+    });
+
+    it('closes without receiving: the unpaid bill becomes CANCELLED by CAS', async () => {
+      const tx = cancelledDeliveryTx();
+      const { service, audit } = serviceFor(tx);
+
+      await service.close(user as never, deliveryBill.id, {
+        voidCancelledDelivery: true,
+      });
+
+      expect(tx.bill.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: deliveryBill.id,
+            paidCents: 0,
+          }) as unknown,
+          data: expect.objectContaining({
+            status: BillStatus.CANCELLED,
+            closedBy: user.sub,
+          }) as unknown,
+        }),
+      );
+      expect(audit.createWithin).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({ action: 'bill.voided_cancelled_delivery' }),
+      );
+    });
+
+    it('refuses to close without receiving when money already came in', async () => {
+      const tx = cancelledDeliveryTx({
+        payments: [
+          {
+            id: 'payment-partial',
+            method: PaymentMethod.CASH,
+            amountCents: 500,
+            reversals: [],
+          },
+        ],
+      });
+      const { service } = serviceFor(tx);
+
+      await expect(
+        service.close(user as never, deliveryBill.id, {
+          voidCancelledDelivery: true,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'BILL_HAS_PAYMENT' } });
+      expect(tx.bill.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses to close without receiving when the delivery is not cancelled', async () => {
+      const tx = cancelledDeliveryTx({ deliveryStatus: 'DISPATCHED' });
+      const { service } = serviceFor(tx);
+
+      await expect(
+        service.close(user as never, deliveryBill.id, {
+          voidCancelledDelivery: true,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'DELIVERY_NOT_CANCELLED' } });
+      expect(tx.bill.updateMany).not.toHaveBeenCalled();
+    });
+  });
 });
