@@ -184,6 +184,8 @@ const ptBRNovoPedido = {
       flavorPausedAria: "{{name}}, pausado",
       flavorsPrev: "Sabores anteriores",
       flavorsNext: "Mais sabores",
+      optionsPrev: "Opções anteriores",
+      optionsNext: "Mais opções",
     },
     cart: {
       region: "Sacola",

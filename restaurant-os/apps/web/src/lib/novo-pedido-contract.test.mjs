@@ -272,7 +272,8 @@ test("pizza: sabores em linhas de 44 px ou mais (o nome inteiro, M7), tamanho nu
   assert.doesNotMatch(rule(css, ".np-fx b"), /line-clamp|ellipsis|overflow/);
   assert.match(rule(css, ".np-fx"), /line-height: 1\.2;/);
   assert.match(rule(css, ".np-pz .np-pzsize"), /flex-direction: row;/);
-  assert.match(rule(css, ".np-borda .np-opts"), /grid-template-columns: repeat\(auto-fill, minmax\(92px, 1fr\)\)/);
+  // As opcoes vao na grade medida (option-layout), e nao na de 92 px fixos.
+  assert.match(rule(css, ".np-opts.np-optgrid"), /grid-template-columns: repeat\(var\(--np-opt-cols, 1\), minmax\(0, 1fr\)\);/);
   assert.match(rule(css, ".np-split button"), /min-height: 44px;/);
 });
 
