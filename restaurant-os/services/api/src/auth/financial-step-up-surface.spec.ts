@@ -34,13 +34,47 @@ describe('financial step-up surfaces', () => {
       policy as never,
     );
 
+    // Quem tem `bill.discount.high` (dono/gerente) prova o segundo fator.
     await expect(
-      controller.applyDiscount(user as never, 'bill-1', {
-        discountCents: 5_000,
-        note: 'Cortesia autorizada',
-      }),
+      controller.applyDiscount(
+        user as never,
+        'bill-1',
+        {
+          discountCents: 5_000,
+          note: 'Cortesia autorizada',
+        },
+        ['bill.discount.apply', 'bill.discount.high'],
+      ),
     ).rejects.toThrow('step-up required');
     expect(policy.require).toHaveBeenCalledWith(user, 'bill.discount.high');
+    expect(bills.applyDiscount).not.toHaveBeenCalled();
+  });
+
+  it('desconto alto do caixa sem o comprovante do gerente: APPROVAL_REQUIRED (10/11/2026)', async () => {
+    const bills = { applyDiscount: jest.fn() };
+    const policy = {
+      isHighDiscount: jest.fn().mockReturnValue(true),
+      require: jest.fn(),
+    };
+    const controller = new BillsController(
+      bills as never,
+      idempotencyKernel() as never,
+      policy as never,
+    );
+
+    const refused = await controller
+      .applyDiscount(
+        user as never,
+        'bill-1',
+        { discountCents: 5_000, note: 'Cortesia' },
+        ['bill.discount.apply'],
+      )
+      .catch((error: { getResponse: () => { code: string } }) => error);
+    expect(
+      (refused as { getResponse: () => { code: string } }).getResponse().code,
+    ).toBe('APPROVAL_REQUIRED');
+    // Nem o segundo fator do caixa basta mais: o desconto alto e do gerente.
+    expect(policy.require).not.toHaveBeenCalled();
     expect(bills.applyDiscount).not.toHaveBeenCalled();
   });
 

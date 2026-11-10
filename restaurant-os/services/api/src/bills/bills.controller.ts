@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   Optional,
@@ -38,6 +39,9 @@ import {
   RejectReceiptDto,
 } from './dto/receipt-declaration.dto';
 import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
+import { ApprovalGrantService } from '../auth/approval-grant.service';
+import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
+import { AdjustServiceDto } from './dto/adjust-service.dto';
 
 const PAYMENT_IDEMPOTENCY = {
   register: { scope: MONEY_COMMAND_SCOPES.registerPayment },
@@ -54,6 +58,8 @@ export class BillsController {
     @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
     @Optional()
     private readonly receiptDeclarations?: BillReceiptDeclarationsService,
+    // Comprovante do gerente (10/11/2026). No fim: as suites posicionais.
+    @Optional() private readonly approvals?: ApprovalGrantService,
   ) {}
 
   @RequirePermissions('bill.view')
@@ -167,14 +173,81 @@ export class BillsController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: ApplyDiscountDto,
+    @CurrentPermissions() permissions: string[] = [],
   ) {
     const isHigh =
       this.financialStepUp?.isHighDiscount(dto.discountCents) ??
       dto.discountCents >= 5_000;
+    /*
+     * DESCONTO ALTO E DO GERENTE (decisao do dono, 10/11/2026). Com o
+     * comprovante dele (`POST /auth/step-up/approve`), o caixa aplica na hora;
+     * sem comprovante, so quem tem `bill.discount.high`, com o step-up recente
+     * de sempre. Antes bastava o segundo fator de quem estava no teclado.
+     */
+    if (isHigh && dto.approvalToken) {
+      const approvals = this.requireApprovals();
+      return this.billsService.applyDiscount(user, id, dto, (tx) =>
+        approvals.consumeWithin(tx, user, {
+          token: dto.approvalToken as string,
+          action: 'bill.discount.high',
+          amountCents: dto.discountCents,
+          ref: `bill:${id}`,
+        }),
+      );
+    }
     if (isHigh) {
+      if (!permissions.includes('bill.discount.high')) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'APPROVAL_REQUIRED',
+          message: 'Este desconto precisa da aprovação do gerente.',
+        });
+      }
       await this.requireFinancialPolicy().require(user, 'bill.discount.high');
+      const approvals = this.approvals;
+      return this.billsService.applyDiscount(
+        user,
+        id,
+        dto,
+        approvals
+          ? (tx) =>
+              approvals.authorizeWithin(tx, user, permissions, {
+                action: 'bill.discount.high',
+                amountCents: dto.discountCents,
+                ref: `bill:${id}`,
+              })
+          : undefined,
+      );
     }
     return this.billsService.applyDiscount(user, id, dto);
+  }
+
+  /**
+   * O SERVICO DESTA CONTA (10/11/2026): tirar e do caixa (com motivo); outro
+   * percentual pede `bill.service.adjust` ou o comprovante do gerente.
+   */
+  @RequirePermissions('bill.discount.apply')
+  @Patch(':id/service')
+  adjustService(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AdjustServiceDto,
+    @CurrentPermissions() permissions: string[] = [],
+  ) {
+    return this.billsService.adjustService(user, id, dto, (tx, percent) =>
+      this.requireApprovals().authorizeWithin(tx, user, permissions, {
+        action: 'bill.service.adjust',
+        amountCents: percent,
+        token: dto.approvalToken ?? null,
+        ref: `bill:${id}`,
+      }),
+    );
+  }
+
+  private requireApprovals() {
+    if (!this.approvals)
+      throw new ServiceUnavailableException('Aprovação indisponível.');
+    return this.approvals;
   }
 
   @RequirePermissions('bill.payment.register')

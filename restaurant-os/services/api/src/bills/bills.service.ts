@@ -66,6 +66,9 @@ import { requireIdempotencyKey } from '../domain-events/idempotency-key';
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { assertBillTotalCoversPaid } from './bill-financial-floor';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
+import { AdjustServiceDto } from './dto/adjust-service.dto';
+import type { Approver } from '../auth/approval-grant.service';
+import { normalizeAdjustmentReason } from '../orders/order-adjustments';
 import { BillQueryDto, BillScope, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
@@ -1064,8 +1067,200 @@ export class BillsService {
     return fullBill;
   }
 
-  async applyDiscount(user: JwtPayload, billId: string, dto: ApplyDiscountDto) {
+  /**
+   * O SERVICO DESTA CONTA (10/11/2026). Decisao do dono: o caixa TIRA o
+   * servico da mesa sozinho, com motivo; outro percentual e do gerente
+   * (`bill.service.adjust`, ou o comprovante dele). `null` volta ao da casa.
+   * Mesmas travas do desconto: conta aberta e sem cobranca viva.
+   */
+  async adjustService(
+    user: JwtPayload,
+    billId: string,
+    dto: AdjustServiceDto,
+    authorize: (
+      tx: Prisma.TransactionClient,
+      percent: number,
+    ) => Promise<Approver | null>,
+  ) {
     const branchId = this.getBranchId(user);
+    const percent = dto.servicePercent;
+    if (
+      percent !== null &&
+      (!Number.isInteger(percent) || percent < 0 || percent > 20)
+    ) {
+      throw new BadRequestException('O serviço vai de 0% a 20%.');
+    }
+    const reasoned =
+      percent === null ? null : normalizeAdjustmentReason(dto.reason, dto.note);
+    const bill = await this.getBillForAction(user.tenantId, branchId, billId);
+    if (bill.status === BillStatus.CANCELLED) {
+      throw recusa('BILL_CANCELLED', 'Conta cancelada');
+    }
+    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
+      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await lockBillForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        bill.id,
+      );
+      if (!locked) throw new NotFoundException('Conta não encontrada.');
+      const current = await tx.bill.findFirst({
+        where: { id: bill.id, tenantId: user.tenantId, branchId },
+        select: {
+          id: true,
+          status: true,
+          closedAt: true,
+          totalCents: true,
+          serviceFeeCents: true,
+          serviceFeeOverridePercent: true,
+          tableSessionId: true,
+        },
+      });
+      if (!current) throw new NotFoundException('Conta não encontrada.');
+      if (
+        current.status === BillStatus.CANCELLED ||
+        current.status === BillStatus.CLOSED ||
+        current.closedAt
+      ) {
+        throw new ConflictException(
+          'O estado da conta mudou. Atualize a tela antes de mudar o serviço.',
+        );
+      }
+      await this.assertNoLiveChargeWithin(tx, user.tenantId, branchId, bill.id);
+      const approver =
+        percent !== null && percent !== 0 ? await authorize(tx, percent) : null;
+      await tx.bill.update({
+        where: { id: bill.id },
+        data: {
+          serviceFeeOverridePercent: percent,
+          serviceReason: reasoned?.reason ?? null,
+          serviceNote: reasoned?.note ?? null,
+          serviceApprovedById: approver?.id ?? null,
+          serviceApprovedByName: approver?.name ?? null,
+        },
+      });
+      const recalculated = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
+      await this.reproportionSplits(
+        tx,
+        user.tenantId,
+        branchId,
+        bill.id,
+        recalculated.totalCents,
+        current.totalCents - recalculated.totalCents,
+      );
+      if (current.tableSessionId) {
+        await tx.tableSessionEvent.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            tableSessionId: current.tableSessionId,
+            type: 'bill.service_adjusted',
+            message:
+              percent === null
+                ? 'Serviço da casa'
+                : percent === 0
+                  ? 'Sem serviço'
+                  : 'Serviço ' + String(percent) + '%',
+            createdBy: user.sub,
+            metadata: this.toJson({
+              billId: bill.id,
+              servicePercent: percent,
+              serviceFeeCents: recalculated.serviceFeeCents,
+              totalCents: recalculated.totalCents,
+            }),
+          },
+        });
+      }
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: effectiveActorId(user),
+        action: 'bill.service_adjusted',
+        entity: 'Bill',
+        entityId: bill.id,
+        before: this.toJson({
+          serviceFeeCents: current.serviceFeeCents,
+          serviceFeeOverridePercent: current.serviceFeeOverridePercent,
+          totalCents: current.totalCents,
+        }),
+        after: this.toJson({
+          serviceFeeCents: recalculated.serviceFeeCents,
+          serviceFeeOverridePercent: percent,
+          totalCents: recalculated.totalCents,
+        }),
+        metadata: this.toJson(
+          withAuditSubject(user, {
+            reason: reasoned?.reason ?? null,
+            note: reasoned?.note ?? null,
+            approvedBy: approver?.id ?? null,
+          }),
+        ),
+      });
+    });
+    const fullBill = await this.findOne(user, bill.id);
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
+      bill: billRealtimeRef(fullBill),
+    });
+    this.realtimeService.emitToSession(
+      user.tenantId,
+      branchId,
+      bill.tableSessionId,
+      'bill.updated',
+      { bill: billRealtimeRef(fullBill) },
+    );
+    return fullBill;
+  }
+
+  /** A trava do desconto: cobranca viva (maquininha ou online) congela o total. */
+  private async assertNoLiveChargeWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    billId: string,
+  ) {
+    const activeCharge = await tx.paymentCharge.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        billId,
+        status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
+      },
+      select: { id: true, rail: true },
+    });
+    if (!activeCharge) return;
+    if (activeCharge.rail === 'TERMINAL')
+      throw new ConflictException({
+        code: 'TERMINAL_CHARGE_LIVE_LOCK',
+        message:
+          'Cancele ou concilie a cobranca na maquininha antes de alterar o total da conta.',
+      });
+    throw new ConflictException(
+      'Existe uma cobranca online ativa. Concilie-a antes de alterar o total da conta.',
+    );
+  }
+
+  async applyDiscount(
+    user: JwtPayload,
+    billId: string,
+    dto: ApplyDiscountDto,
+    /**
+     * Quem autoriza o desconto alto, DENTRO da transacao (comprovante do
+     * gerente). Ausente = a regra antiga, ja conferida no controller.
+     */
+    authorize?: (tx: Prisma.TransactionClient) => Promise<Approver | null>,
+  ) {
+    const branchId = this.getBranchId(user);
+    const reasoned = dto.reason
+      ? normalizeAdjustmentReason(dto.reason, dto.note)
+      : null;
 
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
@@ -1086,7 +1281,7 @@ export class BillsService {
         'Descontos estão desabilitados nas configurações da filial.',
       );
     }
-    if (settings.requireDiscountReason && !dto.note?.trim()) {
+    if (settings.requireDiscountReason && !dto.note?.trim() && !reasoned) {
       throw new BadRequestException('Informe o motivo do desconto.');
     }
     await this.prisma.$transaction(async (tx) => {
@@ -1170,10 +1365,18 @@ export class BillsService {
           `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
         );
       }
+      const approver = authorize ? await authorize(tx) : null;
+      const kept = dto.discountCents > 0;
       await tx.bill.update({
         where: { id: bill.id },
         data: {
           discountCents: dto.discountCents,
+          // O porque do desconto (10/11/2026). Sem motivo novo, a nota antiga
+          // continua so na trilha, como sempre.
+          discountReason: kept ? (reasoned?.reason ?? null) : null,
+          discountNote: kept ? (reasoned?.note ?? null) : null,
+          discountApprovedById: kept ? (approver?.id ?? null) : null,
+          discountApprovedByName: kept ? (approver?.name ?? null) : null,
         },
       });
 
@@ -1229,7 +1432,11 @@ export class BillsService {
         before: this.toJson(before),
         after: this.toJson(recalculated),
         metadata: this.toJson(
-          withAuditSubject(user, { note: dto.note ?? null }),
+          withAuditSubject(user, {
+            note: dto.note ?? null,
+            reason: reasoned?.reason ?? null,
+            approvedBy: approver?.id ?? null,
+          }),
         ),
       });
 
@@ -3166,7 +3373,16 @@ export class BillsService {
     // Taxa de serviço configurável: acompanha o subtotal enquanto a conta está
     // OPEN e TRAVA ao solicitar a conta (não muda contas já solicitadas/pagas).
     let serviceFeeCents = bill.serviceFeeCents;
-    if (bill.status === BillStatus.OPEN) {
+    // O servico DESTA conta (`PATCH /bills/:id/service`) vence o da filial e
+    // vale tambem com a conta pedida: foi um ato explicito sobre ela.
+    if (
+      bill.serviceFeeOverridePercent !== null &&
+      bill.serviceFeeOverridePercent !== undefined
+    ) {
+      serviceFeeCents = Math.round(
+        subtotalCents * (bill.serviceFeeOverridePercent / 100),
+      );
+    } else if (bill.status === BillStatus.OPEN) {
       const settings = await this.settingsService.ensureBranchSettings(
         bill.tenantId,
         bill.branchId,
