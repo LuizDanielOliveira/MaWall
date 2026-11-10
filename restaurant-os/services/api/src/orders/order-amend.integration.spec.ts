@@ -475,6 +475,84 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
   );
 
   ti(
+    'entrega ja cancelada pela Central de Rotas: editar recusa, cancelar fecha pedido, conta e praca',
+    async () => {
+      // 10/11/2026: cancelar SO a corrida deixava o pedido em preparo, a conta
+      // aberta e a comanda na praca — e o cancelamento do pedido recusava com
+      // ORDER_EDIT_DELIVERY_LEFT. Nao sobrava caminho: o pedido ficava preso.
+      const orderId = await vender([{ productId: calabresa, quantity: 1 }], {
+        channel: OrderChannel.DELIVERY,
+        extraFeeCents: 500,
+      });
+      const deliveryId = randomUUID();
+      await tenantFixture.runInTenant(() =>
+        prismaControl.deliveryOrder.create({
+          data: {
+            id: deliveryId,
+            tenantId,
+            branchId,
+            orderId,
+            code: '#D-CANCEL',
+            customerName: 'Ranier',
+            addressLine: 'Rua B, 2',
+            latitude: -23.5,
+            longitude: -47.4,
+            items: [{ name: 'Calabresa', qty: 1 }],
+            totalCents: 4_500,
+            status: 'CANCELLED',
+            cancelledAt: new Date(),
+            cancelReason: 'Relancado com a taxa certa',
+          },
+        }),
+      );
+      expect(await estoque()).toBe(9);
+
+      await expect(
+        amend.amend(
+          operador(),
+          orderId,
+          { items: [{ productId: calabresa, quantity: 2 }] },
+          PODE_TUDO,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'ORDER_EDIT_DELIVERY_LEFT' },
+      });
+
+      await amend.cancel(operador(), orderId, {
+        reason: 'Relancado com a taxa certa',
+      });
+
+      const order = await lido(orderId);
+      expect(order.status).toBe(OrderStatus.CANCELLED);
+      expect(order.bill!.status).toBe('CANCELLED');
+      expect(
+        order.items.every((item) => item.status === OrderItemStatus.CANCELLED),
+      ).toBe(true);
+      expect(
+        order.kitchenTickets.some(
+          (ticket) => ticket.changeKind === 'CANCELLATION',
+        ),
+      ).toBe(true);
+      expect(
+        order.kitchenTickets.every(
+          (ticket) => ticket.status === KitchenTicketStatus.CANCELLED,
+        ),
+      ).toBe(true);
+      expect(await estoque()).toBe(10);
+      // A corrida ja estava cancelada: segue como estava, sem novo carimbo.
+      const corrida = await tenantFixture.runInTenant(() =>
+        prismaControl.deliveryOrder.findFirstOrThrow({
+          where: { tenantId, branchId, id: deliveryId },
+        }),
+      );
+      expect([corrida.status, corrida.cancelReason]).toEqual([
+        'CANCELLED',
+        'Relancado com a taxa certa',
+      ]);
+    },
+  );
+
+  ti(
     'entrega pendente: a corrida acompanha itens e total; saida recusa',
     async () => {
       const orderId = await vender([{ productId: coca, quantity: 1 }], {

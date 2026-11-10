@@ -18,8 +18,17 @@ const EDITABLE_STATUSES = new Set([
 ]);
 const EDITABLE_BILL_STATUSES = new Set(["OPEN", "PAYMENT_REQUESTED"]);
 const EDITABLE_DELIVERY_STATUSES = new Set(["PENDING", "ASSIGNED"]);
+// Cancelar aceita tambem a corrida JA cancelada pela Central de Rotas: sem
+// isto o pedido ficava em preparo com a conta aberta e sem botao nenhum.
+const CANCELLABLE_DELIVERY_STATUSES = new Set([
+  ...EDITABLE_DELIVERY_STATUSES,
+  "CANCELLED",
+]);
 
-export function orderIsEditable(order: Order | null | undefined): boolean {
+function orderAccepts(
+  order: Order | null | undefined,
+  deliveryStatuses: ReadonlySet<string>,
+): boolean {
   if (!order) return false;
   if (order.origin === "IFOOD") return false;
   if (order.tableSessionId || order.channel === "DINE_IN") return false;
@@ -28,9 +37,16 @@ export function orderIsEditable(order: Order | null | undefined): boolean {
   if (!bill || !EDITABLE_BILL_STATUSES.has(bill.status)) return false;
   if ((bill.paidCents ?? 0) > 0) return false;
   const delivery = order.delivery;
-  if (delivery && !EDITABLE_DELIVERY_STATUSES.has(delivery.status))
-    return false;
+  if (delivery && !deliveryStatuses.has(delivery.status)) return false;
   return true;
+}
+
+export function orderIsEditable(order: Order | null | undefined): boolean {
+  return orderAccepts(order, EDITABLE_DELIVERY_STATUSES);
+}
+
+export function orderIsCancellable(order: Order | null | undefined): boolean {
+  return orderAccepts(order, CANCELLABLE_DELIVERY_STATUSES);
 }
 
 /**

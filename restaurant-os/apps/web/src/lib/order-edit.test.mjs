@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   cartFromOrder,
+  orderIsCancellable,
   orderIsEditable,
   suggestionTermIsUseful,
 } from "../components/orders/order-edit.ts";
@@ -60,6 +61,53 @@ test("iFood, mesa, entregue, cancelado, pago ou entrega na rua: nao editavel", (
   assert.equal(
     orderIsEditable(
       order({ channel: "DELIVERY", delivery: { status: "DISPATCHED" } }),
+    ),
+    false,
+  );
+});
+
+test("entrega ja cancelada pela Central de Rotas: nao edita, mas CANCELA", () => {
+  // 10/11/2026: a corrida cancelada deixava o pedido em preparo com a conta
+  // aberta e sem botao nenhum — preso para sempre.
+  const semCorrida = order({
+    channel: "DELIVERY",
+    delivery: { status: "CANCELLED" },
+  });
+  assert.equal(orderIsEditable(semCorrida), false);
+  assert.equal(orderIsCancellable(semCorrida), true);
+  // O resto da regra e a mesma do editar.
+  assert.equal(orderIsCancellable(order()), true);
+  assert.equal(
+    orderIsCancellable(
+      order({ channel: "DELIVERY", delivery: { status: "DISPATCHED" } }),
+    ),
+    false,
+  );
+  assert.equal(
+    orderIsCancellable(
+      order({ channel: "DELIVERY", delivery: { status: "DELIVERED" } }),
+    ),
+    false,
+  );
+  assert.equal(
+    orderIsCancellable(
+      order({
+        channel: "DELIVERY",
+        delivery: { status: "CANCELLED" },
+        bill: { status: "PAYMENT_REQUESTED", paidCents: 100 },
+      }),
+    ),
+    false,
+  );
+  assert.equal(
+    orderIsCancellable(
+      order({ status: "CANCELLED", delivery: { status: "CANCELLED" } }),
+    ),
+    false,
+  );
+  assert.equal(
+    orderIsCancellable(
+      order({ origin: "IFOOD", delivery: { status: "CANCELLED" } }),
     ),
     false,
   );
