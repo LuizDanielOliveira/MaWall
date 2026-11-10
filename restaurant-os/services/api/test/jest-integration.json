@@ -74,6 +74,7 @@
     "<rootDir>/delivery/door-declaration-table.integration.spec.ts",
     "<rootDir>/delivery/delivery-incident-table.integration.spec.ts",
     "<rootDir>/delivery/door-payment-view.integration.spec.ts",
+    "<rootDir>/delivery/codigo-da-porta-fora-do-painel.integration.spec.ts",
     "<rootDir>/delivery/door-payment-commands.integration.spec.ts",
     "<rootDir>/delivery/door-payment-conflict.integration.spec.ts",
     "<rootDir>/delivery/delivery-incidents.integration.spec.ts",

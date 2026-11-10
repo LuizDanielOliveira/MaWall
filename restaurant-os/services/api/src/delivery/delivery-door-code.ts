@@ -215,3 +215,26 @@ export function codigoConfere(digitado: string, gravado: string): boolean {
 export function codigoParaLer(codigo: string): string {
   return `${codigo.slice(0, 3)} ${codigo.slice(3)}`;
 }
+
+/**
+ * A ENTREGA SEM O CODIGO DA PORTA, para quem le a entrega pelo PEDIDO ou pela
+ * CONTA (09/11/2026, correcao urgente).
+ *
+ * `include: { delivery: true }` na lista, no cursor e no detalhe de pedidos (e
+ * na conta, e na resposta do pedido direto) devolvia a linha inteira de
+ * `DeliveryOrder` — com `deliveryCode`, o numero que so o CLIENTE deve ter —
+ * a todo mundo com `order.view` ou `bill.view`: dono, gerente, garcom,
+ * cozinha, bar e caixa. Com ele, alguem da casa podia ajudar o motoboy a
+ * marcar "Entreguei" sem estar na porta. O painel nunca leu o numero: o que
+ * ele mostra do codigo (exige? sobrou quantas tentativas?) vem do modulo de
+ * entregas, que ja reduz o numero a um booleano (`requiresCode`).
+ *
+ * `omit` e nao uma lista de colunas: a tela do pedido le dezenas de colunas
+ * da entrega (endereco, rota, taxa, prazos, acerto), e uma lista escrita a
+ * mao que esquecesse uma quebraria a tela calada. Quem PRECISA do numero
+ * (conferir o que o motoboy digitou, mostrar ao cliente no acompanhamento)
+ * le por `select` explicito no proprio modulo.
+ */
+export const DELIVERY_WITHOUT_DOOR_CODE = {
+  omit: { deliveryCode: true },
+} as const;
