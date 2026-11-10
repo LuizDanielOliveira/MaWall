@@ -16,6 +16,7 @@
 import { isFrozen, sentKeys, type Channel, type Draft, type Line } from "./draft";
 import { addressOf, clientMissing, deliveryFee, deliveryNoteRoom, noteSize } from "./entrega";
 import type { TableView } from "./mesa";
+import { adjustedTotal, adjustMissing, discountState, type AdjustPerms } from "./adjust";
 
 export type MissingCode =
   | "finishBuild"
@@ -55,7 +56,10 @@ export type MissingCode =
   | "intakeFailed"
   | "pickBrand"
   | "noteLong"
-  | "phoneShort";
+  | "phoneShort"
+  | "adjustDiscount"
+  | "approveDiscount"
+  | "adjustOff";
 
 export type Missing = {
   code: MissingCode;
@@ -92,7 +96,8 @@ export type Missing = {
     | "channel"
     | "intake"
     | "pickBrand"
-    | "note";
+    | "note"
+    | "adjust";
   /** E coisa do passo 1 (cliente e endereco). */
   client?: boolean;
 };
@@ -144,7 +149,16 @@ export type RuleContext = {
    * largaria a observacao do item e a da entrega: o envio espera.
    */
   intake?: "known" | "loading" | "error";
+  /**
+   * Os ajustes (desconto): o que esta pessoa pode sozinha e se o servidor
+   * anunciou o desconto (`order-discount`). Sem o anuncio, o desconto que ja
+   * estava no rascunho nunca sai calado: o envio espera tirar.
+   */
+  adjust?: { perms: AdjustPerms; discount: boolean; limitPct?: number | null };
 };
+
+/** Permissoes que nao mexem no total (o total nao depende de quem aprova). */
+const TOTAL_PERMS: AdjustPerms = { discount: true, discountHigh: true, fee: true, service: true };
 
 export const onlyDigits = (value: string) => String(value || "").replace(/\D/g, "");
 
@@ -169,10 +183,19 @@ export function itemCount(lines: readonly Line[]) {
 }
 
 /** Total do pedido. So a entrega tem taxa (quando a cotacao esta pronta). */
-export function totalOf(draft: Pick<Draft, "lines" | "created"> & Partial<Pick<Draft, "channel" | "address">>) {
+export function totalOf(draft: Pick<Draft, "lines" | "created"> & Partial<Pick<Draft, "channel" | "address" | "adjust">>) {
   if (draft.created) return draft.created.totalCents;
   const fee = draft.channel === "entrega" ? deliveryFee({ channel: "entrega", address: draft.address ?? null }) : null;
-  return itemsTotal(draft.lines) + (fee ?? 0);
+  const items = itemsTotal(draft.lines);
+  // A mesa fecha a conta na mesa: o desconto e o servico sao da conta.
+  if (!draft.adjust || !draft.channel || draft.channel === "mesa") return items + (fee ?? 0);
+  return adjustedTotal({
+    itemsCents: items,
+    quotedFeeCents: fee,
+    adjust: draft.adjust,
+    perms: TOTAL_PERMS,
+    channel: draft.channel,
+  }).totalCents;
 }
 
 /** Endereco com algo digitado ou escolhido (Esc com so "rua das" guarda). */
@@ -334,6 +357,14 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   const note = noteSize(draft.note);
   const room = noteLimit(draft);
   if (note > room) return { code: "noteLong", count: note - room, focus: "note" };
+  // O desconto: maior que os itens de agora trava (nunca corta); passou do que
+  // o gerente aprovou pede o gerente de novo (Ajustes, decisao do dono).
+  if (channel !== "mesa" && draft.adjust?.discount && !isFrozen(draft)) {
+    if (ctx.adjust && !ctx.adjust.discount) return { code: "adjustOff", focus: "adjust" };
+    const state = discountState(draft.adjust.discount, itemsTotal(draft.lines), ctx.adjust?.perms ?? TOTAL_PERMS, ctx.adjust?.limitPct ?? null);
+    const code = adjustMissing(state);
+    if (code) return { code, count: state?.cents, focus: "adjust" };
+  }
   const name = draft.customer.name.trim();
   if ((channel === "retirada" || channel === "balcao") && name.length === 1) {
     return { code: "customerName2", focus: "who" };
