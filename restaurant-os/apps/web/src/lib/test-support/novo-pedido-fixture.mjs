@@ -106,7 +106,7 @@ export async function unmountAll() {
 }
 
 export function setupNovoPedido(options = {}) {
-  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [], bills: [] };
+  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [], bills: [], approvals: [] };
   const deliveryQueue = [...(options.deliveryResults ?? [])];
   const queue = [...(options.directResults ?? [])];
   const payQueue = [...(options.paymentResults ?? [])];
@@ -147,6 +147,25 @@ export function setupNovoPedido(options = {}) {
       error.status = 404;
       throw error;
     }
+    // Ajustes: quem aprova e o gerente confirmar com o codigo do app (contrato 1, 7.2).
+    if (path.startsWith("/auth/step-up/approvers")) {
+      if (options.approvers === "down") throw Object.assign(new Error("fora"), { status: 503 });
+      return options.approvers ?? [{ id: "g1", name: "Marcos", role: "Gerente" }];
+    }
+    if (path === "/auth/step-up/approve") {
+      calls.approvals.push(structuredClone(init.body));
+      if (options.approve) return options.approve(init.body, calls.approvals.length);
+      if (init.body.code !== "482913") {
+        throw Object.assign(new Error("Codigo invalido"), { status: 401, payload: { code: "MFA_CODE_INVALID" } });
+      }
+      return {
+        approvalToken: `tk-${calls.approvals.length}`,
+        action: init.body.action,
+        maxAmountCents: init.body.amountCents,
+        expiresAt: "2026-11-10T20:05:00.000Z",
+        approver: { id: init.body.approverUserId, name: "Marcos" },
+      };
+    }
     if (path === "/orders/customer-suggestions") {
       const search = init.query?.search ?? "";
       return (options.customers ?? []).filter(
@@ -182,6 +201,8 @@ export function setupNovoPedido(options = {}) {
       return {
         allowOverpayment: options.allowOverpayment ?? false,
         allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
+        ...(options.allowDiscounts === undefined ? {} : { allowDiscounts: options.allowDiscounts }),
+        ...(options.discountLimitPct === undefined ? {} : { defaultDiscountLimitPercent: options.discountLimitPct }),
       };
     },
     registerBillPayment: async (_token, billId, body) => {
@@ -313,6 +334,7 @@ export function setupNovoPedido(options = {}) {
     outOfRange: options.outOfRange ?? false,
     outOfRangeServer: options.outOfRangeServer ?? false,
     customerSuggest: Boolean(options.customers),
+    adjust: { discount: true, discountHigh: false, fee: false, service: false, ...(options.adjustPerms ?? {}) },
   };
   const store = loadComponent("features/novo-pedido/model/draft-store.ts");
   async function open(props = {}, waitTiles = true) {

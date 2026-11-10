@@ -26,7 +26,7 @@ export function useModalKeys(input: {
   dialogRef: RefObject<HTMLElement | null>;
   bridge: RefObject<KeyBridge>;
   building: boolean;
-  view: "menu" | "build" | "conferir";
+  view: "menu" | "build" | "conferir" | "ajustes";
   onSearch: () => void;
   onChannel: (channel: Channel) => void;
   onSubmit: () => void;

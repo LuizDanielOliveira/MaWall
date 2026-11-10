@@ -3283,6 +3283,334 @@
   }
 }
 
+/* ---------------- Ajustes (desconto, taxa, servico, acrescimo) ---------------- */
+
+@keyframes np-aj-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.np-build.aj {
+  container-type: inline-size;
+  container-name: aj;
+}
+
+.aj-total {
+  margin-left: auto;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.aj-body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 30%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+}
+
+/* Coluna estreita (1024): a comanda desce para baixo da lista; com uma secao
+   aberta, mostra so o TOTAL. */
+@container aj (max-width: 560px) {
+  .aj-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .np-build.aj[data-open] .aj-paper > .aj-pl:not(.big) {
+    display: none;
+  }
+
+  .np-build.aj[data-open] .aj-paper > .aj-pl.big {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+.np-modal:not([data-mode="wide"]) .aj-body {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.aj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.aj-sec {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.aj-sec[data-open] {
+  flex: 0 1 auto;
+  padding: 4px 10px 10px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.aj-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aj-row:hover {
+  background: var(--ros-surface-soft);
+}
+
+.aj-row:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.aj-row > svg {
+  flex: none;
+  color: var(--ros-text-soft);
+}
+
+.aj-row > b {
+  flex: none;
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+}
+
+.aj-row > .v {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aj-sec[data-tone="ok"] .aj-row > .v {
+  color: var(--ros-text);
+  font-weight: 750;
+}
+
+.aj-sec[data-tone="danger"] .aj-row > .v {
+  color: var(--ros-danger-strong);
+  font-weight: 750;
+}
+
+.aj-sec[data-tone="muted"] .aj-row > .v {
+  color: var(--ros-text-muted);
+}
+
+.aj-ed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.aj-fld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aj-chips,
+.aj-amt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.aj-seg button {
+  min-width: 52px;
+  padding: 0 14px;
+  font-weight: 750;
+}
+
+.aj-in {
+  flex: 1 1 96px;
+  width: auto;
+  min-width: 84px;
+  max-width: 150px;
+  font-variant-numeric: tabular-nums;
+}
+
+.aj-code {
+  flex: 0 0 120px;
+  width: 120px;
+  font-family: var(--ros-font-mono);
+  letter-spacing: 0.18em;
+}
+
+.aj-calc {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.aj-msg:empty {
+  display: block;
+  min-height: 0;
+  margin: 0;
+}
+
+.aj-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.aj-acts .np-btn[data-v="primary"] {
+  min-width: 150px;
+}
+
+.aj-acts.aj-left {
+  justify-content: flex-start;
+}
+
+.aj-mgr,
+.aj-deny {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.aj-mgr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.aj-role {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.aj-fb {
+  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.aj-comanda {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.aj-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+  font: 600 var(--ros-text-xs) / 1.35 var(--ros-font-mono);
+}
+
+.aj-pl {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.aj-pl span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aj-pl b {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.aj-pl.big {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--ros-border-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 800;
+}
+
+.aj-pl.big b {
+  font-weight: 800;
+}
+
+.aj-pl.sm {
+  color: var(--ros-text-soft);
+}
+
+/* Sacola: o botao Ajustes e a linha do desconto nos totais. */
+#np-adj-btn[data-on] {
+  border-color: var(--ros-brand);
+}
+
+#np-adj-btn[data-on] svg {
+  color: var(--ros-brand-strong);
+}
+
+#np-adj-btn[data-bad] {
+  border-color: var(--ros-danger);
+  color: var(--ros-danger-strong);
+}
+
+#np-adj-btn[data-bad] svg {
+  color: var(--ros-danger-strong);
+}
+
+#np-adj-btn small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.np-det .aj-dl {
+  color: var(--ros-text);
+  font-weight: 700;
+  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-det .aj-dl.bad {
+  color: var(--ros-danger-strong);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .np-modal.ds-modal,
   .np-modal.ds-modal[data-mode="phone"],
@@ -3298,7 +3626,12 @@
   .np-qty .np-up,
   .np-qty .np-down,
   .np-pop,
-  .np-nudge {
+  .np-nudge,
+  .aj-sec[data-open],
+  .aj-mgr,
+  .aj-deny,
+  .aj-fb,
+  .np-det .aj-dl {
     animation-name: np-fade !important;
     animation-duration: 140ms !important;
   }
@@ -3334,7 +3667,12 @@ html[data-ros-power="lite"] .np-step .np-n > span,
 html[data-ros-power="lite"] .np-qty .np-up,
 html[data-ros-power="lite"] .np-qty .np-down,
 html[data-ros-power="lite"] .np-pop,
-html[data-ros-power="lite"] .np-nudge {
+html[data-ros-power="lite"] .np-nudge,
+html[data-ros-power="lite"] .aj-sec[data-open],
+html[data-ros-power="lite"] .aj-mgr,
+html[data-ros-power="lite"] .aj-deny,
+html[data-ros-power="lite"] .aj-fb,
+html[data-ros-power="lite"] .np-det .aj-dl {
   animation-name: np-fade !important;
   animation-duration: 140ms !important;
 }

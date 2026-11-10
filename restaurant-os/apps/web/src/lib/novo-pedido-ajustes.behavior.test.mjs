@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { click, input, waitFor } from "./test-support/component-harness.mjs";
+import { $, button, clearHeld, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+
+/*
+ * AJUSTES DO PEDIDO NA TELA: O DESCONTO (10/11/2026).
+ *
+ * O botao so aparece com o recurso anunciado; o desconto sai na sacola, no
+ * total, na comanda e no corpo; R$ 50 ou mais pede o gerente, que confirma no
+ * aparelho do caixa com o codigo do app; sem permissao, so com o gerente;
+ * tirar item depois de um desconto em R$ que passa dos itens trava o envio;
+ * a aprovacao que venceu volta a pedir o gerente. Asserts booleanos (um
+ * elemento do React comparado com null serializa o grafo quando falha).
+ */
+const ITEMS = [product("smash", "Smash Duplo", 4490), product("coca", "Coca Lata", 1900)];
+const ON = { features: ["order-discount", "manager-approval"] };
+
+test.beforeEach(() => {
+  clearHeld();
+  document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
+});
+
+async function withItems(options = {}) {
+  const np = setupNovoPedido({ products: ITEMS, intake: ON, ...options });
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await click(tile("Coca Lata"));
+  await settle(60);
+  return { np, view };
+}
+
+async function openDiscount() {
+  await waitFor(() => $("#np-adj-btn"), "o botao Ajustes nao apareceu");
+  await click($("#np-adj-btn"));
+  await waitFor(() => $("#aj-row-disc"), "o painel dos Ajustes nao abriu");
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-disc-in"), "o editor do desconto nao abriu");
+}
+
+async function fill(value, reason = "novoPedido.adjust.reasonCourtesy") {
+  await input($("#aj-disc-in"), value);
+  await click(button(reason, $("#aj-ed")));
+  await settle(30);
+}
+
+test("sem o recurso anunciado, nao ha botao Ajustes", async () => {
+  const { view } = await withItems({ intake: { features: [] } });
+  await settle(60);
+  assert.ok(!$("#np-adj-btn"), "o botao apareceu sem o servidor anunciar");
+  await view.unmount();
+});
+
+test("desconto de R$ 10 com motivo: linha na sacola, total menor, comanda e corpo", async () => {
+  const { np, view } = await withItems();
+  await openDiscount();
+  await fill("10");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o desconto nao ficou aplicado");
+  assert.match($(".aj-paper").textContent, /DESCONTO \(CORTESIA\)/);
+  assert.match($(".aj-paper").textContent, /R\$ 53,90/);
+  await click($("#aj-back"));
+  await waitFor(() => $("#np-adj-line"), "a linha do desconto nao apareceu na sacola");
+  // O tradutor do teste devolve a chave; o motivo vem em minusculas, como na tela.
+  assert.match($("#np-adj-line").textContent, /novoPedido\.adjust\.line R\$ -10,00 novopedido\.adjust\.reasoncourtesy/);
+  assert.match($("#np-total").textContent, /53,90/);
+  assert.ok($("#np-adj-btn").hasAttribute("data-on"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1, "o pedido nao foi enviado");
+  assert.equal(np.calls.direct[0].body.discountCents, 1000);
+  assert.equal(np.calls.direct[0].body.discountReason, "CORTESIA");
+  await view.unmount();
+});
+
+test("% arredonda ao centavo: 12,5% de R$ 63,90 = R$ 7,99 no corpo", async () => {
+  const { np, view } = await withItems();
+  await openDiscount();
+  await click(button("novoPedido.adjust.inPct", $("#aj-ed")));
+  await fill("12,5", "novoPedido.adjust.reasonFrequent");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1);
+  assert.equal(np.calls.direct[0].body.discountCents, 799);
+  assert.equal(np.calls.direct[0].body.discountPercentTenths, 125);
+  await view.unmount();
+});
+
+test("desconto maior que os itens: o Aplicar fica travado e diz a base", async () => {
+  const { view } = await withItems();
+  await openDiscount();
+  await fill("70");
+  assert.equal($("#aj-apply").getAttribute("aria-disabled"), "true");
+  await click($("#aj-apply"));
+  await settle(30);
+  assert.match($("#aj-ed .aj-msg").textContent, /novoPedido\.adjust\.problem\.overItems R\$ 63,90/);
+  assert.ok(!$("#aj-row-disc").closest(".aj-sec").dataset.tone, "aplicou um desconto maior que os itens");
+  await view.unmount();
+});
+
+test("R$ 55: o gerente confirma no aparelho do caixa; codigo errado avisa; certo aplica com o token", async () => {
+  const { np, view } = await withItems({ products: [product("smash", "Smash Duplo", 9000), product("coca", "Coca Lata", 1900)] });
+  await openDiscount();
+  await fill("55");
+  assert.match($("#aj-apply").textContent, /novoPedido\.adjust\.askManager/);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"), "a confirmacao do gerente nao abriu");
+  assert.ok(!$("#aj-row-disc").closest(".aj-sec").dataset.tone, "aplicou antes do gerente");
+  await input($("#aj-mgr-code"), "123");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes("errDigits"), "o codigo curto nao avisou");
+  await input($("#aj-mgr-code"), "000000");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes("errCode"), "o codigo errado nao avisou");
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o aprovado nao aplicou");
+  assert.deepEqual(np.calls.approvals[1], { approverUserId: "g1", code: "482913", action: "bill.discount.high", amountCents: 5500 });
+  assert.match($(".aj-paper").textContent, /APROVADO MARCOS/);
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1);
+  assert.equal(np.calls.direct[0].body.discountCents, 5500);
+  assert.equal(np.calls.direct[0].body.approvalToken, "tk-2");
+  await view.unmount();
+});
+
+test("sem permissao de desconto: o painel diz e o gerente aprova aqui", async () => {
+  const { view } = await withItems({ adjustPerms: { discount: false } });
+  await waitFor(() => $("#np-adj-btn"));
+  await click($("#np-adj-btn"));
+  await waitFor(() => $("#aj-row-disc"));
+  await click($("#aj-row-disc"));
+  await waitFor(() => $(".aj-deny"), "o aviso de permissao nao apareceu");
+  assert.ok(!$("#aj-disc-in"), "o editor abriu sem permissao");
+  await click($("#aj-ask-mgr"));
+  await waitFor(() => $("#aj-disc-in"));
+  await fill("5");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"), "sem permissao, ate R$ 5 pede o gerente");
+  await view.unmount();
+});
+
+test("tirar item depois de R$ 30: maior que os itens trava o envio (Falta: ajustar o desconto)", async () => {
+  const { np, view } = await withItems();
+  await openDiscount();
+  await fill("30");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  await waitFor(() => $(".np-line"));
+  // Tira o Smash (R$ 44,90): sobram R$ 19,00 de itens, menos que os R$ 30.
+  const smash = [...document.querySelectorAll(".np-line")].find((line) => line.textContent.includes("Smash Duplo"));
+  await click(smash.querySelector(".np-qbtn"));
+  await waitFor(() => smash.querySelector(".np-qm"), "o menos nao apareceu");
+  await click(smash.querySelector(".np-qm"));
+  await waitFor(() => $("#np-falta")?.textContent.includes("novoPedido.missing.adjustDiscount"), "o Falta nao pediu ajustar o desconto");
+  assert.ok($("#np-adj-btn").hasAttribute("data-bad"));
+  assert.match($("#np-total").textContent, /19,00/);
+  await click($(".np-primary"));
+  await waitFor(() => $("#aj-row-disc"), "o botao nao levou aos Ajustes");
+  assert.equal(np.calls.direct.length, 0);
+  await view.unmount();
+});
+
+test("a aprovacao venceu no envio: nada foi criado, o gerente confirma de novo", async () => {
+  const expired = Object.assign(new Error("Aprovacao invalida"), { status: 403, payload: { code: "APPROVAL_INVALID" } });
+  const { np, view } = await withItems({
+    products: [product("smash", "Smash Duplo", 9000), product("coca", "Coca Lata", 1900)],
+    directResults: [{ error: expired }],
+  });
+  await openDiscount();
+  await fill("55");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1);
+  await waitFor(() => $("#np-falta")?.textContent.includes("novoPedido.adjust.approvalExpired"), "a recusa nao disse que a aprovacao venceu");
+  assert.ok($("#np-adj-btn").hasAttribute("data-bad"), "o desconto sem aprovacao nao ficou em alerta");
+  const firstKey = np.calls.direct[0].key;
+  // Aprova de novo e envia: a MESMA chave (o token fica fora da identidade).
+  await click($(".np-primary"));
+  await waitFor(() => $("#aj-row-disc"));
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-apply"));
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 2, "nao reenviou");
+  assert.equal(np.calls.direct[1].key, firstKey);
+  assert.notEqual(np.calls.direct[1].body.approvalToken, np.calls.direct[0].body.approvalToken);
+  await view.unmount();
+});

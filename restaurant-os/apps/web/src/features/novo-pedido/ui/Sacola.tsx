@@ -18,6 +18,7 @@ import {
   Undo2,
   User,
   Loader2,
+  SlidersHorizontal,
   Ticket,
   UtensilsCrossed,
 } from "lucide-react";
@@ -40,6 +41,7 @@ import {
   noteLimit,
   PHONE_MIN_SEND,
 } from "../model/rules";
+import { adjustCount } from "../model/adjust";
 import { addressOf, clientDone, deliveryFee, noteSize, quoteReady, arrivalAt } from "../model/entrega";
 import { changeSuggestions } from "../../../components/orders/payment-choice";
 import { formatNumber, formatTime, parseMoneyInput } from "../../../ui/formatters";
@@ -1113,6 +1115,7 @@ function Extras() {
         </span>
       </button>
       ) : null}
+      <AdjustButton />
       {when ? (
         <span className="np-xbtn np-static">
           <Clock size={16} aria-hidden="true" />
@@ -1121,6 +1124,72 @@ function Extras() {
       ) : null}
     </div>
   );
+}
+
+/**
+ * O botao dos Ajustes, ao lado da Observacao (prototipo aprovado): so com pelo
+ * menos uma secao anunciada pelo servidor neste canal. Com um desconto que
+ * trava o envio (maior que os itens, falta o gerente), fica em alerta.
+ */
+function AdjustButton() {
+  const np = useNp();
+  const { t, draft } = np;
+  if (!np.adjust.any || draft.created) return null;
+  const count = adjustCount(draft.adjust, draft.channel);
+  const state = np.adjust.discount;
+  const bad = Boolean(state && !state.ok);
+  return (
+    <button
+      type="button"
+      className="np-xbtn"
+      id="np-adj-btn"
+      data-on={count ? "" : undefined}
+      data-bad={bad ? "" : undefined}
+      aria-label={count ? t("novoPedido.adjust.buttonAriaCount", { count }) : t("novoPedido.adjust.buttonAria")}
+      onClick={np.act.openAdjust}
+    >
+      {bad ? <AlertTriangle size={16} aria-hidden="true" /> : <SlidersHorizontal size={16} aria-hidden="true" />}
+      <span className="np-one">{t("novoPedido.adjust.button")}</span>
+      {count ? <small>· {count}</small> : null}
+    </button>
+  );
+}
+
+/** As linhas dos ajustes nos totais (a mesma fonte da comanda). */
+function AdjustLines() {
+  const np = useNp();
+  const { t, draft } = np;
+  const state = np.adjust.discount;
+  const saved = draft.adjust?.discount;
+  if (!state || !saved || draft.channel === "mesa") return null;
+  const why = reasonOf(np, saved.reason);
+  const bad = state.over
+    ? t("novoPedido.adjust.lineBadOver")
+    : state.overLimit
+      ? t("novoPedido.adjust.lineBadLimit")
+      : state.reauth
+        ? t("novoPedido.adjust.lineBadReauth")
+        : "";
+  return (
+    <span className={bad ? "aj-dl bad" : "aj-dl"} id="np-adj-line">
+      {bad
+        ? t("novoPedido.adjust.lineBad", { amount: np.money(-state.cents), bad })
+        : t("novoPedido.adjust.line", { amount: np.money(-state.cents), why })}
+    </span>
+  );
+}
+
+const REASON_TEXT: Record<string, string> = {
+  courtesy: "novoPedido.adjust.reasonCourtesy",
+  houseError: "novoPedido.adjust.reasonHouseError",
+  frequent: "novoPedido.adjust.reasonFrequent",
+  other: "novoPedido.adjust.reasonOther",
+};
+
+function reasonOf(np: { t: (key: string) => string }, reason: { code: string | null; other: string }): string {
+  if (!reason.code) return "";
+  if (reason.code === "other") return reason.other.trim();
+  return np.t(REASON_TEXT[reason.code]).toLocaleLowerCase();
 }
 
 /* ------------------------------- pagamento ------------------------------- */
@@ -1709,6 +1778,8 @@ export function Totals() {
       <div className="np-totals np-has-change" aria-live="polite">
         <div className="np-det">
           {delivery ? <span>{t("novoPedido.totals.itemsFee", { items: np.money(items), fee: np.money(fee ?? 0) })}</span> : null}
+          {!delivery && np.adjust.discount ? <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span> : null}
+          <AdjustLines />
           <span className="np-tsm">
             {t("novoPedido.totals.total")} <b>{np.money(np.total)}</b>
           </span>
@@ -1777,6 +1848,7 @@ export function Totals() {
     <div className="np-totals" aria-live="polite">
       <div className="np-det">
         {mesaRows ?? <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>}
+        <AdjustLines />
         {feeText ? (
           <span className="np-feetot" key={`f${fee ?? "x"}`}>
             {feeText}

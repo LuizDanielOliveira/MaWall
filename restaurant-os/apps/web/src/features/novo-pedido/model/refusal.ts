@@ -23,6 +23,8 @@ export type Refusal =
   | { kind: "wallet" }
   /** S3: liberar fora do raio sem `delivery.out_of_range` (403). */
   | { kind: "outForbidden" }
+  /** A aprovacao do gerente venceu, foi usada ou faltou (Ajustes, contrato 1). */
+  | { kind: "approval" }
   | { kind: "refused"; message: string; lineKeys: string[] };
 
 type ErrorLike = { status?: unknown; payload?: unknown; message?: unknown };
@@ -45,6 +47,7 @@ export function classifyError(error: unknown, lines: readonly Line[]): Refusal {
   const code = codeOf(value);
   if (code === "CASH_REGISTER_REQUIRED") return { kind: "wallet" };
   if (code === "DELIVERY_OUT_OF_RANGE_FORBIDDEN") return { kind: "outForbidden" };
+  if (code === "APPROVAL_INVALID" || code === "APPROVAL_REQUIRED") return { kind: "approval" };
   if (code && UNCERTAIN_CODES.has(code)) return { kind: "unknown" };
   if (!status || status >= 500 || status === 408 || status === 429) {
     return { kind: "unknown" };

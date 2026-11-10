@@ -25,6 +25,8 @@ import { flyTo } from "../../../ui/fly-to";
 import { formatCurrency, formatTime } from "../../../ui/formatters";
 import {
   addTableItem,
+  approveOnThisDevice,
+  approversFor,
   createDelivery,
   createDirect,
   createTableOrder,
@@ -43,6 +45,9 @@ import {
   tableOrder,
 } from "../api/novo-pedido-client";
 import { novoPedidoAbilities, type NovoPedidoAbilities } from "../model/abilities";
+import { adjustedTotal, discountState, NO_ADJUSTMENTS, type Adjustments, type AdjustPerms, type Approval } from "../model/adjust";
+
+import { adjustFeaturesOf, NO_ADJUST_FEATURES } from "../model/adjust-payload";
 import type { SectionAccessContext } from "../../../lib/section-access";
 import {
   addLine,
@@ -154,6 +159,7 @@ import {
   primaryLabel,
   totalOf,
   itemCount,
+  itemsTotal,
   pickupWhoDone,
   deliveryClientMissing,
   onlyDigits,
@@ -171,6 +177,9 @@ import {
   type Ui,
   type FocusTarget,
 } from "../np-context";
+
+/** Sem permissao nenhuma de ajuste (abilities antigas, sem `adjust`). */
+const NO_ADJUST_PERMS: AdjustPerms = { discount: false, discountHigh: false, fee: false, service: false };
 
 /*
  * O CONTROLE DO MODAL: rascunho, tela, dados e acoes. A tela (`*.tsx`) so
@@ -528,6 +537,9 @@ export function useNovoPedido(
   // S3: o servidor anunciou a chave propria? Entao so ela libera fora do raio.
   const outOfRangeServer = intakeState === "known" && intake.features.includes(INTAKE_FEATURE.outOfRangePermission);
   const outOfRangeAllowed = (outOfRangeServer ? abilities.outOfRangeServer : abilities.outOfRange) && !ui.outForbidden;
+  // Os Ajustes: cada secao so com o recurso anunciado (contrato 7.1).
+  const adjustFeatures = intakeState === "known" ? adjustFeaturesOf(intake.features) : NO_ADJUST_FEATURES;
+  const adjustPerms = abilities.adjust ?? NO_ADJUST_PERMS;
   const retryIntake = useCallback(() => void intakeQuery.refetch(), [intakeQuery]);
 
   /* --------------------------------- mesa --------------------------------- */
@@ -881,6 +893,10 @@ export function useNovoPedido(
   };
   const changeLimit = panelChangeLimit(payRules, "delivery");
   const counterChangeLimit = panelChangeLimit(payRules, "counter");
+  // O limite da filial e o "desconto ligado" (flags operacionais; contrato 7.3).
+  const flagValues = (flagsQuery.data ?? {}) as { allowDiscounts?: unknown; defaultDiscountLimitPercent?: unknown };
+  const discountLimitPct = typeof flagValues.defaultDiscountLimitPercent === "number" ? flagValues.defaultDiscountLimitPercent : null;
+  const allowDiscounts = flagValues.allowDiscounts !== false;
   const missing = missingOf(draft, {
     building: building || null,
     canReceive,
@@ -904,8 +920,49 @@ export function useNovoPedido(
         : undefined,
     channelOff: draft.channel === "mesa" && !channels.includes("mesa"),
     intake: intakeState,
+    adjust: { perms: adjustPerms, discount: adjustFeatures.discount, limitPct: discountLimitPct },
   });
   const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
+  // Os Ajustes como a tela os ve: as secoes deste canal, o desconto contra os
+  // itens de agora e os totais (o mesmo calculo do total e do corpo).
+  const quotedFee = draft.channel === "entrega" ? deliveryFee({ channel: "entrega", address: draft.address ?? null }) : null;
+  const adjustTotals = adjustedTotal({
+    itemsCents: itemsTotal(draft.lines),
+    quotedFeeCents: quotedFee,
+    adjust: draft.adjust,
+    perms: adjustPerms,
+    channel: draft.channel,
+  });
+  const adjustCtx = {
+    features: adjustFeatures,
+    perms: adjustPerms,
+    limitPct: discountLimitPct,
+    allowDiscounts,
+    any:
+      draft.channel !== "mesa" &&
+      ((adjustFeatures.discount && allowDiscounts) ||
+        adjustFeatures.surcharge ||
+        (draft.channel === "entrega" && adjustFeatures.fee)),
+    discount: discountState(draft.adjust?.discount, itemsTotal(draft.lines), adjustPerms, discountLimitPct),
+    totals: adjustTotals,
+    quotedFeeCents: quotedFee,
+    approvers: (action: string) => approversFor(token, action),
+    approve: async (input: { approverId: string; code: string; action: string; amountCents: number }): Promise<Approval> => {
+      const reply = await approveOnThisDevice(token, {
+        approverUserId: input.approverId,
+        code: input.code,
+        action: input.action,
+        amountCents: input.amountCents,
+      });
+      return {
+        token: reply.approvalToken,
+        byId: reply.approver.id,
+        byName: reply.approver.name,
+        upToCents: reply.maxAmountCents,
+        at: Date.now(),
+      };
+    },
+  };
   const total = totalOf(draft);
   const change = changeDue(draft, canReceive);
 
@@ -1760,9 +1817,25 @@ export function useNovoPedido(
     receive: () => void receive(),
     payLater: () => void payLater(),
     otherMethod: () => void otherMethod(),
+    openAdjust: () => {
+      const current = draftRef.current;
+      if (current.created || isFrozen(current)) return;
+      setUi({ view: "ajustes", build: null, pop: null, popAnchor: null, qtyKey: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
+      focus(["#aj-row-disc", "#aj-back"]);
+    },
+    closeAdjust: () => {
+      setUi({ view: "menu" });
+      focus(["#np-adj-btn", "#np-search"]);
+    },
+    setAdjust: (patch: Partial<Adjustments>) => dispatch({ type: "adjust", patch }),
     goToMissing: () => {
       const lack = missing;
       if (!lack) return;
+      if (lack.focus === "adjust") {
+        setUi({ view: "ajustes", build: null, pop: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
+        focus(["#aj-row-disc", "#aj-back"]);
+        return;
+      }
       const toCart = ["who", "pay", "cash", "wallet", "lines", "brand", "note"].includes(lack.focus);
       setUi((u) => ({
         tab: lack.client
@@ -1860,7 +1933,7 @@ export function useNovoPedido(
     // Congelado (resposta que nao voltou): o MESMO corpo do primeiro envio, e a
     // chave dele. So um rascunho editavel refaz o corpo com o contexto da hora.
     const frozen = frozenSent(current, "direct");
-    const body = frozen ? frozen.body : directBody(current, { itemNotes, counterChangeLimit });
+    const body = frozen ? frozen.body : directBody(current, { itemNotes, counterChangeLimit, adjust: adjustFeatures });
     const charging = frozen ? frozen.charging : chargesNow(current, canReceive);
     const sent: SentBody = { kind: "direct", body, charging };
     const identity = directIdentity(current, body);
@@ -1921,7 +1994,9 @@ export function useNovoPedido(
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
-      if (verdict.kind === "refused") {
+      if (verdict.kind === "approval") {
+        approvalRefused(current, tries);
+      } else if (verdict.kind === "refused") {
         const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
           verdict.message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
         )
@@ -1945,13 +2020,34 @@ export function useNovoPedido(
     }
   }
 
+  /**
+   * A aprovacao do gerente venceu (300 s), ja foi usada ou faltou: o servidor
+   * recusou SEM criar o pedido. As aprovacoes saem do rascunho, o envio volta a
+   * ser editavel e o Falta pede o gerente de novo. A chave do envio nao muda
+   * (o token fica fora da identidade, contrato 2).
+   */
+  function approvalRefused(current: Draft, tries: number) {
+    const submit = { state: "refused" as const, tries, msg: t("novoPedido.adjust.approvalExpired") };
+    dispatch({ type: "submit", submit });
+    const adjust = current.adjust ?? NO_ADJUSTMENTS;
+    dispatch({
+      type: "adjust",
+      patch: {
+        discount: adjust.discount ? { ...adjust.discount, approval: null } : null,
+        fee: adjust.fee ? { ...adjust.fee, approval: null } : null,
+      },
+    });
+    if (closedRef.current || unmountedRef.current) holdDraft({ ...current, submit });
+    focus(["#np-adj-btn", ".np-primary"]);
+  }
+
   /** Entrega: `POST /delivery` com a chave do rascunho; a forma ja vai junto. */
   async function sendDelivery() {
     if (sendingRef.current) return;
     sendingRef.current = true;
     const current = draftRef.current;
     const frozen = frozenSent(current, "delivery");
-    const body = frozen ? frozen.body : deliveryBody(current, { itemNotes, deliveryNote });
+    const body = frozen ? frozen.body : deliveryBody(current, { itemNotes, deliveryNote, adjust: adjustFeatures });
     const sent: SentBody = { kind: "delivery", body };
     const identity = deliveryIdentity(current, body);
     const tries = current.submit.tries + 1;
@@ -1998,7 +2094,9 @@ export function useNovoPedido(
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
-      if (verdict.kind === "outForbidden") {
+      if (verdict.kind === "approval") {
+        approvalRefused(current, tries);
+      } else if (verdict.kind === "outForbidden") {
         // S3: so gerente libera fora do raio. Nada foi criado: o pedido volta
         // a ser editavel, a liberacao sai e a caixa do fora da area diz por
         // que, com "Virar retirada" no foco (no proprio elemento, sem toast).
@@ -2804,6 +2902,7 @@ export function useNovoPedido(
     acceptsVoucher: settings?.publicOrderAcceptsVoucher === true,
     storeBanner,
     mesa: mesaState,
+    adjust: adjustCtx,
     otherBrandKeys,
     heldCount: held,
     act: actions,

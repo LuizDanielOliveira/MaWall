@@ -82,6 +82,9 @@ const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEnt
 /** O passo 1 da mesa (a grade e a conta da escolhida): so com o canal Mesa. */
 const MesaPanel = retryableLazyComponent(() => import("./mesa/MesaPanel"));
 
+/** Os Ajustes (desconto, taxa, servico, acrescimo): so quando o operador abre. */
+const Ajustes = retryableLazyComponent(() => import("./ui/Ajustes"));
+
 const CHANNEL_ICON = { balcao: Store, retirada: ShoppingBag, entrega: Bike, mesa: UtensilsCrossed } as const;
 const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -131,6 +134,10 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       act.cancelBuild();
       return;
     }
+    if (ui.view === "ajustes") {
+      act.closeAdjust();
+      return;
+    }
     // O Conferir fecha primeiro e o operador volta a aba de onde veio (L2-7).
     if (ui.view === "conferir") {
       setUi({ view: "menu" });
@@ -172,6 +179,18 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   // Retirada tem passo 1 so no modo largo, como no prototipo ("Para quem").
   const onPickup = draft.channel === "retirada" && mode === "wide";
   const onClient = (draft.channel === "entrega" || onMesa || onPickup) && ui.tab === "client";
+  const adjustPanel = (
+    <Suspense
+      fallback={
+        <div className="np-empty" role="status">
+          <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
+          <span>{t("novoPedido.adjust.loading")}</span>
+        </div>
+      }
+    >
+      <Ajustes />
+    </Suspense>
+  );
   const step1 = (
     <Suspense
       fallback={
@@ -198,9 +217,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           <Progress />
           <div
             className="np-workin"
-            key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}
+            key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : ui.view === "ajustes" ? "aj" : "m"}
           >
-            {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : <Catalog />}
+            {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : ui.view === "ajustes" ? adjustPanel : <Catalog />}
           </div>
         </section>
         <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
@@ -229,6 +248,8 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
                 </div>
               ) : ui.view === "build" && ui.build ? (
                 <Builder />
+              ) : ui.view === "ajustes" ? (
+                adjustPanel
               ) : ui.view === "conferir" && draft.lines.length ? (
                 <Conferir />
               ) : (

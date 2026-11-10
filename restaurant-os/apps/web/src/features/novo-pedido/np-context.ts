@@ -9,6 +9,9 @@ import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
 import type { Picks, PizzaState } from "./model/builder-model";
 import type { SessionBill, SessionLine, TableView } from "./model/mesa";
+import type { Adjustments, AdjustPerms, AdjustTotals, Approval, DiscountState } from "./model/adjust";
+import type { AdjustFeatures } from "./model/adjust-payload";
+import type { Approver } from "./api/novo-pedido-client";
 
 /*
  * O que as pecas do modal dividem: o rascunho, o estado de tela e as acoes.
@@ -53,7 +56,7 @@ export type Pop =
 export type IntakeState = "known" | "loading" | "error";
 
 export type Ui = {
-  view: "menu" | "build" | "conferir";
+  view: "menu" | "build" | "conferir" | "ajustes";
   /**
    * O passo: Cliente (entrega: passo 1 na coluna de trabalho), Cardapio ou
    * Sacola (a sacola so e passo no celular e no tablet em pe).
@@ -226,6 +229,7 @@ export type Np = {
   storeBanner: string | null;
   /** Mesa (W4). */
   mesa: MesaState;
+  adjust: AdjustCtx;
   otherBrandKeys: Set<string>;
   heldCount: number;
   /** Acoes */
@@ -248,8 +252,32 @@ export const BUILD_FOCUS: FocusTarget = [
   "#np-build-back",
 ];
 
+/** Os Ajustes do pedido (desconto, taxa, servico, acrescimo) como a tela os ve. */
+export type AdjustCtx = {
+  features: AdjustFeatures;
+  perms: AdjustPerms;
+  /** `defaultDiscountLimitPercent` da filial; nulo enquanto nao se sabe. */
+  limitPct: number | null;
+  /** `allowDiscounts` da filial (falso so quando a filial desligou). */
+  allowDiscounts: boolean;
+  /** Ha pelo menos uma secao neste canal: o botao Ajustes aparece. */
+  any: boolean;
+  /** O desconto conferido contra os itens de agora. */
+  discount: DiscountState | null;
+  /** Os totais com os ajustes (fora da mesa). */
+  totals: AdjustTotals;
+  /** A taxa cotada (entrega), sem a do gerente. */
+  quotedFeeCents: number | null;
+  /** Quem pode aprovar a acao, e o gerente confirmar com o codigo do app. */
+  approvers: (action: string) => Promise<Approver[]>;
+  approve: (input: { approverId: string; code: string; action: string; amountCents: number }) => Promise<Approval>;
+};
+
 export type Actions = {
   setChannel: (channel: Channel) => void;
+  openAdjust: () => void;
+  closeAdjust: () => void;
+  setAdjust: (patch: Partial<Adjustments>) => void;
   tapProduct: (entry: CatalogEntry, from: HTMLElement | null, qty?: number) => void;
   openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean }) => void;
   confirmBuild: (groups: ModifierGroup[], detail: Product, from: HTMLElement | null) => void;

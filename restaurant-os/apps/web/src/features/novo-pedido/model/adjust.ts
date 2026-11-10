@@ -336,7 +336,35 @@ export function adjustCount(adjust: Adjustments | null | undefined, channel: "ba
 
 /* ------------------------------ comanda ------------------------------- */
 
+/**
+ * Os rotulos do papel (comanda, via do caixa), como o servidor imprime
+ * (contrato 6): ASCII maiusculo, em portugues em qualquer idioma da tela.
+ */
+export const PAPER = Object.freeze({
+  items: "ITENS",
+  discount: "DESCONTO",
+  fee: "TAXA DE ENTREGA",
+  service: "SERVICO",
+  noService: "SEM SERVICO",
+  total: "TOTAL",
+  approved: "APROVADO",
+});
+
+/** O motivo no papel: o nome do motivo do servidor, ou o texto do "Outro". */
+export function paperReason(reason: Reason): string {
+  switch (reason.code) {
+    case "courtesy":
+      return "CORTESIA";
+    case "houseError":
+      return "ERRO DA CASA";
+    case "frequent":
+      return "CLIENTE FREQUENTE";
+    default:
+      return asciiUpper(reason.other.trim() || "OUTRO");
+  }
+}
+
 /** A linha da comanda em ASCII maiusculo, como a termica imprime. */
 export function asciiUpper(text: string): string {
-  return String(text).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+  return String(text).normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase();
 }
