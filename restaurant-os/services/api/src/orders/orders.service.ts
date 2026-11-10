@@ -64,6 +64,7 @@ import {
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { assertBillTotalCoversPaid } from '../bills/bill-financial-floor';
+import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -940,7 +941,8 @@ export class OrdersService {
         // regra de atraso, e duas fontes divergiriam.
         channelLink: { select: CHANNEL_LINK_SELECT },
         brand: { select: { name: true } },
-        delivery: true,
+        // Sem o codigo da porta: so o cliente o tem (`delivery-door-code.ts`).
+        delivery: DELIVERY_WITHOUT_DOOR_CODE,
         bill: {
           include: { items: true, payments: true },
         },
@@ -3714,7 +3716,8 @@ export class OrdersService {
   private orderListInclude() {
     return {
       brand: { select: { name: true } },
-      delivery: true,
+      // Sem o codigo da porta: so o cliente o tem (`delivery-door-code.ts`).
+      delivery: DELIVERY_WITHOUT_DOOR_CODE,
       bill: true,
       // Agendamento congelado no vinculo de canal.
       //

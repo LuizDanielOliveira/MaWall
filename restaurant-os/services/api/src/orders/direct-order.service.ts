@@ -30,6 +30,7 @@ import {
 } from './brand-menu-membership';
 import { resolveModifiers } from './modifier-selection';
 import { OrderCustomerBookService } from './order-customer-book.service';
+import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import {
   channelStationRoute,
   findDefaultStation,
@@ -729,7 +730,8 @@ export class DirectOrderService {
       where: { id: result.created.orderId },
       include: {
         session: { include: { table: true, bill: true } },
-        delivery: true,
+        // Sem o codigo da porta: so o cliente o tem (`delivery-door-code.ts`).
+        delivery: DELIVERY_WITHOUT_DOOR_CODE,
         bill: { include: { items: true, payments: true } },
         items: { include: { product: true, modifiers: true } },
         kitchenTickets: { include: { kitchenStation: true } },

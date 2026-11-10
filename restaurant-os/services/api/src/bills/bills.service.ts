@@ -73,6 +73,7 @@ import { ReversePaymentDto } from './dto/reverse-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
 import { BillSplitInputMode, type SplitBillDto } from './dto/split-bill.dto';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 
 const PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY = new Date(
   '9999-12-31T23:59:59.999Z',
@@ -3505,7 +3506,8 @@ export class BillsService {
       },
       order: {
         include: {
-          delivery: true,
+          // Sem o codigo da porta: so o cliente o tem (`delivery-door-code.ts`).
+          delivery: DELIVERY_WITHOUT_DOOR_CODE,
         },
       },
       session: {
