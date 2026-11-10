@@ -589,6 +589,44 @@ export class MfaService {
       tenantId: actor.tenantId,
       branchId: actor.branchId,
     };
+    const verifiedAt = await this.verifySubjectFactor(
+      subject,
+      factor,
+      (tx, kind) =>
+        this.createAudit(tx, actor, 'auth.mfa_step_up', { factor: kind }),
+    );
+    return { verifiedAt };
+  }
+
+  /**
+   * O GERENTE CONFIRMA NA TELA DO CAIXA (10/11/2026).
+   *
+   * O mesmo caminho do step-up — trava de login lida ANTES do codigo, codigo
+   * errado contando na conta DO GERENTE, passo de tempo do TOTP consumido (o
+   * mesmo codigo nao aprova duas vezes) — com o sujeito trocado: quem prova e
+   * o aprovador, quem pediu fica na trilha. So TOTP: o codigo de recuperacao e
+   * do titular e nao se digita na tela de outra pessoa.
+   */
+  async verifyApproverCode(
+    approver: { id: string; tenantId: string; branchId: string | null },
+    code: string,
+    onVerified: (tx: Prisma.TransactionClient) => Promise<unknown>,
+  ) {
+    await this.verifySubjectFactor(
+      approver,
+      { type: MfaFactorType.TOTP, code } as VerifyMfaFactorDto,
+      (tx) => onVerified(tx),
+    );
+  }
+
+  private async verifySubjectFactor(
+    subject: { id: string; tenantId: string; branchId: string | null },
+    factor: VerifyMfaFactorDto,
+    onVerified: (
+      tx: Prisma.TransactionClient,
+      kind: PreparedFactor['kind'],
+    ) => Promise<unknown>,
+  ): Promise<number> {
     /*
      * O LOCKOUT E LIDO ANTES DE AVALIAR O FATOR — espelho do que
      * `completeLoginChallenge` ja faz.
@@ -617,7 +655,7 @@ export class MfaService {
      * nunca colidir entre inquilinos.
      */
     const account = await this.prisma.user.findUnique({
-      where: { tenantId_id: { tenantId: actor.tenantId, id: actor.sub } },
+      where: { tenantId_id: { tenantId: subject.tenantId, id: subject.id } },
       select: { failedLoginAttempts: true, loginLockedUntil: true },
     });
     if (!account) {
@@ -652,7 +690,7 @@ export class MfaService {
 
     let prepared: PreparedFactor;
     try {
-      prepared = await this.prepareFactor(actor.sub, factor);
+      prepared = await this.prepareFactor(subject.id, factor);
     } catch (error) {
       // O step-up e a mesma superficie de adivinhacao do login (throttle por
       // IP, 5/min): quem tem uma sessao sequestrada e tenta escalar para o
@@ -669,24 +707,22 @@ export class MfaService {
     const verifiedAt = Math.floor(Date.now() / 1000);
 
     await this.prisma.$transaction(async (tx) => {
-      await this.lockUser(tx, actor.tenantId, actor.sub);
-      await this.consumePreparedFactor(tx, actor.sub, prepared, actor);
+      await this.lockUser(tx, subject.tenantId, subject.id);
+      await this.consumePreparedFactor(tx, subject.id, prepared, subject);
       // Segundo fator correto zera o contador, aqui como no login por senha e
       // no `completeLoginChallenge`: as falhas que sobraram eram desta mesma
       // pessoa errando o dedo, e deixa-las de pe faria o residuo do step-up
       // vencer o titular na porta de login.
       if (account.failedLoginAttempts > 0 || account.loginLockedUntil) {
         await tx.user.updateMany({
-          where: { id: actor.sub, tenantId: actor.tenantId },
+          where: { id: subject.id, tenantId: subject.tenantId },
           data: { failedLoginAttempts: 0, loginLockedUntil: null },
         });
       }
-      await this.createAudit(tx, actor, 'auth.mfa_step_up', {
-        factor: prepared.kind,
-      });
+      await onVerified(tx, prepared.kind);
     });
 
-    return { verifiedAt };
+    return verifiedAt;
   }
 
   private async prepareFactor(

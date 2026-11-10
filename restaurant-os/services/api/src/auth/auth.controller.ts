@@ -7,6 +7,7 @@ import {
   Ip,
   NotFoundException,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -39,6 +40,8 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaService } from './mfa.service';
+import { ApprovalGrantService } from './approval-grant.service';
+import { ApproveAdjustmentDto } from './dto/approval.dto';
 import { IdentityActionService } from './identity-action.service';
 import { parseDurationMs } from './duration.util';
 import {
@@ -66,6 +69,7 @@ export class AuthController {
     private readonly configService: ConfigService,
     private readonly mfaService: MfaService,
     private readonly identityActions: IdentityActionService,
+    private readonly approvals?: ApprovalGrantService,
   ) {}
 
   @PublicRoute(
@@ -328,6 +332,45 @@ export class AuthController {
       req.cookies?.[PERSISTENCE_COOKIE] === '1',
     );
     return { success: true, verifiedAt };
+  }
+
+  /**
+   * O GERENTE APROVA NA TELA DO CAIXA: codigo do app dele, acao e valor.
+   * Devolve um comprovante de uso unico (300 s) para o pedido que vai usa-lo.
+   * Mesmo teto do step-up (5/min); o codigo errado conta na trava de login do
+   * GERENTE. Sem receipt de idempotencia: a resposta e um segredo de uso unico.
+   */
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(JwtAuthGuard)
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A aprovacao devolve um comprovante de uso unico que nao pode ficar gravado no receipt.',
+  })
+  @Post('step-up/approve')
+  approveAdjustment(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ApproveAdjustmentDto,
+  ) {
+    if (!this.approvals) {
+      throw new NotFoundException('Aprovação indisponível.');
+    }
+    return this.approvals.approve(user, dto);
+  }
+
+  /** Quem pode aprovar esta acao nesta loja (nome e cargo, sem mais nada). */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Get('step-up/approvers')
+  listApprovers(
+    @CurrentUser() user: JwtPayload,
+    @Query('action') action: string,
+  ) {
+    if (!this.approvals) {
+      throw new NotFoundException('Aprovação indisponível.');
+    }
+    return this.approvals.listApprovers(user, action);
   }
 
   @Throttle({ default: { limit: 3, ttl: 60_000 } })

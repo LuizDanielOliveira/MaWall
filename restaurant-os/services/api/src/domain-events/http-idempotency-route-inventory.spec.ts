@@ -549,7 +549,13 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // uma marca (`POST /v1/storefront/brands/:id/pause`) e pausar todas as lojas
   // (`POST /v1/storefront/stores/pause`), `execution: 'domain'` justificadas em
   // `CRITICAL_COMMAND_ROUTES`. Medido: 435 + 2 = 437, 343 + 2 = 345; sha repinado.
-  total: 440,
+  // +2 em `total` (10/11/2026, ajustes do pedido): `PATCH /bills/:id/service`
+  // REQUIRED `execution: 'http'` atras de `@RequireTransactionalMutations` da
+  // conta, e `POST /auth/step-up/approve` em `explicitSkip` como
+  // `ONE_TIME_SECRET` (a resposta e o comprovante de uso unico do gerente; um
+  // recibo o guardaria em claro). Medido: 440 + 2 = 442, 347 + 1 = 348,
+  // 93 + 1 = 94; sha repinado.
+  total: 442,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -610,11 +616,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 347,
-  explicitSkip: 93,
+  required: 348,
+  explicitSkip: 94,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '5da0596ea6ce12a2e0c0d3c6c04531f1db3e28c91b32937bac810efa240fab2c',
+  sha256: 'b77a667ce6bda91be28f30e0d0577265f197042e316e2d3628fc4bf1adbd76c6',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -630,6 +636,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /auth/mfa/step-up': 'AUTH_PROTOCOL',
   'POST /auth/password-reset/request': 'AUTH_PROTOCOL',
   'POST /auth/refresh': 'AUTH_PROTOCOL',
+  'POST /auth/step-up/approve': 'ONE_TIME_SECRET',
   'POST /auth/support/stop': 'AUTH_PROTOCOL',
   'POST /delivery/:id/route-options': 'READ_ONLY_POST',
   'POST /delivery/address/search': 'READ_ONLY_POST',
