@@ -67,7 +67,7 @@ import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
-import { orderIsEditable } from "./order-edit";
+import { orderIsCancellable, orderIsEditable } from "./order-edit";
 import { withOrderEditLocale } from "./order-edit-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
@@ -1272,7 +1272,8 @@ export function OrderDetailPanel({
   // ele nasce em preparo, e Pedidos manda o cancelamento pela rota que avisa
   // cada praca. Nunca iFood nem mesa (`orderIsEditable`).
   const editableSent = orderIsEditable(order) && channelCommandAuthorityKnown;
-  const canCancelSent = editableSent && canCancel;
+  const canCancelSent =
+    orderIsCancellable(order) && channelCommandAuthorityKnown && canCancel;
   const canEditOrder = editableSent && Boolean(canEdit && onEdit);
 
   /*
