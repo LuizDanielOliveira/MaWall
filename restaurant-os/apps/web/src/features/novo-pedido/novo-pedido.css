@@ -1568,32 +1568,41 @@
 
 /*
  * As opcoes de todo grupo da montagem (massa e borda, tamanho, extras, radio
- * ou caixa): grade com as colunas que a largura medida comporta
- * (`model/option-layout.ts`). O nome quebra em ate 2 linhas e o preco fica na
- * linha dele; nenhum chip corta texto nem passa por cima do vizinho (a grade
- * fixa de 92 px com o texto sem quebra imprimia os nomes longos uns sobre os
- * outros). Os numeros da medida sao estes: respiro 5/10, nome 14 x 1,2, preco
- * 12 x 1,2, espaco 6.
+ * ou caixa): grade REGULAR, colunas iguais (4, 3 ou 2, `model/option-layout.ts`)
+ * e toda opcao da mesma altura (`--np-opt-h`, a da mais alta do grupo). O nome
+ * em cima, em ate 2 linhas; o preco embaixo, na mesma altura em toda opcao.
+ * Nunca um chip largo ao lado de um estreito. Os numeros da medida sao estes:
+ * respiro 8/12, nome 16 x 1,2, 2 de espaco, preco 14 x 1,2, espaco 8.
  */
 .np-opts.np-optgrid {
   display: grid;
   grid-template-columns: repeat(var(--np-opt-cols, 1), minmax(0, 1fr));
-  gap: 6px;
+  grid-auto-rows: var(--np-opt-h, 48px);
+  gap: 8px;
 }
 
 .np-optgrid .np-chip {
+  align-items: stretch;
   justify-content: flex-start;
   min-width: 0;
-  padding: 5px 10px;
+  min-height: 0;
+  height: 100%;
+  padding: 8px 12px;
   border-radius: var(--ros-radius-sm);
   line-height: 1.2;
   text-align: left;
   white-space: normal;
 }
 
+.np-optgrid .np-kbd {
+  align-self: flex-start;
+}
+
 .np-optgrid .np-ctx {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -1603,11 +1612,33 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  font-size: var(--ros-text-md);
   overflow-wrap: break-word;
 }
 
 .np-optgrid .np-pr {
+  grid-row: 2;
+  font-size: var(--ros-text-sm);
   white-space: nowrap;
+}
+
+/* Grupo sem preco nenhum: o nome no meio da altura. */
+.np-optgrid[data-noprice] .np-ctx {
+  grid-template-rows: auto;
+  align-content: center;
+}
+
+/* A linha unica (tamanho da pizza): colunas iguais, texto de 14 centrado. */
+.np-optgrid[data-row] .np-chip {
+  justify-content: center;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.np-optgrid[data-row] .np-nm {
+  font-size: var(--ros-text-sm);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 /* O tamanho divide a linha com o titulo quando cabe; senao desce inteiro. */
@@ -1618,6 +1649,47 @@
 .np-flvgroup {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/*
+ * O titulo do grupo e o paginador na mesma linha (sabores e massa e borda da
+ * pizza): o paginador nao come uma linha de ladrilhos embaixo.
+ */
+.np-sec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.np-sec-row .np-pager,
+.np-pz .np-borda > .np-pager {
+  justify-content: flex-end;
+}
+
+.np-pz .np-borda {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.np-pz .np-borda > .np-sec-h {
+  flex-wrap: wrap;
+  grid-column: 1;
+  grid-row: 1;
+  row-gap: 2px;
+}
+
+.np-pz .np-borda > .np-pager {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.np-pz .np-borda > .np-optgrid {
+  grid-column: 1 / -1;
+  grid-row: 2;
 }
 
 /*
@@ -1675,28 +1747,43 @@
   overflow: hidden;
 }
 
-/* Linha de 44 no minimo; cresce com o nome inteiro (M7). A paginacao conta a altura de cada linha. */
+/*
+ * Os sabores em ladrilhos IGUAIS (o prototipo aprovado): a mesma largura (2
+ * ou 3 colunas) e a mesma altura, 74 (a paginacao usa `FLAVOR_TILE`). O nome
+ * grande em cima, em ate 2 linhas; o preco (e o "Metade N") na linha de
+ * baixo, na mesma altura em todo ladrilho.
+ */
 .np-flavors {
   display: grid;
   grid-template-columns: repeat(var(--np-cols, 2), minmax(0, 1fr));
-  grid-auto-rows: minmax(44px, auto);
-  gap: 5px;
+  grid-auto-rows: 74px;
+  gap: 8px;
 }
 
 .np-flavor {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 2px;
   min-width: 0;
-  padding: 4px 10px 4px 8px;
+  height: 74px;
+  padding: 8px 12px 8px 10px;
   border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-sm);
+  border-radius: var(--ros-radius-md);
   background: var(--ros-surface-raised);
   color: var(--ros-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.np-flavor:active:not([aria-disabled="true"]) {
+  transform: scale(0.98);
 }
 
 .np-flavor:hover:not([aria-disabled="true"]) {
@@ -1723,8 +1810,8 @@
 .np-num {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--np-sunk);
   color: var(--ros-text-soft);
@@ -1737,18 +1824,33 @@
   color: var(--ros-on-brand);
 }
 
-/* O nome inteiro, sem reticencia (M7); a linha do "Metade N" embaixo. Alturas de 1,2 (a paginacao usa). */
+/* O nome em ate 2 linhas (o inteiro fica no rotulo e na dica). */
 .np-fx {
+  display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+/* A linha de baixo: o "Metade N" a esquerda, o preco a direita, na mesma linha de base. */
+.np-flv-foot {
   display: flex;
-  flex-direction: column;
+  grid-column: 2;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
   min-width: 0;
   line-height: 1.2;
 }
 
-.np-fx b {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.2;
+.np-flv-foot .np-half {
+  margin-right: auto;
 }
 
 .np-half {
@@ -1758,7 +1860,7 @@
 }
 
 .np-flavor .np-pr {
-  font-size: var(--ros-text-xs);
+  font-size: var(--ros-text-sm);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3348,8 +3450,13 @@
   }
 
   .np-btn:active:not([aria-disabled="true"]):not(:disabled),
-  .np-tile:active:not([aria-disabled="true"]) {
+  .np-tile:active:not([aria-disabled="true"]),
+  .np-flavor:active:not([aria-disabled="true"]) {
     transform: none;
+  }
+
+  .np-flavor {
+    transition-property: opacity, background-color, border-color;
   }
 }
 
@@ -3379,11 +3486,13 @@ html[data-ros-power="lite"] .np-fuse {
 html[data-ros-power="lite"] .np-seg-ind[data-ready],
 html[data-ros-power="lite"] .np-qbox .np-qty,
 html[data-ros-power="lite"] .np-btn,
-html[data-ros-power="lite"] .np-tile {
+html[data-ros-power="lite"] .np-tile,
+html[data-ros-power="lite"] .np-flavor {
   transition-property: opacity, background-color, border-color;
 }
 
 html[data-ros-power="lite"] .np-btn:active:not([aria-disabled="true"]):not(:disabled),
-html[data-ros-power="lite"] .np-tile:active:not([aria-disabled="true"]) {
+html[data-ros-power="lite"] .np-tile:active:not([aria-disabled="true"]),
+html[data-ros-power="lite"] .np-flavor:active:not([aria-disabled="true"]) {
   transform: none;
 }

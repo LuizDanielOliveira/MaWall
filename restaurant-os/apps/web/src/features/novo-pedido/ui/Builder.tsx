@@ -30,8 +30,8 @@ import {
   type BuildMissing,
   type PageRange,
 } from "../model/builder-model";
-import { fold, lineCount, wordsOf } from "../model/catalog-model";
-import { OPTION_GRID, optionLayout, type OptionText } from "../model/option-layout";
+import { fold } from "../model/catalog-model";
+import { OPTION_GRID, optionColumn, optionLayout, type OptionText } from "../model/option-layout";
 import { Money, Pager } from "./bits";
 import { sheetFont, tabular, textWidth } from "./text-measure";
 import { roveKeys } from "./rove";
@@ -47,8 +47,9 @@ import { roveKeys } from "./rove";
  *   produto nao vale em NENHUM botao da montagem) e da sinal no proprio botao
  *   (B-5).
  * - Pizza: tamanho, inteira ou meio a meio, sabores (cobra o mais caro, #512)
- *   e os outros grupos (borda) embaixo. Os sabores paginam pela altura de
- *   cada linha (o nome inteiro, M7).
+ *   e os outros grupos (borda) embaixo. Os sabores sao ladrilhos iguais (a
+ *   mesma largura e a mesma altura, 2 ou 3 colunas), o nome grande em ate 2
+ *   linhas e o preco na linha de baixo, na mesma altura em todos.
  *
  * Comentario sem acento (catraca de i18n).
  */
@@ -57,10 +58,16 @@ const OPEN_GUARD_MS = 350;
 /** `.np-earlier` e `.np-pager`: 44 px cada (o alvo do "Trocar" e das setas). */
 const EARLIER_H = 44;
 const PAGER_H = 44;
-/** Sabores: linha minima de 44 (o alvo), 5 entre linhas e 6 ate o paginador. */
-const FLAVOR_ROW = 44;
-const FLAVOR_GAP = 5;
-const FLAVOR_PAGER = PAGER_H + 6;
+/**
+ * Sabores: ladrilhos IGUAIS (`.np-flavor`, altura fixa de 74): borda 2,
+ * respiro 8 + 8, o nome em ate 2 linhas de 16 x 1,2 e a linha do preco
+ * (14 x 1,2). 8 entre ladrilhos. A coluna mais estreita tem 200 (150 no
+ * celular): 2 ou 3 colunas. A 1366 x 768 cabem 2 linhas com a massa e borda
+ * numa linha so.
+ */
+const FLAVOR_TILE = { height: 74, gap: 8, minW: 200, phoneMinW: 150 } as const;
+/** Duas linhas de ladrilho: abaixo disso a massa e borda cede uma linha aos sabores. */
+const FLAVOR_TWO_ROWS = 2 * FLAVOR_TILE.height + FLAVOR_TILE.gap;
 
 function nudge(target: HTMLElement) {
   target.classList.remove("np-nudge");
@@ -688,64 +695,38 @@ function PizzaBody({
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const box = useBox(boxRef);
-  const colMin = box.w && box.w < 380 ? 158 : 186;
-  const cols = clamp(Math.floor((box.w + FLAVOR_GAP) / (colMin + FLAVOR_GAP)), 1, 4);
-  const colW = (box.w - FLAVOR_GAP * (cols - 1)) / cols;
-  const meio = state.half === "meio";
-  // O nome do sabor inteiro, em quantas linhas precisar (M7): cada linha da
-  // grade tem a altura do maior sabor dela (44 no minimo, o alvo) e as paginas
-  // somam as linhas. No meio a meio todo sabor ja conta a linha do "Metade
-  // N": escolher nunca empurra um sabor para a pagina seguinte. O preco conta
-  // pelo mais largo (o maior tamanho), entao trocar o tamanho tambem nao.
-  const money = np.money;
-  const measure = useMemo(() => {
-    const element = boxRef.current;
-    if (!element || !box.w) return null;
-    const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const nameFont = sheetFont(element, 700, "0.8125rem", "--ros-font-ui");
-    const priceFont = sheetFont(element, 650, "--ros-text-xs", "--ros-font-ui");
-    const sizesAll = pizza.size ? activeOptions(pizza.size) : [];
-    let price = textWidth(t("novoPedido.build.flavorPaused"), priceFont);
-    for (const flavor of flavors) {
-      for (const size of sizesAll.length ? sizesAll : [null]) {
-        const cents =
-          unitPrice(detail, groups, [
-            { modifierId: flavor.id, quantity: 1 },
-            ...(size ? [{ modifierId: size.id, quantity: 1 }] : []),
-          ]) - detail.priceCents;
-        price = Math.max(price, textWidth(tabular(money(cents)), priceFont));
-      }
-    }
-    return {
-      name: (text: string) => textWidth(text, nameFont),
-      price,
-      line: 0.8125 * root * 1.2,
-      half: 0.75 * root * 1.2,
-    };
-  }, [box.w, detail, flavors, groups, money, pizza.size, t]);
+  // Ladrilhos iguais: 2 ou 3 colunas pela largura, todos da mesma altura. O
+  // nome para em 2 linhas (inteiro no rotulo e na dica), o preco e o "Metade
+  // N" moram na linha de baixo, entao nada muda a altura: escolher, trocar o
+  // tamanho ou Inteira/Meio a meio nunca move um sabor de pagina.
+  const colMin = box.w && box.w < 380 ? FLAVOR_TILE.phoneMinW : FLAVOR_TILE.minW;
+  const cols = clamp(Math.floor((box.w + FLAVOR_TILE.gap) / (colMin + FLAVOR_TILE.gap)), 2, 3);
   const pages = useMemo<PageRange[]>(() => {
-    // Respiro 8 + borda 2; o nome divide a linha com o numero (22), o preco e os dois espacos de 8.
-    const room = colW - 20 - 22 - 16 - (measure?.price ?? 0);
-    const heightOf = (flavor: Modifier) => {
-      if (!measure) return FLAVOR_ROW;
-      const lines = lineCount(wordsOf(flavor.name), measure.name, room, room);
-      return Math.max(FLAVOR_ROW, 10 + lines * measure.line + (meio ? measure.half : 0));
-    };
-    const rows: number[] = [];
-    for (let at = 0; at < list.length; at += cols) rows.push(Math.max(...list.slice(at, at + cols).map(heightOf)));
-    return pagesByHeight(rows, { height: box.h, gap: FLAVOR_GAP, pager: FLAVOR_PAGER }).map(
+    const rows = Array.from({ length: Math.ceil(list.length / cols) }, () => FLAVOR_TILE.height);
+    // O paginador mora na linha do titulo: a caixa inteira e dos ladrilhos.
+    return pagesByHeight(rows, { height: box.h, gap: FLAVOR_TILE.gap, pager: 0 }).map(
       ([from, to]): PageRange => [from * cols, Math.min(list.length, to * cols)],
     );
-  }, [box.h, colW, cols, list, measure, meio]);
+  }, [box.h, cols, list]);
   const page = clamp(build.page, 0, pages.length - 1);
   const shown = list.slice(pages[page][0], pages[page][1]);
+  // A massa e borda (e os outros grupos) mostra 2 linhas quando os sabores
+  // ainda ficam com 2 linhas de ladrilho; senao, 1 linha e o paginador no
+  // titulo. A conta e a mesma nos dois sentidos (a caixa dos sabores ganha ou
+  // perde exatamente uma linha de opcao), entao nao oscila.
+  const [chipRows, setChipRows] = useState<1 | 2>(2);
+  useLayoutEffect(() => {
+    if (!box.h || !pizza.others.length) return;
+    if (chipRows === 2 && box.h < FLAVOR_TWO_ROWS) setChipRows(1);
+    else if (chipRows === 1 && box.h - PIZZA_CHIP_ROW >= FLAVOR_TWO_ROWS) setChipRows(2);
+  }, [box.h, chipRows, pizza.others.length]);
   // A divisao mudou com o operador numa pagina adiante (Inteira/Meio a meio,
   // tamanho da caixa): a pagina segue o sabor que estava no topo. A conta de
   // antes da caixa medida nao vale (voltar a montagem mantem a pagina).
   const lastPages = useRef<PageRange[] | null>(null);
   useLayoutEffect(() => {
     const before = lastPages.current;
-    lastPages.current = measure && box.h ? pages : null;
+    lastPages.current = box.w && box.h ? pages : null;
     if (!before || !lastPages.current || before === pages || build.page === 0) return;
     const at = keepTop(before, build.page, pages);
     if (at !== build.page) setUi({ build: { ...build, page: at } });
@@ -853,6 +834,7 @@ function PizzaBody({
             </h4>
             <OptionChips
               radio
+              oneRow
               focusIndex={Math.max(0, sizes.findIndex((size) => size.id === build.sizeId))}
               firstMark
               maxHeight={PIZZA_CHIPS_H}
@@ -862,10 +844,23 @@ function PizzaBody({
           </section>
         ) : null}
         <section className="np-group np-flvgroup" role="group" aria-labelledby="np-g-flv" data-miss={missingFlavors ? "" : undefined}>
-          <h4 className="np-sec-h" id="np-g-flv">
-            {t("novoPedido.build.flavors")}
-            <small>{list.length === flavors.length ? flavors.length : t("novoPedido.build.flavorsCount", { count: list.length, total: flavors.length })}</small>
-          </h4>
+          <div className="np-sec-row">
+            <h4 className="np-sec-h" id="np-g-flv">
+              {t("novoPedido.build.flavors")}
+              <small>{list.length === flavors.length ? flavors.length : t("novoPedido.build.flavorsCount", { count: list.length, total: flavors.length })}</small>
+            </h4>
+            {pages.length > 1 ? (
+              <Pager
+                page={page}
+                pages={pages.length}
+                dots={false}
+                label={t("novoPedido.catalog.page", { page: page + 1, pages: pages.length })}
+                prevLabel={t("novoPedido.build.flavorsPrev")}
+                nextLabel={t("novoPedido.build.flavorsNext")}
+                onPage={(next) => setUi({ build: { ...build, page: next } })}
+              />
+            ) : null}
+          </div>
           <div className="np-flv-head">
             <label className="np-search np-flvq">
               <Search size={18} aria-hidden="true" />
@@ -918,6 +913,7 @@ function PizzaBody({
                         key={flavor.id}
                         className="np-flavor"
                         data-rv=""
+                        title={flavor.name}
                         tabIndex={index === 0 ? 0 : -1}
                         aria-pressed={at >= 0}
                         data-half={at >= 0 && state.half === "meio" ? String(at + 1) : undefined}
@@ -932,15 +928,15 @@ function PizzaBody({
                         <span className="np-num" aria-hidden="true">
                           {index < 9 ? index + 1 : ""}
                         </span>
-                        <span className="np-fx">
-                          <b>{flavor.name}</b>
+                        <b className="np-fx">{flavor.name}</b>
+                        <span className="np-flv-foot">
                           {at >= 0 && state.half === "meio" ? <small className="np-half">{t("novoPedido.build.half", { n: at + 1 })}</small> : null}
+                          {paused ? (
+                            <small className="np-pr np-paused">{t("novoPedido.build.flavorPaused")}</small>
+                          ) : (
+                            <small className="np-pr">{np.money(priceOfFlavor(flavor))}</small>
+                          )}
                         </span>
-                        {paused ? (
-                          <small className="np-pr np-paused">{t("novoPedido.build.flavorPaused")}</small>
-                        ) : (
-                          <small className="np-pr">{np.money(priceOfFlavor(flavor))}</small>
-                        )}
                       </button>
                     );
                   })}
@@ -949,28 +945,17 @@ function PizzaBody({
                 <p className="np-help">{t("novoPedido.build.noFlavorFound", { query: build.flavorQuery.slice(0, 20) })}</p>
               )
             ) : null}
-            {pages.length > 1 ? (
-              <Pager
-                page={page}
-                pages={pages.length}
-                dots={false}
-                label={t("novoPedido.catalog.page", { page: page + 1, pages: pages.length })}
-                prevLabel={t("novoPedido.build.flavorsPrev")}
-                nextLabel={t("novoPedido.build.flavorsNext")}
-                onPage={(next) => setUi({ build: { ...build, page: next } })}
-              />
-            ) : null}
           </div>
         </section>
         {pizza.others.map((group, index) => (
-          <PizzaExtraGroup key={group.id} group={group} build={build} n={index + 3} />
+          <PizzaExtraGroup key={group.id} group={group} build={build} n={index + 3} rows={chipRows} />
         ))}
       </div>
     </>
   );
 }
 
-function PizzaExtraGroup({ group, build, n }: { group: ModifierGroup; build: BuildState; n: number }) {
+function PizzaExtraGroup({ group, build, n, rows }: { group: ModifierGroup; build: BuildState; n: number; rows: 1 | 2 }) {
   const np = useNp();
   const { t, setUi } = np;
   const options = activeOptions(group);
@@ -985,7 +970,8 @@ function PizzaExtraGroup({ group, build, n }: { group: ModifierGroup; build: Bui
       <OptionChips
         radio={style === "radio"}
         focusIndex={Math.max(0, options.findIndex((option) => build.picks[group.id]?.[option.id]))}
-        maxHeight={PIZZA_CHIPS_H}
+        maxHeight={rows * PIZZA_CHIP_ROW - OPTION_GRID.gap}
+        pagerInHead
         items={options.map((option) => {
           const on = Boolean(build.picks[group.id]?.[option.id]);
           return {
@@ -1007,15 +993,21 @@ function PizzaExtraGroup({ group, build, n }: { group: ModifierGroup; build: Bui
 
 /** Reserva da coluna para o cabecalho do grupo, a linha do que ja foi escolhido e o paginador dos grupos. */
 const CHIPS_RESERVE = EARLIER_H + PAGER_H + 20 + 36;
-/** Na pizza, cada grupo de opcoes (tamanho, massa e borda...) mostra ate 2 linhas e o paginador: os sabores ficam com o resto. */
-const PIZZA_CHIPS_H = 2 * (OPTION_GRID.pad + 2 * OPTION_GRID.line + OPTION_GRID.price) + OPTION_GRID.gap + PAGER_H + OPTION_GRID.gap;
+/**
+ * Na pizza, cada grupo de opcoes (tamanho, massa e borda...) mostra ate 2
+ * linhas (1 quando a altura e curta) com o paginador no titulo; os sabores
+ * ficam com o resto (grupo curto, mais linhas de sabor: a caixa dos sabores e
+ * o que sobra da coluna). Uma linha de opcao e o espaco: a mais alta possivel.
+ */
+const PIZZA_CHIP_ROW = OPTION_GRID.pad + 2 * OPTION_GRID.line + OPTION_GRID.price + OPTION_GRID.gap;
+const PIZZA_CHIPS_H = 2 * PIZZA_CHIP_ROW - OPTION_GRID.gap;
 
 type ChipItem = OptionText & { id: string; on: boolean; disabled: boolean };
 
 /**
- * AS OPCOES DE UM GRUPO EM GRADE (massa e borda, tamanho, extras). As colunas
- * saem da largura medida: o nome quebra em ate 2 linhas sem cortar e o preco
- * fica na linha dele, entao um chip nunca passa por cima do vizinho. O que
+ * AS OPCOES DE UM GRUPO EM GRADE REGULAR (massa e borda, tamanho, extras):
+ * colunas iguais (4, 3 ou 2, `optionLayout`), toda opcao da mesma largura e
+ * da mesma altura, o nome em ate 2 linhas e o preco na linha de baixo. O que
  * nao cabe na altura pagina ("1 de 2"); a pagina segue a opcao do topo se a
  * caixa mudar.
  */
@@ -1026,6 +1018,8 @@ function OptionChips({
   digits = false,
   firstMark = false,
   maxHeight,
+  pagerInHead = false,
+  oneRow = false,
   onPick,
 }: {
   items: ChipItem[];
@@ -1034,6 +1028,13 @@ function OptionChips({
   digits?: boolean;
   firstMark?: boolean;
   maxHeight?: number;
+  /** O paginador vai na linha do titulo do grupo (a folha o posiciona): nao conta na altura. */
+  pagerInHead?: boolean;
+  /**
+   * Uma linha so, todas da mesma largura, texto de 14 centrado (o tamanho da
+   * pizza ao lado do titulo). Se algum nome nao couber, volta a grade comum.
+   */
+  oneRow?: boolean;
   onPick: (id: string) => void;
 }) {
   const { t } = useNp();
@@ -1043,23 +1044,30 @@ function OptionChips({
   const texts = items.map((item) => `${item.name}|${item.price ?? ""}`).join("\n");
   const layout = useMemo(() => {
     const element = ref.current;
-    const nameFont = element ? sheetFont(element, 700, "--ros-text-sm", "--ros-font-ui") : "";
-    const priceFont = element ? sheetFont(element, 650, "--ros-text-xs", "--ros-font-ui") : "";
+    const nameFont = element ? sheetFont(element, 700, "--ros-text-md", "--ros-font-ui") : "";
+    const priceFont = element ? sheetFont(element, 650, "--ros-text-sm", "--ros-font-ui") : "";
     const measure = element
       ? { name: (text: string) => textWidth(text, nameFont), price: (text: string) => textWidth(tabular(text), priceFont) }
       : null;
-    const { cols, spans, rowStarts, rowHeights } = optionLayout(box.w, items, measure, digits);
-    const itemOfRow = (row: number) => (row < rowStarts.length ? rowStarts[row] : items.length);
+    if (oneRow && element && box.w && items.length) {
+      const rowFont = sheetFont(element, 700, "--ros-text-sm", "--ros-font-ui");
+      const room = optionColumn(box.w, items.length) - OPTION_GRID.rowSide;
+      if (items.every((item) => !item.price && textWidth(item.name, rowFont) <= room - 1)) {
+        return { cols: items.length, rowHeight: OPTION_GRID.rowH, pages: [[0, items.length] as PageRange], row: true };
+      }
+    }
+    const { cols, rowHeight, rows } = optionLayout(box.w, items, measure, digits);
+    const heights = Array.from({ length: rows }, () => rowHeight);
     const pages =
-      maxHeight && maxHeight > 0 && rowHeights.length
-        ? pagesByHeight(rowHeights, { height: maxHeight, gap: OPTION_GRID.gap, pager: PAGER_H + OPTION_GRID.gap }).map(
-            ([from, to]): PageRange => [itemOfRow(from), itemOfRow(to)],
+      maxHeight && maxHeight > 0 && rows
+        ? pagesByHeight(heights, { height: maxHeight, gap: OPTION_GRID.gap, pager: pagerInHead ? 0 : PAGER_H + OPTION_GRID.gap }).map(
+            ([from, to]): PageRange => [from * cols, Math.min(items.length, to * cols)],
           )
         : [[0, items.length] as PageRange];
-    return { cols, spans, pages };
+    return { cols, rowHeight, pages, row: false };
     // `texts` resume os nomes e precos: a medida so muda quando eles mudam.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [box.w, texts, digits, maxHeight]);
+  }, [box.w, texts, digits, maxHeight, pagerInHead, oneRow]);
   const lastPages = useRef(layout.pages);
   useLayoutEffect(() => {
     const before = lastPages.current;
@@ -1076,7 +1084,9 @@ function OptionChips({
         className="np-opts np-optgrid"
         ref={ref}
         role={radio ? "radiogroup" : "group"}
-        style={{ ["--np-opt-cols" as string]: String(layout.cols) }}
+        data-row={layout.row ? "" : undefined}
+        data-noprice={items.some((item) => item.price) ? undefined : ""}
+        style={{ ["--np-opt-cols" as string]: String(layout.cols), ["--np-opt-h" as string]: `${layout.rowHeight}px` }}
         onKeyDown={(event) => roveKeys(event, layout.cols)}
       >
         {items.slice(from, to).map((item, offset) => {
@@ -1089,7 +1099,7 @@ function OptionChips({
               data-rv=""
               tabIndex={index === clamp(focusIndex, from, to - 1) ? 0 : -1}
               data-first={firstMark && index === 0 ? "" : undefined}
-              style={layout.spans[index] > 1 ? { gridColumn: `span ${layout.spans[index]}` } : undefined}
+              title={item.name}
               role={radio ? "radio" : undefined}
               aria-checked={radio ? item.on : undefined}
               aria-pressed={radio ? undefined : item.on}

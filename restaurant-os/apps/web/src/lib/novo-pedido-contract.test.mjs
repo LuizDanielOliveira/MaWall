@@ -263,13 +263,13 @@ test("dicas de tecla so no modo teclado (como o prototipo)", () => {
   assert.match(keys, /document\.addEventListener\("pointerdown", onPointer, true\)/);
 });
 
-test("pizza: sabores em linhas de 44 px ou mais (o nome inteiro, M7), tamanho numa linha e borda em colunas", () => {
+test("pizza: sabores em ladrilhos iguais (2 linhas de nome), tamanho numa linha e borda em colunas", () => {
   const builder = read("../features/novo-pedido/ui/Builder.tsx");
-  assert.match(rule(css, ".np-flavors"), /grid-auto-rows: minmax\(44px, auto\);\s*gap: 5px;/);
-  assert.match(builder, /const FLAVOR_ROW = 44;\s*const FLAVOR_GAP = 5;/);
-  // O nome do sabor escolhido nunca sai cortado em 1 linha com reticencia.
-  assert.doesNotMatch(css, /\.np-flavor\[data-half\] \.np-fx b/);
-  assert.doesNotMatch(rule(css, ".np-fx b"), /line-clamp|ellipsis|overflow/);
+  assert.match(rule(css, ".np-flavors"), /grid-auto-rows: 74px;\s*gap: 8px;/);
+  assert.match(builder, /const FLAVOR_TILE = \{ height: 74, gap: 8, minW: 200, phoneMinW: 150 \} as const;/);
+  // O nome do sabor escolhido nunca sai cortado em 1 linha com reticencia: ate 2 linhas.
+  assert.doesNotMatch(css, /\.np-flavor\[data-half\] \.np-fx/);
+  assert.match(rule(css, ".np-fx"), /-webkit-line-clamp: 2;/);
   assert.match(rule(css, ".np-fx"), /line-height: 1\.2;/);
   assert.match(rule(css, ".np-pz .np-pzsize"), /flex-direction: row;/);
   // As opcoes vao na grade medida (option-layout), e nao na de 92 px fixos.
