@@ -18,6 +18,13 @@ export class ReportsController {
     private readonly projectionDriftService: ProjectionDriftService,
   ) {}
 
+  /** Descontos do periodo por motivo e por gerente que aprovou (10/11/2026). */
+  @RequirePermissions('report.view')
+  @Get('discounts')
+  discounts(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.discounts(user, query);
+  }
+
   @RequirePermissions('report.view')
   @Get('overview')
   overview(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
