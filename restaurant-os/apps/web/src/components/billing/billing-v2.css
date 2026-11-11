@@ -2769,7 +2769,8 @@ html::view-transition-group(.bil-queue-row) {
   margin-inline-end: auto;
 }
 
-.commerce-v2 .bill-discount :where(.bill-discount-amount, .bill-discount-note) {
+.commerce-v2 .bill-discount-amount,
+.commerce-v2 .bill-discount-note {
   min-block-size: 2.75rem;
   padding-inline: 0.75rem;
   border: 1px solid var(--ros-border-strong);
@@ -2785,10 +2786,23 @@ html::view-transition-group(.bil-queue-row) {
   font-variant-numeric: tabular-nums;
 }
 
-.commerce-v2 .bill-discount :where(.bill-discount-amount, .bill-discount-note):focus-visible {
+.commerce-v2 .bill-discount-amount:focus-visible,
+.commerce-v2 .bill-discount-note:focus-visible {
   outline: none;
-  border-color: var(--ros-brand);
   box-shadow: var(--ros-focus-ring);
+}
+
+/*
+ * Alto Contraste: o anel e sombra, e o modo de cores forcadas a descarta; com
+ * `outline: none` os dois campos ficavam sem indicador de foco. Mesmo peso da
+ * regra de cima e DEPOIS dela (como o bloco de forced-colors acima explica).
+ */
+@media (forced-colors: active) {
+  .commerce-v2 .bill-discount-amount:focus-visible,
+  .commerce-v2 .bill-discount-note:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
 }
 
 .commerce-v2 .bill-discount-reasons {
@@ -2892,4 +2906,16 @@ html::view-transition-group(.bil-queue-row) {
   .commerce-v2 .bill-discount-chip {
     transition: none;
   }
+}
+
+/*
+ * A folha nao rola de lado (11/11/2026). Com a barra vertical (1366x768), a
+ * folha media scrollWidth 654 contra clientWidth 628: o grid da folha nao
+ * encolhia abaixo do conteudo e o fim da trilha caia dentro do recuo
+ * direito. A coluna unica `minmax(0, 1fr)` encolhe; o que sobrar e cortado
+ * no eixo x (nenhum filho passa da largura: medido).
+ */
+.commerce-v2 .bil-sheet .bil-sheet-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
 }

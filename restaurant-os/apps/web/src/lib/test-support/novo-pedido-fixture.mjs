@@ -106,7 +106,7 @@ export async function unmountAll() {
 }
 
 export function setupNovoPedido(options = {}) {
-  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [], bills: [], approvals: [] };
+  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [], bills: [], approvals: [], stepUps: [] };
   const deliveryQueue = [...(options.deliveryResults ?? [])];
   const queue = [...(options.directResults ?? [])];
   const payQueue = [...(options.paymentResults ?? [])];
@@ -190,6 +190,13 @@ export function setupNovoPedido(options = {}) {
     throw new Error(`rota inesperada ${path}`);
   };
   const api = {
+    // O segundo fator do proprio logado (o mesmo do estorno): `POST /auth/mfa/step-up`.
+    mfaStepUp: async (type, code) => {
+      calls.stepUps.push({ type, code });
+      if (options.stepUp) return options.stepUp(code, calls.stepUps.length);
+      if (code !== "482913") throw Object.assign(new Error("Codigo invalido"), { status: 401, payload: { code: "MFA_FACTOR_INVALID" } });
+      return { success: true, verifiedAt: Date.now() };
+    },
     tables: async () => (options.tableServer ? options.tableServer("GET /tables", {}) : []),
     products: async () => options.products ?? CATALOG,
     // `productDetail`: o detalhe do produto chega quando o teste quiser (carregando, erro).

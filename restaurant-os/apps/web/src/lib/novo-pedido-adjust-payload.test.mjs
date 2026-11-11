@@ -70,6 +70,13 @@ test("sem o recurso anunciado, nada vai no corpo, e o Falta espera tirar o desco
   assert.equal(miss?.code, "adjustOff");
 });
 
+test("sem bill.discount.apply (contrato 1), o desconto guardado so sai: o Falta espera tirar", () => {
+  const draft = withDiscount({ mode: "brl", value: 1000, reason: motivo, approval: null });
+  const perms = { discount: false, discountHigh: false, fee: false, service: false };
+  const miss = rules.missing(draft, { canReceive: true, adjust: { perms, discount: true } });
+  assert.equal(miss?.code, "adjustOff");
+});
+
 test("o mesmo rascunho da a mesma identidade; outro desconto, outra; a aprovacao nova NAO muda a chave", () => {
   const approval = (token) => ({ token, byId: "g", byName: "G", upToCents: 5500, at: 1 });
   const one = withDiscount({ mode: "brl", value: 5500, reason: motivo, approval: approval("t1") });

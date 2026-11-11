@@ -162,10 +162,11 @@ test("taxa: so o gerente; Gratis e Metade; a taxa nao muda sozinha; mesma taxa r
   assert.equal(t.totalCents, 5390);
 });
 
-test("servico da mesa: tirar e do caixa com motivo; outro % e do gerente (o % EXATO); a conta pela regra do servidor", () => {
+test("servico da mesa: tirar e do caixa com motivo; outro % SEMPRE com o codigo (o % EXATO), mesmo do gerente logado", () => {
   assert.ok(!adj.serviceNeedsApproval("none", CAIXA));
   assert.ok(adj.serviceNeedsApproval("custom", CAIXA));
-  assert.ok(!adj.serviceNeedsApproval("custom", GERENTE));
+  // Decisao do dono (11/11): a permissao nao dispensa o codigo do outro %.
+  assert.ok(adj.serviceNeedsApproval("custom", GERENTE));
   assert.ok(!adj.serviceNeedsApproval("house", SEM));
   assert.equal(adj.serviceProblem({ mode: "none", raw: "", reason: motivo(null) })?.key, "pickReason");
   assert.equal(adj.serviceProblem({ mode: "custom", raw: "25", reason: motivo() })?.key, "servicePct");
@@ -179,7 +180,8 @@ test("servico da mesa: tirar e do caixa com motivo; outro % e do gerente (o % EX
   assert.ok(adj.serviceState(doze(), CAIXA).reauth);
   assert.ok(adj.serviceState(doze(aprovado(12)), CAIXA).ok);
   assert.ok(adj.serviceState(doze(aprovado(15)), CAIXA).reauth);
-  assert.ok(adj.serviceState(doze(), GERENTE).ok);
+  assert.ok(adj.serviceState(doze(), GERENTE).reauth);
+  assert.ok(adj.serviceState(doze(aprovado(12)), GERENTE).ok);
   assert.ok(adj.serviceState({ mode: "none", pct: 0, reason: motivo("houseError"), approval: null }, CAIXA).ok);
   assert.equal(adj.servicePct(null, 10), 10);
   assert.equal(adj.servicePct({ mode: "none", pct: 0, reason: motivo(), approval: null }, 10), 0);
@@ -249,13 +251,15 @@ test("comanda em ASCII maiusculo, como a termica", () => {
   assert.equal(adj.asciiUpper("Acréscimo ção"), "ACRESCIMO CAO");
 });
 
-test("taxa trocada: o caixa so com a aprovacao da taxa EXATA; o gerente sozinho; teto R$ 500", () => {
+test("taxa trocada: so com a aprovacao da taxa EXATA, de quem for (a permissao nao dispensa); teto R$ 500", () => {
   const fee = (feeCents, approval = null) => ({ feeCents, reason: motivo(), approval });
   assert.equal(adj.feeState(fee(250), null, CAIXA), null, "sem cotacao nao ha taxa trocada");
   assert.equal(adj.feeState(fee(250), 500, CAIXA).reauth, true, "o caixa sem aprovacao");
   assert.equal(adj.feeState(fee(250, aprovado(250)), 500, CAIXA).ok, true);
   assert.equal(adj.feeState(fee(300, aprovado(250)), 500, CAIXA).reauth, true, "aprovacao de outro valor");
-  assert.equal(adj.feeState(fee(0), 500, GERENTE).ok, true, "o gerente nao precisa de aprovacao");
+  assert.equal(adj.feeState(fee(0), 500, GERENTE).reauth, true, "o gerente logado tambem digita o codigo");
+  assert.equal(adj.feeState(fee(0, aprovado(0)), 500, GERENTE).ok, true);
+  assert.equal(adj.canRequestApproval({ discount: false }), false, "sem bill.discount.apply ninguem pede");
   assert.equal(adj.feeProblem({ raw: "500,01", feeCents: 50001, quotedCents: 500, reason: motivo() }).key, "feeMax");
   assert.equal(adj.feeProblem({ raw: "500", feeCents: 50000, quotedCents: 500, reason: motivo() }), null);
 });

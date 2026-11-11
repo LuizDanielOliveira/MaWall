@@ -257,5 +257,118 @@ test("setas andam nos motivos (um grupo de opcoes, uma parada de Tab)", async (t
     chip(0).dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
   });
   assert.equal(chip(1).getAttribute("aria-checked"), "true");
-  assert.equal(document.activeElement, chip(1));
+  assert.ok(document.activeElement === chip(1), "o foco nao andou");
+});
+
+test("aprovacoes travadas (429): a caixa diz os minutos no lugar, sem toast", async (t) => {
+  const { props } = setup({ approve: () => { throw refusal(429, { statusCode: 429, code: "APPROVALS_TEMPORARILY_LOCKED", retryAfterSeconds: 600 }); } });
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await input($("#bil-mgr-code"), "482913");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"));
+  assert.match($(".mab .mab-msg[data-tone='danger']").textContent, /managerApproval\.errLockedFor Marcos 10/);
+});
+
+test("o servidor diz NO_DISCOUNT_PERMISSION: a frase de quem da desconto, nunca o teclado do gerente", async (t) => {
+  const { calls, props } = setup({ answers: [refusal(403, { code: "APPROVAL_REQUIRED", reason: "NO_DISCOUNT_PERMISSION" })] });
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("10", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $(".bill-discount-msg[data-tone='danger']"));
+  assert.match($(".bill-discount-msg").textContent, /billing\.discountFlow\.noPerm/);
+  assert.ok(!$(".mab"), "abriu a caixa do gerente");
+  assert.equal(calls.approvers, 0);
+});
+
+test("codigo ja usado (MFA_CODE_ALREADY_USED): frase propria, campo limpo, o mesmo gerente escolhido", async (t) => {
+  const { calls, props } = setup({
+    approvers: [{ id: "g1", name: "Marcos", role: "Gerente" }, { id: "g2", name: "Luiz", role: "Dono" }],
+    approve: (body, n) => {
+      if (n === 1) throw refusal(401, { code: "MFA_CODE_ALREADY_USED" });
+      return { approvalToken: "tk-ok", action: body.action, maxAmountCents: body.amountCents, expiresAt: new Date(Date.now() + 300_000).toISOString(), approver: { id: body.approverId, name: "Luiz" } };
+    },
+  });
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await click(document.querySelectorAll(".mab-chip")[1]);
+  await input($("#bil-mgr-code"), "482913");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"));
+  assert.match($(".mab .mab-msg[data-tone='danger']").textContent, /managerApproval\.errUsed/);
+  assert.doesNotMatch($(".mab .mab-msg[data-tone='danger']").textContent, /errCode/);
+  assert.equal($("#bil-mgr-code").value, "", "o campo nao limpou");
+  assert.equal(document.querySelectorAll(".mab-chip")[1].getAttribute("aria-checked"), "true", "trocou o gerente escolhido");
+  await input($("#bil-mgr-code"), "551204");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => calls.discount.length === 1);
+  assert.equal(calls.approvals[1].approverId, "g2");
+});
+
+test("409 APPROVAL_IN_PROGRESS uma vez: repete sozinho depois de 1 s e aprova sem o caixa ver erro", async (t) => {
+  const { calls, props } = setup({
+    approve: (body, n) => {
+      if (n === 1) throw refusal(409, { statusCode: 409, code: "APPROVAL_IN_PROGRESS", retryAfterSeconds: 1 });
+      return { approvalToken: "tk-ok", action: body.action, maxAmountCents: body.amountCents, expiresAt: new Date(Date.now() + 300_000).toISOString(), approver: { id: body.approverId, name: "Marcos" } };
+    },
+  });
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await input($("#bil-mgr-code"), "482913");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => calls.approvals.length === 1);
+  assert.ok($(".mab")?.hasAttribute("data-busy"), "a caixa saiu do confirmando");
+  assert.ok(!$(".mab .mab-msg[data-tone='danger']"), "o caixa viu o erro da 1a tentativa");
+  await act(async () => new Promise((done) => setTimeout(done, 1200)));
+  await waitFor(() => calls.discount.length === 1, "nao repetiu");
+  assert.equal(calls.approvals.length, 2);
+  assert.equal(calls.approvals[1].code, "482913", "a repeticao trocou o codigo");
+});
+
+test("409 APPROVAL_IN_PROGRESS duas vezes: a frase no lugar, o codigo fica, o confirmar volta; no maximo 2 chamadas", async (t) => {
+  const { calls, props } = setup({
+    approvers: [{ id: "g1", name: "Marcos", role: "Gerente" }, { id: "g2", name: "Luiz", role: "Dono" }],
+    approve: () => {
+      throw refusal(409, { statusCode: 409, code: "APPROVAL_IN_PROGRESS", retryAfterSeconds: 1 });
+    },
+  });
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await click(document.querySelectorAll(".mab-chip")[1]);
+  await input($("#bil-mgr-code"), "482913");
+  await click($("#bil-mgr-ok"));
+  await act(async () => new Promise((done) => setTimeout(done, 1200)));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"), "a frase nao apareceu");
+  assert.match($(".mab .mab-msg[data-tone='danger']").textContent, /managerApproval\.errBusy/);
+  assert.equal(calls.approvals.length, 2, "mais de uma repeticao automatica");
+  assert.equal($("#bil-mgr-code").value, "482913", "o codigo digitado sumiu");
+  assert.ok($("#bil-mgr-ok").getAttribute("aria-disabled") !== "true", "o confirmar nao voltou");
+  assert.equal(document.querySelectorAll(".mab-chip")[1].getAttribute("aria-checked"), "true", "trocou o gerente");
+});
+
+test("codigo errado (401) nunca se repete sozinho", async (t) => {
+  const { calls, props } = setup();
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await input($("#bil-mgr-code"), "000000");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"));
+  await new Promise((done) => setTimeout(done, 1300));
+  assert.equal(calls.approvals.length, 1);
 });

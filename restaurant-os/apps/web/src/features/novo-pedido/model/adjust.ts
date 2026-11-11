@@ -1,3 +1,5 @@
+import { selfStepUpLive } from "./self-step-up";
+import { discountNeedsApproval as sharedNeedsApproval, overBranchLimit, type DiscountPolicy } from "../../../components/manager-approval/discount-rule";
 /*
  * OS AJUSTES DO PEDIDO (desconto, taxa de entrega, servico da mesa,
  * acrescimo), aprovados pelo dono em 10/11/2026.
@@ -46,6 +48,9 @@ export const APPROVAL_TTL_MS = 300_000;
 /** O comprovante ainda vale agora? (margem de 10 s para a viagem do envio) */
 export function approvalLive(approval: Approval | null | undefined, now: number): boolean {
   if (!approval) return false;
+  // O proprio logado (token vazio) vale enquanto o step-up dele vale: um codigo
+  // novo renova TODOS os ajustes que ele confirmou (o servidor confere o step-up).
+  if (approval.token === "" && selfStepUpLive(approval.byId, now)) return true;
   const end = typeof approval.expiresAt === "number" && Number.isFinite(approval.expiresAt) ? approval.expiresAt : approval.at + APPROVAL_TTL_MS;
   return now < end - 10_000;
 }
@@ -148,7 +153,7 @@ export function discountCentsOf(adj: Pick<DiscountAdj, "mode" | "value">, baseCe
  * `intake-context`; sem anuncio, R$ 50); `limitPct` e o
  * `defaultDiscountLimitPercent` da filial (% dos ITENS; `null` = nao se sabe).
  */
-export type DiscountPolicy = { approvalCents: number; limitPct: number | null };
+export type { DiscountPolicy };
 export const DEFAULT_DISCOUNT_POLICY: DiscountPolicy = Object.freeze({ approvalCents: DISCOUNT_APPROVAL_CENTS, limitPct: null });
 
 /**
@@ -159,9 +164,7 @@ export const DEFAULT_DISCOUNT_POLICY: DiscountPolicy = Object.freeze({ approvalC
  * Com o comprovante (teto >= desconto), vale ate 100% dos itens.
  */
 export function discountNeedsApproval(cents: number, baseCents: number, perms: AdjustPerms, policy: DiscountPolicy = DEFAULT_DISCOUNT_POLICY): boolean {
-  if (!perms.discount) return true;
-  if (cents >= policy.approvalCents) return true;
-  return policy.limitPct !== null && overBranchLimit(cents, baseCents, policy.limitPct);
+  return sharedNeedsApproval(cents, baseCents, perms, policy);
 }
 
 /** O teto do caixa sozinho em centavos (o menor entre o limite % e o teto em R$ menos 1 centavo). */
@@ -170,14 +173,7 @@ export function aloneMaxCents(baseCents: number, policy: DiscountPolicy): number
   return policy.limitPct === null ? byMoney : Math.min(byMoney, limitCents(baseCents, policy.limitPct));
 }
 
-/**
- * Passa do limite da filial? A MESMA conta do servidor (contrato 2.3): o caixa
- * da sozinho quando `desconto * 100 <= limite * itens` (o limite pode ter
- * casas: 12,5%).
- */
-export function overBranchLimit(cents: number, baseCents: number, limitPct: number): boolean {
-  return cents * 100 > limitPct * baseCents;
-}
+export { overBranchLimit };
 
 export type DiscountState = {
   cents: number;
@@ -301,11 +297,27 @@ export type FeeState = {
   ok: boolean;
 };
 
+/**
+ * QUEM PEDE E QUEM PRECISA DO CODIGO (um lugar so; decisoes do dono, 11/11):
+ * - so quem tem `bill.discount.apply` pede o codigo (desconto, taxa e servico
+ *   nao sao oferecidos sem ela);
+ * - taxa trocada e servico com outro % SEMPRE pedem o codigo, de um gerente ou
+ *   do proprio logado: a permissao nao dispensa (na conta de um login so, o
+ *   codigo e a unica prova de que e o dono em pessoa).
+ */
+export function canRequestApproval(perms: Pick<AdjustPerms, "discount">): boolean {
+  return perms.discount;
+}
+export const CODE_ALWAYS = Object.freeze({ fee: true, service: true });
+export function feeNeedsApproval(perms: AdjustPerms): boolean {
+  return CODE_ALWAYS.fee || !perms.fee;
+}
+
 /** A taxa trocada, conferida contra quem esta no teclado (nula sem cotacao). */
 export function feeState(adj: FeeAdj | null | undefined, quotedCents: number | null, perms: AdjustPerms, now: number = Date.now()): FeeState | null {
   if (!adj || quotedCents === null) return null;
   const approved = adj.approval !== null && adj.approval.upToCents === adj.feeCents && approvalLive(adj.approval, now);
-  const reauth = (!perms.fee || Boolean(adj.force)) && !approved;
+  const reauth = (feeNeedsApproval(perms) || Boolean(adj.force)) && !approved;
   return { cents: adj.feeCents, quotedCents, reauth, ok: !reauth };
 }
 
@@ -328,7 +340,7 @@ export function servicePct(adj: ServiceAdj | null | undefined, housePct: number 
  */
 export function serviceNeedsApproval(mode: ServiceAdj["mode"] | "house", perms: AdjustPerms): boolean {
   if (mode !== "custom") return false;
-  return !perms.service;
+  return CODE_ALWAYS.service || !perms.service;
 }
 
 export type ServiceState = {

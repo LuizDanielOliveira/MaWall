@@ -17,6 +17,7 @@ import { RealtimeConnectionContext } from "../../../realtime/use-realtime";
 import { useBranchSettingsContext } from "../../../app/use-branch-settings-context";
 import { useOperationalFlags } from "../../../lib/use-operational-flags";
 import { useAuth } from "../../../auth/use-auth";
+import { markSelfStepUp, reuseSelfStepUp } from "../model/self-step-up";
 import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
 import { isCashRegisterRequired } from "../../../lib/payment-error-code.js";
 import { operatorErrorMessage } from "../../../lib/operator-error";
@@ -993,7 +994,8 @@ export function useNovoPedido(
     any:
       draft.channel === "mesa"
         ? (adjustFeatures.service || (adjustFeatures.discount && allowDiscounts)) && adjustPerms.discount && abilities.table
-        : (adjustFeatures.discount && allowDiscounts) || adjustFeatures.surcharge || (draft.channel === "entrega" && adjustFeatures.fee),
+        : // Sem `bill.discount.apply` o botao fica: o painel diz por que nao ha desconto.
+          (adjustFeatures.discount && allowDiscounts) || adjustFeatures.surcharge || (draft.channel === "entrega" && adjustFeatures.fee),
     discount: discountState(draft.adjust?.discount, discountBase, adjustPerms, discountPolicy),
     policy: discountPolicy,
     discountBase,
@@ -1009,7 +1011,17 @@ export function useNovoPedido(
     totals: adjustTotals,
     quotedFeeCents: quotedFee,
     approvers: (action: string) => approversFor(token, action),
+    selfId: auth.user?.id ?? null,
+    selfReuse: (amountCents: number) => reuseSelfStepUp(auth.user?.id ?? null, auth.user?.name ?? "", amountCents),
     approve: async (input: { approverId: string; code: string; action: string; amountCents: number }): Promise<Approval> => {
+      // O PROPRIO LOGADO (decisao do coordenador, 11/11): o segundo fator do
+      // painel (`POST /auth/mfa/step-up`, o mesmo do estorno), um codigo que
+      // vale 300 s; o ajuste segue sem comprovante. Outra pessoa: o comprovante
+      // por ajuste da rota de aprovacao.
+      if (input.approverId === auth.user?.id) {
+        await api.mfaStepUp("totp", input.code);
+        return markSelfStepUp(input.approverId, auth.user?.name ?? "", input.amountCents);
+      }
       const reply = await approveOnThisDevice(token, {
         approverUserId: input.approverId,
         code: input.code,
@@ -2170,8 +2182,11 @@ export function useNovoPedido(
     // `required`: o servidor diz que falta o gerente (o teto em R$ do ambiente,
     // o limite da filial): o ajuste so sai com o comprovante (`force`), e o
     // Falta pede o gerente (sem laco de "venceu").
-    const discountForce = why === "required" && Boolean(adjust.discount);
-    const feeForce = why === "required" && !adjust.discount && Boolean(adjust.fee);
+    // Sem permissao de desconto o gerente nao e caminho (quem pede precisa de
+    // `bill.discount.apply`): a frase diz e nada forca o teclado do gerente.
+    const asks = why === "required" && reason !== "NO_DISCOUNT_PERMISSION";
+    const discountForce = asks && Boolean(adjust.discount);
+    const feeForce = asks && !adjust.discount && Boolean(adjust.fee);
     dispatch({
       type: "adjust",
       patch: {

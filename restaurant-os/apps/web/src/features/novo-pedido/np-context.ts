@@ -302,6 +302,10 @@ export type AdjustCtx = {
   quotedFeeCents: number | null;
   /** Quem pode aprovar a acao, e o gerente confirmar com o codigo do app. */
   approvers: (action: string) => Promise<Approver[]>;
+  /** Quem esta logado (a caixa do gerente marca "voce"). */
+  selfId: string | null;
+  /** O step-up proprio ainda vale (300 s): o ajuste segue sem perguntar de novo. */
+  selfReuse: (amountCents: number) => Approval | null;
   approve: (input: { approverId: string; code: string; action: string; amountCents: number }) => Promise<Approval>;
 };
 

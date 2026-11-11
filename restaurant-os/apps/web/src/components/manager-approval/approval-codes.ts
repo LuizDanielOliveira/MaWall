@@ -19,22 +19,28 @@ export type Approver = { id: string; name: string; role: string | null };
 /** A frase de quem nao pode aprovar esta acao. */
 export type LacksKey = "errLacks" | "errLacksFee" | "errLacksService";
 
-export type MgrError = { key: string; name?: string; minutes?: number; noMfa?: boolean } | null;
+export type MgrError = { key: string; name?: string; minutes?: number; noMfa?: boolean; keepCode?: boolean } | null;
 
 /** As recusas do `POST /auth/step-up/approve` com codigo proprio -> frase da caixa. */
 export const MGR_CODES: Readonly<Record<string, string>> = Object.freeze({
   MFA_FACTOR_INVALID: "errCode",
+  // Codigo valido ja usado (o mesmo passo de 30 s): nao e erro de digitacao.
+  MFA_CODE_ALREADY_USED: "errUsed",
+  // Outra aprovacao do mesmo gerente no mesmo instante: o codigo NAO foi gasto.
+  APPROVAL_IN_PROGRESS: "errBusy",
   APPROVER_MFA_REQUIRED: "errNoMfa",
   APPROVER_NOT_FOUND: "errGone",
   APPROVAL_AMOUNT_INVALID: "errAmount",
   APPROVAL_ACTION_UNKNOWN: "errAction",
   ACTIVE_BRANCH_REQUIRED: "errBranch",
   APPROVAL_UNAVAILABLE: "errUnavailable",
+  // O proprio logado sem o app (step-up do painel).
+  MFA_ENROLLMENT_REQUIRED: "errNoMfaSelf",
 });
 
 type ErrorLike = { status?: unknown; payload?: unknown; message?: unknown; retryAfterSeconds?: unknown };
 
-function payloadOf(error: unknown): { code?: unknown; retryAfterSeconds?: unknown; reason?: unknown } | null {
+function payloadOf(error: unknown): { code?: unknown; retryAfterSeconds?: unknown; reason?: unknown; lock?: unknown } | null {
   const value = (error ?? {}) as ErrorLike;
   return value.payload && typeof value.payload === "object" ? (value.payload as { code?: unknown }) : null;
 }
@@ -57,10 +63,12 @@ export function approvalError(error: unknown, name: string, lacksKey: LacksKey =
   const code = typeof payload?.code === "string" ? payload.code : "";
   const status = typeof value.status === "number" ? value.status : 0;
   const known = Object.prototype.hasOwnProperty.call(MGR_CODES, code) ? MGR_CODES[code] : null;
-  if (known) return { key: known, name, ...(code === "APPROVER_MFA_REQUIRED" ? { noMfa: true } : {}) };
-  // A trava (hoje a do login do gerente; a revisao do #527 a troca por um
-  // bloqueio so das aprovacoes, tambem com `retryAfterSeconds`): o tempo manda.
-  if (code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429 || typeof payload?.retryAfterSeconds === "number") {
+  if (known) return { key: known, name, ...(code === "APPROVER_MFA_REQUIRED" ? { noMfa: true } : {}), ...(code === "APPROVAL_IN_PROGRESS" ? { keepCode: true } : {}) };
+  // A trava DIARIA (20 erros em 24 h): o gerente destrava entrando na conta dele; sem minutos.
+  if (code === "APPROVALS_TEMPORARILY_LOCKED" && payload?.lock === "DAILY") return { key: "errLockedDaily", name };
+  // A trava das APROVACOES (429 `APPROVALS_TEMPORARILY_LOCKED` com
+  // `retryAfterSeconds`; a do login do gerente nao sai mais desta rota): os minutos.
+  if (code === "APPROVALS_TEMPORARILY_LOCKED" || code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429 || typeof payload?.retryAfterSeconds === "number") {
     const raw = typeof payload?.retryAfterSeconds === "number" ? payload.retryAfterSeconds : value.retryAfterSeconds;
     const seconds = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
     return seconds ? { key: "errLockedFor", name, minutes: Math.max(1, Math.ceil(seconds / 60)) } : { key: "errLocked" };
@@ -95,6 +103,7 @@ export const ADJUST_CODES: Readonly<Record<string, readonly [AdjustRefusal, stri
   ADJUSTMENT_NOTE_TOO_LONG: ["reason", "reason"],
   DELIVERY_FEE_INVALID: ["fee", "feeInvalid"],
   SERVICE_PERCENT_INVALID: ["service", "servicePercent"],
+  SERVICE_TABLE_ONLY: ["service", "serviceTableOnly"],
 });
 
 export function adjustRefusalOf(code: string | null): readonly [AdjustRefusal, string] | null {

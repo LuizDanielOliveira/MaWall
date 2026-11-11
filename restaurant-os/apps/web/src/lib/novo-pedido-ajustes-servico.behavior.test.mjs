@@ -123,21 +123,27 @@ test("caixa com 12%: o gerente confirma o % exato; o token vai no PATCH; conta R
   await view.unmount();
 });
 
-test("gerente no teclado muda para 15% sem pedir a ninguem", async () => {
+test("o dono no teclado (com a permissao) muda para 15%: o codigo dele e pedido mesmo assim", async () => {
   const { sal, np, view } = await mesa03({ adjustPerms: { service: true } });
   await openService();
   await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
   await waitFor(() => $("#aj-svc-in"));
   await input($("#aj-svc-in"), "15");
   await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
-  assert.ok(!/askManager/.test($("#aj-apply").textContent), "o gerente teve de pedir ao gerente");
+  assert.match($("#aj-apply").textContent, /service\.askManager 15/, "a permissao dispensou o codigo");
   await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  assert.match($(".mab-what").textContent, /managerApproval\.whatService 15/);
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
   await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok");
-  assert.equal(np.calls.approvals.length, 0);
+  assert.equal(np.calls.approvals.length, 1);
   await click($("#aj-back"));
   await click($(".np-primary"));
   await waitOutcome(np);
-  assert.deepEqual(sal.log.find((entry) => entry.path === "/bills/bill-03/service").body, { servicePercent: 15, reason: "CORTESIA" });
+  const patch = sal.log.find((entry) => entry.path === "/bills/bill-03/service").body;
+  assert.equal(patch.servicePercent, 15);
+  assert.equal(typeof patch.approvalToken, "string");
   await view.unmount();
 });
 
@@ -199,6 +205,9 @@ test("teclado: Esc com o gerente aberto fecha so a caixa (o editor fica como est
   await openService();
   await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
   await waitFor(() => $("#aj-svc-in"));
+  // O clique foca o campo do % dois quadros depois (np.act.focus): espera o foco
+  // chegar antes de mexer no teclado, senao ele rouba o foco da seta abaixo.
+  await waitFor(() => document.activeElement === $("#aj-svc-in"), "o foco nao chegou ao campo do %");
   await input($("#aj-svc-in"), "12");
   // Motivo pelo teclado: uma parada de Tab no grupo; a seta anda e escolhe.
   const reasons = $('#aj-ed [role="radiogroup"][aria-label="novoPedido.adjust.reasonAria"]');
@@ -207,7 +216,7 @@ test("teclado: Esc com o gerente aberto fecha so a caixa (o editor fica como est
   radios[0].focus();
   await key(radios[0], { key: "ArrowRight" });
   assert.equal(radios[1].getAttribute("aria-checked"), "true", "a seta nao escolheu");
-  assert.equal(document.activeElement, radios[1]);
+  assert.ok(document.activeElement === radios[1], "a seta nao levou o foco ao motivo seguinte");
   await click($("#aj-apply"));
   await waitFor(() => $("#aj-mgr-code"));
   await input($("#aj-mgr-code"), "48");

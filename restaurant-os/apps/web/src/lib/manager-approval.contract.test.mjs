@@ -7,7 +7,8 @@ import test from "node:test";
  * tela da Conta usam o mesmo componente, o mesmo mapa de codigos e o mesmo
  * texto; na Conta ela chega sob demanda (codigo e texto), fora da rota.
  */
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+// Arvore CRLF (checkout do Windows com `* text=auto`): o texto e lido em LF.
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const box = read("../components/manager-approval/ManagerApprovalBox.tsx");
 const css = read("../components/manager-approval/manager-approval.css");
 const ajustes = read("../features/novo-pedido/ui/Ajustes.tsx");

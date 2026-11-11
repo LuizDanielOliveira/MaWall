@@ -75,54 +75,113 @@ async function openFee() {
 
 const tone = (id) => $(id)?.closest(".aj-sec")?.dataset.tone;
 
-test("gerente: taxa gratis com motivo sai na sacola, na comanda e no corpo, sem token", async () => {
-  // O servidor grava a taxa do gerente (R$ 0,00): nao e "taxa recalculada".
-  const { np, view } = await readyDelivery({ adjustPerms: { fee: true }, deliveryResults: [{ result: { deliveryFeeCents: 0 } }] });
-  const before = $("#np-total").textContent;
+test("dono logado: a taxa gratis pede o codigo DELE (Voce, primeiro), pelo step-up do painel; o desconto alto seguinte nao pergunta de novo", async () => {
+  // Conta de um login so (11/11): o proprio logado confirma com o segundo
+  // fator do painel (300 s); o corpo vai sem comprovante.
+  const self = [{ id: "g1", name: "Marcos", role: "Gerente" }, { id: "u1", name: "Dono Demo", role: "Dono" }];
+  const { np, view } = await readyDelivery({
+    adjustPerms: { fee: true, discountHigh: true },
+    approvers: self,
+    // Teto do caixa em R$ 10 (anunciado): R$ 15 de desconto ja pede o codigo.
+    intake: { ...DELIVERY_ON, features: [...DELIVERY_ON.features, "order-discount"], discountApprovalCents: 1000 },
+    deliveryResults: [{ result: { deliveryFeeCents: 0 } }],
+  });
   await openFee();
-  assert.match($("#aj-ed").textContent, /novoPedido\.adjust\.fee\.head R\$ 5,00/);
   await click(button("novoPedido.adjust.fee.free", $("#aj-ed")));
   await click(button("novoPedido.adjust.reasonHouseError", $("#aj-ed")));
   await settle(30);
-  assert.match($("#aj-apply").textContent, /novoPedido\.adjust\.applyAmount R\$ 0,00/);
   await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"), "a permissao pulou o codigo da taxa");
+  const chips = [...document.querySelectorAll(".mab-chip")];
+  assert.match(chips[0].textContent, /^managerApproval\.youChipDono Demo$/, "o logado nao veio primeiro como Voce");
+  assert.equal(chips[0].getAttribute("aria-checked"), "true");
+  assert.match($("#aj-mgr-code").placeholder, /codePlaceholderSelf/);
+  await input($("#aj-mgr-code"), "000000");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']")?.textContent.includes("errCodeSelf"), "o codigo errado do proprio logado nao disse que e o dele");
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
   await waitFor(() => tone("#aj-row-fee") === "ok", "a taxa nao ficou aplicada");
-  assert.match($(".aj-paper").textContent, /TAXA DE ENTREGA \(ERRO DA CASA\)0,00/);
+  assert.equal(np.calls.approvals.length, 0, "o proprio logado foi pela rota de aprovacao");
+  assert.equal(np.calls.stepUps.length, 2);
+  // Desconto alto no MESMO pedido, dentro dos 300 s: nao pergunta de novo.
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-disc-in"));
+  await input($("#aj-disc-in"), "15");
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await settle(30);
+  await click($("#aj-apply"));
+  await waitFor(() => tone("#aj-row-disc") === "ok", "o desconto alto nao aplicou com o step-up vivo");
+  assert.ok(!$("#aj-mgr-code"), "perguntou o codigo de novo dentro dos 300 s");
+  assert.equal(np.calls.stepUps.length, 2, "pediu outro step-up");
   await click($("#aj-back"));
-  await waitFor(() => /novoPedido\.totals\.feeChanged R\$ 0,00/.test($(".np-totals").textContent), "a sacola nao mostrou a taxa nova");
-  assert.notEqual($("#np-total").textContent, before, "o total nao mudou");
   await click($(".np-primary"));
   await waitFor(() => np.calls.delivery.length === 1, "nao criou a entrega");
   const body = np.calls.delivery[0].body;
   assert.equal(body.deliveryFeeOverrideCents, 0);
-  assert.equal(body.deliveryFeeOverrideReason, "ERRO_DA_CASA");
-  assert.ok(!("deliveryFeeApprovalToken" in body), "o gerente nao precisa de token");
+  assert.equal(body.discountCents, 1500);
+  assert.ok(!("deliveryFeeApprovalToken" in body), "o proprio logado nao leva comprovante");
+  assert.ok(!("approvalToken" in body), "o proprio logado nao leva comprovante");
   await waitOutcome(np);
-  assert.ok(!/feeChanged/.test(np.outcomes[0].feedback ?? ""), "a taxa do gerente virou 'taxa recalculada'");
   await view.unmount();
 });
 
-test("caixa: Metade pede o gerente com a taxa exata; aprovado vai com o token", async () => {
-  const { np, view } = await readyDelivery();
-  await openFee();
-  await click(button("novoPedido.adjust.fee.half", $("#aj-ed")));
-  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
-  await settle(30);
-  assert.match($("#aj-apply").textContent, /novoPedido\.adjust\.fee\.askManager R\$ 2,50/);
-  await click($("#aj-apply"));
-  await waitFor(() => $("#aj-mgr-code"), "a confirmacao do gerente nao abriu");
-  assert.ok(tone("#aj-row-fee") !== "ok", "aplicou antes do gerente");
-  await input($("#aj-mgr-code"), "482913");
-  await click($("#aj-mgr-ok"));
-  await waitFor(() => tone("#aj-row-fee") === "ok", "o aprovado nao aplicou");
-  assert.deepEqual(np.calls.approvals.at(-1), { approverUserId: "g1", code: "482913", action: "order.delivery_fee.override", amountCents: 250 });
-  assert.match($(".aj-paper").textContent, /APROVADO MARCOS/);
-  await click($("#aj-back"));
-  await click($(".np-primary"));
-  await waitFor(() => np.calls.delivery.length === 1);
-  assert.equal(np.calls.delivery[0].body.deliveryFeeOverrideCents, 250);
-  assert.equal(np.calls.delivery[0].body.deliveryFeeApprovalToken, "tk-1");
-  await view.unmount();
+test("dono logado: passam 5 min, UM codigo novo revalida a taxa gratis E o desconto alto; o criar fica ativo", async () => {
+  const self = [{ id: "u1", name: "Dono Demo", role: "Dono" }];
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  try {
+    const { np, view } = await readyDelivery({
+      adjustPerms: { fee: true, discountHigh: true },
+      approvers: self,
+      intake: { ...DELIVERY_ON, features: [...DELIVERY_ON.features, "order-discount"], discountApprovalCents: 1000 },
+      deliveryResults: [{ result: { deliveryFeeCents: 0 } }],
+    });
+    await openFee();
+    await click(button("novoPedido.adjust.fee.free", $("#aj-ed")));
+    await click(button("novoPedido.adjust.reasonHouseError", $("#aj-ed")));
+    await settle(30);
+    await click($("#aj-apply"));
+    await waitFor(() => $("#aj-mgr-code"));
+    await input($("#aj-mgr-code"), "482913");
+    await click($("#aj-mgr-ok"));
+    await waitFor(() => tone("#aj-row-fee") === "ok", "a taxa nao aplicou");
+    await click($("#aj-row-disc"));
+    await waitFor(() => $("#aj-disc-in"));
+    await input($("#aj-disc-in"), "15");
+    await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+    await settle(30);
+    await click($("#aj-apply"));
+    await waitFor(() => tone("#aj-row-disc") === "ok", "o desconto nao aplicou com o step-up vivo");
+    assert.equal(np.calls.stepUps.length, 1);
+    // 5 min depois: os dois venceram; trocar o desconto pede o codigo DELE de novo.
+    skew = 310_000;
+    await click($("#aj-row-disc"));
+    await waitFor(() => $("#aj-disc-in"));
+    await input($("#aj-disc-in"), "16");
+    await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+    await settle(30);
+    await click($("#aj-apply"));
+    await waitFor(() => $("#aj-mgr-code"), "passados 5 min, nao pediu o codigo de novo");
+    await input($("#aj-mgr-code"), "482913");
+    await click($("#aj-mgr-ok"));
+    await waitFor(() => tone("#aj-row-disc") === "ok", "o desconto novo nao aplicou");
+    assert.equal(np.calls.stepUps.length, 2);
+    await click($("#aj-back"));
+    await settle(60);
+    // A taxa confirmada antes tambem voltou a valer: nada falta, o criar fica ativo.
+    assert.ok(!($("#np-falta")?.textContent ?? "").includes("approveFee"), "a taxa seguiu pedindo o gerente depois do codigo novo");
+    assert.ok($(".np-primary").getAttribute("aria-disabled") !== "true", "o criar ficou travado");
+    await click($(".np-primary"));
+    await waitFor(() => np.calls.delivery.length === 1, "nao criou a entrega");
+    assert.equal(np.calls.delivery[0].body.deliveryFeeOverrideCents, 0);
+    assert.equal(np.calls.delivery[0].body.discountCents, 1600);
+    await waitOutcome(np);
+    await view.unmount();
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test("a mesma taxa da cotacao nao aplica; sem a confirmacao no caixa, so o gerente no aparelho dele", async () => {

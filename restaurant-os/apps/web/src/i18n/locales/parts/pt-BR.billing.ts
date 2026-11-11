@@ -25,6 +25,7 @@ const billing = {
       approvalExpired: "A aprovação do gerente venceu. Ele confirma de novo.",
       managerOnly: "Este desconto precisa do gerente, no aparelho dele.",
       stepUp: "Falta confirmar com o seu código do app.",
+      noPerm: "Seu usuário não dá desconto: chame o caixa ou o gerente.",
       why: {
         limit: "Passa de {{pct}}% dos itens.",
         high: "{{cap}} ou mais.",
@@ -42,6 +43,7 @@ const billing = {
         surchargeReserved: "Esse nome é da taxa de entrega.",
         feeInvalid: "Taxa de entrega fora do permitido.",
         servicePercent: "O serviço vai de 0 a 20%.",
+        serviceTableOnly: "O serviço só muda em conta de mesa.",
         discount: "O desconto não bateu com a conta. Confira o valor.",
         disabled: "A loja desligou o desconto.",
         surcharge: "O acréscimo foi recusado.",

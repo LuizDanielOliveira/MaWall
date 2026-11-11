@@ -20,6 +20,8 @@ import {
   pctOf,
   REASON_CODES,
   serviceNeedsApproval,
+  canRequestApproval,
+  feeNeedsApproval,
   serviceProblem,
   SURCHARGE_LABEL_MAX,
   SURCHARGE_NAMES,
@@ -109,9 +111,12 @@ export default function Ajustes() {
   const features = np.adjust.features;
   const mesa = channel === "mesa";
   const kept = np.draft.adjust;
-  const discountOn = features.discount && np.adjust.allowDiscounts && (!mesa || np.adjust.perms.discount);
-  const feeOn = features.fee && channel === "entrega";
-  const serviceOn = features.service && mesa && np.adjust.perms.discount;
+  // Quem pede o gerente precisa de `bill.discount.apply` (contrato 1): sem
+  // ela, desconto, taxa e servico nao sao oferecidos (so "Tirar" o guardado).
+  const canAdjust = canRequestApproval(np.adjust.perms);
+  const discountOn = features.discount && np.adjust.allowDiscounts && canAdjust;
+  const feeOn = features.fee && channel === "entrega" && canAdjust;
+  const serviceOn = features.service && mesa && canAdjust;
   const surchargeOn = features.surcharge && !mesa;
   // Guardado com o recurso desligado (ou a filial sem desconto): a linha so
   // com "Tirar", para o "Falta: tirar o ajuste" ter onde levar.
@@ -185,7 +190,10 @@ export default function Ajustes() {
           {(Object.keys(off) as Sec[]).filter((sec) => off[sec]).map((sec) => (
             <OffSection key={sec} sec={sec} feedback={feedback?.sec === sec ? feedback.text : null} onDone={(text) => setFeedback({ sec, text })} />
           ))}
-          {mesa && !openNow ? <p className="np-help aj-absent">{t("novoPedido.adjust.service.absent")}</p> : null}
+          {!canAdjust && (features.discount || features.service || features.fee) && !openNow ? (
+            <p className="np-help aj-absent" id="aj-noperm">{t("novoPedido.adjust.noPermission")}</p>
+          ) : null}
+          {mesa && canAdjust && !openNow ? <p className="np-help aj-absent">{t("novoPedido.adjust.service.absent")}</p> : null}
           {!mesa && features.fee && channel !== "entrega" && !openNow ? <p className="np-help aj-absent">{t("novoPedido.adjust.fee.absent")}</p> : null}
         </div>
         <Comanda />
@@ -221,7 +229,7 @@ function OffSection({ sec, feedback, onDone }: { sec: Sec; feedback: string | nu
       <div className="aj-acts aj-left">
         <p className="np-msg aj-fb" data-tone="danger">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t("novoPedido.adjust.offWhy")}</span>
+          <span>{t(sec !== "surcharge" && !canRequestApproval(np.adjust.perms) ? "novoPedido.adjust.noPermission" : "novoPedido.adjust.offWhy")}</span>
         </p>
         <button
           type="button"
@@ -351,7 +359,6 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
     tried: false,
     asking: false,
   }));
-  const [denyAsked, setDenyAsked] = useState(false);
   const perms = np.adjust.perms;
   const policy = np.adjust.policy;
   const base = np.adjust.discountBase;
@@ -388,9 +395,7 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   };
 
   if (ed.asking) {
-    const why = !perms.discount
-      ? t("novoPedido.adjust.mgr.whyDeny", { amount: np.money(cents) })
-      : saved?.force
+    const why = saved?.force
         ? t("novoPedido.adjust.mgr.whyForce", { amount: np.money(cents) })
         : cents >= policy.approvalCents
           ? t("novoPedido.adjust.mgr.whyDiscount", { amount: np.money(cents), cap: np.money(policy.approvalCents) })
@@ -407,38 +412,6 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
         }}
         onApproved={(approval) => apply(approval)}
       />
-    );
-  }
-
-  // Sem a permissao de desconto: so com o gerente (e so se o servidor anuncia
-  // a confirmacao no aparelho do caixa).
-  if (!perms.discount && !denyAsked) {
-    return (
-      <div className="np-box aj-deny" data-tone="warn">
-        <p className="np-msg">
-          <Lock size={16} aria-hidden="true" />
-          <span>
-            <b>{t("novoPedido.adjust.denyTitle")}</b> {canAsk ? t("novoPedido.adjust.denyAsk") : t("novoPedido.adjust.denyNoApproval")}
-          </span>
-        </p>
-        {canAsk ? (
-          <div className="aj-acts">
-            <button
-              type="button"
-              className="np-btn"
-              data-v="primary"
-              data-first=""
-              id="aj-ask-mgr"
-              onClick={() => {
-                setDenyAsked(true);
-                np.act.focus("#aj-disc-in");
-              }}
-            >
-              {t("novoPedido.adjust.denyButton")}
-            </button>
-          </div>
-        ) : null}
-      </div>
     );
   }
 
@@ -657,7 +630,7 @@ function FeeEditor({ onDone }: { onDone: (text: string) => void }) {
   }
   const cents = moneyOf(ed.raw);
   const problem = feeProblem({ raw: ed.raw, feeCents: cents, quotedCents: quoted, reason: ed.reason });
-  const needs = !perms.fee;
+  const needs = feeNeedsApproval(perms);
   const head = <p className="aj-calc">{t("novoPedido.adjust.fee.head", { amount: np.money(quoted) })}</p>;
 
   const apply = (approval: Approval | null) => {
@@ -1124,7 +1097,15 @@ function ManagerBox(props: {
   onApproved: (approval: Approval) => void;
 }) {
   const np = useNp();
-  return <ManagerApprovalBox<Approval> {...props} idPrefix="aj-mgr" loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
+  // O proprio logado confirmou ha menos de 300 s (step-up do painel): segue
+  // sem perguntar de novo (um codigo para desconto alto + taxa no mesmo pedido).
+  const [reuse] = useState(() => np.adjust.selfReuse(props.amountCents));
+  const { onApproved } = props;
+  useEffect(() => {
+    if (reuse) onApproved(reuse);
+  }, [reuse, onApproved]);
+  if (reuse) return null;
+  return <ManagerApprovalBox<Approval> {...props} idPrefix="aj-mgr" selfId={np.adjust.selfId} loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
 }
 
 /* -------------------------------- comanda ------------------------------- */
