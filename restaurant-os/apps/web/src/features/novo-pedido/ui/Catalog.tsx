@@ -652,8 +652,17 @@ function Tile({
 
 /* ================================ O QUADRO ================================ */
 
-/** Larguras de texto na fonte da tela, guardadas (o encaixe mede muito). */
-function useBoardMeasure(element: HTMLElement | null, labels: string[], fontsTick: number): BoardMeasure | null {
+/**
+ * Larguras de texto na fonte da tela, guardadas (o encaixe mede muito). Com
+ * `cents`, todo preco leva a largura de ",00" (a coluna dos centavos e a mesma
+ * regua para todos, como o `measureFor(1)` do prototipo): o recorte com algum
+ * preco quebrado e a busca medem assim.
+ */
+function useBoardMeasure(
+  element: HTMLElement | null,
+  labels: string[],
+  fontsTick: number,
+): { plain: BoardMeasure; cents: BoardMeasure } | null {
   const labelKey = labels.join("|");
   return useMemo(() => {
     void fontsTick;
@@ -670,16 +679,17 @@ function useBoardMeasure(element: HTMLElement | null, labels: string[], fontsTic
       return value;
     };
     const tags = labelKey.split("|");
-    return {
+    const make = (cents: boolean): BoardMeasure => ({
       nome: (text: string, fs: number) => width(text, 700, fs),
       espaco: (fs: number) => width(" ", 700, fs),
       // Algarismos de largura fixa; os centavos na mesma regua (",00").
       preco: (text: string, pf: number) => {
         const match = /^(.*?)(,\d\d)?$/.exec(String(text));
-        return width(tabular(match?.[1] ?? String(text)), 700, pf) + (match?.[2] ? width(",00", 700, pf) : 0);
+        return width(tabular(match?.[1] ?? String(text)), 700, pf) + (cents ? width(",00", 700, pf) : 0);
       },
       pausado: () => Math.max(0, ...tags.map((tag) => width(tag, 750, PAUSED_FS))),
-    };
+    });
+    return { plain: make(false), cents: make(true) };
   }, [element, labelKey, fontsTick]);
 }
 
@@ -721,7 +731,7 @@ function CatalogBoard() {
   const priceKey = `${mine.map((entry) => `${entry.product.id}:${fromCents.get(entry.product.id) ?? ""}`).join("|")}|${t("novoPedido.catalog.from", { price: "0" })}`;
   const layoutPrice = (entry: CatalogEntry) => priceText(entry, true);
 
-  const measure = useBoardMeasure(wrapEl, [t("novoPedido.catalog.pausedTag"), t("novoPedido.catalog.otherBrand")], fontsTick);
+  const measures = useBoardMeasure(wrapEl, [t("novoPedido.catalog.pausedTag"), t("novoPedido.catalog.otherBrand")], fontsTick);
   const area = useMemo(() => ({ w: Math.max(0, box.w - RING * 2), h: Math.max(0, box.h - RING * 2) }), [box.w, box.h]);
   // O piso de letra e o da JANELA (regra da casa); muda com ela (a caixa muda junto).
   const cfg = useMemo(() => {
@@ -735,14 +745,17 @@ function CatalogBoard() {
     return boardItems(mine, layoutPrice);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `priceKey` resume o preco de cada um
   }, [mine, priceKey]);
+  // Marca de uma categoria so (Sabor que Vicia) tambem abre em "Tudo": um
+  // bloco com o cabecalho dela, como no prototipo (sem os chips).
   const single = chips.length < 2;
   const tudo = useMemo(() => {
-    if (!measure || !area.w || single) return null;
+    if (!measures || !area.w || !chips.length) return null;
+    const measure = withCents(allItems) ? measures.cents : measures.plain;
     return tudoLayout(allItems, tudoBlocks(mine, chips, t("novoPedido.catalog.noCategory")), area, cfg, measure);
-  }, [allItems, mine, chips, single, area, cfg, measure, t]);
+  }, [allItems, mine, chips, area, cfg, measures, t]);
   // Sem "Tudo" que caiba (nem recolhendo): uma categoria, nunca a de 1 produto.
   const category =
-    ui.category === ALL && !tudo && !single && measure && area.w
+    ui.category === ALL && !tudo && chips.length && measures && area.w
       ? (fallbackCategory(chips) ?? ALL)
       : ui.category === PAUSED && !pausedCount
         ? ALL
@@ -755,10 +768,10 @@ function CatalogBoard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `priceKey` resume o preco de cada um
   }, [view.list, priceKey]);
   const viewLay = useMemo<BoardLayout | null>(() => {
-    if (!measure || !area.w || !viewItems.length) return null;
+    if (!measures || !area.w || !viewItems.length) return null;
     if (category === ALL && tudo) return tudo;
-    return categoryLayout(viewItems, area, cfg, measure);
-  }, [category, tudo, viewItems, area, cfg, measure]);
+    return categoryLayout(viewItems, area, cfg, withCents(viewItems) ? measures.cents : measures.plain);
+  }, [category, tudo, viewItems, area, cfg, measures]);
 
   // A busca: o encaixe e calculado quando ela comeca (a letra e as colunas
   // da visao de agora) e fica ate ela acabar; digitar nunca reencaixa.
@@ -768,18 +781,18 @@ function CatalogBoard() {
   // chega, a marca que trava ou o cardapio que muda no meio da busca nao
   // reencaixam (a letra nunca muda enquanto o caixa digita).
   const frame = useMemo(() => {
-    if (!searching || !measure || !area.w) return null;
-    return searchFrame(allItems, area, cfg, measure, viewLay, tudo);
+    if (!searching || !measures || !area.w) return null;
+    return searchFrame(allItems, area, cfg, measures.cents, viewLay, tudo);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- UMA vez quando a busca comeca (ou a caixa/fonte muda)
-  }, [searching, area, cfg, measure]);
+  }, [searching, area, cfg, measures]);
   const foundItems = useMemo(() => {
     void priceKey;
     return boardItems(result.list, layoutPrice);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `priceKey` resume o preco de cada um
   }, [result.list, priceKey]);
   const found = useMemo(
-    () => (frame && measure ? searchLayout(foundItems, area, frame, cfg, measure) : null),
-    [frame, measure, foundItems, area, cfg],
+    () => (frame && measures ? searchLayout(foundItems, area, frame, cfg, measures.cents) : null),
+    [frame, measures, foundItems, area, cfg],
   );
 
   const lay = searching ? found : viewLay;
@@ -807,20 +820,26 @@ function CatalogBoard() {
 
   // Teclado no quadro: setas pelo vizinho mais perto; digitar vai para a
   // busca; Esc limpa a busca antes de qualquer outra coisa.
+  // O foco vai para a busca NA HORA: a 2a letra digitada depressa ja cai no campo.
+  const toSearch = () => {
+    const field = document.getElementById("np-search");
+    if (field) field.focus({ preventScroll: true });
+    else np.act.focus("#np-search");
+  };
   const onBoardKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && ui.query) {
       event.preventDefault();
       event.stopPropagation();
       setUi({ query: "", page: 0, hl: 0 });
-      np.act.focus("#np-search");
+      toSearch();
       return;
     }
     if (roveNearest(event)) return;
     if (event.key.length === 1 && /[\p{L}\p{N}]/u.test(event.key)) {
       event.preventDefault();
       setUi({ query: ui.query + event.key, page: 0, hl: 0 });
-      np.act.focus("#np-search");
+      toSearch();
     }
   };
 
@@ -838,7 +857,7 @@ function CatalogBoard() {
         "--pzw": `${lay.pzW || 48}px`,
         "--hh": `${lay.headH ?? 30}px`,
         "--pzf": `${PAUSED_FS}px`,
-        "--cw": `${searching || withCents(items) ? (measure?.preco("0,00", pf) ?? 0) - (measure?.preco("0", pf) ?? 0) : 0}px`,
+        "--cw": `${searching || withCents(items) ? (measures?.plain.nome(",00", pf) ?? 0) : 0}px`,
       } as CSSProperties)
     : undefined;
   const fit = lay
@@ -1089,7 +1108,7 @@ function BoardRow({
           {count}
         </span>
       ) : entry.hasChoices && !off ? (
-        <ChevronRight className="np-qchev" size={14} aria-hidden="true" />
+        <ChevronRight className="np-qchev" size={12} aria-hidden="true" />
       ) : (
         <span aria-hidden="true" />
       )}

@@ -10,15 +10,23 @@ import { $, $$, clearHeld, key, product, setupNovoPedido, unmountAll } from "./t
  * sem detalhe tem o minimo de 52 px. A caixa do teste (640 x 420, grade de
  * 632 x 412) leva 3 colunas e 7 linhas: 21 ladrilhos por pagina. Com a altura
  * fixa de antes (88 a 112 px) eram 12.
+ *
+ * Desde o Quadro do cardapio (11/11/2026) a tela larga nao pagina mais (o
+ * quadro mostra tudo: novo-pedido-quadro-cardapio.behavior.test.mjs); a grade
+ * paginada vive no tablet em pe e no celular, e e la que estes casos rodam.
  */
 
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
+  globalThis.innerWidth = 768;
+  window.innerWidth = 768;
 });
 
 test.afterEach(async () => {
   await unmountAll();
+  globalThis.innerWidth = 1366;
+  window.innerWidth = 1366;
 });
 
 const MENU = Array.from({ length: 30 }, (_, index) =>

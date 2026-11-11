@@ -74,7 +74,8 @@ test("66: o grupo das categorias so tem radios; o '+N' nao tem aria-checked", as
   const np = setupNovoPedido();
   const view = await np.open();
   // Nenhuma categoria escondida no jsdom (sem medida): o "+N" nao aparece e o grupo de radios so tem radios.
-  const group = $(".np-cats [role='radiogroup']");
+  // Na tela larga os chips sao os do quadro (`.np-qchips`), com a mesma regra.
+  const group = $(".np-qchips [role='radiogroup']");
   assert.ok(group, "o grupo de radios sumiu");
   for (const child of group.children) assert.equal(child.getAttribute("role"), "radio");
   assert.equal($("#np-cats-more")?.getAttribute("aria-checked") ?? null, null);

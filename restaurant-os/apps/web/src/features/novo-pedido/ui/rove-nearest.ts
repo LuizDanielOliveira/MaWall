@@ -48,9 +48,10 @@ export function nearestIndex(rects: readonly Rect[], from: number, dir: [number,
 export function roveNearest(event: KeyboardEvent<HTMLElement>) {
   const dir = DIRS[event.key];
   if (!dir && event.key !== "Home" && event.key !== "End") return false;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-rv]")].filter(
-    (item) => item.getClientRects().length > 0,
-  );
+  const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-rv]")];
+  // So os desenhados; sem nenhuma caixa medida (jsdom), todos, na ordem da lista.
+  const drawn = all.filter((item) => item.getClientRects().length > 0);
+  const items = drawn.length ? drawn : all;
   const index = items.indexOf(document.activeElement as HTMLElement);
   if (index < 0) return false;
   event.preventDefault();
