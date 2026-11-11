@@ -74,7 +74,7 @@ export function classifyError(error: unknown, lines: readonly Line[]): Refusal {
   // O limite da filial (o servidor antigo responde BILL_DISCOUNT_OVER_LIMIT; o
   // novo, APPROVAL_REQUIRED) e o step-up do gerente: e o caminho do gerente.
   if (code === "APPROVAL_REQUIRED" || code === "BILL_DISCOUNT_OVER_LIMIT" || code === "MFA_STEP_UP_REQUIRED") return { kind: "approval", why: "required" };
-  if (code && ADJUST_CODES[code]) return { kind: "adjust", group: ADJUST_CODES[code] };
+  if (code && Object.prototype.hasOwnProperty.call(ADJUST_CODES, code)) return { kind: "adjust", group: ADJUST_CODES[code] };
   if (code && UNCERTAIN_CODES.has(code)) return { kind: "unknown" };
   if (!status || status >= 500 || status === 408 || status === 429) {
     return { kind: "unknown" };
