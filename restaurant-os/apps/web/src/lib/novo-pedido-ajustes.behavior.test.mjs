@@ -25,6 +25,8 @@ test.afterEach(async () => {
   await unmountAll();
 });
 
+const stored = () => Object.keys(window.localStorage).map((name) => window.localStorage.getItem(name)).join(" | ");
+
 async function withItems(options = {}) {
   const np = setupNovoPedido({ products: ITEMS, intake: ON, ...options });
   const view = await np.open();
@@ -122,9 +124,14 @@ test("R$ 55: o gerente confirma no aparelho do caixa; codigo errado avisa; certo
   await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o aprovado nao aplicou");
   assert.deepEqual(np.calls.approvals[1], { approverUserId: "g1", code: "482913", action: "bill.discount.high", amountCents: 5500 });
   assert.match($(".aj-paper").textContent, /APROVADO MARCOS/);
+  // O comprovante so vive na memoria da aba: o aparelho nunca o guarda.
+  await settle(400);
+  assert.ok(!stored().includes("tk-2"), "o token do gerente foi para o localStorage");
+  assert.ok(stored().includes("5500"), "o rascunho nem foi gravado (o teste acima seria vazio)");
   await click($("#aj-back"));
   await click($(".np-primary"));
   await waitFor(() => np.calls.direct.length === 1);
+  assert.ok(!stored().includes("tk-2"), "o corpo congelado levou o token para o localStorage");
   assert.equal(np.calls.direct[0].body.discountCents, 5500);
   assert.equal(np.calls.direct[0].body.approvalToken, "tk-2");
   await view.unmount();
@@ -202,5 +209,31 @@ test("a aprovacao venceu no envio: nada foi criado, o gerente confirma de novo",
   await waitFor(() => np.calls.direct.length === 2, "nao reenviou");
   assert.equal(np.calls.direct[1].key, firstKey);
   assert.notEqual(np.calls.direct[1].body.approvalToken, np.calls.direct[0].body.approvalToken);
+  await view.unmount();
+});
+
+test("sem resposta do envio: o corpo congelado fica no aparelho SEM o token do gerente; a retentativa da aba leva o token", async () => {
+  const lost = Object.assign(new Error("rede"), { status: 0 });
+  const { np, view } = await withItems({
+    products: [product("smash", "Smash Duplo", 9000), product("coca", "Coca Lata", 1900)],
+    directResults: [{ error: lost }],
+  });
+  await openDiscount();
+  await fill("55");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1);
+  await settle(400);
+  assert.ok(stored().includes('"discountCents":5500'), "o corpo congelado nao foi gravado");
+  assert.ok(!stored().includes("tk-1"), "o token foi para o localStorage com o corpo congelado");
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 2, "nao tentou de novo");
+  assert.equal(np.calls.direct[1].key, np.calls.direct[0].key);
+  assert.equal(np.calls.direct[1].body.approvalToken, "tk-1", "a retentativa da mesma aba perdeu o token");
   await view.unmount();
 });
