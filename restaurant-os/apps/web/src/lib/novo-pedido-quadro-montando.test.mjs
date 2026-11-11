@@ -105,3 +105,17 @@ test("o piso de letra do quadro pela janela (o dono, 11/11)", () => {
   assert.equal(floorFor(1512, 867), 17);
   assert.equal(floorFor(1920, 1080), 17);
 });
+
+test("(3).11 a busca do sabor: o nome que COMECA com o termo vem antes, mesmo depois no cadastro; descricao e mais fraca", () => {
+  const { searchBoard } = loadComponent("features/novo-pedido/model/board-layout.ts");
+  const opts = [
+    { id: "brocolis", name: "Brocolis com bacon", desc: "brocolis e alho", available: true },
+    { id: "lombo", name: "Lombo", desc: "lombo e bacon", available: true },
+    { id: "bacon", name: "Bacon", desc: "mussarela e bacon", available: true },
+  ];
+  const found = searchBoard(opts, "bacon", false);
+  assert.equal(found.best, "bacon", "o Enter escolhe o que comeca com o nome");
+  assert.deepEqual(found.name, ["brocolis", "bacon"]);
+  assert.deepEqual(found.desc, ["lombo"]);
+  assert.equal(searchBoard(opts, "alho", false).best, "brocolis", "so pela descricao tambem acha");
+});
