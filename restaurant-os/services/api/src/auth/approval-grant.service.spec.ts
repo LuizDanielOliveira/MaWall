@@ -22,17 +22,57 @@ function codeOf(error: unknown) {
   return (body as { code?: string } | undefined)?.code;
 }
 
+type FailureRow = { userId: string; createdAt: Date };
+
 function harness(
   overrides: {
     approver?: Record<string, unknown> | null;
     mfaEnabled?: boolean;
-    /** Falhas recentes na trilha (mais nova primeiro), para a trava. */
-    recentFailures?: Array<{ userId: string; createdAt: Date }>;
+    /** Falhas `auth.approval_failed` ja gravadas (qualquer ordem). */
+    recentFailures?: FailureRow[];
+    /** Passo de tempo do ultimo uso certo do segundo fator do gerente. */
+    lastUsedTimeStep?: bigint | null;
+    /** O que a verificacao do codigo devolve. */
+    verify?:
+      { kind: 'ok' } | { kind: 'invalid'; error: Error } | { kind: 'reused' };
   } = {},
 ) {
   const created: Array<Record<string, unknown>> = [];
   const audits: Array<Record<string, unknown>> = [];
+  const failures = overrides.recentFailures ?? [];
+  const findMany = jest.fn(
+    ({
+      where,
+      take,
+    }: {
+      where: {
+        createdAt: { gte?: Date; gt?: Date };
+        action: string;
+        entityId: string;
+      };
+      take: number;
+    }) => {
+      const since = where.createdAt.gte ?? where.createdAt.gt;
+      const strict = where.createdAt.gt !== undefined;
+      return Promise.resolve(
+        [...failures]
+          .filter((row) =>
+            strict
+              ? row.createdAt.getTime() > since!.getTime()
+              : row.createdAt.getTime() >= since!.getTime(),
+          )
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .slice(0, take),
+      );
+    },
+  );
   const tx = {
+    $queryRaw: jest.fn().mockResolvedValue([{ locked: false }]),
+    multiFactorCredential: {
+      findUnique: jest.fn().mockResolvedValue({
+        lastUsedTimeStep: overrides.lastUsedTimeStep ?? null,
+      }),
+    },
     approvalGrant: {
       create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         created.push(data);
@@ -40,11 +80,17 @@ function harness(
       }),
     },
     auditLog: {
+      findMany,
       create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         audits.push(data);
         return data;
       }),
     },
+  };
+  const prisma = {
+    $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+      callback(tx),
+    ),
   };
   const approver =
     overrides.approver === undefined
@@ -59,36 +105,18 @@ function harness(
   const users = { findAuthUserById: jest.fn().mockResolvedValue(approver) };
   const mfa = {
     isEnabled: jest.fn().mockResolvedValue(overrides.mfaEnabled ?? true),
-    verifyApproverCode: jest.fn(
-      async (
-        _subject: unknown,
-        _code: string,
-        onVerified: (t: unknown) => unknown,
-      ) => {
-        await onVerified(tx);
-      },
-    ),
+    verifyApproverCodeWithin: jest
+      .fn()
+      .mockResolvedValue(overrides.verify ?? { kind: 'ok' }),
   };
   const stepUp = { require: jest.fn().mockResolvedValue(undefined) };
-  const failures: Array<Record<string, unknown>> = [];
-  const prisma = {
-    auditLog: {
-      findMany: jest
-        .fn<Promise<unknown>, [{ where: Record<string, unknown> }]>()
-        .mockResolvedValue(overrides.recentFailures ?? []),
-      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
-        failures.push(data);
-        return Promise.resolve(data);
-      }),
-    },
-  };
   const service = new ApprovalGrantService(
     prisma as never,
     users as never,
     mfa as never,
     stepUp as never,
   );
-  return { service, users, mfa, stepUp, created, audits, prisma, failures };
+  return { service, users, mfa, stepUp, created, audits, tx, prisma };
 }
 
 const INPUT = {
@@ -98,16 +126,26 @@ const INPUT = {
   amountCents: 6_000,
 };
 
+function bodyOf(error: unknown) {
+  return (error as { getResponse: () => unknown }).getResponse() as {
+    code: string;
+    lock?: string;
+    message: string;
+    retryAfterSeconds: number;
+  };
+}
+
 describe('ApprovalGrantService.approve', () => {
   it('o gerente aprova: o banco guarda o hash, a resposta leva o comprovante', async () => {
-    const { service, mfa, created, audits } = harness();
+    const { service, mfa, created, audits, tx } = harness();
     const result = await service.approve(CAIXA, INPUT);
 
-    expect(mfa.verifyApproverCode).toHaveBeenCalledWith(
+    // Serializado por gerente: a trava vem antes de tudo, na transacao.
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mfa.verifyApproverCodeWithin).toHaveBeenCalledWith(
+      tx,
       { id: 'gerente-1', tenantId: 'tenant-1', branchId: 'branch-1' },
       '123456',
-      expect.any(Function),
-      expect.any(Function),
     );
     expect(result.approver).toEqual({ id: 'gerente-1', name: 'Marcos' });
     expect(result.maxAmountCents).toBe(6_000);
@@ -133,10 +171,12 @@ describe('ApprovalGrantService.approve', () => {
     // O comprovante cru nunca vai para o banco nem para a trilha.
     expect(JSON.stringify(created)).not.toContain(result.approvalToken);
     expect(JSON.stringify(audits)).not.toContain(result.approvalToken);
-    expect(audits[0]).toMatchObject({
-      action: 'auth.approval_granted',
-      userId: 'gerente-1',
-    });
+    expect(audits).toEqual([
+      expect.objectContaining({
+        action: 'auth.approval_granted',
+        userId: 'gerente-1',
+      }),
+    ]);
   });
 
   it.each([
@@ -168,7 +208,7 @@ describe('ApprovalGrantService.approve', () => {
         await service.approve(CAIXA, INPUT).catch((error: unknown) => error),
       ),
     ).toBe('APPROVER_NOT_FOUND');
-    expect(mfa.verifyApproverCode).not.toHaveBeenCalled();
+    expect(mfa.verifyApproverCodeWithin).not.toHaveBeenCalled();
   });
 
   it('aprovador sem a permissao da acao: APPROVER_LACKS_PERMISSION', async () => {
@@ -186,7 +226,7 @@ describe('ApprovalGrantService.approve', () => {
         await service.approve(CAIXA, INPUT).catch((error: unknown) => error),
       ),
     ).toBe('APPROVER_LACKS_PERMISSION');
-    expect(mfa.verifyApproverCode).not.toHaveBeenCalled();
+    expect(mfa.verifyApproverCodeWithin).not.toHaveBeenCalled();
   });
 
   it('aprovador sem app de codigo: APPROVER_MFA_REQUIRED', async () => {
@@ -196,27 +236,17 @@ describe('ApprovalGrantService.approve', () => {
         await service.approve(CAIXA, INPUT).catch((error: unknown) => error),
       ),
     ).toBe('APPROVER_MFA_REQUIRED');
-    expect(mfa.verifyApproverCode).not.toHaveBeenCalled();
+    expect(mfa.verifyApproverCodeWithin).not.toHaveBeenCalled();
   });
 
-  it('codigo errado nao cria comprovante e a trilha diz quem digitou', async () => {
-    const { service, mfa, created, failures } = harness();
-    mfa.verifyApproverCode.mockImplementationOnce(
-      async (
-        _subject: unknown,
-        _code: string,
-        _onVerified: unknown,
-        onFailed: () => Promise<unknown>,
-      ) => {
-        await onFailed();
-        throw new Error('MFA_FACTOR_INVALID');
-      },
-    );
-    await expect(service.approve(CAIXA, INPUT)).rejects.toThrow(
-      'MFA_FACTOR_INVALID',
-    );
+  it('codigo errado nao cria comprovante; a falha e gravada com quem digitou e o erro sai DEPOIS', async () => {
+    const wrong = new Error('MFA_FACTOR_INVALID');
+    const { service, created, audits } = harness({
+      verify: { kind: 'invalid', error: wrong },
+    });
+    await expect(service.approve(CAIXA, INPUT)).rejects.toBe(wrong);
     expect(created).toHaveLength(0);
-    expect(failures).toEqual([
+    expect(audits).toEqual([
       expect.objectContaining({
         action: 'auth.approval_failed',
         userId: 'caixa-1',
@@ -233,32 +263,58 @@ describe('ApprovalGrantService.approve', () => {
     ]);
   });
 
-  it('5 erros do mesmo caixa travam o par; o login do gerente nem e lido', async () => {
+  it('codigo valido repetido: MFA_CODE_ALREADY_USED, trilha propria, fora da contagem', async () => {
+    const { service, created, audits } = harness({
+      verify: { kind: 'reused' },
+    });
+    expect(
+      codeOf(
+        await service.approve(CAIXA, INPUT).catch((error: unknown) => error),
+      ),
+    ).toBe('MFA_CODE_ALREADY_USED');
+    expect(created).toHaveLength(0);
+    expect(audits.map((row) => row.action)).toEqual([
+      'auth.approval_code_reused',
+    ]);
+  });
+
+  it('5 erros do mesmo caixa travam o par: 429 com a trava, trilha auth.approvals_locked, sem verificar', async () => {
     const now = Date.now();
     const recentFailures = Array.from({ length: 5 }, (_, index) => ({
       userId: 'caixa-1',
       createdAt: new Date(now - index * 60_000),
     }));
-    const { service, mfa, prisma } = harness({ recentFailures });
-    const error: unknown = await service
-      .approve(CAIXA, INPUT)
-      .catch((caught: unknown) => caught);
-    const body = (error as { getResponse: () => unknown }).getResponse() as {
-      code: string;
-      retryAfterSeconds: number;
-    };
+    const { service, mfa, audits } = harness({ recentFailures });
+    const body = bodyOf(
+      await service.approve(CAIXA, INPUT).catch((error: unknown) => error),
+    );
     expect(body.code).toBe('APPROVALS_TEMPORARILY_LOCKED');
+    expect(body.lock).toBe('PAIR');
     // O quinto erro (o mais antigo) foi ha 4 min: faltam ~11 min.
     expect(body.retryAfterSeconds).toBeGreaterThan(10 * 60);
     expect(body.retryAfterSeconds).toBeLessThanOrEqual(
       APPROVAL_FAIL_WINDOW_MS / 1_000 - 4 * 60,
     );
-    expect(mfa.verifyApproverCode).not.toHaveBeenCalled();
-    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toMatchObject({
-      tenantId: 'tenant-1',
-      action: 'auth.approval_failed',
-      entityId: 'gerente-1',
-    });
+    expect(mfa.verifyApproverCodeWithin).not.toHaveBeenCalled();
+    expect(audits).toEqual([
+      expect.objectContaining({
+        action: 'auth.approvals_locked',
+        userId: 'caixa-1',
+        entityId: 'gerente-1',
+        metadata: expect.objectContaining({ lock: 'PAIR' }) as unknown,
+      }),
+    ]);
+  });
+
+  it('erros fora da janela de 15 min nao travam (o par destrava sozinho)', async () => {
+    const old = Date.now() - APPROVAL_FAIL_WINDOW_MS - 60_000;
+    const recentFailures = Array.from({ length: 9 }, () => ({
+      userId: 'caixa-1',
+      createdAt: new Date(old),
+    }));
+    await expect(
+      harness({ recentFailures }).service.approve(CAIXA, INPUT),
+    ).resolves.toMatchObject({ action: 'bill.discount.high' });
   });
 
   it('4 erros deste caixa ainda deixam tentar; 10 de varios travam o gerente', async () => {
@@ -274,13 +330,57 @@ describe('ApprovalGrantService.approve', () => {
       userId: `outro-${index}`,
       createdAt: new Date(now - 1_000),
     }));
-    expect(
-      codeOf(
-        await harness({ recentFailures: ten })
-          .service.approve(CAIXA, INPUT)
-          .catch((error: unknown) => error),
-      ),
-    ).toBe('APPROVALS_TEMPORARILY_LOCKED');
+    const body = bodyOf(
+      await harness({ recentFailures: ten })
+        .service.approve(CAIXA, INPUT)
+        .catch((error: unknown) => error),
+    );
+    expect(body).toMatchObject({
+      code: 'APPROVALS_TEMPORARILY_LOCKED',
+      lock: 'APPROVER',
+    });
+  });
+
+  it('teto diario: 20 erros em 24 h travam ate o gerente provar presenca', async () => {
+    const now = Date.now();
+    // 20 erros espalhados na ultima hora: fora da janela de 15 min.
+    const twenty = Array.from({ length: 20 }, (_, index) => ({
+      userId: `outro-${index}`,
+      createdAt: new Date(now - 20 * 60_000 - index * 1_000),
+    }));
+    const body = bodyOf(
+      await harness({ recentFailures: twenty })
+        .service.approve(CAIXA, INPUT)
+        .catch((error: unknown) => error),
+    );
+    expect(body).toMatchObject({
+      code: 'APPROVALS_TEMPORARILY_LOCKED',
+      lock: 'DAILY',
+      message:
+        'Aprovações deste gerente travadas por segurança. Ele destrava entrando na conta dele.',
+    });
+    expect(body.retryAfterSeconds).toBeGreaterThan(23 * 60 * 60);
+    // O gerente entrou com o codigo DEPOIS dos erros: o teto recomeca.
+    const afterLogin = BigInt(Math.floor((now - 5 * 60_000) / 30_000));
+    await expect(
+      harness({
+        recentFailures: twenty,
+        lastUsedTimeStep: afterLogin,
+      }).service.approve(CAIXA, INPUT),
+    ).resolves.toMatchObject({ action: 'bill.discount.high' });
+  });
+
+  it('as tres contagens so leem auth.approval_failed: repeticao e acerto nunca contam', async () => {
+    const { service, tx } = harness();
+    await service.approve(CAIXA, INPUT);
+    const calls = tx.auditLog.findMany.mock.calls as unknown as Array<
+      [{ where: { action: unknown; entityId: string } }]
+    >;
+    expect(calls).toHaveLength(2);
+    for (const [args] of calls) {
+      expect(args.where.action).toBe('auth.approval_failed');
+      expect(args.where.entityId).toBe('gerente-1');
+    }
   });
 
   it('acao desconhecida e servico acima de 20% sao recusados', async () => {
@@ -426,26 +526,50 @@ describe('ApprovalGrantService.authorizeWithin', () => {
     expect(stepUp.require).toHaveBeenCalledWith(CAIXA, 'bill.discount.high');
   });
 
-  it('a taxa e o servico com a permissao nao pedem step-up', async () => {
-    const { service, stepUp, t } = setup();
-    await service.authorizeWithin(
-      t as never,
-      CAIXA,
-      ['order.delivery_fee.override'],
-      { action: 'order.delivery_fee.override', amountCents: 0, ref: 'r' },
-    );
-    expect(stepUp.require).not.toHaveBeenCalled();
-    // Sem comprovante tambem fica na trilha: quem, o que, quanto e onde.
-    expect(t.auditLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        action: 'auth.approval_self',
-        userId: 'caixa-1',
-        metadata: {
-          action: 'order.delivery_fee.override',
-          amountCents: 0,
-          ref: 'r',
-        },
-      }) as unknown,
-    });
-  });
+  it.each([
+    ['order.delivery_fee.override', 0],
+    ['bill.service.adjust', 15],
+  ] as const)(
+    'a propria permissao em %s tambem pede o step-up recente (N11) e deixa trilha',
+    async (action, amountCents) => {
+      const { service, stepUp, t } = setup();
+      await service.authorizeWithin(t as never, CAIXA, [action], {
+        action,
+        amountCents,
+        ref: 'r',
+      });
+      expect(stepUp.require).toHaveBeenCalledWith(CAIXA, action);
+      // Sem comprovante tambem fica na trilha: quem, o que, quanto e onde.
+      expect(t.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'auth.approval_self',
+          userId: 'caixa-1',
+          metadata: { action, amountCents, ref: 'r' },
+        }) as unknown,
+      });
+    },
+  );
+
+  it.each(['order.delivery_fee.override', 'bill.service.adjust'] as const)(
+    'sem step-up recente, %s pela propria permissao e recusado (MFA_STEP_UP_REQUIRED)',
+    async (action) => {
+      const { service, stepUp, t } = setup();
+      const refused = Object.assign(new Error('step-up'), {
+        getResponse: () => ({ code: 'MFA_STEP_UP_REQUIRED' }),
+      });
+      stepUp.require.mockRejectedValueOnce(refused);
+      expect(
+        codeOf(
+          await service
+            .authorizeWithin(t as never, CAIXA, [action], {
+              action,
+              amountCents: 0,
+              ref: 'r',
+            })
+            .catch((error: unknown) => error),
+        ),
+      ).toBe('MFA_STEP_UP_REQUIRED');
+      expect(t.auditLog.create).not.toHaveBeenCalled();
+    },
+  );
 });

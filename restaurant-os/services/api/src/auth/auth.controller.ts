@@ -43,7 +43,10 @@ import { RequirePermissions } from './decorators/require-permissions.decorator';
 import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaService } from './mfa.service';
-import { ApprovalGrantService } from './approval-grant.service';
+import {
+  APPROVAL_REQUESTER_PERMISSION,
+  ApprovalGrantService,
+} from './approval-grant.service';
 import { ApproveAdjustmentDto } from './dto/approval.dto';
 import { IdentityActionService } from './identity-action.service';
 import { parseDurationMs } from './duration.util';
@@ -340,13 +343,16 @@ export class AuthController {
   /**
    * O GERENTE APROVA NA TELA DO CAIXA: codigo do app dele, acao e valor.
    * Devolve um comprovante de uso unico (300 s) para o pedido que vai usa-lo.
-   * Mesmo teto do step-up (5/min); o codigo errado conta na trava de login do
-   * GERENTE. Sem receipt de idempotencia: a resposta e um segredo de uso unico.
+   * Mesmo teto do step-up (5/min). O codigo errado NAO toca o login do
+   * gerente: conta so na trava das APROVACOES (5 por caixa x gerente, 10 por
+   * gerente, em 15 min; 429 `APPROVALS_TEMPORARILY_LOCKED`). Codigo valido ja
+   * usado responde `MFA_CODE_ALREADY_USED` e nao conta. Sem receipt de
+   * idempotencia: a resposta e um segredo de uso unico.
    */
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   // So quem mexe em conta pede aprovacao (revisao do #527): o garcom nao chama.
-  @RequirePermissions('bill.discount.apply')
+  @RequirePermissions(APPROVAL_REQUESTER_PERMISSION)
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @SkipHttpIdempotency({
     reason: 'ONE_TIME_SECRET',
@@ -370,7 +376,7 @@ export class AuthController {
 
   /** Quem pode aprovar esta acao nesta loja (nome e cargo, sem mais nada). */
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @RequirePermissions('bill.discount.apply')
+  @RequirePermissions(APPROVAL_REQUESTER_PERMISSION)
   @UseGuards(JwtAuthGuard, PermissionGuard)
   @Get('step-up/approvers')
   listApprovers(

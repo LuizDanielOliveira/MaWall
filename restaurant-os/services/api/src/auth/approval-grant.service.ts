@@ -5,7 +5,7 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
@@ -15,7 +15,7 @@ import {
   requireDirectAccountSession,
 } from './effective-actor';
 import { FinancialStepUpPolicy } from './financial-step-up-policy.service';
-import { MfaService } from './mfa.service';
+import { MfaService, codigoJaUsado } from './mfa.service';
 
 /**
  * APROVACAO DO GERENTE NA TELA DO CAIXA (10/11/2026).
@@ -54,9 +54,46 @@ export type Approver = { id: string; name: string };
 export const APPROVAL_FAIL_WINDOW_MS = 15 * 60_000;
 export const APPROVAL_FAILS_PER_PAIR = 5;
 export const APPROVAL_FAILS_PER_APPROVER = 10;
+/**
+ * O TETO DIARIO (revisao do #527, 11/11/2026): 20 erros em 24 h por gerente,
+ * contados a partir do ULTIMO uso certo do segundo fator dele (login com
+ * codigo, step-up proprio ou aprovacao concedida - o passo de tempo gravado).
+ * So ele destrava, provando presenca: o atacante nao tem como zerar.
+ */
+export const APPROVAL_DAILY_WINDOW_MS = 24 * 60 * 60_000;
+export const APPROVAL_FAILS_PER_DAY = 20;
+const TOTP_STEP_MS = 30_000;
+
+/**
+ * QUEM PODE PEDIR A APROVACAO, num lugar so (a decisao N2 do dono pode trocar
+ * por "a permissao da tela de origem de cada acao"; os dois decoradores de
+ * `auth.controller.ts` leem esta constante).
+ */
+export const APPROVAL_REQUESTER_PERMISSION = 'bill.discount.apply';
+
+export type ApprovalLock = 'PAIR' | 'APPROVER' | 'DAILY';
 
 function approvalRefusal(code: string, message: string) {
   return new ForbiddenException({ statusCode: 403, code, message });
+}
+
+function lockedRefusal(lock: {
+  lock: ApprovalLock;
+  retryAfterSeconds: number;
+}) {
+  return new HttpException(
+    {
+      statusCode: HttpStatus.TOO_MANY_REQUESTS,
+      code: 'APPROVALS_TEMPORARILY_LOCKED',
+      lock: lock.lock,
+      message:
+        lock.lock === 'DAILY'
+          ? 'Aprovações deste gerente travadas por segurança. Ele destrava entrando na conta dele.'
+          : 'Muitos códigos errados para este gerente. Espere um pouco antes de tentar de novo.',
+      retryAfterSeconds: lock.retryAfterSeconds,
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
 }
 
 function hashToken(token: string) {
@@ -154,11 +191,6 @@ export class ApprovalGrantService {
     const grantId = randomUUID();
     const expiresAt = new Date(Date.now() + APPROVAL_TTL_SECONDS * 1_000);
     const requestedByUserId = effectiveActorId(requester);
-    await this.assertApprovalsOpen(
-      requester.tenantId,
-      approver.id,
-      requestedByUserId,
-    );
     // A trilha de cada tentativa diz quem pediu, quem aprovaria, a acao e o
     // valor - no acerto e no erro.
     const trail = {
@@ -168,10 +200,60 @@ export class ApprovalGrantService {
       requestedByUserId,
       selfApproved: approver.id === requestedByUserId,
     };
-    await this.mfa.verifyApproverCode(
-      { id: approver.id, tenantId: approver.tenantId, branchId },
-      input.code,
+    const audit = (tx: Prisma.TransactionClient, act: string, extra = {}) =>
+      tx.auditLog.create({
+        data: {
+          tenantId: requester.tenantId,
+          branchId,
+          // Quem DIGITOU (o pedido saiu da sessao dele); o gerente e a
+          // entidade. E por este par que a trava conta.
+          userId: requestedByUserId,
+          action: act,
+          entity: 'User',
+          entityId: approver.id,
+          metadata: { ...trail, ...extra },
+        },
+      });
+
+    /*
+     * UMA TRANSACAO POR GERENTE (revisao do #527, N1). Contar, verificar e
+     * gravar a falha acontecem sob `pg_advisory_xact_lock(tenant, gerente)`:
+     * uma rajada paralela (varios IPs, varios caixas) entra uma de cada vez, e
+     * a 11a ja ve as 10 falhas gravadas. A transacao NUNCA desfaz a contagem:
+     * as recusas (trava, codigo errado, codigo repetido) sao DEVOLVIDAS e o
+     * erro sai depois do COMMIT, com a linha da trilha gravada.
+     */
+    const outcome = await this.prisma.$transaction(
       async (tx) => {
+        // A mesma forma de `identity-action.service.ts` (o guarda de tenant
+        // aceita o SELECT da trava, que nao le tabela de ninguem).
+        await tx.$queryRaw(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`approval:${requester.tenantId}:${approver.id}`}, 0)) IS NULL AS "locked"`,
+        );
+        const lock = await this.approvalsLock(
+          tx,
+          requester.tenantId,
+          approver.id,
+          requestedByUserId,
+        );
+        if (lock) {
+          await audit(tx, 'auth.approvals_locked', { lock: lock.lock });
+          return { kind: 'locked' as const, lock };
+        }
+        const verified = await this.mfa.verifyApproverCodeWithin(
+          tx,
+          { id: approver.id, tenantId: approver.tenantId, branchId },
+          input.code,
+        );
+        if (verified.kind === 'invalid') {
+          await audit(tx, 'auth.approval_failed');
+          return { kind: 'invalid' as const, error: verified.error };
+        }
+        if (verified.kind === 'reused') {
+          // Codigo VALIDO repetido: trilha propria, FORA das contagens.
+          await audit(tx, 'auth.approval_code_reused');
+          return { kind: 'reused' as const };
+        }
         await tx.approvalGrant.create({
           data: {
             id: grantId,
@@ -197,22 +279,14 @@ export class ApprovalGrantService {
             metadata: trail,
           },
         });
+        return { kind: 'ok' as const };
       },
-      () =>
-        this.prisma.auditLog.create({
-          data: {
-            tenantId: requester.tenantId,
-            branchId,
-            // Quem DIGITOU (o pedido saiu da sessao dele); o gerente e a
-            // entidade. E por este par que a trava das aprovacoes conta.
-            userId: requestedByUserId,
-            action: 'auth.approval_failed',
-            entity: 'User',
-            entityId: approver.id,
-            metadata: trail,
-          },
-        }),
+      { maxWait: 15_000, timeout: 15_000 },
     );
+
+    if (outcome.kind === 'locked') throw lockedRefusal(outcome.lock);
+    if (outcome.kind === 'invalid') throw outcome.error;
+    if (outcome.kind === 'reused') throw codigoJaUsado();
 
     return {
       approvalToken: token,
@@ -223,14 +297,57 @@ export class ApprovalGrantService {
     };
   }
 
-  /** Recusa com `retryAfterSeconds` quando o par ou o gerente estao travados. */
-  private async assertApprovalsOpen(
+  /**
+   * AS TRES TRAVAS, contadas pela trilha `auth.approval_failed` (a repeticao de
+   * codigo ja usado e o acerto nao contam), DENTRO da transacao serializada:
+   * - DAILY: 20 em 24 h, desde o ultimo uso certo do segundo fator do gerente;
+   * - APPROVER: 10 em 15 min para o gerente, de quem for;
+   * - PAIR: 5 em 15 min deste caixa para este gerente.
+   * Devolve a trava (com `retryAfterSeconds`) ou nulo.
+   */
+  private async approvalsLock(
+    tx: Prisma.TransactionClient,
     tenantId: string,
     approverId: string,
     requesterId: string,
-  ) {
+  ): Promise<{ lock: ApprovalLock; retryAfterSeconds: number } | null> {
     const now = Date.now();
-    const recent = await this.prisma.auditLog.findMany({
+    const retryAfter = (oldest: Date, windowMs: number) =>
+      Math.max(1, Math.ceil((oldest.getTime() + windowMs - now) / 1_000));
+
+    const credential = await tx.multiFactorCredential.findUnique({
+      where: { userId: approverId },
+      select: { lastUsedTimeStep: true },
+    });
+    const lastGoodUse =
+      credential?.lastUsedTimeStep !== null &&
+      credential?.lastUsedTimeStep !== undefined
+        ? Number(credential.lastUsedTimeStep) * TOTP_STEP_MS
+        : 0;
+    const dailySince = Math.max(now - APPROVAL_DAILY_WINDOW_MS, lastGoodUse);
+    const daily = await tx.auditLog.findMany({
+      where: {
+        tenantId,
+        action: 'auth.approval_failed',
+        entity: 'User',
+        entityId: approverId,
+        createdAt: { gt: new Date(dailySince) },
+      },
+      select: { createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: APPROVAL_FAILS_PER_DAY,
+    });
+    if (daily.length >= APPROVAL_FAILS_PER_DAY) {
+      return {
+        lock: 'DAILY',
+        retryAfterSeconds: retryAfter(
+          daily[APPROVAL_FAILS_PER_DAY - 1].createdAt,
+          APPROVAL_DAILY_WINDOW_MS,
+        ),
+      };
+    }
+
+    const recent = await tx.auditLog.findMany({
       where: {
         tenantId,
         action: 'auth.approval_failed',
@@ -242,30 +359,27 @@ export class ApprovalGrantService {
       orderBy: { createdAt: 'desc' },
       take: APPROVAL_FAILS_PER_APPROVER,
     });
+    if (recent.length >= APPROVAL_FAILS_PER_APPROVER) {
+      return {
+        lock: 'APPROVER',
+        retryAfterSeconds: retryAfter(
+          recent[APPROVAL_FAILS_PER_APPROVER - 1].createdAt,
+          APPROVAL_FAIL_WINDOW_MS,
+        ),
+      };
+    }
     // Com menos de 10 no total, `recent` tem TODAS as falhas da janela.
     const pair = recent.filter((row) => row.userId === requesterId);
-    const blockingAt =
-      recent.length >= APPROVAL_FAILS_PER_APPROVER
-        ? recent[APPROVAL_FAILS_PER_APPROVER - 1].createdAt
-        : pair.length >= APPROVAL_FAILS_PER_PAIR
-          ? pair[APPROVAL_FAILS_PER_PAIR - 1].createdAt
-          : null;
-    if (!blockingAt) return;
-    throw new HttpException(
-      {
-        statusCode: HttpStatus.TOO_MANY_REQUESTS,
-        code: 'APPROVALS_TEMPORARILY_LOCKED',
-        message:
-          'Muitos códigos errados para este gerente. Espere um pouco antes de tentar de novo.',
-        retryAfterSeconds: Math.max(
-          1,
-          Math.ceil(
-            (blockingAt.getTime() + APPROVAL_FAIL_WINDOW_MS - now) / 1_000,
-          ),
+    if (pair.length >= APPROVAL_FAILS_PER_PAIR) {
+      return {
+        lock: 'PAIR',
+        retryAfterSeconds: retryAfter(
+          pair[APPROVAL_FAILS_PER_PAIR - 1].createdAt,
+          APPROVAL_FAIL_WINDOW_MS,
         ),
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
+      };
+    }
+    return null;
   }
 
   /**
@@ -441,9 +555,13 @@ export class ApprovalGrantService {
       });
     }
     if (permissions.includes(input.action)) {
-      if (input.action === 'bill.discount.high') {
-        await this.financialStepUp.require(requester, 'bill.discount.high');
-      }
+      /*
+       * A PROPRIA PERMISSAO PEDE O SEGUNDO FATOR RECENTE, nas tres acoes
+       * (revisao do #527, N11). Na conta real todos operam com o login do
+       * dono: so o codigo prova que e ele. Sem step-up recente:
+       * 403 `MFA_STEP_UP_REQUIRED` (o mesmo corpo do desconto alto).
+       */
+      await this.financialStepUp.require(requester, input.action);
       const self = await tx.user.findFirst({
         where: {
           tenantId: requester.tenantId,
