@@ -2917,6 +2917,17 @@
   box-shadow: var(--ros-focus-ring);
 }
 
+/* O titulo da secao do cancelamento em curso repete o chip, que ja e o
+   rotulo da coluna: fica so para o leitor de tela. */
+.orders-center .order-action .order-detail-body > .channel-cancel-state > strong {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Nada da primeira linha passa por baixo do fechar. */
 .orders-center .order-action-eyebrow,
 .orders-center .order-action-lines,
