@@ -70,7 +70,12 @@ import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
-import { groupsOfTab, tabCount, type QueueTab } from "./orders-queue";
+import {
+  exactQueueCounts,
+  queueGroupsOf,
+  searchQueueCount,
+  type QueueTab,
+} from "./orders-queue";
 import { useOrdersQueuePages } from "./use-orders-queue-pages";
 import {
   activeFromSummary,
@@ -83,7 +88,7 @@ import {
   ordersRowSourceOf,
   ordersRowSourcesKey,
 } from "./use-orders-row-flip";
-import type { OrdersFilters } from "./orders.types";
+import type { OrdersFilters, OrdersSortMode } from "./orders.types";
 import {
   channelAcceptanceDeadlineMs,
   formatOrderTime,
@@ -696,6 +701,21 @@ export function OrdersCenter({
   const chipStatus: OrderStatus | undefined =
     chip === "accept" ? "DRAFT" : chip === "ready" ? "READY" : undefined;
 
+  /*
+   * O ATIVO ANTIGO NAO CAI NA PAGINA 2. Com a ordenacao padrao ("mais
+   * recentes") a pagina de 30 trazia os concluidos da ultima hora e deixava
+   * de fora justamente o pedido ativo antigo — o atrasado — e a aba Agora
+   * dizia que nao havia nada. Nas abas dos ativos (e na busca, que mostra
+   * tudo) a lista pede `status`: o servidor ordena pelo enum, e os cinco
+   * status ativos vem antes dos dois encerrados. A ordenacao escolhida em
+   * Filtros continua valendo: ela e do operador.
+   */
+  const searching = deferredSearch !== "";
+  const listSort: OrdersSortMode =
+    filters.sort === "recent" && (tab !== "concluidos" || searching)
+      ? "status"
+      : filters.sort;
+
   const listQueryParams = useMemo<OrdersQuery>(
     () => ({
       ...periodRange,
@@ -705,11 +725,11 @@ export function OrdersCenter({
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
-      sort: filters.sort,
+      sort: listSort,
       page,
       limit: 30,
     }),
-    [chipStatus, deferredSearch, filters, page, periodRange],
+    [chipStatus, deferredSearch, filters, listSort, page, periodRange],
   );
 
   const listQuery = useQuery({
@@ -1096,10 +1116,39 @@ export function OrdersCenter({
       summaryScope,
     ],
   );
-  const tabGroups = useMemo(() => groupsOfTab(groups, tab), [groups, tab]);
-  /** Contagem da aba: sem a lista medida nao ha numero (zero seria afirmacao). */
-  const tabCountOf = (key: QueueTab) =>
-    listQuery.data ? tabCount(groups, key) : null;
+  const tabGroups = useMemo(
+    () => queueGroupsOf(groups, tab, searching),
+    [groups, searching, tab],
+  );
+  /*
+   * O NUMERO DA ABA E EXATO OU NAO EXISTE (orders-queue.ts). Sem a lista
+   * medida nao ha numero: zero seria afirmacao.
+   */
+  const queueCounts = useMemo(() => {
+    const data = listQuery.data;
+    if (!data) return { agora: null, agendados: null, concluidos: null };
+    const summary =
+      summaryScope.coversList && !scopedSummaryQuery.isPlaceholderData
+        ? scopedSummaryQuery.data
+        : undefined;
+    return exactQueueCounts({
+      groups,
+      loaded: [...orders, ...readyOrders],
+      summary,
+      wholeLoaded: page === 1 && data.data.length >= data.total,
+    });
+  }, [
+    groups,
+    listQuery.data,
+    orders,
+    page,
+    readyOrders,
+    scopedSummaryQuery.data,
+    scopedSummaryQuery.isPlaceholderData,
+    summaryScope.coversList,
+  ]);
+  /** O numero da fila que esta na tela: a aba, ou as tres juntas na busca. */
+  const queueCount = searching ? searchQueueCount(queueCounts) : queueCounts[tab];
 
   /*
    * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
@@ -1195,6 +1244,11 @@ export function OrdersCenter({
           : nearestDisputeDeadline,
       }
     : null;
+  /** Aceite pendente, disputa e atraso: as tres fontes que nao dependem da pagina. */
+  const attentionCount =
+    (acceptChip?.count ?? 0) +
+    (disputeChip?.count ?? 0) +
+    (summaryQuery.data?.lateCount ?? 0);
 
   /**
    * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O
@@ -1251,7 +1305,8 @@ export function OrdersCenter({
     ready: ordersRowSourceOf(readyQuery),
     disputes: ordersRowSourceOf(disputesQuery),
   };
-  const listLayoutKey = [
+  /** O recorte em vigor, sem a pagina do servidor. */
+  const listScopeKey = [
     activeBrandId ?? "",
     chip ?? "",
     filters.status,
@@ -1260,10 +1315,10 @@ export function OrdersCenter({
     filters.lateOnly ? "late" : "",
     deferredSearch,
     filters.period,
-    filters.sort,
-    page,
+    listSort,
     ordersRowSourcesKey(listSources),
   ].join("|");
+  const listLayoutKey = `${listScopeKey}|${page}`;
   const listSettled = ordersListSettled(listSources);
   /*
    * A FILA PAGINA E NAO ROLA (Onda 1). O gancho mede a coluna e as linhas e
@@ -1273,7 +1328,7 @@ export function OrdersCenter({
    */
   const queue = useOrdersQueuePages({
     groups: tabGroups,
-    layoutKey: `${listLayoutKey}|${tab}`,
+    scopeKey: `${listScopeKey}|${searching ? "*" : tab}`,
     serverPage: page,
     totalPages,
     setServerPage: setPage,
@@ -1619,9 +1674,23 @@ export function OrdersCenter({
             ).map(([key, label]) => ({
               key,
               label: t(label),
-              count: tabCountOf(key),
+              count: queueCounts[key],
             })),
-            onSelect: (key) => setTab(key as QueueTab),
+            /*
+             * O QUE PEDE VOCE APARECE DE QUALQUER ABA E DE QUALQUER PAGINA.
+             * As fontes nao dependem da pagina: a fila de aceite, as
+             * disputas e o atraso do agregado do periodo.
+             */
+            attention: {
+              key: "agora",
+              label: t("orders.groups.decidir"),
+              count: attentionCount,
+            },
+            // Outra aba e outro recorte: primeira pagina, do servidor e da coluna.
+            onSelect: (key) => {
+              setTab(key as QueueTab);
+              setPage(1);
+            },
           }}
           shortcuts={
             <OrdersMetrics
@@ -1635,6 +1704,8 @@ export function OrdersCenter({
                 // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
                 // existe no novo.
                 setPage(1);
+                // O atalho mostra o que pede acao: isso mora na aba Agora.
+                if (next) setTab("agora");
               }}
             />
           }
@@ -1943,22 +2014,25 @@ export function OrdersCenter({
                 landing={landing}
                 disputeDeadlineByOrderId={disputeDeadlineByOrderId}
                 visibleIds={queue.visibleIds}
+                /*
+                 * O VAZIO SO AFIRMA COM PROVA: a contagem exata igual a zero.
+                 * Sem ela (o recorte nao esta todo em maos) nao ha frase, e o
+                 * paginador continua levando ao resto.
+                 */
                 empty={
-                  filtered
-                    ? undefined
-                    : {
-                        title: t(QUEUE_EMPTY[tab][0]),
-                        body: t(QUEUE_EMPTY[tab][1]),
-                      }
+                  queueCount !== 0
+                    ? null
+                    : filtered
+                      ? undefined
+                      : {
+                          title: t(QUEUE_EMPTY[tab][0]),
+                          body: t(QUEUE_EMPTY[tab][1]),
+                        }
                 }
-                doneExpanded={tab === "concluidos"}
-                layoutKey={`${listLayoutKey}|${tab}|${queue.page}`}
+                /* A aba Concluidos ja e o grupo aberto: sem "Recolher". */
+                doneExpanded={tab === "concluidos" || searching}
+                layoutKey={`${listLayoutKey}|${searching ? "*" : tab}|${queue.page}`}
                 settled={listSettled}
-                onToggleDone={() =>
-                  setTab((current) =>
-                    current === "concluidos" ? "agora" : "concluidos",
-                  )
-                }
                 onSelect={selectOrder}
               />
 
@@ -1967,15 +2041,15 @@ export function OrdersCenter({
                   servidor, entao nenhum pedido do recorte fica sem caminho. */}
               {queue.showPager && (
                 <div className="orders-pagination">
-                  <span className="orders-pagination-label">
+                  {/* A troca de pagina e anunciada; o N so quando e exato. */}
+                  <span className="orders-pagination-label" aria-live="polite">
                     {t("orders.center.pageOf", {
                       page: queue.page + 1,
                       total: queue.pages,
                     })}
-                    {" · "}
-                    {t("orders.center.ordersCount", {
-                      count: tabCountOf(tab) ?? total,
-                    })}
+                    {queueCount !== null
+                      ? ` · ${t("orders.center.ordersCount", { count: queueCount })}`
+                      : null}
                   </span>
                   <button
                     type="button"

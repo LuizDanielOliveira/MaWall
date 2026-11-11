@@ -278,17 +278,12 @@
   white-space: nowrap;
 }
 
-.orders-center .orders-group-count,
-.orders-center .orders-group-deadline {
+.orders-center .orders-group-count {
   font-family: var(--ros-font-mono);
   font-size: 0.75rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
-}
-
-.orders-center .orders-group-deadline {
-  margin-inline-start: auto;
 }
 
 .orders-center .orders-group-toggle {

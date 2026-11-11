@@ -12,8 +12,16 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
-const { GROUP_ORDER, QUEUE_TABS, groupsOfTab, paginateQueue, tabCount, tabOf } =
-  await import("../components/orders/orders-queue.ts");
+const {
+  GROUP_ORDER,
+  QUEUE_TABS,
+  exactQueueCounts,
+  groupsOfTab,
+  paginateQueue,
+  queueGroupsOf,
+  searchQueueCount,
+  tabOf,
+} = await import("../components/orders/orders-queue.ts");
 
 const rows = (prefix, count) =>
   Array.from({ length: count }, (_, index) => ({ id: `${prefix}${index + 1}` }));
@@ -93,7 +101,7 @@ test("sem medida (teste sem layout, aba escondida) e uma pagina so", () => {
   );
 });
 
-test("as abas so escolhem grupos e contam os totais, nunca a pagina", () => {
+test("as abas so escolhem grupos; com busca, todos os grupos na ordem fixa", () => {
   assert.deepEqual(QUEUE_TABS.agora, ["decidir", "prontos", "producao", "rota"]);
   assert.equal(tabOf("rota"), "agora");
   assert.equal(tabOf("agendados"), "agendados");
@@ -104,16 +112,65 @@ test("as abas so escolhem grupos e contam os totais, nunca a pagina", () => {
     assert.equal(tabs.length, 1, key);
   }
   const groups = [
-    { key: "concluidos", orders: rows("x", 2), total: 15 },
-    { key: "decidir", orders: rows("d", 1), total: 3 },
-    { key: "prontos", orders: rows("p", 2), total: 41 },
+    { key: "concluidos", orders: rows("x", 2) },
+    { key: "decidir", orders: rows("d", 1) },
+    { key: "prontos", orders: rows("p", 2) },
   ];
-  assert.equal(tabCount(groups, "agora"), 44, "o total do servidor, nao as 3 linhas");
-  assert.equal(tabCount(groups, "agendados"), 0);
-  assert.equal(tabCount(groups, "concluidos"), 15);
   assert.deepEqual(
     groupsOfTab(groups, "agora").map((group) => group.key),
     ["decidir", "prontos"],
     "na ordem fixa de leitura",
   );
+  assert.deepEqual(
+    queueGroupsOf(groups, "concluidos", true).map((group) => group.key),
+    ["decidir", "prontos", "concluidos"],
+    "a busca ignora a aba",
+  );
+});
+
+/*
+ * O NUMERO DA ABA, PELO CAMINHO REAL. A prova antiga somava um `total` de
+ * grupo que a producao nunca entrega (os grupos fora de "Precisa de voce"
+ * contam so a pagina): ela afirmava "o total do servidor" sobre um numero que
+ * era o tamanho da pagina. Aqui entram as mesmas fontes que a Central passa:
+ * os grupos, os pedidos em maos, o resumo do recorte e se a lista veio inteira.
+ */
+const pedido = (id, status) => ({ id, status });
+
+test("o numero da aba vem do resumo ou da lista inteira, nunca de uma pagina parcial", () => {
+  const groups = [
+    { key: "producao", orders: [pedido("a1", "IN_PREPARATION")] },
+    { key: "concluidos", orders: Array.from({ length: 29 }, (_, i) => pedido(`c${i}`, "DELIVERED")) },
+  ];
+  const loaded = groups.flatMap((group) => group.orders);
+  // Resumo do recorte: 1 ativo (em maos) e 30 concluidos (29 na pagina).
+  assert.deepEqual(
+    exactQueueCounts({
+      groups,
+      loaded,
+      summary: { byStatus: { IN_PREPARATION: 1, DELIVERED: 28, CANCELLED: 2 } },
+      wholeLoaded: false,
+    }),
+    { agora: 1, agendados: 0, concluidos: 30 },
+  );
+  // 40 ativos no resumo, 1 em maos: Agora e Agendados nao tem numero.
+  assert.deepEqual(
+    exactQueueCounts({
+      groups,
+      loaded,
+      summary: { byStatus: { IN_PREPARATION: 40, DELIVERED: 30 } },
+      wholeLoaded: false,
+    }),
+    { agora: null, agendados: null, concluidos: 30 },
+  );
+  // Sem resumo que descreva o recorte (busca, mesa, atalho) e sem a lista inteira: nada.
+  assert.deepEqual(
+    exactQueueCounts({ groups, loaded, summary: null, wholeLoaded: false }),
+    { agora: null, agendados: null, concluidos: null },
+  );
+  // A lista inteira em maos: conta no cliente, aba por aba.
+  const whole = exactQueueCounts({ groups, loaded, summary: null, wholeLoaded: true });
+  assert.deepEqual(whole, { agora: 1, agendados: 0, concluidos: 29 });
+  assert.equal(searchQueueCount(whole), 30);
+  assert.equal(searchQueueCount({ agora: 1, agendados: null, concluidos: 29 }), null);
 });

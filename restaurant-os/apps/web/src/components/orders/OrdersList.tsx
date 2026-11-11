@@ -91,8 +91,12 @@ export function OrdersList({
    * So decide o que se desenha: contagem, movimento e saida contam todas.
    */
   visibleIds?: ReadonlySet<string>;
-  /** O vazio da aba, com texto proprio. Ausente = o vazio de filtro. */
-  empty?: { title: string; body: string };
+  /**
+   * O vazio da aba, com texto proprio. Ausente = o vazio de filtro. `null` =
+   * vazio SEM prova (o recorte nao esta todo em maos): nenhuma frase, porque
+   * "nenhum pedido" seria uma afirmacao que a tela nao pode fazer.
+   */
+  empty?: { title: string; body: string } | null;
   doneExpanded: boolean;
   /**
    * O RECORTE em vigor (chip, origem, filtros, busca, periodo, pagina,
@@ -102,7 +106,8 @@ export function OrdersList({
   layoutKey?: string;
   /** Falso enquanto a lista ainda mostra a resposta do recorte anterior. */
   settled?: boolean;
-  onToggleDone: () => void;
+  /** A porta do grupo recolhido. Ausente = sem porta (a aba ja e o grupo). */
+  onToggleDone?: () => void;
   onSelect: (orderId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -136,6 +141,7 @@ export function OrdersList({
     const hasAnything = visible.some((group) => group.total > 0);
 
     if (!hasAnything) {
+      if (empty === null) return <div className="orders-list-state" />;
       return (
         <div className="orders-list-state">
           <strong>{empty?.title ?? t("orders.list.emptyTitle")}</strong>
@@ -192,7 +198,10 @@ export function OrdersList({
                       })
                     : group.total}
                 </span>
-                {done ? (
+                {/* So nome e contagem, como no prototipo: o prazo corre na
+                    propria linha, e um horario de relogio aqui repetia o
+                    mesmo prazo em outra forma. */}
+                {done && onToggleDone ? (
                   <button
                     type="button"
                     className="orders-group-toggle"
@@ -202,16 +211,7 @@ export function OrdersList({
                       ? t("orders.groups.collapse")
                       : t("orders.groups.show", { count: group.total })}
                   </button>
-                ) : (
-                  group.deadline && (
-                    <span className="orders-group-deadline">
-                      {new Date(group.deadline).toLocaleTimeString(undefined, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  )
-                )}
+                ) : null}
               </header>
 
               {shown.length > 0 && (

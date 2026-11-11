@@ -111,6 +111,25 @@
   color: var(--ros-text-muted);
 }
 
+/* O QUE PEDE VOCE, visto de qualquer aba: um ponto no tom de perigo e o
+   numero (aceite, disputa e atraso, contados fora da pagina). */
+.orders-workbench .orders-tab-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ros-danger-strong);
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.orders-workbench .orders-tab-attention > i {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--ros-danger);
+}
+
 /* A busca: superficie suave e UMA aresta neutra em repouso (o contrato do
    foco cobra a aresta; o anel e da pilula no foco). */
 .orders-workbench .orders-search {

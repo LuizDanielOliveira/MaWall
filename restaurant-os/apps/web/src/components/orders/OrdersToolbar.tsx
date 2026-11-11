@@ -58,6 +58,11 @@ export type OrdersToolbarTabs = {
   label: string;
   active: string;
   items: Array<{ key: string; label: string; count: number | null }>;
+  /**
+   * O que pede voce, de fontes que nao dependem da pagina (aceite, disputa,
+   * atraso): um ponto no tom de perigo e o numero, na aba que os mostra.
+   */
+  attention?: { key: string; label: string; count: number } | null;
   onSelect: (key: string) => void;
 };
 
@@ -233,6 +238,15 @@ export function OrdersToolbar({
               {typeof item.count === "number" && (
                 <span className="orders-tab-count">{item.count}</span>
               )}
+              {tabs.attention &&
+              tabs.attention.key === item.key &&
+              tabs.attention.count > 0 ? (
+                <span className="orders-tab-attention">
+                  <i aria-hidden="true" />
+                  <span className="sr-only">{tabs.attention.label}</span>
+                  {tabs.attention.count}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>

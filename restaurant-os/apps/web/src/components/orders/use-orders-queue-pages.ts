@@ -15,24 +15,31 @@ import { paginateQueue } from "./orders-queue";
  *   uma pagina so, com tudo: o gancho nunca esconde linha por falta de medida.
  * - Linha ainda nao desenhada entra com uma estimativa; depois de desenhada,
  *   com a altura real. Se a pagina ainda assim passar da coluna, a correcao
- *   roda antes da pintura e manda a ultima linha para a pagina seguinte.
+ *   roda antes da pintura e manda a ultima linha para a pagina seguinte. A
+ *   correcao vale para AQUELAS medidas: quando as linhas medem diferente, ela
+ *   volta a zero (senao so cresceria, e a coluna perderia linha que cabe).
  * - As setas encadeiam com as paginas do servidor (30 por vez): depois da
- *   ultima pagina visivel vem a primeira da proxima pagina do servidor.
+ *   ultima pagina visivel vem a primeira da proxima pagina do servidor, e a
+ *   seta "anterior" na primeira pagina entra na ULTIMA da pagina anterior.
+ * - Outro recorte (aba, filtro, busca, atalho) ou outra pagina do servidor
+ *   pedida por fora volta SEMPRE a primeira pagina da coluna.
+ * - O foco nao se perde: a seta que fica desabilitada passa o foco para a
+ *   outra, e a linha focada que muda de pagina leva a coluna junto.
  */
 
 /** Linha de duas faixas; a terceira (selos) so quando ha selo. */
 const ESTIMATED_ROW = 64;
-const ESTIMATED_ROW_WITH_CHIPS = 92;
+const ESTIMATED_ROW_WITH_CHIPS = 88;
 const ESTIMATED_HEAD = 34;
 /** A faixa do paginador, quando ainda nao foi medida. */
-const ESTIMATED_PAGER = 52;
+const ESTIMATED_PAGER = 50;
+/** "A ultima pagina", seja qual for a conta quando a lista chegar. */
+const LAST_PAGE = Number.MAX_SAFE_INTEGER;
 
 type QueueGroup = { key: OrderGroupKey; orders: Order[] };
 
 function estimateRow(order: Order) {
-  return order.fulfillmentNote || order.status === "CANCELLED"
-    ? ESTIMATED_ROW_WITH_CHIPS
-    : ESTIMATED_ROW;
+  return order.status === "CANCELLED" ? ESTIMATED_ROW_WITH_CHIPS : ESTIMATED_ROW;
 }
 
 function px(value: string) {
@@ -41,22 +48,43 @@ function px(value: string) {
 }
 
 type PageState = {
-  /** O recorte em que a pagina foi escolhida. Outro recorte volta ao inicio. */
-  key: string;
+  /** O recorte em que a pagina foi escolhida (sem a pagina do servidor). */
+  scope: string;
+  /** A pagina do servidor em que a pagina da coluna foi escolhida. */
+  serverPage: number;
+  /** Pagina da coluna; `LAST_PAGE` = a ultima, quando a lista chegar. */
   page: number;
-  /** Veio pela seta "anterior" da pagina do servidor: entra na ultima. */
-  endOfServerPage: number | null;
 };
+
+type Metrics = {
+  rows: ReadonlyMap<string, number>;
+  head: number;
+  gap: number;
+  pager: number;
+  padding: number;
+  /** Sobe a cada medida nova: a correcao por excesso vale so para ela. */
+  revision: number;
+};
+
+type FocusMemory = { kind: "row"; id: string } | { kind: "pager" } | null;
+
+function rowElement(body: HTMLElement, id: string) {
+  for (const row of body.querySelectorAll<HTMLElement>(".order-row[data-flip-id]")) {
+    if (row.getAttribute("data-flip-id") === id) return row;
+  }
+  return null;
+}
 
 export function useOrdersQueuePages({
   groups,
-  layoutKey,
+  scopeKey,
   serverPage,
   totalPages,
   setServerPage,
 }: {
   groups: readonly QueueGroup[];
-  layoutKey: string;
+  /** O recorte em vigor (aba, filtros, busca, atalho), SEM a pagina do servidor. */
+  scopeKey: string;
   serverPage: number;
   totalPages: number;
   setServerPage: (page: number) => void;
@@ -67,56 +95,91 @@ export function useOrdersQueuePages({
    * aninhado so para descobrir o mesmo elemento.
    */
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const observed = useRef<{ element: HTMLElement; observer: ResizeObserver } | null>(null);
+  const observed = useRef<{
+    element: HTMLElement;
+    release: () => void;
+  } | null>(null);
+  const focusMemory = useRef<FocusMemory>(null);
   const [height, setHeight] = useState(0);
-  const [metrics, setMetrics] = useState<{
-    rows: ReadonlyMap<string, number>;
-    head: number;
-    gap: number;
-    pager: number;
-    padding: number;
-  }>(() => ({
+  const [metrics, setMetrics] = useState<Metrics>(() => ({
     rows: new Map(),
     head: ESTIMATED_HEAD,
     gap: 0,
     pager: ESTIMATED_PAGER,
     padding: 0,
+    revision: 0,
   }));
   const [nudge, setNudge] = useState({ key: "", by: 0 });
   const [pageState, setPageState] = useState<PageState>({
-    key: layoutKey,
+    scope: scopeKey,
+    serverPage,
     page: 0,
-    endOfServerPage: null,
   });
 
   /*
+   * OUTRO RECORTE, PRIMEIRA PAGINA. A troca e gravada no proprio render (o
+   * padrao de estado derivado do React): sem gravar, voltar ao recorte antigo
+   * ressuscitaria a pagina que ele tinha.
+   */
+  let current = pageState;
+  if (pageState.scope !== scopeKey || pageState.serverPage !== serverPage) {
+    current = { scope: scopeKey, serverPage, page: 0 };
+    setPageState(current);
+  }
+
+  /*
    * Liga o observador ao corpo que esta na tela. A primeira leitura vem do
-   * proprio observador (assincrona), nunca de um setState no commit.
+   * proprio observador (assincrona), nunca de um setState no commit. O mesmo
+   * corpo escuta o foco: e assim que a coluna sabe onde o teclado estava.
    */
   useLayoutEffect(() => {
     const element = bodyRef.current;
     if (observed.current?.element === element) return;
-    observed.current?.observer.disconnect();
+    observed.current?.release();
     observed.current = null;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       const next = element.clientHeight;
       // Aba escondida (Activity) mede zero: guarda a ultima medida boa.
       if (next <= 0) return;
-      setHeight((current) => (current === next ? current : next));
+      setHeight((value) => (value === next ? value : next));
     });
     observer.observe(element);
-    observed.current = { element, observer };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      const id = target
+        ?.closest?.(".order-row[data-flip-id]")
+        ?.getAttribute("data-flip-id");
+      if (id) focusMemory.current = { kind: "row", id };
+      else if (target?.closest?.(".orders-pagination")) focusMemory.current = { kind: "pager" };
+      else focusMemory.current = null;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      // So o foco que FOI para outro lugar apaga a memoria. Sem destino (o
+      // elemento saiu da arvore, a seta ficou desabilitada) ela fica.
+      const next = event.relatedTarget as HTMLElement | null;
+      if (next && !element.contains(next)) focusMemory.current = null;
+    };
+    element.addEventListener("focusin", onFocusIn);
+    element.addEventListener("focusout", onFocusOut);
+    observed.current = {
+      element,
+      release: () => {
+        observer.disconnect();
+        element.removeEventListener("focusin", onFocusIn);
+        element.removeEventListener("focusout", onFocusOut);
+      },
+    };
   });
   useEffect(
     () => () => {
-      observed.current?.observer.disconnect();
+      observed.current?.release();
       observed.current = null;
     },
     [],
   );
 
-  const nudgeKey = `${layoutKey}|${height}`;
+  const nudgeKey = `${scopeKey}|${serverPage}|${height}|${metrics.revision}`;
   const nudgeBy = nudge.key === nudgeKey ? nudge.by : 0;
 
   const pages = useMemo(() => {
@@ -136,13 +199,7 @@ export function useOrdersQueuePages({
   }, [groups, height, metrics, nudgeBy, totalPages]);
 
   const lastPage = Math.max(0, pages.length - 1);
-  const wanted =
-    pageState.key === layoutKey
-      ? pageState.page
-      : pageState.endOfServerPage === serverPage
-        ? lastPage
-        : 0;
-  const page = Math.min(Math.max(0, wanted), lastPage);
+  const page = Math.min(Math.max(0, current.page), lastPage);
   const showPager = pages.length > 1 || totalPages > 1;
   const measured = height > 0;
   const visibleIds = useMemo(
@@ -186,7 +243,7 @@ export function useOrdersQueuePages({
       pager !== metrics.pager ||
       padding !== metrics.padding
     ) {
-      setMetrics({ rows, head, gap, pager, padding });
+      setMetrics({ rows, head, gap, pager, padding, revision: metrics.revision + 1 });
       return;
     }
     // Uma linha sozinha mais alta que a coluna rola (rede); nao ha o que mover.
@@ -199,8 +256,47 @@ export function useOrdersQueuePages({
     // quando as linhas desenhadas mudam. O relogio de 1 s nao entra.
   }, [groups, visibleIds, height, metrics, nudgeKey, nudgeBy]);
 
-  const go = (next: number) =>
-    setPageState({ key: layoutKey, page: next, endOfServerPage: null });
+  /*
+   * O FOCO NAO SE PERDE. Depois de cada pintura: a linha focada que foi para
+   * outra pagina leva a coluna ate ela (e volta a ter o foco, se ele caiu no
+   * corpo da pagina); a seta que ficou desabilitada entrega o foco a outra.
+   */
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const memory = focusMemory.current;
+    if (!body || !memory) return;
+    const active = document.activeElement;
+    const lost =
+      !active ||
+      active === document.body ||
+      (body.contains(active) && active.matches("button:disabled"));
+    if (memory.kind === "row") {
+      const row = rowElement(body, memory.id);
+      if (!row) {
+        const target = pages.findIndex((ids) => ids.includes(memory.id));
+        if (target >= 0 && target !== page) {
+          setPageState({ scope: scopeKey, serverPage, page: target });
+        }
+        return;
+      }
+      if (lost) row.focus({ preventScroll: true });
+      return;
+    }
+    if (!lost) return;
+    const arrow = [
+      ...body.querySelectorAll<HTMLButtonElement>(".orders-pagination button"),
+    ].find((button) => !button.disabled);
+    arrow?.focus({ preventScroll: true });
+  });
+
+  /*
+   * A seta guarda o foco nela: o clique do Safari nao foca o botao, e a
+   * memoria de uma linha focada antes nao pode puxar a coluna de volta.
+   */
+  const choose = (next: PageState) => {
+    focusMemory.current = { kind: "pager" };
+    setPageState(next);
+  };
 
   return {
     bodyRef,
@@ -211,16 +307,16 @@ export function useOrdersQueuePages({
     canPrev: page > 0 || serverPage > 1,
     canNext: page < lastPage || serverPage < totalPages,
     prev: () => {
-      if (page > 0) return go(page - 1);
+      if (page > 0) return choose({ scope: scopeKey, serverPage, page: page - 1 });
       if (serverPage > 1) {
-        setPageState({ key: layoutKey, page: 0, endOfServerPage: serverPage - 1 });
+        choose({ scope: scopeKey, serverPage: serverPage - 1, page: LAST_PAGE });
         setServerPage(serverPage - 1);
       }
     },
     next: () => {
-      if (page < lastPage) return go(page + 1);
+      if (page < lastPage) return choose({ scope: scopeKey, serverPage, page: page + 1 });
       if (serverPage < totalPages) {
-        setPageState({ key: layoutKey, page: 0, endOfServerPage: null });
+        choose({ scope: scopeKey, serverPage: serverPage + 1, page: 0 });
         setServerPage(serverPage + 1);
       }
     },

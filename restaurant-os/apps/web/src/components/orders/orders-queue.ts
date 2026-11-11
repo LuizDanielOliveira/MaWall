@@ -43,7 +43,6 @@ export function tabOf(key: OrderGroupKey): QueueTab {
 type QueueGroup = {
   key: OrderGroupKey;
   orders: ReadonlyArray<{ id: string }>;
-  total: number;
 };
 
 /** Os grupos de uma aba, na ordem fixa de leitura. */
@@ -58,16 +57,90 @@ export function groupsOfTab<G extends QueueGroup>(
 }
 
 /**
- * Quantos pedidos a aba tem: a SOMA DOS TOTAIS dos grupos (o agregado do
- * servidor quando ele descreve o recorte), nunca o tamanho de uma pagina.
+ * Os grupos que a fila desenha. Com BUSCA a aba nao recorta: quem procura um
+ * pedido pelo codigo ou pelo nome quer ACHAR, e o pedido pode estar em
+ * qualquer aba. Todos os grupos que casam aparecem, na ordem fixa.
  */
-export function tabCount(groups: readonly QueueGroup[], tab: QueueTab): number {
-  const keys = QUEUE_TABS[tab];
-  let sum = 0;
-  for (const group of groups) {
-    if (keys.includes(group.key)) sum += Math.max(0, group.total);
+export function queueGroupsOf<G extends QueueGroup>(
+  groups: readonly G[],
+  tab: QueueTab,
+  searching: boolean,
+): G[] {
+  if (!searching) return groupsOfTab(groups, tab);
+  return GROUP_ORDER.map((key) => groups.find((group) => group.key === key)).filter(
+    (group): group is G => Boolean(group),
+  );
+}
+
+/** Os cinco status que ainda pedem alguma coisa (a ordem do enum no servidor). */
+const ACTIVE_STATUSES = [
+  "DRAFT",
+  "SENT",
+  "IN_PREPARATION",
+  "PARTIALLY_READY",
+  "READY",
+] as const;
+const DONE_STATUSES = ["DELIVERED", "CANCELLED"] as const;
+
+export type QueueCounts = Record<QueueTab, number | null>;
+
+/**
+ * O NUMERO DA ABA E EXATO, OU NAO EXISTE.
+ *
+ * Nunca o tamanho de uma pagina parcial: com 30 pedidos por pagina, "Agora 3"
+ * ao lado de 9 ativos espalhados por duas paginas e o numero que fecha a
+ * Central com pedido esperando.
+ *
+ * - `wholeLoaded`: a resposta da lista trouxe o recorte INTEIRO. Ai qualquer
+ *   aba se conta no cliente.
+ * - `summary`: o agregado do servidor JA no recorte da lista (so quando ele o
+ *   descreve: sem busca, sem mesa, sem atalho). Concluidos = entregues +
+ *   cancelados. Os ativos o servidor so sabe somar: Agora e Agendados dividem
+ *   os ativos pela leitura do cliente (horario, despacho), entao so tem numero
+ *   quando TODOS os ativos do recorte estao em maos.
+ * - `loaded`: os pedidos em maos (a pagina e a consulta propria de PRONTO).
+ */
+export function exactQueueCounts(input: {
+  groups: ReadonlyArray<QueueGroup>;
+  loaded: ReadonlyArray<{ id: string; status: string }>;
+  summary?: { byStatus: Partial<Record<string, number>> } | null;
+  wholeLoaded: boolean;
+}): QueueCounts {
+  const { groups, loaded, summary, wholeLoaded } = input;
+  const rows = (tab: QueueTab) => {
+    let sum = 0;
+    for (const group of groups) {
+      if (QUEUE_TABS[tab].includes(group.key)) sum += group.orders.length;
+    }
+    return sum;
+  };
+  const statusSum = (statuses: readonly string[]) =>
+    summary
+      ? statuses.reduce((sum, status) => sum + (summary.byStatus[status] ?? 0), 0)
+      : null;
+  const activeAggregate = statusSum(ACTIVE_STATUSES);
+  const seen = new Set<string>();
+  let activeLoaded = 0;
+  for (const order of loaded) {
+    if (seen.has(order.id)) continue;
+    seen.add(order.id);
+    if ((ACTIVE_STATUSES as readonly string[]).includes(order.status)) activeLoaded += 1;
   }
-  return sum;
+  const activesInHand =
+    wholeLoaded || (activeAggregate !== null && activeLoaded >= activeAggregate);
+  const done = statusSum(DONE_STATUSES);
+  return {
+    agora: activesInHand ? rows("agora") : null,
+    agendados: activesInHand ? rows("agendados") : null,
+    concluidos: wholeLoaded ? rows("concluidos") : done,
+  };
+}
+
+/** O numero da fila com busca: a soma das tres abas, se as tres sao exatas. */
+export function searchQueueCount(counts: QueueCounts): number | null {
+  const { agora, agendados, concluidos } = counts;
+  if (agora === null || agendados === null || concluidos === null) return null;
+  return agora + agendados + concluidos;
 }
 
 export type PaginateQueueInput<O extends { id: string }> = {
