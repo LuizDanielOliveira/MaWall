@@ -530,7 +530,7 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
               {ed.mode === "pct"
                 ? t("novoPedido.adjust.calcPct", { pct: pctLabel(parsePct(ed.raw)), items: np.money(base), after: np.money(after) })
                 : t("novoPedido.adjust.calcReais", { items: np.money(base), after: np.money(after) })}
-              {asks && overLimit ? ` ${t("novoPedido.adjust.calcOverLimit", { pct: policy.limitPct ?? 0 })}` : null}
+              {asks && overLimit ? ` · ${t("novoPedido.adjust.calcOverLimit", { pct: policy.limitPct ?? 0 })}` : null}
             </>
           ) : perms.discount ? (
             aloneText
@@ -1133,6 +1133,18 @@ function SurchargeEditor({ onDone }: { onDone: (text: string) => void }) {
 type MgrError = { key: string; name?: string; minutes?: number } | null;
 
 /**
+ * As recusas do `POST /auth/step-up/approve` com codigo proprio, cada uma com a
+ * sua frase (`novoPedido.adjust.mgr.<chave>`). Codigo novo do servidor (o 400
+ * do valor e o 503 da aprovacao indisponivel, quando ganharem codigo) entra
+ * SO aqui, com a chave nos dois idiomas.
+ */
+const MGR_CODES: Record<string, string> = {
+  MFA_FACTOR_INVALID: "errCode",
+  APPROVER_MFA_REQUIRED: "errNoMfa",
+  APPROVER_NOT_FOUND: "errGone",
+};
+
+/**
  * A recusa do `POST /auth/step-up/approve` (contrato 1), em frase de quem
  * opera: o codigo errado ou ja usado, a conta do gerente travada (com o
  * tempo), sem a permissao, sem o app, fora da loja; o resto e a rede.
@@ -1142,15 +1154,15 @@ function approvalError(error: unknown, name: string, lacksKey: string): MgrError
   const payload = value.payload && typeof value.payload === "object" ? (value.payload as { code?: unknown; retryAfterSeconds?: unknown }) : null;
   const code = typeof payload?.code === "string" ? payload.code : "";
   const status = typeof value.status === "number" ? value.status : 0;
-  if (code === "MFA_FACTOR_INVALID") return { key: "errCode" };
+  // O ponto unico das recusas com codigo: codigo do servidor -> frase da caixa.
+  const known = Object.prototype.hasOwnProperty.call(MGR_CODES, code) ? MGR_CODES[code] : null;
+  if (known) return { key: known, name };
   if (code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429) {
     const raw = typeof payload?.retryAfterSeconds === "number" ? payload.retryAfterSeconds : value.retryAfterSeconds;
     const seconds = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
     return seconds ? { key: "errLockedFor", name, minutes: Math.max(1, Math.ceil(seconds / 60)) } : { key: "errLocked" };
   }
   if (code === "APPROVER_LACKS_PERMISSION") return { key: lacksKey, name };
-  if (code === "APPROVER_MFA_REQUIRED") return { key: "errNoMfa", name };
-  if (code === "APPROVER_NOT_FOUND") return { key: "errGone" };
   if (status >= 400 && status < 500 && status !== 408) return { key: "errRefused" };
   return { key: "errNetwork" };
 }
