@@ -1137,7 +1137,7 @@ function AdjustButton() {
   if (!np.adjust.any || draft.created) return null;
   const count = adjustCount(draft.adjust, draft.channel);
   const state = np.adjust.discount;
-  const bad = Boolean(state && !state.ok);
+  const bad = Boolean((state && !state.ok) || (np.adjust.fee && !np.adjust.fee.ok) || (np.adjust.service && !np.adjust.service.ok));
   return (
     <button
       type="button"
@@ -1145,7 +1145,15 @@ function AdjustButton() {
       id="np-adj-btn"
       data-on={count ? "" : undefined}
       data-bad={bad ? "" : undefined}
-      aria-label={count ? t("novoPedido.adjust.buttonAriaCount", { count }) : t("novoPedido.adjust.buttonAria")}
+      aria-label={
+        draft.channel === "mesa"
+          ? count
+            ? t("novoPedido.adjust.service.buttonAriaCount", { count })
+            : t("novoPedido.adjust.service.buttonAria")
+          : count
+            ? t("novoPedido.adjust.buttonAriaCount", { count })
+            : t("novoPedido.adjust.buttonAria")
+      }
       onClick={np.act.openAdjust}
     >
       {bad ? <AlertTriangle size={16} aria-hidden="true" /> : <SlidersHorizontal size={16} aria-hidden="true" />}
@@ -1157,6 +1165,46 @@ function AdjustButton() {
 
 /** As linhas dos ajustes nos totais (a mesma fonte da comanda). */
 function AdjustLines() {
+  const np = useNp();
+  const { t, draft } = np;
+  const extra = draft.channel !== "mesa" && np.adjust.totals.surchargeCents ? draft.adjust?.surcharge ?? null : null;
+  const extraLine = extra ? (
+    <span className="aj-dl" id="np-adj-extra">
+      {t("novoPedido.adjust.extra.line", { name: extra.label, amount: np.money(extra.cents) })}
+    </span>
+  ) : null;
+  return (
+    <>
+      <DiscountLine />
+      <ServiceLine />
+      {extraLine}
+    </>
+  );
+}
+
+/** O servico desta conta (mesa): o % e o motivo, ou o que falta. */
+function ServiceLine() {
+  const np = useNp();
+  const { t, draft } = np;
+  const state = np.adjust.service;
+  const saved = draft.adjust?.service;
+  if (!state || !saved || draft.channel !== "mesa" || draft.created) return null;
+  const why = reasonOf(np, saved.reason);
+  if (state.reauth) {
+    return (
+      <span className="aj-dl bad" id="np-adj-svc">
+        {t("novoPedido.adjust.service.lineBad", { pct: state.pct })}
+      </span>
+    );
+  }
+  return (
+    <span className="aj-dl" id="np-adj-svc">
+      {state.pct === 0 ? t("novoPedido.adjust.service.lineNone", { why }) : t("novoPedido.adjust.service.line", { pct: state.pct, why })}
+    </span>
+  );
+}
+
+function DiscountLine() {
   const np = useNp();
   const { t, draft } = np;
   const state = np.adjust.discount;
@@ -1771,14 +1819,17 @@ export function Totals() {
   const { t, draft } = np;
   const items = itemsTotal(draft.lines);
   const delivery = draft.channel === "entrega" && !draft.created;
-  const fee = delivery ? deliveryFee(draft) : null;
+  // A taxa que vale (a do gerente, ou a cotada): a mesma do total e do corpo.
+  const fee = delivery ? (deliveryFee(draft) === null ? null : np.adjust.totals.feeCents) : null;
   const feeText = feeLabel(np);
   if (np.change) {
     return (
       <div className="np-totals np-has-change" aria-live="polite">
         <div className="np-det">
           {delivery ? <span>{t("novoPedido.totals.itemsFee", { items: np.money(items), fee: np.money(fee ?? 0) })}</span> : null}
-          {!delivery && np.adjust.discount ? <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span> : null}
+          {!delivery && (np.adjust.discount || np.adjust.totals.surchargeCents) ? (
+            <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>
+          ) : null}
           <AdjustLines />
           <span className="np-tsm">
             {t("novoPedido.totals.total")} <b>{np.money(np.total)}</b>

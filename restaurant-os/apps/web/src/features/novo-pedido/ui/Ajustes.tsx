@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Banknote, Check, ChevronDown, ChevronLeft, ChevronUp, Lock, Loader2, Trash2, User } from "lucide-react";
+import type { ReactNode } from "react";
+import { AlertTriangle, Banknote, Bike, Check, ChevronDown, ChevronLeft, ChevronUp, Lock, Loader2, Plus, Trash2, Undo2, User, Users } from "lucide-react";
 import { useNp, type Np } from "../np-context";
 import {
   asciiUpper,
   DISCOUNT_APPROVAL_CENTS,
   discountNeedsApproval,
   discountProblem,
+  feeProblem,
+  halfFee,
   limitCents,
   PAPER,
   paperReason,
@@ -13,6 +16,10 @@ import {
   pctLabel,
   pctOf,
   REASON_CODES,
+  serviceNeedsApproval,
+  serviceProblem,
+  SURCHARGE_LABEL_MAX,
+  surchargeProblem,
   type Approval,
   type EditProblem,
   type Reason,
@@ -27,7 +34,9 @@ import { parseMoneyInput } from "../../../ui/formatters";
  * OS AJUSTES DO PEDIDO (aprovados pelo dono em 10/11/2026), na coluna de
  * trabalho, como a montagem: a lista de secoes, o editor da aberta e, ao
  * lado, como sai na comanda. Pedaco preguicoso (so chega quando abre).
- * Esta onda: o desconto, com a confirmacao do gerente no aparelho do caixa.
+ * O desconto, a taxa de entrega (so o gerente), o servico da mesa e o
+ * acrescimo, com a confirmacao do gerente no aparelho do caixa. Esc fecha a
+ * secao aberta antes de tudo (nunca o pedido).
  *
  * Comentario sem acento (catraca de i18n).
  */
@@ -40,7 +49,7 @@ const REASON_KEY: Record<ReasonCode, string> = {
 };
 
 /** O motivo como a tela o escreve ("cortesia", ou o texto do "Outro"). */
-export function reasonText(np: Pick<Np, "t">, reason: Reason): string {
+function reasonText(np: Pick<Np, "t">, reason: Reason): string {
   if (!reason.code) return "";
   if (reason.code === "other") return reason.other.trim();
   return np.t(REASON_KEY[reason.code]).toLocaleLowerCase();
@@ -68,19 +77,64 @@ type Editor = {
   asking: boolean;
 };
 
+type Sec = "discount" | "fee" | "service" | "surcharge";
+type Tone = "ok" | "danger" | "muted" | undefined;
+type SectionProps = { open: boolean; onToggle: () => void; feedback: string | null; onDone: (text: string) => void };
+
+const ROW_ID: Record<Sec, string> = { discount: "#aj-row-disc", fee: "#aj-row-fee", service: "#aj-row-svc", surcharge: "#aj-row-extra" };
+const FIRST: Record<Sec, string[]> = {
+  discount: ["#aj-ed [data-first]", "#aj-disc-in"],
+  fee: ["#aj-ed [data-first]", "#aj-fee-in"],
+  service: ["#aj-ed [data-first]", "#aj-svc-in"],
+  surcharge: ["#aj-ed [data-first]", "#aj-x-in"],
+};
+
 export default function Ajustes() {
   const np = useNp();
   const { t } = np;
-  const [open, setOpen] = useState<"discount" | null>(null);
-  const [feedback, setFeedback] = useState<{ sec: "discount"; text: string } | null>(null);
-  const discountOn = np.adjust.features.discount && np.adjust.allowDiscounts;
-  const total = np.total;
+  const [open, setOpen] = useState<Sec | null>(null);
+  const [feedback, setFeedback] = useState<{ sec: Sec; text: string } | null>(null);
+  const channel = np.draft.channel;
+  const features = np.adjust.features;
+  const mesa = channel === "mesa";
+  const discountOn = features.discount && np.adjust.allowDiscounts && !mesa;
+  const feeOn = features.fee && channel === "entrega";
+  const serviceOn = features.service && mesa && np.adjust.perms.discount;
+  const surchargeOn = features.surcharge && !mesa;
+  const total = mesa ? np.mesa.projection?.totalCents ?? null : np.total;
+  const rowOf = open ? ROW_ID[open] : null;
+  const focusRow = np.act.focus;
 
-  const toggle = (sec: "discount") => {
-    setFeedback(null);
-    setOpen((current) => (current === sec ? null : sec));
-    if (open !== sec) np.act.focus(["#aj-ed [data-first]", "#aj-disc-in"]);
-  };
+  // Esc em camadas: com uma secao aberta (o editor ou o gerente), o Esc so a
+  // fecha, antes do Esc do modal (que fecharia os Ajustes). Captura no
+  // documento: corre antes do ouvinte do dialogo e o para ali.
+  useEffect(() => {
+    if (!rowOf) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(null);
+      focusRow(rowOf);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [rowOf, focusRow]);
+
+  const props = (sec: Sec): SectionProps => ({
+    open: open === sec,
+    onToggle: () => {
+      setFeedback(null);
+      setOpen((current) => (current === sec ? null : sec));
+      if (open !== sec) np.act.focus(FIRST[sec]);
+    },
+    feedback: feedback?.sec === sec ? feedback.text : null,
+    onDone: (text) => {
+      setOpen(null);
+      setFeedback({ sec, text });
+      np.act.focus(ROW_ID[sec]);
+    },
+  });
 
   return (
     <div className="np-build aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={open ? "" : undefined}>
@@ -90,22 +144,18 @@ export default function Ajustes() {
           {t("novoPedido.adjust.back")}
         </button>
         <h3>{t("novoPedido.adjust.title")}</h3>
-        <small className="aj-total">{t("novoPedido.adjust.total", { amount: np.money(total) })}</small>
+        {total === null ? null : (
+          <small className="aj-total">{t(mesa ? "novoPedido.adjust.service.total" : "novoPedido.adjust.total", { amount: np.money(total) })}</small>
+        )}
       </div>
       <div className="aj-body">
         <div className="aj-list">
-          {discountOn ? (
-            <DiscountSection
-              open={open === "discount"}
-              onToggle={() => toggle("discount")}
-              feedback={feedback?.sec === "discount" ? feedback.text : null}
-              onDone={(text) => {
-                setOpen(null);
-                setFeedback({ sec: "discount", text });
-                np.act.focus("#aj-row-disc");
-              }}
-            />
-          ) : null}
+          {discountOn ? <DiscountSection {...props("discount")} /> : null}
+          {feeOn ? <FeeSection {...props("fee")} /> : null}
+          {serviceOn ? <ServiceSection {...props("service")} /> : null}
+          {surchargeOn ? <SurchargeSection {...props("surcharge")} /> : null}
+          {mesa && !open ? <p className="np-help aj-absent">{t("novoPedido.adjust.service.absent")}</p> : null}
+          {!mesa && features.fee && channel !== "entrega" && !open ? <p className="np-help aj-absent">{t("novoPedido.adjust.fee.absent")}</p> : null}
         </div>
         <Comanda />
       </div>
@@ -113,44 +163,35 @@ export default function Ajustes() {
   );
 }
 
-/* ------------------------------- desconto ------------------------------- */
-
-function DiscountSection({
+/** A secao: a linha (titulo e resumo), o aviso e o editor aberto. */
+function Section({
+  id,
+  icon,
+  title,
+  value,
+  tone,
+  bad,
+  feedback,
   open,
   onToggle,
-  feedback,
-  onDone,
+  children,
 }: {
+  id: string;
+  icon: ReactNode;
+  title: string;
+  value: string;
+  tone: Tone;
+  bad: string;
+  feedback: string | null;
   open: boolean;
   onToggle: () => void;
-  feedback: string | null;
-  onDone: (text: string) => void;
+  children: ReactNode;
 }) {
-  const np = useNp();
-  const { t } = np;
-  const state = np.adjust.discount;
-  const current = np.draft.adjust?.discount ?? null;
-  const perms = np.adjust.perms;
-  const alone = perms.discount || perms.discountHigh;
-  let value = alone ? t("novoPedido.adjust.none") : t("novoPedido.adjust.onlyManager");
-  let tone: "ok" | "danger" | "muted" | undefined = alone ? undefined : "muted";
-  let bad = "";
-  if (state && current) {
-    value = t("novoPedido.adjust.summary", { amount: np.money(-state.cents), why: reasonText(np, current.reason) });
-    tone = state.ok ? "ok" : "danger";
-    bad = state.over
-      ? t("novoPedido.adjust.badOver", { amount: np.money(state.baseCents) })
-      : state.overLimit
-        ? t("novoPedido.adjust.badLimit", { amount: np.money(limitCents(state.baseCents, np.adjust.limitPct ?? 0)) })
-        : state.reauth
-          ? t("novoPedido.adjust.badReauth", { amount: np.money(current.approval?.upToCents ?? 0) })
-          : "";
-  }
   return (
     <div className="aj-sec" data-open={open ? "" : undefined} data-tone={tone}>
-      <button type="button" className="aj-row" id="aj-row-disc" aria-expanded={open} aria-controls={open ? "aj-ed" : undefined} onClick={onToggle}>
-        <Banknote size={18} aria-hidden="true" />
-        <b>{t("novoPedido.adjust.discount")}</b>
+      <button type="button" className="aj-row" id={id} aria-expanded={open} aria-controls={open ? "aj-ed" : undefined} onClick={onToggle}>
+        {icon}
+        <b>{title}</b>
         <span className="v">{value}</span>
         {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
       </button>
@@ -167,10 +208,50 @@ function DiscountSection({
       ) : null}
       {open ? (
         <div className="aj-ed" id="aj-ed">
-          <DiscountEditor onDone={onDone} />
+          {children}
         </div>
       ) : null}
     </div>
+  );
+}
+
+/* ------------------------------- desconto ------------------------------- */
+
+function DiscountSection({ open, onToggle, feedback, onDone }: SectionProps) {
+  const np = useNp();
+  const { t } = np;
+  const state = np.adjust.discount;
+  const current = np.draft.adjust?.discount ?? null;
+  const perms = np.adjust.perms;
+  const alone = perms.discount || perms.discountHigh;
+  let value = alone ? t("novoPedido.adjust.none") : t("novoPedido.adjust.onlyManager");
+  let tone: Tone = alone ? undefined : "muted";
+  let bad = "";
+  if (state && current) {
+    value = t("novoPedido.adjust.summary", { amount: np.money(-state.cents), why: reasonText(np, current.reason) });
+    tone = state.ok ? "ok" : "danger";
+    bad = state.over
+      ? t("novoPedido.adjust.badOver", { amount: np.money(state.baseCents) })
+      : state.overLimit
+        ? t("novoPedido.adjust.badLimit", { amount: np.money(limitCents(state.baseCents, np.adjust.limitPct ?? 0)) })
+        : state.reauth
+          ? t("novoPedido.adjust.badReauth", { amount: np.money(current.approval?.upToCents ?? 0) })
+          : "";
+  }
+  return (
+    <Section
+      id="aj-row-disc"
+      icon={<Banknote size={18} aria-hidden="true" />}
+      title={t("novoPedido.adjust.discount")}
+      value={value}
+      tone={tone}
+      bad={bad}
+      feedback={feedback}
+      open={open}
+      onToggle={onToggle}
+    >
+      <DiscountEditor onDone={onDone} />
+    </Section>
   );
 }
 
@@ -435,32 +516,522 @@ function Reasons({ reason, onChange }: { reason: Reason; onChange: (reason: Reas
   );
 }
 
+/* --------------------------- taxa de entrega --------------------------- */
+
+function FeeSection({ open, onToggle, feedback, onDone }: SectionProps) {
+  const np = useNp();
+  const { t } = np;
+  const quoted = np.adjust.quotedFeeCents;
+  const saved = np.draft.adjust?.fee ?? null;
+  const state = np.adjust.fee;
+  let value = quoted === null ? t("novoPedido.adjust.fee.fromAddress") : t("novoPedido.adjust.fee.quoted", { amount: np.money(quoted) });
+  let tone: Tone = quoted === null ? "muted" : undefined;
+  let bad = "";
+  if (saved && quoted !== null) {
+    value = t("novoPedido.adjust.fee.summary", { amount: np.money(saved.feeCents), was: np.money(quoted) });
+    tone = state && !state.ok ? "danger" : "ok";
+    if (state?.reauth) bad = t("novoPedido.adjust.fee.badReauth", { amount: np.money(saved.feeCents) });
+  }
+  return (
+    <Section id="aj-row-fee" icon={<Bike size={18} aria-hidden="true" />} title={t("novoPedido.adjust.fee.title")} value={value} tone={tone} bad={bad} feedback={feedback} open={open} onToggle={onToggle}>
+      <FeeEditor onDone={onDone} />
+    </Section>
+  );
+}
+
+type FeeEd = { raw: string; reason: Reason; tried: boolean; asking: boolean };
+
+function FeeEditor({ onDone }: { onDone: (text: string) => void }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const quoted = np.adjust.quotedFeeCents;
+  const saved = draft.adjust?.fee ?? null;
+  const perms = np.adjust.perms;
+  const canAsk = np.adjust.features.approval;
+  const [ed, setEd] = useState<FeeEd>(() => ({
+    raw: saved ? (saved.feeCents / 100).toFixed(2).replace(".", ",") : "",
+    reason: saved?.reason ?? { code: null, other: "" },
+    tried: false,
+    asking: false,
+  }));
+  const patch = (next: Partial<FeeEd>) => setEd((current) => ({ ...current, ...next }));
+  if (quoted === null) {
+    return <p className="aj-calc">{t("novoPedido.adjust.fee.needQuote")}</p>;
+  }
+  const cents = moneyOf(ed.raw);
+  const problem = feeProblem({ raw: ed.raw, feeCents: cents, quotedCents: quoted, reason: ed.reason });
+  const needs = !perms.fee;
+  const head = <p className="aj-calc">{t("novoPedido.adjust.fee.head", { amount: np.money(quoted) })}</p>;
+
+  const apply = (approval: Approval | null) => {
+    if (problem || cents === null) {
+      patch({ tried: true });
+      return;
+    }
+    if (needs && !approval) {
+      if (canAsk) patch({ asking: true });
+      else patch({ tried: true });
+      return;
+    }
+    np.act.setAdjust({ fee: { feeCents: cents, reason: { code: ed.reason.code, other: ed.reason.other.trim() }, approval } });
+    const why = reasonText(np, ed.reason);
+    onDone(
+      approval
+        ? t("novoPedido.adjust.fee.appliedBy", { amount: np.money(cents), was: np.money(quoted), why, name: approval.byName })
+        : t("novoPedido.adjust.fee.applied", { amount: np.money(cents), was: np.money(quoted), why }),
+    );
+  };
+
+  if (ed.asking && cents !== null) {
+    return (
+      <ManagerBox
+        action={APPROVAL_ACTION.fee}
+        amountCents={cents}
+        lacksKey="errLacksFee"
+        why={t("novoPedido.adjust.mgr.whyFee", { amount: np.money(cents), was: np.money(quoted) })}
+        onCancel={() => {
+          patch({ asking: false });
+          np.act.focus("#aj-apply");
+        }}
+        onApproved={(approval) => apply(approval)}
+      />
+    );
+  }
+
+  // Sem a permissao e sem a confirmacao no aparelho do caixa: so o gerente, no dele.
+  if (needs && !canAsk) {
+    return (
+      <>
+        {head}
+        <div className="np-box aj-deny" data-tone="warn">
+          <p className="np-msg">
+            <Lock size={16} aria-hidden="true" />
+            <span>{t("novoPedido.adjust.fee.onlyManager")}</span>
+          </p>
+        </div>
+      </>
+    );
+  }
+
+  const showProblem = problem && (!problem.soft || ed.tried) ? problem : null;
+  return (
+    <>
+      {head}
+      <div className="aj-fld">
+        <div className="aj-amt">
+          <input
+            id="aj-fee-in"
+            data-first=""
+            className="np-input aj-in"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={np.money(0)}
+            aria-label={t("novoPedido.adjust.fee.inputAria")}
+            aria-invalid={showProblem && !showProblem.soft ? "true" : undefined}
+            value={ed.raw}
+            onChange={(event) => patch({ raw: event.target.value.slice(0, 9) })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                apply(null);
+              }
+            }}
+          />
+          <button type="button" className="np-chip" onClick={() => patch({ raw: "0,00" })}>
+            {t("novoPedido.adjust.fee.free")}
+          </button>
+          <button type="button" className="np-chip" onClick={() => patch({ raw: (halfFee(quoted) / 100).toFixed(2).replace(".", ",") })}>
+            {t("novoPedido.adjust.fee.half")}
+          </button>
+        </div>
+      </div>
+      <Reasons
+        reason={ed.reason}
+        onChange={(reason) => {
+          patch({ reason });
+          if (reason.code === "other") np.act.focus("#aj-other");
+        }}
+      />
+      <Problem problem={showProblem} blockedHigh={null} />
+      <div className="aj-acts">
+        {saved ? (
+          <button
+            type="button"
+            className="np-btn"
+            data-v="ghost"
+            onClick={() => {
+              np.act.setAdjust({ fee: null });
+              onDone(t("novoPedido.adjust.fee.dropped", { amount: np.money(quoted) }));
+            }}
+          >
+            <Undo2 size={16} aria-hidden="true" />
+            {t("novoPedido.adjust.fee.drop")}
+          </button>
+        ) : null}
+        <button type="button" className="np-btn" data-v="primary" id="aj-apply" aria-disabled={problem ? "true" : undefined} onClick={() => apply(null)}>
+          {!problem && needs ? <Lock size={16} aria-hidden="true" /> : null}
+          {!problem && cents !== null
+            ? needs
+              ? t("novoPedido.adjust.fee.askManager", { amount: np.money(cents) })
+              : t("novoPedido.adjust.applyAmount", { amount: np.money(cents) })
+            : t("novoPedido.adjust.apply")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/* ---------------------------- servico da mesa ---------------------------- */
+
+type ServiceMode = "house" | "none" | "custom";
+type ServiceEd = { mode: ServiceMode; raw: string; reason: Reason; tried: boolean; asking: boolean };
+
+function ServiceSection({ open, onToggle, feedback, onDone }: SectionProps) {
+  const np = useNp();
+  const { t } = np;
+  const saved = np.draft.adjust?.service ?? null;
+  const state = np.adjust.service;
+  const house = np.adjust.housePct;
+  const after = np.mesa.projection;
+  const cents = after ? ` · ${np.money(after.serviceCents)}` : "";
+  let value = house === null ? t("novoPedido.adjust.service.houseUnknown") : `${house}%${cents}`;
+  let tone: Tone = undefined;
+  let bad = "";
+  if (saved && state) {
+    value = state.pct === 0 ? t("novoPedido.adjust.service.noneShort") : `${state.pct}%${cents}`;
+    tone = state.ok ? "ok" : "danger";
+    if (state.reauth) bad = t("novoPedido.adjust.service.badReauth", { pct: state.pct });
+  }
+  return (
+    <Section id="aj-row-svc" icon={<Users size={18} aria-hidden="true" />} title={t("novoPedido.adjust.service.title")} value={value} tone={tone} bad={bad} feedback={feedback} open={open} onToggle={onToggle}>
+      <ServiceEditor onDone={onDone} />
+    </Section>
+  );
+}
+
+function ServiceEditor({ onDone }: { onDone: (text: string) => void }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const saved = draft.adjust?.service ?? null;
+  const perms = np.adjust.perms;
+  const canAsk = np.adjust.features.approval;
+  const house = np.adjust.housePct;
+  const [ed, setEd] = useState<ServiceEd>(() => ({
+    mode: !saved ? "house" : saved.mode,
+    raw: saved?.mode === "custom" ? String(saved.pct) : "",
+    reason: saved?.reason ?? { code: null, other: "" },
+    tried: false,
+    asking: false,
+  }));
+  const patch = (next: Partial<ServiceEd>) => setEd((current) => ({ ...current, ...next }));
+  const typed = ed.raw.trim();
+  const pct = ed.mode === "house" ? null : ed.mode === "none" ? 0 : /^\d+$/.test(typed) ? Number(typed) : null;
+  const problem = serviceProblem({ mode: ed.mode, raw: ed.raw, reason: ed.reason, housePct: house });
+  const needs = serviceNeedsApproval(ed.mode, perms);
+  const houseAfter = np.adjust.serviceAfter(null);
+  const then = np.adjust.serviceAfter(pct);
+
+  const apply = (approval: Approval | null) => {
+    if (ed.mode === "house") {
+      np.act.setAdjust({ service: null });
+      onDone(house === null ? t("novoPedido.adjust.service.backHouseUnknown") : t("novoPedido.adjust.service.backHouse", { pct: house }));
+      return;
+    }
+    if (problem || pct === null) {
+      patch({ tried: true });
+      return;
+    }
+    if (needs && !approval) {
+      if (canAsk) patch({ asking: true });
+      else patch({ tried: true });
+      return;
+    }
+    const reason = { code: ed.reason.code, other: ed.reason.other.trim() };
+    np.act.setAdjust({ service: { mode: ed.mode, pct, reason, approval } });
+    const why = reasonText(np, ed.reason);
+    const what = pct === 0 ? t("novoPedido.adjust.service.noneLong") : t("novoPedido.adjust.service.pctLong", { pct });
+    onDone(approval ? t("novoPedido.adjust.service.appliedBy", { what, why, name: approval.byName }) : t("novoPedido.adjust.service.applied", { what, why }));
+  };
+
+  if (ed.asking && pct !== null) {
+    return (
+      <ManagerBox
+        action={APPROVAL_ACTION.service}
+        amountCents={pct}
+        lacksKey="errLacksService"
+        why={t("novoPedido.adjust.mgr.whyService", { pct })}
+        onCancel={() => {
+          patch({ asking: false });
+          np.act.focus("#aj-apply");
+        }}
+        onApproved={(approval) => apply(approval)}
+      />
+    );
+  }
+
+  const modes: Array<{ mode: ServiceMode; label: string }> = [
+    { mode: "house", label: house === null ? t("novoPedido.adjust.service.houseUnknownChip") : t("novoPedido.adjust.service.house", { pct: house }) },
+    { mode: "none", label: t("novoPedido.adjust.service.none") },
+    { mode: "custom", label: t("novoPedido.adjust.service.custom") },
+  ];
+  const showProblem = problem && (!problem.soft || ed.tried) ? problem : null;
+  const blocked = !problem && needs && !canAsk;
+  const changing = ed.mode !== "house";
+  return (
+    <>
+      <div className="aj-fld">
+        <div className="aj-chips" role="radiogroup" aria-label={t("novoPedido.adjust.service.title")}>
+          {modes.map((item, index) => (
+            <button
+              key={item.mode}
+              type="button"
+              className="np-chip"
+              role="radio"
+              data-first={index === 0 ? "" : undefined}
+              aria-checked={ed.mode === item.mode}
+              onClick={() => {
+                patch({ mode: item.mode, tried: false });
+                if (item.mode === "custom") np.act.focus("#aj-svc-in");
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+          {ed.mode === "custom" ? (
+            <input
+              id="aj-svc-in"
+              className="np-input aj-in aj-in-s"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="%"
+              aria-label={t("novoPedido.adjust.service.inputAria")}
+              aria-invalid={showProblem && !showProblem.soft ? "true" : undefined}
+              value={ed.raw}
+              onChange={(event) => patch({ raw: event.target.value.replace(/\D/g, "").slice(0, 2) })}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  apply(null);
+                }
+              }}
+            />
+          ) : null}
+        </div>
+        <p className="aj-calc" aria-live="polite">
+          {changing && then && pct !== null && (!problem || problem.soft)
+            ? t("novoPedido.adjust.service.calc", {
+                service: np.money(then.serviceCents),
+                after: np.money(then.totalCents),
+                was: np.money(houseAfter?.serviceCents ?? 0),
+              })
+            : houseAfter
+              ? t("novoPedido.adjust.service.calcIdle", { service: np.money(houseAfter.serviceCents), after: np.money(houseAfter.totalCents) })
+              : t("novoPedido.adjust.service.calcNone")}
+        </p>
+      </div>
+      {changing ? (
+        <Reasons
+          reason={ed.reason}
+          onChange={(reason) => {
+            patch({ reason });
+            if (reason.code === "other") np.act.focus("#aj-other");
+          }}
+        />
+      ) : null}
+      {blocked && ed.tried ? (
+        <p className="np-msg aj-msg" data-tone="danger" role="status">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>{t("novoPedido.adjust.service.onlyManager")}</span>
+        </p>
+      ) : (
+        <Problem problem={changing ? showProblem : null} blockedHigh={null} />
+      )}
+      <div className="aj-acts">
+        <button
+          type="button"
+          className="np-btn"
+          data-v="primary"
+          id="aj-apply"
+          aria-disabled={(changing && problem) || blocked ? "true" : undefined}
+          onClick={() => apply(null)}
+        >
+          {changing && !problem && needs ? <Lock size={16} aria-hidden="true" /> : null}
+          {changing && !problem && needs ? t("novoPedido.adjust.service.askManager", { pct: pct ?? 0 }) : t("novoPedido.adjust.apply")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------ acrescimo ------------------------------ */
+
+const EXTRA_PICKS = ["pack", "extra", "other"] as const;
+type ExtraPick = (typeof EXTRA_PICKS)[number];
+const EXTRA_KEY: Record<ExtraPick, string> = {
+  pack: "novoPedido.adjust.extra.pack",
+  extra: "novoPedido.adjust.extra.extra",
+  other: "novoPedido.adjust.extra.other",
+};
+
+function SurchargeSection({ open, onToggle, feedback, onDone }: SectionProps) {
+  const np = useNp();
+  const { t } = np;
+  const saved = np.draft.adjust?.surcharge ?? null;
+  const value = saved ? t("novoPedido.adjust.extra.summary", { name: saved.label, amount: np.money(saved.cents) }) : t("novoPedido.adjust.none");
+  return (
+    <Section id="aj-row-extra" icon={<Plus size={18} aria-hidden="true" />} title={t("novoPedido.adjust.extra.title")} value={value} tone={saved ? "ok" : undefined} bad="" feedback={feedback} open={open} onToggle={onToggle}>
+      <SurchargeEditor onDone={onDone} />
+    </Section>
+  );
+}
+
+function SurchargeEditor({ onDone }: { onDone: (text: string) => void }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const saved = draft.adjust?.surcharge ?? null;
+  const named = (pick: ExtraPick) => (pick === "other" ? "" : t(EXTRA_KEY[pick]));
+  const [ed, setEd] = useState(() => {
+    const pick: ExtraPick = !saved ? "pack" : saved.label === named("pack") ? "pack" : saved.label === named("extra") ? "extra" : "other";
+    return { pick, other: pick === "other" && saved ? saved.label : "", raw: saved ? (saved.cents / 100).toFixed(2).replace(".", ",") : "", tried: false };
+  });
+  const patch = (next: Partial<typeof ed>) => setEd((current) => ({ ...current, ...next }));
+  const label = ed.pick === "other" ? ed.other : named(ed.pick);
+  const cents = moneyOf(ed.raw);
+  const problem = surchargeProblem({ label, raw: ed.raw, cents });
+  const showProblem = problem && (!problem.soft || ed.tried) ? problem : null;
+  const apply = () => {
+    if (problem || cents === null) {
+      patch({ tried: true });
+      return;
+    }
+    np.act.setAdjust({ surcharge: { label: label.trim(), cents } });
+    onDone(t("novoPedido.adjust.extra.applied", { name: label.trim(), amount: np.money(cents) }));
+  };
+  return (
+    <>
+      <div className="aj-fld">
+        <span className="np-lbl">{t("novoPedido.adjust.extra.nameTitle")}</span>
+        <div className="aj-chips" role="radiogroup" aria-label={t("novoPedido.adjust.extra.nameAria")}>
+          {EXTRA_PICKS.map((pick, index) => (
+            <button
+              key={pick}
+              type="button"
+              className="np-chip"
+              role="radio"
+              data-first={index === 0 ? "" : undefined}
+              aria-checked={ed.pick === pick}
+              onClick={() => {
+                patch({ pick });
+                np.act.focus(pick === "other" ? "#aj-xname" : "#aj-x-in");
+              }}
+            >
+              {t(EXTRA_KEY[pick])}
+            </button>
+          ))}
+          {ed.pick === "other" ? (
+            <input
+              id="aj-xname"
+              className="np-input aj-in"
+              autoComplete="off"
+              maxLength={SURCHARGE_LABEL_MAX}
+              placeholder={t("novoPedido.adjust.extra.namePlaceholder")}
+              aria-label={t("novoPedido.adjust.extra.nameAria")}
+              value={ed.other}
+              onChange={(event) => patch({ other: event.target.value })}
+            />
+          ) : null}
+        </div>
+      </div>
+      <div className="aj-fld">
+        <div className="aj-amt">
+          <input
+            id="aj-x-in"
+            className="np-input aj-in"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={np.money(0)}
+            aria-label={t("novoPedido.adjust.extra.valueAria")}
+            aria-invalid={showProblem && !showProblem.soft ? "true" : undefined}
+            value={ed.raw}
+            onChange={(event) => patch({ raw: event.target.value.slice(0, 9) })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                apply();
+              }
+            }}
+          />
+          {[100, 200, 500].map((value) => (
+            <button key={value} type="button" className="np-chip" onClick={() => patch({ raw: `${value / 100},00` })}>
+              {np.money(value)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Problem problem={showProblem} blockedHigh={null} />
+      <div className="aj-acts">
+        {saved ? (
+          <button
+            type="button"
+            className="np-btn"
+            data-v="ghost"
+            onClick={() => {
+              np.act.setAdjust({ surcharge: null });
+              onDone(t("novoPedido.adjust.extra.dropped", { name: saved.label }));
+            }}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+            {t("novoPedido.adjust.extra.drop")}
+          </button>
+        ) : null}
+        <button type="button" className="np-btn" data-v="primary" id="aj-apply" aria-disabled={problem ? "true" : undefined} onClick={apply}>
+          {!problem && cents !== null ? t("novoPedido.adjust.extra.applyAmount", { amount: np.money(cents) }) : t("novoPedido.adjust.apply")}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /* ----------------------- confirmacao do gerente ------------------------ */
 
-type MgrError = { key: string; name?: string } | null;
+type MgrError = { key: string; name?: string; minutes?: number } | null;
 
-function approvalError(error: unknown, name: string): MgrError {
-  const value = (error ?? {}) as { status?: unknown; payload?: unknown };
-  const payload = value.payload && typeof value.payload === "object" ? (value.payload as { code?: unknown }) : null;
+/**
+ * A recusa do `POST /auth/step-up/approve` (contrato 1), em frase de quem
+ * opera: o codigo errado ou ja usado, a conta do gerente travada (com o
+ * tempo), sem a permissao, sem o app, fora da loja; o resto e a rede.
+ */
+function approvalError(error: unknown, name: string, lacksKey: string): MgrError {
+  const value = (error ?? {}) as { status?: unknown; payload?: unknown; retryAfterSeconds?: unknown };
+  const payload = value.payload && typeof value.payload === "object" ? (value.payload as { code?: unknown; retryAfterSeconds?: unknown }) : null;
   const code = typeof payload?.code === "string" ? payload.code : "";
   const status = typeof value.status === "number" ? value.status : 0;
-  if (code === "MFA_CODE_INVALID") return { key: "errCode" };
-  if (code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429) return { key: "errLocked" };
-  if (code === "APPROVER_LACKS_PERMISSION") return { key: "errLacks", name };
+  if (code === "MFA_FACTOR_INVALID") return { key: "errCode" };
+  if (code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429) {
+    const raw = typeof payload?.retryAfterSeconds === "number" ? payload.retryAfterSeconds : value.retryAfterSeconds;
+    const seconds = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
+    return seconds ? { key: "errLockedFor", name, minutes: Math.max(1, Math.ceil(seconds / 60)) } : { key: "errLocked" };
+  }
+  if (code === "APPROVER_LACKS_PERMISSION") return { key: lacksKey, name };
   if (code === "APPROVER_MFA_REQUIRED") return { key: "errNoMfa", name };
   if (code === "APPROVER_NOT_FOUND") return { key: "errGone" };
+  if (status >= 400 && status < 500 && status !== 408) return { key: "errRefused" };
   return { key: "errNetwork" };
 }
 
 function ManagerBox({
   action,
   amountCents,
+  lacksKey = "errLacks",
   why,
   onCancel,
   onApproved,
 }: {
   action: string;
+  /** O que o gerente aprova: centavos (desconto, taxa) ou o % (servico). */
   amountCents: number;
+  /** A frase de quem nao pode aprovar esta acao. */
+  lacksKey?: string;
   why: string;
   onCancel: () => void;
   onApproved: (approval: Approval) => void;
@@ -518,7 +1089,7 @@ function ManagerBox({
         if (!alive.current) return;
         setBusy(false);
         setCode("");
-        setError(approvalError(reason, chosen.name));
+        setError(approvalError(reason, chosen.name, lacksKey));
         np.act.focus("#aj-mgr-code");
       });
   };
@@ -599,7 +1170,7 @@ function ManagerBox({
       {error ? (
         <p className="np-msg" data-tone="danger" role="alert">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t(`novoPedido.adjust.mgr.${error.key}`, { name: error.name ?? "" })}</span>
+          <span>{t(`novoPedido.adjust.mgr.${error.key}`, { name: error.name ?? "", minutes: error.minutes ?? 0 })}</span>
         </p>
       ) : null}
       <div className="aj-acts">
@@ -625,15 +1196,40 @@ function ManagerBox({
 /* -------------------------------- comanda ------------------------------- */
 
 /** As linhas da comanda (ASCII, como a termica): a mesma fonte da sacola. */
-export function comandaRows(np: Pick<Np, "t" | "draft" | "adjust" | "total" | "money">): Array<{ label: string; value: string; big?: boolean }> {
+function comandaRows(np: Pick<Np, "t" | "draft" | "adjust" | "total" | "money" | "mesa">): Array<{ label: string; value: string; big?: boolean }> {
   const money = (cents: number) => (cents < 0 ? "-" : "") + np.money(Math.abs(cents)).replace(/^\D+\s?/, "");
   const rows: Array<{ label: string; value: string; big?: boolean }> = [];
+  if (np.draft.channel === "mesa") {
+    // A pre-conta da mesa: a conta depois de lancar, o servico e o total.
+    const after = np.mesa.projection;
+    const saved = np.draft.adjust?.service ?? null;
+    const pct = saved ? (saved.mode === "none" ? 0 : saved.pct) : np.adjust.housePct;
+    if (after) rows.push({ label: PAPER.tableBill, value: money(after.totalCents - after.serviceCents) });
+    if (pct !== null) {
+      const label = pct === 0 ? PAPER.noService : `${PAPER.service} ${pct}%`;
+      rows.push({ label: saved ? `${label} (${paperReason(saved.reason)})` : label, value: after ? money(after.serviceCents) : "--" });
+    }
+    rows.push({ label: PAPER.total, value: after ? np.money(after.totalCents) : "--", big: true });
+    return rows;
+  }
   const items = itemsTotal(np.draft.lines);
   rows.push({ label: PAPER.items, value: money(items) });
   const discount = np.adjust.discount;
   const saved = np.draft.adjust?.discount;
   if (discount && saved && !discount.over) {
     rows.push({ label: `${PAPER.discount} (${paperReason(saved.reason)})`, value: money(-discount.cents) });
+  }
+  const surcharge = np.draft.adjust?.surcharge;
+  if (surcharge && np.adjust.totals.surchargeCents) {
+    rows.push({ label: asciiUpper(surcharge.label), value: money(surcharge.cents) });
+  }
+  if (np.draft.channel === "entrega") {
+    const fee = np.adjust.totals.feeCents;
+    const changed = np.draft.adjust?.fee && np.adjust.quotedFeeCents !== null ? np.draft.adjust.fee : null;
+    rows.push({
+      label: changed ? `${PAPER.fee} (${paperReason(changed.reason)})` : PAPER.fee,
+      value: fee === null ? "--" : money(fee),
+    });
   }
   rows.push({ label: PAPER.total, value: np.money(np.total), big: true });
   return rows;
@@ -643,12 +1239,21 @@ function Comanda() {
   const np = useNp();
   const { t } = np;
   const rows = comandaRows(np);
-  const approvedBy = np.draft.adjust?.discount?.approval?.byName ?? null;
+  const adjust = np.draft.adjust;
+  const mesa = np.draft.channel === "mesa";
+  const names = [
+    mesa ? null : adjust?.discount?.approval?.byName,
+    np.draft.channel === "entrega" ? adjust?.fee?.approval?.byName : null,
+    mesa ? adjust?.service?.approval?.byName : null,
+  ].filter(
+    (name): name is string => Boolean(name),
+  );
+  const approvedBy = names.length ? [...new Set(names.map(asciiUpper))].join(" · ") : null;
   return (
     <section className="aj-comanda" aria-label={t("novoPedido.adjust.paperAria")}>
       <h4 className="np-cf-h">
         {t("novoPedido.adjust.paper")}
-        <small>{t("novoPedido.adjust.paperSub")}</small>
+        <small>{t(mesa ? "novoPedido.adjust.service.paperSub" : "novoPedido.adjust.paperSub")}</small>
       </h4>
       <div className="aj-paper">
         {rows.map((row) => (
@@ -659,7 +1264,7 @@ function Comanda() {
         ))}
         {approvedBy ? (
           <div className="aj-pl sm">
-            <span>{`${PAPER.approved} ${asciiUpper(approvedBy)}`}</span>
+            <span>{`${PAPER.approved} ${approvedBy}`}</span>
           </div>
         ) : null}
       </div>

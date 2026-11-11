@@ -3494,6 +3494,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.aj-in.aj-in-s {
+  flex: 0 0 72px;
+  min-width: 72px;
+}
+
 .aj-code {
   flex: 0 0 120px;
   width: 120px;
@@ -3556,6 +3561,10 @@
 
 .aj-fb {
   animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.aj-absent {
+  margin: 2px 4px 0;
 }
 
 .aj-comanda {

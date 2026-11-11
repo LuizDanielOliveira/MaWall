@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { click, input, waitFor } from "./test-support/component-harness.mjs";
+import { $, button, clearHeld, key, OWNER, settle, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { cents, occupied, openMesa, pickAndItems, salao, writes } from "./test-support/salao-fake.mjs";
+
+/*
+ * AJUSTES DO PEDIDO NA MESA: O SERVICO DESTA CONTA (11/11/2026).
+ *
+ * Na Mesa, os Ajustes sao o servico (`PATCH /bills/:id/service`, contrato 3):
+ * o caixa tira os 10% com motivo; outro % e do gerente, que confirma o %
+ * EXATO no aparelho do caixa. A conta da sacola e a do servidor de mentira
+ * (a regra de `recalculateBill`) batem ao centavo. O servico vai DEPOIS do
+ * envio (o lancamento recalcula pela taxa da filial). O comprovante vencido
+ * nao lanca nada. Esc fecha a secao aberta antes de tudo e nunca descarta o
+ * pedido; o rascunho em espera guarda o ajuste. Asserts booleanos.
+ */
+const ON = { features: ["bill-service-adjust", "manager-approval"], store: null, prepMinutes: null, brands: [] };
+const soon = () => new Date(Date.now() + 240_000).toISOString();
+const approveUntil = (expiresAt) => (body, count) => {
+  if (body.code !== "482913") {
+    throw Object.assign(new Error("Codigo invalido"), { status: 401, payload: { code: "MFA_FACTOR_INVALID" } });
+  }
+  return { approvalToken: `tk-${count}`, action: body.action, maxAmountCents: body.amountCents, expiresAt: expiresAt(), approver: { id: body.approverUserId, name: "Marcos" } };
+};
+
+test.beforeEach(() => {
+  clearHeld();
+  document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
+});
+
+/** Mesa 03 ocupada (R$ 38,90 na conta) + Batata Trufada e Coca (R$ 36,90). */
+async function mesa03(options = {}) {
+  const sal = salao(occupied());
+  const { np, view } = await openMesa(sal, { intake: ON, approve: approveUntil(soon), ...options });
+  await pickAndItems("03");
+  await settle(60);
+  return { sal, np, view };
+}
+
+async function openService() {
+  await waitFor(() => $("#np-adj-btn"), "o botao Ajustes nao apareceu na mesa");
+  await click($("#np-adj-btn"));
+  await waitFor(() => $("#aj-row-svc"), "a secao do servico nao apareceu");
+  await click($("#aj-row-svc"));
+  await waitFor(() => $("#aj-ed"), "o editor do servico nao abriu");
+}
+
+const conta = () => cents($("#np-table-after")?.textContent ?? "")[0];
+
+test("sem o recurso anunciado, a mesa nao tem Ajustes", async () => {
+  const sal = salao(occupied());
+  const { view } = await openMesa(sal, { intake: { features: [], store: null, prepMinutes: null, brands: [] } });
+  await pickAndItems("03");
+  await settle(60);
+  assert.ok(!$("#np-adj-btn"), "o botao Ajustes apareceu sem o recurso");
+  await view.unmount();
+});
+
+test("caixa tira o servico com motivo: a sacola, a comanda e a conta do servidor batem (R$ 75,80)", async () => {
+  const { sal, np, view } = await mesa03();
+  // 3890 + 3690 = 7580; servico da casa 10% = 758; conta 8338.
+  await waitFor(() => conta() === 8338, "a conta da casa nao foi 83,38");
+  await openService();
+  assert.ok(!$("#aj-row-disc"), "a mesa ofereceu o desconto (ele fica na Conta)");
+  await click(button("novoPedido.adjust.service.none", $("#aj-ed")));
+  await click($("#aj-apply"));
+  await settle(30);
+  assert.match($("#aj-ed .aj-msg").textContent, /problem\.pickReason/, "aplicou sem motivo");
+  await click(button("novoPedido.adjust.reasonHouseError", $("#aj-ed")));
+  assert.match($(".aj-calc").textContent, /R\$ 0,00/);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok", "o servico nao aplicou");
+  assert.match($(".aj-paper").textContent, /SEM SERVICO \(ERRO DA CASA\)/);
+  assert.ok(!/APROVADO/.test($(".aj-paper").textContent), "tirar o servico pediu o gerente");
+  await click($("#aj-back"));
+  await waitFor(() => conta() === 7580, "a conta da sacola nao ficou 75,80");
+  assert.match($("#np-adj-svc").textContent, /service\.lineNone/);
+  await click($(".np-primary"));
+  await waitOutcome(np);
+  const patch = sal.log.find((entry) => entry.method === "PATCH" && entry.path === "/bills/bill-03/service");
+  assert.ok(patch, "o servico nao foi ao servidor");
+  assert.deepEqual(patch.body, { servicePercent: 0, reason: "ERRO_DA_CASA" });
+  // O servico vai DEPOIS do envio (o lancamento recalcularia pela filial).
+  const order = writes(sal);
+  assert.ok(order.indexOf("PATCH /bills/bill-03/service") > order.findIndex((w) => /\/send$/.test(w)), "o servico foi antes do envio");
+  const bill = await sal.server("/bills/session/s-03", {});
+  assert.equal(bill.totalCents, 7580, "a conta do servidor nao bateu com a da sacola");
+  await view.unmount();
+});
+
+test("caixa com 12%: o gerente confirma o % exato; o token vai no PATCH; conta R$ 84,90 nos dois lados", async () => {
+  const { sal, np, view } = await mesa03();
+  await openService();
+  await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
+  await waitFor(() => $("#aj-svc-in"));
+  await input($("#aj-svc-in"), "12");
+  await click(button("novoPedido.adjust.reasonFrequent", $("#aj-ed")));
+  assert.match($("#aj-apply").textContent, /service\.askManager 12/);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"), "a confirmacao do gerente nao abriu");
+  await input($("#aj-mgr-code"), "000000");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes("errCode"), "o codigo errado nao avisou no lugar");
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok", "o aprovado nao aplicou");
+  assert.deepEqual(np.calls.approvals.at(-1), { approverUserId: "g1", code: "482913", action: "bill.service.adjust", amountCents: 12 });
+  assert.match($(".aj-paper").textContent, /SERVICO 12% \(CLIENTE FREQUENTE\)/);
+  assert.match($(".aj-paper").textContent, /APROVADO MARCOS/);
+  await click($("#aj-back"));
+  // 7580 * 12% = 909,6 -> 910; conta 8490.
+  await waitFor(() => conta() === 8490, "a conta com 12% nao foi 84,90");
+  await click($(".np-primary"));
+  await waitOutcome(np);
+  const patch = sal.log.find((entry) => entry.path === "/bills/bill-03/service");
+  assert.deepEqual(patch.body, { servicePercent: 12, reason: "CLIENTE_FREQUENTE", approvalToken: "tk-2" });
+  assert.equal((await sal.server("/bills/session/s-03", {})).totalCents, 8490);
+  await view.unmount();
+});
+
+test("gerente no teclado muda para 15% sem pedir a ninguem", async () => {
+  const { sal, np, view } = await mesa03({ adjustPerms: { service: true } });
+  await openService();
+  await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
+  await waitFor(() => $("#aj-svc-in"));
+  await input($("#aj-svc-in"), "15");
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  assert.ok(!/askManager/.test($("#aj-apply").textContent), "o gerente teve de pedir ao gerente");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  assert.equal(np.calls.approvals.length, 0);
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitOutcome(np);
+  assert.deepEqual(sal.log.find((entry) => entry.path === "/bills/bill-03/service").body, { servicePercent: 15, reason: "CORTESIA" });
+  await view.unmount();
+});
+
+test("o comprovante do gerente venceu antes do envio: nada e lancado e o Falta pede o gerente de novo", async () => {
+  const { sal, view } = await mesa03({ approve: approveUntil(() => new Date(Date.now() - 1_000).toISOString()) });
+  await openService();
+  await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
+  await waitFor(() => $("#aj-svc-in"));
+  await input($("#aj-svc-in"), "12");
+  await click(button("novoPedido.adjust.reasonFrequent", $("#aj-ed")));
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  const before = sal.log.length;
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-falta")?.textContent.includes("novoPedido.adjust.approvalExpired"), "nao disse que a aprovacao venceu");
+  assert.equal(sal.log.length, before, "lancou algo com o comprovante vencido");
+  assert.ok($("#np-adj-btn").hasAttribute("data-bad"), "o servico sem aprovacao nao ficou em alerta");
+  await waitFor(() => $("#np-falta")?.textContent.includes("missing.approveService") || $("#np-adj-svc")?.textContent.includes("lineBad"));
+  await view.unmount();
+});
+
+test("Esc em camadas: fecha a secao, depois os Ajustes, depois poe em espera COM o servico", async () => {
+  const { np, view } = await mesa03();
+  await openService();
+  await click(button("novoPedido.adjust.service.none", $("#aj-ed")));
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-row-svc"));
+  await waitFor(() => $("#aj-ed"));
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await settle(30);
+  assert.ok(!$("#aj-ed"), "o Esc nao fechou a secao");
+  assert.ok($("#aj-back"), "o Esc fechou os Ajustes junto com a secao");
+  assert.equal(np.outcomes.length, 0, "o Esc fechou o pedido");
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await settle(30);
+  assert.ok(!$("#aj-back"), "o segundo Esc nao fechou os Ajustes");
+  assert.equal(np.outcomes.length, 0, "o segundo Esc fechou o pedido");
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitOutcome(np);
+  const [held] = np.store.readHeld(OWNER);
+  assert.ok(held, "o pedido nao ficou em espera");
+  assert.equal(held.adjust?.service?.mode, "none", "o rascunho perdeu o servico");
+  assert.equal(held.adjust?.service?.reason?.code, "courtesy");
+  await view.unmount();
+});

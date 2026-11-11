@@ -25,6 +25,7 @@ import { flyTo } from "../../../ui/fly-to";
 import { formatCurrency, formatTime } from "../../../ui/formatters";
 import {
   addTableItem,
+  adjustBillService,
   approveOnThisDevice,
   approversFor,
   createDelivery,
@@ -45,9 +46,9 @@ import {
   tableOrder,
 } from "../api/novo-pedido-client";
 import { novoPedidoAbilities, type NovoPedidoAbilities } from "../model/abilities";
-import { adjustedTotal, discountState, NO_ADJUSTMENTS, type Adjustments, type AdjustPerms, type Approval } from "../model/adjust";
+import { adjustedTotal, approvalLive, discountState, feeState, NO_ADJUSTMENTS, servicePct, serviceState, type Adjustments, type AdjustPerms, type Approval } from "../model/adjust";
 
-import { adjustFeaturesOf, NO_ADJUST_FEATURES } from "../model/adjust-payload";
+import { adjustFeaturesOf, NO_ADJUST_FEATURES, serviceBody } from "../model/adjust-payload";
 import type { SectionAccessContext } from "../../../lib/section-access";
 import {
   addLine,
@@ -684,6 +685,9 @@ export function useNovoPedido(
     typeof (settings as { serviceFeePercent?: unknown } | null | undefined)?.serviceFeePercent === "number"
       ? (settings as { serviceFeePercent: number }).serviceFeePercent
       : null;
+  // O servico DESTA conta (Ajustes): so com o recurso anunciado; vale na
+  // projecao como no servidor (vence o da filial, tambem com a conta pedida).
+  const serviceOverride = adjustFeatures.service && draft.adjust?.service ? servicePct(draft.adjust.service, null) : null;
   const cartCents = useMemo(() => draft.lines.reduce((sum, line) => sum + line.unitCents * line.qty, 0), [draft.lines]);
   const pendingCents = useMemo(
     () => pendingLines({ lines: draft.lines, table: draft.table }).reduce((sum, line) => sum + line.unitCents * line.qty, 0),
@@ -709,29 +713,38 @@ export function useNovoPedido(
   // dados para ela, `null` e a sacola mostra so os fatos. Durante o envio
   // fica a de antes (o progresso anda antes de a leitura voltar).
   const lastProjection = useRef<{ totalCents: number; serviceCents: number } | null>(null);
-  const projection = useMemo(() => {
-    const mesa = draft.table;
-    if (!mesa || !draft.lines.length) return null;
-    if (draft.submit.state === "sending") return lastProjection.current;
-    // A mesa virou (outro cliente, ou livre de novo): ate o gesto do operador
-    // nao se sabe em que conta as linhas entram; nunca na do cliente novo (B2).
-    if (turnNow.kind !== "ok") return null;
-    // Conta pedida com a regra da filial ainda desconhecida: nao se sabe se a
-    // taxa trava ou se a conta reabre.
-    if (mesaView?.requested && allowAfterKnown === null) return null;
-    return projectBill({
-      bill: billVisible ? freshPair?.bill ?? null : null,
-      free: !sessionId,
-      percent: servicePercent,
-      reopening: reopenAtSend(mesa, mesaView, allowAfterRequest),
-      addCents: centsToBill({
-        pendingCents,
-        orders: sessionId ? freshPair?.orders ?? null : [],
-        mesa,
-        hasSession: Boolean(sessionId),
-      }),
-    });
-  }, [allowAfterKnown, allowAfterRequest, billVisible, draft.lines.length, draft.submit.state, draft.table, freshPair, mesaView, pendingCents, servicePercent, sessionId, turnNow]);
+  // A conta com um servico qualquer (o editor do servico mostra o "fica").
+  const projectFor = useCallback(
+    (override: number | null) => {
+      const mesa = draft.table;
+      if (!mesa || !draft.lines.length) return null;
+      // A mesa virou (outro cliente, ou livre de novo): ate o gesto do operador
+      // nao se sabe em que conta as linhas entram; nunca na do cliente novo (B2).
+      if (turnNow.kind !== "ok") return null;
+      // Conta pedida com a regra da filial ainda desconhecida: nao se sabe se a
+      // taxa trava ou se a conta reabre.
+      if (mesaView?.requested && allowAfterKnown === null) return null;
+      return projectBill({
+        bill: billVisible ? freshPair?.bill ?? null : null,
+        free: !sessionId,
+        percent: servicePercent,
+        reopening: reopenAtSend(mesa, mesaView, allowAfterRequest),
+        servicePct: override,
+        addCents: centsToBill({
+          pendingCents,
+          orders: sessionId ? freshPair?.orders ?? null : [],
+          mesa,
+          hasSession: Boolean(sessionId),
+        }),
+      });
+    },
+    [allowAfterKnown, allowAfterRequest, billVisible, draft.lines.length, draft.table, freshPair, mesaView, pendingCents, servicePercent, sessionId, turnNow],
+  );
+  // Durante o envio fica a de antes (o progresso anda antes de a leitura voltar).
+  const projection = useMemo(
+    () => (draft.submit.state === "sending" ? lastProjection.current : projectFor(serviceOverride)),
+    [draft.submit.state, projectFor, serviceOverride],
+  );
   if (draft.submit.state !== "sending") lastProjection.current = projection;
   const mesaState = {
     tables: tableViews,
@@ -920,7 +933,14 @@ export function useNovoPedido(
         : undefined,
     channelOff: draft.channel === "mesa" && !channels.includes("mesa"),
     intake: intakeState,
-    adjust: { perms: adjustPerms, discount: adjustFeatures.discount, limitPct: discountLimitPct },
+    adjust: {
+      perms: adjustPerms,
+      discount: adjustFeatures.discount,
+      fee: adjustFeatures.fee,
+      surcharge: adjustFeatures.surcharge,
+      service: adjustFeatures.service,
+      limitPct: discountLimitPct,
+    },
   });
   const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
   // Os Ajustes como a tela os ve: as secoes deste canal, o desconto contra os
@@ -938,12 +958,17 @@ export function useNovoPedido(
     perms: adjustPerms,
     limitPct: discountLimitPct,
     allowDiscounts,
+    // Na Mesa, so o servico (a rota pede `bill.discount.apply`); o desconto da
+    // conta da mesa continua na Conta.
     any:
-      draft.channel !== "mesa" &&
-      ((adjustFeatures.discount && allowDiscounts) ||
-        adjustFeatures.surcharge ||
-        (draft.channel === "entrega" && adjustFeatures.fee)),
+      draft.channel === "mesa"
+        ? adjustFeatures.service && adjustPerms.discount && abilities.table
+        : (adjustFeatures.discount && allowDiscounts) || adjustFeatures.surcharge || (draft.channel === "entrega" && adjustFeatures.fee),
     discount: discountState(draft.adjust?.discount, itemsTotal(draft.lines), adjustPerms, discountLimitPct),
+    fee: draft.channel === "entrega" ? feeState(draft.adjust?.fee, quotedFee, adjustPerms) : null,
+    service: draft.channel === "mesa" ? serviceState(draft.adjust?.service, adjustPerms) : null,
+    housePct: servicePercent,
+    serviceAfter: (pct: number | null) => (draft.channel === "mesa" ? projectFor(pct) : null),
     totals: adjustTotals,
     quotedFeeCents: quotedFee,
     approvers: (action: string) => approversFor(token, action),
@@ -960,6 +985,7 @@ export function useNovoPedido(
         byName: reply.approver.name,
         upToCents: reply.maxAmountCents,
         at: Date.now(),
+        ...(Number.isFinite(Date.parse(reply.expiresAt)) ? { expiresAt: Date.parse(reply.expiresAt) } : {}),
       };
     },
   };
@@ -1821,7 +1847,7 @@ export function useNovoPedido(
       const current = draftRef.current;
       if (current.created || isFrozen(current)) return;
       setUi({ view: "ajustes", build: null, pop: null, popAnchor: null, qtyKey: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
-      focus(["#aj-row-disc", "#aj-back"]);
+      focus(["#aj-row-disc", "#aj-row-svc", "#aj-back"]);
     },
     closeAdjust: () => {
       setUi({ view: "menu" });
@@ -1833,7 +1859,7 @@ export function useNovoPedido(
       if (!lack) return;
       if (lack.focus === "adjust") {
         setUi({ view: "ajustes", build: null, pop: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
-        focus(["#aj-row-disc", "#aj-back"]);
+        focus(["#aj-row-disc", "#aj-row-svc", "#aj-back"]);
         return;
       }
       const toCart = ["who", "pay", "cash", "wallet", "lines", "brand", "note"].includes(lack.focus);
@@ -2035,6 +2061,7 @@ export function useNovoPedido(
       patch: {
         discount: adjust.discount ? { ...adjust.discount, approval: null } : null,
         fee: adjust.fee ? { ...adjust.fee, approval: null } : null,
+        service: adjust.service ? { ...adjust.service, approval: null } : null,
       },
     });
     if (closedRef.current || unmountedRef.current) holdDraft({ ...current, submit });
@@ -2068,7 +2095,9 @@ export function useNovoPedido(
       if (closedRef.current || unmountedRef.current) return;
       // O servidor mede a distancia de novo ao criar: se a taxa mudou, o
       // operador fica sabendo o total (e o troco) que vale (L2-8).
-      const promisedFee = deliveryFee(current);
+      // A taxa do gerente vale como foi (o servidor nao a recota).
+      const override = (body as { deliveryFeeOverrideCents?: unknown }).deliveryFeeOverrideCents;
+      const promisedFee = typeof override === "number" ? override : deliveryFee(current);
       const recalculated = promisedFee != null && result.deliveryFeeCents != null && result.deliveryFeeCents !== promisedFee;
       const cash = current.payment.method === "dinheiro" ? current.payment.cashCents ?? 0 : 0;
       const landing = recalculated
@@ -2095,8 +2124,12 @@ export function useNovoPedido(
     } catch (error) {
       const verdict = classifyError(error, current.lines);
       if (verdict.kind === "approval") {
+        // A aprovacao venceu: nada foi criado; o gerente confirma de novo (a
+        // cadeia de baixo e outra: sem o return, virava "sem resposta").
         approvalRefused(current, tries);
-      } else if (verdict.kind === "outForbidden") {
+        return;
+      }
+      if (verdict.kind === "outForbidden") {
         // S3: so gerente libera fora do raio. Nada foi criado: o pedido volta
         // a ser editavel, a liberacao sai e a caixa do fora da area diz por
         // que, com "Virar retirada" no foco (no proprio elemento, sem toast).
@@ -2190,6 +2223,13 @@ export function useNovoPedido(
     const where = whereIs(owner, start.key);
     if (where === "taken" || (where === "gone" && persistedRef.current)) {
       leftElsewhere(where === "gone" ? "dropped" : "taken", null);
+      return;
+    }
+    // O servico com outro % e o comprovante do gerente que ja venceu (300 s):
+    // nada sai; o gerente confirma de novo (o servico iria depois dos itens).
+    const svc = adjustFeatures.service ? start.adjust?.service ?? null : null;
+    if (svc?.approval && !approvalLive(svc.approval, Date.now())) {
+      approvalRefused(start, start.submit.tries);
       return;
     }
     sendingRef.current = true;
@@ -2326,7 +2366,27 @@ export function useNovoPedido(
       setUi({ tab: "client", view: "menu" });
       stop({ state: "idle", tries }, "#np-together");
     };
-    const land = (orderId: string) => {
+    /**
+     * 10. O servico DESTA conta (Ajustes), depois do envio: o lancamento
+     * recalcula a conta pela taxa da filial, entao o servico vai por ultimo.
+     * Valor absoluto (repetir grava o mesmo). Recusa ou sem resposta: os itens
+     * ja estao na cozinha; o aviso diz que o servico ficou como estava.
+     */
+    const applyService = async (session: string): Promise<string | null> => {
+      if (!svc) return null;
+      const want = svc.mode === "none" ? 0 : svc.pct;
+      try {
+        const bill = await sessionBill(token, session);
+        await adjustBillService(token, bill.id, serviceBody(svc));
+        return null;
+      } catch (error) {
+        // A primeira tentativa pode ter gravado (a resposta se perdeu).
+        const bill = await sessionBill(token, session).catch(() => null);
+        if (bill && bill.serviceFeeOverridePercent === want) return null;
+        return t(classifyError(error, []).kind === "approval" ? "novoPedido.adjust.service.landedExpired" : "novoPedido.adjust.service.landedFailed");
+      }
+    };
+    const land = (orderId: string, warn: string | null = null) => {
       void queryClient.invalidateQueries({ queryKey: ["tables"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["table-session-bill"] });
@@ -2347,8 +2407,8 @@ export function useNovoPedido(
             orderId,
             code,
             channel: "mesa",
-            tone: "ok",
-            feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
+            tone: warn ? "warn" : "ok",
+            feedback: warn ?? t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
           }),
         window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
       );
@@ -2501,7 +2561,7 @@ export function useNovoPedido(
       const sendBody = tableSendBody(start);
       const key = await stepKey(mesaIdentity("send", start, [orderId, sendBody], round()));
       await sendTableOrder(token, orderId, sendBody, key);
-      land(orderId);
+      land(orderId, await applyService(session));
       return true;
     };
 

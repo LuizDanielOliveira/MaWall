@@ -9,7 +9,7 @@ import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
 import type { Picks, PizzaState } from "./model/builder-model";
 import type { SessionBill, SessionLine, TableView } from "./model/mesa";
-import type { Adjustments, AdjustPerms, AdjustTotals, Approval, DiscountState } from "./model/adjust";
+import type { Adjustments, AdjustPerms, AdjustTotals, Approval, DiscountState, FeeState, ServiceState } from "./model/adjust";
 import type { AdjustFeatures } from "./model/adjust-payload";
 import type { Approver } from "./api/novo-pedido-client";
 
@@ -264,6 +264,14 @@ export type AdjustCtx = {
   any: boolean;
   /** O desconto conferido contra os itens de agora. */
   discount: DiscountState | null;
+  /** A taxa do gerente (entrega), conferida contra quem esta no teclado. */
+  fee: FeeState | null;
+  /** O servico desta conta (mesa), conferido contra quem esta no teclado. */
+  service: ServiceState | null;
+  /** O servico da filial (`settings.view`); sem ele, `null`. */
+  housePct: number | null;
+  /** A conta da mesa depois de lancar com este servico (`null` = o da casa). */
+  serviceAfter: (pct: number | null) => { totalCents: number; serviceCents: number } | null;
   /** Os totais com os ajustes (fora da mesa). */
   totals: AdjustTotals;
   /** A taxa cotada (entrega), sem a do gerente. */

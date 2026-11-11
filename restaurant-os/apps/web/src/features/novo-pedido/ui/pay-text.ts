@@ -7,6 +7,10 @@ export function feeLabel(np: ReturnType<typeof useNp>): string | null {
   if (draft.channel !== "entrega" || draft.created) return null;
   const fee = deliveryFee(draft);
   const address = addressOf(draft);
+  // A taxa do gerente: a que vale, e a cotada ao lado (nunca troca calada).
+  if (fee != null && draft.adjust?.fee) {
+    return t("novoPedido.totals.feeChanged", { amount: np.money(draft.adjust.fee.feeCents), was: np.money(fee) });
+  }
   if (fee != null) return t("novoPedido.totals.fee", { amount: np.money(fee) });
   if (address.quote?.state === "loading") return t("novoPedido.totals.feeLoading");
   if (address.quote?.state === "error") return t("novoPedido.totals.feeRetry");

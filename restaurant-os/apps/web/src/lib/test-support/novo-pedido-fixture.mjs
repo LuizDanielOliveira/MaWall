@@ -121,7 +121,7 @@ export function setupNovoPedido(options = {}) {
     // Mesa (W4): o salao de mentira do teste responde as rotas da mesa.
     // `GET /orders/:id` (o rascunho de pedido de uma sessao que fechou) tambem;
     // as rotas fixas do modal (`direct`, `intake-context`, sugestoes) nao.
-    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/(?!direct$|intake-context$|customer-suggestions)[^/]+|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
+    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/(?!direct$|intake-context$|customer-suggestions)[^/]+|orders\/[^/]+\/(items|send)|bills\/[^/]+\/(?:resume|service)|orders\/session\/.+)$/.test(path)) {
       return options.tableServer(path, init);
     }
     if (path === "/orders/direct") {
@@ -156,7 +156,7 @@ export function setupNovoPedido(options = {}) {
       calls.approvals.push(structuredClone(init.body));
       if (options.approve) return options.approve(init.body, calls.approvals.length);
       if (init.body.code !== "482913") {
-        throw Object.assign(new Error("Codigo invalido"), { status: 401, payload: { code: "MFA_CODE_INVALID" } });
+        throw Object.assign(new Error("Codigo invalido"), { status: 401, payload: { code: "MFA_FACTOR_INVALID" } });
       }
       return {
         approvalToken: `tk-${calls.approvals.length}`,

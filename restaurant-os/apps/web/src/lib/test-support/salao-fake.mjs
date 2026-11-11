@@ -53,7 +53,11 @@ export function salao({ tables, sessions = [], allowAfter = false, pct = 10, bil
   let billGate = null;
   const recalc = (bill) => {
     bill.subtotalCents = bill.items.reduce((sum, item) => sum + item.totalCents, 0);
-    if (bill.status === "OPEN") bill.serviceFeeCents = Math.round(bill.subtotalCents * (pct / 100));
+    // O servico DESTA conta (`PATCH /bills/:id/service`) vence o da filial e
+    // vale com a conta pedida (`recalculateBill` de `bills.service`).
+    if (typeof bill.serviceFeeOverridePercent === "number") {
+      bill.serviceFeeCents = Math.round(bill.subtotalCents * (bill.serviceFeeOverridePercent / 100));
+    } else if (bill.status === "OPEN") bill.serviceFeeCents = Math.round(bill.subtotalCents * (pct / 100));
     bill.totalCents = Math.max(bill.subtotalCents + bill.serviceFeeCents - bill.discountCents, 0);
   };
   const billItem = (item) => ({
@@ -235,6 +239,17 @@ export function salao({ tables, sessions = [], allowAfter = false, pct = 10, bil
       if (table.status === "WAITING_PAYMENT") table.status = "OCCUPIED";
       return { id: session.bill.id, status: "OPEN" };
     }
+    // O servico desta conta (contrato 3): valor absoluto, sem chave (repetir grava o mesmo).
+    match = /^\/bills\/([^/]+)\/service$/.exec(path);
+    if (method === "PATCH" && match) {
+      const session = [...state.sessions.values()].find((item) => item.bill.id === match[1]);
+      if (!session) throw fail("Conta não encontrada", 404);
+      if (session.bill.status === "CLOSED") throw fail("Conta já fechada", 400, { code: "BILL_ALREADY_CLOSED" });
+      session.bill.serviceFeeOverridePercent = body.servicePercent;
+      session.bill.serviceReason = body.reason ?? null;
+      recalc(session.bill);
+      return structuredClone(session.bill);
+    }
     throw new Error(`rota inesperada ${method} ${path}`);
   };
   const server = async (path, init) => {
@@ -272,7 +287,7 @@ export function salao({ tables, sessions = [], allowAfter = false, pct = 10, bil
     const failure = failures.findIndex((item) => item.when(method, path, body));
     const rule = failure >= 0 ? failures.splice(failure, 1)[0] : null;
     if (rule && !rule.afterCommit) throw rule.error();
-    if (!init.idempotencyKey) throw fail("Idempotency-Key e obrigatorio para este comando.");
+    if (!init.idempotencyKey && !/\/service$/.test(path)) throw fail("Idempotency-Key e obrigatorio para este comando.");
     const scope = scopeOf(method, path);
     const receiptKey = `${scope} ${init.idempotencyKey}`;
     const fingerprint = JSON.stringify([path, body ?? null]);
