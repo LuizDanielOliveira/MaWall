@@ -9553,7 +9553,7 @@
       }
     },
     "compact:/app/orders": {
-      "signatureSha256": "e4273fd42dba3fc6ee92c448493fd0c237c4721a59d448bd3cfe6c7029ed743c",
+      "signatureSha256": "a0982b0c0dfc5eae6d7ac7a1f2454f728d81cb253d13de4bcb5c2c54128b34b6",
       "contract": {
         "path": "/app/orders",
         "viewport": "compact",
@@ -9709,15 +9709,15 @@
               "order-detail-panel"
             ],
             "rect4": {
-              "x": 468,
-              "y": 240,
-              "width": 852,
-              "height": 492
+              "x": 444,
+              "y": 204,
+              "width": 876,
+              "height": 528
             },
-            "backgroundColor": "rgb(37, 37, 41)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
+            "borderColor": "rgba(245, 241, 235, 0.66)",
+            "borderRadius": "0px"
           },
           {
             "tag": "section",
@@ -27444,7 +27444,7 @@
       }
     },
     "desktop:/app/orders": {
-      "signatureSha256": "4614d489823dbe4142ef8eae166349b922ce0102fc41d687f61b821988b948b6",
+      "signatureSha256": "3cd22c27cafa1cb77eeaa02f9f64bacb0d4cc7a95becc90eb4e38b9d2eec78d3",
       "contract": {
         "path": "/app/orders",
         "viewport": "desktop",
@@ -27600,15 +27600,15 @@
               "order-detail-panel"
             ],
             "rect4": {
-              "x": 484,
-              "y": 244,
-              "width": 908,
-              "height": 620
+              "x": 460,
+              "y": 208,
+              "width": 932,
+              "height": 656
             },
-            "backgroundColor": "rgb(37, 37, 41)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
+            "borderColor": "rgba(245, 241, 235, 0.66)",
+            "borderRadius": "0px"
           },
           {
             "tag": "section",
@@ -50617,7 +50617,7 @@
       }
     },
     "short:/app/orders": {
-      "signatureSha256": "f9af8414d6edc8838d6abed7b45a06ed4d470b39a996989b5533b49b5e6b560f",
+      "signatureSha256": "8fa7c5924326108eb493e135b373bc053cbbff5572fb0b0267c9f4decc4811c8",
       "contract": {
         "path": "/app/orders",
         "viewport": "short",
@@ -50773,15 +50773,15 @@
               "order-detail-panel"
             ],
             "rect4": {
-              "x": 468,
-              "y": 240,
-              "width": 772,
-              "height": 368
+              "x": 444,
+              "y": 204,
+              "width": 796,
+              "height": 404
             },
-            "backgroundColor": "rgb(37, 37, 41)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
+            "borderColor": "rgba(245, 241, 235, 0.66)",
+            "borderRadius": "0px"
           },
           {
             "tag": "section",
@@ -68473,7 +68473,7 @@
       }
     },
     "tablet-landscape:/app/orders": {
-      "signatureSha256": "469a7a5a6878813dfc593b7aff4159549a27c6708f2e5fed6220142139c6f518",
+      "signatureSha256": "715b77b5ba6e696cbe001fa123ec69e0e6911f5829d6db3bb94297de78caf3cc",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-landscape",
@@ -68629,15 +68629,15 @@
               "order-detail-panel"
             ],
             "rect4": {
-              "x": 444,
-              "y": 276,
-              "width": 544,
-              "height": 464
+              "x": 428,
+              "y": 240,
+              "width": 560,
+              "height": 500
             },
-            "backgroundColor": "rgb(37, 37, 41)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
+            "borderColor": "rgba(245, 241, 235, 0.66)",
+            "borderRadius": "0px"
           },
           {
             "tag": "section",
@@ -86277,7 +86277,7 @@
       }
     },
     "tablet-portrait:/app/orders": {
-      "signatureSha256": "2a746abf89afe748accdc5dfbe3fdd4aaad0d7bb0e5290a7ab38b3027cbd04a0",
+      "signatureSha256": "a89e0878408e14cdb1fbc1d52204a034dc1552aeb57e3eb3c7fba5a553b55d8a",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-portrait",
@@ -86433,15 +86433,15 @@
               "order-detail-panel"
             ],
             "rect4": {
-              "x": 436,
-              "y": 268,
-              "width": 304,
-              "height": 736
+              "x": 420,
+              "y": 232,
+              "width": 320,
+              "height": 772
             },
-            "backgroundColor": "rgb(37, 37, 41)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
+            "borderColor": "rgba(245, 241, 235, 0.66)",
+            "borderRadius": "0px"
           },
           {
             "tag": "section",
@@ -108616,7 +108616,7 @@
       }
     },
     "wide:/app/orders": {
-      "signatureSha256": "82a1c36113407665fcfdb38dd0f3253f68272032111797d597ae240c17bf7170",
+      "signatureSha256": "1a3ab11ad890f6158ef6a209f0e31f37bc4f2888f217de12c6da21c5eebe0627",
       "contract": {
         "path": "/app/orders",
         "viewport": "wide",
@@ -108772,15 +108772,15 @@
               "order-detail-panel"
             ],
             "rect4": {
-              "x": 544,
-              "y": 200,
-              "width": 1328,
-              "height": 680
+              "x": 520,
+              "y": 164,
+              "width": 1352,
+              "height": 716
             },
-            "backgroundColor": "rgb(37, 37, 41)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(255, 255, 255, 0.1)",
-            "borderRadius": "12px"
+            "borderColor": "rgba(245, 241, 235, 0.66)",
+            "borderRadius": "0px"
           },
           {
             "tag": "section",
