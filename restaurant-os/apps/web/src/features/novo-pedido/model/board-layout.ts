@@ -115,7 +115,7 @@ type Best = { cols: number; rows: number; colW: number; lines: number[]; packed?
 export const fold = (value: string) =>
   String(value || "")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
 /**
@@ -125,10 +125,10 @@ export const fold = (value: string) =>
  */
 export function glue(value: string) {
   return String(value)
-    .replace(/(\p{L})-(\p{L})/gu, "$1‑$2")
-    .replace(/(\d) (L|ml|g|kg|un\.?|litros?|pedaços)(?=[\s),.]|$)/g, "$1 $2")
-    .replace(/ - /g, " - ")
-    .replace(/ (\d[\d,.]{0,6})$/, " $1");
+    .replace(/(\p{L})-(\p{L})/gu, "$1\u2011$2")
+    .replace(/(\d) (L|ml|g|kg|un\.?|litros?|peda\u00e7os)(?=[\s),.]|$)/g, "$1\u00a0$2")
+    .replace(/ - /g, "\u00a0- ")
+    .replace(/ (\d[\d,.]{0,6})$/, "\u00a0$1");
 }
 
 export const wordsOf = (value: string) => String(value).split(/ +/).filter(Boolean);
@@ -171,7 +171,7 @@ export function shortPrice(cents: number) {
   const r = Math.round(cents);
   const whole = String(Math.floor(Math.abs(r) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const d = Math.abs(r) % 100;
-  return (r < 0 ? "−" : "") + whole + (d ? "," + String(d).padStart(2, "0") : "");
+  return (r < 0 ? "\u2212" : "") + whole + (d ? "," + String(d).padStart(2, "0") : "");
 }
 
 /** O prefixo comum das opcoes, cortado em palavra; so quando sobra nome em todas. */
@@ -526,10 +526,10 @@ export function boardBlocks(
   const needW = (col: readonly BoardCell[], fs: number, g: Geometry) => {
     const sp = m.espaco(fs);
     const idx = col.filter((x): x is number => typeof x === "number");
-    // a linha recolhida ("Sobremesas · 10 >", 16 px) tambem precisa caber inteira
+    // a linha recolhida ("Sobremesas \u00b7 10 >", 16 px) tambem precisa caber inteira
     const recMin = col.reduce<number>((a, x) => {
       if (typeof x !== "object" || !x.rec) return a;
-      const w = wordsOf(`${x.cab} · ${x.n}`).reduce((s, w2) => s + m.nome(w2, 16) + m.espaco(16), 0) + 56;
+      const w = wordsOf(`${x.cab} \u00b7 ${x.n}`).reduce((s, w2) => s + m.nome(w2, 16) + m.espaco(16), 0) + 56;
       return Math.max(a, w);
     }, 0);
     for (let w = Math.max(cfg.minColW, Math.ceil(recMin)); w <= cfg.maxColW; w += 2) {
@@ -635,7 +635,7 @@ export function boardBlocks(
 /*
  * "TUDO" PARCIAL: o cardapio nunca abre numa categoria so por falta de espaco.
  * Se o Tudo inteiro nao cabe, recolhe a MAIOR categoria numa linha
- * "Sabor que vicia · 24 >" e tenta de novo, ate caber. A ordem se mantem.
+ * "Sabor que vicia \u00b7 24 >" e tenta de novo, ate caber. A ordem se mantem.
  */
 export function boardTudo(
   itens: readonly BoardItem[],
