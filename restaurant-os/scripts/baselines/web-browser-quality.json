@@ -50477,7 +50477,7 @@
       }
     },
     "short:/app/orders": {
-      "signatureSha256": "ac3ae25a076281129ff026de4151ee8b47baadc72059344e01154b76c69ecc63",
+      "signatureSha256": "d3d89459641dc37809bc4d7cba1f36694b031fb2fcbc9724970292e6927c43d0",
       "contract": {
         "path": "/app/orders",
         "viewport": "short",
@@ -50496,8 +50496,8 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 33,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 29,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
         "visibleLandmarkCount": 6,
@@ -50919,72 +50919,6 @@
             "color": "rgba(32, 28, 24, 0.75)",
             "borderColor": "rgba(40, 32, 24, 0.12)",
             "borderRadius": "999px"
-          },
-          {
-            "tag": "summary",
-            "id": null,
-            "classes": [],
-            "rect4": {
-              "x": 944,
-              "y": 72,
-              "width": 144,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "999px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "orders-store-option"
-            ],
-            "rect4": {
-              "x": 804,
-              "y": 224,
-              "width": 84,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "orders-store-option"
-            ],
-            "rect4": {
-              "x": 896,
-              "y": 224,
-              "width": 84,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "orders-store-option"
-            ],
-            "rect4": {
-              "x": 988,
-              "y": 224,
-              "width": 84,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(32, 28, 24)",
-            "borderColor": "rgba(40, 32, 24, 0.12)",
-            "borderRadius": "12px"
           },
           {
             "tag": "button",
