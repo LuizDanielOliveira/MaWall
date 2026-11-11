@@ -1161,7 +1161,7 @@ export class BillsService {
       const approver =
         percent !== null && percent !== 0 ? await authorize(tx, percent) : null;
       await tx.bill.update({
-        where: { id: bill.id },
+        where: { id: bill.id, tenantId: user.tenantId },
         data: {
           serviceFeeOverridePercent: percent,
           serviceReason: reasoned?.reason ?? null,
