@@ -31,6 +31,7 @@ import {
   type PageRange,
 } from "../model/builder-model";
 import { fold, lineCount, wordsOf } from "../model/catalog-model";
+import { OPTION_GRID, optionLayout, type OptionText } from "../model/option-layout";
 import { Money, Pager } from "./bits";
 import { sheetFont, tabular, textWidth } from "./text-measure";
 import { roveKeys } from "./rove";
@@ -575,38 +576,27 @@ function GroupsBody({
                   })}
                 </div>
               ) : (
-                <div
-                  className="np-opts"
-                  role={style === "radio" ? "radiogroup" : "group"}
-                  onKeyDown={(event) => roveKeys(event, 1)}
-                >
-                  {options.map((option, optionIndex) => {
+                <OptionChips
+                  radio={style === "radio"}
+                  focusIndex={selectedIndex}
+                  digits={showDigits}
+                  firstMark={index === 0}
+                  maxHeight={box.h ? box.h - CHIPS_RESERVE : undefined}
+                  items={options.map((option) => {
                     const on = Boolean(build.picks[group.id]?.[option.id]);
-                    return (
-                      <button
-                        type="button"
-                        key={option.id}
-                        className="np-chip"
-                        data-rv=""
-                        tabIndex={optionIndex === selectedIndex ? 0 : -1}
-                        data-first={index === 0 && optionIndex === 0 ? "" : undefined}
-                        role={style === "radio" ? "radio" : undefined}
-                        aria-checked={style === "radio" ? on : undefined}
-                        aria-pressed={style === "radio" ? undefined : on}
-                        aria-disabled={style !== "radio" && !on && count >= max ? "true" : undefined}
-                        onClick={() => pick(group, option, 1)}
-                      >
-                        {showDigits && optionIndex < 9 ? (
-                          <span className="np-kbd" aria-hidden="true">
-                            {optionIndex + 1}
-                          </span>
-                        ) : null}
-                        {option.name}
-                        {option.priceCents ? <span className="np-pr">+{np.money(option.priceCents)}</span> : null}
-                      </button>
-                    );
+                    return {
+                      id: option.id,
+                      name: option.name,
+                      price: option.priceCents ? `+${np.money(option.priceCents)}` : null,
+                      on,
+                      disabled: style !== "radio" && !on && count >= max,
+                    };
                   })}
-                </div>
+                  onPick={(id) => {
+                    const option = options.find((item) => item.id === id);
+                    if (option) pick(group, option, 1);
+                  }}
+                />
               )}
             </section>
           );
@@ -861,23 +851,14 @@ function PizzaBody({
             <h4 className="np-sec-h" id="np-g-size">
               {t("novoPedido.build.size")}
             </h4>
-            <div className="np-opts" role="radiogroup" onKeyDown={(event) => roveKeys(event, 1)}>
-              {sizes.map((size, index) => (
-                <button
-                  type="button"
-                  key={size.id}
-                  className="np-chip"
-                  data-rv=""
-                  tabIndex={(build.sizeId ? size.id === build.sizeId : index === 0) ? 0 : -1}
-                  data-first={index === 0 ? "" : undefined}
-                  role="radio"
-                  aria-checked={build.sizeId === size.id}
-                  onClick={() => setUi({ build: { ...build, sizeId: size.id } })}
-                >
-                  {size.name}
-                </button>
-              ))}
-            </div>
+            <OptionChips
+              radio
+              focusIndex={Math.max(0, sizes.findIndex((size) => size.id === build.sizeId))}
+              firstMark
+              maxHeight={PIZZA_CHIPS_H}
+              items={sizes.map((size) => ({ id: size.id, name: size.name, price: null, on: build.sizeId === size.id, disabled: false }))}
+              onPick={(id) => setUi({ build: { ...build, sizeId: id } })}
+            />
           </section>
         ) : null}
         <section className="np-group np-flvgroup" role="group" aria-labelledby="np-g-flv" data-miss={missingFlavors ? "" : undefined}>
@@ -1001,32 +982,145 @@ function PizzaExtraGroup({ group, build, n }: { group: ModifierGroup; build: Bui
         {t("novoPedido.build.otherGroup", { n, name: group.name })}
         <small>{groupMin(group) > 0 ? t("novoPedido.build.required", { count: groupMin(group) }) : t("novoPedido.build.optionalAny")}</small>
       </h4>
-      <div className="np-opts" role={style === "radio" ? "radiogroup" : "group"} onKeyDown={(event) => roveKeys(event, 1)}>
-        {options.map((option, index) => {
+      <OptionChips
+        radio={style === "radio"}
+        focusIndex={Math.max(0, options.findIndex((option) => build.picks[group.id]?.[option.id]))}
+        maxHeight={PIZZA_CHIPS_H}
+        items={options.map((option) => {
           const on = Boolean(build.picks[group.id]?.[option.id]);
+          return {
+            id: option.id,
+            name: option.name,
+            price: option.priceCents ? `+${np.money(option.priceCents)}` : null,
+            on,
+            disabled: style !== "radio" && !on && count >= groupMax(group),
+          };
+        })}
+        onPick={(id) => {
+          const result = pickOption(build.picks, group, id, 1);
+          setUi({ build: { ...build, picks: result.picks } });
+        }}
+      />
+    </section>
+  );
+}
+
+/** Reserva da coluna para o cabecalho do grupo, a linha do que ja foi escolhido e o paginador dos grupos. */
+const CHIPS_RESERVE = EARLIER_H + PAGER_H + 20 + 36;
+/** Na pizza, cada grupo de opcoes (tamanho, massa e borda...) mostra ate 2 linhas e o paginador: os sabores ficam com o resto. */
+const PIZZA_CHIPS_H = 2 * (OPTION_GRID.pad + 2 * OPTION_GRID.line + OPTION_GRID.price) + OPTION_GRID.gap + PAGER_H + OPTION_GRID.gap;
+
+type ChipItem = OptionText & { id: string; on: boolean; disabled: boolean };
+
+/**
+ * AS OPCOES DE UM GRUPO EM GRADE (massa e borda, tamanho, extras). As colunas
+ * saem da largura medida: o nome quebra em ate 2 linhas sem cortar e o preco
+ * fica na linha dele, entao um chip nunca passa por cima do vizinho. O que
+ * nao cabe na altura pagina ("1 de 2"); a pagina segue a opcao do topo se a
+ * caixa mudar.
+ */
+function OptionChips({
+  items,
+  radio,
+  focusIndex,
+  digits = false,
+  firstMark = false,
+  maxHeight,
+  onPick,
+}: {
+  items: ChipItem[];
+  radio: boolean;
+  focusIndex: number;
+  digits?: boolean;
+  firstMark?: boolean;
+  maxHeight?: number;
+  onPick: (id: string) => void;
+}) {
+  const { t } = useNp();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const box = useBox(ref);
+  const [page, setPage] = useState(0);
+  const texts = items.map((item) => `${item.name}|${item.price ?? ""}`).join("\n");
+  const layout = useMemo(() => {
+    const element = ref.current;
+    const nameFont = element ? sheetFont(element, 700, "--ros-text-sm", "--ros-font-ui") : "";
+    const priceFont = element ? sheetFont(element, 650, "--ros-text-xs", "--ros-font-ui") : "";
+    const measure = element
+      ? { name: (text: string) => textWidth(text, nameFont), price: (text: string) => textWidth(tabular(text), priceFont) }
+      : null;
+    const { cols, spans, rowStarts, rowHeights } = optionLayout(box.w, items, measure, digits);
+    const itemOfRow = (row: number) => (row < rowStarts.length ? rowStarts[row] : items.length);
+    const pages =
+      maxHeight && maxHeight > 0 && rowHeights.length
+        ? pagesByHeight(rowHeights, { height: maxHeight, gap: OPTION_GRID.gap, pager: PAGER_H + OPTION_GRID.gap }).map(
+            ([from, to]): PageRange => [itemOfRow(from), itemOfRow(to)],
+          )
+        : [[0, items.length] as PageRange];
+    return { cols, spans, pages };
+    // `texts` resume os nomes e precos: a medida so muda quando eles mudam.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box.w, texts, digits, maxHeight]);
+  const lastPages = useRef(layout.pages);
+  useLayoutEffect(() => {
+    const before = lastPages.current;
+    lastPages.current = layout.pages;
+    if (before === layout.pages || page === 0) return;
+    const next = keepTop(before, page, layout.pages);
+    if (next !== page) setPage(next);
+  }, [layout.pages, page]);
+  const current = clamp(page, 0, layout.pages.length - 1);
+  const [from, to] = layout.pages[current];
+  return (
+    <>
+      <div
+        className="np-opts np-optgrid"
+        ref={ref}
+        role={radio ? "radiogroup" : "group"}
+        style={{ ["--np-opt-cols" as string]: String(layout.cols) }}
+        onKeyDown={(event) => roveKeys(event, layout.cols)}
+      >
+        {items.slice(from, to).map((item, offset) => {
+          const index = from + offset;
           return (
             <button
               type="button"
-              key={option.id}
+              key={item.id}
               className="np-chip"
               data-rv=""
-              tabIndex={index === 0 ? 0 : -1}
-              role={style === "radio" ? "radio" : undefined}
-              aria-checked={style === "radio" ? on : undefined}
-              aria-pressed={style === "radio" ? undefined : on}
-              aria-disabled={style !== "radio" && !on && count >= groupMax(group) ? "true" : undefined}
-              onClick={() => {
-                const result = pickOption(build.picks, group, option.id, 1);
-                setUi({ build: { ...build, picks: result.picks } });
-              }}
+              tabIndex={index === clamp(focusIndex, from, to - 1) ? 0 : -1}
+              data-first={firstMark && index === 0 ? "" : undefined}
+              style={layout.spans[index] > 1 ? { gridColumn: `span ${layout.spans[index]}` } : undefined}
+              role={radio ? "radio" : undefined}
+              aria-checked={radio ? item.on : undefined}
+              aria-pressed={radio ? undefined : item.on}
+              aria-disabled={item.disabled ? "true" : undefined}
+              onClick={() => onPick(item.id)}
             >
-              <span className="np-nm">{option.name}</span>
-              {option.priceCents ? <span className="np-pr">+{np.money(option.priceCents)}</span> : null}
+              {digits && index < 9 ? (
+                <span className="np-kbd" aria-hidden="true">
+                  {index + 1}
+                </span>
+              ) : null}
+              <span className="np-ctx">
+                <span className="np-nm">{item.name}</span>
+                {item.price ? <span className="np-pr">{item.price}</span> : null}
+              </span>
             </button>
           );
         })}
       </div>
-    </section>
+      {layout.pages.length > 1 ? (
+        <Pager
+          page={current}
+          pages={layout.pages.length}
+          dots={false}
+          label={t("novoPedido.catalog.page", { page: current + 1, pages: layout.pages.length })}
+          prevLabel={t("novoPedido.build.optionsPrev")}
+          nextLabel={t("novoPedido.build.optionsNext")}
+          onPage={setPage}
+        />
+      ) : null}
+    </>
   );
 }
 

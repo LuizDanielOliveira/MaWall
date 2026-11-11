@@ -182,6 +182,8 @@ const enUSNovoPedido = {
       flavorPausedAria: "{{name}}, paused",
       flavorsPrev: "Previous flavors",
       flavorsNext: "More flavors",
+      optionsPrev: "Previous options",
+      optionsNext: "More options",
     },
     cart: {
       region: "Bag",
