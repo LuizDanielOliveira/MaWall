@@ -27,13 +27,28 @@ export const REASON_MIN = 3;
 export const REASON_MAX = 60;
 export const SURCHARGE_LABEL_MIN = 3;
 export const SURCHARGE_LABEL_MAX = 24;
+/** Teto da taxa de entrega trocada (contrato 2). */
+export const FEE_MAX_CENTS = 50000;
 
 export const REASON_CODES = ["courtesy", "houseError", "frequent", "other"] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
 export type Reason = { code: ReasonCode | null; other: string };
 
-/** Quem confirmou (o gerente, no aparelho do caixa), e ate quanto. */
-export type Approval = { token: string; byId: string; byName: string; upToCents: number; at: number };
+/**
+ * Quem confirmou (o gerente, no aparelho do caixa), e ate quanto. Vale 300 s
+ * e UMA vez (contrato 1): `expiresAt` e o fim (ms), quando o servidor diz.
+ */
+export type Approval = { token: string; byId: string; byName: string; upToCents: number; at: number; expiresAt?: number };
+
+/** A validade do comprovante do gerente (contrato 1). */
+export const APPROVAL_TTL_MS = 300_000;
+
+/** O comprovante ainda vale agora? (margem de 10 s para a viagem do envio) */
+export function approvalLive(approval: Approval | null | undefined, now: number): boolean {
+  if (!approval) return false;
+  const end = typeof approval.expiresAt === "number" && Number.isFinite(approval.expiresAt) ? approval.expiresAt : approval.at + APPROVAL_TTL_MS;
+  return now < end - 10_000;
+}
 
 export type DiscountAdj = {
   mode: "brl" | "pct";
@@ -102,10 +117,15 @@ export function discountCentsOf(adj: Pick<DiscountAdj, "mode" | "value">, baseCe
   return adj.mode === "pct" ? pctOf(baseCents, adj.value) : adj.value;
 }
 
-/** O desconto pede o gerente para quem esta no teclado? */
+/**
+ * O desconto pede o comprovante do gerente para quem esta no teclado? De
+ * R$ 50 em diante, SEMPRE (o gerente no teclado confirma com o proprio codigo:
+ * sem o comprovante o servidor pediria o step-up dele, contrato 2); abaixo,
+ * so quem nao tem `bill.discount.apply`.
+ */
 export function discountNeedsApproval(cents: number, perms: AdjustPerms): boolean {
-  if (perms.discountHigh) return false;
-  return !perms.discount || cents >= DISCOUNT_APPROVAL_CENTS;
+  if (cents >= DISCOUNT_APPROVAL_CENTS) return true;
+  return !perms.discount;
 }
 
 export type DiscountState = {
@@ -166,7 +186,9 @@ export type EditProblem = {
     | "writeReason"
     | "sameFee"
     | "sayFee"
+    | "feeMax"
     | "servicePct"
+    | "sameService"
     | "nameSurcharge"
     | "surchargeMax";
   /** Valor para o texto (a base dos itens, o teto). */
@@ -207,6 +229,7 @@ export function reasonProblem(reason: Reason): EditProblem | null {
 export function feeProblem(input: { raw: string; feeCents: number | null; quotedCents: number | null; reason: Reason }): EditProblem | null {
   if (!String(input.raw ?? "").trim() || input.feeCents === null) return { key: "sayFee", soft: true };
   if (input.feeCents === input.quotedCents) return { key: "sameFee" };
+  if (input.feeCents > FEE_MAX_CENTS) return { key: "feeMax", cents: FEE_MAX_CENTS };
   return reasonProblem(input.reason);
 }
 
@@ -216,6 +239,22 @@ export function effectiveFee(adj: FeeAdj | null | undefined, quotedCents: number
   return adj ? adj.feeCents : quotedCents;
 }
 
+export type FeeState = {
+  cents: number;
+  quotedCents: number;
+  /** Sem a permissao e sem a aprovacao da taxa EXATA: o gerente confirma de novo. */
+  reauth: boolean;
+  ok: boolean;
+};
+
+/** A taxa trocada, conferida contra quem esta no teclado (nula sem cotacao). */
+export function feeState(adj: FeeAdj | null | undefined, quotedCents: number | null, perms: AdjustPerms): FeeState | null {
+  if (!adj || quotedCents === null) return null;
+  const approved = adj.approval !== null && adj.approval.upToCents === adj.feeCents;
+  const reauth = !perms.fee && !approved;
+  return { cents: adj.feeCents, quotedCents, reauth, ok: !reauth };
+}
+
 /** "Metade" da taxa cotada, ao centavo de cima (R$ 7,25 -> R$ 3,63). */
 export function halfFee(quotedCents: number): number {
   return Math.ceil(quotedCents / 2);
@@ -223,26 +262,46 @@ export function halfFee(quotedCents: number): number {
 
 /* ------------------------------ servico ------------------------------- */
 
-export function servicePct(adj: ServiceAdj | null | undefined, housePct: number): number {
+/** O % de servico que vale: o do ajuste, ou o da casa. */
+export function servicePct(adj: ServiceAdj | null | undefined, housePct: number | null): number | null {
   if (!adj) return housePct;
   return adj.mode === "none" ? 0 : adj.pct;
 }
 
-/** Tirar os 10% e do caixa (com motivo); outro % e do gerente. */
+/**
+ * Tirar o servico e do caixa (com motivo, `bill.discount.apply`); outro % e
+ * do gerente (`bill.service.adjust` ou o comprovante dele, com o % EXATO).
+ */
 export function serviceNeedsApproval(mode: ServiceAdj["mode"] | "house", perms: AdjustPerms): boolean {
-  if (mode === "house") return false;
-  if (mode === "none") return !perms.discount && !perms.service;
+  if (mode !== "custom") return false;
   return !perms.service;
 }
 
-export function serviceProblem(input: { mode: ServiceAdj["mode"] | "house"; raw: string; reason: Reason }): EditProblem | null {
+export type ServiceState = {
+  pct: number;
+  /** Outro % sem a permissao e sem a aprovacao do % exato: o gerente confirma de novo. */
+  reauth: boolean;
+  ok: boolean;
+};
+
+/** O servico ajustado, conferido contra quem esta no teclado. */
+export function serviceState(adj: ServiceAdj | null | undefined, perms: AdjustPerms): ServiceState | null {
+  if (!adj) return null;
+  const pct = adj.mode === "none" ? 0 : adj.pct;
+  const approved = adj.approval !== null && adj.approval.upToCents === pct;
+  const reauth = serviceNeedsApproval(adj.mode, perms) && !approved;
+  return { pct, reauth, ok: !reauth };
+}
+
+export function serviceProblem(input: { mode: ServiceAdj["mode"] | "house"; raw: string; reason: Reason; housePct?: number | null }): EditProblem | null {
   if (input.mode === "house") return null;
   if (input.mode === "custom") {
     const text = String(input.raw ?? "").trim();
     const pct = Number(text);
-    if (!text || !Number.isInteger(pct) || pct < 1 || pct > SERVICE_MAX_PCT) {
+    if (!text || !/^\d+$/.test(text) || pct < 1 || pct > SERVICE_MAX_PCT) {
       return { key: "servicePct", soft: !text };
     }
+    if (input.housePct != null && pct === input.housePct) return { key: "sameService", pct };
   }
   return reasonProblem(input.reason);
 }
@@ -251,7 +310,7 @@ export function serviceProblem(input: { mode: ServiceAdj["mode"] | "house"; raw:
 
 export function surchargeProblem(input: { label: string; raw: string; cents: number | null }): EditProblem | null {
   const label = input.label.trim();
-  if (label.length < SURCHARGE_LABEL_MIN) return { key: "nameSurcharge", soft: !label };
+  if (label.length < SURCHARGE_LABEL_MIN || label.length > SURCHARGE_LABEL_MAX) return { key: "nameSurcharge", soft: !label };
   if (!String(input.raw ?? "").trim() || input.cents === null) return { key: "sayValue", soft: true };
   if (input.cents <= 0) return { key: "positive" };
   if (input.cents > SURCHARGE_MAX_CENTS) return { key: "surchargeMax", cents: SURCHARGE_MAX_CENTS };
@@ -293,28 +352,6 @@ export function adjustedTotal(input: {
   };
 }
 
-/** A conta da mesa com o servico e o desconto: conta + servico - desconto. */
-export function tableBill(input: {
-  subCents: number;
-  housePct: number;
-  adjust: Adjustments | null | undefined;
-  perms: AdjustPerms;
-}) {
-  const adjust = input.adjust ?? NO_ADJUSTMENTS;
-  const pct = servicePct(adjust.service, input.housePct);
-  const serviceCents = pctOf(input.subCents, pct * 10);
-  const discount = discountState(adjust.discount, input.subCents, input.perms);
-  const discountCents = discountInTotal(discount);
-  return {
-    subCents: input.subCents,
-    pct,
-    serviceCents,
-    discountCents,
-    discount,
-    totalCents: Math.max(0, input.subCents + serviceCents - discountCents),
-  };
-}
-
 /** O Falta dos ajustes: desconto maior que os itens, ou o gerente que falta. */
 export function adjustMissing(state: DiscountState | null): "adjustDiscount" | "approveDiscount" | null {
   if (!state) return null;
@@ -346,6 +383,7 @@ export const PAPER = Object.freeze({
   fee: "TAXA DE ENTREGA",
   service: "SERVICO",
   noService: "SEM SERVICO",
+  tableBill: "CONTA DA MESA",
   total: "TOTAL",
   approved: "APROVADO",
 });

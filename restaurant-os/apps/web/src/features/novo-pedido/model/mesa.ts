@@ -337,6 +337,8 @@ export type SessionBill = {
   serviceFeeCents: number;
   discountCents: number;
   totalCents: number;
+  /** O servico desta conta (contrato 5): `null` = o da casa. */
+  serviceFeeOverridePercent?: number | null;
   paidCents?: number;
   items?: Array<{ id: string; nameSnapshot: string; quantity: number; totalCents: number }>;
   splits?: unknown[];
@@ -398,9 +400,15 @@ export function projectBill(input: {
   percent: number | null;
   reopening: boolean;
   addCents: number | null;
+  /**
+   * O servico DESTA conta (Ajustes, `PATCH /bills/:id/service`): vence o da
+   * filial e vale tambem com a conta pedida (`recalculateBill` do servidor).
+   */
+  servicePct?: number | null;
 }): { totalCents: number; serviceCents: number } | null {
   if (input.addCents == null) return null;
-  const percent = input.percent;
+  const override = input.servicePct ?? null;
+  const percent = override ?? input.percent;
   if (input.free) {
     // Mesa livre: a conta nasce no envio, aberta e sem desconto.
     if (percent == null) return null;
@@ -409,7 +417,7 @@ export function projectBill(input: {
   }
   const bill = input.bill;
   if (!bill) return null;
-  const open = bill.status === "OPEN" || input.reopening;
+  const open = bill.status === "OPEN" || input.reopening || override !== null;
   if (open && percent == null) return null;
   const subtotal = bill.subtotalCents + input.addCents;
   const service = open ? serviceFeeOf(subtotal, percent as number) : bill.serviceFeeCents;

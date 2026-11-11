@@ -16,7 +16,7 @@
 import { isFrozen, sentKeys, type Channel, type Draft, type Line } from "./draft";
 import { addressOf, clientMissing, deliveryFee, deliveryNoteRoom, noteSize } from "./entrega";
 import type { TableView } from "./mesa";
-import { adjustedTotal, adjustMissing, discountState, type AdjustPerms } from "./adjust";
+import { adjustedTotal, adjustMissing, discountState, feeState, serviceState, type AdjustPerms } from "./adjust";
 
 export type MissingCode =
   | "finishBuild"
@@ -59,7 +59,9 @@ export type MissingCode =
   | "phoneShort"
   | "adjustDiscount"
   | "approveDiscount"
-  | "adjustOff";
+  | "adjustOff"
+  | "approveFee"
+  | "approveService";
 
 export type Missing = {
   code: MissingCode;
@@ -154,7 +156,7 @@ export type RuleContext = {
    * anunciou o desconto (`order-discount`). Sem o anuncio, o desconto que ja
    * estava no rascunho nunca sai calado: o envio espera tirar.
    */
-  adjust?: { perms: AdjustPerms; discount: boolean; limitPct?: number | null };
+  adjust?: { perms: AdjustPerms; discount: boolean; fee?: boolean; surcharge?: boolean; service?: boolean; limitPct?: number | null };
 };
 
 /** Permissoes que nao mexem no total (o total nao depende de quem aprova). */
@@ -364,6 +366,24 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
     const state = discountState(draft.adjust.discount, itemsTotal(draft.lines), ctx.adjust?.perms ?? TOTAL_PERMS, ctx.adjust?.limitPct ?? null);
     const code = adjustMissing(state);
     if (code) return { code, count: state?.cents, focus: "adjust" };
+  }
+  // A taxa do gerente e o acrescimo: sem o anuncio, nunca saem calados; a
+  // taxa sem a aprovacao exata (venceu, ou e de outro valor) pede o gerente.
+  if (channel === "entrega" && draft.adjust?.fee && !isFrozen(draft)) {
+    if (ctx.adjust && ctx.adjust.fee === false) return { code: "adjustOff", focus: "adjust" };
+    const quoted = deliveryFee({ channel: "entrega", address: draft.address ?? null });
+    const fee = feeState(draft.adjust.fee, quoted, ctx.adjust?.perms ?? TOTAL_PERMS);
+    if (fee?.reauth) return { code: "approveFee", count: fee.cents, focus: "adjust" };
+  }
+  if (channel !== "mesa" && draft.adjust?.surcharge && !isFrozen(draft) && ctx.adjust && ctx.adjust.surcharge === false) {
+    return { code: "adjustOff", focus: "adjust" };
+  }
+  // O servico da mesa: sem o anuncio (ou sem `bill.discount.apply`, que a
+  // rota pede), nunca sai calado; outro % sem a aprovacao exata pede o gerente.
+  if (channel === "mesa" && draft.adjust?.service && !isFrozen(draft)) {
+    if (ctx.adjust && (ctx.adjust.service === false || !ctx.adjust.perms.discount)) return { code: "adjustOff", focus: "adjust" };
+    const service = serviceState(draft.adjust.service, ctx.adjust?.perms ?? TOTAL_PERMS);
+    if (service?.reauth) return { code: "approveService", count: service.pct, focus: "adjust" };
   }
   const name = draft.customer.name.trim();
   if ((channel === "retirada" || channel === "balcao") && name.length === 1) {

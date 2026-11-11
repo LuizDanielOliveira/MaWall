@@ -169,6 +169,18 @@ export function sessionBill(token: string, tableSessionId: string) {
 }
 
 /**
+ * `PATCH /bills/:id/service` (contrato 3): o servico DESTA conta. Valor
+ * absoluto (repetir grava o mesmo); `null` volta ao da casa.
+ */
+export function adjustBillService(
+  token: string,
+  billId: string,
+  body: { servicePercent: number | null; reason?: string; note?: string; approvalToken?: string },
+) {
+  return apiFetch<SessionBill>(`/bills/${billId}/service`, { method: "PATCH", token, body });
+}
+
+/**
  * O que o servidor sabe do pedido manual (S1): recursos ligados, loja online
  * pausada ou fechada, preparo e marcas, para quem so tem `order.create`.
  * 404 (servidor anterior a S1) = nenhum recurso: a tela fica como hoje.

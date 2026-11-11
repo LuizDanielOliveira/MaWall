@@ -9,7 +9,7 @@
  *
  * Comentario sem acento (catraca de i18n).
  */
-import { discountCentsOf, type Adjustments, type Reason, type ReasonCode } from "./adjust";
+import { discountCentsOf, type Adjustments, type Reason, type ReasonCode, type ServiceAdj } from "./adjust";
 
 /** Os recursos que o servidor anuncia em `GET /orders/intake-context`. */
 export const ADJUST_FEATURE = Object.freeze({
@@ -132,4 +132,15 @@ export function canonicalAdjustments(fields: AdjustmentFields): unknown[] {
       fields.deliveryFeeOverrideNote ?? null,
     ],
   ];
+}
+
+/** O corpo do `PATCH /bills/:id/service` (contrato 3): o % exato, o motivo e o comprovante. */
+export function serviceBody(adj: ServiceAdj): { servicePercent: number; reason: ReasonBody; note?: string; approvalToken?: string } {
+  const reason = reasonBody(adj.reason);
+  return {
+    servicePercent: adj.mode === "none" ? 0 : adj.pct,
+    reason: reason.reason,
+    ...(reason.note ? { note: reason.note } : {}),
+    ...(adj.mode === "custom" && adj.approval ? { approvalToken: adj.approval.token } : {}),
+  };
 }
