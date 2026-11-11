@@ -8,6 +8,7 @@ import {
   PreconditionFailedException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { effectiveActorId } from '../auth/effective-actor';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import {
@@ -2886,6 +2887,8 @@ export class DeliveryService {
           status: true,
           totalCents: true,
           deliveryFeeCents: true,
+          // O "% da taxa" do entregador e sobre a COTADA (decisao 11/11).
+          quotedFeeCents: true,
           distanceMeters: true,
           // A ida medida por maquina. Entra no relatorio porque, com a
           // distancia cobrada congelada, ela e a UNICA ida que existe em
@@ -3210,6 +3213,7 @@ export class DeliveryService {
                 // do pedido de canal, que nunca teve cotacao previa.
                 outboundMeters: outboundDistance(delivery).meters,
                 deliveryFeeCents: delivery.deliveryFeeCents,
+                quotedFeeCents: delivery.quotedFeeCents,
               },
               faixasDaFilial as never,
               regionalization,
@@ -7529,6 +7533,28 @@ export class DeliveryService {
         const feeApprover = feeOverride
           ? await feeOverride.authorize(tx, feeOverride.cents, order.orderId)
           : null;
+        if (feeOverride) {
+          // A trilha da taxa trocada (revisao do #527): a cotada, a cobrada,
+          // o motivo e quem aprovou.
+          await tx.auditLog.create({
+            data: {
+              tenantId,
+              branchId,
+              userId: effectiveActorId(user),
+              action: 'order.delivery_fee_overridden',
+              entity: 'Order',
+              entityId: order.orderId,
+              metadata: {
+                quotedFeeCents,
+                chargedFeeCents: feeOverride.cents,
+                reason: feeReason?.reason ?? null,
+                note: feeReason?.note ?? null,
+                approvedById: feeApprover?.id ?? null,
+                approvedByName: feeApprover?.name ?? null,
+              },
+            },
+          });
+        }
         return tx.deliveryOrder.create({
           data: {
             tenantId,

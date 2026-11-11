@@ -37,6 +37,7 @@ function setup() {
   };
   const received: DirectOrderInput[] = [];
   const written: Array<Record<string, unknown>> = [];
+  const trail: Array<Record<string, unknown>> = [];
   const directOrders = {
     create: async (
       _actor: JwtPayload,
@@ -50,6 +51,13 @@ function setup() {
             deliveryOrder: {
               create: (args: { data: Record<string, unknown> }) => {
                 written.push(args.data);
+                return Promise.resolve(args.data);
+              },
+            },
+            // A trilha da taxa trocada (revisao do #527).
+            auditLog: {
+              create: (args: { data: Record<string, unknown> }) => {
+                trail.push(args.data);
                 return Promise.resolve(args.data);
               },
             },
@@ -75,7 +83,7 @@ function setup() {
     {} as never,
     {} as never,
   );
-  return { service, received, written };
+  return { service, received, written, trail };
 }
 
 const BASE = {
@@ -103,7 +111,7 @@ describe('DeliveryService.create: taxa trocada no painel', () => {
   });
 
   it('a taxa nova vai para a conta e para a entrega; a cotada fica guardada', async () => {
-    const { service, received, written } = setup();
+    const { service, received, written, trail } = setup();
     const authorize = jest
       .fn()
       .mockResolvedValue({ id: 'gerente-1', name: 'Marcos' });
@@ -126,6 +134,21 @@ describe('DeliveryService.create: taxa trocada no painel', () => {
       feeApprovedById: 'gerente-1',
       feeApprovedByName: 'Marcos',
     });
+    // A trilha da taxa trocada: a cotada, a cobrada, o motivo e quem aprovou.
+    expect(trail).toEqual([
+      expect.objectContaining({
+        action: 'order.delivery_fee_overridden',
+        entityId: 'order-1',
+        metadata: {
+          quotedFeeCents: QUOTED,
+          chargedFeeCents: 0,
+          reason: 'CORTESIA',
+          note: null,
+          approvedById: 'gerente-1',
+          approvedByName: 'Marcos',
+        },
+      }),
+    ]);
   });
 
   it('a mesma taxa da cotacao nao e troca: nao pede gerente nem motivo', async () => {

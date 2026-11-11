@@ -177,6 +177,20 @@ export async function loadTicketCharge(
               : item.nameSnapshot,
           cents: item.totalCents,
         }));
+      // Taxa trocada para GRATIS (revisao do #527): a conta nao tem a linha
+      // (zero nao vira linha), mas o papel diz que a taxa foi perdoada e por
+      // que: TAXA DE ENTREGA (CORTESIA) 0,00.
+      if (
+        feeReason &&
+        !bill.items.some(
+          (item) =>
+            !item.orderItemId &&
+            item.totalCents !== 0 &&
+            item.nameSnapshot === 'Taxa de entrega',
+        )
+      ) {
+        extras.push({ label: `TAXA DE ENTREGA (${feeReason})`, cents: 0 });
+      }
       const extrasCents = extras.reduce((sum, item) => sum + item.cents, 0);
       subtotalCents = bill.subtotalCents - extrasCents;
       discountCents = bill.discountCents;

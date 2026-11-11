@@ -723,6 +723,7 @@ export const COURIER_PORTAL_STOP_SELECT = {
   returnDistanceMeters: true,
   totalTravelMeters: true,
   deliveryFeeCents: true,
+  quotedFeeCents: true,
   returnRouteDurationSec: true,
   // A CORRIDA e a TENTATIVA (Entregas V3): `stop.attempt` e `run.id`.
   runId: true,
@@ -840,6 +841,7 @@ export const COURIER_PORTAL_HISTORY_SELECT = {
   returnDistanceMeters: true,
   totalTravelMeters: true,
   deliveryFeeCents: true,
+  quotedFeeCents: true,
 } satisfies Prisma.DeliveryOrderSelect;
 
 /**
@@ -965,6 +967,7 @@ type HistoryRow = {
   returnDistanceMeters: number | null;
   totalTravelMeters: number | null;
   deliveryFeeCents: number | null;
+  quotedFeeCents: number | null;
 };
 
 /**
@@ -1443,6 +1446,7 @@ export class CourierLinkService {
           totalTravelMeters: row.totalTravelMeters,
           outboundMeters: row.distanceMeters ?? row.plannedLegMeters,
           deliveryFeeCents: row.deliveryFeeCents,
+          quotedFeeCents: row.quotedFeeCents,
         },
         branch.deliveryConfig as DeliveryConfig | null,
         regionalization,
