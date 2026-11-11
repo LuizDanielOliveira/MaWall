@@ -11,12 +11,25 @@
   background: var(--op-canvas);
 }
 
-/* O CABECALHO EM DUAS FAIXAS (Onda 1, 11/11/2026).
+/* O CABECALHO EM DUAS FAIXAS COLADAS (Onda 1, acabamento, 11/11/2026).
    A barra do sistema ja diz "Pedidos", a marca e o sino; a rota desenha as
-   duas faixas dela embaixo. A primeira e a das ACOES (a pilula da loja,
-   Retomar e o Novo pedido), a direita. A segunda e a do QUE ESTOU VENDO: as
-   abas a esquerda; a busca, a origem e os icones a direita. A partir de
-   1680 px as duas viram uma so. A ordem do DOM e a da leitura. */
+   duas faixas dela logo embaixo, sem respiro. Faixa 1: as abas a esquerda; a
+   pilula da loja, Retomar e o Novo pedido a direita. Faixa 2: a busca, a
+   origem e os icones (filtros, atualizar, mais). Um fio, e as tres colunas.
+   A partir de 1680 px as duas viram uma so. A ordem do DOM e a da leitura. */
+
+/* O respiro do conteudo e da casa (34 px em 1366); nesta tela a altura e das
+   colunas. Em cima ele sai (a faixa 1 encosta na barra do sistema) e embaixo
+   fica em 16 px: e o que a bancada le para medir a altura das colunas. */
+.ros-operations-shell .app-main[data-active-section="orders"] > .app-content {
+  padding-block: 0 16px;
+}
+
+/* O halo transparente da familia commerce-v2 (inset -20px) passava 4 px do
+   pe da janela com o respiro de 16 px, e a pagina rolava. Aqui ele sai. */
+.orders-center.orders-workbench::before {
+  content: none;
+}
 .orders-workbench .orders-center-header {
   display: block;
   /* Filters must clear the reader's sticky header and remain below dialogs. */
@@ -32,8 +45,7 @@
 
 .orders-workbench .orders-toolbar {
   display: grid;
-  grid-template-columns:
-    auto minmax(0, 1fr) minmax(10rem, 19.5rem) auto auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
   align-items: center;
   gap: 0 4px;
   min-block-size: 0;
@@ -45,20 +57,20 @@
 }
 
 .orders-workbench .orders-toolbar-actions {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
   grid-row: 1;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  min-block-size: 3.5rem;
+  min-block-size: 0;
   margin: 0;
 }
 
 .orders-workbench .orders-tabs {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -133,11 +145,11 @@
 /* A busca: superficie suave e UMA aresta neutra em repouso (o contrato do
    foco cobra a aresta; o anel e da pilula no foco). */
 .orders-workbench .orders-search {
-  grid-column: 3;
+  grid-column: 1;
   grid-row: 2;
   min-inline-size: 0;
   min-block-size: 2.5rem;
-  margin-inline-start: 8px;
+  margin-inline: 0 8px;
   border: 1px solid var(--ros-border);
   border-radius: 12px;
   background: var(--orders-soft, var(--ros-canvas-soft));
@@ -147,7 +159,7 @@
   min-inline-size: 0;
 }
 .orders-workbench .orders-origin-seg {
-  grid-column: 4;
+  grid-column: 2;
   grid-row: 2;
   flex-wrap: nowrap;
   gap: 2px;
@@ -157,11 +169,11 @@
   padding-inline: 11px;
 }
 .orders-workbench .orders-filters {
-  grid-column: 5;
+  grid-column: 3;
   grid-row: 2;
 }
 .orders-workbench .orders-toolbar-tools {
-  grid-column: 7;
+  grid-column: 5;
   grid-row: 2;
 }
 .orders-workbench .orders-new-delivery {
@@ -184,7 +196,7 @@
   color: var(--ros-text);
 }
 .orders-workbench .orders-refresh-button {
-  grid-column: 6;
+  grid-column: 4;
   grid-row: 2;
   flex: 0 0 2.75rem;
   min-block-size: 2.75rem;
@@ -397,10 +409,21 @@
   min-inline-size: 0;
   margin: 0;
 }
+/* A faixa dos pedidos do link so ocupa lugar quando tem o que mostrar. O
+   trilho nao tem caixa: a caixa e a da propria faixa. Quieta (nenhum pedido
+   nas duas listas) ela nao desenha nada e sai do fluxo da coluna, sem o
+   `gap` dela; so a regiao de anuncio fica, para o leitor de tela. */
 .orders-workbench .orders-channel-rail {
-  display: flex;
+  display: contents;
+}
+.orders-workbench .orders-channel-rail > .sfi {
+  flex: 0 0 auto;
+  min-inline-size: 0;
   padding-block-end: 8px;
   border-block-end: 1px solid var(--ros-border);
+}
+.orders-workbench .orders-channel-rail > .sfi--silent {
+  display: contents;
 }
 .orders-workbench .orders-dispute-badge {
   margin: 0;
@@ -737,17 +760,34 @@
   line-height: 1.45;
 }
 
-/* Tela larga: as duas faixas do cabecalho viram uma so. */
+/* Tela larga: as duas faixas do cabecalho viram uma so (cabe a partir de
+   1680 px: abas, busca, origem, icones e as acoes lado a lado). */
 @media (min-width: 1680px) {
   .orders-workbench .orders-toolbar {
     grid-template-columns:
       auto minmax(0, 1fr) minmax(10rem, 19.5rem) auto auto auto auto auto;
-    min-block-size: 3.5rem;
+  }
+  .orders-workbench .orders-toolbar > .orders-tabs {
+    grid-column: 1;
+  }
+  .orders-workbench .orders-toolbar > .orders-search {
+    grid-column: 3;
+    margin-inline: 8px 0;
+  }
+  .orders-workbench .orders-toolbar > .orders-origin-seg {
+    grid-column: 4;
+  }
+  .orders-workbench .orders-toolbar > .orders-filters {
+    grid-column: 5;
+  }
+  .orders-workbench .orders-toolbar > .orders-refresh-button {
+    grid-column: 6;
+  }
+  .orders-workbench .orders-toolbar > .orders-toolbar-tools {
+    grid-column: 7;
   }
   .orders-workbench .orders-toolbar-actions {
     grid-column: 8;
-    grid-row: 1;
-    min-block-size: 0;
     margin-inline-start: 8px;
   }
   .orders-workbench .orders-toolbar > .orders-tabs,
@@ -760,41 +800,6 @@
   }
   .orders-workbench .orders-active-filters {
     grid-row: 2;
-  }
-}
-
-/* Abaixo de 1280 px a faixa do que estou vendo nao cabe numa linha: as abas
-   ficam com a linha delas e a busca, a origem e os icones vem embaixo. */
-@media (max-width: 1279px) {
-  .orders-workbench .orders-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
-  }
-  .orders-workbench .orders-tabs {
-    grid-column: 1 / -1;
-  }
-  .orders-workbench .orders-search {
-    grid-column: 1;
-    grid-row: 3;
-    margin-inline-start: 0;
-  }
-  .orders-workbench .orders-origin-seg {
-    grid-column: 2;
-    grid-row: 3;
-  }
-  .orders-workbench .orders-filters {
-    grid-column: 3;
-    grid-row: 3;
-  }
-  .orders-workbench .orders-refresh-button {
-    grid-column: 4;
-    grid-row: 3;
-  }
-  .orders-workbench .orders-toolbar-tools {
-    grid-column: 5;
-    grid-row: 3;
-  }
-  .orders-workbench .orders-active-filters {
-    grid-row: 4;
   }
 }
 
@@ -835,6 +840,14 @@
   .orders-workbench .orders-toolbar {
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     row-gap: 6px;
+  }
+  .orders-workbench .orders-toolbar-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  .orders-workbench .orders-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .orders-workbench .orders-search {
     grid-column: 1;

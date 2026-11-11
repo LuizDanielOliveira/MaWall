@@ -388,6 +388,18 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
       scheduledTickets.length === 0);
   const quiet =
     noRun === null && failure === null && nothingWaitingNow && openTabQuiet;
+  /*
+   * QUIETA E SEM NADA NAS DUAS LISTAS, ELA NAO DESENHA NADA (Onda 1,
+   * acabamento). A linha quieta gastava ~65 px no alto da fila para repetir
+   * "Agora / Agendados" logo abaixo das abas da Central, e se a loja recebe
+   * pedidos quem diz e a pilula da loja no cabecalho. O que sobra e a regiao
+   * de anuncio: quando um pedido do link chega, o leitor de tela ouve.
+   */
+  const silent =
+    quiet &&
+    scheduledTickets.length === 0 &&
+    !scheduledFailedHard &&
+    !scheduledDegraded;
 
   useEffect(() => {
     if (canReview) return;
@@ -812,6 +824,22 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     );
   }
 
+  /*
+    O ANUNCIO DE CHEGADA mora no MESMO no nos dois desenhos (o primeiro filho
+    da secao): a regiao ja existe quando o pedido chega, e e a troca do texto
+    dela que o leitor de tela anuncia.
+  */
+  const arrival = (
+    <p className="sr-only" role="status">
+      {tickets.length > 0
+        ? `${t("orders.storefrontInbox.title")} ${tickets.length}`
+        : null}
+    </p>
+  );
+  if (silent) {
+    return <section className="sfi sfi--silent">{arrival}</section>;
+  }
+
   const body = queue === "now" ? nowQueueBody() : scheduledQueueBody();
 
   /*
@@ -820,6 +848,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   */
   return (
     <section className={quiet ? "sfi sfi--quiet" : "sfi"}>
+      {arrival}
       <header className="sfi__head">
         <h3 className="sfi__title">{t("orders.storefrontInbox.title")}</h3>
         {tickets.length > 0 ? (
