@@ -24,6 +24,8 @@ export type MgrError = { key: string; name?: string; minutes?: number; noMfa?: b
 /** As recusas do `POST /auth/step-up/approve` com codigo proprio -> frase da caixa. */
 export const MGR_CODES: Readonly<Record<string, string>> = Object.freeze({
   MFA_FACTOR_INVALID: "errCode",
+  // Codigo valido ja usado (o mesmo passo de 30 s): nao e erro de digitacao.
+  MFA_CODE_ALREADY_USED: "errUsed",
   APPROVER_MFA_REQUIRED: "errNoMfa",
   APPROVER_NOT_FOUND: "errGone",
   APPROVAL_AMOUNT_INVALID: "errAmount",
@@ -58,9 +60,9 @@ export function approvalError(error: unknown, name: string, lacksKey: LacksKey =
   const status = typeof value.status === "number" ? value.status : 0;
   const known = Object.prototype.hasOwnProperty.call(MGR_CODES, code) ? MGR_CODES[code] : null;
   if (known) return { key: known, name, ...(code === "APPROVER_MFA_REQUIRED" ? { noMfa: true } : {}) };
-  // A trava (hoje a do login do gerente; a revisao do #527 a troca por um
-  // bloqueio so das aprovacoes, tambem com `retryAfterSeconds`): o tempo manda.
-  if (code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429 || typeof payload?.retryAfterSeconds === "number") {
+  // A trava das APROVACOES (429 `APPROVALS_TEMPORARILY_LOCKED` com
+  // `retryAfterSeconds`; a do login do gerente nao sai mais desta rota): os minutos.
+  if (code === "APPROVALS_TEMPORARILY_LOCKED" || code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429 || typeof payload?.retryAfterSeconds === "number") {
     const raw = typeof payload?.retryAfterSeconds === "number" ? payload.retryAfterSeconds : value.retryAfterSeconds;
     const seconds = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
     return seconds ? { key: "errLockedFor", name, minutes: Math.max(1, Math.ceil(seconds / 60)) } : { key: "errLocked" };
@@ -95,6 +97,7 @@ export const ADJUST_CODES: Readonly<Record<string, readonly [AdjustRefusal, stri
   ADJUSTMENT_NOTE_TOO_LONG: ["reason", "reason"],
   DELIVERY_FEE_INVALID: ["fee", "feeInvalid"],
   SERVICE_PERCENT_INVALID: ["service", "servicePercent"],
+  SERVICE_TABLE_ONLY: ["service", "serviceTableOnly"],
 });
 
 export function adjustRefusalOf(code: string | null): readonly [AdjustRefusal, string] | null {

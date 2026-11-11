@@ -990,7 +990,8 @@ export function useNovoPedido(
     any:
       draft.channel === "mesa"
         ? (adjustFeatures.service || (adjustFeatures.discount && allowDiscounts)) && adjustPerms.discount && abilities.table
-        : (adjustFeatures.discount && allowDiscounts) || adjustFeatures.surcharge || (draft.channel === "entrega" && adjustFeatures.fee),
+        : // Sem `bill.discount.apply` o botao fica: o painel diz por que nao ha desconto.
+          (adjustFeatures.discount && allowDiscounts) || adjustFeatures.surcharge || (draft.channel === "entrega" && adjustFeatures.fee),
     discount: discountState(draft.adjust?.discount, discountBase, adjustPerms, discountPolicy),
     policy: discountPolicy,
     discountBase,
@@ -2121,8 +2122,11 @@ export function useNovoPedido(
     // `required`: o servidor diz que falta o gerente (o teto em R$ do ambiente,
     // o limite da filial): o ajuste so sai com o comprovante (`force`), e o
     // Falta pede o gerente (sem laco de "venceu").
-    const discountForce = why === "required" && Boolean(adjust.discount);
-    const feeForce = why === "required" && !adjust.discount && Boolean(adjust.fee);
+    // Sem permissao de desconto o gerente nao e caminho (quem pede precisa de
+    // `bill.discount.apply`): a frase diz e nada forca o teclado do gerente.
+    const asks = why === "required" && reason !== "NO_DISCOUNT_PERMISSION";
+    const discountForce = asks && Boolean(adjust.discount);
+    const feeForce = asks && !adjust.discount && Boolean(adjust.fee);
     dispatch({
       type: "adjust",
       patch: {

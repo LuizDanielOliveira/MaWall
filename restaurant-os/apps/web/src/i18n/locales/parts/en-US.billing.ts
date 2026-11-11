@@ -25,6 +25,7 @@ const billing = {
       approvalExpired: "The manager approval expired. They confirm again.",
       managerOnly: "This discount needs the manager, on their device.",
       stepUp: "You still need to confirm with your app code.",
+      noPerm: "Your user cannot give discounts: call the cashier or the manager.",
       why: {
         limit: "Over {{pct}}% of the items.",
         high: "{{cap}} or more.",
@@ -42,6 +43,7 @@ const billing = {
         surchargeReserved: "That name belongs to the delivery fee.",
         feeInvalid: "Delivery fee out of range.",
         servicePercent: "Service goes from 0 to 20%.",
+        serviceTableOnly: "Service only changes on a table bill.",
         discount: "The discount did not match the bill. Check the amount.",
         disabled: "The store turned discounts off.",
         surcharge: "The surcharge was refused.",

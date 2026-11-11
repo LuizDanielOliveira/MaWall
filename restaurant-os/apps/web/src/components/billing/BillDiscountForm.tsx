@@ -201,6 +201,13 @@ export function BillDiscountForm({
     }
     const error = result.error;
     const verdict = approvalVerdict(error);
+    if (verdict?.reason === "NO_DISCOUNT_PERMISSION") {
+      // Quem pede o gerente precisa de `bill.discount.apply` (contrato 1): o
+      // teclado do gerente nao e caminho; a frase diz quem da o desconto.
+      setAsking(null);
+      setMsg({ tone: "danger", text: t("billing.discountFlow.noPerm") });
+      return;
+    }
     if (verdict && codeOf(error) !== "MFA_STEP_UP_REQUIRED") {
       // O servidor pediu o gerente (ou a aprovacao venceu): a caixa abre no lugar.
       if (approvalCalls) {

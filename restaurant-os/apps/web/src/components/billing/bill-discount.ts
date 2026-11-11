@@ -1,4 +1,5 @@
 import type { Bill } from "../../lib/api";
+import { discountNeedsApproval, overBranchLimit } from "../manager-approval/discount-rule";
 
 /*
  * O DESCONTO NA TELA DA CONTA com a regra do dono (11/11/2026), a mesma dos
@@ -47,13 +48,18 @@ export function billItemsBase(bill: Pick<Bill, "orderId" | "subtotalCents" | "it
 /** Por que precisa do gerente (a mesma ordem do servidor: o limite vence). */
 export type ManagerWhy = "limit" | "high" | "deny" | "force";
 
-/** Precisa do gerente? Nulo = o caixa da sozinho. */
+/**
+ * Precisa do gerente? Nulo = o caixa da sozinho. A decisao e a REGRA UNICA
+ * (`discountNeedsApproval`, a mesma dos Ajustes); aqui so se diz o porque, na
+ * ordem do servidor (o limite vence).
+ */
 export function managerWhy(cents: number, base: number, rules: DiscountRules, canApply: boolean): ManagerWhy | null {
   if (cents <= 0) return null;
-  if (rules.limitPct !== null && cents * 100 > rules.limitPct * base) return "limit";
+  const policy = { approvalCents: rules.approvalCents ?? Number.POSITIVE_INFINITY, limitPct: rules.limitPct };
+  if (!discountNeedsApproval(cents, base, { discount: canApply }, policy)) return null;
+  if (rules.limitPct !== null && overBranchLimit(cents, base, rules.limitPct)) return "limit";
   if (rules.approvalCents !== null && cents >= rules.approvalCents) return "high";
-  if (!canApply) return "deny";
-  return null;
+  return "deny";
 }
 
 /**

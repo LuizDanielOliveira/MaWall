@@ -1,3 +1,4 @@
+import { discountNeedsApproval as sharedNeedsApproval, overBranchLimit, type DiscountPolicy } from "../../../components/manager-approval/discount-rule";
 /*
  * OS AJUSTES DO PEDIDO (desconto, taxa de entrega, servico da mesa,
  * acrescimo), aprovados pelo dono em 10/11/2026.
@@ -148,7 +149,7 @@ export function discountCentsOf(adj: Pick<DiscountAdj, "mode" | "value">, baseCe
  * `intake-context`; sem anuncio, R$ 50); `limitPct` e o
  * `defaultDiscountLimitPercent` da filial (% dos ITENS; `null` = nao se sabe).
  */
-export type DiscountPolicy = { approvalCents: number; limitPct: number | null };
+export type { DiscountPolicy };
 export const DEFAULT_DISCOUNT_POLICY: DiscountPolicy = Object.freeze({ approvalCents: DISCOUNT_APPROVAL_CENTS, limitPct: null });
 
 /**
@@ -159,9 +160,7 @@ export const DEFAULT_DISCOUNT_POLICY: DiscountPolicy = Object.freeze({ approvalC
  * Com o comprovante (teto >= desconto), vale ate 100% dos itens.
  */
 export function discountNeedsApproval(cents: number, baseCents: number, perms: AdjustPerms, policy: DiscountPolicy = DEFAULT_DISCOUNT_POLICY): boolean {
-  if (!perms.discount) return true;
-  if (cents >= policy.approvalCents) return true;
-  return policy.limitPct !== null && overBranchLimit(cents, baseCents, policy.limitPct);
+  return sharedNeedsApproval(cents, baseCents, perms, policy);
 }
 
 /** O teto do caixa sozinho em centavos (o menor entre o limite % e o teto em R$ menos 1 centavo). */
@@ -170,14 +169,7 @@ export function aloneMaxCents(baseCents: number, policy: DiscountPolicy): number
   return policy.limitPct === null ? byMoney : Math.min(byMoney, limitCents(baseCents, policy.limitPct));
 }
 
-/**
- * Passa do limite da filial? A MESMA conta do servidor (contrato 2.3): o caixa
- * da sozinho quando `desconto * 100 <= limite * itens` (o limite pode ter
- * casas: 12,5%).
- */
-export function overBranchLimit(cents: number, baseCents: number, limitPct: number): boolean {
-  return cents * 100 > limitPct * baseCents;
-}
+export { overBranchLimit };
 
 export type DiscountState = {
   cents: number;

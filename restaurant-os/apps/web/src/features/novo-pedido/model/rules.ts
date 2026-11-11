@@ -367,7 +367,8 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   // O desconto: maior que os itens de agora trava (nunca corta); passou do que
   // o gerente aprovou pede o gerente de novo (Ajustes, decisao do dono).
   if (channel !== "mesa" && draft.adjust?.discount && !isFrozen(draft)) {
-    if (ctx.adjust && !ctx.adjust.discount) return { code: "adjustOff", focus: "adjust" };
+    // Sem `bill.discount.apply` ninguem pede o gerente (contrato 1): o guardado sai.
+    if (ctx.adjust && (!ctx.adjust.discount || !ctx.adjust.perms.discount)) return { code: "adjustOff", focus: "adjust" };
     const state = discountState(draft.adjust.discount, itemsTotal(draft.lines), ctx.adjust?.perms ?? TOTAL_PERMS, policyOf(ctx));
     const code = adjustMissing(state);
     if (code) return { code, count: state?.cents, focus: "adjust" };
@@ -375,7 +376,7 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   // A taxa do gerente e o acrescimo: sem o anuncio, nunca saem calados; a
   // taxa sem a aprovacao exata (venceu, ou e de outro valor) pede o gerente.
   if (channel === "entrega" && draft.adjust?.fee && !isFrozen(draft)) {
-    if (ctx.adjust && ctx.adjust.fee === false) return { code: "adjustOff", focus: "adjust" };
+    if (ctx.adjust && (ctx.adjust.fee === false || (!ctx.adjust.perms.discount && !ctx.adjust.perms.fee))) return { code: "adjustOff", focus: "adjust" };
     const quoted = deliveryFee({ channel: "entrega", address: draft.address ?? null });
     const fee = feeState(draft.adjust.fee, quoted, ctx.adjust?.perms ?? TOTAL_PERMS);
     if (fee?.reauth) return { code: "approveFee", count: fee.cents, focus: "adjust" };

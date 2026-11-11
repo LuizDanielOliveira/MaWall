@@ -137,19 +137,33 @@ test("R$ 55: o gerente confirma no aparelho do caixa; codigo errado avisa; certo
   await view.unmount();
 });
 
-test("sem permissao de desconto: o painel diz e o gerente aprova aqui", async () => {
-  const { view } = await withItems({ adjustPerms: { discount: false } });
+test("sem bill.discount.apply: nao ha desconto nem gerente; a linha diz por que", async () => {
+  const { np, view } = await withItems({ adjustPerms: { discount: false } });
   await waitFor(() => $("#np-adj-btn"));
   await click($("#np-adj-btn"));
-  await waitFor(() => $("#aj-row-disc"));
-  await click($("#aj-row-disc"));
-  await waitFor(() => $(".aj-deny"), "o aviso de permissao nao apareceu");
-  assert.ok(!$("#aj-disc-in"), "o editor abriu sem permissao");
-  await click($("#aj-ask-mgr"));
-  await waitFor(() => $("#aj-disc-in"));
-  await fill("5");
+  await waitFor(() => $("#aj-noperm"), "a linha do porque nao apareceu");
+  assert.match($("#aj-noperm").textContent, /novoPedido\.adjust\.noPermission/);
+  assert.ok(!$("#aj-row-disc"), "ofereceu o desconto sem a permissao");
+  assert.ok(!$("#aj-mgr-code"), "ofereceu o gerente sem a permissao");
+  assert.equal(np.calls.approvals.length, 0);
+  await view.unmount();
+});
+
+test("o servidor diz NO_DISCOUNT_PERMISSION: a frase do porque, sem o teclado do gerente", async () => {
+  const error = Object.assign(new Error("perm"), { status: 403, payload: { code: "APPROVAL_REQUIRED", reason: "NO_DISCOUNT_PERMISSION" } });
+  const { np, view } = await withItems({ directResults: [{ error }] });
+  const refused = () => np.calls.direct.length;
+  await openDiscount();
+  await fill("10");
   await click($("#aj-apply"));
-  await waitFor(() => $("#aj-mgr-code"), "sem permissao, ate R$ 5 pede o gerente");
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => refused() === 1, "o envio nao saiu");
+  await waitFor(() => document.body.textContent.includes("novoPedido.adjust.approvalNoPermission"), "a frase do porque nao apareceu");
+  assert.ok(!$("#aj-mgr-code"), "abriu o teclado do gerente");
+  assert.ok(!document.body.textContent.includes("novoPedido.missing.approveDiscount"), "o Falta pediu o gerente");
+  assert.equal(np.calls.approvals.length, 0);
   await view.unmount();
 });
 
