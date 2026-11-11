@@ -1073,10 +1073,15 @@ export function OrdersCenter({
     // Olha as DUAS fontes: com o grupo "Pronto para sair" vindo de consulta
     // propria, procurar so na lista paginada faria a linha de um pedido pronto
     // abrir com esqueleto — que parece lentidao do servidor e e a semente
-    // perdida.
+    // perdida. O mesmo vale para as consultas proprias de "Precisa de voce"
+    // (o rascunho e a ponte dos cancelados, Onda 2).
     initialData: () =>
       listQuery.data?.data.find((order) => order.id === selectedOrderId) ??
-      readyQuery.data?.data.find((order) => order.id === selectedOrderId),
+      readyQuery.data?.data.find((order) => order.id === selectedOrderId) ??
+      decideQuery.data?.data.find((order) => order.id === selectedOrderId) ??
+      cancelledBridgeQuery.data?.data.find(
+        (order) => order.id === selectedOrderId,
+      ),
     initialDataUpdatedAt: () => listQuery.dataUpdatedAt,
     // staleTime: 0 e OBRIGATORIO com a semente acima: sem ele, a projecao da
     // lista contaria como "fresca", o refetch de complemento seria pulado e
