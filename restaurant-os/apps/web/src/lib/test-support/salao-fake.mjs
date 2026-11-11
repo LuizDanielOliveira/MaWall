@@ -302,7 +302,10 @@ export function salao({ tables, sessions = [], allowAfter = false, pct = 10, bil
     if (!init.idempotencyKey) throw fail("Idempotency-Key e obrigatorio para este comando.");
     const scope = scopeOf(method, path);
     const receiptKey = `${scope} ${init.idempotencyKey}`;
-    const fingerprint = JSON.stringify([path, body ?? null]);
+    // O comprovante do gerente fica fora da impressao digital (contrato 2 e 8.4).
+    const printed = body && typeof body === "object" ? { ...body } : body;
+    if (printed && typeof printed === "object") delete printed.approvalToken;
+    const fingerprint = JSON.stringify([path, printed ?? null]);
     let result;
     const kept = receipts.get(receiptKey);
     if (kept) {

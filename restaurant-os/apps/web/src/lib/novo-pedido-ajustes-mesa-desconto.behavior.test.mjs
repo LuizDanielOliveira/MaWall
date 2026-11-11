@@ -113,7 +113,9 @@ test("o PATCH do desconto falhou depois dos itens: aviso no lugar e Tentar de no
   await waitOutcome(np);
   assert.equal(items(sal), launched, "relancou itens para refazer o desconto");
   assert.equal(writes(sal).filter((w) => /\/send$/.test(w)).length, 1, "enviou de novo");
-  assert.equal(sal.log.filter((entry) => entry.path === "/bills/bill-03/discount").length, 2);
+  const patches = sal.log.filter((entry) => entry.path === "/bills/bill-03/discount");
+  assert.equal(patches.length, 2);
+  assert.ok(patches[0].key && patches[0].key === patches[1].key, "Tentar de novo repetiu o desconto com outra chave");
   assert.equal((await sal.server("/bills/session/s-03", {})).totalCents, 7338);
   await view.unmount();
 });

@@ -237,3 +237,49 @@ test("sem resposta do envio: o corpo congelado fica no aparelho SEM o token do g
   assert.equal(np.calls.direct[1].body.approvalToken, "tk-1", "a retentativa da mesma aba perdeu o token");
   await view.unmount();
 });
+
+test("recusas do gerente com codigo proprio: cada uma com a sua frase no lugar (o 400 e o 503 do contrato final)", async () => {
+  const codes = [
+    [400, "APPROVAL_AMOUNT_INVALID", "errAmount"],
+    [400, "APPROVAL_ACTION_UNKNOWN", "errAction"],
+    [400, "ACTIVE_BRANCH_REQUIRED", "errBranch"],
+    [503, "APPROVAL_UNAVAILABLE", "errUnavailable"],
+    [403, "APPROVER_NOT_FOUND", "errGone"],
+  ];
+  const approve = (_body, count) => {
+    const [status, code] = codes[count - 1];
+    throw Object.assign(new Error(code), { status, payload: { code } });
+  };
+  const { view } = await withItems({ products: [product("smash", "Smash Duplo", 9000), product("coca", "Coca Lata", 1900)], approve });
+  await openDiscount();
+  await fill("55");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  for (const [, , key] of codes) {
+    await input($("#aj-mgr-code"), "482913");
+    await click($("#aj-mgr-ok"));
+    await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes(`novoPedido.adjust.mgr.${key}`), `a recusa ${key} nao teve a sua frase`);
+  }
+  await view.unmount();
+});
+
+test("APPROVAL_REQUIRED com reason: a frase do porque (acima do limite) e o desconto passa a pedir o gerente", async () => {
+  const required = Object.assign(new Error("precisa"), { status: 403, payload: { code: "APPROVAL_REQUIRED", reason: "OVER_BRANCH_LIMIT", limitPercent: 20, discountPercent: 25 } });
+  const { np, view } = await withItems({ directResults: [{ error: required }] });
+  await openDiscount();
+  await fill("10");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1);
+  await waitFor(() => $("#np-falta")?.textContent.includes("novoPedido.adjust.approvalOverLimit"), "a recusa nao disse que passou do limite");
+  assert.ok($("#np-adj-btn").hasAttribute("data-bad"), "o desconto nao passou a pedir o gerente");
+  await click($(".np-primary"));
+  await waitFor(() => $("#aj-row-disc"));
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-apply"));
+  assert.match($("#aj-apply").textContent, /askManager/, "nao pediu o gerente depois do APPROVAL_REQUIRED");
+  assert.equal(np.calls.direct.length, 1, "laco: reenviou sem o gerente");
+  await view.unmount();
+});

@@ -1142,6 +1142,10 @@ const MGR_CODES: Record<string, string> = {
   MFA_FACTOR_INVALID: "errCode",
   APPROVER_MFA_REQUIRED: "errNoMfa",
   APPROVER_NOT_FOUND: "errGone",
+  APPROVAL_AMOUNT_INVALID: "errAmount",
+  APPROVAL_ACTION_UNKNOWN: "errAction",
+  ACTIVE_BRANCH_REQUIRED: "errBranch",
+  APPROVAL_UNAVAILABLE: "errUnavailable",
 };
 
 /**

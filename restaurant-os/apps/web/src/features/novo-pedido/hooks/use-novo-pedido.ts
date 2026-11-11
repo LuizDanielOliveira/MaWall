@@ -151,7 +151,7 @@ import {
   type TableProjection,
   type TableProgress,
 } from "../model/mesa";
-import { classifyError, type AdjustRefusal } from "../model/refusal";
+import { classifyError, type AdjustRefusal, type ApprovalReason } from "../model/refusal";
 import { classifyPaymentError, paymentFate, type PaymentFate } from "../model/payment-outcome";
 import {
   cashAmountToRegister,
@@ -2070,9 +2070,9 @@ export function useNovoPedido(
     } catch (error) {
       const verdict = classifyError(error, current.lines);
       if (verdict.kind === "approval") {
-        approvalRefused(current, tries, verdict.why);
+        approvalRefused(current, tries, verdict.why, verdict.reason);
       } else if (verdict.kind === "adjust") {
-        adjustRefused(current, tries, verdict.group);
+        adjustRefused(current, tries, verdict.group, verdict.phrase);
       } else if (verdict.kind === "refused") {
         const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
           verdict.message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
@@ -2103,12 +2103,19 @@ export function useNovoPedido(
    * ser editavel e o Falta pede o gerente de novo. A chave do envio nao muda
    * (o token fica fora da identidade, contrato 2).
    */
-  function approvalRefused(current: Draft, tries: number, why: "invalid" | "required" = "invalid") {
-    const submit = {
-      state: "refused" as const,
-      tries,
-      msg: t(why === "required" ? "novoPedido.adjust.approvalRequired" : "novoPedido.adjust.approvalExpired"),
-    };
+  function approvalRefused(current: Draft, tries: number, why: "invalid" | "required" = "invalid", reason?: ApprovalReason) {
+    // O porque do servidor (contrato 2.5): acima do limite, R$ 50 ou mais, sem permissao.
+    const msgKey =
+      why === "invalid"
+        ? "novoPedido.adjust.approvalExpired"
+        : reason === "OVER_BRANCH_LIMIT"
+          ? "novoPedido.adjust.approvalOverLimit"
+          : reason === "HIGH_AMOUNT"
+            ? "novoPedido.adjust.approvalHigh"
+            : reason === "NO_DISCOUNT_PERMISSION"
+              ? "novoPedido.adjust.approvalNoPermission"
+              : "novoPedido.adjust.approvalRequired";
+    const submit = { state: "refused" as const, tries, msg: t(msgKey) };
     dispatch({ type: "submit", submit });
     const adjust = current.adjust ?? NO_ADJUSTMENTS;
     // `required`: o servidor diz que falta o gerente (o teto em R$ do ambiente,
@@ -2133,8 +2140,8 @@ export function useNovoPedido(
    * taxa, desconto desligado na filial): nada foi criado; a frase e nossa (no
    * idioma da tela), e os Ajustes abrem para corrigir.
    */
-  function adjustRefused(current: Draft, tries: number, group: AdjustRefusal) {
-    const submit = { state: "refused" as const, tries, msg: t(`novoPedido.adjust.refused.${group}`) };
+  function adjustRefused(current: Draft, tries: number, group: AdjustRefusal, phrase: string) {
+    const submit = { state: "refused" as const, tries, msg: t(`novoPedido.adjust.refused.${phrase}`) };
     dispatch({ type: "submit", submit });
     if (group === "disabled") void queryClient.invalidateQueries({ queryKey: ["operational-flags"] });
     if (group === "discount" || group === "disabled") void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
@@ -2204,11 +2211,11 @@ export function useNovoPedido(
       if (verdict.kind === "approval") {
         // A aprovacao venceu: nada foi criado; o gerente confirma de novo (a
         // cadeia de baixo e outra: sem o return, virava "sem resposta").
-        approvalRefused(current, tries, verdict.why);
+        approvalRefused(current, tries, verdict.why, verdict.reason);
         return;
       }
       if (verdict.kind === "adjust") {
-        adjustRefused(current, tries, verdict.group);
+        adjustRefused(current, tries, verdict.group, verdict.phrase);
         return;
       }
       if (verdict.kind === "outForbidden") {
@@ -2475,7 +2482,8 @@ export function useNovoPedido(
         const want = svc.mode === "house" ? null : svc.mode === "none" ? 0 : svc.pct;
         if ((bill.serviceFeeOverridePercent ?? null) !== want) {
           try {
-            await adjustBillService(token, bill.id, serviceBody(svc));
+            const key = await stepKey(mesaIdentity("service", start, [bill.id, want], round()));
+            await adjustBillService(token, bill.id, serviceBody(svc), key);
           } catch (error) {
             const again = await sessionBill(token, session).catch(() => null);
             if (!again || (again.serviceFeeOverridePercent ?? null) !== want) return verdictOf(error);
@@ -2487,7 +2495,8 @@ export function useNovoPedido(
         const cents = discountCentsOf(disc, fresh.subtotalCents);
         if (fresh.discountCents !== cents) {
           try {
-            await adjustBillDiscount(token, fresh.id, billDiscountBody(disc, cents));
+            const key = await stepKey(mesaIdentity("discount", start, [fresh.id, cents, disc.reason.code, disc.reason.other.trim()], round()));
+            await adjustBillDiscount(token, fresh.id, billDiscountBody(disc, cents), key);
           } catch (error) {
             const again = await sessionBill(token, session).catch(() => null);
             if (!again || again.discountCents !== cents) return verdictOf(error);

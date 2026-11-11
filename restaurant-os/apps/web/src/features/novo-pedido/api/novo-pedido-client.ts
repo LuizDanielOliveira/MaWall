@@ -8,7 +8,6 @@ import {
 import type { DeliveryBody, DirectBody } from "../model/payload";
 import type { SessionBill, TableItemBody } from "../model/mesa";
 import { NP_KEY_PREFIX } from "../model/payload";
-import { randomKey } from "../model/draft";
 
 /*
  * AS CHAMADAS DO NOVO PEDIDO, com a chave de idempotencia vinda de fora.
@@ -177,10 +176,11 @@ export function adjustBillDiscount(
   token: string,
   billId: string,
   body: { discountCents: number; reason?: string; note?: string; approvalToken?: string },
+  idempotencyKey: string,
 ) {
-  // Valor absoluto: uma chave nova por chamada (como o `apiFetch` faria), e a
-  // retentativa rele a conta antes de repetir.
-  return apiFetch<SessionBill>(`/bills/${billId}/discount`, { method: "PATCH", token, body, idempotencyKey: randomKey() });
+  // A chave do passo (gravada no progresso da mesa): "Tentar de novo" repete a
+  // MESMA, e o servidor devolve o recibo sem gastar o comprovante de novo.
+  return apiFetch<SessionBill>(`/bills/${billId}/discount`, { method: "PATCH", token, body, idempotencyKey });
 }
 
 /**
@@ -191,8 +191,9 @@ export function adjustBillService(
   token: string,
   billId: string,
   body: { servicePercent: number | null; reason?: string; note?: string; approvalToken?: string },
+  idempotencyKey: string,
 ) {
-  return apiFetch<SessionBill>(`/bills/${billId}/service`, { method: "PATCH", token, body, idempotencyKey: randomKey() });
+  return apiFetch<SessionBill>(`/bills/${billId}/service`, { method: "PATCH", token, body, idempotencyKey });
 }
 
 /**
