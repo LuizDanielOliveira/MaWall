@@ -362,3 +362,21 @@ test("(1).8 o status aparece SEMPRE: com a observacao longa preenchida e as 2 me
   assert.match(st.textContent, /novoPedido\.quadro\.readyMax Quatro queijos R\$\s?64,00/);
   await view.unmount();
 });
+
+test("pronta: o foco vai ao Adicionar (Enter adiciona) e a opcao escolhida da faixa mostra o check", async () => {
+  const { view } = await openPizza();
+  await click($("#npq-hf-meio"));
+  await click(row("Calabresa 1"));
+  await click(row("Quatro queijos"));
+  await waitFor(() => document.activeElement?.id === "npq-o-tradicional", "faltando a borda, o foco nao foi para a faixa");
+  await click(opt("Massa Tradicional + Borda Cheddar"));
+  await waitFor(() => document.activeElement?.id === "np-build-add", "pronta, o foco nao foi para o Adicionar");
+  const chosen = opt("Massa Tradicional + Borda Cheddar");
+  assert.equal(chosen.getAttribute("aria-checked"), "true");
+  assert.ok(chosen.querySelector(".npq-ck svg"), "a opcao escolhida nao mostra o check");
+  assert.ok(!opt("Massa Tradicional + Borda Tradicional").querySelector(".npq-ck svg"), "a nao escolhida mostrou o check");
+  // Enter num botao focado e o clique nativo do navegador (o jsdom nao o sintetiza).
+  await click(document.activeElement);
+  await waitFor(() => $(".np-lines .np-line"), "o Adicionar focado nao adicionou");
+  await view.unmount();
+});

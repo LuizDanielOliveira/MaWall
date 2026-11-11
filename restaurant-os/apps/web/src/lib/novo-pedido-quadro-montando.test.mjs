@@ -119,3 +119,17 @@ test("(3).11 a busca do sabor: o nome que COMECA com o termo vem antes, mesmo de
   assert.deepEqual(found.desc, ["lombo"]);
   assert.equal(searchBoard(opts, "alho", false).best, "brocolis", "so pela descricao tambem acha");
 });
+
+test("a linha 'Montando' tem a altura das outras (2 linhas, nunca encolhe) para a sacola guardar 4 linhas a vista", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8");
+  const rule = (selector) => {
+    const at = css.indexOf(`${selector} {`);
+    assert.ok(at >= 0, `sem a regra ${selector}`);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  assert.match(rule(".np-line.np-held-line"), /flex: none/);
+  assert.match(rule(".np-line.np-held-line"), /min-height: 52px/);
+  assert.match(rule(".np-held-nm"), /font: 650 13px\/1\.2 /);
+  assert.doesNotMatch(rule(".np-held-nm"), /ellipsis|line-clamp|nowrap/, "o nome inteiro, sem reticencia");
+});

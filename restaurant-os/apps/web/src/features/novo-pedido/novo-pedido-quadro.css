@@ -1060,20 +1060,24 @@
   border-radius: 12px;
 }
 
+/* A linha guardada cabe em 2 linhas (52 px, a altura das outras): o nome do
+   produto a 13 px, o "Montando" a 14 px; a sacola guarda as 4 linhas a vista. */
 .np-held-nm {
   min-width: 0;
   color: var(--ros-text-soft);
-  font: 650 15px/1.25 var(--ros-font-ui);
+  font: 650 13px/1.2 var(--ros-font-ui);
+  letter-spacing: 0;
 }
 
 .np-held-nm b {
   color: var(--ros-text);
+  font-size: 14px;
   font-weight: 750;
 }
 
 .np-link.np-held-resume {
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
   border-radius: 10px;
   background: var(--ros-surface-soft);
