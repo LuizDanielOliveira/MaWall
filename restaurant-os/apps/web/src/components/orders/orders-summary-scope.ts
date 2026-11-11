@@ -241,6 +241,11 @@ export type BuildOrdersGroupsInput = {
   orders: Order[];
   /** O recorte proprio de PRONTO, para a comanda pronta da pagina 2. */
   readyOrders: Order[];
+  /**
+   * O recorte proprio do RASCUNHO, os mais antigos primeiro: o aceite que
+   * vence primeiro nao fica na pagina 2. So DRAFT entra daqui.
+   */
+  draftOrders?: Order[];
   /** Chip de acao ativo: recorta NA TELA. */
   chip: string | null;
   /** Agora, em ms. */
@@ -289,6 +294,9 @@ export function buildOrdersGroups(
   for (const order of orders) byId.set(order.id, order);
   for (const order of readyOrders) {
     if (!byId.has(order.id)) byId.set(order.id, order);
+  }
+  for (const order of input.draftOrders ?? []) {
+    if (order.status === "DRAFT" && !byId.has(order.id)) byId.set(order.id, order);
   }
 
   const matchesChip = (order: Order) => {

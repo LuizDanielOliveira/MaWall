@@ -868,6 +868,51 @@ export function OrdersCenter({
     placeholderData: keepVisitPlaceholder,
   });
 
+  /*
+   * "PRECISA DE VOCE" TAMBEM TEM CONSULTA PROPRIA para o rascunho (Onda 2),
+   * no molde da de PRONTO.
+   *
+   * Com `sort=status` o servidor ordena o DRAFT pelo mais NOVO primeiro: com
+   * mais de 30 rascunhos, o mais antigo -- o que vence primeiro o aceite de 8
+   * minutos -- ficava na pagina 2 do servidor. Com "Mais atrasados" ou "Mesa"
+   * em Filtros, o rascunho (sem `sentAt`) podia ir para o fim da lista. Aqui
+   * o servidor devolve os 30 MAIS ANTIGOS, com os parametros que ja existem, e
+   * o agrupador junta por id (o mesmo rascunho nas duas fontes vira uma linha).
+   * O mesmo recorte da lista; desligada quando a barra escolheu outro status.
+   */
+  const decideQueryParams = useMemo<OrdersQuery>(
+    () => ({
+      ...periodRange,
+      status: "DRAFT",
+      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
+      search: deferredSearch || undefined,
+      lateOnly: filters.lateOnly || undefined,
+      sort: "oldest",
+      limit: 30,
+    }),
+    [
+      deferredSearch,
+      filters.lateOnly,
+      filters.origin,
+      filters.tableId,
+      periodRange,
+    ],
+  );
+  const decideEnabled = Boolean(
+    token &&
+    canView &&
+    (filters.status === "ALL" || filters.status === "DRAFT"),
+  );
+  const decideQuery = useQuery({
+    queryKey: ["orders", "decide", decideQueryParams],
+    queryFn: () => api.orders(token as string, decideQueryParams),
+    enabled: decideEnabled,
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+
   // Apenas um commit visivel com dados reais permite reutiliza-los nesta visita.
   // Render abandonado ou placeholder de outra chave nunca abre essa permissao.
   useLayoutEffect(() => {
@@ -877,6 +922,7 @@ export function OrdersCenter({
       { key: ["orders", "summary", periodRange], result: summaryQuery },
       { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
       { key: ["orders", "ready", readyQueryParams], result: readyQuery },
+      { key: ["orders", "decide", decideQueryParams], result: decideQuery },
     ];
     for (const { key, result } of presented) {
       if (result.data === undefined || result.isPlaceholderData) continue;
@@ -885,11 +931,12 @@ export function OrdersCenter({
     }
   }, [
     queryClient, visitDataQueries, listQueryParams, periodRange,
-    scopedSummaryParams, readyQueryParams,
+    scopedSummaryParams, readyQueryParams, decideQueryParams,
     listQuery.data, listQuery.isPlaceholderData,
     summaryQuery.data, summaryQuery.isPlaceholderData,
     scopedSummaryQuery.data, scopedSummaryQuery.isPlaceholderData,
     readyQuery.data, readyQuery.isPlaceholderData,
+    decideQuery.data, decideQuery.isPlaceholderData,
   ]);
 
   /*
@@ -1086,6 +1133,11 @@ export function OrdersCenter({
     () => readyQuery.data?.data ?? [],
     [readyQuery.data],
   );
+  // Desligada (outro status na barra), o cache antigo da chave nao entra.
+  const draftOrders = useMemo(
+    () => (decideEnabled ? (decideQuery.data?.data ?? []) : []),
+    [decideEnabled, decideQuery.data],
+  );
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
 
@@ -1112,6 +1164,7 @@ export function OrdersCenter({
       buildOrdersGroups({
         orders,
         readyOrders,
+        draftOrders,
         chip,
         now,
         disputeDeadlineByOrderId,
@@ -1124,6 +1177,7 @@ export function OrdersCenter({
     [
       chip,
       disputeDeadlineByOrderId,
+      draftOrders,
       filters.sort,
       now,
       orders,
@@ -1149,11 +1203,12 @@ export function OrdersCenter({
         : undefined;
     return exactQueueCounts({
       groups,
-      loaded: [...orders, ...readyOrders],
+      loaded: [...orders, ...readyOrders, ...draftOrders],
       summary,
       wholeLoaded: page === 1 && data.data.length >= data.total,
     });
   }, [
+    draftOrders,
     groups,
     listQuery.data,
     orders,
@@ -1320,6 +1375,7 @@ export function OrdersCenter({
     list: ordersRowSourceOf(listQuery),
     ready: ordersRowSourceOf(readyQuery),
     disputes: ordersRowSourceOf(disputesQuery),
+    decide: ordersRowSourceOf(decideQuery),
   };
   /** O recorte em vigor, sem a pagina do servidor. */
   const listScopeKey = [
@@ -1372,7 +1428,13 @@ export function OrdersCenter({
     if (seen.signature === listSignature) return;
     void queryClient.invalidateQueries({ queryKey: ["orders", "summary"] });
   }, [listLayoutKey, listSettled, listSignature, queryClient]);
-  const ordersSignals = [listQuery, summaryQuery];
+  // A consulta propria do rascunho tambem e autoridade de "Precisa de voce":
+  // se ela falha, a tela nao pode se dizer completa. Desligada, nao conta.
+  const ordersSignals = [
+    listQuery,
+    summaryQuery,
+    ...(decideEnabled ? [decideQuery] : []),
+  ];
   const ordersHasData =
     listQuery.data !== undefined && summaryQuery.data !== undefined;
   const ordersState = deriveRemoteDataState({

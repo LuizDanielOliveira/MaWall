@@ -192,8 +192,9 @@ async function mountOrders(all, options = {}) {
     onRefreshOperation: async () => {},
   };
   const view = await mount(OrdersCenter, properties, (child) => React.createElement(QueryClientProvider, { client }, child));
-  // A lista principal e a unica consulta com `sort` (a de PRONTO nao ordena).
-  const listCalls = () => calls.filter((query) => query.sort !== undefined);
+  // A lista principal e a unica consulta PAGINADA: a de PRONTO nao ordena, e a
+  // do rascunho (Onda 2) ordena pelo mais antigo mas nao pagina.
+  const listCalls = () => calls.filter((query) => query.page !== undefined);
   const lastList = () => listCalls().at(-1);
   const ids = () => (seen.list?.groups ?? []).flatMap((group) => group.orders.map((row) => row.id));
   const counts = () => Object.fromEntries(seen.toolbar.tabs.items.map((item) => [item.key, item.count]));
@@ -414,5 +415,60 @@ test("Concluidos aberto pela aba nao desenha a porta de recolher", async () => {
     assert.equal(Boolean(view.element.querySelector(".orders-group-deadline")), false, "o horario voltou ao rotulo");
   } finally {
     await view.unmount();
+  }
+});
+
+/*
+ * ONDA 2 -- "Precisa de voce" completo com o que o servidor ja oferece.
+ *
+ *  I7. O rascunho do iFood que vence primeiro aparece e ABRE o grupo, mesmo na
+ *      pagina 2 do servidor ou com outra ordenacao em Filtros.
+ */
+const rascunhoIfood = (id, minutesAgo) =>
+  order(id, "DRAFT", minutesAgo, { origin: "IFOOD", channel: "DELIVERY" });
+
+test("I7: o rascunho mais antigo da pagina 2 do servidor abre 'Precisa de voce', uma vez so", async () => {
+  // 30 rascunhos da casa mais novos: com `sort=status` o do iFood (7 min) e o
+  // 31o -- pagina 2 do servidor.
+  const casa = Array.from({ length: 30 }, (_, index) =>
+    order(`casa${index}`, "DRAFT", (index + 1) / 10),
+  );
+  const h = await mountOrders([...casa, rascunhoIfood("ifood-velho", 7)]);
+  try {
+    assert.equal(h.lastList().page, 1);
+    assert.ok(
+      !h.lastList().search && h.calls.some((query) => query.status === "DRAFT" && query.sort === "oldest"),
+      "a consulta propria do rascunho nao foi pedida",
+    );
+    const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
+    assert.ok(decidir, "o grupo 'Precisa de voce' sumiu");
+    assert.equal(decidir.orders[0]?.id, "ifood-velho", "o aceite que vence primeiro nao abre o grupo");
+    // Nas duas fontes, uma linha so.
+    const vezes = h.ids().filter((id) => id === "ifood-velho").length;
+    assert.equal(vezes, 1, `o rascunho apareceu ${vezes} vezes`);
+    assert.equal(h.ids().filter((id) => id === "casa0").length, 1);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("I7: com 'Mais antigos' em Filtros, o rascunho novo da pagina 2 continua em 'Precisa de voce'", async () => {
+  const h = await mountOrders([...delivered(30, 100), rascunhoIfood("ifood-novo", 1)]);
+  try {
+    await act(async () => h.seen.toolbar.onChange({ sort: "oldest" }));
+    await h.settle();
+    assert.equal(h.lastList().sort, "oldest");
+    assert.ok(h.ids().includes("ifood-novo"), `o rascunho sumiu: ${h.ids().join(",")}`);
+    // Com outro status escolhido na barra, a consulta do rascunho se cala.
+    const antes = h.calls.length;
+    await act(async () => h.seen.toolbar.onChange({ status: "READY" }));
+    await h.settle();
+    assert.ok(
+      !h.calls.slice(antes).some((query) => query.status === "DRAFT"),
+      "a consulta do rascunho contradiz o status escolhido",
+    );
+    assert.equal(h.ids().includes("ifood-novo"), false, "o cache do rascunho vazou para o recorte READY");
+  } finally {
+    await h.cleanup();
   }
 });
