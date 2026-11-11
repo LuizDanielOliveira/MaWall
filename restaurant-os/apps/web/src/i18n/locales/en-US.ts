@@ -1736,6 +1736,12 @@ const enUS: TranslationResource = {
       confirmCancel: "Confirm cancellation",
       /** Accessible name of the shortcut row (table, kitchen, bill). */
       linksAria: "Order shortcuts",
+      /** The two order columns: the ticket (the paper) and the action. */
+      comandaAria: "Order ticket",
+      actionAria: "What to do with the order",
+      moreItems_one: "+{{count}} item",
+      moreItems_other: "+{{count}} items",
+      lessItems: "Show fewer items",
       /** The order path in the action column (steps with their recorded time). */
       path: {
         aria: "Order path",

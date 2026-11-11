@@ -1466,6 +1466,8 @@ const CONTROLES = [
     nome: "gatilho da historia do pedido",
     caminho: [
       "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
       "div.order-detail-body",
       "details.order-timeline[open]",
       "summary",
@@ -1486,7 +1488,10 @@ const CONTROLES = [
     nome: "gatilho dos eventos da entrega",
     caminho: [
       "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
       "div.order-detail-body",
+      "section.channel-live-strip",
       "details.channel-events",
       "summary",
     ],

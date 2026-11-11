@@ -1833,6 +1833,12 @@ const ptBR = {
       confirmCancel: "Confirmar cancelamento",
       /** Rótulo de acessibilidade da faixa de atalhos (mesa, cozinha, conta). */
       linksAria: "Atalhos do pedido",
+      /** As duas colunas do pedido: a comanda (o papel) e a ação. */
+      comandaAria: "Comanda do pedido",
+      actionAria: "O que fazer com o pedido",
+      moreItems_one: "+{{count}} item",
+      moreItems_other: "+{{count}} itens",
+      lessItems: "Mostrar menos itens",
       /** O caminho do pedido na coluna de ação (passos com a hora registrada). */
       path: {
         aria: "Caminho do pedido",

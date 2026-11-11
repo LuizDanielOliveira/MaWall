@@ -555,9 +555,9 @@
   text-overflow: ellipsis;
 }
 
-/* O DETALHE: segunda e terceira colunas, as duas linhas da grade. Enquanto a
-   comanda nao reserva o proprio alto (segunda metade da Onda 1), a coluna
-   inteira desce a altura da linha de impressao. */
+/* O DETALHE: segunda e terceira colunas, as duas linhas da grade. A coluna
+   sobe ate o alto: so a comanda reserva a altura da linha de impressao, e a
+   acao comeca rente ao topo, como no prototipo. */
 .orders-workbench .orders-detail-column {
   grid-column: 2 / -1;
   grid-row: 1 / -1;
@@ -565,7 +565,7 @@
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
-  padding: var(--orders-print-h) 0 0 24px;
+  padding: 0;
 }
 
 .orders-workbench .orders-detail-column > .remote-data-boundary,
@@ -578,22 +578,49 @@
 
 /* A FOLHA DO PEDIDO (Onda 1, segunda metade): COMANDA a esquerda, ACAO a
    direita. A segunda trilha mede `--orders-col-acao`, a mesma da grade da
-   bancada, entao a acao cai exatamente na terceira coluna. Cada coluna rola
-   por dentro so como rede: nos estados normais as duas cabem inteiras. Sem
-   `order` em CSS: a ordem do DOM (comanda, depois acao) e a da leitura. */
+   bancada, entao a acao cai exatamente na terceira coluna e sobe ate o alto;
+   so a comanda reserva `--orders-print-h`, para a linha de impressao ficar em
+   cima do papel. Cada coluna rola por dentro so como rede: nos estados
+   normais as duas cabem inteiras. Sem `order` em CSS: a ordem do DOM
+   (comanda, depois acao) e a da leitura. */
 .orders-workbench .order-sheet {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--orders-col-acao);
-  align-content: start;
-  row-gap: var(--ros-space-3);
+  grid-template-rows: minmax(0, 1fr);
   min-inline-size: 0;
   min-block-size: 0;
 }
 
-/* Enquanto o corpo antigo ainda nao se dividiu, ele ocupa a folha inteira. */
-.orders-workbench .order-sheet > .order-detail-body,
-.orders-workbench .order-sheet > .order-detail-confirm {
-  grid-column: 1 / -1;
+.orders-workbench .order-comanda {
+  min-block-size: 0;
+  padding:
+    calc(var(--orders-print-h) + 0.25rem)
+    max(2rem, calc((100% - 34.25rem) / 2))
+    1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.orders-workbench .order-action {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0.875rem 0 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Os atalhos quietos descem para o pe da coluna da acao. */
+.orders-workbench .order-action > .order-detail-body {
+  flex: 1 0 auto;
+}
+
+/* O passo de agora leva o ponto da marca (a folha da rota nao pinta fundo
+   com a cor da marca). */
+.orders-workbench .order-path-step[data-state="now"] > .order-path-dot {
+  background: var(--ros-brand);
 }
 
 .orders-workbench .orders-chips {
@@ -613,26 +640,38 @@
   padding-block: 4px;
   font-size: 0.75rem;
 }
+/* O painel deixa de ser cartao: o papel e o cartao. Ele continua rolando por
+   dentro (a rede de seguranca do substrato), mas a folha mede a altura dele
+   e cada coluna rola sozinha antes. */
 .orders-center.orders-workbench .order-detail-panel,
 .orders-center.orders-workbench .order-detail-panel:not(.is-empty) {
   flex: 1;
+  /* O bloco do topo nao ocupa linha nesta largura (so a folha estreita o
+     mostra): a folha e a unica linha e mede o painel inteiro. */
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  gap: 0;
   min-block-size: 0;
   max-block-size: none;
-  border: 1px solid var(--op-line);
-  border-radius: var(--op-radius);
-  background: var(--op-surface);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
   transition-property: background-color, border-color, color;
 }
+/* Sem pedido escolhido: o texto de espera fica na coluna da comanda, logo
+   abaixo da linha de impressao. */
 .orders-center.orders-workbench .order-detail-panel.is-empty {
+  align-content: start;
   min-block-size: 0;
+  padding: calc(var(--orders-print-h) + 1.75rem) var(--orders-col-acao) 0 0;
 }
+/* O bloco do topo so guarda o caminho de volta da folha estreita. */
 .orders-workbench .order-detail-top {
-  background: var(--op-surface);
-  border-block-end-color: var(--op-line-strong);
+  display: none;
 }
 .orders-workbench .order-detail-body {
   gap: 0;
@@ -773,8 +812,20 @@
   .orders-workbench .orders-workspace {
     grid-template-columns: var(--orders-col-fila) minmax(0, 1fr);
   }
-  .orders-workbench .orders-detail-column {
-    padding-inline-start: 16px;
+  /* A folha empilha: comanda e depois acao, e quem rola e o painel. */
+  .orders-workbench .order-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .orders-workbench .order-comanda,
+  .orders-workbench .order-action {
+    overflow: visible;
+  }
+  .orders-workbench .order-action {
+    padding-inline: 2rem;
+  }
+  .orders-center.orders-workbench .order-detail-panel.is-empty {
+    padding-inline-end: 0;
   }
   .orders-workbench .orders-print-line {
     grid-column: 2;
@@ -848,7 +899,25 @@
     position: fixed;
     inset: 0;
     z-index: 90;
+    grid-template-rows: auto auto;
     border-radius: 0;
+    background: var(--op-canvas);
+  }
+  .orders-workbench .order-detail-top {
+    display: block;
+    padding: 12px 16px 0;
+  }
+  .orders-workbench .order-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .orders-workbench .order-comanda {
+    padding: 0.75rem 1rem 1rem;
+    overflow: visible;
+  }
+  .orders-workbench .order-action {
+    padding-inline: 1rem;
+    overflow: visible;
   }
   .orders-workbench .orders-tools-popover {
     inset-inline-end: 0;
