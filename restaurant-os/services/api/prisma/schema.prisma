@@ -903,6 +903,7 @@ model Branch {
   outboxNotificationDispositions OutboxNotificationDisposition[]
   inboxMessages      InboxMessage[]
   kafkaInboxAttempts KafkaInboxAttempt[]
+  approvalGrants     ApprovalGrant[]
   eventStoreEntries  EventStoreEntry[]
   idempotencyKeys    IdempotencyKey[]
 
@@ -2375,6 +2376,8 @@ model User {
   aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
   aiRestaurantMemories AiRestaurantMemory[]    @relation("AiRestaurantMemoryCreator")
   heldPaymentTerminals PaymentTerminal[]       @relation("PaymentTerminalHolder")
+  approvalsGranted     ApprovalGrant[]         @relation("ApprovalGrantApprover")
+  approvalsRequested   ApprovalGrant[]         @relation("ApprovalGrantRequester")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -2520,6 +2523,11 @@ model ApprovalGrant {
   consumedAt        DateTime?
   consumedRef       String?
   createdAt         DateTime  @default(now())
+
+  // FKs compostas da conta (revisao do #527): filial e pessoas do MESMO tenant.
+  branch    Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  approver  User   @relation("ApprovalGrantApprover", fields: [tenantId, approverUserId], references: [tenantId, id], onDelete: Cascade)
+  requester User   @relation("ApprovalGrantRequester", fields: [tenantId, requestedByUserId], references: [tenantId, id], onDelete: Cascade)
 
   @@index([tenantId, branchId, createdAt])
 }
