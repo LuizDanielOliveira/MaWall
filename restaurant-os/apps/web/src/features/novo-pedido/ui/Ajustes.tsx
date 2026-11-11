@@ -1097,6 +1097,14 @@ function ManagerBox(props: {
   onApproved: (approval: Approval) => void;
 }) {
   const np = useNp();
+  // O proprio logado confirmou ha menos de 300 s (step-up do painel): segue
+  // sem perguntar de novo (um codigo para desconto alto + taxa no mesmo pedido).
+  const [reuse] = useState(() => np.adjust.selfReuse(props.amountCents));
+  const { onApproved } = props;
+  useEffect(() => {
+    if (reuse) onApproved(reuse);
+  }, [reuse, onApproved]);
+  if (reuse) return null;
   return <ManagerApprovalBox<Approval> {...props} idPrefix="aj-mgr" selfId={np.adjust.selfId} loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
 }
 

@@ -96,7 +96,8 @@ export function adjustmentFields(input: {
     if (discount.mode === "pct") out.discountPercentTenths = discount.value;
     out.discountReason = reason.reason;
     if (reason.note) out.discountNote = reason.note;
-    if (discount.approval) out.approvalToken = discount.approval.token;
+    // O proprio logado confirma pelo step-up dele (token vazio): nada vai no corpo.
+    if (discount.approval?.token) out.approvalToken = discount.approval.token;
   }
   if (adjust.surcharge && input.features.surcharge) {
     out.surcharges = [{ name: adjust.surcharge.label.trim(), amountCents: adjust.surcharge.cents }];
@@ -106,7 +107,7 @@ export function adjustmentFields(input: {
     out.deliveryFeeOverrideCents = adjust.fee.feeCents;
     out.deliveryFeeOverrideReason = reason.reason;
     if (reason.note) out.deliveryFeeOverrideNote = reason.note;
-    if (adjust.fee.approval) out.deliveryFeeApprovalToken = adjust.fee.approval.token;
+    if (adjust.fee.approval?.token) out.deliveryFeeApprovalToken = adjust.fee.approval.token;
   }
   return out;
 }
@@ -139,7 +140,7 @@ export function serviceBody(adj: ServiceAdj): { servicePercent: number | null; r
     servicePercent: adj.mode === "none" ? 0 : adj.pct,
     reason: reason.reason,
     ...(reason.note ? { note: reason.note } : {}),
-    ...(adj.mode === "custom" && adj.approval ? { approvalToken: adj.approval.token } : {}),
+    ...(adj.mode === "custom" && adj.approval?.token ? { approvalToken: adj.approval.token } : {}),
   };
 }
 
@@ -153,6 +154,6 @@ export function billDiscountBody(adj: DiscountAdj, cents: number): { discountCen
     discountCents: cents,
     reason: reason.reason,
     ...(reason.note ? { note: reason.note } : {}),
-    ...(adj.approval ? { approvalToken: adj.approval.token } : {}),
+    ...(adj.approval?.token ? { approvalToken: adj.approval.token } : {}),
   };
 }

@@ -75,34 +75,53 @@ async function openFee() {
 
 const tone = (id) => $(id)?.closest(".aj-sec")?.dataset.tone;
 
-test("dono logado com a permissao: a taxa gratis pede o codigo DELE (marcado voce); o token vai no corpo", async () => {
-  // Conta de um login so (11/11): a permissao nao dispensa o codigo da taxa.
-  const self = [{ id: "u1", name: "Dono Demo", role: "Dono" }];
-  const { np, view } = await readyDelivery({ adjustPerms: { fee: true }, approvers: self, deliveryResults: [{ result: { deliveryFeeCents: 0 } }] });
-  const before = $("#np-total").textContent;
+test("dono logado: a taxa gratis pede o codigo DELE (Voce, primeiro), pelo step-up do painel; o desconto alto seguinte nao pergunta de novo", async () => {
+  // Conta de um login so (11/11): o proprio logado confirma com o segundo
+  // fator do painel (300 s); o corpo vai sem comprovante.
+  const self = [{ id: "g1", name: "Marcos", role: "Gerente" }, { id: "u1", name: "Dono Demo", role: "Dono" }];
+  const { np, view } = await readyDelivery({
+    adjustPerms: { fee: true, discountHigh: true },
+    approvers: self,
+    // Teto do caixa em R$ 10 (anunciado): R$ 15 de desconto ja pede o codigo.
+    intake: { ...DELIVERY_ON, features: [...DELIVERY_ON.features, "order-discount"], discountApprovalCents: 1000 },
+    deliveryResults: [{ result: { deliveryFeeCents: 0 } }],
+  });
   await openFee();
-  assert.match($("#aj-ed").textContent, /novoPedido\.adjust\.fee\.head R\$ 5,00/);
   await click(button("novoPedido.adjust.fee.free", $("#aj-ed")));
   await click(button("novoPedido.adjust.reasonHouseError", $("#aj-ed")));
   await settle(30);
   await click($("#aj-apply"));
   await waitFor(() => $("#aj-mgr-code"), "a permissao pulou o codigo da taxa");
-  assert.match($(".mab-what").textContent, /managerApproval\.whatFee R\$ 0,00 R\$ 5,00/);
-  assert.match($(".mab-chip").textContent, /Dono Demo.*Dono · managerApproval\.you/);
+  const chips = [...document.querySelectorAll(".mab-chip")];
+  assert.match(chips[0].textContent, /^managerApproval\.youChipDono Demo$/, "o logado nao veio primeiro como Voce");
+  assert.equal(chips[0].getAttribute("aria-checked"), "true");
+  assert.match($("#aj-mgr-code").placeholder, /codePlaceholderSelf/);
+  await input($("#aj-mgr-code"), "000000");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']")?.textContent.includes("errCodeSelf"), "o codigo errado do proprio logado nao disse que e o dele");
   await input($("#aj-mgr-code"), "482913");
   await click($("#aj-mgr-ok"));
   await waitFor(() => tone("#aj-row-fee") === "ok", "a taxa nao ficou aplicada");
-  assert.match($(".aj-paper").textContent, /TAXA DE ENTREGA \(ERRO DA CASA\)0,00/);
+  assert.equal(np.calls.approvals.length, 0, "o proprio logado foi pela rota de aprovacao");
+  assert.equal(np.calls.stepUps.length, 2);
+  // Desconto alto no MESMO pedido, dentro dos 300 s: nao pergunta de novo.
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-disc-in"));
+  await input($("#aj-disc-in"), "15");
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await settle(30);
+  await click($("#aj-apply"));
+  await waitFor(() => tone("#aj-row-disc") === "ok", "o desconto alto nao aplicou com o step-up vivo");
+  assert.ok(!$("#aj-mgr-code"), "perguntou o codigo de novo dentro dos 300 s");
+  assert.equal(np.calls.stepUps.length, 2, "pediu outro step-up");
   await click($("#aj-back"));
-  await waitFor(() => /novoPedido\.totals\.feeChanged R\$ 0,00/.test($(".np-totals").textContent), "a sacola nao mostrou a taxa nova");
-  assert.notEqual($("#np-total").textContent, before, "o total nao mudou");
   await click($(".np-primary"));
   await waitFor(() => np.calls.delivery.length === 1, "nao criou a entrega");
   const body = np.calls.delivery[0].body;
   assert.equal(body.deliveryFeeOverrideCents, 0);
-  assert.equal(body.deliveryFeeOverrideReason, "ERRO_DA_CASA");
-  assert.equal(body.deliveryFeeApprovalToken, "tk-1");
-  assert.deepEqual(np.calls.approvals[0], { approverUserId: "u1", code: "482913", action: "order.delivery_fee.override", amountCents: 0 });
+  assert.equal(body.discountCents, 1500);
+  assert.ok(!("deliveryFeeApprovalToken" in body), "o proprio logado nao leva comprovante");
+  assert.ok(!("approvalToken" in body), "o proprio logado nao leva comprovante");
   await waitOutcome(np);
   await view.unmount();
 });

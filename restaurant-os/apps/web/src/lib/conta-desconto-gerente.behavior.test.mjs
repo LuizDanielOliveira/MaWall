@@ -311,3 +311,30 @@ test("codigo ja usado (MFA_CODE_ALREADY_USED): frase propria, campo limpo, o mes
   await waitFor(() => calls.discount.length === 1);
   assert.equal(calls.approvals[1].approverId, "g2");
 });
+
+test("aprovacao em andamento (409 APPROVAL_IN_PROGRESS): frase no lugar, o codigo fica, confirmar de novo passa", async (t) => {
+  const { calls, props } = setup({
+    approvers: [{ id: "g1", name: "Marcos", role: "Gerente" }, { id: "g2", name: "Luiz", role: "Dono" }],
+    approve: (body, n) => {
+      if (n === 1) throw refusal(409, { statusCode: 409, code: "APPROVAL_IN_PROGRESS", retryAfterSeconds: 1 });
+      return { approvalToken: "tk-ok", action: body.action, maxAmountCents: body.amountCents, expiresAt: new Date(Date.now() + 300_000).toISOString(), approver: { id: body.approverId, name: "Luiz" } };
+    },
+  });
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await click(document.querySelectorAll(".mab-chip")[1]);
+  await input($("#bil-mgr-code"), "482913");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"));
+  assert.match($(".mab .mab-msg[data-tone='danger']").textContent, /managerApproval\.errBusy/);
+  assert.equal($("#bil-mgr-code").value, "482913", "o codigo digitado sumiu");
+  assert.ok($("#bil-mgr-ok").getAttribute("aria-disabled") !== "true", "o confirmar nao voltou");
+  assert.equal(document.querySelectorAll(".mab-chip")[1].getAttribute("aria-checked"), "true", "trocou o gerente");
+  assert.equal(calls.approvals.length, 1, "reenviou sozinho");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => calls.discount.length === 1);
+  assert.deepEqual(calls.approvals[1], { approverId: "g2", code: "482913", action: "bill.discount.high", amountCents: 5500 });
+});

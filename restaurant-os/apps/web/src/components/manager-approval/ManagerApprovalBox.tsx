@@ -77,7 +77,7 @@ export function ManagerApprovalBox<T>({
       .then((found) => {
         if (!alive.current) return;
         setList(found);
-        setWho((current) => current ?? found[0]?.id ?? null);
+        setWho((current) => current ?? (found.some((person) => person.id === selfId) ? selfId : found[0]?.id ?? null));
         focusSoon(found.length ? `#${codeId}` : `#${idPrefix}-cancel`);
       })
       .catch(() => {
@@ -86,9 +86,14 @@ export function ManagerApprovalBox<T>({
   };
   useEffect(load, [action]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const people = list?.filter((person) => !noMfa.includes(person.id)) ?? null;
+  // O logado vem primeiro, como "Voce" (conta de um login so: e ele quem confirma).
+  const people =
+    list
+      ?.filter((person) => !noMfa.includes(person.id))
+      .sort((a, b) => Number(b.id === selfId) - Number(a.id === selfId)) ?? null;
   const nobody = people !== null && people.length === 0;
   const chosen = people?.find((person) => person.id === who) ?? people?.[0] ?? null;
+  const isSelf = Boolean(chosen && chosen.id === selfId);
   const confirm = () => {
     if (busy || !chosen) return;
     if (!/^\d{6}$/.test(code)) {
@@ -107,8 +112,11 @@ export function ManagerApprovalBox<T>({
       .catch((reason: unknown) => {
         if (!alive.current) return;
         setBusy(false);
-        setCode("");
-        const refusal = approvalError(reason, chosen.name, lacksKey);
+        const raw = approvalError(reason, chosen.name, lacksKey);
+        // Em andamento: o codigo digitado nao foi gasto e fica no campo.
+        if (!raw?.keepCode) setCode("");
+        // O proprio logado: o codigo errado e o DELE (conta na trava de login dele).
+        const refusal = raw && isSelf && raw.key === "errCode" ? { ...raw, key: "errCodeSelf" } : raw;
         setError(refusal);
         if (refusal?.noMfa) {
           const next = people?.find((person) => person.id !== chosen.id) ?? null;
@@ -129,7 +137,7 @@ export function ManagerApprovalBox<T>({
       <p className="mab-msg">
         <Lock size={16} aria-hidden="true" />
         <span>
-          {why} {t("managerApproval.hint")}
+          {why} {t(isSelf ? "managerApproval.hintSelf" : "managerApproval.hint")}
         </span>
       </p>
       {failed ? (
@@ -171,10 +179,10 @@ export function ManagerApprovalBox<T>({
                 }}
               >
                 <User size={16} aria-hidden="true" />
-                {person.name}
+                {person.id === selfId ? t("managerApproval.youChip") : person.name}
                 {person.role || person.id === selfId ? (
                   <small className="mab-role">
-                    {[person.role, person.id === selfId ? t("managerApproval.you") : null].filter(Boolean).join(" · ")}
+                    {person.id === selfId ? person.name : person.role}
                   </small>
                 ) : null}
               </button>
@@ -186,8 +194,8 @@ export function ManagerApprovalBox<T>({
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
-            placeholder={t("managerApproval.codePlaceholder")}
-            aria-label={t("managerApproval.codeAria", { name: chosen?.name ?? "" })}
+            placeholder={t(isSelf ? "managerApproval.codePlaceholderSelf" : "managerApproval.codePlaceholder")}
+            aria-label={isSelf ? t("managerApproval.codeAriaSelf") : t("managerApproval.codeAria", { name: chosen?.name ?? "" })}
             aria-invalid={error && !error.noMfa ? "true" : undefined}
             value={code}
             onChange={(event) => {

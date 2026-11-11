@@ -17,6 +17,7 @@ import { RealtimeConnectionContext } from "../../../realtime/use-realtime";
 import { useBranchSettingsContext } from "../../../app/use-branch-settings-context";
 import { useOperationalFlags } from "../../../lib/use-operational-flags";
 import { useAuth } from "../../../auth/use-auth";
+import { markSelfStepUp, reuseSelfStepUp } from "../model/self-step-up";
 import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
 import { isCashRegisterRequired } from "../../../lib/payment-error-code.js";
 import { operatorErrorMessage } from "../../../lib/operator-error";
@@ -1008,7 +1009,16 @@ export function useNovoPedido(
     quotedFeeCents: quotedFee,
     approvers: (action: string) => approversFor(token, action),
     selfId: auth.user?.id ?? null,
+    selfReuse: (amountCents: number) => reuseSelfStepUp(auth.user?.id ?? null, auth.user?.name ?? "", amountCents),
     approve: async (input: { approverId: string; code: string; action: string; amountCents: number }): Promise<Approval> => {
+      // O PROPRIO LOGADO (decisao do coordenador, 11/11): o segundo fator do
+      // painel (`POST /auth/mfa/step-up`, o mesmo do estorno), um codigo que
+      // vale 300 s; o ajuste segue sem comprovante. Outra pessoa: o comprovante
+      // por ajuste da rota de aprovacao.
+      if (input.approverId === auth.user?.id) {
+        await api.mfaStepUp("totp", input.code);
+        return markSelfStepUp(input.approverId, auth.user?.name ?? "", input.amountCents);
+      }
       const reply = await approveOnThisDevice(token, {
         approverUserId: input.approverId,
         code: input.code,

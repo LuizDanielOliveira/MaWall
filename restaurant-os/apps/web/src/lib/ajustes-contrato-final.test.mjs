@@ -66,3 +66,22 @@ test("juntar mesas com servico diferente (409 MERGE_SERVICE_MISMATCH): a frase d
   const phrase = "As duas mesas estão com serviço diferente. Iguale o serviço nas duas contas antes de juntar.";
   assert.ok(phrase.length <= 110, "a frase cabe em 2 linhas a 360 px");
 });
+
+test("trava DIARIA (lock DAILY): a frase de destravar entrando na conta, sem minutos", () => {
+  const error = { status: 429, payload: { code: "APPROVALS_TEMPORARILY_LOCKED", lock: "DAILY", retryAfterSeconds: 86000 } };
+  assert.deepEqual({ ...codes.approvalError(error, "Marcos") }, { key: "errLockedDaily", name: "Marcos" });
+  const pair = { status: 429, payload: { code: "APPROVALS_TEMPORARILY_LOCKED", lock: "PAIR", retryAfterSeconds: 300 } };
+  assert.equal(codes.approvalError(pair, "Marcos").key, "errLockedFor");
+  assert.equal(codes.approvalError({ status: 403, payload: { code: "MFA_ENROLLMENT_REQUIRED" } }, "Eu").key, "errNoMfaSelf");
+});
+
+test("o step-up proprio vale 300 s (com margem) so para quem confirmou", () => {
+  const self = loadComponent("features/novo-pedido/model/self-step-up.ts");
+  self.forgetSelfStepUp();
+  assert.equal(self.reuseSelfStepUp("u1", "Dono", 500, 1_000), null);
+  const first = self.markSelfStepUp("u1", "Dono", 500, 1_000);
+  assert.equal(first.token, "");
+  assert.equal(self.reuseSelfStepUp("u1", "Dono", 9_000, 1_000 + 279_000).upToCents, 9_000);
+  assert.equal(self.reuseSelfStepUp("u1", "Dono", 9_000, 1_000 + 280_000), null, "passou dos 300 s (menos a margem)");
+  assert.equal(self.reuseSelfStepUp("u2", "Outro", 500, 2_000), null, "outro usuario");
+});
