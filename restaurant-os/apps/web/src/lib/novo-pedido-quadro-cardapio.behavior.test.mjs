@@ -281,3 +281,32 @@ test("marca de uma categoria so tambem abre em Tudo: o bloco com o cabecalho del
   assert.ok(!$(".np-qchips"), "chips com uma categoria so");
   await view.unmount();
 });
+
+test("03: o 1o item tocado DENTRO de uma categoria trava a marca e o quadro volta ao Tudo dela (cabecalho, letra do Tudo)", async () => {
+  // O caminho da bancada: "Todas" -> abre "Lanches" -> toca o X-Salada (so da Burger) -> a marca trava.
+  // O prototipo (`applyBrand`) zera a categoria: o cardapio da marca abre em "Tudo", com os cabecalhos.
+  const BURGER = cat("lanches", "Lanches", 1, { brands: [{ brandId: "burger" }], mainStoreHidden: true });
+  const PIZZA = cat("pizzas", "Pizzas", 3, { brands: [{ brandId: "pizza" }], mainStoreHidden: true });
+  const DRINKS = cat("bebidas", "Bebidas", 2, { brands: [{ brandId: "burger" }, { brandId: "pizza" }] });
+  const menu = [
+    product("xsalada", "X-Salada", 2890, { category: BURGER }),
+    product("xegg", "X-Egg", 2890, { category: BURGER }),
+    product("calab", "Calabresa", 4700, { category: PIZZA }),
+    product("coca", "Coca-Cola Lata", 800, { category: DRINKS }),
+  ];
+  const np = setupNovoPedido({
+    products: menu,
+    intake: { features: [], store: null, prepMinutes: null, brands: [{ id: "burger", name: "Burger" }, { id: "pizza", name: "Pizzaria" }] },
+  });
+  const view = await np.open();
+  await click($(".np-qchips [data-chip='lanches']"));
+  assert.ok(!board().hasAttribute("data-blocos"), "a categoria aberta nao e o Tudo");
+  await click(row("xsalada"));
+  await settle();
+  assert.ok(board().hasAttribute("data-blocos"), "ficou na categoria depois de a marca travar");
+  assert.deepEqual(heads(), ["Lanches", "Bebidas"]);
+  assert.deepEqual(ids(), ["xegg", "xsalada", "coca"]);
+  // Trocar a marca de novo (ou a mesma) com o Tudo aberto nao mexe em nada.
+  assert.equal($(".np-qchips [data-chip='__all']")?.getAttribute("aria-checked"), "true");
+  await view.unmount();
+});
