@@ -1833,6 +1833,22 @@ const ptBR = {
       confirmCancel: "Confirmar cancelamento",
       /** Rótulo de acessibilidade da faixa de atalhos (mesa, cozinha, conta). */
       linksAria: "Atalhos do pedido",
+      /** O caminho do pedido na coluna de ação (passos com a hora registrada). */
+      path: {
+        aria: "Caminho do pedido",
+        draft: "Rascunho",
+        received: "Recebido",
+        accepted: "Aceito",
+        sent: "Enviado",
+        ready: "Pronto",
+        dispatched: "Saiu para entrega",
+        delivered: "Entregue",
+        pickedUp: "Retirado",
+        served: "Servido",
+        cancelled: "Cancelado",
+        cancelRequested: "Cancelamento pedido",
+        cancelRefused: "Cancelamento negado",
+      },
     },
     /**
      * Os dois cartões do pedido de canal no detalhe: ENTREGA (quem vem, quais

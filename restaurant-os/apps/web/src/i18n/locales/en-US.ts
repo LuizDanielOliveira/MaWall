@@ -1736,6 +1736,22 @@ const enUS: TranslationResource = {
       confirmCancel: "Confirm cancellation",
       /** Accessible name of the shortcut row (table, kitchen, bill). */
       linksAria: "Order shortcuts",
+      /** The order path in the action column (steps with their recorded time). */
+      path: {
+        aria: "Order path",
+        draft: "Draft",
+        received: "Received",
+        accepted: "Accepted",
+        sent: "Sent",
+        ready: "Ready",
+        dispatched: "Out for delivery",
+        delivered: "Delivered",
+        pickedUp: "Picked up",
+        served: "Served",
+        cancelled: "Cancelled",
+        cancelRequested: "Cancellation requested",
+        cancelRefused: "Cancellation refused",
+      },
     },
     /**
      * The two channel-order cards in the detail: DELIVERY (who comes, which
