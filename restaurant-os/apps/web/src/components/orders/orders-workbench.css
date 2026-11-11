@@ -83,10 +83,10 @@
    lista dentro de `:where()` caia no balde universal, tentada em TODO
    elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
 .orders-workbench .orders-tools,
-.orders-workbench .sfi__pause-options {
+.orders-workbench .orders-store {
   position: relative;
 }
-.orders-workbench :is(.orders-tools, .sfi__pause-options) > summary {
+.orders-workbench :is(.orders-tools, .orders-store) > summary {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -100,20 +100,20 @@
   list-style: none;
   cursor: pointer;
 }
-.orders-workbench :is(.orders-tools, .sfi__pause-options) > summary::after {
+.orders-workbench .orders-tools > summary::after {
   content: "⌄";
 }
 .orders-workbench
-  :is(.orders-tools, .sfi__pause-options)
+  :is(.orders-tools, .orders-store)
   > summary::-webkit-details-marker {
   display: none;
 }
-.orders-workbench :is(.orders-tools, .sfi__pause-options)[open] > summary {
+.orders-workbench .orders-tools[open] > summary {
   background: var(--op-accent-soft);
   color: var(--op-accent);
 }
 .orders-workbench .orders-tools-popover,
-.orders-workbench .sfi__pause-options-popover,
+.orders-workbench .orders-store-popover,
 .orders-workbench .orders-filters-popover {
   position: absolute;
   z-index: 45;
@@ -131,6 +131,81 @@
   border-radius: var(--op-radius);
   background: var(--op-surface);
   box-shadow: var(--ros-shadow-lg);
+}
+/* A PILULA DA LOJA (Onda 1): "Recebendo pedidos" ou "Loja pausada ate
+   20:30", com as tres pausas (ou o caminho de volta) no popover ancorado nela.
+   O ponto nao pulsa: a folha da rota nao tem animacao infinita. */
+.orders-workbench .orders-store > summary {
+  gap: 10px;
+  padding-inline: 14px;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.orders-workbench .orders-store[open] > summary {
+  background: var(--orders-soft, var(--ros-surface));
+}
+.orders-workbench .orders-store-dot {
+  flex: 0 0 auto;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--ros-text-muted);
+}
+.orders-workbench .orders-store-dot[data-state="receiving"] {
+  background: var(--ros-success);
+}
+.orders-workbench .orders-store-dot[data-state="paused"] {
+  background: var(--ros-warning);
+}
+.orders-workbench .orders-store-popover {
+  inline-size: min(300px, calc(100vw - 32px));
+  border-color: var(--ros-border);
+  border-radius: 16px;
+  background: var(--ros-surface);
+}
+.orders-workbench .orders-store-body {
+  display: grid;
+  gap: 12px;
+}
+.orders-workbench .orders-store-title {
+  font-size: 0.9375rem;
+}
+.orders-workbench .orders-store-text {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.orders-workbench .orders-store-options {
+  display: flex;
+  gap: 8px;
+}
+.orders-workbench .orders-store-option {
+  flex: 1 1 0;
+  min-block-size: 2.75rem;
+  padding-inline: 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.orders-workbench .orders-store-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.orders-workbench .orders-store-failure {
+  margin: 0;
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
 }
 .orders-workbench .orders-autoprint {
   margin: 0;

@@ -1443,7 +1443,6 @@ const ptBR = {
       clearFilters: "Limpar filtros",
       removeFilter: "Remover filtro: {{label}}",
       activeFilters: "Filtros ativos",
-      pauseOptions: "Pausar recebimento",
     },
     origin: {
       internal: "Balcao/salao",
@@ -1488,14 +1487,12 @@ const ptBR = {
         "Estes pedidos já estão pagos e entram sozinhos na fila de preparo na hora certa. Recusar ainda dá tempo de avisar o cliente.",
       scheduledLocked:
         "Ainda não dá para aceitar: entra sozinho na fila quando faltar o tempo de preparo.",
-      scheduledFor: "Agendado para {{when}}",
       // `deliveryCreated: false` — o aviso que os dois chamadores jogavam fora.
       noRunTitle: "Pedido aceito SEM corrida de entrega",
       noRunBody:
         "O pedido de {{name}} foi para a cozinha, mas nenhuma corrida foi criada. Abra a Central de Rotas e crie a corrida antes de a comida ficar pronta.",
       noRunDismiss: "Entendi",
       // Pausa de emergência, onde o turno acontece.
-      pauseGroup: "Loja online",
       pauseAction: "Pausar loja",
       pauseTitle:
         "Para de aceitar pedidos novos pelo link. Os que já chegaram continuam na fila.",
@@ -1503,7 +1500,7 @@ const ptBR = {
       pauseReason: "Pausa de emergência pela tela de pedidos",
       paused: "Loja pausada até {{time}}",
       pausedReason: "Motivo: {{reason}}",
-      pauseWhy: "Motivo",
+      receiving: "Recebendo pedidos",
       resume: "Voltar a receber",
       pauseFailed: "Não foi possível mudar a pausa da loja.",
       pauseBusy: "Aplicando…",

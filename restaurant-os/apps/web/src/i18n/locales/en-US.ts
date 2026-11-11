@@ -1392,7 +1392,6 @@ const enUS: TranslationResource = {
       clearFilters: "Clear filters",
       removeFilter: "Remove filter: {{label}}",
       activeFilters: "Active filters",
-      pauseOptions: "Pause intake",
     },
     origin: {
       internal: "Counter/dining",
@@ -1427,12 +1426,10 @@ const enUS: TranslationResource = {
         "These orders are already paid and join the prep queue on their own at the right time. Rejecting still leaves time to warn the customer.",
       scheduledLocked:
         "Not acceptable yet: it joins the queue on its own once prep time is due.",
-      scheduledFor: "Scheduled for {{when}}",
       noRunTitle: "Order accepted WITHOUT a delivery run",
       noRunBody:
         "{{name}}'s order went to the kitchen, but no delivery run was created. Open Routes and create the run before the food is ready.",
       noRunDismiss: "Got it",
-      pauseGroup: "Online store",
       pauseAction: "Pause store",
       pauseTitle:
         "Stops accepting new link orders. The ones already here stay in the queue.",
@@ -1440,7 +1437,7 @@ const enUS: TranslationResource = {
       pauseReason: "Emergency pause from the orders screen",
       paused: "Store paused until {{time}}",
       pausedReason: "Reason: {{reason}}",
-      pauseWhy: "Reason",
+      receiving: "Receiving orders",
       resume: "Start accepting again",
       pauseFailed: "Could not change the store pause.",
       pauseBusy: "Applying…",

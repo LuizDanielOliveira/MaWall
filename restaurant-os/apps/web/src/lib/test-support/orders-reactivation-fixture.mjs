@@ -97,6 +97,7 @@ export async function ordersReactivationFixture(t, {
     "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
     "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
     "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
+    "../../features/commerce/StoreStatusPill": { StoreStatusPill: noop },
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
     // A porta leve do "Novo pedido" (08/11/2026): o modal e sob demanda.

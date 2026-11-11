@@ -26,6 +26,7 @@ import {
 } from "react";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { StorefrontInbox } from "../../features/commerce/StorefrontInbox";
+import { StoreStatusPill } from "../../features/commerce/StoreStatusPill";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -1580,6 +1581,14 @@ export function OrdersCenter({
           }
           actions={
             <>
+              {/* A pausa da loja online subiu da faixa dos pedidos do link
+                  para a linha de acoes: e o estado da LOJA, nao de uma fila. */}
+              {storefrontInbox && (
+                <StoreStatusPill
+                  token={token}
+                  canReview={storefrontInbox.canReview}
+                />
+              )}
               {canCreate && held.count > 0 && (
                 <button
                   className="orders-new-delivery orders-resume-held"

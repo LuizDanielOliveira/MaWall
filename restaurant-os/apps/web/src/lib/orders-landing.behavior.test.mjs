@@ -43,6 +43,7 @@ async function mountOrders(seen, OWNER, { can = () => true, extra = {}, orders =
     "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
     "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
     "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
+    "../../features/commerce/StoreStatusPill": { StoreStatusPill: noop },
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
     "../../features/novo-pedido/novo-pedido-door": {
