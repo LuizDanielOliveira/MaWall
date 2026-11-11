@@ -21,7 +21,9 @@ import test from "node:test";
  */
 
 const web = new URL("../", import.meta.url);
-const ler = (rel) => readFile(new URL(rel, web), "utf8");
+// Num checkout CRLF (Windows) a folha chega com CR+LF; as agulhas daqui sao escritas em LF.
+const lf = (texto) => texto.replace(/\r\n/g, "\n");
+const ler = async (rel) => lf(await readFile(new URL(rel, web), "utf8"));
 const bancada = await ler("components/orders/orders-workbench.css");
 const central = await ler("components/orders/OrdersCenter.tsx");
 const gancho = await ler("components/orders/use-orders-queue-pages.ts");
@@ -29,9 +31,11 @@ const v3 = await ler("components/orders/orders-v3.css");
 const tokens = await ler("design-system/v2/tokens.css");
 const fundacoes = await ler("design-system/v2/foundations.css");
 const cem = await ler("design-system/v2/design-100.css");
-const portao = await readFile(
-  new URL("../../../../scripts/check-web-design-contract.mjs", import.meta.url),
-  "utf8",
+const portao = lf(
+  await readFile(
+    new URL("../../../../scripts/check-web-design-contract.mjs", import.meta.url),
+    "utf8",
+  ),
 );
 
 function corpo(folha, agulha) {
