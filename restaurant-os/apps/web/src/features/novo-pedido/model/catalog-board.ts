@@ -33,6 +33,7 @@ import {
   type BoardItem,
   type BoardLayout,
   type BoardMeasure,
+  floorFor,
 } from "./board-layout";
 import {
   activeOptions,
@@ -82,9 +83,8 @@ export const PAUSED_FS = 13;
  * 1366x649; 16 px no resto do 1366; 17 px de 1440 para cima.
  */
 export function catalogFloor(width: number, height: number) {
-  if (width >= 1440) return 17;
-  if (width >= 1366 && height >= 700) return 16;
-  return 15;
+  // A mesma regra do quadro da montagem (uma fonte so).
+  return floorFor(width, height);
 }
 
 export function catalogConfig(width: number, height: number): BoardConfig {

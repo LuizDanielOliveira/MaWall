@@ -334,3 +334,16 @@ test("o Adicionar com falta acende o que falta e nao adiciona; com tudo, entra n
   void button;
   await view.unmount();
 });
+
+test("'2 smash' + Enter na busca do cardapio abre a montagem com quantidade 2 (pedido do cardapio, 11/11)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await waitFor(() => $("#np-search"), "a busca do cardapio nao apareceu");
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "2 smash");
+  await key(search, { key: "Enter" });
+  await waitFor(() => $(".npq-qty .np-n"), "a montagem nao abriu");
+  assert.equal($(".npq-qty .np-n").textContent, "2", "a quantidade da busca se perdeu");
+  await view.unmount();
+});
