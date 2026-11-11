@@ -7471,7 +7471,11 @@ export class DeliveryService {
         feeOverride.cents < 0 ||
         feeOverride.cents > DELIVERY_FEE_OVERRIDE_MAX_CENTS
       ) {
-        throw new BadRequestException('Taxa de entrega inválida.');
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'DELIVERY_FEE_INVALID',
+          message: 'Taxa de entrega inválida.',
+        });
       }
       deliveryFeeCents = feeOverride.cents;
     }

@@ -10,6 +10,7 @@ import {
   Query,
   Req,
   Res,
+  ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
@@ -354,7 +355,11 @@ export class AuthController {
     @Body() dto: ApproveAdjustmentDto,
   ) {
     if (!this.approvals) {
-      throw new NotFoundException('Aprovação indisponível.');
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'APPROVAL_UNAVAILABLE',
+        message: 'Aprovação indisponível.',
+      });
     }
     return this.approvals.approve(user, dto);
   }
@@ -368,7 +373,11 @@ export class AuthController {
     @Query('action') action: string,
   ) {
     if (!this.approvals) {
-      throw new NotFoundException('Aprovação indisponível.');
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'APPROVAL_UNAVAILABLE',
+        message: 'Aprovação indisponível.',
+      });
     }
     return this.approvals.listApprovers(user, action);
   }

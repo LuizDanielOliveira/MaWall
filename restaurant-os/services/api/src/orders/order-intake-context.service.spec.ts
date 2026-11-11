@@ -93,6 +93,7 @@ function prismaFor(world: World) {
   };
   return {
     service: new OrderIntakeContextService(prisma as unknown as PrismaService),
+    prisma: prisma as unknown as PrismaService,
     queries,
   };
 }
@@ -113,6 +114,40 @@ describe('OrderIntakeContextService', () => {
       'manager-approval',
     ]);
     expect(context.features).toEqual([...ORDER_INTAKE_FEATURES]);
+  });
+
+  it('anuncia as regras do desconto que o servidor usa (11/11/2026)', async () => {
+    const { prisma } = prismaFor({
+      settings: {
+        publicStorePrepMinutesMin: 15,
+        publicStorePrepMinutesMax: 35,
+        publicStorePausedUntil: null,
+        mainStorePausedUntil: null,
+        allowDiscounts: false,
+        defaultDiscountLimitPercent: 12.5,
+      },
+    });
+    const service = new OrderIntakeContextService(prisma, {
+      discountApprovalThresholdCents: () => 3_000,
+    } as never);
+    const context = await service.read(USER, NOW);
+
+    expect(context.discountRules).toEqual({
+      allowDiscounts: false,
+      limitPercent: 12.5,
+      managerFromCents: 3_000,
+    });
+  });
+
+  it('sem linha de configuracao: os padroes do schema e R$ 50', async () => {
+    const { service } = prismaFor({ settings: null });
+    const context = await service.read(USER, NOW);
+
+    expect(context.discountRules).toEqual({
+      allowDiscounts: true,
+      limitPercent: 20,
+      managerFromCents: 5_000,
+    });
   });
 
   it('returns the real brands and the prep minutes of the public store', async () => {

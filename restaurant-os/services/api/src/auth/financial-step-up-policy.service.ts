@@ -44,11 +44,13 @@ export class FinancialStepUpPolicy {
     private readonly mfa: MfaService,
   ) {}
 
+  /** A partir deste valor o desconto e do gerente (anunciado ao painel). */
+  discountApprovalThresholdCents(): number {
+    return this.config.get<number>('FINANCIAL_STEP_UP_DISCOUNT_CENTS', 5_000);
+  }
+
   isHighDiscount(discountCents: number): boolean {
-    const threshold = this.config.get<number>(
-      'FINANCIAL_STEP_UP_DISCOUNT_CENTS',
-      5_000,
-    );
+    const threshold = this.discountApprovalThresholdCents();
     return Number.isInteger(discountCents) && discountCents >= threshold;
   }
 

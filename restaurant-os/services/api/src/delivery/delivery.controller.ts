@@ -589,9 +589,11 @@ export class DeliveryController {
               // comprovante. Quem tem a permissao troca sem gerente.
               authorize: (tx, cents, orderId) => {
                 if (!this.approvals) {
-                  throw new ServiceUnavailableException(
-                    'Aprovação indisponível.',
-                  );
+                  throw new ServiceUnavailableException({
+                    statusCode: 503,
+                    code: 'APPROVAL_UNAVAILABLE',
+                    message: 'Aprovação indisponível.',
+                  });
                 }
                 return this.approvals.authorizeWithin(tx, user, permissions, {
                   action: 'order.delivery_fee.override',

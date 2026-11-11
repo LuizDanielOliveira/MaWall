@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { decideStoreOpen } from '../public-store/branch-opening-hours';
@@ -55,8 +56,24 @@ export type OrderIntakeStoreState = {
   openNow: boolean;
 };
 
+/**
+ * AS REGRAS DO DESCONTO PARA A TELA NAO ERRAR (11/11/2026). Os mesmos numeros
+ * que o servidor usa ao decidir (`checkBranchDiscountLimit` e o limite do
+ * step-up financeiro): sem eles o painel fixava R$ 50 e 20% e caia em recusas
+ * que nao sabia explicar.
+ */
+export type OrderIntakeDiscountRules = {
+  /** `false` = ninguem da desconto nesta filial (nem com o gerente). */
+  allowDiscounts: boolean;
+  /** Acima deste % dos ITENS, so com o gerente. */
+  limitPercent: number;
+  /** A partir deste valor (centavos), so com o gerente. */
+  managerFromCents: number;
+};
+
 export type OrderIntakeContext = {
   features: OrderIntakeFeature[];
+  discountRules: OrderIntakeDiscountRules;
   /** `null` quando a filial nao vende online (`publicOrderingEnabled`). */
   store: OrderIntakeStoreState | null;
   prepMinutes: { min: number; max: number };
@@ -73,7 +90,11 @@ const DEFAULT_PREP_MINUTES = Object.freeze({ min: 20, max: 40 });
 
 @Injectable()
 export class OrderIntakeContextService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // O limite do gerente vem do ambiente (`FINANCIAL_STEP_UP_DISCOUNT_CENTS`).
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
+  ) {}
 
   async read(
     user: JwtPayload,
@@ -98,6 +119,8 @@ export class OrderIntakeContextService {
         select: {
           publicStorePrepMinutesMin: true,
           publicStorePrepMinutesMax: true,
+          allowDiscounts: true,
+          defaultDiscountLimitPercent: true,
         },
       }),
       // As marcas REAIS da filial, na ordem da lente de marca do painel
@@ -112,6 +135,13 @@ export class OrderIntakeContextService {
 
     return {
       features: [...ORDER_INTAKE_FEATURES],
+      // Filial sem linha de configuracao: os padroes do schema (true, 20%).
+      discountRules: {
+        allowDiscounts: settings?.allowDiscounts ?? true,
+        limitPercent: settings?.defaultDiscountLimitPercent ?? 20,
+        managerFromCents:
+          this.financialStepUp?.discountApprovalThresholdCents() ?? 5_000,
+      },
       store: branch?.publicOrderingEnabled
         ? await this.storeState(tenantId, branchId, now)
         : null,
