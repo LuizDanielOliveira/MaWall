@@ -15,8 +15,10 @@ import { DEFAULT_DELIVERY_CONFIG, feeForDistance } from './delivery-zones';
 const USER = { tenantId: 't', branchId: 'b', sub: 'u' } as JwtPayload;
 const PIN = { lat: -23.5011, lng: -47.4577 };
 const ROUTE_METERS = 2_400;
-const QUOTED = feeForDistance(ROUTE_METERS / 1000, DEFAULT_DELIVERY_CONFIG)
-  .feeCents as number;
+const QUOTED = feeForDistance(
+  ROUTE_METERS / 1000,
+  DEFAULT_DELIVERY_CONFIG,
+).feeCents;
 
 function setup() {
   const branch = {

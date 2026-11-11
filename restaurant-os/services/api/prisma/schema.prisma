@@ -2501,11 +2501,6 @@ model RefreshToken {
   @@index([userId])
 }
 
-/**
- * Material TOTP definitivo. O segredo nunca e persistido em claro: cada parte
- * do envelope AES-256-GCM fica em uma coluna propria e e vinculada ao userId
- * como AAD durante cifra/decifra. lastUsedTimeStep bloqueia replay de codigo.
- */
 /// APROVACAO DO GERENTE NA TELA DO CAIXA (10/11/2026).
 ///
 /// O gerente digita o codigo do app dele na tela de quem esta no caixa; nasce
@@ -2529,6 +2524,11 @@ model ApprovalGrant {
   @@index([tenantId, branchId, createdAt])
 }
 
+/**
+ * Material TOTP definitivo. O segredo nunca e persistido em claro: cada parte
+ * do envelope AES-256-GCM fica em uma coluna propria e e vinculada ao userId
+ * como AAD durante cifra/decifra. lastUsedTimeStep bloqueia replay de codigo.
+ */
 model MultiFactorCredential {
   userId           String   @id
   secretCiphertext Bytes

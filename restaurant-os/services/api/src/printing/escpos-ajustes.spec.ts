@@ -19,9 +19,9 @@ const branch = {
 } as never;
 
 const paper = (envelope: Omit<DocumentEnvelope, 'branch'>) =>
-  Buffer.from(
-    renderEnvelopeToEscPos({ ...envelope, branch } as DocumentEnvelope),
-  ).toString('latin1');
+  Buffer.from(renderEnvelopeToEscPos({ ...envelope, branch })).toString(
+    'latin1',
+  );
 
 describe('papel dos ajustes', () => {
   it('comanda com valores: motivo do desconto, taxa trocada, acrescimo e gerente', () => {

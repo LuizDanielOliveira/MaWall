@@ -29,13 +29,13 @@ function harness(
   const audits: Array<Record<string, unknown>> = [];
   const tx = {
     approvalGrant: {
-      create: jest.fn(({ data }) => {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         created.push(data);
         return data;
       }),
     },
     auditLog: {
-      create: jest.fn(({ data }) => {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         audits.push(data);
         return data;
       }),
@@ -225,10 +225,14 @@ describe('ApprovalGrantService.consumeWithin', () => {
   function tx(row: unknown, count = 1) {
     return {
       approvalGrant: {
-        findFirst: jest.fn().mockResolvedValue(row),
-        updateMany: jest.fn().mockResolvedValue({ count }),
+        findFirst: jest
+          .fn<Promise<unknown>, [{ where: unknown }]>()
+          .mockResolvedValue(row),
+        updateMany: jest
+          .fn<Promise<{ count: number }>, [{ where: unknown }]>()
+          .mockResolvedValue({ count }),
       },
-      auditLog: { create: jest.fn() },
+      auditLog: { create: jest.fn<unknown, [{ data: unknown }]>() },
     };
   }
   const service = new ApprovalGrantService(

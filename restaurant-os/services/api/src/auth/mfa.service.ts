@@ -614,7 +614,7 @@ export class MfaService {
   ) {
     await this.verifySubjectFactor(
       approver,
-      { type: MfaFactorType.TOTP, code } as VerifyMfaFactorDto,
+      { type: MfaFactorType.TOTP, code },
       (tx) => onVerified(tx),
     );
   }
