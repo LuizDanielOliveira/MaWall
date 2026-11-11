@@ -132,10 +132,10 @@ describe('OrderIntakeContextService', () => {
     } as never);
     const context = await service.read(USER, NOW);
 
-    expect(context.discountRules).toEqual({
+    expect(context).toMatchObject({
       allowDiscounts: false,
-      limitPercent: 12.5,
-      managerFromCents: 3_000,
+      defaultDiscountLimitPercent: 12.5,
+      discountApprovalCents: 3_000,
     });
   });
 
@@ -143,10 +143,10 @@ describe('OrderIntakeContextService', () => {
     const { service } = prismaFor({ settings: null });
     const context = await service.read(USER, NOW);
 
-    expect(context.discountRules).toEqual({
+    expect(context).toMatchObject({
       allowDiscounts: true,
-      limitPercent: 20,
-      managerFromCents: 5_000,
+      defaultDiscountLimitPercent: 20,
+      discountApprovalCents: 5_000,
     });
   });
 

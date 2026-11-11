@@ -56,24 +56,20 @@ export type OrderIntakeStoreState = {
   openNow: boolean;
 };
 
-/**
- * AS REGRAS DO DESCONTO PARA A TELA NAO ERRAR (11/11/2026). Os mesmos numeros
- * que o servidor usa ao decidir (`checkBranchDiscountLimit` e o limite do
- * step-up financeiro): sem eles o painel fixava R$ 50 e 20% e caia em recusas
- * que nao sabia explicar.
- */
-export type OrderIntakeDiscountRules = {
-  /** `false` = ninguem da desconto nesta filial (nem com o gerente). */
-  allowDiscounts: boolean;
-  /** Acima deste % dos ITENS, so com o gerente. */
-  limitPercent: number;
-  /** A partir deste valor (centavos), so com o gerente. */
-  managerFromCents: number;
-};
-
 export type OrderIntakeContext = {
   features: OrderIntakeFeature[];
-  discountRules: OrderIntakeDiscountRules;
+  /*
+   * AS REGRAS DO DESCONTO PARA A TELA NAO ERRAR (11/11/2026), com os nomes que
+   * o painel ja le. Os mesmos numeros que o servidor usa ao decidir
+   * (`checkBranchDiscountLimit` e o limite do step-up financeiro): sem eles o
+   * painel fixava R$ 50 e caia em recusas que nao sabia explicar.
+   */
+  /** `false` = ninguem da desconto nesta filial (nem com o gerente). */
+  allowDiscounts: boolean;
+  /** Acima deste % dos ITENS, so com o gerente (pode ter casas: 12.5). */
+  defaultDiscountLimitPercent: number;
+  /** A partir deste valor (centavos), so com o gerente. */
+  discountApprovalCents: number;
   /** `null` quando a filial nao vende online (`publicOrderingEnabled`). */
   store: OrderIntakeStoreState | null;
   prepMinutes: { min: number; max: number };
@@ -136,12 +132,11 @@ export class OrderIntakeContextService {
     return {
       features: [...ORDER_INTAKE_FEATURES],
       // Filial sem linha de configuracao: os padroes do schema (true, 20%).
-      discountRules: {
-        allowDiscounts: settings?.allowDiscounts ?? true,
-        limitPercent: settings?.defaultDiscountLimitPercent ?? 20,
-        managerFromCents:
-          this.financialStepUp?.discountApprovalThresholdCents() ?? 5_000,
-      },
+      allowDiscounts: settings?.allowDiscounts ?? true,
+      defaultDiscountLimitPercent: settings?.defaultDiscountLimitPercent ?? 20,
+      // O MESMO numero que `FinancialStepUpPolicy.isHighDiscount` usa.
+      discountApprovalCents:
+        this.financialStepUp?.discountApprovalThresholdCents() ?? 5_000,
       store: branch?.publicOrderingEnabled
         ? await this.storeState(tenantId, branchId, now)
         : null,
