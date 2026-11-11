@@ -52,6 +52,7 @@ import {
 import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
+import { CatalogBar } from "./ui/CatalogBar";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
@@ -405,13 +406,16 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
     </p>
   );
   const brand = np.brands.length >= 2 ? <BrandChip /> : null;
+  // Quadro do cardapio (11/11/2026): no cardapio da tela larga a
+  // barra de cima leva a marca e a busca (`CatalogBar`).
+  const catalogBar = np.ui.view === "menu" && np.ui.tab !== "client";
   let head;
   if (mode === "wide") {
     head = (
       <header className="np-head">
         {title}
         <ChannelSwitch />
-        {brand}
+        {catalogBar ? <CatalogBar /> : brand}
         <span className="np-sp" />
         {held}
         {close}

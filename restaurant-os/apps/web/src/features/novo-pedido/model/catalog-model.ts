@@ -5,9 +5,10 @@
  *   palavra no nome e na categoria, e entende quantidade na frente
  *   ("3 coca" = tres da primeira coca; "2x x-bacon" tambem).
  * - Pausado (produto indisponivel, praca sem estacao, categoria inativa) NAO
- *   some: fica riscado no fim, para o caixa dizer "acabou" ao cliente. Ele
- *   tambem nao sai do lugar quando acaba no meio do envio (B5): a ordem vem do
- *   cadastro, nunca do estado.
+ *   some nem sai do lugar: fica riscado onde o caixa decorou, com "Pausado"
+ *   no lugar do preco (decisao do dono, 11/11/2026: no quadro a posicao vale
+ *   mais que mandar para o fim). O chip "Pausados (N)" junta todos. A ordem
+ *   vem do cadastro, nunca do estado (B5).
  * - Marca (#500): com a lente de marcas, o produto e da marca pela categoria
  *   (`productInBrand`); item de outra marca aparece com aviso na busca.
  *
@@ -77,9 +78,8 @@ const byShelf = (left: Product, right: Product) =>
   left.name.localeCompare(right.name);
 
 /**
- * O cardapio na ordem da vitrine, com os que nao vendem agora no fim (cada
- * grupo na ordem do cadastro). Produto inativo de vez (`isActive` falso) nem
- * entra: e item apagado, nao pausado.
+ * O cardapio na ordem da vitrine, o pausado NO LUGAR (riscado). Produto
+ * inativo de vez (`isActive` falso) nem entra: e item apagado, nao pausado.
  */
 export function catalogEntries(
   products: readonly Product[],
@@ -87,13 +87,13 @@ export function catalogEntries(
     brandId: string | null;
     streetSale?: boolean;
     /**
-     * Vendiam quando o modal abriu: se acabarem agora (recusa no envio),
-     * ficam NO LUGAR, riscados (B5), em vez de pular para o fim.
+     * Legado (B5): o que vendia quando o modal abriu. Hoje todo pausado fica
+     * no lugar, entao o que acaba no meio do envio tambem fica.
      */
     keepInPlace?: ReadonlySet<string> | null;
   },
 ): CatalogEntry[] {
-  const entries = products
+  return products
     .filter((product) => product.isActive)
     .map((product) => ({
       product,
@@ -102,9 +102,6 @@ export function catalogEntries(
       otherBrand: options.brandId ? !inBrand(product, options.brandId) : false,
     }))
     .sort((left, right) => byShelf(left.product, right.product));
-  const inPlace = (entry: CatalogEntry) =>
-    !entry.unavailable || Boolean(options.keepInPlace?.has(entry.product.id));
-  return [...entries.filter(inPlace), ...entries.filter((entry) => !inPlace(entry))];
 }
 
 /** Os que vendem agora: quem acabar depois disto fica no lugar. */

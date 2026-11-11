@@ -6,8 +6,8 @@ import { loadComponent } from "./test-support/component-harness.mjs";
  * NOVO PEDIDO: O CARDAPIO (W0, 08/11/2026).
  *
  * Busca sem acento ("agua" acha "Agua sem Gas"), quantidade na frente
- * ("3 coca"), pausado riscado no FIM (e no lugar, quando acabou no meio do
- * envio: B5), categoria inativa nao vende, e a marca do pedido (#500).
+ * ("3 coca"), pausado riscado NO LUGAR (decisao do dono, 11/11/2026; antes ia
+ * para o fim), categoria inativa nao vende, e a marca do pedido (#500).
  */
 const catalog = loadComponent("features/novo-pedido/model/catalog-model.ts");
 
@@ -55,10 +55,11 @@ test("quantidade na frente: '3 coca' e '2x smash'", () => {
   assert.deepEqual(catalog.parseQuery("150 coca"), { qty: 1, term: "150 coca" });
 });
 
-test("pausado e categoria inativa ficam riscados no fim, nunca somem", () => {
+test("pausado e categoria inativa ficam riscados NO LUGAR (ordem da vitrine), nunca somem", () => {
   const entries = catalog.catalogEntries(PRODUCTS, { brandId: null });
   const ids = entries.map((entry) => entry.product.id);
-  assert.deepEqual(ids.slice(-2), ["fish", "antigo"]);
+  // Fish Burger (pausado) fica entre os lanches, na ordem do nome; o antigo, na categoria dele.
+  assert.deepEqual(ids, ["trufada", "fish", "smash", "agua", "coca", "calabresa", "antigo"]);
   assert.equal(entries.find((entry) => entry.product.id === "fish").unavailable, "paused");
   assert.equal(entries.find((entry) => entry.product.id === "antigo").unavailable, "category");
   assert.equal(entries.find((entry) => entry.product.id === "smash").hasChoices, true);
@@ -66,7 +67,7 @@ test("pausado e categoria inativa ficam riscados no fim, nunca somem", () => {
   assert.deepEqual(paused.list.map((entry) => entry.product.id), ["fish", "antigo"]);
 });
 
-test("B5: o que acabou no meio do envio fica NO LUGAR, riscado", () => {
+test("B5: o que acabou no meio do envio fica NO LUGAR, riscado (com ou sem a lista de antes)", () => {
   const before = catalog.catalogEntries(PRODUCTS, { brandId: null });
   const keep = catalog.sellableIds(before);
   const soldOut = PRODUCTS.map((item) => (item.id === "trufada" ? { ...item, isAvailable: false } : item));
@@ -74,6 +75,8 @@ test("B5: o que acabou no meio do envio fica NO LUGAR, riscado", () => {
   const index = (list, id) => list.findIndex((entry) => entry.product.id === id);
   assert.equal(index(after, "trufada"), index(before, "trufada"));
   assert.equal(after[index(after, "trufada")].unavailable, "paused");
+  const fresh = catalog.catalogEntries(soldOut, { brandId: null });
+  assert.equal(index(fresh, "trufada"), index(before, "trufada"));
 });
 
 test("marca do pedido: so o cardapio dela; a busca mostra a outra marca com aviso, no fim", () => {
