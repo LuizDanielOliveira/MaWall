@@ -607,6 +607,10 @@ export function Quadro() {
     /** O texto de l2, para medir (o no pode ter negrito). */
     let l2text = "";
     const hint = build.hint;
+    // "Falta: sabor." para o grupo de sabores (como o prototipo); senao o nome do
+    // grupo em minusculas, sem o "(grande)" do fim.
+    const groupLabel = (name: string) =>
+      /^sabores/i.test(name.trim()) ? t("novoPedido.quadro.flavor").toLocaleLowerCase() : name.toLocaleLowerCase().replace(/\s*\(.*\)$/, "");
     const maxHint = (groupId: string) => {
       const group = groups.find((item) => item.id === groupId);
       return t("novoPedido.quadro.maxGroup", {
@@ -621,7 +625,7 @@ export function Quadro() {
           ? item.half === null
             ? t("novoPedido.build.missFlavor")
             : t("novoPedido.build.missHalf", { n: item.half + 1 })
-          : item.group.name.toLocaleLowerCase();
+          : groupLabel(item.group.name);
     if (hint) {
       l1 =
         hint.kind === "text"
