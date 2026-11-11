@@ -260,6 +260,9 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow-wrap: normal;
+  /* O ladrilho e um `button` (styles.css re-declara -0,01em em todo botao): o
+     que o encaixe mede fica sem espacamento, como o canvas e o prototipo. */
+  letter-spacing: 0;
 }
 
 .np-qpre {
@@ -281,6 +284,7 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+  letter-spacing: 0;
 }
 
 .np-qc {
@@ -294,6 +298,7 @@
   color: var(--ros-warning-strong);
   font: 750 var(--pzf, 13px) / 1 var(--ros-font-ui);
   white-space: nowrap;
+  letter-spacing: 0;
 }
 
 .np-qpz[data-tone="other"] {

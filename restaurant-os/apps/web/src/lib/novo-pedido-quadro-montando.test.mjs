@@ -141,3 +141,26 @@ test("a barra de cima do modal largo tem 72 px, como o #np-head do prototipo", a
   assert.ok(at >= 0, "sem a regra da barra de cima");
   assert.match(css.slice(at, css.indexOf("}", at)), /min-height: 72px[^}]*padding-top: 10px[^}]*padding-bottom: 10px/);
 });
+
+test("o que o encaixe mede no canvas e desenhado SEM letter-spacing (o button do painel re-declara -0,01em)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sheet = async (path) => (await readFile(new URL(path, import.meta.url), "utf8")).replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const styles = await sheet("../styles.css");
+  // A causa: todo `button` (o ladrilho e a linha do quadro sao botoes) volta a -0,01em, por cima do que herdaria.
+  assert.match(styles, /\nbutton,\ninput,\nselect,\ntextarea \{[^}]*letter-spacing: -0\.01em/);
+  const ruleOf = (css, selector) => {
+    const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    return blocks
+      .filter(([, head]) => head.split(",").map((part) => part.trim()).includes(selector))
+      .map(([, , body]) => body)
+      .join("\n");
+  };
+  const quadro = await sheet("../features/novo-pedido/novo-pedido-quadro.css");
+  for (const selector of [".npq-r", ".npq-o", ".npq-ft", ".npq-nm", ".npq-tx", ".npq-st", ".npq-t"]) {
+    assert.match(ruleOf(quadro, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0`);
+  }
+  const cardapio = await sheet("../features/novo-pedido/novo-pedido-cardapio.css");
+  for (const selector of [".np-qnm", ".np-qpr", ".np-qpz"]) {
+    assert.match(ruleOf(cardapio, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0 (o ladrilho e um button)`);
+  }
+});

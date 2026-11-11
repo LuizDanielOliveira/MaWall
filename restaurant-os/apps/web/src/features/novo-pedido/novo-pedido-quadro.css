@@ -390,9 +390,13 @@
   outline-offset: -3px;
 }
 
-/* A medida do encaixe (canvas) nao conhece o letter-spacing herdado do painel
-   (-0,01em): nome, faixa e status ficam sem ele, como o prototipo, para a
-   quebra prevista ser a quebra desenhada. */
+/* A medida do encaixe (canvas) nao conhece o letter-spacing do painel
+   (-0,01em, que o `button` de styles.css RE-DECLARA em todo botao): as linhas
+   do quadro, as opcoes da faixa, o titulo dela, o status e as metades ficam sem
+   ele, como o prototipo, para a quebra prevista ser a quebra desenhada. */
+.npq-r,
+.npq-o,
+.npq-ft,
 .npq-nm,
 .npq-tx,
 .npq-st,
