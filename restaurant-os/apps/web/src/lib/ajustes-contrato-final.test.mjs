@@ -101,3 +101,22 @@ test("um codigo novo do proprio logado renova os ajustes que ele ja tinha confir
   // O comprovante de OUTRA pessoa nao entra nessa regra.
   assert.ok(!adj.approvalLive({ token: "tk", byId: "g1", byName: "M", upToCents: 0, at: 1_000, expiresAt: 1_000 + 300_000 }, 1_000 + 301_000));
 });
+
+test("F3: no caminho do PROPRIO a trava e a do acesso dele e o 429 e o teto por minuto; no do gerente, as aprovacoes", () => {
+  const wrong = { status: 401, payload: { code: "MFA_FACTOR_INVALID" } };
+  const locked = { status: 401, payload: { statusCode: 401, code: "ACCOUNT_TEMPORARILY_LOCKED", retryAfterSeconds: 840 } };
+  const throttle = { status: 429, payload: { statusCode: 429, message: "ThrottlerException: Too Many Requests" } };
+  assert.equal(codes.approvalError(wrong, "Eu", "errLacks", true).key, "errCodeSelf");
+  assert.deepEqual({ ...codes.approvalError(locked, "Eu", "errLacks", true) }, { key: "errSelfLockedFor", name: "Eu", minutes: 14 });
+  assert.equal(codes.approvalError(throttle, "Eu", "errLacks", true).key, "errSelfThrottle");
+  // O gerente (rota de aprovacao): as frases de sempre.
+  assert.equal(codes.approvalError(wrong, "Marcos").key, "errCode");
+  assert.equal(codes.approvalError(throttle, "Marcos").key, "errLocked");
+  const pair = { status: 429, payload: { code: "APPROVALS_TEMPORARILY_LOCKED", lock: "PAIR", retryAfterSeconds: 600 } };
+  assert.deepEqual({ ...codes.approvalError(pair, "Marcos") }, { key: "errLockedFor", name: "Marcos", minutes: 10 });
+  for (const part of ["pt-BR", "en-US"]) {
+    const text = read(`../i18n/locales/parts/${part}.managerApproval.ts`);
+    assert.match(text, /errSelfLockedFor: "[^"]{10,110}"/, part);
+    assert.match(text, /errSelfThrottle: "[^"]{10,110}"/, part);
+  }
+});

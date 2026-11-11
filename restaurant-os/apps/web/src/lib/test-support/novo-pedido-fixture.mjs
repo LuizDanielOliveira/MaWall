@@ -150,6 +150,8 @@ export function setupNovoPedido(options = {}) {
     // Ajustes: quem aprova e o gerente confirmar com o codigo do app (contrato 1, 7.2).
     if (path.startsWith("/auth/step-up/approvers")) {
       if (options.approvers === "down") throw Object.assign(new Error("fora"), { status: 503 });
+      // `approvers` pode ser uma funcao da acao (quem aprova a taxa nao e quem aprova o desconto).
+      if (typeof options.approvers === "function") return options.approvers(new URLSearchParams(path.split("?")[1] ?? "").get("action"));
       return options.approvers ?? [{ id: "g1", name: "Marcos", role: "Gerente" }];
     }
     if (path === "/auth/step-up/approve") {

@@ -16,6 +16,8 @@ const enUSManagerApproval = {
     codePlaceholderSelf: "Your code",
     codeAriaSelf: "The 6-digit code from your app",
     errCodeSelf: "The code does not match. Check the code in your app.",
+    errSelfLockedFor: "Your access locked after wrong codes: try in {{minutes}} min.",
+    errSelfThrottle: "Too many codes in one minute. Wait a moment and type again.",
     errNoMfaSelf: "You have no code app. Set it up in Settings › My security.",
     errLockedDaily: "This manager's approvals are locked for security. They unlock by signing in to their account.",
     who: "Who confirms",
