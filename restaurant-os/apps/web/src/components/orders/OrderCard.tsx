@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { emberPointerDown } from "../../ui/press-ember";
 import type { Order } from "../../lib/api";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
-import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { channelConclusionOf } from "./channel-conclusion";
 import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
@@ -11,9 +10,11 @@ import { clockText, orderReadyAt, sinceText } from "./order-clock";
 // O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
 import "./orders-queue-locale";
 import {
+  orderConsumerCancellationOf,
   orderDisputeOf,
   orderNextAction,
   orderRowState,
+  type ConsumerCancellationEntry,
   type OrderNextActionInput,
 } from "./orders-next-action";
 import {
@@ -40,8 +41,9 @@ import {
  * DUAS FAIXAS (Onda 1, 11/11/2026, prototipo aprovado). Na primeira, o codigo,
  * o nome, o selo NOVO e o pouso; a direita, o TEMPO ou a situacao ("Aceitar em
  * 06:42", "pronto ha 02:10", "Atrasado"). Na segunda, a origem, o tipo, a
- * marca, itens e idade; a direita, o total. Os selos (cancelamento,
- * conclusao, agendado, dinheiro) ganham uma terceira faixa so quando existem.
+ * marca, itens e idade; a direita, o total. Os selos (conclusao, agendado,
+ * dinheiro) ganham uma terceira faixa so quando existem; o cancelamento de
+ * canal deixou de ser selo na Onda 2 e e dito pela tabela, a direita.
  * O estado nao pinta mais uma beira: ele tinge o texto do tempo.
  *
  * O titulo era "Entrega · ****": o campo que o iFood MASCARA virava a
@@ -123,6 +125,7 @@ export const OrderCard = memo(function OrderCard({
   landing,
   deliveredBy,
   disputeDeadlineByOrderId,
+  consumerCancellationByOrderId,
   onSelect,
 }: {
   order: Order;
@@ -153,6 +156,12 @@ export const OrderCard = memo(function OrderCard({
    * linha e o agrupador discordarem sobre o mesmo pedido — em dinheiro.
    */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
+  /**
+   * Cancelamentos pedidos pelo CLIENTE, por pedido. O MAPA, como o da
+   * disputa, e lido pela mesma funcao que o agrupador usa. Hoje chega vazio:
+   * a lista ainda nao traz o estado.
+   */
+  consumerCancellationByOrderId?: ReadonlyMap<string, ConsumerCancellationEntry>;
   /** Recebe o id: o chamador passa a MESMA funcao para todas as linhas. */
   onSelect: (orderId: string) => void;
 }) {
@@ -190,6 +199,7 @@ export const OrderCard = memo(function OrderCard({
     // A disputa vem da MESMA leitura que o agrupador usa. Escrever
     // `disputeOpen` aqui foi a terceira leitura divergente do mesmo pedido.
     ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
+    ...orderConsumerCancellationOf(order.id, consumerCancellationByOrderId),
     acceptanceDeadlineMs: acceptanceDeadline,
     late,
     scheduledAheadAt:
@@ -198,6 +208,8 @@ export const OrderCard = memo(function OrderCard({
         : null,
     readyAt: orderReadyAt(order),
     arrivedAt: order.sentAt ?? order.createdAt,
+    // "saiu ha N min": a corrida ja traz a hora em que saiu da loja.
+    dispatchedAt: order.delivery?.dispatchedAt ?? null,
   };
   const next = orderNextAction(nextInput);
   const rowState = orderRowState(nextInput);
@@ -207,6 +219,22 @@ export const OrderCard = memo(function OrderCard({
   const nameText = masked ? t("orders.row.maskedCustomer") : rawName;
 
   const clock = clockText(t, next.clock, now);
+  /*
+   * DECISAO DE DINHEIRO COM PRAZO: "Negociacao · 12:30", "Cancelamento ·
+   * 04:10" (Onda 2, prototipo aprovado). O relogio solto ("12:30") nao dizia
+   * DE QUE era o prazo. A situacao e o prazo vao juntos, no tom do proximo
+   * passo, e vencem o atraso: atrasado o pedido ainda sai, e o prazo da
+   * disputa vencido e o iFood decidindo sozinho.
+   */
+  const moneyDecision =
+    next.kind === "dispute" || next.kind === "consumerCancellation"
+      ? clock
+        ? t("orders.queueRow.situationClock", {
+            situation: t(next.labelKey),
+            clock: clock.text,
+          })
+        : t(next.labelKey)
+      : null;
   const chips = moneyChips(order);
   const conclusion = channelConclusionOf(order);
   /*
@@ -215,10 +243,18 @@ export const OrderCard = memo(function OrderCard({
    * SITUACAO (atrasado, critico, o proximo passo sem relogio), a idade vai
    * junto, na direita da primeira faixa, num tom mais calmo.
    */
-  const timeOnRight = Boolean(acceptanceSla) || (!late && !critical && clock !== null);
+  const timeOnRight =
+    Boolean(acceptanceSla) ||
+    (moneyDecision !== null
+      ? clock !== null
+      : !late && !critical && clock !== null);
+  /*
+   * O CANCELAMENTO DE CANAL SAIU DOS SELOS (Onda 2). Ele abria uma terceira
+   * faixa em todo cancelado do iFood, com um selo azul; agora o estado e o
+   * PROXIMO PASSO da tabela, no lugar da situacao ("iFood negou", "Aguardando
+   * o iFood"). O selo continua no detalhe.
+   */
   const hasChips =
-    (order.status === "CANCELLED" &&
-      Boolean(order.channelLink?.cancellation)) ||
     conclusion !== null ||
     scheduled !== undefined ||
     chips.length > 0;
@@ -282,6 +318,10 @@ export const OrderCard = memo(function OrderCard({
                 { time: acceptanceSla.clock },
               )}
             </strong>
+          ) : moneyDecision ? (
+            <span className="order-next-chip" data-tone={next.tone}>
+              {moneyDecision}
+            </span>
           ) : critical ? (
             <strong className="order-delay critical">
               {t("orders.card.critical")}
@@ -289,14 +329,14 @@ export const OrderCard = memo(function OrderCard({
           ) : late ? (
             <strong className="order-delay">{t("orders.card.late")}</strong>
           ) : null}
-          {!acceptanceSla && !critical && !late && clock && (
+          {!acceptanceSla && !moneyDecision && !critical && !late && clock && (
             <span className="order-row-clock" data-tone={clock.tone}>
               {clock.text}
             </span>
           )}
           {/* Sem relogio, a situacao fala no lugar do tempo ("Despachar",
               "Rascunho"): o proximo passo da MESMA tabela do detalhe. */}
-          {!acceptanceSla && !critical && !late && !clock && (
+          {!acceptanceSla && !moneyDecision && !critical && !late && !clock && (
             <span className="order-next-chip" data-tone={next.tone}>
               {t(next.labelKey)}
             </span>
@@ -340,14 +380,6 @@ export const OrderCard = memo(function OrderCard({
           entre ver 6 e ver 9 pedidos na mesma coluna. */}
       {hasChips && (
         <span className="order-row-chips" ref={titleFromText}>
-          {/* Pedido CANCELLED do iFood: "solicitado ao iFood" ate o parceiro
-              confirmar; "recusou"/"nao confirmou" e alerta — o pedido esta
-              VIVO la. O estado vem anotado na lista (sem chamada extra). */}
-          {order.status === "CANCELLED" && (
-            <ChannelCancellationChip
-              state={order.channelLink?.cancellation ?? null}
-            />
-          )}
           {/* A Etapa 5 do wizard pede ver o pedido "Concluido". O CON do
               parceiro virava so "Entregue" aqui, igual a um pedido de mesa. */}
           <ChannelConclusionChip conclusion={conclusion} />

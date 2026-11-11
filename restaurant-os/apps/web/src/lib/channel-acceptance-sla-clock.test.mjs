@@ -237,10 +237,11 @@ test("o card da lista da UM chip so: o de aceite ganha a vaga do de atraso", () 
     new URL("../components/orders/OrderCard.tsx", import.meta.url),
     "utf8",
   ).replace(/\r\n/g, "\n");
-  // Um unico rodape, um unico ternario: SLA -> critico -> atrasado -> nada.
+  // Um unico rodape, um unico ternario: SLA -> decisao de dinheiro com prazo
+  // (disputa, cancelamento do cliente; Onda 2) -> critico -> atrasado -> nada.
   assert.match(
     card,
-    /\{acceptanceSla \? \([\s\S]*?\) : critical \? \([\s\S]*?\) : late \? \([\s\S]*?\) : null\}/,
+    /\{acceptanceSla \? \([\s\S]*?\) : moneyDecision \? \([\s\S]*?\) : critical \? \([\s\S]*?\) : late \? \([\s\S]*?\) : null\}/,
     "o rodape do card precisa continuar excludente entre aceite e atraso",
   );
   // E o cronometro de aceite so existe enquanto o pedido esta em DRAFT.

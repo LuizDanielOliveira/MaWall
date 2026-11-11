@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { initPtBrI18n, registerTsxHooks, staticMarkup } from "./testing/mount-tsx.mjs";
+
+/*
+ * O QUE A LINHA DIZ A DIREITA (Onda 2, passo 3) -- montada com o catalogo
+ * pt-BR de verdade e a parte da rota (`orders.queueRow`), que a propria linha
+ * registra.
+ *
+ *  L1. "saiu ha N min": a hora em que a corrida saiu ja vem na lista.
+ *  L2. Disputa e cancelamento do cliente: "situacao · prazo", em perigo, e
+ *      vencem o atraso.
+ *  L3. Cancelamento de canal: dito pela tabela, no lugar da situacao; a
+ *      terceira faixa com o selo azul saiu.
+ *  L4. Entrega da loja online sem corrida: "Sem corrida".
+ *  L5. Com o mapa do cancelamento do cliente preenchido, o agrupador e a linha
+ *      concordam (hoje o mapa chega vazio).
+ *
+ * A prova e o texto que a linha escreve (string), nunca um no do DOM.
+ */
+registerTsxHooks();
+
+const { createElement } = await import("react");
+const { configureFormatting } = await import("../ui/formatters.ts");
+configureFormatting({
+  locale: "pt-BR",
+  currency: "BRL",
+  timeZone: "America/Sao_Paulo",
+});
+await initPtBrI18n();
+const { OrderCard } = await import("../components/orders/OrderCard.tsx");
+const { buildOrdersGroups } = await import(
+  "../components/orders/orders-summary-scope.ts"
+);
+
+const AGORA = Date.parse("2026-09-12T19:18:30.000Z");
+const ha = (min) => new Date(AGORA - min * 60_000).toISOString();
+const daqui = (ms) => new Date(AGORA + ms).toISOString();
+
+const pedido = (extra = {}) => ({
+  id: "ord-8208",
+  code: "8208",
+  origin: "IFOOD",
+  channel: "DELIVERY",
+  status: "IN_PREPARATION",
+  createdAt: ha(5),
+  sentAt: ha(5),
+  items: [],
+  kitchenTickets: [],
+  totalCents: 2700,
+  delivery: null,
+  channelLink: null,
+  fulfillmentNote: null,
+  ...extra,
+});
+
+function linha(order, props = {}) {
+  return staticMarkup(
+    createElement(OrderCard, {
+      order,
+      selected: false,
+      now: AGORA,
+      onSelect: () => {},
+      ...props,
+    }),
+  );
+}
+
+/** O texto e o tom do lugar da situacao, ou null. */
+function situacao(html) {
+  const match = /class="order-next-chip" data-tone="([a-z]+)">([^<]*)</.exec(html);
+  return match ? { tone: match[1], text: match[2] } : null;
+}
+
+const semTags = (html) => html.replace(/<[^>]+>/g, " ");
+
+test("L1: em rota, a linha diz ha quanto tempo a corrida saiu", async () => {
+  const emRota = (delivery) =>
+    pedido({ origin: "PUBLIC_LINK", status: "READY", sentAt: ha(12), delivery });
+  const html = await linha(
+    emRota({ status: "DISPATCHED", dispatchedAt: ha(8) }),
+  );
+  assert.ok(semTags(html).includes("saiu há 8 min"), semTags(html));
+  // Sem a hora da saida, a situacao fala -- nunca um "saiu ha" inventado.
+  const semHora = await linha(emRota({ status: "DISPATCHED" }));
+  assert.doesNotMatch(semTags(semHora), /saiu há/);
+  assert.equal(situacao(semHora)?.text, "Em rota");
+});
+
+test("L2: disputa e cancelamento do cliente dizem a situacao com o prazo, em perigo -- e vencem o atraso", async () => {
+  const disputa = await linha(pedido({ status: "READY" }), {
+    disputeDeadlineByOrderId: new Map([["ord-8208", daqui(12 * 60_000 + 30_000)]]),
+  });
+  assert.deepEqual(situacao(disputa), { tone: "danger", text: "Negociação · 12:30" });
+
+  const cliente = await linha(pedido(), {
+    consumerCancellationByOrderId: new Map([
+      ["ord-8208", { pending: true, expiresAt: daqui(4 * 60_000 + 10_000) }],
+    ]),
+  });
+  assert.deepEqual(situacao(cliente), { tone: "danger", text: "Cancelamento · 04:10" });
+  // Com prazo a direita, a idade nao se repete.
+  assert.doesNotMatch(cliente, /order-row-age/);
+
+  // Pedido atrasado (90 min na cozinha) com disputa: o prazo do dinheiro fala.
+  const atrasado = await linha(pedido({ createdAt: ha(90), sentAt: ha(90) }), {
+    disputeDeadlineByOrderId: new Map([["ord-8208", daqui(2 * 60_000)]]),
+  });
+  assert.equal(situacao(atrasado)?.text, "Negociação · 02:00");
+  assert.doesNotMatch(atrasado, /class="order-delay/, "o atraso tomou o lugar da disputa");
+
+  // Disputa sem prazo publicado: so a situacao, com a idade ao lado.
+  const semPrazo = await linha(pedido({ status: "READY" }), {
+    disputeDeadlineByOrderId: new Map([["ord-8208", null]]),
+  });
+  assert.deepEqual(situacao(semPrazo), { tone: "danger", text: "Negociação" });
+  assert.match(semPrazo, /order-row-age/);
+});
+
+test("L3: o cancelamento de canal e dito pela tabela, sem selo e sem terceira faixa", async () => {
+  const cancelado = (cancellation) =>
+    pedido({ status: "CANCELLED", channelLink: { externalStatus: "CONFIRMED", cancellation } });
+  const ESPERADO = {
+    REQUESTED: { tone: "warning", text: "Aguardando o iFood" },
+    REFUSED_BY_PARTNER: { tone: "danger", text: "iFood negou" },
+    UNCONFIRMED_BY_PARTNER: { tone: "warning", text: "Sem resposta" },
+    NOT_DELIVERED_TO_PARTNER: { tone: "warning", text: "iFood não avisado" },
+    CANCELLED_BY_PARTNER: { tone: "danger", text: "Cancelado no iFood" },
+  };
+  for (const [state, esperado] of Object.entries(ESPERADO)) {
+    const html = await linha(cancelado(state));
+    assert.deepEqual(situacao(html), esperado, state);
+    assert.doesNotMatch(html, /channel-cancellation-chip/, `${state}: o selo voltou para a linha`);
+    assert.doesNotMatch(html, /order-row-chips/, `${state}: a terceira faixa voltou`);
+  }
+  // Cancelado sem passar pelo parceiro: o de sempre.
+  assert.deepEqual(situacao(await linha(cancelado(null))), { tone: "neutral", text: "Cancelado" });
+});
+
+test("L4: entrega da loja online sem corrida diz 'Sem corrida', com a idade ao lado", async () => {
+  const html = await linha(
+    pedido({ origin: "PUBLIC_LINK", channel: "DELIVERY", status: "IN_PREPARATION", delivery: null }),
+  );
+  assert.deepEqual(situacao(html), { tone: "danger", text: "Sem corrida" });
+  assert.ok(semTags(html).includes("há 5 min"), semTags(html));
+  // Com corrida viva, o relogio da cozinha de sempre.
+  const comCorrida = await linha(
+    pedido({ origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: { status: "ASSIGNED" } }),
+  );
+  assert.equal(situacao(comCorrida), null);
+});
+
+test("L5: com o mapa do cancelamento do cliente, o agrupador e a linha falam do mesmo pedido", async () => {
+  const order = pedido({ id: "cliente", status: "READY" });
+  const mapa = new Map([["cliente", { pending: true, expiresAt: daqui(3 * 60_000) }]]);
+  const agrupar = (consumerCancellationByOrderId) =>
+    buildOrdersGroups({
+      orders: [order],
+      readyOrders: [],
+      chip: null,
+      now: AGORA,
+      disputeDeadlineByOrderId: new Map(),
+      consumerCancellationByOrderId,
+      summary: undefined,
+      coversList: true,
+    }).map((grupo) => grupo.key);
+
+  assert.deepEqual(agrupar(mapa), ["decidir"]);
+  assert.deepEqual(
+    situacao(await linha(order, { consumerCancellationByOrderId: mapa })),
+    { tone: "danger", text: "Cancelamento · 03:00" },
+  );
+  // Hoje o mapa chega vazio: os dois continuam no pronto, juntos.
+  assert.deepEqual(agrupar(new Map()), ["prontos"]);
+  assert.notEqual(
+    situacao(await linha(order, { consumerCancellationByOrderId: new Map() }))?.text,
+    "Cancelamento · 03:00",
+  );
+});

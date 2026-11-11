@@ -8,8 +8,10 @@ import type {
 import type { OrdersListGroup } from "./OrdersList";
 import { orderReadyAt } from "./order-clock";
 import {
+  orderConsumerCancellationOf,
   orderDisputeOf,
   orderGroup,
+  type ConsumerCancellationEntry,
   type OrderGroupKey,
 } from "./orders-next-action";
 import {
@@ -244,6 +246,11 @@ export type BuildOrdersGroupsInput = {
   /** Agora, em ms. */
   now: number;
   disputeDeadlineByOrderId: ReadonlyMap<string, string | null>;
+  /**
+   * Cancelamento pedido pelo CLIENTE, por pedido. Hoje chega vazio (a lista
+   * nao traz o estado); a linha le o MESMO mapa pela MESMA funcao.
+   */
+  consumerCancellationByOrderId?: ReadonlyMap<string, ConsumerCancellationEntry>;
   /** Agregado do servidor JA no recorte da lista, ou `undefined`. */
   summary: Pick<OrdersSummary, "byStatus"> | undefined;
   /** O agregado descreve o mesmo recorte que a lista? */
@@ -274,6 +281,7 @@ export function buildOrdersGroups(
     chip,
     now,
     disputeDeadlineByOrderId,
+    consumerCancellationByOrderId,
     coversList,
   } = input;
 
@@ -302,6 +310,7 @@ export function buildOrdersGroups(
       // A MESMA leitura da disputa que a linha usa (orderDisputeOf), e nao
       // uma segunda escrita do mesmo booleano sobre dinheiro.
       ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
+      ...orderConsumerCancellationOf(order.id, consumerCancellationByOrderId),
       late: isOrderLate(order, now),
       scheduledAheadAt:
         scheduledStart && scheduledStart.getTime() > now
@@ -313,7 +322,10 @@ export function buildOrdersGroups(
     buckets.set(key, bucket);
 
     // Prazo mais curto do grupo: a MESMA conta que ordena a linha.
-    const at = orderRunningDeadline(order, { disputeDeadlineByOrderId });
+    const at = orderRunningDeadline(order, {
+      disputeDeadlineByOrderId,
+      consumerCancellationByOrderId,
+    });
     if (at !== null) {
       const current = deadlines.get(key);
       if (current === undefined || at < current) deadlines.set(key, at);
@@ -376,6 +388,7 @@ export function buildOrdersGroups(
       key,
       orders: sortWithinGroup(key, list, {
         disputeDeadlineByOrderId,
+        consumerCancellationByOrderId,
         operatorOrder: input.operatorOrder,
       }),
       total: groupHeaderTotal({
