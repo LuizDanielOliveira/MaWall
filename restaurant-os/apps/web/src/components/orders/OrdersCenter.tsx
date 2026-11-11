@@ -1105,10 +1105,13 @@ export function OrdersCenter({
         disputeDeadlineByOrderId,
         summary: scopedSummaryQuery.data,
         coversList: summaryScope.coversList,
+        // A ordenacao escolhida em Filtros vale fora de "Precisa de voce".
+        operatorOrder: filters.sort !== "recent",
       }),
     [
       chip,
       disputeDeadlineByOrderId,
+      filters.sort,
       now,
       orders,
       readyOrders,

@@ -6,6 +6,7 @@ import type {
   OrdersSummaryQuery,
 } from "../../lib/api";
 import type { OrdersListGroup } from "./OrdersList";
+import { orderReadyAt } from "./order-clock";
 import {
   orderDisputeOf,
   orderGroup,
@@ -110,6 +111,129 @@ export function groupHeaderTotal(input: {
   return Math.max(input.pageCount, input.aggregate);
 }
 
+/** ISO -> ms, ou `null` quando o campo nao existe ou nao e data. */
+function msOf(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : null;
+}
+
+/** Chegada do pedido a cozinha (sentAt, ou a criacao). */
+function arrivalOf(order: Order): number {
+  return msOf(order.sentAt) ?? msOf(order.createdAt) ?? 0;
+}
+
+/**
+ * O PRAZO QUE CORRE CONTRA ESTE PEDIDO -- o mais curto entre a disputa, o
+ * cancelamento pedido pelo cliente (enquanto espera resposta) e o aceite do
+ * parceiro (so enquanto DRAFT). `null` = nenhum prazo publicado.
+ */
+export function orderRunningDeadline(
+  order: Order,
+  deadlines: {
+    disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
+    consumerCancellationByOrderId?: ReadonlyMap<
+      string,
+      { pending: boolean; expiresAt: string | null }
+    >;
+  },
+): number | null {
+  const running: number[] = [];
+  const dispute = msOf(deadlines.disputeDeadlineByOrderId?.get(order.id));
+  if (dispute !== null) running.push(dispute);
+  const consumer = deadlines.consumerCancellationByOrderId?.get(order.id);
+  const consumerAt = consumer?.pending ? msOf(consumer.expiresAt) : null;
+  if (consumerAt !== null) running.push(consumerAt);
+  if (order.origin === "IFOOD" && order.status === "DRAFT") {
+    const at = channelAcceptanceDeadlineMs({
+      createdAt: order.createdAt,
+      partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+    });
+    if (at !== null) running.push(at);
+  }
+  return running.length > 0 ? Math.min(...running) : null;
+}
+
+/** Crescente, com o ausente (`null`) por ultimo. */
+function ascending(a: number | null, b: number | null): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a - b;
+}
+
+/**
+ * A ORDEM DENTRO DO GRUPO E A DA URGENCIA, NAO A DO SERVIDOR (Onda 2).
+ *
+ * A lista chega com `sort=status`: status crescente e, dentro dele, o MAIS
+ * NOVO primeiro. O agrupador conservava essa ordem, e por isso o rascunho do
+ * iFood mais perto de vencer era o ULTIMO dos rascunhos -- e podia cair na
+ * pagina seguinte da coluna, com o prazo de 8 minutos correndo.
+ *
+ *  - "Precisa de voce": prazo mais curto primeiro (aceite, disputa,
+ *    cancelamento do cliente); depois os sem prazo, pela chegada mais antiga.
+ *    SEMPRE, mesmo com outra ordenacao escolhida em Filtros: prazo de dinheiro
+ *    nao espera ordem de mesa.
+ *  - Na cozinha: chegada mais antiga primeiro (e a fila da cozinha).
+ *  - Pronto para sair: pronto ha mais tempo primeiro.
+ *  - Em rota: saiu ha mais tempo primeiro.
+ *  - Agendados: a hora marcada mais proxima primeiro.
+ *  - Concluidos: o mais recente primeiro.
+ *
+ * Com outra ordenacao escolhida em Filtros (`operatorOrder`), os grupos fora
+ * de "Precisa de voce" ficam na ordem que o operador pediu.
+ *
+ * Pura: devolve um array NOVO e nunca reordena o de entrada. Empate mantem a
+ * ordem de chegada da lista (o `sort` do JS e estavel).
+ */
+export function sortWithinGroup(
+  key: OrderGroupKey,
+  orders: readonly Order[],
+  input: {
+    disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
+    consumerCancellationByOrderId?: ReadonlyMap<
+      string,
+      { pending: boolean; expiresAt: string | null }
+    >;
+    operatorOrder?: boolean;
+  } = {},
+): Order[] {
+  const list = [...orders];
+  if (key !== "decidir" && input.operatorOrder) return list;
+  switch (key) {
+    case "decidir":
+      return list.sort(
+        (a, b) =>
+          ascending(orderRunningDeadline(a, input), orderRunningDeadline(b, input)) ||
+          arrivalOf(a) - arrivalOf(b),
+      );
+    case "producao":
+      return list.sort((a, b) => arrivalOf(a) - arrivalOf(b));
+    case "prontos":
+      return list.sort(
+        (a, b) =>
+          ascending(msOf(orderReadyAt(a)), msOf(orderReadyAt(b))) ||
+          arrivalOf(a) - arrivalOf(b),
+      );
+    case "rota":
+      return list.sort(
+        (a, b) =>
+          ascending(msOf(a.delivery?.dispatchedAt), msOf(b.delivery?.dispatchedAt)) ||
+          arrivalOf(a) - arrivalOf(b),
+      );
+    case "agendados":
+      return list.sort(
+        (a, b) =>
+          ascending(
+            getOrderScheduledStart(a)?.getTime() ?? null,
+            getOrderScheduledStart(b)?.getTime() ?? null,
+          ) || arrivalOf(a) - arrivalOf(b),
+      );
+    case "concluidos":
+      return list.sort((a, b) => arrivalOf(b) - arrivalOf(a));
+  }
+}
+
 export type BuildOrdersGroupsInput = {
   /** A pagina de 30, ja com os filtros do operador. */
   orders: Order[];
@@ -124,6 +248,11 @@ export type BuildOrdersGroupsInput = {
   summary: Pick<OrdersSummary, "byStatus"> | undefined;
   /** O agregado descreve o mesmo recorte que a lista? */
   coversList: boolean;
+  /**
+   * O operador escolheu outra ordenacao em Filtros: fora de "Precisa de
+   * voce", os grupos ficam na ordem que ele pediu (veja `sortWithinGroup`).
+   */
+  operatorOrder?: boolean;
 };
 
 /**
@@ -183,21 +312,9 @@ export function buildOrdersGroups(
     bucket.push(order);
     buckets.set(key, bucket);
 
-    // Prazo mais curto do grupo: disputa ou aceite do parceiro.
-    const running: number[] = [];
-    const dispute = disputeDeadlineByOrderId.get(order.id);
-    if (dispute) {
-      const at = Date.parse(dispute);
-      if (Number.isFinite(at)) running.push(at);
-    }
-    if (order.origin === "IFOOD" && order.status === "DRAFT") {
-      const at = channelAcceptanceDeadlineMs({
-        createdAt: order.createdAt,
-        partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-      });
-      if (at !== null) running.push(at);
-    }
-    for (const at of running) {
+    // Prazo mais curto do grupo: a MESMA conta que ordena a linha.
+    const at = orderRunningDeadline(order, { disputeDeadlineByOrderId });
+    if (at !== null) {
       const current = deadlines.get(key);
       if (current === undefined || at < current) deadlines.set(key, at);
     }
@@ -257,7 +374,10 @@ export function buildOrdersGroups(
     const deadline = deadlines.get(key);
     return {
       key,
-      orders: list,
+      orders: sortWithinGroup(key, list, {
+        disputeDeadlineByOrderId,
+        operatorOrder: input.operatorOrder,
+      }),
       total: groupHeaderTotal({
         pageCount: list.length,
         aggregate: aggregateOf(key),
