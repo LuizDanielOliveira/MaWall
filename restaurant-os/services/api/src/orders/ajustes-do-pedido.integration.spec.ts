@@ -664,6 +664,7 @@ describe('ajustes do pedido', () => {
     amanha: '111222',
     depoisDeAmanha: '333444',
     ultimo: '555666',
+    semana: '777888',
   } as const;
   const OFFSET: Record<string, number> = {
     [CODES.agora]: 0,
@@ -673,6 +674,7 @@ describe('ajustes do pedido', () => {
     [CODES.amanha]: 4,
     [CODES.depoisDeAmanha]: 5,
     [CODES.ultimo]: 6,
+    [CODES.semana]: 7,
   };
   let gerenteMfa: { real: ApprovalGrantService; mfa: MfaService } | null = null;
   async function gerenteDeVerdade() {
@@ -966,6 +968,49 @@ describe('ajustes do pedido', () => {
       await expect(
         real.approve(caixa(), pedidoDeAprovacao(CODES.ultimo)),
       ).resolves.toMatchObject({ action: 'bill.discount.high' });
+    },
+  );
+
+  ti(
+    'o teto diario vale 24 h corridas: 20 falhas ha 25 h nao travam; 20 ha 23 h travam',
+    async () => {
+      const { real } = await gerenteDeVerdade();
+      const gerenteId = world.actors.gerente.userId;
+      const prisma = world.services.prisma;
+      const longe = new Date(Date.now() - 48 * 60 * 60_000);
+      // Estado limpo: nenhuma falha e nenhuma presenca do gerente nas
+      // ultimas 48 h (sem presenca, so o limite de 24 h decide).
+      await envelhecerFalhas(48 * 60 * 60_000);
+      await prisma.auditLog.updateMany({
+        where: {
+          tenantId: world.tenantId,
+          userId: gerenteId,
+          action: { in: ['auth.mfa_step_up', 'auth.login'] },
+        },
+        data: { createdAt: longe },
+      });
+      const falhas = (horas: number) =>
+        prisma.auditLog.createMany({
+          data: Array.from({ length: 20 }, () => ({
+            tenantId: world.tenantId,
+            branchId: world.branchId,
+            userId: world.actors.garcom.userId,
+            action: 'auth.approval_failed',
+            entity: 'User',
+            entityId: gerenteId,
+            createdAt: new Date(Date.now() - horas * 60 * 60_000),
+          })),
+        });
+      // 20 falhas ha 25 h: fora das 24 h, o gerente NAO esta travado.
+      await falhas(25);
+      await expect(
+        real.approve(caixa(), pedidoDeAprovacao(CODES.semana)),
+      ).resolves.toMatchObject({ action: 'bill.discount.high' });
+      // O espelho: 20 falhas ha 23 h, dentro das 24 h: travado (DAILY).
+      await falhas(23);
+      expect(
+        await refusalBody(real.approve(caixa(), pedidoDeAprovacao('000000'))),
+      ).toMatchObject({ code: 'APPROVALS_TEMPORARILY_LOCKED', lock: 'DAILY' });
     },
   );
 
