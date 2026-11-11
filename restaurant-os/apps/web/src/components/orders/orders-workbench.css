@@ -33,7 +33,7 @@
 .orders-workbench .orders-toolbar {
   display: grid;
   grid-template-columns:
-    auto minmax(0, 1fr) minmax(10rem, 17.5rem) auto auto auto auto;
+    auto minmax(0, 1fr) minmax(10rem, 19.5rem) auto auto auto auto;
   align-items: center;
   gap: 0 4px;
   min-block-size: 0;
@@ -436,7 +436,8 @@
   box-shadow: none;
 }
 
-.orders-workbench .orders-list-panel > :is(.remote-data-boundary, .remote-data-state) {
+.orders-workbench .orders-list-panel > .remote-data-boundary,
+.orders-workbench .orders-list-panel > .remote-data-state {
   flex: 1 1 0;
   min-block-size: 0;
 }
@@ -689,7 +690,7 @@
 @media (min-width: 1680px) {
   .orders-workbench .orders-toolbar {
     grid-template-columns:
-      auto minmax(0, 1fr) minmax(10rem, 17.5rem) auto auto auto auto auto;
+      auto minmax(0, 1fr) minmax(10rem, 19.5rem) auto auto auto auto auto;
     min-block-size: 3.5rem;
   }
   .orders-workbench .orders-toolbar-actions {
@@ -698,16 +699,12 @@
     min-block-size: 0;
     margin-inline-start: 8px;
   }
-  .orders-workbench
-    .orders-toolbar
-    > :is(
-      .orders-tabs,
-      .orders-search,
-      .orders-origin-seg,
-      .orders-filters,
-      .orders-refresh-button,
-      .orders-toolbar-tools
-    ) {
+  .orders-workbench .orders-toolbar > .orders-tabs,
+  .orders-workbench .orders-toolbar > .orders-search,
+  .orders-workbench .orders-toolbar > .orders-origin-seg,
+  .orders-workbench .orders-toolbar > .orders-filters,
+  .orders-workbench .orders-toolbar > .orders-refresh-button,
+  .orders-workbench .orders-toolbar > .orders-toolbar-tools {
     grid-row: 1;
   }
   .orders-workbench .orders-active-filters {

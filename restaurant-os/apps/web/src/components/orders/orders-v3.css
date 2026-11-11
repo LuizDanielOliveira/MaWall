@@ -439,12 +439,10 @@
   white-space: nowrap;
 }
 
-.orders-center .order-row-right > :is(
-    .order-acceptance-sla,
-    .order-delay,
-    .order-row-clock,
-    .order-next-chip
-  ) {
+.orders-center .order-row-right > .order-acceptance-sla,
+.orders-center .order-row-right > .order-delay,
+.orders-center .order-row-right > .order-row-clock,
+.orders-center .order-row-right > .order-next-chip {
   min-block-size: 0;
   padding: 0;
   border-radius: 0;
@@ -459,7 +457,9 @@
   color: var(--ros-brand-strong);
 }
 
-.orders-center .order-row-right > .order-acceptance-sla:is(.is-warning, .is-overdue),
+/* "Vencendo" fica no tom de aviso: a classe global `.is-warning` o impoe
+   com !important, e e o que a tela ja dizia. Vencido e atraso, perigo. */
+.orders-center .order-row-right > .order-acceptance-sla.is-overdue,
 .orders-center .order-row-right > .order-delay {
   color: var(--ros-danger-strong);
 }
@@ -505,8 +505,9 @@
   font-size: 0.8125rem;
 }
 
-.orders-center .order-row-line.is-meta
-  > :is(.order-row-type, .order-row-brand, .order-row-meta)::before {
+.orders-center .order-row-line.is-meta > .order-row-type::before,
+.orders-center .order-row-line.is-meta > .order-row-brand::before,
+.orders-center .order-row-line.is-meta > .order-row-meta::before {
   content: "·";
   margin-inline-end: 6px;
 }

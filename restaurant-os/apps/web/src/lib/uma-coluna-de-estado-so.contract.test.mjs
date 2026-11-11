@@ -153,6 +153,6 @@ test("atrasado, critico e aceite vencido NAO foram apagados", () => {
   // palavra escrita ("Atrasado", "Critico", "Aceite vencido"): nao e so cor.
   assert.match(
     v3,
-    /\.order-row-right > \.order-acceptance-sla:is\(\.is-warning, \.is-overdue\),\s*\.orders-center \.order-row-right > \.order-delay \{\s*color:\s*var\(--ros-danger-strong\);/,
+    /\.order-row-right > \.order-acceptance-sla\.is-overdue,\s*\.orders-center \.order-row-right > \.order-delay \{\s*color:\s*var\(--ros-danger-strong\);/,
   );
 });
