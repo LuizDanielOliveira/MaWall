@@ -474,3 +474,50 @@ test("D: em rota, o numero grande diz 'Saiu ha' com a hora da coleta registrada"
   assert.ok(text.includes(i18n.t("orders.detail.lead.dispatchedSince")), "o relogio da rota nunca liga");
   assert.ok(text.includes(i18n.t("orders.detail.lead.minutes", { count: 7 })));
 });
+
+test("R1: na cozinha nao ha lider; 'Saiu para entrega' fica no lugar, fantasma e clicavel; pronto, ele lidera", async () => {
+  const entregaPropria = (status, tickets) =>
+    pedido({
+      channel: "DELIVERY",
+      status,
+      sentAt: ago(9),
+      createdAt: ago(10),
+      channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null },
+      kitchenTickets: tickets,
+    });
+  const merchant = logistica({ deliveredBy: "MERCHANT" });
+  await painel(
+    entregaPropria("IN_PREPARATION", [
+      { id: "kt1", status: "IN_PREPARATION", startedAt: ago(8), createdAt: ago(9), kitchenStation: { name: "Cozinha", type: "KITCHEN" } },
+    ]),
+    merchant,
+  );
+  assert.equal(lideres().length, 0, "a cozinha ainda trabalha e a coluna ja tem cor de destaque");
+  const saiu = findRecorded(
+    (props) => temClasse("ds-btn-primary")(props) && [props.children].flat().includes(i18n.t("orders.channelDispatch.button")),
+  );
+  assert.ok(saiu, "o proximo passo sumiu na cozinha");
+  assert.equal(saiu.props.disabled, false);
+  assert.equal(typeof saiu.props.onClick, "function");
+
+  await painel(entregaPropria("READY", []), merchant);
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.ok([unicos[0].props.children].flat().includes(i18n.t("orders.channelDispatch.button")));
+});
+
+test("R2: aguardando aceite nao oferece conferir coleta nem confirmar entrega; aceito, oferece", async () => {
+  const comCodigos = logistica({ deliveredBy: "MERCHANT", pickupCode: "4471" });
+  const draft = await painel(
+    pedido({ channel: "DELIVERY", status: "DRAFT", sentAt: null, kitchenTickets: [] }),
+    comCodigos,
+  );
+  assert.ok(!textOf(draft).includes(i18n.t("orders.channelLogistics.checkPickup")));
+  assert.ok(!textOf(draft).includes(i18n.t("orders.channelLogistics.confirmDelivery")));
+  const aceito = await painel(
+    pedido({ channel: "DELIVERY", status: "IN_PREPARATION", kitchenTickets: [] }),
+    comCodigos,
+  );
+  assert.ok(textOf(aceito).includes(i18n.t("orders.channelLogistics.checkPickup")));
+  assert.ok(textOf(aceito).includes(i18n.t("orders.channelLogistics.confirmDelivery")));
+});

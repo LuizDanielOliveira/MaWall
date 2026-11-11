@@ -1530,7 +1530,7 @@ const ptBR = {
       rejectHint: "Para recusar, abra os pedidos — o motivo é obrigatório.",
     },
     review: {
-      title: "Pedido aguardando sua decisao",
+      title: "Pedido aguardando sua decisão",
       subtitleIfood:
         "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda.",
       subtitleLink:

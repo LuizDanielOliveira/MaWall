@@ -71,7 +71,7 @@ import {
   type ClockParts,
 } from "./order-clock";
 import { orderPath } from "./order-path";
-import { orderDisputeOf, orderNextAction } from "./orders-next-action";
+import { orderDisputeOf, orderGroup, orderNextAction } from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
@@ -1243,9 +1243,12 @@ export function OrderDetailPanel({
    */
   const logisticsStale =
     logisticsState === "stale-refetch" || logisticsState === "offline-stale";
+  // Antes do aceite nao ha o que coletar nem entregar: conferir a coleta e
+  // confirmar a entrega voltam depois do aceite (retoque R2).
   const logisticsLiveActionsPresent =
     logistics !== null &&
     orderIsLive &&
+    order.status !== "DRAFT" &&
     (logistics.pickupCode !== null ||
       logistics.deliveredBy === "IFOOD" ||
       (logistics.deliveredBy === "MERCHANT" &&
@@ -1589,7 +1592,7 @@ export function OrderDetailPanel({
   // O tom do atraso e o da fila, em todo grupo (pronto atrasado inclusive).
   const orderLate = isOrderLate(order, clockNow);
   const scheduledStart = getOrderScheduledStart(order);
-  const nextAction = orderNextAction({
+  const nextActionInput: Parameters<typeof orderNextAction>[0] = {
     order,
     deliveredBy: logistics?.deliveredBy,
     ...orderDisputeOf(
@@ -1621,7 +1624,18 @@ export function OrderDetailPanel({
     dispatchedAt:
       [...timelineEvents].reverse().find((event) => event.fullCode === "COLLECTED")
         ?.at ?? null,
-  });
+  };
+  const nextAction = orderNextAction(nextActionInput);
+  // O pedido esta PRONTO PARA SAIR pelo mesmo criterio da fila (`orderGroup`),
+  // tirando as decisoes do iFood (disputa, cancelamento do cliente), que tem
+  // lider proprio e nao dizem nada sobre a cozinha.
+  const readyToLeave =
+    orderGroup({
+      ...nextActionInput,
+      // Sem mapa de disputas: a mesma leitura unica, sem disputa nenhuma.
+      ...orderDisputeOf(order.id),
+      consumerCancellation: null,
+    }) === "prontos";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
   const nextClock = leadClockParts(t, nextAction, clockNow);
@@ -1682,9 +1696,16 @@ export function OrderDetailPanel({
         : disputeFormOpen
           ? "disputeForm"
           : (leadKey ??
-            (canNotifyReady && !readyNotify.isSuccess
+            // O proximo passo do canal so LIDERA com o pedido pronto, pelo
+            // mesmo criterio que o poe em "Pronto para sair" na fila
+            // (`orderGroup`, em `readyToLeave`). Na cozinha ele fica no
+            // mesmo lugar como fantasma: mesmo handler, mesma nota (R1).
+            (readyToLeave &&
+            canNotifyReady &&
+            !readyNotify.isSuccess
               ? "ready"
-              : canDispatchOrder &&
+              : readyToLeave &&
+                  canDispatchOrder &&
                   !dispatchNotify.isSuccess &&
                   !channelDispatchAlreadyConcluded(dispatchNotify.error)
                 ? "dispatch"

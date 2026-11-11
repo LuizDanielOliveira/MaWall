@@ -123,8 +123,8 @@
   color: var(--ros-text-muted);
 }
 
-/* O QUE PEDE VOCE, visto de qualquer aba: um ponto no tom de perigo e o
-   numero (aceite, disputa e atraso, contados fora da pagina). */
+/* O QUE PEDE VOCE, visto de qualquer aba: so um ponto no tom de perigo (a
+   soma de aceite, disputa e atraso podia contar um pedido duas vezes). */
 .orders-workbench .orders-tab-attention {
   display: inline-flex;
   align-items: center;

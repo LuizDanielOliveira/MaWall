@@ -7,6 +7,7 @@ import { useAuth } from "../../auth/use-auth";
 import { sectionAllowsAction } from "../../lib/section-access.js";
 import { formatTime } from "../../ui/formatters";
 import { OrdersDisclosure } from "../../components/orders/OrdersDisclosure";
+import { adminOpenState } from "../../lib/storefront-availability";
 
 /**
  * As tres pausas que a operacao usa de verdade.
@@ -95,7 +96,19 @@ export function StoreStatusPill({ token, canReview }: Props) {
   if (!token || !canReview || !canPause) return null;
   if (!storeHours.data && !storeHours.isError) return null;
 
-  const known = Boolean(storeHours.data);
+  /*
+   * FECHADA POR HORARIO NAO E "RECEBENDO" (retoque R6). A pausa nao e a unica
+   * razao para a loja nao receber: fora das faixas da grade ela esta fechada.
+   * O catalogo nucleo nao tem frase de "fechada", entao a pilula nao afirma
+   * estado: oferece a pausa, como no erro de leitura, com o ponto neutro.
+   */
+  const hours = storeHours.data;
+  const closedBySchedule =
+    Boolean(hours) &&
+    !pausedUntil &&
+    Array.isArray(hours?.windows) &&
+    adminOpenState(hours!, new Date()).kind === "closed";
+  const known = Boolean(storeHours.data) && !closedBySchedule;
   const label = !known
     ? t("orders.storefrontInbox.pauseAction")
     : pausedUntil

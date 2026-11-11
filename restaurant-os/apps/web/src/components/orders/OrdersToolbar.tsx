@@ -241,10 +241,11 @@ export function OrdersToolbar({
               {tabs.attention &&
               tabs.attention.key === item.key &&
               tabs.attention.count > 0 ? (
+                // So o ponto: a soma (aceite + disputa + atraso) pode contar o
+                // mesmo pedido duas vezes, e numero errado e mentira.
                 <span className="orders-tab-attention">
                   <i aria-hidden="true" />
                   <span className="sr-only">{tabs.attention.label}</span>
-                  {tabs.attention.count}
                 </span>
               ) : null}
             </button>

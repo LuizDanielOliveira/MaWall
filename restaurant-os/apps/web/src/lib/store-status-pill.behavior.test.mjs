@@ -188,3 +188,44 @@ test("erro de leitura: a pilula diz 'Pausar loja' e a falha da pausa fica nela",
     "Não foi possível mudar a pausa da loja.",
   );
 });
+
+/*
+ * R6 (retoques finais da Onda 1): a pausa nao e a unica razao para a loja nao
+ * receber. Fora das faixas da grade ela esta FECHADA, e a pilula nao pode
+ * dizer "Recebendo pedidos". Sem frase de "fechada" no catalogo nucleo, ela
+ * nao afirma estado: oferece a pausa com o ponto neutro.
+ */
+const hojeNaFilial = new Date(
+  new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }),
+).getDay();
+const grade = (windows) => async () => ({
+  timezone: "America/Sao_Paulo",
+  windows,
+  exceptions: [],
+  pause: null,
+});
+
+test("R6: fora do horario a pilula nao diz 'Recebendo pedidos'", async (t) => {
+  const h = await montar(t, {
+    horario: grade([
+      { id: "w1", weekday: (hojeNaFilial + 3) % 7, opensAt: "10:00", closesAt: "11:00" },
+    ]),
+  });
+  await h.esperar(() => h.pilula(), "a pilula nao montou");
+  assert.notEqual(h.resumo().textContent.trim(), "Recebendo pedidos");
+  assert.ok(!h.pilula().textContent.includes("Recebendo pedidos"));
+  assert.equal(h.pilula().querySelector(".orders-store-dot").dataset.state, "unknown");
+  assert.equal(h.resumo().textContent.trim(), "Pausar loja");
+});
+
+test("R6: dentro do horario continua 'Recebendo pedidos'", async (t) => {
+  const h = await montar(t, {
+    horario: grade(
+      [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+        id: `w${weekday}`, weekday, opensAt: "00:00", closesAt: "23:59",
+      })),
+    ),
+  });
+  await h.esperar(() => h.pilula(), "a pilula nao montou");
+  assert.equal(h.resumo().textContent.trim(), "Recebendo pedidos");
+});

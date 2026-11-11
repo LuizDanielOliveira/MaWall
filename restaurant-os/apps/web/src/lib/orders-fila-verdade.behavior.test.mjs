@@ -361,7 +361,7 @@ test("I6: aceite, disputa e atraso acendem Agora de qualquer aba; Concluidos nao
   }
 });
 
-test("I6: a barra desenha o ponto e o numero na aba Agora, e so nela", async () => {
+test("I6: a barra desenha so o ponto na aba Agora (sem numero, que podia contar um pedido duas vezes), e so nela", async () => {
   const { OrdersToolbar } = loadComponent("components/orders/OrdersToolbar.tsx", {
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
     "./orders.utils": utils(),
@@ -382,7 +382,9 @@ test("I6: a barra desenha o ponto e o numero na aba Agora, e so nela", async () 
     const marks = view.element.querySelectorAll(".orders-tab-attention");
     assert.equal(marks.length, 1);
     assert.equal(marks[0].closest(".orders-tab").textContent.startsWith("Agora"), true);
-    assert.equal(marks[0].textContent, "Precisa de voce3");
+    // O texto e so o do leitor de tela: nenhum numero pintado.
+    assert.equal(marks[0].textContent, "Precisa de voce");
+    assert.doesNotMatch(marks[0].textContent, /\d/);
     assert.ok(marks[0].querySelector("i[aria-hidden='true']"), "o ponto sumiu");
     await view.render({ filters, tables: [], refreshing: false, tabs: tabs(0), onChange() {}, onRefresh() {} });
     // Boolean: um `assert.equal(<no do DOM>, null)` que falha estoura a memoria.

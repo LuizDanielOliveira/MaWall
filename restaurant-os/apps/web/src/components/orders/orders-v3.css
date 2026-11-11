@@ -497,27 +497,23 @@
   color: var(--ros-danger-strong);
 }
 
-/* A situacao sem relogio fala na tinta do proprio passo. */
-.orders-center .order-row-right > .order-next-chip[data-tone="info"] {
-  color: var(--ros-info-strong);
+/* A situacao sem relogio: na fila so ALERTA e PERIGO tem cor (prototipo
+   `noite-cheia`). Andamento, sucesso e o tom "brand" da tabela (que continua
+   vindo dela; quatro testes o afirmam) falam na tinta da propria linha, so
+   com peso. Os dados nao mudam. */
+.orders-center .order-row-right > .order-next-chip[data-tone="info"],
+.orders-center .order-row-right > .order-next-chip[data-tone="success"],
+.orders-center .order-row-right > .order-next-chip[data-tone="brand"] {
+  color: var(--ros-text);
+  font-weight: 700;
 }
 
 .orders-center .order-row-right > .order-next-chip[data-tone="warning"] {
   color: var(--ros-warning-strong);
 }
 
-.orders-center .order-row-right > .order-next-chip[data-tone="success"] {
-  color: var(--ros-success-strong);
-}
-
 .orders-center .order-row-right > .order-next-chip[data-tone="danger"] {
   color: var(--ros-danger-strong);
-}
-
-/* O TOM "brand" VEM DA TABELA e continua vindo (quatro testes o afirmam);
-   aqui ele vira dourado, o canal externo que pede atencao. */
-.orders-center .order-row-right > .order-next-chip[data-tone="brand"] {
-  color: var(--ros-gold-ink);
 }
 
 /* FAIXA 2: ponto da origem, origem, tipo, marca e itens num trecho so, que
