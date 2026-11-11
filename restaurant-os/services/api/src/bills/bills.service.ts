@@ -65,6 +65,10 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import { requireIdempotencyKey } from '../domain-events/idempotency-key';
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { assertBillTotalCoversPaid } from './bill-financial-floor';
+import {
+  billNeedsHouseServicePercent,
+  billServiceFeeCents,
+} from './bill-service-fee';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { AdjustServiceDto } from './dto/adjust-service.dto';
 import type { Approver } from '../auth/approval-grant.service';
@@ -3389,25 +3393,21 @@ export class BillsService {
 
     // Taxa de serviço configurável: acompanha o subtotal enquanto a conta está
     // OPEN e TRAVA ao solicitar a conta (não muda contas já solicitadas/pagas).
-    let serviceFeeCents = bill.serviceFeeCents;
-    // O servico DESTA conta (`PATCH /bills/:id/service`) vence o da filial e
-    // vale tambem com a conta pedida: foi um ato explicito sobre ela.
-    if (
-      bill.serviceFeeOverridePercent !== null &&
-      bill.serviceFeeOverridePercent !== undefined
-    ) {
-      serviceFeeCents = Math.round(
-        subtotalCents * (bill.serviceFeeOverridePercent / 100),
-      );
-    } else if (bill.status === BillStatus.OPEN) {
-      const settings = await this.settingsService.ensureBranchSettings(
-        bill.tenantId,
-        bill.branchId,
-      );
-      serviceFeeCents = Math.round(
-        subtotalCents * (settings.serviceFeePercent / 100),
-      );
-    }
+    // O servico DESTA conta vence o da filial (`bill-service-fee.ts`, a mesma
+    // regra de `OrdersService.recalculateBill`).
+    const housePercent = billNeedsHouseServicePercent(bill)
+      ? (
+          await this.settingsService.ensureBranchSettings(
+            bill.tenantId,
+            bill.branchId,
+          )
+        ).serviceFeePercent
+      : null;
+    const serviceFeeCents = billServiceFeeCents(
+      bill,
+      subtotalCents,
+      housePercent,
+    );
 
     const totalCents = Math.max(
       subtotalCents + serviceFeeCents - bill.discountCents,

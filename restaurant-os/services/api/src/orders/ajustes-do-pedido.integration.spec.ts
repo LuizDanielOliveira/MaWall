@@ -8,6 +8,7 @@ import { defineTenantIntegrationTest } from '../testing/tenant-integration-harne
 import {
   createJourneyWorld,
   JOURNEY_MENU,
+  seatTableWithDraftOrder,
   type JourneyWorld,
 } from '../journey/journey-harness';
 import { panelAdjustmentsFrom } from './panel-adjustments-input';
@@ -605,6 +606,58 @@ describe('ajustes do pedido', () => {
         serviceFeeCents: 0,
         totalCents: 12_990,
       });
+    },
+  );
+
+  ti(
+    'servico tirado pelo caixa continua tirado quando o garcom lanca outro item',
+    async () => {
+      // A casa cobra 10%: e o que o recalculo do pedido aplicaria por cima.
+      await world.services.settings.updateBranchSettings(
+        world.actors.gerente.payload,
+        { serviceFeePercent: 10 },
+      );
+      try {
+        const garcom = world.actors.garcom;
+        const seated = await seatTableWithDraftOrder(
+          world,
+          garcom,
+          world.tables[0].code,
+          [{ productId: world.menu.products.burgerId, quantity: 1 }],
+        );
+        await world.services.orders.send(garcom.payload, seated.orderId, {});
+        const comServico = await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: seated.billId, tenantId: world.tenantId },
+        });
+        expect(comServico.serviceFeeCents).toBe(Math.round(BURGER * 0.1));
+
+        await servico(seated.billId, { servicePercent: 0, reason: 'CORTESIA' });
+
+        // O garcom lanca mais um item NA MESMA MESA, pela rota do pedido.
+        const order = await world.services.orders.create(garcom.payload, {
+          tableSessionId: seated.sessionId,
+        });
+        await world.services.orders.addItem(garcom.payload, order.id, {
+          productId: world.menu.products.sucoId,
+          quantity: 1,
+        });
+        await world.services.orders.send(garcom.payload, order.id, {});
+
+        const depois = await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: seated.billId, tenantId: world.tenantId },
+        });
+        expect(depois).toMatchObject({
+          subtotalCents: BURGER + SUCO,
+          serviceFeeOverridePercent: 0,
+          serviceFeeCents: 0,
+          totalCents: BURGER + SUCO,
+        });
+      } finally {
+        await world.services.settings.updateBranchSettings(
+          world.actors.gerente.payload,
+          { serviceFeePercent: 0 },
+        );
+      }
     },
   );
 

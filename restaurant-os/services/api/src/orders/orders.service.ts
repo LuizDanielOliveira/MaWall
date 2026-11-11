@@ -64,6 +64,10 @@ import {
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { assertBillTotalCoversPaid } from '../bills/bill-financial-floor';
+import {
+  billNeedsHouseServicePercent,
+  billServiceFeeCents,
+} from '../bills/bill-service-fee';
 import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
@@ -3961,14 +3965,19 @@ export class OrdersService {
     // a taxa ficava congelada no valor da abertura (zero): garcom e caixa viam
     // o total sem servico durante todo o consumo e a conta "pulava" 10% no
     // pedido de pagamento.
-    let serviceFeeCents = bill.serviceFeeCents;
-    if (bill.status === BillStatus.OPEN) {
-      const { serviceFeePercent } =
-        await this.settingsService.ensureBranchSettings(tenantId, branchId);
-      if (typeof serviceFeePercent === 'number') {
-        serviceFeeCents = Math.round(subtotalCents * (serviceFeePercent / 100));
-      }
-    }
+    //
+    // O servico DESTA conta (`PATCH /bills/:id/service`) vence o da casa: a
+    // regra mora em `bill-service-fee.ts`, a mesma de `BillsService`. Antes
+    // daqui o proximo item da mesa desfazia o "sem servico" do caixa.
+    const housePercent = billNeedsHouseServicePercent(bill)
+      ? (await this.settingsService.ensureBranchSettings(tenantId, branchId))
+          .serviceFeePercent
+      : null;
+    const serviceFeeCents = billServiceFeeCents(
+      bill,
+      subtotalCents,
+      housePercent,
+    );
 
     const totalCents = Math.max(
       subtotalCents + serviceFeeCents - bill.discountCents,

@@ -1699,6 +1699,7 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
       paidCents: number;
       items: Array<{ totalCents: number }>;
       serviceFeeCents?: number;
+      serviceFeeOverridePercent?: number | null;
     },
     serviceFeePercent = 10,
   ) {
@@ -1780,6 +1781,34 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
         totalCents: 7_920,
         status: BillStatus.OPEN,
       },
+    });
+  });
+
+  it('servico tirado na conta (PATCH /bills/:id/service): item novo nao traz os 10% de volta', async () => {
+    const { result } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      serviceFeeOverridePercent: 0,
+      items: [{ totalCents: 6_000 }, { totalCents: 1_200 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      serviceFeeCents: 0,
+      totalCents: 7_200,
+    });
+  });
+
+  it('servico de 5% na conta vale por cima dos 10% da casa', async () => {
+    const { result } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      serviceFeeOverridePercent: 5,
+      items: [{ totalCents: 7_200 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      serviceFeeCents: 360,
+      totalCents: 7_560,
     });
   });
 
