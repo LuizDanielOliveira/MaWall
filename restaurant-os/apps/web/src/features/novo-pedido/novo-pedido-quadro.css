@@ -1046,6 +1046,22 @@
   flex: none;
 }
 
+/* Mesa na tela larga: o "Trocar" do cartao da mesa (a barra de passos saiu). */
+.np-who-sum .np-who-trocar {
+  flex: none;
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--ros-text);
+  font: 750 15px/1 var(--ros-font-ui);
+}
+
+/* A barra de cima do modal (cardapio, Conferir) com 72 px, como o #np-head do prototipo. */
+.np-modal.ds-modal[data-mode="wide"] .np-head {
+  min-height: 72px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
 /* a montagem guardada na sacola */
 .np-line.np-held-line {
   /* A coluna da sacola e flex: a linha guardada nunca encolhe abaixo do texto. */

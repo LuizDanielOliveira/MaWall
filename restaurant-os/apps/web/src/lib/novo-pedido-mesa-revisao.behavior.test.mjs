@@ -761,9 +761,12 @@ test("47: mesa que ja recebeu parte do pedido: o passo diz 'Ver mesa' e o cartao
   await pickAndItems("03");
   await click($(".np-primary"));
   await waitFor(() => $(".np-line[data-bad]"));
-  assert.match($("#np-step1").textContent, /novoPedido\.mesa\.seeTable/, "o passo ainda oferece Trocar");
+  // Quadro (prototipo v4): na tela larga a barra de passos sai da Mesa; o
+  // cartao da mesa na sacola diz "Ver mesa" no lugar do "Trocar".
+  assert.ok(!$("#np-step1"), "a barra de passos da Mesa voltou nos itens");
+  assert.match($("#np-who-sum .np-who-trocar").textContent, /novoPedido\.mesa\.seeTable/, "o cartao ainda oferece Trocar");
   assert.match($("#np-who-sum").getAttribute("aria-label"), /novoPedido\.mesa\.whoAriaSeen/);
-  await click($("#np-step1"));
+  await click($("#np-who-sum"));
   await waitFor(() => $("#np-started"), "o cartao nao disse por que a mesa nao troca");
   assert.match($("#np-started").textContent, /novoPedido\.mesa\.startedHere 03/);
   await view.unmount();

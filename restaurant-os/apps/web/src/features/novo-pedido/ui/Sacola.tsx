@@ -772,6 +772,12 @@ function QuemMesa() {
         <b>{title}</b>
         <small>{sub}</small>
       </span>
+      {/* Quadro (prototipo v4): na tela larga a mesa troca daqui (a barra de passos sai). */}
+      {np.mode === "wide" && chosen ? (
+        <span className="np-lnk np-who-trocar" aria-hidden="true">
+          {mesa.started ? t("novoPedido.mesa.seeTable") : t("novoPedido.entrega.change")}
+        </span>
+      ) : null}
     </button>
   );
 }

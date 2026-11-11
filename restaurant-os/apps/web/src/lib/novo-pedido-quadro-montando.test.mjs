@@ -133,3 +133,11 @@ test("a linha 'Montando' tem a altura das outras (2 linhas, nunca encolhe) para 
   assert.match(rule(".np-held-nm"), /font: 650 13px\/1\.2 /);
   assert.doesNotMatch(rule(".np-held-nm"), /ellipsis|line-clamp|nowrap/, "o nome inteiro, sem reticencia");
 });
+
+test("a barra de cima do modal largo tem 72 px, como o #np-head do prototipo", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8");
+  const at = css.indexOf('.np-modal.ds-modal[data-mode="wide"] .np-head {');
+  assert.ok(at >= 0, "sem a regra da barra de cima");
+  assert.match(css.slice(at, css.indexOf("}", at)), /min-height: 72px[^}]*padding-top: 10px[^}]*padding-bottom: 10px/);
+});

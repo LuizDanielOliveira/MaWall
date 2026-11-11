@@ -813,6 +813,9 @@ function Progress() {
   if (ui.tab !== "client" && ui.view === "build") return null;
   const onClient = ui.tab === "client";
   const mesa = draft.channel === "mesa";
+  // Quadro (prototipo v4): na Mesa, nos itens, a barra de passos sai; a mesa e o
+  // "Trocar" ficam no cartao do topo da sacola (o cardapio ganha a altura).
+  if (mesa && !onClient) return null;
   const pickup = draft.channel === "retirada";
   const step = mesa ? mesaStep(np) : null;
   const done = step ? step.done : pickup ? pickupWhoDone(draft) : clientDone(draft);
