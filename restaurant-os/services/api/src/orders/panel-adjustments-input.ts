@@ -3,18 +3,26 @@ import type { ApprovalGrantService } from '../auth/approval-grant.service';
 import type { JwtPayload } from '../auth/auth.types';
 import type { DirectOrderInput } from './direct-order.service';
 import type { PanelOrderAdjustmentsDto } from './dto/order-adjustments.dto';
+import {
+  discountApprovalReason,
+  discountApprovalRefusal,
+  type DiscountLimitCheck,
+} from './order-adjustments';
 
 /**
- * QUEM PRECISA DO GERENTE NO DESCONTO (decisao do dono, 10/11/2026): com
- * R$ 50,00 ou mais, ou quando quem lanca nao tem `bill.discount.apply`. O
- * limite e o mesmo do step-up financeiro (`FINANCIAL_STEP_UP_DISCOUNT_CENTS`).
+ * QUEM PRECISA DO GERENTE NO DESCONTO (decisoes do dono, 10 e 11/11/2026):
+ * a partir do limite do step-up financeiro (`FINANCIAL_STEP_UP_DISCOUNT_CENTS`,
+ * R$ 50,00), acima do limite percentual da filial, ou quando quem lanca nao
+ * tem `bill.discount.apply`.
  */
 export function discountNeedsApproval(
   discountCents: number,
   permissions: readonly string[],
   isHighDiscount: (cents: number) => boolean,
+  overLimit = false,
 ) {
   return (
+    overLimit ||
     isHighDiscount(discountCents) ||
     !permissions.includes('bill.discount.apply')
   );
@@ -42,18 +50,31 @@ export function panelAdjustmentsFrom(
         }
       : null,
     surcharges: dto.surcharges ?? null,
-    authorizeDiscount: async (tx, discountCents, orderId) => {
-      if (!discountNeedsApproval(discountCents, permissions, isHighDiscount)) {
-        return null;
-      }
+    authorizeDiscount: async (
+      tx,
+      discountCents,
+      orderId,
+      check: DiscountLimitCheck,
+    ) => {
+      const reason = discountApprovalReason(
+        check,
+        isHighDiscount(discountCents),
+        permissions.includes('bill.discount.apply'),
+      );
+      if (!reason) return null;
       if (!approvals) {
-        throw new ServiceUnavailableException('Aprovação indisponível.');
+        throw new ServiceUnavailableException({
+          statusCode: 503,
+          code: 'APPROVAL_UNAVAILABLE',
+          message: 'Aprovação indisponível.',
+        });
       }
       return approvals.authorizeWithin(tx, user, permissions, {
         action: 'bill.discount.high',
         amountCents: discountCents,
         token: dto.approvalToken ?? null,
         ref: `order:${orderId}`,
+        refusal: () => discountApprovalRefusal(reason, check),
       });
     },
   };

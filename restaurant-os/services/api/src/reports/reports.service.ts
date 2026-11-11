@@ -139,7 +139,7 @@ export class ReportsService {
     const branchId = this.getBranchId(user);
     const range = await this.resolveRange(user, query);
     const rows = await this.prisma.bill.groupBy({
-      by: ['discountReason', 'discountApprovedByName'],
+      by: ['discountReason', 'discountApprovedByName', 'discountOverLimit'],
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -178,6 +178,16 @@ export class ReportsService {
       byApprover: sum((row) => row.discountApprovedByName).map(
         ({ value, ...rest }) => ({ approverName: value, ...rest }),
       ),
+      // Os que passaram do limite % da filial com o gerente (11/11/2026).
+      overLimit: rows
+        .filter((row) => row.discountOverLimit)
+        .reduce(
+          (total, row) => ({
+            cents: total.cents + (row._sum.discountCents ?? 0),
+            count: total.count + row._count._all,
+          }),
+          { cents: 0, count: 0 },
+        ),
     };
   }
 

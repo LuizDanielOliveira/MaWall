@@ -24,6 +24,8 @@ ALTER TABLE "Bill" ADD COLUMN "discountReason" TEXT;
 ALTER TABLE "Bill" ADD COLUMN "discountNote" TEXT;
 ALTER TABLE "Bill" ADD COLUMN "discountApprovedById" TEXT;
 ALTER TABLE "Bill" ADD COLUMN "discountApprovedByName" TEXT;
+-- O desconto passou do limite % da filial com a autoridade do gerente.
+ALTER TABLE "Bill" ADD COLUMN "discountOverLimit" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "Bill" ADD COLUMN "serviceFeeOverridePercent" INTEGER;
 ALTER TABLE "Bill" ADD COLUMN "serviceReason" TEXT;
 ALTER TABLE "Bill" ADD COLUMN "serviceNote" TEXT;

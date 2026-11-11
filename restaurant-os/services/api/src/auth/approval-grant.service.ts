@@ -80,10 +80,20 @@ export class ApprovalGrantService {
   ) {
     requireDirectAccountSession(requester);
     const branchId = requester.branchId;
-    if (!branchId) throw new BadRequestException('Usuário sem filial ativa.');
+    if (!branchId) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'ACTIVE_BRANCH_REQUIRED',
+        message: 'Usuário sem filial ativa.',
+      });
+    }
     const action = input.action as ApprovalAction;
     if (!APPROVAL_ACTIONS.includes(action)) {
-      throw new BadRequestException('Ação de aprovação desconhecida.');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'APPROVAL_ACTION_UNKNOWN',
+        message: 'Ação de aprovação desconhecida.',
+      });
     }
     const ceiling =
       action === 'bill.service.adjust'
@@ -94,7 +104,11 @@ export class ApprovalGrantService {
       input.amountCents < 0 ||
       input.amountCents > ceiling
     ) {
-      throw new BadRequestException('Valor da aprovação inválido.');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'APPROVAL_AMOUNT_INVALID',
+        message: 'Valor da aprovação inválido.',
+      });
     }
 
     const approver = await this.users.findAuthUserById(input.approverUserId);
@@ -179,9 +193,19 @@ export class ApprovalGrantService {
    */
   async listApprovers(requester: JwtPayload, action: string) {
     const branchId = requester.branchId;
-    if (!branchId) throw new BadRequestException('Usuário sem filial ativa.');
+    if (!branchId) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'ACTIVE_BRANCH_REQUIRED',
+        message: 'Usuário sem filial ativa.',
+      });
+    }
     if (!APPROVAL_ACTIONS.includes(action as ApprovalAction)) {
-      throw new BadRequestException('Ação de aprovação desconhecida.');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'APPROVAL_ACTION_UNKNOWN',
+        message: 'Ação de aprovação desconhecida.',
+      });
     }
     const candidates = await this.prisma.user.findMany({
       where: {
@@ -321,6 +345,8 @@ export class ApprovalGrantService {
       amountCents: number;
       token?: string | null;
       ref: string;
+      /** A recusa quando nao ha autoridade (o desconto diz o porque). */
+      refusal?: () => Error;
     },
   ): Promise<Approver> {
     if (input.token) {
@@ -344,9 +370,12 @@ export class ApprovalGrantService {
       });
       if (self) return self;
     }
-    throw approvalRefusal(
-      'APPROVAL_REQUIRED',
-      'Este ajuste precisa da aprovação do gerente.',
+    throw (
+      input.refusal?.() ??
+      approvalRefusal(
+        'APPROVAL_REQUIRED',
+        'Este ajuste precisa da aprovação do gerente.',
+      )
     );
   }
 }

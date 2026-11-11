@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 /**
  * AJUSTES DO PEDIDO DO PAINEL (10/11/2026): desconto, taxa de entrega trocada,
@@ -103,6 +103,97 @@ export function planPanelDiscount(
   return { cents, reason, note };
 }
 
+/**
+ * O LIMITE DO DESCONTO DA FILIAL, NUM LUGAR SO (decisao do dono, 11/11/2026:
+ * "gerente pode passar"). Vale na criacao do pedido e no
+ * `PATCH /bills/:id/discount`, sempre sobre os ITENS:
+ * - `allowDiscounts = false` desliga para todos (nem o gerente passa);
+ * - o desconto nunca passa dos itens (`DISCOUNT_OVER_ITEMS`);
+ * - acima de `defaultDiscountLimitPercent` nao e recusa: e "precisa do gerente"
+ *   (`overLimit`), e com o comprovante dele vale ate 100% dos itens.
+ */
+export type BranchDiscountRules = {
+  allowDiscounts: boolean;
+  defaultDiscountLimitPercent: number;
+};
+export type DiscountLimitCheck = {
+  overLimit: boolean;
+  /** Percentual do desconto sobre os itens, arredondado (para a mensagem). */
+  discountPercent: number;
+  limitPercent: number;
+};
+
+export function checkBranchDiscountLimit(
+  settings: BranchDiscountRules,
+  discountCents: number,
+  itemsCents: number,
+): DiscountLimitCheck {
+  if (!settings.allowDiscounts) {
+    throw refusal(
+      'BILL_DISCOUNTS_DISABLED',
+      'Descontos estão desabilitados nas configurações da filial.',
+    );
+  }
+  if (discountCents > itemsCents) {
+    throw refusal(
+      'DISCOUNT_OVER_ITEMS',
+      'O desconto é maior que os itens do pedido.',
+    );
+  }
+  const limitPercent = settings.defaultDiscountLimitPercent;
+  return {
+    // Sem divisao: 20% de 6200 = 1240 ainda esta dentro.
+    overLimit:
+      discountCents > 0 && discountCents * 100 > limitPercent * itemsCents,
+    discountPercent:
+      itemsCents > 0 ? Math.round((discountCents * 100) / itemsCents) : 0,
+    limitPercent,
+  };
+}
+
+/** Por que o desconto precisa do gerente (o primeiro que valer). */
+export type DiscountApprovalReason =
+  'OVER_BRANCH_LIMIT' | 'HIGH_AMOUNT' | 'NO_DISCOUNT_PERMISSION';
+
+export function discountApprovalReason(
+  check: DiscountLimitCheck,
+  isHigh: boolean,
+  canApply: boolean,
+): DiscountApprovalReason | null {
+  if (check.overLimit) return 'OVER_BRANCH_LIMIT';
+  if (isHigh) return 'HIGH_AMOUNT';
+  if (!canApply) return 'NO_DISCOUNT_PERMISSION';
+  return null;
+}
+
+function percentText(value: number) {
+  return String(value).replace('.', ',');
+}
+
+/**
+ * `APPROVAL_REQUIRED` com o porque: a tela trata como "pedir ao gerente", e a
+ * tela antiga da Conta (que nao manda comprovante) le a frase.
+ */
+export function discountApprovalRefusal(
+  reason: DiscountApprovalReason,
+  check: DiscountLimitCheck,
+) {
+  const message =
+    reason === 'OVER_BRANCH_LIMIT'
+      ? `Desconto de ${percentText(check.discountPercent)}% passa do limite de ${percentText(check.limitPercent)}% da filial: precisa do gerente.`
+      : reason === 'HIGH_AMOUNT'
+        ? 'Este desconto passa do valor que o caixa dá sozinho: precisa do gerente.'
+        : 'Este desconto precisa da aprovação do gerente.';
+  return new ForbiddenException({
+    statusCode: 403,
+    code: 'APPROVAL_REQUIRED',
+    reason,
+    limitPercent: check.limitPercent,
+    discountPercent: check.discountPercent,
+    message,
+  });
+}
+
 export type PanelSurchargeInput = { name: string; amountCents: number };
 
 /**
@@ -124,11 +215,13 @@ export function planPanelSurcharge(
   }
   const [only] = surcharges;
   const name = typeof only.name === 'string' ? only.name.trim() : '';
-  if (
-    name.length < 1 ||
-    name.length > SURCHARGE_NAME_MAX ||
-    RESERVED_LINE_NAMES.has(name.toLowerCase())
-  ) {
+  if (RESERVED_LINE_NAMES.has(name.toLowerCase())) {
+    throw refusal(
+      'SURCHARGE_NAME_RESERVED',
+      'Esse nome é de outra linha da conta (taxa de entrega). Escolha outro nome para o acréscimo.',
+    );
+  }
+  if (name.length < 1 || name.length > SURCHARGE_NAME_MAX) {
     throw refusal(
       'SURCHARGE_NAME_INVALID',
       `O nome do acréscimo tem de 1 a ${SURCHARGE_NAME_MAX} caracteres.`,

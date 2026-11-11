@@ -42,8 +42,11 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { Approver } from '../auth/approval-grant.service';
 import {
+  checkBranchDiscountLimit,
+  discountApprovalRefusal,
   planPanelDiscount,
   planPanelSurcharge,
+  type DiscountLimitCheck,
   type PanelDiscountInput,
   type PanelSurchargeInput,
 } from './order-adjustments';
@@ -117,6 +120,8 @@ export type DirectOrderInput = {
       tx: Prisma.TransactionClient,
       discountCents: number,
       orderId: string,
+      /** O limite da filial ja medido sobre os itens (`overLimit`). */
+      check: DiscountLimitCheck,
     ) => Promise<Approver | null>;
   };
   items: Array<{
@@ -330,18 +335,31 @@ export class DirectOrderService {
       if (panelDiscount && (input.discountCents ?? 0) > 0) {
         throw new BadRequestException('Pedido com dois descontos.');
       }
-      if (panelDiscount && discountSettings) {
-        assertBranchDiscountRules(
-          discountSettings,
-          panelDiscount.cents,
-          subtotalCents,
-        );
-      }
-      const orderId = randomUUID();
-      const discountApprover =
-        panelDiscount && panel?.authorizeDiscount
-          ? await panel.authorizeDiscount(tx, panelDiscount.cents, orderId)
+      // As regras da filial sobre os ITENS (`checkBranchDiscountLimit`, a
+      // mesma do `PATCH /bills/:id/discount`): acima do limite pede o gerente.
+      const discountCheck =
+        panelDiscount && discountSettings
+          ? checkBranchDiscountLimit(
+              discountSettings,
+              panelDiscount.cents,
+              subtotalCents,
+            )
           : null;
+      const orderId = randomUUID();
+      let discountApprover: Approver | null = null;
+      if (panelDiscount && discountCheck) {
+        if (panel?.authorizeDiscount) {
+          discountApprover = await panel.authorizeDiscount(
+            tx,
+            panelDiscount.cents,
+            orderId,
+            discountCheck,
+          );
+        } else if (discountCheck.overLimit) {
+          // Chamador sem quem autorize: acima do limite nunca passa calado.
+          throw discountApprovalRefusal('OVER_BRANCH_LIMIT', discountCheck);
+        }
+      }
       const discountCents =
         Math.max(0, input.discountCents ?? 0) + (panelDiscount?.cents ?? 0);
       /*
@@ -579,6 +597,7 @@ export class DirectOrderService {
           discountNote: panelDiscount?.note ?? null,
           discountApprovedById: discountApprover?.id ?? null,
           discountApprovedByName: discountApprover?.name ?? null,
+          discountOverLimit: discountCheck?.overLimit ?? false,
           totalCents,
         },
       });
@@ -1152,33 +1171,5 @@ export class DirectOrderService {
 
   private json(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
-  }
-}
-
-/**
- * As duas regras de desconto da filial (Configuracoes > Caixa), as mesmas do
- * `PATCH /bills/:id/discount`: desconto ligado e dentro do teto percentual
- * sobre os itens.
- */
-export function assertBranchDiscountRules(
-  settings: { allowDiscounts: boolean; defaultDiscountLimitPercent: number },
-  discountCents: number,
-  itemsSubtotalCents: number,
-) {
-  if (!settings.allowDiscounts) {
-    throw new BadRequestException({
-      statusCode: 400,
-      code: 'BILL_DISCOUNTS_DISABLED',
-      message: 'Descontos estão desabilitados nas configurações da filial.',
-    });
-  }
-  const percent =
-    itemsSubtotalCents > 0 ? (discountCents / itemsSubtotalCents) * 100 : 0;
-  if (percent > settings.defaultDiscountLimitPercent) {
-    throw new BadRequestException({
-      statusCode: 400,
-      code: 'BILL_DISCOUNT_OVER_LIMIT',
-      message: `Desconto de ${Math.round(percent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
-    });
   }
 }

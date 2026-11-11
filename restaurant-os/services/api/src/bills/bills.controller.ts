@@ -42,6 +42,11 @@ import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service'
 import { ApprovalGrantService } from '../auth/approval-grant.service';
 import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
 import { AdjustServiceDto } from './dto/adjust-service.dto';
+import {
+  discountApprovalReason,
+  discountApprovalRefusal,
+  type DiscountLimitCheck,
+} from '../orders/order-adjustments';
 
 const PAYMENT_IDEMPOTENCY = {
   register: { scope: MONEY_COMMAND_SCOPES.registerPayment },
@@ -179,47 +184,43 @@ export class BillsController {
       this.financialStepUp?.isHighDiscount(dto.discountCents) ??
       dto.discountCents >= 5_000;
     /*
-     * DESCONTO ALTO E DO GERENTE (decisao do dono, 10/11/2026). Com o
-     * comprovante dele (`POST /auth/step-up/approve`), o caixa aplica na hora;
-     * sem comprovante, so quem tem `bill.discount.high`, com o step-up recente
-     * de sempre. Antes bastava o segundo fator de quem estava no teclado.
+     * DESCONTO ALTO OU ACIMA DO LIMITE E DO GERENTE (decisoes do dono, 10 e
+     * 11/11/2026). Com o comprovante dele (`POST /auth/step-up/approve`), o
+     * caixa aplica na hora; sem comprovante, so quem tem `bill.discount.high`,
+     * com o step-up recente de sempre. O limite da filial e medido DENTRO da
+     * transacao (`checkBranchDiscountLimit`, sobre os itens); o servico so
+     * chama o `authorize` quando o desconto precisa do gerente.
      */
-    if (isHigh && dto.approvalToken) {
-      const approvals = this.requireApprovals();
-      return this.billsService.applyDiscount(user, id, dto, (tx) =>
-        approvals.consumeWithin(tx, user, {
-          token: dto.approvalToken as string,
-          action: 'bill.discount.high',
-          amountCents: dto.discountCents,
-          ref: `bill:${id}`,
-        }),
-      );
-    }
-    if (isHigh) {
+    if (isHigh && !dto.approvalToken) {
       if (!permissions.includes('bill.discount.high')) {
         throw new ForbiddenException({
           statusCode: 403,
           code: 'APPROVAL_REQUIRED',
-          message: 'Este desconto precisa da aprovação do gerente.',
+          reason: 'HIGH_AMOUNT',
+          message:
+            'Este desconto passa do valor que o caixa dá sozinho: precisa do gerente.',
         });
       }
       await this.requireFinancialPolicy().require(user, 'bill.discount.high');
-      const approvals = this.approvals;
-      return this.billsService.applyDiscount(
-        user,
-        id,
-        dto,
-        approvals
-          ? (tx) =>
-              approvals.authorizeWithin(tx, user, permissions, {
-                action: 'bill.discount.high',
-                amountCents: dto.discountCents,
-                ref: `bill:${id}`,
-              })
-          : undefined,
-      );
     }
-    return this.billsService.applyDiscount(user, id, dto);
+    return this.billsService.applyDiscount(
+      user,
+      id,
+      dto,
+      (tx, check: DiscountLimitCheck) =>
+        this.requireApprovals().authorizeWithin(tx, user, permissions, {
+          action: 'bill.discount.high',
+          amountCents: dto.discountCents,
+          token: dto.approvalToken ?? null,
+          ref: `bill:${id}`,
+          refusal: () =>
+            discountApprovalRefusal(
+              discountApprovalReason(check, isHigh, true) ?? 'HIGH_AMOUNT',
+              check,
+            ),
+        }),
+      { high: isHigh },
+    );
   }
 
   /**
@@ -246,7 +247,11 @@ export class BillsController {
 
   private requireApprovals() {
     if (!this.approvals)
-      throw new ServiceUnavailableException('Aprovação indisponível.');
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'APPROVAL_UNAVAILABLE',
+        message: 'Aprovação indisponível.',
+      });
     return this.approvals;
   }
 

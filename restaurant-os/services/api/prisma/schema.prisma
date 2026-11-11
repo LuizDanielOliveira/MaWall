@@ -5183,6 +5183,8 @@ model Bill {
   discountNote           String?
   discountApprovedById   String?
   discountApprovedByName String?
+  /// O desconto passou do limite % da filial com o gerente (11/11/2026).
+  discountOverLimit      Boolean @default(false)
   /// SERVICO DESTA CONTA, por cima do da filial: 0 a 20 (%). Nulo = o da casa.
   serviceFeeOverridePercent Int?
   serviceReason             String?

@@ -12,6 +12,10 @@ import {
   type JourneyWorld,
 } from '../journey/journey-harness';
 import { panelAdjustmentsFrom } from './panel-adjustments-input';
+import {
+  discountApprovalReason,
+  discountApprovalRefusal,
+} from './order-adjustments';
 import type { PanelOrderAdjustmentsDto } from './dto/order-adjustments.dto';
 
 jest.setTimeout(240_000);
@@ -527,6 +531,206 @@ describe('ajustes do pedido', () => {
     return billId;
   }
 
+  /** `PATCH /bills/:id/discount` como o controller monta (alto = R$ 50). */
+  const descontoConta = (
+    billId: string,
+    dto: {
+      discountCents: number;
+      reason?: string;
+      note?: string;
+      approvalToken?: string;
+    },
+    actor: JwtPayload = caixa(),
+    permissions: string[] = caixaPermissions,
+  ) => {
+    const high = isHigh(dto.discountCents);
+    return world.services.bills.applyDiscount(
+      actor,
+      billId,
+      dto,
+      (tx, check) =>
+        approvals.authorizeWithin(tx, actor, permissions, {
+          action: 'bill.discount.high',
+          amountCents: dto.discountCents,
+          token: dto.approvalToken ?? null,
+          ref: `bill:${billId}`,
+          refusal: () =>
+            discountApprovalRefusal(
+              discountApprovalReason(check, high, true) ?? 'HIGH_AMOUNT',
+              check,
+            ),
+        }),
+      { high },
+    );
+  };
+
+  async function refusalBody(promise: Promise<unknown>) {
+    const error = await promise.then(
+      () => null,
+      (caught: unknown) => caught,
+    );
+    return (
+      (error as { getResponse?: () => unknown } | null)?.getResponse?.() ?? {
+        code: error ? (error as Error).message : 'PASSOU',
+      }
+    );
+  }
+
+  ti(
+    'gerente pode passar do limite: conta da mesa (PATCH /bills/:id/discount)',
+    async () => {
+      // Limite da filial da jornada: 20% dos itens.
+      const billId = await contaDaMesa(10_000);
+      // Acima do limite sem o gerente: pedir ao gerente, com o porque.
+      expect(
+        await refusalBody(
+          descontoConta(billId, { discountCents: 2_500, reason: 'CORTESIA' }),
+        ),
+      ).toMatchObject({
+        code: 'APPROVAL_REQUIRED',
+        reason: 'OVER_BRANCH_LIMIT',
+        limitPercent: 20,
+        discountPercent: 25,
+        message:
+          'Desconto de 25% passa do limite de 20% da filial: precisa do gerente.',
+      });
+      // Dentro do limite o caixa da sozinho.
+      await descontoConta(billId, { discountCents: 2_000, reason: 'CORTESIA' });
+      // Comprovante com teto menor que o desconto: recusado.
+      const pequeno = await grant('bill.discount.high', 2_000);
+      expect(
+        await refusalBody(
+          descontoConta(billId, {
+            discountCents: 2_500,
+            reason: 'CORTESIA',
+            approvalToken: pequeno,
+          }),
+        ),
+      ).toMatchObject({ code: 'APPROVAL_INVALID' });
+      // Com o comprovante, ate 100% dos itens; a conta guarda a marca.
+      const cheio = await grant('bill.discount.high', 10_000);
+      await descontoConta(billId, {
+        discountCents: 10_000,
+        reason: 'ERRO_DA_CASA',
+        approvalToken: cheio,
+      });
+      expect(
+        await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: billId, tenantId: world.tenantId },
+        }),
+      ).toMatchObject({
+        discountCents: 10_000,
+        discountOverLimit: true,
+        discountApprovedByName: gerenteName,
+        totalCents: 0,
+      });
+      // O gerente no teclado, com o step-up dele, tambem passa.
+      const outra = await contaDaMesa(10_000);
+      await descontoConta(
+        outra,
+        { discountCents: 3_000, reason: 'CORTESIA' },
+        world.actors.gerente.payload,
+        gerentePermissions,
+      );
+      // Descontos desligados: nem com o comprovante.
+      await world.services.settings.updateBranchSettings(
+        world.actors.gerente.payload,
+        { allowDiscounts: false },
+      );
+      try {
+        const token = await grant('bill.discount.high', 10_000);
+        expect(
+          await refusalBody(
+            descontoConta(outra, {
+              discountCents: 5_000,
+              reason: 'CORTESIA',
+              approvalToken: token,
+            }),
+          ),
+        ).toMatchObject({ code: 'BILL_DISCOUNTS_DISABLED' });
+      } finally {
+        await world.services.settings.updateBranchSettings(
+          world.actors.gerente.payload,
+          { allowDiscounts: true },
+        );
+      }
+    },
+  );
+
+  ti('gerente pode passar do limite: criacao do pedido', async () => {
+    const items = 2 * BURGER + SUCO; // 6200; 20% = 1240
+    const before = await orderCount();
+    expect(
+      await refusalBody(
+        balcao({ discountCents: 1_241, discountReason: 'CORTESIA' }),
+      ),
+    ).toMatchObject({
+      code: 'APPROVAL_REQUIRED',
+      reason: 'OVER_BRANCH_LIMIT',
+      limitPercent: 20,
+    });
+    const pequeno = await grant('bill.discount.high', 2_000);
+    expect(
+      await refusal(
+        balcao({
+          discountCents: 3_000,
+          discountReason: 'CORTESIA',
+          approvalToken: pequeno,
+        }),
+      ),
+    ).toBe('APPROVAL_INVALID');
+    expect(await orderCount()).toBe(before);
+
+    // Dentro do limite: o caixa sozinho.
+    await balcao({ discountCents: 1_240, discountReason: 'CORTESIA' });
+    // Com o comprovante: 100% dos itens.
+    const cheio = await grant('bill.discount.high', items);
+    const { order } = await balcao({
+      discountCents: items,
+      discountReason: 'ERRO_DA_CASA',
+      approvalToken: cheio,
+    });
+    expect(
+      await world.services.prisma.bill.findFirstOrThrow({
+        where: { tenantId: world.tenantId, orderId: order!.id },
+      }),
+    ).toMatchObject({
+      discountCents: items,
+      discountOverLimit: true,
+      discountApprovedByName: gerenteName,
+      totalCents: 0,
+    });
+    // O gerente com o step-up dele.
+    await balcao(
+      { discountCents: 3_000, discountReason: 'CORTESIA' },
+      {},
+      world.actors.gerente.payload,
+      gerentePermissions,
+    );
+    // Descontos desligados: nem com o comprovante.
+    await world.services.settings.updateBranchSettings(
+      world.actors.gerente.payload,
+      { allowDiscounts: false },
+    );
+    try {
+      const token = await grant('bill.discount.high', items);
+      expect(
+        await refusal(
+          balcao({
+            discountCents: 3_000,
+            discountReason: 'CORTESIA',
+            approvalToken: token,
+          }),
+        ),
+      ).toBe('BILL_DISCOUNTS_DISABLED');
+    } finally {
+      await world.services.settings.updateBranchSettings(
+        world.actors.gerente.payload,
+        { allowDiscounts: true },
+      );
+    }
+  });
+
   const servico = (
     billId: string,
     dto: {
@@ -661,21 +865,67 @@ describe('ajustes do pedido', () => {
     },
   );
 
+  ti(
+    'repetir o servico e o desconto da conta e seguro: valor absoluto, nunca soma',
+    async () => {
+      const billId = await contaDaMesa(10_000);
+      const primeira = await servico(billId, {
+        servicePercent: 0,
+        reason: 'CORTESIA',
+      });
+      const repetida = await servico(billId, {
+        servicePercent: 0,
+        reason: 'CORTESIA',
+      });
+      expect(repetida).toMatchObject({
+        serviceFeeOverridePercent: 0,
+        serviceFeeCents: 0,
+        totalCents: primeira.totalCents,
+      });
+      // Com o gerente: a primeira gasta o comprovante; repetir com ELE de novo
+      // (sem o recibo da idempotencia) e recusado e a conta nao muda.
+      const doze = await grant('bill.service.adjust', 12);
+      const com = await servico(billId, {
+        servicePercent: 12,
+        reason: 'CLIENTE_FREQUENTE',
+        approvalToken: doze,
+      });
+      expect(com).toMatchObject({ serviceFeeCents: 1_200, totalCents: 11_200 });
+      expect(
+        await refusal(
+          servico(billId, {
+            servicePercent: 12,
+            reason: 'CLIENTE_FREQUENTE',
+            approvalToken: doze,
+          }),
+        ),
+      ).toBe('APPROVAL_INVALID');
+      expect(
+        await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: billId, tenantId: world.tenantId },
+        }),
+      ).toMatchObject({ serviceFeeCents: 1_200, totalCents: 11_200 });
+
+      // O desconto da conta tambem e absoluto: repetir nao desconta duas vezes.
+      await descontoConta(billId, { discountCents: 1_000, reason: 'CORTESIA' });
+      await descontoConta(billId, { discountCents: 1_000, reason: 'CORTESIA' });
+      expect(
+        await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: billId, tenantId: world.tenantId },
+        }),
+      ).toMatchObject({ discountCents: 1_000, totalCents: 10_200 });
+    },
+  );
+
   ti('desconto da conta guarda o motivo e o gerente que aprovou', async () => {
     const billId = await contaDaMesa(30_000);
     const token = await grant('bill.discount.high', 6_000);
-    await world.services.bills.applyDiscount(
-      caixa(),
-      billId,
-      { discountCents: 6_000, reason: 'OUTRO', note: 'Aniversario' },
-      (tx) =>
-        approvals.consumeWithin(tx, caixa(), {
-          token,
-          action: 'bill.discount.high',
-          amountCents: 6_000,
-          ref: `bill:${billId}`,
-        }),
-    );
+    await descontoConta(billId, {
+      discountCents: 6_000,
+      reason: 'OUTRO',
+      note: 'Aniversario',
+      approvalToken: token,
+    });
     const bill = await world.services.prisma.bill.findFirstOrThrow({
       where: { id: billId, tenantId: world.tenantId },
     });

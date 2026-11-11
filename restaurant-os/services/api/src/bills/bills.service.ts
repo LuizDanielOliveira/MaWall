@@ -72,7 +72,12 @@ import {
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { AdjustServiceDto } from './dto/adjust-service.dto';
 import type { Approver } from '../auth/approval-grant.service';
-import { normalizeAdjustmentReason } from '../orders/order-adjustments';
+import {
+  checkBranchDiscountLimit,
+  discountApprovalRefusal,
+  normalizeAdjustmentReason,
+  type DiscountLimitCheck,
+} from '../orders/order-adjustments';
 import { BillQueryDto, BillScope, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
@@ -1092,7 +1097,11 @@ export class BillsService {
       percent !== null &&
       (!Number.isInteger(percent) || percent < 0 || percent > 20)
     ) {
-      throw new BadRequestException('O serviço vai de 0% a 20%.');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'SERVICE_PERCENT_INVALID',
+        message: 'O serviço vai de 0% a 20%.',
+      });
     }
     const reasoned =
       percent === null ? null : normalizeAdjustmentReason(dto.reason, dto.note);
@@ -1256,10 +1265,16 @@ export class BillsService {
     billId: string,
     dto: ApplyDiscountDto,
     /**
-     * Quem autoriza o desconto alto, DENTRO da transacao (comprovante do
-     * gerente). Ausente = a regra antiga, ja conferida no controller.
+     * Quem autoriza, DENTRO da transacao (comprovante do gerente, ou o
+     * proprio step-up de quem tem `bill.discount.high`). So e chamado quando o
+     * desconto precisa do gerente: alto (`options.high`) ou acima do limite
+     * da filial. Ausente nesse caso = `APPROVAL_REQUIRED`.
      */
-    authorize?: (tx: Prisma.TransactionClient) => Promise<Approver | null>,
+    authorize?: (
+      tx: Prisma.TransactionClient,
+      check: DiscountLimitCheck,
+    ) => Promise<Approver | null>,
+    options: { high?: boolean } = {},
   ) {
     const branchId = this.getBranchId(user);
     const reasoned = dto.reason
@@ -1372,21 +1387,29 @@ export class BillsService {
             .filter((item) => item.orderItemId)
             .reduce((total, item) => total + item.totalCents, 0)
         : subtotalCents;
-      if (dto.discountCents > itemsCents) {
-        throw recusa(
-          'DISCOUNT_OVER_ITEMS',
-          'O desconto é maior que os itens da conta.',
-        );
+      /*
+       * O LIMITE DA FILIAL SOBRE OS ITENS, pela mesma funcao da criacao do
+       * pedido (decisao do dono, 11/11/2026: "gerente pode passar"). Acima do
+       * limite nao e mais recusa definitiva: e `APPROVAL_REQUIRED`, e com o
+       * gerente vale ate 100% dos itens.
+       */
+      const check = checkBranchDiscountLimit(
+        settings,
+        dto.discountCents,
+        itemsCents,
+      );
+      const needsManager =
+        dto.discountCents > 0 && (options.high === true || check.overLimit);
+      let approver: Approver | null = null;
+      if (needsManager) {
+        if (!authorize) {
+          throw discountApprovalRefusal(
+            check.overLimit ? 'OVER_BRANCH_LIMIT' : 'HIGH_AMOUNT',
+            check,
+          );
+        }
+        approver = await authorize(tx, check);
       }
-      const discountPercent =
-        subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
-      if (discountPercent > settings.defaultDiscountLimitPercent) {
-        throw recusa(
-          'BILL_DISCOUNT_OVER_LIMIT',
-          `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
-        );
-      }
-      const approver = authorize ? await authorize(tx) : null;
       const kept = dto.discountCents > 0;
       await tx.bill.update({
         where: { id: bill.id },
@@ -1398,6 +1421,7 @@ export class BillsService {
           discountNote: kept ? (reasoned?.note ?? null) : null,
           discountApprovedById: kept ? (approver?.id ?? null) : null,
           discountApprovedByName: kept ? (approver?.name ?? null) : null,
+          discountOverLimit: kept && check.overLimit,
         },
       });
 
@@ -1457,6 +1481,8 @@ export class BillsService {
             note: dto.note ?? null,
             reason: reasoned?.reason ?? null,
             approvedBy: approver?.id ?? null,
+            overLimit: check.overLimit,
+            limitPercent: check.limitPercent,
           }),
         ),
       });
