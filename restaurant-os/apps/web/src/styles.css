@@ -5968,32 +5968,6 @@ textarea:focus-visible {
   text-transform: uppercase;
 }
 
-.order-bill-link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px;
-  border: 1px solid rgba(38, 114, 74, 0.18);
-  border-radius: 7px;
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.order-bill-link strong,
-.order-bill-link span {
-  display: block;
-}
-
-.order-bill-link strong {
-  font-size: 0.6875rem;
-}
-
-.order-bill-link span {
-  margin-top: 2px;
-  color: var(--text-soft);
-  font-size: 0.625rem;
-}
-
 .order-timeline {
   padding-top: 11px;
   border-top: 1px solid var(--border);

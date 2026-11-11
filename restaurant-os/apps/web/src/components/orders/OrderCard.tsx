@@ -2,24 +2,22 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { emberPointerDown } from "../../ui/press-ember";
 import type { Order } from "../../lib/api";
-import { formatElapsed } from "../../ui/formatters";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { channelConclusionOf } from "./channel-conclusion";
 import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
+import { clockText, orderReadyAt, sinceText } from "./order-clock";
 import {
   orderDisputeOf,
   orderNextAction,
   orderRowState,
-  type NextActionClock,
   type OrderNextActionInput,
 } from "./orders-next-action";
 import {
   channelAcceptanceDeadlineMs,
   describeChannelAcceptanceSla,
   formatOrderMoney,
-  formatOrderTime,
   formatScheduleWhen,
   getOrderElapsedMinutes,
   getOrderRowItemsCount,
@@ -36,6 +34,13 @@ import {
 
 /**
  * A LINHA DO PEDIDO — codigo primeiro, nada cortado.
+ *
+ * DUAS FAIXAS (Onda 1, 11/11/2026, prototipo aprovado). Na primeira, o codigo,
+ * o nome, o selo NOVO e o pouso; a direita, o TEMPO ou a situacao ("Aceitar em
+ * 06:42", "pronto ha 02:10", "Atrasado"). Na segunda, a origem, o tipo, a
+ * marca, itens e idade; a direita, o total. Os selos (cancelamento,
+ * conclusao, agendado, dinheiro) ganham uma terceira faixa so quando existem.
+ * O estado nao pinta mais uma beira: ele tinge o texto do tempo.
  *
  * O titulo era "Entrega · ****": o campo que o iFood MASCARA virava a
  * identidade da linha, e o numero que o cliente, o entregador e o proprio
@@ -60,27 +65,6 @@ function rowTypeLabel(t: Translator, order: Order) {
 }
 
 /**
- * Quando a comanda ficou pronta: o MAIOR `readyAt` das pracas.
- *
- * Sem nenhuma praca pronta devolve null, e a linha fica sem o "pronto ha" — em
- * vez de carimbar uma hora que ninguem registrou.
- */
-function orderReadyAt(order: Order): string | null {
-  let latest: number | null = null;
-  let iso: string | null = null;
-  for (const ticket of order.kitchenTickets ?? []) {
-    if (!ticket.readyAt) continue;
-    const at = Date.parse(ticket.readyAt);
-    if (!Number.isFinite(at)) continue;
-    if (latest === null || at > latest) {
-      latest = at;
-      iso = ticket.readyAt;
-    }
-  }
-  return iso;
-}
-
-/**
  * Chips de DINHEIRO lidos da linha LITERAL que o servidor ja escreveu em
  * `fulfillmentNote` ("Pago no aplicativo", "A receber na entrega: ...").
  *
@@ -92,99 +76,32 @@ const PREPAID_NOTE_LINE = /^Pago no aplicativo/i;
 const MONEY_NOTE_LINES = [PREPAID_NOTE_LINE, /^A receber na entrega:/i];
 
 /**
- * O "pago" vira o chip NEUTRO "Pago no app": e fato consumado, nao alerta, e a
- * linha gravada pelo servidor ("... NAO cobrar na entrega.", sem til) nao e
- * texto de tela. A leitura continua sendo a afirmacao do servidor — so o
- * prefixo decide, e nenhum total entra na conta. O "a receber" continua sendo
- * a linha literal (tem o valor) com o tom de aviso.
+ * O "pago" NAO e mais desenhado na linha (Onda 1, acabamento): o carimbo da
+ * comanda ja diz "PAGO NO APLICATIVO", e o selo abria uma faixa a mais em
+ * quase todo pedido do iFood. A linha gravada pelo servidor ("... NAO cobrar
+ * na entrega.", sem til) continua nunca virando texto de tela nem selo
+ * amarelo. O "a receber" continua sendo a linha literal (tem o valor) com o
+ * tom de aviso. So o prefixo decide, e nenhum total entra na conta.
  */
-function moneyChips(
-  t: Translator,
-  order: Order,
-): Array<{ text: string; tone: "neutral" | "warning" }> {
+function moneyChips(order: Order): Array<{ text: string; tone: "warning" }> {
   const rest = readChannelFulfillmentNote(order.fulfillmentNote).rest;
   if (!rest) return [];
   return rest
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => MONEY_NOTE_LINES.some((prefix) => prefix.test(line)))
-    .map((line) =>
-      PREPAID_NOTE_LINE.test(line)
-        ? { text: t("orders.row.prepaidChip"), tone: "neutral" as const }
-        : { text: line, tone: "warning" as const },
-    );
+    .filter(
+      (line) =>
+        !PREPAID_NOTE_LINE.test(line) &&
+        MONEY_NOTE_LINES.some((prefix) => prefix.test(line)),
+    )
+    .map((line) => ({ text: line, tone: "warning" as const }));
 }
 
-/**
- * "ha 12 min" ate a primeira hora; depois, horas ("ha 2h08"). "ha 128 min"
- * obrigava o operador a fazer conta no pico.
- */
-function sinceText(
-  t: Translator,
-  minutes: number,
-  kind: "since" | "dispatchedSince",
-): string {
-  if (minutes < 60) return t(`orders.row.${kind}`, { count: minutes });
-  // Chaves LITERAIS: uma varredura de chave nos catalogos precisa enxerga-las.
-  const elapsed = formatElapsed(minutes);
-  return kind === "since"
-    ? t("orders.row.sinceElapsed", { elapsed })
-    : t("orders.row.dispatchedSinceElapsed", { elapsed });
-}
-
-function mmss(ms: number) {
-  const total = Math.floor(Math.abs(ms) / 1000);
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-}
-
-/** O relogio da linha. O modulo puro diz O QUE contar; aqui vira texto. */
-function clockText(
-  t: Translator,
-  clock: NextActionClock,
-  now: number,
-): { text: string; tone: "plain" | "warning" | "danger" } | null {
-  if (!clock) return null;
-  const at = Date.parse(clock.at);
-  if (!Number.isFinite(at)) return null;
-
-  if (clock.kind === "countdown") {
-    const left = at - now;
-    if (left <= 0) return { text: t("orders.row.overdue"), tone: "danger" };
-    return {
-      text: mmss(left),
-      tone: left < 120_000 ? "warning" : "plain",
-    };
-  }
-  if (clock.kind === "readySince") {
-    const waiting = now - at;
-    return {
-      text: t("orders.row.readySince", { clock: mmss(waiting) }),
-      // 10 min esperando saida deixa de ser espera normal.
-      tone: waiting >= 600_000 ? "danger" : "plain",
-    };
-  }
-  if (clock.kind === "since") {
-    return {
-      text: sinceText(t, Math.max(0, Math.floor((now - at) / 60_000)), "since"),
-      tone: "plain",
-    };
-  }
-  if (clock.kind === "dispatchedSince") {
-    return {
-      text: sinceText(
-        t,
-        Math.max(0, Math.floor((now - at) / 60_000)),
-        "dispatchedSince",
-      ),
-      tone: "plain",
-    };
-  }
-  return {
-    text: t("orders.row.opensAt", { time: formatOrderTime(clock.at) }),
-    tone: "plain",
-  };
+/** A faixa dos selos tem uma linha so: o texto inteiro fica no `title`. */
+function titleFromText(node: HTMLElement | null) {
+  if (!node) return;
+  const text = (node.textContent ?? "").trim();
+  if (node.title !== text) node.title = text;
 }
 
 /*
@@ -288,7 +205,21 @@ export const OrderCard = memo(function OrderCard({
   const nameText = masked ? t("orders.row.maskedCustomer") : rawName;
 
   const clock = clockText(t, next.clock, now);
-  const chips = moneyChips(t, order);
+  const chips = moneyChips(order);
+  const conclusion = channelConclusionOf(order);
+  /*
+   * A IDADE SO NAO SE REPETE. Quando a direita ja mostra o tempo (o prazo do
+   * aceite ou o relogio do proximo passo), nao ha idade. Quando ela mostra a
+   * SITUACAO (atrasado, critico, o proximo passo sem relogio), a idade vai
+   * junto, na direita da primeira faixa, num tom mais calmo.
+   */
+  const timeOnRight = Boolean(acceptanceSla) || (!late && !critical && clock !== null);
+  const hasChips =
+    (order.status === "CANCELLED" &&
+      Boolean(order.channelLink?.cancellation)) ||
+    conclusion !== null ||
+    scheduled !== undefined ||
+    chips.length > 0;
 
   return (
     <button
@@ -311,38 +242,16 @@ export const OrderCard = memo(function OrderCard({
       data-selected={selected}
       onClick={() => onSelect(order.id)}
     >
-      <span className="order-row-edge" aria-hidden="true" />
-
-      <span className="order-row-body">
-        <span className="order-row-top">
+      <span className="order-row-line">
+        {/* A esquerda corta com reticencias; a direita nunca encolhe. */}
+        <span className="order-row-lead">
           <span className="order-row-code">
-            {order.code ??
-              t("orders.common.orderNumber", { id: shortOrderId(order.id) })}
+            #{order.code?.replace(/^#+/, "") ?? shortOrderId(order.id)}
           </span>
-          <OrderOriginBadge origin={order.origin} originRef={order.originRef} />
-          <i className="order-row-type">{rowTypeLabel(t, order)}</i>
-          {/* Pedido CANCELLED do iFood: "solicitado ao iFood" ate o parceiro
-              confirmar; "recusou"/"nao confirmou" e alerta — o pedido esta
-              VIVO la. O estado vem anotado na lista (sem chamada extra). */}
-          {order.status === "CANCELLED" && (
-            <ChannelCancellationChip
-              state={order.channelLink?.cancellation ?? null}
-            />
-          )}
-          {/* A Etapa 5 do wizard pede ver o pedido "Concluido". O CON do
-              parceiro virava so "Entregue" aqui, igual a um pedido de mesa. */}
-          <ChannelConclusionChip conclusion={channelConclusionOf(order)} />
-          {/* Chip AGENDADO na fila: hora marcada explica por que o pedido
-              esta "parado" — sem ele, um agendado de 19h30 pareceria um
-              imediato atrasando e alguem abriria a cozinha cedo. */}
-          {scheduled !== undefined && (
-            <i className="channel-schedule-chip is-inline">
-              {scheduled
-                ? t("orders.channelSchedule.queueChip", {
-                    when: formatScheduleWhen(t, scheduled),
-                  })
-                : t("orders.channelSchedule.chip")}
-            </i>
+          {nameText && (
+            <span className={masked ? "order-row-name is-muted" : "order-row-name"}>
+              {nameText}
+            </span>
           )}
           {isNew && (
             <span className="order-row-new">
@@ -356,83 +265,113 @@ export const OrderCard = memo(function OrderCard({
             </span>
           ) : null}
         </span>
-
-        {order.brand ? (
-          <span className="order-row-brand">{order.brand.name}</span>
-        ) : null}
-        {nameText && (
-          <span className={masked ? "order-row-name is-muted" : "order-row-name"}>
-            {nameText}
-          </span>
-        )}
-
-        {/* Meta e chips na MESMA faixa: uma linha a menos por pedido, que e a
-            diferenca entre ver 4 e ver 6 pedidos sem rolar. */}
-        <span className="order-row-metaline">
-          <span className="order-row-meta">
-            {t("orders.common.items", { count: getOrderRowItemsCount(order) })}
-            {" · "}
-            <span
-              title={
-                totalCents === null
-                  ? t("orders.common.totalUnknownHint")
-                  : undefined
-              }
+        <span className="order-row-right">
+          {acceptanceSla ? (
+            <strong
+              className={`order-acceptance-sla is-${acceptanceSla.state}`}
+              role={acceptanceSla.state === "ok" ? undefined : "status"}
             >
-              {totalCents === null
-                ? t("orders.common.totalUnknown")
-                : formatOrderMoney(totalCents)}
+              {t(
+                acceptanceSla.state === "overdue"
+                  ? "orders.channelSla.overdue"
+                  : acceptanceSla.state === "warning"
+                    ? "orders.channelSla.warning"
+                    : "orders.channelSla.remaining",
+                { time: acceptanceSla.clock },
+              )}
+            </strong>
+          ) : critical ? (
+            <strong className="order-delay critical">
+              {t("orders.card.critical")}
+            </strong>
+          ) : late ? (
+            <strong className="order-delay">{t("orders.card.late")}</strong>
+          ) : null}
+          {!acceptanceSla && !critical && !late && clock && (
+            <span className="order-row-clock" data-tone={clock.tone}>
+              {clock.text}
             </span>
-            {" · "}
-            {sinceText(t, getOrderElapsedMinutes(order, now), "since")}
-          </span>
-          {chips.length > 0 && (
-            <span className="order-row-chips">
-              {chips.map((chip) => (
-                <span
-                  key={chip.text}
-                  className="order-row-chip"
-                  data-tone={chip.tone}
-                >
-                  {chip.text}
-                </span>
-              ))}
+          )}
+          {/* Sem relogio, a situacao fala no lugar do tempo ("Despachar",
+              "Rascunho"): o proximo passo da MESMA tabela do detalhe. */}
+          {!acceptanceSla && !critical && !late && !clock && (
+            <span className="order-next-chip" data-tone={next.tone}>
+              {t(next.labelKey)}
+            </span>
+          )}
+          {timeOnRight ? null : (
+            <span className="order-row-age">
+              {sinceText(t, getOrderElapsedMinutes(order, now), "since")}
             </span>
           )}
         </span>
       </span>
 
-      <span className="order-row-right">
-        <span className="order-next-chip" data-tone={next.tone}>
-          {t(next.labelKey)}
-        </span>
-        {acceptanceSla ? (
-          <strong
-            className={`order-acceptance-sla is-${acceptanceSla.state}`}
-            role={acceptanceSla.state === "ok" ? undefined : "status"}
-          >
-            {t(
-              acceptanceSla.state === "overdue"
-                ? "orders.channelSla.overdue"
-                : acceptanceSla.state === "warning"
-                  ? "orders.channelSla.warning"
-                  : "orders.channelSla.remaining",
-              { time: acceptanceSla.clock },
-            )}
-          </strong>
-        ) : critical ? (
-          <strong className="order-delay critical">
-            {t("orders.card.critical")}
-          </strong>
-        ) : late ? (
-          <strong className="order-delay">{t("orders.card.late")}</strong>
-        ) : null}
-        {!acceptanceSla && !critical && !late && clock && (
-          <span className="order-row-clock" data-tone={clock.tone}>
-            {clock.text}
+      <span className="order-row-line is-meta">
+        {/* UM trecho so, que corta no fim: some primeiro "N itens", depois a
+            marca; a origem e o tipo ficam. O total nunca encolhe. */}
+        <span className="order-row-trail">
+          <OrderOriginBadge origin={order.origin} originRef={order.originRef} />
+          <i className="order-row-type">{rowTypeLabel(t, order)}</i>
+          {order.brand ? (
+            <span className="order-row-brand">{order.brand.name}</span>
+          ) : null}
+          <span className="order-row-meta">
+            {t("orders.common.items", { count: getOrderRowItemsCount(order) })}
           </span>
-        )}
+        </span>
+        <span
+          className="order-row-total"
+          title={
+            totalCents === null
+              ? t("orders.common.totalUnknownHint")
+              : undefined
+          }
+        >
+          {totalCents === null
+            ? t("orders.common.totalUnknown")
+            : formatOrderMoney(totalCents)}
+        </span>
       </span>
+
+      {/* Selos SO quando existem: uma faixa a menos por pedido e a diferenca
+          entre ver 6 e ver 9 pedidos na mesma coluna. */}
+      {hasChips && (
+        <span className="order-row-chips" ref={titleFromText}>
+          {/* Pedido CANCELLED do iFood: "solicitado ao iFood" ate o parceiro
+              confirmar; "recusou"/"nao confirmou" e alerta — o pedido esta
+              VIVO la. O estado vem anotado na lista (sem chamada extra). */}
+          {order.status === "CANCELLED" && (
+            <ChannelCancellationChip
+              state={order.channelLink?.cancellation ?? null}
+            />
+          )}
+          {/* A Etapa 5 do wizard pede ver o pedido "Concluido". O CON do
+              parceiro virava so "Entregue" aqui, igual a um pedido de mesa. */}
+          <ChannelConclusionChip conclusion={conclusion} />
+          {/* Chip AGENDADO na fila: hora marcada explica por que o pedido
+              esta "parado" — sem ele, um agendado de 19h30 pareceria um
+              imediato atrasando e alguem abriria a cozinha cedo. */}
+          {scheduled !== undefined && (
+            <i className="channel-schedule-chip is-inline">
+              {scheduled
+                ? t("orders.channelSchedule.queueChip", {
+                    when: formatScheduleWhen(t, scheduled),
+                  })
+                : t("orders.channelSchedule.chip")}
+            </i>
+          )}
+          {chips.map((chip) => (
+            <span
+              key={chip.text}
+              className="order-row-chip"
+              data-tone={chip.tone}
+            >
+              {chip.text}
+            </span>
+          ))}
+        </span>
+      )}
     </button>
   );
 });

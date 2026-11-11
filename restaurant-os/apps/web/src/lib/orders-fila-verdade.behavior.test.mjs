@@ -1,0 +1,418 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+
+/*
+ * A FILA DIZ A VERDADE (Onda 1, passe de acabamento).
+ *
+ * A Central de Pedidos de verdade, com um servidor de mentira que ORDENA e
+ * PAGINA como o de producao (`sort=status` poe os cinco status ativos antes
+ * dos dois encerrados; 30 por pagina) e um resumo que conta por status. A
+ * barra, a lista e os atalhos sao sondas que guardam as props que receberam;
+ * o paginador e o da propria Central. Seis invariantes:
+ *
+ *  I1. Com os filtros padrao, Agora mostra o pedido ativo antigo mesmo com 30
+ *      concluidos mais recentes na frente.
+ *  I2. O numero da aba e do paginador e exato ou nao aparece.
+ *  I3. Trocar de aba, de filtro ou acionar atalho cai na primeira pagina.
+ *  I4. O vazio so diz "nenhum pedido" com a contagem exata em zero.
+ *  I5. Atalho leva para Agora; busca mostra todos os grupos que casam.
+ *  I6. Aceite, disputa e atraso acendem a aba Agora de qualquer aba.
+ */
+
+const require = createRequire(import.meta.url);
+const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const noop = () => null;
+const utils = () =>
+  loadComponent("components/orders/orders.utils.ts", {
+    "../../ui/formatters": { getActiveFormatting: () => ({ timeZone: "America/Sao_Paulo" }) },
+  });
+
+const STATUS_ORDER = ["DRAFT", "SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY", "DELIVERED", "CANCELLED"];
+const ACTIVE = new Set(STATUS_ORDER.slice(0, 5));
+const NOW = Date.now();
+const iso = (minutesAgo) => new Date(NOW - minutesAgo * 60_000).toISOString();
+
+function order(id, status, minutesAgo, extra = {}) {
+  return {
+    id,
+    code: id,
+    status,
+    origin: "INTERNAL",
+    channel: "COUNTER",
+    customerName: `Cliente ${id}`,
+    createdAt: iso(minutesAgo),
+    sentAt: status === "DRAFT" ? null : iso(minutesAgo),
+    items: [],
+    kitchenTickets: [],
+    payments: [],
+    totalCents: 1000,
+    channelLink: null,
+    fulfillmentNote: null,
+    delivery: null,
+    brand: null,
+    ...extra,
+  };
+}
+
+const delivered = (count, from = 1) =>
+  Array.from({ length: count }, (_, index) => order(`c${index + 1}`, "DELIVERED", from + index));
+
+/** O servidor de mentira: filtra, ordena e pagina como `GET /orders`. */
+function server(all, { lateCount = 0, awaiting = 0, disputes = 0 } = {}) {
+  const calls = [];
+  const matches = (query) => (row) =>
+    (!query.status || row.status === query.status) &&
+    (!query.origin || row.origin === query.origin) &&
+    (!query.search || row.id.includes(query.search));
+  const transport = {
+    async orders(_token, query) {
+      calls.push(query);
+      const rows = all.filter(matches(query));
+      const recent = (a, b) => b.createdAt.localeCompare(a.createdAt);
+      rows.sort(
+        query.sort === "status"
+          ? (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || recent(a, b)
+          : query.sort === "oldest"
+            ? (a, b) => -recent(a, b)
+            : recent,
+      );
+      const limit = query.limit ?? 30;
+      const page = query.page ?? 1;
+      return { data: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit };
+    },
+    async ordersSummary(_token, query) {
+      const byStatus = {};
+      for (const row of all.filter(matches(query))) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
+      return { total: all.length, totalCents: 0, lateCount, byStatus, byOrigin: {} };
+    },
+    async channelDisputes() {
+      return Array.from({ length: disputes }, (_, index) => ({
+        disputeId: `d${index}`,
+        orderId: null,
+        expiresAt: null,
+      }));
+    },
+    async channelOrdersAwaitingCursor() {
+      const items = Array.from({ length: awaiting }, (_, index) => ({ id: `a${index}`, createdAt: iso(1) }));
+      return { items, summary: { total: awaiting, oldestCreatedAt: items[0]?.createdAt ?? null } };
+    },
+    async order(_token, id) {
+      return all.find((row) => row.id === id) ?? null;
+    },
+  };
+  const api = new Proxy(transport, {
+    get(target, key) {
+      return key in target ? target[key] : async () => [];
+    },
+  });
+  return { api, calls };
+}
+
+async function mountOrders(all, options = {}) {
+  const seen = { toolbar: null, list: null, metrics: null };
+  const { api, calls } = server(all, options);
+  const t = (key, values) => (values ? `${key}:${JSON.stringify(values)}` : key);
+  const stubs = {
+    "../../lib/api": { api },
+    "../../auth/permissions": { usePermissions: () => ({ can: () => true }) },
+    "react-i18next": { useTranslation: () => ({ t }) },
+    "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
+    "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
+    "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
+    "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
+    "../../features/commerce/StoreStatusPill": { StoreStatusPill: noop },
+    "../documents/PrintButton": { PrintButton: noop },
+    "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
+    "../../features/novo-pedido/novo-pedido-door": {
+      NovoPedidoModal: noop,
+      HeldDraftsPopover: noop,
+      prefetchNovoPedido() {},
+      useDraftOwner: () => ({ tenantId: "t1", branchId: "b1", userId: "u1" }),
+      useHeldDrafts: () => ({ count: 0, discarded: null, undo() {} }),
+    },
+    "../../auth/use-auth": { useAuth: () => ({ user: { id: "u1", tenantId: "t1", branchId: "b1" }, token: "tok" }) },
+    "./OrderDetailPanel": { OrderDetailPanel: noop },
+    "./OrdersDisclosure": { OrdersDisclosure: noop },
+    "./OrdersMetrics": {
+      OrdersMetrics: (props) => {
+        seen.metrics = props;
+        return null;
+      },
+    },
+    "./OrdersList": {
+      OrdersList: (props) => {
+        seen.list = props;
+        return null;
+      },
+    },
+    "./OrdersToolbar": {
+      // A barra so desenha os atalhos (que moram dentro de Filtros).
+      OrdersToolbar: (props) => {
+        seen.toolbar = props;
+        return React.createElement(React.Fragment, null, props.shortcuts);
+      },
+    },
+    "./use-origin-summaries": {
+      useOriginSummaries: (_token, _range, summary) => ({ ifoodSummary: summary, linkSummary: summary, houseSummary: summary }),
+    },
+    "../remote-data/RemoteDataBoundary": { RemoteDataBoundary: ({ children }) => children },
+    "../remote-data/use-online-status": { useOnlineStatus: () => true },
+  };
+  for (const [id, path] of Object.entries({
+    "./orders-origin-counts": "components/orders/orders-origin-counts.ts",
+    "./orders-summary-scope": "components/orders/orders-summary-scope.ts",
+    "./use-orders-row-flip": "components/orders/use-orders-row-flip.ts",
+    "../../lib/channel-auto-print": "lib/channel-auto-print.js",
+    "../../lib/remote-data-state": "lib/remote-data-state.ts",
+  })) stubs[id] = loadComponent(path);
+  stubs["./orders.utils"] = loadComponent("components/orders/orders.utils.ts", {
+    "../../ui/formatters": { getActiveFormatting: () => ({ timeZone: "America/Sao_Paulo" }) },
+  });
+  const { OrdersCenter } = loadComponent("components/orders/OrdersCenter.tsx", stubs);
+  // `staleTime: 0`: voltar a uma chave ja vista pede de novo, e a chamada fica registrada.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: Infinity } } });
+  const properties = {
+    token: "tok",
+    tables: [],
+    canView: true,
+    canCreate: false,
+    canCreateDelivery: false,
+    canCancel: false,
+    canReview: true,
+    canSignalReady: false,
+    canConfirmDelivery: false,
+    canDispatch: false,
+    realtimeActive: true,
+    onOpenTable() {},
+    onGoToKitchen() {},
+    onGoToBar() {},
+    onGoToBilling() {},
+    onRefreshOperation: async () => {},
+  };
+  const view = await mount(OrdersCenter, properties, (child) => React.createElement(QueryClientProvider, { client }, child));
+  // A lista principal e a unica consulta com `sort` (a de PRONTO nao ordena).
+  const listCalls = () => calls.filter((query) => query.sort !== undefined);
+  const lastList = () => listCalls().at(-1);
+  const ids = () => (seen.list?.groups ?? []).flatMap((group) => group.orders.map((row) => row.id));
+  const counts = () => Object.fromEntries(seen.toolbar.tabs.items.map((item) => [item.key, item.count]));
+  const pagerLabel = () => view.element.querySelector(".orders-pagination-label")?.textContent ?? null;
+  const settle = async () => {
+    for (let index = 0; index < 4; index += 1) await flush();
+  };
+  await waitFor(() => seen.list && seen.list.loading === false && seen.toolbar, "a Central nao carregou");
+  await settle();
+  return {
+    view,
+    seen,
+    calls,
+    lastList,
+    ids,
+    counts,
+    pagerLabel,
+    settle,
+    async cleanup() {
+      await view.unmount();
+      client.clear();
+    },
+  };
+}
+
+test("I1: o ativo antigo aparece em Agora mesmo atras de 30 concluidos recentes", async () => {
+  const old = order("velho", "IN_PREPARATION", 300);
+  const h = await mountOrders([...delivered(30), old]);
+  try {
+    assert.equal(h.lastList().sort, "status", "a aba dos ativos pede os ativos primeiro");
+    assert.ok(h.ids().includes("velho"), `o ativo antigo sumiu de Agora: ${h.ids().join(",")}`);
+    // A ordenacao escolhida pelo operador continua valendo.
+    await act(async () => h.seen.toolbar.onChange({ sort: "oldest" }));
+    await h.settle();
+    assert.equal(h.lastList().sort, "oldest");
+    // Concluidos fica na ordem padrao (os mais recentes primeiro).
+    await act(async () => h.seen.toolbar.onChange({ sort: "recent" }));
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.equal(h.lastList().sort, "recent");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("I2: o numero da aba e do paginador e exato, ou nao aparece", async () => {
+  // Resumo cobre o recorte e todo ativo esta em maos: numero exato.
+  const exact = await mountOrders([...delivered(30), order("velho", "IN_PREPARATION", 300)]);
+  try {
+    assert.deepEqual(exact.counts(), { agora: 1, agendados: 0, concluidos: 30 }, "Concluidos vem do resumo, nao das 29 linhas da pagina");
+    assert.match(exact.pagerLabel() ?? "", /orders\.center\.ordersCount:\{"count":1\}/);
+  } finally {
+    await exact.cleanup();
+  }
+  // 40 ativos, 30 em maos: Agora e Agendados ficam sem numero, e o paginador tambem.
+  const partial = await mountOrders(
+    Array.from({ length: 40 }, (_, index) => order(`p${index}`, "IN_PREPARATION", index + 1)),
+  );
+  try {
+    const counts = partial.counts();
+    assert.equal(counts.agora, null, `Agora disse o tamanho da pagina: ${counts.agora}`);
+    assert.equal(counts.agendados, null);
+    assert.equal(counts.concluidos, 0);
+    assert.ok(partial.pagerLabel(), "o paginador sumiu");
+    assert.doesNotMatch(partial.pagerLabel(), /ordersCount/, "o paginador afirmou um total parcial");
+  } finally {
+    await partial.cleanup();
+  }
+});
+
+test("I3: aba, filtro e atalho voltam a primeira pagina do servidor", async () => {
+  const h = await mountOrders(Array.from({ length: 70 }, (_, index) => order(`p${index}`, "IN_PREPARATION", index + 1)));
+  try {
+    const next = () => h.view.element.querySelector('[aria-label="orders.center.next"]');
+    const toPage2 = async () => {
+      await click(next());
+      await h.settle();
+      assert.equal(h.lastList().page, 2, "a seta nao levou a pagina 2 do servidor");
+    };
+    await toPage2();
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.equal(h.lastList().page, 1, "trocar de aba ficou na pagina 2");
+    await act(async () => h.seen.toolbar.tabs.onSelect("agora"));
+    await h.settle();
+    await toPage2();
+    await act(async () => h.seen.toolbar.onChange({ origin: "INTERNAL" }));
+    await h.settle();
+    assert.equal(h.lastList().page, 1, "trocar de filtro ficou na pagina 2");
+    await toPage2();
+    await act(async () => h.seen.metrics.onToggle("ready"));
+    await h.settle();
+    assert.equal(h.lastList().page, 1, "o atalho ficou na pagina 2");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("I4: sem contagem exata o vazio nao afirma nada; com zero exato, afirma", async () => {
+  // O operador escolheu "mais antigos": a pagina 1 so tem concluidos, e o
+  // ativo novo esta na pagina 2. Agora fica vazia SEM prova.
+  const unproven = await mountOrders([...delivered(30, 100), order("novo", "SENT", 1)]);
+  try {
+    await act(async () => unproven.seen.toolbar.onChange({ sort: "oldest" }));
+    await unproven.settle();
+    assert.deepEqual(unproven.seen.list.groups.map((group) => group.key), []);
+    assert.equal(unproven.seen.list.empty, null, "o vazio afirmou 'nenhum pedido' sem prova");
+    assert.ok(unproven.pagerLabel(), "sem prova o paginador precisa continuar visivel");
+  } finally {
+    await unproven.cleanup();
+  }
+  const proven = await mountOrders(delivered(3));
+  try {
+    assert.equal(proven.counts().agora, 0);
+    assert.deepEqual(proven.seen.list.empty, { title: "orders.queue.agora", body: "orders.queue.agoraBody" });
+  } finally {
+    await proven.cleanup();
+  }
+});
+
+test("I5: o atalho leva para Agora; a busca mostra todos os grupos que casam", async () => {
+  const h = await mountOrders([order("x-feito", "DELIVERED", 40), order("x-forno", "IN_PREPARATION", 5), order("y", "SENT", 3)]);
+  try {
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.equal(h.seen.toolbar.tabs.active, "concluidos");
+    await act(async () => h.seen.metrics.onToggle("accept"));
+    await h.settle();
+    assert.equal(h.seen.toolbar.tabs.active, "agora", "o atalho deixou a fila na aba Concluidos");
+    await act(async () => h.seen.metrics.onToggle(null));
+    await act(async () => h.seen.toolbar.onChange({ search: "x-" }));
+    await waitFor(() => h.lastList().search === "x-", "a busca nao chegou ao servidor");
+    await h.settle();
+    assert.deepEqual(
+      h.seen.list.groups.map((group) => group.key),
+      ["producao", "concluidos"],
+      "com busca a fila mostra todo grupo que casa, na ordem fixa",
+    );
+    assert.equal(h.seen.list.doneExpanded, true);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("I6: aceite, disputa e atraso acendem Agora de qualquer aba; Concluidos nao tem Recolher", async () => {
+  const h = await mountOrders(delivered(2), { awaiting: 2, disputes: 1, lateCount: 3 });
+  try {
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.deepEqual(
+      h.seen.toolbar.tabs.attention,
+      { key: "agora", label: "orders.groups.decidir", count: 6 },
+      "o que pede voce nao chegou a aba Agora",
+    );
+    assert.equal(h.seen.list.doneExpanded, true);
+    assert.equal(h.seen.list.onToggleDone, undefined, "a aba Concluidos ganhou um Recolher que troca de aba");
+  } finally {
+    await h.cleanup();
+  }
+  const quiet = await mountOrders(delivered(2));
+  try {
+    assert.equal(quiet.seen.toolbar.tabs.attention?.count ?? 0, 0);
+  } finally {
+    await quiet.cleanup();
+  }
+});
+
+test("I6: a barra desenha so o ponto na aba Agora (sem numero, que podia contar um pedido duas vezes), e so nela", async () => {
+  const { OrdersToolbar } = loadComponent("components/orders/OrdersToolbar.tsx", {
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "./orders.utils": utils(),
+  });
+  const tabs = (count) => ({
+    label: "Quais pedidos",
+    active: "concluidos",
+    items: [
+      { key: "agora", label: "Agora", count: null },
+      { key: "concluidos", label: "Concluidos", count: 4 },
+    ],
+    attention: { key: "agora", label: "Precisa de voce", count },
+    onSelect() {},
+  });
+  const filters = { status: "ALL", origin: "ALL", tableId: "ALL", period: "today", lateOnly: false, search: "", sort: "recent" };
+  const view = await mount(OrdersToolbar, { filters, tables: [], refreshing: false, tabs: tabs(3), onChange() {}, onRefresh() {} });
+  try {
+    const marks = view.element.querySelectorAll(".orders-tab-attention");
+    assert.equal(marks.length, 1);
+    assert.equal(marks[0].closest(".orders-tab").textContent.startsWith("Agora"), true);
+    // O texto e so o do leitor de tela: nenhum numero pintado.
+    assert.equal(marks[0].textContent, "Precisa de voce");
+    assert.doesNotMatch(marks[0].textContent, /\d/);
+    assert.ok(marks[0].querySelector("i[aria-hidden='true']"), "o ponto sumiu");
+    await view.render({ filters, tables: [], refreshing: false, tabs: tabs(0), onChange() {}, onRefresh() {} });
+    // Boolean: um `assert.equal(<no do DOM>, null)` que falha estoura a memoria.
+    assert.equal(Boolean(view.element.querySelector(".orders-tab-attention")), false, "zero acendeu o ponto");
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("Concluidos aberto pela aba nao desenha a porta de recolher", async () => {
+  const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", {
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "./OrderCard": { OrderCard: noop },
+    "./orders.utils": utils(),
+    "./use-orders-row-flip": loadComponent("components/orders/use-orders-row-flip.ts"),
+  });
+  const view = await mount(OrdersList, {
+    groups: [{ key: "concluidos", orders: [order("c1", "DELIVERED", 3)], total: 1 }],
+    selectedOrderId: null,
+    now: NOW,
+    loading: false,
+    doneExpanded: true,
+    onSelect() {},
+  });
+  try {
+    assert.equal(Boolean(view.element.querySelector(".orders-group-toggle")), false, "a porta de recolher voltou");
+    assert.equal(Boolean(view.element.querySelector(".orders-group-deadline")), false, "o horario voltou ao rotulo");
+  } finally {
+    await view.unmount();
+  }
+});
