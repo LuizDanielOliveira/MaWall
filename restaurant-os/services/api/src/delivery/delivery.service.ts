@@ -7536,22 +7536,20 @@ export class DeliveryService {
         if (feeOverride) {
           // A trilha da taxa trocada (revisao do #527): a cotada, a cobrada,
           // o motivo e quem aprovou.
-          await tx.auditLog.create({
-            data: {
-              tenantId,
-              branchId,
-              userId: effectiveActorId(user),
-              action: 'order.delivery_fee_overridden',
-              entity: 'Order',
-              entityId: order.orderId,
-              metadata: {
-                quotedFeeCents,
-                chargedFeeCents: feeOverride.cents,
-                reason: feeReason?.reason ?? null,
-                note: feeReason?.note ?? null,
-                approvedById: feeApprover?.id ?? null,
-                approvedByName: feeApprover?.name ?? null,
-              },
+          // Pela REDACAO da trilha: `note` redigida, quem aprovou so por id.
+          await this.audit.createWithin(tx, {
+            tenantId,
+            branchId,
+            userId: effectiveActorId(user),
+            action: 'order.delivery_fee_overridden',
+            entity: 'Order',
+            entityId: order.orderId,
+            metadata: {
+              quotedFeeCents,
+              chargedFeeCents: feeOverride.cents,
+              reason: feeReason?.reason ?? null,
+              note: feeReason?.note ?? null,
+              approvedById: feeApprover?.id ?? null,
             },
           });
         }

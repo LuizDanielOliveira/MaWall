@@ -1673,23 +1673,21 @@ export class TableSessionsService {
             reason: bill.discountReason,
             note: bill.discountNote,
             approvedById: bill.discountApprovedById,
-            approvedByName: bill.discountApprovedByName,
             overLimit: bill.discountOverLimit,
           });
-          await tx.auditLog.create({
-            data: {
-              tenantId: user.tenantId,
-              branchId,
-              userId: effectiveActorId(user),
-              action: 'bill.discount_merged',
-              entity: 'Bill',
-              entityId: targetBill.id,
-              metadata: {
-                source: side(sourceBill),
-                target: side(targetBill),
-                discountCents:
-                  targetBill.discountCents + sourceBill.discountCents,
-              },
+          // Pela redacao da trilha: `note` de cada lado sai redigida.
+          await this.auditLogService.createWithin(tx, {
+            tenantId: user.tenantId,
+            branchId,
+            userId: effectiveActorId(user),
+            action: 'bill.discount_merged',
+            entity: 'Bill',
+            entityId: targetBill.id,
+            metadata: {
+              source: side(sourceBill),
+              target: side(targetBill),
+              discountCents:
+                targetBill.discountCents + sourceBill.discountCents,
             },
           });
         }

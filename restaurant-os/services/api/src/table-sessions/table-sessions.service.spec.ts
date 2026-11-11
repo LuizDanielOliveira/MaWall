@@ -830,7 +830,11 @@ describe('TableSessionsService merge', () => {
           (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
         ),
     };
-    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const audit = {
+      create: jest.fn().mockResolvedValue(undefined),
+      // A trilha dos descontos somados passa pela redacao.
+      createWithin: jest.fn().mockResolvedValue(undefined),
+    };
     const realtime = { emitToBranch: jest.fn(), emitToSession: jest.fn() };
     const events = { appendWithin: jest.fn().mockResolvedValue({}) };
     const bills = {

@@ -3392,11 +3392,13 @@ export class OrdersService {
           await tx.billItem.deleteMany({
             where: { billId: sessionBillId, orderItemId: { in: itemIds } },
           });
+          // Cancelar pedido da mesa TIRA itens: a rede do desconto vale aqui.
           await this.recalculateBill(
             tx,
             sessionBillId,
             user.tenantId,
             branchId,
+            { itemsRemoved: true },
           );
         } else if (directBill && directBill.status !== BillStatus.CANCELLED) {
           /*
@@ -3935,6 +3937,12 @@ export class OrdersService {
     billId: string,
     tenantId: string,
     branchId: string,
+    /**
+     * `itemsRemoved`: o chamador acabou de TIRAR itens (cancelar pedido da
+     * mesa). So entao o desconto que ja esta na conta e conferido contra os
+     * itens que sobram; criar e enviar pedido (itens entrando) nunca recusa.
+     */
+    options: { itemsRemoved?: boolean } = {},
   ) {
     const locked = await lockBillForUpdate(tx, tenantId, branchId, billId);
     if (!locked) {
@@ -3966,12 +3974,13 @@ export class OrdersService {
     // Item que SAIU nunca deixa o desconto maior que os itens que sobram
     // (`bill-discount-floor.ts`): cancelar item da mesa ou dar cortesia de item
     // com desconto alto comeria o servico e a taxa em silencio.
-    const itemsAfter = billItemsCents(bill);
-    assertDiscountWithinItems(
-      bill.discountCents,
-      itemsAfter,
-      bill.subtotalCents - (subtotalCents - itemsAfter),
-    );
+    if (options.itemsRemoved) {
+      assertDiscountWithinItems(
+        bill.discountCents,
+        billItemsCents(bill),
+        Number.POSITIVE_INFINITY,
+      );
+    }
 
     // A taxa de servico acompanha o subtotal enquanto a conta esta OPEN e so
     // TRAVA ao solicitar a conta — a mesma regra de `BillsService`. Sem isto

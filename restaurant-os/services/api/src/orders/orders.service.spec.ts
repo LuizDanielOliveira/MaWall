@@ -1703,6 +1703,7 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
       subtotalCents?: number;
       discountCents?: number;
       orderId?: string | null;
+      itemsRemoved?: boolean;
     },
     serviceFeePercent = 10,
   ) {
@@ -1736,10 +1737,16 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
           billId: string,
           tenantId: string,
           branchId: string,
+          options?: { itemsRemoved?: boolean },
         ) => Promise<{ status: BillStatus; totalCents: number }>;
       }
     ).recalculateBill.bind(service);
-    return { tx, result: run(tx, 'bill-1', 'tenant-1', 'branch-1') };
+    return {
+      tx,
+      result: run(tx, 'bill-1', 'tenant-1', 'branch-1', {
+        itemsRemoved: bill.itemsRemoved,
+      }),
+    };
   }
 
   it('total igual ao recebido fecha a conta como PAID', async () => {
@@ -1831,6 +1838,7 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
       orderId: null,
       // Depois de cancelar a rodada de 4000: sobram 6000.
       items: [{ totalCents: 6_000 }],
+      itemsRemoved: true,
     });
     const error: unknown = await result.catch((caught: unknown) => caught);
     expect(
@@ -1839,16 +1847,18 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
     expect(tx.bill.update).not.toHaveBeenCalled();
   });
 
-  it('recalcular sem tirar item nunca e bloqueado, mesmo com desconto igual aos itens', async () => {
+  it('recalcular sem tirar item (criar, enviar) nunca recusa, nem com subtotal gravado defasado', async () => {
     const { result } = recalculate({
       status: BillStatus.OPEN,
       paidCents: 0,
-      subtotalCents: 6_000,
-      discountCents: 6_000,
+      // Subtotal gravado MAIOR que as linhas (dado antigo) e desconto acima
+      // dos itens: recalcular sem tirar item nao pode recusar.
+      subtotalCents: 20_000,
+      discountCents: 7_000,
       orderId: null,
       items: [{ totalCents: 6_000 }],
     });
-    await expect(result).resolves.toMatchObject({ totalCents: 600 });
+    await expect(result).resolves.toMatchObject({ totalCents: 0 });
   });
 
   it('conta ja solicitada: a taxa travada nao muda com o subtotal', async () => {

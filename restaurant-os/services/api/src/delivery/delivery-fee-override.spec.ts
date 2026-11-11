@@ -79,7 +79,14 @@ function setup() {
     {} as never,
     {} as never,
     directOrders,
-    {} as never,
+    // A trilha passa pela redacao (`AuditLogService.createWithin`): o duble
+    // grava na transacao como o servico real.
+    {
+      createWithin: (
+        tx: { auditLog: { create: (args: unknown) => unknown } },
+        input: Record<string, unknown>,
+      ) => tx.auditLog.create({ data: input }),
+    } as never,
     {} as never,
     {} as never,
   );
@@ -144,8 +151,8 @@ describe('DeliveryService.create: taxa trocada no painel', () => {
           chargedFeeCents: 0,
           reason: 'CORTESIA',
           note: null,
+          // So o id: o nome copiado nao vai para a trilha (LGPD).
           approvedById: 'gerente-1',
-          approvedByName: 'Marcos',
         },
       }),
     ]);

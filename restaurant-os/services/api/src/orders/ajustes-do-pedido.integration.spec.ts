@@ -2,6 +2,8 @@ import { OrderChannel, OrderOrigin } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { ApprovalGrantService } from '../auth/approval-grant.service';
 import { MfaService } from '../auth/mfa.service';
+import { MfaFactorType } from '../auth/dto/mfa.dto';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 import { BillsController } from '../bills/bills.controller';
 import type { JwtPayload } from '../auth/auth.types';
 import { loadTicketCharge } from '../documents/ticket-charge';
@@ -535,45 +537,8 @@ describe('ajustes do pedido', () => {
       // O app do gerente: so o TOTP e a cifra sao dublados (o relogio do
       // TOTP nao e deterministico); a trava, o passo de tempo e o comprovante
       // vao ao banco de verdade.
-      const CODE = '246810';
-      const totp = {
-        verify: ({
-          token,
-          afterTimeStep,
-        }: {
-          token: string;
-          afterTimeStep?: number;
-        }) => {
-          const timeStep = Math.floor(Date.now() / 30_000);
-          return Promise.resolve(
-            token === CODE && (afterTimeStep ?? -1) < timeStep
-              ? { valid: true, timeStep }
-              : { valid: false },
-          );
-        },
-      };
-      const crypto = { decrypt: () => 'segredo', needsRotation: () => false };
-      const mfa = new MfaService(
-        prisma,
-        { get: (_key: string, fallback?: unknown) => fallback } as never,
-        crypto as never,
-        totp as never,
-      );
-      const real = new ApprovalGrantService(prisma, world.services.users, mfa, {
-        require: () => Promise.resolve(),
-      } as never);
-      await prisma.multiFactorCredential.deleteMany({
-        where: { userId: gerenteId },
-      });
-      await prisma.multiFactorCredential.create({
-        data: {
-          userId: gerenteId,
-          secretCiphertext: Buffer.from('x'),
-          secretIv: Buffer.alloc(12),
-          secretAuthTag: Buffer.alloc(16),
-          keyVersion: 1,
-        },
-      });
+      const CODE = CODES.agora;
+      const { real } = await gerenteDeVerdade();
 
       // A lista: so id, nome e cargo; o gerente (com app) aparece.
       const approvers = await real.listApprovers(caixa(), 'bill.discount.high');
@@ -637,16 +602,422 @@ describe('ajustes do pedido', () => {
         maxAmountCents: 6_000,
         approver: { id: gerenteId },
       });
-      // O mesmo codigo nao aprova duas vezes (passo de tempo consumido).
+      // O mesmo codigo nao aprova duas vezes (passo de tempo consumido): e
+      // REPETICAO, nao palpite - MFA_CODE_ALREADY_USED, sem contar na trava.
+      // Seis repeticoes seguidas nao travam o par (gerente x gerente).
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        expect(
+          await refusal(real.approve(gerente, { ...input, code: CODE })),
+        ).toBe('MFA_CODE_ALREADY_USED');
+      }
+      const reused = await prisma.auditLog.count({
+        where: {
+          tenantId: world.tenantId,
+          action: 'auth.approval_code_reused',
+          entityId: gerenteId,
+          userId: gerenteId,
+        },
+      });
+      expect(reused).toBe(6);
       expect(
-        await refusal(real.approve(gerente, { ...input, code: CODE })),
-      ).toBe('MFA_FACTOR_INVALID');
+        await prisma.auditLog.count({
+          where: {
+            tenantId: world.tenantId,
+            action: 'auth.approval_failed',
+            entityId: gerenteId,
+            userId: gerenteId,
+          },
+        }),
+      ).toBe(0);
+      // Nenhuma das repeticoes aprovou: so o primeiro comprovante existe.
+      expect(
+        await prisma.approvalGrant.count({
+          where: {
+            tenantId: world.tenantId,
+            approverUserId: gerenteId,
+            // So os pedidos DESTE teste (o gerente pedindo a si mesmo); os
+            // outros testes semeiam comprovantes pedidos pelo caixa/garcom.
+            requestedByUserId: gerenteId,
+          },
+        }),
+      ).toBe(1);
       const granted = await prisma.auditLog.findFirstOrThrow({
         where: { tenantId: world.tenantId, action: 'auth.approval_granted' },
         orderBy: { createdAt: 'desc' },
         select: { metadata: true },
       });
       expect(granted.metadata).toMatchObject({ selfApproved: true });
+    },
+  );
+
+  /**
+   * O app do gerente de verdade: so o TOTP e a cifra sao dublados (o relogio
+   * do TOTP nao e deterministico). Cada codigo vale num passo de tempo (o app
+   * mostra o proximo a cada 30 s): `agora` e o passo atual, os outros sao os
+   * proximos. A trava, o passo consumido e o comprovante vao ao banco.
+   */
+  const CODES = {
+    agora: '246810',
+    proximo: '135791',
+    depois: '975310',
+    maisTarde: '864200',
+  } as const;
+  const OFFSET: Record<string, number> = {
+    [CODES.agora]: 0,
+    [CODES.proximo]: 1,
+    [CODES.depois]: 2,
+    [CODES.maisTarde]: 3,
+  };
+  let gerenteMfa: { real: ApprovalGrantService; mfa: MfaService } | null = null;
+  async function gerenteDeVerdade() {
+    if (gerenteMfa) return gerenteMfa;
+    const prisma = world.services.prisma;
+    const gerenteId = world.actors.gerente.userId;
+    const totp = {
+      verify: ({
+        token,
+        afterTimeStep,
+      }: {
+        token: string;
+        afterTimeStep?: number;
+      }) => {
+        const offset = OFFSET[token];
+        const timeStep = Math.floor(Date.now() / 30_000) + (offset ?? 0);
+        return Promise.resolve(
+          offset !== undefined && (afterTimeStep ?? -1) < timeStep
+            ? { valid: true, timeStep }
+            : { valid: false },
+        );
+      },
+    };
+    const crypto = { decrypt: () => 'segredo', needsRotation: () => false };
+    const mfa = new MfaService(
+      prisma,
+      { get: (_key: string, fallback?: unknown) => fallback } as never,
+      crypto as never,
+      totp as never,
+    );
+    const real = new ApprovalGrantService(prisma, world.services.users, mfa, {
+      require: () => Promise.resolve(),
+    } as never);
+    await prisma.multiFactorCredential.deleteMany({
+      where: { userId: gerenteId },
+    });
+    await prisma.multiFactorCredential.create({
+      data: {
+        userId: gerenteId,
+        secretCiphertext: Buffer.from('x'),
+        secretIv: Buffer.alloc(12),
+        secretAuthTag: Buffer.alloc(16),
+        keyVersion: 1,
+      },
+    });
+    gerenteMfa = { real, mfa };
+    return gerenteMfa;
+  }
+
+  /** Envelhece TODAS as falhas de aprovacao do gerente (fora das janelas). */
+  async function envelhecerFalhas(ms: number) {
+    await world.services.prisma.auditLog.updateMany({
+      where: {
+        tenantId: world.tenantId,
+        action: 'auth.approval_failed',
+        entityId: world.actors.gerente.userId,
+      },
+      data: { createdAt: new Date(Date.now() - ms) },
+    });
+  }
+
+  const pedidoDeAprovacao = (code: string) => ({
+    approverUserId: world.actors.gerente.userId,
+    action: 'bill.discount.high',
+    amountCents: 6_000,
+    code,
+  });
+
+  ti(
+    'a trava do par destrava sozinha depois de 15 min (a janela vale de verdade)',
+    async () => {
+      const { real } = await gerenteDeVerdade();
+      await envelhecerFalhas(60 * 60_000);
+      // 5 falhas do caixa AGORA: o par trava.
+      await world.services.prisma.auditLog.createMany({
+        data: Array.from({ length: 5 }, () => ({
+          tenantId: world.tenantId,
+          branchId: world.branchId,
+          userId: world.actors.caixa.userId,
+          action: 'auth.approval_failed',
+          entity: 'User',
+          entityId: world.actors.gerente.userId,
+        })),
+      });
+      expect(
+        await refusalBody(
+          real.approve(caixa(), pedidoDeAprovacao(CODES.proximo)),
+        ),
+      ).toMatchObject({ code: 'APPROVALS_TEMPORARILY_LOCKED', lock: 'PAIR' });
+      // As mesmas 5 falhas, 16 min atras: fora da janela, o par destrava.
+      await envelhecerFalhas(16 * 60_000);
+      await expect(
+        real.approve(caixa(), pedidoDeAprovacao(CODES.proximo)),
+      ).resolves.toMatchObject({ action: 'bill.discount.high' });
+    },
+  );
+
+  ti(
+    'rajada paralela de 12 codigos errados para o mesmo gerente: no maximo 10 verificados, o resto 429',
+    async () => {
+      const { real } = await gerenteDeVerdade();
+      await envelhecerFalhas(60 * 60_000);
+      const inicio = new Date();
+      // Quatro sessoes (tres tentativas cada, abaixo da trava do par) em
+      // paralelo: so a serializacao por gerente segura o teto de 10.
+      const quem = [
+        world.actors.caixa.payload,
+        world.actors.garcom.payload,
+        world.actors.cozinha.payload,
+        world.actors.gerente.payload,
+      ];
+      const resultados = await Promise.all(
+        Array.from({ length: 12 }, (_, index) =>
+          refusal(real.approve(quem[index % 4], pedidoDeAprovacao('000000'))),
+        ),
+      );
+      const verificados = resultados.filter(
+        (code) => code === 'MFA_FACTOR_INVALID',
+      ).length;
+      const travados = resultados.filter(
+        (code) => code === 'APPROVALS_TEMPORARILY_LOCKED',
+      ).length;
+      expect(verificados).toBe(10);
+      expect(travados).toBe(2);
+      expect(
+        await world.services.prisma.auditLog.count({
+          where: {
+            tenantId: world.tenantId,
+            action: 'auth.approval_failed',
+            entityId: world.actors.gerente.userId,
+            createdAt: { gte: inicio },
+          },
+        }),
+      ).toBe(10);
+      expect(
+        await world.services.prisma.auditLog.count({
+          where: {
+            tenantId: world.tenantId,
+            action: 'auth.approvals_locked',
+            entityId: world.actors.gerente.userId,
+            createdAt: { gte: inicio },
+          },
+        }),
+      ).toBe(2);
+    },
+  );
+
+  ti(
+    'teto diario: 20 erros em 24 h travam; o gerente destrava provando presenca (step-up certo)',
+    async () => {
+      const { real, mfa } = await gerenteDeVerdade();
+      const gerenteId = world.actors.gerente.userId;
+      // O ultimo uso certo do segundo fator dele foi ha 2 h; as falhas desta
+      // suite saem das janelas de 15 min, e completam 20 depois do uso certo.
+      await world.services.prisma.multiFactorCredential.updateMany({
+        where: { userId: gerenteId },
+        data: {
+          lastUsedTimeStep: BigInt(
+            Math.floor((Date.now() - 2 * 60 * 60_000) / 30_000),
+          ),
+        },
+      });
+      await envelhecerFalhas(30 * 60_000);
+      const ja = await world.services.prisma.auditLog.count({
+        where: {
+          tenantId: world.tenantId,
+          action: 'auth.approval_failed',
+          entityId: gerenteId,
+        },
+      });
+      if (ja < 20) {
+        await world.services.prisma.auditLog.createMany({
+          data: Array.from({ length: 20 - ja }, () => ({
+            tenantId: world.tenantId,
+            branchId: world.branchId,
+            userId: world.actors.garcom.userId,
+            action: 'auth.approval_failed',
+            entity: 'User',
+            entityId: gerenteId,
+            createdAt: new Date(Date.now() - 40 * 60_000),
+          })),
+        });
+      }
+      expect(
+        await refusalBody(
+          real.approve(caixa(), pedidoDeAprovacao(CODES.depois)),
+        ),
+      ).toMatchObject({
+        code: 'APPROVALS_TEMPORARILY_LOCKED',
+        lock: 'DAILY',
+        message:
+          'Aprovações deste gerente travadas por segurança. Ele destrava entrando na conta dele.',
+      });
+      // O gerente prova presenca: step-up proprio com o codigo certo.
+      await mfa.stepUp(world.actors.gerente.payload, {
+        type: MfaFactorType.TOTP,
+        code: CODES.depois,
+      });
+      await expect(
+        real.approve(caixa(), pedidoDeAprovacao(CODES.maisTarde)),
+      ).resolves.toMatchObject({ action: 'bill.discount.high' });
+    },
+  );
+
+  /*
+   * N11 (revisao do #527): a propria permissao do gerente para trocar a taxa
+   * e o servico pede o step-up recente dele, com a POLITICA REAL (na conta
+   * real todos operam com o login do dono; so o codigo prova que e ele).
+   */
+  ti(
+    'taxa e servico pela propria permissao: sem step-up recusa; com step-up ou comprovante proprio passa',
+    async () => {
+      const { mfa, real } = await gerenteDeVerdade();
+      const policy = new FinancialStepUpPolicy(
+        { get: (_key: string, fallback?: unknown) => fallback } as never,
+        mfa,
+      );
+      const comPolitica = new ApprovalGrantService(
+        world.services.prisma,
+        world.services.users,
+        mfa,
+        policy,
+      );
+      const gerente = world.actors.gerente.payload;
+      const comStepUp = {
+        ...gerente,
+        mfaVerifiedAt: Math.floor(Date.now() / 1000),
+        amr: ['pwd', 'mfa'],
+      } as JwtPayload;
+      const gerenteId = world.actors.gerente.userId;
+
+      // A lista de quem aprova traz o proprio gerente logado (conta de um
+      // login so: ele aprova a si mesmo pela rota, com `selfApproved`).
+      expect(
+        (await real.listApprovers(gerente, 'order.delivery_fee.override')).map(
+          (row) => row.id,
+        ),
+      ).toContain(gerenteId);
+
+      // TAXA: dentro da transacao do pedido, como `POST /delivery` faz.
+      const taxa = (actor: JwtPayload, token: string | null) =>
+        world.services.prisma.$transaction((tx) =>
+          comPolitica.authorizeWithin(tx, actor, gerentePermissions, {
+            action: 'order.delivery_fee.override',
+            amountCents: 0,
+            token,
+            ref: 'order:prova-n11',
+          }),
+        );
+      expect(await refusal(taxa(gerente, null))).toBe('MFA_STEP_UP_REQUIRED');
+      await expect(taxa(comStepUp, null)).resolves.toMatchObject({
+        id: gerenteId,
+      });
+      const proprio = await grant('order.delivery_fee.override', 0, gerente);
+      await expect(taxa(gerente, proprio)).resolves.toMatchObject({
+        id: gerenteId,
+      });
+
+      // SERVICO: outro % que nao e o da casa (a jornada cobra 0%).
+      const billId = await contaDaMesa(10_000);
+      const servicoProprio = (
+        actor: JwtPayload,
+        percent: number,
+        approvalToken?: string,
+      ) =>
+        world.services.bills.adjustService(
+          actor,
+          billId,
+          {
+            servicePercent: percent,
+            reason: 'CLIENTE_FREQUENTE',
+            approvalToken,
+          },
+          (tx, value) =>
+            comPolitica.authorizeWithin(tx, actor, gerentePermissions, {
+              action: 'bill.service.adjust',
+              amountCents: value,
+              token: approvalToken ?? null,
+              ref: `bill:${billId}`,
+            }),
+        );
+      expect(await refusal(servicoProprio(gerente, 15))).toBe(
+        'MFA_STEP_UP_REQUIRED',
+      );
+      await expect(servicoProprio(comStepUp, 15)).resolves.toMatchObject({
+        serviceFeeOverridePercent: 15,
+        serviceApprovedById: gerenteId,
+      });
+      const doze = await grant('bill.service.adjust', 12, gerente);
+      await expect(servicoProprio(gerente, 12, doze)).resolves.toMatchObject({
+        serviceFeeOverridePercent: 12,
+      });
+      // "Sem servico" continua do caixa, sem codigo.
+      await expect(servicoProprio(gerente, 0)).resolves.toMatchObject({
+        serviceFeeOverridePercent: 0,
+      });
+      expect(
+        await world.services.prisma.auditLog.count({
+          where: {
+            tenantId: world.tenantId,
+            action: 'auth.approval_self',
+            userId: gerenteId,
+            metadata: { path: ['ref'], equals: 'order:prova-n11' },
+          },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'a trilha dos ajustes na criacao passa pela redacao: a nota livre sai redigida',
+    async () => {
+      const { order } = await balcao({
+        discountCents: 620,
+        discountReason: 'OUTRO',
+        discountNote: 'Aniversario do Joao da Silva',
+      });
+      const trilha = await world.services.prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId: world.tenantId,
+          action: 'order.adjustments_applied',
+          entityId: order!.id,
+        },
+        select: { metadata: true },
+      });
+      expect(JSON.stringify(trilha.metadata)).not.toContain('Joao');
+      expect(trilha.metadata).toMatchObject({
+        discountReason: 'OUTRO',
+        note: '<redigido>',
+      });
+    },
+  );
+
+  ti(
+    'pagar e fechar NUNCA recusam por desconto, mesmo com subtotal gravado defasado',
+    async () => {
+      const billId = await contaDaMesa(10_000);
+      // Dado antigo/correcao manual: subtotal gravado maior que as linhas e
+      // desconto maior que os itens. Pedir a conta e fechar passam.
+      await world.services.prisma.bill.updateMany({
+        where: { id: billId, tenantId: world.tenantId },
+        data: { subtotalCents: 50_000, discountCents: 12_000 },
+      });
+      await world.services.bills.requestPayment(caixa(), billId, {});
+      await world.services.bills.close(caixa(), billId, {});
+      expect(
+        await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: billId, tenantId: world.tenantId },
+          select: { status: true, subtotalCents: true, totalCents: true },
+        }),
+      ).toEqual({ status: 'CLOSED', subtotalCents: 10_000, totalCents: 0 });
     },
   );
 

@@ -365,26 +365,25 @@ export class DirectOrderService {
         Math.max(0, input.discountCents ?? 0) + (panelDiscount?.cents ?? 0);
       // A trilha dos ajustes na criacao (revisao do #527): o pedido nasce com
       // desconto ou acrescimo, e as colunas da conta podem mudar depois.
+      // Pela REDACAO da trilha (`AuditLogService.createWithin`): o motivo
+      // escrito vai na chave `note` (redigida) e quem aprovou vai so por id.
       if (panelDiscount || surcharge) {
-        await tx.auditLog.create({
-          data: {
-            tenantId: user.tenantId,
-            branchId,
-            userId: effectiveActorId(user),
-            action: 'order.adjustments_applied',
-            entity: 'Order',
-            entityId: orderId,
-            metadata: {
-              discountCents: panelDiscount?.cents ?? 0,
-              discountReason: panelDiscount?.reason ?? null,
-              discountNote: panelDiscount?.note ?? null,
-              approvedById: discountApprover?.id ?? null,
-              approvedByName: discountApprover?.name ?? null,
-              overLimit: discountCheck?.overLimit ?? false,
-              limitPercent: discountCheck?.limitPercent ?? null,
-              surchargeName: surcharge?.name ?? null,
-              surchargeCents,
-            },
+        await this.audit.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'order.adjustments_applied',
+          entity: 'Order',
+          entityId: orderId,
+          metadata: {
+            discountCents: panelDiscount?.cents ?? 0,
+            discountReason: panelDiscount?.reason ?? null,
+            note: panelDiscount?.note ?? null,
+            approvedById: discountApprover?.id ?? null,
+            overLimit: discountCheck?.overLimit ?? false,
+            limitPercent: discountCheck?.limitPercent ?? null,
+            surchargeName: surcharge?.name ?? null,
+            surchargeCents,
           },
         });
       }

@@ -69,10 +69,7 @@ import {
   billNeedsHouseServicePercent,
   billServiceFeeCents,
 } from './bill-service-fee';
-import {
-  assertDiscountWithinItems,
-  billItemsCents,
-} from './bill-discount-floor';
+import { billItemsCents } from './bill-discount-floor';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { AdjustServiceDto } from './dto/adjust-service.dto';
 import type { Approver } from '../auth/approval-grant.service';
@@ -1109,6 +1106,19 @@ export class BillsService {
     }
     const reasoned =
       percent === null ? null : normalizeAdjustmentReason(dto.reason, dto.note);
+    // "Sem servico" (0) e o mesmo % da casa sao do caixa (regra do dono); so
+    // OUTRO percentual pede o gerente (comprovante ou o step-up dele).
+    const housePercent =
+      percent === null || percent === 0
+        ? null
+        : (
+            await this.settingsService.ensureBranchSettings(
+              user.tenantId,
+              branchId,
+            )
+          ).serviceFeePercent;
+    const needsManager =
+      percent !== null && percent !== 0 && percent !== housePercent;
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
     /*
      * SO A CONTA DE MESA (revisao do #527, 11/11/2026). Balcao, entrega e
@@ -1158,8 +1168,7 @@ export class BillsService {
         );
       }
       await this.assertNoLiveChargeWithin(tx, user.tenantId, branchId, bill.id);
-      const approver =
-        percent !== null && percent !== 0 ? await authorize(tx, percent) : null;
+      const approver = needsManager ? await authorize(tx, percent) : null;
       await tx.bill.update({
         where: { id: bill.id, tenantId: user.tenantId },
         data: {
@@ -1486,9 +1495,10 @@ export class BillsService {
         before: this.toJson({
           ...before,
           discountReason: current.discountReason,
-          discountNote: current.discountNote,
+          // `note` e a chave que a redacao da trilha conhece; o gerente vai
+          // so por id (o nome copiado sai na anonimizacao, a trilha nao).
+          note: current.discountNote,
           discountApprovedById: current.discountApprovedById,
-          discountApprovedByName: current.discountApprovedByName,
           discountOverLimit: current.discountOverLimit,
         }),
         after: this.toJson(recalculated),
@@ -1497,7 +1507,6 @@ export class BillsService {
             note: dto.note ?? null,
             reason: reasoned?.reason ?? null,
             approvedBy: approver?.id ?? null,
-            approvedByName: approver?.name ?? null,
             overLimit: check.overLimit,
             limitPercent: check.limitPercent,
           }),
@@ -3433,15 +3442,12 @@ export class BillsService {
       (total, item) => total + item.totalCents,
       0,
     );
-    // Item que SAIU nunca deixa o desconto maior que os itens que sobram
-    // (`bill-discount-floor.ts`): cancelar item da mesa ou dar cortesia de item
-    // com desconto alto comeria o servico e a taxa em silencio.
-    const itemsAfter = billItemsCents(bill);
-    assertDiscountWithinItems(
-      bill.discountCents,
-      itemsAfter,
-      bill.subtotalCents - (subtotalCents - itemsAfter),
-    );
+    // SEM a rede do desconto aqui, de proposito (revisao do #527, N6): este
+    // recalculo e o de pagar, fechar, estornar e pedir a conta, e nenhum deles
+    // pode ser recusado por desconto - um subtotal gravado defasado faria o
+    // caixa nao receber. A rede mora nos caminhos que TIRAM item:
+    // `OrdersService.cancel` (via `recalculateBill(..., { itemsRemoved })`) e
+    // `OrderAmendService` (previa e gravacao).
 
     // Taxa de serviço configurável: acompanha o subtotal enquanto a conta está
     // OPEN e TRAVA ao solicitar a conta (não muda contas já solicitadas/pagas).
