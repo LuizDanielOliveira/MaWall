@@ -127,10 +127,13 @@ test("cancelado: os passos que aconteceram e o cancelamento por ultimo", () => {
   );
 });
 
-test("cancelamento pedido ao iFood ou recusado por ele vira o passo de agora", () => {
-  const pedidoVivo = pedido({ status: "IN_PREPARATION" });
+test("cancelamento pedido ao iFood ou recusado por ele vira o passo de agora (A5: o pedido real ja esta CANCELLED aqui)", () => {
+  // O servidor poe o pedido em CANCELLED local enquanto o iFood nao responde
+  // (`channel-cancellation-state.ts`): e ESSA a situacao real, nao um pedido
+  // ainda em preparo.
+  const cancelado = pedido({ status: "CANCELLED", cancelledAt: T2 });
   const solicitado = orderPath({
-    order: pedidoVivo,
+    order: cancelado,
     logistics: { timeline: [], cancellation: { state: "REQUESTED", requestedAt: T2 } },
   });
   assert.deepEqual(resumo(solicitado), [
@@ -139,7 +142,7 @@ test("cancelamento pedido ao iFood ou recusado por ele vira o passo de agora", (
     `cancelRequested:now:${T2}`,
   ]);
   const recusado = orderPath({
-    order: pedidoVivo,
+    order: cancelado,
     logistics: {
       timeline: [{ fullCode: "CANCELLATION_REQUEST_FAILED", at: T3 }],
       cancellation: { state: "REFUSED_BY_PARTNER", requestedAt: T2 },
@@ -147,6 +150,25 @@ test("cancelamento pedido ao iFood ou recusado por ele vira o passo de agora", (
   });
   assert.equal(recusado.at(-1).key, "cancelRefused");
   assert.equal(recusado.at(-1).at, T3);
+  for (const state of ["UNCONFIRMED_BY_PARTNER", "NOT_DELIVERED_TO_PARTNER"]) {
+    const semResposta = orderPath({
+      order: cancelado,
+      logistics: { timeline: [], cancellation: { state, requestedAt: T2 } },
+    });
+    assert.equal(semResposta.at(-1).key, "cancelRequested", state);
+  }
+  // Sem a logistica ainda, a anotacao da lista (`channelLink.cancellation`)
+  // ja basta para nao afirmar "Cancelado".
+  const pelaLista = orderPath({
+    order: pedido({ status: "CANCELLED", channelLink: { cancellation: "REQUESTED" } }),
+  });
+  assert.equal(pelaLista.at(-1).key, "cancelRequested");
+  // Confirmado pelo iFood: ai sim, "Cancelado".
+  const confirmado = orderPath({
+    order: cancelado,
+    logistics: { timeline: [], cancellation: { state: "CANCELLED_BY_PARTNER", requestedAt: T2 } },
+  });
+  assert.equal(confirmado.at(-1).key, "cancelled");
 });
 
 test("todo rotulo e uma chave literal do catalogo de pedidos", () => {

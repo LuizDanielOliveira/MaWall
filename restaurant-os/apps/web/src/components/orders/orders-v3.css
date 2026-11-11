@@ -2255,6 +2255,7 @@
   --orders-stamp-ok: var(--ros-success-strong);
   --orders-stamp-warn: var(--ros-warning-strong);
   --orders-stamp-due: var(--ros-danger-strong);
+  --orders-slot: var(--ros-text);
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
@@ -2268,21 +2269,34 @@
   --orders-stamp-ok: color-mix(in srgb, var(--ros-success) 42%, var(--ros-text-inverse));
   --orders-stamp-warn: color-mix(in srgb, var(--ros-warning) 42%, var(--ros-text-inverse));
   --orders-stamp-due: color-mix(in srgb, var(--ros-danger) 46%, var(--ros-text-inverse));
+  --orders-slot: color-mix(in srgb, var(--ros-canvas) 35%, black);
 }
 
-/* A boca da impressora: a fenda de onde o papel sai. */
+/* A boca da impressora: a fenda de onde o papel sai. Nunca encolhe (a
+   coluna e flex: sem `flex: none` ela sumia assim que o papel passava da
+   altura), e e uma barra mais escura que o fundo nos dois temas, 10 px mais
+   larga que o papel de cada lado. No escuro a tinta do papel e quase a cor
+   do fundo: la a fenda e o fundo escurecido. */
 .orders-center .order-comanda::before {
   content: "";
   position: relative;
   z-index: 1;
   display: block;
+  flex: none;
   block-size: 0.625rem;
-  margin-inline: -0.5rem;
+  margin-inline: -0.625rem;
   border-radius: 0.5rem;
-  background: var(--orders-paper-ink);
+  background: var(--orders-slot);
 }
 
 .orders-center .order-paper {
+  /* A7: a familia de fundo tambem e do papel. Sem isto os estados da
+     fronteira (carregando, velho, sem rede, indisponivel) pintavam o fundo
+     escuro do tema sobre o papel claro. */
+  --ros-canvas: var(--orders-paper);
+  --ros-canvas-soft: color-mix(in srgb, var(--orders-paper-ink) 5%, var(--orders-paper));
+  --ros-surface-raised: var(--orders-paper);
+  --ros-surface-soft: color-mix(in srgb, var(--orders-paper-ink) 7%, var(--orders-paper));
   --ros-text: var(--orders-paper-ink);
   --ros-text-soft: color-mix(in srgb, var(--orders-paper-ink) 80%, var(--orders-paper));
   --ros-text-muted: color-mix(in srgb, var(--orders-paper-ink) 72%, var(--orders-paper));
@@ -2303,10 +2317,11 @@
   --accent: var(--ros-text);
   --warning: var(--orders-paper-ink);
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 0.5rem;
   margin-block-start: -0.3125rem;
-  padding: 1rem 1.5rem 1.5rem;
+  padding: 1rem 1.5rem 1.375rem;
   background: var(--orders-paper);
   color: var(--orders-paper-ink);
   clip-path: polygon(
@@ -2440,15 +2455,9 @@
   white-space: nowrap;
 }
 
-/* Observacoes do cliente: em cima dos itens, forte, sem caixa. */
+/* Observacoes do cliente: em cima dos itens, em caixa de fio forte (A9). */
 .orders-center .order-paper > .channel-delivery-observations {
   display: block;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.3;
 }
 
 .orders-center .order-paper > .channel-delivery-observations > header,
@@ -2466,6 +2475,23 @@
   font-size: inherit;
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* B7: "ITENS DO PEDIDO" e "PAGAMENTO" nao aparecem no papel do prototipo:
+   continuam so para o leitor de tela. */
+.orders-center .order-paper > .order-items-card > header,
+.orders-center .order-paper > .channel-payment > .channel-card-head {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* B8: com todos os itens na mesma situacao, o selo por item sai. */
+.orders-center .order-paper > .order-items-card[data-uniform-status="true"] .order-detail-item-main span {
+  display: none;
 }
 
 /* Itens: quantidade mono, nome forte, preco mono a direita. */
@@ -2600,7 +2626,32 @@
 }
 
 /* A CONTA: carimbo e nota a esquerda, soma e Total a direita. */
-.orders-center .order-paper > .channel-payment,
+.orders-center .order-paper > .channel-payment {
+  grid-template-columns: max-content minmax(0, 1fr) minmax(0, 14.25rem);
+  align-items: end;
+  column-gap: 0.5rem;
+  row-gap: 0.25rem;
+}
+
+.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"],
+.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text {
+  display: contents;
+}
+
+.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > strong {
+  grid-column: 1 / 3;
+  justify-self: start;
+  margin-block-end: 0.375rem;
+}
+
+.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > span {
+  grid-column: 1;
+}
+
+.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] ~ .channel-payment-methods {
+  grid-column: 2;
+}
+
 .orders-center .order-paper > .order-comanda-pay {
   grid-template-columns: minmax(0, 1fr) minmax(0, 14.25rem);
   align-items: end;
@@ -2608,7 +2659,13 @@
   row-gap: 0.25rem;
 }
 
-.orders-center .order-paper > .channel-payment > .channel-payment-sum,
+.orders-center .order-paper > .channel-payment > .channel-payment-sum {
+  grid-column: 3;
+  grid-row: 1 / span 8;
+  align-self: end;
+  margin: 0;
+}
+
 .orders-center .order-paper > .order-comanda-pay > .order-comanda-sum {
   grid-column: 2;
   grid-row: 1 / span 8;
@@ -2616,13 +2673,17 @@
   margin: 0;
 }
 
-.orders-center .order-paper > .channel-payment > .channel-card-head,
 .orders-center .order-paper > .channel-payment > .order-stamp,
 .orders-center .order-paper > .channel-payment > .channel-payment-callout,
 .orders-center .order-paper > .channel-payment > .channel-payment-methods,
 .orders-center .order-paper > .channel-payment > .channel-payment-changes,
 .orders-center .order-paper > .channel-payment > .channel-payment-divergence,
 .orders-center .order-paper > .channel-payment > .channel-payment-document-row,
+.orders-center .order-paper > .channel-payment > .order-comanda-pay-note {
+  grid-column: 1 / 3;
+  min-inline-size: 0;
+}
+
 .orders-center .order-paper > .order-comanda-pay > .order-comanda-stamp-area {
   grid-column: 1;
   min-inline-size: 0;
@@ -2726,6 +2787,12 @@
   font-size: 0.8125rem;
 }
 
+/* Metodo a cobrar na porta: tinta cheia e negrito, nunca tinta apagada. */
+.orders-center .order-paper .channel-payment-methods .channel-payment-method[data-prepaid="false"] {
+  color: var(--orders-paper-ink);
+  font-weight: 800;
+}
+
 .orders-center .order-paper .channel-payment-sum,
 .orders-center .order-paper .order-comanda-sum {
   display: grid;
@@ -2781,13 +2848,30 @@
   font-weight: 700;
 }
 
-.orders-center .order-paper .channel-payment-document-row,
-.orders-center .order-paper .channel-payment-divergence {
+.orders-center .order-paper .channel-payment-document-row {
   margin: 0;
   padding: 0;
   border: 0;
   background: none;
   font-size: 0.75rem;
+}
+
+/* A9: DESTAQUE DE COMANDA. No papel o alerta nao tem cor de tela: e caixa
+   de fio forte com texto em negrito, como a impressora termica faria. A
+   divergencia de dinheiro, o valor a cobrar e o troco, e as observacoes da
+   entrega (a homologacao do iFood pede "com destaque") voltam a pesar. */
+.orders-center .order-paper .channel-payment-divergence,
+.orders-center .order-paper > .channel-delivery-observations,
+.orders-center .order-paper .channel-payment-callout[data-tone="warning"] .channel-payment-change {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 2px solid var(--orders-paper-ink);
+  border-radius: 4px;
+  background: none;
+  color: var(--orders-paper-ink);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.3;
 }
 
 /* O DESTINO: rotulo e modo em caixa alta pequena; endereco forte; codigos
@@ -2852,7 +2936,7 @@
 .orders-center .order-paper .channel-code-tiles {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
+  gap: 0.25rem 0.375rem;
   margin-block-start: 0.25rem;
 }
 
@@ -2886,7 +2970,21 @@
   font-weight: 700;
 }
 
-.orders-center .order-paper .channel-code-tile small,
+.orders-center .order-paper .channel-code-tile small {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.orders-center .order-paper .channel-code-tiles > .channel-code-tile + .channel-code-tile::before {
+  content: "·";
+  margin-inline-end: 0.375rem;
+  color: var(--ros-text-muted);
+}
+
 .orders-center .order-paper .channel-code-history,
 .orders-center .order-paper .channel-code-phone {
   color: var(--ros-text-muted);
@@ -2896,7 +2994,7 @@
 
 .orders-center .order-paper .channel-event-latest {
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 0.875rem;
   border: 0;
   background: none;
   font-size: 0.8125rem;
@@ -3093,6 +3191,12 @@
 .orders-center .order-action .channel-live-strip > .channel-events:not([open]),
 .orders-center .order-action .order-detail-body > .order-timeline:not([open]) {
   gap: 0;
+}
+
+/* Na pilha da coluna os eventos nao crescem: a sobra de altura do corpo
+   ficava toda dentro deles, longe do historico. */
+.orders-center .order-action .channel-live-strip > .channel-events {
+  flex: none;
 }
 
 .orders-center .order-action .order-detail-body > .channel-live-strip:has(> .channel-events:not([open])) + .order-timeline:not([open]) {

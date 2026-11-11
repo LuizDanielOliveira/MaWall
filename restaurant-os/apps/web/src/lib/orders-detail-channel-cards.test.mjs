@@ -643,10 +643,21 @@ test("PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem mar
     );
   }
   // No papel, a conta mora na coluna da direita e o resto na da esquerda:
-  // a soma fica ao lado do carimbo, nunca empurrada para baixo dele.
+  // a soma fica ao lado do carimbo, nunca empurrada para baixo dele. Desde o
+  // passe de acabamento (B9) a esquerda tem duas trilhas (a nota do
+  // pagamento e a forma dividem uma linha): a soma e a TERCEIRA, a ultima.
+  const grade = regraDaLista(".orders-center .order-paper > .channel-payment {");
+  const trilhas = /grid-template-columns:\s*([^;]+);/.exec(grade)?.[1] ?? "";
+  const quantas = trilhas.trim().split(/\s+(?![^(]*\))/).length;
+  assert.equal(quantas, 3, `trilhas lidas: ${trilhas}`);
   assert.match(
     regraDaLista(".orders-center .order-paper > .channel-payment > .channel-payment-sum"),
-    /grid-column:\s*2;/,
+    new RegExp(`grid-column:\\s*${quantas};`),
+    "a soma saiu da ultima coluna (a da direita)",
+  );
+  assert.match(
+    regraDaLista(".orders-center .order-paper > .channel-payment > .channel-payment-sum"),
+    /grid-row:\s*1 \/ span 8;/,
   );
 
   // No fonte, entre o fim dos meios e a conta so cabe a linha do troco.

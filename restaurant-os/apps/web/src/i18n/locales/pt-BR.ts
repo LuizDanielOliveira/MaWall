@@ -1791,7 +1791,6 @@ const ptBR = {
        */
       backToList: "Voltar à lista",
       createdAt: "Criado às {{time}}",
-      sentAt: "Enviado às {{time}}",
       channel: "Canal",
       channelOrders: "Pedidos",
       channelAvgTicket: "Ticket medio",

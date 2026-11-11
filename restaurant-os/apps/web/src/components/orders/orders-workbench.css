@@ -842,6 +842,20 @@
   .orders-workbench .order-action {
     padding-inline: 2rem;
   }
+  /* C1: empilhado, o pedido a COBRAR abre pelo PAGAMENTO, logo abaixo do
+     cabecalho: "Cobrar na entrega" com o valor e a primeira pergunta da
+     porta e fica a vista sem rolar. A grade so muda a linha do pagamento;
+     ele nao tem controle que receba foco, entao a tabulacao nao muda. */
+  .orders-workbench .order-paper[data-collect="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .order-detail-header {
+    grid-row: 1;
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .channel-payment {
+    grid-row: 2;
+  }
   .orders-center.orders-workbench .order-detail-panel.is-empty {
     padding-inline-end: 0;
   }
@@ -944,6 +958,20 @@
   .orders-workbench .order-action {
     padding-inline: 1rem;
     overflow: visible;
+  }
+  /* C1: empilhado, o pedido a COBRAR abre pelo PAGAMENTO, logo abaixo do
+     cabecalho: "Cobrar na entrega" com o valor e a primeira pergunta da
+     porta e fica a vista sem rolar. A grade so muda a linha do pagamento;
+     ele nao tem controle que receba foco, entao a tabulacao nao muda. */
+  .orders-workbench .order-paper[data-collect="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .order-detail-header {
+    grid-row: 1;
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .channel-payment {
+    grid-row: 2;
   }
   .orders-workbench .orders-tools-popover {
     inset-inline-end: 0;

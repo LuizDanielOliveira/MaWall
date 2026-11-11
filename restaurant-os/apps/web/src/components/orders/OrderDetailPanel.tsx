@@ -1492,6 +1492,11 @@ export function OrderDetailPanel({
   const allItems = order.items ?? [];
   const itemsShown = itemsExpanded ? allItems : allItems.slice(0, ITEMS_ON_PAPER);
   const itemsHidden = allItems.length - itemsShown.length;
+  // Todos os itens na mesma situacao: o selo por item ("Enviado") repetiria
+  // o caminho do pedido em cada linha. So quando divergem ele diz algo.
+  const itemsUniformStatus = allItems.every(
+    (item) => item.status === allItems[0]?.status,
+  );
   // A linha "Itens" so quando o servidor mandou o subtotal e ele difere do
   // Total (taxa, desconto): sem ela o papel nao inventa conta.
   const showItemsSubtotal =
@@ -1536,6 +1541,22 @@ export function OrderDetailPanel({
           ? "review"
           : null;
 
+  /*
+   * CANCELADO SO QUANDO E FATO (A5). O servidor poe o pedido do iFood em
+   * CANCELLED aqui enquanto o cancelamento la esta pedido, recusado ou sem
+   * confirmacao. Carimbo CANCELADO, "Cancelado as" e o passo "Cancelado" so
+   * com o parceiro confirmando, ou fora do canal; antes disso quem fala e o
+   * selo do cancelamento (rotulo da coluna) e o passo "Cancelamento pedido".
+   */
+  const cancellationInFlight =
+    order.status === "CANCELLED" &&
+    isChannelOrder &&
+    (channelCancellation?.state ?? order.channelLink?.cancellation ?? null) !==
+      null &&
+    (channelCancellation?.state ?? order.channelLink?.cancellation) !==
+      "CANCELLED_BY_PARTNER";
+  const cancelConfirmed = order.status === "CANCELLED" && !cancellationInFlight;
+
   // O NUMERO GRANDE sai da mesma tabela e do mesmo relogio da linha da fila.
   const clockNow = needsClock ? nowTs : (now ?? nowTs);
   // O tom do atraso e o da fila, em todo grupo (pronto atrasado inclusive).
@@ -1576,7 +1597,7 @@ export function OrderDetailPanel({
     disputePending || consumerPending
       ? null
       : order.status === "CANCELLED"
-        ? order.cancelledAt
+        ? cancelConfirmed && order.cancelledAt
           ? {
               eyebrowKey: "orders.detail.lead.cancelledAt",
               value: formatOrderTime(order.cancelledAt),
@@ -1662,7 +1683,13 @@ export function OrderDetailPanel({
           className="order-comanda"
           aria-label={t("orders.detail.comandaAria")}
         >
-          <div className="order-paper" data-cancelled={order.status === "CANCELLED" ? "true" : undefined}>
+          <div
+            className="order-paper"
+            data-cancelled={cancelConfirmed ? "true" : undefined}
+            // Pedido a COBRAR: empilhado, o PAGAMENTO sobe para logo abaixo do
+            // cabecalho (orders-workbench.css), e o valor da porta fica a vista.
+            data-collect={isChannelOrder && hasPaymentCard && mustCollect ? "true" : undefined}
+          >
             <header className="order-detail-header">
               <div className="order-detail-headline">
                 {order.brand ? (
@@ -1692,9 +1719,6 @@ export function OrderDetailPanel({
                   {t("orders.detail.createdAt", {
                     time: formatOrderTime(order.createdAt),
                   })}
-                  {order.sentAt
-                    ? ` · ${t("orders.detail.sentAt", { time: formatOrderTime(order.sentAt) })}`
-                    : ""}
                 </span>
               </div>
             </header>
@@ -1722,7 +1746,10 @@ export function OrderDetailPanel({
               </>
             )}
 
-            <section className="order-detail-section order-items-card">
+            <section
+              className="order-detail-section order-items-card"
+              data-uniform-status={itemsUniformStatus ? "true" : undefined}
+            >
               <header>
                 <strong>{t("orders.detail.orderItems")}</strong>
                 <span>{t("orders.common.items", { count: getOrderItemsCount(order) })}</span>
@@ -1775,7 +1802,7 @@ export function OrderDetailPanel({
                         {t("orders.channelCard.paymentTitle")}
                       </span>
                     </header>
-                    {order.status === "CANCELLED" && (
+                    {cancelConfirmed && (
                       <span className="order-stamp" data-tone="danger">
                         {orderStatusLabel(t, "CANCELLED")}
                       </span>
@@ -1878,6 +1905,20 @@ export function OrderDetailPanel({
                       </p>
                     )}
 
+                    {bill && (
+                      <span className="order-comanda-pay-note order-comanda-bill">
+                        {`${t("orders.detail.linkedBill")} · ${t(billStatusKey[bill.status])} · ${t(
+                          "orders.detail.billTotal",
+                          { amount: formatOrderMoney(bill.totalCents) },
+                        )}`}
+                      </span>
+                    )}
+                    {bill && receivedPayments.length ? (
+                      <Suspense fallback={null}>
+                        <BillReceivedLine payments={receivedPayments} />
+                      </Suspense>
+                    ) : null}
+
                     {customerDocument !== null && (
                       <div className="channel-payment-document-row">
                         <span>{t("orders.channelPayment.document")}</span>
@@ -1892,7 +1933,7 @@ export function OrderDetailPanel({
             ) : (
               <section className="order-detail-section order-comanda-pay">
                 <div className="order-comanda-stamp-area">
-                  {order.status === "CANCELLED" ? (
+                  {cancelConfirmed ? (
                     <span className="order-stamp" data-tone="danger">
                       {orderStatusLabel(t, "CANCELLED")}
                     </span>
@@ -1923,6 +1964,12 @@ export function OrderDetailPanel({
                   )}
                   {bill && (
                     <span className="order-comanda-pay-note">
+                      {/* Cancelado com conta: o carimbo e o CANCELADO, e a
+                          situacao da conta (paga? e a pista do estorno)
+                          continua dita aqui. */}
+                      {cancelConfirmed
+                        ? `${t("orders.detail.linkedBill")} · ${t(billStatusKey[bill.status])} · `
+                        : ""}
                       {t("orders.detail.billTotal", {
                         amount: formatOrderMoney(bill.totalCents),
                       })}

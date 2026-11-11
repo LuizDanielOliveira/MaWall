@@ -134,6 +134,26 @@ export function orderPath({ order, logistics = null }: OrderPathInput): OrderPat
   if (order.status === "CANCELLED") {
     const steps = [first];
     if (order.sentAt && hasSentStep) steps.push(step(sentKey, order.sentAt));
+    /*
+     * O CANCELLED LOCAL DO iFOOD NAO E FATO ATE O PARCEIRO CONFIRMAR. O
+     * servidor poe o pedido em CANCELLED aqui enquanto o cancelamento la esta
+     * pedido, recusado ou sem confirmacao (`channel-cancellation-state.ts`):
+     * o passo de agora e o pedido ou a recusa, nunca "Cancelado".
+     */
+    const pendingState =
+      cancellation?.state ?? order.channelLink?.cancellation ?? null;
+    if (pendingState !== null && pendingState !== "CANCELLED_BY_PARTNER") {
+      const refused = pendingState === "REFUSED_BY_PARTNER";
+      steps.push(
+        step(
+          refused ? "cancelRefused" : "cancelRequested",
+          refused
+            ? eventAt(logistics, "CANCELLATION_REQUEST_FAILED")
+            : (cancellation?.requestedAt ?? null),
+        ),
+      );
+      return withStates(steps, steps.length - 1);
+    }
     steps.push(step("cancelled", order.cancelledAt ?? null));
     return withStates(steps, steps.length - 1);
   }

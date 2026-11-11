@@ -1695,7 +1695,6 @@ const enUS: TranslationResource = {
       /** Shown only where the detail becomes a sheet over the list. */
       backToList: "Back to list",
       createdAt: "Created at {{time}}",
-      sentAt: "Sent at {{time}}",
       channel: "Channel",
       channelOrders: "Orders",
       channelAvgTicket: "Average ticket",
