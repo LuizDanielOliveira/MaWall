@@ -156,14 +156,14 @@ test("pausar mostra ate quando, o motivo e o caminho de volta", async (t) => {
 test("sem a permissao, a pilula nao existe e a loja nao e consultada", async (t) => {
   const h = await montar(t, { permissoes: ["order.view"] });
   for (let i = 0; i < 5; i += 1) await h.flush();
-  assert.equal(h.pilula(), null);
+  assert.ok(!h.pilula(), "sem a permissao a pilula apareceu");
   assert.equal(h.chamadas.length, 0);
 });
 
 test("carregando nao afirma nada; erro de leitura oferece a pausa sem dizer recebendo", async (t) => {
   const carregando = await montar(t, { horario: () => new Promise(() => {}) });
   for (let i = 0; i < 5; i += 1) await carregando.flush();
-  assert.equal(carregando.pilula(), null, "carregando, a pilula nao afirma estado");
+  assert.ok(!carregando.pilula(), "carregando, a pilula nao afirma estado");
 });
 
 test("erro de leitura: a pilula diz 'Pausar loja' e a falha da pausa fica nela", async (t) => {

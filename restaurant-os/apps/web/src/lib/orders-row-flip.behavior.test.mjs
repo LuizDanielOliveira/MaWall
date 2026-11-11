@@ -237,10 +237,10 @@ test("paginar a fila nao e saida: a linha que vai para a pagina 2 nao deixa copi
     );
     // A releitura empurra "p1" para a pagina seguinte, no MESMO recorte.
     await view.render(props(base(), { visibleIds: new Set(["r1", "r2"]), layoutKey: "sem-recorte|agora|0" }));
-    assert.equal(view.element.querySelector(".operation-exit-copy"), null, "linha paginada virou saida");
+    assert.ok(!view.element.querySelector(".operation-exit-copy"), "linha paginada virou saida");
     // Trocar de pagina e trocar de recorte: nada anima.
     await view.render(props(base(), { visibleIds: pagina2, layoutKey: "sem-recorte|agora|1" }));
-    assert.equal(view.element.querySelector(".operation-exit-copy"), null);
+    assert.ok(!view.element.querySelector(".operation-exit-copy"), "trocar de pagina virou saida");
     assert.equal(env.animations.length, 0, "paginar animou");
     assert.deepEqual(
       [...view.element.querySelectorAll("[data-flip-id]")].map((row) => row.dataset.flipId),

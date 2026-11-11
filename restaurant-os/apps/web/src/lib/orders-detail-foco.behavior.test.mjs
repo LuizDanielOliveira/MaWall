@@ -177,7 +177,7 @@ test("A1: responder a disputa com o formulario aberto devolve a coluna e o proxi
 
   await view.click(view.button(i18n.t("orders.channelDispute.reject")));
   assert.equal(acao().getAttribute("data-focus"), "form", "o formulario da disputa nao tomou a coluna");
-  assert.equal(view.document.querySelector(".order-path"), null, "o caminho ficou ao lado do formulario");
+  assert.ok(!view.document.querySelector(".order-path"), "o caminho ficou ao lado do formulario");
   assert.equal(view.leads().length, 1, "o formulario em foco tem um lider so: o enviar dele");
   await view.type(view.document.getElementById("channel-dispute-reject-reason"), "Pedido saiu no prazo");
   await view.click(view.button(i18n.t("orders.channelDispute.rejectSend")));
@@ -188,7 +188,7 @@ test("A1: responder a disputa com o formulario aberto devolve a coluna e o proxi
     null,
     "a disputa foi respondida e o foco continuou preso, escondendo o resto da coluna",
   );
-  assert.equal(view.document.getElementById("channel-dispute-reject-reason"), null);
+  assert.ok(!view.document.getElementById("channel-dispute-reject-reason"), "o formulario da disputa nao fechou");
   const lideres = view.leads();
   assert.equal(lideres.length, 1);
   assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
@@ -220,14 +220,14 @@ test("A8: Cancelar no iFood leva rolagem e foco ao formulario; Voltar devolve o 
   await view.click(abrir);
   const titulo = view.document.querySelector(".order-detail-confirm [data-focus-start]");
   assert.ok(titulo, "o formulario nao abriu");
-  assert.equal(view.document.activeElement, titulo, "o foco do teclado nao entrou no formulario");
+  assert.ok(view.document.activeElement === titulo, "o foco do teclado nao entrou no formulario");
   assert.ok(
     view.scrolled.some((entry) => String(entry.className).split(" ").includes("order-action")),
     "rolou quem nao rola (o painel), nao a coluna da acao",
   );
 
   await view.click(view.button(i18n.t("common.back")));
-  assert.equal(view.document.querySelector(".order-detail-confirm"), null);
+  assert.ok(!view.document.querySelector(".order-detail-confirm"), "Voltar nao fechou o formulario");
   assert.equal(
     view.document.activeElement?.textContent.trim(),
     i18n.t("orders.review.cancelOnPartner"),
@@ -263,21 +263,20 @@ test("R7: o formulario de ACEITE da disputa recebe o foco, Voltar devolve ao Ace
   await view.click(aceitar());
   const inicio = view.document.querySelector(".channel-dispute-form [data-focus-start]");
   assert.ok(inicio, "o formulario do aceite nao abriu");
-  assert.equal(view.document.activeElement, inicio, "o foco caiu fora do formulario do aceite");
+  assert.ok(view.document.activeElement === inicio, "o foco caiu fora do formulario do aceite");
 
   await view.click(view.button(i18n.t("common.back")));
-  assert.equal(view.document.querySelector(".channel-dispute-form"), null);
-  assert.equal(view.document.activeElement, aceitar(), "Voltar nao devolveu o foco ao Aceitar");
+  assert.ok(!view.document.querySelector(".channel-dispute-form"), "o formulario da disputa nao fechou");
+  assert.ok(view.document.activeElement === aceitar(), "Voltar nao devolveu o foco ao Aceitar");
 
   await view.click(aceitar());
   const motivo = view.document.querySelector('input[name="channel-dispute-accept-reason"]');
   await view.click(motivo);
   await view.click(view.button(i18n.t("orders.channelDispute.acceptSend")));
   assert.equal(respostas.length, 1, "a resposta nao saiu");
-  assert.equal(view.document.querySelector(".channel-dispute-form"), null);
-  assert.equal(
-    view.document.activeElement,
-    view.document.querySelector(".order-action"),
+  assert.ok(!view.document.querySelector(".channel-dispute-form"), "o formulario da disputa nao fechou");
+  assert.ok(
+    view.document.activeElement === view.document.querySelector(".order-action"),
     "depois do envio o foco caiu no <body>",
   );
 });
@@ -290,6 +289,9 @@ test("R7: depois de cancelar no iFood com sucesso o foco pousa na coluna da acao
   await view.click(view.button(i18n.t("orders.review.cancelOnPartner")));
   await view.click(view.document.querySelector('input[name="channel-reject-reason-code"]'));
   await view.click(view.button(i18n.t("orders.review.cancelOnPartnerConfirm")));
-  assert.equal(view.document.querySelector(".order-detail-confirm"), null, "o formulario nao fechou");
-  assert.equal(view.document.activeElement, view.document.querySelector(".order-action"));
+  assert.ok(!view.document.querySelector(".order-detail-confirm"), "o formulario nao fechou");
+  assert.ok(
+    view.document.activeElement === view.document.querySelector(".order-action"),
+    "depois de cancelar o foco nao pousou na coluna da acao",
+  );
 });
