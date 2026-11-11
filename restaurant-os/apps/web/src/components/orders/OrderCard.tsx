@@ -8,6 +8,8 @@ import { channelConclusionOf } from "./channel-conclusion";
 import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { clockText, orderReadyAt, sinceText } from "./order-clock";
+// O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
+import "./orders-queue-locale";
 import {
   orderDisputeOf,
   orderNextAction,
