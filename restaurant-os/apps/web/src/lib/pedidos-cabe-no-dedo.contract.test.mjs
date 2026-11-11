@@ -64,6 +64,7 @@ const ALVOS = [
     via: "caixa",
   },
   { folha: "bancada", sel: ".orders-workbench .orders-store-option {", via: "caixa" },
+  { folha: "bancada", sel: ".orders-workbench .orders-tab {", via: "caixa" },
   { folha: "bancada", sel: ".orders-workbench .orders-active-filters button {", via: "sangra" },
   { folha: "v3", sel: ".orders-center .orders-filters-button {", via: "caixa" },
   { folha: "v3", sel: ".orders-center .order-detail-links button {", via: "sangra" },

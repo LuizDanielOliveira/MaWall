@@ -55,7 +55,9 @@ export async function ordersReactivationFixture(t, {
   const transport = {
     orders: (_token, parameters) => {
       const data = !payloads || parameters.status === "READY" ? [] : [{
-        id: `range:${parameters.from}`, status: "CANCELLED", channel: "COUNTER", origin: "INTERNAL",
+        // Ativo de proposito: a fila mostra a aba Agora, e um cancelado mora
+        // em Concluidos (Onda 1); o probe le os grupos que a fila recebe.
+        id: `range:${parameters.from}`, status: "IN_PREPARATION", channel: "COUNTER", origin: "INTERNAL",
         createdAt: new NativeDate(at).toISOString(), updatedAt: new NativeDate(at).toISOString(),
         items: [], kitchenTickets: [], payments: [], totalCents: 100, customer: null, table: null,
       }];
@@ -113,7 +115,8 @@ export async function ordersReactivationFixture(t, {
     "./OrdersDisclosure": { OrdersDisclosure: noop },
     "./OrdersMetrics": { OrdersMetrics: ({ now }) => React.createElement("output", { "data-metrics-now": true }, String(now)) },
     "./OrdersList": { OrdersList: ListProbe },
-    "./OrdersToolbar": { OrdersToolbar: ({ filters, onChange, onRefresh }) => React.createElement("div", null,
+    "./OrdersToolbar": { OrdersToolbar: ({ filters, onChange, onRefresh, shortcuts }) => React.createElement("div", null,
+      shortcuts ?? null,
       React.createElement("output", { "data-current-period": true }, filters.period),
       ...["today", "24h", "7d"].map(period => React.createElement("button", {
         key: period, "data-period": period, onClick: () => onChange({ period }),

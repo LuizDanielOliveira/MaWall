@@ -1601,7 +1601,6 @@ const ptBR = {
       items_zero: "{{count}} itens",
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
-      createdAtTime: "Criado às {{time}}",
       /**
        * Total que a tela NÃO tem como calcular (pedido de mesa cujo payload
        * veio sem os itens). Nunca "R$ 0,00": zero é um valor de dinheiro real.
@@ -1633,8 +1632,6 @@ const ptBR = {
     center: {
       restricted: "Acesso restrito",
       restrictedBody: "Seu perfil não pode visualizar a Central de Pedidos.",
-      kicker: "Supervisão operacional",
-      title: "Central de Pedidos",
       newOrder: "Novo pedido",
       noBranch: "Sem filial ativa. Saia e entre de novo escolhendo a filial.",
       resumeHeld: "Retomar ({{count}})",
@@ -1673,7 +1670,6 @@ const ptBR = {
       },
     },
     toolbar: {
-      allOrigins: "Todas as origens",
       filterOrigin: "Filtrar por origem",
       searchPlaceholder: "Buscar mesa, produto ou código",
       filterStatus: "Filtrar por status",
@@ -1694,7 +1690,6 @@ const ptBR = {
       refresh: "Atualizar pedidos",
       /** Status, periodo e ordenacao saem da barra e moram no popover. */
       filters: "Filtros",
-      filtersHint: "status, período e ordenação",
       originAll: "Todos",
     },
     card: {
@@ -1706,13 +1701,18 @@ const ptBR = {
       emptyTitle: "Nenhum pedido encontrado",
       emptyBody: "Ajuste os filtros ou aguarde um novo pedido.",
     },
-    metrics: {
-      active: "Ativos",
-      preparing: "Em preparo",
-      ready: "Prontos",
-      delivered: "Entregues",
-      cancelled: "Cancelados",
-      late: "Atrasados",
+    tabs: {
+      label: "Quais pedidos",
+      concluidos: "Concluídos",
+    },
+    queue: {
+      agora: "Nenhum pedido aguardando",
+      agoraBody: "Os que chegarem aparecem aqui e a comanda sai ao lado.",
+      agendados: "Nenhum pedido agendado",
+      agendadosBody:
+        "Os pedidos marcados para outro horário aparecem aqui até entrarem na fila de preparo.",
+      concluidos: "Nada concluído ainda",
+      concluidosBody: "Os pedidos entregues hoje ficam guardados aqui.",
     },
     /**
      * O PROXIMO PASSO da linha. Os rotulos saem de `orders-next-action.ts`, que
@@ -1750,9 +1750,9 @@ const ptBR = {
       cancelled: "Cancelado",
     },
     groups: {
-      decidir: "Decidir agora",
+      decidir: "Precisa de você",
       prontos: "Pronto para sair",
-      producao: "Em produção",
+      producao: "Na cozinha",
       rota: "Em rota",
       agendados: "Agendados",
       concluidos: "Concluídos hoje",

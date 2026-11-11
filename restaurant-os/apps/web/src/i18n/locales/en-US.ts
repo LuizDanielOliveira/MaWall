@@ -1533,7 +1533,6 @@ const enUS: TranslationResource = {
       items_zero: "{{count}} items",
       items_one: "{{count}} item",
       items_other: "{{count}} items",
-      createdAtTime: "Created at {{time}}",
       /** Total the screen cannot compute. Never "$0.00": zero is real money. */
       totalUnknown: "—",
       totalUnknownHint:
@@ -1563,8 +1562,6 @@ const enUS: TranslationResource = {
     center: {
       restricted: "Restricted access",
       restrictedBody: "Your profile cannot view the Orders Center.",
-      kicker: "Operational supervision",
-      title: "Orders Center",
       newOrder: "New order",
       noBranch: "No active branch. Sign out and in again choosing the branch.",
       resumeHeld: "Resume ({{count}})",
@@ -1598,7 +1595,6 @@ const enUS: TranslationResource = {
       },
     },
     toolbar: {
-      allOrigins: "All origins",
       filterOrigin: "Filter by origin",
       searchPlaceholder: "Search table, product or code",
       filterStatus: "Filter by status",
@@ -1618,7 +1614,6 @@ const enUS: TranslationResource = {
       sortStatus: "By status",
       refresh: "Refresh orders",
       filters: "Filters",
-      filtersHint: "status, period and sorting",
       originAll: "All",
     },
     card: {
@@ -1630,13 +1625,18 @@ const enUS: TranslationResource = {
       emptyTitle: "No orders found",
       emptyBody: "Adjust the filters or wait for a new order.",
     },
-    metrics: {
-      active: "Active",
-      preparing: "In preparation",
-      ready: "Ready",
-      delivered: "Delivered",
-      cancelled: "Cancelled",
-      late: "Late",
+    tabs: {
+      label: "Which orders",
+      concluidos: "Completed",
+    },
+    queue: {
+      agora: "No orders waiting",
+      agoraBody: "New orders show up here and the ticket prints alongside.",
+      agendados: "No scheduled orders",
+      agendadosBody:
+        "Orders booked for another time show up here until they enter the prep queue.",
+      concluidos: "Nothing completed yet",
+      concluidosBody: "Orders delivered today are kept here.",
     },
     nextAction: {
       accept: "Accept",
@@ -1661,9 +1661,9 @@ const enUS: TranslationResource = {
       cancelled: "Cancelled",
     },
     groups: {
-      decidir: "Decide now",
+      decidir: "Needs you",
       prontos: "Ready to go",
-      producao: "In production",
+      producao: "In the kitchen",
       rota: "On the way",
       agendados: "Scheduled",
       concluidos: "Completed today",

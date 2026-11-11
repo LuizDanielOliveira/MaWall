@@ -36,7 +36,7 @@ import {
   type OrderStatus,
   type RestaurantTable,
 } from "../../lib/api";
-import { Handshake, Plus, Printer } from "lucide-react";
+import { Handshake, MoreHorizontal, Plus, Printer } from "lucide-react";
 import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { channelOrdersQueryPolicy } from "../../lib/effective-feature-flags";
@@ -63,6 +63,7 @@ import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
+import { groupsOfTab, tabCount, type QueueTab } from "./orders-queue";
 import {
   activeFromSummary,
   buildOriginCounts,
@@ -526,8 +527,12 @@ export function OrdersCenter({
   }, [activationKey, setNow, visitClock]);
   /** Chip de acao ativo: recorta a lista, sem esconder o resto da tela. */
   const [chip, setChip] = useState<OrdersChipKey | null>(null);
-  /** "Concluidos hoje" nasce recolhido: e historico, nao decisao. */
-  const [doneExpanded, setDoneExpanded] = useState(false);
+  /*
+   * AS ABAS DA FILA (Onda 1): Agora, Agendados e Concluidos so escolhem quais
+   * grupos aparecem. Nenhuma consulta muda, e trocar de aba NAO tira a
+   * selecao: o detalhe carrega por id e continua aberto.
+   */
+  const [tab, setTab] = useState<QueueTab>("agora");
   /*
    * A VISTA DE GRUPO ("todos os pedidos deste estado") NAO entra nesta entrega.
    *
@@ -1076,6 +1081,10 @@ export function OrdersCenter({
       summaryScope,
     ],
   );
+  const tabGroups = useMemo(() => groupsOfTab(groups, tab), [groups, tab]);
+  /** Contagem da aba: sem a lista medida nao ha numero (zero seria afirmacao). */
+  const tabCountOf = (key: QueueTab) =>
+    listQuery.data ? tabCount(groups, key) : null;
 
   /*
    * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
@@ -1561,6 +1570,37 @@ export function OrdersCenter({
     >
       <header className="orders-center-header">
         <OrdersToolbar
+          tabs={{
+            label: t("orders.tabs.label"),
+            active: tab,
+            items: (
+              [
+                ["agora", "orders.storefrontInbox.queueNow"],
+                ["agendados", "orders.groups.agendados"],
+                ["concluidos", "orders.tabs.concluidos"],
+              ] as const
+            ).map(([key, label]) => ({
+              key,
+              label: t(label),
+              count: tabCountOf(key),
+            })),
+            onSelect: (key) => setTab(key as QueueTab),
+          }}
+          shortcuts={
+            <OrdersMetrics
+              summary={summaryQuery.data}
+              accept={acceptChip}
+              dispute={disputeChip}
+              active={chip}
+              now={now}
+              onToggle={(next) => {
+                setChip(next);
+                // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
+                // existe no novo.
+                setPage(1);
+              }}
+            />
+          }
           actionFilter={
             chip
               ? {
@@ -1630,61 +1670,63 @@ export function OrdersCenter({
                   {t("orders.center.noBranch")}
                 </span>
               ) : null}
-
-              <OrdersDisclosure
-                className="orders-tools"
-                label={t("orders.workbench.tools")}
-              >
-                {/* Interruptor DO APARELHO: quem imprime e o navegador ligado na
-              impressora. Uma chave de filial faria o notebook do dono abrir
-              dialogo de impressao a cada pedido do iFood. */}
-                {canAutoPrint && (
-                  <label
-                    className="orders-autoprint"
-                    title={t("orders.center.autoPrint.hint")}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={autoPrint}
-                      aria-describedby="orders-autoprint-hint"
-                      onChange={(event) => {
-                        const next = event.target.checked;
-                        setAutoPrint(next);
-                        writeAutoPrintEnabled(next);
-                        // Ligar o interruptor recomeca a contagem: o backlog do
-                        // turno nao pode virar papel so porque alguem ligou agora.
-                        if (next) {
-                          const from = Date.now();
-                          setWatchingSince(from);
-                          writeAutoPrintSince(from);
-                        }
-                        // Sem aviso: o proprio interruptor E o estado, e ele fica
-                        // na tela. Um cartao dizendo "impressao ligada" ao lado de
-                        // uma caixa marcada e barulho.
-                      }}
-                    />
-                    <Printer size={14} aria-hidden="true" />
-                    <span>{t("orders.center.autoPrint.label")}</span>
-                    {/* O aviso "so neste aparelho" nao cabe no cabecalho, mas
-                  precisa existir para quem le a tela por leitor de tela — o
-                  `title` sozinho nao e anunciado de forma confiavel. */}
-                    <span className="sr-only" id="orders-autoprint-hint">
-                      {t("orders.center.autoPrint.hint")}
-                    </span>
-                  </label>
-                )}
-                <span
-                  className={
-                    realtimeActive ? "orders-live is-active" : "orders-live"
-                  }
-                >
-                  <i />
-                  {realtimeActive
-                    ? t("orders.center.liveOn")
-                    : t("orders.center.liveOff")}
-                </span>
-              </OrdersDisclosure>
             </>
+          }
+          tools={
+            <OrdersDisclosure
+              className="orders-tools"
+              icon={<MoreHorizontal size={19} aria-hidden="true" />}
+              label={t("orders.workbench.tools")}
+            >
+              {/* Interruptor DO APARELHO: quem imprime e o navegador ligado na
+            impressora. Uma chave de filial faria o notebook do dono abrir
+            dialogo de impressao a cada pedido do iFood. */}
+              {canAutoPrint && (
+                <label
+                  className="orders-autoprint"
+                  title={t("orders.center.autoPrint.hint")}
+                >
+                  <input
+                    type="checkbox"
+                    checked={autoPrint}
+                    aria-describedby="orders-autoprint-hint"
+                    onChange={(event) => {
+                      const next = event.target.checked;
+                      setAutoPrint(next);
+                      writeAutoPrintEnabled(next);
+                      // Ligar o interruptor recomeca a contagem: o backlog do
+                      // turno nao pode virar papel so porque alguem ligou agora.
+                      if (next) {
+                        const from = Date.now();
+                        setWatchingSince(from);
+                        writeAutoPrintSince(from);
+                      }
+                      // Sem aviso: o proprio interruptor E o estado, e ele fica
+                      // na tela. Um cartao dizendo "impressao ligada" ao lado de
+                      // uma caixa marcada e barulho.
+                    }}
+                  />
+                  <Printer size={14} aria-hidden="true" />
+                  <span>{t("orders.center.autoPrint.label")}</span>
+                  {/* O aviso "so neste aparelho" nao cabe no cabecalho, mas
+                precisa existir para quem le a tela por leitor de tela — o
+                `title` sozinho nao e anunciado de forma confiavel. */}
+                  <span className="sr-only" id="orders-autoprint-hint">
+                    {t("orders.center.autoPrint.hint")}
+                  </span>
+                </label>
+              )}
+              <span
+                className={
+                  realtimeActive ? "orders-live is-active" : "orders-live"
+                }
+              >
+                <i />
+                {realtimeActive
+                  ? t("orders.center.liveOn")
+                  : t("orders.center.liveOff")}
+              </span>
+            </OrdersDisclosure>
           }
           filters={filters}
           tables={tables}
@@ -1936,21 +1978,6 @@ export function OrdersCenter({
       >
         <div className="orders-workspace">
           <div className="orders-list-panel">
-            <div className="orders-list-compass">
-              <OrdersMetrics
-                summary={summaryQuery.data}
-                accept={acceptChip}
-                dispute={disputeChip}
-                active={chip}
-                now={now}
-                onToggle={(next) => {
-                  setChip(next);
-                  // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
-                  // existe no novo.
-                  setPage(1);
-                }}
-              />
-            </div>
             <div className="orders-list-heading">
               <strong>
                 {t("orders.center.ordersCount", { count: total })}
@@ -1961,7 +1988,7 @@ export function OrdersCenter({
             </div>
 
             <OrdersList
-              groups={groups}
+              groups={tabGroups}
               selectedOrderId={selectedOrderId}
               now={now}
               loading={listQuery.isLoading}
@@ -1969,10 +1996,14 @@ export function OrdersCenter({
               newOrderIds={newOrderIds}
               landing={landing}
               disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-              doneExpanded={doneExpanded}
-              layoutKey={listLayoutKey}
+              doneExpanded={tab === "concluidos"}
+              layoutKey={`${listLayoutKey}|${tab}`}
               settled={listSettled}
-              onToggleDone={() => setDoneExpanded((open) => !open)}
+              onToggleDone={() =>
+                setTab((current) =>
+                  current === "concluidos" ? "agora" : "concluidos",
+                )
+              }
               onSelect={selectOrder}
             />
 

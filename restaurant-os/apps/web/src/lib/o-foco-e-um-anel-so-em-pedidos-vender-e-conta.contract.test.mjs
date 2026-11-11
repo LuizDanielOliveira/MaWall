@@ -1381,11 +1381,40 @@ const CONTROLES = [
   },
   {
     tela: "Pedidos",
-    nome: "gatilho das ferramentas",
+    nome: "aba da fila",
+    caminho: [
+      "header.orders-center-header",
+      "div.orders-toolbar",
+      "div.orders-tabs",
+      "button.orders-tab[aria-pressed=true]",
+    ],
+    prova: [
+      "components/orders/OrdersToolbar.tsx",
+      /className="orders-tab"\s*aria-pressed=/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "pilula da loja",
     caminho: [
       "header.orders-center-header",
       "div.orders-toolbar",
       "div.orders-toolbar-actions",
+      "details.orders-store[open]",
+      "summary",
+    ],
+    prova: [
+      "features/commerce/StoreStatusPill.tsx",
+      /<OrdersDisclosure\s+className="orders-store"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "gatilho das ferramentas",
+    caminho: [
+      "header.orders-center-header",
+      "div.orders-toolbar",
+      "div.orders-toolbar-tools",
       "details.orders-tools[open]",
       "summary",
     ],
@@ -1403,7 +1432,7 @@ const CONTROLES = [
     caminho: [
       "header.orders-center-header",
       "div.orders-toolbar",
-      "div.orders-toolbar-actions",
+      "div.orders-toolbar-tools",
       "details.orders-tools[open]",
       "div.orders-tools-popover",
       "label.orders-autoprint",

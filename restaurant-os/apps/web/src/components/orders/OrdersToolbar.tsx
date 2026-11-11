@@ -49,6 +49,18 @@ const ORIGINS: Array<{ value: "ALL" | OrderOrigin; key: string; tone?: string }>
     { value: "INTERNAL", key: "orders.origin.house", tone: "house" },
   ];
 
+/**
+ * AS ABAS DA FILA (Onda 1, 11/11/2026): Agora, Agendados e Concluidos. Elas
+ * so escolhem quais grupos a fila mostra; nenhuma consulta muda. A contagem
+ * e `null` enquanto nao ha numero medido: zero seria uma afirmacao.
+ */
+export type OrdersToolbarTabs = {
+  label: string;
+  active: string;
+  items: Array<{ key: string; label: string; count: number | null }>;
+  onSelect: (key: string) => void;
+};
+
 /** Quantos pedidos ATIVOS ha por origem. `null` = ainda nao medido. */
 export type OrdersOriginCounts = Partial<
   Record<"ALL" | OrderOrigin, number>
@@ -60,6 +72,9 @@ export function OrdersToolbar({
   refreshing,
   originCounts,
   actions,
+  tabs,
+  tools,
+  shortcuts,
   actionFilter,
   onChange,
   onRefresh,
@@ -69,6 +84,11 @@ export function OrdersToolbar({
   refreshing: boolean;
   originCounts?: OrdersOriginCounts;
   actions?: ReactNode;
+  tabs?: OrdersToolbarTabs | null;
+  /** Ferramentas do aparelho (impressao automatica, tempo real): o icone "...". */
+  tools?: ReactNode;
+  /** Os atalhos de contagem (Aceitar, Disputa, Prontos, Atrasados), no fim de Filtros. */
+  shortcuts?: ReactNode;
   actionFilter?: { label: string; onClear: () => void } | null;
   onChange: (next: Partial<OrdersFilters>) => void;
   onRefresh: () => void;
@@ -196,6 +216,27 @@ export function OrdersToolbar({
         }
       }}
     >
+      {actions && <div className="orders-toolbar-actions">{actions}</div>}
+      {tabs && (
+        <div className="orders-tabs" role="group" aria-label={tabs.label}>
+          {tabs.items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="orders-tab"
+              aria-pressed={tabs.active === item.key}
+              onPointerDown={emberPointerDown}
+              onClick={() => tabs.onSelect(item.key)}
+            >
+              {item.label}
+              {/* Sem numero medido, nenhum numero: zero seria uma afirmacao. */}
+              {typeof item.count === "number" && (
+                <span className="orders-tab-count">{item.count}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="orders-search">
         <Search size={17} />
         <input
@@ -227,6 +268,9 @@ export function OrdersToolbar({
                 })
               }
             >
+              {origin.tone && (
+                <i className="orders-origin-dot" aria-hidden="true" />
+              )}
               {t(origin.key)}
               {/* Sem numero medido, nenhum numero: zero seria uma afirmacao. */}
               {typeof count === "number" && (
@@ -246,8 +290,8 @@ export function OrdersToolbar({
           aria-controls={filtersId}
           onClick={() => setFiltersOpen((open) => !open)}
         >
-          <SlidersHorizontal size={15} />
-          {t("orders.toolbar.filters")}
+          <SlidersHorizontal size={19} aria-hidden="true" />
+          <span className="sr-only">{t("orders.toolbar.filters")}</span>
           {activeCount > 0 && (
             <span className="orders-filter-count">{activeCount}</span>
           )}
@@ -326,6 +370,9 @@ export function OrdersToolbar({
               />
               {t("orders.toolbar.lateOnly")}
             </label>
+            {shortcuts ? (
+              <div className="orders-filters-shortcuts">{shortcuts}</div>
+            ) : null}
           </div>
         )}
       </div>
@@ -339,7 +386,7 @@ export function OrdersToolbar({
       >
         <RefreshCcw size={17} className={refreshing ? "is-spinning" : ""} />
       </button>
-      {actions && <div className="orders-toolbar-actions">{actions}</div>}
+      {tools && <div className="orders-toolbar-tools">{tools}</div>}
       {activeCount > 0 && (
         <div
           className="orders-active-filters"
