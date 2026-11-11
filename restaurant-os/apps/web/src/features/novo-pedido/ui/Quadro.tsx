@@ -1064,7 +1064,7 @@ export function Quadro() {
     ) : null;
 
   const statusBox = (
-    <div className="npq-st" ref={statusRef} data-linhas={fit.two && status.l2 ? 2 : 1}>
+    <div className="npq-st" data-status="" ref={statusRef} data-linhas={fit.two && status.l2 ? 2 : 1}>
       {noteOpen ? (
         <>
           {noteInput(true)}
@@ -1175,7 +1175,7 @@ export function Quadro() {
 
   const foot =
     nivel === 2 ? (
-      <div className="npq-tk">
+      <div className="npq-tk" data-rodape="">
         {ticket}
         {statusBox}
         {note}
@@ -1184,7 +1184,7 @@ export function Quadro() {
         <span className="npq-rs">{t("novoPedido.quadro.pricesIn")}</span>
       </div>
     ) : (
-      <footer className="npq-foot">
+      <footer className="npq-foot" data-rodape="">
         {disc}
         {ticket}
         {statusBox}
@@ -1266,7 +1266,9 @@ export function Quadro() {
         <span className="npq-sl" aria-hidden="true">
           {slot}
         </span>
-        <span className="npq-nm">{item.nome}</span>
+        <span className="npq-nm" data-nome="">
+          {item.nome}
+        </span>
         {option.isActive ? (
           <span className="npq-pr" aria-hidden="true">
             <span>{match?.[1] ?? priceText}</span>
@@ -1369,7 +1371,7 @@ export function Quadro() {
       ["--fpf" as string]: `${fl?.pf ?? 14}px`,
     } as CSSProperties;
     return (
-      <section className="npq-faixa" key={group.id} style={vars} role="group" aria-labelledby={`npq-fx-${group.id}`} data-miss={miss ? "" : undefined}>
+      <section className="npq-faixa" data-faixa="" key={group.id} style={vars} role="group" aria-labelledby={`npq-fx-${group.id}`} data-miss={miss ? "" : undefined}>
         <div className="npq-ft">
           <b id={`npq-fx-${group.id}`}>{spec.title}</b>
           {spec.pre ? <small className="npq-fpre">{spec.pre}</small> : null}
@@ -1388,6 +1390,7 @@ export function Quadro() {
                 key={option.id}
                 className="npq-o"
                 id={`npq-o-${option.id}`}
+                data-opt={option.id}
                 data-rv=""
                 role={radio ? "radio" : undefined}
                 aria-checked={radio ? on : undefined}
@@ -1403,7 +1406,7 @@ export function Quadro() {
                 <span className="npq-ck" aria-hidden="true">
                   {on ? <Check size={13} strokeWidth={3} /> : <span className="npq-kn">{i < 9 ? i + 1 : ""}</span>}
                 </span>
-                <span className="npq-tx">
+                <span className="npq-tx" data-nome="">
                   {option.preco ? <span className="npq-fprc">{option.preco}</span> : null}
                   {option.nome}
                 </span>
@@ -1474,6 +1477,7 @@ export function Quadro() {
       <aside
         className="np-cart npq-drawer"
         id="npq-drawer"
+        data-gaveta=""
         ref={drawerRef}
         role="dialog"
         aria-modal="false"
@@ -1481,14 +1485,17 @@ export function Quadro() {
         data-open={ui.drawer ? "" : undefined}
         onKeyDown={onDrawerKey}
       >
-        <div className="npq-dh">
-          <h3>{t("novoPedido.quadro.pill")}</h3>
-          <span className="np-sp" />
-          <button type="button" className="np-x npq-dx" id="np-drawer-x" aria-label={t("novoPedido.quadro.drawerClose")} onClick={() => np.act.setDrawer(false)}>
-            <X size={20} aria-hidden="true" />
-          </button>
-        </div>
-        {ui.drawer ? <Sacola drawer /> : null}
+        {/* A MESMA sacola: "Sacola" + contagem + X na 1a linha, "+N acima" e "..." na 2a (prototipo v4). */}
+        {ui.drawer ? (
+          <Sacola
+            drawer
+            close={
+              <button type="button" className="np-x npq-dx" id="np-drawer-x" aria-label={t("novoPedido.quadro.drawerClose")} onClick={() => np.act.setDrawer(false)}>
+                <X size={20} aria-hidden="true" />
+              </button>
+            }
+          />
+        ) : null}
       </aside>
     </div>
   );

@@ -192,7 +192,9 @@ export function setupNovoPedido(options = {}) {
   const api = {
     tables: async () => (options.tableServer ? options.tableServer("GET /tables", {}) : []),
     products: async () => options.products ?? CATALOG,
-    product: async (_token, id) => (options.products ?? CATALOG).find((item) => item.id === id),
+    // `productDetail`: o detalhe do produto chega quando o teste quiser (carregando, erro).
+    product: async (_token, id) =>
+      options.productDetail ? options.productDetail(id) : (options.products ?? CATALOG).find((item) => item.id === id),
     cashRegisterCurrent: async () => options.cashRegister ?? { cashRegister: { status: "OPEN" } },
     // As flags operacionais (como o Vender): abertas a quem opera.
     operationalFlags: async () => {
@@ -375,6 +377,11 @@ export const $$ = (selector) => [...document.querySelectorAll(selector)];
 export function tile(name) {
   return $$(".np-tile").find((element) => element.getAttribute("title") === name);
 }
+
+/** A montagem aberta: o Builder (retrato, celular) ou o Quadro (modo largo, 11/11/2026). */
+export const builder = () => document.querySelector(".np-build, .npq");
+/** Uma opcao tocavel da montagem: chip do Builder, linha do quadro ou opcao da faixa. */
+export const choice = () => document.querySelector(".np-build .np-chip, .npq [data-flv], .npq [data-opt]");
 
 export function button(text, root = document) {
   return [...root.querySelectorAll("button")].find((element) => element.textContent.includes(text));

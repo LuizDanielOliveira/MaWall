@@ -175,9 +175,11 @@ test("o chip da quantidade pela geometria: coluna de 116 px, - em 0-44, + em 72-
   assert.doesNotMatch(css, /transition-delay|setTimeout/);
 });
 
-test("A4: a sacola tem 464 px ou mais a partir de 1024 (o nome cabe em 2 linhas)", () => {
-  assert.match(rule(css, ".np-modal.ds-modal"), /--np-cart-w: clamp\(464px, calc\(430px \+ \(80vw - 1040px\) \/ 4\), 470px\)/);
-  assert.match(css, /@media \(max-width: 1279px\) \{\s*\.np-modal\.ds-modal\[data-mode="wide"\] \{\s*--np-cart-w: 464px;/);
+test("A4: a sacola tem de 400 a 470 px (Quadro, 11/11/2026: 400 ate 1366, cresce ate 470); o nome cabe em 2 linhas", () => {
+  // O prototipo v4 aprovado (3a-a2.css): a moldura ocupa a janela e o quadro
+  // ganha a largura; a sacola fica com 400 px ate 1366 e chega a 470 em ~1520.
+  assert.match(rule(css, ".np-modal.ds-modal"), /--np-cart-w: clamp\(400px, calc\(400px \+ \(100vw - 1366px\) \* 0\.45\), 470px\)/);
+  assert.doesNotMatch(css, /@media \(max-width: 1279px\)/);
   assert.doesNotMatch(rule(css, ".np-line-main .np-nm"), /line-clamp|ellipsis/);
 });
 

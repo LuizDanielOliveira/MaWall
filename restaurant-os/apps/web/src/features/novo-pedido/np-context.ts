@@ -261,6 +261,9 @@ export type FocusTarget = string | readonly string[];
  * primeiro grupo visivel; sem grupos, o "Adicionar"; carregando, o "Voltar".
  */
 export const BUILD_FOCUS: FocusTarget = [
+  // Quadro (modo largo): o campo do sabor, como o prototipo; sem quadro, a faixa.
+  ".npq #np-flv-q",
+  ".npq [data-opt][tabindex='0']",
   ".np-group:not([hidden]) [data-rv][tabindex='0']",
   ".np-group:not([hidden]) button",
   "#np-build-add",
@@ -308,7 +311,7 @@ export type Actions = {
   closeAdjust: () => void;
   setAdjust: (patch: Partial<Adjustments>) => void;
   tapProduct: (entry: CatalogEntry, from: HTMLElement | null, qty?: number) => void;
-  openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean }) => void;
+  openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean; qty?: number }) => void;
   confirmBuild: (groups: ModifierGroup[], detail: Product, from: HTMLElement | null) => void;
   cancelBuild: () => void;
   dropEdited: () => void;

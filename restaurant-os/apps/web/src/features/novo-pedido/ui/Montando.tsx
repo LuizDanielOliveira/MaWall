@@ -16,7 +16,7 @@ export function HeldRow({ held }: { held: HeldBuild }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="np-line np-held-line" data-line="" data-held={held.key} title={full}>
+    <div className="np-line np-held-line" data-line="" data-held={held.key} data-hold="" title={full}>
       <span className="np-held-nm" aria-hidden="true">
         <b>{t("novoPedido.quadro.heldTag")}</b>
         {` · ${glue(held.name)}`}

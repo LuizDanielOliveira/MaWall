@@ -4,7 +4,7 @@ import { act, click, flush, waitFor } from "./test-support/component-harness.mjs
 import { $, $$, button, clearHeld, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
- * A MONTAGEM PAGINADA (revisao W0-W3, achados 9/11 e 59).
+ * A MONTAGEM PAGINADA (revisao W0-W3, achados 9/11 e 59), no retrato.
  *
  * O jsdom nao mede caixa; aqui o layout de verdade, simplificado: a coluna da
  * montagem tem COL px e a caixa dos grupos e a coluna MENOS a linha do "ja
@@ -55,14 +55,20 @@ async function relayout() {
   await flush();
 }
 
+// O Builder paginado mora no retrato e no celular: no modo largo a montagem e o
+// Quadro (11/11/2026), com testes proprios (novo-pedido-quadro*.test.mjs).
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
   COL = 560;
+  globalThis.innerWidth = 768;
+  window.innerWidth = 768;
 });
 
 test.afterEach(async () => {
   await unmountAll();
+  globalThis.innerWidth = 1366;
+  window.innerWidth = 1366;
 });
 
 const groupOf = (n) => ({

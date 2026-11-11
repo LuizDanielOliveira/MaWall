@@ -1199,7 +1199,7 @@ export function useNovoPedido(
   }, [productById]);
 
   const openBuilder = useCallback(
-    (product: Product, options: { editKey?: string; fromConferir?: boolean } = {}) => {
+    (product: Product, options: { editKey?: string; fromConferir?: boolean; qty?: number } = {}) => {
       const current = draftRef.current;
       if (isFrozen(current)) return;
       stashBuild();
@@ -1208,7 +1208,8 @@ export function useNovoPedido(
         productId: product.id,
         editKey: options.editKey ?? null,
         fromConferir: Boolean(options.fromConferir),
-        qty: line?.qty ?? 1,
+        // "2 calabresa" + Enter (a busca do cardapio): a montagem abre com 2.
+        qty: line?.qty ?? Math.max(1, Math.min(99, options.qty ?? 1)),
         note: line?.note ?? "",
         picks: {},
         pizza: null,
@@ -1238,7 +1239,7 @@ export function useNovoPedido(
         return;
       }
       if (entry.hasChoices) {
-        openBuilder(product);
+        openBuilder(product, { qty });
         return;
       }
       pushLine(

@@ -83,7 +83,7 @@ test("cash and inventory dialogs keep chrome fixed around a scroll region", () =
   );
 });
 
-test("order intake and delivery have an initial target and viewport-safe body", () => {
+test("order intake and delivery have an initial target and viewport-safe body", async () => {
   // Entrega (W3): o passo 1 abre no telefone (o cliente salvo aparece ali).
   assert.match(delivery, /id="np-phone"[\s\S]{0,120}data-autofocus=""/);
   // O "Novo pedido" (08/11/2026) abre na busca do cardapio (balcao) ou no

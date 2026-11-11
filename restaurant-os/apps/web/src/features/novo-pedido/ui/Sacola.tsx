@@ -63,7 +63,12 @@ import { HeldRow, HeldUndo } from "./Montando";
 /** A sacola e a previa da comanda: pelo menos tantas linhas a vista (A4, M2). */
 const LINES_MIN = 4;
 
-export function Sacola({ noFoot = false, drawer = false }: { noFoot?: boolean; drawer?: boolean }) {
+/**
+ * `drawer` (Quadro): a mesma sacola como gaveta por cima da montagem; o titulo
+ * vira "Sacola", o X (`close`) fica na 1a linha e o "+N acima" e o "..." descem
+ * para a 2a (prototipo v4).
+ */
+export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoot?: boolean; drawer?: boolean; close?: ReactNode }) {
   const np = useNp();
   const { t, ui, draft } = np;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -183,7 +188,40 @@ export function Sacola({ noFoot = false, drawer = false }: { noFoot?: boolean; d
     rows.push(<HeldRow key={`h${item.key}`} held={item} />);
   });
   if (ui.heldUndo && ui.heldUndo.index >= held.length) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
-  const montando = (building ? 1 : 0) + held.length;
+  // Itens em montagem (a quantidade de cada uma, como o "montando" de hoje).
+  const montando = (building ? building.qty : 0) + held.reduce((sum, item) => sum + item.qty, 0);
+  // O "+N acima" e o "..." (na gaveta, numa 2a linha; o X fica na 1a).
+  const tools = (
+    <>
+      {hidden ? (
+        <button
+          type="button"
+          className="np-more"
+          onClick={() => {
+            np.act.stashBuild();
+            np.setUi({ view: "conferir", tab: "menu", build: null, drawer: false });
+          }}
+        >
+          <ChevronUp size={14} aria-hidden="true" />
+          <span className="np-bump" key={hidden}>
+            {np.mode === "phone" ? t("novoPedido.cart.aboveShort", { count: hidden }) : t("novoPedido.cart.above", { count: hidden })}
+          </span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="np-icon-btn"
+        id="np-cartmenu"
+        aria-label={t("novoPedido.cart.menu")}
+        aria-haspopup="menu"
+        aria-expanded={ui.pop?.id === "cart"}
+        onClick={(event) => np.act.openPop({ id: "cart" }, event.currentTarget)}
+      >
+        <MoreHorizontal size={20} aria-hidden="true" />
+      </button>
+      {ui.pop?.id === "cart" ? <CartMenu /> : null}
+    </>
+  );
   const conflict = np.otherBrandKeys.size;
   const brand = np.brandName(draft.brandId);
 
@@ -205,9 +243,9 @@ export function Sacola({ noFoot = false, drawer = false }: { noFoot?: boolean; d
           <span>{t("novoPedido.catalog.warnFull")}</span>
         </p>
       ) : null}
-      <div className="np-carthead">
+      <div className={drawer ? "np-carthead npq-dh" : "np-carthead"}>
         <h3 className="np-sec-h">
-          {t("novoPedido.cart.items")}
+          {drawer ? t("novoPedido.quadro.pill") : t("novoPedido.cart.items")}
           <small className="np-pill">{count ? t("novoPedido.cart.count", { count }) : t("novoPedido.cart.none")}</small>
           {montando ? (
             <span className="np-ghost-pill" aria-live="polite">
@@ -215,34 +253,9 @@ export function Sacola({ noFoot = false, drawer = false }: { noFoot?: boolean; d
             </span>
           ) : null}
         </h3>
-        {hidden ? (
-          <button
-            type="button"
-            className="np-more"
-            onClick={() => {
-              np.act.stashBuild();
-              np.setUi({ view: "conferir", tab: "menu", build: null, drawer: false });
-            }}
-          >
-            <ChevronUp size={14} aria-hidden="true" />
-            <span className="np-bump" key={hidden}>
-              {np.mode === "phone" ? t("novoPedido.cart.aboveShort", { count: hidden }) : t("novoPedido.cart.above", { count: hidden })}
-            </span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="np-icon-btn"
-          id="np-cartmenu"
-          aria-label={t("novoPedido.cart.menu")}
-          aria-haspopup="menu"
-          aria-expanded={ui.pop?.id === "cart"}
-          onClick={(event) => np.act.openPop({ id: "cart" }, event.currentTarget)}
-        >
-          <MoreHorizontal size={20} aria-hidden="true" />
-        </button>
-        {ui.pop?.id === "cart" ? <CartMenu /> : null}
+        {drawer ? close : tools}
       </div>
+      {drawer ? <div className="np-carthead npq-dh2">{tools}</div> : null}
       {ui.recheck ? (
         <div className="np-box" data-tone="warn">
           <p className="np-msg">

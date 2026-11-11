@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadComponent } from "./test-support/component-harness.mjs";
+
+/*
+ * A MONTAGEM GUARDADA (Quadro do cardapio, prototipo v4 aprovado em 11/11/2026).
+ *
+ * Sair da montagem com algo feito (sabor, opcao, observacao ou quantidade) nao
+ * perde a pizza: ela fica no rascunho como "Montando". O pedido nao sai com
+ * montagem guardada. As respostas estao escritas em literal.
+ */
+const held = loadComponent("features/novo-pedido/model/held-build.ts");
+const rules = loadComponent("features/novo-pedido/model/rules.ts");
+const { newDraft, reduceDraft } = loadComponent("features/novo-pedido/model/draft.ts");
+const { floorFor } = loadComponent("features/novo-pedido/model/board-layout.ts");
+
+const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
+const base = () => newDraft({ owner: OWNER, channel: "balcao", brandId: null, now: 1_000, key: "k1" });
+const build = (over = {}) => ({
+  productId: "pz",
+  editKey: null,
+  fromConferir: false,
+  qty: 1,
+  note: "",
+  picks: {},
+  pizza: null,
+  sizeId: null,
+  hint: null,
+  tried: false,
+  seeded: true,
+  page: 0,
+  flavorQuery: "",
+  openedAt: 0,
+  ...over,
+});
+const pizza = (flavors = [null, null]) => ({ half: "meio", flavors, active: 0 });
+
+test("montagem comecada: sabor, opcao, observacao ou quantidade contam; o tamanho-base sozinho nao", () => {
+  assert.equal(held.buildHasContent(null), false);
+  assert.equal(held.buildHasContent(build()), false, "montagem vazia");
+  assert.equal(held.buildHasContent(build({ pizza: pizza(), sizeId: "grande" })), false, "so o tamanho-base que veio sozinho");
+  assert.equal(held.buildHasContent(build({ pizza: pizza([null, "calabresa"]) })), true, "metade 2");
+  assert.equal(held.buildHasContent(build({ pizza: pizza(["calabresa", null]) })), true, "metade 1");
+  assert.equal(held.buildHasContent(build({ note: "sem cebola" })), true, "(1).6a observacao antes do sabor");
+  assert.equal(held.buildHasContent(build({ note: "   " })), false, "observacao em branco");
+  assert.equal(held.buildHasContent(build({ qty: 2 })), true, "(1).6a quantidade antes do sabor");
+  assert.equal(held.buildHasContent(build({ picks: { borda: { cheddar: 1 } } })), true, "opcao da faixa");
+  assert.equal(held.buildHasContent(build({ picks: { borda: {} } })), false, "grupo sem nada");
+});
+
+test("guardar e retomar devolvem a montagem igual (ja semeada, sem edicao, busca limpa)", () => {
+  const open = build({ qty: 2, note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", flavorQuery: "cal", tried: true });
+  const kept = held.heldOf(open, "Pizza Tradicional Grande", "h1");
+  assert.deepEqual(kept, {
+    key: "h1",
+    productId: "pz",
+    name: "Pizza Tradicional Grande",
+    qty: 2,
+    note: "sem cebola",
+    picks: { borda: { cheddar: 1 } },
+    pizza: pizza(["calabresa", "quatro"]),
+    sizeId: "grande",
+  });
+  const back = held.buildOfHeld(kept, 42);
+  assert.deepEqual(back, build({ qty: 2, note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
+});
+
+test("o rascunho guarda, devolve no lugar (Desfazer) e tira a montagem; congelado nao guarda", () => {
+  const a = held.heldOf(build({ note: "a" }), "A", "a");
+  const b = held.heldOf(build({ note: "b" }), "B", "b");
+  const c = held.heldOf(build({ note: "c" }), "C", "c");
+  let draft = reduceDraft(base(), { type: "hold", build: a });
+  draft = reduceDraft(draft, { type: "hold", build: b });
+  assert.deepEqual(draft.held.map((item) => item.key), ["a", "b"]);
+  draft = reduceDraft(draft, { type: "hold", build: c, index: 0 });
+  assert.deepEqual(draft.held.map((item) => item.key), ["c", "a", "b"], "o Desfazer volta no mesmo lugar");
+  draft = reduceDraft(draft, { type: "hold", build: { ...a, note: "a2" } });
+  assert.deepEqual(draft.held.map((item) => `${item.key}:${item.note}`), ["c:c", "b:b", "a:a2"], "a mesma chave nao duplica");
+  draft = reduceDraft(draft, { type: "unhold", key: "b" });
+  assert.deepEqual(draft.held.map((item) => item.key), ["c", "a"]);
+  assert.equal(reduceDraft(draft, { type: "unhold", key: "zz" }), draft, "chave que nao existe nao muda nada");
+  const sent = { ...draft, submit: { ...draft.submit, state: "sending" } };
+  assert.equal(reduceDraft(sent, { type: "hold", build: b }), sent, "enviando: o rascunho congelado nao muda");
+});
+
+test("com montagem guardada o pedido nao sai: 'terminar ou descartar'; e o rascunho tem conteudo", () => {
+  const line = { key: "l1", productId: "coca", name: "Coca", qty: 1, modifiers: [], summary: "", note: "", unitCents: 1800, baseCents: 1800 };
+  const one = { ...base(), lines: [line] };
+  assert.equal(rules.missing(one, { canReceive: true }), null);
+  const withHeld = reduceDraft(one, { type: "hold", build: held.heldOf(build({ note: "x" }), "Pizza", "h") });
+  assert.deepEqual(rules.missing(withHeld, { canReceive: true }), { code: "finishHeld", count: 1, focus: "lines" });
+  assert.equal(rules.hasContent(base()), false);
+  assert.equal(rules.hasContent(reduceDraft(base(), { type: "hold", build: held.heldOf(build({ qty: 2 }), "Pizza", "h") })), true, "so a montagem guardada ja e conteudo (o X poe em espera)");
+  // A montagem aberta continua vindo antes da guardada.
+  assert.deepEqual(rules.missing(withHeld, { canReceive: true, building: "Pizza" }), { code: "finishBuild", name: "Pizza", focus: "build" });
+});
+
+test("o piso de letra do quadro pela janela (o dono, 11/11)", () => {
+  assert.equal(floorFor(1280, 720), 15);
+  assert.equal(floorFor(1366, 649), 15);
+  assert.equal(floorFor(1366, 700), 16);
+  assert.equal(floorFor(1366, 768), 16);
+  assert.equal(floorFor(1439, 900), 16);
+  assert.equal(floorFor(1440, 600), 17);
+  assert.equal(floorFor(1512, 867), 17);
+  assert.equal(floorFor(1920, 1080), 17);
+});

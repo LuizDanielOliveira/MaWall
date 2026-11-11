@@ -982,17 +982,36 @@
     visibility 0s;
 }
 
-.npq-dh {
-  display: flex;
-  flex: none;
-  align-items: center;
+/* 1a linha: "Sacola" + contagem + o X (que nunca sai: o resto encolhe); 2a: "+N acima" e "...". */
+.np-carthead.npq-dh {
+  flex-wrap: nowrap;
   gap: 10px;
-  min-height: 44px;
+  min-width: 0;
 }
 
-.npq-dh h3 {
-  margin: 0;
+.npq-dh .np-sec-h {
+  min-width: 0;
+  overflow: hidden;
   font: 750 18px/1.1 var(--ros-font-display);
+  white-space: nowrap;
+}
+
+.npq-dh .np-pill,
+.npq-dh .np-ghost-pill {
+  flex: none;
+  white-space: nowrap;
+}
+
+.np-carthead.npq-dh2 {
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.npq-dh2 .np-more {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .npq-dx {
@@ -1022,9 +1041,15 @@
   font-weight: 750;
 }
 
-.np-held-resume {
+.np-link.np-held-resume {
   min-height: 44px;
   padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+  font: 750 15px/1 var(--ros-font-ui);
+  text-decoration: none;
 }
 
 .np-held-x {
