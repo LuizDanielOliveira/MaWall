@@ -9553,7 +9553,7 @@
       }
     },
     "compact:/app/orders": {
-      "signatureSha256": "a0982b0c0dfc5eae6d7ac7a1f2454f728d81cb253d13de4bcb5c2c54128b34b6",
+      "signatureSha256": "69e6f1d12cb8101739fbcf1e169419813a0a7fb186dc27ba9adbe9777ffa6d74",
       "contract": {
         "path": "/app/orders",
         "viewport": "compact",
@@ -9572,11 +9572,11 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 31,
-        "visibleSectionCount": 2,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 29,
+        "visibleSectionCount": 1,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 7,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "section",
@@ -9590,9 +9590,9 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 104,
+              "y": 72,
               "width": 1204,
-              "height": 628
+              "height": 680
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -9675,30 +9675,13 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 104,
+              "y": 72,
               "width": 1204,
-              "height": 100
+              "height": 88
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [
-              "sfi__head"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 216,
-              "width": 88,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -9710,31 +9693,13 @@
             ],
             "rect4": {
               "x": 444,
-              "y": 204,
+              "y": 160,
               "width": 876,
-              "height": 528
+              "height": 592
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(245, 241, 235, 0.66)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "sfi",
-              "sfi--quiet"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 216,
-              "width": 316,
-              "height": 60
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -10039,7 +10004,7 @@
             ],
             "rect4": {
               "x": 1180,
-              "y": 112,
+              "y": 72,
               "width": 140,
               "height": 44
             },
@@ -10056,7 +10021,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 160,
+              "y": 72,
               "width": 80,
               "height": 44
             },
@@ -10073,7 +10038,7 @@
             ],
             "rect4": {
               "x": 196,
-              "y": 160,
+              "y": 72,
               "width": 112,
               "height": 44
             },
@@ -10090,7 +10055,7 @@
             ],
             "rect4": {
               "x": 316,
-              "y": 160,
+              "y": 72,
               "width": 116,
               "height": 44
             },
@@ -10104,9 +10069,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 536,
-              "y": 160,
-              "width": 252,
+              "x": 152,
+              "y": 116,
+              "width": 628,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -10122,7 +10087,7 @@
             ],
             "rect4": {
               "x": 808,
-              "y": 160,
+              "y": 116,
               "width": 76,
               "height": 44
             },
@@ -10139,7 +10104,7 @@
             ],
             "rect4": {
               "x": 884,
-              "y": 160,
+              "y": 116,
               "width": 88,
               "height": 44
             },
@@ -10156,7 +10121,7 @@
             ],
             "rect4": {
               "x": 972,
-              "y": 160,
+              "y": 116,
               "width": 120,
               "height": 44
             },
@@ -10173,7 +10138,7 @@
             ],
             "rect4": {
               "x": 1092,
-              "y": 160,
+              "y": 116,
               "width": 84,
               "height": 44
             },
@@ -10190,7 +10155,7 @@
             ],
             "rect4": {
               "x": 1180,
-              "y": 160,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -10207,7 +10172,7 @@
             ],
             "rect4": {
               "x": 1228,
-              "y": 160,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -10222,7 +10187,7 @@
             "classes": [],
             "rect4": {
               "x": 1276,
-              "y": 160,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -10230,41 +10195,6 @@
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-active",
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 212,
-              "y": 220,
-              "width": 48,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgb(255, 107, 74)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 264,
-              "y": 220,
-              "width": 76,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(245, 241, 235, 0.66) rgba(245, 241, 235, 0.66) rgba(0, 0, 0, 0)",
-            "borderRadius": "0px"
           }
         ]
       }
@@ -27444,7 +27374,7 @@
       }
     },
     "desktop:/app/orders": {
-      "signatureSha256": "3cd22c27cafa1cb77eeaa02f9f64bacb0d4cc7a95becc90eb4e38b9d2eec78d3",
+      "signatureSha256": "9e1d3a17ab782469a00f025a1254765e37208b26ed80348fdc6b7e5ccbeb1e12",
       "contract": {
         "path": "/app/orders",
         "viewport": "desktop",
@@ -27463,11 +27393,11 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 31,
-        "visibleSectionCount": 2,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 29,
+        "visibleSectionCount": 1,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 7,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "section",
@@ -27481,9 +27411,9 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 108,
+              "y": 72,
               "width": 1276,
-              "height": 756
+              "height": 812
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -27566,30 +27496,13 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 108,
+              "y": 72,
               "width": 1276,
-              "height": 100
+              "height": 88
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [
-              "sfi__head"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 216,
-              "width": 88,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -27601,31 +27514,13 @@
             ],
             "rect4": {
               "x": 460,
-              "y": 208,
+              "y": 160,
               "width": 932,
-              "height": 656
+              "height": 724
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(245, 241, 235, 0.66)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "sfi",
-              "sfi--quiet"
-            ],
-            "rect4": {
-              "x": 116,
-              "y": 216,
-              "width": 328,
-              "height": 60
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -27930,7 +27825,7 @@
             ],
             "rect4": {
               "x": 1252,
-              "y": 112,
+              "y": 72,
               "width": 140,
               "height": 44
             },
@@ -27947,7 +27842,7 @@
             ],
             "rect4": {
               "x": 116,
-              "y": 164,
+              "y": 72,
               "width": 80,
               "height": 44
             },
@@ -27964,7 +27859,7 @@
             ],
             "rect4": {
               "x": 200,
-              "y": 164,
+              "y": 72,
               "width": 112,
               "height": 44
             },
@@ -27981,7 +27876,7 @@
             ],
             "rect4": {
               "x": 316,
-              "y": 164,
+              "y": 72,
               "width": 116,
               "height": 44
             },
@@ -27995,9 +27890,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 608,
-              "y": 164,
-              "width": 252,
+              "x": 156,
+              "y": 116,
+              "width": 696,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -28013,7 +27908,7 @@
             ],
             "rect4": {
               "x": 880,
-              "y": 164,
+              "y": 116,
               "width": 76,
               "height": 44
             },
@@ -28030,7 +27925,7 @@
             ],
             "rect4": {
               "x": 956,
-              "y": 164,
+              "y": 116,
               "width": 88,
               "height": 44
             },
@@ -28047,7 +27942,7 @@
             ],
             "rect4": {
               "x": 1044,
-              "y": 164,
+              "y": 116,
               "width": 120,
               "height": 44
             },
@@ -28064,7 +27959,7 @@
             ],
             "rect4": {
               "x": 1164,
-              "y": 164,
+              "y": 116,
               "width": 84,
               "height": 44
             },
@@ -28081,7 +27976,7 @@
             ],
             "rect4": {
               "x": 1252,
-              "y": 164,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -28098,7 +27993,7 @@
             ],
             "rect4": {
               "x": 1300,
-              "y": 164,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -28113,7 +28008,7 @@
             "classes": [],
             "rect4": {
               "x": 1348,
-              "y": 164,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -28121,41 +28016,6 @@
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-active",
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 212,
-              "y": 224,
-              "width": 48,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgb(255, 107, 74)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 264,
-              "y": 224,
-              "width": 76,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(245, 241, 235, 0.66) rgba(245, 241, 235, 0.66) rgba(0, 0, 0, 0)",
-            "borderRadius": "0px"
           }
         ]
       }
@@ -50617,7 +50477,7 @@
       }
     },
     "short:/app/orders": {
-      "signatureSha256": "8fa7c5924326108eb493e135b373bc053cbbff5572fb0b0267c9f4decc4811c8",
+      "signatureSha256": "12044830ba457618fb4b5b00846ddadeb01e1e20c26a4086cff7568ed3354a92",
       "contract": {
         "path": "/app/orders",
         "viewport": "short",
@@ -50636,11 +50496,11 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 31,
-        "visibleSectionCount": 2,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 29,
+        "visibleSectionCount": 1,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 7,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "section",
@@ -50654,9 +50514,9 @@
             ],
             "rect4": {
               "x": 112,
-              "y": 104,
+              "y": 72,
               "width": 1124,
-              "height": 504
+              "height": 552
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -50739,30 +50599,13 @@
             ],
             "rect4": {
               "x": 112,
-              "y": 104,
+              "y": 72,
               "width": 1124,
-              "height": 100
+              "height": 88
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [
-              "sfi__head"
-            ],
-            "rect4": {
-              "x": 112,
-              "y": 212,
-              "width": 88,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -50774,31 +50617,13 @@
             ],
             "rect4": {
               "x": 444,
-              "y": 204,
+              "y": 160,
               "width": 796,
-              "height": 404
+              "height": 464
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(245, 241, 235, 0.66)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "sfi",
-              "sfi--quiet"
-            ],
-            "rect4": {
-              "x": 112,
-              "y": 212,
-              "width": 316,
-              "height": 60
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -51103,7 +50928,7 @@
             ],
             "rect4": {
               "x": 1096,
-              "y": 108,
+              "y": 72,
               "width": 140,
               "height": 44
             },
@@ -51120,7 +50945,7 @@
             ],
             "rect4": {
               "x": 112,
-              "y": 160,
+              "y": 72,
               "width": 80,
               "height": 44
             },
@@ -51137,7 +50962,7 @@
             ],
             "rect4": {
               "x": 196,
-              "y": 160,
+              "y": 72,
               "width": 112,
               "height": 44
             },
@@ -51154,7 +50979,7 @@
             ],
             "rect4": {
               "x": 312,
-              "y": 160,
+              "y": 72,
               "width": 116,
               "height": 44
             },
@@ -51168,9 +50993,9 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 484,
-              "y": 160,
-              "width": 252,
+              "x": 152,
+              "y": 116,
+              "width": 544,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -51185,9 +51010,9 @@
               "orders-origin-option"
             ],
             "rect4": {
-              "x": 752,
-              "y": 160,
-              "width": 68,
+              "x": 724,
+              "y": 116,
+              "width": 76,
               "height": 44
             },
             "backgroundColor": "rgb(37, 37, 41)",
@@ -51202,9 +51027,9 @@
               "orders-origin-option"
             ],
             "rect4": {
-              "x": 824,
-              "y": 160,
-              "width": 80,
+              "x": 800,
+              "y": 116,
+              "width": 88,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -51219,9 +51044,9 @@
               "orders-origin-option"
             ],
             "rect4": {
-              "x": 904,
-              "y": 160,
-              "width": 108,
+              "x": 888,
+              "y": 116,
+              "width": 120,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -51236,9 +51061,9 @@
               "orders-origin-option"
             ],
             "rect4": {
-              "x": 1016,
-              "y": 160,
-              "width": 76,
+              "x": 1008,
+              "y": 116,
+              "width": 84,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -51254,7 +51079,7 @@
             ],
             "rect4": {
               "x": 1096,
-              "y": 160,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -51271,7 +51096,7 @@
             ],
             "rect4": {
               "x": 1144,
-              "y": 160,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -51286,7 +51111,7 @@
             "classes": [],
             "rect4": {
               "x": 1192,
-              "y": 160,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -51294,41 +51119,6 @@
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-active",
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 208,
-              "y": 220,
-              "width": 48,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgb(255, 107, 74)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 260,
-              "y": 220,
-              "width": 76,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(245, 241, 235, 0.66) rgba(245, 241, 235, 0.66) rgba(0, 0, 0, 0)",
-            "borderRadius": "0px"
           }
         ]
       }
@@ -68473,7 +68263,7 @@
       }
     },
     "tablet-landscape:/app/orders": {
-      "signatureSha256": "715b77b5ba6e696cbe001fa123ec69e0e6911f5829d6db3bb94297de78caf3cc",
+      "signatureSha256": "fb8548ad8c16047a929536b05976e8be5b25203f9820550e6e56f252584b200d",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-landscape",
@@ -68492,11 +68282,11 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 31,
-        "visibleSectionCount": 2,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 29,
+        "visibleSectionCount": 1,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 7,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "section",
@@ -68510,9 +68300,9 @@
             ],
             "rect4": {
               "x": 96,
-              "y": 96,
+              "y": 72,
               "width": 888,
-              "height": 644
+              "height": 680
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -68595,30 +68385,13 @@
             ],
             "rect4": {
               "x": 96,
-              "y": 96,
+              "y": 72,
               "width": 888,
-              "height": 144
+              "height": 88
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [
-              "sfi__head"
-            ],
-            "rect4": {
-              "x": 96,
-              "y": 252,
-              "width": 88,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -68630,31 +68403,13 @@
             ],
             "rect4": {
               "x": 428,
-              "y": 240,
+              "y": 160,
               "width": 560,
-              "height": 500
+              "height": 592
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(245, 241, 235, 0.66)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "sfi",
-              "sfi--quiet"
-            ],
-            "rect4": {
-              "x": 96,
-              "y": 252,
-              "width": 316,
-              "height": 60
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -68959,7 +68714,7 @@
             ],
             "rect4": {
               "x": 844,
-              "y": 104,
+              "y": 72,
               "width": 140,
               "height": 44
             },
@@ -68976,7 +68731,7 @@
             ],
             "rect4": {
               "x": 96,
-              "y": 152,
+              "y": 72,
               "width": 80,
               "height": 44
             },
@@ -68993,7 +68748,7 @@
             ],
             "rect4": {
               "x": 180,
-              "y": 152,
+              "y": 72,
               "width": 112,
               "height": 44
             },
@@ -69010,7 +68765,7 @@
             ],
             "rect4": {
               "x": 300,
-              "y": 152,
+              "y": 72,
               "width": 116,
               "height": 44
             },
@@ -69025,8 +68780,8 @@
             "classes": [],
             "rect4": {
               "x": 136,
-              "y": 196,
-              "width": 344,
+              "y": 116,
+              "width": 336,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -69042,7 +68797,7 @@
             ],
             "rect4": {
               "x": 496,
-              "y": 196,
+              "y": 116,
               "width": 68,
               "height": 44
             },
@@ -69059,7 +68814,7 @@
             ],
             "rect4": {
               "x": 568,
-              "y": 196,
+              "y": 116,
               "width": 80,
               "height": 44
             },
@@ -69076,7 +68831,7 @@
             ],
             "rect4": {
               "x": 652,
-              "y": 196,
+              "y": 116,
               "width": 112,
               "height": 44
             },
@@ -69093,7 +68848,7 @@
             ],
             "rect4": {
               "x": 764,
-              "y": 196,
+              "y": 116,
               "width": 76,
               "height": 44
             },
@@ -69110,7 +68865,7 @@
             ],
             "rect4": {
               "x": 848,
-              "y": 196,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -69127,7 +68882,7 @@
             ],
             "rect4": {
               "x": 896,
-              "y": 196,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -69142,7 +68897,7 @@
             "classes": [],
             "rect4": {
               "x": 944,
-              "y": 196,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -69150,41 +68905,6 @@
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-active",
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 196,
-              "y": 256,
-              "width": 48,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgb(255, 107, 74)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 248,
-              "y": 256,
-              "width": 76,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(245, 241, 235, 0.66) rgba(245, 241, 235, 0.66) rgba(0, 0, 0, 0)",
-            "borderRadius": "0px"
           }
         ]
       }
@@ -86277,7 +85997,7 @@
       }
     },
     "tablet-portrait:/app/orders": {
-      "signatureSha256": "a89e0878408e14cdb1fbc1d52204a034dc1552aeb57e3eb3c7fba5a553b55d8a",
+      "signatureSha256": "b23e54ddae7c74654c23a249a9627d571a22f0529df96d60c0517cb4b0fff3a8",
       "contract": {
         "path": "/app/orders",
         "viewport": "tablet-portrait",
@@ -86296,11 +86016,11 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 736,
-        "visibleInteractiveCount": 31,
-        "visibleSectionCount": 2,
+        "stableVisibleTextLengthBand": 672,
+        "visibleInteractiveCount": 29,
+        "visibleSectionCount": 1,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 7,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "section",
@@ -86314,9 +86034,9 @@
             ],
             "rect4": {
               "x": 92,
-              "y": 88,
+              "y": 72,
               "width": 648,
-              "height": 916
+              "height": 936
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -86399,30 +86119,13 @@
             ],
             "rect4": {
               "x": 92,
-              "y": 88,
+              "y": 72,
               "width": 648,
-              "height": 144
+              "height": 88
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
             "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [
-              "sfi__head"
-            ],
-            "rect4": {
-              "x": 92,
-              "y": 244,
-              "width": 88,
-              "height": 44
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -86434,31 +86137,13 @@
             ],
             "rect4": {
               "x": 420,
-              "y": 232,
+              "y": 160,
               "width": 320,
-              "height": 772
+              "height": 848
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(245, 241, 235, 0.66)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "sfi",
-              "sfi--quiet"
-            ],
-            "rect4": {
-              "x": 92,
-              "y": 244,
-              "width": 316,
-              "height": 60
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -86763,7 +86448,7 @@
             ],
             "rect4": {
               "x": 596,
-              "y": 96,
+              "y": 72,
               "width": 140,
               "height": 44
             },
@@ -86780,8 +86465,8 @@
             ],
             "rect4": {
               "x": 92,
-              "y": 144,
-              "width": 80,
+              "y": 72,
+              "width": 40,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -86796,9 +86481,9 @@
               "orders-tab"
             ],
             "rect4": {
-              "x": 172,
-              "y": 144,
-              "width": 112,
+              "x": 136,
+              "y": 72,
+              "width": 52,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -86813,9 +86498,9 @@
               "orders-tab"
             ],
             "rect4": {
-              "x": 292,
-              "y": 144,
-              "width": 116,
+              "x": 192,
+              "y": 72,
+              "width": 52,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -86829,8 +86514,8 @@
             "classes": [],
             "rect4": {
               "x": 128,
-              "y": 188,
-              "width": 104,
+              "y": 116,
+              "width": 96,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -86846,7 +86531,7 @@
             ],
             "rect4": {
               "x": 248,
-              "y": 188,
+              "y": 116,
               "width": 68,
               "height": 44
             },
@@ -86863,7 +86548,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 188,
+              "y": 116,
               "width": 80,
               "height": 44
             },
@@ -86880,7 +86565,7 @@
             ],
             "rect4": {
               "x": 400,
-              "y": 188,
+              "y": 116,
               "width": 112,
               "height": 44
             },
@@ -86897,7 +86582,7 @@
             ],
             "rect4": {
               "x": 516,
-              "y": 188,
+              "y": 116,
               "width": 76,
               "height": 44
             },
@@ -86914,7 +86599,7 @@
             ],
             "rect4": {
               "x": 600,
-              "y": 188,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -86931,7 +86616,7 @@
             ],
             "rect4": {
               "x": 648,
-              "y": 188,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -86946,7 +86631,7 @@
             "classes": [],
             "rect4": {
               "x": 696,
-              "y": 188,
+              "y": 116,
               "width": 44,
               "height": 44
             },
@@ -86954,41 +86639,6 @@
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-active",
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 188,
-              "y": 248,
-              "width": 48,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgb(255, 107, 74)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 240,
-              "y": 248,
-              "width": 76,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(245, 241, 235, 0.66) rgba(245, 241, 235, 0.66) rgba(0, 0, 0, 0)",
-            "borderRadius": "0px"
           }
         ]
       }
@@ -108616,7 +108266,7 @@
       }
     },
     "wide:/app/orders": {
-      "signatureSha256": "1a3ab11ad890f6158ef6a209f0e31f37bc4f2888f217de12c6da21c5eebe0627",
+      "signatureSha256": "48b92a0bcf36c9d7e81e43b26c4b51142bba0d3cb2c9dcb638140a262fe12aa7",
       "contract": {
         "path": "/app/orders",
         "viewport": "wide",
@@ -108635,11 +108285,11 @@
         },
         "mainVisible": true,
         "h1Text": "Pedidos",
-        "stableVisibleTextLengthBand": 768,
-        "visibleInteractiveCount": 31,
-        "visibleSectionCount": 2,
+        "stableVisibleTextLengthBand": 704,
+        "visibleInteractiveCount": 29,
+        "visibleSectionCount": 1,
         "visibleDialogCount": 0,
-        "visibleLandmarkCount": 7,
+        "visibleLandmarkCount": 6,
         "visualAnchors": [
           {
             "tag": "section",
@@ -108653,9 +108303,9 @@
             ],
             "rect4": {
               "x": 120,
-              "y": 108,
+              "y": 72,
               "width": 1752,
-              "height": 772
+              "height": 832
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -108738,30 +108388,13 @@
             ],
             "rect4": {
               "x": 120,
-              "y": 108,
+              "y": 72,
               "width": 1752,
-              "height": 56
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "header",
-            "id": null,
-            "classes": [
-              "sfi__head"
-            ],
-            "rect4": {
-              "x": 120,
-              "y": 176,
-              "width": 88,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
+            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgba(255, 255, 255, 0.1)",
             "borderRadius": "0px"
           },
           {
@@ -108773,31 +108406,13 @@
             ],
             "rect4": {
               "x": 520,
-              "y": 164,
+              "y": 116,
               "width": 1352,
-              "height": 716
+              "height": 788
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(245, 241, 235, 0.66)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "section",
-            "id": null,
-            "classes": [
-              "sfi",
-              "sfi--quiet"
-            ],
-            "rect4": {
-              "x": 120,
-              "y": 176,
-              "width": 384,
-              "height": 60
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235)",
             "borderRadius": "0px"
           },
           {
@@ -109102,7 +108717,7 @@
             ],
             "rect4": {
               "x": 1728,
-              "y": 116,
+              "y": 72,
               "width": 140,
               "height": 44
             },
@@ -109119,7 +108734,7 @@
             ],
             "rect4": {
               "x": 120,
-              "y": 116,
+              "y": 72,
               "width": 80,
               "height": 44
             },
@@ -109136,7 +108751,7 @@
             ],
             "rect4": {
               "x": 200,
-              "y": 116,
+              "y": 72,
               "width": 112,
               "height": 44
             },
@@ -109153,7 +108768,7 @@
             ],
             "rect4": {
               "x": 320,
-              "y": 116,
+              "y": 72,
               "width": 116,
               "height": 44
             },
@@ -109168,7 +108783,7 @@
             "classes": [],
             "rect4": {
               "x": 932,
-              "y": 116,
+              "y": 72,
               "width": 252,
               "height": 44
             },
@@ -109185,7 +108800,7 @@
             ],
             "rect4": {
               "x": 1204,
-              "y": 116,
+              "y": 72,
               "width": 76,
               "height": 44
             },
@@ -109202,7 +108817,7 @@
             ],
             "rect4": {
               "x": 1280,
-              "y": 116,
+              "y": 72,
               "width": 88,
               "height": 44
             },
@@ -109219,7 +108834,7 @@
             ],
             "rect4": {
               "x": 1368,
-              "y": 116,
+              "y": 72,
               "width": 120,
               "height": 44
             },
@@ -109236,7 +108851,7 @@
             ],
             "rect4": {
               "x": 1488,
-              "y": 116,
+              "y": 72,
               "width": 84,
               "height": 44
             },
@@ -109253,7 +108868,7 @@
             ],
             "rect4": {
               "x": 1576,
-              "y": 116,
+              "y": 72,
               "width": 44,
               "height": 44
             },
@@ -109270,7 +108885,7 @@
             ],
             "rect4": {
               "x": 1624,
-              "y": 116,
+              "y": 72,
               "width": 44,
               "height": 44
             },
@@ -109285,7 +108900,7 @@
             "classes": [],
             "rect4": {
               "x": 1672,
-              "y": 116,
+              "y": 72,
               "width": 44,
               "height": 44
             },
@@ -109293,41 +108908,6 @@
             "color": "rgba(245, 241, 235, 0.66)",
             "borderColor": "rgba(0, 0, 0, 0)",
             "borderRadius": "12px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "is-active",
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 216,
-              "y": 180,
-              "width": 48,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgb(245, 241, 235)",
-            "borderColor": "rgb(245, 241, 235) rgb(245, 241, 235) rgb(255, 107, 74)",
-            "borderRadius": "0px"
-          },
-          {
-            "tag": "button",
-            "id": null,
-            "classes": [
-              "sfi__tab"
-            ],
-            "rect4": {
-              "x": 268,
-              "y": 180,
-              "width": 76,
-              "height": 32
-            },
-            "backgroundColor": "rgba(0, 0, 0, 0)",
-            "color": "rgba(245, 241, 235, 0.66)",
-            "borderColor": "rgba(245, 241, 235, 0.66) rgba(245, 241, 235, 0.66) rgba(0, 0, 0, 0)",
-            "borderRadius": "0px"
           }
         ]
       }
