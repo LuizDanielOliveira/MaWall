@@ -170,6 +170,21 @@ describe('ajustes do pedido: as contas de dinheiro (10/11/2026)', () => {
       ).toBe('SURCHARGE_LIMIT');
       expect(planPanelSurcharge([])).toBeNull();
     });
+
+    it('nao usa o nome da taxa de entrega nem o da linha do canal', () => {
+      for (const name of [' Taxa de entrega ', 'TAXA DE ENTREGA']) {
+        expect(
+          codeOf(() => planPanelSurcharge([{ name, amountCents: 300 }])),
+        ).toBe('SURCHARGE_NAME_INVALID');
+      }
+      expect(
+        codeOf(() =>
+          planPanelSurcharge([
+            { name: 'Outros valores do canal', amountCents: 300 },
+          ]),
+        ),
+      ).toBe('SURCHARGE_NAME_INVALID');
+    });
   });
 
   describe('quem precisa do gerente', () => {

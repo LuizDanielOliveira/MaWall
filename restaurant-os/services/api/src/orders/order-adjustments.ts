@@ -105,6 +105,16 @@ export function planPanelDiscount(
 
 export type PanelSurchargeInput = { name: string; amountCents: number };
 
+/**
+ * NOMES QUE JA SAO DE OUTRA LINHA DA CONTA (11/11/2026). A comanda poe o motivo
+ * da taxa trocada na linha "Taxa de entrega" e a nota fiscal trata essa linha
+ * como frete; um acrescimo com o mesmo nome se passaria pela taxa nos dois.
+ */
+const RESERVED_LINE_NAMES = new Set([
+  'taxa de entrega',
+  'outros valores do canal',
+]);
+
 export function planPanelSurcharge(
   surcharges: readonly PanelSurchargeInput[] | null | undefined,
 ): { name: string; cents: number } | null {
@@ -114,7 +124,11 @@ export function planPanelSurcharge(
   }
   const [only] = surcharges;
   const name = typeof only.name === 'string' ? only.name.trim() : '';
-  if (name.length < 1 || name.length > SURCHARGE_NAME_MAX) {
+  if (
+    name.length < 1 ||
+    name.length > SURCHARGE_NAME_MAX ||
+    RESERVED_LINE_NAMES.has(name.toLowerCase())
+  ) {
     throw refusal(
       'SURCHARGE_NAME_INVALID',
       `O nome do acréscimo tem de 1 a ${SURCHARGE_NAME_MAX} caracteres.`,
