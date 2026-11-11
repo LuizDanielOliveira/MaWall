@@ -250,6 +250,12 @@
 .orders-workbench .orders-store[open] > summary {
   background: var(--orders-soft, var(--ros-surface));
 }
+.orders-workbench .orders-store > summary > .orders-store-label {
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
 .orders-workbench .orders-store-dot {
   flex: 0 0 auto;
   inline-size: 9px;
@@ -644,66 +650,38 @@
   border-radius: 8px;
 }
 
-/* O VAZIO TEM FORMA — e a forma e a das linhas que faltam.
-   Antes era texto centralizado num retangulo de 260px sem contorno nenhum: no
-   tablet, as 15h, com a fila zerada, aquilo le como tela quebrada e nao como
-   "nao ha nada aqui". A primeira cura foi o TRACEJADO (`1px dashed
-   var(--ros-border-strong)`); desde 12/10/2026 a forma e um cartao de filete
-   SOLIDO de 1px (`--ros-border`), porque o tracejado lia como area de soltar
-   (ver "UM VAZIO SO", abaixo).
-
-   AS MEDIDAS SAO AS DA CONTA, nao numeros novos: `min-block-size: 190px` e
-   `gap: 7px` sao os de `.cash-movements-empty` / `.cash-empty` /
-   `.cash-access-state`. Pedidos usava 260px e 6px — um terceiro par de valores
-   para a mesma ideia. O `padding: 24px` do substrato ja e o mesmo 24px da
-   Conta, entao nao ha o que redeclarar.
-
-   O FUNDO E O RAIO SAO OS DA PROPRIA LINHA: `--ros-canvas-soft` e
-   `--ros-radius-sm` (0,75rem = 12px, o raio de `.order-row`, NAO o `-md` de
-   16px). A caixa vazia ocupa o lugar das linhas com a forma das linhas.
-   Medido nos dois temas, trocar o fundo de `--ros-canvas` para
-   `--ros-canvas-soft` nao piora o texto: o corpo sai de 4,54:1 para 4,65:1 no
-   claro e de 7,48:1 para 7,19:1 no escuro, e o titulo fica em 15,95:1 e
-   14,95:1. O filete e decorativo, nao carrega informacao nenhuma que o texto
-   ja nao diga, entao a WCAG 1.4.11 nao o cobra.
-
-   AS MARGENS ALINHAM A PEGADA, mas nao prometem exatidao ao pixel. A lista tem
-   `padding: 0 14px 12px 0` e `scrollbar-gutter: stable`: o vazio e IRMAO dela
-   (OrdersList devolve um OU outro, nunca aninhados), entao nasceria 14px mais
-   largo e 12px mais baixo do que a area onde as linhas pousam. As duas margens
-   fecham essa diferenca. O que CSS nao sabe medir e a largura da barra de
-   rolagem reservada pelo `scrollbar-gutter`, que varia por plataforma — entao
-   o alinhamento e exato no eixo vertical e aproximado por uma largura de barra
-   no horizontal. Esta frase existe para a proxima pessoa nao caçar um bug que
-   e do navegador, nao da folha.
+/* O VAZIO E TEXTO (Onda 1, prototipo `fila-vazia`): titulo e uma frase,
+   alinhados com o rotulo dos grupos, sem caixa. A coluna da comanda continua
+   ao lado com o texto de espera dela.
 
    POR QUE NESTA FOLHA E NAO EM orders-v3.css: `.orders-list-state` casa
-   `/\.orders-list\b/` porque `\b` casa ANTES do hifen, e
-   `orders-nothing-hidden-contract.test.mjs` proibe `min-block-size` (entre
-   outras dez) para qualquer seletor que case — lendo APENAS orders-v3.css.
-   Esta folha entrou na lista fixa de `check-web-design-contract.mjs` no MESMO
-   commit, para que morar aqui nao signifique escapar da proibicao de
-   gradiente.
+   `/\.orders-list/`, e o contrato de geometria da rota proibe altura e
+   posicao para quem case, lendo so orders-v3.css.
 
-   MOVIMENTO: NENHUM, e por decisao. O estado vazio aparece por MONTAGEM, e
-   montagem acontece a cada chegada de pagina do polling — uma entrada animada
-   piscaria a cada refresh sem nada ter acontecido. */
+   MOVIMENTO: NENHUM. O vazio aparece por MONTAGEM, e montagem acontece a
+   cada chegada de pagina do polling. */
 .orders-workbench .orders-list-state {
-  min-block-size: 190px;
-  gap: 7px;
-  margin-block-end: 12px;
-  margin-inline-end: 14px;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-canvas-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  min-block-size: 0;
+  margin: 3.5rem 14px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  text-align: start;
 }
-
-/* A frase para de esticar pela coluna inteira. A Conta segura o corpo do vazio
-   em 420px e o corpo do cabecalho de grupo em 62ch; em Pedidos nao havia
-   guarda nenhuma, entao a mensagem virava uma linha longa e fina no meio de
-   uma caixa vazia. `ch` e nao px porque a medida que importa e de TEXTO. */
+.orders-workbench .orders-list-state strong {
+  color: var(--ros-text);
+  font-size: 1.0625rem;
+}
 .orders-workbench .orders-list-state span {
   max-inline-size: 42ch;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 

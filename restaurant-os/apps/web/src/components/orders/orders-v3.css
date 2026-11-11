@@ -250,97 +250,41 @@
 }
 
 /* ==========================================================================
-   GRUPOS — cabecalho que acompanha a rolagem e contagem honesta
+   GRUPOS — rotulo e contagem, sem banda (Onda 1, 11/11/2026)
    ========================================================================== */
 
+/*
+ * O grupo e um ROTULO com a contagem ao lado ("Precisa de voce 3"), como no
+ * prototipo aprovado. A banda opaca e o `sticky` existiam porque a lista
+ * rolava; agora ela pagina, e o rotulo se repete no alto da pagina quando o
+ * grupo continua nela. O fio entre grupos sai: o respiro do rotulo separa.
+ */
 .orders-center .orders-group {
   display: flex;
   flex-direction: column;
-  /* O GRUPO SE SEPARA POR FIO, NAO POR CAIXA — a lingua da Conta.
-     `.commerce-v2 .cash-exceptions-head` faz exatamente isto: 0,6rem de
-     respiro e um filete de 1px em CIMA. Borda de cima e CATEGORIA na
-     gramatica da casa, e o grupo E a categoria. A borda ESQUERDA desta tela
-     ja pertence ao ESTADO de cada linha (`.order-row-edge`, 4px), e um
-     trilho vertical de grupo correria paralelo a uma cor que significa
-     outra coisa: duas barras verticais e nenhuma gramatica para separa-las.
-     O `gap: 0.375rem` que estava aqui nao sumiu — mudou de dono e virou
-     `padding-block-start` em `.orders-group-rows`. A soma renderizada e a
-     mesma. */
-  padding-block-start: 0.6rem;
-  border-block-start: 1px solid var(--ros-border);
 }
 
-/*
- * O cabecalho e `sticky` DENTRO da lista que rola: ao percorrer "Em producao"
- * o operador continua vendo de que grupo aquelas linhas sao. Sticky nao cria
- * contexto de rolagem nem clipa nada — ele so nao deixa o rotulo subir.
- */
 .orders-center .orders-group-head {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 20;
-  /* OPACO DE PROPOSITO: o cabecalho gruda no topo enquanto as linhas passam
-     por baixo dele. Com fundo translucido (o que acontecia no tema escuro) o
-     operador le duas linhas sobrepostas exatamente no momento em que precisa
-     saber em que grupo esta. O tom do grupo entra como sombra INTERNA sobre
-     esta base opaca, porque a folha nao pode usar gradiente. */
-  /* A DECLARACAO QUE O COMENTARIO ACIMA DEFENDE ESTAVA MORTA.
-     Ela era `background-color: var(--ros-surface)` na linha de cima e, sete
-     linhas abaixo, na MESMA regra, um `background:` abreviado a reescrevia
-     para `--ros-canvas-soft` — o abreviado zera todas as partes do fundo,
-     inclusive a cor. O comentario explicava por que o cabecalho precisa ser
-     OPACO (ele gruda no topo enquanto as linhas passam por baixo) e a linha
-     que garantia isso nunca chegou a valer um pixel.
-     Agora ha um fundo so, e ele e o opaco que o comentario pede. */
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.5rem;
-  /* BANDA, NAO CAIXA. O cabecalho era um objeto fechado (`border: 1px solid`
-     mais `border-radius: 10px`): no pico do jantar sao tres a cinco molduras
-     empilhadas na coluna, e o 10px nao rimava com raio nenhum da casa
-     (--ros-radius-sm 0.75rem / md 1rem / lg 1.5rem). A Conta resolve o MESMO
-     problema — dizer onde as linhas comecam enquanto a rolagem corre — com
-     um fio so, embaixo.
-     O FIO NAO FURA A OPACIDADE que o comentario acima defende: ele e a borda
-     DESTA caixa, pintada junto com ela. Nao ha pseudo-elemento, nao ha
-     `z-index` e nao ha cor translucida.
-     `padding-inline: 0` poe o rotulo na beira da COLUNA, alinhado com
-     `.orders-list-heading` e `.orders-list-compass`, que ja tem recuo
-     inicial zero. Ele nao alinha com o texto das linhas, que comeca 16px
-     adentro (4px de coluna de estado mais 12px do corpo) — e nao deve:
-     quem encabeca uma lista fica fora dela. */
-  padding-block: 0.4rem;
-  padding-inline: 0;
-  border-block-end: 1px solid var(--ros-border);
-  background: var(--ros-surface);
-  color: var(--ros-text-muted);
-}
-
-/* "Decidir agora" e o unico grupo com fundo proprio: ele tem prazo correndo. */
-.orders-center .orders-group-head[data-tone="info"] {
-  /* Sem `border-color: transparent`: ele existia para esconder QUATRO bordas
-     quando o cabecalho era caixa. Sobrou uma, e ela e o FIO — esconde-la
-     apagaria a separacao justamente no grupo que tem prazo correndo.
-     E sem a segunda copia de `background-color: var(--ros-surface)`: a
-     regra-base ja a declara, e o que distingue este grupo e o `box-shadow`
-     interno e a tinta, nao um fundo repetido. */
-  box-shadow: inset 0 0 0 100vmax var(--ros-info-soft);
-  color: var(--ros-info-strong);
+  padding: 0.75rem 0.875rem 0.3125rem;
+  color: var(--ros-text-soft);
 }
 
 .orders-center .orders-group-kicker {
-  font-size: 0.6875rem;
-  font-weight: 820;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .orders-center .orders-group-count,
 .orders-center .orders-group-deadline {
   font-family: var(--ros-font-mono);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
 }
 
 .orders-center .orders-group-deadline {
@@ -370,57 +314,53 @@
 .orders-center .orders-group-rows {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  /* O ar que o `gap` do grupo carregava, agora por dentro: o fio do cabecalho
-     encosta no bloco de linhas e os dois rolam como uma peca so. */
-  padding-block-start: 0.375rem;
+  gap: 2px;
 }
 
 /* ==========================================================================
-   A LINHA — nada corta
+   A LINHA — duas faixas, nada cortado
    ========================================================================== */
 
+/*
+ * Faixa 1: codigo, nome, NOVO e o pouso; a direita o tempo ou a situacao.
+ * Faixa 2: origem, tipo, marca, itens e idade; a direita o total.
+ * Faixa 3 (so se ha selo): cancelamento, conclusao, agendado e dinheiro.
+ *
+ * Sem caixa: a linha e transparente, acende no hover e o pedido ABERTO ganha
+ * a superficie. A beira de estado saiu (prototipo): o estado tinge o texto
+ * do tempo, que e o que o operador le.
+ */
 .orders-center .order-row {
-  display: grid;
-  grid-template-columns: 4px minmax(0, 1fr) auto;
-  grid-auto-rows: max-content;
-  align-items: stretch;
-  min-block-size: 62px;
-  padding: 0;
-  gap: 0;
-  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-block-size: 0;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none;
   text-align: start;
 }
 
-/* UM TOM POR LINHA, DECLARADO UMA VEZ SO.
-   Ate aqui cada consumidor do estado escolhia a propria cor: a faixa em cinco
-   regras, a brasa do toque em outra, a pilula em outra. Quando o tom de
-   "atrasado" muda, quem esquece de uma das copias produz uma linha que diz
-   duas coisas ao mesmo tempo.
-   Agora o estado declara o PAR na raiz da linha e todo mundo consome. E um
-   PAR, nao um trio: a Conta tem tambem um tom de preenchimento porque o
-   recibo tem um botao cheio; a linha de Pedidos nao tem palavra de acao
-   nenhuma, entao um terceiro tom nasceria sem consumidor.
-   Os seis valores abaixo sao os de hoje, byte a byte — este bloco nao muda um
-   pixel, ele so da nome ao que ja acontecia. */
+/* UM TOM POR LINHA, DECLARADO UMA VEZ SO: o estado declara o PAR na raiz da
+   linha (o tom da brasa do toque e a tinta do tempo) e todo mundo consome. */
 .orders-center .order-row {
   --ord-tone: var(--ros-border-strong);
-  --ord-ink: var(--ros-text-muted);
+  --ord-ink: var(--ros-text-soft);
 }
 
 .orders-center .order-row[data-state="new"] {
   --ord-tone: var(--ros-info);
-  --ord-ink: var(--ros-info-strong);
+  --ord-ink: var(--ros-brand-strong);
 }
 
 .orders-center .order-row[data-state="prep"] {
   --ord-tone: var(--ros-warning);
-  --ord-ink: var(--ros-warning-strong);
 }
 
 .orders-center .order-row[data-state="ready"] {
   --ord-tone: var(--ros-success);
-  --ord-ink: var(--ros-success-strong);
 }
 
 .orders-center .order-row[data-state="late"] {
@@ -433,89 +373,49 @@
   --ord-ink: var(--ros-text-muted);
 }
 
-.orders-center .order-row-edge {
-  border-start-start-radius: 11px;
-  border-end-start-radius: 11px;
-  /* O fallback guarda o caso de a faixa ser usada fora de uma linha com
-     estado: sem ele, um `--ord-tone` ausente apagaria a faixa inteira. */
-  background: var(--ord-tone, var(--ros-border-strong));
+/* Sem `@media (hover)`: a regra do cartao (commerce-v2) que levanta e
+   contorna no hover fica vencida aqui, em qualquer aparelho. */
+.orders-center .order-row:hover {
+  background: var(--orders-soft, var(--ros-canvas-soft));
+  box-shadow: none;
+  transform: none;
 }
 
-/* OS CINCO SELETORES CONTINUAM ESCRITOS, e isso nao e redundancia.
-   `uma-coluna-de-estado-so.contract.test.mjs` procura esta linha por estado,
-   nome por nome: e assim que ele prova que a faixa CONTINUA sendo pintada por
-   `data-state` e nunca por classe de selecao. Se os cinco sumissem, a folha
-   passaria a pintar a faixa por heranca e o contrato perderia o que ele
-   existe para vigiar — a prova viraria "nao achei nada", que e diferente de
-   "esta certo". O corpo e um so porque o tom agora vem do par. */
-.orders-center .order-row[data-state="new"] .order-row-edge,
-.orders-center .order-row[data-state="prep"] .order-row-edge,
-.orders-center .order-row[data-state="ready"] .order-row-edge,
-.orders-center .order-row[data-state="late"] .order-row-edge,
-.orders-center .order-row[data-state="done"] .order-row-edge {
-  background: var(--ord-tone);
+/* O PEDIDO ABERTO: a superficie, e so ela. Sem anel de marca: a cor da casa
+   nao e estado, e o foco do teclado tem o anel do sistema. */
+.orders-center .order-row[data-selected="true"],
+.orders-center .order-row[data-selected="true"]:hover {
+  background: var(--ros-surface);
+  box-shadow: none;
 }
 
-/* Selecao com anel INTERNO: desenhado por dentro, nenhum pai clipado o corta
-   e ele nao empurra layout. */
-/* O PEDIDO ABERTO: uma superficie levantada e UM anel. O fundo tingido de
-   marca somava uma segunda afirmacao de cor sobre uma linha que ja diz o
-   estado pela faixa — e tingia de vermelho um pedido que podia estar pronto.
-   Este anel e o UNICO lugar da lista onde o vermelho da marca aparece, e ele
-   diz "voce esta olhando este", que e foco e nao estado. */
-.orders-center .order-row[data-selected="true"] {
-  background: var(--ros-surface-raised);
-  box-shadow:
-    inset 0 0 0 2px var(--ros-brand),
-    var(--ros-shadow-md);
-}
-
-/* ABERTO E FOCADO, O ANEL DE DENTRO CEDE. A linha e um <button>, e todo
-   botao do painel recebe no foco o `outline` de `operations-shell-v2.css`
-   (com `!important`: nenhuma folha de tela o tira). Por cima do anel interno
-   da selecao, eram dois aneis vermelhos, um dentro e outro fora da linha.
-   Enquanto o teclado esta nela, fica so o de foco — o anel do sistema, que
-   coincide com aquele `outline` — e a sombra que levanta o pedido aberto.
-   Quando o foco sai, o anel da selecao volta. */
+/* ABERTO E FOCADO: o anel de foco do sistema, e so ele. */
 .orders-center .order-row[data-selected="true"]:focus-visible {
   box-shadow: var(--ros-focus-ring), var(--ros-shadow-md);
 }
 
-.orders-center .order-row-body {
+.orders-center .order-row-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.5rem 0.75rem;
-}
-
-.orders-center .order-row-top {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  /* Os selos QUEBRAM para a linha de baixo quando falta espaco; nunca somem. */
-  flex-wrap: wrap;
 }
 
 .orders-center .order-row-code {
+  flex: 0 0 auto;
   font-family: var(--ros-font-mono);
-  font-size: 1rem;
+  font-size: 0.875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
+  white-space: nowrap;
 }
 
-.orders-center .order-row-type {
-  font-style: normal;
-  font-size: 0.75rem;
-  font-weight: 650;
-  color: var(--ros-text-soft);
-}
-
-/* Nome em ate 2 linhas, sem nowrap: era o campo que o iFood mascara virando
-   titulo, e cortado. */
+/* O nome quebra (ate o fim da faixa), nunca corta: e o campo que o iFood
+   mascara, e cortado ele vira outro nome. */
 .orders-center .order-row-name {
-  font-size: 0.875rem;
+  min-inline-size: 0;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--ros-text);
   overflow-wrap: anywhere;
@@ -525,25 +425,153 @@
   color: var(--ros-text-muted);
 }
 
-.orders-center .order-row-metaline {
-  min-inline-size: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+/* O TEMPO OU A SITUACAO, a direita da primeira faixa, no tom do estado. */
+.orders-center .order-row-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-inline-start: auto;
+  color: var(--ord-ink, var(--ros-text-soft));
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.orders-center .order-row-right > :is(
+    .order-acceptance-sla,
+    .order-delay,
+    .order-row-clock,
+    .order-next-chip
+  ) {
+  min-block-size: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.orders-center .order-row-right > .order-acceptance-sla {
+  color: var(--ros-brand-strong);
+}
+
+.orders-center .order-row-right > .order-acceptance-sla:is(.is-warning, .is-overdue),
+.orders-center .order-row-right > .order-delay {
+  color: var(--ros-danger-strong);
+}
+
+.orders-center .order-row-right > .order-row-clock[data-tone="warning"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-row-right > .order-row-clock[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+/* A situacao sem relogio fala na tinta do proprio passo. */
+.orders-center .order-row-right > .order-next-chip[data-tone="info"] {
+  color: var(--ros-info-strong);
+}
+
+.orders-center .order-row-right > .order-next-chip[data-tone="warning"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-row-right > .order-next-chip[data-tone="success"] {
+  color: var(--ros-success-strong);
+}
+
+.orders-center .order-row-right > .order-next-chip[data-tone="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+/* O TOM "brand" VEM DA TABELA e continua vindo (quatro testes o afirmam);
+   aqui ele vira dourado, o canal externo que pede atencao. */
+.orders-center .order-row-right > .order-next-chip[data-tone="brand"] {
+  color: var(--ros-gold-ink);
+}
+
+/* FAIXA 2: ponto da origem, origem, tipo, marca, itens e idade; o total a
+   direita. Quebra em vez de cortar. */
+.orders-center .order-row-line.is-meta {
   flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.orders-center .order-row-line.is-meta
+  > :is(.order-row-type, .order-row-brand, .order-row-meta)::before {
+  content: "·";
+  margin-inline-end: 6px;
+}
+
+.orders-center .order-row .order-origin-badge {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.orders-center .order-row .order-origin-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-end: 8px;
+}
+
+.orders-center .order-row .order-origin-badge[data-origin="link"] .order-origin-dot {
+  background: var(--ros-origin-link-ink);
+}
+
+.orders-center .order-row .order-origin-badge[data-origin="house"] .order-origin-dot {
+  background: var(--ros-origin-house-ink);
+}
+
+.orders-center .order-row-type {
+  font-style: normal;
+}
+
+.orders-center .order-row-line.is-meta .order-row-brand {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .orders-center .order-row-meta {
-  font-size: 0.75rem;
   color: var(--ros-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
+.orders-center .order-row-total {
+  margin-inline-start: auto;
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-soft);
+  white-space: nowrap;
+}
+
+/* FAIXA 3: os selos, so quando existem. */
 .orders-center .order-row-chips {
   display: flex;
-  gap: 0.25rem;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
   min-inline-size: 0;
+}
+
+.orders-center .order-row-chips:empty {
+  display: none;
 }
 
 .orders-center .order-row-chip {
@@ -563,6 +591,7 @@
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--ros-info-strong);
+  white-space: nowrap;
 }
 
 /* Sem filial ativa: o "Novo pedido" diz por que nao abre (ate 2 linhas). */
@@ -609,16 +638,7 @@
   background: var(--ros-info);
 }
 
-/* Coluna do PROXIMO PASSO, alinhada ao topo. */
-.orders-center .order-row-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: flex-start;
-  gap: 0.25rem;
-  padding: 0.5rem 0.75rem 0.5rem 0.375rem;
-}
-
+/* O proximo passo fora da linha (o detalhe tambem usa a pilula). */
 .orders-center .order-next-chip {
   position: relative;
   min-block-size: 1.75rem;
@@ -634,52 +654,9 @@
   white-space: nowrap;
 }
 
-.orders-center .order-next-chip[data-tone="info"] {
-  background: var(--ros-info-soft);
-  color: var(--ros-info-strong);
-}
-
-.orders-center .order-next-chip[data-tone="warning"] {
-  background: var(--ros-warning-soft);
-  color: var(--ros-warning-strong);
-}
-
-.orders-center .order-next-chip[data-tone="success"] {
-  background: var(--ros-success-soft);
-  color: var(--ros-success-strong);
-}
-
-.orders-center .order-next-chip[data-tone="danger"] {
-  background: var(--ros-danger-soft);
-  color: var(--ros-danger-strong);
-}
-
-/* O TOM "brand" VEM DO SERVIDOR e continua vindo: quatro testes afirmam esse
-   valor para o iFood de retirada e de consumo no local, e mudar a string em
-   `orders-next-action.ts` quebraria os quatro sem ganhar nada. O que muda e
-   so a TINTA: o remapeamento cabe inteiro aqui. Dourado porque e o canal
-   externo que exige atencao, e nao porque a marca e vermelha. */
-.orders-center .order-next-chip[data-tone="brand"] {
-  --ord-tone: var(--ros-gold-ink);
-  background: var(--ros-gold-soft);
-  color: var(--ros-gold-ink);
-}
-
 .orders-center .order-row-clock {
-  font-family: var(--ros-font-mono);
-  font-size: 0.875rem;
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ros-text-soft);
   white-space: nowrap;
-}
-
-.orders-center .order-row-clock[data-tone="warning"] {
-  color: var(--ros-warning-strong);
-}
-
-.orders-center .order-row-clock[data-tone="danger"] {
-  color: var(--ros-danger-strong);
 }
 
 /* Selo de origem: o ponto e a marca (iFood, loja), o par fundo/tinta e o que
@@ -2316,7 +2293,7 @@
   }
 }
 
-.orders-center .order-row[data-operational-change] .order-row-edge {
+.orders-center .order-row[data-operational-change] .order-row-right {
   animation: orders-edge-ember var(--ros-duration-spring)
     var(--ros-ease-spring) both;
 }
@@ -2332,7 +2309,7 @@
 
   /* A labareda para. O seletor carrega o atributo porque o contrato le o
      SELETOR, nunca o corpo — `animation: none` sem ele reprovaria. */
-  .orders-center .order-row[data-operational-change] .order-row-edge {
+  .orders-center .order-row[data-operational-change] .order-row-right {
     animation: none;
   }
 

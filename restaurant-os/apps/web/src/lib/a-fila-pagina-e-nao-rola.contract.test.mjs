@@ -25,6 +25,14 @@ const ler = (rel) => readFile(new URL(rel, web), "utf8");
 const bancada = await ler("components/orders/orders-workbench.css");
 const central = await ler("components/orders/OrdersCenter.tsx");
 const gancho = await ler("components/orders/use-orders-queue-pages.ts");
+const v3 = await ler("components/orders/orders-v3.css");
+const tokens = await ler("design-system/v2/tokens.css");
+const fundacoes = await ler("design-system/v2/foundations.css");
+const cem = await ler("design-system/v2/design-100.css");
+const portao = await readFile(
+  new URL("../../../../scripts/check-web-design-contract.mjs", import.meta.url),
+  "utf8",
+);
 
 function corpo(folha, agulha) {
   const de = folha.indexOf(agulha);
@@ -75,4 +83,44 @@ test("a linha de impressao fica fora das duas fronteiras de dados", () => {
   assert.ok(fila > 0 && detalhe > 0);
   const fimDaFila = central.indexOf("</RemoteDataBoundary>", fila);
   assert.ok(linha > fimDaFila && linha < detalhe, "o vigia da impressao entrou numa fronteira");
+});
+
+test("o grupo e um rotulo com contagem, sem banda e sem sticky", () => {
+  const cabeca = corpo(v3, ".orders-center .orders-group-head {\n");
+  assert.doesNotMatch(cabeca, /position:\s*sticky/);
+  assert.doesNotMatch(cabeca, /background:/);
+  assert.doesNotMatch(v3, /\.orders-group-head\[data-tone="info"\]/);
+});
+
+test("o vazio da fila e texto, sem caixa e sem movimento", () => {
+  /* `.orders-list-state` casa `/\.orders-list\b/`: a geometria dele mora na
+     bancada, nunca na folha da rota. */
+  assert.doesNotMatch(v3, /\.orders-list-state/);
+  const vazio = corpo(bancada, ".orders-workbench .orders-list-state {\n");
+  assert.doesNotMatch(vazio, /border:\s*1px/);
+  assert.doesNotMatch(vazio, /animation|transition/);
+  assert.doesNotMatch(bancada, /@keyframes/);
+});
+
+test("a bancada esta na lista FIXA do portao de desenho", () => {
+  assert.match(
+    portao,
+    /"apps\/web\/src\/components\/orders\/orders-workbench\.css"/,
+    "a bancada recebeu desenho e ficou fora do portao de desenho",
+  );
+});
+
+test("todo token --ros-* da bancada existe de verdade", () => {
+  const definidos = new Set(
+    [
+      ...`${tokens}\n${fundacoes}\n${cem}`.matchAll(/(--ros-[a-z0-9-]+)\s*:/g),
+    ].map((m) => m[1]),
+  );
+  const citados = new Set(
+    [...bancada.matchAll(/var\((--ros-[a-z0-9-]+)/g)].map((m) => m[1]),
+  );
+  assert.ok(citados.size >= 10, `poucos tokens citados: ${citados.size}`);
+  for (const token of citados) {
+    assert.ok(definidos.has(token), `${token} nao existe no design system`);
+  }
 });

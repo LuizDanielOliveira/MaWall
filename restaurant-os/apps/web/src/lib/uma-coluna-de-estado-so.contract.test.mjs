@@ -114,22 +114,26 @@ test("o cartao nao reserva uma beira grossa para cor nenhuma", () => {
   );
 });
 
-test("a faixa de estado continua de pe, e e a unica", () => {
-  // A trilha da grade existe...
-  assert.match(v3, /grid-template-columns:\s*4px /);
-  assert.match(v3, /\.order-row-edge \{/);
-  // ...e o raio interno dela so fecha com borda de 1px, que e o argumento
-  // inteiro desta etapa. Se alguem mudar um dos dois, o par tem de mudar
-  // junto.
-  assert.match(v3, /border-start-start-radius:\s*11px;/);
-  assert.match(v3, /border-radius:\s*12px;/);
-  // E ela e pintada por data-state, nunca por classe de selecao.
-  for (const estado of ["new", "prep", "ready", "late", "done"]) {
+test("sem beira de estado: o estado tinge o TEMPO da linha (Onda 1)", () => {
+  /*
+   * O prototipo aprovado tirou a faixa de 4px. O estado continua sendo lido de
+   * `data-state`, nunca da classe de selecao, e agora vai para a tinta do
+   * texto do tempo (`--ord-ink`), que e o que o operador le.
+   */
+  assert.doesNotMatch(v3, /\.order-row-edge/, "a beira de estado voltou");
+  assert.doesNotMatch(v3, /grid-template-columns:\s*4px /);
+  for (const estado of ["new", "late", "done"]) {
     assert.ok(
-      v3.includes(`.order-row[data-state="${estado}"] .order-row-edge`),
-      `a faixa perdeu o estado ${estado}`,
+      v3.includes(`.order-row[data-state="${estado}"] {`),
+      `o estado ${estado} perdeu a tinta`,
     );
   }
+  assert.match(
+    v3,
+    /\.orders-center \.order-row-right \{[^}]*color:\s*var\(--ord-ink/,
+    "o tempo da linha nao le a tinta do estado",
+  );
+  assert.match(v3, /\.orders-center \.order-row \{[^}]*border-radius:\s*14px;/);
 });
 
 test("atrasado, critico e aceite vencido NAO foram apagados", () => {
@@ -144,5 +148,11 @@ test("atrasado, critico e aceite vencido NAO foram apagados", () => {
   assert.ok(
     contorno(styles, ".is-acceptance-overdue"),
     "aceite vencido perdeu o contorno",
+  );
+  // Na linha de duas faixas eles falam no TEMPO, no tom de perigo, com a
+  // palavra escrita ("Atrasado", "Critico", "Aceite vencido"): nao e so cor.
+  assert.match(
+    v3,
+    /\.order-row-right > \.order-acceptance-sla:is\(\.is-warning, \.is-overdue\),\s*\.orders-center \.order-row-right > \.order-delay \{\s*color:\s*var\(--ros-danger-strong\);/,
   );
 });
