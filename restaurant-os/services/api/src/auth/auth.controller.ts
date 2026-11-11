@@ -38,6 +38,8 @@ import {
   VerifyMfaFactorDto,
 } from './dto/mfa.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PermissionGuard } from './guards/permission.guard';
+import { RequirePermissions } from './decorators/require-permissions.decorator';
 import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaService } from './mfa.service';
@@ -343,7 +345,9 @@ export class AuthController {
    */
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
-  @UseGuards(JwtAuthGuard)
+  // So quem mexe em conta pede aprovacao (revisao do #527): o garcom nao chama.
+  @RequirePermissions('bill.discount.apply')
+  @UseGuards(JwtAuthGuard, PermissionGuard)
   @SkipHttpIdempotency({
     reason: 'ONE_TIME_SECRET',
     justification:
@@ -366,7 +370,8 @@ export class AuthController {
 
   /** Quem pode aprovar esta acao nesta loja (nome e cargo, sem mais nada). */
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @UseGuards(JwtAuthGuard)
+  @RequirePermissions('bill.discount.apply')
+  @UseGuards(JwtAuthGuard, PermissionGuard)
   @Get('step-up/approvers')
   listApprovers(
     @CurrentUser() user: JwtPayload,

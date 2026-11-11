@@ -599,24 +599,40 @@ export class MfaService {
   }
 
   /**
-   * O GERENTE CONFIRMA NA TELA DO CAIXA (10/11/2026).
+   * O GERENTE CONFIRMA NA TELA DO CAIXA (10/11/2026; trava revista em 11/11).
    *
-   * O mesmo caminho do step-up — trava de login lida ANTES do codigo, codigo
-   * errado contando na conta DO GERENTE, passo de tempo do TOTP consumido (o
-   * mesmo codigo nao aprova duas vezes) — com o sujeito trocado: quem prova e
-   * o aprovador, quem pediu fica na trilha. So TOTP: o codigo de recuperacao e
-   * do titular e nao se digita na tela de outra pessoa.
+   * So TOTP (o codigo de recuperacao e do titular e nao se digita na tela de
+   * outra pessoa), e o passo de tempo do TOTP e consumido: o mesmo codigo nao
+   * aprova duas vezes.
+   *
+   * O CODIGO ERRADO AQUI NAO TOCA A TRAVA DE LOGIN DO GERENTE. Na primeira
+   * versao esta rota reusava `verifySubjectFactor`, e qualquer sessao (um
+   * garcom) trancava o login do dono com dez codigos errados - a mesma
+   * alavanca de negacao de servico que o AUTH-04 desarmou, agora entre
+   * pessoas. A falha vai para `onFailed` (a trilha de quem pediu), e a trava
+   * e so das APROVACOES (`ApprovalGrantService.assertApprovalsOpen`).
    */
   async verifyApproverCode(
     approver: { id: string; tenantId: string; branchId: string | null },
     code: string,
     onVerified: (tx: Prisma.TransactionClient) => Promise<unknown>,
+    onFailed: () => Promise<unknown>,
   ) {
-    await this.verifySubjectFactor(
-      approver,
-      { type: MfaFactorType.TOTP, code },
-      (tx) => onVerified(tx),
-    );
+    let prepared: PreparedFactor;
+    try {
+      prepared = await this.prepareFactor(approver.id, {
+        type: MfaFactorType.TOTP,
+        code,
+      });
+    } catch (error) {
+      if (error instanceof UnauthorizedException) await onFailed();
+      throw error;
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockUser(tx, approver.tenantId, approver.id);
+      await this.consumePreparedFactor(tx, approver.id, prepared, approver);
+      await onVerified(tx);
+    });
   }
 
   private async verifySubjectFactor(

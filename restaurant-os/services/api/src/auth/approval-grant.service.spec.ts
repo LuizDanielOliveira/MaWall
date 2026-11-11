@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { ApprovalGrantService } from './approval-grant.service';
+import {
+  APPROVAL_FAIL_WINDOW_MS,
+  ApprovalGrantService,
+} from './approval-grant.service';
 
 /**
  * A APROVACAO DO GERENTE NA TELA DO CAIXA (10/11/2026): quem pode aprovar, o
@@ -23,6 +26,8 @@ function harness(
   overrides: {
     approver?: Record<string, unknown> | null;
     mfaEnabled?: boolean;
+    /** Falhas recentes na trilha (mais nova primeiro), para a trava. */
+    recentFailures?: Array<{ userId: string; createdAt: Date }>;
   } = {},
 ) {
   const created: Array<Record<string, unknown>> = [];
@@ -65,13 +70,25 @@ function harness(
     ),
   };
   const stepUp = { require: jest.fn().mockResolvedValue(undefined) };
+  const failures: Array<Record<string, unknown>> = [];
+  const prisma = {
+    auditLog: {
+      findMany: jest
+        .fn<Promise<unknown>, [{ where: Record<string, unknown> }]>()
+        .mockResolvedValue(overrides.recentFailures ?? []),
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+        failures.push(data);
+        return Promise.resolve(data);
+      }),
+    },
+  };
   const service = new ApprovalGrantService(
-    {} as never,
+    prisma as never,
     users as never,
     mfa as never,
     stepUp as never,
   );
-  return { service, users, mfa, stepUp, created, audits };
+  return { service, users, mfa, stepUp, created, audits, prisma, failures };
 }
 
 const INPUT = {
@@ -89,6 +106,7 @@ describe('ApprovalGrantService.approve', () => {
     expect(mfa.verifyApproverCode).toHaveBeenCalledWith(
       { id: 'gerente-1', tenantId: 'tenant-1', branchId: 'branch-1' },
       '123456',
+      expect.any(Function),
       expect.any(Function),
     );
     expect(result.approver).toEqual({ id: 'gerente-1', name: 'Marcos' });
@@ -181,15 +199,88 @@ describe('ApprovalGrantService.approve', () => {
     expect(mfa.verifyApproverCode).not.toHaveBeenCalled();
   });
 
-  it('codigo errado nao cria comprovante', async () => {
-    const { service, mfa, created } = harness();
-    mfa.verifyApproverCode.mockRejectedValueOnce(
-      new Error('MFA_FACTOR_INVALID'),
+  it('codigo errado nao cria comprovante e a trilha diz quem digitou', async () => {
+    const { service, mfa, created, failures } = harness();
+    mfa.verifyApproverCode.mockImplementationOnce(
+      async (
+        _subject: unknown,
+        _code: string,
+        _onVerified: unknown,
+        onFailed: () => Promise<unknown>,
+      ) => {
+        await onFailed();
+        throw new Error('MFA_FACTOR_INVALID');
+      },
     );
     await expect(service.approve(CAIXA, INPUT)).rejects.toThrow(
       'MFA_FACTOR_INVALID',
     );
     expect(created).toHaveLength(0);
+    expect(failures).toEqual([
+      expect.objectContaining({
+        action: 'auth.approval_failed',
+        userId: 'caixa-1',
+        entity: 'User',
+        entityId: 'gerente-1',
+        metadata: {
+          action: 'bill.discount.high',
+          amountCents: 6_000,
+          approverUserId: 'gerente-1',
+          requestedByUserId: 'caixa-1',
+          selfApproved: false,
+        },
+      }),
+    ]);
+  });
+
+  it('5 erros do mesmo caixa travam o par; o login do gerente nem e lido', async () => {
+    const now = Date.now();
+    const recentFailures = Array.from({ length: 5 }, (_, index) => ({
+      userId: 'caixa-1',
+      createdAt: new Date(now - index * 60_000),
+    }));
+    const { service, mfa, prisma } = harness({ recentFailures });
+    const error: unknown = await service
+      .approve(CAIXA, INPUT)
+      .catch((caught: unknown) => caught);
+    const body = (error as { getResponse: () => unknown }).getResponse() as {
+      code: string;
+      retryAfterSeconds: number;
+    };
+    expect(body.code).toBe('APPROVALS_TEMPORARILY_LOCKED');
+    // O quinto erro (o mais antigo) foi ha 4 min: faltam ~11 min.
+    expect(body.retryAfterSeconds).toBeGreaterThan(10 * 60);
+    expect(body.retryAfterSeconds).toBeLessThanOrEqual(
+      APPROVAL_FAIL_WINDOW_MS / 1_000 - 4 * 60,
+    );
+    expect(mfa.verifyApproverCode).not.toHaveBeenCalled();
+    expect(prisma.auditLog.findMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: 'tenant-1',
+      action: 'auth.approval_failed',
+      entityId: 'gerente-1',
+    });
+  });
+
+  it('4 erros deste caixa ainda deixam tentar; 10 de varios travam o gerente', async () => {
+    const now = Date.now();
+    const four = Array.from({ length: 4 }, () => ({
+      userId: 'caixa-1',
+      createdAt: new Date(now - 1_000),
+    }));
+    await expect(
+      harness({ recentFailures: four }).service.approve(CAIXA, INPUT),
+    ).resolves.toMatchObject({ action: 'bill.discount.high' });
+    const ten = Array.from({ length: 10 }, (_, index) => ({
+      userId: `outro-${index}`,
+      createdAt: new Date(now - 1_000),
+    }));
+    expect(
+      codeOf(
+        await harness({ recentFailures: ten })
+          .service.approve(CAIXA, INPUT)
+          .catch((error: unknown) => error),
+      ),
+    ).toBe('APPROVALS_TEMPORARILY_LOCKED');
   });
 
   it('acao desconhecida e servico acima de 20% sao recusados', async () => {
@@ -303,6 +394,7 @@ describe('ApprovalGrantService.authorizeWithin', () => {
       user: {
         findFirst: jest.fn().mockResolvedValue({ id: 'caixa-1', name: 'Ana' }),
       },
+      auditLog: { create: jest.fn() },
     };
     return { service, stepUp, t };
   }
@@ -343,5 +435,17 @@ describe('ApprovalGrantService.authorizeWithin', () => {
       { action: 'order.delivery_fee.override', amountCents: 0, ref: 'r' },
     );
     expect(stepUp.require).not.toHaveBeenCalled();
+    // Sem comprovante tambem fica na trilha: quem, o que, quanto e onde.
+    expect(t.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'auth.approval_self',
+        userId: 'caixa-1',
+        metadata: {
+          action: 'order.delivery_fee.override',
+          amountCents: 0,
+          ref: 'r',
+        },
+      }) as unknown,
+    });
   });
 });

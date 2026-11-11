@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -40,6 +42,18 @@ const MAX_APPROVAL_CENTS = 10_000_000;
 const MAX_SERVICE_PERCENT = 20;
 
 export type Approver = { id: string; name: string };
+
+/**
+ * A TRAVA DAS APROVACOES (revisao do #527, 11/11/2026). O codigo errado digitado
+ * na tela do caixa NAO toca a trava de LOGIN do gerente: antes, qualquer sessao
+ * trancava o login do dono com dez codigos errados. Aqui a trava e so das
+ * APROVACOES, contada pela trilha `auth.approval_failed`:
+ * - 5 erros do MESMO caixa para o mesmo gerente em 15 min travam esse par;
+ * - 10 erros para o mesmo gerente (de quem for) travam as aprovacoes dele.
+ */
+export const APPROVAL_FAIL_WINDOW_MS = 15 * 60_000;
+export const APPROVAL_FAILS_PER_PAIR = 5;
+export const APPROVAL_FAILS_PER_APPROVER = 10;
 
 function approvalRefusal(code: string, message: string) {
   return new ForbiddenException({ statusCode: 403, code, message });
@@ -140,6 +154,20 @@ export class ApprovalGrantService {
     const grantId = randomUUID();
     const expiresAt = new Date(Date.now() + APPROVAL_TTL_SECONDS * 1_000);
     const requestedByUserId = effectiveActorId(requester);
+    await this.assertApprovalsOpen(
+      requester.tenantId,
+      approver.id,
+      requestedByUserId,
+    );
+    // A trilha de cada tentativa diz quem pediu, quem aprovaria, a acao e o
+    // valor - no acerto e no erro.
+    const trail = {
+      action,
+      amountCents: input.amountCents,
+      approverUserId: approver.id,
+      requestedByUserId,
+      selfApproved: approver.id === requestedByUserId,
+    };
     await this.mfa.verifyApproverCode(
       { id: approver.id, tenantId: approver.tenantId, branchId },
       input.code,
@@ -166,14 +194,24 @@ export class ApprovalGrantService {
             action: 'auth.approval_granted',
             entity: 'ApprovalGrant',
             entityId: grantId,
-            metadata: {
-              action,
-              amountCents: input.amountCents,
-              requestedByUserId,
-            },
+            metadata: trail,
           },
         });
       },
+      () =>
+        this.prisma.auditLog.create({
+          data: {
+            tenantId: requester.tenantId,
+            branchId,
+            // Quem DIGITOU (o pedido saiu da sessao dele); o gerente e a
+            // entidade. E por este par que a trava das aprovacoes conta.
+            userId: requestedByUserId,
+            action: 'auth.approval_failed',
+            entity: 'User',
+            entityId: approver.id,
+            metadata: trail,
+          },
+        }),
     );
 
     return {
@@ -183,6 +221,51 @@ export class ApprovalGrantService {
       expiresAt: expiresAt.toISOString(),
       approver: { id: approver.id, name: approver.name },
     };
+  }
+
+  /** Recusa com `retryAfterSeconds` quando o par ou o gerente estao travados. */
+  private async assertApprovalsOpen(
+    tenantId: string,
+    approverId: string,
+    requesterId: string,
+  ) {
+    const now = Date.now();
+    const recent = await this.prisma.auditLog.findMany({
+      where: {
+        tenantId,
+        action: 'auth.approval_failed',
+        entity: 'User',
+        entityId: approverId,
+        createdAt: { gte: new Date(now - APPROVAL_FAIL_WINDOW_MS) },
+      },
+      select: { userId: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: APPROVAL_FAILS_PER_APPROVER,
+    });
+    // Com menos de 10 no total, `recent` tem TODAS as falhas da janela.
+    const pair = recent.filter((row) => row.userId === requesterId);
+    const blockingAt =
+      recent.length >= APPROVAL_FAILS_PER_APPROVER
+        ? recent[APPROVAL_FAILS_PER_APPROVER - 1].createdAt
+        : pair.length >= APPROVAL_FAILS_PER_PAIR
+          ? pair[APPROVAL_FAILS_PER_PAIR - 1].createdAt
+          : null;
+    if (!blockingAt) return;
+    throw new HttpException(
+      {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        code: 'APPROVALS_TEMPORARILY_LOCKED',
+        message:
+          'Muitos códigos errados para este gerente. Espere um pouco antes de tentar de novo.',
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil(
+            (blockingAt.getTime() + APPROVAL_FAIL_WINDOW_MS - now) / 1_000,
+          ),
+        ),
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 
   /**
@@ -368,7 +451,26 @@ export class ApprovalGrantService {
         },
         select: { id: true, name: true },
       });
-      if (self) return self;
+      if (self) {
+        // Sem comprovante tambem fica na trilha (revisao do #527): quem
+        // autorizou com a propria permissao, o que, quanto e onde.
+        await tx.auditLog.create({
+          data: {
+            tenantId: requester.tenantId,
+            branchId: requester.branchId ?? null,
+            userId: self.id,
+            action: 'auth.approval_self',
+            entity: 'User',
+            entityId: self.id,
+            metadata: {
+              action: input.action,
+              amountCents: input.amountCents,
+              ref: input.ref,
+            },
+          },
+        });
+        return self;
+      }
     }
     throw (
       input.refusal?.() ??

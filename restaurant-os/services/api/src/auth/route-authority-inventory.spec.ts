@@ -129,10 +129,6 @@ const AUTHENTICATED_ONLY: Readonly<Record<string, string>> = {
     'Confirma o cadastro do proprio segundo fator com um codigo TOTP valido — a prova esta no corpo, nao no RBAC.',
   'POST /auth/mfa/step-up':
     'E a rota que EMITE a prova de segundo fator; ela nao pode depender do que so existe depois dela.',
-  'POST /auth/step-up/approve':
-    'O GERENTE aprova na tela do caixa: a autoridade conferida e a do APROVADOR (permissao da acao + codigo do app dele), nao a de quem esta logado.',
-  'GET /auth/step-up/approvers':
-    'Lista so id, nome e cargo de quem pode aprovar a acao nesta loja, para o caixa escolher o gerente antes do codigo.',
   'POST /auth/mfa/recovery-codes/regenerate':
     'Regenera os proprios codigos de recuperacao. O portao aqui e o StepUpGuard (segundo fator agora), nao uma permissao de cargo.',
   'DELETE /auth/mfa':
@@ -256,7 +252,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /audit-logs | audit.view',
   'GET /auth/me | AUTHENTICATED',
   'GET /auth/mfa | AUTHENTICATED',
-  'GET /auth/step-up/approvers | AUTHENTICATED',
+  'GET /auth/step-up/approvers | bill.discount.apply',
   'GET /bar/tickets | bar.queue.view',
   'GET /bar/tickets/:id | bar.queue.view',
   'GET /bills | bill.view',
@@ -800,7 +796,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /auth/mfa/step-up | AUTHENTICATED',
   'POST /auth/password-reset/request | PUBLIC',
   'POST /auth/refresh | PUBLIC',
-  'POST /auth/step-up/approve | AUTHENTICATED',
+  'POST /auth/step-up/approve | bill.discount.apply',
   'POST /auth/support/stop | PUBLIC',
   'POST /billing/webhooks/mercadopago | PUBLIC',
   'POST /bills/:id/payments | bill.payment.register | BillPaymentAuthorityGuard',
