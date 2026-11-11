@@ -363,40 +363,43 @@
   inset: -0.5rem;
 }
 
+/* AS FAIXAS DA FILA: a marca, a disputa e os pedidos do link moram no alto
+   da coluna da fila, fora da fronteira de pedidos. */
+.orders-workbench .orders-list-panel > .orders-brand-strip,
+.orders-workbench .orders-list-panel > .orders-priority-rail,
+.orders-workbench .orders-list-panel > .orders-channel-rail {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+  margin: 0;
+}
 .orders-workbench .orders-channel-rail {
   display: flex;
-  align-items: start;
-  gap: 12px;
-  min-inline-size: 0;
-  border-block: 1px solid var(--op-line);
-}
-.orders-workbench .orders-channel-rail:empty {
-  display: none;
-}
-.orders-workbench .orders-device-status {
-  display: flex;
-  align-items: center;
-  min-block-size: 42px;
-  margin-inline-start: auto;
-}
-.orders-workbench .orders-device-status:empty {
-  display: none;
-}
-.orders-workbench .orders-device-status .print-feed-watch {
-  margin: 0;
-  font-size: 0.6875rem;
-  white-space: nowrap;
-}
-.orders-workbench .orders-priority-rail {
-  padding-block: 6px;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--ros-border);
 }
 .orders-workbench .orders-dispute-badge {
   margin: 0;
 }
 
+/* AS TRES COLUNAS (Onda 1, 11/11/2026): qual pedido, o que tem nele, o que
+   eu faco. A fila ocupa a primeira coluna inteira; a linha de impressao fica
+   no alto da segunda; o detalhe do pedido ocupa a segunda e a terceira.
+
+   As variaveis sao o contrato com o detalhe do pedido: a coluna de acao mede
+   `--orders-col-acao` e a comanda reserva `--orders-print-h` no alto, para a
+   linha de impressao nao ficar por cima dela. Sem `subgrid`: a lista de
+   navegadores ainda inclui o Chrome 107. */
+.orders-center.orders-workbench {
+  --orders-col-fila: clamp(20.625rem, 27%, 25rem);
+  --orders-col-acao: clamp(17.5rem, 23%, 20.625rem);
+  --orders-print-h: 2.25rem;
+}
+
 .orders-workbench .orders-workspace {
   display: grid;
-  grid-template-columns: minmax(300px, 0.88fr) minmax(0, 1.12fr);
+  grid-template-columns:
+    var(--orders-col-fila) minmax(0, 1fr) var(--orders-col-acao);
+  grid-template-rows: var(--orders-print-h) minmax(0, 1fr);
   gap: 0;
   min-block-size: 0;
   block-size: max(
@@ -406,20 +409,158 @@
         var(--orders-content-bottom, 16px)
     )
   );
-  padding-block-start: 12px;
+  padding: 0;
 }
+
+/* A FILA. Coluna inteira, de cima a baixo: as faixas da fila (marca,
+   disputa, pedidos do link) no alto, e embaixo o corpo que pagina. */
 .orders-workbench .orders-list-panel {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
   min-block-size: 0;
+  padding: 10px 14px 12px 0;
   border: 0;
+  border-inline-end: 1px solid var(--ros-border);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
-.orders-workbench .orders-list-compass {
-  padding: 0 16px 8px 0;
+
+.orders-workbench .orders-list-panel > :is(.remote-data-boundary, .remote-data-state) {
+  flex: 1 1 0;
+  min-block-size: 0;
 }
+
+.orders-workbench .orders-list-panel > .remote-data-boundary,
+.orders-workbench .orders-list-panel > .remote-data-boundary > .remote-data-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.orders-workbench .orders-list-panel > .remote-data-boundary > .remote-data-content {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+/* O corpo da fila: a altura dele e a que o paginador mede. */
+.orders-workbench .orders-queue {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* SEM ROLAGEM: quem garante e o paginador, que so poe na pagina as linhas
+   que cabem inteiras. O `overflow-y: auto` fica como rede para o caso de uma
+   linha sozinha mais alta que a coluna inteira: rola, nunca corta. */
+.orders-workbench .orders-list {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.orders-workbench .orders-pagination {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: auto;
+  padding: 6px 0 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.orders-workbench .orders-pagination-label {
+  flex: 1;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.orders-workbench .orders-pagination button {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  box-shadow: none;
+}
+
+.orders-workbench .orders-pagination button:disabled {
+  opacity: 0.4;
+}
+
+/* A LINHA DE IMPRESSAO: o selo do vigia e a fila de comandas, no alto da
+   coluna da comanda. Fora das duas fronteiras de dados de proposito: o vigia
+   bate enquanto esta montado, e uma fronteira em erro o desmontaria. */
+.orders-workbench .orders-print-line {
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  padding-inline: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.orders-workbench .orders-print-line .print-feed-watch {
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orders-workbench .orders-print-line .orders-autoprint-job {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.orders-workbench .orders-print-line .orders-autoprint-job > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* O DETALHE: segunda e terceira colunas, as duas linhas da grade. Enquanto a
+   comanda nao reserva o proprio alto (segunda metade da Onda 1), a coluna
+   inteira desce a altura da linha de impressao. */
+.orders-workbench .orders-detail-column {
+  grid-column: 2 / -1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: var(--orders-print-h) 0 0 24px;
+}
+
+.orders-workbench .orders-detail-column > .remote-data-boundary,
+.orders-workbench .orders-detail-column > .remote-data-boundary > .remote-data-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+}
+
 .orders-workbench .orders-chips {
   display: flex;
   flex-wrap: wrap;
@@ -436,45 +577,6 @@
   min-block-size: 2.75rem;
   padding-block: 4px;
   font-size: 0.75rem;
-}
-.orders-workbench .orders-list-heading {
-  min-block-size: 34px;
-  padding: 4px 16px 8px 0;
-  border: 0;
-  background: transparent;
-}
-.orders-workbench .orders-list-heading strong {
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-.orders-workbench .orders-list {
-  min-block-size: 0;
-  max-block-size: none;
-  padding: 0 14px 12px 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-.orders-workbench .orders-pagination {
-  border: 0;
-  background: transparent;
-  padding: 8px 14px 0 0;
-}
-.orders-workbench .orders-workspace > .remote-data-boundary,
-.orders-workbench
-  .orders-workspace
-  > .remote-data-boundary
-  > .remote-data-content {
-  display: flex;
-  flex-direction: column;
-  min-block-size: 0;
-  block-size: 100%;
-}
-.orders-workbench
-  .orders-workspace
-  > .remote-data-boundary
-  > .remote-data-content {
-  flex: 1;
 }
 .orders-center.orders-workbench .order-detail-panel,
 .orders-center.orders-workbench .order-detail-panel:not(.is-empty) {
@@ -588,26 +690,6 @@
   background: var(--ros-canvas-soft);
 }
 
-/* UM VAZIO SO (12/10/2026). O tracejado virou um cartao de filete solido de
-   1px: tracejado lia como "solte aqui", area de arrastar.
-
-   E com a lista mostrando um estado (vazia ou carregando) E nenhum pedido
-   aberto no leitor, o "Selecione um pedido" ao lado era um segundo vazio
-   disputando com o primeiro, sem nada que se possa selecionar. O leitor sai
-   e a lista ocupa a largura toda. Se houver pedido aberto (`.order-detail-
-   panel` sem `.is-empty`) ou um erro do proprio leitor, nada muda. Navegador
-   sem `:has()` fica com as duas colunas de antes. */
-.orders-workbench
-  .orders-workspace:has(.orders-list-state):has(.order-detail-panel.is-empty) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.orders-workbench
-  .orders-workspace:has(.orders-list-state)
-  > .remote-data-boundary:has(.order-detail-panel.is-empty) {
-  display: none;
-}
-
 /* A frase para de esticar pela coluna inteira. A Conta segura o corpo do vazio
    em 420px e o corpo do cabecalho de grupo em 62ch; em Pedidos nao havia
    guarda nenhuma, entao a mensagem virava uma linha longa e fina no meio de
@@ -682,15 +764,24 @@
   }
 }
 
+/* 761-1279 px: duas colunas, a fila e o detalhe (que empilha comanda sobre
+   acao por dentro). A linha de impressao continua no alto do detalhe. */
+@media (max-width: 1279px) and (min-width: 761px) {
+  .orders-workbench .orders-workspace {
+    grid-template-columns: var(--orders-col-fila) minmax(0, 1fr);
+  }
+  .orders-workbench .orders-detail-column {
+    padding-inline-start: 16px;
+  }
+  .orders-workbench .orders-print-line {
+    grid-column: 2;
+    padding-inline: 16px;
+  }
+}
+
 @media (max-width: 1100px) and (min-width: 761px) {
   .orders-workbench .orders-origin-option {
     padding-inline: 8px;
-  }
-  .orders-workbench .orders-workspace {
-    grid-template-columns: minmax(270px, 0.85fr) minmax(0, 1.15fr);
-  }
-  .orders-workbench .orders-device-status {
-    align-self: center;
   }
 }
 
@@ -723,21 +814,24 @@
   .orders-workbench .orders-active-filters {
     grid-row: 5;
   }
-  .orders-workbench .orders-channel-rail {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-  .orders-workbench .orders-device-status {
-    min-block-size: 30px;
-    margin-inline-start: 0;
-  }
+  /* Celular: a fila, a linha de impressao e o detalhe empilham. A fila tem
+     altura propria, e o paginador continua valendo dentro dela. */
   .orders-workbench .orders-workspace {
-    display: block;
+    display: flex;
+    flex-direction: column;
     block-size: auto;
   }
-  .orders-workbench .orders-list {
-    max-block-size: 65dvh;
+  .orders-workbench .orders-list-panel {
+    block-size: min(70dvh, 40rem);
     padding-inline-end: 0;
+    border-inline-end: 0;
+  }
+  .orders-workbench .orders-print-line {
+    min-block-size: var(--orders-print-h);
+    padding-inline: 0;
+  }
+  .orders-workbench .orders-detail-column {
+    padding: 0;
   }
   /* A goteira da lista e zerada aqui, entao a margem que alinha a caixa
      vazia com as linhas tem de seguir junto: sem isto o tracejado nasce
@@ -752,9 +846,6 @@
     inset: 0;
     z-index: 90;
     border-radius: 0;
-  }
-  .orders-workbench .orders-workspace > .remote-data-boundary {
-    block-size: auto;
   }
   .orders-workbench .orders-tools-popover {
     inset-inline-end: 0;

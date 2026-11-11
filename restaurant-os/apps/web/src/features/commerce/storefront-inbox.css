@@ -14,15 +14,16 @@
   background: var(--ros-surface);
 }
 
-/* In the operational workbench the inbox is a queue rail, not another page
-   card. Its paid tickets stay outside all Orders filters and retain their own
-   bounded scroll area when there is work to review. */
+/* Na bancada a caixa e uma faixa no alto da COLUNA DA FILA (330-400 px,
+   Onda 1): titulo e abas numa linha, o vazio curto embaixo. Com pedido
+   esperando, os cartoes ficam na area limitada dela, que rola por conta
+   propria; a fila de pedidos logo abaixo continua paginando. */
 .orders-workbench .sfi {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0 14px;
+  gap: 0 10px;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -36,8 +37,9 @@
 }
 .orders-workbench .sfi__title {
   font-family: var(--op-font);
-  font-size: 0.75rem;
-  font-weight: 650;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-text-soft);
 }
 .orders-workbench .sfi__tabs {
   margin: 0;
@@ -51,10 +53,11 @@
   font-size: 0.75rem;
 }
 .orders-workbench .sfi__queue-body {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  min-inline-size: 0;
   max-block-size: min(27dvh, 220px);
-  margin-block-end: 10px;
-  padding: 4px 8px 8px 0;
+  margin-block-end: 4px;
+  padding: 4px 4px 8px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -65,45 +68,14 @@
 .orders-workbench .sfi__queue-body .sfi__lead {
   font-size: 0.8125rem;
 }
-.orders-workbench .sfi.sfi--quiet {
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-}
 .orders-workbench .sfi--quiet .sfi__quiet-body {
-  grid-column: 3;
-  grid-row: 1;
+  flex: 1 0 100%;
   min-inline-size: 0;
 }
 .orders-workbench .sfi--quiet .sfi__empty {
   font-size: 0.75rem;
 }
-@media (max-width: 1100px) {
-  .orders-workbench .sfi.sfi--quiet {
-    grid-template-columns: auto auto 1fr;
-  }
-  .orders-workbench .sfi--quiet .sfi__quiet-body {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    padding-block-end: 5px;
-  }
-}
 @media (max-width: 760px) {
-  .orders-workbench .sfi,
-  .orders-workbench .sfi.sfi--quiet {
-    flex-basis: 100%;
-    grid-template-columns: 1fr auto;
-    column-gap: 8px;
-  }
-  .orders-workbench .sfi__head {
-    grid-column: 1;
-  }
-  .orders-workbench .sfi__tabs {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
-  }
-  .orders-workbench .sfi--quiet .sfi__quiet-body {
-    grid-row: 3;
-  }
   .orders-workbench .sfi__queue-body {
     max-block-size: 40dvh;
   }
@@ -626,8 +598,9 @@
  *
  * Sem nada esperando agora, o cartao de 190 px empurrava a lista de Pedidos
  * para fora da janela. Quieta, a caixa e uma faixa da altura de uma aba
- * (44 px de toque + respiro): titulo, abas com contagem, o vazio curto e a
- * pausa no fim. A ordem do DOM ja e a da leitura, entao nada de `order`.
+ * (44 px de toque + respiro): titulo, abas com contagem e o vazio curto.
+ * A pausa da loja mora na pilula da linha de acoes de Pedidos. A ordem do
+ * DOM ja e a da leitura, entao nada de `order`.
  *
  * `flex-wrap` fica ligado de proposito: se um dia a pausa com motivo longo
  * nao couber, a faixa ganha uma segunda linha em vez de cortar alguma coisa.
