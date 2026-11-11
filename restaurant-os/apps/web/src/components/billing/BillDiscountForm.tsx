@@ -298,7 +298,7 @@ export function BillDiscountForm({
           <ManagerApprovalBox
             action={APPROVAL_ACTION.discount}
             amountCents={cents}
-            what={t("managerApproval.whatDiscount", { amount, why: reasonText(reason) })}
+            what={t("billing.discountFlow.what", { amount, why: reasonText(reason) })}
             why={whyText(asking)}
             idPrefix="bil-mgr"
             loadApprovers={approvalCalls.loadApprovers}

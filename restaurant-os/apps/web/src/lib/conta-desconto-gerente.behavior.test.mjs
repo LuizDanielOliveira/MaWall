@@ -135,7 +135,7 @@ test("R$ 55: Pedir ao gerente; a caixa mostra o que e aprovado; o comprovante va
   await click($("#bil-disc-go"));
   assert.equal(calls.discount.length, 0, "mandou antes do gerente");
   await waitFor(() => $("#bil-mgr-code"), "a caixa do gerente nao abriu");
-  assert.match($(".mab-what").textContent, /^managerApproval\.whatDiscount R\$\s55,00 billing\.discountflow\.reasons\.courtesy$/);
+  assert.match($(".mab-what").textContent, /^billing\.discountFlow\.what R\$\s55,00 billing\.discountflow\.reasons\.courtesy$/);
   assert.match($(".mab .mab-msg").textContent, /billing\.discountFlow\.why\.high R\$\s50,00/);
   await input($("#bil-mgr-code"), "000000");
   await click($("#bil-mgr-ok"));

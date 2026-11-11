@@ -16,6 +16,7 @@ const billing = {
       alonePct: "On your own up to {{amount}} ({{pct}}% of the items). Above, with the manager.",
       off: "The store turned discounts off (Settings › Financial).",
       askManager: "Ask the manager · {{amount}}",
+      what: "Discount of {{amount}} · {{why}}",
       loadingManager: "Opening the manager confirmation…",
       amountRequired: "Type the discount amount.",
       applied: "Discount of {{amount}} applied · {{why}}.",

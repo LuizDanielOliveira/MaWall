@@ -16,6 +16,7 @@ const billing = {
       alonePct: "Sozinho até {{amount}} ({{pct}}% dos itens). Acima, com o gerente.",
       off: "A loja desligou o desconto (Configurações › Financeiro).",
       askManager: "Pedir ao gerente · {{amount}}",
+      what: "Desconto de {{amount}} · {{why}}",
       loadingManager: "Abrindo a confirmação do gerente…",
       amountRequired: "Digite o valor do desconto.",
       applied: "Desconto de {{amount}} aplicado · {{why}}.",
