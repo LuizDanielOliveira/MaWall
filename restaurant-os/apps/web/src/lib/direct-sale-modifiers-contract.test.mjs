@@ -257,7 +257,8 @@ test("Vender abre a escolha em vez de mandar um pedido que sera recusado", () =>
 test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
   // Produto com grupo abre a MONTAGEM no lugar do cardapio (nunca modal
   // sobre modal); as escolhas vao no corpo como ids e quantidades, ordenadas.
-  assert.match(intakeController, /if \(entry\.hasChoices\) \{\s*openBuilder\(product\);/);
+  // "2 calabresa" + Enter abre a montagem com 2 (Quadro do cardapio, 11/11/2026).
+  assert.match(intakeController, /if \(entry\.hasChoices\) \{\s*openBuilder\(product, \{ qty \}\);/);
   assert.match(intakeBuilder, /queryFn: \(\) => api\.product\(np\.token, build\.productId\)/);
   assert.match(intakeController, /modifiers: choices,\s*summary: describeChoices\(/);
   assert.match(

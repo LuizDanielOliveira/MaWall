@@ -35,11 +35,10 @@
   /* Cresce com o nome do produto em 2 linhas (como o prototipo): o quadro mede o que sobra. */
   min-height: 60px;
   padding: 6px 12px;
-}
-
-.npq-top > * {
+  /* Entra com o fade da casa (na propria barra: `> *` cairia no balde universal). */
   animation: np-fade var(--ros-duration-base) var(--ros-ease-standard) both;
 }
+
 
 .npq-id {
   display: flex;
@@ -1108,7 +1107,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .npq-top > *,
+  .npq-top,
   .npq-pill,
   .npq-r[aria-pressed="true"],
   .npq-o[aria-checked="true"],
