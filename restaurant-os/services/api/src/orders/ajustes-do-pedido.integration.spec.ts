@@ -1,4 +1,4 @@
-import { OrderChannel, OrderOrigin } from '@prisma/client';
+import { OrderChannel, OrderOrigin, Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { ApprovalGrantService } from '../auth/approval-grant.service';
 import { MfaService } from '../auth/mfa.service';
@@ -661,12 +661,18 @@ describe('ajustes do pedido', () => {
     proximo: '135791',
     depois: '975310',
     maisTarde: '864200',
+    amanha: '111222',
+    depoisDeAmanha: '333444',
+    ultimo: '555666',
   } as const;
   const OFFSET: Record<string, number> = {
     [CODES.agora]: 0,
     [CODES.proximo]: 1,
     [CODES.depois]: 2,
     [CODES.maisTarde]: 3,
+    [CODES.amanha]: 4,
+    [CODES.depoisDeAmanha]: 5,
+    [CODES.ultimo]: 6,
   };
   let gerenteMfa: { real: ApprovalGrantService; mfa: MfaService } | null = null;
   async function gerenteDeVerdade() {
@@ -739,7 +745,7 @@ describe('ajustes do pedido', () => {
     'a trava do par destrava sozinha depois de 15 min (a janela vale de verdade)',
     async () => {
       const { real } = await gerenteDeVerdade();
-      await envelhecerFalhas(60 * 60_000);
+      await envelhecerFalhas(25 * 60 * 60_000);
       // 5 falhas do caixa AGORA: o par trava.
       await world.services.prisma.auditLog.createMany({
         data: Array.from({ length: 5 }, () => ({
@@ -765,32 +771,42 @@ describe('ajustes do pedido', () => {
   );
 
   ti(
-    'rajada paralela de 12 codigos errados para o mesmo gerente: no maximo 10 verificados, o resto 429',
+    'rajada paralela de 30 tentativas para o mesmo gerente: ninguem espera a trava, nenhuma conexao presa (T1)',
     async () => {
       const { real } = await gerenteDeVerdade();
-      await envelhecerFalhas(60 * 60_000);
+      await envelhecerFalhas(25 * 60 * 60_000);
       const inicio = new Date();
-      // Quatro sessoes (tres tentativas cada, abaixo da trava do par) em
-      // paralelo: so a serializacao por gerente segura o teto de 10.
       const quem = [
         world.actors.caixa.payload,
         world.actors.garcom.payload,
         world.actors.cozinha.payload,
         world.actors.gerente.payload,
       ];
-      const resultados = await Promise.all(
-        Array.from({ length: 12 }, (_, index) =>
-          refusal(real.approve(quem[index % 4], pedidoDeAprovacao('000000'))),
-        ),
+      const medidas = await Promise.all(
+        Array.from({ length: 30 }, async (_, index) => {
+          const t0 = Date.now();
+          const code = await refusal(
+            real.approve(quem[index % 4], pedidoDeAprovacao('000000')),
+          );
+          return { code, ms: Date.now() - t0 };
+        }),
       );
-      const verificados = resultados.filter(
-        (code) => code === 'MFA_FACTOR_INVALID',
-      ).length;
-      const travados = resultados.filter(
-        (code) => code === 'APPROVALS_TEMPORARILY_LOCKED',
-      ).length;
-      expect(verificados).toBe(10);
-      expect(travados).toBe(2);
+      const codes = medidas.map((row) => row.code);
+      // Toda resposta e uma das tres; nenhuma e erro de conexao ou de pool.
+      for (const code of codes) {
+        expect([
+          'MFA_FACTOR_INVALID',
+          'APPROVAL_IN_PROGRESS',
+          'APPROVALS_TEMPORARILY_LOCKED',
+        ]).toContain(code);
+      }
+      // Quem nao pegou a trava saiu na hora: ha 409, e ninguem esperou.
+      expect(codes).toContain('APPROVAL_IN_PROGRESS');
+      const maisLenta = Math.max(...medidas.map((row) => row.ms));
+      expect(maisLenta).toBeLessThan(1_500);
+      // So as verificadas e erradas contam.
+      const verificadas = codes.filter((code) => code === 'MFA_FACTOR_INVALID');
+      expect(verificadas.length).toBeLessThanOrEqual(10);
       expect(
         await world.services.prisma.auditLog.count({
           where: {
@@ -800,59 +816,109 @@ describe('ajustes do pedido', () => {
             createdAt: { gte: inicio },
           },
         }),
-      ).toBe(10);
-      expect(
-        await world.services.prisma.auditLog.count({
-          where: {
-            tenantId: world.tenantId,
-            action: 'auth.approvals_locked',
-            entityId: world.actors.gerente.userId,
-            createdAt: { gte: inicio },
-          },
-        }),
-      ).toBe(2);
+      ).toBe(verificadas.length);
+      console.log(
+        `[T1] 30 em paralelo: ${verificadas.length} verificadas, ` +
+          `${codes.filter((code) => code === 'APPROVAL_IN_PROGRESS').length} em andamento (409), ` +
+          `${codes.filter((code) => code === 'APPROVALS_TEMPORARILY_LOCKED').length} travadas; a mais lenta ${maisLenta} ms`,
+      );
     },
   );
 
   ti(
-    'teto diario: 20 erros em 24 h travam; o gerente destrava provando presenca (step-up certo)',
+    'duas aprovacoes legitimas ao mesmo tempo: a segunda leva 409 e passa na repeticao (T1)',
+    async () => {
+      const { real } = await gerenteDeVerdade();
+      await envelhecerFalhas(25 * 60 * 60_000);
+      const chave = `approval:${world.tenantId}:${world.actors.gerente.userId}`;
+      // A outra aprovacao, em andamento: segura a trava do gerente.
+      let liberar!: () => void;
+      const segura = new Promise<void>((resolve) => {
+        liberar = resolve;
+      });
+      let pegou!: () => void;
+      const pegouATrava = new Promise<void>((resolve) => {
+        pegou = resolve;
+      });
+      const outra = world.services.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${chave}, 0)) IS NULL AS "locked"`,
+          );
+          pegou();
+          await segura;
+        },
+        { timeout: 10_000 },
+      );
+      await pegouATrava;
+      const t0 = Date.now();
+      expect(
+        await refusalBody(
+          real.approve(
+            world.actors.garcom.payload,
+            pedidoDeAprovacao(CODES.depois),
+          ),
+        ),
+      ).toMatchObject({ code: 'APPROVAL_IN_PROGRESS', retryAfterSeconds: 1 });
+      expect(Date.now() - t0).toBeLessThan(1_000);
+      liberar();
+      await outra;
+      // O mesmo codigo nao foi gasto: a repeticao passa.
+      await expect(
+        real.approve(
+          world.actors.garcom.payload,
+          pedidoDeAprovacao(CODES.depois),
+        ),
+      ).resolves.toMatchObject({ action: 'bill.discount.high' });
+    },
+  );
+
+  ti(
+    'teto diario: aprovacao concedida NAO zera; so a presenca do gerente zera; a trava grava uma linha so (T2, T3)',
     async () => {
       const { real, mfa } = await gerenteDeVerdade();
       const gerenteId = world.actors.gerente.userId;
-      // O ultimo uso certo do segundo fator dele foi ha 2 h; as falhas desta
-      // suite saem das janelas de 15 min, e completam 20 depois do uso certo.
-      await world.services.prisma.multiFactorCredential.updateMany({
-        where: { userId: gerenteId },
-        data: {
-          lastUsedTimeStep: BigInt(
-            Math.floor((Date.now() - 2 * 60 * 60_000) / 30_000),
-          ),
-        },
+      await envelhecerFalhas(25 * 60 * 60_000);
+      // Presenca do gerente ha 1 h (step-up proprio), e depois dela 19 erros
+      // ha 30 min (fora da janela de 15 min, dentro das 24 h).
+      await mfa.stepUp(world.actors.gerente.payload, {
+        type: MfaFactorType.TOTP,
+        code: CODES.maisTarde,
       });
-      await envelhecerFalhas(30 * 60_000);
-      const ja = await world.services.prisma.auditLog.count({
+      await world.services.prisma.auditLog.updateMany({
         where: {
           tenantId: world.tenantId,
-          action: 'auth.approval_failed',
-          entityId: gerenteId,
+          userId: gerenteId,
+          action: 'auth.mfa_step_up',
         },
+        data: { createdAt: new Date(Date.now() - 60 * 60_000) },
       });
-      if (ja < 20) {
-        await world.services.prisma.auditLog.createMany({
-          data: Array.from({ length: 20 - ja }, () => ({
-            tenantId: world.tenantId,
-            branchId: world.branchId,
-            userId: world.actors.garcom.userId,
-            action: 'auth.approval_failed',
-            entity: 'User',
-            entityId: gerenteId,
-            createdAt: new Date(Date.now() - 40 * 60_000),
-          })),
-        });
-      }
+      await world.services.prisma.auditLog.createMany({
+        data: Array.from({ length: 19 }, () => ({
+          tenantId: world.tenantId,
+          branchId: world.branchId,
+          userId: world.actors.garcom.userId,
+          action: 'auth.approval_failed',
+          entity: 'User',
+          entityId: gerenteId,
+          createdAt: new Date(Date.now() - 30 * 60_000),
+        })),
+      });
+      // Uma aprovacao LEGITIMA concedida no meio (o gerente digita o codigo).
+      await expect(
+        real.approve(caixa(), pedidoDeAprovacao(CODES.amanha)),
+      ).resolves.toMatchObject({ action: 'bill.discount.high' });
+      // Ela nao zerou o teto: o 20o erro trava (DAILY).
+      const inicio = new Date();
+      expect(
+        await refusal(real.approve(caixa(), pedidoDeAprovacao('000000'))),
+      ).toBe('MFA_FACTOR_INVALID');
       expect(
         await refusalBody(
-          real.approve(caixa(), pedidoDeAprovacao(CODES.depois)),
+          real.approve(
+            world.actors.garcom.payload,
+            pedidoDeAprovacao('000000'),
+          ),
         ),
       ).toMatchObject({
         code: 'APPROVALS_TEMPORARILY_LOCKED',
@@ -860,13 +926,45 @@ describe('ajustes do pedido', () => {
         message:
           'Aprovações deste gerente travadas por segurança. Ele destrava entrando na conta dele.',
       });
-      // O gerente prova presenca: step-up proprio com o codigo certo.
+      // Mais 10 tentativas com a trava ativa: a trilha da trava continua com
+      // UMA linha (a da transicao), e nenhuma falha a mais.
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        expect(
+          await refusal(
+            real.approve(
+              world.actors.cozinha.payload,
+              pedidoDeAprovacao('000000'),
+            ),
+          ),
+        ).toBe('APPROVALS_TEMPORARILY_LOCKED');
+      }
+      expect(
+        await world.services.prisma.auditLog.count({
+          where: {
+            tenantId: world.tenantId,
+            action: 'auth.approvals_locked',
+            entityId: gerenteId,
+            createdAt: { gte: inicio },
+          },
+        }),
+      ).toBe(1);
+      expect(
+        await world.services.prisma.auditLog.count({
+          where: {
+            tenantId: world.tenantId,
+            action: 'auth.approval_failed',
+            entityId: gerenteId,
+            createdAt: { gte: inicio },
+          },
+        }),
+      ).toBe(1);
+      // O gerente prova presenca na conta dele (step-up proprio): destrava.
       await mfa.stepUp(world.actors.gerente.payload, {
         type: MfaFactorType.TOTP,
-        code: CODES.depois,
+        code: CODES.depoisDeAmanha,
       });
       await expect(
-        real.approve(caixa(), pedidoDeAprovacao(CODES.maisTarde)),
+        real.approve(caixa(), pedidoDeAprovacao(CODES.ultimo)),
       ).resolves.toMatchObject({ action: 'bill.discount.high' });
     },
   );

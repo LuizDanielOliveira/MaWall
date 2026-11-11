@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -55,14 +56,14 @@ export const APPROVAL_FAIL_WINDOW_MS = 15 * 60_000;
 export const APPROVAL_FAILS_PER_PAIR = 5;
 export const APPROVAL_FAILS_PER_APPROVER = 10;
 /**
- * O TETO DIARIO (revisao do #527, 11/11/2026): 20 erros em 24 h por gerente,
- * contados a partir do ULTIMO uso certo do segundo fator dele (login com
- * codigo, step-up proprio ou aprovacao concedida - o passo de tempo gravado).
- * So ele destrava, provando presenca: o atacante nao tem como zerar.
+ * O TETO DIARIO (revisao do #527, 11/11/2026): 20 erros nas ultimas 24 h por
+ * gerente. So a PRESENCA do proprio gerente na conta dele zera a contagem:
+ * login com codigo (`auth.login` com `mfa`) ou step-up proprio
+ * (`auth.mfa_step_up`). A aprovacao CONCEDIDA na tela do caixa NAO zera - se
+ * zerasse, o caixa errava 19, pedia um desconto legitimo e recomecava.
  */
 export const APPROVAL_DAILY_WINDOW_MS = 24 * 60 * 60_000;
 export const APPROVAL_FAILS_PER_DAY = 20;
-const TOTP_STEP_MS = 30_000;
 
 /**
  * QUEM PODE PEDIR A APROVACAO, num lugar so (a decisao N2 do dono pode trocar
@@ -94,6 +95,19 @@ function lockedRefusal(lock: {
     },
     HttpStatus.TOO_MANY_REQUESTS,
   );
+}
+
+/**
+ * Outra aprovacao deste gerente esta sendo conferida agora. O codigo digitado
+ * NAO foi avaliado nem gasto: a tela reenvia o mesmo.
+ */
+function approvalInProgress() {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'APPROVAL_IN_PROGRESS',
+    message: 'Outra aprovação deste gerente está em andamento. Tente de novo.',
+    retryAfterSeconds: 1,
+  });
 }
 
 function hashToken(token: string) {
@@ -216,30 +230,34 @@ export class ApprovalGrantService {
       });
 
     /*
-     * UMA TRANSACAO POR GERENTE (revisao do #527, N1). Contar, verificar e
-     * gravar a falha acontecem sob `pg_advisory_xact_lock(tenant, gerente)`:
-     * uma rajada paralela (varios IPs, varios caixas) entra uma de cada vez, e
-     * a 11a ja ve as 10 falhas gravadas. A transacao NUNCA desfaz a contagem:
-     * as recusas (trava, codigo errado, codigo repetido) sao DEVOLVIDAS e o
-     * erro sai depois do COMMIT, com a linha da trilha gravada.
+     * UMA APROVACAO POR GERENTE DE CADA VEZ (revisao do #527, N1 e T1).
+     * Contar, verificar e gravar a falha acontecem sob a trava consultiva
+     * `approval:<tenant>:<gerente>`, entao uma rajada paralela nunca ve a
+     * contagem velha. A trava e TENTADA (`pg_try_advisory_xact_lock`), nunca
+     * esperada: quem nao a pega sai NA HORA com 409 `APPROVAL_IN_PROGRESS`,
+     * sem verificar codigo e sem contar falha. Esperar no Postgres prenderia
+     * uma conexao do pool por pedido, e uma rajada contra UM gerente deixaria
+     * a API inteira (todas as contas) sem conexao.
+     * A transacao NUNCA desfaz a contagem: as recusas sao DEVOLVIDAS e o erro
+     * sai depois do COMMIT, com a linha da trilha gravada.
      */
     const outcome = await this.prisma.$transaction(
       async (tx) => {
         // A mesma forma de `identity-action.service.ts` (o guarda de tenant
         // aceita o SELECT da trava, que nao le tabela de ninguem).
-        await tx.$queryRaw(
-          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`approval:${requester.tenantId}:${approver.id}`}, 0)) IS NULL AS "locked"`,
+        const [held] = await tx.$queryRaw<Array<{ locked: boolean }>>(
+          Prisma.sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`approval:${requester.tenantId}:${approver.id}`}, 0)) AS "locked"`,
         );
+        if (!held?.locked) return { kind: 'busy' as const };
         const lock = await this.approvalsLock(
           tx,
           requester.tenantId,
           approver.id,
           requestedByUserId,
         );
-        if (lock) {
-          await audit(tx, 'auth.approvals_locked', { lock: lock.lock });
-          return { kind: 'locked' as const, lock };
-        }
+        // Ja travado: recusa sem gravar nada (a trilha da trava nasce so na
+        // TRANSICAO, abaixo - repetir contra a trava nao enche a trilha).
+        if (lock) return { kind: 'locked' as const, lock };
         const verified = await this.mfa.verifyApproverCodeWithin(
           tx,
           { id: approver.id, tenantId: approver.tenantId, branchId },
@@ -247,6 +265,17 @@ export class ApprovalGrantService {
         );
         if (verified.kind === 'invalid') {
           await audit(tx, 'auth.approval_failed');
+          // A falha que COMPLETA um limite grava a trava uma vez (por
+          // episodio e por tipo); as recusas seguintes nao gravam nada.
+          const reached = await this.approvalsLock(
+            tx,
+            requester.tenantId,
+            approver.id,
+            requestedByUserId,
+          );
+          if (reached) {
+            await audit(tx, 'auth.approvals_locked', { lock: reached.lock });
+          }
           return { kind: 'invalid' as const, error: verified.error };
         }
         if (verified.kind === 'reused') {
@@ -281,9 +310,10 @@ export class ApprovalGrantService {
         });
         return { kind: 'ok' as const };
       },
-      { maxWait: 15_000, timeout: 15_000 },
+      { maxWait: 5_000, timeout: 10_000 },
     );
 
+    if (outcome.kind === 'busy') throw approvalInProgress();
     if (outcome.kind === 'locked') throw lockedRefusal(outcome.lock);
     if (outcome.kind === 'invalid') throw outcome.error;
     if (outcome.kind === 'reused') throw codigoJaUsado();
@@ -300,7 +330,8 @@ export class ApprovalGrantService {
   /**
    * AS TRES TRAVAS, contadas pela trilha `auth.approval_failed` (a repeticao de
    * codigo ja usado e o acerto nao contam), DENTRO da transacao serializada:
-   * - DAILY: 20 em 24 h, desde o ultimo uso certo do segundo fator do gerente;
+   * - DAILY: 20 em 24 h, zerado so por presenca do gerente (login com codigo
+   *   ou step-up proprio); aprovacao concedida nao zera;
    * - APPROVER: 10 em 15 min para o gerente, de quem for;
    * - PAIR: 5 em 15 min deste caixa para este gerente.
    * Devolve a trava (com `retryAfterSeconds`) ou nulo.
@@ -315,16 +346,24 @@ export class ApprovalGrantService {
     const retryAfter = (oldest: Date, windowMs: number) =>
       Math.max(1, Math.ceil((oldest.getTime() + windowMs - now) / 1_000));
 
-    const credential = await tx.multiFactorCredential.findUnique({
-      where: { userId: approverId },
-      select: { lastUsedTimeStep: true },
+    // A ultima PRESENCA do gerente na conta dele: login com codigo ou step-up
+    // proprio. A aprovacao concedida na tela do caixa nao conta.
+    const presence = await tx.auditLog.findFirst({
+      where: {
+        tenantId,
+        userId: approverId,
+        OR: [
+          { action: 'auth.mfa_step_up' },
+          { action: 'auth.login', metadata: { path: ['mfa'], equals: true } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
     });
-    const lastGoodUse =
-      credential?.lastUsedTimeStep !== null &&
-      credential?.lastUsedTimeStep !== undefined
-        ? Number(credential.lastUsedTimeStep) * TOTP_STEP_MS
-        : 0;
-    const dailySince = Math.max(now - APPROVAL_DAILY_WINDOW_MS, lastGoodUse);
+    const dailySince = Math.max(
+      now - APPROVAL_DAILY_WINDOW_MS,
+      presence?.createdAt.getTime() ?? 0,
+    );
     const daily = await tx.auditLog.findMany({
       where: {
         tenantId,

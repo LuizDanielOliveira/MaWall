@@ -30,8 +30,10 @@ function harness(
     mfaEnabled?: boolean;
     /** Falhas `auth.approval_failed` ja gravadas (qualquer ordem). */
     recentFailures?: FailureRow[];
-    /** Passo de tempo do ultimo uso certo do segundo fator do gerente. */
-    lastUsedTimeStep?: bigint | null;
+    /** Ultima presenca do gerente (login com codigo ou step-up proprio). */
+    lastPresenceAt?: Date | null;
+    /** A trava consultiva do gerente esta com outra aprovacao. */
+    busy?: boolean;
     /** O que a verificacao do codigo devolve. */
     verify?:
       { kind: 'ok' } | { kind: 'invalid'; error: Error } | { kind: 'reused' };
@@ -39,7 +41,7 @@ function harness(
 ) {
   const created: Array<Record<string, unknown>> = [];
   const audits: Array<Record<string, unknown>> = [];
-  const failures = overrides.recentFailures ?? [];
+  const failures: FailureRow[] = [...(overrides.recentFailures ?? [])];
   const findMany = jest.fn(
     ({
       where,
@@ -67,12 +69,9 @@ function harness(
     },
   );
   const tx = {
-    $queryRaw: jest.fn().mockResolvedValue([{ locked: false }]),
-    multiFactorCredential: {
-      findUnique: jest.fn().mockResolvedValue({
-        lastUsedTimeStep: overrides.lastUsedTimeStep ?? null,
-      }),
-    },
+    $queryRaw: jest
+      .fn()
+      .mockResolvedValue([{ locked: !(overrides.busy ?? false) }]),
     approvalGrant: {
       create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         created.push(data);
@@ -81,8 +80,19 @@ function harness(
     },
     auditLog: {
       findMany,
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(
+          overrides.lastPresenceAt
+            ? { createdAt: overrides.lastPresenceAt }
+            : null,
+        ),
       create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         audits.push(data);
+        // A falha gravada passa a contar para a trava (como no banco).
+        if (data.action === 'auth.approval_failed') {
+          failures.push({ userId: String(data.userId), createdAt: new Date() });
+        }
         return data;
       }),
     },
@@ -278,7 +288,45 @@ describe('ApprovalGrantService.approve', () => {
     ]);
   });
 
-  it('5 erros do mesmo caixa travam o par: 429 com a trava, trilha auth.approvals_locked, sem verificar', async () => {
+  it('outra aprovacao do gerente em andamento: 409 na hora, sem verificar nem contar (T1)', async () => {
+    const { service, mfa, audits, created } = harness({ busy: true });
+    const body = bodyOf(
+      await service.approve(CAIXA, INPUT).catch((error: unknown) => error),
+    );
+    expect(body).toMatchObject({
+      code: 'APPROVAL_IN_PROGRESS',
+      retryAfterSeconds: 1,
+    });
+    expect(mfa.verifyApproverCodeWithin).not.toHaveBeenCalled();
+    expect(audits).toEqual([]);
+    expect(created).toEqual([]);
+  });
+
+  it('a falha que COMPLETA o limite grava a trava uma vez (T3)', async () => {
+    const now = Date.now();
+    const four = Array.from({ length: 4 }, () => ({
+      userId: 'caixa-1',
+      createdAt: new Date(now - 1_000),
+    }));
+    const { service, audits } = harness({
+      recentFailures: four,
+      verify: { kind: 'invalid', error: new Error('MFA_FACTOR_INVALID') },
+    });
+    await expect(service.approve(CAIXA, INPUT)).rejects.toThrow(
+      'MFA_FACTOR_INVALID',
+    );
+    expect(
+      audits.map((row) => [
+        row.action,
+        (row.metadata as { lock?: string }).lock,
+      ]),
+    ).toEqual([
+      ['auth.approval_failed', undefined],
+      ['auth.approvals_locked', 'PAIR'],
+    ]);
+  });
+
+  it('5 erros do mesmo caixa travam o par: 429 com a trava, sem verificar e sem gravar de novo', async () => {
     const now = Date.now();
     const recentFailures = Array.from({ length: 5 }, (_, index) => ({
       userId: 'caixa-1',
@@ -296,14 +344,8 @@ describe('ApprovalGrantService.approve', () => {
       APPROVAL_FAIL_WINDOW_MS / 1_000 - 4 * 60,
     );
     expect(mfa.verifyApproverCodeWithin).not.toHaveBeenCalled();
-    expect(audits).toEqual([
-      expect.objectContaining({
-        action: 'auth.approvals_locked',
-        userId: 'caixa-1',
-        entityId: 'gerente-1',
-        metadata: expect.objectContaining({ lock: 'PAIR' }) as unknown,
-      }),
-    ]);
+    // A trava ja estava ativa: a recusa nao enche a trilha (T3).
+    expect(audits).toEqual([]);
   });
 
   it('erros fora da janela de 15 min nao travam (o par destrava sozinho)', async () => {
@@ -360,14 +402,28 @@ describe('ApprovalGrantService.approve', () => {
         'Aprovações deste gerente travadas por segurança. Ele destrava entrando na conta dele.',
     });
     expect(body.retryAfterSeconds).toBeGreaterThan(23 * 60 * 60);
-    // O gerente entrou com o codigo DEPOIS dos erros: o teto recomeca.
-    const afterLogin = BigInt(Math.floor((now - 5 * 60_000) / 30_000));
+    // O gerente entrou na conta dele (login com codigo ou step-up proprio)
+    // DEPOIS dos erros: o teto recomeca.
     await expect(
       harness({
         recentFailures: twenty,
-        lastUsedTimeStep: afterLogin,
+        lastPresenceAt: new Date(now - 5 * 60_000),
       }).service.approve(CAIXA, INPUT),
     ).resolves.toMatchObject({ action: 'bill.discount.high' });
+  });
+
+  it('so a presenca do gerente zera o teto diario: login com codigo ou step-up proprio (T2)', async () => {
+    const { service, tx } = harness();
+    await service.approve(CAIXA, INPUT);
+    const [[args]] = tx.auditLog.findFirst.mock.calls as unknown as Array<
+      [{ where: { userId: string; OR: unknown[] } }]
+    >;
+    expect(args.where.userId).toBe('gerente-1');
+    // Aprovacao concedida (`auth.approval_granted`) NAO esta na lista.
+    expect(args.where.OR).toEqual([
+      { action: 'auth.mfa_step_up' },
+      { action: 'auth.login', metadata: { path: ['mfa'], equals: true } },
+    ]);
   });
 
   it('as tres contagens so leem auth.approval_failed: repeticao e acerto nunca contam', async () => {
