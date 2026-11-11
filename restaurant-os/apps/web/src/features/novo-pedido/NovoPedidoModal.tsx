@@ -1,4 +1,5 @@
 import "./novo-pedido.css";
+import "./novo-pedido-quadro.css";
 import {
   Suspense,
   useId,
@@ -51,6 +52,7 @@ import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
 import { Builder } from "./ui/Builder";
+import { Quadro } from "./ui/Quadro";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
@@ -131,6 +133,11 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       setUi({ tab: "menu" });
       return;
     }
+    // Quadro: a sacola em gaveta fecha antes de sair da montagem.
+    if (ui.view === "build" && ui.drawer) {
+      act.setDrawer(false);
+      return;
+    }
     if (ui.view === "build") {
       act.cancelBuild();
       return;
@@ -207,7 +214,12 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     </Suspense>
   );
   let body;
-  if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
+  // Quadro (modo largo): a montagem ocupa o modal inteiro, com a barra dela no
+  // topo; a sacola vira o botao que abre a gaveta.
+  const quadro = mode === "wide" && ui.view === "build" && Boolean(ui.build);
+  if (quadro) {
+    body = <Quadro />;
+  } else if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
     body = (
       <div className="np-body np-body-full">
         <Conferir />
@@ -282,13 +294,25 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           data-mode={mode}
           data-channel={draft.channel}
           data-view={ui.view}
+          data-quadro={quadro ? "" : undefined}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={descriptionId}
           tabIndex={-1}
         >
-          <Head titleId={titleId} descriptionId={descriptionId} />
+          {quadro ? (
+            <>
+              <h2 className="np-sr" id={titleId}>
+                {t("novoPedido.quadro.title", { name: np.productById.get(ui.build?.productId ?? "")?.name ?? "" })}
+              </h2>
+              <p id={descriptionId} className="np-sr">
+                {t("novoPedido.description")}
+              </p>
+            </>
+          ) : (
+            <Head titleId={titleId} descriptionId={descriptionId} />
+          )}
           {body}
         </div>
       </NpContext.Provider>

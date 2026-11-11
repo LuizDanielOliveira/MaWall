@@ -2,7 +2,7 @@ import { createContext, useContext, type RefObject } from "react";
 import type { KeyBridge } from "./hooks/use-modal-keys";
 import type { TFunction } from "i18next";
 import type { ModifierGroup, OrderCustomerSuggestion, Product } from "../../lib/api";
-import type { Channel, Draft, DraftAction, Line } from "./model/draft";
+import type { Channel, Draft, DraftAction, HeldBuild, Line } from "./model/draft";
 import type { DeliveryAddress, Place, Point } from "./model/entrega";
 import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
@@ -35,7 +35,12 @@ export type BuildState = {
   picks: Picks;
   pizza: PizzaState | null;
   sizeId: string | null;
-  hint: { kind: "max"; groupId: string } | { kind: "same" | "max2" | "paused"; name?: string } | null;
+  hint:
+    | { kind: "max"; groupId: string }
+    | { kind: "same" | "max2" | "paused"; name?: string; half?: number }
+    /** Quadro: a resposta do campo do sabor ("Nenhum sabor com ...") no proprio rodape. */
+    | { kind: "text"; text: string; name?: string }
+    | null;
   /** Tentou adicionar com falta: os grupos que faltam acendem. */
   tried: boolean;
   /** As escolhas da linha (ou o tamanho-base da pizza) ja entraram. */
@@ -44,6 +49,10 @@ export type BuildState = {
   page: number;
   flavorQuery: string;
   openedAt: number;
+  /** Quadro: qual dos achados pela busca o Enter escolhe (setas trocam). */
+  fsel?: number;
+  /** Quadro: o campo da observacao aberto no lugar do status (tela estreita). */
+  noteOpen?: boolean;
 };
 
 export type Pop =
@@ -121,6 +130,10 @@ export type Ui = {
   tablePage: number | null;
   /** O gesto da mesa que virou nao conseguiu conferir a conta antiga: o cartao diz (B2). */
   adoptFailed: boolean;
+  /** Quadro: a sacola aberta como gaveta por cima da montagem. */
+  drawer: boolean;
+  /** Quadro: a montagem guardada que saiu pelo X (o Desfazer volta no lugar). */
+  heldUndo: { build: HeldBuild; index: number; at: number } | null;
 };
 
 export type BrandOption = { id: string; name: string; count: number };
@@ -319,6 +332,15 @@ export type Actions = {
   openPop: (pop: Pop, anchor: HTMLElement | null) => void;
   closePop: () => void;
   resumeHeld: (key: string) => void;
+  /** Quadro: guarda a montagem aberta (com algo feito) antes de sair dela. */
+  stashBuild: () => void;
+  /** Quadro: retoma a montagem guardada (a aberta com algo escolhido fica guardada). */
+  resumeBuild: (key: string) => void;
+  /** Quadro: descarta a montagem guardada, com Desfazer no lugar. */
+  discardBuild: (key: string) => void;
+  undoDiscardBuild: () => void;
+  /** Quadro: abre ou fecha a sacola em gaveta durante a montagem. */
+  setDrawer: (open: boolean) => void;
   /**
    * Foco no proximo quadro. Uma lista (array) e uma ordem de preferencia: o
    * primeiro que existe, nao esta desabilitado e recebe foco (63). Uma string

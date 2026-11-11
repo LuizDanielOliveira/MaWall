@@ -19,11 +19,12 @@
   --np-pad: 16px;
   --np-gap: 12px;
   --np-sunk: color-mix(in srgb, var(--ros-text) 7%, var(--ros-surface-raised));
-  --np-cart-w: clamp(464px, calc(430px + (80vw - 1040px) / 4), 470px);
+  --np-cart-w: clamp(400px, calc(400px + (100vw - 1366px) * 0.45), 470px);
   display: flex;
   flex-direction: column;
-  width: min(clamp(1040px, 80vw, 1240px), calc(100vw - 64px));
-  height: min(clamp(680px, 85vh, 760px), calc(100dvh - 64px));
+  /* Quadro do cardapio (o dono, 11/11/2026): a janela toda, com 16 px de margem. */
+  width: calc(100vw - 32px);
+  height: calc(100dvh - 32px);
   max-width: none;
   max-height: none;
   overflow: hidden;
@@ -37,19 +38,11 @@
   animation: np-modal-in 360ms var(--ros-ease-spring) both;
 }
 
-/* Janela baixa (notebook com a barra do navegador, 1280 x 640): a margem de
-   16 px da janela estreita, 32 px a mais para a sacola caber. */
-@media (max-height: 720px) {
+/* O teto de 1560 x 940 so vale em tela muito alta (acima de ~1200 px). */
+@media (min-height: 1200px) {
   .np-modal.ds-modal[data-mode="wide"] {
-    height: calc(100dvh - 32px);
-  }
-}
-
-@media (max-width: 1279px) {
-  .np-modal.ds-modal[data-mode="wide"] {
-    --np-cart-w: 464px;
-    width: calc(100vw - 32px);
-    height: min(680px, calc(100dvh - 32px));
+    width: min(calc(100vw - 32px), 1560px);
+    height: min(calc(100dvh - 32px), 940px);
   }
 }
 

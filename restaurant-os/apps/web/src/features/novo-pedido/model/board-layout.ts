@@ -112,6 +112,13 @@ export type BoardBlock = { cab: string; id?: string; itens: number[]; rec?: bool
 type Geometry = { rowH: number; prW: number; pzW: number; noW: number; fixed: number; pf: number };
 type Best = { cols: number; rows: number; colW: number; lines: number[]; packed?: BoardCell[][]; empty?: number };
 
+/** O piso de letra do quadro pela janela (o dono, 11/11): 17 a partir de 1440, 16 a partir de 1366 x 700, senao 15. */
+export function floorFor(width: number, height: number) {
+  if (width >= 1440) return 17;
+  if (width >= 1366 && height >= 700) return 16;
+  return 15;
+}
+
 export const fold = (value: string) =>
   String(value || "")
     .normalize("NFD")

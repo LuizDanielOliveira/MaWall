@@ -50,6 +50,7 @@ import { useCustomerSuggestions } from "../../../components/orders/use-customer-
 import { FitStreet, Money, PopFrame } from "./bits";
 import { phoneBackspace } from "./phone-keys";
 import { roveKeys } from "./rove";
+import { HeldRow, HeldUndo } from "./Montando";
 
 /*
  * A SACOLA: quem, itens, observacao, pagamento, totais e o botao. E a previa
@@ -62,7 +63,7 @@ import { roveKeys } from "./rove";
 /** A sacola e a previa da comanda: pelo menos tantas linhas a vista (A4, M2). */
 const LINES_MIN = 4;
 
-export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
+export function Sacola({ noFoot = false, drawer = false }: { noFoot?: boolean; drawer?: boolean }) {
   const np = useNp();
   const { t, ui, draft } = np;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -175,12 +176,21 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   if (ui.removed && ui.removed.index >= draft.lines.length) {
     rows.push(<Removed key={`rm${ui.removed.line.key}`} id="np-undo-line" />);
   }
+  // Quadro: as montagens guardadas ("Montando") vem depois das linhas.
+  const held = draft.held ?? [];
+  held.forEach((item, index) => {
+    if (ui.heldUndo && ui.heldUndo.index === index) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
+    rows.push(<HeldRow key={`h${item.key}`} held={item} />);
+  });
+  if (ui.heldUndo && ui.heldUndo.index >= held.length) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
+  const montando = (building ? 1 : 0) + held.length;
   const conflict = np.otherBrandKeys.size;
   const brand = np.brandName(draft.brandId);
 
   return (
     <>
-      {draft.channel === "entrega" ? (
+      {/* Na gaveta do Quadro o contexto (canal, cliente, mesa) ja esta no topo da montagem. */}
+      {drawer ? null : draft.channel === "entrega" ? (
         <QuemPede />
       ) : draft.channel === "mesa" ? (
         <QuemMesa />
@@ -199,9 +209,9 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
         <h3 className="np-sec-h">
           {t("novoPedido.cart.items")}
           <small className="np-pill">{count ? t("novoPedido.cart.count", { count }) : t("novoPedido.cart.none")}</small>
-          {building ? (
+          {montando ? (
             <span className="np-ghost-pill" aria-live="polite">
-              {t("novoPedido.cart.building", { count: building.qty })}
+              {t("novoPedido.cart.building", { count: montando })}
             </span>
           ) : null}
         </h3>
@@ -209,7 +219,10 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
           <button
             type="button"
             className="np-more"
-            onClick={() => np.setUi({ view: "conferir", tab: "menu", build: null })}
+            onClick={() => {
+              np.act.stashBuild();
+              np.setUi({ view: "conferir", tab: "menu", build: null, drawer: false });
+            }}
           >
             <ChevronUp size={14} aria-hidden="true" />
             <span className="np-bump" key={hidden}>
@@ -277,7 +290,7 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       ) : null}
       <div className="np-lines" ref={ref} data-bare={emptyOff ? "" : undefined}>
         {rows}
-        {!draft.lines.length && !ui.removed && !emptyOff ? (
+        {!draft.lines.length && !held.length && !ui.removed && !ui.heldUndo && !emptyOff ? (
           <div className="np-cart-empty">
             <ShoppingBag size={28} aria-hidden="true" />
             {building ? t("novoPedido.cart.emptyBuild") : t("novoPedido.cart.emptyStart")}

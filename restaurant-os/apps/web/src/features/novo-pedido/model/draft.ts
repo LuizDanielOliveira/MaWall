@@ -19,6 +19,7 @@ import type { Adjustments } from "./adjust";
 import type { DeliveryAddress } from "./entrega";
 import type { MesaDraft, TableProgress } from "./mesa";
 import type { DeliveryBody, DirectBody } from "./payload";
+import type { Picks, PizzaState } from "./builder-model";
 
 export type Channel = "balcao" | "retirada" | "entrega" | "mesa";
 
@@ -55,6 +56,23 @@ export type Line = {
   /** Preco-base do produto ao somar: a reconferencia compara com o atual. */
   baseCents: number;
   bad?: LineProblem | null;
+};
+
+/**
+ * Uma montagem guardada (Quadro do cardapio, 11/11/2026): sair da montagem
+ * com algo escolhido (sabor, opcao, observacao ou quantidade) guarda o que
+ * foi feito aqui, e a sacola mostra "Montando" com Retomar. Mora no
+ * rascunho: fechar o modal (em espera) nao a perde.
+ */
+export type HeldBuild = {
+  key: string;
+  productId: string;
+  name: string;
+  qty: number;
+  note: string;
+  picks: Picks;
+  pizza: PizzaState | null;
+  sizeId: string | null;
 };
 
 export type PayMethod = "dinheiro" | "cartao" | "pix" | "vale";
@@ -164,6 +182,8 @@ export type Draft = {
    * rascunho guardado antes dos Ajustes volta sem eles (nenhum ajuste).
    */
   adjust?: Adjustments;
+  /** Montagens guardadas (opcional: o rascunho de antes volta sem nenhuma). */
+  held?: HeldBuild[];
   submit: Submit;
   created: Created | null;
 };
@@ -315,7 +335,10 @@ export type DraftAction =
   | { type: "adjust"; patch: Partial<Adjustments> }
   | { type: "submit"; submit: Submit }
   | { type: "created"; created: Created | null }
-  | { type: "mark"; problems: Record<string, LineProblem | null> };
+  | { type: "mark"; problems: Record<string, LineProblem | null> }
+  /** Guarda (ou devolve no lugar, com o Desfazer) uma montagem. */
+  | { type: "hold"; build: HeldBuild; index?: number }
+  | { type: "unhold"; key: string };
 
 /** Linhas mudaram: a recusa anterior deixa de valer quando nada mais e ruim. */
 function afterLinesChanged(draft: Draft): Draft {
@@ -404,6 +427,17 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       // de novo): valem mesmo com o rascunho congelado, como o progresso.
       if (!draft.table) return draft;
       return { ...draft, table: { ...draft.table, ...action.patch } };
+    case "hold": {
+      if (frozen) return draft;
+      const held = (draft.held ?? []).filter((item) => item.key !== action.build.key);
+      held.splice(Math.max(0, Math.min(action.index ?? held.length, held.length)), 0, action.build);
+      return { ...draft, held };
+    }
+    case "unhold": {
+      const held = (draft.held ?? []).filter((item) => item.key !== action.key);
+      if (held.length === (draft.held ?? []).length) return draft;
+      return { ...draft, held };
+    }
     case "note":
       if (frozen) return draft;
       return { ...draft, note: action.note.slice(0, 300) };

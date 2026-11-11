@@ -168,6 +168,7 @@ import {
   onlyDigits,
 } from "../model/rules";
 import type { KeyBridge } from "./use-modal-keys";
+import { buildHasContent, buildOfHeld, heldOf } from "../model/held-build";
 import {
   BUILD_FOCUS,
   modeFor,
@@ -256,6 +257,8 @@ const INITIAL_UI: Ui = {
   tableQuery: "",
   tablePage: null,
   adoptFailed: false,
+  drawer: false,
+  heldUndo: null,
 };
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
@@ -1185,10 +1188,21 @@ export function useNovoPedido(
     [autoBrand, flyToLine, later, setUi],
   );
 
+  // Quadro: a montagem aberta com algo feito nunca se perde ao sair dela
+  // (outra montagem, o Conferir, os Ajustes, voltar ao cardapio): fica
+  // guardada no rascunho. A edicao de uma linha nao guarda (a linha fica).
+  const stashBuild = useCallback(() => {
+    const open = uiRef.current.view === "build" ? uiRef.current.build : null;
+    if (!open || open.editKey || !buildHasContent(open)) return;
+    const name = productById.get(open.productId)?.name ?? "";
+    dispatch({ type: "hold", build: heldOf(open, name, randomKey()) });
+  }, [productById]);
+
   const openBuilder = useCallback(
     (product: Product, options: { editKey?: string; fromConferir?: boolean } = {}) => {
       const current = draftRef.current;
       if (isFrozen(current)) return;
+      stashBuild();
       const line = options.editKey ? current.lines.find((item) => item.key === options.editKey) : null;
       const build: BuildState = {
         productId: product.id,
@@ -1206,9 +1220,9 @@ export function useNovoPedido(
         flavorQuery: "",
         openedAt: performance.now(),
       };
-      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null });
+      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false });
     },
-    [setUi],
+    [setUi, stashBuild],
   );
 
   const tapProduct = useCallback(
@@ -1695,9 +1709,42 @@ export function useNovoPedido(
     adoptTable: () => void adoptTable(),
 
     tapProduct,
+    stashBuild,
     openBuilder,
     confirmBuild,
-    cancelBuild: () => backFromBuild(uiRef.current.build?.editKey ?? null),
+    cancelBuild: () => {
+      stashBuild();
+      backFromBuild(uiRef.current.build?.editKey ?? null);
+    },
+    resumeBuild: (key) => {
+      const held = (draftRef.current.held ?? []).find((item) => item.key === key);
+      if (!held || isFrozen(draftRef.current)) return;
+      stashBuild();
+      dispatch({ type: "unhold", key });
+      setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false, heldUndo: null });
+      focus(["#np-flv-q", "#np-build-add"]);
+    },
+    discardBuild: (key) => {
+      const list = draftRef.current.held ?? [];
+      const index = list.findIndex((item) => item.key === key);
+      if (index < 0) return;
+      dispatch({ type: "unhold", key });
+      const at = Date.now();
+      setUi({ heldUndo: { build: list[index], index, at } });
+      later(() => setUi((u) => (u.heldUndo?.at === at ? { heldUndo: null } : {})), 6_000);
+      focus("#np-undo-held");
+    },
+    undoDiscardBuild: () => {
+      const undo = uiRef.current.heldUndo;
+      if (!undo) return;
+      dispatch({ type: "hold", build: undo.build, index: undo.index });
+      setUi({ heldUndo: null });
+      focus(`[data-held="${undo.build.key}"] .np-held-resume`);
+    },
+    setDrawer: (open) => {
+      setUi({ drawer: open, pop: null, popAnchor: null });
+      focus(open ? "#np-drawer-x" : "#np-pill");
+    },
     dropEdited: () => {
       const build = uiRef.current.build;
       if (!build?.editKey) return;
@@ -1880,6 +1927,7 @@ export function useNovoPedido(
     openAdjust: () => {
       const current = draftRef.current;
       if (current.created || isFrozen(current)) return;
+      stashBuild();
       setUi({ view: "ajustes", build: null, pop: null, popAnchor: null, qtyKey: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
       focus(["#aj-row-disc", "#aj-row-svc", "#aj-back"]);
     },
