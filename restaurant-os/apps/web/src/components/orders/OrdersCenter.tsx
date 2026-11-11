@@ -26,6 +26,7 @@ import {
 } from "react";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
 import { StorefrontInbox } from "../../features/commerce/StorefrontInbox";
+import { StoreStatusPill } from "../../features/commerce/StoreStatusPill";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -35,7 +36,14 @@ import {
   type OrderStatus,
   type RestaurantTable,
 } from "../../lib/api";
-import { Handshake, Plus, Printer } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Handshake,
+  MoreHorizontal,
+  Plus,
+  Printer,
+} from "lucide-react";
 import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { channelOrdersQueryPolicy } from "../../lib/effective-feature-flags";
@@ -63,6 +71,13 @@ import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
+  exactQueueCounts,
+  queueGroupsOf,
+  searchQueueCount,
+  type QueueTab,
+} from "./orders-queue";
+import { useOrdersQueuePages } from "./use-orders-queue-pages";
+import {
   activeFromSummary,
   buildOriginCounts,
 } from "./orders-origin-counts";
@@ -73,7 +88,7 @@ import {
   ordersRowSourceOf,
   ordersRowSourcesKey,
 } from "./use-orders-row-flip";
-import type { OrdersFilters } from "./orders.types";
+import type { OrdersFilters, OrdersSortMode } from "./orders.types";
 import {
   channelAcceptanceDeadlineMs,
   formatOrderTime,
@@ -132,6 +147,13 @@ const EditOrderModal = lazy(
 );
 
 const READY_GROUP_PAGE_SIZE = 24;
+
+/** O vazio de cada aba, com os textos do prototipo aprovado. */
+const QUEUE_EMPTY = {
+  agora: ["orders.queue.agora", "orders.queue.agoraBody"],
+  agendados: ["orders.queue.agendados", "orders.queue.agendadosBody"],
+  concluidos: ["orders.queue.concluidos", "orders.queue.concluidosBody"],
+} as const;
 
 const initialFilters: OrdersFilters = {
   status: "ALL",
@@ -525,8 +547,12 @@ export function OrdersCenter({
   }, [activationKey, setNow, visitClock]);
   /** Chip de acao ativo: recorta a lista, sem esconder o resto da tela. */
   const [chip, setChip] = useState<OrdersChipKey | null>(null);
-  /** "Concluidos hoje" nasce recolhido: e historico, nao decisao. */
-  const [doneExpanded, setDoneExpanded] = useState(false);
+  /*
+   * AS ABAS DA FILA (Onda 1): Agora, Agendados e Concluidos so escolhem quais
+   * grupos aparecem. Nenhuma consulta muda, e trocar de aba NAO tira a
+   * selecao: o detalhe carrega por id e continua aberto.
+   */
+  const [tab, setTab] = useState<QueueTab>("agora");
   /*
    * A VISTA DE GRUPO ("todos os pedidos deste estado") NAO entra nesta entrega.
    *
@@ -675,6 +701,21 @@ export function OrdersCenter({
   const chipStatus: OrderStatus | undefined =
     chip === "accept" ? "DRAFT" : chip === "ready" ? "READY" : undefined;
 
+  /*
+   * O ATIVO ANTIGO NAO CAI NA PAGINA 2. Com a ordenacao padrao ("mais
+   * recentes") a pagina de 30 trazia os concluidos da ultima hora e deixava
+   * de fora justamente o pedido ativo antigo — o atrasado — e a aba Agora
+   * dizia que nao havia nada. Nas abas dos ativos (e na busca, que mostra
+   * tudo) a lista pede `status`: o servidor ordena pelo enum, e os cinco
+   * status ativos vem antes dos dois encerrados. A ordenacao escolhida em
+   * Filtros continua valendo: ela e do operador.
+   */
+  const searching = deferredSearch !== "";
+  const listSort: OrdersSortMode =
+    filters.sort === "recent" && (tab !== "concluidos" || searching)
+      ? "status"
+      : filters.sort;
+
   const listQueryParams = useMemo<OrdersQuery>(
     () => ({
       ...periodRange,
@@ -684,11 +725,11 @@ export function OrdersCenter({
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
-      sort: filters.sort,
+      sort: listSort,
       page,
       limit: 30,
     }),
-    [chipStatus, deferredSearch, filters, page, periodRange],
+    [chipStatus, deferredSearch, filters, listSort, page, periodRange],
   );
 
   const listQuery = useQuery({
@@ -1075,6 +1116,39 @@ export function OrdersCenter({
       summaryScope,
     ],
   );
+  const tabGroups = useMemo(
+    () => queueGroupsOf(groups, tab, searching),
+    [groups, searching, tab],
+  );
+  /*
+   * O NUMERO DA ABA E EXATO OU NAO EXISTE (orders-queue.ts). Sem a lista
+   * medida nao ha numero: zero seria afirmacao.
+   */
+  const queueCounts = useMemo(() => {
+    const data = listQuery.data;
+    if (!data) return { agora: null, agendados: null, concluidos: null };
+    const summary =
+      summaryScope.coversList && !scopedSummaryQuery.isPlaceholderData
+        ? scopedSummaryQuery.data
+        : undefined;
+    return exactQueueCounts({
+      groups,
+      loaded: [...orders, ...readyOrders],
+      summary,
+      wholeLoaded: page === 1 && data.data.length >= data.total,
+    });
+  }, [
+    groups,
+    listQuery.data,
+    orders,
+    page,
+    readyOrders,
+    scopedSummaryQuery.data,
+    scopedSummaryQuery.isPlaceholderData,
+    summaryScope.coversList,
+  ]);
+  /** O numero da fila que esta na tela: a aba, ou as tres juntas na busca. */
+  const queueCount = searching ? searchQueueCount(queueCounts) : queueCounts[tab];
 
   /*
    * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
@@ -1170,6 +1244,11 @@ export function OrdersCenter({
           : nearestDisputeDeadline,
       }
     : null;
+  /** Aceite pendente, disputa e atraso: as tres fontes que nao dependem da pagina. */
+  const attentionCount =
+    (acceptChip?.count ?? 0) +
+    (disputeChip?.count ?? 0) +
+    (summaryQuery.data?.lateCount ?? 0);
 
   /**
    * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O
@@ -1226,7 +1305,8 @@ export function OrdersCenter({
     ready: ordersRowSourceOf(readyQuery),
     disputes: ordersRowSourceOf(disputesQuery),
   };
-  const listLayoutKey = [
+  /** O recorte em vigor, sem a pagina do servidor. */
+  const listScopeKey = [
     activeBrandId ?? "",
     chip ?? "",
     filters.status,
@@ -1235,11 +1315,33 @@ export function OrdersCenter({
     filters.lateOnly ? "late" : "",
     deferredSearch,
     filters.period,
-    filters.sort,
-    page,
+    listSort,
     ordersRowSourcesKey(listSources),
   ].join("|");
+  const listLayoutKey = `${listScopeKey}|${page}`;
   const listSettled = ordersListSettled(listSources);
+  /*
+   * A FILA PAGINA E NAO ROLA (Onda 1). O gancho mede a coluna e as linhas e
+   * devolve as que cabem inteiras; as setas passam para a pagina seguinte e,
+   * no fim do lote, para a proxima pagina do servidor (30 por vez). A selecao
+   * nao e tocada: o detalhe carrega por id.
+   */
+  const queue = useOrdersQueuePages({
+    groups: tabGroups,
+    scopeKey: `${listScopeKey}|${searching ? "*" : tab}`,
+    serverPage: page,
+    totalPages,
+    setServerPage: setPage,
+  });
+  /** Recorte em vigor: o vazio entao diz "nenhum encontrado", nao "nenhum aguardando". */
+  const filtered =
+    Boolean(chip) ||
+    deferredSearch !== "" ||
+    filters.status !== "ALL" ||
+    filters.origin !== "ALL" ||
+    filters.tableId !== "ALL" ||
+    filters.lateOnly ||
+    filters.period !== "today";
   const seenSignatureRef = useRef<{ layout: string; signature: string } | null>(
     null,
   );
@@ -1304,14 +1406,23 @@ export function OrdersCenter({
    * andava aos saltos de meio minuto, e um prazo de disputa podia vencer sem o
    * numero nunca ter mudado na tela. Fora dos prazos, 30 s continua sendo a
    * cadencia certa — "ha 12 min" nao precisa de segundos.
+   *
+   * O "pronto ha 02:15" tambem mostra segundos (prototipo aprovado): com um
+   * pedido PRONTO na fila o relogio bate por segundo, senao o mm:ss andava
+   * de 30 em 30 s (passe de acabamento, A10).
    */
   const hasRunningDeadline = useMemo(() => {
     if (nearestDisputeDeadline) return true;
     if ((awaitingQuery.data?.summary.total ?? 0) > 0) return true;
+    // O pedido aberto sobrevive a sair da pagina (busca, filtro): o "pronto
+    // ha" dele tambem anda por segundo (R8).
+    if (detailQuery.data?.status === "READY") return true;
     return orders.some(
-      (order) => order.origin === "IFOOD" && order.status === "DRAFT",
+      (order) =>
+        (order.origin === "IFOOD" && order.status === "DRAFT") ||
+        order.status === "READY",
     );
-  }, [awaitingQuery.data, nearestDisputeDeadline, orders]);
+  }, [awaitingQuery.data, detailQuery.data, nearestDisputeDeadline, orders]);
 
   useEffect(() => {
     const timer = window.setInterval(
@@ -1560,6 +1671,53 @@ export function OrdersCenter({
     >
       <header className="orders-center-header">
         <OrdersToolbar
+          tabs={{
+            label: t("orders.tabs.label"),
+            active: tab,
+            items: (
+              [
+                ["agora", "orders.storefrontInbox.queueNow"],
+                ["agendados", "orders.groups.agendados"],
+                ["concluidos", "orders.tabs.concluidos"],
+              ] as const
+            ).map(([key, label]) => ({
+              key,
+              label: t(label),
+              count: queueCounts[key],
+            })),
+            /*
+             * O QUE PEDE VOCE APARECE DE QUALQUER ABA E DE QUALQUER PAGINA.
+             * As fontes nao dependem da pagina: a fila de aceite, as
+             * disputas e o atraso do agregado do periodo.
+             */
+            attention: {
+              key: "agora",
+              label: t("orders.groups.decidir"),
+              count: attentionCount,
+            },
+            // Outra aba e outro recorte: primeira pagina, do servidor e da coluna.
+            onSelect: (key) => {
+              setTab(key as QueueTab);
+              setPage(1);
+            },
+          }}
+          shortcuts={
+            <OrdersMetrics
+              summary={summaryQuery.data}
+              accept={acceptChip}
+              dispute={disputeChip}
+              active={chip}
+              now={now}
+              onToggle={(next) => {
+                setChip(next);
+                // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
+                // existe no novo.
+                setPage(1);
+                // O atalho mostra o que pede acao: isso mora na aba Agora.
+                if (next) setTab("agora");
+              }}
+            />
+          }
           actionFilter={
             chip
               ? {
@@ -1580,6 +1738,14 @@ export function OrdersCenter({
           }
           actions={
             <>
+              {/* A pausa da loja online subiu da faixa dos pedidos do link
+                  para a linha de acoes: e o estado da LOJA, nao de uma fila. */}
+              {storefrontInbox && (
+                <StoreStatusPill
+                  token={token}
+                  canReview={storefrontInbox.canReview}
+                />
+              )}
               {canCreate && held.count > 0 && (
                 <button
                   className="orders-new-delivery orders-resume-held"
@@ -1621,61 +1787,63 @@ export function OrdersCenter({
                   {t("orders.center.noBranch")}
                 </span>
               ) : null}
-
-              <OrdersDisclosure
-                className="orders-tools"
-                label={t("orders.workbench.tools")}
-              >
-                {/* Interruptor DO APARELHO: quem imprime e o navegador ligado na
-              impressora. Uma chave de filial faria o notebook do dono abrir
-              dialogo de impressao a cada pedido do iFood. */}
-                {canAutoPrint && (
-                  <label
-                    className="orders-autoprint"
-                    title={t("orders.center.autoPrint.hint")}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={autoPrint}
-                      aria-describedby="orders-autoprint-hint"
-                      onChange={(event) => {
-                        const next = event.target.checked;
-                        setAutoPrint(next);
-                        writeAutoPrintEnabled(next);
-                        // Ligar o interruptor recomeca a contagem: o backlog do
-                        // turno nao pode virar papel so porque alguem ligou agora.
-                        if (next) {
-                          const from = Date.now();
-                          setWatchingSince(from);
-                          writeAutoPrintSince(from);
-                        }
-                        // Sem aviso: o proprio interruptor E o estado, e ele fica
-                        // na tela. Um cartao dizendo "impressao ligada" ao lado de
-                        // uma caixa marcada e barulho.
-                      }}
-                    />
-                    <Printer size={14} aria-hidden="true" />
-                    <span>{t("orders.center.autoPrint.label")}</span>
-                    {/* O aviso "so neste aparelho" nao cabe no cabecalho, mas
-                  precisa existir para quem le a tela por leitor de tela — o
-                  `title` sozinho nao e anunciado de forma confiavel. */}
-                    <span className="sr-only" id="orders-autoprint-hint">
-                      {t("orders.center.autoPrint.hint")}
-                    </span>
-                  </label>
-                )}
-                <span
-                  className={
-                    realtimeActive ? "orders-live is-active" : "orders-live"
-                  }
-                >
-                  <i />
-                  {realtimeActive
-                    ? t("orders.center.liveOn")
-                    : t("orders.center.liveOff")}
-                </span>
-              </OrdersDisclosure>
             </>
+          }
+          tools={
+            <OrdersDisclosure
+              className="orders-tools"
+              icon={<MoreHorizontal size={19} aria-hidden="true" />}
+              label={t("orders.workbench.tools")}
+            >
+              {/* Interruptor DO APARELHO: quem imprime e o navegador ligado na
+            impressora. Uma chave de filial faria o notebook do dono abrir
+            dialogo de impressao a cada pedido do iFood. */}
+              {canAutoPrint && (
+                <label
+                  className="orders-autoprint"
+                  title={t("orders.center.autoPrint.hint")}
+                >
+                  <input
+                    type="checkbox"
+                    checked={autoPrint}
+                    aria-describedby="orders-autoprint-hint"
+                    onChange={(event) => {
+                      const next = event.target.checked;
+                      setAutoPrint(next);
+                      writeAutoPrintEnabled(next);
+                      // Ligar o interruptor recomeca a contagem: o backlog do
+                      // turno nao pode virar papel so porque alguem ligou agora.
+                      if (next) {
+                        const from = Date.now();
+                        setWatchingSince(from);
+                        writeAutoPrintSince(from);
+                      }
+                      // Sem aviso: o proprio interruptor E o estado, e ele fica
+                      // na tela. Um cartao dizendo "impressao ligada" ao lado de
+                      // uma caixa marcada e barulho.
+                    }}
+                  />
+                  <Printer size={14} aria-hidden="true" />
+                  <span>{t("orders.center.autoPrint.label")}</span>
+                  {/* O aviso "so neste aparelho" nao cabe no cabecalho, mas
+                precisa existir para quem le a tela por leitor de tela — o
+                `title` sozinho nao e anunciado de forma confiavel. */}
+                  <span className="sr-only" id="orders-autoprint-hint">
+                    {t("orders.center.autoPrint.hint")}
+                  </span>
+                </label>
+              )}
+              <span
+                className={
+                  realtimeActive ? "orders-live is-active" : "orders-live"
+                }
+              >
+                <i />
+                {realtimeActive
+                  ? t("orders.center.liveOn")
+                  : t("orders.center.liveOff")}
+              </span>
+            </OrdersDisclosure>
           }
           filters={filters}
           tables={tables}
@@ -1687,170 +1855,6 @@ export function OrdersCenter({
           onRefresh={() => void refresh()}
         />
       </header>
-      {brandLens.activeBrand && (awaitingElsewhere > 0 || otherBrandOrders > 0) ? (
-        <p className={`orders-brand-strip${awaitingElsewhere > 0 ? " is-urgent" : ""}`}>
-          <span>
-            {awaitingElsewhere > 0
-              ? t("shell.brand.awaitingElsewhere", {
-                  name: brandLens.activeBrand.name,
-                  count: awaitingElsewhere,
-                })
-              : t("shell.brand.ordersElsewhere", {
-                  name: brandLens.activeBrand.name,
-                  count: otherBrandOrders,
-                })}
-          </span>
-          <button type="button" onClick={() => brandLens.selectBrand(null)}>
-            {t("shell.brand.seeAll")}
-          </button>
-        </p>
-      ) : null}
-      <div className="orders-channel-rail">
-        {/* Antes da central de pedidos de proposito: o que chegou pelo link
-            ainda NAO e pedido, e cada minuto parado aqui e um cliente
-            esperando sem resposta. */}
-        {storefrontInbox && (
-          <StorefrontInbox
-            token={token}
-            canReview={storefrontInbox.canReview}
-            storeSlug={storefrontInbox.storeSlug}
-          />
-        )}
-        <div className="orders-device-status">
-          {/* O interruptor acima diz o que ESTE aparelho faz; o selo diz o que
-              a FILIAL tem. Sem ele, a queda da aba que imprime e invisivel:
-              o pedido entra, a comanda nao sai e nenhuma tela muda. */}
-          {canAutoPrint && token && (
-            <PrintFeedWatchBadge
-              token={token}
-              watching={autoPrint && !nativeCentral}
-              watchingSinceMs={watchingSince}
-            />
-          )}
-        </div>
-      </div>
-      {openDisputes.length > 0 && (
-        <div className="orders-priority-rail">
-          {/* Badge de disputa: cor do iFood de proposito — e uma pendencia DO
-              parceiro, com prazo do parceiro. Clicar abre o pedido em disputa
-              com o prazo mais curto. */}
-          {openDisputes.length > 0 && (
-            <button
-              className="orders-dispute-badge"
-              onClick={() => {
-                /*
-                 * Abre a disputa do PRAZO QUE O SELO EXIBE, nao a primeira que
-                 * a API devolveu. As duas raramente sao a mesma: o selo mostra
-                 * o vencimento mais curto, e clicar nele abria outro pedido —
-                 * o operador corria para salvar a disputa errada.
-                 */
-                const target =
-                  openDisputes.find(
-                    (item) =>
-                      item.orderId && item.expiresAt === nearestDisputeDeadline,
-                  ) ??
-                  openDisputes.find((item) => item.orderId) ??
-                  null;
-                if (target?.orderId) {
-                  setSelectedOrderId(target.orderId);
-                }
-              }}
-            >
-              <Handshake size={14} />
-              {t("orders.center.disputes", { count: openDisputes.length })}
-              {openDisputes.length > disputesOfBrand.length ? (
-                <small>
-                  {t("shell.brand.disputesElsewhere", {
-                    count: openDisputes.length - disputesOfBrand.length,
-                  })}
-                </small>
-              ) : null}
-              {nearestDisputeDeadline && (
-                <span>
-                  {t("orders.center.disputeDeadline", {
-                    time: formatOrderTime(nearestDisputeDeadline),
-                  })}
-                </span>
-              )}
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* A previa que abre sozinha precisa se explicar: sem esta faixa o
-          operador so ve um dialogo de impressao surgir do nada. A fila anda
-          quando a previa fecha — uma comanda por vez. */}
-      {printJob && (
-        <div className="orders-autoprint-job" role="status">
-          <Printer size={14} aria-hidden="true" />
-          <span>
-            {t("orders.center.autoPrint.printing", {
-              count: printQueue.length,
-            })}
-          </span>
-          <PrintButton
-            key={printJob.ticketId}
-            load={(printToken) =>
-              printJob.isBar
-                ? api.documents.barTicket(printToken, printJob.ticketId)
-                : api.documents.kitchenTicket(printToken, printJob.ticketId)
-            }
-            escposPath={
-              printJob.isBar
-                ? `bar-ticket/${printJob.ticketId}`
-                : `kitchen-ticket/${printJob.ticketId}`
-            }
-            reference={{
-              type: printJob.isBar ? "bar-ticket" : "kitchen-ticket",
-              id: printJob.ticketId,
-            }}
-            permission={
-              printJob.isBar ? "document.print_bar" : "document.print_kitchen"
-            }
-            autoOpen
-            onClosed={({ impresso }) => {
-              const remaining = printQueue.slice(1);
-              // Carimbo DEPOIS da previa, nunca no enfileiramento: o carimbo
-              // antecipado era persistido no mesmo instante em que o trabalho
-              // so entrava na fila, entao um F5 (ou uma previa que ninguem
-              // fechou) descartava em silencio comandas que nunca sairam.
-              //
-              // E CARIMBO SO COM PAPEL. Ate 09/08/2026 este bloco rodava em
-              // QUALQUER fechamento — Esc, X ou clique no fundo. Fechar a
-              // previa sem imprimir gravava `done`, que e permanente, e o
-              // planejador nunca mais oferecia aquele pedido NESTE aparelho:
-              // comanda de delivery perdida em silencio, com o relogio de SLA
-              // do parceiro correndo. O proprio cabecalho de
-              // `channel-auto-print.js` descreve esse modo de falha como o que
-              // a separacao done/claims existe para impedir — o consumidor e
-              // que nao honrava a distincao.
-              //
-              // Quando NAO imprimiu, nao gravamos nada: nem `done`, nem a
-              // baixa do `claim`. O claim tem validade de 2 minutos
-              // (AUTO_PRINT_CLAIM_TTL_MS), entao o pedido volta a fila sozinho
-              // dentro da janela de 15 minutos — que e exatamente o caminho de
-              // recuperacao que aquele modulo desenhou.
-              if (
-                podeCarimbarImpressao({
-                  impresso,
-                  aindaNaFila: remaining.some(
-                    (next) => next.ticketId === printJob.ticketId,
-                  ),
-                })
-              ) {
-                printedRef.current.tickets.set(printJob.ticketId, Date.now());
-                writeAutoPrintDone(printedRef.current);
-                claimsRef.current.delete(printJob.ticketId);
-                writeAutoPrintClaims(claimsRef.current);
-              }
-              setPrintQueue(remaining);
-            }}
-            label={t("orders.center.autoPrint.open")}
-            variant="chip"
-          />
-        </div>
-      )}
-
       <DialogPresence>{editingOrder && token && canEdit && (
         <Suspense fallback={null}>
           <EditOrderModal
@@ -1917,74 +1921,254 @@ export function OrdersCenter({
       )}</DialogPresence>
       </Suspense>
 
-      <RemoteDataBoundary
-        state={ordersState}
-        updatedAt={ordersUpdatedAt}
-        surface="orders"
-        onRetry={() =>
-          Promise.all([listQuery.refetch(), summaryQuery.refetch()])
-        }
-      >
-        <div className="orders-workspace">
-          <div className="orders-list-panel">
-            <div className="orders-list-compass">
-              <OrdersMetrics
-                summary={summaryQuery.data}
-                accept={acceptChip}
-                dispute={disputeChip}
-                active={chip}
-                now={now}
-                onToggle={(next) => {
-                  setChip(next);
-                  // O recorte mudou no servidor: a pagina 2 do recorte anterior nao
-                  // existe no novo.
-                  setPage(1);
-                }}
+      <div className="orders-workspace">
+        {/* A FILA: as faixas dela no alto e, embaixo, a fronteira de pedidos
+            envolvendo SO a lista. Com a fronteira em erro, o detalhe e a
+            linha de impressao continuam de pe. */}
+        <div className="orders-list-panel">
+          {brandLens.activeBrand && (awaitingElsewhere > 0 || otherBrandOrders > 0) ? (
+            <p className={`orders-brand-strip${awaitingElsewhere > 0 ? " is-urgent" : ""}`}>
+              <span>
+                {awaitingElsewhere > 0
+                  ? t("shell.brand.awaitingElsewhere", {
+                      name: brandLens.activeBrand.name,
+                      count: awaitingElsewhere,
+                    })
+                  : t("shell.brand.ordersElsewhere", {
+                      name: brandLens.activeBrand.name,
+                      count: otherBrandOrders,
+                    })}
+              </span>
+              <button type="button" onClick={() => brandLens.selectBrand(null)}>
+                {t("shell.brand.seeAll")}
+              </button>
+            </p>
+          ) : null}
+          {openDisputes.length > 0 && (
+            <div className="orders-priority-rail">
+              {/* Badge de disputa: cor do iFood de proposito — e uma pendencia DO
+                  parceiro, com prazo do parceiro. Clicar abre o pedido em disputa
+                  com o prazo mais curto. */}
+              {openDisputes.length > 0 && (
+                <button
+                  className="orders-dispute-badge"
+                  onClick={() => {
+                    /*
+                     * Abre a disputa do PRAZO QUE O SELO EXIBE, nao a primeira que
+                     * a API devolveu. As duas raramente sao a mesma: o selo mostra
+                     * o vencimento mais curto, e clicar nele abria outro pedido —
+                     * o operador corria para salvar a disputa errada.
+                     */
+                    const target =
+                      openDisputes.find(
+                        (item) =>
+                          item.orderId && item.expiresAt === nearestDisputeDeadline,
+                      ) ??
+                      openDisputes.find((item) => item.orderId) ??
+                      null;
+                    if (target?.orderId) {
+                      setSelectedOrderId(target.orderId);
+                    }
+                  }}
+                >
+                  <Handshake size={14} />
+                  {t("orders.center.disputes", { count: openDisputes.length })}
+                  {openDisputes.length > disputesOfBrand.length ? (
+                    <small>
+                      {t("shell.brand.disputesElsewhere", {
+                        count: openDisputes.length - disputesOfBrand.length,
+                      })}
+                    </small>
+                  ) : null}
+                  {nearestDisputeDeadline && (
+                    <span>
+                      {t("orders.center.disputeDeadline", {
+                        time: formatOrderTime(nearestDisputeDeadline),
+                      })}
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+
+          {storefrontInbox && (
+            <div className="orders-channel-rail">
+              {/* Antes da central de pedidos de proposito: o que chegou pelo
+                  link ainda NAO e pedido, e cada minuto parado aqui e um
+                  cliente esperando sem resposta. */}
+              <StorefrontInbox
+                token={token}
+                canReview={storefrontInbox.canReview}
+                storeSlug={storefrontInbox.storeSlug}
               />
             </div>
-            <div className="orders-list-heading">
-              <strong>
-                {t("orders.center.ordersCount", { count: total })}
-              </strong>
-              <span>
-                {t("orders.center.pageOf", { page, total: totalPages })}
-              </span>
+          )}
+          <RemoteDataBoundary
+            state={ordersState}
+            updatedAt={ordersUpdatedAt}
+            surface="orders"
+            onRetry={() =>
+              Promise.all([listQuery.refetch(), summaryQuery.refetch()])
+            }
+          >
+            <div className="orders-queue" ref={queue.bodyRef}>
+              <OrdersList
+                groups={tabGroups}
+                selectedOrderId={selectedOrderId}
+                now={now}
+                loading={listQuery.isLoading}
+                scheduledByOrderId={scheduledByOrderId}
+                newOrderIds={newOrderIds}
+                landing={landing}
+                disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                visibleIds={queue.visibleIds}
+                /*
+                 * O VAZIO SO AFIRMA COM PROVA: a contagem exata igual a zero.
+                 * Sem ela (o recorte nao esta todo em maos) nao ha frase, e o
+                 * paginador continua levando ao resto.
+                 */
+                empty={
+                  queueCount !== 0
+                    ? null
+                    : filtered
+                      ? undefined
+                      : {
+                          title: t(QUEUE_EMPTY[tab][0]),
+                          body: t(QUEUE_EMPTY[tab][1]),
+                        }
+                }
+                /* A aba Concluidos ja e o grupo aberto: sem "Recolher". */
+                doneExpanded={tab === "concluidos" || searching}
+                layoutKey={`${listLayoutKey}|${searching ? "*" : tab}|${queue.page}`}
+                settled={listSettled}
+                onSelect={selectOrder}
+              />
+
+              {/* "Pagina X de Y · N pedidos": as paginas sao as da coluna, o N
+                  e o total da aba. As setas encadeiam com as paginas do
+                  servidor, entao nenhum pedido do recorte fica sem caminho. */}
+              {queue.showPager && (
+                <div className="orders-pagination">
+                  {/* A troca de pagina e anunciada; o N so quando e exato. */}
+                  <span className="orders-pagination-label" aria-live="polite">
+                    {t("orders.center.pageOf", {
+                      page: queue.page + 1,
+                      total: queue.pages,
+                    })}
+                    {queueCount !== null
+                      ? ` · ${t("orders.center.ordersCount", { count: queueCount })}`
+                      : null}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t("orders.center.previous")}
+                    disabled={!queue.canPrev}
+                    onClick={queue.prev}
+                  >
+                    <ChevronLeft size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("orders.center.next")}
+                    disabled={!queue.canNext}
+                    onClick={queue.next}
+                  >
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
-
-            <OrdersList
-              groups={groups}
-              selectedOrderId={selectedOrderId}
-              now={now}
-              loading={listQuery.isLoading}
-              scheduledByOrderId={scheduledByOrderId}
-              newOrderIds={newOrderIds}
-              landing={landing}
-              disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-              doneExpanded={doneExpanded}
-              layoutKey={listLayoutKey}
-              settled={listSettled}
-              onToggleDone={() => setDoneExpanded((open) => !open)}
-              onSelect={selectOrder}
+          </RemoteDataBoundary>
+        </div>
+        {/* A LINHA DE IMPRESSAO, fora das duas fronteiras: o vigia bate
+            enquanto esta montado, e uma fronteira em erro o desmontaria. */}
+        <div className="orders-print-line">
+          {/* O interruptor acima diz o que ESTE aparelho faz; o selo diz o que
+              a FILIAL tem. Sem ele, a queda da aba que imprime e invisivel:
+              o pedido entra, a comanda nao sai e nenhuma tela muda. */}
+          {canAutoPrint && token && (
+            <PrintFeedWatchBadge
+              token={token}
+              watching={autoPrint && !nativeCentral}
+              watchingSinceMs={watchingSince}
             />
-
-            {totalPages > 1 && (
-              <div className="orders-pagination">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((current) => current - 1)}
-                >
-                  {t("orders.center.previous")}
-                </button>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((current) => current + 1)}
-                >
-                  {t("orders.center.next")}
-                </button>
-              </div>
-            )}
-          </div>
-
+          )}
+          {/* A previa que abre sozinha precisa se explicar: sem esta faixa o
+              operador so ve um dialogo de impressao surgir do nada. A fila anda
+              quando a previa fecha — uma comanda por vez. */}
+          {printJob && (
+            <div className="orders-autoprint-job" role="status">
+              <Printer size={14} aria-hidden="true" />
+              <span>
+                {t("orders.center.autoPrint.printing", {
+                  count: printQueue.length,
+                })}
+              </span>
+              <PrintButton
+                key={printJob.ticketId}
+                load={(printToken) =>
+                  printJob.isBar
+                    ? api.documents.barTicket(printToken, printJob.ticketId)
+                    : api.documents.kitchenTicket(printToken, printJob.ticketId)
+                }
+                escposPath={
+                  printJob.isBar
+                    ? `bar-ticket/${printJob.ticketId}`
+                    : `kitchen-ticket/${printJob.ticketId}`
+                }
+                reference={{
+                  type: printJob.isBar ? "bar-ticket" : "kitchen-ticket",
+                  id: printJob.ticketId,
+                }}
+                permission={
+                  printJob.isBar ? "document.print_bar" : "document.print_kitchen"
+                }
+                autoOpen
+                onClosed={({ impresso }) => {
+                  const remaining = printQueue.slice(1);
+                  // Carimbo DEPOIS da previa, nunca no enfileiramento: o carimbo
+                  // antecipado era persistido no mesmo instante em que o trabalho
+                  // so entrava na fila, entao um F5 (ou uma previa que ninguem
+                  // fechou) descartava em silencio comandas que nunca sairam.
+                  //
+                  // E CARIMBO SO COM PAPEL. Ate 09/08/2026 este bloco rodava em
+                  // QUALQUER fechamento — Esc, X ou clique no fundo. Fechar a
+                  // previa sem imprimir gravava `done`, que e permanente, e o
+                  // planejador nunca mais oferecia aquele pedido NESTE aparelho:
+                  // comanda de delivery perdida em silencio, com o relogio de SLA
+                  // do parceiro correndo. O proprio cabecalho de
+                  // `channel-auto-print.js` descreve esse modo de falha como o que
+                  // a separacao done/claims existe para impedir — o consumidor e
+                  // que nao honrava a distincao.
+                  //
+                  // Quando NAO imprimiu, nao gravamos nada: nem `done`, nem a
+                  // baixa do `claim`. O claim tem validade de 2 minutos
+                  // (AUTO_PRINT_CLAIM_TTL_MS), entao o pedido volta a fila sozinho
+                  // dentro da janela de 15 minutos — que e exatamente o caminho de
+                  // recuperacao que aquele modulo desenhou.
+                  if (
+                    podeCarimbarImpressao({
+                      impresso,
+                      aindaNaFila: remaining.some(
+                        (next) => next.ticketId === printJob.ticketId,
+                      ),
+                    })
+                  ) {
+                    printedRef.current.tickets.set(printJob.ticketId, Date.now());
+                    writeAutoPrintDone(printedRef.current);
+                    claimsRef.current.delete(printJob.ticketId);
+                    writeAutoPrintClaims(claimsRef.current);
+                  }
+                  setPrintQueue(remaining);
+                }}
+                label={t("orders.center.autoPrint.open")}
+                variant="chip"
+              />
+            </div>
+          )}
+        </div>
+        <div className="orders-detail-column">
           <RemoteDataBoundary
             state={detailState}
             updatedAt={detailQuery.dataUpdatedAt}
@@ -1993,6 +2177,7 @@ export function OrdersCenter({
           >
             <OrderDetailPanel
               token={token}
+              now={now}
               order={(detailQuery.data as Order | undefined) ?? null}
               loading={detailQuery.isLoading}
               canCancel={canCancel && orderAuthorityKnown}
@@ -2032,7 +2217,7 @@ export function OrdersCenter({
             />
           </RemoteDataBoundary>
         </div>
-      </RemoteDataBoundary>
+      </div>
       {/*
        * AQUI NAO HA MAIS CARTAO FLUTUANTE.
        *

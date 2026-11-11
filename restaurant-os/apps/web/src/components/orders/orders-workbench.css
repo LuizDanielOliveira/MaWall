@@ -1,6 +1,9 @@
 /* Orders owns this geometry. One continuous workbench, with independently
    scrolling queues and reader; no assumptions about the app header height. */
 .orders-center.orders-workbench {
+  /* A superficie suave do prototipo nao tem token que sirva aos dois temas:
+     ela nasce da tinta sobre o canvas, na propria rota. */
+  --orders-soft: color-mix(in srgb, var(--ros-text) 5%, var(--ros-canvas));
   display: grid;
   align-content: start;
   gap: 0;
@@ -8,23 +11,43 @@
   background: var(--op-canvas);
 }
 
+/* O CABECALHO EM DUAS FAIXAS COLADAS (Onda 1, acabamento, 11/11/2026).
+   A barra do sistema ja diz "Pedidos", a marca e o sino; a rota desenha as
+   duas faixas dela logo embaixo, sem respiro. Faixa 1: as abas a esquerda; a
+   pilula da loja, Retomar e o Novo pedido a direita. Faixa 2: a busca, a
+   origem e os icones (filtros, atualizar, mais). Um fio, e as tres colunas.
+   A partir de 1680 px as duas viram uma so. A ordem do DOM e a da leitura. */
+
+/* O respiro do conteudo e da casa (34 px em 1366); nesta tela a altura e das
+   colunas. Em cima ele sai (a faixa 1 encosta na barra do sistema) e embaixo
+   fica em 16 px: e o que a bancada le para medir a altura das colunas. */
+.ros-operations-shell .app-main[data-active-section="orders"] > .app-content {
+  padding-block: 0 16px;
+}
+
+/* O halo transparente da familia commerce-v2 (inset -20px) passava 4 px do
+   pe da janela com o respiro de 16 px, e a pagina rolava. Aqui ele sai. */
+.orders-center.orders-workbench::before {
+  content: none;
+}
 .orders-workbench .orders-center-header {
   display: block;
   /* Filters must clear the reader's sticky header and remain below dialogs. */
   z-index: var(--ros-z-nav);
   min-block-size: 0;
-  padding: 0 0 10px;
+  padding: 0;
   border: 0;
+  border-block-end: 1px solid var(--ros-border);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 
 .orders-workbench .orders-toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
   align-items: center;
-  gap: 8px;
+  gap: 0 4px;
   min-block-size: 0;
   padding: 0;
   border: 0;
@@ -33,35 +56,135 @@
   box-shadow: none;
 }
 
+.orders-workbench .orders-toolbar-actions {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-block-size: 0;
+  margin: 0;
+}
+
+.orders-workbench .orders-tabs {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+/* A aba da fila: texto, contagem em mono e o sublinhado da marca no
+   `::before` (o `::after` e da brasa do toque). O sublinhado mora nesta folha
+   porque a da rota nao pinta nada com a cor da marca. */
+.orders-workbench .orders-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 2.75rem;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.orders-workbench .orders-tab:hover,
+.orders-workbench .orders-tab[aria-pressed="true"] {
+  color: var(--ros-text);
+}
+.orders-workbench .orders-tab::before {
+  content: "";
+  position: absolute;
+  inset-inline: 12px;
+  inset-block-end: 4px;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--ros-brand);
+  transform: scaleX(0);
+  transition: transform var(--ros-duration-context, 340ms)
+    var(--ros-ease-enter, ease-out);
+}
+.orders-workbench .orders-tab[aria-pressed="true"]::before {
+  transform: scaleX(1);
+}
+.orders-workbench .orders-tab-count {
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+}
+
+/* O QUE PEDE VOCE, visto de qualquer aba: so um ponto no tom de perigo (a
+   soma de aceite, disputa e atraso podia contar um pedido duas vezes). */
+.orders-workbench .orders-tab-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ros-danger-strong);
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.orders-workbench .orders-tab-attention > i {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--ros-danger);
+}
+
+/* A busca: superficie suave e UMA aresta neutra em repouso (o contrato do
+   foco cobra a aresta; o anel e da pilula no foco). */
 .orders-workbench .orders-search {
-  flex: 1 1 190px;
-  min-inline-size: 150px;
-  min-block-size: 40px;
-  border: 1px solid var(--op-line-strong);
-  border-radius: 9px;
-  background: var(--op-surface);
+  grid-column: 1;
+  grid-row: 2;
+  min-inline-size: 0;
+  min-block-size: 2.5rem;
+  margin-inline: 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--orders-soft, var(--ros-canvas-soft));
 }
 
 .orders-workbench .orders-search input {
   min-inline-size: 0;
 }
 .orders-workbench .orders-origin-seg {
-  flex: 0 1 auto;
+  grid-column: 2;
+  grid-row: 2;
+  flex-wrap: nowrap;
+  gap: 2px;
 }
 .orders-workbench .orders-origin-option {
   min-block-size: 2.75rem;
   padding-inline: 11px;
 }
-.orders-workbench .orders-toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-inline-start: auto;
+.orders-workbench .orders-filters {
+  grid-column: 3;
+  grid-row: 2;
+}
+.orders-workbench .orders-toolbar-tools {
+  grid-column: 5;
+  grid-row: 2;
 }
 .orders-workbench .orders-new-delivery {
   min-block-size: 2.75rem;
-  padding-inline: 14px;
-  border-radius: 9px;
+  padding-inline: 16px;
+  border-color: var(--ros-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text);
+  box-shadow: none;
+  font-size: 0.9375rem;
   white-space: nowrap;
 }
 /* "Retomar (N)": rascunhos do Novo pedido em espera (08/11/2026). Mesmo
@@ -73,8 +196,14 @@
   color: var(--ros-text);
 }
 .orders-workbench .orders-refresh-button {
+  grid-column: 4;
+  grid-row: 2;
   flex: 0 0 2.75rem;
   min-block-size: 2.75rem;
+  border-color: transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text-soft);
 }
 
 /* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
@@ -83,10 +212,10 @@
    lista dentro de `:where()` caia no balde universal, tentada em TODO
    elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
 .orders-workbench .orders-tools,
-.orders-workbench .sfi__pause-options {
+.orders-workbench .orders-store {
   position: relative;
 }
-.orders-workbench :is(.orders-tools, .sfi__pause-options) > summary {
+.orders-workbench :is(.orders-tools, .orders-store) > summary {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -100,20 +229,24 @@
   list-style: none;
   cursor: pointer;
 }
-.orders-workbench :is(.orders-tools, .sfi__pause-options) > summary::after {
-  content: "⌄";
+/* Ferramentas e um icone ("..."): 44 px quadrados, rotulo so para o leitor. */
+.orders-workbench .orders-tools > summary {
+  justify-content: center;
+  min-inline-size: 2.75rem;
+  padding-inline: 0;
+  border-radius: 12px;
 }
 .orders-workbench
-  :is(.orders-tools, .sfi__pause-options)
+  :is(.orders-tools, .orders-store)
   > summary::-webkit-details-marker {
   display: none;
 }
-.orders-workbench :is(.orders-tools, .sfi__pause-options)[open] > summary {
+.orders-workbench .orders-tools[open] > summary {
   background: var(--op-accent-soft);
   color: var(--op-accent);
 }
 .orders-workbench .orders-tools-popover,
-.orders-workbench .sfi__pause-options-popover,
+.orders-workbench .orders-store-popover,
 .orders-workbench .orders-filters-popover {
   position: absolute;
   z-index: 45;
@@ -132,6 +265,87 @@
   background: var(--op-surface);
   box-shadow: var(--ros-shadow-lg);
 }
+/* A PILULA DA LOJA (Onda 1): "Recebendo pedidos" ou "Loja pausada ate
+   20:30", com as tres pausas (ou o caminho de volta) no popover ancorado nela.
+   O ponto nao pulsa: a folha da rota nao tem animacao infinita. */
+.orders-workbench .orders-store > summary {
+  gap: 10px;
+  padding-inline: 14px;
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.orders-workbench .orders-store[open] > summary {
+  background: var(--orders-soft, var(--ros-surface));
+}
+.orders-workbench .orders-store > summary > .orders-store-label {
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.orders-workbench .orders-store-dot {
+  flex: 0 0 auto;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--ros-text-muted);
+}
+.orders-workbench .orders-store-dot[data-state="receiving"] {
+  background: var(--ros-success);
+}
+.orders-workbench .orders-store-dot[data-state="paused"] {
+  background: var(--ros-warning);
+}
+.orders-workbench .orders-store-popover {
+  inline-size: min(300px, calc(100vw - 32px));
+  border-color: var(--ros-border);
+  border-radius: 16px;
+  background: var(--ros-surface);
+}
+.orders-workbench .orders-store-body {
+  display: grid;
+  gap: 12px;
+}
+.orders-workbench .orders-store-title {
+  font-size: 0.9375rem;
+}
+.orders-workbench .orders-store-text {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.orders-workbench .orders-store-options {
+  display: flex;
+  gap: 8px;
+}
+.orders-workbench .orders-store-option {
+  flex: 1 1 0;
+  min-block-size: 2.75rem;
+  padding-inline: 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.orders-workbench .orders-store-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.orders-workbench .orders-store-failure {
+  margin: 0;
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
 .orders-workbench .orders-autoprint {
   margin: 0;
   color: var(--op-text);
@@ -143,6 +357,9 @@
   font: 650 0.6875rem var(--op-mono);
 }
 .orders-workbench .orders-active-filters {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  padding-block-end: 8px;
   display: flex;
   flex: 1 0 100%;
   flex-wrap: wrap;
@@ -183,40 +400,54 @@
   inset: -0.5rem;
 }
 
-.orders-workbench .orders-channel-rail {
-  display: flex;
-  align-items: start;
-  gap: 12px;
+/* AS FAIXAS DA FILA: a marca, a disputa e os pedidos do link moram no alto
+   da coluna da fila, fora da fronteira de pedidos. */
+.orders-workbench .orders-list-panel > .orders-brand-strip,
+.orders-workbench .orders-list-panel > .orders-priority-rail,
+.orders-workbench .orders-list-panel > .orders-channel-rail {
+  flex: 0 0 auto;
   min-inline-size: 0;
-  border-block: 1px solid var(--op-line);
-}
-.orders-workbench .orders-channel-rail:empty {
-  display: none;
-}
-.orders-workbench .orders-device-status {
-  display: flex;
-  align-items: center;
-  min-block-size: 42px;
-  margin-inline-start: auto;
-}
-.orders-workbench .orders-device-status:empty {
-  display: none;
-}
-.orders-workbench .orders-device-status .print-feed-watch {
   margin: 0;
-  font-size: 0.6875rem;
-  white-space: nowrap;
 }
-.orders-workbench .orders-priority-rail {
-  padding-block: 6px;
+/* A faixa dos pedidos do link so ocupa lugar quando tem o que mostrar. O
+   trilho nao tem caixa: a caixa e a da propria faixa. Quieta (nenhum pedido
+   nas duas listas) ela nao desenha nada e sai do fluxo da coluna, sem o
+   `gap` dela; so a regiao de anuncio fica, para o leitor de tela. */
+.orders-workbench .orders-channel-rail {
+  display: contents;
+}
+.orders-workbench .orders-channel-rail > .sfi {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--ros-border);
+}
+.orders-workbench .orders-channel-rail > .sfi--silent {
+  display: contents;
 }
 .orders-workbench .orders-dispute-badge {
   margin: 0;
 }
 
+/* AS TRES COLUNAS (Onda 1, 11/11/2026): qual pedido, o que tem nele, o que
+   eu faco. A fila ocupa a primeira coluna inteira; a linha de impressao fica
+   no alto da segunda; o detalhe do pedido ocupa a segunda e a terceira.
+
+   As variaveis sao o contrato com o detalhe do pedido: a coluna de acao mede
+   `--orders-col-acao` e a comanda reserva `--orders-print-h` no alto, para a
+   linha de impressao nao ficar por cima dela. Sem `subgrid`: a lista de
+   navegadores ainda inclui o Chrome 107. */
+.orders-center.orders-workbench {
+  --orders-col-fila: clamp(20.625rem, 27%, 25rem);
+  --orders-col-acao: clamp(17.5rem, 23%, 20.625rem);
+  --orders-print-h: 2.25rem;
+}
+
 .orders-workbench .orders-workspace {
   display: grid;
-  grid-template-columns: minmax(300px, 0.88fr) minmax(0, 1.12fr);
+  grid-template-columns:
+    var(--orders-col-fila) minmax(0, 1fr) var(--orders-col-acao);
+  grid-template-rows: var(--orders-print-h) minmax(0, 1fr);
   gap: 0;
   min-block-size: 0;
   block-size: max(
@@ -226,20 +457,235 @@
         var(--orders-content-bottom, 16px)
     )
   );
-  padding-block-start: 12px;
+  padding: 0;
 }
+
+/* A FILA. Coluna inteira, de cima a baixo: as faixas da fila (marca,
+   disputa, pedidos do link) no alto, e embaixo o corpo que pagina. */
 .orders-workbench .orders-list-panel {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
   min-block-size: 0;
+  padding: 10px 14px 12px 0;
   border: 0;
+  border-inline-end: 1px solid var(--ros-border);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
-.orders-workbench .orders-list-compass {
-  padding: 0 16px 8px 0;
+
+.orders-workbench .orders-list-panel > .remote-data-boundary,
+.orders-workbench .orders-list-panel > .remote-data-state {
+  flex: 1 1 0;
+  min-block-size: 0;
 }
+
+.orders-workbench .orders-list-panel > .remote-data-boundary,
+.orders-workbench .orders-list-panel > .remote-data-boundary > .remote-data-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.orders-workbench .orders-list-panel > .remote-data-boundary > .remote-data-content {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+/* O corpo da fila: a altura dele e a que o paginador mede. */
+.orders-workbench .orders-queue {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* SEM ROLAGEM: quem garante e o paginador, que so poe na pagina as linhas
+   que cabem inteiras. O `overflow-y: auto` fica como rede para o caso de uma
+   linha sozinha mais alta que a coluna inteira: rola, nunca corta. O teto e
+   a grade do substrato (styles.css: `max-height` e `gap` entre grupos) saem:
+   a altura e a da coluna, e o espaco entre grupos e o do proprio rotulo, que
+   o paginador mede. */
+.orders-workbench .orders-list {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-block-size: 0;
+  max-block-size: none;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+}
+
+.orders-workbench .orders-pagination {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: auto;
+  padding: 6px 0 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.orders-workbench .orders-pagination-label {
+  flex: 1;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.orders-workbench .orders-pagination button {
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  box-shadow: none;
+}
+
+.orders-workbench .orders-pagination button:disabled {
+  opacity: 0.4;
+}
+
+/* A LINHA DE IMPRESSAO: o selo do vigia e a fila de comandas, no alto da
+   coluna da comanda. Fora das duas fronteiras de dados de proposito: o vigia
+   bate enquanto esta montado, e uma fronteira em erro o desmontaria. */
+.orders-workbench .orders-print-line {
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  padding-inline: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.orders-workbench .orders-print-line .print-feed-watch {
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orders-workbench .orders-print-line .orders-autoprint-job {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.orders-workbench .orders-print-line .orders-autoprint-job > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* O DETALHE: segunda e terceira colunas, as duas linhas da grade. A coluna
+   sobe ate o alto: so a comanda reserva a altura da linha de impressao, e a
+   acao comeca rente ao topo, como no prototipo. */
+.orders-workbench .orders-detail-column {
+  grid-column: 2 / -1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+}
+
+.orders-workbench .orders-detail-column > .remote-data-boundary,
+.orders-workbench .orders-detail-column > .remote-data-boundary > .remote-data-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+}
+
+/* A FOLHA DO PEDIDO (Onda 1, segunda metade): COMANDA a esquerda, ACAO a
+   direita. A segunda trilha mede `--orders-col-acao`, a mesma da grade da
+   bancada, entao a acao cai exatamente na terceira coluna e sobe ate o alto;
+   so a comanda reserva `--orders-print-h`, para a linha de impressao ficar em
+   cima do papel. Cada coluna rola por dentro so como rede: nos estados
+   normais as duas cabem inteiras. Sem `order` em CSS: a ordem do DOM
+   (comanda, depois acao) e a da leitura. */
+.orders-workbench .order-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--orders-col-acao);
+  grid-template-rows: minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.orders-workbench .order-comanda {
+  min-block-size: 0;
+  padding:
+    calc(var(--orders-print-h) + 0.25rem)
+    max(2rem, calc((100% - 34.25rem) / 2))
+    1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.orders-workbench .order-action {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0.875rem 0 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* O fechar mora no canto da coluna, na linha do rotulo pequeno. */
+.orders-workbench .order-action {
+  position: relative;
+}
+
+.orders-workbench .order-action > .order-detail-close {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0;
+  z-index: 2;
+}
+
+/* O ERRO SEMPRE A VISTA: as linhas de retorno grudam no alto da coluna que
+   rola (C2). Com a coluna rolada, o erro e o atraso continuam na tela. */
+.orders-workbench .order-action > .order-action-lines {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--op-canvas);
+}
+
+/* Os atalhos quietos descem para o pe da coluna da acao. */
+.orders-workbench .order-action > .order-detail-body {
+  flex: 1 0 auto;
+}
+
+/* O passo de agora leva o ponto da marca (a folha da rota nao pinta fundo
+   com a cor da marca). */
+.orders-workbench .order-path-step[data-state="now"] > .order-path-dot {
+  background: var(--ros-brand);
+}
+
 .orders-workbench .orders-chips {
   display: flex;
   flex-wrap: wrap;
@@ -257,271 +703,229 @@
   padding-block: 4px;
   font-size: 0.75rem;
 }
-.orders-workbench .orders-list-heading {
-  min-block-size: 34px;
-  padding: 4px 16px 8px 0;
-  border: 0;
-  background: transparent;
-}
-.orders-workbench .orders-list-heading strong {
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-.orders-workbench .orders-list {
-  min-block-size: 0;
-  max-block-size: none;
-  padding: 0 14px 12px 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-.orders-workbench .orders-pagination {
-  border: 0;
-  background: transparent;
-  padding: 8px 14px 0 0;
-}
-.orders-workbench .orders-workspace > .remote-data-boundary,
-.orders-workbench
-  .orders-workspace
-  > .remote-data-boundary
-  > .remote-data-content {
-  display: flex;
-  flex-direction: column;
-  min-block-size: 0;
-  block-size: 100%;
-}
-.orders-workbench
-  .orders-workspace
-  > .remote-data-boundary
-  > .remote-data-content {
-  flex: 1;
-}
+/* O painel deixa de ser cartao: o papel e o cartao. Ele continua rolando por
+   dentro (a rede de seguranca do substrato), mas a folha mede a altura dele
+   e cada coluna rola sozinha antes. */
 .orders-center.orders-workbench .order-detail-panel,
 .orders-center.orders-workbench .order-detail-panel:not(.is-empty) {
   flex: 1;
+  /* O bloco do topo nao ocupa linha nesta largura (so a folha estreita o
+     mostra): a folha e a unica linha e mede o painel inteiro. */
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  gap: 0;
   min-block-size: 0;
   max-block-size: none;
-  border: 1px solid var(--op-line);
-  border-radius: var(--op-radius);
-  background: var(--op-surface);
-  box-shadow: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  transition-property: background-color, border-color, color;
-}
-.orders-center.orders-workbench .order-detail-panel.is-empty {
-  min-block-size: 0;
-}
-.orders-workbench .order-detail-top {
-  background: var(--op-surface);
-  border-block-end-color: var(--op-line-strong);
-}
-.orders-workbench .order-detail-body {
-  gap: 0;
-}
-.orders-workbench .order-detail-body > .order-items-card,
-.orders-workbench .order-detail-body > .order-production-card,
-.orders-workbench .order-detail-body > .order-fulfillment-card,
-.orders-workbench .channel-cards > .channel-card,
-.orders-workbench .channel-cards > .channel-live-strip {
-  padding: 18px 0;
+  padding: 0;
   border: 0;
-  border-block-end: 1px solid var(--op-line);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition-property: background-color, border-color, color;
 }
-.orders-workbench .channel-cards {
-  gap: 0 20px;
+/* Sem pedido escolhido: o texto de espera fica na coluna da comanda, logo
+   abaixo da linha de impressao. */
+.orders-center.orders-workbench .order-detail-panel.is-empty {
+  grid-template-rows: none;
+  align-content: start;
+  gap: 6px;
+  min-block-size: 0;
+  padding: calc(var(--orders-print-h) + 1.75rem) var(--orders-col-acao) 0 0;
+}
+/* O bloco do topo so guarda o caminho de volta da folha estreita (e o
+   "carregando", que continua a vista). */
+.orders-workbench .order-detail-panel:not(.is-loading) > .order-detail-top {
+  display: none;
+}
+.orders-workbench .order-detail-body {
+  gap: 0;
 }
 .orders-workbench .channel-card-kicker {
   font-size: 0.6875rem;
   letter-spacing: 0.075em;
 }
-.orders-workbench .channel-payment-verdict {
-  border-radius: 7px;
-}
-.orders-workbench
-  .order-detail-section:is(
-    .channel-dispute,
-    .channel-consumer-cancel,
-    .channel-cancel-refused,
-    .channel-cancel-reopen
-  ) {
-  margin-block: 12px;
-  padding: 14px;
-  border-radius: 8px;
-}
-
-/* O VAZIO TEM FORMA — e a forma e a das linhas que faltam.
-   Antes era texto centralizado num retangulo de 260px sem contorno nenhum: no
-   tablet, as 15h, com a fila zerada, aquilo le como tela quebrada e nao como
-   "nao ha nada aqui". A primeira cura foi o TRACEJADO (`1px dashed
-   var(--ros-border-strong)`); desde 12/10/2026 a forma e um cartao de filete
-   SOLIDO de 1px (`--ros-border`), porque o tracejado lia como area de soltar
-   (ver "UM VAZIO SO", abaixo).
-
-   AS MEDIDAS SAO AS DA CONTA, nao numeros novos: `min-block-size: 190px` e
-   `gap: 7px` sao os de `.cash-movements-empty` / `.cash-empty` /
-   `.cash-access-state`. Pedidos usava 260px e 6px — um terceiro par de valores
-   para a mesma ideia. O `padding: 24px` do substrato ja e o mesmo 24px da
-   Conta, entao nao ha o que redeclarar.
-
-   O FUNDO E O RAIO SAO OS DA PROPRIA LINHA: `--ros-canvas-soft` e
-   `--ros-radius-sm` (0,75rem = 12px, o raio de `.order-row`, NAO o `-md` de
-   16px). A caixa vazia ocupa o lugar das linhas com a forma das linhas.
-   Medido nos dois temas, trocar o fundo de `--ros-canvas` para
-   `--ros-canvas-soft` nao piora o texto: o corpo sai de 4,54:1 para 4,65:1 no
-   claro e de 7,48:1 para 7,19:1 no escuro, e o titulo fica em 15,95:1 e
-   14,95:1. O filete e decorativo, nao carrega informacao nenhuma que o texto
-   ja nao diga, entao a WCAG 1.4.11 nao o cobra.
-
-   AS MARGENS ALINHAM A PEGADA, mas nao prometem exatidao ao pixel. A lista tem
-   `padding: 0 14px 12px 0` e `scrollbar-gutter: stable`: o vazio e IRMAO dela
-   (OrdersList devolve um OU outro, nunca aninhados), entao nasceria 14px mais
-   largo e 12px mais baixo do que a area onde as linhas pousam. As duas margens
-   fecham essa diferenca. O que CSS nao sabe medir e a largura da barra de
-   rolagem reservada pelo `scrollbar-gutter`, que varia por plataforma — entao
-   o alinhamento e exato no eixo vertical e aproximado por uma largura de barra
-   no horizontal. Esta frase existe para a proxima pessoa nao caçar um bug que
-   e do navegador, nao da folha.
+/* O VAZIO E TEXTO (Onda 1, prototipo `fila-vazia`): titulo e uma frase,
+   alinhados com o rotulo dos grupos, sem caixa. A coluna da comanda continua
+   ao lado com o texto de espera dela.
 
    POR QUE NESTA FOLHA E NAO EM orders-v3.css: `.orders-list-state` casa
-   `/\.orders-list\b/` porque `\b` casa ANTES do hifen, e
-   `orders-nothing-hidden-contract.test.mjs` proibe `min-block-size` (entre
-   outras dez) para qualquer seletor que case — lendo APENAS orders-v3.css.
-   Esta folha entrou na lista fixa de `check-web-design-contract.mjs` no MESMO
-   commit, para que morar aqui nao signifique escapar da proibicao de
-   gradiente.
+   `/\.orders-list/`, e o contrato de geometria da rota proibe altura e
+   posicao para quem case, lendo so orders-v3.css.
 
-   MOVIMENTO: NENHUM, e por decisao. O estado vazio aparece por MONTAGEM, e
-   montagem acontece a cada chegada de pagina do polling — uma entrada animada
-   piscaria a cada refresh sem nada ter acontecido. */
+   MOVIMENTO: NENHUM. O vazio aparece por MONTAGEM, e montagem acontece a
+   cada chegada de pagina do polling. */
 .orders-workbench .orders-list-state {
-  min-block-size: 190px;
-  gap: 7px;
-  margin-block-end: 12px;
-  margin-inline-end: 14px;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-canvas-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  min-block-size: 0;
+  margin: 3.5rem 14px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ros-text-soft);
+  text-align: start;
 }
-
-/* UM VAZIO SO (12/10/2026). O tracejado virou um cartao de filete solido de
-   1px: tracejado lia como "solte aqui", area de arrastar.
-
-   E com a lista mostrando um estado (vazia ou carregando) E nenhum pedido
-   aberto no leitor, o "Selecione um pedido" ao lado era um segundo vazio
-   disputando com o primeiro, sem nada que se possa selecionar. O leitor sai
-   e a lista ocupa a largura toda. Se houver pedido aberto (`.order-detail-
-   panel` sem `.is-empty`) ou um erro do proprio leitor, nada muda. Navegador
-   sem `:has()` fica com as duas colunas de antes. */
-.orders-workbench
-  .orders-workspace:has(.orders-list-state):has(.order-detail-panel.is-empty) {
-  grid-template-columns: minmax(0, 1fr);
+.orders-workbench .orders-list-state strong {
+  color: var(--ros-text);
+  font-size: 1.0625rem;
 }
-
-.orders-workbench
-  .orders-workspace:has(.orders-list-state)
-  > .remote-data-boundary:has(.order-detail-panel.is-empty) {
-  display: none;
-}
-
-/* A frase para de esticar pela coluna inteira. A Conta segura o corpo do vazio
-   em 420px e o corpo do cabecalho de grupo em 62ch; em Pedidos nao havia
-   guarda nenhuma, entao a mensagem virava uma linha longa e fina no meio de
-   uma caixa vazia. `ch` e nao px porque a medida que importa e de TEXTO. */
 .orders-workbench .orders-list-state span {
   max-inline-size: 42ch;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
-@media (max-width: 1100px) and (min-width: 761px) {
-  /* Keep both rows from the first paint: channel counts arrive asynchronously. */
+/* Tela larga: as duas faixas do cabecalho viram uma so (cabe a partir de
+   1680 px: abas, busca, origem, icones e as acoes lado a lado). */
+@media (min-width: 1680px) {
   .orders-workbench .orders-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content max-content;
+    grid-template-columns:
+      auto minmax(0, 1fr) minmax(10rem, 19.5rem) auto auto auto auto auto;
   }
-  .orders-workbench .orders-search {
-    flex-basis: 240px;
+  .orders-workbench .orders-toolbar > .orders-tabs {
     grid-column: 1;
-    grid-row: 1;
   }
-  .orders-workbench .orders-origin-seg {
-    grid-column: 2 / -1;
-    grid-row: 1;
-    flex-wrap: nowrap;
-    white-space: nowrap;
+  .orders-workbench .orders-toolbar > .orders-search {
+    grid-column: 3;
+    margin-inline: 8px 0;
   }
-  .orders-workbench .orders-origin-option {
-    padding-inline: 8px;
+  .orders-workbench .orders-toolbar > .orders-origin-seg {
+    grid-column: 4;
   }
-  .orders-workbench .orders-filters {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
+  .orders-workbench .orders-toolbar > .orders-filters {
+    grid-column: 5;
   }
-  .orders-workbench .orders-filters-popover {
-    inset-inline-start: 0;
-    inset-inline-end: auto;
+  .orders-workbench .orders-toolbar > .orders-refresh-button {
+    grid-column: 6;
   }
-  .orders-workbench .orders-refresh-button {
-    grid-column: 2;
-    grid-row: 2;
+  .orders-workbench .orders-toolbar > .orders-toolbar-tools {
+    grid-column: 7;
   }
   .orders-workbench .orders-toolbar-actions {
-    grid-column: 3;
-    grid-row: 2;
-    margin-inline-start: 0;
-    justify-content: flex-end;
+    grid-column: 8;
+    margin-inline-start: 8px;
+  }
+  .orders-workbench .orders-toolbar > .orders-tabs,
+  .orders-workbench .orders-toolbar > .orders-search,
+  .orders-workbench .orders-toolbar > .orders-origin-seg,
+  .orders-workbench .orders-toolbar > .orders-filters,
+  .orders-workbench .orders-toolbar > .orders-refresh-button,
+  .orders-workbench .orders-toolbar > .orders-toolbar-tools {
+    grid-row: 1;
   }
   .orders-workbench .orders-active-filters {
-    grid-column: 1 / -1;
+    grid-row: 2;
   }
+}
+
+/* 761-1279 px: duas colunas, a fila e o detalhe (que empilha comanda sobre
+   acao por dentro). A linha de impressao continua no alto do detalhe. */
+@media (max-width: 1279px) and (min-width: 761px) {
   .orders-workbench .orders-workspace {
-    grid-template-columns: minmax(270px, 0.85fr) minmax(0, 1.15fr);
+    grid-template-columns: var(--orders-col-fila) minmax(0, 1fr);
   }
-  .orders-workbench .orders-device-status {
-    align-self: center;
+  /* A folha empilha: comanda e depois acao, e quem rola e o painel. */
+  .orders-workbench .order-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .orders-workbench .order-comanda,
+  .orders-workbench .order-action {
+    overflow: visible;
+  }
+  .orders-workbench .order-action {
+    padding-inline: 2rem;
+  }
+  /* C1: empilhado, o pedido a COBRAR abre pelo PAGAMENTO, logo abaixo do
+     cabecalho: "Cobrar na entrega" com o valor e a primeira pergunta da
+     porta e fica a vista sem rolar. A grade so muda a linha do pagamento;
+     ele nao tem controle que receba foco, entao a tabulacao nao muda. */
+  .orders-workbench .order-paper[data-collect="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .order-detail-header {
+    grid-row: 1;
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .channel-payment {
+    grid-row: 2;
+  }
+  .orders-center.orders-workbench .order-detail-panel.is-empty {
+    padding-inline-end: 0;
+  }
+  .orders-workbench .orders-print-line {
+    grid-column: 2;
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 1100px) and (min-width: 761px) {
+  .orders-workbench .orders-origin-option {
+    padding-inline: 8px;
   }
 }
 
 @media (max-width: 760px) {
   .orders-workbench .orders-toolbar {
-    gap: 6px;
-  }
-  .orders-workbench .orders-search {
-    flex-basis: calc(100% - 48px);
-  }
-  .orders-workbench .orders-origin-seg {
-    flex: 1 0 100%;
-    order: 1;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    row-gap: 6px;
   }
   .orders-workbench .orders-toolbar-actions {
-    order: 2;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  .orders-workbench .orders-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .orders-workbench .orders-search {
+    grid-column: 1;
+    grid-row: 3;
   }
   .orders-workbench .orders-filters {
-    order: 2;
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .orders-workbench .orders-refresh-button {
+    grid-column: 3;
+    grid-row: 3;
+  }
+  .orders-workbench .orders-toolbar-tools {
+    grid-column: 4;
+    grid-row: 3;
+  }
+  .orders-workbench .orders-origin-seg {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    flex-wrap: wrap;
   }
   .orders-workbench .orders-active-filters {
-    order: 3;
+    grid-row: 5;
   }
-  .orders-workbench .orders-channel-rail {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-  .orders-workbench .orders-device-status {
-    min-block-size: 30px;
-    margin-inline-start: 0;
-  }
+  /* Celular: a fila, a linha de impressao e o detalhe empilham. A fila tem
+     altura propria, e o paginador continua valendo dentro dela. */
   .orders-workbench .orders-workspace {
-    display: block;
+    display: flex;
+    flex-direction: column;
     block-size: auto;
   }
-  .orders-workbench .orders-list {
-    max-block-size: 65dvh;
+  .orders-workbench .orders-list-panel {
+    block-size: min(70dvh, 40rem);
     padding-inline-end: 0;
+    border-inline-end: 0;
+  }
+  .orders-workbench .orders-print-line {
+    min-block-size: var(--orders-print-h);
+    padding-inline: 0;
+  }
+  .orders-workbench .orders-detail-column {
+    padding: 0;
   }
   /* A goteira da lista e zerada aqui, entao a margem que alinha a caixa
      vazia com as linhas tem de seguir junto: sem isto o tracejado nasce
@@ -535,10 +939,39 @@
     position: fixed;
     inset: 0;
     z-index: 90;
+    grid-template-rows: auto auto;
     border-radius: 0;
+    background: var(--op-canvas);
   }
-  .orders-workbench .orders-workspace > .remote-data-boundary {
-    block-size: auto;
+  .orders-workbench .order-detail-panel:not(.is-loading) > .order-detail-top {
+    display: flex;
+    padding: 12px 16px 0;
+  }
+  .orders-workbench .order-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .orders-workbench .order-comanda {
+    padding: 0.75rem 1rem 1rem;
+    overflow: visible;
+  }
+  .orders-workbench .order-action {
+    padding-inline: 1rem;
+    overflow: visible;
+  }
+  /* C1: empilhado, o pedido a COBRAR abre pelo PAGAMENTO, logo abaixo do
+     cabecalho: "Cobrar na entrega" com o valor e a primeira pergunta da
+     porta e fica a vista sem rolar. A grade so muda a linha do pagamento;
+     ele nao tem controle que receba foco, entao a tabulacao nao muda. */
+  .orders-workbench .order-paper[data-collect="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .order-detail-header {
+    grid-row: 1;
+  }
+  .orders-workbench .order-paper[data-collect="true"] > .channel-payment {
+    grid-row: 2;
   }
   .orders-workbench .orders-tools-popover {
     inset-inline-end: 0;

@@ -27,6 +27,7 @@ const FILES = [
   "../features/commerce/StorefrontAlert.tsx",
   "../components/menu/StationsCenter.tsx",
   "../features/commerce/StorefrontInbox.tsx",
+  "../features/commerce/StoreStatusPill.tsx",
   "../app/settings-context.tsx",
 ];
 

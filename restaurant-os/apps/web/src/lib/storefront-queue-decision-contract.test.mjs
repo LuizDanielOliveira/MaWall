@@ -49,6 +49,7 @@ const read = (relative) =>
 
 const api = read("./api.ts");
 const inbox = read("../features/commerce/StorefrontInbox.tsx");
+const pill = read("../features/commerce/StoreStatusPill.tsx");
 const inboxCss = read("../features/commerce/storefront-inbox.css");
 const alert = read("../features/commerce/StorefrontAlert.tsx");
 const alertCss = read("../features/commerce/storefront-alert.css");
@@ -212,6 +213,10 @@ test("a pausa e uma acao do manifesto, com a permissao que o servidor cobra", ()
 });
 
 test("a pausa saiu de Configuracoes e chegou na tela do turno", () => {
+  // Desde a Onda 1 (11/11/2026) ela mora na pilula da loja, na linha de
+  // acoes de Pedidos, e nao mais na faixa dos pedidos do link.
+  const inbox = pill;
+  assert.ok(has(ordersCenter, "<StoreStatusPill"), "a pilula precisa de um chamador");
   assert.ok(
     has(inbox, 'sectionAllowsAction("orders", "storefront-pause", {'),
     "a autoridade vem do manifesto, nao de um `includes` redigitado",

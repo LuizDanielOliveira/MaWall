@@ -744,16 +744,10 @@
   background: var(--ros-canvas-soft);
 }
 
-.commerce-v2 :where(.order-production-list > div, .order-bill-link) {
+.commerce-v2 :where(.order-production-list > div) {
   min-block-size: 2.75rem;
   padding-inline: 0.75rem;
   border-radius: var(--ros-radius-sm);
-}
-
-.commerce-v2 .order-bill-link {
-  border-color: color-mix(in srgb, var(--ros-success) 24%, transparent);
-  background: var(--ros-success-soft);
-  color: var(--ros-success-strong);
 }
 
 :where(.commerce-v2) .register-payment-form {
