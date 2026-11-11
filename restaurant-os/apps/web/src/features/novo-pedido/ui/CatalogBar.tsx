@@ -23,7 +23,7 @@ import { PopFrame } from "./bits";
  */
 
 /** A moeda do "precos em R$", tirada do formato da casa. */
-export const currencyOf = (money: (cents: number) => string) =>
+const currencyOf = (money: (cents: number) => string) =>
   money(0).replace(/[\d\s.,\u00a0\u202f-]/g, "") || "R$";
 
 export function CatalogBar() {
