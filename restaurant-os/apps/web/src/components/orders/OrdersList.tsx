@@ -23,15 +23,13 @@ import { ordersRowRevisions, useOrdersRowFlip } from "./use-orders-row-flip";
  * que esta na tela: a regra mora em `orders-summary-scope.ts`, e sem agregado
  * que descreva o recorte o cabecalho volta a contar o que tem em maos.
  *
- * A LISTA ROLA — como hoje (`.orders-list` do styles.css: `max-height` +
- * `overflow-y: auto`). A entrega que clipava a lista para ninguem precisar
- * rolar foi reprovada tres vezes: cada cura da medida mudou o esconderijo de
- * lugar (sumiu pedido, sumiu a porta do grupo, a barra de acao do detalhe
- * ficou fora de alcance). Enquanto a rolagem zero nao vier com paginacao por
- * grupo e medida em navegador, ROLAR e a unica forma conhecida de nenhum
- * pedido ficar inalcancavel: todo pedido que a pagina trouxe esta na lista, e
- * o que ela nao trouxe esta anunciado no cabecalho e alcancavel pela paginacao
- * da Central.
+ * A LISTA PAGINA E NAO ROLA (Onda 1, 11/11/2026). A entrega que CLIPAVA a
+ * lista foi reprovada tres vezes: cada cura da medida mudou o esconderijo de
+ * lugar. Esta nao clipa: a Central mede a coluna e passa `visibleIds`, as
+ * linhas que cabem inteiras; o resto esta na pagina seguinte, a uma seta.
+ * Sem `visibleIds` (teste, aba escondida) a lista mostra tudo, como antes.
+ * Movimento e saida continuam contados sobre TODAS as linhas: uma linha que
+ * passa para a pagina seguinte nao "sai" da fila.
  */
 
 export type OrdersListGroup = {
@@ -59,6 +57,8 @@ export function OrdersList({
   newOrderIds,
   landing,
   disputeDeadlineByOrderId,
+  visibleIds,
+  empty,
   doneExpanded,
   layoutKey = "",
   settled = true,
@@ -86,6 +86,13 @@ export function OrdersList({
   landing?: { orderId: string; tone: "ok" | "warn"; text: string } | null;
   /** Prazo da disputa aberta, por pedido. */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
+  /**
+   * As linhas da PAGINA visivel (o paginador da Central). Ausente = todas.
+   * So decide o que se desenha: contagem, movimento e saida contam todas.
+   */
+  visibleIds?: ReadonlySet<string>;
+  /** O vazio da aba, com texto proprio. Ausente = o vazio de filtro. */
+  empty?: { title: string; body: string };
   doneExpanded: boolean;
   /**
    * O RECORTE em vigor (chip, origem, filtros, busca, periodo, pagina,
@@ -131,11 +138,20 @@ export function OrdersList({
     if (!hasAnything) {
       return (
         <div className="orders-list-state">
-          <strong>{t("orders.list.emptyTitle")}</strong>
-          <span>{t("orders.list.emptyBody")}</span>
+          <strong>{empty?.title ?? t("orders.list.emptyTitle")}</strong>
+          <span>{empty?.body ?? t("orders.list.emptyBody")}</span>
         </div>
       );
     }
+
+    /*
+     * Grupo sem linha carregada (o total veio do servidor, as linhas estao
+     * na pagina 2 dele) fica na PRIMEIRA pagina da coluna, onde sempre esteve.
+     */
+    const firstLoaded = visible.find((group) => rowsOf(group).length > 0)
+      ?.orders[0]?.id;
+    const onFirstPage =
+      !visibleIds || firstLoaded === undefined || visibleIds.has(firstLoaded);
 
     return (
       <div className="orders-list" ref={listRef}>
@@ -144,6 +160,12 @@ export function OrdersList({
           const done = group.key === "concluidos";
           const collapsed = done && !doneExpanded;
           const rows = rowsOf(group);
+          const shown = visibleIds
+            ? rows.filter((order) => visibleIds.has(order.id))
+            : rows;
+          if (visibleIds && shown.length === 0 && (rows.length > 0 || !onFirstPage)) {
+            return null;
+          }
           return (
             <section
               key={group.key}
@@ -192,9 +214,9 @@ export function OrdersList({
                 )}
               </header>
 
-              {rows.length > 0 && (
+              {shown.length > 0 && (
                 <div className="orders-group-rows">
-                  {rows.map((order) => (
+                  {shown.map((order) => (
                     <OrderCard
                       key={order.id}
                       order={order}

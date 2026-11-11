@@ -457,13 +457,21 @@
 
 /* SEM ROLAGEM: quem garante e o paginador, que so poe na pagina as linhas
    que cabem inteiras. O `overflow-y: auto` fica como rede para o caso de uma
-   linha sozinha mais alta que a coluna inteira: rola, nunca corta. */
+   linha sozinha mais alta que a coluna inteira: rola, nunca corta. O teto e
+   a grade do substrato (styles.css: `max-height` e `gap` entre grupos) saem:
+   a altura e a da coluna, e o espaco entre grupos e o do proprio rotulo, que
+   o paginador mede. */
 .orders-workbench .orders-list {
+  display: flex;
   flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0;
   min-block-size: 0;
+  max-block-size: none;
   padding: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: auto;
 }
 
 .orders-workbench .orders-pagination {

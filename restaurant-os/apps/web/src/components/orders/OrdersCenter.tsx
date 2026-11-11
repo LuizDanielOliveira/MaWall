@@ -36,7 +36,14 @@ import {
   type OrderStatus,
   type RestaurantTable,
 } from "../../lib/api";
-import { Handshake, MoreHorizontal, Plus, Printer } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Handshake,
+  MoreHorizontal,
+  Plus,
+  Printer,
+} from "lucide-react";
 import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { channelOrdersQueryPolicy } from "../../lib/effective-feature-flags";
@@ -64,6 +71,7 @@ import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import { groupsOfTab, tabCount, type QueueTab } from "./orders-queue";
+import { useOrdersQueuePages } from "./use-orders-queue-pages";
 import {
   activeFromSummary,
   buildOriginCounts,
@@ -134,6 +142,13 @@ const EditOrderModal = lazy(
 );
 
 const READY_GROUP_PAGE_SIZE = 24;
+
+/** O vazio de cada aba, com os textos do prototipo aprovado. */
+const QUEUE_EMPTY = {
+  agora: ["orders.queue.agora", "orders.queue.agoraBody"],
+  agendados: ["orders.queue.agendados", "orders.queue.agendadosBody"],
+  concluidos: ["orders.queue.concluidos", "orders.queue.concluidosBody"],
+} as const;
 
 const initialFilters: OrdersFilters = {
   status: "ALL",
@@ -1250,6 +1265,28 @@ export function OrdersCenter({
     ordersRowSourcesKey(listSources),
   ].join("|");
   const listSettled = ordersListSettled(listSources);
+  /*
+   * A FILA PAGINA E NAO ROLA (Onda 1). O gancho mede a coluna e as linhas e
+   * devolve as que cabem inteiras; as setas passam para a pagina seguinte e,
+   * no fim do lote, para a proxima pagina do servidor (30 por vez). A selecao
+   * nao e tocada: o detalhe carrega por id.
+   */
+  const queue = useOrdersQueuePages({
+    groups: tabGroups,
+    layoutKey: `${listLayoutKey}|${tab}`,
+    serverPage: page,
+    totalPages,
+    setServerPage: setPage,
+  });
+  /** Recorte em vigor: o vazio entao diz "nenhum encontrado", nao "nenhum aguardando". */
+  const filtered =
+    Boolean(chip) ||
+    deferredSearch !== "" ||
+    filters.status !== "ALL" ||
+    filters.origin !== "ALL" ||
+    filters.tableId !== "ALL" ||
+    filters.lateOnly ||
+    filters.period !== "today";
   const seenSignatureRef = useRef<{ layout: string; signature: string } | null>(
     null,
   );
@@ -1895,16 +1932,7 @@ export function OrdersCenter({
               Promise.all([listQuery.refetch(), summaryQuery.refetch()])
             }
           >
-            <div className="orders-queue">
-              <div className="orders-list-heading">
-                <strong>
-                  {t("orders.center.ordersCount", { count: total })}
-                </strong>
-                <span>
-                  {t("orders.center.pageOf", { page, total: totalPages })}
-                </span>
-              </div>
-
+            <div className="orders-queue" ref={queue.bodyRef}>
               <OrdersList
                 groups={tabGroups}
                 selectedOrderId={selectedOrderId}
@@ -1914,8 +1942,17 @@ export function OrdersCenter({
                 newOrderIds={newOrderIds}
                 landing={landing}
                 disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                visibleIds={queue.visibleIds}
+                empty={
+                  filtered
+                    ? undefined
+                    : {
+                        title: t(QUEUE_EMPTY[tab][0]),
+                        body: t(QUEUE_EMPTY[tab][1]),
+                      }
+                }
                 doneExpanded={tab === "concluidos"}
-                layoutKey={`${listLayoutKey}|${tab}`}
+                layoutKey={`${listLayoutKey}|${tab}|${queue.page}`}
                 settled={listSettled}
                 onToggleDone={() =>
                   setTab((current) =>
@@ -1925,19 +1962,36 @@ export function OrdersCenter({
                 onSelect={selectOrder}
               />
 
-              {totalPages > 1 && (
+              {/* "Pagina X de Y · N pedidos": as paginas sao as da coluna, o N
+                  e o total da aba. As setas encadeiam com as paginas do
+                  servidor, entao nenhum pedido do recorte fica sem caminho. */}
+              {queue.showPager && (
                 <div className="orders-pagination">
+                  <span className="orders-pagination-label">
+                    {t("orders.center.pageOf", {
+                      page: queue.page + 1,
+                      total: queue.pages,
+                    })}
+                    {" · "}
+                    {t("orders.center.ordersCount", {
+                      count: tabCountOf(tab) ?? total,
+                    })}
+                  </span>
                   <button
-                    disabled={page <= 1}
-                    onClick={() => setPage((current) => current - 1)}
+                    type="button"
+                    aria-label={t("orders.center.previous")}
+                    disabled={!queue.canPrev}
+                    onClick={queue.prev}
                   >
-                    {t("orders.center.previous")}
+                    <ChevronLeft size={16} aria-hidden="true" />
                   </button>
                   <button
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((current) => current + 1)}
+                    type="button"
+                    aria-label={t("orders.center.next")}
+                    disabled={!queue.canNext}
+                    onClick={queue.next}
                   >
-                    {t("orders.center.next")}
+                    <ChevronRight size={16} aria-hidden="true" />
                   </button>
                 </div>
               )}
