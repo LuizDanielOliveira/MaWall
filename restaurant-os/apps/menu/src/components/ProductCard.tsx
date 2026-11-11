@@ -2,6 +2,7 @@ import { memo, useId, useRef, useState } from "react";
 import type { MenuItem } from "../api";
 import { Icon } from "./Icon";
 import { flyToCart } from "../state/fly-to-cart";
+import { productNameParts } from "../state/product-name";
 import { money } from "../format";
 import {
   hueOf,
@@ -77,6 +78,7 @@ export const ProductCard = memo(function ProductCard({
   const blocked = soldOut || disabled;
   const quickAdd = supportsQuickAdd(item) && !disabled;
   const floor = priceFloorOf(item);
+  const name = productNameParts(item.name);
   /**
    * Loja fechada: o toque RESPONDE em vez de não fazer nada.
    *
@@ -123,8 +125,14 @@ export const ProductCard = memo(function ProductCard({
               no corpo (lista, L:173) e chip na foto (trilho e grade, L:158/L:194).
               O CSS mostra a que vale para a forma do cartao (shop-app.css, m26/m27). */}
           {tags}
+          {/* O detalhe do cadastro ("1 ou 2 sabores", depois do " - ") desce
+              para uma linha propria e menor: a frase longa nao se parte mais
+              no meio do cartao (state/product-name.ts). */}
           <span className="shop-card__name" id={titleId}>
-            {item.name}
+            {name.main}
+            {name.detail ? (
+              <> <span className="shop-card__name-detail">{name.detail}</span></>
+            ) : null}
           </span>
           {item.description ? (
             <span className="shop-card__desc">{item.description}</span>
@@ -144,21 +152,18 @@ export const ProductCard = memo(function ProductCard({
             {floor.approximate ? (
               <em className="shop-card__from">{t.menu.priceFrom}</em>
             ) : null}
-            <PriceValue value={money(floor.cents, { currency, locale })} />
+            {/* "R$" e o valor numa peca so: o cartao estreito do trilho
+                deixava "R$" no fim de uma linha e "47,00" na seguinte. */}
+            <span className="shop-card__amount">
+              <PriceValue value={money(floor.cents, { currency, locale })} />
+            </span>
             {/*
-              O TEMPO DE PREPARO, quando o cardapio o manda. Discreto de
-              proposito — etiqueta apagada ao lado do preco, nunca competindo
-              com ele. O tamanho vem do papel da escala (shop-tokens.css), nao
-              do elemento: desde a E4 nao existe piso por tag.
+              SEM O SELO DE TEMPO NO CARTAO (09/11/2026, pedido do dono). O
+              "~65 min" ocupava uma linha a mais em todo cartao e repetia, pior,
+              uma promessa que o topo da loja ja faz ("20-40 min"). O tempo do
+              prato continua na pagina do produto quando cabe na promessa da
+              loja (ProductScreen).
             */}
-            {typeof item.prepMinutes === "number" && item.prepMinutes > 0 ? (
-              <span className="shop-card__prep">
-                {/* O relojinho do mockup (.time): desenho ao lado do numero,
-                    nunca no lugar dele. */}
-                <Icon name="clock" />
-                {t.menu.prepChip(item.prepMinutes)}
-              </span>
-            ) : null}
             {soldOut ? (
               <em className="shop-card__state" id={`${titleId}-state`}>
                 {t.menu.soldOut}

@@ -15,6 +15,7 @@ import {
   TableStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import { effectiveActorId } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
 import { canViewBillAmounts } from '../bills/bill-visibility';
 import { BillsService } from '../bills/bills.service';
@@ -1597,6 +1598,24 @@ export class TableSessionsService {
 
         const sourceBill = source.bill!;
         const targetBill = target.bill!;
+        /*
+         * SERVICO DIFERENTE NAO SE JUNTA (revisao do #527, 11/11/2026). A conta
+         * de destino recalcula pelo servico DELA: juntar "sem servico" numa
+         * mesa com 10% cobraria o serviço que o caixa tirou com motivo (ou o
+         * contrario perdoaria o da outra mesa). Nada some calado: o caixa
+         * iguala o serviço das duas contas antes.
+         */
+        if (
+          (sourceBill.serviceFeeOverridePercent ?? null) !==
+          (targetBill.serviceFeeOverridePercent ?? null)
+        ) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'MERGE_SERVICE_MISMATCH',
+            message:
+              'As duas mesas estão com serviço diferente. Iguale o serviço nas duas contas antes de juntar.',
+          });
+        }
         const now = new Date();
         const reason =
           dto.reason ??
@@ -1626,12 +1645,52 @@ export class TableSessionsService {
           data: { tableSessionId: target.id },
         });
 
+        /*
+         * OS DESCONTOS SE SOMAM (revisao do #527). O motivo e o gerente da
+         * conta de destino ficam nas colunas (ou os da origem, se o destino nao
+         * tinha); "acima do limite" vale se qualquer um passou. A trilha guarda
+         * os DOIS lados inteiros, e a conta de origem (que vira CANCELLED e sai
+         * do relatorio) nao leva o desconto aprovado para o esquecimento.
+         */
+        const targetHasDiscount = targetBill.discountCents > 0;
+        const kept = targetHasDiscount ? targetBill : sourceBill;
         await tx.bill.update({
           where: { id: targetBill.id, tenantId: user.tenantId },
           data: {
             discountCents: targetBill.discountCents + sourceBill.discountCents,
+            discountReason: kept.discountReason,
+            discountNote: kept.discountNote,
+            discountApprovedById: kept.discountApprovedById,
+            discountApprovedByName: kept.discountApprovedByName,
+            discountOverLimit:
+              targetBill.discountOverLimit || sourceBill.discountOverLimit,
           },
         });
+        if (sourceBill.discountCents > 0) {
+          const side = (bill: typeof sourceBill) => ({
+            billId: bill.id,
+            discountCents: bill.discountCents,
+            reason: bill.discountReason,
+            note: bill.discountNote,
+            approvedById: bill.discountApprovedById,
+            overLimit: bill.discountOverLimit,
+          });
+          // Pela redacao da trilha: `note` de cada lado sai redigida.
+          await this.auditLogService.createWithin(tx, {
+            tenantId: user.tenantId,
+            branchId,
+            userId: effectiveActorId(user),
+            action: 'bill.discount_merged',
+            entity: 'Bill',
+            entityId: targetBill.id,
+            metadata: {
+              source: side(sourceBill),
+              target: side(targetBill),
+              discountCents:
+                targetBill.discountCents + sourceBill.discountCents,
+            },
+          });
+        }
         // Ambas as contas ainda estão OPEN: a taxa acompanha o subtotal
         // consolidado e a configuração vigente, pelo mesmo writer da cobrança.
         // Somar taxas já arredondadas faria o total mudar ao pedir a conta.

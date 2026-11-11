@@ -63,6 +63,7 @@
       "AiPromptLog",
       "AiRecommendation",
       "AlertNotification",
+      "ApprovalGrant",
       "Bill",
       "BillItem",
       "BillReceiptDeclaration",

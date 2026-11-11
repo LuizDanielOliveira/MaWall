@@ -1,4 +1,3 @@
-import { OrdersDisclosure } from "../../components/orders/OrdersDisclosure";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -17,14 +16,11 @@ import {
 } from "../../components/delivery/customer-notice.js";
 import { deriveRemoteDataState } from "../../lib/remote-data-state";
 import { useOnlineStatus } from "../../components/remote-data/use-online-status";
-import { useAuth } from "../../auth/use-auth";
-import { sectionAllowsAction } from "../../lib/section-access.js";
 import {
   formatAge,
   formatCurrency,
   formatDateTime,
   formatNumber,
-  formatTime,
 } from "../../ui/formatters";
 import "./storefront-inbox.css";
 
@@ -108,16 +104,6 @@ const PAYMENT_LABEL: Record<PublicOrderPaymentIntent, string> = {
  * servidor considera bom — ou calar num que ele considera ruim.
  */
 const IMPRECISE_ABOVE_METERS = 120;
-
-/**
- * As tres pausas que a operacao usa de verdade.
- *
- * Numeros redondos e curtos porque a pausa de emergencia e um gesto de
- * segundos: quem esta afogando nao digita minutos num campo. O teto do DTO e
- * 480 min — acima disso nao e pausa, e excecao por data, e essa mora em
- * Configuracoes junto com a grade da semana.
- */
-const PAUSE_MINUTES = [15, 30, 60] as const;
 
 function addressIsShaky(ticket: PublicOrderTicket) {
   if (ticket.precisionSource === "PIN_CONFIRMED") return false;
@@ -205,7 +191,6 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const [queue, setQueue] = useState<PublicOrderInboxQueue>("now");
-  const [pauseReasonOpen, setPauseReasonOpen] = useState(false);
   /**
    * O AVISO DE ENTREGA SEM CORRIDA (A1) — o que os dois chamadores do aceite
    * jogavam fora.
@@ -222,20 +207,6 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const [noRun, setNoRun] = useState<string | null>(null);
   const reviewAuthorityRef = useRef(canReview);
   reviewAuthorityRef.current = canReview;
-  const { user } = useAuth();
-  const canPauseRef = useRef(false);
-  /**
-   * PAUSA DE EMERGENCIA — mesma permissao que o servidor cobra, derivada do
-   * manifesto e nao redigitada aqui (`SECTION_ACCESS.orders`,
-   * acao `storefront-pause`). Ver o comentario no manifesto: `branch.manage`
-   * e o que `PUT /v1/storefront/config/pause` exige, entao um gate mais frouxo
-   * so produziria um botao que responde 403.
-   */
-  const canPause = sectionAllowsAction("orders", "storefront-pause", {
-    permissions: user?.permissions ?? [],
-  });
-  canPauseRef.current = canPause;
-
   const inbox = useQuery({
     queryKey: ["storefront-inbox"],
     queryFn: () => api.storefront.inbox(token as string),
@@ -336,50 +307,6 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   );
 
   /**
-   * O ESTADO VIGENTE DA PAUSA — lido, nunca costurado.
-   *
-   * A tela nao guarda "eu cliquei em pausar": ela mostra o que o servidor
-   * respondeu (`pause: { until, reason }`). As mutacoes devolvem o retrato
-   * completo do GET, entao despausar e pausar de novo nunca deixam a tela
-   * discordando da loja publica que o cliente esta vendo.
-   *
-   * A consulta so monta com `branch.manage`: sem a permissao ela responderia
-   * 403 e encheria a fila de erro por causa de um controle que nem aparece.
-   */
-  const storeHours = useQuery({
-    queryKey: ["storefront-opening-hours"],
-    queryFn: () => api.storefront.openingHours(token as string),
-    enabled: Boolean(token) && canReview && canPause,
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-  });
-  const pausedUntil = storeHours.data?.pause?.until ?? null;
-  const pausedReason = storeHours.data?.pause?.reason ?? null;
-
-  const pause = useMutation({
-    mutationFn: (minutes: number) => {
-      // Mesma disciplina do aceite e da recusa: a autoridade e reconferida no
-      // instante da chamada, e nao so quando a tela foi desenhada.
-      if (!token || !canPauseRef.current) throw new Error("FORBIDDEN");
-      return api.storefront.pause(
-        token,
-        minutes,
-        minutes > 0 ? t("orders.storefrontInbox.pauseReason") : undefined,
-      );
-    },
-    onSuccess: (fresh) => {
-      setFailure(null);
-      // O servidor devolveu o retrato inteiro: grava-lo direto evita a janela
-      // em que a tela mostra o estado antigo esperando o refetch.
-      queryClient.setQueryData(["storefront-opening-hours"], fresh);
-      void queryClient.invalidateQueries({
-        queryKey: ["storefront-opening-hours"],
-      });
-    },
-    onError: () => setFailure(t("orders.storefrontInbox.pauseFailed")),
-  });
-
-  /**
    * P0-08 — autoridade da fila pelo kernel da casa (`remote-data-state`).
    *
    * Esta fila e de pedidos JA PAGOS pelo link publico. Antes, qualquer falha
@@ -461,6 +388,18 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
       scheduledTickets.length === 0);
   const quiet =
     noRun === null && failure === null && nothingWaitingNow && openTabQuiet;
+  /*
+   * QUIETA E SEM NADA NAS DUAS LISTAS, ELA NAO DESENHA NADA (Onda 1,
+   * acabamento). A linha quieta gastava ~65 px no alto da fila para repetir
+   * "Agora / Agendados" logo abaixo das abas da Central, e se a loja recebe
+   * pedidos quem diz e a pilula da loja no cabecalho. O que sobra e a regiao
+   * de anuncio: quando um pedido do link chega, o leitor de tela ouve.
+   */
+  const silent =
+    quiet &&
+    scheduledTickets.length === 0 &&
+    !scheduledFailedHard &&
+    !scheduledDegraded;
 
   useEffect(() => {
     if (canReview) return;
@@ -886,94 +825,20 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   }
 
   /*
-    A PAUSA DE EMERGENCIA, NA TELA EM QUE O TURNO ACONTECE.
-    Ela existia so em Configuracoes > Loja online: quatro cliques e uma
-    troca de secao no exato momento em que a cozinha esta afogando. Aqui
-    ela fica encostada na fila que esta transbordando. O estado vem do
-    servidor (`pause.until`), nunca de um booleano local — a tela do
-    gerente e a loja que o cliente ve precisam contar a mesma historia.
-    Um elemento so, em dois lugares: no cabecalho do cartao aberto e no fim
-    da linha quieta — a ordem do DOM e a ordem que o olho le nos dois.
+    O ANUNCIO DE CHEGADA mora no MESMO no nos dois desenhos (o primeiro filho
+    da secao): a regiao ja existe quando o pedido chega, e e a troca do texto
+    dela que o leitor de tela anuncia.
   */
-  const pauseSlot = (
-    <>
-      {canPause ? (
-        <div
-          className="sfi__pause"
-          role="group"
-          aria-label={t("orders.storefrontInbox.pauseGroup")}
-        >
-          {pausedUntil ? (
-            <>
-              <span className="sfi__pause-state" role="status">
-                {t("orders.storefrontInbox.paused", {
-                  time: formatTime(pausedUntil),
-                })}
-                {pausedReason && !quiet
-                  ? ` ${t("orders.storefrontInbox.pausedReason", {
-                      reason: pausedReason,
-                    })}`
-                  : null}
-              </span>
-              {/*
-                Na linha quieta o motivo (ate 140 caracteres) quebrava a faixa
-                em duas ou tres linhas e a pagina voltava a rolar. Ele fica a
-                um toque, anunciado por um botao, e so ocupa linha quando
-                alguem pede para ver.
-              */}
-              {pausedReason && quiet ? (
-                <button
-                  type="button"
-                  className="sfi__btn sfi__btn--ghost sfi__pause-why"
-                  aria-expanded={pauseReasonOpen}
-                  aria-controls="sfi-pause-reason"
-                  onClick={() => setPauseReasonOpen((open) => !open)}
-                >
-                  {t("orders.storefrontInbox.pauseWhy")}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="sfi__btn sfi__btn--resume"
-                disabled={pause.isPending}
-                onClick={() => {
-                  setPauseReasonOpen(false);
-                  pause.mutate(0);
-                }}
-              >
-                {pause.isPending
-                  ? t("orders.storefrontInbox.pauseBusy")
-                  : t("orders.storefrontInbox.resume")}
-              </button>
-            </>
-          ) : (
-            <>
-              <OrdersDisclosure
-                className="sfi__pause-options"
-                label={t("orders.workbench.pauseOptions")}
-              >
-                <span className="sfi__pause-label">
-                  {t("orders.storefrontInbox.pauseAction")}
-                </span>
-                {PAUSE_MINUTES.map((minutes) => (
-                  <button
-                    key={minutes}
-                    type="button"
-                    className="sfi__btn sfi__btn--pause"
-                    disabled={pause.isPending}
-                    title={t("orders.storefrontInbox.pauseTitle")}
-                    onClick={() => pause.mutate(minutes)}
-                  >
-                    {t("orders.storefrontInbox.pauseFor", { minutes })}
-                  </button>
-                ))}
-              </OrdersDisclosure>
-            </>
-          )}
-        </div>
-      ) : null}
-    </>
+  const arrival = (
+    <p className="sr-only" role="status">
+      {tickets.length > 0
+        ? `${t("orders.storefrontInbox.title")} ${tickets.length}`
+        : null}
+    </p>
   );
+  if (silent) {
+    return <section className="sfi sfi--silent">{arrival}</section>;
+  }
 
   const body = queue === "now" ? nowQueueBody() : scheduledQueueBody();
 
@@ -983,6 +848,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   */
   return (
     <section className={quiet ? "sfi sfi--quiet" : "sfi"}>
+      {arrival}
       <header className="sfi__head">
         <h3 className="sfi__title">{t("orders.storefrontInbox.title")}</h3>
         {tickets.length > 0 ? (
@@ -1054,12 +920,6 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
 
         {body}
       </div>
-      {pauseSlot}
-      {quiet && canPause && pausedUntil && pausedReason && pauseReasonOpen ? (
-        <p id="sfi-pause-reason" className="sfi__pause-reason">
-          {t("orders.storefrontInbox.pausedReason", { reason: pausedReason })}
-        </p>
-      ) : null}
     </section>
   );
 }

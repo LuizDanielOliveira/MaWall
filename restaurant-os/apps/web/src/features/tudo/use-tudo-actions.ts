@@ -116,6 +116,42 @@ export function useTudoActions(input: {
     );
   }, []);
 
+  /*
+   * O POUSO DO NOVO PEDIDO (troco, falta receber): fica no cartao e no
+   * detalhe ate o proximo pouso ou ate o operador abrir esse pedido e sair
+   * dele. Sem relogio: o troco nunca some antes de o caixa ver (M4).
+   */
+  const [landed, setLanded] = useState<string | null>(null);
+  const landedRef = useRef<string | null>(null);
+  const land = useCallback((key: string, tone: TudoFeedback["tone"], text: string) => {
+    const previous = timers.current.get(key);
+    if (previous) {
+      window.clearTimeout(previous);
+      timers.current.delete(key);
+    }
+    const before = landedRef.current;
+    landedRef.current = key;
+    setLanded(key);
+    setFeedback((current) => {
+      const next = new Map(current);
+      if (before && before !== key) next.delete(before);
+      next.set(key, { tone, text, at: Date.now() });
+      return next;
+    });
+  }, []);
+  const clearLanding = useCallback(() => {
+    const key = landedRef.current;
+    landedRef.current = null;
+    setLanded(null);
+    if (!key) return;
+    setFeedback((current) => {
+      if (!current.has(key)) return current;
+      const next = new Map(current);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
   const clearFeedback = useCallback((key: string) => {
     setFeedback((current) => {
       if (!current.has(key)) return current;
@@ -622,6 +658,9 @@ export function useTudoActions(input: {
     busy,
     feedback,
     say,
+    land,
+    landed,
+    clearLanding,
     clearFeedback,
     errorText,
     accept,

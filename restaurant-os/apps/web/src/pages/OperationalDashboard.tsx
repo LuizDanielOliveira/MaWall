@@ -1689,6 +1689,9 @@ export function OperationalDashboard() {
     setActiveSection(target.section);
   }
 
+  // O "Receber" do pedido de balcao e retirada abre a conta em Contas (#21).
+  const openBill = (billId: string) => openOperationalTarget({ section: "billing", entity: "bill", entityId: billId, label: "" });
+
   function canOpenHandoffSource(target: HandoffDestination) {
     return handoffDestinationValid(target) && visibleSections.includes(target.section) &&
       sectionAccessDecision(target.section, sectionAccessContext).allowed &&
@@ -1930,6 +1933,7 @@ export function OperationalDashboard() {
           <>
             <OrdersCenter
               activationKey={activeSectionVisit}
+              accessContext={sectionAccessContext}
               storefrontInbox={{
                 canReview: sectionAllowsQuery(
                   "orders",
@@ -1954,11 +1958,6 @@ export function OperationalDashboard() {
               canCreate={sectionAllowsAction(
                 "orders",
                 "order-create",
-                sectionAccessContext,
-              )}
-              canCreateDelivery={sectionAllowsAction(
-                "orders",
-                "order-create-delivery",
                 sectionAccessContext,
               )}
               canCancel={sectionAllowsAction(
@@ -1993,10 +1992,10 @@ export function OperationalDashboard() {
               )}
               realtimeActive={connected}
               onOpenTable={focusTableInFloor}
-              onGoToFloor={() => setActiveSection("floor")}
               onGoToKitchen={() => setActiveSection("kitchen")}
               onGoToBar={() => setActiveSection("bar")}
               onGoToBilling={() => setActiveSection("billing")}
+              onOpenBill={openBill}
               onRefreshOperation={refreshOperationalData}
               onRemoteStateChange={reportOrdersRemoteState}
             />
@@ -2012,6 +2011,7 @@ export function OperationalDashboard() {
             accessContext={sectionAccessContext}
             onOpenTable={focusTableInFloor}
             onGoTo={setActiveSection}
+            onOpenBill={openBill}
             onRemoteStateChange={reportRemoteState}
           />
         );

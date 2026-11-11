@@ -13,6 +13,7 @@ import {
 import type { TudoFeedback } from "./use-tudo-actions";
 import {
   minutesSince,
+  counterOwes,
   minutesUntil,
   type TudoCard,
   type TudoKind,
@@ -94,7 +95,7 @@ function kindLine(card: TudoCard, t: (key: string, values?: Record<string, unkno
 
 function payText(card: TudoCard, t: (key: string, values?: Record<string, unknown>) => string) {
   if (card.prepaid) return t("tudo.card.paid");
-  if (card.remainingCents !== null && card.remainingCents > 0 && card.paidCents > 0) {
+  if (card.remainingCents !== null && card.remainingCents > 0 && (card.paidCents > 0 || counterOwes(card))) {
     return t("tudo.card.toReceive", { amount: money(card.remainingCents) });
   }
   return card.kind === "delivery" ? t("tudo.card.payOnDelivery") : t("tudo.card.payOnPickup");
@@ -184,7 +185,7 @@ export function TudoCardView({
         <span className="tudo-ellipsis">{kindLine(card, t)}</span>
       </>,
       <>
-        <span className="tudo-ellipsis tudo-tone" data-tone={card.prepaid ? "ok" : undefined}>
+        <span className="tudo-ellipsis tudo-tone" data-tone={card.prepaid ? "ok" : counterOwes(card) ? "warn" : undefined}>
           {payText(card, t)}
         </span>
         <span className="tudo-line-sep" aria-hidden="true">·</span>
@@ -253,6 +254,14 @@ export function TudoCardView({
         <span>{t("tudo.card.items", { count: card.itemsCount })}</span>
       </>,
     ];
+    // Balcao e retirada que ficaram a receber: o cartao diz enquanto deve (#21).
+    if (counterOwes(card)) {
+      lines.push(
+        <span className="tudo-tone" data-tone="warn">
+          {t("tudo.card.toReceive", { amount: money(card.remainingCents ?? 0) })}
+        </span>,
+      );
+    }
     if (card.itemsCount > 0) {
       progress = {
         value: Math.max(0.04, card.itemsReady / card.itemsCount),
@@ -295,7 +304,7 @@ export function TudoCardView({
         <>
           <b className="tudo-amount">{money(card.totalCents)}</b>
           <span className="tudo-line-sep" aria-hidden="true">·</span>
-          <span className="tudo-tone" data-tone={!card.prepaid && card.paidCents > 0 ? "warn" : undefined}>
+          <span className="tudo-tone" data-tone={!card.prepaid && (card.paidCents > 0 || counterOwes(card)) ? "warn" : undefined}>
             {payText(card, t)}
           </span>
         </>,

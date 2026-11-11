@@ -101,7 +101,11 @@ export function OrderComposer({
   const validationErrors = modifierGroups
     .map((group) => getModifierSelectionError(group, selections))
     .filter(Boolean);
-  const modifiersTotal = getSelectedModifiersTotal(modifierGroups, selections);
+  const modifiersTotal = getSelectedModifiersTotal(
+    modifierGroups,
+    selections,
+    selectedProduct?.builderKind,
+  );
   const finalUnitPrice = (selectedProduct?.priceCents ?? 0) + modifiersTotal;
   const estimatedSubtotal = finalUnitPrice * quantity;
   const cartItemCount = (order.items ?? []).reduce(

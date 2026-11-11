@@ -1,7 +1,7 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
   "substrateBytesUnit": "lf-normalized",
-  "substrateBytes": 406201,
+  "substrateBytes": 397603,
   "areas": {
     "legacy-css/admin.css": {
       "legacyVarRefs": 0,
@@ -183,6 +183,10 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "features/novo-pedido": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
     "features/operations": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
@@ -196,6 +200,10 @@
       "tsxHexLiterals": 0
     },
     "features/shell": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/tudo": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },

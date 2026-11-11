@@ -1,0 +1,590 @@
+/* ========================================================================== */
+/* NOVO PEDIDO · ENTREGA (passo 1: cliente e endereco)                        */
+/*                                                                            */
+/* Viaja com o chunk sob demanda do passo (`ClienteEntrega.tsx`): o balcao e  */
+/* a retirada nunca baixam esta folha. So tokens `--ros-*` (a cor de destaque */
+/* e da filial), nada rola por dentro, alvos de 44 px, movimento reduzido so  */
+/* com fade. O mapa cresce com as faixas de entrega embaixo (M1).             */
+/* ========================================================================== */
+
+.np-s1 {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--np-pad);
+  min-height: 0;
+  animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
+}
+
+.np-s1.np-s1-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.np-s1-form,
+.np-s1-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--np-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.np-s1 .np-pair {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--np-gap);
+}
+
+/* Tablet em pe e celular: telefone e nome lado a lado. */
+.np-s1-one .np-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* A lista de clientes salvos fica embaixo dos dois campos (nunca entre eles). */
+.np-s1-one .np-pair > .np-sugcard {
+  grid-column: 1 / -1;
+  order: 3;
+}
+
+.np-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.np-field > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.np-fieldtag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+}
+
+.np-fieldtag[data-tone="ok"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.np-s1 .np-input[aria-invalid="true"] {
+  border-color: var(--ros-warning);
+  box-shadow: 0 0 0 3px var(--ros-warning-soft);
+}
+
+.np-addrblk {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.np-addr-q {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.np-addrlist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+/* Uma linha por resultado: a rua encolhe sem cortar palavra (R5) e o lugar
+   corta no fim (o rotulo inteiro esta no cartao depois de escolher). */
+.np-addrlist .np-pop-item .np-tx,
+.np-recent-i .np-tx {
+  overflow: hidden;
+}
+
+.np-addrlist .np-pop-item small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-sugcard .np-pop-item small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.np-addrlist .np-pop-item[data-out] .np-end {
+  color: var(--ros-warning-strong);
+}
+
+.np-recent {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.np-recent-i {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-recent-i:hover:not([aria-disabled="true"]):not(:disabled) {
+  background: var(--np-sunk);
+}
+
+/* Desabilitado parece desabilitado (o envio esta em andamento, A3 ao contrario). */
+.np-recent-i:disabled {
+  opacity: 0.55;
+}
+
+.np-recent-i > svg {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+
+.np-recent-i .np-tx {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.np-recent-i b {
+  overflow: hidden;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-recent-i small {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+/* O cartao do endereco escolhido: uma linha da rua (encolhe sem cortar
+   palavra, R5), bairro e cidade, e "Trocar". */
+.np-addr-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  animation: np-fade var(--ros-duration-fast) var(--ros-ease-standard) both;
+}
+
+.np-addr-card::before {
+  content: "";
+  align-self: stretch;
+  width: 3px;
+  margin: 2px 0;
+  border-radius: 3px;
+  background: var(--ros-border-strong);
+}
+
+.np-addr-card[data-ok]::before {
+  background: var(--ros-success);
+}
+
+.np-addr-card > svg {
+  flex: none;
+}
+
+.np-addr-card .np-tx {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.np-addr-card b {
+  font-size: var(--ros-text-sm);
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.np-addr-card small {
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np-addr-card .np-link {
+  flex: none;
+}
+
+.np-numrow {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.np-numfield {
+  flex: 0 1 132px;
+}
+
+.np-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.np-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ros-brand);
+}
+
+/* O anel da casa na caixa inteira, um anel so (como a Tela de Tudo): o quadradinho nao ganha outro. */
+.np-check:has(input:focus-visible) {
+  border-radius: var(--ros-radius-sm);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-check input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.np-approx {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.np-approx[data-tried] {
+  border-color: var(--ros-warning-strong);
+}
+
+.np-complfield .np-row > .np-input {
+  flex: 1 1 0;
+}
+
+/* ------------------------------- mapa ------------------------------------ */
+
+.np-map {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 150px;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+.np-map[data-grow] {
+  border-color: var(--ros-warning);
+}
+
+/* Tablet em pe e celular: o mapa tem altura propria embaixo do formulario. */
+/* Tablet em pe e celular: o mapa fica embaixo do formulario e ocupa o que
+   sobra (nunca empurra nada para fora: nada rola por dentro). */
+.np-s1-one .np-map {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 140px;
+  max-height: 320px;
+}
+
+.np-modal[data-mode="phone"] .np-s1-one .np-map {
+  min-height: 110px;
+}
+
+/*
+ * O mapa do endereco (`AddressMiniMap`, o mesmo de Configuracoes e da Central)
+ * ocupa a caixa inteira: a tela ja tem a etiqueta propria em cima, entao a
+ * dica do mapa vira uma faixa discreta embaixo, e o ajuste pelo teclado abre
+ * por cima do mapa (nunca empurra o formulario nem rola).
+ */
+.np-map > .amm-shell {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.np-map .amm-canvas,
+.np-map .amm-sketch {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.np-map .amm-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 2;
+  justify-content: flex-start;
+  padding: 4px 8px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Com o pino na tela a etiqueta de cima ja diz o que fazer. */
+.np-map:not([data-empty]) .amm-canvas ~ .amm-hint {
+  display: none;
+}
+
+.np-map .amm-adjust-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  background: var(--ros-surface-raised);
+}
+
+.np-map .amm-adjust:not([hidden]) {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.np-maplbl {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100% - 64px);
+  min-height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ---------------------------- taxa e chegada ----------------------------- */
+
+.np-confirm {
+  flex: none;
+  width: 100%;
+}
+
+.np-feerow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.np-fee {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: 1.35;
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-fee > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.np-fee[data-wait] {
+  color: var(--ros-text-soft);
+  font-weight: 650;
+}
+
+.np-fee[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+}
+
+.np-fee[data-tone="danger"] {
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--ros-danger-strong);
+}
+
+.np-feerow #np-go-menu {
+  flex: none;
+}
+
+/* ------------------------------ fora da area ----------------------------- */
+
+.np-out {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-sm);
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-out .np-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.np-out .np-acts .np-btn {
+  width: 100%;
+}
+
+.np-lockline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+/* ------------------------------ faixas ----------------------------------- */
+
+.np-zonesblk {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.np-zones {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.np-zones li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--ros-border);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.np-zones li b {
+  color: var(--ros-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-zones li[aria-current="true"] {
+  color: var(--ros-text);
+  font-weight: 750;
+}
+
+.np-zones li[aria-current="true"] > span::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ros-brand);
+  vertical-align: 2px;
+}
+
+/* ----------------------------- menos movimento ---------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .np-s1,
+  .np-addrlist,
+  .np-addr-card,
+  .np-fee,
+  .np-out {
+    animation-name: np-fade !important;
+  }
+}
+
+html[data-ros-power="lite"] .np-s1,
+html[data-ros-power="lite"] .np-addrlist,
+html[data-ros-power="lite"] .np-addr-card,
+html[data-ros-power="lite"] .np-fee,
+html[data-ros-power="lite"] .np-out {
+  animation: none;
+}

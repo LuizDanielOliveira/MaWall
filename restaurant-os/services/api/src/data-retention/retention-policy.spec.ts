@@ -658,6 +658,10 @@ describe('retention policy', () => {
       // dado pessoal desta tabela e o e-mail, que ja esta declarado.
       'EmailSuppression.notes':
         'motivo operacional da supressao; o dado pessoal da tabela e o e-mail, ja declarado',
+      // Ajustes do pedido (11/11/2026): o NOME DO ACRESCIMO ("Embalagem",
+      // "Taxa extra"), escolhido numa lista curta da tela; nao nomeia gente.
+      'Order.surchargeName':
+        'rotulo do acrescimo do pedido (Embalagem, Taxa extra), nao dado de pessoa',
     };
 
     const naoDeclaradas: string[] = [];

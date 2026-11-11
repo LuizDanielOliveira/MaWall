@@ -40,12 +40,17 @@ import {
 import { OrderAmendService } from './order-amend.service';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { OrderCustomerBookService } from './order-customer-book.service';
+import { OrderIntakeContextService } from './order-intake-context.service';
 import { OrderQueryDto, OrderSummaryQueryDto } from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { OrdersService } from './orders.service';
 import { OrderStateQueryService } from './order-state.query';
 import { DirectOrderService } from './direct-order.service';
+import { ApprovalGrantService } from '../auth/approval-grant.service';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
+import { withoutApprovalTokens } from './order-adjustments';
+import { panelAdjustmentsFrom } from './panel-adjustments-input';
 import { OrderChannel } from '@prisma/client';
 import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 
@@ -97,6 +102,13 @@ export class OrdersController {
     // Depois do gate, opcionais pela mesma razao: as suites posicionais.
     @Optional() private readonly amendService?: OrderAmendService,
     @Optional() private readonly customerBook?: OrderCustomerBookService,
+    // Por ultimo e opcional pelo mesmo motivo; `grafo-de-injecao.spec.ts`
+    // trava que o Nest de fato o injeta (sem ele a rota responde 503).
+    @Optional() private readonly intakeContext?: OrderIntakeContextService,
+    // Ajustes do pedido (10/11/2026): comprovante do gerente e o limite do
+    // desconto alto. Opcionais pelas mesmas suites posicionais.
+    @Optional() private readonly approvals?: ApprovalGrantService,
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
   ) {}
 
   // Diagnóstico do spine: consistência do read model (OrderStateView) vs a
@@ -322,6 +334,30 @@ export class OrdersController {
     return this.customerBook.suggest(user, user.branchId, query.search);
   }
 
+  /**
+   * O contexto do modal "Novo pedido": recursos do servidor, loja online
+   * pausada/fechada, preparo e marcas — com a permissao de quem LANCA pedido,
+   * nao a do gerente (ver `OrderIntakeContextService`). Antes de `:id` pelo
+   * mesmo motivo de `customer-suggestions`.
+   */
+  @RequirePermissions('order.create')
+  @Get('intake-context')
+  intakeContextOf(@CurrentUser() user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException({
+        code: 'ACTIVE_BRANCH_REQUIRED',
+        message: 'Usuario sem filial ativa.',
+      });
+    }
+    if (!this.intakeContext) {
+      throw new ServiceUnavailableException({
+        code: 'ORDER_INTAKE_CONTEXT_UNAVAILABLE',
+        message: 'Contexto do novo pedido indisponivel.',
+      });
+    }
+    return this.intakeContext.read(user);
+  }
+
   @RequirePermissions('order.view')
   @Get(':id')
   findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
@@ -409,6 +445,7 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Body() dto: CreateDirectOrderDto,
     @Headers('idempotency-key') key?: string,
+    @CurrentPermissions() permissions: string[] = [],
   ) {
     if (
       dto.channel !== OrderChannel.COUNTER &&
@@ -447,11 +484,21 @@ export class OrdersController {
     return runCriticalBranchCommand(this.idempotency, user, {
       ...ORDER_IDEMPOTENCY.createDirect,
       key,
-      request: dto,
+      // O comprovante do gerente e credencial, nao parte do pedido: fora da
+      // impressao digital (`withoutApprovalTokens`).
+      request: withoutApprovalTokens(dto),
       resourceType: 'Order',
       handler: () =>
         this.directOrders.create(user, {
           channel,
+          panelAdjustments: panelAdjustmentsFrom(
+            dto,
+            user,
+            permissions,
+            this.approvals,
+            (cents) =>
+              this.financialStepUp?.isHighDiscount(cents) ?? cents >= 5_000,
+          ),
           ...(dto.brandId ? { brandId: dto.brandId } : {}),
           customerName: dto.customerName,
           customerPhone: dto.customerPhone,
@@ -476,6 +523,10 @@ export class OrdersController {
               modifierId: modifier.modifierId,
               quantity: modifier.quantity ?? 1,
             })),
+            // A observacao do item ja chega aparada pelo DTO; ausente continua
+            // ausente. Ela tambem esta em `request: dto` acima, entao entra na
+            // impressao digital: o mesmo corpo com outro recado e outro pedido.
+            ...(item.notes ? { notes: item.notes } : {}),
           })),
         }),
     });

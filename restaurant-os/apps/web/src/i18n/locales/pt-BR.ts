@@ -1443,7 +1443,6 @@ const ptBR = {
       clearFilters: "Limpar filtros",
       removeFilter: "Remover filtro: {{label}}",
       activeFilters: "Filtros ativos",
-      pauseOptions: "Pausar recebimento",
     },
     origin: {
       internal: "Balcao/salao",
@@ -1488,14 +1487,12 @@ const ptBR = {
         "Estes pedidos já estão pagos e entram sozinhos na fila de preparo na hora certa. Recusar ainda dá tempo de avisar o cliente.",
       scheduledLocked:
         "Ainda não dá para aceitar: entra sozinho na fila quando faltar o tempo de preparo.",
-      scheduledFor: "Agendado para {{when}}",
       // `deliveryCreated: false` — o aviso que os dois chamadores jogavam fora.
       noRunTitle: "Pedido aceito SEM corrida de entrega",
       noRunBody:
         "O pedido de {{name}} foi para a cozinha, mas nenhuma corrida foi criada. Abra a Central de Rotas e crie a corrida antes de a comida ficar pronta.",
       noRunDismiss: "Entendi",
       // Pausa de emergência, onde o turno acontece.
-      pauseGroup: "Loja online",
       pauseAction: "Pausar loja",
       pauseTitle:
         "Para de aceitar pedidos novos pelo link. Os que já chegaram continuam na fila.",
@@ -1503,7 +1500,7 @@ const ptBR = {
       pauseReason: "Pausa de emergência pela tela de pedidos",
       paused: "Loja pausada até {{time}}",
       pausedReason: "Motivo: {{reason}}",
-      pauseWhy: "Motivo",
+      receiving: "Recebendo pedidos",
       resume: "Voltar a receber",
       pauseFailed: "Não foi possível mudar a pausa da loja.",
       pauseBusy: "Aplicando…",
@@ -1533,7 +1530,7 @@ const ptBR = {
       rejectHint: "Para recusar, abra os pedidos — o motivo é obrigatório.",
     },
     review: {
-      title: "Pedido aguardando sua decisao",
+      title: "Pedido aguardando sua decisão",
       subtitleIfood:
         "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda.",
       subtitleLink:
@@ -1599,12 +1596,10 @@ const ptBR = {
     common: {
       table: "Mesa {{code}}",
       tableFallback: "Mesa",
-      orderNumber: "Pedido #{{id}}",
       /** Em pt, 0 cai na categoria "one": sem esta chave, "0 item". */
       items_zero: "{{count}} itens",
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
-      createdAtTime: "Criado às {{time}}",
       /**
        * Total que a tela NÃO tem como calcular (pedido de mesa cujo payload
        * veio sem os itens). Nunca "R$ 0,00": zero é um valor de dinheiro real.
@@ -1633,56 +1628,13 @@ const ptBR = {
     edit: {
       open: "Editar pedido",
     },
-    intake: {
-      counterTitle: "Pedido de balcão",
-      takeawayTitle: "Pedido para retirada",
-      backToChannels: "Voltar para canais",
-      kicker: "Entrada omnicanal",
-      channelQuestion: "Como o pedido chegou?",
-      dialogDescription:
-        "Escolha o canal e informe os itens para criar o pedido.",
-      closeAria: "Fechar novo pedido",
-      channelIntro:
-        "Escolha o canal. Cozinha, bar, estoque, auditoria e IA recebem o mesmo pedido — só o atendimento muda.",
-      channelDineIn: "Mesa",
-      channelDineInDesc: "Abrir o salão, selecionar a mesa e criar a comanda.",
-      channelCounter: "Balcão",
-      channelCounterDesc: "Consumo imediato ou atendimento rápido sem mesa.",
-      channelTakeaway: "Retirada",
-      channelTakeawayDesc:
-        "Produzir agora e identificar o cliente na retirada.",
-      channelDelivery: "Entrega",
-      channelDeliveryDesc:
-        "Endereço, taxa, produção e roteirização integrados.",
-      spine: "Pedido → produção → estoque → conclusão → indicadores → IA",
-      customer: "Cliente",
-      recommended: "recomendado",
-      customerPlaceholder: "Nome para identificação",
-      phone: "Telefone",
-      phonePlaceholder: "(11) 99999-9999",
-      note: "Observação de atendimento",
-      notePlaceholderTakeaway: "Ex.: retirar às 19h, avisar quando pronto",
-      notePlaceholderCounter: "Ex.: cliente aguardando no caixa",
-      menuSearchAria: "Buscar no cardápio",
-      menuSearchPlaceholder: "Buscar no cardápio…",
-      loadingMenu: "Carregando cardápio…",
-      removeProduct: "Remover {{name}}",
-      addProduct: "Adicionar {{name}}",
-      emptyMenu: "Nenhum produto disponível.",
-      choose: "Escolher",
-      chosenTitle: "Itens com escolhas",
-      dropLine: "Remover a linha de {{name}}",
-      noChoices: "Sem complementos",
-      sending: "Enviando…",
-      submit: "Criar e produzir",
-      createError: "Não foi possível criar o pedido.",
-    },
     center: {
       restricted: "Acesso restrito",
       restrictedBody: "Seu perfil não pode visualizar a Central de Pedidos.",
-      kicker: "Supervisão operacional",
-      title: "Central de Pedidos",
       newOrder: "Novo pedido",
+      noBranch: "Sem filial ativa. Saia e entre de novo escolhendo a filial.",
+      resumeHeld: "Retomar ({{count}})",
+      undoDiscard: "Desfazer descarte",
       liveOn: "Atualização ao vivo",
       liveOff: "Atualização periódica",
       // pt conta 0 como singular (CLDR): sem _zero a lista vazia dizia "0 pedido".
@@ -1717,7 +1669,6 @@ const ptBR = {
       },
     },
     toolbar: {
-      allOrigins: "Todas as origens",
       filterOrigin: "Filtrar por origem",
       searchPlaceholder: "Buscar mesa, produto ou código",
       filterStatus: "Filtrar por status",
@@ -1738,7 +1689,6 @@ const ptBR = {
       refresh: "Atualizar pedidos",
       /** Status, periodo e ordenacao saem da barra e moram no popover. */
       filters: "Filtros",
-      filtersHint: "status, período e ordenação",
       originAll: "Todos",
     },
     card: {
@@ -1750,13 +1700,18 @@ const ptBR = {
       emptyTitle: "Nenhum pedido encontrado",
       emptyBody: "Ajuste os filtros ou aguarde um novo pedido.",
     },
-    metrics: {
-      active: "Ativos",
-      preparing: "Em preparo",
-      ready: "Prontos",
-      delivered: "Entregues",
-      cancelled: "Cancelados",
-      late: "Atrasados",
+    tabs: {
+      label: "Quais pedidos",
+      concluidos: "Concluídos",
+    },
+    queue: {
+      agora: "Nenhum pedido aguardando",
+      agoraBody: "Os que chegarem aparecem aqui e a comanda sai ao lado.",
+      agendados: "Nenhum pedido agendado",
+      agendadosBody:
+        "Os pedidos marcados para outro horário aparecem aqui até entrarem na fila de preparo.",
+      concluidos: "Nada concluído ainda",
+      concluidosBody: "Os pedidos entregues hoje ficam guardados aqui.",
     },
     /**
      * O PROXIMO PASSO da linha. Os rotulos saem de `orders-next-action.ts`, que
@@ -1794,9 +1749,9 @@ const ptBR = {
       cancelled: "Cancelado",
     },
     groups: {
-      decidir: "Decidir agora",
+      decidir: "Precisa de você",
       prontos: "Pronto para sair",
-      producao: "Em produção",
+      producao: "Na cozinha",
       rota: "Em rota",
       agendados: "Agendados",
       concluidos: "Concluídos hoje",
@@ -1818,8 +1773,6 @@ const ptBR = {
       /** A partir de 60 min o tempo vira horas ("há 2h08"), nunca "há 128 min". */
       sinceElapsed: "há {{elapsed}}",
       dispatchedSinceElapsed: "saiu há {{elapsed}}",
-      /** O "pago" gravado pelo servidor vira chip neutro: fato, não alerta. */
-      prepaidChip: "Pago no app",
       opensAt: "Abre a cozinha às {{time}}",
       overdue: "Vencido",
       isNew: "NOVO",
@@ -1838,7 +1791,6 @@ const ptBR = {
        */
       backToList: "Voltar à lista",
       createdAt: "Criado às {{time}}",
-      sentAt: "Enviado às {{time}}",
       channel: "Canal",
       channelOrders: "Pedidos",
       channelAvgTicket: "Ticket medio",
@@ -1868,6 +1820,7 @@ const ptBR = {
       viewKitchen: "Ver cozinha",
       viewBar: "Ver bar",
       viewBill: "Ver conta",
+      receiveBill: "Receber {{amount}}",
       cancelOrder: "Cancelar pedido",
       cancelReason: "Motivo do cancelamento",
       cancelReasonPlaceholder: "Informe o motivo para auditoria",
@@ -1876,6 +1829,41 @@ const ptBR = {
       confirmCancel: "Confirmar cancelamento",
       /** Rótulo de acessibilidade da faixa de atalhos (mesa, cozinha, conta). */
       linksAria: "Atalhos do pedido",
+      /** As duas colunas do pedido: a comanda (o papel) e a ação. */
+      comandaAria: "Comanda do pedido",
+      actionAria: "O que fazer com o pedido",
+      moreItems_one: "+{{count}} item",
+      moreItems_other: "+{{count}} itens",
+      lessItems: "Mostrar menos itens",
+      reasonsCount_one: "· {{count}} motivo",
+      reasonsCount_other: "· {{count}} motivos",
+      /** O rótulo pequeno em cima do número grande da coluna de ação. */
+      lead: {
+        acceptIn: "Aceite em",
+        readySince: "Pronto há",
+        inKitchenSince: "Na cozinha há",
+        dispatchedSince: "Saiu há",
+        opensAt: "Abre a cozinha às",
+        cancelledAt: "Cancelado às",
+        minutes_one: "{{count}} min",
+        minutes_other: "{{count}} min",
+      },
+      /** O caminho do pedido na coluna de ação (passos com a hora registrada). */
+      path: {
+        aria: "Caminho do pedido",
+        draft: "Rascunho",
+        received: "Recebido",
+        accepted: "Aceito",
+        sent: "Enviado",
+        ready: "Pronto",
+        dispatched: "Saiu para entrega",
+        delivered: "Entregue",
+        pickedUp: "Retirado",
+        served: "Servido",
+        cancelled: "Cancelado",
+        cancelRequested: "Cancelamento pedido",
+        cancelRefused: "Cancelamento negado",
+      },
     },
     /**
      * Os dois cartões do pedido de canal no detalhe: ENTREGA (quem vem, quais
@@ -3526,44 +3514,6 @@ const ptBR = {
       zonesLoadError:
         "Não foi possível carregar as faixas atuais. Salvar agora apagaria a configuração da filial — recarregue antes de mexer.",
       zonesSaveError: "Não foi possível salvar as faixas de entrega.",
-    },
-    new: {
-      title: "Nova entrega",
-      description:
-        "Informe o cliente, o endereço e os itens para criar a entrega.",
-      closeAria: "Fechar nova entrega",
-      customer: "Cliente",
-      customerPlaceholder: "Nome do cliente",
-      phone: "Telefone",
-      phonePlaceholder: "(11) 9…",
-      address: "Endereço de entrega",
-      addressPlaceholder: "Rua, número, bairro, cidade",
-      quote: "Cotar",
-      outOfRange: "fora do raio de entrega. Ajuste as zonas em Configurações.",
-      fee: "taxa",
-      itemsTitle: "Itens do pedido",
-      overrideTitle: "Endereço a {{km}} km — fora do raio de entrega.",
-      overridePlaceholder: "Motivo para entregar mesmo assim",
-      overrideHelp: "O motivo fica no pedido; cobra-se a faixa mais distante.",
-      searchPlaceholder: "Buscar no cardápio…",
-      loadingMenu: "Carregando cardápio…",
-      menuLoadError: "Não foi possível carregar o cardápio.",
-      removeItemAria: "Remover {{name}}",
-      addItemAria: "Adicionar {{name}}",
-      choose: "Escolher",
-      chosenTitle: "Itens com escolhas",
-      dropLine: "Remover a linha de {{name}}",
-      noChoices: "Sem complementos",
-      noProducts: "Nenhum produto cadastrado no cardápio.",
-      noSearchResults: "Nenhum produto para esta busca.",
-      items_one: "{{count}} item",
-      items_other: "{{count}} itens",
-      feePart: "+ {{fee}} entrega",
-      totalPending: "Total após calcular a entrega",
-      creating: "Criando…",
-      create: "Criar entrega",
-      createError:
-        "Não foi possível criar. Verifique o endereço (rua, número, cidade).",
     },
     address: {
       houseNumber: "Número da casa ou prédio",

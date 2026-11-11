@@ -4120,7 +4120,8 @@ const LINK_PROMPT_MS = 30_000;
  * O dono, com as palavras dele: "eu nao gosto de colocar o nome da rua ou
  * comecar a colocar e ter que CLICAR em simular".
  *
- * Os dois numeros vem do `AddressPicker`, que ja faz exatamente isto no MESMO
+ * Os dois numeros vem da busca de endereco do pedido (o antigo `AddressPicker`,
+ * hoje o passo de entrega do "Novo pedido"), que faz exatamente isto no MESMO
  * endpoint desde antes desta frente. Repeti-los aqui nao abre discussao nova:
  * 320 ms e o intervalo em que uma pessoa termina de escrever uma palavra, e
  * tres caracteres e o piso que o proprio servidor cobra.

@@ -534,3 +534,38 @@ test("T16 entregue na porta: a folha comeca na forma que o cliente escolheu", ()
   // Sem conta vinculada vale o total do pedido.
   assert.equal(settleStartMethod(door("VOUCHER", { bill: null })), "VOUCHER");
 });
+
+test("8/43: o cartao do pouso vai primeiro na coluna (todo canal, inclusive a Mesa) e so enquanto pousa", () => {
+  // Quatro atrasados na cozinha e o pedido recem-lancado na Mesa 09.
+  const late = [1, 2, 3, 4].map((n) => order({ id: `late${n}`, code: `#L${n}`, sentAt: minutesAgo(40 + n), createdAt: minutesAgo(41 + n) }));
+  const mesa = order({
+    id: "m9",
+    code: "#M09",
+    channel: "DINE_IN",
+    sentAt: minutesAgo(0),
+    createdAt: minutesAgo(1),
+    session: { id: "s9", table: { id: "t9", code: "09", name: null }, bill: null },
+  });
+  const plain = buildBoard({ orders: [...late, mesa], awaiting: [], tickets: [], now: NOW });
+  assert.equal(plain.prep.at(-1).key, "order:m9", "sem pouso, o recem-lancado fica atras dos atrasados");
+  const landed = buildBoard({ orders: [...late, mesa], awaiting: [], tickets: [], now: NOW, landedKey: "order:m9" });
+  assert.deepEqual(
+    landed.prep.map((card) => card.key),
+    ["order:m9", "order:late4", "order:late3", "order:late2", "order:late1"],
+    "o pouso nao foi para o topo (ou mexeu na ordem dos outros)",
+  );
+  // Pouso de um pedido fora das colunas nao mexe em nada.
+  const other = buildBoard({ orders: [...late, mesa], awaiting: [], tickets: [], now: NOW, landedKey: "order:outro" });
+  assert.deepEqual(other.prep.map((card) => card.key), plain.prep.map((card) => card.key));
+});
+
+test("8/43: a Tela de Tudo passa o pouso ao quadro e, no retrato, vai a Preparando", () => {
+  const screen = readFileSync(new URL("../features/tudo/TudoScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /buildBoard\(\{[\s\S]*?landedKey: actions\.landed,[\s\S]*?\}\)/);
+  assert.match(screen, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\);\s*setMobileTab\("prep"\);/);
+  // Fora da pagina da coluna (mais de TUDO_ORDERS_LIMIT na cozinha), o pedido
+  // do pouso e buscado sozinho e entra no quadro.
+  assert.match(screen, /queryKey: \["orders", "tudo", "landed", landedOrderId\],/);
+  assert.match(screen, /enabled: ordersOn && landedMissing,/);
+  assert.match(screen, /const orders = useMemo\(\(\) => \(landedOrder \? \[\.\.\.listed, landedOrder\] : listed\), \[landedOrder, listed\]\);/);
+});

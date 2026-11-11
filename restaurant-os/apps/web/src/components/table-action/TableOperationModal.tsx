@@ -563,7 +563,11 @@ export function TableOperationModal({
   const modifierErrors = modifierGroups
     .map((group) => getModifierSelectionError(group, selections))
     .filter(Boolean);
-  const modifiersTotal = getSelectedModifiersTotal(modifierGroups, selections);
+  const modifiersTotal = getSelectedModifiersTotal(
+    modifierGroups,
+    selections,
+    customizingProduct?.builderKind,
+  );
   const customUnitCents =
     (customizingProduct?.priceCents ?? 0) + modifiersTotal;
 

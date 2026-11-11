@@ -27,6 +27,10 @@ const ptBRTudo = {
       drawer: "Na gaveta",
       drawerClosed: "Caixa fechado",
       newOrder: "Novo pedido",
+      noBranch: "Sem filial ativa. Saia e entre de novo escolhendo a filial.",
+      resumeHeld: "Retomar ({{count}})",
+      undoDiscard: "Desfazer descarte",
+      undoShort: "Desfazer",
       noMatch: "Nenhum pedido com “{{query}}”",
     },
     selection: {
@@ -332,6 +336,7 @@ const ptBRTudo = {
         readyDone: "Pronto",
         openOrders: "Abrir em Pedidos",
         openTable: "Abrir a mesa",
+        receive: "Receber {{amount}}",
         cancel: "Cancelar pedido",
         reject: "Recusar pedido",
         noItems: "Sem itens",

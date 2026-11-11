@@ -5,10 +5,14 @@ import {
   invalidateDeliveryQueries,
 } from "./delivery-query-invalidation";
 
+// "table-session-bill": a conta da mesa no "Novo pedido" (cartao, "Na conta" e
+// "Conta da mesa fica"). Desconto, envio de outro aparelho, conta pedida,
+// reaberta ou pedido cancelado chegam como evento de mesa, pedido ou conta.
 const tableKeys = [
   "tables",
   "table-sessions",
   "table-session-detail",
+  "table-session-bill",
 ];
 
 const orderKeys = ["orders", "kitchen", "bar", "bills"];

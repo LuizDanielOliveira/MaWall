@@ -37,6 +37,7 @@ import {
   type AmendTicketState,
 } from './order-amend-plan';
 import { OrdersService } from './orders.service';
+import { assertDiscountWithinItems } from '../bills/bill-discount-floor';
 
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO, PELA TELA DE PEDIDOS (06/11/2026).
@@ -107,6 +108,23 @@ const EDITABLE_BILL_STATUSES: ReadonlySet<BillStatus> = new Set([
 const EDITABLE_DELIVERY_STATUSES: ReadonlySet<DeliveryStatus> = new Set([
   DeliveryStatus.PENDING,
   DeliveryStatus.ASSIGNED,
+]);
+/**
+ * CANCELAR O PEDIDO DEPOIS QUE A ENTREGA JA FOI CANCELADA (10/11/2026).
+ *
+ * A Central de Rotas cancela SO a corrida (`DeliveryService.cancelDelivery`):
+ * o pedido segue em preparo, a conta segue aberta no caixa e a comanda segue
+ * na praca. Ate aqui o cancelamento do pedido recusava justamente esse caso
+ * ("A entrega deste pedido foi cancelada"), e nao sobrava caminho nenhum: o
+ * pedido ficava preso para sempre, sem fechar nem cancelar. Corrida cancelada
+ * nao tem mercadoria na rua nem dinheiro recebido — o que falta e exatamente
+ * o que este cancelamento faz (aviso CANCELADA, conta cai, estoque volta), e
+ * `cancelDeliveryWithin` ja trata a corrida cancelada como nada a fazer.
+ * Editar continua recusando: nao ha corrida para levar a sacola nova.
+ */
+const CANCELLABLE_DELIVERY_STATUSES: ReadonlySet<DeliveryStatus> = new Set([
+  ...EDITABLE_DELIVERY_STATUSES,
+  DeliveryStatus.CANCELLED,
 ]);
 const PREPAID_INTENTS = new Set(['PIX_ONLINE', 'CARD_ONLINE']);
 
@@ -460,11 +478,11 @@ export class OrderAmendService {
     if (reason.length < 3)
       throw new BadRequestException('Informe o motivo do cancelamento.');
     const snapshot = await this.load(this.prisma, user, branchId, orderId);
-    await this.assertEditable(this.prisma, user, branchId, snapshot);
+    await this.assertEditable(this.prisma, user, branchId, snapshot, 'cancel');
 
     const outcome = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockAndReload(tx, user, branchId, snapshot);
-      await this.assertEditable(tx, user, branchId, order);
+      await this.assertEditable(tx, user, branchId, order, 'cancel');
       const plan = this.plan(order, []);
       this.assertRemovable(order, plan);
       const now = new Date();
@@ -585,6 +603,7 @@ export class OrderAmendService {
     user: JwtPayload,
     branchId: string,
     order: EditableOrder,
+    intent: 'amend' | 'cancel' = 'amend',
   ) {
     if (order.origin === OrderOrigin.IFOOD) {
       throw new ConflictException({
@@ -616,10 +635,11 @@ export class OrderAmendService {
     ) {
       throw this.billHasPayment();
     }
-    if (
-      order.delivery &&
-      !EDITABLE_DELIVERY_STATUSES.has(order.delivery.status)
-    ) {
+    const deliveryStatuses =
+      intent === 'cancel'
+        ? CANCELLABLE_DELIVERY_STATUSES
+        : EDITABLE_DELIVERY_STATUSES;
+    if (order.delivery && !deliveryStatuses.has(order.delivery.status)) {
       throw new ConflictException({
         code: 'ORDER_EDIT_DELIVERY_LEFT',
         message:
@@ -1071,6 +1091,15 @@ export class OrderAmendService {
     const foodAfter = this.cartAfter(order, requested, plan).subtotalCents;
     // O cupom percentual acompanha a sacola: a diferenca do desconto da CONTA
     // (o mesmo helper da gravacao) entra no total.
+    // O desconto nunca passa dos itens que sobram, com ou sem motivo
+    // (`bill-discount-floor.ts`): o excesso comeria a taxa e o acrescimo.
+    if (order.bill) {
+      assertDiscountWithinItems(
+        this.billDiscountAfter(order.bill, coupon),
+        foodAfter,
+        foodBefore,
+      );
+    }
     const discountDelta = order.bill
       ? this.billDiscountAfter(order.bill, coupon) - order.bill.discountCents
       : 0;
@@ -1396,6 +1425,13 @@ export class OrderAmendService {
         0,
       );
       const billDiscountCents = this.billDiscountAfter(order.bill, coupon);
+      assertDiscountWithinItems(
+        billDiscountCents,
+        subtotalCents,
+        order.items
+          .filter((item) => item.status !== OrderItemStatus.CANCELLED)
+          .reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0),
+      );
       billTotalCents = Math.max(
         0,
         billSubtotal + order.bill.serviceFeeCents - billDiscountCents,

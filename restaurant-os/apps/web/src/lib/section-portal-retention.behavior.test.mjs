@@ -89,7 +89,7 @@ async function dashboardFixture(t, { supported, delayedKitchen = false, rawRootS
       lifecycle.push(`screen-on:${instance}`);
       return () => lifecycle.push(`screen-off:${instance}`);
     }, [instance]);
-    // A real nested host boundary, as in OrdersCenter/NewOrderIntakeModal.
+    // A real nested host boundary, as in OrdersCenter/NovoPedidoModal.
     // The local Suspense allows the screen to stay usable while a leaf loads.
     const layer = open ? React.createElement(React.Suspense, { fallback: React.createElement("span", { "data-modal-pending": true }, "waiting") },
       React.createElement(LazyPortal, { instance })) : null;

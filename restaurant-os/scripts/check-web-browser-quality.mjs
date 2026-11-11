@@ -3747,6 +3747,12 @@ function authenticatedQualityFixtureScript() {
     "/api/commercial/subscription": commercialSubscription,
     "/api/commercial/usage": commercialUsage,
     "/api/tables": operationalTables,
+    // O contexto do pedido manual (S1): nenhum recurso extra e nenhuma loja
+    // pausada, o mesmo que o 404 de um servidor anterior a ele. Sem esta
+    // resposta o preview devolvia o index.html, e o Novo pedido mostrava "Sem
+    // contato com o servidor" alguns segundos depois de abrir: a faixa entrava
+    // no meio das medidas (a grade da Mesa mudava sozinha a 1280x640).
+    "/api/orders/intake-context": { features: [], store: null, prepMinutes: null, brands: [] },
     "/api/floor-maps/active": operationalFloorMap,
     "/api/reservations": [],
     "/api/waitlist": [],
@@ -4896,6 +4902,17 @@ function authenticatedQualityFixtureScript() {
       const waiterRoute = globalThis.location.pathname.startsWith("/waiter/");
       const activeFixtures = waiterRoute ? waiterFixtures : fixtures;
       fixtures["/api/auth/me"].isSuperAdmin = globalThis.location.pathname.startsWith("/platform");
+      // MESAS DE SOBRA (order-table-step, revisao da Mesa 52): em Pedidos
+      // abaixo de 1366 px, GET /api/tables traz 40 mesas DESDE O CARREGAMENTO.
+      // Nao da para ligar so na aba Mesa: o painel ja le as mesas ao abrir
+      // qualquer rota (o selo de cobranca do OperationalDashboard), e o relogio
+      // congelado da fixture mantem essa primeira lista fresca para a aba. A
+      // regra mora so aqui (a passada da Mesa le este mesmo valor) e vale so
+      // nesta pagina: nada vaza para o caso seguinte.
+      Object.defineProperty(globalThis, "__restaurantOsQualityManyTables", {
+        configurable: true,
+        get: () => globalThis.location.pathname === "/app/orders" && globalThis.innerWidth < 1366,
+      });
       // NAO semeie \`ros-waiter-table-filter\` aqui. A chave existiu enquanto a
       // sonda de /waiter/tables lia esse nome LITERAL; a tela passou a escopar a
       // chave por tenant/filial/usuario e a sonda passou a varrer o PREFIXO
@@ -5034,6 +5051,37 @@ function authenticatedQualityFixtureScript() {
           // A passada da aba so LE: nenhum clique dela grava. Um PUT aqui e
           // defeito da passada (ou da tela), e responde como recusa visivel.
           return respond({ code: "QUALITY_STOREFRONT_READ_ONLY", message: "A passada da aba nao grava." }, 409);
+        }
+        // MESAS DE SOBRA (order-table-step, revisao da Mesa 52). So em Pedidos
+        // abaixo de 1366 px (a regra fica no comeco deste roteiro) e so em GET
+        // /api/tables. A fixture operationalTables compartilhada (salao, telas
+        // operacionais e as linhas de base delas) fica como esta; as 32 de
+        // sobra sao livres, com ids proprios, so para a grade do Novo pedido
+        // passar pelo filtro (mais de 16 mesas) e por varias paginas. (Este
+        // trecho vive dentro de um modelo de texto: sem crase nem interpolacao.)
+        if (
+          method === "GET" &&
+          url.pathname === "/api/tables" &&
+          !waiterRoute &&
+          globalThis.__restaurantOsQualityManyTables === true &&
+          Array.isArray(fixtures["/api/tables"])
+        ) {
+          const base = fixtures["/api/tables"];
+          const template = base.find((table) => !table.currentSessionId) || base[0];
+          const extra = Array.from({ length: Math.max(0, 40 - base.length) }, (_, index) => {
+            const number = base.length + index + 1;
+            const code = String(number).padStart(2, "0");
+            return Object.assign({}, template, {
+              id: "quality-extra-table-" + code,
+              code: code,
+              name: "Mesa " + code,
+              status: "AVAILABLE",
+              currentSessionId: null,
+              sortOrder: number,
+              sessions: [],
+            });
+          });
+          return respond(base.concat(extra));
         }
         const value = activeFixtures[url.pathname];
         if (
@@ -6649,7 +6697,7 @@ async function browserInteractionAudit(pathname) {
 
     const dialogRect = rect(dialog);
     const dialogBody = dialog.querySelector(
-      ".ds-modal-body, .pc-drawer-scroll, .waiter-sheet-body, .cash-dialog-body, .inventory-dialog-body, .ndl-body, .order-channel-body, .doc-modal-scroll",
+      ".ds-modal-body, .pc-drawer-scroll, .waiter-sheet-body, .cash-dialog-body, .inventory-dialog-body, .ndl-body, .np-body, .doc-modal-scroll",
     );
     const bodyStyle =
       dialogBody instanceof HTMLElement ? getComputedStyle(dialogBody) : null;
@@ -9338,35 +9386,43 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/orders") {
+    /*
+     * O "Novo pedido" (08/11/2026) e um modal so, que pagina em vez de rolar
+     * (`.np-body` sem estouro). A entrega vive dentro dele (W3, 09/11/2026):
+     * a aba Entrega troca o passo no MESMO dialogo (cliente e endereco), com o
+     * foco dentro, contido na tela e sem rolagem; Esc fecha (pondo em espera)
+     * e devolve o foco ao "Novo pedido". A mesa tambem (W4, 09/11/2026): a aba
+     * Mesa troca o passo para a grade de mesas no MESMO dialogo, contida, com
+     * o foco dentro e sem rolagem (quem nao lanca em mesa nao ve a aba).
+     */
     const orderOpener = findButtonByText("novo pedido");
     await auditDialogLifecycle({
       name: "order-intake",
       opener: orderOpener,
-      dialogSelector: '.order-intake-modal[role="dialog"][aria-modal="true"]',
+      dialogSelector: '.np-modal[role="dialog"][aria-modal="true"]',
     });
 
     const intake = document.querySelector(
-      '.order-intake-modal[role="dialog"][aria-modal="true"]',
+      '.np-modal[role="dialog"][aria-modal="true"]',
     );
-    const deliveryTrigger = intake ? findButtonByText("entrega", intake) : null;
+    const deliveryTrigger = intake
+      ? intake.querySelector('.np-seg [role="radio"][aria-keyshortcuts="Alt+3"]')
+      : null;
     if (!(deliveryTrigger instanceof HTMLElement)) {
-      failures.push("order intake exposes no delivery handoff");
+      failures.push("order intake exposes no delivery channel");
     } else {
       deliveryTrigger.focus({ preventScroll: true });
       deliveryTrigger.click();
-      const deliveryDialog = await waitFor(() => {
-        const candidate = [...document.querySelectorAll(".ndl-modal")].find(
-          (element) =>
-            !element.classList.contains("order-intake-modal") &&
-            isVisible(element),
-        );
-        return candidate ?? null;
+      const step = await waitFor(() => {
+        const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+        const phone = dialog?.querySelector("#np-phone");
+        return phone && isVisible(phone) ? dialog : null;
       });
       await settle();
-      const deliveryRect = rect(deliveryDialog);
+      const dialogs = document.querySelectorAll('.np-modal[role="dialog"]').length;
+      const deliveryRect = rect(step);
       const deliveryFocused = Boolean(
-        deliveryDialog instanceof HTMLElement &&
-        deliveryDialog.contains(document.activeElement),
+        step instanceof HTMLElement && step.contains(document.activeElement),
       );
       const deliveryContained = Boolean(
         deliveryRect &&
@@ -9375,8 +9431,13 @@ async function browserInteractionAudit(pathname) {
         deliveryRect.right <= window.innerWidth + 1 &&
         deliveryRect.bottom <= window.innerHeight + 1,
       );
+      const body = step?.querySelector(".np-body");
+      const bodyOverflow = body ? body.scrollHeight - body.clientHeight : null;
       const transitionBodyLocked =
         getComputedStyle(document.body).overflow === "hidden";
+      // O Esc parte da ENTREGA, como antes da Mesa existir: uma camada de Esc
+      // presa ao endereco nao passa verde medida a partir de outro passo. A
+      // Mesa vem depois, num ciclo proprio, com o Esc e a volta do foco dela.
       document.dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Escape",
@@ -9386,41 +9447,408 @@ async function browserInteractionAudit(pathname) {
         }),
       );
       const deliveryClosed = await waitFor(
-        () => !document.querySelector(".ndl-modal") || null,
+        () => !document.querySelector(".np-modal") || null,
       );
       await settle();
-      const handoffFocusRestored = document.activeElement === orderOpener;
+      const handoffFocusRestored = document.activeElement === orderOpener ||
+        Boolean(document.activeElement?.closest(".orders-resume-held"));
       result.checks.push({
-        name: "order-delivery-dialog-handoff",
-        visible: deliveryDialog instanceof HTMLElement,
+        name: "order-delivery-step",
+        visible: step instanceof HTMLElement,
+        sameDialog: dialogs === 1,
         deliveryRect,
         deliveryContained,
         deliveryFocused,
+        bodyOverflow,
         transitionBodyLocked,
         deliveryClosed: Boolean(deliveryClosed),
         handoffFocusRestored,
       });
-      if (!(deliveryDialog instanceof HTMLElement) || !deliveryContained) {
-        failures.push("delivery handoff does not open a contained dialog");
+      if (!(step instanceof HTMLElement) || !deliveryContained || dialogs !== 1) {
+        failures.push("delivery channel does not open inside the same contained dialog");
       }
       if (!deliveryFocused) {
-        failures.push("delivery handoff dialog did not receive focus");
+        failures.push("delivery step did not keep focus inside the dialog");
+      }
+      if (bodyOverflow === null || bodyOverflow > 2) {
+        failures.push("delivery step scrolls inside the order dialog");
       }
       if (!transitionBodyLocked) {
-        failures.push("delivery handoff briefly unlocks background scroll");
+        failures.push("delivery step briefly unlocks background scroll");
       }
       if (!deliveryClosed || !handoffFocusRestored) {
         failures.push(
-          "delivery handoff does not close and restore its launcher",
+          "order dialog on the delivery step does not close and restore its launcher",
         );
       }
+
+      /*
+       * A MESA, NUM CICLO PROPRIO (revisao da Mesa, 52 e 59). O "Novo pedido"
+       * reabre (rascunho vazio nao fica em espera; se a reabertura retomar um,
+       * a aba Mesa troca o canal dele do mesmo jeito) e a aba Mesa abre a grade
+       * no MESMO dialogo. Mede o que esta tela pode errar: a grade de verdade
+       * (e nao "carregando" nem o erro), o foco no ladrilho, a pagina estavel,
+       * o corte (`overflow: hidden` esconde sem rolar), o contraste do
+       * subtexto tingido e as paginas que somam o total que a grade declara.
+       * Abaixo de 1366 px a lista vem com 40 mesas desde o carregamento (a
+       * fixture decide, so em Pedidos): o filtro e as paginas passam pelo
+       * portao, e o Esc no filtro so limpa o texto. De 1366 px para cima, as 8
+       * mesas da fixture compartilhada, sem filtro.
+       */
+      const tableCheck = { name: "order-table-step", present: false };
+      let tableDialog = null;
       if (deliveryClosed && orderOpener?.isConnected) {
         orderOpener.click();
-        await waitFor(() =>
-          document.querySelector(
-            '.order-intake-modal[role="dialog"][aria-modal="true"]',
-          ),
+        tableDialog = await waitFor(() => {
+          const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+          return dialog && isVisible(dialog) ? dialog : null;
+        });
+        await settle();
+      }
+      const tableTrigger = tableDialog?.querySelector(
+        '.np-seg [role="radio"][aria-keyshortcuts="Alt+4"]',
+      );
+      tableCheck.present = tableTrigger instanceof HTMLElement;
+      // O dono da fixture lanca em mesa (mesas, pedido, itens e envio): sem a
+      // aba, o passo nao foi medido — e isso e defeito, nao um caso a pular.
+      if (!tableCheck.present) {
+        failures.push("order intake hides the table channel from the fixture owner");
+      }
+      if (tableTrigger instanceof HTMLElement) {
+        // O mesmo valor que a fixture usa para responder GET /api/tables (a
+        // regra fica so la; ligar aqui seria tarde: o painel ja leu as mesas).
+        const manyTables = globalThis.__restaurantOsQualityManyTables === true;
+        tableCheck.scenario = manyTables ? "many-tables" : "fixture-tables";
+        // Como o toque de verdade: o radio recebe o foco antes do clique.
+        tableTrigger.focus({ preventScroll: true });
+        tableTrigger.click();
+        const panel = await waitFor(() => {
+          const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+          const mesa = dialog?.querySelector(".np-mesa");
+          return mesa && isVisible(mesa) ? mesa : null;
+        });
+        // A grade de verdade, e nao o "carregando": pelo menos um ladrilho.
+        const grid = await waitFor(() => {
+          const tables = document.querySelector('.np-modal[role="dialog"][aria-modal="true"] .np-tables');
+          return tables && [...tables.querySelectorAll(".np-table")].some(isVisible) ? tables : null;
+        });
+        await settle();
+        const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+        tableCheck.gridVisible = grid instanceof HTMLElement;
+        // Nenhum aviso de erro dentro do passo (a leitura das mesas falhou).
+        tableCheck.alerts = dialog?.querySelectorAll(".np-mesa [role='alert']").length ?? null;
+        // O foco chega ao ladrilho (ou ao "Tentar de novo"), e nao so ao dialogo:
+        // a grade cumpre o foco pendente ao chegar, dois quadros depois.
+        tableCheck.focusOnGrid = Boolean(
+          await waitFor(() => document.activeElement?.matches?.(".np-table, #np-tables-retry") || null, 1_000),
         );
+        if (grid instanceof HTMLElement && dialog instanceof HTMLElement) {
+          // A grade e relida a cada medida: filtrar ou paginar pode refaze-la.
+          const gridOf = () => dialog.querySelector(".np-mesa-grid .np-tables");
+          const tilesOf = () => [...(gridOf()?.querySelectorAll(".np-table") ?? [])].filter(isVisible);
+          const codesOf = () => tilesOf().map((tile) => tile.querySelector("b")?.textContent ?? "");
+          const declared = () => ({
+            pageSize: Number(gridOf()?.dataset.pageSize),
+            total: Number(gridOf()?.dataset.total),
+          });
+          const { pageSize, total } = declared();
+          const firstPage = codesOf();
+          // Medida duas vezes, com um intervalo: a pagina nao muda sozinha.
+          await settle();
+          await new Promise((resolvePromise) => window.setTimeout(resolvePromise, 250));
+          tableCheck.stablePage = JSON.stringify(codesOf()) === JSON.stringify(firstPage);
+          tableCheck.pageSize = pageSize;
+          tableCheck.total = total;
+          tableCheck.tiles = firstPage.length;
+          // Corte: `overflow: hidden` esconde sem rolar, entao cada peca e
+          // conferida contra quem a contem e contra a janela (folga de 1 px).
+          const inside = (inner, outer) =>
+            Boolean(
+              inner &&
+              outer &&
+              inner.left >= outer.left - 1 &&
+              inner.top >= outer.top - 1 &&
+              inner.right <= outer.right + 1 &&
+              inner.bottom <= outer.bottom + 1,
+            );
+          const windowRect = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+          const box = dialog.querySelector(".np-tablesbox");
+          const clippedTiles = () => tilesOf().filter((tile) => !inside(rect(tile), rect(box))).length;
+          tableCheck.tilesClipped = clippedTiles();
+          tableCheck.boxOverflow = box instanceof HTMLElement ? box.scrollHeight - box.clientHeight : null;
+          const column = dialog.querySelector(".np-col.np-work") ?? dialog.querySelector(".np-main") ?? dialog;
+          const side = dialog.querySelector(".np-mesa-side");
+          tableCheck.sideContained = inside(rect(side), rect(column)) && inside(rect(side), windowRect);
+          const goOn = [...dialog.querySelectorAll("#np-go-menu, #np-skip, #np-next")].find(isVisible) ?? null;
+          tableCheck.actionContained = goOn ? inside(rect(goOn), windowRect) : null;
+          // Contraste do subtexto do ladrilho tingido, em cada tom presente: a
+          // mesma conta da varredura da pagina (WCAG; a cor convertida pelo
+          // proprio Chromium), aqui porque a grade so existe com o passo aberto.
+          // Ladrilho travado (`aria-disabled`) e componente inativo: fica fora.
+          const paintCanvas = document.createElement("canvas");
+          paintCanvas.width = paintCanvas.height = 1;
+          const paint = paintCanvas.getContext("2d", { willReadFrequently: true });
+          const rgba = (value) => {
+            if (!paint || !CSS.supports("color", value)) return null;
+            paint.clearRect(0, 0, 1, 1);
+            paint.fillStyle = value;
+            paint.fillRect(0, 0, 1, 1);
+            const [red, green, blue, alpha] = paint.getImageData(0, 0, 1, 1).data;
+            return { red, green, blue, alpha: alpha / 255 };
+          };
+          const over = (top, bottom) => {
+            const alpha = top.alpha + bottom.alpha * (1 - top.alpha);
+            if (!alpha) return { red: 0, green: 0, blue: 0, alpha: 0 };
+            const mix = (a, b) => (a * top.alpha + b * bottom.alpha * (1 - top.alpha)) / alpha;
+            return { red: mix(top.red, bottom.red), green: mix(top.green, bottom.green), blue: mix(top.blue, bottom.blue), alpha };
+          };
+          const luminance = (color) => {
+            const [red, green, blue] = [color.red, color.green, color.blue].map((channel) => {
+              const value = channel / 255;
+              return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+          };
+          const contrastOf = (element) => {
+            if (!(element instanceof HTMLElement)) return null;
+            let background = { red: 0, green: 0, blue: 0, alpha: 0 };
+            for (let node = element; node && background.alpha < 1; node = node.parentElement) {
+              const layer = rgba(getComputedStyle(node).backgroundColor);
+              if (!layer) return null;
+              background = over(background, layer);
+            }
+            background = over(background, { red: 255, green: 255, blue: 255, alpha: 1 });
+            const foreground = rgba(getComputedStyle(element).color);
+            if (!foreground) return null;
+            const text = over(foreground, background);
+            const [lighter, darker] = [luminance(text), luminance(background)].sort((a, b) => b - a);
+            return (lighter + 0.05) / (darker + 0.05);
+          };
+          tableCheck.lowContrast = [
+            ...new Set(
+              tilesOf()
+                .filter((tile) => tile.getAttribute("aria-disabled") !== "true")
+                .map((tile) => ({ tone: tile.dataset.tone, ratio: contrastOf(tile.querySelector("small")) }))
+                .filter((entry) => entry.ratio !== null && entry.ratio + 0.01 < 4.5)
+                .map((entry) => `${entry.tone} ${entry.ratio.toFixed(2)}:1`),
+            ),
+          ];
+          // Percorre as paginas: cada uma tem o tamanho que a grade declara, e
+          // juntas somam o total, sem mesa repetida nem faltando. Nenhuma pagina
+          // corta ladrilho.
+          const seen = [...firstPage];
+          let pagesOk = Number.isInteger(pageSize) && pageSize > 0 && firstPage.length === Math.min(pageSize, total);
+          let pages = 1;
+          const next = [...(dialog.querySelector(".np-mesa-grid .np-pager")?.querySelectorAll("button") ?? [])].at(-1);
+          for (let guard = 0; next && next.getAttribute("aria-disabled") !== "true" && guard < 20; guard += 1) {
+            next.click();
+            await settle();
+            pages += 1;
+            const page = codesOf();
+            if (page.length !== Math.min(pageSize, total - seen.length)) pagesOk = false;
+            tableCheck.tilesClipped += clippedTiles();
+            seen.push(...page);
+          }
+          tableCheck.pages = pages;
+          tableCheck.pagesOk = pagesOk && seen.length === total && new Set(seen).size === seen.length;
+          if (manyTables) {
+            // O filtro aparece com mais de 16 mesas e filtra pelo numero: "1"
+            // deixa as mesas cujo codigo tem 1 (01, 10-19, 21, 31), na ordem, a
+            // partir da 1a pagina. O Esc com texto so limpa o filtro: o dialogo
+            // fica, com as 40 de volta.
+            const filter = dialog.querySelector("#np-tfilter");
+            tableCheck.filterVisible = isVisible(filter);
+            if (filter instanceof HTMLInputElement && tableCheck.filterVisible) {
+              filter.focus({ preventScroll: true });
+              setInputValue(filter, "1");
+              await settle();
+              const expected = seen.filter((code) => code.includes("1") || Number(code) === 1);
+              const after = declared();
+              const shown = codesOf();
+              tableCheck.filterTotal = after.total;
+              tableCheck.filterOk =
+                expected.length > 0 &&
+                after.total === expected.length &&
+                JSON.stringify(shown) === JSON.stringify(expected.slice(0, Math.min(after.pageSize, expected.length)));
+              filter.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  key: "Escape",
+                  code: "Escape",
+                  bubbles: true,
+                  cancelable: true,
+                }),
+              );
+              await settle();
+              tableCheck.filterEscClears =
+                filter.isConnected &&
+                filter.value === "" &&
+                Boolean(document.querySelector('.np-modal[role="dialog"][aria-modal="true"]')) &&
+                declared().total === total;
+            }
+          }
+          // Escolher uma mesa livre nao reorganiza a grade (revisao da Mesa 29
+          // e 48): o lado tem a mesma medida com e sem mesa, entao cada
+          // ladrilho fica onde estava. O cartao da mesa escolhida cabe inteiro
+          // na coluna e na janela, sem nada escondido pelo `overflow: hidden`.
+          // O toque so escolhe (nao segue aos itens); o rascunho com a mesa fica
+          // em espera no Esc, e o localStorage e limpo a cada caso.
+          const rectsOf = () =>
+            new Map(tilesOf().map((tile) => [tile.querySelector("b")?.textContent ?? "", rect(tile)]));
+          const beforePick = rectsOf();
+          const freeTile = tilesOf().find(
+            (tile) => tile.dataset.tone === "free" && tile.getAttribute("aria-disabled") !== "true",
+          );
+          tableCheck.pickedFree = freeTile instanceof HTMLElement;
+          if (freeTile instanceof HTMLElement) {
+            freeTile.click();
+            await waitFor(() => dialog.querySelector(".np-mesa-side .np-tdetail") || null);
+            await settle();
+            const afterPick = rectsOf();
+            tableCheck.gridStableOnPick =
+              beforePick.size > 0 &&
+              [...beforePick].every(([code, was]) => {
+                const now = afterPick.get(code);
+                return Boolean(
+                  now &&
+                  Math.abs(now.left - was.left) <= 1 &&
+                  Math.abs(now.top - was.top) <= 1 &&
+                  Math.abs(now.width - was.width) <= 1 &&
+                  Math.abs(now.height - was.height) <= 1,
+                );
+              });
+            const card = dialog.querySelector(".np-mesa-side .np-tdetail");
+            tableCheck.cardContained = inside(rect(card), rect(column)) && inside(rect(card), windowRect);
+            tableCheck.cardOverflow = card instanceof HTMLElement ? card.scrollHeight - card.clientHeight : null;
+            const goOnPicked = [...dialog.querySelectorAll("#np-go-menu, #np-skip, #np-next")].find(isVisible) ?? null;
+            tableCheck.actionContainedOnPick = goOnPicked ? inside(rect(goOnPicked), windowRect) : null;
+          }
+        }
+        const tableRect = rect(dialog);
+        const tableBody = dialog?.querySelector(".np-body");
+        tableCheck.visible = panel instanceof HTMLElement;
+        tableCheck.sameDialog = document.querySelectorAll('.np-modal[role="dialog"]').length === 1;
+        tableCheck.contained = Boolean(
+          tableRect &&
+          tableRect.top >= -1 &&
+          tableRect.left >= -1 &&
+          tableRect.right <= window.innerWidth + 1 &&
+          tableRect.bottom <= window.innerHeight + 1,
+        );
+        tableCheck.focused = Boolean(dialog?.contains(document.activeElement));
+        tableCheck.bodyOverflow = tableBody ? tableBody.scrollHeight - tableBody.clientHeight : null;
+        tableCheck.transitionBodyLocked = getComputedStyle(document.body).overflow === "hidden";
+        // O Esc a partir da Mesa fecha (pondo em espera) e devolve o foco.
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        tableCheck.closed = Boolean(await waitFor(() => !document.querySelector(".np-modal") || null));
+        await settle();
+        tableCheck.focusRestored = document.activeElement === orderOpener ||
+          Boolean(document.activeElement?.closest(".orders-resume-held"));
+        if (!tableCheck.visible || !tableCheck.sameDialog || !tableCheck.contained) {
+          failures.push("table channel does not open inside the same contained dialog");
+        }
+        if (!tableCheck.focused) {
+          failures.push("table step did not keep focus inside the dialog");
+        }
+        if (tableCheck.bodyOverflow === null || tableCheck.bodyOverflow > 2) {
+          failures.push("table step scrolls inside the order dialog");
+        }
+        if (!tableCheck.transitionBodyLocked) {
+          failures.push("table step briefly unlocks background scroll");
+        }
+        if (!tableCheck.closed || !tableCheck.focusRestored) {
+          failures.push("order dialog on the table step does not close and restore its launcher");
+        }
+        if (!tableCheck.gridVisible) {
+          failures.push("table step shows no table grid");
+        } else {
+          if (tableCheck.alerts !== 0) {
+            failures.push("table step shows an error inside the grid");
+          }
+          if (!tableCheck.focusOnGrid) {
+            failures.push("table step did not put focus on a table tile");
+          }
+          if (!tableCheck.stablePage) {
+            failures.push("table grid page changed by itself");
+          }
+          if (!tableCheck.pagesOk) {
+            failures.push("table grid pages do not add up to the tables it declares");
+          }
+          if (tableCheck.tilesClipped) {
+            failures.push(`${tableCheck.tilesClipped} table tile(s) clipped by the grid box`);
+          }
+          if (tableCheck.boxOverflow === null || tableCheck.boxOverflow > 2) {
+            failures.push("table grid box hides overflowing tiles");
+          }
+          if (!tableCheck.sideContained) {
+            failures.push("table side panel leaves its column or the window");
+          }
+          if (tableCheck.actionContained === false) {
+            failures.push("table step action leaves the window");
+          }
+          if (tableCheck.lowContrast?.length) {
+            failures.push(`table tile subtext contrast below 4.5:1 (${tableCheck.lowContrast.join(", ")})`);
+          }
+          if (tableCheck.pickedFree) {
+            if (!tableCheck.gridStableOnPick) {
+              failures.push("choosing a table reorganizes the table grid");
+            }
+            if (!tableCheck.cardContained) {
+              failures.push("chosen table card leaves its column or the window");
+            }
+            if (tableCheck.cardOverflow === null || tableCheck.cardOverflow > 2) {
+              failures.push("chosen table card hides overflowing content");
+            }
+            if (tableCheck.actionContainedOnPick === false) {
+              failures.push("table step action leaves the window after choosing a table");
+            }
+          }
+          if (manyTables) {
+            if (tableCheck.total !== 40) {
+              failures.push(`table grid declares ${tableCheck.total} tables instead of the 40 of the many-tables scenario`);
+            }
+            if (!tableCheck.filterVisible) {
+              failures.push("table filter missing with more than 16 tables");
+            } else {
+              if (!tableCheck.filterOk) {
+                failures.push("table filter does not show the matching tables from the first page");
+              }
+              if (!tableCheck.filterEscClears) {
+                failures.push("Esc in the table filter does not just clear the filter");
+              }
+            }
+          }
+        }
+      }
+      result.checks.push(tableCheck);
+      // A escolha da mesa livre deixou um rascunho em espera (o Esc da Mesa o
+      // guarda). Ele sai aqui, antes da foto: sem isto ele vazava para o caso
+      // seguinte de Pedidos, que nascia com "Retomar" (um interativo e uma
+      // ancora a mais) so em alguns tamanhos, conforme o tempo do fechamento.
+      try {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith("mawall:novo-pedido:v1:")) localStorage.removeItem(key);
+        }
+      } catch {
+        // Sem armazenamento, nao ha rascunho a tirar.
+      }
+      /*
+       * A foto de interacao de Pedidos e a prova visual do Novo pedido: o Esc
+       * acima fechou o dialogo, entao o "Novo pedido" reabre e a foto sai com
+       * ele aberto (como `auditDialogLifecycle` deixa os das outras rotas).
+       */
+      if (!document.querySelector(".np-modal") && orderOpener?.isConnected) {
+        orderOpener.click();
+        await waitFor(() => {
+          const dialog = document.querySelector('.np-modal[role="dialog"][aria-modal="true"]');
+          return dialog && isVisible(dialog) ? dialog : null;
+        });
         await settle();
       }
     }

@@ -87,3 +87,65 @@ describe('CreateDirectOrderDto', () => {
     expect(JSON.stringify(errors)).toContain('priceCents');
   });
 });
+
+/**
+ * A OBSERVACAO DO ITEM (08/11/2026): o recado "sem cebola" do balcao, da
+ * retirada e da entrega. A porta apara, troca vazio por ausente e segura o
+ * teto de 140 — o que passa daqui e exatamente o que a comanda imprime.
+ */
+describe('CreateDirectOrderDto: observacao do item', () => {
+  const itemOf = (notes: unknown) =>
+    plainToInstance(
+      CreateDirectOrderDto,
+      counterSale([{ productId: 'prod-burger', quantity: 1, notes }]),
+    ).items[0];
+
+  it('accepts a note and stores it trimmed', async () => {
+    const errors = await validateBody(
+      counterSale([
+        { productId: 'prod-burger', quantity: 1, notes: '  sem cebola  ' },
+      ]),
+    );
+
+    expect(errors).toHaveLength(0);
+    expect(itemOf('  sem cebola  ').notes).toBe('sem cebola');
+  });
+
+  it.each(['', '   ', null])(
+    'turns an empty note (%p) into an absent one',
+    async (notes) => {
+      const errors = await validateBody(
+        counterSale([{ productId: 'prod-burger', quantity: 1, notes }]),
+      );
+
+      expect(errors).toHaveLength(0);
+      expect(itemOf(notes).notes).toBeUndefined();
+    },
+  );
+
+  it('measures the 140-character ceiling after trimming', async () => {
+    const atCeiling = `  ${'a'.repeat(140)}  `;
+    await expect(
+      validateBody(
+        counterSale([
+          { productId: 'prod-burger', quantity: 1, notes: atCeiling },
+        ]),
+      ),
+    ).resolves.toHaveLength(0);
+
+    const errors = await validateBody(
+      counterSale([
+        { productId: 'prod-burger', quantity: 1, notes: 'a'.repeat(141) },
+      ]),
+    );
+    expect(JSON.stringify(errors)).toContain('notes');
+  });
+
+  it('refuses a note that is not text instead of dropping it', async () => {
+    const errors = await validateBody(
+      counterSale([{ productId: 'prod-burger', quantity: 1, notes: 42 }]),
+    );
+
+    expect(JSON.stringify(errors)).toContain('notes');
+  });
+});

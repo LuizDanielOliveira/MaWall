@@ -549,6 +549,12 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // uma marca (`POST /v1/storefront/brands/:id/pause`) e pausar todas as lojas
   // (`POST /v1/storefront/stores/pause`), `execution: 'domain'` justificadas em
   // `CRITICAL_COMMAND_ROUTES`. Medido: 435 + 2 = 437, 343 + 2 = 345; sha repinado.
+  // +2 em `total` (10/11/2026, ajustes do pedido): `PATCH /bills/:id/service`
+  // REQUIRED `execution: 'http'` atras de `@RequireTransactionalMutations` da
+  // conta, e `POST /auth/step-up/approve` em `explicitSkip` como
+  // `ONE_TIME_SECRET` (a resposta e o comprovante de uso unico do gerente; um
+  // recibo o guardaria em claro). Medido: 440 + 2 = 442, 347 + 1 = 348,
+  // 93 + 1 = 94; sha repinado.
   // +1 em `total` e `required` (07/11/2026): "Criar produto e vincular" o item
   // retido do iFood, `POST /integrations/connections/:publicId/product-links/
   // create-from-held`, `execution: 'http'` herdado do
@@ -556,7 +562,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // produto (pelo `ProductsService.create`) e o vinculo (pelo `save`) caem na
   // MESMA transacao, e o duplo clique nao cria dois produtos. Medido:
   // 440 + 1 = 441, 347 + 1 = 348; sha repinado.
-  total: 441,
+  // Juncao de 11/11/2026 (main com o "Criar produto e vincular"): 442 + 1 =
+  // 443 em `total`, 348 + 1 = 349 em `required`, 94 em `explicitSkip`; sha
+  // repinado na juncao.
+  total: 443,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -617,11 +626,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 348,
-  explicitSkip: 93,
+  required: 349,
+  explicitSkip: 94,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'a4575cc75c2ce83912cef06ea06545001dd6b071419eda427bef02b12f12adb3',
+  sha256: '0f69705799664d95a646370f0c99bc28b04e819005030760817aa2c2f81f085c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -637,6 +646,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /auth/mfa/step-up': 'AUTH_PROTOCOL',
   'POST /auth/password-reset/request': 'AUTH_PROTOCOL',
   'POST /auth/refresh': 'AUTH_PROTOCOL',
+  'POST /auth/step-up/approve': 'ONE_TIME_SECRET',
   'POST /auth/support/stop': 'AUTH_PROTOCOL',
   'POST /delivery/:id/route-options': 'READ_ONLY_POST',
   'POST /delivery/address/search': 'READ_ONLY_POST',

@@ -12,8 +12,11 @@ const readFileSync = (alvo, opcoes) => {
 };
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-const modal = read("../components/delivery/NewDeliveryModal.tsx");
-const api = read("./api.ts");
+// A entrega vive no "Novo pedido" (W3, 09/11/2026): a mesma montagem e a
+// mesma sacola do balcao, e o corpo do `POST /delivery` sai de `payload.ts`.
+const payload = read("../features/novo-pedido/model/payload.ts");
+const controllerWeb = read("../features/novo-pedido/hooks/use-novo-pedido.ts");
+const client = read("../features/novo-pedido/api/novo-pedido-client.ts");
 const dto = read("../../../../services/api/src/delivery/delivery.dto.ts");
 const service = read("../../../../services/api/src/delivery/delivery.service.ts");
 const controller = read(
@@ -29,26 +32,21 @@ const controller = read(
  * do painel nascia sem marca.
  */
 test("a entrega pergunta o complemento como o balcao, com a mesma sacola", () => {
-  assert.match(modal, /from "\.\.\/modifiers\/ProductChoiceDialog"/);
-  assert.match(modal, /from "\.\.\/orders\/direct-cart"/);
-  assert.match(modal, /productNeedsChoice\(p\)/);
-  assert.match(modal, /cartToDirectItems\(lines\)/);
-  // A linha configurada tem controle proprio (quantidade e remocao da linha).
-  for (const key of ["choose", "chosenTitle", "dropLine"]) {
-    assert.match(modal, new RegExp(`t\\("delivery\\.new\\.${key}"`), key);
-  }
+  // O MESMO controle monta o pedido nos tres canais; so o envio muda.
+  assert.match(controllerWeb, /if \(draftRef\.current\.channel === "entrega"\) \{\s*await sendDelivery\(\);/);
+  // Congelado (resposta que nao voltou), o corpo e o do primeiro envio.
+  assert.match(controllerWeb, /const body = frozen \? frozen\.body : deliveryBody\(current, \{ itemNotes, deliveryNote \}\);/);
   // O vocabulario da entrega continua `qty`; o complemento viaja ao lado.
-  assert.match(modal, /qty: quantity,\s*\.\.\.\(modifiers \? \{ modifiers \} : \{\}\)/);
+  const body = payload.slice(payload.indexOf("export function deliveryBody"));
+  assert.match(body, /const item: DeliveryItem = \{ productId: line\.productId, qty: line\.qty \};/);
+  assert.match(body, /if \(modifiers\.length\) \{\s*item\.modifiers = modifiers\.map\(\(choice\) => \(\{ modifierId: choice\.modifierId, quantity: choice\.quantity \}\)\);/);
 });
 
-test("o cliente da API declara o complemento da linha da entrega", () => {
-  const start = api.indexOf("deliveryCreate(");
-  assert.ok(start > 0, "deliveryCreate nao encontrado em api.ts");
-  const block = api.slice(start, api.indexOf('>("/delivery"', start));
-  assert.match(
-    block,
-    /modifiers\?: Array<\{ modifierId: string; quantity: number \}>/,
-  );
+test("o cliente da entrega declara o complemento da linha", () => {
+  const item = payload.slice(payload.indexOf("export type DeliveryItem"), payload.indexOf("export type DeliveryBody"));
+  assert.match(item, /modifiers\?: Array<\{ modifierId: string; quantity: number \}>/);
+  assert.match(client, /export function createDelivery\(token: string, body: DeliveryBody, idempotencyKey: string\)/);
+  assert.match(client, /apiFetch<[\s\S]*?>\(`\/delivery`, \{/);
 });
 
 test("a porta do servidor aceita o complemento e o repassa a venda", () => {
@@ -76,8 +74,9 @@ test("a marca ativa chega a entrega: o controlador nao descarta o campo", () => 
 
 test("o dialogo de escolha fica acima do modal que o abre", () => {
   // Medido em 05/11/2026 com `elementFromPoint`: o fundo do `Modal` (1200)
-  // ficava atras do `.ndl-overlay` (2700) em "Novo pedido" e "Nova entrega",
-  // e o clique em "Adicionar" caia na grade de produtos.
+  // ficava atras do `.ndl-overlay` (2700) nos modais de pedido, e o clique em
+  // "Adicionar" caia na grade de produtos. O `.ndl-overlay` segue vivo no
+  // "Editar pedido" (Pedidos), que ainda abre este dialogo de escolha.
   const dialog = read("../components/modifiers/ProductChoiceDialog.tsx");
   const css = read("../components/modifiers/choice-dialog.css");
   const styles = read("../styles.css");
@@ -89,15 +88,12 @@ test("o dialogo de escolha fica acima do modal que o abre", () => {
   assert.ok(Number(rule[1]) > Number(overlay[1]), `${rule[1]} deve passar de ${overlay[1]}`);
 });
 
-test("as chaves novas existem nos dois idiomas", () => {
+test("as chaves da montagem existem nos dois idiomas", () => {
   for (const locale of ["pt-BR", "en-US"]) {
-    const source = read(`../i18n/locales/${locale}.ts`);
-    for (const key of ["choose", "chosenTitle", "dropLine"]) {
-      // Dentro do bloco `delivery.new` (entre `addItemAria` e `noProducts`).
-      const from = source.indexOf("addItemAria:");
-      const to = source.indexOf("noProducts:", from);
-      assert.ok(from > 0 && to > from, `${locale}: bloco delivery.new`);
-      assert.match(source.slice(from, to), new RegExp(`\\b${key}:`), `${locale}.${key}`);
+    const source = read(`../i18n/locales/parts/${locale}.novoPedido.ts`);
+    const build = source.slice(source.indexOf("    build: {"), source.indexOf("    cart: {"));
+    for (const key of ["add", "save", "required_one", "optional"]) {
+      assert.match(build, new RegExp(`\\b${key}:`), `${locale}.novoPedido.build.${key}`);
     }
   }
 });

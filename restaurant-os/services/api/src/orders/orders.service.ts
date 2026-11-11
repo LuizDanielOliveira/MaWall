@@ -64,6 +64,15 @@ import {
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { assertBillTotalCoversPaid } from '../bills/bill-financial-floor';
+import {
+  billNeedsHouseServicePercent,
+  billServiceFeeCents,
+} from '../bills/bill-service-fee';
+import {
+  assertDiscountWithinItems,
+  billItemsCents,
+} from '../bills/bill-discount-floor';
+import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -940,7 +949,8 @@ export class OrdersService {
         // regra de atraso, e duas fontes divergiriam.
         channelLink: { select: CHANNEL_LINK_SELECT },
         brand: { select: { name: true } },
-        delivery: true,
+        // Sem o codigo da porta: so o cliente o tem (`delivery-door-code.ts`).
+        delivery: DELIVERY_WITHOUT_DOOR_CODE,
         bill: {
           include: { items: true, payments: true },
         },
@@ -3382,11 +3392,13 @@ export class OrdersService {
           await tx.billItem.deleteMany({
             where: { billId: sessionBillId, orderItemId: { in: itemIds } },
           });
+          // Cancelar pedido da mesa TIRA itens: a rede do desconto vale aqui.
           await this.recalculateBill(
             tx,
             sessionBillId,
             user.tenantId,
             branchId,
+            { itemsRemoved: true },
           );
         } else if (directBill && directBill.status !== BillStatus.CANCELLED) {
           /*
@@ -3714,7 +3726,8 @@ export class OrdersService {
   private orderListInclude() {
     return {
       brand: { select: { name: true } },
-      delivery: true,
+      // Sem o codigo da porta: so o cliente o tem (`delivery-door-code.ts`).
+      delivery: DELIVERY_WITHOUT_DOOR_CODE,
       bill: true,
       // Agendamento congelado no vinculo de canal.
       //
@@ -3924,6 +3937,12 @@ export class OrdersService {
     billId: string,
     tenantId: string,
     branchId: string,
+    /**
+     * `itemsRemoved`: o chamador acabou de TIRAR itens (cancelar pedido da
+     * mesa). So entao o desconto que ja esta na conta e conferido contra os
+     * itens que sobram; criar e enviar pedido (itens entrando) nunca recusa.
+     */
+    options: { itemsRemoved?: boolean } = {},
   ) {
     const locked = await lockBillForUpdate(tx, tenantId, branchId, billId);
     if (!locked) {
@@ -3952,20 +3971,35 @@ export class OrdersService {
       (total, item) => total + item.totalCents,
       0,
     );
+    // Item que SAIU nunca deixa o desconto maior que os itens que sobram
+    // (`bill-discount-floor.ts`): cancelar item da mesa ou dar cortesia de item
+    // com desconto alto comeria o servico e a taxa em silencio.
+    if (options.itemsRemoved) {
+      assertDiscountWithinItems(
+        bill.discountCents,
+        billItemsCents(bill),
+        Number.POSITIVE_INFINITY,
+      );
+    }
 
     // A taxa de servico acompanha o subtotal enquanto a conta esta OPEN e so
     // TRAVA ao solicitar a conta — a mesma regra de `BillsService`. Sem isto
     // a taxa ficava congelada no valor da abertura (zero): garcom e caixa viam
     // o total sem servico durante todo o consumo e a conta "pulava" 10% no
     // pedido de pagamento.
-    let serviceFeeCents = bill.serviceFeeCents;
-    if (bill.status === BillStatus.OPEN) {
-      const { serviceFeePercent } =
-        await this.settingsService.ensureBranchSettings(tenantId, branchId);
-      if (typeof serviceFeePercent === 'number') {
-        serviceFeeCents = Math.round(subtotalCents * (serviceFeePercent / 100));
-      }
-    }
+    //
+    // O servico DESTA conta (`PATCH /bills/:id/service`) vence o da casa: a
+    // regra mora em `bill-service-fee.ts`, a mesma de `BillsService`. Antes
+    // daqui o proximo item da mesa desfazia o "sem servico" do caixa.
+    const housePercent = billNeedsHouseServicePercent(bill)
+      ? (await this.settingsService.ensureBranchSettings(tenantId, branchId))
+          .serviceFeePercent
+      : null;
+    const serviceFeeCents = billServiceFeeCents(
+      bill,
+      subtotalCents,
+      housePercent,
+    );
 
     const totalCents = Math.max(
       subtotalCents + serviceFeeCents - bill.discountCents,

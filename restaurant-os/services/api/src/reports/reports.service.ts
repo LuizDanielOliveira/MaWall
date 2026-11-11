@@ -126,6 +126,84 @@ export class ReportsService {
     );
   }
 
+  // ---- Descontos por motivo e por quem aprovou (10/11/2026) --------------
+
+  /**
+   * OS DESCONTOS DO PERIODO, POR MOTIVO E POR GERENTE. Contas FECHADAS no
+   * periodo (a mesma regua do `overview`), so as que tiveram desconto. Conta
+   * sem motivo (anterior aos ajustes, ou desconto de cupom) aparece como
+   * `reason: null`; desconto do proprio caixa (sem gerente), como
+   * `approverName: null`.
+   */
+  async discounts(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = await this.resolveRange(user, query);
+    const rows = await this.prisma.bill.groupBy({
+      by: [
+        'discountReason',
+        'discountApprovedById',
+        'discountApprovedByName',
+        'discountOverLimit',
+      ],
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        ...CLOSED_BILL,
+        closedAt: this.between(range),
+        discountCents: { gt: 0 },
+      },
+      _sum: { discountCents: true },
+      _count: { _all: true },
+    });
+    const sum = <K extends string | null>(
+      key: (row: (typeof rows)[number]) => K,
+    ) => {
+      const totals = new Map<K, { cents: number; count: number }>();
+      for (const row of rows) {
+        const current = totals.get(key(row)) ?? { cents: 0, count: 0 };
+        current.cents += row._sum.discountCents ?? 0;
+        current.count += row._count._all;
+        totals.set(key(row), current);
+      }
+      return [...totals.entries()]
+        .map(([value, total]) => ({ value, ...total }))
+        .sort((a, b) => b.cents - a.cents);
+    };
+    return {
+      period: { from: range.from, to: range.to },
+      totalCents: rows.reduce(
+        (total, row) => total + (row._sum.discountCents ?? 0),
+        0,
+      ),
+      billsCount: rows.reduce((total, row) => total + row._count._all, 0),
+      byReason: sum((row) => row.discountReason).map(({ value, ...rest }) => ({
+        reason: value,
+        ...rest,
+      })),
+      // Pelo ID do gerente (revisao do #527): dois "Marcos" nao viram um, e o
+      // gerente que trocou de nome nao vira dois. O nome mostrado e o gravado.
+      byApprover: sum((row) => row.discountApprovedById).map(
+        ({ value, ...rest }) => ({
+          approverId: value,
+          approverName:
+            rows.find((row) => row.discountApprovedById === value)
+              ?.discountApprovedByName ?? null,
+          ...rest,
+        }),
+      ),
+      // Os que passaram do limite % da filial com o gerente (11/11/2026).
+      overLimit: rows
+        .filter((row) => row.discountOverLimit)
+        .reduce(
+          (total, row) => ({
+            cents: total.cents + (row._sum.discountCents ?? 0),
+            count: total.count + row._count._all,
+          }),
+          { cents: 0, count: 0 },
+        ),
+    };
+  }
+
   // ---- Overview ----------------------------------------------------------
 
   async overview(user: JwtPayload, query: ReportQueryDto) {

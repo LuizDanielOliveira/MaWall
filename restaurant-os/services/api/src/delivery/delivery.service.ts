@@ -8,6 +8,7 @@ import {
   PreconditionFailedException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { effectiveActorId } from '../auth/effective-actor';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import {
@@ -50,6 +51,11 @@ import {
 import { positionIsFresh, returnIsLate } from './courier-run';
 import { measureRouteDistance } from './delivery-distance.service';
 import { computeDeliveryPromise } from './delivery-promise';
+import {
+  DELIVERY_NOTE_MAX_LENGTH,
+  deliveryFulfillmentNote,
+} from './delivery-fulfillment-note';
+import { ITEM_NOTE_MAX_LENGTH } from '../orders/dto/optional-text';
 import { RoutingProvider, type RouteOption } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
@@ -69,6 +75,7 @@ import {
 } from './service-area';
 import {
   DirectOrderService,
+  type DirectOrderInput,
   type PanelPaymentIntentInput,
 } from '../orders/direct-order.service';
 import { doorPaymentMethodOf } from './door-payment-method';
@@ -185,6 +192,11 @@ import {
   arrivalModeFromEnv,
   loadArrivalMode,
 } from '../core-ai/arrival/arrival-mode';
+import type { Approver } from '../auth/approval-grant.service';
+import {
+  DELIVERY_FEE_OVERRIDE_MAX_CENTS,
+  normalizeAdjustmentReason,
+} from '../orders/order-adjustments';
 import {
   departureEligibility,
   dispatchNotBeforeOf,
@@ -2875,6 +2887,8 @@ export class DeliveryService {
           status: true,
           totalCents: true,
           deliveryFeeCents: true,
+          // O "% da taxa" do entregador e sobre a COTADA (decisao 11/11).
+          quotedFeeCents: true,
           distanceMeters: true,
           // A ida medida por maquina. Entra no relatorio porque, com a
           // distancia cobrada congelada, ela e a UNICA ida que existe em
@@ -3199,6 +3213,7 @@ export class DeliveryService {
                 // do pedido de canal, que nunca teve cotacao previa.
                 outboundMeters: outboundDistance(delivery).meters,
                 deliveryFeeCents: delivery.deliveryFeeCents,
+                quotedFeeCents: delivery.quotedFeeCents,
               },
               faixasDaFilial as never,
               regionalization,
@@ -7216,14 +7231,35 @@ export class DeliveryService {
       lat?: number;
       lng?: number;
       outOfRangeReason?: string;
+      /** Observacao livre da entrega. Ver `deliveryFulfillmentNote`. */
+      note?: string;
       brandId?: string;
       /** Como o cliente vai pagar na porta (escolhido no painel). */
       paymentIntent?: PanelPaymentIntentInput;
+      /** Desconto e acrescimo do painel (ver `order-adjustments.ts`). */
+      panelAdjustments?: DirectOrderInput['panelAdjustments'];
+      /**
+       * TAXA TROCADA NO PAINEL: a taxa cobrada no lugar da cotacao, com
+       * motivo. `authorize` roda DENTRO da transacao do pedido (comprovante do
+       * gerente, ou a permissao de quem lanca).
+       */
+      feeOverride?: {
+        cents: number;
+        reason: string | null;
+        note: string | null;
+        authorize: (
+          tx: Prisma.TransactionClient,
+          cents: number,
+          orderId: string,
+        ) => Promise<Approver>;
+      };
       items: Array<{
         productId: string;
         qty: number;
         /** Complementos da linha; o preco sai do banco em `resolveModifiers`. */
         modifiers?: Array<{ modifierId: string; quantity?: number }>;
+        /** Observacao do item; vai para `OrderItem.notes`. */
+        notes?: string;
       }>;
     },
   ) {
@@ -7271,6 +7307,26 @@ export class DeliveryService {
           }
         }
       }
+      // Mesmo argumento dos complementos: o teto da porta vale para quem
+      // chamar este metodo sem passar pelo DTO.
+      if (
+        line.notes !== undefined &&
+        (typeof line.notes !== 'string' ||
+          line.notes.trim().length > ITEM_NOTE_MAX_LENGTH)
+      ) {
+        throw new BadRequestException(
+          `Observação do item com mais de ${ITEM_NOTE_MAX_LENGTH} caracteres.`,
+        );
+      }
+    }
+    if (
+      input.note !== undefined &&
+      (typeof input.note !== 'string' ||
+        input.note.trim().length > DELIVERY_NOTE_MAX_LENGTH)
+    ) {
+      throw new BadRequestException(
+        `Observação da entrega com mais de ${DELIVERY_NOTE_MAX_LENGTH} caracteres.`,
+      );
     }
 
     // Taxa de entrega pela ZONA (distância real da loja até o endereço).
@@ -7403,6 +7459,34 @@ export class DeliveryService {
       routeEtaMinutes,
     });
 
+    /*
+     * A TAXA TROCADA NO PAINEL (10/11/2026). A cotacao fica guardada em
+     * `quotedFeeCents`; a conta, o motoboy e a comanda usam a taxa nova. Igual
+     * a cotacao nao e troca: segue sem motivo e sem gerente.
+     */
+    const quotedFeeCents = deliveryFeeCents;
+    const feeOverride =
+      input.feeOverride && input.feeOverride.cents !== quotedFeeCents
+        ? input.feeOverride
+        : null;
+    if (feeOverride) {
+      if (
+        !Number.isInteger(feeOverride.cents) ||
+        feeOverride.cents < 0 ||
+        feeOverride.cents > DELIVERY_FEE_OVERRIDE_MAX_CENTS
+      ) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'DELIVERY_FEE_INVALID',
+          message: 'Taxa de entrega inválida.',
+        });
+      }
+      deliveryFeeCents = feeOverride.cents;
+    }
+    const feeReason = feeOverride
+      ? normalizeAdjustmentReason(feeOverride.reason, feeOverride.note)
+      : null;
+
     const { extension } = await this.directOrders.create(
       user,
       {
@@ -7413,13 +7497,20 @@ export class DeliveryService {
         customerAddress: { label: geo.label, lat: geo.lat, lng: geo.lng },
         // O motivo da exceção viaja COM o pedido, não só no log de auditoria:
         // quem monta, quem despacha e quem confere o fechamento leem a mesma
-        // frase, sem precisar cruzar duas telas para entender a taxa.
-        fulfillmentNote: input.outOfRangeReason
-          ? `${geo.label} · Fora do raio liberado: ${input.outOfRangeReason}`
-          : geo.label,
+        // frase, sem precisar cruzar duas telas para entender a taxa. A
+        // observação livre do operador vem depois dele, e o endereço continua
+        // primeiro (a ordem é contrato: ver `deliveryFulfillmentNote`).
+        fulfillmentNote: deliveryFulfillmentNote({
+          addressLabel: geo.label,
+          outOfRangeReason: input.outOfRangeReason,
+          note: input.note,
+        }),
         extraFeeCents: deliveryFeeCents ?? 0,
         // O troco e conferido contra o total COM a taxa, dentro da transacao.
         ...(input.paymentIntent ? { paymentIntent: input.paymentIntent } : {}),
+        ...(input.panelAdjustments
+          ? { panelAdjustments: input.panelAdjustments }
+          : {}),
         items: input.items.map((item) => ({
           productId: item.productId,
           quantity: item.qty,
@@ -7434,10 +7525,35 @@ export class DeliveryService {
                 })),
               }
             : {}),
+          // O recado do item segue para `OrderItem.notes`, como no balcao.
+          ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
         })),
       },
-      (tx, order) =>
-        tx.deliveryOrder.create({
+      async (tx, order) => {
+        const feeApprover = feeOverride
+          ? await feeOverride.authorize(tx, feeOverride.cents, order.orderId)
+          : null;
+        if (feeOverride) {
+          // A trilha da taxa trocada (revisao do #527): a cotada, a cobrada,
+          // o motivo e quem aprovou.
+          // Pela REDACAO da trilha: `note` redigida, quem aprovou so por id.
+          await this.audit.createWithin(tx, {
+            tenantId,
+            branchId,
+            userId: effectiveActorId(user),
+            action: 'order.delivery_fee_overridden',
+            entity: 'Order',
+            entityId: order.orderId,
+            metadata: {
+              quotedFeeCents,
+              chargedFeeCents: feeOverride.cents,
+              reason: feeReason?.reason ?? null,
+              note: feeReason?.note ?? null,
+              approvedById: feeApprover?.id ?? null,
+            },
+          });
+        }
+        return tx.deliveryOrder.create({
           data: {
             tenantId,
             branchId,
@@ -7455,6 +7571,11 @@ export class DeliveryService {
             })),
             totalCents: order.totalCents,
             deliveryFeeCents,
+            quotedFeeCents,
+            feeOverrideReason: feeReason?.reason ?? null,
+            feeOverrideNote: feeReason?.note ?? null,
+            feeApprovedById: feeApprover?.id ?? null,
+            feeApprovedByName: feeApprover?.name ?? null,
             distanceMeters,
             promisedDeadlineAt: promise.promisedDeadlineAt,
             // A forma que o entregador recebe na porta, pela MESMA regra do
@@ -7471,7 +7592,8 @@ export class DeliveryService {
             deliveryFeeCents: true,
             addressLine: true,
           },
-        }),
+        });
+      },
     );
     return extension;
   }

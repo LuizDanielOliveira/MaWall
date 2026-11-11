@@ -1817,6 +1817,12 @@
 .mw-rail.is-collapsed .mw-rail__list { display: none; }
 .mw-rail__empty { padding: 0.75rem; color: var(--ros-text-muted); font-size: var(--ros-text-sm); }
 .mw-rail__list .mw-rail__edit { position: static; translate: none; opacity: 1; flex: 0 0 36px; }
+/* No toque e abaixo de 1024 o lapis fica com os 44 px da regra de alvo la de
+   cima: a regra solta acima vem depois dela e o flex-basis de 36 px vencia o
+   `width: 44px` (o alvo media 36x44). Com o mouse, o ::after de 6 px ja da 44. */
+@media (max-width: 1023px), (hover: none) {
+  .mw-rail__list .mw-rail__edit { flex-basis: 44px; }
+}
 .mw-rail__list li > button:first-child { min-width: 0; }
 .mw-rail__list li > button:first-child > span { min-width: 0; overflow-wrap: anywhere; }
 .mw-rail__list em { flex: none; }

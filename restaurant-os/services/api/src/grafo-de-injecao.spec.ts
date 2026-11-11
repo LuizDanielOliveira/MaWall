@@ -25,6 +25,8 @@ import { StoreCustomerSessionResolver } from './public-store/customer/store-cust
 import { PublicOrderInboxService } from './public-store/public-order-inbox.service';
 import { CouponsService } from './coupons/coupons.service';
 import { OrdersService } from './orders/orders.service';
+import { OrdersController } from './orders/orders.controller';
+import { OrderIntakeContextService } from './orders/order-intake-context.service';
 import { OpaqueCursorCodec } from './common/pagination/cursor-page';
 import { DeliveryController } from './delivery/delivery.controller';
 import { CourierLinkPublicController } from './delivery/courier-link-public.controller';
@@ -353,6 +355,16 @@ describe('o grafo de injecao monta', () => {
     expect(
       (filiais as unknown as { coupons?: unknown }).coupons,
     ).toBeInstanceOf(CouponsService);
+    /*
+     * E O CONTEXTO DO NOVO PEDIDO (08/11/2026). `intakeContext` e o ultimo
+     * `@Optional()` do `OrdersController` (specs por posicao); sem ele
+     * `GET /orders/intake-context` responderia 503 com o boot verde, e o
+     * caixa perderia o aviso de loja pausada e o chip de marca.
+     */
+    const pedidos = modulo.get(OrdersController, { strict: false });
+    expect(
+      (pedidos as unknown as { intakeContext?: unknown }).intakeContext,
+    ).toBeInstanceOf(OrderIntakeContextService);
     await modulo.close();
   }, 120_000);
 

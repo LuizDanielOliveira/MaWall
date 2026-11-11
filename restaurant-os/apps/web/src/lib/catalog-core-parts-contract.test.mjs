@@ -225,13 +225,11 @@ test("nenhum t() das partes e chamado fora da fronteira que as carrega", () => {
  * com o motivo — nunca o contrario.
  */
 const DELIVERY_CORE_BRANCHES = {
-  // AddressPicker/AddressMiniMap: Configuracoes (DeliveryLocationCard) e
-  // Pedidos (NewDeliveryModal) os montam, alem da propria Central.
-  address: "Configuracoes e Pedidos",
+  // AddressMiniMap: Configuracoes (DeliveryLocationCard) e o "Novo pedido"
+  // (passo 1 da entrega, W3) o montam, alem da propria Central.
+  address: "Configuracoes e Novo pedido",
   // DeliveryLocationCard, montado por SettingsCenter.
   location: "Configuracoes",
-  // NewDeliveryModal, montado por OrdersCenter.
-  new: "Pedidos",
   // Pequeno e generico (rotulos de estado da entrega).
   status: "generico",
 };
@@ -408,8 +406,8 @@ test("delivery: nenhum arquivo fora de components/delivery le um ramo que saiu d
 test("delivery: o que Configuracoes e Pedidos montam de components/delivery so le ramos do nucleo", () => {
   /*
    * A fronteira de pasta nao basta: SettingsCenter monta DeliveryLocationCard
-   * e OrdersCenter monta NewDeliveryModal, arquivos DESTA pasta que rodam sem
-   * a parte. Aqui se segue o fecho dos imports estaticos que saem de fora da
+   * e o passo 1 da entrega do "Novo pedido" monta AddressMiniMap, arquivos
+   * DESTA pasta que rodam sem a parte. Aqui se segue o fecho dos imports estaticos que saem de fora da
    * pasta e se cobra que nenhum arquivo alcancado leia um ramo movido.
    */
   const deliveryDir = join(SRC_DIR, "components", "delivery");
@@ -471,8 +469,6 @@ test("delivery: o que Configuracoes e Pedidos montam de components/delivery so l
   // estaria olhando para o nada.
   for (const expected of [
     "src/components/delivery/DeliveryLocationCard.tsx",
-    "src/components/delivery/NewDeliveryModal.tsx",
-    "src/components/delivery/AddressPicker.tsx",
     "src/components/delivery/AddressMiniMap.tsx",
   ]) {
     assert.ok(reachedFiles.includes(expected), `${expected} saiu do fecho`);

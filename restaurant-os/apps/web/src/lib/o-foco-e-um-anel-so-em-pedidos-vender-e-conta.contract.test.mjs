@@ -1367,11 +1367,54 @@ const CONTROLES = [
   },
   {
     tela: "Pedidos",
-    nome: "gatilho das ferramentas",
+    nome: "Retomar rascunho em espera",
     caminho: [
       "header.orders-center-header",
       "div.orders-toolbar",
       "div.orders-toolbar-actions",
+      "button.orders-new-delivery.orders-resume-held",
+    ],
+    prova: [
+      "components/orders/OrdersCenter.tsx",
+      /<button\s+className="orders-new-delivery orders-resume-held"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "aba da fila",
+    caminho: [
+      "header.orders-center-header",
+      "div.orders-toolbar",
+      "div.orders-tabs",
+      "button.orders-tab[aria-pressed=true]",
+    ],
+    prova: [
+      "components/orders/OrdersToolbar.tsx",
+      /className="orders-tab"\s*aria-pressed=/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "pilula da loja",
+    caminho: [
+      "header.orders-center-header",
+      "div.orders-toolbar",
+      "div.orders-toolbar-actions",
+      "details.orders-store[open]",
+      "summary",
+    ],
+    prova: [
+      "features/commerce/StoreStatusPill.tsx",
+      /<OrdersDisclosure\s+className="orders-store"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "gatilho das ferramentas",
+    caminho: [
+      "header.orders-center-header",
+      "div.orders-toolbar",
+      "div.orders-toolbar-tools",
       "details.orders-tools[open]",
       "summary",
     ],
@@ -1389,7 +1432,7 @@ const CONTROLES = [
     caminho: [
       "header.orders-center-header",
       "div.orders-toolbar",
-      "div.orders-toolbar-actions",
+      "div.orders-toolbar-tools",
       "details.orders-tools[open]",
       "div.orders-tools-popover",
       "label.orders-autoprint",
@@ -1423,6 +1466,8 @@ const CONTROLES = [
     nome: "gatilho da historia do pedido",
     caminho: [
       "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
       "div.order-detail-body",
       "details.order-timeline[open]",
       "summary",
@@ -1443,13 +1488,80 @@ const CONTROLES = [
     nome: "gatilho dos eventos da entrega",
     caminho: [
       "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
       "div.order-detail-body",
+      "section.channel-live-strip",
       "details.channel-events",
       "summary",
     ],
     prova: [
       "components/orders/OrderDetailPanel.tsx",
       /<details className="channel-events">\s*<summary>/,
+    ],
+  },
+  // Os controles que o passe de acabamento (11/11/2026) trouxe para a folha:
+  // o fechar no canto da acao, o "+N itens" da comanda e os links do pe.
+  {
+    tela: "Pedidos",
+    nome: "fechar o pedido",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
+      "button.order-detail-close",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<button\s+type="button"\s+className="order-detail-close"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "mais itens da comanda",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "article.order-comanda",
+      "div.order-paper",
+      "section.order-detail-section.order-items-card",
+      "button.order-items-toggle",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<button\s+type="button"\s+className="order-items-toggle"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "atalho do pe da acao",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
+      "div.order-action-foot",
+      "nav.order-detail-links",
+      "button",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<div className="order-action-foot">\s*\{hasLinks && \(\s*<nav\s+className="order-detail-links"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "comando quieto do pe da acao",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
+      "div.order-action-foot",
+      "footer.order-detail-actions",
+      "button.is-danger",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<footer className="order-detail-actions">[\s\S]*?className="is-danger"/,
     ],
   },
 

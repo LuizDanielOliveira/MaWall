@@ -567,19 +567,6 @@
   font-size: var(--ros-text-xs);
 }
 
-.commerce-v2 .order-channel-badge {
-  margin-inline-end: 0.35rem;
-  padding: 0.17rem 0.42rem;
-  border-radius: var(--ros-radius-pill);
-  background: var(--ros-color-ivory-300);
-  color: var(--ros-text-soft);
-  font-size: 0.625rem;
-  font-style: normal;
-  font-weight: 850;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .commerce-v2 .order-card-meta {
   gap: 0.55rem;
   color: var(--ros-text-soft);
@@ -757,16 +744,10 @@
   background: var(--ros-canvas-soft);
 }
 
-.commerce-v2 :where(.order-production-list > div, .order-bill-link) {
+.commerce-v2 :where(.order-production-list > div) {
   min-block-size: 2.75rem;
   padding-inline: 0.75rem;
   border-radius: var(--ros-radius-sm);
-}
-
-.commerce-v2 .order-bill-link {
-  border-color: color-mix(in srgb, var(--ros-success) 24%, transparent);
-  background: var(--ros-success-soft);
-  color: var(--ros-success-strong);
 }
 
 :where(.commerce-v2) .register-payment-form {
@@ -1439,11 +1420,6 @@
   letter-spacing: 0.045em;
 }
 
-.commerce-v2 .order-channel-grid {
-  gap: 0.75rem;
-}
-
-.commerce-v2 .order-channel-grid button,
 .commerce-v2 .ndl-prod {
   border-color: var(--ros-border);
   border-radius: var(--ros-radius-md);
@@ -1456,7 +1432,7 @@
     transform var(--ros-duration-base) var(--ros-ease-enter);
 }
 
-.commerce-v2 :where(.order-channel-grid button, .ndl-prod):hover {
+:where(.commerce-v2) .ndl-prod:hover {
   border-color: color-mix(in srgb, var(--ros-brand) 36%, transparent);
   background: var(--ros-brand-soft);
   box-shadow: var(--ros-shadow-sm);
@@ -1787,20 +1763,6 @@
   font-family: var(--ros-font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-}
-
-/* Keep the channel badge in the UI face inside the mono code line. */
-.commerce-v2 .order-channel-badge {
-  font-family: var(--ros-font-ui);
-  letter-spacing: 0.04em;
-}
-
-/* Dark: ivory-300 (#3f3f45) drops the muted badge label to 4.13:1. A darker
-   chip fill (ivory-100 #2d2d31) lifts text-soft #a4a2a6 to 5.42:1 while
-   staying lighter than the card, so the chip is still visible. Light theme
-   already clears AA (6.65:1) and is left untouched. */
-[data-theme="dark"] .commerce-v2 .order-channel-badge {
-  background: var(--ros-color-ivory-100);
 }
 
 /* Order card meta — elapsed timer mono, money in the display face. */

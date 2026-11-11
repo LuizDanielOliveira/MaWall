@@ -26,6 +26,10 @@ const enUSTudo = {
       drawer: "In the drawer",
       drawerClosed: "Register closed",
       newOrder: "New order",
+      noBranch: "No active branch. Sign out and in again choosing the branch.",
+      resumeHeld: "Resume ({{count}})",
+      undoDiscard: "Undo discard",
+      undoShort: "Undo",
       noMatch: "No order matches “{{query}}”",
     },
     selection: {
@@ -330,6 +334,7 @@ const enUSTudo = {
         readyStation: "{{station}} ready",
         readyDone: "Ready",
         openOrders: "Open in Orders",
+        receive: "Receive {{amount}}",
         openTable: "Open the table",
         cancel: "Cancel order",
         reject: "Decline order",

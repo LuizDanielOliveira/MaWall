@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Ban, Bike, Check, ExternalLink, ShoppingBag, UtensilsCrossed, X } from "lucide-react";
+import { Ban, Banknote, Bike, Check, ExternalLink, ShoppingBag, UtensilsCrossed, X } from "lucide-react";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
 import { useSectionPortalTarget } from "../../lib/section-portals";
@@ -144,6 +144,7 @@ export function TudoDetailSheet({
   onCancel,
   onOpenOrders,
   onOpenTable,
+  onOpenBill = null,
 }: {
   card: TudoCard;
   courierName: string | null;
@@ -165,6 +166,11 @@ export function TudoDetailSheet({
   onCancel: () => void;
   onOpenOrders: () => void;
   onOpenTable: (() => void) | null;
+  /**
+   * Balcao e retirada a receber: abre a conta em Contas, onde o pagamento e
+   * registrado (#21). So chega com `bill.payment.register`.
+   */
+  onOpenBill?: (() => void) | null;
 }) {
   const { t } = useTranslation();
   const items = itemsOf(card);
@@ -220,6 +226,12 @@ export function TudoDetailSheet({
         {isNew && abilities.reject ? (
           <button type="button" className="tudo-btn" data-variant="ghost" onClick={onReject}>
             {t("tudo.sheet.detail.reject")}
+          </button>
+        ) : null}
+        {onOpenBill && card.remainingCents !== null && card.remainingCents > 0 && !card.prepaid ? (
+          <button type="button" className="tudo-btn" data-variant="ghost" id="tudo-detail-receive" onClick={onOpenBill}>
+            <Banknote size={16} aria-hidden="true" />
+            {t("tudo.sheet.detail.receive", { amount: money(card.remainingCents) })}
           </button>
         ) : null}
         {!isNew && canCancel ? (

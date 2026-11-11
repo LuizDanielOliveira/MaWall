@@ -33,6 +33,18 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
   "RunHistoryList-": "src/components/delivery/run-receipt/RunHistoryList.tsx",
   "CashDeliveryRuns-":
     "src/components/delivery/run-receipt/CashDeliveryRuns.tsx",
+  // O modal "Novo pedido" (08/11/2026) e o texto dele: Pedidos e a Tela de
+  // Tudo so importam a porta (`novo-pedido-door.ts`); o modal chega no toque.
+  "NovoPedidoModal-": "src/features/novo-pedido/NovoPedidoModal.tsx",
+  "pt-BR.novoPedido-": "src/i18n/locales/parts/pt-BR.novoPedido.ts",
+  "en-US.novoPedido-": "src/i18n/locales/parts/en-US.novoPedido.ts",
+  // O passo de cliente e endereco da entrega (W3, 09/11/2026) e o mapa do
+  // endereco: chegam so quando o canal Entrega abre dentro do modal.
+  "ClienteEntrega-": "src/features/novo-pedido/entrega/ClienteEntrega.tsx",
+  "AddressMiniMap-": "src/components/delivery/AddressMiniMap.tsx",
+  // O passo da mesa (W4, 09/11/2026): a grade e a conta da mesa chegam so
+  // quando o canal Mesa abre dentro do modal.
+  "MesaPanel-": "src/features/novo-pedido/mesa/MesaPanel.tsx",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";

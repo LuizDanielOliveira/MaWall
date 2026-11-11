@@ -209,16 +209,92 @@ const enviarPedido: HelpProcedure = {
       "Confira se ele é de bar: bebidas vão para a fila do bar. Se estiver na fila errada, a categoria do produto é o que decide — corrija no cardápio.",
       "Check whether it is a bar item: drinks go to the bar queue. If it is in the wrong queue, the product's category decides — fix it in the menu.",
     ),
+    // O painel da mesa do Salao nao tem fila local (so o app do garcom e o KDS
+    // tem): cada item sobe ao tocar, e o que nao subiu fica na comanda com
+    // Repetir e Descartar, travando o envio da rodada.
     problema(
       "A conexão caiu durante o envio.",
       "The connection dropped during sending.",
-      "O pedido fica na fila local e é enviado sozinho quando a rede volta. Não lance de novo, ou o item sai duplicado.",
-      "The order stays in the local queue and is sent by itself when the network returns. Do not place it again, or the item comes out duplicated.",
+      "O painel da mesa não tem fila: o item que não subiu fica na comanda com Repetir e Descartar, e a rodada só é enviada depois que você repete ou descarta. Quando a rede voltar, toque em Repetir na linha; não lance o produto de novo, ou ele entra duas vezes.",
+      "The table panel has no queue: the item that did not upload stays on the tab with Retry and Discard, and the round is only sent after you retry or discard it. When the network returns, tap Retry on that line; do not place the product again, or it goes in twice.",
     ),
   ],
   requiredPermissions: ["order.create"],
   permissionMode: "all",
-  surfaceIds: ["dashboard.floor.main", "dashboard.orders.main"],
+  surfaceIds: ["dashboard.floor.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+/*
+ * Pedidos e a Tela de Tudo lancam pelo modal "Novo pedido" (Balcao, Retirada,
+ * Entrega e Mesa no mesmo lugar), e nao pelo painel da mesa do Salao. O envio que cai no
+ * meio NAO se refaz a mao: "Tentar de novo" repete com a mesma chave e nao
+ * duplica — o contrario do "nao lance de novo" que valia para o painel antigo.
+ */
+const lancarNovoPedido: HelpProcedure = {
+  procedureId: "orders.new-order",
+  title: text("Lançar um pedido pelo Novo pedido", "Place an order with New order"),
+  whenToUse: text(
+    "Quando o cliente pede no balcão, por telefone para retirar ou entregar, ou na mesa. É um pedido só: o canal se escolhe dentro dele.",
+    "When the guest orders at the counter, by phone for pickup or delivery, or at the table. It is a single order: you pick the channel inside it.",
+  ),
+  preconditions: [
+    text(
+      "Seu acesso precisa permitir criar pedidos e ver os produtos.",
+      "Your access must allow creating orders and viewing products.",
+    ),
+    text(
+      "Na mesa, a conta pedida precisa ser reaberta antes de lançar, salvo se a filial deixa lançar depois da conta pedida.",
+      "At a table, a requested bill must be reopened before placing items, unless the branch allows ordering after the bill is requested.",
+    ),
+  ],
+  steps: [
+    step(
+      "Em Pedidos ou na Tela de Tudo, toque em Novo pedido (ou aperte N) e escolha o canal: Balcão, Retirada, Entrega ou Mesa.",
+      "In Orders or on the Everything screen, tap New order (or press N) and pick the channel: Counter, Pickup, Delivery or Table.",
+      "O pedido abre na mesma janela. Na Mesa, aparece a grade de mesas, e a escolhida mostra o que já está na conta.",
+      "The order opens in the same window. On Table, the table grid appears, and the chosen table shows what is already on the bill.",
+    ),
+    step(
+      "Escolha a mesa (ou diga para quem é) e toque em Ir para os itens.",
+      "Pick the table (or say who it is for) and tap Go to items.",
+      "O cardápio aparece com a sacola ao lado.",
+      "The menu appears with the bag on the side.",
+    ),
+    step(
+      "Toque nos produtos; ajuste quantidade e observações.",
+      "Tap the products; adjust quantity and notes.",
+      "Cada item entra na sacola, com o total somando na hora.",
+      "Each item joins the bag, with the total adding up live.",
+    ),
+    step(
+      "Confira e toque no botão principal: Lançar na mesa, Criar e produzir, Criar retirada ou Criar entrega.",
+      "Review and tap the main button: Send to a table, Create and cook, Create pickup or Create delivery.",
+      "Os itens vão para a cozinha ou o bar, conforme a categoria, e o pedido aparece em Pedidos.",
+      "Items go to the kitchen or bar, per category, and the order appears in Orders.",
+    ),
+  ],
+  outcome: text(
+    "A cozinha e o bar recebem cada item na fila certa. Na mesa, a conta passa a incluir o que foi lançado.",
+    "Kitchen and bar receive each item in the right queue. At a table, the bill now includes what was placed.",
+  ),
+  troubleshooting: [
+    problema(
+      "A conexão caiu durante o envio.",
+      "The connection dropped during sending.",
+      "O pedido avisa que não deu para confirmar o envio. Toque em Tentar de novo: o envio se repete sem duplicar o item. Se fechar, o pedido fica Em espera, e Retomar continua de onde parou.",
+      "The order warns that the sending could not be confirmed. Tap Try again: the sending repeats without duplicating the item. If you close it, the order stays On hold, and Resume continues where it stopped.",
+    ),
+    problema(
+      "A mesa mostra itens de outra pessoa que não foram enviados.",
+      "The table shows unsent items from someone else.",
+      "São itens que outra pessoa lançou e não enviou. Confira e toque em Enviar junto: eles vão para a cozinha com este pedido.",
+      "These are items someone else placed and did not send. Review them and tap Send together: they go to the kitchen with this order.",
+    ),
+  ],
+  requiredPermissions: ["order.create", "product.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.orders.main", "dashboard.tudo.main"],
   contentStatus: "STRUCTURAL_ONLY",
 };
 
@@ -1773,7 +1849,8 @@ export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>>
     "dashboard.settings": [controlarUsuario, ligarRecurso, trabalharComMarcas],
     "dashboard.overview": [atenderMesa, tratarAlerta],
     "dashboard.sell": [venderNoBalcao],
-    "dashboard.orders": [aceitarPedidoDeCanal, enviarPedido],
+    "dashboard.orders": [aceitarPedidoDeCanal, lancarNovoPedido],
+    "dashboard.tudo": [lancarNovoPedido],
     "dashboard.menu": [destravarProduto],
     "dashboard.inventory": [movimentarEstoque],
     "dashboard.customers": [cadastrarCliente],

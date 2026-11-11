@@ -149,6 +149,12 @@ export type IfoodOrdersPage = CanonicalPage & {
   unavailableOrders?: IfoodUnavailableOrder[];
   /** Algum pedido ficou sem ler nesta pagina: o sync marca a conexao. */
   partialReadCode?: string;
+  /**
+   * Instante em que o GET de polling saiu, DEPOIS do token. E o que o sync
+   * grava como `lastPollAt` (o piso de 30 s do iFood); a marca de antes do
+   * `pull` chegava cedo quando o token era buscado na hora.
+   */
+  polledAtMs?: number;
 };
 
 /** Posicao/ETA do entregador da logistica iFood. Shape parcial confirmado; tudo opcional. */
@@ -2328,6 +2334,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     // este alimenta os GETs de detalhe.
     const accessToken = await this.accessToken(context);
 
+    // Depois do token: o `pollEvents` reusa o token do cache e o GET sai ja.
+    const polledAtMs = Date.now();
     const events = await this.pollEvents(context);
     // O DETALHE do pedido no iFood nao traz status: quem carrega o estado e o
     // CODIGO DO EVENTO (PLC, CFM, CON...). Deduplicar para uma lista de ids
@@ -2632,6 +2640,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       records,
       nextCursor: null,
       watermark: new Date().toISOString(),
+      polledAtMs,
       ...(unavailableOrders.length ? { unavailableOrders } : {}),
       ...(partialReadCode ? { partialReadCode } : {}),
       acknowledgeTokens,
@@ -7546,6 +7555,11 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         if (sink && connectionId) {
           this.observeMisuse(sink, {
             connectionId,
+            // A hora da SAIDA, nao a da resposta: e o intervalo entre pedidos
+            // que o iFood mede. Pela resposta, a latencia de cada chamada
+            // encurtava ou alongava o intervalo (09/11/2026: 27 s medidos com
+            // as consultas saindo a 30 s).
+            atMs: startedAtMs,
             method: request.method,
             url: request.url,
             status: response.status,
@@ -7568,6 +7582,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           if (sink && connectionId) {
             this.observeMisuse(sink, {
               connectionId,
+              atMs: startedAtMs,
               method: request.method,
               url: request.url,
               status: 0,

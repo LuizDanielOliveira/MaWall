@@ -136,6 +136,26 @@ export type TenantOffboardingEntry = {
 
 export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
+    model: 'ApprovalGrant',
+    disposition: 'REDACT',
+    fields: ['approverName'],
+    preservedFields: ['approverUserId', 'requestedByUserId'],
+    rationale:
+      'O comprovante da aprovacao do gerente e evidencia de quem autorizou dinheiro: a linha fica, o nome copiado sai. Os ids ficam pela mesma razao de AuditLog.userId (o User vira anonimo pela redacao dele).',
+  },
+  {
+    model: 'Bill',
+    disposition: 'REDACT',
+    fields: [
+      'discountNote',
+      'discountApprovedByName',
+      'serviceNote',
+      'serviceApprovedByName',
+    ],
+    rationale:
+      'A conta e documento financeiro e fica inteira; o motivo escrito do ajuste e o nome copiado de quem aprovou saem (ajustes do pedido, 11/11/2026).',
+  },
+  {
     model: 'BillReceiptDeclaration',
     disposition: 'PRESERVE',
     fields: [],
@@ -243,6 +263,8 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'legTargetLatitude',
       'legTargetLongitude',
       'deliveryProofNote',
+      'feeOverrideNote',
+      'feeApprovedByName',
     ],
     rationale:
       'Mesma trava: RefundIntent restringe DeliveryOrder. A GEOMETRIA DA ROTA sai junto com o endereco — o tracado ate a porta reidentifica a casa mesmo sem o texto do endereco, e deixa-lo seria anonimizar a etiqueta e guardar o mapa. `returnGeometry` (19/09/2026) sai pelo MESMO motivo e no mesmo gesto: ele COMECA na porta do cliente, entao guardar so a volta seria apagar a ida e manter o mapa do mesmo endereco.',
@@ -299,7 +321,13 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
     model: 'Order',
     disposition: 'REDACT',
-    fields: ['customerName', 'customerPhone', 'fulfillmentNote'],
+    fields: [
+      'customerName',
+      'customerPhone',
+      'fulfillmentNote',
+      'discountNote',
+      'discountApprovedByName',
+    ],
     rationale:
       'O pedido e a base da NOTA FISCAL e do fechamento de caixa: a linha NAO pode sair, e apagar Order arrastaria itens, conta e pagamento. As tres colunas de identificacao do cliente, porem, nao sao parte do documento fiscal — sao conveniencia de balcao e endereco de entrega. Elas saem; o pedido fica inteiro. `fulfillmentNote` entrou em 02/09/2026 (achado LGPD-04): ela recebe o `addressLabel` do ticket no aceite do link publico e a rua/complemento/referencia no canal de marketplace, e ficava de fora do plano enquanto as duas vizinhas saiam — uma conta encerrada continuava carregando o endereco de porta de quem pediu.',
   },

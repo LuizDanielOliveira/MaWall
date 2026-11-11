@@ -1,5 +1,5 @@
 import { OrderChannel } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -15,7 +15,9 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { ITEM_NOTE_MAX_LENGTH, trimmedOrAbsent } from './optional-text';
 import { PanelPaymentIntentDto } from './panel-payment-intent.dto';
+import { PanelOrderAdjustmentsDto } from './order-adjustments.dto';
 
 /**
  * UMA ESCOLHA DE COMPLEMENTO.
@@ -69,9 +71,25 @@ export class DirectOrderItemDto {
   @ValidateNested({ each: true })
   @Type(() => DirectOrderModifierDto)
   modifiers?: DirectOrderModifierDto[];
+
+  /**
+   * OBSERVACAO DO ITEM ("sem cebola", "bem passado") — 08/11/2026.
+   *
+   * A mesa sempre teve (`AddOrderItemDto.notes`); balcao, retirada e entrega
+   * nao tinham, e o operador escrevia no recado do pedido inteiro, longe do
+   * item. Vai para `OrderItem.notes`, a coluna que a comanda imprime embaixo
+   * do item e que o KDS mostra no cartao. Aparada; vazia vira ausente
+   * (`trimmedOrAbsent`).
+   */
+  @IsOptional()
+  @Transform(trimmedOrAbsent)
+  @IsString()
+  @MaxLength(ITEM_NOTE_MAX_LENGTH)
+  notes?: string;
 }
 
-export class CreateDirectOrderDto {
+/** Os ajustes (desconto, acrescimo) vem de `PanelOrderAdjustmentsDto`. */
+export class CreateDirectOrderDto extends PanelOrderAdjustmentsDto {
   @IsEnum(OrderChannel)
   channel!: OrderChannel;
 

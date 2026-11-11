@@ -1875,7 +1875,12 @@ export function CheckoutScreen({
               // perigo enquanto a pergunta nem foi respondida seria gritar
               // por nada — a falta de resposta já bloqueia no submit.
               expansionError={
-                isCash && needsChange !== null && changeError !== null
+                isCash &&
+                needsChange !== null &&
+                changeError !== null &&
+                // "Sim, preciso" com o campo ainda vazio nao e erro: o
+                // cliente acabou de responder e vai digitar ou tocar num valor.
+                (needsChange === false || tendered.trim() !== "")
               }
               expansion={
                 isCash ? (
@@ -1889,6 +1894,7 @@ export function CheckoutScreen({
                     onNeedsChange={setNeedsChange}
                     onTendered={setTendered}
                     error={changeError}
+                    revealError={error?.title === changeError}
                     disabled={locked}
                   />
                 ) : effectiveIntent === "CARD_ON_DELIVERY" ? (

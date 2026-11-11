@@ -12,6 +12,7 @@ import { availableDraftSelection, catalogItem } from '../state/catalog-draft';
 import { flyToCart } from '../state/fly-to-cart';
 import { allSatisfied, configuredUnitCents, groupStates, toChoices, toggleOption, type GroupState, type Selection } from '../state/modifiers';
 import { productCoverImage } from '../state/product-media';
+import { productNameParts } from '../state/product-name';
 import { useCatalogFooter } from '../state/catalog-footer';
 import { useShopShell } from '../state/shop-shell';
 import { tp } from '../strings-catalog';
@@ -63,13 +64,19 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
       }}><span>{editingIndex === undefined ? tp.product.add : tp.product.update}</span><strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong></button>
     {!ready ? <PendingJump id={`${id}-pending`} states={states} /> : null}
   </div>;
+  // O nome com o detalhe numa linha menor, como no cartao (state/product-name.ts).
+  const nameParts = productNameParts(item.name);
+  const title = <>{nameParts.main}{nameParts.detail ? <>{' '}<span className="shop-product__name-detail">{nameParts.detail}</span></> : null}</>;
+  // O tempo do prato so aparece quando CABE na promessa da loja: um "65 min"
+  // abaixo do "20-40 min" do topo desmente a loja e assusta quem esta pedindo.
+  const showPrep = typeof item.prepMinutes === 'number' && item.prepMinutes > 0 && item.prepMinutes <= (shell.store?.prepMinutes?.max ?? 0);
   const content = <>
     <ProductMedia item={item} />
     <div className="shop-product__content">
       {item.tags?.[0] ? <span className="shop-product__tag">{item.tags[0]}</span> : null}
-      {sheet ? <h2 className="shop-product__name">{item.name}</h2> : <h1 className="shop-product__name" data-step-title tabIndex={-1}>{item.name}</h1>}
+      {sheet ? <h2 className="shop-product__name">{title}</h2> : <h1 className="shop-product__name" data-step-title tabIndex={-1}>{title}</h1>}
       {item.description ? <p className="shop-product__description">{item.description}</p> : null}
-      <div className="shop-product__price"><strong className="shop-price">{fromLabel ?? format(unitCents)}</strong>{typeof item.prepMinutes === 'number' ? <span><Icon name="clock" />{tp.product.minutes(item.prepMinutes)}</span> : null}</div>
+      <div className="shop-product__price"><strong className="shop-price">{fromLabel ?? format(unitCents)}</strong>{showPrep ? <span><Icon name="clock" />{tp.product.minutes(item.prepMinutes!)}</span> : null}</div>
       <GroupSteps states={states} />
       <ProductModifierGroups states={states} selection={selection} onChange={setSelection} disabled={shell.paymentOpen} format={format} />
       <label className="shop-product__note"><strong>{t.item.noteLabel}</strong><textarea value={note} maxLength={280} placeholder={tp.product.noteHint} disabled={shell.paymentOpen} onChange={(event) => setNote(event.target.value)} /><span>{tp.product.noteLength(note.length)}</span></label>

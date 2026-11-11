@@ -192,7 +192,15 @@ export const FINANCIAL_TABLES = Object.freeze(
       identity: ["id"],
       // `cashTenderedCents` (07/11/2026): a nota com que o cliente do pedido
       // feito no painel paga em dinheiro; o troco da comanda sai dela.
-      money: ["subtotalCents", "totalCents", "cashTenderedCents"],
+      // Ajustes do pedido (10/11/2026): o desconto pedido na criacao e o
+      // acrescimo (a conta e o dinheiro vivo; aqui o que foi pedido).
+      money: [
+        "subtotalCents",
+        "totalCents",
+        "cashTenderedCents",
+        "discountCents",
+        "surchargeCents",
+      ],
       group: "status",
     },
     {
@@ -253,6 +261,9 @@ export const FINANCIAL_TABLES = Object.freeze(
         // separado do que a loja acertou (`amountReceivedCents`) — Entregas V2,
         // 26/09/2026. E o numero que o Recolher confronta com o contado.
         "courierDeclaredTenderedCents",
+        // A taxa COTADA (ajustes do pedido, 10/11/2026): base do repasse
+        // "% da taxa" do entregador quando a taxa foi trocada no painel.
+        "quotedFeeCents",
       ],
       group: "status",
     },
@@ -601,6 +612,19 @@ export const FINANCIAL_TABLES = Object.freeze(
       identity: ["orderItemId"],
       money: ["unitPriceCents"],
       group: null,
+    },
+    /*
+     * O COMPROVANTE DA APROVACAO DO GERENTE (ajustes do pedido, 10/11/2026):
+     * o teto aprovado (desconto) ou o valor exato (taxa; no servico, o
+     * percentual). Um restore que perdesse o teto faria um comprovante valer
+     * outro valor. No fim da lista: a ordem numera as metricas.
+     */
+    {
+      table: "ApprovalGrant",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["maxAmountCents"],
+      group: "action",
     },
   ].map((entry) => Object.freeze({ ...entry })),
 );

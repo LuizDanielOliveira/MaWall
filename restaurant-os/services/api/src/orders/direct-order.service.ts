@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { effectiveActorId } from '../auth/effective-actor';
 import {
   BillStatus,
   KitchenTicketStatus,
@@ -30,6 +31,7 @@ import {
 } from './brand-menu-membership';
 import { resolveModifiers } from './modifier-selection';
 import { OrderCustomerBookService } from './order-customer-book.service';
+import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import {
   channelStationRoute,
   findDefaultStation,
@@ -38,6 +40,17 @@ import {
   NO_ACTIVE_STATION_MESSAGE,
   saleAvailabilityBlocker,
 } from '../products/sale-availability';
+import { randomUUID } from 'node:crypto';
+import type { Approver } from '../auth/approval-grant.service';
+import {
+  checkBranchDiscountLimit,
+  discountApprovalRefusal,
+  planPanelDiscount,
+  planPanelSurcharge,
+  type DiscountLimitCheck,
+  type PanelDiscountInput,
+  type PanelSurchargeInput,
+} from './order-adjustments';
 
 export type DirectOrderInput = {
   channel: Exclude<OrderChannel, 'DINE_IN'>;
@@ -93,6 +106,25 @@ export type DirectOrderInput = {
    * total desta transacao (na entrega, ja com a taxa).
    */
   paymentIntent?: PanelPaymentIntentInput;
+  /**
+   * AJUSTES DO PAINEL (10/11/2026, ver `order-adjustments.ts`): desconto com
+   * motivo sobre os ITENS e um acrescimo. Conferidos AQUI, dentro da
+   * transacao, contra o subtotal dos itens que o banco precificou. O desconto
+   * e autorizado (comprovante do gerente, ou a permissao de quem lanca) pelo
+   * chamador, DENTRO da mesma transacao: pedido que nao nasce devolve o
+   * comprovante.
+   */
+  panelAdjustments?: {
+    discount?: PanelDiscountInput | null;
+    surcharges?: PanelSurchargeInput[] | null;
+    authorizeDiscount?: (
+      tx: Prisma.TransactionClient,
+      discountCents: number,
+      orderId: string,
+      /** O limite da filial ja medido sobre os itens (`overLimit`). */
+      check: DiscountLimitCheck,
+    ) => Promise<Approver | null>;
+  };
   items: Array<{
     productId: string;
     quantity: number;
@@ -101,8 +133,36 @@ export type DirectOrderInput = {
      * `resolveModifiers`, nunca daqui.
      */
     modifiers?: Array<{ modifierId: string; quantity: number }>;
+    /**
+     * Observacao do item escrita por quem lancou ("sem cebola"). Vai para
+     * `OrderItem.notes`, junto do aviso de praca desviada quando ha um (ver
+     * `joinItemNotes`). O teto mora na porta (`ITEM_NOTE_MAX_LENGTH` nos DTOs
+     * do balcao e da entrega), e nao aqui: este servico tambem materializa
+     * pedido JA PAGO do link, e um teto mais curto que o da vitrine recusaria
+     * o pedido pago por causa de um recado.
+     */
+    notes?: string;
   }>;
 };
+
+/**
+ * A NOTA DO ITEM NA COMANDA: o recado de quem pediu primeiro, o aviso do
+ * sistema depois ("sem cebola · Praça Bar desligada: veio para Cozinha.").
+ *
+ * Os dois moram na MESMA coluna (`OrderItem.notes`) porque e ela que a comanda
+ * imprime e o KDS mostra; uma segunda coluna seria um segundo lugar para o
+ * cozinheiro deixar de olhar. O recado vem primeiro porque e o que muda o
+ * prato; o aviso so explica de onde ele veio. Vazio e espaco somem: nenhum
+ * " · " pendurado, e `null` quando nao sobra nada.
+ */
+export function joinItemNotes(
+  ...notes: Array<string | null | undefined>
+): string | null {
+  const parts = notes
+    .map((note) => (typeof note === 'string' ? note.trim() : ''))
+    .filter((note) => note.length > 0);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
 
 /** As formas que o painel pode escolher: so as da porta, nunca online. */
 export const PANEL_PAYMENT_INTENTS = [
@@ -242,6 +302,11 @@ export class DirectOrderService {
       input.paymentIntent && origin === OrderOrigin.INTERNAL
         ? await this.settings.getBranchSettings(user)
         : null;
+    // As regras de desconto da filial valem aqui como no `PATCH .../discount`.
+    const discountSettings =
+      (input.panelAdjustments?.discount?.discountCents ?? 0) > 0
+        ? (intentSettings ?? (await this.settings.getBranchSettings(user)))
+        : null;
 
     const {
       streetSale,
@@ -262,7 +327,66 @@ export class DirectOrderService {
         return sum + unit * requested.quantity;
       }, 0);
       const extraFeeCents = Math.max(0, input.extraFeeCents ?? 0);
-      const discountCents = Math.max(0, input.discountCents ?? 0);
+      const panel = input.panelAdjustments;
+      const panelDiscount = panel?.discount
+        ? planPanelDiscount(subtotalCents, panel.discount)
+        : null;
+      const surcharge = planPanelSurcharge(panel?.surcharges);
+      const surchargeCents = surcharge?.cents ?? 0;
+      if (panelDiscount && (input.discountCents ?? 0) > 0) {
+        throw new BadRequestException('Pedido com dois descontos.');
+      }
+      // As regras da filial sobre os ITENS (`checkBranchDiscountLimit`, a
+      // mesma do `PATCH /bills/:id/discount`): acima do limite pede o gerente.
+      const discountCheck =
+        panelDiscount && discountSettings
+          ? checkBranchDiscountLimit(
+              discountSettings,
+              panelDiscount.cents,
+              subtotalCents,
+            )
+          : null;
+      const orderId = randomUUID();
+      let discountApprover: Approver | null = null;
+      if (panelDiscount && discountCheck) {
+        if (panel?.authorizeDiscount) {
+          discountApprover = await panel.authorizeDiscount(
+            tx,
+            panelDiscount.cents,
+            orderId,
+            discountCheck,
+          );
+        } else if (discountCheck.overLimit) {
+          // Chamador sem quem autorize: acima do limite nunca passa calado.
+          throw discountApprovalRefusal('OVER_BRANCH_LIMIT', discountCheck);
+        }
+      }
+      const discountCents =
+        Math.max(0, input.discountCents ?? 0) + (panelDiscount?.cents ?? 0);
+      // A trilha dos ajustes na criacao (revisao do #527): o pedido nasce com
+      // desconto ou acrescimo, e as colunas da conta podem mudar depois.
+      // Pela REDACAO da trilha (`AuditLogService.createWithin`): o motivo
+      // escrito vai na chave `note` (redigida) e quem aprovou vai so por id.
+      if (panelDiscount || surcharge) {
+        await this.audit.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'order.adjustments_applied',
+          entity: 'Order',
+          entityId: orderId,
+          metadata: {
+            discountCents: panelDiscount?.cents ?? 0,
+            discountReason: panelDiscount?.reason ?? null,
+            note: panelDiscount?.note ?? null,
+            approvedById: discountApprover?.id ?? null,
+            overLimit: discountCheck?.overLimit ?? false,
+            limitPercent: discountCheck?.limitPercent ?? null,
+            surchargeName: surcharge?.name ?? null,
+            surchargeCents,
+          },
+        });
+      }
       /*
        * A SOMA DAS LINHAS DA CONTA: comida mais taxa, sem o desconto.
        *
@@ -270,7 +394,7 @@ export class DirectOrderService {
        * `bill.create` abaixo para o porque. Ele sai do total, e o total e o que
        * o cliente paga.
        */
-      const billLinesCents = subtotalCents + extraFeeCents;
+      const billLinesCents = subtotalCents + extraFeeCents + surchargeCents;
       // Piso em zero: um cupom maior que a conta nao pode fazer o restaurante
       // dever dinheiro ao cliente. `CouponsService` ja limita o desconto ao
       // subtotal; este piso e a rede embaixo, para o dia em que outro chamador
@@ -308,6 +432,7 @@ export class DirectOrderService {
 
       const order = await tx.order.create({
         data: {
+          id: orderId,
           tenantId: user.tenantId,
           branchId,
           brandId: input.brandId ?? null,
@@ -321,6 +446,13 @@ export class DirectOrderService {
           fulfillmentNote: input.fulfillmentNote?.trim() || null,
           paymentIntent: paymentIntent?.paymentIntent ?? null,
           cashTenderedCents: paymentIntent?.cashTenderedCents ?? null,
+          discountCents,
+          discountReason: panelDiscount?.reason ?? null,
+          discountNote: panelDiscount?.note ?? null,
+          discountApprovedById: discountApprover?.id ?? null,
+          discountApprovedByName: discountApprover?.name ?? null,
+          surchargeName: surcharge?.name ?? null,
+          surchargeCents,
           subtotalCents,
           totalCents,
           status: hasProduction
@@ -361,8 +493,9 @@ export class DirectOrderService {
             kitchenStationId: stationId,
             quantity: requested.quantity,
             unitPriceCents,
-            // O aviso vai na comanda: e a cozinha que recebe o item do Bar.
-            notes: detourNoteOf(product.id),
+            // O recado de quem pediu e o aviso de praca desviada vao juntos na
+            // comanda: e a cozinha que recebe o item do Bar.
+            notes: joinItemNotes(requested.notes, detourNoteOf(product.id)),
             status: hasStation
               ? OrderItemStatus.IN_PREPARATION
               : OrderItemStatus.DELIVERED,
@@ -485,6 +618,11 @@ export class DirectOrderService {
           subtotalCents: billLinesCents,
           serviceFeeCents: 0,
           discountCents,
+          discountReason: panelDiscount?.reason ?? null,
+          discountNote: panelDiscount?.note ?? null,
+          discountApprovedById: discountApprover?.id ?? null,
+          discountApprovedByName: discountApprover?.name ?? null,
+          discountOverLimit: discountCheck?.overLimit ?? false,
           totalCents,
         },
       });
@@ -516,6 +654,22 @@ export class DirectOrderService {
                   quantity: 1,
                   unitPriceCents: extraFeeCents,
                   totalCents: extraFeeCents,
+                },
+              ]
+            : []),
+          // O acrescimo e uma linha da conta como a taxa: entra no subtotal da
+          // conta (`billLinesCents`) e o desconto nunca o alcanca.
+          ...(surcharge
+            ? [
+                {
+                  tenantId: user.tenantId,
+                  branchId,
+                  billId: bill.id,
+                  orderItemId: null,
+                  nameSnapshot: surcharge.name,
+                  quantity: 1,
+                  unitPriceCents: surcharge.cents,
+                  totalCents: surcharge.cents,
                 },
               ]
             : []),
@@ -700,7 +854,8 @@ export class DirectOrderService {
       where: { id: result.created.orderId },
       include: {
         session: { include: { table: true, bill: true } },
-        delivery: true,
+        // Sem o codigo da porta: so o cliente o tem (`delivery-door-code.ts`).
+        delivery: DELIVERY_WITHOUT_DOOR_CODE,
         bill: { include: { items: true, payments: true } },
         items: { include: { product: true, modifiers: true } },
         kitchenTickets: { include: { kitchenStation: true } },

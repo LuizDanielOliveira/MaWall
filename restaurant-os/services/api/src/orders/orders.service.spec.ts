@@ -1699,6 +1699,11 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
       paidCents: number;
       items: Array<{ totalCents: number }>;
       serviceFeeCents?: number;
+      serviceFeeOverridePercent?: number | null;
+      subtotalCents?: number;
+      discountCents?: number;
+      orderId?: string | null;
+      itemsRemoved?: boolean;
     },
     serviceFeePercent = 10,
   ) {
@@ -1732,10 +1737,16 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
           billId: string,
           tenantId: string,
           branchId: string,
+          options?: { itemsRemoved?: boolean },
         ) => Promise<{ status: BillStatus; totalCents: number }>;
       }
     ).recalculateBill.bind(service);
-    return { tx, result: run(tx, 'bill-1', 'tenant-1', 'branch-1') };
+    return {
+      tx,
+      result: run(tx, 'bill-1', 'tenant-1', 'branch-1', {
+        itemsRemoved: bill.itemsRemoved,
+      }),
+    };
   }
 
   it('total igual ao recebido fecha a conta como PAID', async () => {
@@ -1781,6 +1792,73 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
         status: BillStatus.OPEN,
       },
     });
+  });
+
+  it('servico tirado na conta (PATCH /bills/:id/service): item novo nao traz os 10% de volta', async () => {
+    const { result } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      serviceFeeOverridePercent: 0,
+      items: [{ totalCents: 6_000 }, { totalCents: 1_200 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      serviceFeeCents: 0,
+      totalCents: 7_200,
+    });
+  });
+
+  it('servico de 5% na conta vale por cima dos 10% da casa', async () => {
+    const { result } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      serviceFeeOverridePercent: 5,
+      items: [{ totalCents: 7_200 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      serviceFeeCents: 360,
+      totalCents: 7_560,
+    });
+  });
+
+  /*
+   * A REDE DO DESCONTO NO RECALCULO DO PEDIDO (revisao do #527): cancelar um
+   * pedido da mesa com desconto alto nao pode deixar o desconto maior que os
+   * itens que sobram - comeria o servico. Recusa com DISCOUNT_OVER_ITEMS, com
+   * ou sem motivo; recalcular SEM tirar item nunca e bloqueado.
+   */
+  it('item que sai deixando o desconto maior que os itens: DISCOUNT_OVER_ITEMS', async () => {
+    const { result, tx } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      // Antes: 10000 de itens, desconto de 10000 (100%, com o gerente).
+      subtotalCents: 10_000,
+      discountCents: 10_000,
+      orderId: null,
+      // Depois de cancelar a rodada de 4000: sobram 6000.
+      items: [{ totalCents: 6_000 }],
+      itemsRemoved: true,
+    });
+    const error: unknown = await result.catch((caught: unknown) => caught);
+    expect(
+      (error as { getResponse: () => { code: string } }).getResponse().code,
+    ).toBe('DISCOUNT_OVER_ITEMS');
+    expect(tx.bill.update).not.toHaveBeenCalled();
+  });
+
+  it('recalcular sem tirar item (criar, enviar) nunca recusa, nem com subtotal gravado defasado', async () => {
+    const { result } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      // Subtotal gravado MAIOR que as linhas (dado antigo) e desconto acima
+      // dos itens: recalcular sem tirar item nao pode recusar.
+      subtotalCents: 20_000,
+      discountCents: 7_000,
+      orderId: null,
+      items: [{ totalCents: 6_000 }],
+    });
+    await expect(result).resolves.toMatchObject({ totalCents: 0 });
   });
 
   it('conta ja solicitada: a taxa travada nao muda com o subtotal', async () => {
