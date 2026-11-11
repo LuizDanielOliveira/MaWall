@@ -931,6 +931,7 @@ const enUSNovoPedido = {
       moreOptions: "{{count}} more options — type the name.",
       loadError: "Could not load the options of this product.",
       retry: "Try again",
+      opening: "Opening the item…",
     },
     landed: {
       feeChangedCash: "Fee recalculated · take change {{change}} (was {{was}})",

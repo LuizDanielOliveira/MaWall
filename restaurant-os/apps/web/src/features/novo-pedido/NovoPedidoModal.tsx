@@ -2,6 +2,7 @@ import "./novo-pedido.css";
 import "./novo-pedido-quadro.css";
 import {
   Suspense,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -51,8 +52,6 @@ import {
 import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
-import { Builder } from "./ui/Builder";
-import { Quadro } from "./ui/Quadro";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
@@ -82,6 +81,16 @@ export type { NovoPedidoOutcome, NovoPedidoProps } from "./hooks/use-novo-pedido
  * Entrega abre: o balcao e a retirada nunca baixam o mapa nem a busca.
  */
 const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEntrega"));
+
+/**
+ * A montagem chega sob demanda (Quadro do cardapio, 11/11/2026): o Quadro no
+ * modo largo, o Builder paginado no retrato e no celular. O modal pede o da
+ * vez assim que abre (o primeiro toque num produto nao espera a rede).
+ */
+const loadQuadro = () => import("./ui/Quadro").then((module) => ({ default: module.Quadro }));
+const Quadro = retryableLazyComponent(loadQuadro);
+const loadBuilder = () => import("./ui/Builder").then((module) => ({ default: module.Builder }));
+const Builder = retryableLazyComponent(loadBuilder);
 
 /** O passo 1 da mesa (a grade e a conta da escolhida): so com o canal Mesa. */
 const MesaPanel = retryableLazyComponent(() => import("./mesa/MesaPanel"));
@@ -168,6 +177,10 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   useLayoutEffect(() => {
     if (dialogRef.current) applyPressOrigin(dialogRef.current);
   }, []);
+  // A montagem da vez ja vem a caminho enquanto o operador olha o cardapio.
+  useEffect(() => {
+    void (np.mode === "wide" ? loadQuadro() : loadBuilder()).catch(() => undefined);
+  }, [np.mode]);
 
   useModalKeys({
     dialogRef,
@@ -223,8 +236,18 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   // Quadro (modo largo): a montagem ocupa o modal inteiro, com a barra dela no
   // topo; a sacola vira o botao que abre a gaveta.
   const quadro = mode === "wide" && ui.view === "build" && Boolean(ui.build);
+  const building = (
+    <div className="np-empty" role="status">
+      <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
+      <span>{t("novoPedido.quadro.opening")}</span>
+    </div>
+  );
   if (quadro) {
-    body = <Quadro />;
+    body = (
+      <Suspense fallback={building}>
+        <Quadro />
+      </Suspense>
+    );
   } else if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
     body = (
       <div className="np-body np-body-full">
@@ -240,7 +263,17 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
             className="np-workin"
             key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : ui.view === "ajustes" ? "aj" : "m"}
           >
-            {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : ui.view === "ajustes" ? adjustPanel : <Catalog />}
+            {onClient ? (
+              step1
+            ) : ui.view === "build" && ui.build ? (
+              <Suspense fallback={building}>
+                <Builder />
+              </Suspense>
+            ) : ui.view === "ajustes" ? (
+              adjustPanel
+            ) : (
+              <Catalog />
+            )}
           </div>
         </section>
         <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
@@ -268,7 +301,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
                   <Sacola noFoot />
                 </div>
               ) : ui.view === "build" && ui.build ? (
-                <Builder />
+                <Suspense fallback={building}>
+                  <Builder />
+                </Suspense>
               ) : ui.view === "ajustes" ? (
                 adjustPanel
               ) : ui.view === "conferir" && draft.lines.length ? (

@@ -932,6 +932,7 @@ const ptBRNovoPedido = {
       moreFlavors: "Mais {{count}} sabores — digite o nome.",
       moreOptions: "Mais {{count}} opções — digite o nome.",
       loadError: "Não deu para carregar as opções deste produto.",
+      opening: "Abrindo a montagem…",
       retry: "Tentar de novo",
     },
     landed: {
