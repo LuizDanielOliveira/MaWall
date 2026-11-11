@@ -57,11 +57,24 @@ export function codeOf(error: unknown): string | null {
  * o app, fora da loja; o resto e a rede. `noMfa` marca o gerente sem o app
  * (a caixa tira ele da escolha e, sem ninguem, diz onde cadastrar).
  */
-export function approvalError(error: unknown, name: string, lacksKey: LacksKey = "errLacks"): MgrError {
+export function approvalError(error: unknown, name: string, lacksKey: LacksKey = "errLacks", self = false): MgrError {
   const value = (error ?? {}) as ErrorLike;
   const payload = payloadOf(error);
   const code = typeof payload?.code === "string" ? payload.code : "";
   const status = typeof value.status === "number" ? value.status : 0;
+  if (self) {
+    // O PROPRIO LOGADO (`POST /auth/mfa/step-up`): o codigo errado conta na
+    // trava de LOGIN da conta dele (mfa.service registerFailedSecondFactor);
+    // travada, 401 ACCOUNT_TEMPORARILY_LOCKED com retryAfterSeconds. O 429 e o
+    // teto de 5 por minuto da rota. Nao sao "as aprovacoes".
+    if (code === "MFA_FACTOR_INVALID") return { key: "errCodeSelf", name };
+    if (code === "ACCOUNT_TEMPORARILY_LOCKED") {
+      const raw = typeof payload?.retryAfterSeconds === "number" ? payload.retryAfterSeconds : value.retryAfterSeconds;
+      const seconds = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
+      return { key: "errSelfLockedFor", name, minutes: Math.max(1, Math.ceil(seconds / 60)) };
+    }
+    if (status === 429) return { key: "errSelfThrottle", name };
+  }
   const known = Object.prototype.hasOwnProperty.call(MGR_CODES, code) ? MGR_CODES[code] : null;
   if (known) return { key: known, name, ...(code === "APPROVER_MFA_REQUIRED" ? { noMfa: true } : {}), ...(code === "APPROVAL_IN_PROGRESS" ? { keepCode: true } : {}) };
   // A trava DIARIA (20 erros em 24 h): o gerente destrava entrando na conta dele; sem minutos.

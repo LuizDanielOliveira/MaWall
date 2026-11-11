@@ -184,6 +184,54 @@ test("dono logado: passam 5 min, UM codigo novo revalida a taxa gratis E o desco
   }
 });
 
+test("F1: o logado aprova o desconto pelo proprio codigo, mas NAO a taxa: a caixa da taxa aparece, sem Voce, e o corpo leva o comprovante do gerente", async () => {
+  const people = (action) =>
+    action === "bill.discount.high"
+      ? [{ id: "u1", name: "Dono Demo", role: "Dono" }, { id: "g1", name: "Marcos", role: "Gerente" }]
+      : [{ id: "g1", name: "Marcos", role: "Gerente" }];
+  const { np, view } = await readyDelivery({
+    adjustPerms: { fee: false, discountHigh: true },
+    approvers: people,
+    intake: { ...DELIVERY_ON, features: [...DELIVERY_ON.features, "order-discount"], discountApprovalCents: 1000 },
+    deliveryResults: [{ result: { deliveryFeeCents: 0 } }],
+  });
+  await waitFor(() => $("#np-adj-btn"));
+  await click($("#np-adj-btn"));
+  await waitFor(() => $("#aj-row-disc"));
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-disc-in"));
+  await input($("#aj-disc-in"), "15");
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await settle(30);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => tone("#aj-row-disc") === "ok", "o desconto nao aplicou");
+  assert.equal(np.calls.stepUps.length, 1);
+  // A taxa: o logado nao tem a permissao dela; o step-up vivo NAO a aprova sozinho.
+  await click($("#aj-row-fee"));
+  await settle(30);
+  await click(button("novoPedido.adjust.fee.free", $("#aj-ed")));
+  await click(button("novoPedido.adjust.reasonHouseError", $("#aj-ed")));
+  await settle(30);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"), "a taxa foi aprovada pelo step-up de quem nao tem a permissao");
+  assert.ok(![...document.querySelectorAll(".mab-chip")].some((chip) => chip.textContent.includes("managerApproval.youChip")), "a caixa da taxa ofereceu Voce");
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => tone("#aj-row-fee") === "ok", "a taxa nao aplicou com o gerente");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 1, "nao criou a entrega");
+  const body = np.calls.delivery[0].body;
+  assert.equal(body.deliveryFeeOverrideCents, 0);
+  assert.equal(body.deliveryFeeApprovalToken, "tk-1", "a taxa saiu sem o comprovante do gerente");
+  assert.ok(!("approvalToken" in body), "o desconto do proprio levou comprovante");
+  await waitOutcome(np);
+  await view.unmount();
+});
+
 test("a mesma taxa da cotacao nao aplica; sem a confirmacao no caixa, so o gerente no aparelho dele", async () => {
   const run = await readyDelivery({ adjustPerms: { fee: true } });
   await openFee();

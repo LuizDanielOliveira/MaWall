@@ -167,6 +167,38 @@ test("o servidor diz NO_DISCOUNT_PERMISSION: a frase do porque, sem o teclado do
   await view.unmount();
 });
 
+test("F1: o servidor recusou (APPROVAL_REQUIRED) o desconto que o proprio confirmou: ao reabrir, a caixa aparece (sem laco)", async () => {
+  const error = Object.assign(new Error("gerente"), { status: 403, payload: { code: "APPROVAL_REQUIRED", reason: "OVER_BRANCH_LIMIT", limitPercent: 20, discountPercent: 25 } });
+  const { np, view } = await withItems({
+    adjustPerms: { discountHigh: true },
+    approvers: [{ id: "u1", name: "Dono Demo", role: "Dono" }],
+    intake: { ...ON, discountApprovalCents: 1000 },
+    directResults: [{ error }],
+  });
+  await openDiscount();
+  await fill("15");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o desconto nao aplicou");
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1, "o envio nao saiu");
+  await waitFor(() => $("#np-adj-btn")?.hasAttribute("data-bad"), "a recusa nao marcou o desconto");
+  // O step-up proprio ainda vale, mas o servidor recusou: reabrir mostra a caixa.
+  await click($(".np-primary"));
+  await waitFor(() => $("#aj-row-disc"));
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-apply"));
+  await click($("#aj-apply"));
+  await settle(60);
+  assert.ok(Boolean($("#aj-mgr-code")), "o reaproveitamento aprovou de novo o que o servidor recusou");
+  assert.equal(np.calls.stepUps.length, 1);
+  assert.equal(np.calls.direct.length, 1, "laco: reenviou sem a caixa");
+  await view.unmount();
+});
+
 test("tirar item depois de R$ 30: maior que os itens trava o envio (Falta: ajustar o desconto)", async () => {
   const { np, view } = await withItems();
   await openDiscount();

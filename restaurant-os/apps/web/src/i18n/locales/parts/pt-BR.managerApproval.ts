@@ -16,6 +16,8 @@ const ptBRManagerApproval = {
     codePlaceholderSelf: "Seu código",
     codeAriaSelf: "O código de 6 números do seu app",
     errCodeSelf: "Código não confere. Confira o código do seu app.",
+    errSelfLockedFor: "Seu acesso travou por códigos errados: tente em {{minutes}} min.",
+    errSelfThrottle: "Muitos códigos em um minuto. Espere um pouco e digite de novo.",
     errNoMfaSelf: "Você não tem o app de código. Cadastre em Configurações › Minha segurança.",
     errLockedDaily: "Aprovações deste gerente travadas por segurança. Ele destrava entrando na conta dele.",
     who: "Quem confirma",

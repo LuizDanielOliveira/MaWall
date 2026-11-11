@@ -123,7 +123,7 @@ test("caixa com 12%: o gerente confirma o % exato; o token vai no PATCH; conta R
   await view.unmount();
 });
 
-test("o dono no teclado (com a permissao) muda para 15%: o codigo dele e pedido mesmo assim", async () => {
+test("logado com a permissao do servico muda para 15%: a permissao nao dispensa o codigo; um gerente da lista confirma e o comprovante vai no PATCH", async () => {
   const { sal, np, view } = await mesa03({ adjustPerms: { service: true } });
   await openService();
   await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
@@ -144,6 +144,47 @@ test("o dono no teclado (com a permissao) muda para 15%: o codigo dele e pedido 
   const patch = sal.log.find((entry) => entry.path === "/bills/bill-03/service").body;
   assert.equal(patch.servicePercent, 15);
   assert.equal(typeof patch.approvalToken, "string");
+  await view.unmount();
+});
+
+test("o proprio logado na lista confirma o outro % com o codigo DELE: PATCH sem comprovante, um step-up; o desconto alto em seguida nao pergunta", async () => {
+  const { sal, np, view } = await mesa03({
+    adjustPerms: { service: true, discount: true, discountHigh: true },
+    approvers: [{ id: "u1", name: "Dono Demo", role: "Dono" }],
+    intake: { ...ON, features: [...ON.features, "order-discount"], discountApprovalCents: 1000 },
+  });
+  await openService();
+  await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
+  await waitFor(() => $("#aj-svc-in"));
+  await waitFor(() => document.activeElement === $("#aj-svc-in"), "o foco nao chegou ao campo do %");
+  await input($("#aj-svc-in"), "15");
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  assert.match($(".mab-chip").textContent, /managerApproval\.youChip/);
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok", "o servico nao aplicou");
+  assert.equal(np.calls.stepUps.length, 1);
+  assert.equal(np.calls.approvals.length, 0, "o proprio foi pela rota de aprovacao");
+  // Desconto alto da conta dentro dos 300 s: nao pergunta de novo.
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-disc-in"));
+  await input($("#aj-disc-in"), "15");
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await settle(30);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o desconto alto nao aplicou com o step-up vivo");
+  assert.ok(!$("#aj-mgr-code"), "perguntou o codigo de novo dentro dos 300 s");
+  assert.equal(np.calls.stepUps.length, 1);
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitOutcome(np);
+  const service = sal.log.find((entry) => entry.path === "/bills/bill-03/service").body;
+  assert.equal(service.servicePercent, 15);
+  assert.ok(!("approvalToken" in service), "o servico do proprio levou comprovante");
+  const discount = sal.log.find((entry) => entry.path === "/bills/bill-03/discount")?.body;
+  assert.ok(discount && !("approvalToken" in discount), "o desconto do proprio levou comprovante (ou nao saiu)");
   await view.unmount();
 });
 

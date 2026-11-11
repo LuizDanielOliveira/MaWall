@@ -131,11 +131,10 @@ export function ManagerApprovalBox<T>({
       .catch((reason: unknown) => {
         if (!alive.current) return;
         setBusy(false);
-        const raw = approvalError(reason, chosen.name, lacksKey);
+        // O proprio logado tem frases proprias (o codigo e a trava sao os da conta dele).
+        const refusal = approvalError(reason, chosen.name, lacksKey, isSelf);
         // Em andamento: o codigo digitado nao foi gasto e fica no campo.
-        if (!raw?.keepCode) setCode("");
-        // O proprio logado: o codigo errado e o DELE (conta na trava de login dele).
-        const refusal = raw && isSelf && raw.key === "errCode" ? { ...raw, key: "errCodeSelf" } : raw;
+        if (!refusal?.keepCode) setCode("");
         setError(refusal);
         if (refusal?.noMfa) {
           const next = people?.find((person) => person.id !== chosen.id) ?? null;

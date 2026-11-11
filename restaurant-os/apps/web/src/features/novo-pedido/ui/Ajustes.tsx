@@ -403,6 +403,7 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
     return (
       <ManagerBox
         action={APPROVAL_ACTION.discount}
+        refused={Boolean(saved?.force)}
         amountCents={cents}
         what={t("managerApproval.whatDiscount", { amount: np.money(cents), why: reasonText(np, ed.reason) })}
         why={why}
@@ -656,6 +657,7 @@ function FeeEditor({ onDone }: { onDone: (text: string) => void }) {
     return (
       <ManagerBox
         action={APPROVAL_ACTION.fee}
+        refused={Boolean(saved?.force)}
         amountCents={cents}
         lacksKey="errLacksFee"
         what={t("managerApproval.whatFee", { amount: np.money(cents), was: np.money(quoted) })}
@@ -1093,19 +1095,33 @@ function ManagerBox(props: {
   what: string;
   why: string;
   lacksKey?: LacksKey;
+  /** O servidor ja recusou este ajuste (o `force`): a caixa aparece, nunca o reaproveitamento. */
+  refused?: boolean;
   onCancel: () => void;
   onApproved: (approval: Approval) => void;
 }) {
   const np = useNp();
+  const { refused, ...boxProps } = props;
   // O proprio logado confirmou ha menos de 300 s (step-up do painel): segue
-  // sem perguntar de novo (um codigo para desconto alto + taxa no mesmo pedido).
-  const [reuse] = useState(() => np.adjust.selfReuse(props.amountCents));
+  // sem perguntar de novo (um codigo para desconto alto + taxa no mesmo pedido)
+  // SO quando ele tem autoridade propria para ESTA acao, e nunca depois de o
+  // servidor recusar o ajuste (ai a caixa aparece e a lista vem do servidor).
+  const own = selfAuthority(np.adjust.perms, props.action);
+  const [reuse] = useState(() => (own && !refused ? np.adjust.selfReuse(props.amountCents) : null));
   const { onApproved } = props;
   useEffect(() => {
     if (reuse) onApproved(reuse);
   }, [reuse, onApproved]);
   if (reuse) return null;
-  return <ManagerApprovalBox<Approval> {...props} idPrefix="aj-mgr" selfId={np.adjust.selfId} loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
+  return <ManagerApprovalBox<Approval> {...boxProps} idPrefix="aj-mgr" selfId={np.adjust.selfId} loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
+}
+
+/** A permissao propria do logado para a acao (a mesma que o servidor confere no step-up). */
+function selfAuthority(perms: Np["adjust"]["perms"], action: string): boolean {
+  if (action === APPROVAL_ACTION.discount) return perms.discountHigh;
+  if (action === APPROVAL_ACTION.fee) return perms.fee;
+  if (action === APPROVAL_ACTION.service) return perms.service;
+  return false;
 }
 
 /* -------------------------------- comanda ------------------------------- */
