@@ -32,7 +32,8 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  height: 60px;
+  /* Cresce com o nome do produto em 2 linhas (como o prototipo): o quadro mede o que sobra. */
+  min-height: 60px;
   padding: 6px 12px;
 }
 
@@ -878,10 +879,10 @@
   outline-offset: 2px;
 }
 
-.npq-note-open {
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
+/* Tela estreita: a observacao aberta ocupa o lugar do botao e encolhe; o status fica. */
+.npq-note.npq-note-open {
+  flex: 0 1 260px;
+  min-width: 160px;
 }
 
 .npq-lb {

@@ -393,8 +393,8 @@ export function Quadro() {
       for (let fs = cfg.fsMax; fs >= floor; fs -= 1) {
         const fx = faixasFor(fs);
         if (!fx) continue;
-        // A caixa do quadro tem 4 px de respiro de cada lado (como o prototipo: board.clientWidth - 8).
-        const caixa = { w: W - BOARD_PAD, h: avail(nivel) - faixasH(fx) - BOARD_PAD };
+        // Largura: a do conteudo do main (o quadro tem margem de -4 px e respiro de 4 px, como o prototipo).
+        const caixa = { w: W, h: avail(nivel) - faixasH(fx) - BOARD_PAD };
         if (!items.length) {
           cands.push({ nivel, fs, cols: 0, linhas: [], faixas: fx, board: { fs, cols: 0, rows: 0, rowH: 0, colunas: [], linhas: [], reticencias: [], mais: 0, ok: true } });
           break;
@@ -422,7 +422,7 @@ export function Quadro() {
     }
     // Ultimo recurso, no piso: poucas reticencias; acima disso, "Mais N".
     const fls = specs.map((spec, i) => faixaLayout(spec.options, W - sized[i] - 12, floor, CFG_FX, m.faixa, true));
-    const caixa = { w: W - BOARD_PAD, h: avail(2) - faixasH(fls) - BOARD_PAD };
+    const caixa = { w: W, h: avail(2) - faixasH(fls) - BOARD_PAD };
     const board = items.length ? boardFallback(items, caixa, floor, cfg, m.board) : null;
     const cw = cents ? Math.ceil(m.tw(",00", 700, pfOf(floor))) : 0;
     return { titleWs: sized, cw, nivel: 2, fs: floor, board, faixas: fls, floor, fallback: true, cents };
@@ -1070,12 +1070,9 @@ export function Quadro() {
 
   const statusBox = (
     <div className="npq-st" data-status="" ref={statusRef} data-linhas={fit.two && status.l2 ? 2 : 1}>
-      {noteOpen ? (
-        <>
-          {noteInput(true)}
-          <p className="np-sr" id="npq-st1" role="status" />
-        </>
-      ) : (
+      {/* O status aparece SEMPRE (a regra do mais caro, o que falta): a observacao
+          aberta em tela estreita fica no lugar do botao, nunca no lugar do status. */}
+      {
         <>
           <p className="npq-l1" id="npq-st1" role="status" data-tone={status.tone}>
             {status.icon === "check" ? (
@@ -1089,7 +1086,7 @@ export function Quadro() {
           </p>
           {status.l2 && fit.two ? <p className="npq-l2">{status.l2}</p> : null}
         </>
-      )}
+      }
     </div>
   );
   function noteInput(open: boolean) {
@@ -1129,7 +1126,9 @@ export function Quadro() {
   }
   const note = !np.itemNotes ? null : !narrow ? (
     noteInput(false)
-  ) : noteOpen ? null : (
+  ) : noteOpen ? (
+    noteInput(true)
+  ) : (
     <button
       type="button"
       className="npq-notebtn"
@@ -1180,7 +1179,7 @@ export function Quadro() {
 
   const foot =
     nivel === 2 ? (
-      <div className="npq-tk" data-rodape="">
+      <div className="npq-tk">
         {ticket}
         {statusBox}
         {note}

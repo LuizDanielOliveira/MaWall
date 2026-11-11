@@ -347,3 +347,18 @@ test("'2 smash' + Enter na busca do cardapio abre a montagem com quantidade 2 (p
   assert.equal($(".npq-qty .np-n").textContent, "2", "a quantidade da busca se perdeu");
   await view.unmount();
 });
+
+test("(1).8 o status aparece SEMPRE: com a observacao longa preenchida e as 2 metades, a regra do mais caro esta no rodape", async () => {
+  const { view } = await openPizza({ intake: { features: ["item-notes", "delivery-note"], store: null, prepMinutes: null, brands: [] } });
+  await click($("#npq-hf-meio"));
+  await click(row("Calabresa 1"));
+  await click(row("Quatro queijos"));
+  await click(opt("Massa Tradicional + Borda Tradicional"));
+  await waitFor(() => $("#np-inote"), "o campo da observacao nao apareceu");
+  await typeIn($("#np-inote"), "sem cebola, borda bem assada, cortar em 12 pedacos e mandar guardanapo extra");
+  const st = $("[data-status]");
+  assert.ok(st, "o status sumiu do rodape");
+  assert.ok(!st.contains($("#np-inote")), "a observacao tomou o lugar do status");
+  assert.match(st.textContent, /novoPedido\.quadro\.readyMax Quatro queijos R\$\s?64,00/);
+  await view.unmount();
+});
