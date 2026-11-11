@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
 import type { OrderGroupKey } from "./orders-next-action";
+import { GROUP_ORDER } from "./orders-queue";
 import { getOrderScheduledStart } from "./orders.utils";
 import { ordersRowRevisions, useOrdersRowFlip } from "./use-orders-row-flip";
 
@@ -47,15 +48,6 @@ export type OrdersListGroup = {
   deadline?: string | null;
 };
 
-/** Ordem fixa de leitura: o que decide primeiro, o historico por ultimo. */
-const GROUP_ORDER: OrderGroupKey[] = [
-  "decidir",
-  "prontos",
-  "producao",
-  "rota",
-  "agendados",
-  "concluidos",
-];
 const ORDER_PRESENCE_ATTRIBUTES = ["data-flip-id"];
 
 export function OrdersList({
