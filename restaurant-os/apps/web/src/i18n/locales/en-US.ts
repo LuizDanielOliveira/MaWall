@@ -1742,6 +1742,19 @@ const enUS: TranslationResource = {
       moreItems_one: "+{{count}} item",
       moreItems_other: "+{{count}} items",
       lessItems: "Show fewer items",
+      reasonsCount_one: "· {{count}} reason",
+      reasonsCount_other: "· {{count}} reasons",
+      /** The small label above the big number in the action column. */
+      lead: {
+        acceptIn: "Accept within",
+        readySince: "Ready for",
+        inKitchenSince: "In the kitchen for",
+        dispatchedSince: "Out for",
+        opensAt: "Kitchen opens at",
+        cancelledAt: "Cancelled at",
+        minutes_one: "{{count}} min",
+        minutes_other: "{{count}} min",
+      },
       /** The order path in the action column (steps with their recorded time). */
       path: {
         aria: "Order path",

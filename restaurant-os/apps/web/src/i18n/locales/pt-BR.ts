@@ -1839,6 +1839,19 @@ const ptBR = {
       moreItems_one: "+{{count}} item",
       moreItems_other: "+{{count}} itens",
       lessItems: "Mostrar menos itens",
+      reasonsCount_one: "· {{count}} motivo",
+      reasonsCount_other: "· {{count}} motivos",
+      /** O rótulo pequeno em cima do número grande da coluna de ação. */
+      lead: {
+        acceptIn: "Aceite em",
+        readySince: "Pronto há",
+        inKitchenSince: "Na cozinha há",
+        dispatchedSince: "Saiu há",
+        opensAt: "Abre a cozinha às",
+        cancelledAt: "Cancelado às",
+        minutes_one: "{{count}} min",
+        minutes_other: "{{count}} min",
+      },
       /** O caminho do pedido na coluna de ação (passos com a hora registrada). */
       path: {
         aria: "Caminho do pedido",

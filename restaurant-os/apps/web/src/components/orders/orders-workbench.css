@@ -604,7 +604,7 @@
 .orders-workbench .order-action {
   display: flex;
   flex-direction: column;
-  gap: 1.125rem;
+  gap: 0.875rem;
   min-inline-size: 0;
   min-block-size: 0;
   padding: 0.875rem 0 0.75rem;

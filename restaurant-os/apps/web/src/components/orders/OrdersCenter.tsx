@@ -2094,6 +2094,7 @@ export function OrdersCenter({
           >
             <OrderDetailPanel
               token={token}
+              now={now}
               order={(detailQuery.data as Order | undefined) ?? null}
               loading={detailQuery.isLoading}
               canCancel={canCancel && orderAuthorityKnown}

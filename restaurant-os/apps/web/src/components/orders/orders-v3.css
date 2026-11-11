@@ -3104,3 +3104,437 @@
   padding: 0;
   border: 0;
 }
+
+/* ==========================================================================
+   A ACAO (Onda 1, 11/11/2026, prototipo aprovado): o que o operador faz
+   agora. Em cima, o estado do pedido e o fechar; as linhas de retorno (ok,
+   alerta, erro); o numero grande do relogio; a decisao da vez com UM botao
+   primario; os fatos; o caminho do pedido; e no pe, os atalhos quietos.
+   Nada de cartao: a coluna e plana, como no prototipo.
+   ========================================================================== */
+.orders-center .order-action-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+}
+
+.orders-center .order-action-state .order-detail-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ros-text-soft);
+}
+
+.orders-center .order-action-state .order-detail-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* As linhas de retorno: ok em verde, alerta e erro em vermelho, com o
+   ponto do tom. No maximo duas linhas cada na coluna da acao. */
+.orders-center .order-action-lines {
+  display: grid;
+  gap: 0.5625rem;
+}
+
+.orders-center .order-action-lines > .order-detail-landed,
+.orders-center .order-action-lines > .order-detail-action-error {
+  display: grid;
+  grid-template-columns: 0.5625rem minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.orders-center .order-action-lines > .order-detail-landed::before,
+.orders-center .order-action-lines > .order-detail-action-error::before {
+  content: "";
+  inline-size: 0.5625rem;
+  block-size: 0.5625rem;
+  margin-block-start: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.orders-center .order-action-lines > .order-detail-landed[data-tone="ok"] {
+  color: var(--ros-success-strong);
+}
+
+.orders-center .order-action-lines > .order-detail-landed[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-action-lines > .order-detail-action-error {
+  color: var(--ros-danger-strong);
+}
+
+.orders-center .order-action-lines .order-detail-action-error-dismiss {
+  position: relative;
+  min-block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.orders-center .order-action-lines .order-detail-action-error-dismiss::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
+}
+
+.orders-center .order-action-lines .order-detail-action-error-dismiss:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* O numero grande: o rotulo pequeno em cima, o relogio embaixo. */
+.orders-center .order-action-lead {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.orders-center .order-action-eyebrow {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.orders-center .order-action-big {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 2.875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+.orders-center .order-action-lead[data-tone="warning"] .order-action-big {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-action-lead[data-tone="danger"] .order-action-big {
+  color: var(--ros-danger-strong);
+}
+
+/* O corpo da acao e plano: as secoes perdem a caixa de cartao. */
+.orders-center .order-action .order-detail-body {
+  gap: 0.875rem;
+}
+
+.orders-center .order-action .order-detail-body > .order-detail-section,
+.orders-center .order-action .order-detail-body > .order-review-panel,
+.orders-center .order-action .order-detail-body > .channel-cancel-request,
+.orders-center .order-action .order-detail-body > .order-timeline {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Avisar pronto e saiu para entrega: o botao na largura da coluna e a
+   explicacao embaixo dele. */
+.orders-center .order-action .order-detail-body > .channel-ready {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: 0.375rem;
+}
+
+.orders-center .order-action .order-detail-confirm {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* A pergunta da decisao: titulo forte, subtitulo explicativo. */
+.orders-center .order-action .order-review-headline {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.orders-center .order-action .order-review-headline > strong {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* O titulo do formulario que toma a coluna (cancelar no iFood). */
+.orders-center .order-action .order-detail-confirm .order-review-headline > strong {
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.orders-center .order-action .order-review-headline > span,
+.orders-center .order-action .channel-logistics-hint,
+.orders-center .order-action .channel-dispute-limits,
+.orders-center .order-action .channel-dispute-scenario {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* Botoes em pilha: o primario alto, os outros no tamanho do fantasma. */
+.orders-center .order-action .order-review-actions,
+.orders-center .order-action .channel-dispute-actions,
+.orders-center .order-action .order-cancel-form > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.orders-center .order-action .ds-btn {
+  justify-content: center;
+  min-block-size: 2.875rem;
+  border-radius: 14px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.orders-center .order-action .ds-btn-primary,
+.orders-center .order-action .order-detail-body > .channel-ready > .ds-btn-primary {
+  min-block-size: 3.5rem;
+  border-radius: 16px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* UM primario por vez: com uma decisao do iFood na frente (disputa,
+   cancelamento do cliente, aceite), os outros primarios ficam com a cara de
+   fantasma. O handler, o texto e o desabilitado sao os mesmos. */
+.orders-center .order-action .order-detail-body[data-lead] > .channel-ready .ds-btn-primary,
+.orders-center .order-action .order-detail-body[data-lead] > .channel-cancel-reopen .ds-btn-primary {
+  min-block-size: 2.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+/* Os prazos da disputa e do cancelamento do cliente: grandes, no alto. */
+.orders-center .order-action .channel-dispute-header {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.orders-center .order-action .channel-dispute-countdown {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+/* Lista de motivos: rola por dentro do formulario, com o total dito no
+   rotulo; os botoes ficam embaixo dela, sempre a vista. */
+.orders-center .order-action .order-reject-reasons {
+  max-block-size: min(12rem, 28vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.orders-center .order-action .order-reject-count {
+  margin-inline-start: 0.375rem;
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+/* Fatos: chave forte a esquerda, valor apagado a direita. */
+.orders-center .order-action .order-production-card > header {
+  display: none;
+}
+
+.orders-center .order-action .order-production-list {
+  display: grid;
+  gap: 0.4375rem;
+}
+
+.orders-center .order-action .order-production-chip {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+}
+
+.orders-center .order-action .order-production-chip > b {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.orders-center .order-action .order-production-chip > span::before {
+  display: none;
+}
+
+/* A parte viva da entrega na coluna da acao. */
+.orders-center .order-action .channel-live-strip {
+  gap: 0.75rem;
+}
+
+.orders-center .order-action .channel-courier {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.orders-center .order-action .channel-live-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.orders-center .order-action .channel-tracking > .ds-btn,
+.orders-center .order-action .channel-code-check > .ds-btn {
+  inline-size: 100%;
+}
+
+/* O CAMINHO DO PEDIDO: um ponto por passo, a hora registrada a direita. */
+.orders-center .order-path {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orders-center .order-path-step {
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.625rem;
+  min-block-size: 1.75rem;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+}
+
+.orders-center .order-path-dot {
+  justify-self: center;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--ros-text-muted);
+}
+
+.orders-center .order-path-step[data-state="done"] > .order-path-dot {
+  background: var(--ros-text-soft);
+  box-shadow: none;
+}
+
+.orders-center .order-path-step[data-state="now"] {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.orders-center .order-path-step[data-state="now"] > .order-path-dot {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  box-shadow: none;
+}
+
+.orders-center .order-path-step > time {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* O historico e os eventos: link quieto que abre por dentro. */
+.orders-center .order-action .order-detail-body > .order-timeline > summary {
+  min-block-size: 2.75rem;
+  padding: 0;
+}
+
+/* OS ATALHOS QUIETOS no pe: abrir mesa, ver cozinha, editar, cancelar. */
+.orders-center .order-action > .order-detail-links {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+}
+
+.orders-center .order-action > .order-detail-links button,
+.orders-center .order-action > footer > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.orders-center .order-action > footer {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.orders-center .order-action > footer > button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* FOCO: com um formulario aberto ele toma a coluna. O relogio, os fatos, o
+   caminho e os atalhos saem de cena ate o Voltar. */
+.orders-center .order-action[data-focus="form"] .order-action-lead,
+.orders-center .order-action[data-focus="form"] .order-path,
+.orders-center .order-action[data-focus="form"] .order-production-card,
+.orders-center .order-action[data-focus="form"] .channel-live-strip,
+.orders-center .order-action[data-focus="form"] .order-timeline,
+.orders-center .order-action[data-focus="form"] > .order-detail-links,
+.orders-center .order-action[data-focus="form"] > footer {
+  display: none;
+}

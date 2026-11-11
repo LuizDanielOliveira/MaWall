@@ -106,3 +106,67 @@ export function clockText(
     tone: "plain",
   };
 }
+
+/**
+ * O MESMO relogio em partes, para o numero grande do detalhe: o rotulo vai
+ * em cima (chave de i18n) e o valor sozinho embaixo ("06:40", "12 min",
+ * "20:30"). O tom e o mesmo da linha da fila.
+ */
+export type ClockParts = {
+  eyebrowKey: string;
+  value: string;
+  tone: ClockTone;
+};
+
+export function clockParts(
+  t: Translator,
+  clock: NextActionClock,
+  now: number,
+): ClockParts | null {
+  if (!clock) return null;
+  const at = Date.parse(clock.at);
+  if (!Number.isFinite(at)) return null;
+
+  if (clock.kind === "countdown") {
+    const left = at - now;
+    if (left <= 0) {
+      return {
+        eyebrowKey: "orders.detail.lead.acceptIn",
+        value: t("orders.row.overdue"),
+        tone: "danger",
+      };
+    }
+    return {
+      eyebrowKey: "orders.detail.lead.acceptIn",
+      value: mmss(left),
+      tone: left < 120_000 ? "warning" : "plain",
+    };
+  }
+  if (clock.kind === "readySince") {
+    const waiting = now - at;
+    return {
+      eyebrowKey: "orders.detail.lead.readySince",
+      value: mmss(waiting),
+      tone: waiting >= 600_000 ? "danger" : "plain",
+    };
+  }
+  if (clock.kind === "since" || clock.kind === "dispatchedSince") {
+    const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+    return {
+      eyebrowKey:
+        clock.kind === "since"
+          ? "orders.detail.lead.inKitchenSince"
+          : "orders.detail.lead.dispatchedSince",
+      value:
+        minutes < 60
+          ? t("orders.detail.lead.minutes", { count: minutes })
+          : formatElapsed(minutes),
+      tone: "plain",
+    };
+  }
+  return {
+    eyebrowKey: "orders.detail.lead.opensAt",
+    value: formatOrderTime(clock.at),
+    tone: "plain",
+  };
+}

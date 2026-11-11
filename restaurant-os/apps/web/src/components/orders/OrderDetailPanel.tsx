@@ -67,6 +67,9 @@ import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
 import { orderIsCancellable, orderIsEditable } from "./order-edit";
+import { clockParts, orderReadyAt, type ClockParts } from "./order-clock";
+import { orderPath } from "./order-path";
+import { orderDisputeOf, orderNextAction } from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
@@ -94,12 +97,15 @@ const ITEMS_ON_PAPER = 4;
 const RECEIVABLE_BILL = new Set(["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID"]);
 import {
   activeOrderStatuses,
+  channelAcceptanceDeadlineMs,
   formatOrderMoney,
   formatOrderTime,
   formatScheduleWhen,
   getOrderItemsCount,
+  getOrderScheduledStart,
   getOrderTableLabel,
   getOrderTotalCents,
+  isOrderLate,
   orderChannelLabel,
   orderStatusLabel,
   channelReceivedAt,
@@ -400,6 +406,7 @@ export function OrderDetailPanel({
   onGoToBilling,
   onOpenBill,
   onClose,
+  now,
 }: {
   token: string | null;
   order: Order | null;
@@ -465,6 +472,12 @@ export function OrderDetailPanel({
    */
   onOpenBill?: (billId: string) => void;
   onClose: () => void;
+  /**
+   * O relogio da fila (Pedidos bate 1 s ou 30 s). O numero grande da acao
+   * le o mesmo instante que a linha do pedido: duas leituras do mesmo pedido
+   * nunca discordam. Sem ele, o relogio proprio do painel.
+   */
+  now?: number;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -1365,7 +1378,15 @@ export function OrderDetailPanel({
   // o operador fechava e reabria o painel para forcar outra consulta.
   const ifoodReasonPicker = (
     <>
-      <span className="order-reject-pick">{t("orders.review.reasonPick")}</span>
+      <span className="order-reject-pick">
+        {t("orders.review.reasonPick")}
+        {/* A lista rola por dentro do formulario: o total vem dito no rotulo. */}
+        {cancellationReasons.length > 0 && (
+          <span className="order-reject-count">
+            {t("orders.detail.reasonsCount", { count: cancellationReasons.length })}
+          </span>
+        )}
+      </span>
       {/* O teto do parceiro dito de uma vez, antes da lista: cancelar com um
           motivo esgotado nao chega ao iFood e o pedido continuaria vivo la. */}
       {cancellationQuotaBlocked.length > 0 && (
@@ -1470,6 +1491,82 @@ export function OrderDetailPanel({
     typeof order.subtotalCents === "number" &&
     orderTotalCents !== null &&
     order.subtotalCents !== orderTotalCents;
+
+  /*
+   * A VEZ DA ACAO (Onda 1, 11/11/2026). A ordem do corpo ja e a precedencia
+   * (disputa, cancelamento do cliente, cancelamento daqui, aceite, pronto,
+   * despacho): o que pede decisao do iFood vem na frente e e o UNICO primario.
+   * Os outros primarios ficam com a cara de fantasma (CSS por `data-lead`),
+   * com o mesmo handler e o mesmo desabilitado.
+   */
+  const disputePending = Boolean(dispute) && !disputeAnswered && !disputeExpired;
+  const consumerPending =
+    consumerCancellation?.state === "PENDING" && !consumerDecide.isSuccess;
+  const leadKey = disputePending
+    ? "dispute"
+    : consumerPending
+      ? "consumer"
+      : awaitingReview
+        ? "review"
+        : null;
+
+  // O NUMERO GRANDE sai da mesma tabela e do mesmo relogio da linha da fila.
+  const clockNow = needsClock ? nowTs : (now ?? nowTs);
+  const scheduledStart = getOrderScheduledStart(order);
+  const nextAction = orderNextAction({
+    order,
+    deliveredBy: logistics?.deliveredBy,
+    ...orderDisputeOf(
+      order.id,
+      new Map(dispute ? [[order.id, dispute.expiresAt ?? null]] : []),
+    ),
+    consumerCancellation: consumerCancellation
+      ? {
+          pending: consumerCancellation.state === "PENDING",
+          expiresAt: consumerCancellation.expiresAt ?? null,
+        }
+      : null,
+    acceptanceDeadlineMs:
+      order.origin === "IFOOD" && order.status === "DRAFT"
+        ? channelAcceptanceDeadlineMs({
+            createdAt: order.createdAt,
+            partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+          })
+        : null,
+    late: isOrderLate(order, clockNow),
+    scheduledAheadAt:
+      scheduledStart && scheduledStart.getTime() > clockNow
+        ? scheduledStart.toISOString()
+        : null,
+    readyAt: orderReadyAt(order),
+    arrivedAt: order.sentAt ?? order.createdAt,
+  });
+  // A disputa e o cancelamento do cliente ja trazem o prazo grande na
+  // propria secao: o numero grande nao repete.
+  const nextClock = clockParts(t, nextAction.clock, clockNow);
+  const leadClock: ClockParts | null =
+    disputePending || consumerPending
+      ? null
+      : order.status === "CANCELLED"
+        ? order.cancelledAt
+          ? {
+              eyebrowKey: "orders.detail.lead.cancelledAt",
+              value: formatOrderTime(order.cancelledAt),
+              tone: "plain",
+            }
+          : null
+        : nextClock && nextAction.kind === "late"
+          ? { ...nextClock, tone: "danger" }
+          : nextClock;
+
+  // O caminho do pedido, e o FOCO: formulario aberto toma a coluna.
+  const pathSteps = orderPath({ order, logistics });
+  const actionFocus =
+    (showReject && canCancelOnPartner) ||
+    (showCancel && canCancel && channelCommandAuthorityKnown) ||
+    (awaitingReview && showReject && canCancel) ||
+    disputeMode !== null;
+  const showPath = !actionFocus && !disputePending && !consumerPending;
 
   return (
     <aside className="order-detail-panel" ref={panelRef}>
@@ -1971,6 +2068,7 @@ export function OrderDetailPanel({
         <section
           className="order-action"
           aria-label={t("orders.detail.actionAria")}
+          data-focus={actionFocus ? "form" : undefined}
         >
           <div className="order-action-state order-detail-status">
             <OrderStatusPill status={order.status} />
@@ -2043,16 +2141,6 @@ export function OrderDetailPanel({
                 {ifoodReasonPicker}
                 <div className="order-review-actions">
                   <button
-                    className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
-                    onClick={() => {
-                      setShowReject(false);
-                      resetReasonForm();
-                    }}
-                    disabled={cancelling}
-                  >
-                    {t("common.back")}
-                  </button>
-                  <button
                     className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
                     onClick={() => void confirmChannelCancellation()}
                     // Sem codigo da lista nao ha cancelamento valido no parceiro
@@ -2062,6 +2150,16 @@ export function OrderDetailPanel({
                     {cancelling
                       ? t("orders.review.cancelOnPartnerSending")
                       : t("orders.review.cancelOnPartnerConfirm")}
+                  </button>
+                  <button
+                    className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                    onClick={() => {
+                      setShowReject(false);
+                      resetReasonForm();
+                    }}
+                    disabled={cancelling}
+                  >
+                    {t("common.back")}
                   </button>
                 </div>
               </div>
@@ -2080,9 +2178,6 @@ export function OrderDetailPanel({
                 />
               </label>
               <div>
-                <button onClick={() => setShowCancel(false)}>
-                  {t("orders.detail.back")}
-                </button>
                 <button
                   className="is-danger"
                   disabled={!canCancel || reason.trim().length < 3 || cancelling}
@@ -2092,11 +2187,20 @@ export function OrderDetailPanel({
                     ? t("orders.detail.cancelling")
                     : t("orders.detail.confirmCancel")}
                 </button>
+                <button onClick={() => setShowCancel(false)}>
+                  {t("orders.detail.back")}
+                </button>
               </div>
             </div>
           )}
 
-          <div className="order-detail-body" ref={bodyMotionRef}>
+          <div className="order-detail-body" ref={bodyMotionRef} data-lead={leadKey ?? undefined}>
+            {leadClock && (
+              <div className="order-action-lead" data-tone={leadClock.tone}>
+                <span className="order-action-eyebrow">{t(leadClock.eyebrowKey)}</span>
+                <strong className="order-action-big">{leadClock.value}</strong>
+              </div>
+            )}
             {/* Disputa vem ANTES de tudo: e a unica coisa da tela com prazo em
                 minutos correndo — depois do expiresAt o iFood decide sozinho. */}
             {dispute && (
@@ -2818,18 +2922,6 @@ export function OrderDetailPanel({
                     )}
                     <div className="order-review-actions">
                       <button
-                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
-                        onClick={() => {
-                          setShowReject(false);
-                          setRejectReason("");
-                          setRejectDetail("");
-                          setRejectCode(null);
-                        }}
-                        disabled={reviewing || !canCancel}
-                      >
-                        {t("common.back")}
-                      </button>
-                      <button
                         className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
                         onClick={() => void confirmRejection()}
                         // iFood: sem codigo escolhido nao ha recusa valida (o
@@ -2851,22 +2943,22 @@ export function OrderDetailPanel({
                           ? t("orders.review.rejecting")
                           : t("orders.review.confirmReject")}
                       </button>
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        onClick={() => {
+                          setShowReject(false);
+                          setRejectReason("");
+                          setRejectDetail("");
+                          setRejectCode(null);
+                        }}
+                        disabled={reviewing || !canCancel}
+                      >
+                        {t("common.back")}
+                      </button>
                     </div>
                   </div>
                 ) : (
                   <div className="order-review-actions">
-                    {/* Recusar exige `order.item.cancel` no backend (a rota E a
-                        lista de motivos). Sem a permissao o botao simplesmente nao
-                        existe — oferece-lo levava a um 403 com o SLA correndo. */}
-                    {canCancel && (
-                      <button
-                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
-                        onClick={() => setShowReject(true)}
-                        disabled={reviewing || !channelCommandAuthorityKnown}
-                      >
-                        {t("orders.review.reject")}
-                      </button>
-                    )}
                     <button
                       className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
                       onClick={() => {
@@ -2879,6 +2971,18 @@ export function OrderDetailPanel({
                         ? t("orders.review.accepting")
                         : t("orders.review.accept")}
                     </button>
+                    {/* Recusar exige `order.item.cancel` no backend (a rota E a
+                        lista de motivos). Sem a permissao o botao simplesmente nao
+                        existe — oferece-lo levava a um 403 com o SLA correndo. */}
+                    {canCancel && (
+                      <button
+                        className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                        onClick={() => setShowReject(true)}
+                        disabled={reviewing || !channelCommandAuthorityKnown}
+                      >
+                        {t("orders.review.reject")}
+                      </button>
+                    )}
                   </div>
                 )}
               </section>
@@ -3389,6 +3493,22 @@ export function OrderDetailPanel({
                   </section>
                 )}
               </>
+            )}
+
+            {showPath && (
+              <ol className="order-path" aria-label={t("orders.detail.path.aria")}>
+                {pathSteps.map((pathStep) => (
+                  <li
+                    key={pathStep.key}
+                    className="order-path-step"
+                    data-state={pathStep.state}
+                  >
+                    <span className="order-path-dot" aria-hidden="true" />
+                    <span>{t(pathStep.labelKey)}</span>
+                    {pathStep.at ? <time>{formatOrderTime(pathStep.at)}</time> : null}
+                  </li>
+                ))}
+              </ol>
             )}
 
             <OrderTimeline order={order} />
