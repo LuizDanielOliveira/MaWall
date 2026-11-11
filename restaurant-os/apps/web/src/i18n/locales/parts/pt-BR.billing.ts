@@ -1,6 +1,53 @@
 // Route-only copy. Shared payment and notification labels remain in core.
 const billing = {
   billing: {
+    // O desconto da Conta com o gerente (11/11/2026): mensagens de ate 2 linhas.
+    discountFlow: {
+      reasons: {
+        courtesy: "Cortesia",
+        houseError: "Erro da casa",
+        regular: "Cliente frequente",
+        other: "Outro",
+      },
+      noteAria: "Observação do desconto",
+      noteOptional: "Observação (opcional)",
+      noteRequired: "Qual o motivo? (obrigatório)",
+      alone: "Sozinho até {{amount}}. Acima, com o gerente.",
+      alonePct: "Sozinho até {{amount}} ({{pct}}% dos itens). Acima, com o gerente.",
+      off: "A loja desligou o desconto (Configurações › Financeiro).",
+      askManager: "Pedir ao gerente · {{amount}}",
+      loadingManager: "Abrindo a confirmação do gerente…",
+      amountRequired: "Digite o valor do desconto.",
+      applied: "Desconto de {{amount}} aplicado · {{why}}.",
+      appliedBy: "Desconto de {{amount}} aplicado · {{why}} · aprovado por {{name}}.",
+      removed: "Desconto retirado.",
+      approvalExpired: "A aprovação do gerente venceu. Ele confirma de novo.",
+      managerOnly: "Este desconto precisa do gerente, no aparelho dele.",
+      stepUp: "Falta confirmar com o seu código do app.",
+      why: {
+        limit: "Passa de {{pct}}% dos itens.",
+        high: "{{cap}} ou mais.",
+        deny: "Sem permissão de desconto.",
+        force: "O servidor pediu o gerente.",
+      },
+      problem: {
+        reason: "Escolha o motivo do desconto.",
+        noteShort: "Com Outro, escreva o motivo (3 a 60 letras).",
+        noteLong: "A observação vai até 60 letras.",
+      },
+      refused: {
+        percentMismatch: "O % do desconto não bateu com a conta. Confira o valor.",
+        overItems: "O desconto passa do valor dos itens.",
+        surchargeReserved: "Esse nome é da taxa de entrega.",
+        feeInvalid: "Taxa de entrega fora do permitido.",
+        servicePercent: "O serviço vai de 0 a 20%.",
+        discount: "O desconto não bateu com a conta. Confira o valor.",
+        disabled: "A loja desligou o desconto.",
+        surcharge: "O acréscimo foi recusado.",
+        reason: "Falta o motivo do desconto.",
+        fee: "A taxa de entrega foi recusada.",
+      },
+    },
     receiptReview: {
       title: "Recebimentos informados",
       description:
