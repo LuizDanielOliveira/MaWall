@@ -1641,6 +1641,7 @@ export function OrderDetailPanel({
         </div>
       </div>
 
+      <div className="order-sheet">
       {/* Cancelar NO PARCEIRO: mesmo formulario da recusa (lista dinamica +
           detalhe), logo abaixo do bloco preso. O rotulo diz "solicitar": o
           desfecho no iFood e assincrono e chega como evento — afirmar
@@ -3405,6 +3406,7 @@ export function OrderDetailPanel({
         )}
 
         <OrderTimeline order={order} />
+      </div>
       </div>
     </aside>
   );

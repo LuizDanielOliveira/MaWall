@@ -576,6 +576,26 @@
   min-block-size: 0;
 }
 
+/* A FOLHA DO PEDIDO (Onda 1, segunda metade): COMANDA a esquerda, ACAO a
+   direita. A segunda trilha mede `--orders-col-acao`, a mesma da grade da
+   bancada, entao a acao cai exatamente na terceira coluna. Cada coluna rola
+   por dentro so como rede: nos estados normais as duas cabem inteiras. Sem
+   `order` em CSS: a ordem do DOM (comanda, depois acao) e a da leitura. */
+.orders-workbench .order-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--orders-col-acao);
+  align-content: start;
+  row-gap: var(--ros-space-3);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+/* Enquanto o corpo antigo ainda nao se dividiu, ele ocupa a folha inteira. */
+.orders-workbench .order-sheet > .order-detail-body,
+.orders-workbench .order-sheet > .order-detail-confirm {
+  grid-column: 1 / -1;
+}
+
 .orders-workbench .orders-chips {
   display: flex;
   flex-wrap: wrap;
