@@ -126,6 +126,64 @@ test("dono logado: a taxa gratis pede o codigo DELE (Voce, primeiro), pelo step-
   await view.unmount();
 });
 
+test("dono logado: passam 5 min, UM codigo novo revalida a taxa gratis E o desconto alto; o criar fica ativo", async () => {
+  const self = [{ id: "u1", name: "Dono Demo", role: "Dono" }];
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  try {
+    const { np, view } = await readyDelivery({
+      adjustPerms: { fee: true, discountHigh: true },
+      approvers: self,
+      intake: { ...DELIVERY_ON, features: [...DELIVERY_ON.features, "order-discount"], discountApprovalCents: 1000 },
+      deliveryResults: [{ result: { deliveryFeeCents: 0 } }],
+    });
+    await openFee();
+    await click(button("novoPedido.adjust.fee.free", $("#aj-ed")));
+    await click(button("novoPedido.adjust.reasonHouseError", $("#aj-ed")));
+    await settle(30);
+    await click($("#aj-apply"));
+    await waitFor(() => $("#aj-mgr-code"));
+    await input($("#aj-mgr-code"), "482913");
+    await click($("#aj-mgr-ok"));
+    await waitFor(() => tone("#aj-row-fee") === "ok", "a taxa nao aplicou");
+    await click($("#aj-row-disc"));
+    await waitFor(() => $("#aj-disc-in"));
+    await input($("#aj-disc-in"), "15");
+    await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+    await settle(30);
+    await click($("#aj-apply"));
+    await waitFor(() => tone("#aj-row-disc") === "ok", "o desconto nao aplicou com o step-up vivo");
+    assert.equal(np.calls.stepUps.length, 1);
+    // 5 min depois: os dois venceram; trocar o desconto pede o codigo DELE de novo.
+    skew = 310_000;
+    await click($("#aj-row-disc"));
+    await waitFor(() => $("#aj-disc-in"));
+    await input($("#aj-disc-in"), "16");
+    await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+    await settle(30);
+    await click($("#aj-apply"));
+    await waitFor(() => $("#aj-mgr-code"), "passados 5 min, nao pediu o codigo de novo");
+    await input($("#aj-mgr-code"), "482913");
+    await click($("#aj-mgr-ok"));
+    await waitFor(() => tone("#aj-row-disc") === "ok", "o desconto novo nao aplicou");
+    assert.equal(np.calls.stepUps.length, 2);
+    await click($("#aj-back"));
+    await settle(60);
+    // A taxa confirmada antes tambem voltou a valer: nada falta, o criar fica ativo.
+    assert.ok(!($("#np-falta")?.textContent ?? "").includes("approveFee"), "a taxa seguiu pedindo o gerente depois do codigo novo");
+    assert.ok($(".np-primary").getAttribute("aria-disabled") !== "true", "o criar ficou travado");
+    await click($(".np-primary"));
+    await waitFor(() => np.calls.delivery.length === 1, "nao criou a entrega");
+    assert.equal(np.calls.delivery[0].body.deliveryFeeOverrideCents, 0);
+    assert.equal(np.calls.delivery[0].body.discountCents, 1600);
+    await waitOutcome(np);
+    await view.unmount();
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test("a mesma taxa da cotacao nao aplica; sem a confirmacao no caixa, so o gerente no aparelho dele", async () => {
   const run = await readyDelivery({ adjustPerms: { fee: true } });
   await openFee();

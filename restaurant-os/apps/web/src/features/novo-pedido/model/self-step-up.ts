@@ -29,6 +29,11 @@ export function reuseSelfStepUp(userId: string | null, name: string, amountCents
   return { token: "", byId: userId, byName: name, upToCents: amountCents, at: now, expiresAt: lastSelf.until };
 }
 
+/** O step-up proprio de `userId` ainda vale? */
+export function selfStepUpLive(userId: string, now: number = Date.now()): boolean {
+  return Boolean(lastSelf && lastSelf.userId === userId && now < lastSelf.until);
+}
+
 /** Para os testes: esquece o step-up. */
 export function forgetSelfStepUp() {
   lastSelf = null;

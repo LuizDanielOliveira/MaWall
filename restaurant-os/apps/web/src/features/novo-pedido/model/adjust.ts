@@ -1,3 +1,4 @@
+import { selfStepUpLive } from "./self-step-up";
 import { discountNeedsApproval as sharedNeedsApproval, overBranchLimit, type DiscountPolicy } from "../../../components/manager-approval/discount-rule";
 /*
  * OS AJUSTES DO PEDIDO (desconto, taxa de entrega, servico da mesa,
@@ -47,6 +48,9 @@ export const APPROVAL_TTL_MS = 300_000;
 /** O comprovante ainda vale agora? (margem de 10 s para a viagem do envio) */
 export function approvalLive(approval: Approval | null | undefined, now: number): boolean {
   if (!approval) return false;
+  // O proprio logado (token vazio) vale enquanto o step-up dele vale: um codigo
+  // novo renova TODOS os ajustes que ele confirmou (o servidor confere o step-up).
+  if (approval.token === "" && selfStepUpLive(approval.byId, now)) return true;
   const end = typeof approval.expiresAt === "number" && Number.isFinite(approval.expiresAt) ? approval.expiresAt : approval.at + APPROVAL_TTL_MS;
   return now < end - 10_000;
 }

@@ -85,3 +85,18 @@ test("o step-up proprio vale 300 s (com margem) so para quem confirmou", () => {
   assert.equal(self.reuseSelfStepUp("u1", "Dono", 9_000, 1_000 + 280_000), null, "passou dos 300 s (menos a margem)");
   assert.equal(self.reuseSelfStepUp("u2", "Outro", 500, 2_000), null, "outro usuario");
 });
+
+test("um codigo novo do proprio logado renova os ajustes que ele ja tinha confirmado (a taxa nao pede de novo)", () => {
+  const self = loadComponent("features/novo-pedido/model/self-step-up.ts");
+  const adj = loadComponent("features/novo-pedido/model/adjust.ts", { "./self-step-up": self });
+  self.forgetSelfStepUp();
+  const fee = self.markSelfStepUp("u1", "Dono", 0, 1_000);
+  assert.ok(adj.approvalLive(fee, 2_000));
+  // 5 min depois o comprovante da taxa venceu...
+  assert.ok(!adj.approvalLive(fee, 1_000 + 300_000));
+  // ...ate o dono digitar o codigo de novo (para o desconto): a taxa volta a valer.
+  self.markSelfStepUp("u1", "Dono", 5600, 1_000 + 300_000);
+  assert.ok(adj.approvalLive(fee, 1_000 + 301_000));
+  // O comprovante de OUTRA pessoa nao entra nessa regra.
+  assert.ok(!adj.approvalLive({ token: "tk", byId: "g1", byName: "M", upToCents: 0, at: 1_000, expiresAt: 1_000 + 300_000 }, 1_000 + 301_000));
+});
