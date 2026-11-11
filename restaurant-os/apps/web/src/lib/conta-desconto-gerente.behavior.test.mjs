@@ -312,12 +312,34 @@ test("codigo ja usado (MFA_CODE_ALREADY_USED): frase propria, campo limpo, o mes
   assert.equal(calls.approvals[1].approverId, "g2");
 });
 
-test("aprovacao em andamento (409 APPROVAL_IN_PROGRESS): frase no lugar, o codigo fica, confirmar de novo passa", async (t) => {
+test("409 APPROVAL_IN_PROGRESS uma vez: repete sozinho depois de 1 s e aprova sem o caixa ver erro", async (t) => {
   const { calls, props } = setup({
-    approvers: [{ id: "g1", name: "Marcos", role: "Gerente" }, { id: "g2", name: "Luiz", role: "Dono" }],
     approve: (body, n) => {
       if (n === 1) throw refusal(409, { statusCode: 409, code: "APPROVAL_IN_PROGRESS", retryAfterSeconds: 1 });
-      return { approvalToken: "tk-ok", action: body.action, maxAmountCents: body.amountCents, expiresAt: new Date(Date.now() + 300_000).toISOString(), approver: { id: body.approverId, name: "Luiz" } };
+      return { approvalToken: "tk-ok", action: body.action, maxAmountCents: body.amountCents, expiresAt: new Date(Date.now() + 300_000).toISOString(), approver: { id: body.approverId, name: "Marcos" } };
+    },
+  });
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await input($("#bil-mgr-code"), "482913");
+  await click($("#bil-mgr-ok"));
+  await waitFor(() => calls.approvals.length === 1);
+  assert.ok($(".mab")?.hasAttribute("data-busy"), "a caixa saiu do confirmando");
+  assert.ok(!$(".mab .mab-msg[data-tone='danger']"), "o caixa viu o erro da 1a tentativa");
+  await act(async () => new Promise((done) => setTimeout(done, 1200)));
+  await waitFor(() => calls.discount.length === 1, "nao repetiu");
+  assert.equal(calls.approvals.length, 2);
+  assert.equal(calls.approvals[1].code, "482913", "a repeticao trocou o codigo");
+});
+
+test("409 APPROVAL_IN_PROGRESS duas vezes: a frase no lugar, o codigo fica, o confirmar volta; no maximo 2 chamadas", async (t) => {
+  const { calls, props } = setup({
+    approvers: [{ id: "g1", name: "Marcos", role: "Gerente" }, { id: "g2", name: "Luiz", role: "Dono" }],
+    approve: () => {
+      throw refusal(409, { statusCode: 409, code: "APPROVAL_IN_PROGRESS", retryAfterSeconds: 1 });
     },
   });
   const ui = await mount(BillAdjustmentsPanel, props);
@@ -328,13 +350,25 @@ test("aprovacao em andamento (409 APPROVAL_IN_PROGRESS): frase no lugar, o codig
   await click(document.querySelectorAll(".mab-chip")[1]);
   await input($("#bil-mgr-code"), "482913");
   await click($("#bil-mgr-ok"));
-  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"));
+  await act(async () => new Promise((done) => setTimeout(done, 1200)));
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"), "a frase nao apareceu");
   assert.match($(".mab .mab-msg[data-tone='danger']").textContent, /managerApproval\.errBusy/);
+  assert.equal(calls.approvals.length, 2, "mais de uma repeticao automatica");
   assert.equal($("#bil-mgr-code").value, "482913", "o codigo digitado sumiu");
   assert.ok($("#bil-mgr-ok").getAttribute("aria-disabled") !== "true", "o confirmar nao voltou");
   assert.equal(document.querySelectorAll(".mab-chip")[1].getAttribute("aria-checked"), "true", "trocou o gerente");
-  assert.equal(calls.approvals.length, 1, "reenviou sozinho");
+});
+
+test("codigo errado (401) nunca se repete sozinho", async (t) => {
+  const { calls, props } = setup();
+  const ui = await mount(BillAdjustmentsPanel, props);
+  t.after(() => ui.unmount());
+  await fill("55", 0);
+  await click($("#bil-disc-go"));
+  await waitFor(() => $("#bil-mgr-code"));
+  await input($("#bil-mgr-code"), "000000");
   await click($("#bil-mgr-ok"));
-  await waitFor(() => calls.discount.length === 1);
-  assert.deepEqual(calls.approvals[1], { approverId: "g2", code: "482913", action: "bill.discount.high", amountCents: 5500 });
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']"));
+  await new Promise((done) => setTimeout(done, 1300));
+  assert.equal(calls.approvals.length, 1);
 });

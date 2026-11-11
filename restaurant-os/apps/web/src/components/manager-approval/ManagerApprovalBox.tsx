@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Check, Loader2, Lock, User } from "lucide-react";
-import { approvalError, type Approver, type LacksKey, type MgrError } from "./approval-codes";
+import { approvalError, codeOf, type Approver, type LacksKey, type MgrError } from "./approval-codes";
+
+/** A espera da repeticao (retryAfterSeconds do servidor; 1 s, no maximo 3). */
+function retryAfterOf(error: unknown): number {
+  const raw = (error as { payload?: { retryAfterSeconds?: unknown } })?.payload?.retryAfterSeconds;
+  const seconds = typeof raw === "number" && raw > 0 ? raw : 1;
+  return Math.min(3, seconds) * 1000;
+}
 import { RadioGroup } from "./RadioGroup";
 import "./manager-approval.css";
 
@@ -103,7 +110,19 @@ export function ManagerApprovalBox<T>({
     }
     setBusy(true);
     setError(null);
-    approve({ approverId: chosen.id, code, action, amountCents })
+    const input = { approverId: chosen.id, code, action, amountCents };
+    // 409 APPROVAL_IN_PROGRESS: o codigo nao foi verificado nem gasto. UMA
+    // repeticao depois de `retryAfterSeconds` (1 s), ainda "confirmando";
+    // nenhum outro codigo se repete sozinho.
+    approve(input)
+      .catch((first: unknown) => {
+        if (codeOf(first) !== "APPROVAL_IN_PROGRESS") throw first;
+        const wait = retryAfterOf(first);
+        return new Promise<void>((resolve) => setTimeout(resolve, wait)).then(() => {
+          if (!alive.current) throw first;
+          return approve(input);
+        });
+      })
       .then((approval) => {
         if (!alive.current) return;
         setBusy(false);
