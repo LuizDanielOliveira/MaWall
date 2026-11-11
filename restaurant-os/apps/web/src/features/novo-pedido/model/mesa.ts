@@ -382,6 +382,15 @@ export function serviceFeeOf(subtotalCents: number, percent: number) {
   return Math.round(subtotalCents * (percent / 100));
 }
 
+/** A conta da mesa depois de lancar: total, servico, subtotal (itens) e desconto. */
+export type TableProjection = { totalCents: number; serviceCents: number; subtotalCents: number; discountCents: number };
+
+function discountWithin(discountOf: ((subtotalCents: number) => number) | null | undefined, subtotal: number, kept: number): number {
+  if (!discountOf) return kept;
+  const cents = discountOf(subtotal);
+  return cents > subtotal ? 0 : cents;
+}
+
 /**
  * O QUE A CONTA DA MESA FICA DEPOIS DE LANCAR, pela regra do servidor
  * (`recalculateBill` em `orders.service` e `bills.service`):
@@ -395,7 +404,7 @@ export function serviceFeeOf(subtotalCents: number, percent: number) {
  * nao ha projecao exata: `null`, e a tela mostra so os fatos.
  */
 export function projectBill(input: {
-  bill: Pick<SessionBill, "status" | "subtotalCents" | "serviceFeeCents" | "discountCents"> | null;
+  bill: Pick<SessionBill, "status" | "subtotalCents" | "serviceFeeCents" | "discountCents" | "serviceFeeOverridePercent"> | null;
   free: boolean;
   percent: number | null;
   reopening: boolean;
@@ -405,15 +414,24 @@ export function projectBill(input: {
    * filial e vale tambem com a conta pedida (`recalculateBill` do servidor).
    */
   servicePct?: number | null;
-}): { totalCents: number; serviceCents: number } | null {
+  /**
+   * O desconto DESTA conta (Ajustes, `PATCH /bills/:id/discount`), sobre o
+   * subtotal depois de lancar; troca o que a conta tem. Maior que o subtotal
+   * nao entra (o envio trava com o Falta).
+   */
+  discountOf?: ((subtotalCents: number) => number) | null;
+}): TableProjection | null {
   if (input.addCents == null) return null;
-  const override = input.servicePct ?? null;
+  // O servico desta conta: o do ajuste; sem ajuste, o que a conta JA tem
+  // (`serviceFeeOverridePercent`); sem nenhum, o da casa.
+  const override = input.servicePct ?? input.bill?.serviceFeeOverridePercent ?? null;
   const percent = override ?? input.percent;
   if (input.free) {
     // Mesa livre: a conta nasce no envio, aberta e sem desconto.
     if (percent == null) return null;
     const service = serviceFeeOf(input.addCents, percent);
-    return { totalCents: Math.max(input.addCents + service, 0), serviceCents: service };
+    const discount = discountWithin(input.discountOf, input.addCents, 0);
+    return { totalCents: Math.max(input.addCents + service - discount, 0), serviceCents: service, subtotalCents: input.addCents, discountCents: discount };
   }
   const bill = input.bill;
   if (!bill) return null;
@@ -421,7 +439,8 @@ export function projectBill(input: {
   if (open && percent == null) return null;
   const subtotal = bill.subtotalCents + input.addCents;
   const service = open ? serviceFeeOf(subtotal, percent as number) : bill.serviceFeeCents;
-  return { totalCents: Math.max(subtotal + service - bill.discountCents, 0), serviceCents: service };
+  const discount = discountWithin(input.discountOf, subtotal, bill.discountCents);
+  return { totalCents: Math.max(subtotal + service - discount, 0), serviceCents: service, subtotalCents: subtotal, discountCents: discount };
 }
 
 /** Os itens vivos (nao cancelados) dos rascunhos de pedido da sessao. */

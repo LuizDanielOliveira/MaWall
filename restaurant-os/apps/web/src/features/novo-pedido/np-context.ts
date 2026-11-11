@@ -8,8 +8,8 @@ import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
 import type { Picks, PizzaState } from "./model/builder-model";
-import type { SessionBill, SessionLine, TableView } from "./model/mesa";
-import type { Adjustments, AdjustPerms, AdjustTotals, Approval, DiscountState, FeeState, ServiceState } from "./model/adjust";
+import type { SessionBill, SessionLine, TableProjection, TableView } from "./model/mesa";
+import type { Adjustments, AdjustPerms, AdjustTotals, Approval, DiscountPolicy, DiscountState, FeeState, ServiceState } from "./model/adjust";
 import type { AdjustFeatures } from "./model/adjust-payload";
 import type { Approver } from "./api/novo-pedido-client";
 
@@ -57,6 +57,8 @@ export type IntakeState = "known" | "loading" | "error";
 
 export type Ui = {
   view: "menu" | "build" | "conferir" | "ajustes";
+  /** A taxa trocada saiu porque a cotacao mudou (o endereco): a taxa que era, para o aviso. */
+  feeReset?: number | null;
   /**
    * O passo: Cliente (entrega: passo 1 na coluna de trabalho), Cardapio ou
    * Sacola (a sacola so e passo no celular e no tablet em pe).
@@ -143,7 +145,7 @@ export type MesaState = {
   /** A taxa de servico da filial (`settings.view`); sem ela, `null`. */
   servicePercent: number | null;
   /** O que a conta fica depois de lancar (a regra do servidor), ou `null`. */
-  projection: { totalCents: number; serviceCents: number } | null;
+  projection: TableProjection | null;
   /** Os itens da sacola, somados (o valor deste pedido). */
   cartCents: number;
   /** Itens alheios do rascunho da sessao, ainda sem "Enviar junto". */
@@ -262,8 +264,14 @@ export type AdjustCtx = {
   allowDiscounts: boolean;
   /** Ha pelo menos uma secao neste canal: o botao Ajustes aparece. */
   any: boolean;
-  /** O desconto conferido contra os itens de agora. */
+  /** O desconto conferido contra os itens de agora (na Mesa, a conta depois de lancar). */
   discount: DiscountState | null;
+  /** O que o caixa da sozinho (teto em R$ e limite % da filial). */
+  policy: DiscountPolicy;
+  /** A base do desconto: os itens; na Mesa, a conta depois de lancar. */
+  discountBase: number;
+  /** O total com este desconto em centavos no lugar do atual (`null` sem a conta da mesa). */
+  discountAfter: (cents: number) => number | null;
   /** A taxa do gerente (entrega), conferida contra quem esta no teclado. */
   fee: FeeState | null;
   /** O servico desta conta (mesa), conferido contra quem esta no teclado. */
@@ -271,7 +279,7 @@ export type AdjustCtx = {
   /** O servico da filial (`settings.view`); sem ele, `null`. */
   housePct: number | null;
   /** A conta da mesa depois de lancar com este servico (`null` = o da casa). */
-  serviceAfter: (pct: number | null) => { totalCents: number; serviceCents: number } | null;
+  serviceAfter: (pct: number | null) => TableProjection | null;
   /** Os totais com os ajustes (fora da mesa). */
   totals: AdjustTotals;
   /** A taxa cotada (entrega), sem a do gerente. */

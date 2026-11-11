@@ -112,7 +112,7 @@ export type Submit = {
    * reabriu e os itens nao entraram, a conta ja estava pedida (o servidor
    * provou a trava da filial) ou ha cobranca viva na conta.
    */
-  code?: "resumeFailed" | "reopenedNoItems" | "billRequested" | "chargeLive";
+  code?: "resumeFailed" | "reopenedNoItems" | "billRequested" | "chargeLive" | "adjustFailed" | "adjustExpired";
   /** Mensagem do servidor (recusa) ou codigo da falha de recebimento. */
   msg?: string;
   /** Faltou o motivo da carteira (sem caixa aberto). */

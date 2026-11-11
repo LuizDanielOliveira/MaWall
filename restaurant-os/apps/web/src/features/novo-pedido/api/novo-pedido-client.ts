@@ -8,6 +8,7 @@ import {
 import type { DeliveryBody, DirectBody } from "../model/payload";
 import type { SessionBill, TableItemBody } from "../model/mesa";
 import { NP_KEY_PREFIX } from "../model/payload";
+import { randomKey } from "../model/draft";
 
 /*
  * AS CHAMADAS DO NOVO PEDIDO, com a chave de idempotencia vinda de fora.
@@ -169,6 +170,20 @@ export function sessionBill(token: string, tableSessionId: string) {
 }
 
 /**
+ * `PATCH /bills/:id/discount` (contrato 4): o desconto DESTA conta, com o
+ * motivo e o comprovante do gerente (R$ 50 ou mais). Valor absoluto.
+ */
+export function adjustBillDiscount(
+  token: string,
+  billId: string,
+  body: { discountCents: number; reason?: string; note?: string; approvalToken?: string },
+) {
+  // Valor absoluto: uma chave nova por chamada (como o `apiFetch` faria), e a
+  // retentativa rele a conta antes de repetir.
+  return apiFetch<SessionBill>(`/bills/${billId}/discount`, { method: "PATCH", token, body, idempotencyKey: randomKey() });
+}
+
+/**
  * `PATCH /bills/:id/service` (contrato 3): o servico DESTA conta. Valor
  * absoluto (repetir grava o mesmo); `null` volta ao da casa.
  */
@@ -177,7 +192,7 @@ export function adjustBillService(
   billId: string,
   body: { servicePercent: number | null; reason?: string; note?: string; approvalToken?: string },
 ) {
-  return apiFetch<SessionBill>(`/bills/${billId}/service`, { method: "PATCH", token, body });
+  return apiFetch<SessionBill>(`/bills/${billId}/service`, { method: "PATCH", token, body, idempotencyKey: randomKey() });
 }
 
 /**
@@ -190,6 +205,15 @@ export type IntakeContext = {
   store: { paused: boolean; pausedUntil: string | null; openNow: boolean } | null;
   prepMinutes: { min: number | null; max: number | null } | null;
   brands: Array<{ id: string; name: string }>;
+  /**
+   * As regras do desconto que o servidor aplica (pedido do painel, 11/11): o
+   * teto em R$ do caixa sozinho (`FINANCIAL_STEP_UP_DISCOUNT_CENTS`), o limite
+   * % da filial e se a filial da desconto. Ausentes = a tela usa as flags
+   * operacionais e R$ 50.
+   */
+  discountApprovalCents?: number;
+  defaultDiscountLimitPercent?: number;
+  allowDiscounts?: boolean;
 };
 
 export const NO_INTAKE_CONTEXT: IntakeContext = Object.freeze({
@@ -220,6 +244,9 @@ export async function intakeContext(token: string): Promise<IntakeContext> {
       store: value?.store && typeof value.store === "object" ? value.store : null,
       prepMinutes: value?.prepMinutes ?? null,
       brands: Array.isArray(value?.brands) ? value.brands : [],
+      ...(typeof value?.discountApprovalCents === "number" && value.discountApprovalCents > 0 ? { discountApprovalCents: value.discountApprovalCents } : {}),
+      ...(typeof value?.defaultDiscountLimitPercent === "number" ? { defaultDiscountLimitPercent: value.defaultDiscountLimitPercent } : {}),
+      ...(typeof value?.allowDiscounts === "boolean" ? { allowDiscounts: value.allowDiscounts } : {}),
     };
   } catch (error) {
     const status = (error as { status?: unknown })?.status;

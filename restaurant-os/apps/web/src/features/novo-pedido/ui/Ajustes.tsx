@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { AlertTriangle, Banknote, Bike, Check, ChevronDown, ChevronLeft, ChevronUp, Lock, Loader2, Plus, Trash2, Undo2, User, Users } from "lucide-react";
 import { useNp, type Np } from "../np-context";
 import {
+  aloneMaxCents,
+  approvalLive,
   asciiUpper,
   DISCOUNT_APPROVAL_CENTS,
   discountNeedsApproval,
   discountProblem,
+  overBranchLimit,
   feeProblem,
   halfFee,
   limitCents,
@@ -19,6 +22,7 @@ import {
   serviceNeedsApproval,
   serviceProblem,
   SURCHARGE_LABEL_MAX,
+  SURCHARGE_NAMES,
   surchargeProblem,
   type Approval,
   type EditProblem,
@@ -97,12 +101,23 @@ export default function Ajustes() {
   const channel = np.draft.channel;
   const features = np.adjust.features;
   const mesa = channel === "mesa";
-  const discountOn = features.discount && np.adjust.allowDiscounts && !mesa;
+  const kept = np.draft.adjust;
+  const discountOn = features.discount && np.adjust.allowDiscounts && (!mesa || np.adjust.perms.discount);
   const feeOn = features.fee && channel === "entrega";
   const serviceOn = features.service && mesa && np.adjust.perms.discount;
   const surchargeOn = features.surcharge && !mesa;
+  // Guardado com o recurso desligado (ou a filial sem desconto): a linha so
+  // com "Tirar", para o "Falta: tirar o ajuste" ter onde levar.
+  const off: Record<Sec, boolean> = {
+    discount: !discountOn && Boolean(kept?.discount),
+    fee: !feeOn && channel === "entrega" && Boolean(kept?.fee),
+    service: !serviceOn && mesa && Boolean(kept?.service),
+    surcharge: !surchargeOn && !mesa && Boolean(kept?.surcharge),
+  };
+  const shown: Record<Sec, boolean> = { discount: discountOn, fee: feeOn, service: serviceOn, surcharge: surchargeOn };
+  const openNow = open && shown[open] ? open : null;
   const total = mesa ? np.mesa.projection?.totalCents ?? null : np.total;
-  const rowOf = open ? ROW_ID[open] : null;
+  const rowOf = openNow ? ROW_ID[openNow] : null;
   const focusRow = np.act.focus;
 
   // Esc em camadas: com uma secao aberta (o editor ou o gerente), o Esc so a
@@ -114,6 +129,12 @@ export default function Ajustes() {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
+      // A caixa do gerente aberta: o Esc fecha so ela (o editor fica como estava).
+      const cancel = document.querySelector<HTMLButtonElement>("#aj-mgr-cancel");
+      if (cancel) {
+        cancel.click();
+        return;
+      }
       setOpen(null);
       focusRow(rowOf);
     };
@@ -122,7 +143,7 @@ export default function Ajustes() {
   }, [rowOf, focusRow]);
 
   const props = (sec: Sec): SectionProps => ({
-    open: open === sec,
+    open: openNow === sec,
     onToggle: () => {
       setFeedback(null);
       setOpen((current) => (current === sec ? null : sec));
@@ -137,7 +158,7 @@ export default function Ajustes() {
   });
 
   return (
-    <div className="np-build aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={open ? "" : undefined}>
+    <div className="np-build aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={openNow ? "" : undefined}>
       <div className="np-build-head">
         <button type="button" className="np-link np-back" id="aj-back" onClick={np.act.closeAdjust}>
           <ChevronLeft size={18} aria-hidden="true" />
@@ -154,11 +175,92 @@ export default function Ajustes() {
           {feeOn ? <FeeSection {...props("fee")} /> : null}
           {serviceOn ? <ServiceSection {...props("service")} /> : null}
           {surchargeOn ? <SurchargeSection {...props("surcharge")} /> : null}
-          {mesa && !open ? <p className="np-help aj-absent">{t("novoPedido.adjust.service.absent")}</p> : null}
-          {!mesa && features.fee && channel !== "entrega" && !open ? <p className="np-help aj-absent">{t("novoPedido.adjust.fee.absent")}</p> : null}
+          {(Object.keys(off) as Sec[]).filter((sec) => off[sec]).map((sec) => (
+            <OffSection key={sec} sec={sec} feedback={feedback?.sec === sec ? feedback.text : null} onDone={(text) => setFeedback({ sec, text })} />
+          ))}
+          {mesa && !openNow ? <p className="np-help aj-absent">{t("novoPedido.adjust.service.absent")}</p> : null}
+          {!mesa && features.fee && channel !== "entrega" && !openNow ? <p className="np-help aj-absent">{t("novoPedido.adjust.fee.absent")}</p> : null}
         </div>
         <Comanda />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Um ajuste guardado que este servidor (ou a filial) nao aceita agora: a
+ * linha diz e oferece so "Tirar" (o envio espera com "Falta: tirar o ajuste").
+ */
+function OffSection({ sec, feedback, onDone }: { sec: Sec; feedback: string | null; onDone: (text: string) => void }) {
+  const np = useNp();
+  const { t } = np;
+  const title = { discount: "novoPedido.adjust.discount", fee: "novoPedido.adjust.fee.title", service: "novoPedido.adjust.service.title", surcharge: "novoPedido.adjust.extra.title" }[sec];
+  const Icon = { discount: Banknote, fee: Bike, service: Users, surcharge: Plus }[sec];
+  if (feedback) {
+    return (
+      <p className="np-msg aj-fb" data-tone="ok" role="status">
+        <Check size={16} aria-hidden="true" />
+        <span>{feedback}</span>
+      </p>
+    );
+  }
+  return (
+    <div className="aj-sec" data-tone="danger" data-off="">
+      <div className="aj-row aj-row-off" id={ROW_ID[sec].slice(1)}>
+        <Icon size={18} aria-hidden="true" />
+        <b>{t(title)}</b>
+        <span className="v">{t("novoPedido.adjust.offValue")}</span>
+      </div>
+      <div className="aj-acts aj-left">
+        <p className="np-msg aj-fb" data-tone="danger">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>{t("novoPedido.adjust.offWhy")}</span>
+        </p>
+        <button
+          type="button"
+          className="np-btn"
+          data-v="tonal"
+          id={`aj-off-${sec}`}
+          onClick={() => {
+            np.act.setAdjust({ [sec]: null });
+            onDone(t("novoPedido.adjust.offDropped", { what: t(title) }));
+          }}
+        >
+          <Trash2 size={16} aria-hidden="true" />
+          {t("novoPedido.adjust.offDrop")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Um grupo de opcoes (radio): uma parada de Tab (a marcada, ou a primeira) e
+ * as setas andam e escolhem dentro dele.
+ */
+function RadioGroup({ className, label, children }: { className: string; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const radios = [...(ref.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+    const on = radios.findIndex((radio) => radio.getAttribute("aria-checked") === "true");
+    radios.forEach((radio, index) => {
+      radio.tabIndex = index === (on < 0 ? 0 : on) ? 0 : -1;
+    });
+  });
+  const onKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[event.key];
+    if (!step) return;
+    const radios = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const at = radios.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const next = radios[(at + step + radios.length) % radios.length];
+    next.focus();
+    next.click();
+  };
+  return (
+    <div ref={ref} className={className} role="radiogroup" aria-label={label} onKeyDown={onKey}>
+      {children}
     </div>
   );
 }
@@ -223,8 +325,11 @@ function DiscountSection({ open, onToggle, feedback, onDone }: SectionProps) {
   const state = np.adjust.discount;
   const current = np.draft.adjust?.discount ?? null;
   const perms = np.adjust.perms;
-  const alone = perms.discount || perms.discountHigh;
-  let value = alone ? t("novoPedido.adjust.none") : t("novoPedido.adjust.onlyManager");
+  const alone = perms.discount;
+  // O teto do caixa sozinho a vista antes de errar ("sozinho ate R$ 14,36").
+  let value = alone
+    ? t("novoPedido.adjust.aloneShort", { amount: np.money(aloneMaxCents(np.adjust.discountBase, np.adjust.policy)) })
+    : t("novoPedido.adjust.onlyManager");
   let tone: Tone = alone ? undefined : "muted";
   let bad = "";
   if (state && current) {
@@ -232,11 +337,15 @@ function DiscountSection({ open, onToggle, feedback, onDone }: SectionProps) {
     tone = state.ok ? "ok" : "danger";
     bad = state.over
       ? t("novoPedido.adjust.badOver", { amount: np.money(state.baseCents) })
-      : state.overLimit
-        ? t("novoPedido.adjust.badLimit", { amount: np.money(limitCents(state.baseCents, np.adjust.limitPct ?? 0)) })
-        : state.reauth
-          ? t("novoPedido.adjust.badReauth", { amount: np.money(current.approval?.upToCents ?? 0) })
-          : "";
+      : state.reauth
+        ? current.force
+          ? t("novoPedido.adjust.badForce")
+          : current.approval && current.approval.upToCents >= state.cents
+            ? t("novoPedido.adjust.badExpired")
+            : current.approval
+              ? t("novoPedido.adjust.badReauth", { amount: np.money(current.approval.upToCents) })
+              : t("novoPedido.adjust.badManager")
+        : "";
   }
   return (
     <Section
@@ -268,19 +377,25 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   }));
   const [denyAsked, setDenyAsked] = useState(false);
   const perms = np.adjust.perms;
-  const base = itemsTotal(draft.lines);
+  const policy = np.adjust.policy;
+  const base = np.adjust.discountBase;
   const cents = ed.mode === "pct" ? pctOf(base, parsePct(ed.raw)) : moneyOf(ed.raw) ?? 0;
-  const problem = discountProblem({ mode: ed.mode, cents, raw: ed.raw, baseCents: base, reason: ed.reason, limitPct: np.adjust.limitPct });
-  const needs = discountNeedsApproval(cents, perms);
+  const problem = discountProblem({ mode: ed.mode, cents, raw: ed.raw, baseCents: base, reason: ed.reason });
+  // A regra unica (`discountNeedsApproval`), mais o "o servidor pediu o gerente".
+  const needs = Boolean(saved?.force) || discountNeedsApproval(cents, base, perms, policy);
+  // O aprovado e TETO: reabrir e baixar o valor (ou trocar o motivo) reaproveita.
+  const kept = saved?.approval && !saved.force && saved.approval.upToCents >= cents && approvalLive(saved.approval, Date.now()) ? saved.approval : null;
   const canAsk = np.adjust.features.approval;
-  const after = np.total + np.adjust.totals.discountCents - cents;
+  const after = np.adjust.discountAfter(cents) ?? np.total;
   const patch = (next: Partial<Editor>) => setEd((current) => ({ ...current, ...next }));
+  const overLimit = policy.limitPct !== null && overBranchLimit(cents, base, policy.limitPct);
 
-  const apply = (approval: Approval | null) => {
+  const apply = (fresh: Approval | null) => {
     if (problem) {
       patch({ tried: true });
       return;
     }
+    const approval = fresh ?? (needs ? kept : null);
     if (needs && !approval) {
       if (canAsk) patch({ asking: true });
       else patch({ tried: true });
@@ -297,11 +412,18 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   };
 
   if (ed.asking) {
+    const why = !perms.discount
+      ? t("novoPedido.adjust.mgr.whyDeny", { amount: np.money(cents) })
+      : saved?.force
+        ? t("novoPedido.adjust.mgr.whyForce", { amount: np.money(cents) })
+        : cents >= policy.approvalCents
+          ? t("novoPedido.adjust.mgr.whyDiscount", { amount: np.money(cents), cap: np.money(policy.approvalCents) })
+          : t("novoPedido.adjust.mgr.whyLimit", { amount: np.money(cents), pct: policy.limitPct ?? 0 });
     return (
       <ManagerBox
         action={APPROVAL_ACTION.discount}
         amountCents={cents}
-        why={perms.discount ? t("novoPedido.adjust.mgr.whyDiscount", { amount: np.money(cents) }) : t("novoPedido.adjust.mgr.whyDeny", { amount: np.money(cents) })}
+        why={why}
         onCancel={() => {
           patch({ asking: false });
           np.act.focus("#aj-apply");
@@ -313,7 +435,7 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
 
   // Sem a permissao de desconto: so com o gerente (e so se o servidor anuncia
   // a confirmacao no aparelho do caixa).
-  if (!perms.discount && !perms.discountHigh && !denyAsked) {
+  if (!perms.discount && !denyAsked) {
     return (
       <div className="np-box aj-deny" data-tone="warn">
         <p className="np-msg">
@@ -345,37 +467,34 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
 
   const chips = ed.mode === "pct" ? [50, 100, 150] : [500, 1000, 2000];
   const showProblem = problem && (!problem.soft || ed.tried) ? problem : null;
-  const blockedHigh = !problem && needs && !canAsk && ed.tried;
-  const limitPct = np.adjust.limitPct;
+  const blockedHigh = !problem && needs && !kept && !canAsk && ed.tried;
+  const asks = !problem && needs && !kept && canAsk;
+  const aloneText =
+    policy.limitPct !== null
+      ? t("novoPedido.adjust.aloneNote", { pct: policy.limitPct, amount: np.money(limitCents(base, policy.limitPct)), cap: np.money(policy.approvalCents) })
+      : t("novoPedido.adjust.aloneNoteMoney", { cap: np.money(policy.approvalCents) });
   return (
     <>
       <div className="aj-fld">
         <div className="aj-amt">
-          <div className="np-split aj-seg" role="radiogroup" aria-label={t("novoPedido.adjust.modeAria")}>
-            <button
-              type="button"
-              role="radio"
-              data-first=""
-              aria-checked={ed.mode === "brl"}
-              onClick={() => {
-                if (ed.mode !== "brl") patch({ mode: "brl", raw: "" });
-                np.act.focus("#aj-disc-in");
-              }}
-            >
-              {t("novoPedido.adjust.inReais")}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={ed.mode === "pct"}
-              onClick={() => {
-                if (ed.mode !== "pct") patch({ mode: "pct", raw: "" });
-                np.act.focus("#aj-disc-in");
-              }}
-            >
-              {t("novoPedido.adjust.inPct")}
-            </button>
-          </div>
+          <RadioGroup className="np-split aj-seg" label={t("novoPedido.adjust.modeAria")}>
+            {(["brl", "pct"] as const).map((mode, index) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                data-first={index === 0 ? "" : undefined}
+                aria-checked={ed.mode === mode}
+                tabIndex={ed.mode === mode ? 0 : -1}
+                onClick={() => {
+                  if (ed.mode !== mode) patch({ mode, raw: "" });
+                  np.act.focus("#aj-disc-in");
+                }}
+              >
+                {t(mode === "brl" ? "novoPedido.adjust.inReais" : "novoPedido.adjust.inPct")}
+              </button>
+            ))}
+          </RadioGroup>
           <input
             id="aj-disc-in"
             className="np-input aj-in"
@@ -405,18 +524,19 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
           ))}
         </div>
         <p className="aj-calc" aria-live="polite">
-          {cents > 0 && (!problem || problem.soft)
-            ? ed.mode === "pct"
-              ? t("novoPedido.adjust.calcPct", {
-                  amount: np.money(-cents),
-                  pct: pctLabel(parsePct(ed.raw)),
-                  items: np.money(base),
-                  after: np.money(after),
-                })
-              : t("novoPedido.adjust.calcReais", { amount: np.money(-cents), items: np.money(base), after: np.money(after) })
-            : limitPct !== null
-              ? t("novoPedido.adjust.limitNote", { pct: limitPct, amount: np.money(limitCents(base, limitPct)) })
-              : t("novoPedido.adjust.calcIdle", { items: np.money(base) })}
+          {cents > 0 && (!problem || problem.soft) ? (
+            <>
+              <b>{np.money(-cents)}</b>{" "}
+              {ed.mode === "pct"
+                ? t("novoPedido.adjust.calcPct", { pct: pctLabel(parsePct(ed.raw)), items: np.money(base), after: np.money(after) })
+                : t("novoPedido.adjust.calcReais", { items: np.money(base), after: np.money(after) })}
+              {asks && overLimit ? ` ${t("novoPedido.adjust.calcOverLimit", { pct: policy.limitPct ?? 0 })}` : null}
+            </>
+          ) : perms.discount ? (
+            aloneText
+          ) : (
+            t("novoPedido.adjust.calcIdle", { items: np.money(base) })
+          )}
         </p>
       </div>
       <Reasons
@@ -447,11 +567,11 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
           className="np-btn"
           data-v="primary"
           id="aj-apply"
-          aria-disabled={problem || (needs && !canAsk) ? "true" : undefined}
+          aria-disabled={problem || (needs && !kept && !canAsk) ? "true" : undefined}
           onClick={() => apply(null)}
         >
-          {!problem && needs && canAsk ? <Lock size={16} aria-hidden="true" /> : null}
-          {!problem && needs && canAsk
+          {asks ? <Lock size={16} aria-hidden="true" /> : null}
+          {asks
             ? t("novoPedido.adjust.askManager", { amount: np.money(-cents) })
             : !problem && cents > 0
               ? t("novoPedido.adjust.applyAmount", { amount: np.money(-cents) })
@@ -486,7 +606,7 @@ function Reasons({ reason, onChange }: { reason: Reason; onChange: (reason: Reas
   return (
     <div className="aj-fld">
       <span className="np-lbl">{t("novoPedido.adjust.reasonTitle")}</span>
-      <div className="aj-chips" role="radiogroup" aria-label={t("novoPedido.adjust.reasonAria")}>
+      <RadioGroup className="aj-chips" label={t("novoPedido.adjust.reasonAria")}>
         {REASON_CODES.map((code) => (
           <button
             key={code}
@@ -499,7 +619,7 @@ function Reasons({ reason, onChange }: { reason: Reason; onChange: (reason: Reas
             {t(REASON_KEY[code])}
           </button>
         ))}
-      </div>
+      </RadioGroup>
       {reason.code === "other" ? (
         <input
           id="aj-other"
@@ -573,7 +693,7 @@ function FeeEditor({ onDone }: { onDone: (text: string) => void }) {
       else patch({ tried: true });
       return;
     }
-    np.act.setAdjust({ fee: { feeCents: cents, reason: { code: ed.reason.code, other: ed.reason.other.trim() }, approval } });
+    np.act.setAdjust({ fee: { feeCents: cents, reason: { code: ed.reason.code, other: ed.reason.other.trim() }, approval, quotedCents: quoted } });
     const why = reasonText(np, ed.reason);
     onDone(
       approval
@@ -694,7 +814,9 @@ function ServiceSection({ open, onToggle, feedback, onDone }: SectionProps) {
   const house = np.adjust.housePct;
   const after = np.mesa.projection;
   const cents = after ? ` · ${np.money(after.serviceCents)}` : "";
-  let value = house === null ? t("novoPedido.adjust.service.houseUnknown") : `${house}%${cents}`;
+  // Sem ajuste neste rascunho: o que a conta ja tem (outro lancamento ajustou) ou o da casa.
+  const kept = np.mesa.bill?.serviceFeeOverridePercent ?? house;
+  let value = kept === null ? t("novoPedido.adjust.service.houseUnknown") : kept === 0 ? t("novoPedido.adjust.service.noneShort") : `${kept}%${cents}`;
   let tone: Tone = undefined;
   let bad = "";
   if (saved && state) {
@@ -716,9 +838,11 @@ function ServiceEditor({ onDone }: { onDone: (text: string) => void }) {
   const perms = np.adjust.perms;
   const canAsk = np.adjust.features.approval;
   const house = np.adjust.housePct;
+  // O que a conta ja tem (outro lancamento ajustou): o editor comeca nele.
+  const billPct = np.mesa.bill?.serviceFeeOverridePercent ?? null;
   const [ed, setEd] = useState<ServiceEd>(() => ({
-    mode: !saved ? "house" : saved.mode,
-    raw: saved?.mode === "custom" ? String(saved.pct) : "",
+    mode: saved ? saved.mode : billPct === null ? "house" : billPct === 0 ? "none" : "custom",
+    raw: saved?.mode === "custom" ? String(saved.pct) : !saved && billPct ? String(billPct) : "",
     reason: saved?.reason ?? { code: null, other: "" },
     tried: false,
     asking: false,
@@ -733,7 +857,9 @@ function ServiceEditor({ onDone }: { onDone: (text: string) => void }) {
 
   const apply = (approval: Approval | null) => {
     if (ed.mode === "house") {
-      np.act.setAdjust({ service: null });
+      // A conta ja tem servico ajustado: voltar ao da casa e um ajuste (`null`).
+      const adjusted = typeof np.mesa.bill?.serviceFeeOverridePercent === "number";
+      np.act.setAdjust({ service: adjusted ? { mode: "house", pct: house ?? 0, reason: { code: null, other: "" }, approval: null } : null });
       onDone(house === null ? t("novoPedido.adjust.service.backHouseUnknown") : t("novoPedido.adjust.service.backHouse", { pct: house }));
       return;
     }
@@ -780,7 +906,7 @@ function ServiceEditor({ onDone }: { onDone: (text: string) => void }) {
   return (
     <>
       <div className="aj-fld">
-        <div className="aj-chips" role="radiogroup" aria-label={t("novoPedido.adjust.service.title")}>
+        <RadioGroup className="aj-chips" label={t("novoPedido.adjust.service.title")}>
           {modes.map((item, index) => (
             <button
               key={item.mode}
@@ -797,6 +923,8 @@ function ServiceEditor({ onDone }: { onDone: (text: string) => void }) {
               {item.label}
             </button>
           ))}
+        </RadioGroup>
+        <div className="aj-chips">
           {ed.mode === "custom" ? (
             <input
               id="aj-svc-in"
@@ -866,6 +994,11 @@ function ServiceEditor({ onDone }: { onDone: (text: string) => void }) {
 /* ------------------------------ acrescimo ------------------------------ */
 
 const EXTRA_PICKS = ["pack", "extra", "other"] as const;
+
+/** O nome do acrescimo na tela: a traducao das opcoes fixas, ou o digitado. */
+function surchargeName(np: Pick<Np, "t">, adj: { label: string; pick?: string }): string {
+  return adj.pick === "pack" || adj.pick === "extra" ? np.t(EXTRA_KEY[adj.pick]) : adj.label;
+}
 type ExtraPick = (typeof EXTRA_PICKS)[number];
 const EXTRA_KEY: Record<ExtraPick, string> = {
   pack: "novoPedido.adjust.extra.pack",
@@ -877,7 +1010,7 @@ function SurchargeSection({ open, onToggle, feedback, onDone }: SectionProps) {
   const np = useNp();
   const { t } = np;
   const saved = np.draft.adjust?.surcharge ?? null;
-  const value = saved ? t("novoPedido.adjust.extra.summary", { name: saved.label, amount: np.money(saved.cents) }) : t("novoPedido.adjust.none");
+  const value = saved ? t("novoPedido.adjust.extra.summary", { name: surchargeName(np, saved), amount: np.money(saved.cents) }) : t("novoPedido.adjust.none");
   return (
     <Section id="aj-row-extra" icon={<Plus size={18} aria-hidden="true" />} title={t("novoPedido.adjust.extra.title")} value={value} tone={saved ? "ok" : undefined} bad="" feedback={feedback} open={open} onToggle={onToggle}>
       <SurchargeEditor onDone={onDone} />
@@ -889,13 +1022,14 @@ function SurchargeEditor({ onDone }: { onDone: (text: string) => void }) {
   const np = useNp();
   const { t, draft } = np;
   const saved = draft.adjust?.surcharge ?? null;
-  const named = (pick: ExtraPick) => (pick === "other" ? "" : t(EXTRA_KEY[pick]));
   const [ed, setEd] = useState(() => {
-    const pick: ExtraPick = !saved ? "pack" : saved.label === named("pack") ? "pack" : saved.label === named("extra") ? "extra" : "other";
+    const pick: ExtraPick = saved ? saved.pick ?? "other" : "pack";
     return { pick, other: pick === "other" && saved ? saved.label : "", raw: saved ? (saved.cents / 100).toFixed(2).replace(".", ",") : "", tried: false };
   });
   const patch = (next: Partial<typeof ed>) => setEd((current) => ({ ...current, ...next }));
-  const label = ed.pick === "other" ? ed.other : named(ed.pick);
+  // O nome que vai ao servidor e ao papel: o fixo em pt-BR, ou o digitado.
+  const label = ed.pick === "other" ? ed.other : SURCHARGE_NAMES[ed.pick];
+  const shownName = ed.pick === "other" ? ed.other.trim() : t(EXTRA_KEY[ed.pick]);
   const cents = moneyOf(ed.raw);
   const problem = surchargeProblem({ label, raw: ed.raw, cents });
   const showProblem = problem && (!problem.soft || ed.tried) ? problem : null;
@@ -904,14 +1038,14 @@ function SurchargeEditor({ onDone }: { onDone: (text: string) => void }) {
       patch({ tried: true });
       return;
     }
-    np.act.setAdjust({ surcharge: { label: label.trim(), cents } });
-    onDone(t("novoPedido.adjust.extra.applied", { name: label.trim(), amount: np.money(cents) }));
+    np.act.setAdjust({ surcharge: { label: label.trim(), cents, pick: ed.pick } });
+    onDone(t("novoPedido.adjust.extra.applied", { name: shownName, amount: np.money(cents) }));
   };
   return (
     <>
       <div className="aj-fld">
         <span className="np-lbl">{t("novoPedido.adjust.extra.nameTitle")}</span>
-        <div className="aj-chips" role="radiogroup" aria-label={t("novoPedido.adjust.extra.nameAria")}>
+        <RadioGroup className="aj-chips" label={t("novoPedido.adjust.extra.nameAria")}>
           {EXTRA_PICKS.map((pick, index) => (
             <button
               key={pick}
@@ -928,6 +1062,8 @@ function SurchargeEditor({ onDone }: { onDone: (text: string) => void }) {
               {t(EXTRA_KEY[pick])}
             </button>
           ))}
+        </RadioGroup>
+        <div className="aj-chips">
           {ed.pick === "other" ? (
             <input
               id="aj-xname"
@@ -977,7 +1113,7 @@ function SurchargeEditor({ onDone }: { onDone: (text: string) => void }) {
             data-v="ghost"
             onClick={() => {
               np.act.setAdjust({ surcharge: null });
-              onDone(t("novoPedido.adjust.extra.dropped", { name: saved.label }));
+              onDone(t("novoPedido.adjust.extra.dropped", { name: surchargeName(np, saved) }));
             }}
           >
             <Trash2 size={16} aria-hidden="true" />
@@ -1124,7 +1260,7 @@ function ManagerBox({
         </p>
       ) : (
         <div className="aj-mgr-row">
-          <div className="aj-chips" role="radiogroup" aria-label={t("novoPedido.adjust.mgr.who")}>
+          <RadioGroup className="aj-chips" label={t("novoPedido.adjust.mgr.who")}>
             {list.map((person) => (
               <button
                 key={person.id}
@@ -1143,7 +1279,7 @@ function ManagerBox({
                 {person.role ? <small className="aj-role">{person.role}</small> : null}
               </button>
             ))}
-          </div>
+          </RadioGroup>
           <input
             id="aj-mgr-code"
             className="np-input aj-code"
@@ -1174,7 +1310,7 @@ function ManagerBox({
         </p>
       ) : null}
       <div className="aj-acts">
-        <button type="button" className="np-btn" data-v="ghost" onClick={onCancel}>
+        <button type="button" className="np-btn" data-v="ghost" id="aj-mgr-cancel" onClick={onCancel}>
           {t("novoPedido.adjust.mgr.cancel")}
         </button>
         <button
@@ -1203,11 +1339,16 @@ function comandaRows(np: Pick<Np, "t" | "draft" | "adjust" | "total" | "money" |
     // A pre-conta da mesa: a conta depois de lancar, o servico e o total.
     const after = np.mesa.projection;
     const saved = np.draft.adjust?.service ?? null;
-    const pct = saved ? (saved.mode === "none" ? 0 : saved.pct) : np.adjust.housePct;
-    if (after) rows.push({ label: PAPER.tableBill, value: money(after.totalCents - after.serviceCents) });
+    const pct = saved ? (saved.mode === "none" ? 0 : saved.pct) : np.mesa.bill?.serviceFeeOverridePercent ?? np.adjust.housePct;
+    if (after) rows.push({ label: PAPER.tableBill, value: money(after.subtotalCents) });
     if (pct !== null) {
       const label = pct === 0 ? PAPER.noService : `${PAPER.service} ${pct}%`;
-      rows.push({ label: saved ? `${label} (${paperReason(saved.reason)})` : label, value: after ? money(after.serviceCents) : "--" });
+      rows.push({ label: saved && saved.mode !== "house" ? `${label} (${paperReason(saved.reason)})` : label, value: after ? money(after.serviceCents) : "--" });
+    }
+    const discount = np.adjust.discount;
+    const kept = np.draft.adjust?.discount;
+    if (discount && kept && !discount.over) {
+      rows.push({ label: `${PAPER.discount} (${paperReason(kept.reason)})`, value: money(-discount.cents) });
     }
     rows.push({ label: PAPER.total, value: after ? np.money(after.totalCents) : "--", big: true });
     return rows;
@@ -1242,7 +1383,7 @@ function Comanda() {
   const adjust = np.draft.adjust;
   const mesa = np.draft.channel === "mesa";
   const names = [
-    mesa ? null : adjust?.discount?.approval?.byName,
+    adjust?.discount?.approval?.byName,
     np.draft.channel === "entrega" ? adjust?.fee?.approval?.byName : null,
     mesa ? adjust?.service?.approval?.byName : null,
   ].filter(

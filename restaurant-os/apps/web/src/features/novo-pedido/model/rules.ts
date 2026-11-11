@@ -16,7 +16,7 @@
 import { isFrozen, sentKeys, type Channel, type Draft, type Line } from "./draft";
 import { addressOf, clientMissing, deliveryFee, deliveryNoteRoom, noteSize } from "./entrega";
 import type { TableView } from "./mesa";
-import { adjustedTotal, adjustMissing, discountState, feeState, serviceState, type AdjustPerms } from "./adjust";
+import { adjustedTotal, adjustMissing, DEFAULT_DISCOUNT_POLICY, discountState, feeState, serviceState, type AdjustPerms, type DiscountPolicy } from "./adjust";
 
 export type MissingCode =
   | "finishBuild"
@@ -156,11 +156,16 @@ export type RuleContext = {
    * anunciou o desconto (`order-discount`). Sem o anuncio, o desconto que ja
    * estava no rascunho nunca sai calado: o envio espera tirar.
    */
-  adjust?: { perms: AdjustPerms; discount: boolean; fee?: boolean; surcharge?: boolean; service?: boolean; limitPct?: number | null };
+  adjust?: { perms: AdjustPerms; discount: boolean; fee?: boolean; surcharge?: boolean; service?: boolean; limitPct?: number | null; approvalCents?: number; mesaBase?: number | null };
 };
 
 /** Permissoes que nao mexem no total (o total nao depende de quem aprova). */
 const TOTAL_PERMS: AdjustPerms = { discount: true, discountHigh: true, fee: true, service: true };
+
+/** A politica do desconto que a filial e o servidor anunciaram (a regra unica: `discountNeedsApproval`). */
+function policyOf(ctx: RuleContext): DiscountPolicy {
+  return { approvalCents: ctx.adjust?.approvalCents ?? DEFAULT_DISCOUNT_POLICY.approvalCents, limitPct: ctx.adjust?.limitPct ?? null };
+}
 
 export const onlyDigits = (value: string) => String(value || "").replace(/\D/g, "");
 
@@ -363,7 +368,7 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   // o gerente aprovou pede o gerente de novo (Ajustes, decisao do dono).
   if (channel !== "mesa" && draft.adjust?.discount && !isFrozen(draft)) {
     if (ctx.adjust && !ctx.adjust.discount) return { code: "adjustOff", focus: "adjust" };
-    const state = discountState(draft.adjust.discount, itemsTotal(draft.lines), ctx.adjust?.perms ?? TOTAL_PERMS, ctx.adjust?.limitPct ?? null);
+    const state = discountState(draft.adjust.discount, itemsTotal(draft.lines), ctx.adjust?.perms ?? TOTAL_PERMS, policyOf(ctx));
     const code = adjustMissing(state);
     if (code) return { code, count: state?.cents, focus: "adjust" };
   }
@@ -384,6 +389,17 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
     if (ctx.adjust && (ctx.adjust.service === false || !ctx.adjust.perms.discount)) return { code: "adjustOff", focus: "adjust" };
     const service = serviceState(draft.adjust.service, ctx.adjust?.perms ?? TOTAL_PERMS);
     if (service?.reauth) return { code: "approveService", count: service.pct, focus: "adjust" };
+  }
+  // O desconto da conta da mesa: sobre a conta depois de lancar (a base vem
+  // da projecao); sem a base (sem `bill.view`), quem confere e o servidor.
+  if (channel === "mesa" && draft.adjust?.discount && !isFrozen(draft)) {
+    if (ctx.adjust && (!ctx.adjust.discount || !ctx.adjust.perms.discount)) return { code: "adjustOff", focus: "adjust" };
+    const base = ctx.adjust?.mesaBase;
+    if (typeof base === "number") {
+      const state = discountState(draft.adjust.discount, base, ctx.adjust?.perms ?? TOTAL_PERMS, policyOf(ctx));
+      const code = adjustMissing(state);
+      if (code) return { code, count: state?.cents, focus: "adjust" };
+    }
   }
   const name = draft.customer.name.trim();
   if ((channel === "retirada" || channel === "balcao") && name.length === 1) {

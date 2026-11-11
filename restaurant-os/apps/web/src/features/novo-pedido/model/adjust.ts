@@ -25,7 +25,7 @@ export const SERVICE_MAX_PCT = 20;
 /** Motivo "Outro": de 3 a 60 letras. */
 export const REASON_MIN = 3;
 export const REASON_MAX = 60;
-export const SURCHARGE_LABEL_MIN = 3;
+export const SURCHARGE_LABEL_MIN = 1;
 export const SURCHARGE_LABEL_MAX = 24;
 /** Teto da taxa de entrega trocada (contrato 2). */
 export const FEE_MAX_CENTS = 50000;
@@ -56,10 +56,35 @@ export type DiscountAdj = {
   value: number;
   reason: Reason;
   approval: Approval | null;
+  /** O servidor recusou por falta do gerente (`APPROVAL_REQUIRED`): so com o comprovante. */
+  force?: boolean;
 };
-export type FeeAdj = { feeCents: number; reason: Reason; approval: Approval | null };
-export type ServiceAdj = { mode: "none" | "custom"; pct: number; reason: Reason; approval: Approval | null };
-export type SurchargeAdj = { label: string; cents: number };
+/** `quotedCents`: a cotacao sobre a qual o gerente trocou (mudou o endereco, a troca sai). */
+export type FeeAdj = { feeCents: number; reason: Reason; approval: Approval | null; force?: boolean; quotedCents?: number };
+/**
+ * O servico desta conta: "none" (tirar), "custom" (outro %) ou "house"
+ * (voltar ao da casa uma conta que JA tem servico ajustado: `servicePercent:
+ * null`, sem motivo nem gerente).
+ */
+export type ServiceAdj = { mode: "none" | "custom" | "house"; pct: number; reason: Reason; approval: Approval | null };
+/**
+ * O acrescimo: `label` e o nome que VAI para o servidor e para a comanda;
+ * `pick` diz qual opcao (as fixas viajam sempre em pt-BR: "Embalagem", "Taxa
+ * extra"; a tela mostra a traducao).
+ */
+export type SurchargePick = "pack" | "extra" | "other";
+export type SurchargeAdj = { label: string; cents: number; pick?: SurchargePick };
+
+/** Os nomes fixos do acrescimo, como o papel imprime (pt-BR em qualquer idioma da tela). */
+export const SURCHARGE_NAMES = Object.freeze({ pack: "Embalagem", extra: "Taxa extra" });
+
+/** Nomes que ja sao de outra linha da conta (o servidor recusa: SURCHARGE_NAME_RESERVED). */
+const RESERVED_SURCHARGE = ["taxa de entrega", "outros valores do canal"];
+
+export function reservedSurcharge(label: string): boolean {
+  const folded = label.trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  return RESERVED_SURCHARGE.includes(folded);
+}
 
 export type Adjustments = {
   discount: DiscountAdj | null;
@@ -118,14 +143,37 @@ export function discountCentsOf(adj: Pick<DiscountAdj, "mode" | "value">, baseCe
 }
 
 /**
- * O desconto pede o comprovante do gerente para quem esta no teclado? De
- * R$ 50 em diante, SEMPRE (o gerente no teclado confirma com o proprio codigo:
- * sem o comprovante o servidor pediria o step-up dele, contrato 2); abaixo,
- * so quem nao tem `bill.discount.apply`.
+ * O QUE O CAIXA DA SOZINHO (decisao do dono, 11/11/2026: "Gerente pode
+ * passar"). `approvalCents` e o teto em R$ do servidor (anunciado no
+ * `intake-context`; sem anuncio, R$ 50); `limitPct` e o
+ * `defaultDiscountLimitPercent` da filial (% dos ITENS; `null` = nao se sabe).
  */
-export function discountNeedsApproval(cents: number, perms: AdjustPerms): boolean {
-  if (cents >= DISCOUNT_APPROVAL_CENTS) return true;
-  return !perms.discount;
+export type DiscountPolicy = { approvalCents: number; limitPct: number | null };
+export const DEFAULT_DISCOUNT_POLICY: DiscountPolicy = Object.freeze({ approvalCents: DISCOUNT_APPROVAL_CENTS, limitPct: null });
+
+/**
+ * A REGRA UNICA do desconto: pede o comprovante do gerente? Sim quando quem
+ * esta no teclado nao tem `bill.discount.apply`, quando chega ao teto em R$
+ * (o gerente no teclado tambem confirma com o proprio codigo: sem comprovante
+ * o servidor pediria o step-up dele) ou quando passa do limite % da filial.
+ * Com o comprovante (teto >= desconto), vale ate 100% dos itens.
+ */
+export function discountNeedsApproval(cents: number, baseCents: number, perms: AdjustPerms, policy: DiscountPolicy = DEFAULT_DISCOUNT_POLICY): boolean {
+  if (!perms.discount) return true;
+  if (cents >= policy.approvalCents) return true;
+  return policy.limitPct !== null && overBranchLimit(cents, baseCents, policy.limitPct);
+}
+
+/** O teto do caixa sozinho em centavos (o menor entre o limite % e o teto em R$ menos 1 centavo). */
+export function aloneMaxCents(baseCents: number, policy: DiscountPolicy): number {
+  const byMoney = policy.approvalCents - 1;
+  return policy.limitPct === null ? byMoney : Math.min(byMoney, limitCents(baseCents, policy.limitPct));
+}
+
+/** Passa do limite da filial? A MESMA conta do servidor: `(desconto / base) * 100 > %`. */
+export function overBranchLimit(cents: number, baseCents: number, limitPct: number): boolean {
+  const percent = baseCents > 0 ? (cents / baseCents) * 100 : 0;
+  return percent > limitPct;
 }
 
 export type DiscountState = {
@@ -133,32 +181,39 @@ export type DiscountState = {
   baseCents: number;
   /** Maior que os itens de agora: trava o envio, nunca corta. */
   over: boolean;
-  /** Passa do limite da filial (`defaultDiscountLimitPercent`): o servidor recusaria. */
+  /** Passa do limite da filial (`defaultDiscountLimitPercent`): so com o gerente. */
   overLimit: boolean;
   /** Passou do que o gerente aprovou (ou nunca teve aprovacao): confirmar de novo. */
   reauth: boolean;
   ok: boolean;
 };
 
-/** O desconto aplicado, conferido contra os itens de AGORA. */
+/**
+ * O desconto aplicado, conferido contra os itens de AGORA e contra a validade
+ * do comprovante (`now`): o "Falta" pede o gerente antes do envio. `force` =
+ * o servidor disse que falta o gerente (`APPROVAL_REQUIRED`).
+ */
 export function discountState(
   adj: DiscountAdj | null | undefined,
   baseCents: number,
   perms: AdjustPerms,
-  limitPct: number | null = null,
+  policy: DiscountPolicy = DEFAULT_DISCOUNT_POLICY,
+  now: number = Date.now(),
 ): DiscountState | null {
   if (!adj) return null;
   const cents = discountCentsOf(adj, baseCents);
   const over = cents > baseCents;
-  const overLimit = !over && limitPct !== null && cents > limitCents(baseCents, limitPct);
-  const approved = adj.approval !== null && adj.approval.upToCents >= cents;
-  const reauth = discountNeedsApproval(cents, perms) && !approved;
-  return { cents, baseCents, over, overLimit, reauth, ok: !over && !overLimit && !reauth };
+  const overLimit = !over && policy.limitPct !== null && overBranchLimit(cents, baseCents, policy.limitPct);
+  const approved = adj.approval !== null && adj.approval.upToCents >= cents && approvalLive(adj.approval, now);
+  const reauth = (Boolean(adj.force) || discountNeedsApproval(cents, baseCents, perms, policy)) && !approved;
+  return { cents, baseCents, over, overLimit, reauth, ok: !over && !reauth };
 }
 
-/** O teto da filial em centavos (20% de R$ 63,90 = R$ 12,78), para baixo. */
+/** O teto da filial em centavos (20% de R$ 63,90 = R$ 12,78): o maior que o servidor aceita. */
 export function limitCents(baseCents: number, limitPct: number): number {
-  return Math.floor((baseCents * limitPct) / 100);
+  let cents = Math.floor((baseCents * limitPct) / 100);
+  while (cents > 0 && overBranchLimit(cents, baseCents, limitPct)) cents -= 1;
+  return cents;
 }
 
 /** O que entra no total: o desconto valido (maior que os itens = 0 no total, e trava). */
@@ -190,6 +245,7 @@ export type EditProblem = {
     | "servicePct"
     | "sameService"
     | "nameSurcharge"
+    | "reservedSurcharge"
     | "surchargeMax";
   /** Valor para o texto (a base dos itens, o teto). */
   cents?: number;
@@ -206,16 +262,11 @@ export function discountProblem(input: {
   raw: string;
   baseCents: number;
   reason: Reason;
-  /** O limite da filial em % (`defaultDiscountLimitPercent`), quando se sabe. */
-  limitPct?: number | null;
 }): EditProblem | null {
   if (!String(input.raw ?? "").trim()) return { key: input.mode === "pct" ? "sayPct" : "sayValue", soft: true };
   if (input.mode === "pct" && parsePct(input.raw) > 1000) return { key: "pctMax" };
   if (input.cents <= 0) return { key: "positive" };
   if (input.cents > input.baseCents) return { key: "overItems", cents: input.baseCents };
-  if (input.limitPct != null && input.cents > limitCents(input.baseCents, input.limitPct)) {
-    return { key: "overLimit", cents: limitCents(input.baseCents, input.limitPct), pct: input.limitPct };
-  }
   return reasonProblem(input.reason);
 }
 
@@ -248,10 +299,10 @@ export type FeeState = {
 };
 
 /** A taxa trocada, conferida contra quem esta no teclado (nula sem cotacao). */
-export function feeState(adj: FeeAdj | null | undefined, quotedCents: number | null, perms: AdjustPerms): FeeState | null {
+export function feeState(adj: FeeAdj | null | undefined, quotedCents: number | null, perms: AdjustPerms, now: number = Date.now()): FeeState | null {
   if (!adj || quotedCents === null) return null;
-  const approved = adj.approval !== null && adj.approval.upToCents === adj.feeCents;
-  const reauth = !perms.fee && !approved;
+  const approved = adj.approval !== null && adj.approval.upToCents === adj.feeCents && approvalLive(adj.approval, now);
+  const reauth = (!perms.fee || Boolean(adj.force)) && !approved;
   return { cents: adj.feeCents, quotedCents, reauth, ok: !reauth };
 }
 
@@ -264,7 +315,7 @@ export function halfFee(quotedCents: number): number {
 
 /** O % de servico que vale: o do ajuste, ou o da casa. */
 export function servicePct(adj: ServiceAdj | null | undefined, housePct: number | null): number | null {
-  if (!adj) return housePct;
+  if (!adj || adj.mode === "house") return housePct;
   return adj.mode === "none" ? 0 : adj.pct;
 }
 
@@ -285,10 +336,11 @@ export type ServiceState = {
 };
 
 /** O servico ajustado, conferido contra quem esta no teclado. */
-export function serviceState(adj: ServiceAdj | null | undefined, perms: AdjustPerms): ServiceState | null {
+export function serviceState(adj: ServiceAdj | null | undefined, perms: AdjustPerms, now: number = Date.now()): ServiceState | null {
   if (!adj) return null;
   const pct = adj.mode === "none" ? 0 : adj.pct;
-  const approved = adj.approval !== null && adj.approval.upToCents === pct;
+  if (adj.mode === "house") return { pct, reauth: false, ok: true };
+  const approved = adj.approval !== null && adj.approval.upToCents === pct && approvalLive(adj.approval, now);
   const reauth = serviceNeedsApproval(adj.mode, perms) && !approved;
   return { pct, reauth, ok: !reauth };
 }
@@ -311,6 +363,7 @@ export function serviceProblem(input: { mode: ServiceAdj["mode"] | "house"; raw:
 export function surchargeProblem(input: { label: string; raw: string; cents: number | null }): EditProblem | null {
   const label = input.label.trim();
   if (label.length < SURCHARGE_LABEL_MIN || label.length > SURCHARGE_LABEL_MAX) return { key: "nameSurcharge", soft: !label };
+  if (reservedSurcharge(label)) return { key: "reservedSurcharge" };
   if (!String(input.raw ?? "").trim() || input.cents === null) return { key: "sayValue", soft: true };
   if (input.cents <= 0) return { key: "positive" };
   if (input.cents > SURCHARGE_MAX_CENTS) return { key: "surchargeMax", cents: SURCHARGE_MAX_CENTS };
@@ -355,7 +408,7 @@ export function adjustedTotal(input: {
 /** O Falta dos ajustes: desconto maior que os itens, ou o gerente que falta. */
 export function adjustMissing(state: DiscountState | null): "adjustDiscount" | "approveDiscount" | null {
   if (!state) return null;
-  if (state.over || state.overLimit) return "adjustDiscount";
+  if (state.over) return "adjustDiscount";
   if (state.reauth) return "approveDiscount";
   return null;
 }

@@ -9,7 +9,7 @@
  *
  * Comentario sem acento (catraca de i18n).
  */
-import { discountCentsOf, type Adjustments, type Reason, type ReasonCode, type ServiceAdj } from "./adjust";
+import { discountCentsOf, type Adjustments, type DiscountAdj, type Reason, type ReasonCode, type ServiceAdj } from "./adjust";
 
 /** Os recursos que o servidor anuncia em `GET /orders/intake-context`. */
 export const ADJUST_FEATURE = Object.freeze({
@@ -135,12 +135,28 @@ export function canonicalAdjustments(fields: AdjustmentFields): unknown[] {
 }
 
 /** O corpo do `PATCH /bills/:id/service` (contrato 3): o % exato, o motivo e o comprovante. */
-export function serviceBody(adj: ServiceAdj): { servicePercent: number; reason: ReasonBody; note?: string; approvalToken?: string } {
+export function serviceBody(adj: ServiceAdj): { servicePercent: number | null; reason?: ReasonBody; note?: string; approvalToken?: string } {
+  // Voltar ao da casa: `null`, sem motivo nem aprovacao (contrato 3).
+  if (adj.mode === "house") return { servicePercent: null };
   const reason = reasonBody(adj.reason);
   return {
     servicePercent: adj.mode === "none" ? 0 : adj.pct,
     reason: reason.reason,
     ...(reason.note ? { note: reason.note } : {}),
     ...(adj.mode === "custom" && adj.approval ? { approvalToken: adj.approval.token } : {}),
+  };
+}
+
+/**
+ * O corpo do `PATCH /bills/:id/discount` (contrato 4): o desconto em centavos
+ * sobre a conta de AGORA (o % ja calculado), o motivo e o comprovante.
+ */
+export function billDiscountBody(adj: DiscountAdj, cents: number): { discountCents: number; reason: ReasonBody; note?: string; approvalToken?: string } {
+  const reason = reasonBody(adj.reason);
+  return {
+    discountCents: cents,
+    reason: reason.reason,
+    ...(reason.note ? { note: reason.note } : {}),
+    ...(adj.approval ? { approvalToken: adj.approval.token } : {}),
   };
 }

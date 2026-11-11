@@ -19,7 +19,7 @@ const CAIXA = { discount: true, discountHigh: false, fee: false, service: false 
 const GERENTE = { discount: true, discountHigh: true, fee: true, service: true };
 const SEM = { discount: false, discountHigh: false, fee: false, service: false };
 const motivo = (code = "courtesy", other = "") => ({ code, other });
-const aprovado = (upToCents) => ({ token: "tk", byId: "g1", byName: "Marcos", upToCents, at: 1 });
+const aprovado = (upToCents) => ({ token: "tk", byId: "g1", byName: "Marcos", upToCents, at: Date.now() });
 
 test("% arredonda ao centavo mais proximo, meio centavo sobe (12,5% de R$ 45,10 = R$ 5,64)", () => {
   assert.equal(adj.parsePct("12,5"), 125);
@@ -88,13 +88,16 @@ test("R$ depois de tirar item: maior que os itens TRAVA (Falta: ajustar o descon
 });
 
 test("R$ 49,99 e do caixa; R$ 50 pede o gerente; aprovado ate R$ 55 vale ate R$ 55", () => {
-  assert.ok(!adj.discountNeedsApproval(4999, CAIXA));
-  assert.ok(adj.discountNeedsApproval(5000, CAIXA));
+  assert.ok(!adj.discountNeedsApproval(4999, 90000, CAIXA));
+  assert.ok(adj.discountNeedsApproval(5000, 90000, CAIXA));
   // O gerente no teclado tambem confirma com o proprio codigo (sem o
   // comprovante, o servidor pediria o step-up dele: contrato 2).
-  assert.ok(adj.discountNeedsApproval(5000, GERENTE));
-  assert.ok(!adj.discountNeedsApproval(4999, GERENTE));
-  assert.ok(adj.discountNeedsApproval(100, SEM));
+  assert.ok(adj.discountNeedsApproval(5000, 90000, GERENTE));
+  assert.ok(!adj.discountNeedsApproval(4999, 90000, GERENTE));
+  assert.ok(adj.discountNeedsApproval(100, 90000, SEM));
+  // O teto em R$ e o do servidor quando ele anuncia (R$ 30 no ambiente).
+  assert.ok(adj.discountNeedsApproval(3000, 90000, CAIXA, { approvalCents: 3000, limitPct: null }));
+  assert.ok(!adj.discountNeedsApproval(2999, 90000, CAIXA, { approvalCents: 3000, limitPct: null }));
   const sem = { mode: "brl", value: 5500, reason: motivo(), approval: null };
   assert.equal(adj.adjustMissing(adj.discountState(sem, 9000, CAIXA)), "approveDiscount");
   const com = { ...sem, approval: aprovado(5500) };
@@ -105,28 +108,36 @@ test("R$ 49,99 e do caixa; R$ 50 pede o gerente; aprovado ate R$ 55 vale ate R$ 
   assert.ok(adj.discountState(pct, 10100, CAIXA).reauth); // 50,50
 });
 
-test("limite da filial (20%): o editor diz o teto; o R$ que passa depois de tirar item trava", () => {
-  // 20% de R$ 63,90 = R$ 12,78.
+test("limite da filial (20%) - decisao do dono 'gerente pode passar': dentro, o caixa sozinho; acima, o gerente; aprovado vale ate 100%", () => {
+  const P20 = { approvalCents: 5000, limitPct: 20 };
+  // 20% de R$ 63,90 = R$ 12,78: dentro do limite e abaixo de R$ 50, o caixa sozinho.
   assert.equal(adj.limitCents(6390, 20), 1278);
-  const over = adj.discountProblem({ mode: "brl", cents: 1300, raw: "13", baseCents: 6390, reason: motivo(), limitPct: 20 });
-  assert.equal(over?.key, "overLimit");
-  assert.equal(over?.cents, 1278);
-  assert.ok(adj.discountProblem({ mode: "brl", cents: 1278, raw: "12,78", baseCents: 6390, reason: motivo(), limitPct: 20 }) === null);
-  const state = adj.discountState({ mode: "brl", value: 1200, reason: motivo(), approval: null }, 4490, CAIXA, 20);
+  assert.ok(!adj.discountNeedsApproval(1278, 6390, CAIXA, P20));
+  // Acima do limite: pede o gerente (nao e erro, e o caminho).
+  assert.ok(adj.discountNeedsApproval(1279, 6390, CAIXA, P20));
+  assert.ok(adj.discountProblem({ mode: "brl", cents: 1300, raw: "13", baseCents: 6390, reason: motivo() }) === null);
+  // R$ 49,99 a 25% com limite de 20%: pede o gerente.
+  assert.ok(adj.discountNeedsApproval(4999, 19996, CAIXA, P20));
+  // O R$ que passa do limite depois de tirar item: falta o gerente (nao trava como erro).
+  const state = adj.discountState({ mode: "brl", value: 1200, reason: motivo(), approval: null }, 4490, CAIXA, P20);
   assert.ok(state.overLimit);
-  assert.equal(adj.adjustMissing(state), "adjustDiscount");
+  assert.equal(adj.adjustMissing(state), "approveDiscount");
+  // Aprovado (teto >= desconto): vale ate 100% dos itens.
+  const tudo = { mode: "pct", value: 1000, reason: motivo(), approval: aprovado(6390) };
+  assert.ok(adj.discountState(tudo, 6390, CAIXA, P20).ok);
+  // O teto do caixa sozinho: o menor entre o limite e R$ 49,99.
+  assert.equal(adj.aloneMaxCents(6390, P20), 1278);
+  assert.equal(adj.aloneMaxCents(90000, P20), 4999);
+  assert.equal(adj.aloneMaxCents(90000, { approvalCents: 5000, limitPct: null }), 4999);
 });
 
-test("troco depois do desconto: o total que conta e o com desconto", () => {
-  const t = adj.adjustedTotal({
-    itemsCents: 6390,
-    quotedFeeCents: null,
-    channel: "balcao",
-    perms: CAIXA,
-    adjust: { ...adj.NO_ADJUSTMENTS, discount: { mode: "brl", value: 1000, reason: motivo(), approval: null } },
-  });
-  assert.equal(t.totalCents, 5390);
-  assert.equal(10000 - t.totalCents, 4610);
+test("comprovante vencido no rascunho: o desconto, a taxa e o servico pedem o gerente ANTES do envio", () => {
+  const velho = { ...aprovado(5500), at: Date.now() - 400_000 };
+  assert.ok(adj.discountState({ mode: "brl", value: 5500, reason: motivo(), approval: velho }, 9000, CAIXA).reauth);
+  assert.ok(adj.feeState({ feeCents: 250, reason: motivo(), approval: { ...velho, upToCents: 250 } }, 500, CAIXA).reauth);
+  assert.ok(adj.serviceState({ mode: "custom", pct: 12, reason: motivo(), approval: { ...velho, upToCents: 12 } }, CAIXA).reauth);
+  // O servidor disse que falta o gerente (APPROVAL_REQUIRED): so com o comprovante.
+  assert.ok(adj.discountState({ mode: "brl", value: 1000, reason: motivo(), approval: null, force: true }, 9000, CAIXA).reauth);
 });
 
 test("taxa: so o gerente; Gratis e Metade; a taxa nao muda sozinha; mesma taxa recusa", () => {
@@ -209,7 +220,11 @@ test("comprovante do gerente: 300 s, com margem de 10 s para a viagem do envio",
 test("acrescimo: ate R$ 50, um so, fora da mesa, com nome de 3 letras ou mais", () => {
   assert.equal(adj.surchargeProblem({ label: "Embalagem", raw: "2", cents: 200 }), null);
   assert.equal(adj.surchargeProblem({ label: "Embalagem", raw: "50,01", cents: 5001 })?.key, "surchargeMax");
-  assert.equal(adj.surchargeProblem({ label: "ab", raw: "2", cents: 200 })?.key, "nameSurcharge");
+  // O nome vai de 1 a 24 (contrato); os nomes de outra linha da conta, nao.
+  assert.equal(adj.surchargeProblem({ label: "ab", raw: "2", cents: 200 }), null);
+  assert.equal(adj.surchargeProblem({ label: " ", raw: "2", cents: 200 })?.key, "nameSurcharge");
+  assert.equal(adj.surchargeProblem({ label: "Taxa de Entrega", raw: "2", cents: 200 })?.key, "reservedSurcharge");
+  assert.equal(adj.surchargeProblem({ label: "outros valores do canal", raw: "2", cents: 200 })?.key, "reservedSurcharge");
   const t = adj.adjustedTotal({
     itemsCents: 6390,
     quotedFeeCents: null,
@@ -248,4 +263,38 @@ test("taxa trocada: o caixa so com a aprovacao da taxa EXATA; o gerente sozinho;
 test("nome do acrescimo: de 3 a 24 letras (o servidor guarda ate 24)", () => {
   assert.equal(adj.surchargeProblem({ label: "x".repeat(24), raw: "3", cents: 300 }), null);
   assert.equal(adj.surchargeProblem({ label: "x".repeat(25), raw: "3", cents: 300 }).key, "nameSurcharge");
+});
+
+test("limite da filial: a MESMA conta do servidor ((desconto / base) * 100 > %), numa regra so", () => {
+  // 20% de R$ 71,80 = R$ 14,36: passa; R$ 14,37 nao.
+  assert.equal(adj.limitCents(7180, 20), 1436);
+  assert.ok(!adj.overBranchLimit(1436, 7180, 20));
+  assert.ok(adj.overBranchLimit(1437, 7180, 20));
+  // O teto exibido nunca e recusado pelo servidor (varredura de bases e %).
+  for (let base = 1; base < 6000; base += 7) {
+    for (const pct of [5, 10, 15, 20, 33]) assert.ok(!adj.overBranchLimit(adj.limitCents(base, pct), base, pct), `${base} ${pct}`);
+  }
+  // O gerente confirmando passa do limite (decisao do dono, 11/11).
+  const alto = { mode: "brl", value: 6000, reason: motivo(), approval: aprovado(6000) };
+  assert.ok(adj.discountState(alto, 9000, CAIXA, { approvalCents: 5000, limitPct: 20 }).ok, "o aprovado nao passou do limite");
+});
+
+test("desconto da conta da mesa: sobre a conta depois de lancar, troca o que a conta tem", () => {
+  const conta = { status: "OPEN", subtotalCents: 3890, serviceFeeCents: 389, discountCents: 500 };
+  const dez = (sub) => adj.discountCentsOf({ mode: "brl", value: 1000 }, sub);
+  const p = mesaModel.projectBill({ bill: conta, free: false, percent: 10, reopening: false, addCents: 3690, discountOf: dez });
+  // 3890 + 3690 = 7580; servico 758; desconto 1000 (no lugar dos 500 da conta).
+  assert.equal(p.subtotalCents, 7580);
+  assert.equal(p.discountCents, 1000);
+  assert.equal(p.totalCents, 7338);
+  // Sem o ajuste, fica o desconto que a conta tem.
+  assert.equal(mesaModel.projectBill({ bill: conta, free: false, percent: 10, reopening: false, addCents: 3690 }).totalCents, 7838);
+  // 10% da conta inteira: 758.
+  const pct = mesaModel.projectBill({ bill: conta, free: false, percent: 10, reopening: false, addCents: 3690, discountOf: (sub) => adj.pctOf(sub, 100) });
+  assert.equal(pct.discountCents, 758);
+  // Maior que a conta nao entra (o envio trava).
+  const demais = mesaModel.projectBill({ bill: conta, free: false, percent: 10, reopening: false, addCents: 3690, discountOf: () => 9000 });
+  assert.equal(demais.discountCents, 0);
+  const body = payloadModel.billDiscountBody({ mode: "pct", value: 100, reason: motivo("other", " aniversario "), approval: aprovado(758) }, 758);
+  assert.deepEqual(JSON.parse(JSON.stringify(body)), { discountCents: 758, reason: "OUTRO", note: "aniversario", approvalToken: "tk" });
 });

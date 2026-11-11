@@ -239,6 +239,18 @@ export function salao({ tables, sessions = [], allowAfter = false, pct = 10, bil
       if (table.status === "WAITING_PAYMENT") table.status = "OCCUPIED";
       return { id: session.bill.id, status: "OPEN" };
     }
+    // O desconto desta conta (contrato 4): valor absoluto, sobre o subtotal, com motivo.
+    match = /^\/bills\/([^/]+)\/discount$/.exec(path);
+    if (method === "PATCH" && match) {
+      const session = [...state.sessions.values()].find((item) => item.bill.id === match[1]);
+      if (!session) throw fail("Conta não encontrada", 404);
+      if (body.discountCents > session.bill.subtotalCents) throw fail("O desconto é maior que os itens da conta.", 400, { code: "DISCOUNT_OVER_ITEMS" });
+      if (body.discountCents >= 5000 && !body.approvalToken) throw fail("Este desconto precisa da aprovação do gerente.", 403, { code: "APPROVAL_REQUIRED" });
+      session.bill.discountCents = body.discountCents;
+      session.bill.discountReason = body.reason ?? null;
+      recalc(session.bill);
+      return structuredClone(session.bill);
+    }
     // O servico desta conta (contrato 3): valor absoluto, sem chave (repetir grava o mesmo).
     match = /^\/bills\/([^/]+)\/service$/.exec(path);
     if (method === "PATCH" && match) {
@@ -287,7 +299,7 @@ export function salao({ tables, sessions = [], allowAfter = false, pct = 10, bil
     const failure = failures.findIndex((item) => item.when(method, path, body));
     const rule = failure >= 0 ? failures.splice(failure, 1)[0] : null;
     if (rule && !rule.afterCommit) throw rule.error();
-    if (!init.idempotencyKey && !/\/service$/.test(path)) throw fail("Idempotency-Key e obrigatorio para este comando.");
+    if (!init.idempotencyKey) throw fail("Idempotency-Key e obrigatorio para este comando.");
     const scope = scopeOf(method, path);
     const receiptKey = `${scope} ${init.idempotencyKey}`;
     const fingerprint = JSON.stringify([path, body ?? null]);

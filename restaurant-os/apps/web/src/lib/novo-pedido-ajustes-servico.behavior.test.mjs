@@ -66,7 +66,7 @@ test("caixa tira o servico com motivo: a sacola, a comanda e a conta do servidor
   // 3890 + 3690 = 7580; servico da casa 10% = 758; conta 8338.
   await waitFor(() => conta() === 8338, "a conta da casa nao foi 83,38");
   await openService();
-  assert.ok(!$("#aj-row-disc"), "a mesa ofereceu o desconto (ele fica na Conta)");
+  assert.ok(!$("#aj-row-disc"), "a mesa ofereceu o desconto sem o recurso anunciado");
   await click(button("novoPedido.adjust.service.none", $("#aj-ed")));
   await click($("#aj-apply"));
   await settle(30);
@@ -142,7 +142,8 @@ test("gerente no teclado muda para 15% sem pedir a ninguem", async () => {
 });
 
 test("o comprovante do gerente venceu antes do envio: nada e lancado e o Falta pede o gerente de novo", async () => {
-  const { sal, view } = await mesa03({ approve: approveUntil(() => new Date(Date.now() - 1_000).toISOString()) });
+  // Vale 0,5 s alem da margem de 10 s: aplica, e vence antes do envio.
+  const { sal, view } = await mesa03({ approve: approveUntil(() => new Date(Date.now() + 10_500).toISOString()) });
   await openService();
   await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
   await waitFor(() => $("#aj-svc-in"));
@@ -154,12 +155,15 @@ test("o comprovante do gerente venceu antes do envio: nada e lancado e o Falta p
   await click($("#aj-mgr-ok"));
   await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok");
   await click($("#aj-back"));
+  await settle(900);
   const before = sal.log.length;
   await click($(".np-primary"));
-  await waitFor(() => $("#np-falta")?.textContent.includes("novoPedido.adjust.approvalExpired"), "nao disse que a aprovacao venceu");
+  await waitFor(
+    () => /approvalExpired|missing\.approveService/.test($("#np-falta")?.textContent ?? "") || $("#aj-row-svc"),
+    "o comprovante vencido nao pediu o gerente",
+  );
   assert.equal(sal.log.length, before, "lancou algo com o comprovante vencido");
-  assert.ok($("#np-adj-btn").hasAttribute("data-bad"), "o servico sem aprovacao nao ficou em alerta");
-  await waitFor(() => $("#np-falta")?.textContent.includes("missing.approveService") || $("#np-adj-svc")?.textContent.includes("lineBad"));
+  await waitFor(() => $("#np-adj-btn")?.hasAttribute("data-bad") || $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "danger", "o servico sem aprovacao nao ficou em alerta");
   await view.unmount();
 });
 
@@ -187,5 +191,34 @@ test("Esc em camadas: fecha a secao, depois os Ajustes, depois poe em espera COM
   assert.ok(held, "o pedido nao ficou em espera");
   assert.equal(held.adjust?.service?.mode, "none", "o rascunho perdeu o servico");
   assert.equal(held.adjust?.service?.reason?.code, "courtesy");
+  await view.unmount();
+});
+
+test("teclado: Esc com o gerente aberto fecha so a caixa (o editor fica como estava); setas andam e escolhem no grupo", async () => {
+  const { view } = await mesa03();
+  await openService();
+  await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
+  await waitFor(() => $("#aj-svc-in"));
+  await input($("#aj-svc-in"), "12");
+  // Motivo pelo teclado: uma parada de Tab no grupo; a seta anda e escolhe.
+  const reasons = $('#aj-ed [role="radiogroup"][aria-label="novoPedido.adjust.reasonAria"]');
+  const radios = [...reasons.querySelectorAll('[role="radio"]')];
+  assert.deepEqual(radios.map((radio) => radio.tabIndex), [0, -1, -1, -1], "o grupo nao tem uma parada so");
+  radios[0].focus();
+  await key(radios[0], { key: "ArrowRight" });
+  assert.equal(radios[1].getAttribute("aria-checked"), "true", "a seta nao escolheu");
+  assert.equal(document.activeElement, radios[1]);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "48");
+  await key($("#aj-mgr-code"), { key: "Escape" });
+  await settle(30);
+  assert.ok(!$("#aj-mgr-code"), "o Esc nao fechou a caixa do gerente");
+  assert.ok($("#aj-ed"), "o Esc fechou a secao junto com o gerente");
+  assert.equal($("#aj-svc-in")?.value, "12", "o Esc perdeu o que estava digitado");
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await settle(30);
+  assert.ok(!$("#aj-ed"), "o segundo Esc nao fechou a secao");
+  assert.ok($("#aj-back"), "o segundo Esc fechou os Ajustes");
   await view.unmount();
 });

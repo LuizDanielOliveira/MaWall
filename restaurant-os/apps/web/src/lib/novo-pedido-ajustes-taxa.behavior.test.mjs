@@ -229,11 +229,34 @@ test("acrescimo acima de R$ 50 e nome curto nao aplicam", async () => {
   assert.equal($("#aj-apply").getAttribute("aria-disabled"), "true");
   assert.match($("#aj-ed .aj-msg").textContent, /novoPedido\.adjust\.problem\.surchargeMax R\$ 50,00/);
   await input($("#aj-x-in"), "2");
-  await input($("#aj-xname"), "ab");
+  await input($("#aj-xname"), "Taxa de entrega");
+  await settle(30);
+  await click($("#aj-apply"));
+  await settle(30);
+  assert.match($("#aj-ed .aj-msg").textContent, /novoPedido\.adjust\.problem\.reservedSurcharge/);
+  assert.ok(tone("#aj-row-extra") !== "ok", "aplicou um acrescimo com o nome da taxa de entrega");
+  await input($("#aj-xname"), "");
   await settle(30);
   await click($("#aj-apply"));
   await settle(30);
   assert.match($("#aj-ed .aj-msg").textContent, /novoPedido\.adjust\.problem\.nameSurcharge/);
   assert.ok(tone("#aj-row-extra") !== "ok", "aplicou um acrescimo sem nome");
+  await view.unmount();
+});
+
+test("acrescimo 'Embalagem': a tela mostra a traducao, o corpo e a comanda levam o nome fixo em pt-BR", async () => {
+  const { np, view } = await counterWithItem();
+  await openExtra();
+  // A tela de teste traduz para a propria chave: a opcao fixa nunca vai crua.
+  await input($("#aj-x-in"), "2");
+  await settle(30);
+  await click($("#aj-apply"));
+  await waitFor(() => tone("#aj-row-extra") === "ok");
+  assert.match($("#aj-row-extra").textContent, /novoPedido\.adjust\.extra\.pack/);
+  assert.match($(".aj-paper").textContent, /EMBALAGEM2,00/);
+  await click($("#aj-back"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1);
+  assert.deepEqual(np.calls.direct[0].body.surcharges, [{ name: "Embalagem", amountCents: 200 }]);
   await view.unmount();
 });

@@ -1134,10 +1134,11 @@ function Extras() {
 function AdjustButton() {
   const np = useNp();
   const { t, draft } = np;
-  if (!np.adjust.any || draft.created) return null;
   const count = adjustCount(draft.adjust, draft.channel);
+  // Com ajuste guardado o botao fica, mesmo sem secao anunciada: e la que se tira.
+  if ((!np.adjust.any && !count) || draft.created) return null;
   const state = np.adjust.discount;
-  const bad = Boolean((state && !state.ok) || (np.adjust.fee && !np.adjust.fee.ok) || (np.adjust.service && !np.adjust.service.ok));
+  const bad = Boolean((state && !state.ok) || (np.adjust.fee && !np.adjust.fee.ok) || (np.adjust.service && !np.adjust.service.ok) || np.missing?.code === "adjustOff");
   return (
     <button
       type="button"
@@ -1170,13 +1171,24 @@ function AdjustLines() {
   const extra = draft.channel !== "mesa" && np.adjust.totals.surchargeCents ? draft.adjust?.surcharge ?? null : null;
   const extraLine = extra ? (
     <span className="aj-dl" id="np-adj-extra">
-      {t("novoPedido.adjust.extra.line", { name: extra.label, amount: np.money(extra.cents) })}
+      {t("novoPedido.adjust.extra.line", {
+        name: extra.pick === "pack" || extra.pick === "extra" ? t(`novoPedido.adjust.extra.${extra.pick}`) : extra.label,
+        amount: np.money(extra.cents),
+      })}
     </span>
   ) : null;
+  // A taxa trocada saiu porque o endereco mudou: o aviso no lugar dela.
+  const feeReset =
+    draft.channel === "entrega" && np.ui.feeReset != null && !draft.adjust?.fee ? (
+      <span className="aj-dl bad" id="np-adj-fee-reset" role="status">
+        {t("novoPedido.adjust.fee.reset", { amount: np.money(np.ui.feeReset) })}
+      </span>
+    ) : null;
   return (
     <>
       <DiscountLine />
       <ServiceLine />
+      {feeReset}
       {extraLine}
     </>
   );
@@ -1197,6 +1209,13 @@ function ServiceLine() {
       </span>
     );
   }
+  if (saved.mode === "house") {
+    return (
+      <span className="aj-dl" id="np-adj-svc">
+        {t("novoPedido.adjust.service.lineHouse", { pct: state.pct })}
+      </span>
+    );
+  }
   return (
     <span className="aj-dl" id="np-adj-svc">
       {state.pct === 0 ? t("novoPedido.adjust.service.lineNone", { why }) : t("novoPedido.adjust.service.line", { pct: state.pct, why })}
@@ -1209,13 +1228,11 @@ function DiscountLine() {
   const { t, draft } = np;
   const state = np.adjust.discount;
   const saved = draft.adjust?.discount;
-  if (!state || !saved || draft.channel === "mesa") return null;
+  if (!state || !saved || draft.created) return null;
   const why = reasonOf(np, saved.reason);
   const bad = state.over
     ? t("novoPedido.adjust.lineBadOver")
-    : state.overLimit
-      ? t("novoPedido.adjust.lineBadLimit")
-      : state.reauth
+    : state.reauth
         ? t("novoPedido.adjust.lineBadReauth")
         : "";
   return (

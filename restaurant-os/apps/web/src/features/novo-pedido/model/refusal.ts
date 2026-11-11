@@ -23,9 +23,32 @@ export type Refusal =
   | { kind: "wallet" }
   /** S3: liberar fora do raio sem `delivery.out_of_range` (403). */
   | { kind: "outForbidden" }
-  /** A aprovacao do gerente venceu, foi usada ou faltou (Ajustes, contrato 1). */
-  | { kind: "approval" }
+  /**
+   * A aprovacao do gerente: venceu ou foi usada (`invalid`), ou o servidor diz
+   * que este ajuste precisa dela (`required`: `APPROVAL_REQUIRED`, o limite da
+   * filial, o step-up do gerente). Ajustes, contrato 1.
+   */
+  | { kind: "approval"; why: "invalid" | "required" }
+  /** Recusa de um ajuste (desconto, acrescimo, motivo, taxa): a resposta vai para os Ajustes. */
+  | { kind: "adjust"; group: AdjustRefusal }
   | { kind: "refused"; message: string; lineKeys: string[] };
+
+export type AdjustRefusal = "discount" | "disabled" | "surcharge" | "reason" | "fee";
+
+const ADJUST_CODES: Record<string, AdjustRefusal> = {
+  DISCOUNT_PERCENT_MISMATCH: "discount",
+  DISCOUNT_OVER_ITEMS: "discount",
+  DISCOUNT_INVALID: "discount",
+  DISCOUNT_PERCENT_INVALID: "discount",
+  BILL_DISCOUNTS_DISABLED: "disabled",
+  SURCHARGE_LIMIT: "surcharge",
+  SURCHARGE_NAME_RESERVED: "surcharge",
+  SURCHARGE_NAME_INVALID: "surcharge",
+  SURCHARGE_AMOUNT_INVALID: "surcharge",
+  ADJUSTMENT_REASON_REQUIRED: "reason",
+  ADJUSTMENT_NOTE_REQUIRED: "reason",
+  ADJUSTMENT_NOTE_TOO_LONG: "reason",
+};
 
 type ErrorLike = { status?: unknown; payload?: unknown; message?: unknown };
 
@@ -47,12 +70,17 @@ export function classifyError(error: unknown, lines: readonly Line[]): Refusal {
   const code = codeOf(value);
   if (code === "CASH_REGISTER_REQUIRED") return { kind: "wallet" };
   if (code === "DELIVERY_OUT_OF_RANGE_FORBIDDEN") return { kind: "outForbidden" };
-  if (code === "APPROVAL_INVALID" || code === "APPROVAL_REQUIRED") return { kind: "approval" };
+  if (code === "APPROVAL_INVALID") return { kind: "approval", why: "invalid" };
+  // O limite da filial (o servidor antigo responde BILL_DISCOUNT_OVER_LIMIT; o
+  // novo, APPROVAL_REQUIRED) e o step-up do gerente: e o caminho do gerente.
+  if (code === "APPROVAL_REQUIRED" || code === "BILL_DISCOUNT_OVER_LIMIT" || code === "MFA_STEP_UP_REQUIRED") return { kind: "approval", why: "required" };
+  if (code && ADJUST_CODES[code]) return { kind: "adjust", group: ADJUST_CODES[code] };
   if (code && UNCERTAIN_CODES.has(code)) return { kind: "unknown" };
   if (!status || status >= 500 || status === 408 || status === 429) {
     return { kind: "unknown" };
   }
   const message = typeof value.message === "string" ? value.message : "";
+  if (status === 400 && /taxa de entrega inv/i.test(fold(message))) return { kind: "adjust", group: "fee" };
   return { kind: "refused", message, lineKeys: linesNamedIn(message, lines) };
 }
 

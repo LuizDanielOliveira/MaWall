@@ -135,3 +135,11 @@ test("depois de criado (ou no meio do envio), os ajustes nao mudam", () => {
   const after = reduceDraft(sending, { type: "adjust", patch: { surcharge: { label: "Embalagem", cents: 200 } } });
   assert.ok(after === sending);
 });
+
+test("troco depois do desconto: o troco da tela (changeDue) sai do total com desconto (R$ 100 - R$ 53,90 = R$ 46,10)", () => {
+  const draft = withDiscount({ mode: "brl", value: 1000, reason: motivo, approval: null });
+  const paying = { ...draft, payment: { ...draft.payment, mode: "agora", method: "dinheiro", cashCents: 10000 } };
+  // Itens 4490 + 1900 = 6390; desconto 1000; total 5390.
+  assert.equal(rules.totalOf(paying), 5390);
+  assert.equal(rules.changeDue(paying, true), 4610);
+});

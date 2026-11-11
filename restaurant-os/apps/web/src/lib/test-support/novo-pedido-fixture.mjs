@@ -121,7 +121,7 @@ export function setupNovoPedido(options = {}) {
     // Mesa (W4): o salao de mentira do teste responde as rotas da mesa.
     // `GET /orders/:id` (o rascunho de pedido de uma sessao que fechou) tambem;
     // as rotas fixas do modal (`direct`, `intake-context`, sugestoes) nao.
-    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/(?!direct$|intake-context$|customer-suggestions)[^/]+|orders\/[^/]+\/(items|send)|bills\/[^/]+\/(?:resume|service)|orders\/session\/.+)$/.test(path)) {
+    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/(?!direct$|intake-context$|customer-suggestions)[^/]+|orders\/[^/]+\/(items|send)|bills\/[^/]+\/(?:resume|service|discount)|orders\/session\/.+)$/.test(path)) {
       return options.tableServer(path, init);
     }
     if (path === "/orders/direct") {
@@ -162,7 +162,7 @@ export function setupNovoPedido(options = {}) {
         approvalToken: `tk-${calls.approvals.length}`,
         action: init.body.action,
         maxAmountCents: init.body.amountCents,
-        expiresAt: "2026-11-10T20:05:00.000Z",
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
         approver: { id: init.body.approverUserId, name: "Marcos" },
       };
     }

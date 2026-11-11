@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useSectionPortalTarget } from "../../lib/section-portals";
+import { AjustesBoundary } from "./ui/AjustesBoundary";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
@@ -188,7 +189,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
         </div>
       }
     >
-      <Ajustes />
+      <AjustesBoundary t={t} onBack={np.act.closeAdjust}>
+        <Ajustes />
+      </AjustesBoundary>
     </Suspense>
   );
   const step1 = (
