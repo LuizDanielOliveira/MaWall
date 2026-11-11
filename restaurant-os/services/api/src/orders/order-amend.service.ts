@@ -192,6 +192,7 @@ function orderInclude() {
         status: true,
         paidCents: true,
         discountCents: true,
+        discountReason: true,
         serviceFeeCents: true,
         totalCents: true,
       },
@@ -1090,6 +1091,13 @@ export class OrderAmendService {
     const foodAfter = this.cartAfter(order, requested, plan).subtotalCents;
     // O cupom percentual acompanha a sacola: a diferenca do desconto da CONTA
     // (o mesmo helper da gravacao) entra no total.
+    if (order.bill) {
+      this.assertDiscountWithinItems(
+        order.bill,
+        this.billDiscountAfter(order.bill, coupon),
+        foodAfter,
+      );
+    }
     const discountDelta = order.bill
       ? this.billDiscountAfter(order.bill, coupon) - order.bill.discountCents
       : 0;
@@ -1415,6 +1423,11 @@ export class OrderAmendService {
         0,
       );
       const billDiscountCents = this.billDiscountAfter(order.bill, coupon);
+      this.assertDiscountWithinItems(
+        order.bill,
+        billDiscountCents,
+        subtotalCents,
+      );
       billTotalCents = Math.max(
         0,
         billSubtotal + order.bill.serviceFeeCents - billDiscountCents,
@@ -1681,6 +1694,26 @@ export class OrderAmendService {
    * fica. Se tem menos, o caixa ja trocou o desconto do cupom: a conta nao e
    * mexida, e so o ticket acompanha o cupom.
    */
+  /**
+   * O DESCONTO DO PAINEL E SO SOBRE OS ITENS (11/11/2026). Tirar item depois
+   * de um desconto com motivo (`order-adjustments.ts`) nao pode deixar o
+   * desconto maior que os itens que sobraram: o excesso passaria a comer a
+   * taxa de entrega e o acrescimo. A tela trava com "Falta"; aqui e a rede.
+   */
+  private assertDiscountWithinItems(
+    bill: { discountReason: string | null },
+    discountCents: number,
+    itemsCents: number,
+  ) {
+    if (bill.discountReason && discountCents > itemsCents) {
+      throw new BadRequestException({
+        code: 'DISCOUNT_OVER_ITEMS',
+        message:
+          'O desconto ficaria maior que os itens. Diminua o desconto no caixa antes de tirar o item.',
+      });
+    }
+  }
+
   private billDiscountAfter(
     bill: { discountCents: number },
     coupon: CouponEdit | null,

@@ -1357,6 +1357,23 @@ export class BillsService {
         (total, item) => total + item.totalCents,
         0,
       );
+      /*
+       * O DESCONTO E SO SOBRE OS ITENS (decisao do dono, 10/11/2026). Na conta
+       * de um pedido (balcao, retirada, entrega, canal) as linhas sem item sao
+       * a taxa de entrega, o acrescimo e o residual do canal: o desconto nao
+       * pode passar dos itens e comer essas linhas.
+       */
+      const itemsCents = current.orderId
+        ? current.items
+            .filter((item) => item.orderItemId)
+            .reduce((total, item) => total + item.totalCents, 0)
+        : subtotalCents;
+      if (dto.discountCents > itemsCents) {
+        throw recusa(
+          'DISCOUNT_OVER_ITEMS',
+          'O desconto é maior que os itens da conta.',
+        );
+      }
       const discountPercent =
         subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
       if (discountPercent > settings.defaultDiscountLimitPercent) {

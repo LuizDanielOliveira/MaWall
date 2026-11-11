@@ -1,5 +1,5 @@
 import { OrderChannel, OrderOrigin } from '@prisma/client';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { ApprovalGrantService } from '../auth/approval-grant.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { loadTicketCharge } from '../documents/ticket-charge';
@@ -35,6 +35,11 @@ describe('ajustes do pedido', () => {
 
   beforeAll(async () => {
     world = await createJourneyWorld();
+    // O `beforeAll` roda fora do `ti`: o escopo do tenant vem da jornada.
+    await world.runInTenant(() => setupWorld());
+  });
+
+  async function setupWorld() {
     approvals = new ApprovalGrantService(
       world.services.prisma,
       world.services.users,
@@ -58,7 +63,7 @@ describe('ajustes do pedido', () => {
       world.actors.gerente.payload,
       { blockSaleWithoutStock: false, allowNegativeStock: true },
     );
-  });
+  }
 
   afterAll(async () => {
     if (world) await world.dispose();
@@ -392,29 +397,131 @@ describe('ajustes do pedido', () => {
     },
   );
 
+  ti(
+    'desconto na conta do pedido nao passa dos itens nem come o acrescimo',
+    async () => {
+      await world.services.settings.updateBranchSettings(
+        world.actors.gerente.payload,
+        { defaultDiscountLimitPercent: 100 },
+      );
+      try {
+        const items = 2 * BURGER + SUCO; // 6200
+        const { order } = await balcao({
+          surcharges: [{ name: 'Embalagem', amountCents: 300 }],
+        });
+        const bill = await world.services.prisma.bill.findFirstOrThrow({
+          where: { tenantId: world.tenantId, orderId: order!.id },
+        });
+        expect(
+          await refusal(
+            world.services.bills.applyDiscount(caixa(), bill.id, {
+              discountCents: items + 1,
+              reason: 'CORTESIA',
+            }),
+          ),
+        ).toBe('DISCOUNT_OVER_ITEMS');
+        await world.services.bills.applyDiscount(caixa(), bill.id, {
+          discountCents: items,
+          reason: 'CORTESIA',
+        });
+        const after = await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: bill.id, tenantId: world.tenantId },
+        });
+        // Itens zerados; a embalagem continua cobrada.
+        expect(after).toMatchObject({ discountCents: items, totalCents: 300 });
+      } finally {
+        await world.services.settings.updateBranchSettings(
+          world.actors.gerente.payload,
+          { defaultDiscountLimitPercent: 20 },
+        );
+      }
+    },
+  );
+
+  ti(
+    'duas transacoes ao mesmo tempo com o mesmo comprovante: so uma gasta',
+    async () => {
+      const token = await grant('bill.discount.high', 6_000);
+      /*
+       * A corrida no banco de verdade: duas transacoes abertas juntas, cada
+       * uma gastando o MESMO comprovante. A segunda espera a trava da linha
+       * e, quando a primeira confirma, o `consumedAt: null` ja nao casa.
+       * (Pedidos inteiros em paralelo esgotam o pool de 2 conexoes do teste;
+       * o que se prova aqui e a garantia do comprovante.)
+       */
+      const spend = (ref: string) =>
+        world.services.prisma
+          .$transaction(async (tx) => {
+            const approver = await approvals.consumeWithin(tx, caixa(), {
+              token,
+              action: 'bill.discount.high',
+              amountCents: 5_000,
+              ref,
+            });
+            // Segura a transacao aberta para a outra chegar na mesma linha.
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            return approver;
+          })
+          .then(
+            () => 'PASSOU',
+            (caught: unknown) => {
+              const body = (
+                caught as { getResponse?: () => unknown }
+              ).getResponse?.() as { code?: string } | undefined;
+              return body?.code ?? (caught as Error).message;
+            },
+          );
+      const results = await Promise.all([spend('order:a'), spend('order:b')]);
+      expect([...results].sort()).toEqual(['APPROVAL_INVALID', 'PASSOU']);
+      const row = await world.services.prisma.approvalGrant.findFirstOrThrow({
+        where: {
+          tenantId: world.tenantId,
+          tokenHash: createHash('sha256').update(token).digest('hex'),
+        },
+      });
+      expect(row.consumedAt).not.toBeNull();
+      expect(
+        await world.services.prisma.auditLog.count({
+          where: {
+            tenantId: world.tenantId,
+            action: 'auth.approval_used',
+            entityId: row.id,
+          },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  /*
+   * Uma conta de MESA de verdade (a trava `Bill_origin_check` exige a sessao):
+   * abre uma mesa livre pelo servico real e poe uma linha "Rodada" com o valor.
+   */
+  let mesasUsadas = 0;
   async function contaDaMesa(subtotalCents: number) {
-    const billId = randomUUID();
-    await world.services.prisma.bill.create({
+    mesasUsadas += 1;
+    const table = world.tables[world.tables.length - mesasUsadas];
+    const session = await world.services.tableSessions.open(
+      world.actors.garcom.payload,
+      { tableId: table.id, partySize: 2 },
+    );
+    const { id: billId } = await world.services.prisma.bill.findFirstOrThrow({
+      where: { tenantId: world.tenantId, tableSessionId: session.id },
+      select: { id: true },
+    });
+    await world.services.prisma.billItem.create({
       data: {
-        id: billId,
         tenantId: world.tenantId,
         branchId: world.branchId,
-        channel: OrderChannel.DINE_IN,
-        subtotalCents,
+        billId,
+        nameSnapshot: 'Rodada',
+        quantity: 1,
+        unitPriceCents: subtotalCents,
         totalCents: subtotalCents,
-        items: {
-          create: [
-            {
-              tenantId: world.tenantId,
-              branchId: world.branchId,
-              nameSnapshot: 'Rodada',
-              quantity: 1,
-              unitPriceCents: subtotalCents,
-              totalCents: subtotalCents,
-            },
-          ],
-        },
       },
+    });
+    await world.services.prisma.bill.updateMany({
+      where: { id: billId, tenantId: world.tenantId },
+      data: { subtotalCents, totalCents: subtotalCents },
     });
     return billId;
   }

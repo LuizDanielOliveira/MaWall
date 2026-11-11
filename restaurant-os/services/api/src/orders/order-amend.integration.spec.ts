@@ -1310,6 +1310,76 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
       expect(porNome.map((row) => row.name)).toEqual(['Mariana Lopes']);
     },
   );
+
+  ti(
+    'desconto do painel: tirar item que deixa o desconto maior que os itens e recusado',
+    async () => {
+      // 4500 + 1000 = 5500 de itens; 20% (o teto da filial) = 1100, com motivo.
+      const orderId = await vender(
+        [
+          { productId: calabresa, quantity: 1 },
+          { productId: coca, quantity: 1 },
+        ],
+        {
+          panelAdjustments: {
+            discount: { discountCents: 1_100, reason: 'CORTESIA' },
+          },
+        },
+      );
+      const antes = await lido(orderId);
+      expect(antes.bill).toMatchObject({
+        discountCents: 1_100,
+        discountReason: 'CORTESIA',
+        totalCents: 4_400,
+      });
+
+      // So a Coca (1000) sobra: o desconto de 1100 comeria a conta inteira.
+      const soCoca = { items: [{ productId: coca, quantity: 1 }] };
+      const codeOf = async (promise: Promise<unknown>) => {
+        const error = await promise.then(
+          () => null,
+          (caught: unknown) => caught,
+        );
+        const body = (
+          error as { getResponse?: () => unknown } | null
+        )?.getResponse?.() as { code?: string } | undefined;
+        return body?.code ?? 'PASSOU';
+      };
+      expect(
+        await codeOf(amend.preview(operador(), orderId, soCoca, PODE_TUDO)),
+      ).toBe('DISCOUNT_OVER_ITEMS');
+      expect(
+        await codeOf(amend.amend(operador(), orderId, soCoca, PODE_TUDO)),
+      ).toBe('DISCOUNT_OVER_ITEMS');
+      const depois = await lido(orderId);
+      expect(depois.bill).toMatchObject({
+        discountCents: 1_100,
+        totalCents: 4_400,
+      });
+      expect(
+        depois.items.filter(
+          (item) => item.status !== OrderItemStatus.CANCELLED,
+        ),
+      ).toHaveLength(2);
+
+      // Trocar por algo que ainda cobre o desconto continua valendo.
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calzone, quantity: 1 },
+            { productId: coca, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      expect((await lido(orderId)).bill).toMatchObject({
+        discountCents: 1_100,
+        totalCents: 4_000 - 1_100,
+      });
+    },
+  );
 });
 
 function configService(databaseUrl: string): ConfigService {
