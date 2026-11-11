@@ -71,6 +71,7 @@ import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
+  attentionInHand,
   exactQueueCounts,
   queueGroupsOf,
   searchQueueCount,
@@ -1371,11 +1372,16 @@ export function OrdersCenter({
           : nearestDisputeDeadline,
       }
     : null;
-  /** Aceite pendente, disputa e atraso: as tres fontes que nao dependem da pagina. */
+  /**
+   * Aceite pendente, disputa e atraso: as tres fontes que nao dependem da
+   * pagina. Mais o que a tabela poe em "Precisa de voce" e nenhuma delas conta:
+   * o cancelamento que o iFood nao fechou e o do cliente (Onda 2).
+   */
   const attentionCount =
     (acceptChip?.count ?? 0) +
     (disputeChip?.count ?? 0) +
-    (summaryQuery.data?.lateCount ?? 0);
+    (summaryQuery.data?.lateCount ?? 0) +
+    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS);
 
   /**
    * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O

@@ -516,3 +516,24 @@ test("I8: o cancelado que o iFood negou, na pagina 2, volta para 'Precisa de voc
     await h.cleanup();
   }
 });
+
+test("I6 (Onda 2): so um cancelamento negado em maos acende Agora; o que espera o iFood, nao", async () => {
+  const h = await mountOrders([...delivered(2), canceladoIfood("negado", 20, "REFUSED_BY_PARTNER")]);
+  try {
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.equal(h.seen.toolbar.tabs.attention?.key, "agora");
+    assert.ok(
+      (h.seen.toolbar.tabs.attention?.count ?? 0) > 0,
+      "o cancelamento que o iFood negou nao acendeu a aba Agora",
+    );
+  } finally {
+    await h.cleanup();
+  }
+  const quiet = await mountOrders([...delivered(2), canceladoIfood("aguardando", 20, "REQUESTED")]);
+  try {
+    assert.equal(quiet.seen.toolbar.tabs.attention?.count ?? 0, 0, "o pedido que so espera o iFood acendeu o ponto");
+  } finally {
+    await quiet.cleanup();
+  }
+});

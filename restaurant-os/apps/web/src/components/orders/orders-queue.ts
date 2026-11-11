@@ -46,6 +46,29 @@ type QueueGroup = {
   orders: ReadonlyArray<{ id: string; status?: string }>;
 };
 
+/**
+ * O QUE PEDE VOCE E NENHUMA FONTE DO PERIODO CONTA (Onda 2).
+ *
+ * O ponto da aba Agora somava a fila de aceite, as disputas e o atraso -- as
+ * tres fontes que nao dependem da pagina. Ficavam de fora o cancelamento que o
+ * iFood negou, nao respondeu ou nem soube (CANCELLED em "Precisa de voce",
+ * pela tabela) e o cancelamento pedido pelo cliente. Aqui eles sao contados
+ * entre os pedidos EM MAOS desse grupo. O ponto nao mostra numero (I6): a
+ * soma so decide se ele acende.
+ */
+export function attentionInHand(
+  groups: ReadonlyArray<QueueGroup>,
+  consumerCancellationByOrderId?: ReadonlyMap<string, { pending: boolean }>,
+): number {
+  const decidir = groups.find((group) => group.key === "decidir");
+  let count = 0;
+  for (const order of decidir?.orders ?? []) {
+    if (order.status === "CANCELLED") count += 1;
+    else if (consumerCancellationByOrderId?.get(order.id)?.pending) count += 1;
+  }
+  return count;
+}
+
 /** Os grupos de uma aba, na ordem fixa de leitura. */
 export function groupsOfTab<G extends QueueGroup>(
   groups: readonly G[],
