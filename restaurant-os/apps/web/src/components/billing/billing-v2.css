@@ -2893,3 +2893,15 @@ html::view-transition-group(.bil-queue-row) {
     transition: none;
   }
 }
+
+/*
+ * A folha nao rola de lado (11/11/2026). Com a barra vertical (1366x768), a
+ * folha media scrollWidth 654 contra clientWidth 628: o grid da folha nao
+ * encolhia abaixo do conteudo e o fim da trilha caia dentro do recuo
+ * direito. A coluna unica `minmax(0, 1fr)` encolhe; o que sobrar e cortado
+ * no eixo x (nenhum filho passa da largura: medido).
+ */
+.commerce-v2 .bil-sheet .bil-sheet-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
+}
