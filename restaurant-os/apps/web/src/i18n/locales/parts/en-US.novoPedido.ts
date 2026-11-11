@@ -667,7 +667,7 @@ const enUSNovoPedido = {
       chargeTerminal: "Card machine charge in progress: wait or cancel it in Billing.",
       chargeOnline: "Online (Pix) charge in progress: wait or reconcile it in Billing.",
       chargeLive: "Charge in progress on the bill: wait or resolve it in Billing.",
-      adjustFailed: "Items on table {{code}}; adjustment failed. Try again redoes only that.",
+      adjustFailed: "Items on table {{code}}; adjustment failed. Sending again redoes only that.",
       adjustExpired: "Items on table {{code}}; manager approval needed. Confirm in Adjustments.",
       billRequested: "The bill of table {{code}} was already requested: reopen it to send.",
       closeWait: "Sending to the table… wait for it to finish",

@@ -669,7 +669,7 @@ const ptBRNovoPedido = {
       chargeTerminal: "Cobrança na maquininha em andamento: espere ou cancele no Caixa.",
       chargeOnline: "Cobrança online (Pix) em andamento: espere ou concilie no Caixa.",
       chargeLive: "Cobrança em andamento na conta: espere ou resolva no Caixa.",
-      adjustFailed: "Itens na mesa {{code}}; o ajuste não entrou. Tentar de novo refaz só o ajuste.",
+      adjustFailed: "Itens na mesa {{code}}; o ajuste não entrou. Lançar de novo refaz só o ajuste.",
       adjustExpired: "Itens na mesa {{code}}; falta o gerente confirmar. Confirme em Ajustes.",
       billRequested: "A conta da mesa {{code}} já foi pedida: reabra para lançar.",
       closeWait: "Lançando na mesa… espere terminar",
