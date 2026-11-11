@@ -519,12 +519,21 @@ export function OrderDetailPanel({
   // O foco a entregar depois do proximo render: "form" (o formulario que
   // acabou de abrir) ou "back:<quem abriu>" (o Voltar).
   const pendingFocusRef = useRef<string | null>(null);
+  // A disputa respondida fecha o formulario: o foco vai para a coluna, nao
+  // volta ao botao que abriu.
+  const disputeSentRef = useRef(false);
   useEffect(() => {
     const pending = pendingFocusRef.current;
     if (!pending) return;
     pendingFocusRef.current = null;
     const column = actionRef.current;
     if (!column) return;
+    // Depois de um envio que fecha o formulario, o foco pousa na propria
+    // coluna da acao (o botao clicado sumiu com o formulario).
+    if (pending === "column") {
+      column.focus();
+      return;
+    }
     const target = pending.startsWith("back:")
       ? column.querySelector<HTMLElement>(
           `[data-focus-return="${pending.slice(5)}"]`,
@@ -781,6 +790,8 @@ export function OrderDetailPanel({
       // Respondida, o formulario fecha: aberto, ele seguraria o foco da
       // coluna (relogio, caminho e o proximo passo escondidos) sem mais nada
       // a decidir.
+      disputeSentRef.current = true;
+      pendingFocusRef.current = "column";
       setDisputeMode(null);
       // Pos-resposta o backend grava status/respondedBy — a logistica e a
       // lista de disputas da central precisam refletir na hora.
@@ -1041,6 +1052,33 @@ export function OrderDetailPanel({
    * `data-focus-start`) e "Voltar" o devolve a quem abriu (`data-focus-return`).
    * Sem isto o botao clicado sumia sob o formulario e o foco caia no <body>.
    */
+  /*
+   * O MESMO FOCO NOS FORMULARIOS DA DISPUTA (R7). Abrir (aceitar com motivo,
+   * rejeitar, propor reembolso ou tempo) leva o foco ao formulario; "Voltar"
+   * o devolve ao botao que abriu (`data-focus-return="dispute-<modo>"`). O
+   * envio com sucesso pousa na coluna (pendingFocusRef = "column").
+   */
+  const previousDisputeModeRef = useRef(disputeMode);
+  useEffect(() => {
+    const previous = previousDisputeModeRef.current;
+    previousDisputeModeRef.current = disputeMode;
+    if (previous === disputeMode) return;
+    const column = actionRef.current;
+    if (!column) return;
+    if (disputeMode !== null) {
+      column.querySelector<HTMLElement>("[data-focus-start]")?.focus();
+      return;
+    }
+    // Fechou pelo envio: o foco ja pousou na coluna, nao volta ao botao.
+    if (disputeSentRef.current) {
+      disputeSentRef.current = false;
+      return;
+    }
+    column
+      .querySelector<HTMLElement>(`[data-focus-return="dispute-${previous}"]`)
+      ?.focus();
+  }, [disputeMode]);
+
   function revealFormBelowTop(opener?: string) {
     actionRef.current?.scrollTo({ top: 0, behavior: "instant" });
     pendingFocusRef.current = opener ? `form:${opener}` : "form";
@@ -1363,6 +1401,7 @@ export function OrderDetailPanel({
     );
     const done = await onCancelChannel(reasonText, chosen.code);
     if (!done) return;
+    pendingFocusRef.current = "column";
     setShowReject(false);
     resetReasonForm();
   }
@@ -1388,6 +1427,7 @@ export function OrderDetailPanel({
       const done = await onReject(rejectReason.trim());
       if (!done) return;
     }
+    pendingFocusRef.current = "column";
     setShowReject(false);
     setRejectReason("");
     setRejectDetail("");
@@ -1399,6 +1439,7 @@ export function OrderDetailPanel({
     if (reason.trim().length < 3) return;
     const cancelled = await onCancel(reason.trim());
     if (!cancelled) return;
+    pendingFocusRef.current = "column";
     setShowCancel(false);
     setReason("");
   }
@@ -2248,6 +2289,7 @@ export function OrderDetailPanel({
         <section
           className="order-action"
           ref={actionRef}
+          tabIndex={-1}
           aria-label={t("orders.detail.actionAria")}
           data-focus={actionFocus ? "form" : undefined}
         >
@@ -2456,6 +2498,7 @@ export function OrderDetailPanel({
                         <button
                           className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
                           data-lead-action={leadMark("dispute")}
+                          data-focus-return="dispute-ACCEPT"
                           disabled={disputeRespond.isPending}
                           // Com lista de motivos no evento, o clique ABRE o
                           // formulario: aceitar sem `reason` volta 400
@@ -2472,6 +2515,7 @@ export function OrderDetailPanel({
                         </button>
                         <button
                           className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                          data-focus-return="dispute-REJECT"
                           disabled={disputeRespond.isPending}
                           // Rejeitar EXIGE motivo (o parceiro devolve 400
                           // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem {reason}):
@@ -2485,6 +2529,7 @@ export function OrderDetailPanel({
                         {refundAlternative && (
                           <button
                             className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                            data-focus-return="dispute-REFUND"
                             disabled={disputeRespond.isPending}
                             onClick={() => setDisputeMode("REFUND")}
                           >
@@ -2494,6 +2539,7 @@ export function OrderDetailPanel({
                         {timeAlternative && (
                           <button
                             className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                            data-focus-return="dispute-ADDITIONAL_TIME"
                             disabled={disputeRespond.isPending}
                             onClick={() => setDisputeMode("ADDITIONAL_TIME")}
                           >
@@ -2512,7 +2558,7 @@ export function OrderDetailPanel({
                       </div>
                     ) : disputeMode === "ACCEPT" ? (
                       <div className="channel-dispute-form">
-                        <span className="order-reject-pick">
+                        <span className="order-reject-pick" tabIndex={-1} data-focus-start="">
                           {t("orders.channelDispute.acceptReasonLabel")}
                         </span>
                         {/* Os codigos sao do PARCEIRO e mudam por disputa: a tela
@@ -2585,6 +2631,7 @@ export function OrderDetailPanel({
                         <div className="channel-code-check-row">
                           <input
                             id="channel-dispute-reject-reason"
+                            data-focus-start=""
                             value={disputeRejectInput}
                             autoFocus
                             maxLength={200}
@@ -2624,6 +2671,7 @@ export function OrderDetailPanel({
                         <div className="channel-code-check-row">
                           <input
                             id="channel-dispute-refund"
+                            data-focus-start=""
                             inputMode="decimal"
                             placeholder={formatCurrency(0)}
                             value={refundInput}
@@ -2698,6 +2746,7 @@ export function OrderDetailPanel({
                         <div className="channel-code-check-row">
                           <input
                             id="channel-dispute-minutes"
+                            data-focus-start=""
                             inputMode="numeric"
                             value={minutesInput}
                             autoFocus

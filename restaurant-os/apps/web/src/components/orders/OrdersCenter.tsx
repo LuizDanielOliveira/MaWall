@@ -1414,12 +1414,15 @@ export function OrdersCenter({
   const hasRunningDeadline = useMemo(() => {
     if (nearestDisputeDeadline) return true;
     if ((awaitingQuery.data?.summary.total ?? 0) > 0) return true;
+    // O pedido aberto sobrevive a sair da pagina (busca, filtro): o "pronto
+    // ha" dele tambem anda por segundo (R8).
+    if (detailQuery.data?.status === "READY") return true;
     return orders.some(
       (order) =>
         (order.origin === "IFOOD" && order.status === "DRAFT") ||
         order.status === "READY",
     );
-  }, [awaitingQuery.data, nearestDisputeDeadline, orders]);
+  }, [awaitingQuery.data, detailQuery.data, nearestDisputeDeadline, orders]);
 
   useEffect(() => {
     const timer = window.setInterval(

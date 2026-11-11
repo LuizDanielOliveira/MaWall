@@ -121,3 +121,11 @@ test("A10: com um pedido PRONTO na fila o relogio bate por segundo (o 'pronto ha
   const f = await ordersReactivationFixture(t, { payloads: true, payloadStatus: "READY", visitToken: {} });
   assert.deepEqual([...f.intervals.values()].map(timer => timer.delay), [1_000]);
 });
+
+test("R8: o pedido ABERTO pronto, que a pagina nao mostra pronto, tambem pede o relogio de 1 s", async t => {
+  const f = await ordersReactivationFixture(t, { payloads: true, detailStatus: "READY", visitToken: {} });
+  assert.deepEqual([...f.intervals.values()].map(timer => timer.delay), [30_000]);
+  await f.selectFirst();
+  for (let turn = 0; turn < 20 && [...f.intervals.values()][0]?.delay !== 1_000; turn += 1) await f.tick();
+  assert.deepEqual([...f.intervals.values()].map(timer => timer.delay), [1_000]);
+});

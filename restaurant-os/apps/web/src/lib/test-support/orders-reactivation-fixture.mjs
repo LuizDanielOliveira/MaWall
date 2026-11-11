@@ -18,6 +18,9 @@ export async function ordersReactivationFixture(t, {
   // Status do pedido que a fila recebe com `payloads` (o pronto pede o
   // relogio de 1 s: "pronto ha mm:ss").
   payloadStatus = "IN_PREPARATION",
+  // Status que o DETALHE do pedido aberto devolve (o pedido aberto sobrevive
+  // a sair da pagina: a fila pode mostrar outro status, ou nem mostra-lo).
+  detailStatus = null,
 } = {}) {
   let wallTime = at;
   const NativeDate = globalThis.Date;
@@ -67,6 +70,14 @@ export async function ordersReactivationFixture(t, {
       return respond("orders", parameters, { data, total: data.length });
     },
     ordersSummary: (_token, parameters) => respond("summary", parameters, emptySummary),
+    order: async (_token, id) => {
+      if (!detailStatus) throw new Error("Unexpected operation in read-only clock fixture: order");
+      return {
+        id, status: detailStatus, channel: "COUNTER", origin: "INTERNAL",
+        createdAt: new NativeDate(at).toISOString(), updatedAt: new NativeDate(at).toISOString(),
+        items: [], kitchenTickets: [], payments: [], totalCents: 100, customer: null, table: null,
+      };
+    },
     channelDisputes: async () => [],
     channelOrdersAwaitingCursor: async () => ({
       items: [], summary: { total: deadline ? 1 : 0, oldestCreatedAt: null },
@@ -83,10 +94,11 @@ export async function ordersReactivationFixture(t, {
   } } });
   const source = process.env.MAWALL_ORDERS_SOURCE ||
     fileURLToPath(new URL("../../components/orders/OrdersCenter.tsx", import.meta.url));
-  function ListProbe({ now, groups }) {
+  function ListProbe({ now, groups, onSelect }) {
     const ids = groups.flatMap(group => group.orders.map(order => order.id));
     React.useLayoutEffect(() => { commits.push({ now, ids }); });
     return React.createElement("div", null,
+      React.createElement("button", { "data-select-first": true, onClick: () => ids[0] && onSelect?.(ids[0]) }, "select"),
       React.createElement("output", { "data-list-now": true }, String(now)),
       React.createElement("output", { "data-payload-ids": true }, JSON.stringify(ids)));
   }
@@ -225,5 +237,6 @@ export async function ordersReactivationFixture(t, {
     },
     async period(value) { await click(view.element.querySelector(`[data-period="${value}"]`)); },
     async refresh() { await click(view.element.querySelector("[data-refresh]")); },
+    async selectFirst() { await click(view.element.querySelector("[data-select-first]")); },
   };
 }

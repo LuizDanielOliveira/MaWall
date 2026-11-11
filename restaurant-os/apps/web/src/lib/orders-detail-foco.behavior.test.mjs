@@ -246,3 +246,50 @@ test("A8: Recusar o aceite leva o foco a lista de motivos; Voltar devolve ao Rec
   await view.click(view.button(i18n.t("common.back")));
   assert.equal(view.document.activeElement?.textContent.trim(), i18n.t("orders.review.reject"));
 });
+
+test("R7: o formulario de ACEITE da disputa recebe o foco, Voltar devolve ao Aceitar e o envio pousa na coluna", async (t) => {
+  const respostas = [];
+  const view = await montar(t, {
+    order: pedido(),
+    logistics: logistica({ dispute: disputa({ acceptReasons: ["CUSTOMER_ASKED"] }) }),
+    api: {
+      respondChannelDispute: async (_token, disputeId, response) => {
+        respostas.push({ disputeId, response });
+        return { ok: true };
+      },
+    },
+  });
+  const aceitar = () => view.button(i18n.t("orders.channelDispute.accept"));
+  await view.click(aceitar());
+  const inicio = view.document.querySelector(".channel-dispute-form [data-focus-start]");
+  assert.ok(inicio, "o formulario do aceite nao abriu");
+  assert.equal(view.document.activeElement, inicio, "o foco caiu fora do formulario do aceite");
+
+  await view.click(view.button(i18n.t("common.back")));
+  assert.equal(view.document.querySelector(".channel-dispute-form"), null);
+  assert.equal(view.document.activeElement, aceitar(), "Voltar nao devolveu o foco ao Aceitar");
+
+  await view.click(aceitar());
+  const motivo = view.document.querySelector('input[name="channel-dispute-accept-reason"]');
+  await view.click(motivo);
+  await view.click(view.button(i18n.t("orders.channelDispute.acceptSend")));
+  assert.equal(respostas.length, 1, "a resposta nao saiu");
+  assert.equal(view.document.querySelector(".channel-dispute-form"), null);
+  assert.equal(
+    view.document.activeElement,
+    view.document.querySelector(".order-action"),
+    "depois do envio o foco caiu no <body>",
+  );
+});
+
+test("R7: depois de cancelar no iFood com sucesso o foco pousa na coluna da acao", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ channel: "DELIVERY", status: "IN_PREPARATION", kitchenTickets: [] }),
+    logistics: logistica({ deliveredBy: "IFOOD" }),
+  });
+  await view.click(view.button(i18n.t("orders.review.cancelOnPartner")));
+  await view.click(view.document.querySelector('input[name="channel-reject-reason-code"]'));
+  await view.click(view.button(i18n.t("orders.review.cancelOnPartnerConfirm")));
+  assert.equal(view.document.querySelector(".order-detail-confirm"), null, "o formulario nao fechou");
+  assert.equal(view.document.activeElement, view.document.querySelector(".order-action"));
+});
