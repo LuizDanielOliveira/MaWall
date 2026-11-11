@@ -100,8 +100,8 @@ async function openPizza(options = {}) {
 test("o quadro: todo sabor a vista (sem pagina), pausado NO LUGAR, faixa com o nome real e o resto do cadastro", async () => {
   const { view } = await openPizza();
   assert.ok($(".npq"), "o modo largo abre o Quadro");
-  assert.equal($(".np-build"), null, "o Builder paginado nao aparece no modo largo");
-  assert.equal($(".np-pager"), null, "sem paginador");
+  assert.ok(!$(".np-build"), "o Builder paginado nao aparece no modo largo");
+  assert.ok(!$(".np-pager"), "sem paginador");
   const names = $$(".npq [data-flv] [data-nome]").map((element) => element.textContent);
   assert.deepEqual(names, ["Calabresa 1", "Quatro queijos", "Bacon", "Lombo", "Brocolis com bacon", "Mussarela", "Portuguesa"], "a ordem do cadastro, o pausado no lugar");
   assert.equal(row("Lombo").getAttribute("aria-disabled"), "true");
@@ -116,7 +116,7 @@ test("o quadro: todo sabor a vista (sem pagina), pausado NO LUGAR, faixa com o n
   );
   assert.ok($("[data-rodape]"), "o rodape");
   assert.ok($("#np-pill"), "a sacola vira o botao do topo");
-  assert.equal($(".np-cart:not(.npq-drawer)"), null, "a sacola lateral nao fica atras do quadro");
+  assert.ok(!$(".np-cart:not(.npq-drawer)"), "a sacola lateral nao fica atras do quadro");
   await view.unmount();
 });
 
@@ -239,7 +239,7 @@ test("(1).6a observacao antes do sabor + Esc guarda 'Montando'; Retomar volta ig
   await click($("[data-hold] .np-held-resume"));
   await waitFor(() => row("Calabresa 1"), "Retomar nao abriu o quadro");
   assert.equal($("#np-inote").value, "sem cebola", "a observacao voltou");
-  assert.equal($("[data-hold]"), null, "a montagem retomada saiu da lista de guardadas");
+  assert.ok(!$("[data-hold]"), "a montagem retomada saiu da lista de guardadas");
   await view.unmount();
 });
 
@@ -249,9 +249,9 @@ test("(1).6c o X da montagem guardada descarta com Desfazer no lugar (sem toast)
   await click($("#np-build-back"));
   await waitFor(() => $("[data-hold]"), "a montagem nao ficou guardada");
   await click($("[data-hold] .np-held-x"));
-  assert.equal($("[data-hold]"), null);
+  assert.ok(!$("[data-hold]"));
   assert.match($(".np-removed").textContent, /novoPedido\.quadro\.discarded Pizza Tradicional Grande/);
-  assert.equal($(".ros-toast, [role='alert'].toast"), null, "sem toast");
+  assert.ok(!$(".ros-toast, [role='alert'].toast"), "sem toast");
   await click($("#np-undo-held"));
   assert.ok($("[data-hold]"), "Desfazer nao trouxe a montagem de volta");
   await view.unmount();
@@ -261,7 +261,7 @@ test("montagem sem nada escolhido: sair nao guarda nada", async () => {
   const { view } = await openPizza();
   await click($("#np-build-back"));
   await waitFor(() => tile("Coca-Cola 2 litros"));
-  assert.equal($("[data-hold]"), null, "guardou uma montagem vazia");
+  assert.ok(!$("[data-hold]"), "guardou uma montagem vazia");
   await view.unmount();
 });
 
@@ -279,7 +279,7 @@ test("(1).6d editar e sair com Esc descarta a edicao (a linha fica como antes) e
   await key(document.activeElement, { key: "Escape" });
   await waitFor(() => tile("Coca-Cola 2 litros"));
   assert.equal($(".np-lines .np-line").textContent, before, "a edicao vazou para a linha");
-  assert.equal($("[data-hold]"), null, "a edicao virou montagem guardada");
+  assert.ok(!$("[data-hold]"), "a edicao virou montagem guardada");
   await view.unmount();
 });
 
@@ -322,7 +322,7 @@ test("(5).2 o dialogo aponta para um titulo que existe na montagem", async () =>
 test("o Adicionar com falta acende o que falta e nao adiciona; com tudo, entra na sacola com o preco do mais caro", async () => {
   const { view } = await openPizza();
   await click($("#np-build-add"));
-  assert.equal($(".np-lines .np-line"), null);
+  assert.ok(!$(".np-lines .np-line"));
   assert.match(status(), /novoPedido\.build\.missing/);
   await click($("#npq-hf-meio"));
   await click(row("Calabresa 1"));
