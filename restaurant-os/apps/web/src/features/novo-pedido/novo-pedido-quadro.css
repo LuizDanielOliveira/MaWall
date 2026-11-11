@@ -391,6 +391,16 @@
   outline-offset: -3px;
 }
 
+/* A medida do encaixe (canvas) nao conhece o letter-spacing herdado do painel
+   (-0,01em): nome, faixa e status ficam sem ele, como o prototipo, para a
+   quebra prevista ser a quebra desenhada. */
+.npq-nm,
+.npq-tx,
+.npq-st,
+.npq-t {
+  letter-spacing: 0;
+}
+
 .npq-nm {
   display: -webkit-box;
   min-width: 0;
