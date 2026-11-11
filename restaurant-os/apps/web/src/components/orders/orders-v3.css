@@ -2981,7 +2981,8 @@
   color: var(--ros-warning-strong);
 }
 
-.orders-center .order-action-lines > .order-detail-action-error {
+.orders-center .order-action-lines > .order-detail-action-error,
+.orders-center .order-action-lines > .order-action-late {
   color: var(--ros-danger-strong);
 }
 
@@ -3127,26 +3128,42 @@
   font-weight: 700;
 }
 
-.orders-center .order-action .ds-btn-primary,
-.orders-center .order-action .order-detail-body > .channel-ready > .ds-btn-primary {
+/* UM LIDER POR VEZ. O JSX marca o unico botao da vez (`data-lead-action`):
+   so ele e alto e leva a cor de destaque. Todo outro primario ou perigo da
+   coluna e fantasma de tamanho normal, com o mesmo handler, o mesmo texto e o
+   mesmo desabilitado. O confirmar destrutivo de um formulario em foco lidera
+   em tinta cheia, sem a cor de destaque (prototipo `ifood-recusar`). */
+.orders-center .order-action .ds-btn-primary:not([data-lead-action]),
+.orders-center .order-action .ds-btn-danger:not([data-lead-action]) {
+  border: 1px solid var(--ros-border-strong);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ros-text);
+}
+
+.orders-center .order-action .ds-btn-primary:not([data-lead-action]):disabled,
+.orders-center .order-action .ds-btn-danger:not([data-lead-action]):disabled {
+  color: var(--ros-text-muted);
+}
+
+.orders-center .order-action [data-lead-action] {
   min-block-size: 3.5rem;
   border-radius: 16px;
   font-size: 1rem;
   font-weight: 800;
 }
 
-/* UM primario por vez: com uma decisao do iFood na frente (disputa,
-   cancelamento do cliente, aceite), os outros primarios ficam com a cara de
-   fantasma. O handler, o texto e o desabilitado sao os mesmos. */
-.orders-center .order-action .order-detail-body[data-lead] > .channel-ready .ds-btn-primary,
-.orders-center .order-action .order-detail-body[data-lead] > .channel-cancel-reopen .ds-btn-primary {
-  min-block-size: 2.875rem;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 14px;
-  background: transparent;
-  color: var(--ros-text);
-  font-size: 0.9375rem;
-  font-weight: 700;
+.orders-center .order-action .ds-btn-danger[data-lead-action],
+.orders-center .order-action .order-cancel-form button[data-lead-action] {
+  border-color: transparent;
+  background: var(--ros-text);
+  color: var(--ros-canvas);
+}
+
+.orders-center .order-action .ds-btn-danger[data-lead-action]:disabled,
+.orders-center .order-action .order-cancel-form button[data-lead-action]:disabled {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
 }
 
 /* Os prazos da disputa e do cancelamento do cliente: grandes, no alto. */
@@ -3164,6 +3181,14 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.05;
+}
+
+/* Dois prazos na coluna: so o da decisao da frente e grande. */
+.orders-center .order-action .order-detail-body[data-lead="dispute"] > .channel-consumer-cancel .channel-dispute-countdown,
+.orders-center .order-action .order-detail-body[data-lead="consumer"] > .channel-dispute .channel-dispute-countdown {
+  font-family: var(--ros-font-mono);
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
 
 /* Lista de motivos: rola por dentro do formulario, com o total dito no

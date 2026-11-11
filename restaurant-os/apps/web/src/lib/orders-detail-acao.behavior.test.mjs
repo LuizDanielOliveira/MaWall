@@ -49,7 +49,9 @@ if (globalThis.navigator && globalThis.navigator.onLine !== true) {
   });
 }
 
-const NOW = Date.parse("2026-11-11T20:00:00.000Z");
+// Relogio real: com prazo correndo (disputa, cliente) o painel le o proprio
+// relogio de 1 s, nao o `now` da fila.
+const NOW = Date.now();
 const ago = (min) => new Date(NOW - min * 60_000).toISOString();
 const ahead = (min) => new Date(NOW + min * 60_000).toISOString();
 
@@ -172,7 +174,9 @@ test("disputa, cancelamento do cliente e pronto ao mesmo tempo: a disputa na fre
         disputeId: "d1",
         action: null,
         scenario: "DELAY",
-        expiresAt: ahead(4),
+        // O prazo mais proximo lidera (passe de acabamento): a disputa vence
+        // antes do cancelamento do cliente.
+        expiresAt: ahead(3),
         alternatives: [],
         acceptReasons: [],
         timeoutAction: null,
@@ -180,7 +184,7 @@ test("disputa, cancelamento do cliente e pronto ao mesmo tempo: a disputa na fre
       consumerCancellation: {
         state: "PENDING",
         requestedAt: ago(1),
-        expiresAt: ahead(3),
+        expiresAt: ahead(4),
         reason: null,
         code: null,
         decision: null,
@@ -273,4 +277,146 @@ test("o primario vem antes do fantasma: Aceitar antes de Recusar", async () => {
   assert.ok(aceitar > 0 && recusar > aceitar, "o primario saiu de cima");
   const corpo = findRecorded(temClasse("order-detail-body"));
   assert.equal(corpo.props["data-lead"], "review");
+});
+
+/*
+ * UM LIDER POR VEZ (passe de acabamento, A2). O lider e o primeiro bloco
+ * ACIONAVEL: disputa e cancelamento do cliente (o de prazo mais proximo),
+ * aceite, e o proximo passo. Bloqueado (sem permissao, sem `canDecide`) mostra
+ * a nota e passa a vez. Conta-se o botao marcado `data-lead-action`.
+ */
+const lideres = () =>
+  filterRecorded((props) => props["data-lead-action"] === "true");
+const disputaAberta = (extra = {}) => ({
+  disputeId: "d1",
+  action: null,
+  scenario: "DELAY",
+  expiresAt: ahead(6),
+  alternatives: [],
+  acceptReasons: [],
+  timeoutAction: null,
+  ...extra,
+});
+const clientePedindo = (extra = {}) => ({
+  state: "PENDING",
+  requestedAt: ago(1),
+  expiresAt: ahead(3),
+  reason: null,
+  code: null,
+  decision: null,
+  partnerReason: null,
+  canDecide: true,
+  ...extra,
+});
+
+test("atrasado + disputa + cancelamento do cliente: um lider (o prazo mais proximo) e o atraso vira linha de alerta", async () => {
+  const markup = await painel(
+    pedido({ status: "IN_PREPARATION", kitchenTickets: [] }),
+    logistica({ dispute: disputaAberta(), consumerCancellation: clientePedindo() }),
+  );
+  const unicos = lideres();
+  assert.equal(unicos.length, 1, "mais de um botao lider");
+  assert.equal(
+    findRecorded(temClasse("order-detail-body")).props["data-lead"],
+    "consumer",
+    "o cancelamento do cliente vence em 3 min e a disputa em 6: ele lidera",
+  );
+  assert.ok(textOf(markup).includes(i18n.t("orders.consumerCancel.deny")));
+  // Sem numero grande, o atraso continua dito.
+  assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0);
+  const atraso = findRecorded(temClasse("order-action-late"));
+  assert.ok(atraso, "o atraso sumiu da coluna");
+  assert.match(String(atraso.props.children), new RegExp(i18n.t("orders.card.late")));
+});
+
+test("sem permissao para a disputa: nota de bloqueio e o proximo passo lidera", async () => {
+  const markup = await painel(pedido(), logistica({ dispute: disputaAberta() }), {
+    canCancel: false,
+  });
+  assert.ok(textOf(markup).includes(i18n.t("orders.channelDispute.locked")));
+  const unicos = lideres();
+  assert.equal(unicos.length, 1, "o pronto virou fantasma e ninguem lidera");
+  assert.ok(temClasse("ds-btn-primary")(unicos[0].props));
+  assert.equal(
+    findRecorded(temClasse("order-detail-body")).props["data-lead"],
+    undefined,
+  );
+});
+
+test("cancelamento do cliente sem canDecide nao segura a vez", async () => {
+  await painel(
+    pedido(),
+    logistica({ consumerCancellation: clientePedindo({ canDecide: false }) }),
+  );
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.equal(
+    findRecorded(temClasse("order-detail-body")).props["data-lead"],
+    undefined,
+  );
+});
+
+test("nada acionavel (pedido da casa cancelado): zero lideres", async () => {
+  await painel(
+    pedido({
+      origin: "INTERNAL",
+      channel: "COUNTER",
+      status: "CANCELLED",
+      cancelledAt: ago(5),
+      fulfillmentNote: null,
+      channelLink: null,
+      kitchenTickets: [],
+    }),
+    logistica(),
+  );
+  assert.equal(lideres().length, 0);
+});
+
+test("aguardando aceite: Aceitar e o unico lider", async () => {
+  await painel(
+    pedido({ status: "DRAFT", sentAt: null, kitchenTickets: [] }),
+    logistica(),
+  );
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.ok(JSON.stringify(unicos[0].props.children).includes(i18n.t("orders.review.accept")));
+});
+
+test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em' (A3)", async () => {
+  const markup = await painel(
+    pedido({ sentAt: ago(9), createdAt: ago(10) }),
+    logistica({ dispute: disputaAberta({ expiresAt: ago(1) }) }),
+  );
+  const text = textOf(markup);
+  assert.ok(!text.includes(i18n.t("orders.detail.lead.acceptIn")), "o prazo da disputa saiu como prazo de aceite");
+  assert.ok(!text.includes(i18n.t("orders.row.overdue")));
+  assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0);
+});
+
+test("pronto e atrasado: o numero grande tem o tom de perigo da fila (A4)", async () => {
+  await painel(
+    pedido({ sentAt: ago(25), createdAt: ago(26) }),
+    logistica(),
+  );
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.equal(lead.props["data-tone"], "danger");
+  // Pronto sem atraso continua neutro.
+  await painel(pedido({ sentAt: ago(9), createdAt: ago(10) }), logistica());
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "plain");
+});
+
+test("na folha, so o botao marcado como lider e alto: nenhuma outra regra da acao da 56 px", async () => {
+  const { readFileSync } = await import("node:fs");
+  const folha = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  ).replace(/\/\*[\s\S]*?\*\//g, "");
+  const altas = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , corpo]) => /min-block-size:\s*3\.5rem/.test(corpo))
+    .flatMap(([, seletores]) => seletores.split(",").map((s) => s.trim()))
+    .filter((seletor) => seletor.includes(".order-action"));
+  assert.ok(altas.length > 0, "a regra do lider sumiu");
+  for (const seletor of altas) {
+    assert.match(seletor, /\[data-lead-action\]/, `${seletor} deixa mais de um botao alto`);
+  }
 });

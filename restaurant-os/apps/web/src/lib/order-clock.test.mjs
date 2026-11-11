@@ -11,7 +11,7 @@ import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
-const { clockText, mmss, orderReadyAt, sinceText } = await import(
+const { clockParts, clockText, leadClockParts, mmss, orderReadyAt, sinceText } = await import(
   "../components/orders/order-clock.ts"
 );
 const { configureFormatting } = await import("../ui/formatters.ts");
@@ -96,5 +96,35 @@ test("o relogio da linha: prazo, pronto ha, ha N min e abre as", () => {
   assert.equal(
     clockText(t, { kind: "opensAt", at: ahead(3_600_000) }, NOW)?.text.length > 0,
     true,
+  );
+});
+
+test("clockParts: rotulo em cima e valor sozinho, com o tom da linha", () => {
+  assert.equal(clockParts(t, null, NOW), null);
+  assert.deepEqual(clockParts(t, { kind: "countdown", at: ahead(400_000) }, NOW), {
+    eyebrowKey: "orders.detail.lead.acceptIn", value: "06:40", tone: "plain",
+  });
+  assert.equal(clockParts(t, { kind: "countdown", at: ahead(60_000) }, NOW).tone, "warning");
+  assert.deepEqual(clockParts(t, { kind: "countdown", at: ago(1) }, NOW), {
+    eyebrowKey: "orders.detail.lead.acceptIn", value: t("orders.row.overdue"), tone: "danger",
+  });
+  assert.deepEqual(clockParts(t, { kind: "readySince", at: ago(130_000) }, NOW), {
+    eyebrowKey: "orders.detail.lead.readySince", value: "02:10", tone: "plain",
+  });
+  assert.equal(clockParts(t, { kind: "readySince", at: ago(600_000) }, NOW).tone, "danger");
+  const cozinha = clockParts(t, { kind: "since", at: ago(12 * 60_000) }, NOW);
+  assert.equal(cozinha.eyebrowKey, "orders.detail.lead.inKitchenSince");
+  assert.equal(cozinha.value, t("orders.detail.lead.minutes", { count: 12 }));
+  assert.equal(clockParts(t, { kind: "opensAt", at: ahead(3_600_000) }, NOW).eyebrowKey, "orders.detail.lead.opensAt");
+});
+
+test("leadClockParts: prazo regressivo so e do aceite; o da disputa nunca sai como 'Aceite em'", () => {
+  const prazo = { kind: "countdown", at: ahead(300_000) };
+  assert.equal(leadClockParts(t, { kind: "accept", clock: prazo }, NOW).eyebrowKey, "orders.detail.lead.acceptIn");
+  assert.equal(leadClockParts(t, { kind: "dispute", clock: prazo }, NOW), null);
+  assert.equal(leadClockParts(t, { kind: "consumerCancellation", clock: prazo }, NOW), null);
+  assert.equal(
+    leadClockParts(t, { kind: "awaitCourier", clock: { kind: "readySince", at: ago(60_000) } }, NOW).eyebrowKey,
+    "orders.detail.lead.readySince",
   );
 });

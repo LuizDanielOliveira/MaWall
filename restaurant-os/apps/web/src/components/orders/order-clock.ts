@@ -1,6 +1,6 @@
 import type { Order } from "../../lib/api";
 import { formatElapsed } from "../../ui/formatters";
-import type { NextActionClock } from "./orders-next-action";
+import type { NextActionClock, OrderNextAction } from "./orders-next-action";
 import { formatOrderTime, type Translator } from "./orders.utils";
 
 /*
@@ -169,4 +169,22 @@ export function clockParts(
     value: formatOrderTime(clock.at),
     tone: "plain",
   };
+}
+
+/**
+ * O NUMERO GRANDE DO DETALHE: o relogio so aparece quando o proximo passo e
+ * DONO dele. O prazo regressivo e o do aceite; a disputa e o cancelamento do
+ * cliente trazem o proprio prazo na propria secao, e uma disputa ja respondida
+ * (ou vencida) continua com `expiresAt` — sem esta guarda o prazo dela saia
+ * sob "Aceite em" num pedido aceito. Sem rotulo certo, sem numero grande.
+ */
+export function leadClockParts(
+  t: Translator,
+  action: Pick<OrderNextAction, "kind" | "clock">,
+  now: number,
+): ClockParts | null {
+  if (action.clock?.kind === "countdown" && action.kind !== "accept") {
+    return null;
+  }
+  return clockParts(t, action.clock, now);
 }

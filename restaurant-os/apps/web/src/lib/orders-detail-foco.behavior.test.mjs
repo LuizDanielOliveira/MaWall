@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
+
+/**
+ * A COLUNA DA ACAO MONTADA DE VERDADE (passe de acabamento, 11/11/2026).
+ *
+ * `orders-detail-acao.behavior` le o markup estatico; aqui o painel monta num
+ * DOM, recebe cliques e teclado, e a resposta do servidor chega. Prende o que
+ * so aparece em interacao:
+ *  - A1: responder a disputa com o formulario aberto devolve a coluna (o foco
+ *    nao fica preso escondendo o proximo passo);
+ *  - A2: um formulario de coleta aberto ao lado de "Avisar pronto" nao vira
+ *    um segundo lider;
+ *  - A8: abrir um formulario pelo pe leva o foco do teclado para ele, e
+ *    "Voltar" devolve o foco a quem abriu.
+ */
+registerTsxHooks({
+  stubs: {
+    "/lib/api.ts":
+      "export const api = new Proxy({}, { get: (_t, key) => (...args) => globalThis.__ordersApi[key](...args) }); export class ApiError extends Error {}",
+    "/components/remote-data/use-online-status.ts":
+      "export function useOnlineStatus() { return true; }",
+  },
+});
+const React = await import("react");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { OrderDetailPanel } = await import("../components/orders/OrderDetailPanel.tsx");
+const { configureFormatting } = await import("../ui/formatters.ts");
+configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" });
+const i18n = await initPtBrI18n();
+
+const NOW = Date.now();
+const ago = (min) => new Date(NOW - min * 60_000).toISOString();
+const ahead = (min) => new Date(NOW + min * 60_000).toISOString();
+
+function pedido(extra = {}) {
+  return {
+    id: "ord-1",
+    code: "4821",
+    origin: "IFOOD",
+    originRef: "ifood-4821",
+    channel: "TAKEAWAY",
+    status: "READY",
+    customerName: "Marina Couto",
+    customerPhone: null,
+    fulfillmentNote: null,
+    subtotalCents: 3000,
+    totalCents: 3000,
+    createdAt: ago(10),
+    sentAt: ago(9),
+    session: null,
+    delivery: null,
+    bill: null,
+    items: [],
+    channelLink: { orderTiming: "IMMEDIATE", deliveredBy: null, cancellation: null },
+    kitchenTickets: [
+      { id: "kt1", status: "READY", readyAt: ago(2), createdAt: ago(9), kitchenStation: { name: "Cozinha", type: "KITCHEN" } },
+    ],
+    ...extra,
+  };
+}
+
+function logistica(extra = {}) {
+  return {
+    pickupCode: null, customerPhoneLocalizer: null, deliveredBy: null, courier: null,
+    timeline: [], trackingAvailable: false, schedule: null, payment: { methods: [] },
+    benefits: [], customerDocument: null, dispute: null, cancellationQuota: [],
+    cancellation: null, consumerCancellation: null,
+    ...extra,
+  };
+}
+
+async function montar(t, { order, logistics, api = {} }) {
+  const dom = new JSDOM('<div id="root"></div>', {
+    url: "https://mawall.test/app/orders",
+    pretendToBeVisual: true,
+  });
+  dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  dom.window.HTMLElement.prototype.scrollIntoView = function () {};
+  const scrolled = [];
+  dom.window.HTMLElement.prototype.scrollTo = function (options) {
+    scrolled.push({ className: this.className, options });
+  };
+  let current = logistics;
+  globalThis.__ordersApi = {
+    fetchChannelOrderLogistics: async () => current,
+    fetchChannelCancellationReasons: async () => [
+      { code: "501", description: "Item indisponivel" },
+    ],
+    ...api,
+  };
+  const globals = {
+    window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+    HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const originals = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  }
+  const { createRoot } = await import("react-dom/client");
+  const root = createRoot(dom.window.document.getElementById("root"));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  client.setQueryData(["channel-orders", "logistics", order.id], logistics);
+  t.after(async () => {
+    await React.act(async () => root.unmount());
+    client.clear();
+    dom.window.close();
+    for (const [key, value] of originals) {
+      if (value) Object.defineProperty(globalThis, key, value);
+      else delete globalThis[key];
+    }
+  });
+  await React.act(async () =>
+    root.render(
+      React.createElement(QueryClientProvider, { client },
+        React.createElement(OrderDetailPanel, {
+          token: "t", order, loading: false, canCancel: true, cancelling: false,
+          canReview: true, canSignalReady: true, canConfirmDelivery: true, canDispatch: true,
+          remoteAuthorityKnown: true, reviewing: false,
+          onAccept: async () => true, onReject: async () => true, onCancel: async () => true,
+          onCancelChannel: async () => true, onOpenTable() {}, onGoToKitchen() {},
+          onGoToBar() {}, onGoToBilling() {}, onClose() {},
+        })),
+    ),
+  );
+  await settle();
+  const document = dom.window.document;
+  return {
+    document,
+    scrolled,
+    setLogistics(next) { current = next; },
+    leads: () => [...document.querySelectorAll("[data-lead-action]")],
+    button: (text) =>
+      [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === text) ?? null,
+    async click(node) {
+      await React.act(async () => {
+        node.focus();
+        node.click();
+      });
+      await settle();
+    },
+    async type(node, value) {
+      await React.act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+        setter.call(node, value);
+        node.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+      await settle();
+    },
+  };
+}
+
+async function settle() {
+  await React.act(async () => new Promise((done) => setTimeout(done, 20)));
+}
+
+const disputa = (extra = {}) => ({
+  disputeId: "d1", action: null, scenario: "DELAY", expiresAt: ahead(10),
+  alternatives: [], acceptReasons: [], timeoutAction: null, ...extra,
+});
+
+test("A1: responder a disputa com o formulario aberto devolve a coluna e o proximo passo volta a liderar", async (t) => {
+  const respostas = [];
+  const view = await montar(t, {
+    order: pedido(),
+    logistics: logistica({ dispute: disputa() }),
+    api: {
+      respondChannelDispute: async (_token, disputeId, response) => {
+        respostas.push({ disputeId, response });
+        return { ok: true };
+      },
+    },
+  });
+  const acao = () => view.document.querySelector(".order-action");
+
+  await view.click(view.button(i18n.t("orders.channelDispute.reject")));
+  assert.equal(acao().getAttribute("data-focus"), "form", "o formulario da disputa nao tomou a coluna");
+  assert.equal(view.document.querySelector(".order-path"), null, "o caminho ficou ao lado do formulario");
+  assert.equal(view.leads().length, 1, "o formulario em foco tem um lider so: o enviar dele");
+  await view.type(view.document.getElementById("channel-dispute-reject-reason"), "Pedido saiu no prazo");
+  await view.click(view.button(i18n.t("orders.channelDispute.rejectSend")));
+
+  assert.equal(respostas.length, 1, "a resposta nao saiu");
+  assert.equal(
+    acao().getAttribute("data-focus"),
+    null,
+    "a disputa foi respondida e o foco continuou preso, escondendo o resto da coluna",
+  );
+  assert.equal(view.document.getElementById("channel-dispute-reject-reason"), null);
+  const lideres = view.leads();
+  assert.equal(lideres.length, 1);
+  assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
+  assert.ok(view.document.querySelector(".order-path"), "o caminho nao voltou");
+});
+
+test("A2: Avisar pronto com o formulario de coleta aberto continua com UM lider", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ channel: "DELIVERY" }),
+    logistics: logistica({ deliveredBy: "IFOOD", pickupCode: "4471" }),
+  });
+  assert.equal(view.leads().length, 1);
+  await view.click(view.button(i18n.t("orders.channelLogistics.checkPickup")));
+  assert.ok(view.document.getElementById("channel-pickup-check-input"), "o campo da coleta nao abriu");
+  const lideres = view.leads();
+  assert.equal(lideres.length, 1, "o conferir da coleta virou um segundo lider");
+  assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
+  const conferir = view.button(i18n.t("orders.channelLogistics.checkAction"));
+  assert.equal(conferir.hasAttribute("data-lead-action"), false);
+});

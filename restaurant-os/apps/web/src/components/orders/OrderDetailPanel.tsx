@@ -67,7 +67,12 @@ import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
 import { orderIsCancellable, orderIsEditable } from "./order-edit";
-import { clockParts, orderReadyAt, type ClockParts } from "./order-clock";
+import {
+  leadClockParts,
+  orderReadyAt,
+  sinceText,
+  type ClockParts,
+} from "./order-clock";
 import { orderPath } from "./order-path";
 import { orderDisputeOf, orderNextAction } from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
@@ -101,6 +106,7 @@ import {
   formatOrderMoney,
   formatOrderTime,
   formatScheduleWhen,
+  getOrderElapsedMinutes,
   getOrderItemsCount,
   getOrderScheduledStart,
   getOrderTableLabel,
@@ -758,6 +764,10 @@ export function OrderDetailPanel({
       return api.respondChannelDispute(token as string, disputeId, response);
     },
     onSuccess: () => {
+      // Respondida, o formulario fecha: aberto, ele seguraria o foco da
+      // coluna (relogio, caminho e o proximo passo escondidos) sem mais nada
+      // a decidir.
+      setDisputeMode(null);
       // Pos-resposta o backend grava status/respondedBy — a logistica e a
       // lista de disputas da central precisam refletir na hora.
       void queryClient.invalidateQueries({ queryKey: ["channel-orders"] });
@@ -1502,16 +1512,37 @@ export function OrderDetailPanel({
   const disputePending = Boolean(dispute) && !disputeAnswered && !disputeExpired;
   const consumerPending =
     consumerCancellation?.state === "PENDING" && !consumerDecide.isSuccess;
-  const leadKey = disputePending
-    ? "dispute"
-    : consumerPending
-      ? "consumer"
-      : awaitingReview
-        ? "review"
-        : null;
+  /*
+   * O LIDER E O PRIMEIRO BLOCO ACIONAVEL (passe de acabamento). Um bloco sem
+   * permissao, sem `canDecide` ou sem autoridade mostra a nota de bloqueio e
+   * nao segura a vez: o proximo acionavel lidera. Entre a disputa e o
+   * cancelamento do cliente, o de prazo mais proximo (sem prazo = por ultimo).
+   */
+  const disputeActionable =
+    disputePending && canCancel && channelCommandAuthorityKnown;
+  const consumerActionable =
+    consumerPending &&
+    canCancel &&
+    channelCommandAuthorityKnown &&
+    consumerCancellation?.canDecide === true;
+  const consumerBeforeDispute =
+    consumerActionable &&
+    (!disputeActionable ||
+      (consumerExpiresMs ?? Infinity) < (disputeExpiresMs ?? Infinity));
+  const leadKey = consumerBeforeDispute
+    ? "consumer"
+    : disputeActionable
+      ? "dispute"
+      : consumerActionable
+        ? "consumer"
+        : awaitingReview
+          ? "review"
+          : null;
 
   // O NUMERO GRANDE sai da mesma tabela e do mesmo relogio da linha da fila.
   const clockNow = needsClock ? nowTs : (now ?? nowTs);
+  // O tom do atraso e o da fila, em todo grupo (pronto atrasado inclusive).
+  const orderLate = isOrderLate(order, clockNow);
   const scheduledStart = getOrderScheduledStart(order);
   const nextAction = orderNextAction({
     order,
@@ -1533,7 +1564,7 @@ export function OrderDetailPanel({
             partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
           })
         : null,
-    late: isOrderLate(order, clockNow),
+    late: orderLate,
     scheduledAheadAt:
       scheduledStart && scheduledStart.getTime() > clockNow
         ? scheduledStart.toISOString()
@@ -1543,7 +1574,7 @@ export function OrderDetailPanel({
   });
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
-  const nextClock = clockParts(t, nextAction.clock, clockNow);
+  const nextClock = leadClockParts(t, nextAction, clockNow);
   const leadClock: ClockParts | null =
     disputePending || consumerPending
       ? null
@@ -1555,18 +1586,66 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && nextAction.kind === "late"
+        : nextClock && orderLate
           ? { ...nextClock, tone: "danger" }
           : nextClock;
+  // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
+  // da coluna: vira linha de alerta, com o texto da fila.
+  const lateLine =
+    leadClock === null && orderLate
+      ? `${t("orders.card.late")} · ${sinceText(
+          t,
+          getOrderElapsedMinutes(order, clockNow),
+          "since",
+        )}`
+      : null;
 
-  // O caminho do pedido, e o FOCO: formulario aberto toma a coluna.
+  // O caminho do pedido, e o FOCO: formulario aberto toma a coluna. Cada
+  // condicao e a MESMA que desenha o formulario: um formulario que nao esta
+  // na tela nao pode esconder o resto da coluna.
   const pathSteps = orderPath({ order, logistics });
-  const actionFocus =
-    (showReject && canCancelOnPartner) ||
-    (showCancel && canCancel && channelCommandAuthorityKnown) ||
-    (awaitingReview && showReject && canCancel) ||
+  const disputeFormOpen =
+    disputePending &&
+    canCancel &&
+    channelCommandAuthorityKnown &&
     disputeMode !== null;
+  const partnerCancelFormOpen = showReject && canCancelOnPartner;
+  const cancelFormOpen = showCancel && canCancel && channelCommandAuthorityKnown;
+  const rejectFormOpen = awaitingReview && showReject && canCancel;
+  const actionFocus =
+    partnerCancelFormOpen || cancelFormOpen || rejectFormOpen || disputeFormOpen;
   const showPath = !actionFocus && !disputePending && !consumerPending;
+
+  /*
+   * UM BOTAO LIDER POR VEZ. Com um formulario em foco, o confirmar dele; senao
+   * a decisao da frente (`leadKey`); senao o proximo passo acionavel (pronto,
+   * despacho, reabrir). So o botao marcado com `data-lead-action` tem a cara
+   * alta com a cor de destaque; todo outro primario da coluna e fantasma, com
+   * o mesmo handler e o mesmo desabilitado.
+   */
+  const leadAction = partnerCancelFormOpen
+    ? "cancelPartner"
+    : cancelFormOpen
+      ? "cancel"
+      : rejectFormOpen
+        ? "reject"
+        : disputeFormOpen
+          ? "disputeForm"
+          : (leadKey ??
+            (canNotifyReady && !readyNotify.isSuccess
+              ? "ready"
+              : canDispatchOrder &&
+                  !dispatchNotify.isSuccess &&
+                  !channelDispatchAlreadyConcluded(dispatchNotify.error)
+                ? "dispatch"
+                : channelCancellation?.canReopen &&
+                    canCancel &&
+                    channelCommandAuthorityKnown &&
+                    !reopenChannel.isSuccess
+                  ? "reopen"
+                  : null));
+  const leadMark = (key: string) =>
+    leadAction === key ? "true" : undefined;
 
   return (
     <aside className="order-detail-panel" ref={panelRef}>
@@ -2099,8 +2178,13 @@ export function OrderDetailPanel({
             * quem tira e o operador, agindo de novo ou dispensando. `role="alert"`
             * porque isto interrompe — e uma decisao pendente.
             */}
-          {landing || actionError ? (
+          {landing || actionError || lateLine ? (
             <div className="order-action-lines">
+            {lateLine ? (
+              <p className="order-detail-landed order-action-late" data-tone="late" role="status">
+                {lateLine}
+              </p>
+            ) : null}
             {landing ? (
               <p className="order-detail-landed" data-tone={landing.tone} role="status">
                 {landing.text}
@@ -2142,6 +2226,7 @@ export function OrderDetailPanel({
                 <div className="order-review-actions">
                   <button
                     className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                    data-lead-action={leadMark("cancelPartner")}
                     onClick={() => void confirmChannelCancellation()}
                     // Sem codigo da lista nao ha cancelamento valido no parceiro
                     // (o backend responderia 400 CHANNEL_CANCELLATION_CODE_REQUIRED).
@@ -2180,6 +2265,7 @@ export function OrderDetailPanel({
               <div>
                 <button
                   className="is-danger"
+                  data-lead-action={leadMark("cancel")}
                   disabled={!canCancel || reason.trim().length < 3 || cancelling}
                   onClick={() => void confirmCancellation()}
                 >
@@ -2261,6 +2347,7 @@ export function OrderDetailPanel({
                       <div className="channel-dispute-actions">
                         <button
                           className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                          data-lead-action={leadMark("dispute")}
                           disabled={disputeRespond.isPending}
                           // Com lista de motivos no evento, o clique ABRE o
                           // formulario: aceitar sem `reason` volta 400
@@ -2355,6 +2442,7 @@ export function OrderDetailPanel({
                           />
                           <button
                             className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                            data-lead-action={leadMark("disputeForm")}
                             disabled={!disputeAcceptCode || disputeRespond.isPending}
                             onClick={() =>
                               disputeAcceptCode &&
@@ -2398,6 +2486,7 @@ export function OrderDetailPanel({
                           />
                           <button
                             className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                            data-lead-action={leadMark("disputeForm")}
                             disabled={!disputeRejectValid || disputeRespond.isPending}
                             onClick={() =>
                               disputeRejectValid &&
@@ -2438,6 +2527,7 @@ export function OrderDetailPanel({
                           />
                           <button
                             className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                            data-lead-action={leadMark("disputeForm")}
                             disabled={
                               refundCents === null || disputeRespond.isPending
                             }
@@ -2507,6 +2597,7 @@ export function OrderDetailPanel({
                           />
                           <button
                             className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                            data-lead-action={leadMark("disputeForm")}
                             disabled={
                               additionalMinutes === null || disputeRespond.isPending
                             }
@@ -2657,6 +2748,7 @@ export function OrderDetailPanel({
                       </button>
                       <button
                         className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                        data-lead-action={leadMark("consumer")}
                         disabled={
                           consumerDecide.isPending ||
                           !consumerCancellation.canDecide ||
@@ -2817,6 +2909,7 @@ export function OrderDetailPanel({
                   <>
                     <button
                       className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                      data-lead-action={leadMark("reopen")}
                       onClick={() => {
                         if (!cancelAuthorityRef.current) return;
                         reopenChannel.mutate();
@@ -2923,6 +3016,7 @@ export function OrderDetailPanel({
                     <div className="order-review-actions">
                       <button
                         className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                        data-lead-action={leadMark("reject")}
                         onClick={() => void confirmRejection()}
                         // iFood: sem codigo escolhido nao ha recusa valida (o
                         // backend responderia 400). Link: sem motivo o backend
@@ -2961,6 +3055,7 @@ export function OrderDetailPanel({
                   <div className="order-review-actions">
                     <button
                       className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                      data-lead-action={leadMark("review")}
                       onClick={() => {
                         if (!channelCommandAuthorityKnown) return;
                         void onAccept();
@@ -2995,6 +3090,7 @@ export function OrderDetailPanel({
               <section className="order-detail-section channel-ready">
                 <button
                   className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                  data-lead-action={leadMark("ready")}
                   disabled={readyNotify.isPending || readyNotify.isSuccess}
                   onClick={() => {
                     if (!readyAuthorityRef.current) return;
@@ -3033,6 +3129,7 @@ export function OrderDetailPanel({
               <section className="order-detail-section channel-ready channel-dispatch">
                 <button
                   className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                  data-lead-action={leadMark("dispatch")}
                   disabled={
                     dispatchNotify.isPending ||
                     dispatchNotify.isSuccess ||
