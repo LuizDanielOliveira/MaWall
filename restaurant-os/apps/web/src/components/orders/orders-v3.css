@@ -317,9 +317,13 @@
    ========================================================================== */
 
 /*
- * Faixa 1: codigo, nome, NOVO e o pouso; a direita o tempo ou a situacao.
- * Faixa 2: origem, tipo, marca, itens e idade; a direita o total.
- * Faixa 3 (so se ha selo): cancelamento, conclusao, agendado e dinheiro.
+ * SEMPRE DUAS FAIXAS, cada uma numa linha so (acabamento da Onda 1):
+ * Faixa 1: #codigo, nome, NOVO e o pouso, que cortam com reticencias; a
+ * direita o prazo, o relogio ou a situacao (com a idade ao lado), inteiros.
+ * Faixa 2: origem, tipo, marca e itens num trecho so que corta no fim; a
+ * direita o total, inteiro.
+ * Faixa 3 (so se ha selo): cancelamento, conclusao, agendado e dinheiro,
+ * tambem numa linha so (o texto inteiro vai no `title`).
  *
  * Sem caixa: a linha e transparente, acende no hover e o pedido ABERTO ganha
  * a superficie. A beira de estado saiu (prototipo): o estado tinge o texto
@@ -330,7 +334,7 @@
   flex-direction: column;
   gap: 4px;
   min-block-size: 0;
-  padding: 11px 14px;
+  padding: 12px 14px;
   border: 0;
   border-radius: 14px;
   background: transparent;
@@ -350,12 +354,16 @@
   --ord-ink: var(--ros-brand-strong);
 }
 
+/* Em preparo e pronto: o tempo na tinta calma do prototipo ("ha 12 min",
+   "pronto ha 02:10"), declarada aqui como nos outros estados. */
 .orders-center .order-row[data-state="prep"] {
   --ord-tone: var(--ros-warning);
+  --ord-ink: var(--ros-text-soft);
 }
 
 .orders-center .order-row[data-state="ready"] {
   --ord-tone: var(--ros-success);
+  --ord-ink: var(--ros-text-soft);
 }
 
 .orders-center .order-row[data-state="late"] {
@@ -394,6 +402,18 @@
   align-items: baseline;
   gap: 10px;
   min-inline-size: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* O grupo da esquerda da faixa 1 encolhe e corta; o codigo nunca. */
+.orders-center .order-row-lead {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 10px;
+  min-inline-size: 0;
+  overflow: hidden;
 }
 
 .orders-center .order-row-code {
@@ -406,14 +426,16 @@
   white-space: nowrap;
 }
 
-/* O nome quebra (ate o fim da faixa), nunca corta: e o campo que o iFood
-   mascara, e cortado ele vira outro nome. */
+/* O nome corta com reticencias no fim da faixa: a linha tem duas faixas
+   fixas, e o nome inteiro esta na comanda ao lado. */
 .orders-center .order-row-name {
+  flex: 0 1 auto;
   min-inline-size: 0;
+  overflow: hidden;
   font-size: 0.9375rem;
   font-weight: 600;
   color: var(--ros-text);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
 }
 
 .orders-center .order-row-name.is-muted {
@@ -444,8 +466,16 @@
   background: none;
   color: inherit;
   font: inherit;
+  /* Digitos tabulares: o relogio de 1 s nao faz o texto tremer. */
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* A idade ao lado da situacao, no tom mais calmo. */
+.orders-center .order-row-right > .order-row-age {
+  color: var(--ros-text-muted);
+  font-weight: 500;
 }
 
 .orders-center .order-row-right > .order-acceptance-sla {
@@ -490,21 +520,27 @@
   color: var(--ros-gold-ink);
 }
 
-/* FAIXA 2: ponto da origem, origem, tipo, marca, itens e idade; o total a
-   direita. Quebra em vez de cortar. */
+/* FAIXA 2: ponto da origem, origem, tipo, marca e itens num trecho so, que
+   corta no fim (some o "N itens", depois a marca); o total a direita. */
 .orders-center .order-row-line.is-meta {
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
+  align-items: baseline;
+  gap: 10px;
   color: var(--ros-text-soft);
   font-size: 0.8125rem;
 }
 
-.orders-center .order-row-line.is-meta > .order-row-type::before,
-.orders-center .order-row-line.is-meta > .order-row-brand::before,
-.orders-center .order-row-line.is-meta > .order-row-meta::before {
+.orders-center .order-row-trail {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orders-center .order-row-trail > .order-row-type::before,
+.orders-center .order-row-trail > .order-row-brand::before,
+.orders-center .order-row-trail > .order-row-meta::before {
   content: "·";
-  margin-inline-end: 6px;
+  margin-inline: 6px;
 }
 
 .orders-center .order-row .order-origin-badge {
@@ -549,6 +585,7 @@
 }
 
 .orders-center .order-row-total {
+  flex: 0 0 auto;
   margin-inline-start: auto;
   font-family: var(--ros-font-mono);
   font-size: 0.8125rem;
@@ -557,13 +594,17 @@
   white-space: nowrap;
 }
 
-/* FAIXA 3: os selos, so quando existem. */
+/* FAIXA 3: os selos, so quando existem, numa linha so que corta. */
 .orders-center .order-row-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
+  display: block;
   min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orders-center .order-row-chips > * {
+  margin-inline-end: 0.25rem;
 }
 
 .orders-center .order-row-chips:empty {
@@ -1161,14 +1202,14 @@
   color: var(--ros-text);
   font-size: 0.9375rem;
   font-weight: 650;
-  line-height: 1.35;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
 .orders-center .channel-address-detail {
   color: var(--ros-text-soft);
   font-size: 0.8125rem;
-  line-height: 1.35;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
@@ -1309,7 +1350,7 @@
 .orders-center .channel-code-tile small {
   color: var(--ros-text-soft);
   font-size: 0.75rem;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 /* Pedido encerrado: o codigo fica, tracejado e apagado, so para consulta. */
@@ -2168,16 +2209,6 @@
 }
 
 /*
- * "Pago no app" e fato consumado, nao alerta: chip NEUTRO, como no mockup. O
- * tom de aviso (a regra base `.order-row-chip`) fica para o que ainda pede
- * acao na porta, "A receber na entrega".
- */
-.orders-center .order-row-chip[data-tone="neutral"] {
-  background: var(--ros-color-ivory-300);
-  color: var(--ros-text-soft);
-}
-
-/*
  * A regra `.order-row[data-operational-change]` (bloco MOVIMENTO, acima) passa
  * a casar: quem publica o atributo na LINHA e a chegada da lista
  * (`use-orders-row-flip.ts`). Antes ele so ia para o chip do proximo passo. A
@@ -2417,7 +2448,7 @@
   background: none;
   font-size: 0.875rem;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .orders-center .order-paper > .channel-delivery-observations > header,
@@ -2503,7 +2534,7 @@
   color: var(--ros-text-muted);
   font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .orders-center .order-paper .modifier-summary strong::after {
@@ -2667,7 +2698,7 @@
 .orders-center .order-paper .channel-payment-callout .channel-payment-change {
   color: var(--ros-text-muted);
   font-size: 0.8125rem;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .orders-center .order-paper .order-comanda-stamp-area {

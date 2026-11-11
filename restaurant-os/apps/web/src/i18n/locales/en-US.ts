@@ -1529,7 +1529,6 @@ const enUS: TranslationResource = {
     common: {
       table: "Table {{code}}",
       tableFallback: "Table",
-      orderNumber: "Order #{{id}}",
       items_zero: "{{count}} items",
       items_one: "{{count}} item",
       items_other: "{{count}} items",
@@ -1683,7 +1682,6 @@ const enUS: TranslationResource = {
       dispatchedSince: "left {{count}} min ago",
       sinceElapsed: "{{elapsed}} ago",
       dispatchedSinceElapsed: "left {{elapsed}} ago",
-      prepaidChip: "Paid in app",
       opensAt: "Kitchen opens at {{time}}",
       overdue: "Overdue",
       isNew: "NEW",
