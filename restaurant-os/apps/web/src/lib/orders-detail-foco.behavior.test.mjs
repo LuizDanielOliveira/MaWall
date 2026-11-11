@@ -209,3 +209,40 @@ test("A2: Avisar pronto com o formulario de coleta aberto continua com UM lider"
   const conferir = view.button(i18n.t("orders.channelLogistics.checkAction"));
   assert.equal(conferir.hasAttribute("data-lead-action"), false);
 });
+
+test("A8: Cancelar no iFood leva rolagem e foco ao formulario; Voltar devolve o foco a quem abriu", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ channel: "DELIVERY", status: "IN_PREPARATION", kitchenTickets: [] }),
+    logistics: logistica({ deliveredBy: "IFOOD" }),
+  });
+  const abrir = view.button(i18n.t("orders.review.cancelOnPartner"));
+  assert.ok(abrir, "o pe nao oferece Cancelar no iFood");
+  await view.click(abrir);
+  const titulo = view.document.querySelector(".order-detail-confirm [data-focus-start]");
+  assert.ok(titulo, "o formulario nao abriu");
+  assert.equal(view.document.activeElement, titulo, "o foco do teclado nao entrou no formulario");
+  assert.ok(
+    view.scrolled.some((entry) => String(entry.className).split(" ").includes("order-action")),
+    "rolou quem nao rola (o painel), nao a coluna da acao",
+  );
+
+  await view.click(view.button(i18n.t("common.back")));
+  assert.equal(view.document.querySelector(".order-detail-confirm"), null);
+  assert.equal(
+    view.document.activeElement?.textContent.trim(),
+    i18n.t("orders.review.cancelOnPartner"),
+    "Voltar perdeu o foco",
+  );
+});
+
+test("A8: Recusar o aceite leva o foco a lista de motivos; Voltar devolve ao Recusar", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ status: "DRAFT", sentAt: null, kitchenTickets: [] }),
+    logistics: logistica(),
+  });
+  await view.click(view.button(i18n.t("orders.review.reject")));
+  const motivo = view.document.activeElement;
+  assert.ok(motivo?.classList.contains("order-reject-pick"), "o foco nao foi para os motivos");
+  await view.click(view.button(i18n.t("common.back")));
+  assert.equal(view.document.activeElement?.textContent.trim(), i18n.t("orders.review.reject"));
+});

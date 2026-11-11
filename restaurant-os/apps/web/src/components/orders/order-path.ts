@@ -158,7 +158,15 @@ export function orderPath({ order, logistics = null }: OrderPathInput): OrderPat
     return withStates(steps, steps.length - 1);
   }
 
-  const readyAt = orderReadyAt(order);
+  // A hora do "Pronto" so quando o pedido INTEIRO ficou pronto: parcialmente
+  // pronto (uma praca sim, outra nao), o passo ainda esta por fazer e nao
+  // carrega a hora da primeira praca.
+  const readyAt =
+    order.status === "PARTIALLY_READY" ||
+    order.status === "IN_PREPARATION" ||
+    order.status === "SENT"
+      ? null
+      : orderReadyAt(order);
   const steps = [first];
   if (hasSentStep) steps.push(step(sentKey, order.sentAt));
   const readyIndex = steps.length;

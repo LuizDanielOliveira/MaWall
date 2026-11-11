@@ -1406,12 +1406,18 @@ export function OrdersCenter({
    * andava aos saltos de meio minuto, e um prazo de disputa podia vencer sem o
    * numero nunca ter mudado na tela. Fora dos prazos, 30 s continua sendo a
    * cadencia certa — "ha 12 min" nao precisa de segundos.
+   *
+   * O "pronto ha 02:15" tambem mostra segundos (prototipo aprovado): com um
+   * pedido PRONTO na fila o relogio bate por segundo, senao o mm:ss andava
+   * de 30 em 30 s (passe de acabamento, A10).
    */
   const hasRunningDeadline = useMemo(() => {
     if (nearestDisputeDeadline) return true;
     if ((awaitingQuery.data?.summary.total ?? 0) > 0) return true;
     return orders.some(
-      (order) => order.origin === "IFOOD" && order.status === "DRAFT",
+      (order) =>
+        (order.origin === "IFOOD" && order.status === "DRAFT") ||
+        order.status === "READY",
     );
   }, [awaitingQuery.data, nearestDisputeDeadline, orders]);
 

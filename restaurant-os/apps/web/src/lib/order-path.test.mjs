@@ -175,3 +175,19 @@ test("todo rotulo e uma chave literal do catalogo de pedidos", () => {
   const steps = orderPath({ order: pedido() });
   for (const s of steps) assert.match(s.labelKey, /^orders\.detail\.path\.[a-zA-Z]+$/);
 });
+
+test("A10: parcialmente pronto, o passo Pronto ainda por fazer nao leva a hora da primeira praca", () => {
+  const parcial = orderPath({
+    order: pedido({
+      status: "PARTIALLY_READY",
+      kitchenTickets: [{ readyAt: T2 }, { readyAt: null }],
+    }),
+  });
+  const pronto = parcial.find((s) => s.key === "ready");
+  assert.equal(pronto.state, "todo");
+  assert.equal(pronto.at, null);
+  const inteiro = orderPath({
+    order: pedido({ status: "READY", kitchenTickets: [{ readyAt: T2 }] }),
+  });
+  assert.equal(inteiro.find((s) => s.key === "ready").at, T2);
+});

@@ -116,3 +116,8 @@ test("a committed retry of a suspended new visit has a fresh first child commit 
   assert.ok(visible.every(profile => profile.phase !== "nested-update"));
   assert.equal(f.displayed(), f.now());
 });
+
+test("A10: com um pedido PRONTO na fila o relogio bate por segundo (o 'pronto ha mm:ss' nao anda de 30 em 30 s)", async t => {
+  const f = await ordersReactivationFixture(t, { payloads: true, payloadStatus: "READY", visitToken: {} });
+  assert.deepEqual([...f.intervals.values()].map(timer => timer.delay), [1_000]);
+});

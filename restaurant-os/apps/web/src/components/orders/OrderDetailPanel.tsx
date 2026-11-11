@@ -515,6 +515,23 @@ export function OrderDetailPanel({
    */
   const actionErrorRef = useRef<HTMLParagraphElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
+  const actionRef = useRef<HTMLElement | null>(null);
+  // O foco a entregar depois do proximo render: "form" (o formulario que
+  // acabou de abrir) ou "back:<quem abriu>" (o Voltar).
+  const pendingFocusRef = useRef<string | null>(null);
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    const column = actionRef.current;
+    if (!column) return;
+    const target = pending.startsWith("back:")
+      ? column.querySelector<HTMLElement>(
+          `[data-focus-return="${pending.slice(5)}"]`,
+        )
+      : column.querySelector<HTMLElement>("[data-focus-start]");
+    target?.focus();
+  });
   useEffect(() => {
     if (!actionError) return;
     actionErrorRef.current?.scrollIntoView({ block: "nearest" });
@@ -1018,8 +1035,18 @@ export function OrderDetailPanel({
    * preso, e com o painel rolado ele nasceria fora da vista. Instantaneo de
    * proposito — rolagem suave competiria com movimento reduzido.
    */
-  function revealFormBelowTop() {
-    panelRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  /*
+   * A8: quem rola e a COLUNA DA ACAO (o painel nao rola mais), e o teclado
+   * vai junto: o foco entra no formulario (titulo ou primeiro campo, marcado
+   * `data-focus-start`) e "Voltar" o devolve a quem abriu (`data-focus-return`).
+   * Sem isto o botao clicado sumia sob o formulario e o foco caia no <body>.
+   */
+  function revealFormBelowTop(opener?: string) {
+    actionRef.current?.scrollTo({ top: 0, behavior: "instant" });
+    pendingFocusRef.current = opener ? `form:${opener}` : "form";
+  }
+  function returnFocusTo(opener: string) {
+    pendingFocusRef.current = `back:${opener}`;
   }
 
   /*
@@ -1385,7 +1412,7 @@ export function OrderDetailPanel({
   // o operador fechava e reabria o painel para forcar outra consulta.
   const ifoodReasonPicker = (
     <>
-      <span className="order-reject-pick">
+      <span className="order-reject-pick" tabIndex={-1} data-focus-start="">
         {t("orders.review.reasonPick")}
         {/* A lista rola por dentro do formulario: o total vem dito no rotulo. */}
         {cancellationReasons.length > 0 && (
@@ -1589,6 +1616,11 @@ export function OrderDetailPanel({
         : null,
     readyAt: orderReadyAt(order),
     arrivedAt: order.sentAt ?? order.createdAt,
+    // "Saiu ha N min": a coleta registrada pelo iFood (a mesma hora do passo
+    // "Saiu para entrega" do caminho). Sem o evento, sem relogio.
+    dispatchedAt:
+      [...timelineEvents].reverse().find((event) => event.fullCode === "COLLECTED")
+        ?.at ?? null,
   });
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
@@ -2194,6 +2226,7 @@ export function OrderDetailPanel({
 
         <section
           className="order-action"
+          ref={actionRef}
           aria-label={t("orders.detail.actionAria")}
           data-focus={actionFocus ? "form" : undefined}
         >
@@ -2263,7 +2296,9 @@ export function OrderDetailPanel({
           {showReject && canCancelOnPartner && (
             <section className="order-review-panel order-detail-confirm">
               <div className="order-review-headline">
-                <strong>{t("orders.review.cancelOnPartnerTitle")}</strong>
+                <strong tabIndex={-1} data-focus-start="">
+                  {t("orders.review.cancelOnPartnerTitle")}
+                </strong>
                 <span>{t("orders.review.cancelOnPartnerSubtitle")}</span>
               </div>
               <div className="order-review-reject">
@@ -2286,6 +2321,7 @@ export function OrderDetailPanel({
                     onClick={() => {
                       setShowReject(false);
                       resetReasonForm();
+                      returnFocusTo("cancelPartner");
                     }}
                     disabled={cancelling}
                   >
@@ -2301,6 +2337,7 @@ export function OrderDetailPanel({
               <label>
                 {t("orders.detail.cancelReason")}
                 <textarea
+                  data-focus-start=""
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                   placeholder={t("orders.detail.cancelReasonPlaceholder")}
@@ -2318,7 +2355,12 @@ export function OrderDetailPanel({
                     ? t("orders.detail.cancelling")
                     : t("orders.detail.confirmCancel")}
                 </button>
-                <button onClick={() => setShowCancel(false)}>
+                <button
+                  onClick={() => {
+                    setShowCancel(false);
+                    returnFocusTo("cancel");
+                  }}
+                >
                   {t("orders.detail.back")}
                 </button>
               </div>
@@ -2775,22 +2817,8 @@ export function OrderDetailPanel({
                 ) : (
                   <>
                     <div className="channel-dispute-actions">
-                      <button
-                        className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
-                        disabled={
-                          consumerDecide.isPending ||
-                          !consumerCancellation.canDecide ||
-                          !channelCommandAuthorityKnown
-                        }
-                        onClick={() => {
-                          if (!cancelAuthorityRef.current) return;
-                          consumerDecide.mutate("accept");
-                        }}
-                      >
-                        {consumerDecide.isPending
-                          ? t("orders.consumerCancel.sending")
-                          : t("orders.consumerCancel.accept")}
-                      </button>
+                      {/* Negar e o lider (prototipo `ifood-cliente-cancelar`): vem
+                          primeiro; aceitar o cancelamento e o fantasma de baixo. */}
                       <button
                         className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
                         data-lead-action={leadMark("consumer")}
@@ -2807,6 +2835,22 @@ export function OrderDetailPanel({
                         {consumerDecide.isPending
                           ? t("orders.consumerCancel.sending")
                           : t("orders.consumerCancel.deny")}
+                      </button>
+                      <button
+                        className="ros-button is-danger ds-btn ds-btn-danger ds-btn-md"
+                        disabled={
+                          consumerDecide.isPending ||
+                          !consumerCancellation.canDecide ||
+                          !channelCommandAuthorityKnown
+                        }
+                        onClick={() => {
+                          if (!cancelAuthorityRef.current) return;
+                          consumerDecide.mutate("accept");
+                        }}
+                      >
+                        {consumerDecide.isPending
+                          ? t("orders.consumerCancel.sending")
+                          : t("orders.consumerCancel.accept")}
                       </button>
                     </div>
                     {consumerDecide.isError && (
@@ -3089,6 +3133,7 @@ export function OrderDetailPanel({
                           setRejectReason("");
                           setRejectDetail("");
                           setRejectCode(null);
+                          returnFocusTo("reject");
                         }}
                         disabled={reviewing || !canCancel}
                       >
@@ -3117,7 +3162,11 @@ export function OrderDetailPanel({
                     {canCancel && (
                       <button
                         className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
-                        onClick={() => setShowReject(true)}
+                        data-focus-return="reject"
+                        onClick={() => {
+                          setShowReject(true);
+                          revealFormBelowTop("reject");
+                        }}
                         disabled={reviewing || !channelCommandAuthorityKnown}
                       >
                         {t("orders.review.reject")}
@@ -3717,10 +3766,11 @@ export function OrderDetailPanel({
                   <button
                     type="button"
                     className="is-danger"
+                    data-focus-return="cancel"
                     onClick={() => {
                       const opening = !showCancel;
                       setShowCancel(opening);
-                      if (opening) revealFormBelowTop();
+                      if (opening) revealFormBelowTop("cancel");
                     }}
                   >
                     {t("orders.detail.cancelOrder")}
@@ -3730,11 +3780,12 @@ export function OrderDetailPanel({
                   <button
                     type="button"
                     className="is-danger"
+                    data-focus-return="cancelPartner"
                     onClick={() => {
                       const opening = !showReject;
                       setShowReject(opening);
                       resetReasonForm();
-                      if (opening) revealFormBelowTop();
+                      if (opening) revealFormBelowTop("cancelPartner");
                     }}
                     disabled={cancelling}
                   >

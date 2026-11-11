@@ -1500,6 +1500,70 @@ const CONTROLES = [
       /<details className="channel-events">\s*<summary>/,
     ],
   },
+  // Os controles que o passe de acabamento (11/11/2026) trouxe para a folha:
+  // o fechar no canto da acao, o "+N itens" da comanda e os links do pe.
+  {
+    tela: "Pedidos",
+    nome: "fechar o pedido",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
+      "button.order-detail-close",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<button\s+type="button"\s+className="order-detail-close"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "mais itens da comanda",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "article.order-comanda",
+      "div.order-paper",
+      "section.order-detail-section.order-items-card",
+      "button.order-items-toggle",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<button\s+type="button"\s+className="order-items-toggle"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "atalho do pe da acao",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
+      "div.order-action-foot",
+      "nav.order-detail-links",
+      "button",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<div className="order-action-foot">\s*\{hasLinks && \(\s*<nav\s+className="order-detail-links"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
+    nome: "comando quieto do pe da acao",
+    caminho: [
+      "aside.order-detail-panel",
+      "div.order-sheet",
+      "section.order-action",
+      "div.order-action-foot",
+      "footer.order-detail-actions",
+      "button.is-danger",
+    ],
+    prova: [
+      "components/orders/OrderDetailPanel.tsx",
+      /<footer className="order-detail-actions">[\s\S]*?className="is-danger"/,
+    ],
+  },
 
   // --------------------------------------------------------------- Vender
   {

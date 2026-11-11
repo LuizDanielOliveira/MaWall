@@ -15,6 +15,9 @@ const noop = () => null;
 export async function ordersReactivationFixture(t, {
   at = Date.parse("2026-10-04T18:00:00Z"), deadline = false, visitToken,
   strict = false, payloads = false, profileCommits = false,
+  // Status do pedido que a fila recebe com `payloads` (o pronto pede o
+  // relogio de 1 s: "pronto ha mm:ss").
+  payloadStatus = "IN_PREPARATION",
 } = {}) {
   let wallTime = at;
   const NativeDate = globalThis.Date;
@@ -57,7 +60,7 @@ export async function ordersReactivationFixture(t, {
       const data = !payloads || parameters.status === "READY" ? [] : [{
         // Ativo de proposito: a fila mostra a aba Agora, e um cancelado mora
         // em Concluidos (Onda 1); o probe le os grupos que a fila recebe.
-        id: `range:${parameters.from}`, status: "IN_PREPARATION", channel: "COUNTER", origin: "INTERNAL",
+        id: `range:${parameters.from}`, status: payloadStatus, channel: "COUNTER", origin: "INTERNAL",
         createdAt: new NativeDate(at).toISOString(), updatedAt: new NativeDate(at).toISOString(),
         items: [], kitchenTickets: [], payments: [], totalCents: 100, customer: null, table: null,
       }];
@@ -185,7 +188,8 @@ export async function ordersReactivationFixture(t, {
     }
   });
   view = await mount(Host, current);
-  await waitFor(() => intervals.size === 1 && [...intervals.values()][0].delay === (deadline ? 1_000 : 30_000));
+  const expectedDelay = deadline || (payloads && payloadStatus === "READY") ? 1_000 : 30_000;
+  await waitFor(() => intervals.size === 1 && [...intervals.values()][0].delay === expectedDelay);
   await flush();
   return {
     view, client, reads, queryOptions, commits, profiles, intervals, dispose,

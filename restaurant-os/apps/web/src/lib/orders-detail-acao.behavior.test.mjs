@@ -464,3 +464,13 @@ test("B1: sem fileira de selo no topo; o fechar fica no canto e o cancelamento e
   assert.ok(findRecorded(temClasse("order-action-state")));
   assert.ok(textOf(markup).includes(i18n.t("orders.channelCancel.chip.requested")));
 });
+
+test("D: em rota, o numero grande diz 'Saiu ha' com a hora da coleta registrada", async () => {
+  const markup = await painel(
+    pedido({ channel: "DELIVERY", channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "IFOOD", externalStatus: "DSP", cancellation: null } }),
+    logistica({ deliveredBy: "IFOOD", timeline: [{ fullCode: "COLLECTED", at: ago(7) }] }),
+  );
+  const text = textOf(markup);
+  assert.ok(text.includes(i18n.t("orders.detail.lead.dispatchedSince")), "o relogio da rota nunca liga");
+  assert.ok(text.includes(i18n.t("orders.detail.lead.minutes", { count: 7 })));
+});
