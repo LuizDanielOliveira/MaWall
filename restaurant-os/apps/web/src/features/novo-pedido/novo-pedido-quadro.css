@@ -825,7 +825,9 @@
   -webkit-line-clamp: 2;
 }
 
+/* O icone fica NA linha do texto (a base do painel poe svg em bloco). */
 .npq-l1 > svg {
+  display: inline-block;
   margin-right: 5px;
   vertical-align: -3px;
 }

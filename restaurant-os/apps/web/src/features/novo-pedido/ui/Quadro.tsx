@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -596,7 +597,23 @@ export function Quadro() {
   /* ------------------------------- status ------------------------------- */
   const statusRef = useRef<HTMLDivElement | null>(null);
   // A largura do bloco do status (muda com a fonte e com a observacao campo/botao).
-  const statusSize = useBox(statusRef);
+  // O bloco do status muda de pai entre o nivel 0 (rodape) e o 2 (linha de cima):
+  // a medida segue o elemento da vez (o useBox observa so o primeiro).
+  const [statusEl, setStatusEl] = useState<HTMLDivElement | null>(null);
+  const statusRefCb = useCallback((element: HTMLDivElement | null) => {
+    statusRef.current = element;
+    setStatusEl(element);
+  }, []);
+  const [statusSize, setStatusSize] = useState({ w: 0 });
+  useLayoutEffect(() => {
+    if (!statusEl) return;
+    const measure = () => setStatusSize((current) => (Math.abs(current.w - statusEl.clientWidth) < 1 ? current : { w: statusEl.clientWidth }));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(statusEl);
+    return () => observer.disconnect();
+  }, [statusEl]);
   const [focused, setFocused] = useState<string | null>(null);
   const status = (() => {
     let tone: "warn" | "erro" | "ok" | "info" = "warn";
@@ -795,6 +812,17 @@ export function Quadro() {
           }, 0)) })
         : "";
 
+  // A linha do contexto nunca corta: sem espaco, o "a partir de" sai (como o prototipo).
+  const ctxRef = useRef<HTMLParagraphElement | null>(null);
+  const ctxKey = `${ctx}|${from}|${W}|${nivel}|${fonts}`;
+  const [frState, setFrState] = useState<{ key: string; off: boolean }>({ key: "", off: false });
+  useLayoutEffect(() => {
+    const element = ctxRef.current;
+    if (!element || frState.key === ctxKey) return;
+    setFrState({ key: ctxKey, off: element.scrollWidth > element.clientWidth + 1 });
+  }, [ctxKey, frState.key]);
+  const frOff = frState.key === ctxKey && frState.off;
+
   const pill = (compact: boolean) => (
     <button
       type="button"
@@ -935,9 +963,9 @@ export function Quadro() {
             {glue(name)}
           </span>
         </button>
-        <p className="npq-ctx" id="npq-ctx">
+        <p className="npq-ctx" id="npq-ctx" ref={ctxRef}>
           <b>{ctx}</b>
-          {from ? <span className="npq-fr">{` · ${from}`}</span> : null}
+          {from && !frOff ? <span className="npq-fr">{` · ${from}`}</span> : null}
         </p>
       </div>
       <span className="np-sp" />
@@ -1073,7 +1101,7 @@ export function Quadro() {
     ) : null;
 
   const statusBox = (
-    <div className="npq-st" data-status="" ref={statusRef} data-linhas={fit.two && status.l2 ? 2 : 1}>
+    <div className="npq-st" data-status="" ref={statusRefCb} data-linhas={fit.two && status.l2 ? 2 : 1}>
       {/* O status aparece SEMPRE (a regra do mais caro, o que falta): a observacao
           aberta em tela estreita fica no lugar do botao, nunca no lugar do status. */}
       {
