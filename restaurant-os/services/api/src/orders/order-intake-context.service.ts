@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { decideStoreOpen } from '../public-store/branch-opening-hours';
@@ -32,6 +33,16 @@ export const ORDER_INTAKE_FEATURES = Object.freeze([
   'item-notes',
   // `note` livre em `POST /delivery`, que o endereco nao apaga mais.
   'delivery-note',
+  // Ajustes do pedido (10/11/2026, `order-adjustments.ts`): desconto com
+  // motivo em `POST /orders/direct` e `POST /delivery`; taxa trocada em
+  // `POST /delivery`; acrescimo; servico da conta (`PATCH /bills/:id/service`);
+  // aprovacao do gerente (`POST /auth/step-up/approve` e a lista de quem
+  // aprova em `GET /auth/step-up/approvers`).
+  'order-discount',
+  'delivery-fee-override',
+  'order-surcharge',
+  'bill-service-adjust',
+  'manager-approval',
 ] as const);
 
 export type OrderIntakeFeature = (typeof ORDER_INTAKE_FEATURES)[number];
@@ -47,6 +58,18 @@ export type OrderIntakeStoreState = {
 
 export type OrderIntakeContext = {
   features: OrderIntakeFeature[];
+  /*
+   * AS REGRAS DO DESCONTO PARA A TELA NAO ERRAR (11/11/2026), com os nomes que
+   * o painel ja le. Os mesmos numeros que o servidor usa ao decidir
+   * (`checkBranchDiscountLimit` e o limite do step-up financeiro): sem eles o
+   * painel fixava R$ 50 e caia em recusas que nao sabia explicar.
+   */
+  /** `false` = ninguem da desconto nesta filial (nem com o gerente). */
+  allowDiscounts: boolean;
+  /** Acima deste % dos ITENS, so com o gerente (pode ter casas: 12.5). */
+  defaultDiscountLimitPercent: number;
+  /** A partir deste valor (centavos), so com o gerente. */
+  discountApprovalCents: number;
   /** `null` quando a filial nao vende online (`publicOrderingEnabled`). */
   store: OrderIntakeStoreState | null;
   prepMinutes: { min: number; max: number };
@@ -63,7 +86,11 @@ const DEFAULT_PREP_MINUTES = Object.freeze({ min: 20, max: 40 });
 
 @Injectable()
 export class OrderIntakeContextService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // O limite do gerente vem do ambiente (`FINANCIAL_STEP_UP_DISCOUNT_CENTS`).
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
+  ) {}
 
   async read(
     user: JwtPayload,
@@ -88,6 +115,8 @@ export class OrderIntakeContextService {
         select: {
           publicStorePrepMinutesMin: true,
           publicStorePrepMinutesMax: true,
+          allowDiscounts: true,
+          defaultDiscountLimitPercent: true,
         },
       }),
       // As marcas REAIS da filial, na ordem da lente de marca do painel
@@ -102,6 +131,12 @@ export class OrderIntakeContextService {
 
     return {
       features: [...ORDER_INTAKE_FEATURES],
+      // Filial sem linha de configuracao: os padroes do schema (true, 20%).
+      allowDiscounts: settings?.allowDiscounts ?? true,
+      defaultDiscountLimitPercent: settings?.defaultDiscountLimitPercent ?? 20,
+      // O MESMO numero que `FinancialStepUpPolicy.isHighDiscount` usa.
+      discountApprovalCents:
+        this.financialStepUp?.discountApprovalThresholdCents() ?? 5_000,
       store: branch?.publicOrderingEnabled
         ? await this.storeState(tenantId, branchId, now)
         : null,

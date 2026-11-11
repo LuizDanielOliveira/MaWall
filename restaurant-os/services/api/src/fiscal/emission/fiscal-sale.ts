@@ -183,8 +183,11 @@ const DECLARED_AT_DOOR: ReadonlySet<PaymentMethod> = new Set([
   'VOUCHER',
 ] as PaymentMethod[]);
 
-/** A linha residual que o canal grava (`channel-bill.ts`). */
-const RESIDUAL_LINE = 'Outros valores do canal';
+/**
+ * A linha da taxa que o balcao/entrega e o canal gravam. O residual do canal
+ * ("Outros valores do canal") e o acrescimo do painel vao como outros valores.
+ */
+const DELIVERY_FEE_LINE = 'Taxa de entrega';
 
 /** O pagamento que a cobranca do MaWall lanca (`lancamentoDoTrilho`). */
 function chargeMethod(charge: FiscalChargeFact): PaymentMethod {
@@ -300,8 +303,15 @@ export function fiscalLines(
   const categories = new Map(catalog.categories.map((row) => [row.id, row]));
   return items.map((item): NfceLine => {
     if (!item.orderItemId || !item.productId) {
+      /*
+       * SO A TAXA E TAXA (11/11/2026). O acrescimo do painel ("Embalagem",
+       * `order-adjustments.ts`) tambem e linha sem item; antes caia aqui como
+       * DELIVERY_FEE e saia na NFC-e como "TAXA DE ENTREGA" num pedido de
+       * balcao. Linha sem item que nao e a taxa vai como outros valores.
+       */
       return {
-        kind: item.name.trim() === RESIDUAL_LINE ? 'RESIDUAL' : 'DELIVERY_FEE',
+        kind:
+          item.name.trim() === DELIVERY_FEE_LINE ? 'DELIVERY_FEE' : 'RESIDUAL',
         description: item.name,
         totalCents: item.totalCents,
       };

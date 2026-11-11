@@ -217,6 +217,13 @@ export interface TicketChargeFull {
   discountCents: number;
   /** "cupom BEMVINDO10", "cupom iFood". */
   discountLabel: string | null;
+  /**
+   * Desconto do PAINEL com motivo (10/11/2026), ja em ASCII maiusculo
+   * ("CORTESIA"). Sai como `DESCONTO (CORTESIA)`; nulo = sem motivo.
+   */
+  discountReasonText?: string | null;
+  /** Quem aprovou ajustes deste pedido (gerente), ASCII maiusculo. */
+  approvedBy?: string[];
   totalCents: number;
   /** Ja pago na conta. */
   paidCents: number;

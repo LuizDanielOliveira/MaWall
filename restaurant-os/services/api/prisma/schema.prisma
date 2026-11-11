@@ -903,6 +903,7 @@ model Branch {
   outboxNotificationDispositions OutboxNotificationDisposition[]
   inboxMessages      InboxMessage[]
   kafkaInboxAttempts KafkaInboxAttempt[]
+  approvalGrants     ApprovalGrant[]
   eventStoreEntries  EventStoreEntry[]
   idempotencyKeys    IdempotencyKey[]
 
@@ -2375,6 +2376,8 @@ model User {
   aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
   aiRestaurantMemories AiRestaurantMemory[]    @relation("AiRestaurantMemoryCreator")
   heldPaymentTerminals PaymentTerminal[]       @relation("PaymentTerminalHolder")
+  approvalsGranted     ApprovalGrant[]         @relation("ApprovalGrantApprover")
+  approvalsRequested   ApprovalGrant[]         @relation("ApprovalGrantRequester")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -2499,6 +2502,34 @@ model RefreshToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// APROVACAO DO GERENTE NA TELA DO CAIXA (10/11/2026).
+///
+/// O gerente digita o codigo do app dele na tela de quem esta no caixa; nasce
+/// um comprovante de uso unico, valido por 300 s, preso a acao, ao valor, a
+/// filial e a quem pediu. So o hash do comprovante fica no banco.
+model ApprovalGrant {
+  id                String    @id @default(uuid())
+  tenantId          String
+  branchId          String
+  action            String
+  maxAmountCents    Int
+  tokenHash         String    @unique
+  approverUserId    String
+  approverName      String
+  requestedByUserId String
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  consumedRef       String?
+  createdAt         DateTime  @default(now())
+
+  // FKs compostas da conta (revisao do #527): filial e pessoas do MESMO tenant.
+  branch    Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  approver  User   @relation("ApprovalGrantApprover", fields: [tenantId, approverUserId], references: [tenantId, id], onDelete: Cascade)
+  requester User   @relation("ApprovalGrantRequester", fields: [tenantId, requestedByUserId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, createdAt])
 }
 
 /**
@@ -3194,6 +3225,13 @@ model DeliveryOrder {
   /// não menos. Depois da criação, só é escrito quando está `null` (pedido de
   /// balcão sem cotação prévia).
   distanceMeters         Int? // distância COBRADA (leg da rota, congelada na criação)
+  /// TAXA TROCADA NO PAINEL (10/11/2026): a cotacao da criacao fica aqui, a
+  /// taxa cobrada segue em `deliveryFeeCents`. Motivo nulo = taxa da cotacao.
+  quotedFeeCents         Int?
+  feeOverrideReason      String?
+  feeOverrideNote        String?
+  feeApprovedById        String?
+  feeApprovedByName      String?
   /// ETA do DESPACHO — CUMULATIVO DESDE A LOJA (19/09/2026).
   ///
   /// O QUE MUDOU, E POR QUE ESTE BLOCO TEVE DE SER REESCRITO. Ele dizia, com
@@ -4885,6 +4923,17 @@ model Order {
   /// Dinheiro: com quanto o cliente vai pagar. Nulo = leva contado. O troco
   /// nao e gravado: a comanda e o recolhimento calculam sobre o que falta.
   cashTenderedCents  Int?
+  /// AJUSTES DO PEDIDO DO PAINEL (10/11/2026). O dinheiro mora na conta
+  /// (`Bill.discountCents`, linha do acrescimo); aqui fica o que foi pedido,
+  /// por que e quem aprovou, para a comanda e os relatorios. Motivo em
+  /// `AdjustmentReason` (CHECK na migracao 20261110180000).
+  discountCents          Int     @default(0)
+  discountReason         String?
+  discountNote           String?
+  discountApprovedById   String?
+  discountApprovedByName String?
+  surchargeName          String?
+  surchargeCents         Int     @default(0)
   status             OrderStatus  @default(DRAFT)
   createdBy          String
   sentAt             DateTime?
@@ -5136,6 +5185,20 @@ model Bill {
   discountCents   Int          @default(0)
   totalCents      Int          @default(0)
   paidCents       Int          @default(0)
+  /// Por que o desconto e quem aprovou (10/11/2026). Nulos = sem motivo
+  /// registrado (contas antigas, ou desconto sem motivo da tela velha).
+  discountReason         String?
+  discountNote           String?
+  discountApprovedById   String?
+  discountApprovedByName String?
+  /// O desconto passou do limite % da filial com o gerente (11/11/2026).
+  discountOverLimit      Boolean @default(false)
+  /// SERVICO DESTA CONTA, por cima do da filial: 0 a 20 (%). Nulo = o da casa.
+  serviceFeeOverridePercent Int?
+  serviceReason             String?
+  serviceNote               String?
+  serviceApprovedById       String?
+  serviceApprovedByName     String?
   closedBy        String?
   closedAt        DateTime?
   createdAt       DateTime     @default(now())

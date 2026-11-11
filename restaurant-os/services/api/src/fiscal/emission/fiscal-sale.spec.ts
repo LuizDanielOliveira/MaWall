@@ -1,5 +1,6 @@
 import {
   decideFiscalSale,
+  fiscalLines,
   fiscalPayments,
   type FiscalBillFacts,
   type FiscalChargeFact,
@@ -483,5 +484,29 @@ describe('os pagamentos da nota (fiscalPayments)', () => {
       { method: 'CASH', amountCents: 0 },
       { method: 'PIX_EXTERNAL', amountCents: 800 },
     ]);
+  });
+});
+
+describe('as linhas sem item na nota (fiscalLines)', () => {
+  const catalog = { taxRegime: 1, categories: [], products: [] };
+  const line = (name: string) => ({
+    orderItemId: null,
+    productId: null,
+    name,
+    quantity: 1,
+    totalCents: 300,
+  });
+
+  it('so a taxa de entrega e taxa; o acrescimo do painel vai como outros valores', () => {
+    expect(
+      fiscalLines(
+        [
+          line('Taxa de entrega'),
+          line('Embalagem'),
+          line('Outros valores do canal'),
+        ],
+        catalog,
+      ).map((row) => row.kind),
+    ).toEqual(['DELIVERY_FEE', 'RESIDUAL', 'RESIDUAL']);
   });
 });
