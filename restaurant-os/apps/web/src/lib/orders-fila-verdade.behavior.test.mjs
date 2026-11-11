@@ -472,3 +472,47 @@ test("I7: com 'Mais antigos' em Filtros, o rascunho novo da pagina 2 continua em
     await h.cleanup();
   }
 });
+
+/*
+ *  I8. Ponte ate o servidor saber a fila (D9): o cancelado do iFood que o
+ *      parceiro negou volta para Agora mesmo na pagina 2; o que espera
+ *      resposta continua so em Concluidos; Concluidos nao o conta duas vezes.
+ */
+const canceladoIfood = (id, minutesAgo, cancellation) =>
+  order(id, "CANCELLED", minutesAgo, {
+    origin: "IFOOD",
+    channel: "DELIVERY",
+    channelLink: { externalStatus: "CONFIRMED", cancellation },
+  });
+
+test("I8: o cancelado que o iFood negou, na pagina 2, volta para 'Precisa de voce' -- e so ele", async () => {
+  const h = await mountOrders([
+    ...delivered(31),
+    canceladoIfood("negado", 200, "REFUSED_BY_PARTNER"),
+    canceladoIfood("aguardando", 210, "REQUESTED"),
+  ]);
+  try {
+    assert.equal(h.lastList().page, 1);
+    assert.ok(
+      h.calls.some((query) => query.status === "CANCELLED" && query.origin === "IFOOD"),
+      "a ponte dos cancelados do iFood nao foi pedida",
+    );
+    const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
+    assert.deepEqual(decidir?.orders.map((row) => row.id), ["negado"]);
+    // O que so espera o iFood nao entra pela ponte: mora em Concluidos, pela lista.
+    assert.equal(h.ids().includes("aguardando"), false);
+    // O agregado conta 33 encerrados; o negado esta em Agora, nao em Concluidos.
+    assert.equal(h.counts().concluidos, 32);
+    // Recorte que nao pode ter cancelado do iFood: a ponte se cala.
+    const antes = h.calls.length;
+    await act(async () => h.seen.toolbar.onChange({ origin: "INTERNAL" }));
+    await h.settle();
+    assert.ok(
+      !h.calls.slice(antes).some((query) => query.status === "CANCELLED" && query.origin === "IFOOD"),
+      "a ponte rodou num recorte da casa",
+    );
+    assert.equal(h.ids().includes("negado"), false, "o cancelado do iFood vazou para o recorte da casa");
+  } finally {
+    await h.cleanup();
+  }
+});

@@ -913,6 +913,48 @@ export function OrdersCenter({
     placeholderData: keepVisitPlaceholder,
   });
 
+  /*
+   * PONTE ATE O SERVIDOR SABER A FILA (decisao D9 do coordenador; sai quando o
+   * `view=open|done` de /orders for publicado).
+   *
+   * O cancelado do iFood que o parceiro NEGOU, nao respondeu ou nem soube
+   * mora em "Precisa de voce" (a tabela). Mas CANCELLED e o ultimo status do
+   * enum: com `sort=status` e mais de 30 pedidos no recorte, ele cai na pagina
+   * 2 do servidor -- e o pedido que pode estar vivo no iFood some da aba Agora.
+   * Aqui vem os 30 cancelados do iFood mais recentes do periodo; o agrupador
+   * so aproveita os que a tabela poe fora de Concluidos.
+   *
+   * So quando o recorte pode conter um: sem status escolhido (ou CANCELLED),
+   * origem livre ou iFood, sem mesa e sem "so atrasados".
+   */
+  const cancelledBridgeParams = useMemo<OrdersQuery>(
+    () => ({
+      ...periodRange,
+      status: "CANCELLED",
+      origin: "IFOOD",
+      search: deferredSearch || undefined,
+      limit: 30,
+    }),
+    [deferredSearch, periodRange],
+  );
+  const cancelledBridgeEnabled = Boolean(
+    token &&
+    canView &&
+    (filters.status === "ALL" || filters.status === "CANCELLED") &&
+    (filters.origin === "ALL" || filters.origin === "IFOOD") &&
+    filters.tableId === "ALL" &&
+    !filters.lateOnly,
+  );
+  const cancelledBridgeQuery = useQuery({
+    queryKey: ["orders", "cancelled-bridge", cancelledBridgeParams],
+    queryFn: () => api.orders(token as string, cancelledBridgeParams),
+    enabled: cancelledBridgeEnabled,
+    // Cancelamento com problema nao corre contra relogio: a cadencia do resumo.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+
   // Apenas um commit visivel com dados reais permite reutiliza-los nesta visita.
   // Render abandonado ou placeholder de outra chave nunca abre essa permissao.
   useLayoutEffect(() => {
@@ -923,6 +965,10 @@ export function OrdersCenter({
       { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
       { key: ["orders", "ready", readyQueryParams], result: readyQuery },
       { key: ["orders", "decide", decideQueryParams], result: decideQuery },
+      {
+        key: ["orders", "cancelled-bridge", cancelledBridgeParams],
+        result: cancelledBridgeQuery,
+      },
     ];
     for (const { key, result } of presented) {
       if (result.data === undefined || result.isPlaceholderData) continue;
@@ -932,11 +978,13 @@ export function OrdersCenter({
   }, [
     queryClient, visitDataQueries, listQueryParams, periodRange,
     scopedSummaryParams, readyQueryParams, decideQueryParams,
+    cancelledBridgeParams,
     listQuery.data, listQuery.isPlaceholderData,
     summaryQuery.data, summaryQuery.isPlaceholderData,
     scopedSummaryQuery.data, scopedSummaryQuery.isPlaceholderData,
     readyQuery.data, readyQuery.isPlaceholderData,
     decideQuery.data, decideQuery.isPlaceholderData,
+    cancelledBridgeQuery.data, cancelledBridgeQuery.isPlaceholderData,
   ]);
 
   /*
@@ -1138,6 +1186,11 @@ export function OrdersCenter({
     () => (decideEnabled ? (decideQuery.data?.data ?? []) : []),
     [decideEnabled, decideQuery.data],
   );
+  const cancelledBridgeOrders = useMemo(
+    () =>
+      cancelledBridgeEnabled ? (cancelledBridgeQuery.data?.data ?? []) : [],
+    [cancelledBridgeEnabled, cancelledBridgeQuery.data],
+  );
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
 
@@ -1165,6 +1218,7 @@ export function OrdersCenter({
         orders,
         readyOrders,
         draftOrders,
+        cancelledOrders: cancelledBridgeOrders,
         chip,
         now,
         disputeDeadlineByOrderId,
@@ -1175,6 +1229,7 @@ export function OrdersCenter({
         operatorOrder: filters.sort !== "recent",
       }),
     [
+      cancelledBridgeOrders,
       chip,
       disputeDeadlineByOrderId,
       draftOrders,
@@ -1203,11 +1258,12 @@ export function OrdersCenter({
         : undefined;
     return exactQueueCounts({
       groups,
-      loaded: [...orders, ...readyOrders, ...draftOrders],
+      loaded: [...orders, ...readyOrders, ...draftOrders, ...cancelledBridgeOrders],
       summary,
       wholeLoaded: page === 1 && data.data.length >= data.total,
     });
   }, [
+    cancelledBridgeOrders,
     draftOrders,
     groups,
     listQuery.data,
@@ -1376,6 +1432,7 @@ export function OrdersCenter({
     ready: ordersRowSourceOf(readyQuery),
     disputes: ordersRowSourceOf(disputesQuery),
     decide: ordersRowSourceOf(decideQuery),
+    cancelled: ordersRowSourceOf(cancelledBridgeQuery),
   };
   /** O recorte em vigor, sem a pagina do servidor. */
   const listScopeKey = [
@@ -1434,6 +1491,7 @@ export function OrdersCenter({
     listQuery,
     summaryQuery,
     ...(decideEnabled ? [decideQuery] : []),
+    ...(cancelledBridgeEnabled ? [cancelledBridgeQuery] : []),
   ];
   const ordersHasData =
     listQuery.data !== undefined && summaryQuery.data !== undefined;

@@ -42,7 +42,8 @@ export function tabOf(key: OrderGroupKey): QueueTab {
 
 type QueueGroup = {
   key: OrderGroupKey;
-  orders: ReadonlyArray<{ id: string }>;
+  /** `status` so para a conta de Concluidos (`exactQueueCounts`). */
+  orders: ReadonlyArray<{ id: string; status?: string }>;
 };
 
 /** Os grupos de uma aba, na ordem fixa de leitura. */
@@ -129,10 +130,32 @@ export function exactQueueCounts(input: {
   const activesInHand =
     wholeLoaded || (activeAggregate !== null && activeLoaded >= activeAggregate);
   const done = statusSum(DONE_STATUSES);
+  /*
+   * O agregado conta por STATUS, e a fila por GRUPO: um CANCELLED que o iFood
+   * negou mora em "Precisa de voce", um DELIVERED com disputa tambem. O que
+   * esta em maos fora de Concluidos sai da conta do agregado -- senao a aba
+   * Concluidos contaria o mesmo pedido que a aba Agora mostra.
+   */
+  let doneElsewhere = 0;
+  const counted = new Set<string>();
+  for (const group of groups) {
+    if (group.key === "concluidos") continue;
+    for (const order of group.orders) {
+      if (counted.has(order.id)) continue;
+      counted.add(order.id);
+      if ((DONE_STATUSES as readonly string[]).includes(order.status ?? "")) {
+        doneElsewhere += 1;
+      }
+    }
+  }
   return {
     agora: activesInHand ? rows("agora") : null,
     agendados: activesInHand ? rows("agendados") : null,
-    concluidos: wholeLoaded ? rows("concluidos") : done,
+    concluidos: wholeLoaded
+      ? rows("concluidos")
+      : done === null
+        ? null
+        : Math.max(0, done - doneElsewhere),
   };
 }
 

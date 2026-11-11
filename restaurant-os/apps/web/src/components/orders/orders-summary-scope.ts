@@ -246,6 +246,12 @@ export type BuildOrdersGroupsInput = {
    * vence primeiro nao fica na pagina 2. So DRAFT entra daqui.
    */
   draftOrders?: Order[];
+  /**
+   * A PONTE dos cancelados do iFood (ate o servidor saber a fila). So entra
+   * daqui o que a TABELA poe fora de Concluidos: o cancelamento que o iFood
+   * negou, nao respondeu ou nem soube. O resto ja esta em Concluidos pela lista.
+   */
+  cancelledOrders?: Order[];
   /** Chip de acao ativo: recorta NA TELA. */
   chip: string | null;
   /** Agora, em ms. */
@@ -297,6 +303,15 @@ export function buildOrdersGroups(
   }
   for (const order of input.draftOrders ?? []) {
     if (order.status === "DRAFT" && !byId.has(order.id)) byId.set(order.id, order);
+  }
+  for (const order of input.cancelledOrders ?? []) {
+    if (
+      order.status === "CANCELLED" &&
+      !byId.has(order.id) &&
+      orderGroup({ order }) !== "concluidos"
+    ) {
+      byId.set(order.id, order);
+    }
   }
 
   const matchesChip = (order: Order) => {
