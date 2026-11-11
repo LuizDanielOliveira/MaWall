@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
-import { AlertTriangle, Banknote, Bike, Check, ChevronDown, ChevronLeft, ChevronUp, Lock, Loader2, Plus, Trash2, Undo2, User, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { AlertTriangle, Banknote, Bike, Check, ChevronDown, ChevronLeft, ChevronUp, Lock, Plus, Trash2, Undo2, Users } from "lucide-react";
 import { useNp, type Np } from "../np-context";
 import {
   aloneMaxCents,
@@ -31,8 +31,10 @@ import {
 } from "../model/adjust";
 import { APPROVAL_ACTION } from "../model/adjust-payload";
 import { itemsTotal } from "../model/rules";
-import type { Approver } from "../api/novo-pedido-client";
-import { parseMoneyInput } from "../../../ui/formatters";
+import { ManagerApprovalBox } from "../../../components/manager-approval/ManagerApprovalBox";
+import { RadioGroup } from "../../../components/manager-approval/RadioGroup";
+import type { LacksKey } from "../../../components/manager-approval/approval-codes";
+import { formatNumber, parseMoneyInput } from "../../../ui/formatters";
 
 /*
  * OS AJUSTES DO PEDIDO (aprovados pelo dono em 10/11/2026), na coluna de
@@ -57,6 +59,11 @@ function reasonText(np: Pick<Np, "t">, reason: Reason): string {
   if (!reason.code) return "";
   if (reason.code === "other") return reason.other.trim();
   return np.t(REASON_KEY[reason.code]).toLocaleLowerCase();
+}
+
+/** O limite da filial no idioma da tela (pode ter casas: 12,5). */
+function limitText(pct: number): string {
+  return formatNumber(pct, { maximumFractionDigits: 2 });
 }
 
 function moneyOf(raw: string): number | null {
@@ -234,37 +241,6 @@ function OffSection({ sec, feedback, onDone }: { sec: Sec; feedback: string | nu
   );
 }
 
-/**
- * Um grupo de opcoes (radio): uma parada de Tab (a marcada, ou a primeira) e
- * as setas andam e escolhem dentro dele.
- */
-function RadioGroup({ className, label, children }: { className: string; label: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const radios = [...(ref.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
-    const on = radios.findIndex((radio) => radio.getAttribute("aria-checked") === "true");
-    radios.forEach((radio, index) => {
-      radio.tabIndex = index === (on < 0 ? 0 : on) ? 0 : -1;
-    });
-  });
-  const onKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[event.key];
-    if (!step) return;
-    const radios = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
-    const at = radios.indexOf(document.activeElement as HTMLElement);
-    if (at < 0) return;
-    event.preventDefault();
-    const next = radios[(at + step + radios.length) % radios.length];
-    next.focus();
-    next.click();
-  };
-  return (
-    <div ref={ref} className={className} role="radiogroup" aria-label={label} onKeyDown={onKey}>
-      {children}
-    </div>
-  );
-}
-
 /** A secao: a linha (titulo e resumo), o aviso e o editor aberto. */
 function Section({
   id,
@@ -418,11 +394,12 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
         ? t("novoPedido.adjust.mgr.whyForce", { amount: np.money(cents) })
         : cents >= policy.approvalCents
           ? t("novoPedido.adjust.mgr.whyDiscount", { amount: np.money(cents), cap: np.money(policy.approvalCents) })
-          : t("novoPedido.adjust.mgr.whyLimit", { amount: np.money(cents), pct: policy.limitPct ?? 0 });
+          : t("novoPedido.adjust.mgr.whyLimit", { amount: np.money(cents), pct: limitText(policy.limitPct ?? 0) });
     return (
       <ManagerBox
         action={APPROVAL_ACTION.discount}
         amountCents={cents}
+        what={t("managerApproval.whatDiscount", { amount: np.money(cents), why: reasonText(np, ed.reason) })}
         why={why}
         onCancel={() => {
           patch({ asking: false });
@@ -471,7 +448,7 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   const asks = !problem && needs && !kept && canAsk;
   const aloneText =
     policy.limitPct !== null
-      ? t("novoPedido.adjust.aloneNote", { pct: policy.limitPct, amount: np.money(limitCents(base, policy.limitPct)), cap: np.money(policy.approvalCents) })
+      ? t("novoPedido.adjust.aloneNote", { pct: limitText(policy.limitPct), amount: np.money(limitCents(base, policy.limitPct)), cap: np.money(policy.approvalCents) })
       : t("novoPedido.adjust.aloneNoteMoney", { cap: np.money(policy.approvalCents) });
   return (
     <>
@@ -530,7 +507,7 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
               {ed.mode === "pct"
                 ? t("novoPedido.adjust.calcPct", { pct: pctLabel(parsePct(ed.raw)), items: np.money(base), after: np.money(after) })
                 : t("novoPedido.adjust.calcReais", { items: np.money(base), after: np.money(after) })}
-              {asks && overLimit ? ` · ${t("novoPedido.adjust.calcOverLimit", { pct: policy.limitPct ?? 0 })}` : null}
+              {asks && overLimit ? ` · ${t("novoPedido.adjust.calcOverLimit", { pct: limitText(policy.limitPct ?? 0) })}` : null}
             </>
           ) : perms.discount ? (
             aloneText
@@ -708,6 +685,7 @@ function FeeEditor({ onDone }: { onDone: (text: string) => void }) {
         action={APPROVAL_ACTION.fee}
         amountCents={cents}
         lacksKey="errLacksFee"
+        what={t("managerApproval.whatFee", { amount: np.money(cents), was: np.money(quoted) })}
         why={t("novoPedido.adjust.mgr.whyFee", { amount: np.money(cents), was: np.money(quoted) })}
         onCancel={() => {
           patch({ asking: false });
@@ -885,6 +863,7 @@ function ServiceEditor({ onDone }: { onDone: (text: string) => void }) {
         action={APPROVAL_ACTION.service}
         amountCents={pct}
         lacksKey="errLacksService"
+        what={t("managerApproval.whatService", { pct })}
         why={t("novoPedido.adjust.mgr.whyService", { pct })}
         onCancel={() => {
           patch({ asking: false });
@@ -1130,219 +1109,22 @@ function SurchargeEditor({ onDone }: { onDone: (text: string) => void }) {
 
 /* ----------------------- confirmacao do gerente ------------------------ */
 
-type MgrError = { key: string; name?: string; minutes?: number } | null;
-
 /**
- * As recusas do `POST /auth/step-up/approve` com codigo proprio, cada uma com a
- * sua frase (`novoPedido.adjust.mgr.<chave>`). Codigo novo do servidor (o 400
- * do valor e o 503 da aprovacao indisponivel, quando ganharem codigo) entra
- * SO aqui, com a chave nos dois idiomas.
+ * A caixa do gerente e a compartilhada com a Conta (`components/manager-approval`);
+ * aqui ela recebe as chamadas do novo pedido e os ids `aj-mgr-*` (o Esc em
+ * camadas acha o "Cancelar" por eles).
  */
-const MGR_CODES: Record<string, string> = {
-  MFA_FACTOR_INVALID: "errCode",
-  APPROVER_MFA_REQUIRED: "errNoMfa",
-  APPROVER_NOT_FOUND: "errGone",
-  APPROVAL_AMOUNT_INVALID: "errAmount",
-  APPROVAL_ACTION_UNKNOWN: "errAction",
-  ACTIVE_BRANCH_REQUIRED: "errBranch",
-  APPROVAL_UNAVAILABLE: "errUnavailable",
-};
-
-/**
- * A recusa do `POST /auth/step-up/approve` (contrato 1), em frase de quem
- * opera: o codigo errado ou ja usado, a conta do gerente travada (com o
- * tempo), sem a permissao, sem o app, fora da loja; o resto e a rede.
- */
-function approvalError(error: unknown, name: string, lacksKey: string): MgrError {
-  const value = (error ?? {}) as { status?: unknown; payload?: unknown; retryAfterSeconds?: unknown };
-  const payload = value.payload && typeof value.payload === "object" ? (value.payload as { code?: unknown; retryAfterSeconds?: unknown }) : null;
-  const code = typeof payload?.code === "string" ? payload.code : "";
-  const status = typeof value.status === "number" ? value.status : 0;
-  // O ponto unico das recusas com codigo: codigo do servidor -> frase da caixa.
-  const known = Object.prototype.hasOwnProperty.call(MGR_CODES, code) ? MGR_CODES[code] : null;
-  if (known) return { key: known, name };
-  if (code === "ACCOUNT_TEMPORARILY_LOCKED" || status === 429) {
-    const raw = typeof payload?.retryAfterSeconds === "number" ? payload.retryAfterSeconds : value.retryAfterSeconds;
-    const seconds = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
-    return seconds ? { key: "errLockedFor", name, minutes: Math.max(1, Math.ceil(seconds / 60)) } : { key: "errLocked" };
-  }
-  if (code === "APPROVER_LACKS_PERMISSION") return { key: lacksKey, name };
-  if (status >= 400 && status < 500 && status !== 408) return { key: "errRefused" };
-  return { key: "errNetwork" };
-}
-
-function ManagerBox({
-  action,
-  amountCents,
-  lacksKey = "errLacks",
-  why,
-  onCancel,
-  onApproved,
-}: {
+function ManagerBox(props: {
   action: string;
-  /** O que o gerente aprova: centavos (desconto, taxa) ou o % (servico). */
   amountCents: number;
-  /** A frase de quem nao pode aprovar esta acao. */
-  lacksKey?: string;
+  what: string;
   why: string;
+  lacksKey?: LacksKey;
   onCancel: () => void;
   onApproved: (approval: Approval) => void;
 }) {
   const np = useNp();
-  const { t } = np;
-  const [list, setList] = useState<Approver[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [who, setWho] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<MgrError>(null);
-  const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const load = () => {
-    setFailed(false);
-    setList(null);
-    np.adjust
-      .approvers(action)
-      .then((found) => {
-        if (!alive.current) return;
-        setList(found);
-        setWho((current) => current ?? found[0]?.id ?? null);
-        np.act.focus("#aj-mgr-code");
-      })
-      .catch(() => {
-        if (alive.current) setFailed(true);
-      });
-  };
-  useEffect(load, [action]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const chosen = list?.find((person) => person.id === who) ?? null;
-  const confirm = () => {
-    if (busy || !chosen) return;
-    if (!/^\d{6}$/.test(code)) {
-      setError({ key: "errDigits" });
-      np.act.focus("#aj-mgr-code");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    np.adjust
-      .approve({ approverId: chosen.id, code, action, amountCents })
-      .then((approval) => {
-        if (!alive.current) return;
-        setBusy(false);
-        onApproved(approval);
-      })
-      .catch((reason: unknown) => {
-        if (!alive.current) return;
-        setBusy(false);
-        setCode("");
-        setError(approvalError(reason, chosen.name, lacksKey));
-        np.act.focus("#aj-mgr-code");
-      });
-  };
-
-  return (
-    <div className="np-box aj-mgr" data-tone="warn" role="group" aria-label={t("novoPedido.adjust.mgr.region")}>
-      <p className="np-msg">
-        <Lock size={16} aria-hidden="true" />
-        <span>
-          <b>{why}</b> {t("novoPedido.adjust.mgr.hint")}
-        </span>
-      </p>
-      {failed ? (
-        <div className="aj-acts aj-left">
-          <p className="np-msg" data-tone="danger" role="alert">
-            <AlertTriangle size={16} aria-hidden="true" />
-            <span>{t("novoPedido.adjust.mgr.errNetwork")}</span>
-          </p>
-          <button type="button" className="np-btn" data-v="tonal" onClick={load}>
-            {t("novoPedido.adjust.mgr.retry")}
-          </button>
-        </div>
-      ) : list === null ? (
-        <p className="np-msg" role="status">
-          <Loader2 size={16} className="ndl-spin" aria-hidden="true" />
-          <span>{t("novoPedido.adjust.mgr.loading")}</span>
-        </p>
-      ) : list.length === 0 ? (
-        <p className="np-msg" data-tone="danger" role="alert">
-          <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t("novoPedido.adjust.mgr.noneFound")}</span>
-        </p>
-      ) : (
-        <div className="aj-mgr-row">
-          <RadioGroup className="aj-chips" label={t("novoPedido.adjust.mgr.who")}>
-            {list.map((person) => (
-              <button
-                key={person.id}
-                type="button"
-                className="np-chip"
-                role="radio"
-                aria-checked={who === person.id}
-                onClick={() => {
-                  setWho(person.id);
-                  setError(null);
-                  np.act.focus("#aj-mgr-code");
-                }}
-              >
-                <User size={16} aria-hidden="true" />
-                {person.name}
-                {person.role ? <small className="aj-role">{person.role}</small> : null}
-              </button>
-            ))}
-          </RadioGroup>
-          <input
-            id="aj-mgr-code"
-            className="np-input aj-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            placeholder={t("novoPedido.adjust.mgr.codePlaceholder")}
-            aria-label={t("novoPedido.adjust.mgr.codeAria", { name: chosen?.name ?? "" })}
-            aria-invalid={error ? "true" : undefined}
-            value={code}
-            onChange={(event) => {
-              setCode(event.target.value.replace(/\D/g, "").slice(0, 6));
-              setError(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                confirm();
-              }
-            }}
-          />
-        </div>
-      )}
-      {error ? (
-        <p className="np-msg" data-tone="danger" role="alert">
-          <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t(`novoPedido.adjust.mgr.${error.key}`, { name: error.name ?? "", minutes: error.minutes ?? 0 })}</span>
-        </p>
-      ) : null}
-      <div className="aj-acts">
-        <button type="button" className="np-btn" data-v="ghost" id="aj-mgr-cancel" onClick={onCancel}>
-          {t("novoPedido.adjust.mgr.cancel")}
-        </button>
-        <button
-          type="button"
-          className="np-btn"
-          data-v="primary"
-          id="aj-mgr-ok"
-          aria-disabled={busy || !chosen ? "true" : undefined}
-          onClick={confirm}
-        >
-          {busy ? <Loader2 size={18} className="ndl-spin" aria-hidden="true" /> : <Check size={18} aria-hidden="true" />}
-          {t("novoPedido.adjust.mgr.confirm")}
-        </button>
-      </div>
-    </div>
-  );
+  return <ManagerApprovalBox<Approval> {...props} idPrefix="aj-mgr" loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
 }
 
 /* -------------------------------- comanda ------------------------------- */

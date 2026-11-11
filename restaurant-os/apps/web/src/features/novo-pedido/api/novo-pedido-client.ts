@@ -272,34 +272,5 @@ export async function releasePaymentKey(
 
 /* ------------------------- aprovacao do gerente ------------------------- */
 
-/** Quem pode aprovar a acao nesta filial (contrato dos Ajustes, 7.2). */
-export type Approver = { id: string; name: string; role: string | null };
-
-export async function approversFor(token: string, action: string): Promise<Approver[]> {
-  const value = await apiFetch<unknown>(`/auth/step-up/approvers?action=${encodeURIComponent(action)}`, { token });
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item): item is { id: string; name: string; role?: unknown } =>
-      Boolean(item) && typeof (item as { id?: unknown }).id === "string" && typeof (item as { name?: unknown }).name === "string",
-    )
-    .map((item) => ({ id: item.id, name: item.name, role: typeof item.role === "string" ? item.role : null }));
-}
-
-export type ApprovalReply = {
-  approvalToken: string;
-  action: string;
-  maxAmountCents: number;
-  expiresAt: string;
-  approver: { id: string; name: string };
-};
-
-/**
- * O gerente confirma no aparelho do caixa com o codigo de 6 numeros do app
- * dele (contrato 1). Vale 300 s, uma vez, so para esta sessao.
- */
-export function approveOnThisDevice(
-  token: string,
-  body: { approverUserId: string; code: string; action: string; amountCents: number },
-): Promise<ApprovalReply> {
-  return apiFetch<ApprovalReply>(`/auth/step-up/approve`, { method: "POST", token, body });
-}
+export type { Approver } from "../../../components/manager-approval/approval-codes";
+export { approversFor, approveOnThisDevice, type ApprovalReply } from "../../../components/manager-approval/approval-api";

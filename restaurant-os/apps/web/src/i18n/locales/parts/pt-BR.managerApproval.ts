@@ -1,0 +1,42 @@
+/*
+ * Parte "managerApproval" do catálogo pt-BR: a caixa em que o gerente confirma
+ * um ajuste no aparelho do caixa (11/11/2026). Fora do núcleo e fora de
+ * `LOCALE_PARTS`: chega com a própria caixa (`components/manager-approval`),
+ * nos Ajustes do novo pedido e na tela da Conta. Mensagens de até 2 linhas.
+ */
+const ptBRManagerApproval = {
+  managerApproval: {
+    region: "Confirmação do gerente",
+    whatDiscount: "Desconto de {{amount}} · {{why}}",
+    whatFee: "Taxa de entrega: {{amount}} (era {{was}})",
+    whatService: "Serviço: {{pct}}%",
+    hint: "O gerente confirma com o código do app.",
+    who: "Quem confirma",
+    codePlaceholder: "Código",
+    codeAria: "Código de 6 números de {{name}}",
+    cancel: "Cancelar",
+    confirm: "Confirmar",
+    loading: "Buscando os gerentes…",
+    noneFound: "Nenhum gerente com o app autenticador nesta loja.",
+    noneWhere: "O gerente cadastra em Configurações › Minha segurança.",
+    back: "Voltar",
+    retry: "Tentar de novo",
+    errDigits: "O código tem 6 números (o do app do gerente).",
+    errCode: "Código não confere. Peça um código novo ao gerente.",
+    errLocked: "Muitas tentativas. Espere um pouco e tente de novo.",
+    errLockedFor: "Código travado para {{name}}: tente em {{minutes}} min.",
+    errLacks: "{{name}} não pode aprovar desconto.",
+    errLacksFee: "{{name}} não pode aprovar a taxa.",
+    errLacksService: "{{name}} não pode aprovar o serviço.",
+    errNoMfa: "{{name}} não tem o app cadastrado.",
+    errGone: "Esse gerente não está mais nesta loja.",
+    errNetwork: "Sem conexão com o servidor. Tente de novo.",
+    errRefused: "O servidor recusou a confirmação. Tente de novo.",
+    errAmount: "Valor fora do que o gerente pode aprovar. Confira o ajuste.",
+    errAction: "O servidor não reconheceu este ajuste. Atualize a tela.",
+    errBranch: "Escolha a filial antes de pedir o gerente.",
+    errUnavailable: "Aprovação do gerente fora do ar. Tente daqui a pouco.",
+  },
+} as const;
+
+export default ptBRManagerApproval;

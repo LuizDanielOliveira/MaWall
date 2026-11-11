@@ -1,0 +1,42 @@
+/*
+ * "managerApproval" part of the en-US catalog: the box where the manager
+ * confirms an adjustment on the cashier's device (11/11/2026). Outside the
+ * core and outside `LOCALE_PARTS`: it arrives with the box itself
+ * (`components/manager-approval`). Messages of up to 2 lines.
+ */
+const enUSManagerApproval = {
+  managerApproval: {
+    region: "Manager confirmation",
+    whatDiscount: "Discount of {{amount}} · {{why}}",
+    whatFee: "Delivery fee: {{amount}} (was {{was}})",
+    whatService: "Service: {{pct}}%",
+    hint: "The manager confirms with the app code.",
+    who: "Who confirms",
+    codePlaceholder: "Code",
+    codeAria: "6-digit code from {{name}}",
+    cancel: "Cancel",
+    confirm: "Confirm",
+    loading: "Looking for managers…",
+    noneFound: "No manager with the authenticator app in this store.",
+    noneWhere: "The manager sets it up in Settings › My security.",
+    back: "Back",
+    retry: "Try again",
+    errDigits: "The code has 6 digits (the one in the manager's app).",
+    errCode: "The code does not match. Ask the manager for a new code.",
+    errLocked: "Too many attempts. Wait a little and try again.",
+    errLockedFor: "Code locked for {{name}}: try in {{minutes}} min.",
+    errLacks: "{{name}} cannot approve discounts.",
+    errLacksFee: "{{name}} cannot approve the fee.",
+    errLacksService: "{{name}} cannot approve the service.",
+    errNoMfa: "{{name}} has no app set up.",
+    errGone: "This manager is no longer in this store.",
+    errNetwork: "No connection to the server. Try again.",
+    errRefused: "The server refused the confirmation. Try again.",
+    errAmount: "Amount outside what the manager can approve. Check the adjustment.",
+    errAction: "The server did not recognize this adjustment. Refresh the screen.",
+    errBranch: "Pick the branch before asking the manager.",
+    errUnavailable: "Manager approval is down. Try again shortly.",
+  },
+} as const;
+
+export default enUSManagerApproval;

@@ -115,10 +115,10 @@ test("R$ 55: o gerente confirma no aparelho do caixa; codigo errado avisa; certo
   assert.ok(!$("#aj-row-disc").closest(".aj-sec").dataset.tone, "aplicou antes do gerente");
   await input($("#aj-mgr-code"), "123");
   await click($("#aj-mgr-ok"));
-  await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes("errDigits"), "o codigo curto nao avisou");
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']")?.textContent.includes("errDigits"), "o codigo curto nao avisou");
   await input($("#aj-mgr-code"), "000000");
   await click($("#aj-mgr-ok"));
-  await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes("errCode"), "o codigo errado nao avisou");
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']")?.textContent.includes("errCode"), "o codigo errado nao avisou");
   await input($("#aj-mgr-code"), "482913");
   await click($("#aj-mgr-ok"));
   await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o aprovado nao aplicou");
@@ -258,7 +258,7 @@ test("recusas do gerente com codigo proprio: cada uma com a sua frase no lugar (
   for (const [, , key] of codes) {
     await input($("#aj-mgr-code"), "482913");
     await click($("#aj-mgr-ok"));
-    await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes(`novoPedido.adjust.mgr.${key}`), `a recusa ${key} nao teve a sua frase`);
+    await waitFor(() => $(".mab .mab-msg[data-tone='danger']")?.textContent.includes(`managerApproval.${key}`), `a recusa ${key} nao teve a sua frase`);
   }
   await view.unmount();
 });
@@ -281,5 +281,55 @@ test("APPROVAL_REQUIRED com reason: a frase do porque (acima do limite) e o desc
   await waitFor(() => $("#aj-apply"));
   assert.match($("#aj-apply").textContent, /askManager/, "nao pediu o gerente depois do APPROVAL_REQUIRED");
   assert.equal(np.calls.direct.length, 1, "laco: reenviou sem o gerente");
+  await view.unmount();
+});
+
+test("o gerente le em destaque o que aprova: a acao e o valor EXATO do pedido de aprovacao", async () => {
+  const { np, view } = await withItems({ products: [product("smash", "Smash Duplo", 9000), product("coca", "Coca Lata", 1900)] });
+  await openDiscount();
+  await fill("55");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"), "a confirmacao do gerente nao abriu");
+  // O tradutor do teste devolve a chave e os valores: a acao, o valor e o motivo.
+  assert.match($(".mab-what").textContent, /^managerApproval\.whatDiscount R\$ 55,00 novopedido\.adjust\.reasoncourtesy$/);
+  assert.match($(".mab .mab-msg").textContent, /novoPedido\.adjust\.mgr\.whyDiscount/);
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => np.calls.approvals.length === 1, "o pedido de aprovacao nao saiu");
+  // O valor que o gerente leu e o valor que vai no corpo.
+  assert.equal(np.calls.approvals[0].amountCents, 5500);
+  await view.unmount();
+});
+
+test("nenhum gerente com o app: a caixa diz isso e aponta onde cadastrar, sem seletor vazio", async () => {
+  const { np, view } = await withItems({ products: [product("smash", "Smash Duplo", 9000), product("coca", "Coca Lata", 1900)], approvers: [] });
+  await openDiscount();
+  await fill("55");
+  await click($("#aj-apply"));
+  await waitFor(() => $(".mab-none"), "a caixa nao disse que nao ha gerente com o app");
+  assert.match($(".mab-none").textContent, /managerApproval\.noneFound managerApproval\.noneWhere/);
+  assert.ok(!$("#aj-mgr-code"), "mostrou o campo do codigo sem ninguem para confirmar");
+  assert.ok(!$("#aj-mgr-ok"), "mostrou o Confirmar sem ninguem para confirmar");
+  assert.ok(!$(".mab [role='radiogroup']"), "mostrou um seletor vazio");
+  assert.match($("#aj-mgr-cancel").textContent, /managerApproval\.back/);
+  await click($("#aj-mgr-cancel"));
+  await waitFor(() => !$(".mab"), "o Voltar nao fechou a caixa");
+  assert.equal(np.calls.approvals.length, 0);
+  await view.unmount();
+});
+
+test("o unico gerente responde sem o app (APPROVER_MFA_REQUIRED): vira o aviso de onde cadastrar", async () => {
+  const approve = () => {
+    throw Object.assign(new Error("mfa"), { status: 403, payload: { code: "APPROVER_MFA_REQUIRED" } });
+  };
+  const { view } = await withItems({ products: [product("smash", "Smash Duplo", 9000), product("coca", "Coca Lata", 1900)], approve });
+  await openDiscount();
+  await fill("55");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"));
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
+  await waitFor(() => $(".mab-none"), "sem ninguem com o app, a caixa nao apontou o cadastro");
+  assert.ok(!$("#aj-mgr-code"), "o campo do codigo ficou sem gerente");
   await view.unmount();
 });

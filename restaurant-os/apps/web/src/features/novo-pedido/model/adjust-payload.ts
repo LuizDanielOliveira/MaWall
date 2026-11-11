@@ -57,11 +57,7 @@ export function reasonBody(reason: Reason): { reason: ReasonBody; note?: string 
 }
 
 /** As acoes de aprovacao do contrato (1). */
-export const APPROVAL_ACTION = Object.freeze({
-  discount: "bill.discount.high",
-  fee: "order.delivery_fee.override",
-  service: "bill.service.adjust",
-});
+export { APPROVAL_ACTION } from "../../../components/manager-approval/approval-codes";
 
 export type AdjustmentFields = {
   discountCents?: number;

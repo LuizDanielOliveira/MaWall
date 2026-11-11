@@ -17,6 +17,12 @@
  */
 import type { Line } from "./draft";
 import { fold } from "./catalog-model";
+import {
+  adjustRefusalOf,
+  approvalVerdict,
+  type AdjustRefusal,
+  type ApprovalReason,
+} from "../../../components/manager-approval/approval-codes";
 
 export type Refusal =
   | { kind: "unknown" }
@@ -36,39 +42,7 @@ export type Refusal =
   | { kind: "adjust"; group: AdjustRefusal; phrase: string }
   | { kind: "refused"; message: string; lineKeys: string[] };
 
-export type AdjustRefusal = "discount" | "disabled" | "surcharge" | "reason" | "fee" | "service";
-
-/** O porque do `APPROVAL_REQUIRED` (contrato 2.5). */
-export type ApprovalReason = "OVER_BRANCH_LIMIT" | "HIGH_AMOUNT" | "NO_DISCOUNT_PERMISSION";
-const APPROVAL_REASONS: readonly string[] = ["OVER_BRANCH_LIMIT", "HIGH_AMOUNT", "NO_DISCOUNT_PERMISSION"];
-
-/**
- * O PONTO UNICO das recusas de ajuste com codigo: codigo -> [grupo (para onde
- * o foco vai), frase propria (`novoPedido.adjust.refused.<frase>`)].
- */
-const ADJUST_CODES: Record<string, [AdjustRefusal, string]> = {
-  DISCOUNT_PERCENT_MISMATCH: ["discount", "percentMismatch"],
-  DISCOUNT_OVER_ITEMS: ["discount", "overItems"],
-  DISCOUNT_INVALID: ["discount", "discount"],
-  DISCOUNT_PERCENT_INVALID: ["discount", "discount"],
-  BILL_DISCOUNTS_DISABLED: ["disabled", "disabled"],
-  SURCHARGE_LIMIT: ["surcharge", "surcharge"],
-  SURCHARGE_NAME_RESERVED: ["surcharge", "surchargeReserved"],
-  SURCHARGE_NAME_INVALID: ["surcharge", "surcharge"],
-  SURCHARGE_AMOUNT_INVALID: ["surcharge", "surcharge"],
-  ADJUSTMENT_REASON_REQUIRED: ["reason", "reason"],
-  ADJUSTMENT_NOTE_REQUIRED: ["reason", "reason"],
-  ADJUSTMENT_NOTE_TOO_LONG: ["reason", "reason"],
-  DELIVERY_FEE_INVALID: ["fee", "feeInvalid"],
-  SERVICE_PERCENT_INVALID: ["service", "servicePercent"],
-};
-
-/** O `reason` do `APPROVAL_REQUIRED`, quando o servidor manda um conhecido. */
-function approvalReasonOf(error: ErrorLike): ApprovalReason | undefined {
-  const payload = error?.payload;
-  const reason = payload && typeof payload === "object" ? (payload as { reason?: unknown }).reason : undefined;
-  return typeof reason === "string" && APPROVAL_REASONS.includes(reason) ? (reason as ApprovalReason) : undefined;
-}
+export type { AdjustRefusal, ApprovalReason };
 
 type ErrorLike = { status?: unknown; payload?: unknown; message?: unknown };
 
@@ -90,15 +64,13 @@ export function classifyError(error: unknown, lines: readonly Line[]): Refusal {
   const code = codeOf(value);
   if (code === "CASH_REGISTER_REQUIRED") return { kind: "wallet" };
   if (code === "DELIVERY_OUT_OF_RANGE_FORBIDDEN") return { kind: "outForbidden" };
-  if (code === "APPROVAL_INVALID") return { kind: "approval", why: "invalid" };
-  // O limite da filial (o servidor antigo responde BILL_DISCOUNT_OVER_LIMIT; o
-  // novo, APPROVAL_REQUIRED) e o step-up do gerente: e o caminho do gerente.
-  if (code === "BILL_DISCOUNT_OVER_LIMIT") return { kind: "approval", why: "required", reason: "OVER_BRANCH_LIMIT" };
-  if (code === "APPROVAL_REQUIRED" || code === "MFA_STEP_UP_REQUIRED") return { kind: "approval", why: "required", reason: approvalReasonOf(value) };
-  if (code && Object.prototype.hasOwnProperty.call(ADJUST_CODES, code)) {
-    const [group, phrase] = ADJUST_CODES[code];
-    return { kind: "adjust", group, phrase };
-  }
+  // A aprovacao (o mapa compartilhado com a Conta): venceu, ou o servidor
+  // pede o gerente (o limite da filial, R$ 50 ou mais, sem permissao, o
+  // step-up do gerente; `BILL_DISCOUNT_OVER_LIMIT` do servidor antigo).
+  const approval = approvalVerdict(value);
+  if (approval) return { kind: "approval", ...approval };
+  const adjust = adjustRefusalOf(code);
+  if (adjust) return { kind: "adjust", group: adjust[0], phrase: adjust[1] };
   if (code && UNCERTAIN_CODES.has(code)) return { kind: "unknown" };
   if (!status || status >= 500 || status === 408 || status === 429) {
     return { kind: "unknown" };

@@ -286,6 +286,8 @@ export function setupNovoPedido(options = {}) {
       parseMoneyInput: realFormatting.parseMoneyInput,
     },
     "../../ui/fly-to": { flyTo() {} },
+    // O texto da caixa do gerente chega com os Ajustes (o tradutor do teste devolve a chave).
+    "../../components/manager-approval/manager-approval-locale": { ensureManagerApprovalLocale: async () => {} },
     // O tempo real do painel: sem provedor nos testes; `realtime` simula o
     // socket (`{ connected: false }` = caido, a mesa le de novo sozinha).
     "../../realtime/use-realtime": { RealtimeConnectionContext: React.createContext(options.realtime ?? null) },

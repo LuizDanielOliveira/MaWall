@@ -182,7 +182,7 @@ test("limite da filial a vista: 'sozinho ate R$ 14,36'; dentro aplica sem gerent
   await settle(30);
   await click($("#aj-apply"));
   await waitFor(() => $("#aj-mgr-code"), "acima do limite nao abriu o gerente");
-  assert.match($(".aj-mgr").textContent, /whyLimit R\$ 40,00 20/);
+  assert.match($(".mab").textContent, /whyLimit R\$ 40,00 20/);
   await input($("#aj-mgr-code"), "482913");
   await click($("#aj-mgr-ok"));
   await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o aprovado nao passou do limite");

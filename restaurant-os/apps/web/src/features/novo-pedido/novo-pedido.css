@@ -3499,13 +3499,6 @@
   min-width: 72px;
 }
 
-.aj-code {
-  flex: 0 0 120px;
-  width: 120px;
-  font-family: var(--ros-font-mono);
-  letter-spacing: 0.18em;
-}
-
 .aj-calc {
   margin: 0;
   color: var(--ros-text-soft);
@@ -3537,26 +3530,12 @@
   justify-content: flex-start;
 }
 
-.aj-mgr,
 .aj-deny {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 8px 10px;
   animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
-}
-
-.aj-mgr-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.aj-role {
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-xs);
-  font-weight: 650;
 }
 
 .aj-fb {
@@ -3670,7 +3649,6 @@
   .np-pop,
   .np-nudge,
   .aj-sec[data-open],
-  .aj-mgr,
   .aj-deny,
   .aj-fb,
   .np-det .aj-dl {
@@ -3711,7 +3689,6 @@ html[data-ros-power="lite"] .np-qty .np-down,
 html[data-ros-power="lite"] .np-pop,
 html[data-ros-power="lite"] .np-nudge,
 html[data-ros-power="lite"] .aj-sec[data-open],
-html[data-ros-power="lite"] .aj-mgr,
 html[data-ros-power="lite"] .aj-deny,
 html[data-ros-power="lite"] .aj-fb,
 html[data-ros-power="lite"] .np-det .aj-dl {
