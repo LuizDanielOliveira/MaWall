@@ -654,6 +654,27 @@
   overscroll-behavior: contain;
 }
 
+/* O fechar mora no canto da coluna, na linha do rotulo pequeno. */
+.orders-workbench .order-action {
+  position: relative;
+}
+
+.orders-workbench .order-action > .order-detail-close {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0;
+  z-index: 2;
+}
+
+/* O ERRO SEMPRE A VISTA: as linhas de retorno grudam no alto da coluna que
+   rola (C2). Com a coluna rolada, o erro e o atraso continuam na tela. */
+.orders-workbench .order-action > .order-action-lines {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--op-canvas);
+}
+
 /* Os atalhos quietos descem para o pe da coluna da acao. */
 .orders-workbench .order-action > .order-detail-body {
   flex: 1 0 auto;

@@ -420,3 +420,47 @@ test("na folha, so o botao marcado como lider e alto: nenhuma outra regra da aca
     assert.match(seletor, /\[data-lead-action\]/, `${seletor} deixa mais de um botao alto`);
   }
 });
+
+test("C2: as linhas de retorno grudam no alto da coluna que rola", async () => {
+  const { readFileSync } = await import("node:fs");
+  const bancada = readFileSync(
+    new URL("../components/orders/orders-workbench.css", import.meta.url),
+    "utf8",
+  );
+  const regra = (seletor) => {
+    const de = bancada.indexOf(`${seletor} {`);
+    assert.ok(de >= 0, `nao achei ${seletor}`);
+    return bancada.slice(de, bancada.indexOf("}", de));
+  };
+  assert.match(regra(".orders-workbench .order-action"), /overflow-y:\s*auto/);
+  const linhas = regra(".orders-workbench .order-action > .order-action-lines");
+  assert.match(linhas, /position:\s*sticky/);
+  assert.match(linhas, /inset-block-start:\s*0/);
+  assert.match(linhas, /background:/, "grudada sem fundo, o texto rolado passaria por baixo");
+
+  // E o erro mora mesmo nas linhas, filhas diretas da coluna.
+  await painel(pedido(), logistica(), { actionError: "O iFood recusou" });
+  const acao = findRecorded(temClasse("order-action"));
+  const filhas = [acao.props.children].flat(Infinity).filter(Boolean);
+  const bloco = filhas.find((filho) => temClasse("order-action-lines")(filho.props ?? {}));
+  assert.ok(bloco, "as linhas de retorno sairam de filhas diretas da coluna da acao");
+});
+
+test("B1: sem fileira de selo no topo; o fechar fica no canto e o cancelamento em curso e o rotulo", async () => {
+  await painel(pedido(), logistica());
+  assert.equal(filterRecorded(temClasse("order-status-pill")).length, 0);
+  assert.equal(filterRecorded(temClasse("order-action-state")).length, 0);
+  assert.ok(findRecorded(temClasse("order-detail-close")));
+
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({
+      cancellation: {
+        state: "REQUESTED", requestedAt: ago(2), requestedByName: "Luiz",
+        reason: "Item indisponivel", cancellationCode: "501", partnerReason: null, canReopen: false,
+      },
+    }),
+  );
+  assert.ok(findRecorded(temClasse("order-action-state")));
+  assert.ok(textOf(markup).includes(i18n.t("orders.channelCancel.chip.requested")));
+});

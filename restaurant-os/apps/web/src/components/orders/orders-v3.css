@@ -2914,21 +2914,45 @@
    primario; os fatos; o caminho do pedido; e no pe, os atalhos quietos.
    Nada de cartao: a coluna e plana, como no prototipo.
    ========================================================================== */
+/* O rotulo da coluna quando o cancelamento do iFood ainda corre: o chip,
+   sem caixa, com o ponto do tom. O fechar mora no canto da coluna, na linha
+   do rotulo pequeno, sem fileira propria. */
 .orders-center .order-action-state {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0;
+  min-block-size: 1.75rem;
+  padding: 0 3rem 0 0;
 }
 
-.orders-center .order-action-state .order-detail-close {
+.orders-center .order-action > .order-action-state .channel-cancellation-chip {
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 0.9375rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+
+.orders-center .order-action > .order-action-state .channel-cancellation-chip::before {
+  content: "";
+  flex: none;
+  inline-size: 0.5625rem;
+  block-size: 0.5625rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.orders-center .order-action > .order-detail-close {
   display: grid;
   place-items: center;
-  flex: none;
   inline-size: 2.75rem;
   block-size: 2.75rem;
-  margin-inline-start: auto;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 12px;
@@ -2936,9 +2960,18 @@
   color: var(--ros-text-soft);
 }
 
-.orders-center .order-action-state .order-detail-close:focus-visible {
+.orders-center .order-action > .order-detail-close:focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
+}
+
+/* Nada da primeira linha passa por baixo do fechar. */
+.orders-center .order-action-eyebrow,
+.orders-center .order-action-lines,
+.orders-center .order-action .order-review-headline,
+.orders-center .order-action .channel-dispute-header,
+.orders-center .order-action .order-cancel-form > label {
+  padding-inline-end: 3rem;
 }
 
 /* As linhas de retorno: ok em verde, alerta e erro em vermelho, com o
@@ -3043,8 +3076,34 @@
 }
 
 /* O corpo da acao e plano: as secoes perdem a caixa de cartao. */
+/* O corpo e uma pilha; a faixa viva nao abre caixa propria aqui (as pecas
+   dela sobem para a pilha). Os dois resumos recolhidos do pe, eventos do
+   iFood e historico, dividem uma linha: o historico sobe para a linha dos
+   eventos, encostado a direita. */
 .orders-center .order-action .order-detail-body {
-  gap: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.orders-center .order-action .order-detail-body > .order-detail-section.channel-live-strip {
+  display: contents;
+}
+
+.orders-center .order-action .channel-live-strip > .channel-events:not([open]),
+.orders-center .order-action .order-detail-body > .order-timeline:not([open]) {
+  gap: 0;
+}
+
+.orders-center .order-action .order-detail-body > .channel-live-strip:has(> .channel-events:not([open])) + .order-timeline:not([open]) {
+  align-self: flex-end;
+  margin-block-start: -3.375rem;
+}
+
+.orders-center .order-action .channel-live-strip[aria-disabled="true"] > .channel-courier,
+.orders-center .order-action .channel-live-strip[aria-disabled="true"] > .channel-live-actions,
+.orders-center .order-action .channel-live-strip[aria-disabled="true"] > .channel-events {
+  opacity: 0.78;
 }
 
 .orders-center .order-action .order-detail-body > .order-detail-section,
@@ -3115,9 +3174,41 @@
 .orders-center .order-action .channel-dispute-actions,
 .orders-center .order-action .order-cancel-form > div {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 0.5rem;
+}
+
+/* O lider ocupa a linha; os fantasmas dividem a de baixo quando cabem. */
+.orders-center .order-action .order-review-actions > .ds-btn,
+.orders-center .order-action .channel-dispute-actions > .ds-btn,
+.orders-center .order-action .order-cancel-form > div > button {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.orders-center .order-action .order-review-actions > .ds-btn[data-lead-action],
+.orders-center .order-action .channel-dispute-actions > .ds-btn[data-lead-action],
+.orders-center .order-action .channel-dispute-actions > p,
+.orders-center .order-action .order-cancel-form > div > button[data-lead-action] {
+  flex-basis: 100%;
+}
+
+.orders-center .order-action .channel-dispute-actions > .ds-btn:not([data-lead-action]),
+.orders-center .order-action .order-review-actions > .ds-btn:not([data-lead-action]) {
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+}
+
+/* Com uma decisao do iFood na frente, o proximo passo vira fantasma e a
+   explicacao dele fica so para o leitor de tela: ela ja nao e a da vez. */
+.orders-center .order-action .order-detail-body[data-lead] > .channel-ready > .channel-logistics-hint {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .orders-center .order-action .ds-btn {
@@ -3146,7 +3237,8 @@
   color: var(--ros-text-muted);
 }
 
-.orders-center .order-action [data-lead-action] {
+.orders-center .order-action .ds-btn[data-lead-action],
+.orders-center .order-action .order-cancel-form button[data-lead-action] {
   min-block-size: 3.5rem;
   border-radius: 16px;
   font-size: 1rem;
@@ -3168,9 +3260,11 @@
 
 /* Os prazos da disputa e do cancelamento do cliente: grandes, no alto. */
 .orders-center .order-action .channel-dispute-header {
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
 }
 
 .orders-center .order-action .channel-dispute-countdown {
@@ -3240,24 +3334,52 @@
 }
 
 /* A parte viva da entrega na coluna da acao. */
-.orders-center .order-action .channel-live-strip {
-  gap: 0.75rem;
-}
 
+/* O entregador e um fato de uma linha: nome e veiculo, sem avatar. */
 .orders-center .order-action .channel-courier {
+  min-block-size: 0;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
 }
 
+.orders-center .order-action .channel-courier > .channel-courier-avatar,
+.orders-center .order-action .channel-courier > .channel-courier-photo {
+  display: none;
+}
+
+.orders-center .order-action .channel-courier > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+/* As acoes secundarias da entrega sao LINKS QUIETOS: texto sem caixa, alvo
+   de 44 px. Aberto, o campo da coleta ou da entrega ocupa a linha. */
 .orders-center .order-action .channel-live-actions {
-  display: grid;
-  gap: 0.5rem;
+  column-gap: 1.25rem;
+  row-gap: 0;
 }
 
 .orders-center .order-action .channel-tracking > .ds-btn,
 .orders-center .order-action .channel-code-check > .ds-btn {
-  inline-size: 100%;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.orders-center .order-action .channel-tracking > .ds-btn:disabled {
+  color: var(--ros-text-muted);
 }
 
 /* O CAMINHO DO PEDIDO: um ponto por passo, a hora registrada a direita. */
@@ -3273,7 +3395,7 @@
   grid-template-columns: 1.125rem minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 0.625rem;
-  min-block-size: 1.75rem;
+  min-block-size: 1.5rem;
   color: var(--ros-text-soft);
   font-size: 0.875rem;
 }
@@ -3309,21 +3431,63 @@
   font-weight: 500;
 }
 
-/* O historico e os eventos: link quieto que abre por dentro. */
-.orders-center .order-action .order-detail-body > .order-timeline > summary {
+/* O historico e os eventos: links quietos que abrem por dentro, lado a
+   lado numa linha so. */
+.orders-center .order-action .order-detail-body > .order-timeline > summary,
+.orders-center .order-action .channel-live-strip > .channel-events > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  inline-size: auto;
   min-block-size: 2.75rem;
+  margin: 0;
   padding: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.orders-center .order-action .order-detail-body > .order-timeline > summary strong {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Na linha dividida, a contagem do historico e o chevron dos eventos ficam
+   para o leitor de tela: os dois rotulos cabem lado a lado na coluna. */
+.orders-center .order-action .order-detail-body > .order-timeline:not([open]) > summary span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.orders-center .order-action .channel-live-strip > .channel-events:not([open]) > summary > svg {
+  display: none;
 }
 
 /* OS ATALHOS QUIETOS no pe: abrir mesa, ver cozinha, editar, cancelar. */
-.orders-center .order-action > .order-detail-links {
-  display: grid;
-  justify-items: start;
-  gap: 0;
+.orders-center .order-action-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.875rem;
 }
 
-.orders-center .order-action > .order-detail-links button,
-.orders-center .order-action > footer > button {
+.orders-center .order-action-foot svg {
+  display: none;
+}
+
+.orders-center .order-action-foot > .order-detail-links {
+  display: contents;
+}
+
+.orders-center .order-action-foot > .order-detail-links button,
+.orders-center .order-action-foot > footer > button {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -3335,21 +3499,44 @@
   box-shadow: none;
   color: var(--ros-text-soft);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: none;
 }
 
-.orders-center .order-action > footer {
-  display: grid;
-  justify-items: start;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  background: none;
+.orders-center .order-action-foot > footer {
+  display: contents;
 }
 
-.orders-center .order-action > footer > button:focus-visible {
+/* "Receber R$ X" e dinheiro a cobrar: fantasma de verdade, nao link. */
+.orders-center .order-action-foot > .order-detail-links .order-detail-receive {
+  flex: 1 1 100%;
+  justify-content: center;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 14px;
+  padding-inline: 1rem;
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+/* A decisao do aceite e uma nota curta de uma linha; a explicacao continua
+   para o leitor de tela. */
+.orders-center .order-action .order-detail-body > .order-review-panel > .order-review-headline > strong {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.orders-center .order-action .order-detail-body > .order-review-panel > .order-review-headline > span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.orders-center .order-action-foot > footer > button:focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
 }
@@ -3360,9 +3547,8 @@
 .orders-center .order-action[data-focus="form"] .order-path,
 .orders-center .order-action[data-focus="form"] .order-production-card,
 .orders-center .order-action[data-focus="form"] .order-detail-body > .channel-ready,
-.orders-center .order-action[data-focus="form"] .channel-live-strip,
+.orders-center .order-action[data-focus="form"] .order-detail-body > .order-detail-section.channel-live-strip,
 .orders-center .order-action[data-focus="form"] .order-timeline,
-.orders-center .order-action[data-focus="form"] > .order-detail-links,
-.orders-center .order-action[data-focus="form"] > footer {
+.orders-center .order-action[data-focus="form"] > .order-action-foot {
   display: none;
 }

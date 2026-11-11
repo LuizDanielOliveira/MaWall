@@ -60,11 +60,8 @@ import {
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
-import { ChannelConclusionChip } from "./ChannelConclusionChip";
-import { channelConclusionOf } from "./channel-conclusion";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
-import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
 import { orderIsCancellable, orderIsEditable } from "./order-edit";
 import {
@@ -1644,6 +1641,10 @@ export function OrderDetailPanel({
                     !reopenChannel.isSuccess
                   ? "reopen"
                   : null));
+  const cancelChipState =
+    channelCancellation?.state ??
+    order.channelLink?.cancellation ??
+    null;
   const leadMark = (key: string) =>
     leadAction === key ? "true" : undefined;
 
@@ -2149,29 +2150,26 @@ export function OrderDetailPanel({
           aria-label={t("orders.detail.actionAria")}
           data-focus={actionFocus ? "form" : undefined}
         >
-          <div className="order-action-state order-detail-status">
-            <OrderStatusPill status={order.status} />
-            {/* O pedido CANCELLED do iFood nao e "cancelado" ate o parceiro
-                confirmar: o chip diz em que pe o cancelamento esta. Le o mesmo
-                estado da lista (`order.channelLink.cancellation`) como retaguarda
-                enquanto a logistica ainda nao respondeu. */}
-            <ChannelCancellationChip
-              state={
-                channelCancellation?.state ??
-                order.channelLink?.cancellation ??
-                null
-              }
-            />
-            <ChannelConclusionChip conclusion={channelConclusionOf(order)} />
-            <button
-              type="button"
-              className="order-detail-close"
-              onClick={onClose}
-              aria-label={t("orders.detail.closeAria")}
-            >
-              <X size={18} />
-            </button>
-          </div>
+          {/* Fechar: no canto da coluna, na linha do rotulo pequeno, sem
+              fileira propria. A situacao do pedido ja esta no caminho. */}
+          <button
+            type="button"
+            className="order-detail-close"
+            onClick={onClose}
+            aria-label={t("orders.detail.closeAria")}
+          >
+            <X size={18} />
+          </button>
+          {/* O pedido CANCELLED do iFood nao e "cancelado" ate o parceiro
+              confirmar: o chip diz em que pe o cancelamento esta, como o
+              rotulo da coluna. Le o mesmo estado da lista
+              (`order.channelLink.cancellation`) como retaguarda enquanto a
+              logistica ainda nao respondeu. */}
+          {cancelChipState ? (
+            <div className="order-action-state">
+              <ChannelCancellationChip state={cancelChipState} />
+            </div>
+          ) : null}
           {/*
             * AS LINHAS DE RETORNO: o pouso do novo pedido e a faixa do erro, no
             * alto da coluna de acao, que fica sempre a vista. O erro nao expira:
@@ -3199,6 +3197,25 @@ export function OrderDetailPanel({
               </section>
             )}
 
+            {/* O caminho fica antes da faixa viva: assim o "N eventos do
+                iFood" (ultimo da faixa) e o historico do pedido (ultimo do
+                corpo) dividem uma linha so, colados. */}
+            {showPath && (
+              <ol className="order-path" aria-label={t("orders.detail.path.aria")}>
+                {pathSteps.map((pathStep) => (
+                  <li
+                    key={pathStep.key}
+                    className="order-path-step"
+                    data-state={pathStep.state}
+                  >
+                    <span className="order-path-dot" aria-hidden="true" />
+                    <span>{t(pathStep.labelKey)}</span>
+                    {pathStep.at ? <time>{formatOrderTime(pathStep.at)}</time> : null}
+                  </li>
+                ))}
+              </ol>
+            )}
+
             {isChannelOrder && (
               <>
                 {/*
@@ -3592,105 +3609,95 @@ export function OrderDetailPanel({
               </>
             )}
 
-            {showPath && (
-              <ol className="order-path" aria-label={t("orders.detail.path.aria")}>
-                {pathSteps.map((pathStep) => (
-                  <li
-                    key={pathStep.key}
-                    className="order-path-step"
-                    data-state={pathStep.state}
-                  >
-                    <span className="order-path-dot" aria-hidden="true" />
-                    <span>{t(pathStep.labelKey)}</span>
-                    {pathStep.at ? <time>{formatOrderTime(pathStep.at)}</time> : null}
-                  </li>
-                ))}
-              </ol>
-            )}
-
             <OrderTimeline order={order} />
           </div>
 
-          {hasLinks && (
-            <nav
-              className="order-detail-links"
-              aria-label={t("orders.detail.linksAria")}
-            >
-              {table?.id && (
-                <button type="button" onClick={() => onOpenTable(table.id)}>
-                  <MapPin size={14} aria-hidden="true" />
-                  {t("orders.detail.openTable")}
-                </button>
-              )}
-              {hasKitchen && (
-                <button type="button" onClick={onGoToKitchen}>
-                  <ChefHat size={14} aria-hidden="true" />
-                  {t("orders.detail.viewKitchen")}
-                </button>
-              )}
-              {hasBar && (
-                <button type="button" onClick={onGoToBar}>
-                  <Wine size={14} aria-hidden="true" />
-                  {t("orders.detail.viewBar")}
-                </button>
-              )}
-              {table?.status === "WAITING_PAYMENT" && (
-                <button type="button" onClick={onGoToBilling}>
-                  <CreditCard size={14} aria-hidden="true" />
-                  {t("orders.detail.viewBill")}
-                </button>
-              )}
-              {receivable && onOpenBill ? (
-                <button type="button" id="order-detail-receive" onClick={() => onOpenBill(receivable.id)}>
-                  <CreditCard size={14} aria-hidden="true" />
-                  {t("orders.detail.receiveBill", {
-                    amount: formatOrderMoney(receivable.totalCents - receivable.paidCents),
-                  })}
-                </button>
-              ) : null}
-            </nav>
-          )}
-          {hasCommandBar && (
-            <footer className="order-detail-actions">
-              {canEditOrder && (
-                <button
-                  type="button"
-                  className="is-primary"
-                  onClick={() => onEdit?.(order)}
-                >
-                  {t("orders.edit.open")}
-                </button>
-              )}
-              {(canCancelDraft || canCancelSent) && (
-                <button
-                  type="button"
-                  className="is-danger"
-                  onClick={() => {
-                    const opening = !showCancel;
-                    setShowCancel(opening);
-                    if (opening) revealFormBelowTop();
-                  }}
-                >
-                  {t("orders.detail.cancelOrder")}
-                </button>
-              )}
-              {canCancelOnPartner && (
-                <button
-                  type="button"
-                  className="is-danger"
-                  onClick={() => {
-                    const opening = !showReject;
-                    setShowReject(opening);
-                    resetReasonForm();
-                    if (opening) revealFormBelowTop();
-                  }}
-                  disabled={cancelling}
-                >
-                  {t("orders.review.cancelOnPartner")}
-                </button>
-              )}
-            </footer>
-          )}
+          {/* O PE DA COLUNA: atalhos e comandos quietos numa fileira so, que
+              quebra; o destrutivo por ultimo. */}
+          {hasLinks || hasCommandBar ? (
+            <div className="order-action-foot">
+            {hasLinks && (
+              <nav
+                className="order-detail-links"
+                aria-label={t("orders.detail.linksAria")}
+              >
+                {table?.id && (
+                  <button type="button" onClick={() => onOpenTable(table.id)}>
+                    <MapPin size={14} aria-hidden="true" />
+                    {t("orders.detail.openTable")}
+                  </button>
+                )}
+                {hasKitchen && (
+                  <button type="button" onClick={onGoToKitchen}>
+                    <ChefHat size={14} aria-hidden="true" />
+                    {t("orders.detail.viewKitchen")}
+                  </button>
+                )}
+                {hasBar && (
+                  <button type="button" onClick={onGoToBar}>
+                    <Wine size={14} aria-hidden="true" />
+                    {t("orders.detail.viewBar")}
+                  </button>
+                )}
+                {table?.status === "WAITING_PAYMENT" && (
+                  <button type="button" onClick={onGoToBilling}>
+                    <CreditCard size={14} aria-hidden="true" />
+                    {t("orders.detail.viewBill")}
+                  </button>
+                )}
+                {receivable && onOpenBill ? (
+                  <button type="button" id="order-detail-receive" className="order-detail-receive" onClick={() => onOpenBill(receivable.id)}>
+                    <CreditCard size={14} aria-hidden="true" />
+                    {t("orders.detail.receiveBill", {
+                      amount: formatOrderMoney(receivable.totalCents - receivable.paidCents),
+                    })}
+                  </button>
+                ) : null}
+              </nav>
+            )}
+            {hasCommandBar && (
+              <footer className="order-detail-actions">
+                {canEditOrder && (
+                  <button
+                    type="button"
+                    className="is-primary"
+                    onClick={() => onEdit?.(order)}
+                  >
+                    {t("orders.edit.open")}
+                  </button>
+                )}
+                {(canCancelDraft || canCancelSent) && (
+                  <button
+                    type="button"
+                    className="is-danger"
+                    onClick={() => {
+                      const opening = !showCancel;
+                      setShowCancel(opening);
+                      if (opening) revealFormBelowTop();
+                    }}
+                  >
+                    {t("orders.detail.cancelOrder")}
+                  </button>
+                )}
+                {canCancelOnPartner && (
+                  <button
+                    type="button"
+                    className="is-danger"
+                    onClick={() => {
+                      const opening = !showReject;
+                      setShowReject(opening);
+                      resetReasonForm();
+                      if (opening) revealFormBelowTop();
+                    }}
+                    disabled={cancelling}
+                  >
+                    {t("orders.review.cancelOnPartner")}
+                  </button>
+                )}
+              </footer>
+            )}
+            </div>
+          ) : null}
         </section>
       </div>
     </aside>
