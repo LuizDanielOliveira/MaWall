@@ -205,6 +205,9 @@ test("teclado: Esc com o gerente aberto fecha so a caixa (o editor fica como est
   await openService();
   await click(button("novoPedido.adjust.service.custom", $("#aj-ed")));
   await waitFor(() => $("#aj-svc-in"));
+  // O clique foca o campo do % dois quadros depois (np.act.focus): espera o foco
+  // chegar antes de mexer no teclado, senao ele rouba o foco da seta abaixo.
+  await waitFor(() => document.activeElement === $("#aj-svc-in"), "o foco nao chegou ao campo do %");
   await input($("#aj-svc-in"), "12");
   // Motivo pelo teclado: uma parada de Tab no grupo; a seta anda e escolhe.
   const reasons = $('#aj-ed [role="radiogroup"][aria-label="novoPedido.adjust.reasonAria"]');
@@ -213,7 +216,7 @@ test("teclado: Esc com o gerente aberto fecha so a caixa (o editor fica como est
   radios[0].focus();
   await key(radios[0], { key: "ArrowRight" });
   assert.equal(radios[1].getAttribute("aria-checked"), "true", "a seta nao escolheu");
-  assert.equal(document.activeElement, radios[1]);
+  assert.ok(document.activeElement === radios[1], "a seta nao levou o foco ao motivo seguinte");
   await click($("#aj-apply"));
   await waitFor(() => $("#aj-mgr-code"));
   await input($("#aj-mgr-code"), "48");

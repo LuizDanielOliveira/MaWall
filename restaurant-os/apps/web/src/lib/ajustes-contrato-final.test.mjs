@@ -15,7 +15,8 @@ import { loadComponent } from "./test-support/component-harness.mjs";
  *   ("Diminua o desconto...") e nao o erro generico;
  * - a Conta e os Ajustes decidem o gerente pela MESMA funcao.
  */
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+// Arvore CRLF (checkout do Windows com `* text=auto`): o texto e lido em LF.
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const codes = loadComponent("components/manager-approval/approval-codes.ts");
 const rule = loadComponent("components/manager-approval/discount-rule.ts");
 const conta = loadComponent("components/billing/bill-discount.ts", { "../../lib/api": {} });
