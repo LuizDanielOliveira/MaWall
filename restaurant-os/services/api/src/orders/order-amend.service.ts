@@ -37,6 +37,7 @@ import {
   type AmendTicketState,
 } from './order-amend-plan';
 import { OrdersService } from './orders.service';
+import { assertDiscountWithinItems } from '../bills/bill-discount-floor';
 
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO, PELA TELA DE PEDIDOS (06/11/2026).
@@ -192,7 +193,6 @@ function orderInclude() {
         status: true,
         paidCents: true,
         discountCents: true,
-        discountReason: true,
         serviceFeeCents: true,
         totalCents: true,
       },
@@ -1091,11 +1091,13 @@ export class OrderAmendService {
     const foodAfter = this.cartAfter(order, requested, plan).subtotalCents;
     // O cupom percentual acompanha a sacola: a diferenca do desconto da CONTA
     // (o mesmo helper da gravacao) entra no total.
+    // O desconto nunca passa dos itens que sobram, com ou sem motivo
+    // (`bill-discount-floor.ts`): o excesso comeria a taxa e o acrescimo.
     if (order.bill) {
-      this.assertDiscountWithinItems(
-        order.bill,
+      assertDiscountWithinItems(
         this.billDiscountAfter(order.bill, coupon),
         foodAfter,
+        foodBefore,
       );
     }
     const discountDelta = order.bill
@@ -1423,10 +1425,12 @@ export class OrderAmendService {
         0,
       );
       const billDiscountCents = this.billDiscountAfter(order.bill, coupon);
-      this.assertDiscountWithinItems(
-        order.bill,
+      assertDiscountWithinItems(
         billDiscountCents,
         subtotalCents,
+        order.items
+          .filter((item) => item.status !== OrderItemStatus.CANCELLED)
+          .reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0),
       );
       billTotalCents = Math.max(
         0,
@@ -1694,26 +1698,6 @@ export class OrderAmendService {
    * fica. Se tem menos, o caixa ja trocou o desconto do cupom: a conta nao e
    * mexida, e so o ticket acompanha o cupom.
    */
-  /**
-   * O DESCONTO DO PAINEL E SO SOBRE OS ITENS (11/11/2026). Tirar item depois
-   * de um desconto com motivo (`order-adjustments.ts`) nao pode deixar o
-   * desconto maior que os itens que sobraram: o excesso passaria a comer a
-   * taxa de entrega e o acrescimo. A tela trava com "Falta"; aqui e a rede.
-   */
-  private assertDiscountWithinItems(
-    bill: { discountReason: string | null },
-    discountCents: number,
-    itemsCents: number,
-  ) {
-    if (bill.discountReason && discountCents > itemsCents) {
-      throw new BadRequestException({
-        code: 'DISCOUNT_OVER_ITEMS',
-        message:
-          'O desconto ficaria maior que os itens. Diminua o desconto no caixa antes de tirar o item.',
-      });
-    }
-  }
-
   private billDiscountAfter(
     bill: { discountCents: number },
     coupon: CouponEdit | null,

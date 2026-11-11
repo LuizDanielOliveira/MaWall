@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   Get,
   Headers,
   Optional,
@@ -185,24 +184,14 @@ export class BillsController {
       dto.discountCents >= 5_000;
     /*
      * DESCONTO ALTO OU ACIMA DO LIMITE E DO GERENTE (decisoes do dono, 10 e
-     * 11/11/2026). Com o comprovante dele (`POST /auth/step-up/approve`), o
-     * caixa aplica na hora; sem comprovante, so quem tem `bill.discount.high`,
-     * com o step-up recente de sempre. O limite da filial e medido DENTRO da
-     * transacao (`checkBranchDiscountLimit`, sobre os itens); o servico so
-     * chama o `authorize` quando o desconto precisa do gerente.
+     * 11/11/2026). A decisao INTEIRA mora no servico, na mesma ordem da criacao
+     * do pedido: descontos desligados e desconto maior que os itens recusam
+     * ANTES de chamar o gerente; o limite da filial e medido sobre os itens
+     * (`checkBranchDiscountLimit`), e so entao o `authorize` pede o comprovante
+     * (ou o step-up de quem tem `bill.discount.high`). Ate a revisao do #527
+     * o controller recusava antes, com `HIGH_AMOUNT` mesmo acima do limite e
+     * antes de `BILL_DISCOUNTS_DISABLED`/`DISCOUNT_OVER_ITEMS`.
      */
-    if (isHigh && !dto.approvalToken) {
-      if (!permissions.includes('bill.discount.high')) {
-        throw new ForbiddenException({
-          statusCode: 403,
-          code: 'APPROVAL_REQUIRED',
-          reason: 'HIGH_AMOUNT',
-          message:
-            'Este desconto passa do valor que o caixa dá sozinho: precisa do gerente.',
-        });
-      }
-      await this.requireFinancialPolicy().require(user, 'bill.discount.high');
-    }
     return this.billsService.applyDiscount(
       user,
       id,

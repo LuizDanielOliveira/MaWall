@@ -819,6 +819,8 @@ describe('TableSessionsService merge', () => {
       tableSessionEvent: {
         createMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
+      // Ajustes do pedido (11/11/2026): a trilha dos dois descontos somados.
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
       tableSession: { findMany: jest.fn().mockResolvedValue([source, target]) },

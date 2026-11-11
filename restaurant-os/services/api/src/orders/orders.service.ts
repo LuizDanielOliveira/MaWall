@@ -68,6 +68,10 @@ import {
   billNeedsHouseServicePercent,
   billServiceFeeCents,
 } from '../bills/bill-service-fee';
+import {
+  assertDiscountWithinItems,
+  billItemsCents,
+} from '../bills/bill-discount-floor';
 import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
@@ -3958,6 +3962,15 @@ export class OrdersService {
     const subtotalCents = bill.items.reduce(
       (total, item) => total + item.totalCents,
       0,
+    );
+    // Item que SAIU nunca deixa o desconto maior que os itens que sobram
+    // (`bill-discount-floor.ts`): cancelar item da mesa ou dar cortesia de item
+    // com desconto alto comeria o servico e a taxa em silencio.
+    const itemsAfter = billItemsCents(bill);
+    assertDiscountWithinItems(
+      bill.discountCents,
+      itemsAfter,
+      bill.subtotalCents - (subtotalCents - itemsAfter),
     );
 
     // A taxa de servico acompanha o subtotal enquanto a conta esta OPEN e so

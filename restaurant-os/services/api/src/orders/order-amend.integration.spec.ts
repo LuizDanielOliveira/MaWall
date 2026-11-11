@@ -1312,6 +1312,35 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
   );
 
   ti(
+    'desconto SEM motivo (tela antiga da Conta) tambem nao passa dos itens ao editar',
+    async () => {
+      // 4500 + 1000 = 5500 de itens; desconto de 1100 gravado sem motivo.
+      const orderId = await vender([
+        { productId: calabresa, quantity: 1 },
+        { productId: coca, quantity: 1 },
+      ]);
+      await tenantFixture.runInTenant(() =>
+        prismaControl.bill.updateMany({
+          where: { tenantId, branchId, orderId },
+          data: { discountCents: 1_100, totalCents: 4_400 },
+        }),
+      );
+      const soCoca = { items: [{ productId: coca, quantity: 1 }] };
+      const error: unknown = await amend
+        .amend(operador(), orderId, soCoca, PODE_TUDO)
+        .then(
+          () => null,
+          (caught: unknown) => caught,
+        );
+      expect(
+        (
+          error as { getResponse?: () => { code?: string } } | null
+        )?.getResponse?.().code,
+      ).toBe('DISCOUNT_OVER_ITEMS');
+    },
+  );
+
+  ti(
     'desconto do painel: tirar item que deixa o desconto maior que os itens e recusado',
     async () => {
       // 4500 + 1000 = 5500 de itens; 20% (o teto da filial) = 1100, com motivo.

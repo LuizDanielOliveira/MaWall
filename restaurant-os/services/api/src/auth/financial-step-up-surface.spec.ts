@@ -22,60 +22,98 @@ function idempotencyKernel() {
 }
 
 describe('financial step-up surfaces', () => {
-  it('blocks a high discount before the bill service runs', async () => {
-    const bills = { applyDiscount: jest.fn() };
+  /*
+   * DESCONTO DA CONTA (revisao do #527, 11/11/2026): o controller nao recusa
+   * mais antes do servico. A decisao inteira (descontos desligados, desconto
+   * maior que os itens, limite da filial, valor alto) mora em
+   * `BillsService.applyDiscount`, na mesma ordem da criacao do pedido; o
+   * controller so diz se o valor e alto e entrega QUEM AUTORIZA.
+   */
+  function discountHarness(isHigh: boolean) {
+    const bills = { applyDiscount: jest.fn().mockResolvedValue({ id: 'b' }) };
     const policy = {
-      isHighDiscount: jest.fn().mockReturnValue(true),
-      require: jest.fn().mockRejectedValue(new Error('step-up required')),
-    };
-    const controller = new BillsController(
-      bills as never,
-      idempotencyKernel() as never,
-      policy as never,
-    );
-
-    // Quem tem `bill.discount.high` (dono/gerente) prova o segundo fator.
-    await expect(
-      controller.applyDiscount(
-        user as never,
-        'bill-1',
-        {
-          discountCents: 5_000,
-          note: 'Cortesia autorizada',
-        },
-        ['bill.discount.apply', 'bill.discount.high'],
-      ),
-    ).rejects.toThrow('step-up required');
-    expect(policy.require).toHaveBeenCalledWith(user, 'bill.discount.high');
-    expect(bills.applyDiscount).not.toHaveBeenCalled();
-  });
-
-  it('desconto alto do caixa sem o comprovante do gerente: APPROVAL_REQUIRED (10/11/2026)', async () => {
-    const bills = { applyDiscount: jest.fn() };
-    const policy = {
-      isHighDiscount: jest.fn().mockReturnValue(true),
+      isHighDiscount: jest.fn().mockReturnValue(isHigh),
       require: jest.fn(),
     };
+    const approvals = {
+      authorizeWithin: jest.fn(
+        (
+          _tx: unknown,
+          _user: unknown,
+          _permissions: unknown,
+          input: { refusal: () => Error },
+        ) => Promise.reject(input.refusal()),
+      ),
+    };
     const controller = new BillsController(
       bills as never,
       idempotencyKernel() as never,
       policy as never,
+      undefined,
+      approvals as never,
     );
+    return { bills, policy, approvals, controller };
+  }
 
-    const refused = await controller
-      .applyDiscount(
-        user as never,
-        'bill-1',
-        { discountCents: 5_000, note: 'Cortesia' },
-        ['bill.discount.apply'],
-      )
-      .catch((error: { getResponse: () => { code: string } }) => error);
-    expect(
-      (refused as { getResponse: () => { code: string } }).getResponse().code,
-    ).toBe('APPROVAL_REQUIRED');
-    // Nem o segundo fator do caixa basta mais: o desconto alto e do gerente.
+  it('desconto alto do caixa vai ao servico com high, sem recusa antecipada nem step-up no controller', async () => {
+    const { bills, policy, controller } = discountHarness(true);
+    await controller.applyDiscount(
+      user,
+      'bill-1',
+      { discountCents: 5_000, note: 'Cortesia' },
+      ['bill.discount.apply'],
+    );
     expect(policy.require).not.toHaveBeenCalled();
-    expect(bills.applyDiscount).not.toHaveBeenCalled();
+    expect(bills.applyDiscount).toHaveBeenCalledWith(
+      user,
+      'bill-1',
+      { discountCents: 5_000, note: 'Cortesia' },
+      expect.any(Function),
+      { high: true },
+    );
+  });
+
+  it('quem autoriza recusa com o porque certo: o limite da filial vence o valor alto', async () => {
+    const { bills, approvals, controller } = discountHarness(true);
+    await controller.applyDiscount(
+      user,
+      'bill-1',
+      { discountCents: 6_000, reason: 'CORTESIA' },
+      ['bill.discount.apply'],
+    );
+    const authorize = (bills.applyDiscount.mock.calls[0] as unknown[])[3] as (
+      tx: unknown,
+      check: unknown,
+    ) => Promise<unknown>;
+    const over = await authorize(
+      {},
+      { overLimit: true, discountPercent: 60, limitPercent: 20 },
+    ).catch((error: { getResponse: () => unknown }) => error.getResponse());
+    expect(over).toMatchObject({
+      code: 'APPROVAL_REQUIRED',
+      reason: 'OVER_BRANCH_LIMIT',
+      limitPercent: 20,
+      discountPercent: 60,
+    });
+    const high = await authorize(
+      {},
+      { overLimit: false, discountPercent: 10, limitPercent: 20 },
+    ).catch((error: { getResponse: () => unknown }) => error.getResponse());
+    expect(high).toMatchObject({
+      code: 'APPROVAL_REQUIRED',
+      reason: 'HIGH_AMOUNT',
+    });
+    expect(approvals.authorizeWithin).toHaveBeenCalledWith(
+      {},
+      user,
+      ['bill.discount.apply'],
+      expect.objectContaining({
+        action: 'bill.discount.high',
+        amountCents: 6_000,
+        token: null,
+        ref: 'bill:bill-1',
+      }),
+    );
   });
 
   it('blocks payment reversal inside the idempotent command handler', async () => {

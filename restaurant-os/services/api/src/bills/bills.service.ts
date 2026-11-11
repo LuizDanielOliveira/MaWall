@@ -69,6 +69,10 @@ import {
   billNeedsHouseServicePercent,
   billServiceFeeCents,
 } from './bill-service-fee';
+import {
+  assertDiscountWithinItems,
+  billItemsCents,
+} from './bill-discount-floor';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { AdjustServiceDto } from './dto/adjust-service.dto';
 import type { Approver } from '../auth/approval-grant.service';
@@ -1106,6 +1110,17 @@ export class BillsService {
     const reasoned =
       percent === null ? null : normalizeAdjustmentReason(dto.reason, dto.note);
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
+    /*
+     * SO A CONTA DE MESA (revisao do #527, 11/11/2026). Balcao, entrega e
+     * canal nao tem servico: o percentual cairia sobre a taxa e o acrescimo, e
+     * no pedido pre-pago do iFood subiria o total acima do que ja foi pago.
+     */
+    if (!bill.tableSessionId) {
+      throw recusa(
+        'SERVICE_TABLE_ONLY',
+        'O serviço só se ajusta na conta de mesa.',
+      );
+    }
     if (bill.status === BillStatus.CANCELLED) {
       throw recusa('BILL_CANCELLED', 'Conta cancelada');
     }
@@ -1372,21 +1387,13 @@ export class BillsService {
           'Existe uma cobranca online ativa. Concilie-a antes de alterar o total da conta.',
         );
       }
-      const subtotalCents = current.items.reduce(
-        (total, item) => total + item.totalCents,
-        0,
-      );
       /*
        * O DESCONTO E SO SOBRE OS ITENS (decisao do dono, 10/11/2026). Na conta
        * de um pedido (balcao, retirada, entrega, canal) as linhas sem item sao
        * a taxa de entrega, o acrescimo e o residual do canal: o desconto nao
        * pode passar dos itens e comer essas linhas.
        */
-      const itemsCents = current.orderId
-        ? current.items
-            .filter((item) => item.orderItemId)
-            .reduce((total, item) => total + item.totalCents, 0)
-        : subtotalCents;
+      const itemsCents = billItemsCents(current);
       /*
        * O LIMITE DA FILIAL SOBRE OS ITENS, pela mesma funcao da criacao do
        * pedido (decisao do dono, 11/11/2026: "gerente pode passar"). Acima do
@@ -1474,13 +1481,23 @@ export class BillsService {
         action: 'bill.discount_applied',
         entity: 'Bill',
         entityId: bill.id,
-        before: this.toJson(before),
+        // O desconto ANTERIOR inteiro (motivo, gerente, "acima do limite"):
+        // as colunas sao sobrescritas por este, a trilha nao.
+        before: this.toJson({
+          ...before,
+          discountReason: current.discountReason,
+          discountNote: current.discountNote,
+          discountApprovedById: current.discountApprovedById,
+          discountApprovedByName: current.discountApprovedByName,
+          discountOverLimit: current.discountOverLimit,
+        }),
         after: this.toJson(recalculated),
         metadata: this.toJson(
           withAuditSubject(user, {
             note: dto.note ?? null,
             reason: reasoned?.reason ?? null,
             approvedBy: approver?.id ?? null,
+            approvedByName: approver?.name ?? null,
             overLimit: check.overLimit,
             limitPercent: check.limitPercent,
           }),
@@ -3415,6 +3432,15 @@ export class BillsService {
     const subtotalCents = bill.items.reduce(
       (total, item) => total + item.totalCents,
       0,
+    );
+    // Item que SAIU nunca deixa o desconto maior que os itens que sobram
+    // (`bill-discount-floor.ts`): cancelar item da mesa ou dar cortesia de item
+    // com desconto alto comeria o servico e a taxa em silencio.
+    const itemsAfter = billItemsCents(bill);
+    assertDiscountWithinItems(
+      bill.discountCents,
+      itemsAfter,
+      bill.subtotalCents - (subtotalCents - itemsAfter),
     );
 
     // Taxa de serviço configurável: acompanha o subtotal enquanto a conta está

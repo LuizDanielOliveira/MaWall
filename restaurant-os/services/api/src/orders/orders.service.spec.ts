@@ -1700,6 +1700,9 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
       items: Array<{ totalCents: number }>;
       serviceFeeCents?: number;
       serviceFeeOverridePercent?: number | null;
+      subtotalCents?: number;
+      discountCents?: number;
+      orderId?: string | null;
     },
     serviceFeePercent = 10,
   ) {
@@ -1810,6 +1813,42 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
       serviceFeeCents: 360,
       totalCents: 7_560,
     });
+  });
+
+  /*
+   * A REDE DO DESCONTO NO RECALCULO DO PEDIDO (revisao do #527): cancelar um
+   * pedido da mesa com desconto alto nao pode deixar o desconto maior que os
+   * itens que sobram - comeria o servico. Recusa com DISCOUNT_OVER_ITEMS, com
+   * ou sem motivo; recalcular SEM tirar item nunca e bloqueado.
+   */
+  it('item que sai deixando o desconto maior que os itens: DISCOUNT_OVER_ITEMS', async () => {
+    const { result, tx } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      // Antes: 10000 de itens, desconto de 10000 (100%, com o gerente).
+      subtotalCents: 10_000,
+      discountCents: 10_000,
+      orderId: null,
+      // Depois de cancelar a rodada de 4000: sobram 6000.
+      items: [{ totalCents: 6_000 }],
+    });
+    const error: unknown = await result.catch((caught: unknown) => caught);
+    expect(
+      (error as { getResponse: () => { code: string } }).getResponse().code,
+    ).toBe('DISCOUNT_OVER_ITEMS');
+    expect(tx.bill.update).not.toHaveBeenCalled();
+  });
+
+  it('recalcular sem tirar item nunca e bloqueado, mesmo com desconto igual aos itens', async () => {
+    const { result } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      subtotalCents: 6_000,
+      discountCents: 6_000,
+      orderId: null,
+      items: [{ totalCents: 6_000 }],
+    });
+    await expect(result).resolves.toMatchObject({ totalCents: 600 });
   });
 
   it('conta ja solicitada: a taxa travada nao muda com o subtotal', async () => {
