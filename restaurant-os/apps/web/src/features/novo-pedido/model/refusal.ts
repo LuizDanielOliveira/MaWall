@@ -17,6 +17,12 @@
  */
 import type { Line } from "./draft";
 import { fold } from "./catalog-model";
+import {
+  adjustRefusalOf,
+  approvalVerdict,
+  type AdjustRefusal,
+  type ApprovalReason,
+} from "../../../components/manager-approval/approval-codes";
 
 export type Refusal =
   | { kind: "unknown" }
@@ -28,27 +34,15 @@ export type Refusal =
    * que este ajuste precisa dela (`required`: `APPROVAL_REQUIRED`, o limite da
    * filial, o step-up do gerente). Ajustes, contrato 1.
    */
-  | { kind: "approval"; why: "invalid" | "required" }
-  /** Recusa de um ajuste (desconto, acrescimo, motivo, taxa): a resposta vai para os Ajustes. */
-  | { kind: "adjust"; group: AdjustRefusal }
+  | { kind: "approval"; why: "invalid" | "required"; reason?: ApprovalReason }
+  /**
+   * Recusa de um ajuste (desconto, acrescimo, motivo, taxa, servico): a
+   * resposta vai para os Ajustes. `phrase` = a frase propria do codigo.
+   */
+  | { kind: "adjust"; group: AdjustRefusal; phrase: string }
   | { kind: "refused"; message: string; lineKeys: string[] };
 
-export type AdjustRefusal = "discount" | "disabled" | "surcharge" | "reason" | "fee";
-
-const ADJUST_CODES: Record<string, AdjustRefusal> = {
-  DISCOUNT_PERCENT_MISMATCH: "discount",
-  DISCOUNT_OVER_ITEMS: "discount",
-  DISCOUNT_INVALID: "discount",
-  DISCOUNT_PERCENT_INVALID: "discount",
-  BILL_DISCOUNTS_DISABLED: "disabled",
-  SURCHARGE_LIMIT: "surcharge",
-  SURCHARGE_NAME_RESERVED: "surcharge",
-  SURCHARGE_NAME_INVALID: "surcharge",
-  SURCHARGE_AMOUNT_INVALID: "surcharge",
-  ADJUSTMENT_REASON_REQUIRED: "reason",
-  ADJUSTMENT_NOTE_REQUIRED: "reason",
-  ADJUSTMENT_NOTE_TOO_LONG: "reason",
-};
+export type { AdjustRefusal, ApprovalReason };
 
 type ErrorLike = { status?: unknown; payload?: unknown; message?: unknown };
 
@@ -70,17 +64,19 @@ export function classifyError(error: unknown, lines: readonly Line[]): Refusal {
   const code = codeOf(value);
   if (code === "CASH_REGISTER_REQUIRED") return { kind: "wallet" };
   if (code === "DELIVERY_OUT_OF_RANGE_FORBIDDEN") return { kind: "outForbidden" };
-  if (code === "APPROVAL_INVALID") return { kind: "approval", why: "invalid" };
-  // O limite da filial (o servidor antigo responde BILL_DISCOUNT_OVER_LIMIT; o
-  // novo, APPROVAL_REQUIRED) e o step-up do gerente: e o caminho do gerente.
-  if (code === "APPROVAL_REQUIRED" || code === "BILL_DISCOUNT_OVER_LIMIT" || code === "MFA_STEP_UP_REQUIRED") return { kind: "approval", why: "required" };
-  if (code && Object.prototype.hasOwnProperty.call(ADJUST_CODES, code)) return { kind: "adjust", group: ADJUST_CODES[code] };
+  // A aprovacao (o mapa compartilhado com a Conta): venceu, ou o servidor
+  // pede o gerente (o limite da filial, R$ 50 ou mais, sem permissao, o
+  // step-up do gerente; `BILL_DISCOUNT_OVER_LIMIT` do servidor antigo).
+  const approval = approvalVerdict(value);
+  if (approval) return { kind: "approval", ...approval };
+  const adjust = adjustRefusalOf(code);
+  if (adjust) return { kind: "adjust", group: adjust[0], phrase: adjust[1] };
   if (code && UNCERTAIN_CODES.has(code)) return { kind: "unknown" };
   if (!status || status >= 500 || status === 408 || status === 429) {
     return { kind: "unknown" };
   }
   const message = typeof value.message === "string" ? value.message : "";
-  if (status === 400 && /taxa de entrega inv/i.test(fold(message))) return { kind: "adjust", group: "fee" };
+  if (status === 400 && /taxa de entrega inv/i.test(fold(message))) return { kind: "adjust", group: "fee", phrase: "feeInvalid" };
   return { kind: "refused", message, lineKeys: linesNamedIn(message, lines) };
 }
 

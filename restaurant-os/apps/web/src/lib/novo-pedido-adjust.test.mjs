@@ -298,3 +298,17 @@ test("desconto da conta da mesa: sobre a conta depois de lancar, troca o que a c
   const body = payloadModel.billDiscountBody({ mode: "pct", value: 100, reason: motivo("other", " aniversario "), approval: aprovado(758) }, 758);
   assert.deepEqual(JSON.parse(JSON.stringify(body)), { discountCents: 758, reason: "OUTRO", note: "aniversario", approvalToken: "tk" });
 });
+
+test("limite com casas (12,5%), na fronteira exata: a mesma conta do servidor (desconto * 100 <= limite * itens)", () => {
+  // 12,5% de R$ 80,00 = R$ 10,00 exatos: R$ 10,00 o caixa da; R$ 10,01, o gerente.
+  assert.ok(!adj.overBranchLimit(1000, 8000, 12.5));
+  assert.ok(adj.overBranchLimit(1001, 8000, 12.5));
+  assert.equal(adj.limitCents(8000, 12.5), 1000);
+  // 12,5% de R$ 71,80 = R$ 8,975: o teto exibido e R$ 8,97 (o servidor aceita), R$ 8,98 nao.
+  assert.equal(adj.limitCents(7180, 12.5), 897);
+  assert.ok(!adj.overBranchLimit(897, 7180, 12.5));
+  assert.ok(adj.overBranchLimit(898, 7180, 12.5));
+  const P = { approvalCents: 5000, limitPct: 12.5 };
+  assert.equal(adj.aloneMaxCents(7180, P), 897);
+  assert.ok(adj.discountNeedsApproval(898, 7180, CAIXA, P));
+});

@@ -58,6 +58,7 @@ import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
 import { Money, PopFrame } from "./ui/bits";
 import { roveKeys } from "./ui/rove";
+import { ensureManagerApprovalLocale } from "../../components/manager-approval/manager-approval-locale";
 
 /*
  * O MODAL "NOVO PEDIDO" (W1/W2 do plano). Chunk sob demanda, aberto pela porta
@@ -85,8 +86,13 @@ const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEnt
 /** O passo 1 da mesa (a grade e a conta da escolhida): so com o canal Mesa. */
 const MesaPanel = retryableLazyComponent(() => import("./mesa/MesaPanel"));
 
-/** Os Ajustes (desconto, taxa, servico, acrescimo): so quando o operador abre. */
-const Ajustes = retryableLazyComponent(() => import("./ui/Ajustes"));
+/**
+ * Os Ajustes (desconto, taxa, servico, acrescimo): so quando o operador abre,
+ * com o texto da caixa do gerente (compartilhada com a Conta).
+ */
+const Ajustes = retryableLazyComponent(() =>
+  Promise.all([import("./ui/Ajustes"), ensureManagerApprovalLocale()]).then(([module]) => module),
+);
 
 const CHANNEL_ICON = { balcao: Store, retirada: ShoppingBag, entrega: Bike, mesa: UtensilsCrossed } as const;
 const IS_MAC =

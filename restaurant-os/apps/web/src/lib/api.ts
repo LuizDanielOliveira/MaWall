@@ -11901,12 +11901,16 @@ export const api = {
     body: {
       discountCents: number;
       note?: string;
+      reason?: "CORTESIA" | "ERRO_DA_CASA" | "CLIENTE_FREQUENTE" | "OUTRO";
+      approvalToken?: string;
     },
+    idempotencyKey?: string,
   ) {
     return apiFetch<Bill>(`/bills/${billId}/discount`, {
       method: "PATCH",
       token,
       body,
+      idempotencyKey,
     });
   },
 

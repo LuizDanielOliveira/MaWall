@@ -651,7 +651,7 @@ export function tableSendBody(draft: Pick<Draft, "note">): { note?: string } {
  * (a sessao velha fechou): abrir de novo e outro comando, nunca o recibo velho.
  */
 export function mesaIdentity(
-  step: "open" | "resume" | "order" | "item" | "send",
+  step: "open" | "resume" | "order" | "item" | "send" | "service" | "discount",
   draft: Pick<Draft, "key">,
   detail: unknown,
   round = 0,

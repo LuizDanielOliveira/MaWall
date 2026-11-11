@@ -105,7 +105,7 @@ test("caixa com 12%: o gerente confirma o % exato; o token vai no PATCH; conta R
   await waitFor(() => $("#aj-mgr-code"), "a confirmacao do gerente nao abriu");
   await input($("#aj-mgr-code"), "000000");
   await click($("#aj-mgr-ok"));
-  await waitFor(() => $(".aj-mgr .np-msg[data-tone='danger']")?.textContent.includes("errCode"), "o codigo errado nao avisou no lugar");
+  await waitFor(() => $(".mab .mab-msg[data-tone='danger']")?.textContent.includes("errCode"), "o codigo errado nao avisou no lugar");
   await input($("#aj-mgr-code"), "482913");
   await click($("#aj-mgr-ok"));
   await waitFor(() => $("#aj-row-svc")?.closest(".aj-sec")?.dataset.tone === "ok", "o aprovado nao aplicou");

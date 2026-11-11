@@ -170,10 +170,13 @@ export function aloneMaxCents(baseCents: number, policy: DiscountPolicy): number
   return policy.limitPct === null ? byMoney : Math.min(byMoney, limitCents(baseCents, policy.limitPct));
 }
 
-/** Passa do limite da filial? A MESMA conta do servidor: `(desconto / base) * 100 > %`. */
+/**
+ * Passa do limite da filial? A MESMA conta do servidor (contrato 2.3): o caixa
+ * da sozinho quando `desconto * 100 <= limite * itens` (o limite pode ter
+ * casas: 12,5%).
+ */
 export function overBranchLimit(cents: number, baseCents: number, limitPct: number): boolean {
-  const percent = baseCents > 0 ? (cents / baseCents) * 100 : 0;
-  return percent > limitPct;
+  return cents * 100 > limitPct * baseCents;
 }
 
 export type DiscountState = {
