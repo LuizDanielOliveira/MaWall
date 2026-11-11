@@ -109,6 +109,34 @@ describe('OrdersController.createDirect com complementos', () => {
     ]);
   });
 
+  it('o comprovante do gerente fica fora da impressao digital do balcao', async () => {
+    const { controller, commands } = buildController();
+    const pedido = (token: string) => {
+      const dto = new CreateDirectOrderDto();
+      Object.assign(dto, {
+        channel: OrderChannel.COUNTER,
+        items: [{ productId: 'prod-burger', quantity: 1 }],
+        discountCents: 100,
+        discountReason: 'CORTESIA',
+        approvalToken: token,
+      });
+      return dto;
+    };
+    await controller.createDirect(
+      user,
+      pedido('comprovante-1'),
+      'idem-key-0001',
+    );
+    await controller.createDirect(
+      user,
+      pedido('comprovante-2'),
+      'idem-key-0001',
+    );
+    // Mesmo pedido com outro comprovante: a mesma identidade do comando.
+    expect(commands[0].request).toEqual(commands[1].request);
+    expect(JSON.stringify(commands[0].request)).not.toContain('comprovante');
+  });
+
   it('declares the modifier list as unordered so a retry is not a second sale', async () => {
     const { controller, commands } = buildController();
     const dto = new CreateDirectOrderDto();

@@ -78,6 +78,8 @@ export class SettingsService {
       allowCourtesy: settings.allowCourtesy,
       requireCourtesyReason: settings.requireCourtesyReason,
       allowDiscounts: settings.allowDiscounts,
+      // O teto do desconto (% dos itens): o novo pedido avisa antes do envio.
+      defaultDiscountLimitPercent: settings.defaultDiscountLimitPercent,
       requireDiscountReason: settings.requireDiscountReason,
       allowPartialPayments: settings.allowPartialPayments,
       allowOverpayment: settings.allowOverpayment,

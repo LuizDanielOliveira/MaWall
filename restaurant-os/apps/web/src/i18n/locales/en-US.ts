@@ -1392,7 +1392,6 @@ const enUS: TranslationResource = {
       clearFilters: "Clear filters",
       removeFilter: "Remove filter: {{label}}",
       activeFilters: "Active filters",
-      pauseOptions: "Pause intake",
     },
     origin: {
       internal: "Counter/dining",
@@ -1427,12 +1426,10 @@ const enUS: TranslationResource = {
         "These orders are already paid and join the prep queue on their own at the right time. Rejecting still leaves time to warn the customer.",
       scheduledLocked:
         "Not acceptable yet: it joins the queue on its own once prep time is due.",
-      scheduledFor: "Scheduled for {{when}}",
       noRunTitle: "Order accepted WITHOUT a delivery run",
       noRunBody:
         "{{name}}'s order went to the kitchen, but no delivery run was created. Open Routes and create the run before the food is ready.",
       noRunDismiss: "Got it",
-      pauseGroup: "Online store",
       pauseAction: "Pause store",
       pauseTitle:
         "Stops accepting new link orders. The ones already here stay in the queue.",
@@ -1440,7 +1437,7 @@ const enUS: TranslationResource = {
       pauseReason: "Emergency pause from the orders screen",
       paused: "Store paused until {{time}}",
       pausedReason: "Reason: {{reason}}",
-      pauseWhy: "Reason",
+      receiving: "Receiving orders",
       resume: "Start accepting again",
       pauseFailed: "Could not change the store pause.",
       pauseBusy: "Applying…",
@@ -1532,11 +1529,9 @@ const enUS: TranslationResource = {
     common: {
       table: "Table {{code}}",
       tableFallback: "Table",
-      orderNumber: "Order #{{id}}",
       items_zero: "{{count}} items",
       items_one: "{{count}} item",
       items_other: "{{count}} items",
-      createdAtTime: "Created at {{time}}",
       /** Total the screen cannot compute. Never "$0.00": zero is real money. */
       totalUnknown: "—",
       totalUnknownHint:
@@ -1566,8 +1561,6 @@ const enUS: TranslationResource = {
     center: {
       restricted: "Restricted access",
       restrictedBody: "Your profile cannot view the Orders Center.",
-      kicker: "Operational supervision",
-      title: "Orders Center",
       newOrder: "New order",
       noBranch: "No active branch. Sign out and in again choosing the branch.",
       resumeHeld: "Resume ({{count}})",
@@ -1601,7 +1594,6 @@ const enUS: TranslationResource = {
       },
     },
     toolbar: {
-      allOrigins: "All origins",
       filterOrigin: "Filter by origin",
       searchPlaceholder: "Search table, product or code",
       filterStatus: "Filter by status",
@@ -1621,7 +1613,6 @@ const enUS: TranslationResource = {
       sortStatus: "By status",
       refresh: "Refresh orders",
       filters: "Filters",
-      filtersHint: "status, period and sorting",
       originAll: "All",
     },
     card: {
@@ -1633,13 +1624,18 @@ const enUS: TranslationResource = {
       emptyTitle: "No orders found",
       emptyBody: "Adjust the filters or wait for a new order.",
     },
-    metrics: {
-      active: "Active",
-      preparing: "In preparation",
-      ready: "Ready",
-      delivered: "Delivered",
-      cancelled: "Cancelled",
-      late: "Late",
+    tabs: {
+      label: "Which orders",
+      concluidos: "Completed",
+    },
+    queue: {
+      agora: "No orders waiting",
+      agoraBody: "New orders show up here and the ticket prints alongside.",
+      agendados: "No scheduled orders",
+      agendadosBody:
+        "Orders booked for another time show up here until they enter the prep queue.",
+      concluidos: "Nothing completed yet",
+      concluidosBody: "Orders delivered today are kept here.",
     },
     nextAction: {
       accept: "Accept",
@@ -1664,9 +1660,9 @@ const enUS: TranslationResource = {
       cancelled: "Cancelled",
     },
     groups: {
-      decidir: "Decide now",
+      decidir: "Needs you",
       prontos: "Ready to go",
-      producao: "In production",
+      producao: "In the kitchen",
       rota: "On the way",
       agendados: "Scheduled",
       concluidos: "Completed today",
@@ -1686,7 +1682,6 @@ const enUS: TranslationResource = {
       dispatchedSince: "left {{count}} min ago",
       sinceElapsed: "{{elapsed}} ago",
       dispatchedSinceElapsed: "left {{elapsed}} ago",
-      prepaidChip: "Paid in app",
       opensAt: "Kitchen opens at {{time}}",
       overdue: "Overdue",
       isNew: "NEW",
@@ -1700,7 +1695,6 @@ const enUS: TranslationResource = {
       /** Shown only where the detail becomes a sheet over the list. */
       backToList: "Back to list",
       createdAt: "Created at {{time}}",
-      sentAt: "Sent at {{time}}",
       channel: "Channel",
       channelOrders: "Orders",
       channelAvgTicket: "Average ticket",
@@ -1739,6 +1733,41 @@ const enUS: TranslationResource = {
       confirmCancel: "Confirm cancellation",
       /** Accessible name of the shortcut row (table, kitchen, bill). */
       linksAria: "Order shortcuts",
+      /** The two order columns: the ticket (the paper) and the action. */
+      comandaAria: "Order ticket",
+      actionAria: "What to do with the order",
+      moreItems_one: "+{{count}} item",
+      moreItems_other: "+{{count}} items",
+      lessItems: "Show fewer items",
+      reasonsCount_one: "· {{count}} reason",
+      reasonsCount_other: "· {{count}} reasons",
+      /** The small label above the big number in the action column. */
+      lead: {
+        acceptIn: "Accept within",
+        readySince: "Ready for",
+        inKitchenSince: "In the kitchen for",
+        dispatchedSince: "Out for",
+        opensAt: "Kitchen opens at",
+        cancelledAt: "Cancelled at",
+        minutes_one: "{{count}} min",
+        minutes_other: "{{count}} min",
+      },
+      /** The order path in the action column (steps with their recorded time). */
+      path: {
+        aria: "Order path",
+        draft: "Draft",
+        received: "Received",
+        accepted: "Accepted",
+        sent: "Sent",
+        ready: "Ready",
+        dispatched: "Out for delivery",
+        delivered: "Delivered",
+        pickedUp: "Picked up",
+        served: "Served",
+        cancelled: "Cancelled",
+        cancelRequested: "Cancellation requested",
+        cancelRefused: "Cancellation refused",
+      },
     },
     /**
      * The two channel-order cards in the detail: DELIVERY (who comes, which

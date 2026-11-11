@@ -220,6 +220,8 @@ const INTERCEPTOR_OWNED_MONEY_ROUTES: Record<string, string> = {
   'PATCH /bills/:id/discount': 'bill.apply-discount',
   'PATCH /bills/:id/request-payment': 'bill.request-payment',
   'PATCH /bills/:id/resume': 'bill.resume',
+  // Ajustes do pedido (10/11/2026): o servico da conta muda o total.
+  'PATCH /bills/:id/service': 'bill.adjust-service',
   'POST /bills/session/:tableSessionId/recalculate':
     'bill.recalculate-by-session',
   'PUT /bills/:id/splits': 'bill.split',

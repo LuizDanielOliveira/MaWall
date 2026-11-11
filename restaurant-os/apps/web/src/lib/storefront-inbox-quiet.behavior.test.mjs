@@ -11,17 +11,20 @@ import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
  * de operacao rolar. Agora, sem nada esperando AGORA, ela e uma linha. Montada
  * de verdade (React + jsdom + react-query + catalogo pt-BR real), com a API e a
  * sessao como dubles, este arquivo prova:
- *  - quieta: titulo, as duas abas, o vazio CURTO (a frase inteira no `title`)
- *    e a pausa 15/30/60 min, nessa ordem no DOM, sem cartao nenhum;
- *  - a pausa funciona DENTRO da linha: pausar mostra "Loja pausada ate" e
- *    "Voltar a receber", e a linha continua quieta;
+ *  - SEM NADA NAS DUAS LISTAS ela nao desenha nada (Onda 1, acabamento): a
+ *    linha quieta repetia "Agora / Agendados" logo abaixo das abas da Central
+ *    e gastava ~65 px da fila. Saber que a loja esta recebendo continua a um
+ *    olhar, agora pela pilula da loja no cabecalho (store-status-pill.behavior),
+ *    e o leitor de tela continua ouvindo a chegada pela regiao de anuncio;
+ *  - quieta com agendado: titulo, as duas abas e o vazio CURTO (a frase
+ *    inteira no `title`), nessa ordem no DOM, sem cartao nenhum;
  *  - agendado com pedido fica a UM toque: a aba mostra a contagem, o toque
  *    abre o cartao com os pedidos, e o botao da aba e o MESMO no (foco fica);
  *  - pedido esperando agora abre o cartao inteiro (selo, cartao, aceitar);
  *  - falha dura abre o cartao com o bloco de falha, e nunca o vazio;
- *  - carregando, a linha fica quieta SEM a frase do vazio;
+ *  - carregando, nada aparece (e nada afirma fila vazia);
  *  - aceite sem corrida esvazia a fila e mesmo assim abre o cartao (o aviso
- *    precisa de espaco), com o vazio longo; "Entendi" devolve a linha.
+ *    precisa de espaco), com o vazio longo; "Entendi" some com tudo.
  */
 
 registerTsxHooks({
@@ -159,12 +162,14 @@ test("agendados com cache vazio e refetch 503 abrem aviso com retry, sem desapar
     },
   });
   await h.esperar(() => h.queryClient.getQueryData(["storefront-inbox", "scheduled"]) !== undefined, "agendados nao carregaram");
-  await h.clicar(h.botao("Agendados"));
-  await h.esperar(() => h.document.querySelector(".sfi__empty"), "o vazio fresco nao chegou");
+  await h.esperar(() => h.secao()?.classList.contains("sfi--silent"), "as duas listas vazias ainda desenham a faixa");
   indisponivel = true;
   await React.act(async () => {
     await h.queryClient.refetchQueries({ queryKey: ["storefront-inbox", "scheduled"] });
   });
+  // A falha do agendado nao pode sumir junto com a faixa: ela volta a aparecer.
+  await h.esperar(() => h.botao("Agendados"), "falha do agendado ficou silenciosa");
+  await h.clicar(h.botao("Agendados"));
   await h.esperar(() => h.document.querySelector(".sfi__degraded"), "falha do agendado ficou silenciosa");
   assert.ok(!h.secao().classList.contains("sfi--quiet"));
   assert.equal(h.document.querySelector(".sfi__empty"), null);
@@ -172,82 +177,49 @@ test("agendados com cache vazio e refetch 503 abrem aviso com retry, sem desapar
   assert.ok(retry && !retry.disabled);
   indisponivel = false;
   await h.clicar(retry);
-  await h.esperar(() => h.document.querySelector(".sfi__empty"), "retry nao restaurou a resposta fresca");
-  assert.ok(h.secao().classList.contains("sfi--quiet"));
-  assert.equal(h.document.querySelector(".sfi__degraded"), null);
+  await h.esperar(() => h.secao()?.classList.contains("sfi--silent"), "retry nao restaurou a resposta fresca");
+  assert.equal(Boolean(h.document.querySelector(".sfi__degraded")), false);
 });
 
-test("fila vazia: uma linha com titulo, abas, vazio curto e pausa, sem cartao", async (t) => {
+test("as duas listas vazias: a faixa nao desenha nada, so a regiao de anuncio", async (t) => {
   const h = await montar(t, { agora: async () => [] });
-  await h.esperar(() => h.document.querySelector(".sfi__empty"), "o vazio com autoridade nao chegou");
+  await h.esperar(
+    () => h.queryClient.getQueryData(["storefront-inbox", "scheduled"]) !== undefined,
+    "agendados nao carregaram",
+  );
+  await h.flush();
 
   const secao = h.secao();
-  assert.ok(secao.classList.contains("sfi--quiet"), "fila vazia precisa ser a linha quieta");
-  assert.equal(secao.querySelectorAll(".sfi__card").length, 0);
-  assert.equal(secao.querySelector(".sfi__badge"), null);
-
-  const titulo = secao.querySelector(".sfi__title");
-  const abas = secao.querySelector('.sfi__tabs[role="tablist"]');
-  const vazio = secao.querySelector(".sfi__empty");
-  const pausa = secao.querySelector('.sfi__pause[role="group"]');
-  assert.equal(titulo.textContent, "Pedidos do link");
-  assert.deepEqual(
-    [...abas.querySelectorAll('[role="tab"]')].map((aba) => aba.textContent.trim()),
-    ["Agora", "Agendados"],
+  assert.ok(secao.classList.contains("sfi--silent"), "sem pedido nas duas listas a faixa ainda aparece");
+  // Nada visivel: nem titulo, nem abas, nem vazio, nem cartao, nem pausa.
+  for (const seletor of [".sfi__title", ".sfi__tabs", ".sfi__empty", ".sfi__card", ".sfi__badge", ".sfi__pause"]) {
+    assert.equal(Boolean(secao.querySelector(seletor)), false, `${seletor} apareceu na faixa quieta`);
+  }
+  // So a regiao de anuncio, vazia e fora da tela.
+  const anuncio = secao.querySelector('[role="status"]');
+  assert.ok(anuncio, "a regiao de anuncio sumiu");
+  assert.ok(anuncio.classList.contains("sr-only"));
+  assert.equal(anuncio.textContent, "");
+  assert.equal(secao.children.length, 1);
+  assert.equal(
+    h.chamadas.some(([method]) => method === "openingHours"),
+    false,
+    "a faixa nao consulta o horario da loja (quem diz se ela recebe e a pilula)",
   );
-  assert.equal(vazio.textContent.trim(), "Nenhum pedido aguardando.");
-  assert.match(vazio.getAttribute("title"), /^Nenhum pedido aguardando\. Os que chegarem pelo link/);
-  assert.ok(pausa, "a pausa de emergencia sumiu da linha");
-  assert.equal(pausa.querySelector(".sfi__pause-label").textContent, "Pausar loja");
-  assert.deepEqual(
-    [...pausa.querySelectorAll("button")].map((node) => node.textContent.trim()),
-    ["15 min", "30 min", "60 min"],
-  );
-
-  // A ordem do DOM e a ordem da leitura: titulo, abas, vazio, pausa.
-  assert.ok(segue(titulo, abas) && segue(abas, vazio) && segue(vazio, pausa));
-  assert.equal(pausa.closest(".sfi__head"), null, "na linha a pausa fica no fim, fora do cabecalho");
 });
 
-test("a pausa funciona dentro da linha: pausada mostra ate quando e o caminho de volta", async (t) => {
-  const ate = new Date(Date.now() + 15 * 60_000).toISOString();
-  let pausada = null;
-  const h = await montar(t, {
-    agora: async () => [],
-    horario: async () => ({ pause: pausada }),
-    acoes: {
-      pause: async (_token, minutes, reason) => {
-        pausada = minutes > 0 ? { until: ate, reason } : null;
-        return { pause: pausada };
-      },
-    },
+test("pedido que chega com a faixa quieta e anunciado no MESMO no de anuncio", async (t) => {
+  let fila = [];
+  const h = await montar(t, { agora: async () => fila });
+  await h.esperar(() => h.secao()?.classList.contains("sfi--silent"), "a faixa nao ficou quieta");
+  const anuncio = h.secao().querySelector('[role="status"]');
+  fila = [ticket("n1")];
+  await React.act(async () => {
+    await h.queryClient.refetchQueries({ queryKey: ["storefront-inbox"] });
   });
-  await h.esperar(() => h.botao("15 min"), "a pausa nao montou");
-
-  await h.clicar(h.botao("15 min"));
-  await h.esperar(() => h.document.querySelector(".sfi__pause-state"), "a pausa vigente nao apareceu");
-  const pedido = h.chamadas.find(([method]) => method === "pause");
-  assert.equal(pedido[1][1], 15);
-  assert.ok(h.secao().classList.contains("sfi--quiet"), "pausar nao abre o cartao");
-  assert.match(h.document.querySelector(".sfi__pause-state").textContent, /^Loja pausada até \d{2}:\d{2}$/);
-  // O motivo (ate 140 caracteres) nao cresce a faixa sozinho: fica a um
-  // toque, anunciado por "Motivo", e aparece inteiro quando alguem pede.
-  assert.equal(h.document.querySelector(".sfi__pause-reason"), null);
-  const motivo = h.botao("Motivo");
-  assert.ok(motivo, "o motivo da pausa sumiu da linha");
-  assert.equal(motivo.getAttribute("aria-expanded"), "false");
-  await h.clicar(motivo);
-  await h.esperar(() => h.document.querySelector(".sfi__pause-reason"), "o motivo nao abriu");
-  assert.equal(motivo.getAttribute("aria-expanded"), "true");
-  assert.match(h.document.querySelector(".sfi__pause-reason").textContent, /^Motivo: \S/);
-  assert.ok(h.secao().classList.contains("sfi--quiet"), "ver o motivo nao abre o cartao");
-  const voltar = h.botao("Voltar a receber");
-  assert.ok(voltar, "sem o caminho de volta a loja fica parada");
-  assert.ok(voltar.closest(".sfi--quiet"));
-
-  await h.clicar(voltar);
-  await h.esperar(() => h.botao("30 min"), "despausar nao devolveu as tres pausas");
-  assert.equal(h.chamadas.filter(([method]) => method === "pause").at(-1)[1][1], 0);
+  await h.esperar(() => h.document.querySelector(".sfi__card"), "o pedido nao chegou");
+  assert.ok(anuncio.isConnected, "a regiao de anuncio foi trocada: o leitor de tela nao ouve a chegada");
+  assert.equal(anuncio.textContent, "Pedidos do link 1");
 });
 
 test("agendado com pedido fica a um toque: a contagem aparece e o toque abre o cartao", async (t) => {
@@ -291,12 +263,6 @@ test("pedido esperando agora abre o cartao inteiro", async (t) => {
   assert.equal(secao.querySelector(".sfi__badge").textContent, "1");
   assert.ok(h.botao("Aceitar"), "o cartao aberto perdeu o aceite");
   assert.ok(h.botao("Recusar"));
-  const pauseControl = secao.querySelector(".sfi__pause-options summary");
-  assert.ok(pauseControl, "a fila com pedido mantem o acesso a pausa na faixa de comandos");
-  await h.clicar(pauseControl);
-  assert.equal(pauseControl.closest("details").open, true);
-  assert.ok(h.botao("15 min") && h.botao("30 min") && h.botao("60 min"));
-  assert.equal(secao.querySelector(".sfi__queue-body .sfi__pause"), null, "a pausa nao fica presa dentro da rolagem dos tickets");
   assert.equal(secao.querySelector(".sfi__empty"), null);
 });
 
@@ -312,16 +278,15 @@ test("falha dura abre o cartao com a falha, e nunca o vazio", async (t) => {
   assert.equal(h.document.querySelector(".sfi__empty"), null);
 });
 
-test("carregando: a linha fica quieta e nao afirma fila vazia", async (t) => {
+test("carregando: nada aparece e nada afirma fila vazia", async (t) => {
   const h = await montar(t, { agora: () => new Promise(() => {}) });
   await h.esperar(() => h.secao(), "a caixa nao montou");
   for (let i = 0; i < 5; i += 1) await h.flush();
-  assert.ok(h.secao().classList.contains("sfi--quiet"));
-  assert.equal(h.document.querySelector(".sfi__empty"), null, "vazio sem sucesso fresco");
-  assert.ok(h.botao("15 min"));
+  assert.ok(h.secao().classList.contains("sfi--silent"));
+  assert.equal(Boolean(h.document.querySelector(".sfi__empty")), false, "vazio sem sucesso fresco");
 });
 
-test("aceite sem corrida esvazia a fila e abre o cartao para o aviso; Entendi devolve a linha", async (t) => {
+test("aceite sem corrida esvazia a fila e abre o cartao para o aviso; Entendi some com a faixa", async (t) => {
   let fila = [ticket("d1", { channel: "DELIVERY" })];
   const h = await montar(t, {
     agora: async () => fila,
@@ -342,6 +307,6 @@ test("aceite sem corrida esvazia a fila e abre o cartao para o aviso; Entendi de
   assert.match(h.document.querySelector(".sfi__empty").textContent, /Os que chegarem pelo link/);
 
   await h.clicar(h.botao("Entendi"));
-  await h.esperar(() => h.secao().classList.contains("sfi--quiet"), "Entendi nao devolveu a linha");
-  assert.equal(h.document.querySelector(".sfi__empty").textContent.trim(), "Nenhum pedido aguardando.");
+  await h.esperar(() => h.secao().classList.contains("sfi--silent"), "Entendi nao devolveu a faixa quieta");
+  assert.equal(Boolean(h.document.querySelector(".sfi__empty")), false);
 });

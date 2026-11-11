@@ -47,6 +47,10 @@ import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { OrdersService } from './orders.service';
 import { OrderStateQueryService } from './order-state.query';
 import { DirectOrderService } from './direct-order.service';
+import { ApprovalGrantService } from '../auth/approval-grant.service';
+import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
+import { withoutApprovalTokens } from './order-adjustments';
+import { panelAdjustmentsFrom } from './panel-adjustments-input';
 import { OrderChannel } from '@prisma/client';
 import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 
@@ -101,6 +105,10 @@ export class OrdersController {
     // Por ultimo e opcional pelo mesmo motivo; `grafo-de-injecao.spec.ts`
     // trava que o Nest de fato o injeta (sem ele a rota responde 503).
     @Optional() private readonly intakeContext?: OrderIntakeContextService,
+    // Ajustes do pedido (10/11/2026): comprovante do gerente e o limite do
+    // desconto alto. Opcionais pelas mesmas suites posicionais.
+    @Optional() private readonly approvals?: ApprovalGrantService,
+    @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
   ) {}
 
   // Diagnóstico do spine: consistência do read model (OrderStateView) vs a
@@ -437,6 +445,7 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Body() dto: CreateDirectOrderDto,
     @Headers('idempotency-key') key?: string,
+    @CurrentPermissions() permissions: string[] = [],
   ) {
     if (
       dto.channel !== OrderChannel.COUNTER &&
@@ -475,11 +484,21 @@ export class OrdersController {
     return runCriticalBranchCommand(this.idempotency, user, {
       ...ORDER_IDEMPOTENCY.createDirect,
       key,
-      request: dto,
+      // O comprovante do gerente e credencial, nao parte do pedido: fora da
+      // impressao digital (`withoutApprovalTokens`).
+      request: withoutApprovalTokens(dto),
       resourceType: 'Order',
       handler: () =>
         this.directOrders.create(user, {
           channel,
+          panelAdjustments: panelAdjustmentsFrom(
+            dto,
+            user,
+            permissions,
+            this.approvals,
+            (cents) =>
+              this.financialStepUp?.isHighDiscount(cents) ?? cents >= 5_000,
+          ),
           ...(dto.brandId ? { brandId: dto.brandId } : {}),
           customerName: dto.customerName,
           customerPhone: dto.customerPhone,

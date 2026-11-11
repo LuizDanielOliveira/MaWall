@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
 import type { OrderGroupKey } from "./orders-next-action";
+import { GROUP_ORDER } from "./orders-queue";
 import { getOrderScheduledStart } from "./orders.utils";
 import { ordersRowRevisions, useOrdersRowFlip } from "./use-orders-row-flip";
 
@@ -22,15 +23,13 @@ import { ordersRowRevisions, useOrdersRowFlip } from "./use-orders-row-flip";
  * que esta na tela: a regra mora em `orders-summary-scope.ts`, e sem agregado
  * que descreva o recorte o cabecalho volta a contar o que tem em maos.
  *
- * A LISTA ROLA — como hoje (`.orders-list` do styles.css: `max-height` +
- * `overflow-y: auto`). A entrega que clipava a lista para ninguem precisar
- * rolar foi reprovada tres vezes: cada cura da medida mudou o esconderijo de
- * lugar (sumiu pedido, sumiu a porta do grupo, a barra de acao do detalhe
- * ficou fora de alcance). Enquanto a rolagem zero nao vier com paginacao por
- * grupo e medida em navegador, ROLAR e a unica forma conhecida de nenhum
- * pedido ficar inalcancavel: todo pedido que a pagina trouxe esta na lista, e
- * o que ela nao trouxe esta anunciado no cabecalho e alcancavel pela paginacao
- * da Central.
+ * A LISTA PAGINA E NAO ROLA (Onda 1, 11/11/2026). A entrega que CLIPAVA a
+ * lista foi reprovada tres vezes: cada cura da medida mudou o esconderijo de
+ * lugar. Esta nao clipa: a Central mede a coluna e passa `visibleIds`, as
+ * linhas que cabem inteiras; o resto esta na pagina seguinte, a uma seta.
+ * Sem `visibleIds` (teste, aba escondida) a lista mostra tudo, como antes.
+ * Movimento e saida continuam contados sobre TODAS as linhas: uma linha que
+ * passa para a pagina seguinte nao "sai" da fila.
  */
 
 export type OrdersListGroup = {
@@ -47,15 +46,6 @@ export type OrdersListGroup = {
   deadline?: string | null;
 };
 
-/** Ordem fixa de leitura: o que decide primeiro, o historico por ultimo. */
-const GROUP_ORDER: OrderGroupKey[] = [
-  "decidir",
-  "prontos",
-  "producao",
-  "rota",
-  "agendados",
-  "concluidos",
-];
 const ORDER_PRESENCE_ATTRIBUTES = ["data-flip-id"];
 
 export function OrdersList({
@@ -67,6 +57,8 @@ export function OrdersList({
   newOrderIds,
   landing,
   disputeDeadlineByOrderId,
+  visibleIds,
+  empty,
   doneExpanded,
   layoutKey = "",
   settled = true,
@@ -94,6 +86,17 @@ export function OrdersList({
   landing?: { orderId: string; tone: "ok" | "warn"; text: string } | null;
   /** Prazo da disputa aberta, por pedido. */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
+  /**
+   * As linhas da PAGINA visivel (o paginador da Central). Ausente = todas.
+   * So decide o que se desenha: contagem, movimento e saida contam todas.
+   */
+  visibleIds?: ReadonlySet<string>;
+  /**
+   * O vazio da aba, com texto proprio. Ausente = o vazio de filtro. `null` =
+   * vazio SEM prova (o recorte nao esta todo em maos): nenhuma frase, porque
+   * "nenhum pedido" seria uma afirmacao que a tela nao pode fazer.
+   */
+  empty?: { title: string; body: string } | null;
   doneExpanded: boolean;
   /**
    * O RECORTE em vigor (chip, origem, filtros, busca, periodo, pagina,
@@ -103,7 +106,8 @@ export function OrdersList({
   layoutKey?: string;
   /** Falso enquanto a lista ainda mostra a resposta do recorte anterior. */
   settled?: boolean;
-  onToggleDone: () => void;
+  /** A porta do grupo recolhido. Ausente = sem porta (a aba ja e o grupo). */
+  onToggleDone?: () => void;
   onSelect: (orderId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -137,13 +141,23 @@ export function OrdersList({
     const hasAnything = visible.some((group) => group.total > 0);
 
     if (!hasAnything) {
+      if (empty === null) return <div className="orders-list-state" />;
       return (
         <div className="orders-list-state">
-          <strong>{t("orders.list.emptyTitle")}</strong>
-          <span>{t("orders.list.emptyBody")}</span>
+          <strong>{empty?.title ?? t("orders.list.emptyTitle")}</strong>
+          <span>{empty?.body ?? t("orders.list.emptyBody")}</span>
         </div>
       );
     }
+
+    /*
+     * Grupo sem linha carregada (o total veio do servidor, as linhas estao
+     * na pagina 2 dele) fica na PRIMEIRA pagina da coluna, onde sempre esteve.
+     */
+    const firstLoaded = visible.find((group) => rowsOf(group).length > 0)
+      ?.orders[0]?.id;
+    const onFirstPage =
+      !visibleIds || firstLoaded === undefined || visibleIds.has(firstLoaded);
 
     return (
       <div className="orders-list" ref={listRef}>
@@ -152,6 +166,12 @@ export function OrdersList({
           const done = group.key === "concluidos";
           const collapsed = done && !doneExpanded;
           const rows = rowsOf(group);
+          const shown = visibleIds
+            ? rows.filter((order) => visibleIds.has(order.id))
+            : rows;
+          if (visibleIds && shown.length === 0 && (rows.length > 0 || !onFirstPage)) {
+            return null;
+          }
           return (
             <section
               key={group.key}
@@ -178,7 +198,10 @@ export function OrdersList({
                       })
                     : group.total}
                 </span>
-                {done ? (
+                {/* So nome e contagem, como no prototipo: o prazo corre na
+                    propria linha, e um horario de relogio aqui repetia o
+                    mesmo prazo em outra forma. */}
+                {done && onToggleDone ? (
                   <button
                     type="button"
                     className="orders-group-toggle"
@@ -188,21 +211,12 @@ export function OrdersList({
                       ? t("orders.groups.collapse")
                       : t("orders.groups.show", { count: group.total })}
                   </button>
-                ) : (
-                  group.deadline && (
-                    <span className="orders-group-deadline">
-                      {new Date(group.deadline).toLocaleTimeString(undefined, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  )
-                )}
+                ) : null}
               </header>
 
-              {rows.length > 0 && (
+              {shown.length > 0 && (
                 <div className="orders-group-rows">
-                  {rows.map((order) => (
+                  {shown.map((order) => (
                     <OrderCard
                       key={order.id}
                       order={order}
