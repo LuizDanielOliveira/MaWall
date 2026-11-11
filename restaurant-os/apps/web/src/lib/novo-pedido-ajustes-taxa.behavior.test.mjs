@@ -75,17 +75,22 @@ async function openFee() {
 
 const tone = (id) => $(id)?.closest(".aj-sec")?.dataset.tone;
 
-test("gerente: taxa gratis com motivo sai na sacola, na comanda e no corpo, sem token", async () => {
-  // O servidor grava a taxa do gerente (R$ 0,00): nao e "taxa recalculada".
-  const { np, view } = await readyDelivery({ adjustPerms: { fee: true }, deliveryResults: [{ result: { deliveryFeeCents: 0 } }] });
+test("dono logado com a permissao: a taxa gratis pede o codigo DELE (marcado voce); o token vai no corpo", async () => {
+  // Conta de um login so (11/11): a permissao nao dispensa o codigo da taxa.
+  const self = [{ id: "u1", name: "Dono Demo", role: "Dono" }];
+  const { np, view } = await readyDelivery({ adjustPerms: { fee: true }, approvers: self, deliveryResults: [{ result: { deliveryFeeCents: 0 } }] });
   const before = $("#np-total").textContent;
   await openFee();
   assert.match($("#aj-ed").textContent, /novoPedido\.adjust\.fee\.head R\$ 5,00/);
   await click(button("novoPedido.adjust.fee.free", $("#aj-ed")));
   await click(button("novoPedido.adjust.reasonHouseError", $("#aj-ed")));
   await settle(30);
-  assert.match($("#aj-apply").textContent, /novoPedido\.adjust\.applyAmount R\$ 0,00/);
   await click($("#aj-apply"));
+  await waitFor(() => $("#aj-mgr-code"), "a permissao pulou o codigo da taxa");
+  assert.match($(".mab-what").textContent, /managerApproval\.whatFee R\$ 0,00 R\$ 5,00/);
+  assert.match($(".mab-chip").textContent, /Dono Demo.*Dono · managerApproval\.you/);
+  await input($("#aj-mgr-code"), "482913");
+  await click($("#aj-mgr-ok"));
   await waitFor(() => tone("#aj-row-fee") === "ok", "a taxa nao ficou aplicada");
   assert.match($(".aj-paper").textContent, /TAXA DE ENTREGA \(ERRO DA CASA\)0,00/);
   await click($("#aj-back"));
@@ -96,32 +101,9 @@ test("gerente: taxa gratis com motivo sai na sacola, na comanda e no corpo, sem 
   const body = np.calls.delivery[0].body;
   assert.equal(body.deliveryFeeOverrideCents, 0);
   assert.equal(body.deliveryFeeOverrideReason, "ERRO_DA_CASA");
-  assert.ok(!("deliveryFeeApprovalToken" in body), "o gerente nao precisa de token");
+  assert.equal(body.deliveryFeeApprovalToken, "tk-1");
+  assert.deepEqual(np.calls.approvals[0], { approverUserId: "u1", code: "482913", action: "order.delivery_fee.override", amountCents: 0 });
   await waitOutcome(np);
-  assert.ok(!/feeChanged/.test(np.outcomes[0].feedback ?? ""), "a taxa do gerente virou 'taxa recalculada'");
-  await view.unmount();
-});
-
-test("caixa: Metade pede o gerente com a taxa exata; aprovado vai com o token", async () => {
-  const { np, view } = await readyDelivery();
-  await openFee();
-  await click(button("novoPedido.adjust.fee.half", $("#aj-ed")));
-  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
-  await settle(30);
-  assert.match($("#aj-apply").textContent, /novoPedido\.adjust\.fee\.askManager R\$ 2,50/);
-  await click($("#aj-apply"));
-  await waitFor(() => $("#aj-mgr-code"), "a confirmacao do gerente nao abriu");
-  assert.ok(tone("#aj-row-fee") !== "ok", "aplicou antes do gerente");
-  await input($("#aj-mgr-code"), "482913");
-  await click($("#aj-mgr-ok"));
-  await waitFor(() => tone("#aj-row-fee") === "ok", "o aprovado nao aplicou");
-  assert.deepEqual(np.calls.approvals.at(-1), { approverUserId: "g1", code: "482913", action: "order.delivery_fee.override", amountCents: 250 });
-  assert.match($(".aj-paper").textContent, /APROVADO MARCOS/);
-  await click($("#aj-back"));
-  await click($(".np-primary"));
-  await waitFor(() => np.calls.delivery.length === 1);
-  assert.equal(np.calls.delivery[0].body.deliveryFeeOverrideCents, 250);
-  assert.equal(np.calls.delivery[0].body.deliveryFeeApprovalToken, "tk-1");
   await view.unmount();
 });
 

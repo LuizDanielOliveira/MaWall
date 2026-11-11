@@ -20,6 +20,8 @@ import {
   pctOf,
   REASON_CODES,
   serviceNeedsApproval,
+  canRequestApproval,
+  feeNeedsApproval,
   serviceProblem,
   SURCHARGE_LABEL_MAX,
   SURCHARGE_NAMES,
@@ -111,10 +113,10 @@ export default function Ajustes() {
   const kept = np.draft.adjust;
   // Quem pede o gerente precisa de `bill.discount.apply` (contrato 1): sem
   // ela, desconto, taxa e servico nao sao oferecidos (so "Tirar" o guardado).
-  const canAdjust = np.adjust.perms.discount;
+  const canAdjust = canRequestApproval(np.adjust.perms);
   const discountOn = features.discount && np.adjust.allowDiscounts && canAdjust;
-  const feeOn = features.fee && channel === "entrega" && (canAdjust || np.adjust.perms.fee);
-  const serviceOn = features.service && mesa && np.adjust.perms.discount;
+  const feeOn = features.fee && channel === "entrega" && canAdjust;
+  const serviceOn = features.service && mesa && canAdjust;
   const surchargeOn = features.surcharge && !mesa;
   // Guardado com o recurso desligado (ou a filial sem desconto): a linha so
   // com "Tirar", para o "Falta: tirar o ajuste" ter onde levar.
@@ -227,7 +229,7 @@ function OffSection({ sec, feedback, onDone }: { sec: Sec; feedback: string | nu
       <div className="aj-acts aj-left">
         <p className="np-msg aj-fb" data-tone="danger">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t(sec !== "surcharge" && !np.adjust.perms.discount ? "novoPedido.adjust.noPermission" : "novoPedido.adjust.offWhy")}</span>
+          <span>{t(sec !== "surcharge" && !canRequestApproval(np.adjust.perms) ? "novoPedido.adjust.noPermission" : "novoPedido.adjust.offWhy")}</span>
         </p>
         <button
           type="button"
@@ -628,7 +630,7 @@ function FeeEditor({ onDone }: { onDone: (text: string) => void }) {
   }
   const cents = moneyOf(ed.raw);
   const problem = feeProblem({ raw: ed.raw, feeCents: cents, quotedCents: quoted, reason: ed.reason });
-  const needs = !perms.fee;
+  const needs = feeNeedsApproval(perms);
   const head = <p className="aj-calc">{t("novoPedido.adjust.fee.head", { amount: np.money(quoted) })}</p>;
 
   const apply = (approval: Approval | null) => {
@@ -1095,7 +1097,7 @@ function ManagerBox(props: {
   onApproved: (approval: Approval) => void;
 }) {
   const np = useNp();
-  return <ManagerApprovalBox<Approval> {...props} idPrefix="aj-mgr" loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
+  return <ManagerApprovalBox<Approval> {...props} idPrefix="aj-mgr" selfId={np.adjust.selfId} loadApprovers={np.adjust.approvers} approve={np.adjust.approve} />;
 }
 
 /* -------------------------------- comanda ------------------------------- */

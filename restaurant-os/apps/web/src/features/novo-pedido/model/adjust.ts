@@ -293,11 +293,27 @@ export type FeeState = {
   ok: boolean;
 };
 
+/**
+ * QUEM PEDE E QUEM PRECISA DO CODIGO (um lugar so; decisoes do dono, 11/11):
+ * - so quem tem `bill.discount.apply` pede o codigo (desconto, taxa e servico
+ *   nao sao oferecidos sem ela);
+ * - taxa trocada e servico com outro % SEMPRE pedem o codigo, de um gerente ou
+ *   do proprio logado: a permissao nao dispensa (na conta de um login so, o
+ *   codigo e a unica prova de que e o dono em pessoa).
+ */
+export function canRequestApproval(perms: Pick<AdjustPerms, "discount">): boolean {
+  return perms.discount;
+}
+export const CODE_ALWAYS = Object.freeze({ fee: true, service: true });
+export function feeNeedsApproval(perms: AdjustPerms): boolean {
+  return CODE_ALWAYS.fee || !perms.fee;
+}
+
 /** A taxa trocada, conferida contra quem esta no teclado (nula sem cotacao). */
 export function feeState(adj: FeeAdj | null | undefined, quotedCents: number | null, perms: AdjustPerms, now: number = Date.now()): FeeState | null {
   if (!adj || quotedCents === null) return null;
   const approved = adj.approval !== null && adj.approval.upToCents === adj.feeCents && approvalLive(adj.approval, now);
-  const reauth = (!perms.fee || Boolean(adj.force)) && !approved;
+  const reauth = (feeNeedsApproval(perms) || Boolean(adj.force)) && !approved;
   return { cents: adj.feeCents, quotedCents, reauth, ok: !reauth };
 }
 
@@ -320,7 +336,7 @@ export function servicePct(adj: ServiceAdj | null | undefined, housePct: number 
  */
 export function serviceNeedsApproval(mode: ServiceAdj["mode"] | "house", perms: AdjustPerms): boolean {
   if (mode !== "custom") return false;
-  return !perms.service;
+  return CODE_ALWAYS.service || !perms.service;
 }
 
 export type ServiceState = {

@@ -25,6 +25,8 @@ export type ManagerApprovalBoxProps<T> = {
   /** Por que precisa do gerente (curto). */
   why: string;
   lacksKey?: LacksKey;
+  /** Quem esta logado: na lista, o nome dele vem marcado "voce" (conta de um login so). */
+  selfId?: string | null;
   /** O prefixo dos ids (`<p>-code`, `<p>-ok`, `<p>-cancel`). */
   idPrefix?: string;
   loadApprovers: (action: string) => Promise<Approver[]>;
@@ -44,6 +46,7 @@ export function ManagerApprovalBox<T>({
   why,
   lacksKey = "errLacks",
   idPrefix = "mab",
+  selfId = null,
   loadApprovers,
   approve,
   onCancel,
@@ -169,7 +172,11 @@ export function ManagerApprovalBox<T>({
               >
                 <User size={16} aria-hidden="true" />
                 {person.name}
-                {person.role ? <small className="mab-role">{person.role}</small> : null}
+                {person.role || person.id === selfId ? (
+                  <small className="mab-role">
+                    {[person.role, person.id === selfId ? t("managerApproval.you") : null].filter(Boolean).join(" · ")}
+                  </small>
+                ) : null}
               </button>
             ))}
           </RadioGroup>

@@ -16,7 +16,7 @@
 import { isFrozen, sentKeys, type Channel, type Draft, type Line } from "./draft";
 import { addressOf, clientMissing, deliveryFee, deliveryNoteRoom, noteSize } from "./entrega";
 import type { TableView } from "./mesa";
-import { adjustedTotal, adjustMissing, DEFAULT_DISCOUNT_POLICY, discountState, feeState, serviceState, type AdjustPerms, type DiscountPolicy } from "./adjust";
+import { adjustedTotal, adjustMissing, DEFAULT_DISCOUNT_POLICY, discountState, feeState, serviceState, type AdjustPerms, type DiscountPolicy, canRequestApproval } from "./adjust";
 
 export type MissingCode =
   | "finishBuild"
@@ -368,7 +368,7 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   // o gerente aprovou pede o gerente de novo (Ajustes, decisao do dono).
   if (channel !== "mesa" && draft.adjust?.discount && !isFrozen(draft)) {
     // Sem `bill.discount.apply` ninguem pede o gerente (contrato 1): o guardado sai.
-    if (ctx.adjust && (!ctx.adjust.discount || !ctx.adjust.perms.discount)) return { code: "adjustOff", focus: "adjust" };
+    if (ctx.adjust && (!ctx.adjust.discount || !canRequestApproval(ctx.adjust.perms))) return { code: "adjustOff", focus: "adjust" };
     const state = discountState(draft.adjust.discount, itemsTotal(draft.lines), ctx.adjust?.perms ?? TOTAL_PERMS, policyOf(ctx));
     const code = adjustMissing(state);
     if (code) return { code, count: state?.cents, focus: "adjust" };
@@ -376,7 +376,7 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   // A taxa do gerente e o acrescimo: sem o anuncio, nunca saem calados; a
   // taxa sem a aprovacao exata (venceu, ou e de outro valor) pede o gerente.
   if (channel === "entrega" && draft.adjust?.fee && !isFrozen(draft)) {
-    if (ctx.adjust && (ctx.adjust.fee === false || (!ctx.adjust.perms.discount && !ctx.adjust.perms.fee))) return { code: "adjustOff", focus: "adjust" };
+    if (ctx.adjust && (ctx.adjust.fee === false || !canRequestApproval(ctx.adjust.perms))) return { code: "adjustOff", focus: "adjust" };
     const quoted = deliveryFee({ channel: "entrega", address: draft.address ?? null });
     const fee = feeState(draft.adjust.fee, quoted, ctx.adjust?.perms ?? TOTAL_PERMS);
     if (fee?.reauth) return { code: "approveFee", count: fee.cents, focus: "adjust" };
@@ -387,14 +387,14 @@ export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   // O servico da mesa: sem o anuncio (ou sem `bill.discount.apply`, que a
   // rota pede), nunca sai calado; outro % sem a aprovacao exata pede o gerente.
   if (channel === "mesa" && draft.adjust?.service && !isFrozen(draft)) {
-    if (ctx.adjust && (ctx.adjust.service === false || !ctx.adjust.perms.discount)) return { code: "adjustOff", focus: "adjust" };
+    if (ctx.adjust && (ctx.adjust.service === false || !canRequestApproval(ctx.adjust.perms))) return { code: "adjustOff", focus: "adjust" };
     const service = serviceState(draft.adjust.service, ctx.adjust?.perms ?? TOTAL_PERMS);
     if (service?.reauth) return { code: "approveService", count: service.pct, focus: "adjust" };
   }
   // O desconto da conta da mesa: sobre a conta depois de lancar (a base vem
   // da projecao); sem a base (sem `bill.view`), quem confere e o servidor.
   if (channel === "mesa" && draft.adjust?.discount && !isFrozen(draft)) {
-    if (ctx.adjust && (!ctx.adjust.discount || !ctx.adjust.perms.discount)) return { code: "adjustOff", focus: "adjust" };
+    if (ctx.adjust && (!ctx.adjust.discount || !canRequestApproval(ctx.adjust.perms))) return { code: "adjustOff", focus: "adjust" };
     const base = ctx.adjust?.mesaBase;
     if (typeof base === "number") {
       const state = discountState(draft.adjust.discount, base, ctx.adjust?.perms ?? TOTAL_PERMS, policyOf(ctx));

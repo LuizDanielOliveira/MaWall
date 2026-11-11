@@ -1007,6 +1007,7 @@ export function useNovoPedido(
     totals: adjustTotals,
     quotedFeeCents: quotedFee,
     approvers: (action: string) => approversFor(token, action),
+    selfId: auth.user?.id ?? null,
     approve: async (input: { approverId: string; code: string; action: string; amountCents: number }): Promise<Approval> => {
       const reply = await approveOnThisDevice(token, {
         approverUserId: input.approverId,
