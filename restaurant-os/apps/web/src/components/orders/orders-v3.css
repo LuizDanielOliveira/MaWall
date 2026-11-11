@@ -854,12 +854,9 @@
   position: sticky;
   inset-block-start: 0;
   z-index: var(--ros-z-sticky);
-  display: grid;
-  gap: var(--ros-space-2);
-  margin-inline: calc(-1 * var(--ros-space-5));
-  padding: var(--ros-space-4) var(--ros-space-5) var(--ros-space-3);
-  border-block-end: 1px solid var(--ros-border);
-  background: var(--ros-surface);
+  display: flex;
+  align-items: center;
+  background: var(--ros-canvas);
 }
 
 .orders-center .order-detail-loading {
@@ -875,15 +872,6 @@
 .orders-center .order-detail-body li,
 .orders-center .order-detail-body dd {
   max-inline-size: none;
-}
-
-/* Linha 1: #codigo mono, selos de origem e tipo, total a direita, fechar. */
-.orders-center .order-detail-top .order-detail-header {
-  display: flex;
-  align-items: center;
-  gap: var(--ros-space-3);
-  min-inline-size: 0;
-  padding: 0;
 }
 
 .orders-center .order-detail-headline {
@@ -932,72 +920,10 @@
   white-space: nowrap;
 }
 
-.orders-center .order-detail-header .order-detail-total {
-  margin-inline-start: auto;
-  color: var(--ros-text);
-  font-family: var(--ros-font-display);
-  font-size: 1.5rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-
-.orders-center .order-detail-header .order-detail-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-color: var(--ros-border);
-  border-radius: 11px;
-  background: var(--ros-surface);
-  color: var(--ros-text-soft);
-}
-
-.orders-center .order-detail-header .order-detail-close:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-/* Linha 2: quem (nome forte) e desde quando (horas, muted). */
-.orders-center .order-detail-who {
-  margin: 0;
-  color: var(--ros-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
 .orders-center .order-detail-who-name {
   color: var(--ros-text);
   font-size: 0.875rem;
   font-weight: 650;
-}
-
-.orders-center .order-detail-who.is-muted .order-detail-who-name {
-  color: var(--ros-text-soft);
-}
-
-.orders-center .order-detail-who-name + .order-detail-times::before {
-  margin-inline: 0.375rem;
-  opacity: 0.7;
-  content: "\00b7";
-}
-
-/* Linha 3: estado e atalhos a esquerda, comando a direita, numa linha so que
-   quebra quando falta largura (a barra de acao do mockup, colada ao
-   cabecalho). */
-.orders-center .order-detail-commandline {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ros-space-2) var(--ros-space-4);
-  min-inline-size: 0;
-}
-
-.orders-center .order-detail-top .order-detail-status {
-  gap: var(--ros-space-2);
-  padding: 0;
 }
 
 /* Atalhos como link (mockup `.linkish`): nao competem com o comando. */
@@ -1041,82 +967,8 @@
   box-shadow: var(--ros-focus-ring);
 }
 
-/* A barra de comando dentro do bloco preso: sem a faixa solta do substrato,
-   empurrada para a direita da linha de comando. */
-.orders-center .order-detail-top .order-detail-actions {
-  justify-content: flex-end;
-  gap: var(--ros-space-2);
-  margin-inline-start: auto;
-  padding-top: 0;
-  border-top: 0;
-  background: none;
-}
-
-/* A faixa do erro precisa da linha inteira. */
-.orders-center .order-detail-top .order-detail-actions:has(.order-detail-action-error) {
-  flex-basis: 100%;
-}
-
-.orders-center .order-detail-top .order-detail-actions button.is-danger {
-  padding-inline: var(--ros-space-4);
-  border-color: color-mix(in srgb, var(--ros-danger) 42%, transparent);
-  border-radius: 11px;
-  background: var(--ros-surface);
-  color: var(--ros-danger-strong);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-/* Editar o pedido ja feito (06/11/2026): a acao principal da barra, antes do
-   cancelar. Superficie INVERSA, e nao a cor da marca: nesta tela a marca nao
-   preenche fundo (`pedidos-cabe-no-dedo.contract`). */
-.orders-center .order-detail-top .order-detail-actions button.is-primary {
-  padding-inline: var(--ros-space-4);
-  border-color: transparent;
-  border-radius: 11px;
-  background: var(--ros-surface-inverse);
-  color: var(--ros-surface);
-  font-size: 0.8125rem;
-  font-weight: 800;
-}
-
-/* Tela baixa (notebook de 640 a 800px de altura, painel com 360 a 520px): o
-   bloco preso encolhe respiro e tipografia do codigo e do total, sem esconder
-   linha nenhuma — senao ele sozinho comeria 40% do painel. */
-@media (max-height: 800px) {
-  .orders-center .order-detail-top {
-    gap: var(--ros-space-1);
-    padding-block: var(--ros-space-3) var(--ros-space-2);
-  }
-
-  .orders-center .order-detail-header .order-detail-code {
-    font-size: 1.375rem;
-  }
-
-  .orders-center .order-detail-header .order-detail-total {
-    font-size: 1.25rem;
-  }
-
-  .orders-center .order-detail-header .order-detail-close {
-    inline-size: 2rem;
-    block-size: 2rem;
-  }
-}
-
-/* Formularios de confirmacao logo abaixo do bloco preso. */
-.orders-center .order-detail-confirm {
-  margin: 0;
-  padding: var(--ros-space-3) var(--ros-space-4);
-  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, transparent);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface);
-  box-shadow:
-    inset 3px 0 0 var(--ros-danger),
-    var(--ros-shadow-sm);
-}
-
 /* --------------------------------------------------------------------------
-   CORPO — cada bloco e um cartao (mockup `.dcard`)
+   CORPO DA ACAO — a base dos blocos; a coluna da acao os achata (fim da folha)
    -------------------------------------------------------------------------- */
 
 .orders-center .order-detail-body {
@@ -1134,9 +986,7 @@
 .orders-center .order-detail-body > .order-detail-section,
 .orders-center .order-detail-body > .order-review-panel,
 .orders-center .order-detail-body > .order-timeline,
-.orders-center .order-detail-body > .channel-cancel-request,
-.orders-center .channel-cards > .channel-card,
-.orders-center .channel-cards > .channel-live-strip {
+.orders-center .order-detail-body > .channel-cancel-request {
   min-inline-size: 0;
   margin: 0;
   padding: var(--ros-space-3) var(--ros-space-4);
@@ -1222,69 +1072,6 @@
   box-shadow:
     inset 3px 0 0 var(--ros-success),
     var(--ros-shadow-sm);
-}
-
-/* --------------------------------------------------------------------------
-   OS DOIS CARTOES DO CANAL E A FAIXA VIVA DA ENTREGA
-   -------------------------------------------------------------------------- */
-
-/*
- * Os cartoes guardam so o que se confere no balcao; a parte viva da entrega
- * (entregador, conferencias, rastreio, eventos) mora na faixa de largura
- * inteira embaixo deles. Assim nenhum cartao cresce por causa do outro, e o
- * PAGAMENTO se le em ordem — aviso, meios, conta, CPF — sem vazio no meio.
- *
- * Duas trilhas decididas pela largura do PROPRIO bloco (consulta de container,
- * nao da janela: o painel divide a tela com a lista). Abaixo de 40.75rem (dois
- * cartoes de 20rem e o respiro) cada peca ocupa a linha inteira e os cartoes
- * empilham. Acima, ENTREGA e PAGAMENTO dividem a linha e fecham no mesmo pe:
- * a grade estica o mais curto e a sobra fica no pe dele, depois do conteudo.
- */
-.orders-center .channel-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-  gap: var(--ros-space-3);
-  min-inline-size: 0;
-  container: channel-cards / inline-size;
-}
-
-.orders-center .channel-cards > * {
-  grid-column: 1 / -1;
-}
-
-.orders-center .channel-cards > .channel-card {
-  display: grid;
-  align-content: start;
-  gap: var(--ros-space-3);
-}
-
-@container channel-cards (width >= 40.75rem) {
-  .orders-center .channel-cards > .channel-card:has(+ .channel-card),
-  .orders-center .channel-cards > .channel-card + .channel-card {
-    grid-column: auto;
-  }
-
-  /* Com a logistica atrasada, sem rede ou indisponivel, o aviso mora na
-     ENTREGA: lado a lado ele esticava o PAGAMENTO numa caixa vazia. Nesse
-     estado os dois cartoes empilham na largura inteira. */
-  .orders-center .channel-cards:has(> .channel-card .remote-data-state) > .channel-card {
-    grid-column: 1 / -1;
-  }
-
-  .orders-center .channel-cards[data-collect="true"]:has(> .channel-card .remote-data-state) > .channel-payment {
-    order: -1;
-  }
-}
-
-/* Empilhados, pedido a COBRAR abre pelo PAGAMENTO: "Cobrar na entrega" com o
-   valor e a primeira pergunta da porta, e fica a vista sem rolar. Pre-pago
-   mantem ENTREGA primeiro. Muda so a ordem visual; o PAGAMENTO nao tem
-   controle que receba foco, entao a tabulacao segue a ordem que se ve. */
-@container channel-cards (width < 40.75rem) {
-  .orders-center .channel-cards[data-collect="true"] > .channel-payment {
-    order: -1;
-  }
 }
 
 /* Aviso de dado dentro do cartao (atualizacao pendente, sem internet,
@@ -1585,17 +1372,6 @@
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-
-/* A FAIXA VIVA numa linha so, que quebra quando falta largura: quem coleta, o
-   que ainda se faz e, no fim da linha, a historia contada. Aberta, a historia
-   desce para a linha inteira de baixo. */
-.orders-center .channel-cards > .channel-live-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ros-space-2) var(--ros-space-3);
-  padding-block: var(--ros-space-2);
 }
 
 /* Rastreio numa linha: o botao e, ao lado, o motivo de estar desligado ou a
@@ -3532,6 +3308,7 @@
 .orders-center .order-action[data-focus="form"] .order-action-lead,
 .orders-center .order-action[data-focus="form"] .order-path,
 .orders-center .order-action[data-focus="form"] .order-production-card,
+.orders-center .order-action[data-focus="form"] .order-detail-body > .channel-ready,
 .orders-center .order-action[data-focus="form"] .channel-live-strip,
 .orders-center .order-action[data-focus="form"] .order-timeline,
 .orders-center .order-action[data-focus="form"] > .order-detail-links,

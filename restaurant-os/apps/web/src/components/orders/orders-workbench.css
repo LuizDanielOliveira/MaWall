@@ -665,51 +665,24 @@
 /* Sem pedido escolhido: o texto de espera fica na coluna da comanda, logo
    abaixo da linha de impressao. */
 .orders-center.orders-workbench .order-detail-panel.is-empty {
+  grid-template-rows: none;
   align-content: start;
+  gap: 6px;
   min-block-size: 0;
   padding: calc(var(--orders-print-h) + 1.75rem) var(--orders-col-acao) 0 0;
 }
-/* O bloco do topo so guarda o caminho de volta da folha estreita. */
-.orders-workbench .order-detail-top {
+/* O bloco do topo so guarda o caminho de volta da folha estreita (e o
+   "carregando", que continua a vista). */
+.orders-workbench .order-detail-panel:not(.is-loading) > .order-detail-top {
   display: none;
 }
 .orders-workbench .order-detail-body {
   gap: 0;
 }
-.orders-workbench .order-detail-body > .order-items-card,
-.orders-workbench .order-detail-body > .order-production-card,
-.orders-workbench .order-detail-body > .order-fulfillment-card,
-.orders-workbench .channel-cards > .channel-card,
-.orders-workbench .channel-cards > .channel-live-strip {
-  padding: 18px 0;
-  border: 0;
-  border-block-end: 1px solid var(--op-line);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.orders-workbench .channel-cards {
-  gap: 0 20px;
-}
 .orders-workbench .channel-card-kicker {
   font-size: 0.6875rem;
   letter-spacing: 0.075em;
 }
-.orders-workbench .channel-payment-verdict {
-  border-radius: 7px;
-}
-.orders-workbench
-  .order-detail-section:is(
-    .channel-dispute,
-    .channel-consumer-cancel,
-    .channel-cancel-refused,
-    .channel-cancel-reopen
-  ) {
-  margin-block: 12px;
-  padding: 14px;
-  border-radius: 8px;
-}
-
 /* O VAZIO E TEXTO (Onda 1, prototipo `fila-vazia`): titulo e uma frase,
    alinhados com o rotulo dos grupos, sem caixa. A coluna da comanda continua
    ao lado com o texto de espera dela.
@@ -903,8 +876,8 @@
     border-radius: 0;
     background: var(--op-canvas);
   }
-  .orders-workbench .order-detail-top {
-    display: block;
+  .orders-workbench .order-detail-panel:not(.is-loading) > .order-detail-top {
+    display: flex;
     padding: 12px 16px 0;
   }
   .orders-workbench .order-sheet {

@@ -691,6 +691,7 @@ test("a folha divide comanda e acao pela grade da bancada; cobrar vira carimbo d
     folha,
     /grid-template-columns:\s*minmax\(0, 1fr\) var\(--orders-col-acao\);/,
   );
+  assert.doesNotMatch(ordersSheet, /\.channel-cards\b/, "a grade antiga voltou");
 
   // O pedido a COBRAR: o aviso warning continua sendo o unico aviso, e no
   // papel ele e o carimbo na tinta de perigo.
