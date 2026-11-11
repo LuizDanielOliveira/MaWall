@@ -88,12 +88,16 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 6px;
+  /* O prototipo roda com `data-v="2"`: 5 px entre os chips e 11 px de lado
+     (medido: 2 fileiras = 93 px la, 94 aqui com 6 px). Sem o letter-spacing
+     herdado, como o resto do quadro. */
+  gap: 5px;
   min-width: 0;
+  letter-spacing: 0;
 }
 
 .np-qchip {
-  padding: 0 13px;
+  padding: 0 11px;
   font: 700 15px / 1 var(--ros-font-ui);
 }
 
@@ -123,12 +127,14 @@
 
 /* ------------------------------- o quadro ------------------------------- */
 
-/* A caixa medida; o quadro passa 4 px dela (o anel de foco da borda aparece inteiro). */
+/* A caixa medida. O encaixe usa ela MENOS 4 px de cada lado (o anel de foco
+   da borda cabe nessa folga), como o `boxOf` do prototipo: sem margem
+   negativa (antes, -4 px davam ao quadro 8 px a mais que o prototipo e, a
+   1366x649, a grade de "Todas" virava 16 px em 2 colunas em vez de 15 em 3). */
 .np-qwrap {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  margin: -4px;
   overflow: hidden;
 }
 
@@ -141,6 +147,10 @@
   padding: 4px;
   overflow: hidden;
   isolation: isolate;
+  /* A medida do encaixe (canvas) nao conhece o letter-spacing herdado do
+     painel (-0,01em): o quadro inteiro fica sem ele, como o prototipo, para a
+     quebra prevista ser a desenhada (o cabecalho tem o dele, abaixo). */
+  letter-spacing: 0;
   animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
 }
 

@@ -715,6 +715,17 @@ function CatalogBoard() {
   const fontsTick = useFontsTick();
   const brand = draft.channel === "mesa" ? null : draft.brandId;
 
+  // Trocou a marca (o 1o item que trava, o seletor, a Mesa sem marca): o
+  // cardapio e outro e volta ao "Tudo" dele, como o `applyBrand` do prototipo.
+  // Sem isto, quem abriu "Sabor que vicia" pela linha recolhida e tocou o
+  // X-Burguer ficava na categoria, sem o cabecalho e com a letra dela.
+  const brandSeen = useRef(brand);
+  useEffect(() => {
+    if (brandSeen.current === brand) return;
+    brandSeen.current = brand;
+    setUi((current) => (current.category === ALL ? {} : { category: ALL, page: 0, hl: 0 }));
+  }, [brand, setUi]);
+
   const chips = useMemo(() => categoryChips(np.entries), [np.entries]);
   const mine = useMemo(() => np.entries.filter((entry) => !entry.otherBrand), [np.entries]);
   const pausedCount = mine.filter((entry) => entry.unavailable).length;

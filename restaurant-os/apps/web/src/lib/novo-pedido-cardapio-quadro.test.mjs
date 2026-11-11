@@ -281,3 +281,43 @@ test("setas pelo vizinho mais perto: num quadro de colunas desencontradas a seta
   assert.equal(R.nearestIndex(rects, 2, [0, 1]), -1, "sem ninguem a frente");
   assert.equal(R.nearestIndex(rects, 4, [0, -1]), 3);
 });
+
+test("a caixa do encaixe: a medida no real (0925cc0a) trocava a grade; a de agora da a do prototipo", () => {
+  // Sonda q2/sonda-caixa.cjs, 11/11 12:55, painel 0925cc0a x prototipo, a mesma tela: a area do encaixe no real era
+  // 8 px mais larga (a margem -4 px da .np-qwrap) e 11 px mais alta (os 8 px da margem, 1 px dos chips com 6 px de
+  // vao em vez de 5, e 4 px da barra de cima da casca, 68 x 72). Com a margem 0 e os chips do prototipo sobram os 4 px
+  // da casca (pedido ao Q1). Por tela: [area do prototipo, area do real antes].
+  const MEDIDO = {
+    "1366x649": [[854, 396], [862, 407]],
+    "1366x700": [[854, 447], [862, 458]],
+    "1366x768": [[854, 515], [862, 526]],
+    "1280x720": [[768, 467], [776, 478]],
+  };
+  const grade = (l) => `${l.fs}/${l.cols}/${l.recolhidas.length}`;
+  for (const [tela, [proto, antes]] of Object.entries(MEDIDO)) {
+    const caso = MEDIDAS.find((c) => c.tela === tela && c.marca === "todas");
+    assert.deepEqual([caso.box.w, caso.box.h], proto, `${tela}: a caixa do fixture e a medida`);
+    const { M, cfg, lay } = tudoDo(caso);
+    const agora = C.tudoLayout(M.itens, M.blocos, { w: proto[0], h: proto[1] + 4 }, cfg, medida(true));
+    assert.equal(grade(agora), grade(lay), `${tela}: com so os 4 px da casca a grade ja e a do prototipo`);
+    if (tela === "1366x649") {
+      const velha = C.tudoLayout(M.itens, M.blocos, { w: antes[0], h: antes[1] }, cfg, medida(true));
+      assert.equal(grade(velha), "16/2/1", "a caixa de antes dava o que a bancada mediu (16 px, 2 colunas)");
+      assert.equal(grade(lay), "15/3/1");
+    }
+  }
+});
+
+test("Mesa = o cardapio de todas as marcas: na caixa do prototipo da a mesma grade do 02 (a diferenca da 13a e a caixa)", () => {
+  // 13a no prototipo (medido pela bancada): 1366x768 22 px [7,6], 1366x700 18 px [7,6] com 1 recolhida.
+  for (const [tela, fs] of [["1366x768", 22], ["1366x700", 18], ["1280x720", 20]]) {
+    const caso = MEDIDAS.find((c) => c.tela === tela && c.marca === "todas");
+    const { lay } = tudoDo(caso);
+    assert.equal(lay.fs, fs, tela);
+    assert.equal(lay.recolhidas.length, 1, tela);
+    // 50 px de passo "Mesa · Trocar  2 Itens" acima dos chips (o real de hoje) ja tiram a letra do prototipo.
+    const [w, h] = tela.split("x").map(Number);
+    const menor = C.tudoLayout(cardapio("todas").itens, cardapio("todas").blocos, { w: caso.box.w, h: caso.box.h - 50 }, C.catalogConfig(w, h), medida(true));
+    assert.ok(!menor || menor.fs < fs - 1 || menor.recolhidas.length > 1, `${tela}: sem o passo da Mesa a grade nao muda?`);
+  }
+});
