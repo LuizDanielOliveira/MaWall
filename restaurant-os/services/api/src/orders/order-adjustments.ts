@@ -215,7 +215,8 @@ export function planPanelSurcharge(
   }
   const [only] = surcharges;
   const name = typeof only.name === 'string' ? only.name.trim() : '';
-  if (RESERVED_LINE_NAMES.has(name.toLowerCase())) {
+  // Espaco duplo, tab ou NBSP nao driblam o nome reservado (revisao do #527).
+  if (RESERVED_LINE_NAMES.has(name.replace(/\s+/g, ' ').toLowerCase())) {
     throw refusal(
       'SURCHARGE_NAME_RESERVED',
       'Esse nome é de outra linha da conta (taxa de entrega). Escolha outro nome para o acréscimo.',

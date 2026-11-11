@@ -1,6 +1,8 @@
 import { OrderChannel, OrderOrigin } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { ApprovalGrantService } from '../auth/approval-grant.service';
+import { MfaService } from '../auth/mfa.service';
+import { BillsController } from '../bills/bills.controller';
 import type { JwtPayload } from '../auth/auth.types';
 import { loadTicketCharge } from '../documents/ticket-charge';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
@@ -12,10 +14,6 @@ import {
   type JourneyWorld,
 } from '../journey/journey-harness';
 import { panelAdjustmentsFrom } from './panel-adjustments-input';
-import {
-  discountApprovalReason,
-  discountApprovalRefusal,
-} from './order-adjustments';
 import type { PanelOrderAdjustmentsDto } from './dto/order-adjustments.dto';
 
 jest.setTimeout(240_000);
@@ -37,6 +35,13 @@ describe('ajustes do pedido', () => {
   let gerentePermissions: string[];
   let gerenteName: string;
   const ti = defineTenantIntegrationTest(() => world);
+  /** As mesas desta suite, uma por teste de mesa (`proximaMesa`). */
+  const mesasLivres: Array<{ id: string; code: string }> = [];
+  const proximaMesa = () => {
+    const mesa = mesasLivres.shift();
+    if (!mesa) throw new Error('Acabaram as mesas da suite de ajustes.');
+    return mesa;
+  };
 
   beforeAll(async () => {
     world = await createJourneyWorld();
@@ -62,6 +67,27 @@ describe('ajustes do pedido', () => {
     caixaPermissions = caixa?.permissions ?? [];
     gerentePermissions = gerente?.permissions ?? [];
     gerenteName = gerente?.name ?? '';
+    // Mesas proprias desta suite: a jornada semeia poucas, e cada teste de
+    // mesa precisa de uma livre.
+    await world.services.prisma.restaurantTable.createMany({
+      data: Array.from({ length: 16 }, (_, index) => ({
+        tenantId: world.tenantId,
+        branchId: world.branchId,
+        code: `AJ-${String(index + 1).padStart(2, '0')}`,
+        capacity: 4,
+      })),
+    });
+    const extras = await world.services.prisma.restaurantTable.findMany({
+      where: {
+        tenantId: world.tenantId,
+        branchId: world.branchId,
+        code: { startsWith: 'AJ-' },
+      },
+      orderBy: { code: 'asc' },
+      select: { id: true, code: true },
+    });
+    world.tables.push(...extras);
+    mesasLivres.push(...extras);
     // Estoque nao e o assunto aqui: varios pedidos de balcao seguidos nao
     // podem cair por falta de pao.
     await world.services.settings.updateBranchSettings(
@@ -501,10 +527,131 @@ describe('ajustes do pedido', () => {
    * Uma conta de MESA de verdade (a trava `Bill_origin_check` exige a sessao):
    * abre uma mesa livre pelo servico real e poe uma linha "Rodada" com o valor.
    */
-  let mesasUsadas = 0;
+  ti(
+    'POST /auth/step-up/approve de verdade: codigo errado trava so as aprovacoes, nunca o login do gerente',
+    async () => {
+      const prisma = world.services.prisma;
+      const gerenteId = world.actors.gerente.userId;
+      // O app do gerente: so o TOTP e a cifra sao dublados (o relogio do
+      // TOTP nao e deterministico); a trava, o passo de tempo e o comprovante
+      // vao ao banco de verdade.
+      const CODE = '246810';
+      const totp = {
+        verify: ({
+          token,
+          afterTimeStep,
+        }: {
+          token: string;
+          afterTimeStep?: number;
+        }) => {
+          const timeStep = Math.floor(Date.now() / 30_000);
+          return Promise.resolve(
+            token === CODE && (afterTimeStep ?? -1) < timeStep
+              ? { valid: true, timeStep }
+              : { valid: false },
+          );
+        },
+      };
+      const crypto = { decrypt: () => 'segredo', needsRotation: () => false };
+      const mfa = new MfaService(
+        prisma,
+        { get: (_key: string, fallback?: unknown) => fallback } as never,
+        crypto as never,
+        totp as never,
+      );
+      const real = new ApprovalGrantService(prisma, world.services.users, mfa, {
+        require: () => Promise.resolve(),
+      } as never);
+      await prisma.multiFactorCredential.deleteMany({
+        where: { userId: gerenteId },
+      });
+      await prisma.multiFactorCredential.create({
+        data: {
+          userId: gerenteId,
+          secretCiphertext: Buffer.from('x'),
+          secretIv: Buffer.alloc(12),
+          secretAuthTag: Buffer.alloc(16),
+          keyVersion: 1,
+        },
+      });
+
+      // A lista: so id, nome e cargo; o gerente (com app) aparece.
+      const approvers = await real.listApprovers(caixa(), 'bill.discount.high');
+      const row = approvers.find((item) => item.id === gerenteId);
+      expect(row).toBeDefined();
+      expect(Object.keys(row!).sort()).toEqual(['id', 'name', 'role']);
+
+      const before = await prisma.user.findFirstOrThrow({
+        where: { tenantId: world.tenantId, id: gerenteId },
+        select: { failedLoginAttempts: true, loginLockedUntil: true },
+      });
+      const input = {
+        approverUserId: gerenteId,
+        action: 'bill.discount.high',
+        amountCents: 6_000,
+      };
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        expect(
+          await refusal(real.approve(caixa(), { ...input, code: '000000' })),
+        ).toBe('MFA_FACTOR_INVALID');
+      }
+      // O sexto, mesmo com o codigo CERTO: o par caixa x gerente travou.
+      const locked = (await refusalBody(
+        real.approve(caixa(), { ...input, code: CODE }),
+      )) as { code: string; retryAfterSeconds: number };
+      expect(locked.code).toBe('APPROVALS_TEMPORARILY_LOCKED');
+      expect(locked.retryAfterSeconds).toBeGreaterThan(0);
+
+      // O login do gerente nao mudou nada.
+      expect(
+        await prisma.user.findFirstOrThrow({
+          where: { tenantId: world.tenantId, id: gerenteId },
+          select: { failedLoginAttempts: true, loginLockedUntil: true },
+        }),
+      ).toEqual(before);
+      // A trilha diz quem digitou: as 5 falhas sao do caixa, contra o gerente.
+      const falhas = await prisma.auditLog.findMany({
+        where: {
+          tenantId: world.tenantId,
+          action: 'auth.approval_failed',
+          entityId: gerenteId,
+        },
+        select: { userId: true, metadata: true },
+      });
+      expect(falhas).toHaveLength(5);
+      expect(
+        falhas.every((item) => item.userId === world.actors.caixa.userId),
+      ).toBe(true);
+      expect(falhas[0].metadata).toMatchObject({
+        action: 'bill.discount.high',
+        amountCents: 6_000,
+        approverUserId: gerenteId,
+        requestedByUserId: world.actors.caixa.userId,
+      });
+
+      // Outra pessoa pedindo ao mesmo gerente nao esta travada (so o par).
+      const gerente = world.actors.gerente.payload;
+      const ok = await real.approve(gerente, { ...input, code: CODE });
+      expect(ok).toMatchObject({
+        action: 'bill.discount.high',
+        maxAmountCents: 6_000,
+        approver: { id: gerenteId },
+      });
+      // O mesmo codigo nao aprova duas vezes (passo de tempo consumido).
+      expect(
+        await refusal(real.approve(gerente, { ...input, code: CODE })),
+      ).toBe('MFA_FACTOR_INVALID');
+      const granted = await prisma.auditLog.findFirstOrThrow({
+        where: { tenantId: world.tenantId, action: 'auth.approval_granted' },
+        orderBy: { createdAt: 'desc' },
+        select: { metadata: true },
+      });
+      expect(granted.metadata).toMatchObject({ selfApproved: true });
+    },
+  );
+
   async function contaDaMesa(subtotalCents: number) {
-    mesasUsadas += 1;
-    const table = world.tables[world.tables.length - mesasUsadas];
+    const table = proximaMesa();
     const session = await world.services.tableSessions.open(
       world.actors.garcom.payload,
       { tableId: table.id, partySize: 2 },
@@ -531,7 +678,10 @@ describe('ajustes do pedido', () => {
     return billId;
   }
 
-  /** `PATCH /bills/:id/discount` como o controller monta (alto = R$ 50). */
+  /**
+   * `PATCH /bills/:id/discount` PELO CONTROLLER de verdade (alto = R$ 50; o
+   * step-up do proprio gerente e dublado como valido).
+   */
   const descontoConta = (
     billId: string,
     dto: {
@@ -542,27 +692,17 @@ describe('ajustes do pedido', () => {
     },
     actor: JwtPayload = caixa(),
     permissions: string[] = caixaPermissions,
-  ) => {
-    const high = isHigh(dto.discountCents);
-    return world.services.bills.applyDiscount(
-      actor,
-      billId,
-      dto,
-      (tx, check) =>
-        approvals.authorizeWithin(tx, actor, permissions, {
-          action: 'bill.discount.high',
-          amountCents: dto.discountCents,
-          token: dto.approvalToken ?? null,
-          ref: `bill:${billId}`,
-          refusal: () =>
-            discountApprovalRefusal(
-              discountApprovalReason(check, high, true) ?? 'HIGH_AMOUNT',
-              check,
-            ),
-        }),
-      { high },
-    );
-  };
+  ) =>
+    new BillsController(
+      world.services.bills,
+      undefined,
+      {
+        isHighDiscount: (cents: number) => isHigh(cents),
+        require: () => Promise.resolve(),
+      } as never,
+      undefined,
+      approvals,
+    ).applyDiscount(actor, billId, dto, permissions);
 
   async function refusalBody(promise: Promise<unknown>) {
     const error = await promise.then(
@@ -593,6 +733,23 @@ describe('ajustes do pedido', () => {
         discountPercent: 25,
         message:
           'Desconto de 25% passa do limite de 20% da filial: precisa do gerente.',
+      });
+      // A ordem e a da criacao: maior que os itens recusa ANTES do gerente.
+      expect(
+        await refusalBody(
+          descontoConta(billId, { discountCents: 10_001, reason: 'CORTESIA' }),
+        ),
+      ).toMatchObject({ code: 'DISCOUNT_OVER_ITEMS' });
+      // Alto (R$ 60) E acima do limite: o porque e o limite, com os numeros.
+      expect(
+        await refusalBody(
+          descontoConta(billId, { discountCents: 6_000, reason: 'CORTESIA' }),
+        ),
+      ).toMatchObject({
+        code: 'APPROVAL_REQUIRED',
+        reason: 'OVER_BRANCH_LIMIT',
+        limitPercent: 20,
+        discountPercent: 60,
       });
       // Dentro do limite o caixa da sozinho.
       await descontoConta(billId, { discountCents: 2_000, reason: 'CORTESIA' });
@@ -638,6 +795,12 @@ describe('ajustes do pedido', () => {
         { allowDiscounts: false },
       );
       try {
+        // Desligado vem ANTES do gerente: sem comprovante, a recusa e esta.
+        expect(
+          await refusalBody(
+            descontoConta(outra, { discountCents: 6_000, reason: 'CORTESIA' }),
+          ),
+        ).toMatchObject({ code: 'BILL_DISCOUNTS_DISABLED' });
         const token = await grant('bill.discount.high', 10_000);
         expect(
           await refusalBody(
@@ -699,6 +862,22 @@ describe('ajustes do pedido', () => {
       discountOverLimit: true,
       discountApprovedByName: gerenteName,
       totalCents: 0,
+    });
+    // A trilha da criacao guarda o ajuste inteiro (as colunas mudam depois).
+    const trilha = await world.services.prisma.auditLog.findFirstOrThrow({
+      where: {
+        tenantId: world.tenantId,
+        action: 'order.adjustments_applied',
+        entityId: order!.id,
+      },
+      select: { metadata: true },
+    });
+    expect(trilha.metadata).toMatchObject({
+      discountCents: items,
+      discountReason: 'ERRO_DA_CASA',
+      approvedById: world.actors.gerente.userId,
+      overLimit: true,
+      limitPercent: 20,
     });
     // O gerente com o step-up dele.
     await balcao(
@@ -826,7 +1005,7 @@ describe('ajustes do pedido', () => {
         const seated = await seatTableWithDraftOrder(
           world,
           garcom,
-          world.tables[0].code,
+          proximaMesa().code,
           [{ productId: world.menu.products.burgerId, quantity: 1 }],
         );
         await world.services.orders.send(garcom.payload, seated.orderId, {});
@@ -917,6 +1096,128 @@ describe('ajustes do pedido', () => {
     },
   );
 
+  /** Abre uma mesa livre pelo garcom, com um pedido ja enviado. */
+  async function mesaComPedido(
+    items: Array<{ productId: string; quantity: number }>,
+  ) {
+    const garcom = world.actors.garcom;
+    const seated = await seatTableWithDraftOrder(
+      world,
+      garcom,
+      proximaMesa().code,
+      items,
+    );
+    await world.services.orders.send(garcom.payload, seated.orderId, {});
+    return seated;
+  }
+
+  ti(
+    'juntar mesas: servico diferente recusa; descontos somam e a trilha guarda os dois',
+    async () => {
+      const gerente = world.actors.gerente.payload;
+      const a = await mesaComPedido([
+        { productId: world.menu.products.burgerId, quantity: 1 },
+      ]);
+      const b = await mesaComPedido([
+        { productId: world.menu.products.sucoId, quantity: 1 },
+      ]);
+      await servico(a.billId, { servicePercent: 0, reason: 'CORTESIA' });
+      // "Sem servico" numa mesa e o da casa na outra: nada se junta calado.
+      expect(
+        await refusal(
+          world.services.tableSessions.merge(gerente, a.sessionId, {
+            targetSessionId: b.sessionId,
+          }),
+        ),
+      ).toBe('MERGE_SERVICE_MISMATCH');
+      await servico(b.billId, { servicePercent: 0, reason: 'CORTESIA' });
+      await descontoConta(a.billId, { discountCents: 500, reason: 'CORTESIA' });
+      await descontoConta(b.billId, {
+        discountCents: 200,
+        reason: 'ERRO_DA_CASA',
+      });
+      await world.services.tableSessions.merge(gerente, a.sessionId, {
+        targetSessionId: b.sessionId,
+      });
+      expect(
+        await world.services.prisma.bill.findFirstOrThrow({
+          where: { id: b.billId, tenantId: world.tenantId },
+        }),
+      ).toMatchObject({
+        discountCents: 700,
+        discountReason: 'ERRO_DA_CASA',
+        serviceFeeOverridePercent: 0,
+        serviceFeeCents: 0,
+        subtotalCents: BURGER + SUCO,
+        totalCents: BURGER + SUCO - 700,
+      });
+      const trilha = await world.services.prisma.auditLog.findFirstOrThrow({
+        where: {
+          tenantId: world.tenantId,
+          action: 'bill.discount_merged',
+          entityId: b.billId,
+        },
+        select: { metadata: true },
+      });
+      expect(trilha.metadata).toMatchObject({
+        source: { billId: a.billId, discountCents: 500, reason: 'CORTESIA' },
+        target: {
+          billId: b.billId,
+          discountCents: 200,
+          reason: 'ERRO_DA_CASA',
+        },
+        discountCents: 700,
+      });
+    },
+  );
+
+  ti('servico so na conta de mesa: balcao recusa', async () => {
+    const { order } = await balcao({});
+    const bill = await world.services.prisma.bill.findFirstOrThrow({
+      where: { tenantId: world.tenantId, orderId: order!.id },
+    });
+    expect(
+      await refusal(
+        servico(bill.id, { servicePercent: 0, reason: 'CORTESIA' }),
+      ),
+    ).toBe('SERVICE_TABLE_ONLY');
+  });
+
+  ti(
+    'relatorio de descontos agrupa pelo id do gerente, nao pelo nome',
+    async () => {
+      const um = await contaDaMesa(1_000);
+      const outro = await contaDaMesa(1_000);
+      for (const [billId, approverId] of [
+        [um, world.actors.gerente.userId],
+        [outro, world.actors.caixa.userId],
+      ]) {
+        await world.services.prisma.bill.updateMany({
+          where: { id: billId, tenantId: world.tenantId },
+          data: {
+            discountCents: 100,
+            discountReason: 'CORTESIA',
+            discountApprovedById: approverId,
+            discountApprovedByName: 'Homonimo',
+            status: 'CLOSED',
+            closedAt: new Date(),
+          },
+        });
+      }
+      const report = await world.services.reports.discounts(
+        world.actors.gerente.payload,
+        new ReportQueryDto(),
+      );
+      const homonimos = report.byApprover.filter(
+        (row) => row.approverName === 'Homonimo',
+      );
+      expect(homonimos).toHaveLength(2);
+      expect(homonimos.map((row) => row.approverId).sort()).toEqual(
+        [world.actors.gerente.userId, world.actors.caixa.userId].sort(),
+      );
+    },
+  );
+
   ti('desconto da conta guarda o motivo e o gerente que aprovou', async () => {
     const billId = await contaDaMesa(30_000);
     const token = await grant('bill.discount.high', 6_000);
@@ -961,8 +1262,11 @@ describe('ajustes do pedido', () => {
       cents: 6_000,
       count: 1,
     });
+    // Pelo ID do gerente (o nome mostrado e o gravado numa das linhas).
     expect(
-      report.byApprover.find((row) => row.approverName === gerenteName)?.cents,
+      report.byApprover.find(
+        (row) => row.approverId === world.actors.gerente.userId,
+      )?.cents,
     ).toBeGreaterThanOrEqual(6_000);
     expect(report.totalCents).toBe(
       report.byReason.reduce((total, row) => total + row.cents, 0),

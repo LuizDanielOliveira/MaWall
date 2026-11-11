@@ -175,7 +175,13 @@ describe('ajustes do pedido: as contas de dinheiro (10/11/2026)', () => {
     });
 
     it('nao usa o nome da taxa de entrega nem o da linha do canal', () => {
-      for (const name of [' Taxa de entrega ', 'TAXA DE ENTREGA']) {
+      for (const name of [
+        ' Taxa de entrega ',
+        'TAXA DE ENTREGA',
+        'Taxa  de entrega',
+        'Taxa\u00a0de entrega',
+        'Taxa\tde\nentrega',
+      ]) {
         expect(
           codeOf(() => planPanelSurcharge([{ name, amountCents: 300 }])),
         ).toBe('SURCHARGE_NAME_RESERVED');

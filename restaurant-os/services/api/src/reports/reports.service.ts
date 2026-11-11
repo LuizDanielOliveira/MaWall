@@ -139,7 +139,12 @@ export class ReportsService {
     const branchId = this.getBranchId(user);
     const range = await this.resolveRange(user, query);
     const rows = await this.prisma.bill.groupBy({
-      by: ['discountReason', 'discountApprovedByName', 'discountOverLimit'],
+      by: [
+        'discountReason',
+        'discountApprovedById',
+        'discountApprovedByName',
+        'discountOverLimit',
+      ],
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -175,8 +180,16 @@ export class ReportsService {
         reason: value,
         ...rest,
       })),
-      byApprover: sum((row) => row.discountApprovedByName).map(
-        ({ value, ...rest }) => ({ approverName: value, ...rest }),
+      // Pelo ID do gerente (revisao do #527): dois "Marcos" nao viram um, e o
+      // gerente que trocou de nome nao vira dois. O nome mostrado e o gravado.
+      byApprover: sum((row) => row.discountApprovedById).map(
+        ({ value, ...rest }) => ({
+          approverId: value,
+          approverName:
+            rows.find((row) => row.discountApprovedById === value)
+              ?.discountApprovedByName ?? null,
+          ...rest,
+        }),
       ),
       // Os que passaram do limite % da filial com o gerente (11/11/2026).
       overLimit: rows
