@@ -149,6 +149,21 @@
   margin-right: 8px;
 }
 
+/* O X que limpa o campo do sabor: alvo de 44 px sem crescer o campo. */
+.npq-fq .np-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
 .np-modal[data-kbd] .npq-slash {
   display: inline-grid;
 }
@@ -1020,6 +1035,8 @@
 
 /* a montagem guardada na sacola */
 .np-line.np-held-line {
+  /* A coluna da sacola e flex: a linha guardada nunca encolhe abaixo do texto. */
+  flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 44px;
   align-items: center;

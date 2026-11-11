@@ -393,7 +393,8 @@ export function Quadro() {
       for (let fs = cfg.fsMax; fs >= floor; fs -= 1) {
         const fx = faixasFor(fs);
         if (!fx) continue;
-        const caixa = { w: W, h: avail(nivel) - faixasH(fx) - BOARD_PAD };
+        // A caixa do quadro tem 4 px de respiro de cada lado (como o prototipo: board.clientWidth - 8).
+        const caixa = { w: W - BOARD_PAD, h: avail(nivel) - faixasH(fx) - BOARD_PAD };
         if (!items.length) {
           cands.push({ nivel, fs, cols: 0, linhas: [], faixas: fx, board: { fs, cols: 0, rows: 0, rowH: 0, colunas: [], linhas: [], reticencias: [], mais: 0, ok: true } });
           break;
@@ -421,7 +422,7 @@ export function Quadro() {
     }
     // Ultimo recurso, no piso: poucas reticencias; acima disso, "Mais N".
     const fls = specs.map((spec, i) => faixaLayout(spec.options, W - sized[i] - 12, floor, CFG_FX, m.faixa, true));
-    const caixa = { w: W, h: avail(2) - faixasH(fls) - BOARD_PAD };
+    const caixa = { w: W - BOARD_PAD, h: avail(2) - faixasH(fls) - BOARD_PAD };
     const board = items.length ? boardFallback(items, caixa, floor, cfg, m.board) : null;
     const cw = cents ? Math.ceil(m.tw(",00", 700, pfOf(floor))) : 0;
     return { titleWs: sized, cw, nivel: 2, fs: floor, board, faixas: fls, floor, fallback: true, cents };
@@ -594,6 +595,8 @@ export function Quadro() {
 
   /* ------------------------------- status ------------------------------- */
   const statusRef = useRef<HTMLDivElement | null>(null);
+  // A largura do bloco do status (muda com a fonte e com a observacao campo/botao).
+  const statusSize = useBox(statusRef);
   const [focused, setFocused] = useState<string | null>(null);
   const status = (() => {
     let tone: "warn" | "erro" | "ok" | "info" = "warn";
@@ -601,7 +604,8 @@ export function Quadro() {
     let l1: string;
     let l1short = "";
     let l2: ReactNode = null;
-    let l2len = 0;
+    /** O texto de l2, para medir (o no pode ter negrito). */
+    let l2text = "";
     const hint = build.hint;
     const maxHint = (groupId: string) => {
       const group = groups.find((item) => item.id === groupId);
@@ -670,47 +674,48 @@ export function Quadro() {
           <b>{described.name}:</b> {described.description}
         </>
       );
-      l2len = described.name.length + described.description.length;
+      l2text = `${described.name}: ${described.description}`;
     } else if (halves && state?.half === "inteira" && state.flavors[0]) {
       const flavor = optionById.get(state.flavors[0]);
-      if (flavor) l2 = t("novoPedido.quadro.wholePrice", { name: flavor.name, price: money(flavorCents(flavor)) });
+      if (flavor) l2 = l2text = t("novoPedido.quadro.wholePrice", { name: flavor.name, price: money(flavorCents(flavor)) });
     } else if (halves && state?.half === "inteira" && !query && !state.flavors[0]) {
       l2 = (
         <>
           {t("novoPedido.quadro.tipA")} <b>{t("novoPedido.quadro.tipB")}</b> {t("novoPedido.quadro.tipC")}
         </>
       );
+      l2text = `${t("novoPedido.quadro.tipA")} ${t("novoPedido.quadro.tipB")} ${t("novoPedido.quadro.tipC")}`;
     }
-    void l2len;
-    return { tone, icon, l1, l1short, l2 };
+    return { tone, icon, l1, l1short, l2, l2text };
   })();
-  const statusKey = `${status.l1}|${status.l1short}|${typeof status.l2 === "string" ? status.l2 : status.l2 ? "n" : ""}|${best ?? ""}|${focused ?? ""}|${W}`;
-  const [statusFit, setStatusFit] = useState<{ key: string; short: boolean; two: boolean }>({ key: "", short: false, two: true });
-  useLayoutEffect(() => {
-    const box = statusRef.current;
-    if (!box || statusFit.key === statusKey) return;
-    const l1 = box.querySelector<HTMLElement>(".npq-l1");
-    const l2 = box.querySelector<HTMLElement>(".npq-l2");
-    if (!l1) return;
-    const lh1 = Number.parseFloat(getComputedStyle(l1).lineHeight) || 18;
-    let n1 = Math.round(l1.scrollHeight / lh1);
+  // O status e UM bloco de ate 2 linhas (prototipo v4): a 1a frase encurta se
+  // precisar; a 2a so entra se couber inteira numa linha. Conta pela largura
+  // medida do bloco e pela fonte da tela (sem medir no DOM e sem laco).
+  const fit = (() => {
+    const w = statusSize.w;
+    const element = mainRef.current;
+    if (!w || !element) return { short: false, two: true };
+    void fonts;
+    const family = getComputedStyle(element).getPropertyValue("--ros-font-ui").trim() || "sans-serif";
+    const tw = (text: string, weight: number, px: number) => textWidth(text, `${weight} ${px}px ${family}`);
+    const lines = (text: string, weight: number, px: number, first: number) =>
+      lineCount(wordsOf(text), (word) => tw(word, weight, px), tw(" ", weight, px), first, w);
+    // O icone (16 px) e o vao (5 px) ocupam o comeco da 1a linha.
+    let n1 = lines(status.l1, 700, 15, w - 21);
     let short = false;
-    if (((l2 && n1 >= 2) || n1 > 2) && status.l1short) {
+    if (((status.l2 && n1 >= 2) || n1 > 2) && status.l1short) {
       short = true;
-      n1 = Math.min(n1, 2);
+      n1 = lines(status.l1short, 700, 15, w - 21);
     }
-    let two = true;
-    if (l2) {
-      const lh2 = Number.parseFloat(getComputedStyle(l2).lineHeight) || 16;
-      if (n1 >= 2 || l2.scrollHeight > lh2 + 2) two = false;
-    }
-    setStatusFit({ key: statusKey, short, two });
-  }, [statusFit.key, statusKey, status.l1short]);
-  const fit = statusFit.key === statusKey ? statusFit : { short: false, two: true };
+    const two = !status.l2 || (n1 < 2 && lines(status.l2text, 700, 13, w) <= 1);
+    return { short, two };
+  })();
 
   /* ---------------------------- a observacao ---------------------------- */
   const [noteNarrow, setNoteNarrow] = useState<{ key: string; narrow: boolean }>({ key: "", narrow: false });
-  const noteKey = `${W}|${state?.half ?? ""}|${build.editKey ? 1 : 0}|${layout?.nivel ?? 0}`;
+  // Decidido pelo tamanho (e pela edicao), como as fotos do prototipo: trocar
+  // Inteira/Meio a meio nao vira o campo em botao no meio do trabalho.
+  const noteKey = `${W}|${build.editKey ? 1 : 0}|${layout?.nivel ?? 0}`;
   useLayoutEffect(() => {
     if (!np.itemNotes || noteNarrow.key === noteKey) return;
     const box = statusRef.current;
