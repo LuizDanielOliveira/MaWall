@@ -326,7 +326,10 @@ test("atrasado + disputa + cancelamento do cliente: um lider (o prazo mais proxi
   assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0);
   const atraso = findRecorded(temClasse("order-action-late"));
   assert.ok(atraso, "o atraso sumiu da coluna");
-  assert.match(String(atraso.props.children), new RegExp(i18n.t("orders.card.late")));
+  assert.ok(
+    textOf(markup).includes(`${i18n.t("orders.card.late")} · `),
+    "a linha do atraso nao diz 'Atrasado · ha N min'",
+  );
 });
 
 test("sem permissao para a disputa: nota de bloqueio e o proximo passo lidera", async () => {

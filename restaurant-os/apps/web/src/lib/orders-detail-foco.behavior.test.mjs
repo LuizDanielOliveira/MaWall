@@ -72,7 +72,7 @@ function logistica(extra = {}) {
   };
 }
 
-async function montar(t, { order, logistics, api = {} }) {
+async function montar(t, { order, logistics, api = {}, props = {} }) {
   const dom = new JSDOM('<div id="root"></div>', {
     url: "https://mawall.test/app/orders",
     pretendToBeVisual: true,
@@ -112,7 +112,7 @@ async function montar(t, { order, logistics, api = {} }) {
       else delete globalThis[key];
     }
   });
-  await React.act(async () =>
+  const draw = (extra) =>
     root.render(
       React.createElement(QueryClientProvider, { client },
         React.createElement(OrderDetailPanel, {
@@ -122,15 +122,20 @@ async function montar(t, { order, logistics, api = {} }) {
           onAccept: async () => true, onReject: async () => true, onCancel: async () => true,
           onCancelChannel: async () => true, onOpenTable() {}, onGoToKitchen() {},
           onGoToBar() {}, onGoToBilling() {}, onClose() {},
+          ...props, ...extra,
         })),
-    ),
-  );
+    );
+  await React.act(async () => draw({}));
   await settle();
   const document = dom.window.document;
   return {
     document,
     scrolled,
     setLogistics(next) { current = next; },
+    async rerender(extra) {
+      await React.act(async () => draw(extra));
+      await settle();
+    },
     leads: () => [...document.querySelectorAll("[data-lead-action]")],
     button: (text) =>
       [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === text) ?? null,
@@ -329,4 +334,32 @@ test("R7: depois de cancelar no iFood com sucesso o foco pousa na coluna da acao
     view.document.activeElement === view.document.querySelector(".order-action"),
     "depois de cancelar o foco nao pousou na coluna da acao",
   );
+});
+
+test("4c: o atraso e anunciado uma vez; os minutos andam fora da regiao viva", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ status: "IN_PREPARATION", sentAt: ago(30), createdAt: ago(31), kitchenTickets: [] }),
+    // Cliente pedindo SEM prazo: a decisao na frente tira o numero grande,
+    // e o relogio da coluna e o `now` da fila (sem o relogio de 1 s).
+    logistics: logistica({
+      consumerCancellation: {
+        state: "PENDING", requestedAt: ago(1), expiresAt: null, reason: null,
+        code: null, decision: null, partnerReason: null, canDecide: true,
+      },
+    }),
+    props: { now: NOW },
+  });
+  const linha = () => view.document.querySelector(".order-action-late");
+  assert.ok(linha(), "o atraso nao virou linha de alerta");
+  const viva = linha().querySelector('[role="status"]');
+  assert.ok(viva, "a linha do atraso nao tem regiao viva");
+  assert.ok(!linha().hasAttribute("role"), "a linha inteira continua viva: cada minuto seria reanunciado");
+  const antes = { linha: linha().textContent, viva: viva.textContent };
+  assert.equal(antes.viva, i18n.t("orders.card.late"));
+
+  await view.rerender({ now: NOW + 2 * 60_000 });
+  const depois = linha().querySelector('[role="status"]');
+  assert.ok(depois === viva, "a regiao viva foi recriada: o leitor de tela anuncia de novo");
+  assert.equal(depois.textContent, antes.viva, "o texto da regiao viva mudou com o minuto");
+  assert.ok(linha().textContent !== antes.linha, "os minutos visiveis nao andaram");
 });

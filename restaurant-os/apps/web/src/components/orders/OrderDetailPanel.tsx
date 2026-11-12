@@ -1704,14 +1704,11 @@ export function OrderDetailPanel({
           ? { ...nextClock, tone: "danger" }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
-  // da coluna: vira linha de alerta, com o texto da fila.
-  const lateLine =
+  // da coluna: vira linha de alerta, com o texto da fila. So a PALAVRA e
+  // regiao viva (4c): os minutos mudam a cada minuto e nao sao reanunciados.
+  const lateSince =
     leadClock === null && orderLate
-      ? `${t("orders.card.late")} · ${sinceText(
-          t,
-          getOrderElapsedMinutes(order, clockNow),
-          "since",
-        )}`
+      ? sinceText(t, getOrderElapsedMinutes(order, clockNow), "since")
       : null;
 
   // O caminho do pedido, e o FOCO: formulario aberto toma a coluna. Cada
@@ -2328,11 +2325,14 @@ export function OrderDetailPanel({
             * quem tira e o operador, agindo de novo ou dispensando. `role="alert"`
             * porque isto interrompe — e uma decisao pendente.
             */}
-          {landing || actionError || lateLine ? (
+          {landing || actionError || lateSince ? (
             <div className="order-action-lines">
-            {lateLine ? (
-              <p className="order-detail-landed order-action-late" data-tone="late" role="status">
-                {lateLine}
+            {lateSince ? (
+              <p className="order-detail-landed order-action-late" data-tone="late">
+                <span>
+                  <span role="status">{t("orders.card.late")}</span>
+                  {` · ${lateSince}`}
+                </span>
               </p>
             ) : null}
             {landing ? (
