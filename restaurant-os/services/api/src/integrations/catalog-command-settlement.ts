@@ -24,6 +24,7 @@ import {
   resolveKillSwitch,
 } from './integration-kill-switch';
 import { cancelUnsentPublicationChildren } from './catalog-publication-journal-state';
+import { linkLatePublication } from './catalog-late-publication-link';
 
 export const CATALOG_COMMAND_OUTCOME_UNKNOWN =
   'CATALOG_COMMAND_OUTCOME_UNKNOWN';
@@ -513,6 +514,21 @@ export async function reconcileCatalogCommands(
         catalogRemoteReceipt(row.payload),
         { status: 'FAILED', updatedAt: row.updatedAt },
       );
+      if (outcome.kind === 'SUCCESS' && row.type === 'PUBLISH_CATALOG_ITEM') {
+        // A publicacao so foi provada agora: grava o vinculo que a execucao
+        // original nao pode gravar. Falha aqui nunca desfaz a confirmacao —
+        // a proxima publicacao do item regrava o vinculo.
+        const payload = objectPayload(row.payload);
+        const plan = objectPayload(payload.publicationPlan);
+        await linkLatePublication(prisma, {
+          tenantId: context.tenantId,
+          branchId: context.branchId,
+          connectionId: context.connectionId,
+          productId: row.externalId,
+          name: typeof plan.name === 'string' ? plan.name : '',
+          actorId: typeof payload.actorId === 'string' ? payload.actorId : null,
+        }).catch(() => false);
+      }
     }
   }
 }
