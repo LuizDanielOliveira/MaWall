@@ -75,7 +75,11 @@ async function setup(t, initial = fixture(), options = {}) {
     registerBillPayment: async (_token, id, payment) => {
       payments.push({ id, payment: structuredClone(payment) });
       if (id !== currentBill.id) return { bill: structuredClone((options.others ?? []).find((bill) => bill.id === id)), idempotencyKey: 'other-intent' };
-      if (options.paymentError) throw options.paymentError;
+      if (options.paymentError) {
+        // `goneOnRefusal`: a conta foi fechada por fora; a recusa chega e ela sai da lista.
+        if (options.goneOnRefusal) currentBill.status = 'CLOSED';
+        throw options.paymentError;
+      }
       if (options.paymentFailure) throw new Error('Rejected');
       if (options.paymentDelay) await options.paymentDelay.promise;
       currentBill.paidCents += payment.amountCents;
@@ -92,6 +96,7 @@ async function setup(t, initial = fixture(), options = {}) {
       if (options.closeError) {
         // `closedAnyway`: a resposta se perdeu e a conta saiu das pendentes —
         // 'void' (cancelada, sem pagamento) ou 'paid' (outro caixa recebeu e fechou).
+        if (options.goneOnRefusal) currentBill.status = 'CLOSED';
         if (options.closedAnyway === 'paid') Object.assign(currentBill, { status: 'CLOSED', paidCents: currentBill.totalCents });
         else if (options.closedAnyway) currentBill.status = 'CANCELLED';
         throw options.closeError;
@@ -398,7 +403,8 @@ test('void confirmation: exact amount, a double click from the opener never conf
   await tap(opener(), 1);
   await tap(opener(), 2);
   assert.match(ui.element.querySelector('.cash-pending-confirm p').textContent, /voidConfirm \$43\.90/);
-  assert.ok(opener().disabled === true, 'the opener left its place (the 2nd click would slide)');
+  assert.ok(opener().getAttribute('aria-disabled') === 'true', 'the opener is not marked off while confirming');
+  assert.ok(opener().disabled === false, 'a really disabled opener throws focus out on mousedown');
   await tap(go(), 2);
   await tap(go(), 1);
   assert.equal(ui.closes.length, 0, 'a tap inside the window (or a 2nd click) confirmed');
@@ -743,4 +749,149 @@ test('CSS: V2 tokens only, no !important, 44 px targets, every row text >= 12 px
   assert.match(stack[2], /\.cash-pending \.cash-pending-actions \{\n {4}grid-column: 1 \/ -1;\n {4}flex-wrap: wrap;/);
   assert.match(css, /\.cash-pending \.cash-pending-confirm button:focus-visible \{\n {2}outline: none;\n {2}box-shadow: var\(--ros-focus-ring\);/);
   assert.match(readFileSync(new URL('../design-system/v2/tokens.css', import.meta.url), 'utf8'), /--ros-text-xs: 0\.75rem;/);
+});
+
+/* ---- 5a rodada: E1 (duplo clique no "Fechar sem receber"), E2 (recusa que some), E3 (resposta perdida) ---- */
+
+test('E1: with the confirmation open, a mousedown on the opener keeps focus on Back, the click is ignored, and Esc from the body undoes', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  const opener = () => ui.element.querySelector('.cash-pending-void');
+  const back = () => ui.element.querySelector('.cash-pending-confirm-back');
+  await tap(opener());
+  await waitFor(() => document.activeElement === back(), 'focus did not go to Back');
+  let prevented = null;
+  await act(async () => {
+    const down = new globalThis.window.MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2 });
+    opener().dispatchEvent(down);
+    prevented = down.defaultPrevented;
+  });
+  assert.ok(prevented === true, 'the mousedown on the opener was not prevented (focus would leave)');
+  assert.ok(document.activeElement === back(), 'focus left Back');
+  await tap(opener(), 2);
+  assert.ok(ui.element.querySelector('.cash-pending-confirm') !== null, 'the click on the opener changed the confirmation');
+  // O foco foi parar no main (ou no body): o Esc continua desfazendo.
+  document.activeElement?.blur();
+  await act(async () => {
+    document.body.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await flush();
+  assert.ok(ui.element.querySelector('.cash-pending-confirm') === null, 'Esc from the body did not undo');
+  await waitFor(() => document.activeElement === opener(), 'focus did not return to the opener');
+  assert.equal(ui.closes.length, 0);
+});
+
+test('E1: Esc does not undo the confirmation while a modal dialog is on top', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  document.body.appendChild(dialog);
+  t.after(() => dialog.remove());
+  await act(async () => {
+    dialog.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await flush();
+  assert.ok(ui.element.querySelector('.cash-pending-confirm') !== null, 'Esc of the dialog undid the confirmation');
+});
+
+for (const side of ['receive', 'close']) {
+  test(`E2 (${side}): a refusal whose bill left the list after the reload goes to the Cash message`, async (t) => {
+    const error = apiError(400, { code: 'BILL_CANCELLED', message: RAW });
+    const ui = await setup(t, cancelledBill(), { ...(side === 'close' ? { closeError: error } : { paymentError: error }), goneOnRefusal: true });
+    if (side === 'close') {
+      await tap(ui.element.querySelector('.cash-pending-void'));
+      await sleep(450);
+      await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+    } else {
+      await ui.expand();
+      await tap(ui.method());
+      await sleep(450);
+      await tap(ui.method());
+    }
+    await waitFor(() => ui.element.querySelector('.cash-message'), 'the refusal vanished with the row');
+    assert.equal(ui.element.querySelector('.cash-message span').textContent, 'operatorErrors.codes.BILL_CANCELLED ');
+    assert.ok(ui.element.querySelector('.cash-pending') === null);
+  });
+}
+
+test('E3: a reply cut in the middle of the body (malformed) is ambiguous too: the re-read decides', async (t) => {
+  const cut = new apiErrors.ApiError(RAW, 200, null, 'malformed');
+  const ui = await setup(t, cancelledBill(), { closeError: cut, closedAnyway: 'void' });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelector('.cash-message'));
+  assert.equal(ui.element.querySelector('.cash-message span').textContent, 'cash.pending.voidedSuccess');
+});
+
+test('E3: a money message about a pending bill stays until dismissed (it does not vanish after 6 s)', async (t) => {
+  const ui = await setup(t, cancelledBill(), { closeError: apiError(0, null), closedAnyway: 'void' });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelector('.cash-message'));
+  await sleep(6400);
+  assert.ok(ui.element.querySelector('.cash-message') !== null, 'the money message vanished on its own');
+  await click(ui.element.querySelector('.cash-message button'));
+  assert.ok(ui.element.querySelector('.cash-message') === null, 'the message could not be dismissed');
+});
+
+/* ---- F1: o Esc do documento nao atende o Esc dos outros; F2: so o que nao pode passar batido fica fixo ---- */
+
+test('F1: Esc inside an open popover (role=dialog, no aria-modal) neither closes the confirmation nor moves focus', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  const bell = document.createElement('div');
+  bell.setAttribute('role', 'dialog');
+  const button = document.createElement('button');
+  bell.appendChild(button);
+  document.body.appendChild(bell);
+  t.after(() => bell.remove());
+  button.focus();
+  assert.ok(document.activeElement === button);
+  await act(async () => {
+    button.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await flush();
+  await sleep(30);
+  assert.ok(ui.element.querySelector('.cash-pending-confirm') !== null, 'the popover Esc closed the confirmation');
+  assert.ok(document.activeElement === button, 'focus was pulled out of the popover');
+});
+
+test('F1: Esc typed in a field elsewhere in the Cash screen does not close the confirmation', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  const field = document.createElement('input');
+  document.body.appendChild(field);
+  t.after(() => field.remove());
+  field.focus();
+  await act(async () => {
+    field.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await flush();
+  await sleep(30);
+  assert.ok(ui.element.querySelector('.cash-pending-confirm') !== null, 'the field Esc closed the confirmation');
+  assert.ok(document.activeElement === field, 'focus left the field');
+});
+
+test('F2: a common success (closed without collecting) vanishes on its own like before', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelector('.cash-message'));
+  assert.equal(ui.element.querySelector('.cash-message span').textContent, 'cash.pending.voidedSuccess');
+  await sleep(6400);
+  assert.ok(ui.element.querySelector('.cash-message') === null, 'a common success stayed fixed');
+});
+
+test('F2: a refusal that moved to the Cash message (the row left) stays until dismissed', async (t) => {
+  const ui = await setup(t, cancelledBill(), { closeError: apiError(400, { code: 'BILL_CANCELLED', message: RAW }), goneOnRefusal: true });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelector('.cash-message'));
+  await sleep(6400);
+  assert.ok(ui.element.querySelector('.cash-message') !== null, 'the refusal vanished on its own');
 });

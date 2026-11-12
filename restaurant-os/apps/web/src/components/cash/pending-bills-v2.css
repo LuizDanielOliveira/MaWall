@@ -42,6 +42,12 @@
   color: var(--ros-danger-strong);
 }
 
+/* O botao que abriu a confirmacao fica no lugar, apagado (aria-disabled, nao disabled). */
+.cash-pending .cash-pending-actions button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /*
  * O CHIP ARMADO NAO MEXE EM NADA. Mesmo rotulo, mesma borda (1 px), mesmo
  * tamanho: so a cor muda. O que o 2o toque faz vai para a dica abaixo (com

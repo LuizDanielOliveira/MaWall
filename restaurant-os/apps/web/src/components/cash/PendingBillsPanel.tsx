@@ -146,6 +146,38 @@ export function PendingBillsPanel({
     if (confirming) backRef.current?.focus();
   }, [confirming]);
 
+  // O Esc que desfaz a confirmacao vale com o foco em QUALQUER lugar enquanto
+  // ela esta aberta (ouvinte so enquanto aberta). Nunca no meio da resposta, e
+  // nunca roubando o Esc de um dialogo que esteja por cima.
+  const voidingNow = voidBusy !== null;
+  useEffect(() => {
+    if (!confirming || voidingNow) return;
+    const billId = confirming;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const section = sectionRef.current;
+      const raw = event.target as Element | null;
+      const target = raw && typeof raw.closest === "function" ? raw : null;
+      const inside = Boolean(target && section?.contains(target));
+      if (!inside && target) {
+        // O Esc e de OUTRO: um dialogo ou popover aberto (o sino de alertas e
+        // `role="dialog"` sem `aria-modal`) ou um campo de outra parte do Caixa.
+        if (target.closest('dialog, [role="dialog"], [role="alertdialog"], [popover]')) return;
+        if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      }
+      const modal = document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"]');
+      if (modal && section && !modal.contains(section)) return;
+      // O mesmo que `cancelVoid` (inline: o efeito so depende de refs e setters).
+      setVoidArmed(null);
+      // O foco so volta ao botao que abriu se ele estava no body/main ou na secao.
+      const active = document.activeElement;
+      const neutral = !active || active === document.body || active.tagName === "MAIN" || Boolean(section?.contains(active));
+      if (neutral) window.setTimeout(() => voidButtons.current.get(billId)?.focus(), 0);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [confirming, voidingNow]);
+
   // O prazo do chip armado (o toque depois dele so arma de novo).
   useEffect(() => {
     if (!armed) return;
@@ -311,9 +343,16 @@ export function PendingBillsPanel({
                       if (node) voidButtons.current.set(bill.id, node);
                       else voidButtons.current.delete(bill.id);
                     }}
-                    disabled={busy || confirmOpen}
+                    // Confirmacao aberta: `aria-disabled`, NAO `disabled`. Botao desligado
+                    // de verdade joga o foco para fora no mousedown do 2o clique (e o Esc
+                    // morria); assim ele recebe o evento, segura o foco e ignora o clique.
+                    disabled={busy}
+                    aria-disabled={confirmOpen || undefined}
                     aria-expanded={confirmOpen}
+                    onPointerDown={confirmOpen ? (event) => event.preventDefault() : undefined}
+                    onMouseDown={confirmOpen ? (event) => event.preventDefault() : undefined}
                     onClick={() => {
+                      if (confirmOpen) return;
                       setExpanded(null);
                       setArmed(null);
                       setNotice(null);
@@ -350,12 +389,6 @@ export function PendingBillsPanel({
                   role="group"
                   aria-label={t("cash.pending.voidBill")}
                   aria-busy={voiding}
-                  onKeyDown={(event) => {
-                    // Esc desfaz como o "Voltar": sem efeito nenhum (nunca no meio da resposta).
-                    if (event.key !== "Escape" || voiding) return;
-                    event.stopPropagation();
-                    cancelVoid(bill.id);
-                  }}
                 >
                   <p>{t("cash.pending.voidConfirm", { amount: formatCashMoney(voidArmed.remainingCents) })}</p>
                   <button
