@@ -67,6 +67,9 @@ const delivered = (count, from = 1) =>
 
 /** O servidor de mentira: filtra, ordena e pagina como `GET /orders`. */
 function server(all, { lateCount = 0, awaiting = 0, disputes = 0, viewRejection = null } = {}) {
+  // As disputas com pedido sao as que o proprio pedido declara (o mesmo dado
+  // que o recorte `open` do servidor de mentira le).
+  const disputedOrders = all.filter((row) => (row.channelDisputes ?? []).some((dispute) => dispute.status === "OPEN"));
   const calls = [];
   const summaryCalls = [];
   const matches = (query) => (row) =>
@@ -103,11 +106,18 @@ function server(all, { lateCount = 0, awaiting = 0, disputes = 0, viewRejection 
       return { total: query.view ? scoped.length : all.length, totalCents: 0, lateCount, byStatus, byOrigin: {} };
     },
     async channelDisputes() {
-      return Array.from({ length: disputes }, (_, index) => ({
-        disputeId: `d${index}`,
-        orderId: null,
-        expiresAt: null,
-      }));
+      return [
+        ...Array.from({ length: disputes }, (_, index) => ({
+          disputeId: `d${index}`,
+          orderId: null,
+          expiresAt: null,
+        })),
+        ...disputedOrders.map((row) => ({
+          disputeId: `d-${row.id}`,
+          orderId: row.id,
+          expiresAt: row.channelDisputes[0].expiresAt ?? null,
+        })),
+      ];
     },
     async channelOrdersAwaitingCursor() {
       const items = Array.from({ length: awaiting }, (_, index) => ({ id: `a${index}`, createdAt: iso(1) }));
@@ -182,7 +192,7 @@ async function mountOrders(all, options = {}) {
     "../../lib/remote-data-state": "lib/remote-data-state.ts",
   })) stubs[id] = loadComponent(path);
   stubs["./orders.utils"] = loadComponent("components/orders/orders.utils.ts", {
-    "../../ui/formatters": { getActiveFormatting: () => ({ timeZone: "America/Sao_Paulo" }) },
+    "../../ui/formatters": { getActiveFormatting: () => ({ timeZone: "America/Sao_Paulo" }), formatTime: (value) => String(value) },
   });
   const { OrdersCenter } = loadComponent("components/orders/OrdersCenter.tsx", stubs);
   // `staleTime: 0`: voltar a uma chave ja vista pede de novo, e a chamada fica registrada.
@@ -717,6 +727,34 @@ test("I10: um 400 de outra causa nao e 'API antiga' -- o recorte continua sendo 
     assert.ok(!h.calls.some((query) => query.page !== undefined && !query.view), "a fila caiu na regra de antes por um 400 de outra causa");
     // O numero nao e inventado sobre a falha.
     assert.equal(h.counts().concluidos, null);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+/*
+ *  I11. O servidor de mentira segue o contrato: a disputa aberta leva para
+ *       `open` qualquer pedido, mesmo entregue (regra 4), e o entregue do
+ *       iFood sem vinculo que o parceiro nao encerrou tambem e `open` (regra 3).
+ */
+test("I11: o entregue com disputa aberta vem na lista de Agora e abre 'Precisa de voce'", async () => {
+  const disputado = order("disputado", "DELIVERED", 60, {
+    origin: "IFOOD",
+    channel: "DELIVERY",
+    channelLink: { externalStatus: "CON" },
+    channelDisputes: [{ status: "OPEN", expiresAt: new Date(NOW + 5 * 60_000).toISOString() }],
+  });
+  const semVinculo = order("sem-vinculo", "DELIVERED", 70, { origin: "IFOOD", channel: "DELIVERY", channelLink: null });
+  const h = await mountOrders([...delivered(31), disputado, semVinculo]);
+  try {
+    await h.settle();
+    const listaDeAgora = h.calls.filter((query) => query.view === "open" && query.page === 1);
+    assert.ok(listaDeAgora.length > 0);
+    assert.ok(h.ids().includes("disputado"), `a disputa nao veio na lista de open: ${h.ids().join(",")}`);
+    assert.ok(h.ids().includes("sem-vinculo"), "o entregue do iFood sem vinculo saiu de open");
+    const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
+    assert.ok(decidir?.orders.some((row) => row.id === "disputado"), "a disputa nao abriu 'Precisa de voce'");
+    assert.equal(h.counts().concluidos, 31);
   } finally {
     await h.cleanup();
   }

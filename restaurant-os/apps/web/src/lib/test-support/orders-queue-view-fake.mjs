@@ -17,19 +17,29 @@ const CANCELLATION_PROBLEMS = new Set([
   "NOT_DELIVERED_TO_PARTNER",
 ]);
 
+/**
+ * Disputa ABERTA e dentro do prazo (regra 4 do contrato). O pedido da lista
+ * nao traz a disputa; o teste a declara em `channelDisputes` (o nome da
+ * relacao no schema), e o servidor de mentira so le, nunca devolve outra.
+ */
+function hasOpenDispute(row, now = Date.now()) {
+  return (row.channelDisputes ?? []).some(
+    (dispute) =>
+      dispute.status === "OPEN" &&
+      (!dispute.expiresAt || Date.parse(dispute.expiresAt) > now),
+  );
+}
+
 /** O pedido esta no recorte `open` do servidor? */
 export function inOpenView(row) {
   const external = row.channelLink?.externalStatus ?? null;
   if (row.channelLink?.consumerCancellation?.pending === true) return true;
+  if (hasOpenDispute(row)) return true;
   if (row.status === "DRAFT") return true;
   if (ACTIVE_AFTER_ACCEPT.has(row.status)) return !PARTNER_CONCLUDED.has(external);
   if (row.status === "DELIVERED") {
-    return (
-      row.origin === "IFOOD" &&
-      row.channel === "DELIVERY" &&
-      Boolean(row.channelLink) &&
-      !PARTNER_CLOSED.has(external)
-    );
+    // Sem vinculo tambem: o servidor so tira o que o parceiro ENCERROU.
+    return row.origin === "IFOOD" && row.channel === "DELIVERY" && !PARTNER_CLOSED.has(external);
   }
   if (row.status === "CANCELLED") {
     return (
