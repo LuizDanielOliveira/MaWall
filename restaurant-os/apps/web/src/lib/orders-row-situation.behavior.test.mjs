@@ -13,8 +13,8 @@ import { initPtBrI18n, registerTsxHooks, staticMarkup } from "./testing/mount-ts
  *  L3. Cancelamento de canal: dito pela tabela, no lugar da situacao; a
  *      terceira faixa com o selo azul saiu.
  *  L4. Entrega da loja online sem corrida: "Sem corrida".
- *  L5. Com o mapa do cancelamento do cliente preenchido, o agrupador e a linha
- *      concordam (hoje o mapa chega vazio).
+ *  L5. Com o cancelamento do cliente na linha da lista (S4), o agrupador e a
+ *      linha concordam.
  *
  * A prova e o texto que a linha escreve (string), nunca um no do DOM.
  */
@@ -53,6 +53,21 @@ const pedido = (extra = {}) => ({
   fulfillmentNote: null,
   ...extra,
 });
+
+/** `channelLink.consumerCancellation` como `GET /orders` o manda (Onda 2, S4). */
+const pedidoComCliente = ({ pending, expiresAt }, extra = {}) =>
+  pedido({
+    channelLink: {
+      externalStatus: "CFM",
+      consumerCancellation: {
+        state: pending ? "PENDING" : "DECISION_SENT",
+        pending,
+        requestedAt: ha(1),
+        expiresAt,
+      },
+    },
+    ...extra,
+  });
 
 function linha(order, props = {}) {
   return staticMarkup(
@@ -111,11 +126,7 @@ test("L2: disputa e cancelamento do cliente dizem a situacao com o prazo, em per
   });
   assert.deepEqual(situacao(disputa), { tone: "danger", text: "Negociação · 12:30" });
 
-  const cliente = await linha(pedido(), {
-    consumerCancellationByOrderId: new Map([
-      ["ord-8208", { pending: true, expiresAt: daqui(4 * 60_000 + 10_000) }],
-    ]),
-  });
+  const cliente = await linha(pedidoComCliente({ pending: true, expiresAt: daqui(4 * 60_000 + 10_000) }));
   assert.deepEqual(situacao(cliente), { tone: "danger", text: "Cancelamento · 04:10" });
   // Com prazo a direita, a idade nao se repete.
   assert.doesNotMatch(cliente, /order-row-age/);
@@ -168,32 +179,27 @@ test("L4: entrega da loja online sem corrida diz 'Sem corrida', com a idade ao l
   assert.equal(situacao(comCorrida), null);
 });
 
-test("L5: com o mapa do cancelamento do cliente, o agrupador e a linha falam do mesmo pedido", async () => {
-  const order = pedido({ id: "cliente", status: "READY" });
-  const mapa = new Map([["cliente", { pending: true, expiresAt: daqui(3 * 60_000) }]]);
-  const agrupar = (consumerCancellationByOrderId) =>
+test("L5: com o cancelamento do cliente na linha da lista, o agrupador e a linha falam do mesmo pedido", async () => {
+  const pedindo = pedidoComCliente({ pending: true, expiresAt: daqui(3 * 60_000) }, { id: "cliente", status: "READY" });
+  const agrupar = (order) =>
     buildOrdersGroups({
       orders: [order],
       readyOrders: [],
       chip: null,
       now: AGORA,
       disputeDeadlineByOrderId: new Map(),
-      consumerCancellationByOrderId,
       summary: undefined,
       coversList: true,
     }).map((grupo) => grupo.key);
 
-  assert.deepEqual(agrupar(mapa), ["decidir"]);
-  assert.deepEqual(
-    situacao(await linha(order, { consumerCancellationByOrderId: mapa })),
-    { tone: "danger", text: "Cancelamento · 03:00" },
-  );
-  // Hoje o mapa chega vazio: os dois continuam no pronto, juntos.
-  assert.deepEqual(agrupar(new Map()), ["prontos"]);
-  assert.notEqual(
-    situacao(await linha(order, { consumerCancellationByOrderId: new Map() }))?.text,
-    "Cancelamento · 03:00",
-  );
+  assert.deepEqual(agrupar(pedindo), ["decidir"]);
+  assert.deepEqual(situacao(await linha(pedindo)), { tone: "danger", text: "Cancelamento · 03:00" });
+  // Ja respondido (ou nunca houve, ou API antiga sem o campo): os dois no pronto, juntos.
+  const respondido = pedidoComCliente({ pending: false, expiresAt: daqui(3 * 60_000) }, { id: "cliente", status: "READY" });
+  for (const order of [respondido, pedido({ id: "cliente", status: "READY", channelLink: { externalStatus: "CFM" } })]) {
+    assert.deepEqual(agrupar(order), ["prontos"]);
+    assert.notEqual(situacao(await linha(order))?.text, "Cancelamento · 03:00");
+  }
 });
 
 test("L6 (D6): loja online pronta com corrida e sem despacho diz 'Falta despachar' em alerta, no lugar de 'pronto ha'", async () => {
@@ -259,3 +265,102 @@ test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de 
   assert.ok(semTags(ifood).includes("Atrasado"), "o atraso do iFood sumiu da linha");
   assert.ok(situacao(ifood) === null, "o iFood ganhou a situacao da loja");
 });
+
+test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {
+  const { TicketRow } = await import("../components/orders/TicketRow.tsx");
+  const ticket = (extra) => ({
+    id: "t1",
+    status: "PENDING",
+    customerName: "Ana",
+    customerPhone: "11999990000",
+    customerNote: null,
+    itemsSnapshot: [{ productId: "p1", name: "Pizza", quantity: 1, note: null }],
+    subtotalCents: 6000,
+    totalCents: 6000,
+    createdAt: ha(5),
+    expiresAt: daqui(60 * 60_000),
+    scheduledFor: "2026-09-12T23:30:00.000Z",
+    ...extra,
+  });
+  const linhaDoTicket = (entry) =>
+    staticMarkup(createElement(TicketRow, { entry, selected: false, now: AGORA, onSelect: () => {} }));
+  const comPromocao = semTags(
+    await linhaDoTicket({ id: "ticket:t1", scheduled: true, ticket: ticket({ promotesAt: "2026-09-12T22:50:00.000Z" }) }),
+  );
+  assert.ok(comPromocao.includes("abre às 19:50"), comPromocao);
+  assert.ok(!comPromocao.includes("Agendado"), comPromocao);
+  const semPromocao = semTags(await linhaDoTicket({ id: "ticket:t1", scheduled: true, ticket: ticket({}) }));
+  // A data relativa ("hoje") e contada do relogio de verdade: so o texto e a hora.
+  assert.ok(/Agendado · .*20:30/.test(semPromocao), semPromocao);
+  assert.ok(!semPromocao.includes("abre às"), semPromocao);
+});
+
+test("L9: o agendado que abre em OUTRO dia diz o dia, e a hora combinada continua na linha", async () => {
+  const { TicketRow } = await import("../components/orders/TicketRow.tsx");
+  const ticket = (promotesAt, scheduledFor) => ({
+    id: "t1",
+    status: "PENDING",
+    customerName: "Ana",
+    customerPhone: "11999990000",
+    customerNote: null,
+    itemsSnapshot: [{ productId: "p1", name: "Pizza", quantity: 1, note: null }],
+    subtotalCents: 6000,
+    totalCents: 6000,
+    createdAt: ha(5),
+    expiresAt: daqui(60 * 60_000),
+    scheduledFor,
+    promotesAt,
+  });
+  const texto = async (promotesAt, scheduledFor) =>
+    semTags(
+      await staticMarkup(
+        createElement(TicketRow, {
+          entry: { id: "ticket:t1", scheduled: true, ticket: ticket(promotesAt, scheduledFor) },
+          selected: false,
+          now: AGORA,
+          onSelect: () => {},
+        }),
+      ),
+    ).replace(/\s+/g, " ");
+  // Hoje (AGORA = 12/09 16:18 em Sao Paulo): so a hora, e a combinada embaixo.
+  const hoje = await texto("2026-09-12T22:50:00.000Z", "2026-09-12T23:30:00.000Z");
+  assert.ok(hoje.includes("abre às 19:50"), hoje);
+  assert.ok(hoje.includes("para hoje às 20:30"), hoje);
+  // Amanha.
+  const amanha = await texto("2026-09-13T22:50:00.000Z", "2026-09-13T23:30:00.000Z");
+  assert.ok(amanha.includes("abre amanhã às 19:50"), amanha);
+  assert.ok(amanha.includes("para amanhã às 20:30"), amanha);
+  // Daqui a 3 dias: a data explicita.
+  const depois = await texto("2026-09-15T22:50:00.000Z", "2026-09-15T23:30:00.000Z");
+  assert.ok(/abre \S*15\/09\S* às 19:50/.test(depois), depois);
+  assert.ok(/para \S*15\/09\S* às 20:30/.test(depois), depois);
+  assert.ok(!depois.includes("abre às"), depois);
+
+  // A hora combinada tem faixa propria. Dentro da faixa de origem e tipo, que
+  // corta no fim, ela sumia a 1366 ao lado do total ("para hoje…").
+  const html = await staticMarkup(
+    createElement(TicketRow, {
+      entry: {
+        id: "ticket:t1",
+        scheduled: true,
+        ticket: ticket("2026-09-13T22:50:00.000Z", "2026-09-13T23:30:00.000Z"),
+      },
+      selected: false,
+      now: AGORA,
+      onSelect: () => {},
+    }),
+  );
+  const faixaDeOrigem = html.slice(
+    html.indexOf('class="order-row-trail"'),
+    html.indexOf('class="order-row-total"'),
+  );
+  assert.ok(faixaDeOrigem.length > 0, "a faixa de origem existe");
+  assert.ok(!faixaDeOrigem.includes("para amanhã"), faixaDeOrigem);
+  assert.ok(
+    /class="order-row-chips"[^>]*>\s*<span class="order-row-scheduled-for"[^>]*>para amanhã às 20:30<\/span>/.test(
+      html,
+    ),
+    html,
+  );
+});
+

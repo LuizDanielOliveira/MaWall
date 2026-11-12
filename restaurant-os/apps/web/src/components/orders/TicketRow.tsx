@@ -7,6 +7,7 @@ import { ticketNextAction } from "./orders-next-action";
 import type { QueueTicket } from "./orders-queue-tickets";
 import {
   formatOrderMoney,
+  formatOrderTime,
   formatScheduleWhen,
   orderChannelLabel,
 } from "./orders.utils";
@@ -24,9 +25,10 @@ import {
  *
  * O PROXIMO PASSO VEM DA TABELA (`ticketNextAction`), como o de todo pedido:
  * agora, "ha 3 min" na cor da marca (o cliente esperando); agendado, a hora
- * combinada ("Agendado · hoje as 21:30") enquanto o servidor nao manda a hora
- * em que ele entra na fila de preparo (D5). A linha nunca aceita nem recusa:
- * o toque abre a coluna da acao.
+ * em que ele entra na fila de agora ("abre as 20:55", prototipo `lj-agendado`)
+ * com o `promotesAt` do servidor (D5), ou a hora combinada ("Agendado · hoje
+ * as 21:30") quando a API nao o manda. A linha nunca aceita nem recusa: o
+ * toque abre a coluna da acao.
  */
 export const TicketRow = memo(function TicketRow({
   entry,
@@ -49,8 +51,36 @@ export const TicketRow = memo(function TicketRow({
 }) {
   const { t } = useTranslation();
   const { ticket } = entry;
-  const next = ticketNextAction({ ticket, scheduled: entry.scheduled });
-  const clock = clockText(t, next.clock, now);
+  const next = ticketNextAction({
+    ticket,
+    scheduled: entry.scheduled,
+    promotesAt: ticket.promotesAt ?? null,
+  });
+  /*
+   * "abre as 20:55": o texto curto do prototipo, na parte da rota. A fila de
+   * agendados nao tem limite de data (a loja aceita ate 7 dias): em OUTRO
+   * dia a linha diz o dia ("abre amanha as 19:50"), pelo mesmo formatador da
+   * hora combinada. E a hora combinada desce para uma faixa propria, a
+   * terceira, para nao sumir da linha nem ser cortada.
+   */
+  const opensAt = next.clock?.kind === "opensAt" ? next.clock.at : null;
+  const today = new Date(now);
+  const clock = opensAt
+    ? {
+        text:
+          new Date(opensAt).toDateString() === today.toDateString()
+            ? t("orders.queueRow.opensAt", { time: formatOrderTime(opensAt) })
+            : t("orders.queueRow.opensAtWhen", {
+                when: formatScheduleWhen(t, opensAt, today),
+              }),
+      }
+    : clockText(t, next.clock, now);
+  const scheduledBelow =
+    opensAt && ticket.scheduledFor
+      ? t("orders.queueRow.scheduledFor", {
+          when: formatScheduleWhen(t, ticket.scheduledFor, today),
+        })
+      : null;
   const items = ticket.itemsSnapshot.reduce(
     (sum, line) => sum + (line.quantity ?? 0),
     0,
@@ -123,6 +153,15 @@ export const TicketRow = memo(function TicketRow({
           {formatOrderMoney(ticket.totalCents)}
         </span>
       </span>
+
+      {/* A hora combinada numa faixa propria: na faixa de cima ela vinha
+          depois de "Loja online · Entrega" e, a 1366, era cortada ao lado do
+          total ("para hoje…"). Aqui ela tem a linha inteira. */}
+      {scheduledBelow ? (
+        <span className="order-row-chips">
+          <span className="order-row-scheduled-for">{scheduledBelow}</span>
+        </span>
+      ) : null}
     </button>
   );
 });

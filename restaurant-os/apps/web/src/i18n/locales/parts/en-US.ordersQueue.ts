@@ -15,6 +15,9 @@ const enUSOrdersQueue = {
       awaitDispatch: "Needs dispatch",
       negotiation: "Negotiation",
       situationClock: "{{situation}} · {{clock}}",
+      opensAt: "opens at {{time}}",
+      opensAtWhen: "opens {{when}}",
+      scheduledFor: "for {{when}}",
     },
     detailAction: {
       replyIn: "Reply within",

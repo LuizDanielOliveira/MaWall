@@ -4332,6 +4332,26 @@ export type OrderChannelSchedule = {
    * e de "o iFood recusou" sem uma chamada de logistica por pedido).
    */
   cancellation?: ChannelCancellationState | null;
+  /**
+   * Cancelamento pedido pelo CLIENTE, como a LISTA o traz (`GET /orders`).
+   * `null` = nunca houve; ausente = API antiga ou o detalhe (que le a
+   * logistica). `pending` e o `canDecide` da logistica.
+   */
+  consumerCancellation?: OrderListConsumerCancellation | null;
+};
+
+export type OrderListConsumerCancellation = {
+  state:
+    | "PENDING"
+    | "DECISION_SENT"
+    | "DECISION_REFUSED"
+    | "ACCEPTED"
+    | "DENIED"
+    | "EXPIRED";
+  pending: boolean;
+  requestedAt: string;
+  /** Prazo para decidir, so se o parceiro o publicou. */
+  expiresAt: string | null;
 };
 
 export type DeliveryOrderSummary = {
@@ -5138,13 +5158,18 @@ export type OrdersQuery = {
   limit?: number;
   sort?: "recent" | "oldest" | "late" | "table" | "status";
   lateOnly?: boolean;
+  /**
+   * O recorte da fila no servidor: `open` = Agora e Agendados, `done` =
+   * Concluidos. So na paginacao por pagina, e sempre com `from`.
+   */
+  view?: "open" | "done";
   pagination?: "cursor" | "offset";
   cursor?: string;
 };
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly"
+  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
 >;
 
 export type BillItem = {
@@ -14847,6 +14872,11 @@ export type PublicOrderTicket = {
   channel?: OrderChannel;
   /** Para quando o cliente pediu. Ausente ou `null` significa "para agora". */
   scheduledFor?: string | null;
+  /**
+   * Quando o agendado entra na fila de agora (`scheduledFor` menos o preparo
+   * maximo da filial). `null` sem `scheduledFor`; ausente na API antiga.
+   */
+  promotesAt?: string | null;
   addressLabel?: string | null;
   /** "Portao verde ao lado da farmacia" — o que salva a entrega no fim. */
   addressReference?: string | null;

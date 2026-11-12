@@ -72,9 +72,14 @@ import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
   attentionInHand,
   exactQueueCounts,
+  isViewUnsupported,
   queueGroupsOf,
   searchQueueCount,
+  viewOfTab,
+  viewQueueCounts,
+  withQueueView,
   type QueueTab,
+  type QueueView,
 } from "./orders-queue";
 import { useOrdersQueuePages } from "./use-orders-queue-pages";
 import {
@@ -170,18 +175,6 @@ const StorefrontTicketSheet = lazy(() =>
 );
 
 const READY_GROUP_PAGE_SIZE = 24;
-
-/**
- * O CANCELAMENTO PEDIDO PELO CLIENTE ainda nao viaja na lista (ele mora na
- * linha do tempo do vinculo; so a logistica de UM pedido o le). O agrupador e
- * a linha ja leem o mapa pela mesma funcao (`orderConsumerCancellationOf`);
- * quando o servidor mandar o dado, so esta origem muda. Constante de modulo:
- * um `new Map()` por render quebraria a memoria do agrupador e das linhas.
- */
-const NO_CONSUMER_CANCELLATIONS: ReadonlyMap<
-  string,
-  { pending: boolean; expiresAt: string | null }
-> = new Map();
 
 /** O vazio de cada aba, com os textos do prototipo aprovado. */
 const QUEUE_EMPTY = {
@@ -579,6 +572,8 @@ export function OrdersCenter({
   );
   // So a troca feita pela pessoa zera a tela: a marca salva carregando nao conta.
   const seenOrderIdsRef = useRef<Set<string> | null>(null);
+  /** Os recortes (`queueView`) cuja lista ja foi lida nesta tela. */
+  const seenQueueViewsRef = useRef<Set<string>>(new Set());
   const previousSwitch = useRef(brandLens.switchCount);
   useEffect(() => {
     if (previousSwitch.current === brandLens.switchCount) return;
@@ -587,6 +582,7 @@ export function OrdersCenter({
     setSelectedOrderId(null);
     // A lista da outra marca nao "chegou agora".
     seenOrderIdsRef.current = null;
+    seenQueueViewsRef.current = new Set();
   }, [brandLens.switchCount, setSelectedOrderId]);
   /*
    * `detailClosed` saiu junto com a selecao automatica.
@@ -790,11 +786,45 @@ export function OrdersCenter({
    * Filtros continua valendo: ela e do operador.
    */
   const searching = deferredSearch !== "";
+  /** A ordenacao de Agora e Agendados (a lista deles, e a de `open`). */
+  const openSort: OrdersSortMode =
+    filters.sort === "recent" ? "status" : filters.sort;
   const listSort: OrdersSortMode =
-    filters.sort === "recent" && (tab !== "concluidos" || searching)
-      ? "status"
-      : filters.sort;
+    tab !== "concluidos" || searching ? openSort : filters.sort;
 
+  /*
+   * A ABA E UM RECORTE DO SERVIDOR (Onda 2, PR B): `view=open` para Agora e
+   * Agendados, `view=done` para Concluidos. O `total` da resposta passa a ser
+   * o numero da aba, e a pagina de 30 de Agora deixa de vir cheia de
+   * entregues. Agendados continua separado aqui, pela hora marcada (D1).
+   *
+   * A BUSCA nao recorta (ela mostra todos os grupos que casam): sem `view`.
+   * O recorte so existe dentro de um periodo -- o servidor recusa `view` sem
+   * `from` -- e nunca na paginacao por cursor.
+   *
+   * A API ANTIGA NAO DERRUBA A FILA. O servidor recusa parametro que nao
+   * conhece: um painel novo contra uma API sem `view` (um retorno do servidor
+   * a versao anterior) leva 400 "property view should not exist". Esse 400, e
+   * so ele (`isViewUnsupported`), desliga o recorte NESTA visita: a fila
+   * volta a regra de antes (sem `view`, numero so quando exato), sem aviso
+   * flutuante e sem pedir `view` de novo a cada batida. A proxima visita a
+   * Pedidos (`activationKey` novo) ou a proxima carga da pagina tentam o
+   * recorte outra vez. Outro 400 e erro de verdade, pelo caminho de sempre.
+   */
+  const [viewRejectedIn, setViewRejectedIn] = useState<{
+    visit: object | undefined;
+  } | null>(null);
+  const viewSupported =
+    viewRejectedIn === null || viewRejectedIn.visit !== activationKey;
+  const rejectingOldApi = useCallback(
+    (error: unknown): never => {
+      if (isViewUnsupported(error)) setViewRejectedIn({ visit: activationKey });
+      throw error;
+    },
+    [activationKey],
+  );
+  const queueView: QueueView | undefined =
+    viewSupported && !searching && periodRange.from ? viewOfTab(tab) : undefined;
   const listQueryParams = useMemo<OrdersQuery>(
     () => ({
       ...periodRange,
@@ -804,16 +834,23 @@ export function OrdersCenter({
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
+      view: queueView,
       sort: listSort,
       page,
       limit: 30,
     }),
-    [chipStatus, deferredSearch, filters, listSort, page, periodRange],
+    [chipStatus, deferredSearch, filters, listSort, page, periodRange, queueView],
   );
 
   const listQuery = useQuery({
     queryKey: ["orders", "center", listQueryParams],
-    queryFn: () => api.orders(token as string, listQueryParams),
+    // A resposta leva o recorte que pediu: o placeholder da aba anterior
+    // (outro recorte) nunca vira o numero desta.
+    queryFn: () =>
+      api
+        .orders(token as string, listQueryParams)
+        .then((result) => withQueueView(result, listQueryParams.view))
+        .catch(rejectingOldApi),
     enabled: Boolean(token && canView),
     // Cadencia garantida < staleAfterMs (60s): retaguarda W/2 mesmo com
     // realtime — silencio de eventos nao pode congelar a fila em stale.
@@ -875,6 +912,56 @@ export function OrdersCenter({
     // nem vale a chamada: a tela conta o que tem em maos.
     enabled: Boolean(token && canView && summaryScope.coversList),
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+
+  /*
+   * O NUMERO DAS OUTRAS ABAS (Onda 2, PR B). A lista ja da o total do recorte
+   * da aba aberta; o do outro recorte vem de UMA consulta:
+   *
+   *  - em Agora e Agendados, o resumo com `view=done` (o numero de
+   *    Concluidos), so quando o resumo descreve o recorte da lista;
+   *  - em Concluidos, a primeira pagina de `open` -- a MESMA chave da lista de
+   *    Agora: o total de `open` e, num dia que cabe numa pagina, os pedidos
+   *    que dividem Agora de Agendados pela hora marcada (o resumo so saberia
+   *    a soma).
+   *
+   * Uma das duas por vez. A antiga ponte dos cancelados do iFood saiu: com
+   * `view=open`, o cancelamento que o iFood nao fechou ja vem na lista de
+   * Agora. A carga da tela continua com o mesmo numero de consultas.
+   */
+  const doneSummaryParams = useMemo(
+    () => ({ ...scopedSummaryParams, view: "done" as const }),
+    [scopedSummaryParams],
+  );
+  const doneSummaryQuery = useQuery({
+    queryKey: ["orders", "summary", doneSummaryParams],
+    queryFn: () =>
+      api
+        .ordersSummary(token as string, doneSummaryParams)
+        .then((result) => withQueueView(result, doneSummaryParams.view))
+        .catch(rejectingOldApi),
+    enabled: Boolean(
+      token && canView && queueView === "open" && summaryScope.coversList,
+    ),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+  const openPageParams = useMemo<OrdersQuery>(
+    () => ({ ...listQueryParams, view: "open", sort: openSort, page: 1 }),
+    [listQueryParams, openSort],
+  );
+  const openPageQuery = useQuery({
+    queryKey: ["orders", "center", openPageParams],
+    queryFn: () =>
+      api
+        .orders(token as string, openPageParams)
+        .then((result) => withQueueView(result, openPageParams.view))
+        .catch(rejectingOldApi),
+    enabled: Boolean(token && canView && queueView === "done"),
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
     placeholderData: keepVisitPlaceholder,
   });
@@ -981,30 +1068,36 @@ export function OrdersCenter({
   });
 
   /*
-   * PONTE ATE O SERVIDOR SABER A FILA (decisao D9 do coordenador; sai quando o
-   * `view=open|done` de /orders for publicado).
+   * OS CANCELADOS QUE PEDEM VOCE TEM CONSULTA PROPRIA (no lugar da ponte).
    *
-   * O cancelado do iFood que o parceiro NEGOU, nao respondeu ou nem soube
-   * mora em "Precisa de voce" (a tabela). Mas CANCELLED e o ultimo status do
-   * enum: com `sort=status` e mais de 30 pedidos no recorte, ele cai na pagina
-   * 2 do servidor -- e o pedido que pode estar vivo no iFood some da aba Agora.
-   * Aqui vem os 30 cancelados do iFood mais recentes do periodo; o agrupador
-   * so aproveita os que a tabela poe fora de Concluidos.
+   * A lista de `open` pede `sort=status`, e CANCELLED e o ultimo status do
+   * enum: com mais de 30 abertos, o "iFood negou" (e o cancelamento pedido
+   * pelo cliente num pedido ja cancelado) cai na pagina 2 -- some de
+   * "Precisa de voce", o ponto da aba nao acende e a aba fica sem numero.
+   * Aqui vem os cancelados de `open`, exatos (o servidor so devolve os que
+   * pedem voce), no mesmo periodo, marca e busca da lista.
    *
+   * `status` do servidor e UM valor (`order-query.dto.ts`): o entregue com
+   * pedido do cliente pendente ou com disputa continua dependendo da
+   * pagina 1 (a disputa ainda tem o selo da Central e a lista de disputas).
+   *
+   * Contra a API antiga (sem `view`), e a ponte de antes: os cancelados do
+   * iFood, e o agrupador so aproveita os que a tabela poe fora de Concluidos.
    * So quando o recorte pode conter um: sem status escolhido (ou CANCELLED),
    * origem livre ou iFood, sem mesa e sem "so atrasados".
    */
-  const cancelledBridgeParams = useMemo<OrdersQuery>(
+  const attentionParams = useMemo<OrdersQuery>(
     () => ({
       ...periodRange,
       status: "CANCELLED",
       origin: "IFOOD",
       search: deferredSearch || undefined,
+      view: viewSupported && periodRange.from ? "open" : undefined,
       limit: 30,
     }),
-    [deferredSearch, periodRange],
+    [deferredSearch, periodRange, viewSupported],
   );
-  const cancelledBridgeEnabled = Boolean(
+  const attentionEnabled = Boolean(
     token &&
     canView &&
     (filters.status === "ALL" || filters.status === "CANCELLED") &&
@@ -1012,10 +1105,14 @@ export function OrdersCenter({
     filters.tableId === "ALL" &&
     !filters.lateOnly,
   );
-  const cancelledBridgeQuery = useQuery({
-    queryKey: ["orders", "cancelled-bridge", cancelledBridgeParams],
-    queryFn: () => api.orders(token as string, cancelledBridgeParams),
-    enabled: cancelledBridgeEnabled,
+  const attentionQuery = useQuery({
+    queryKey: ["orders", "attention", attentionParams],
+    queryFn: () =>
+      api
+        .orders(token as string, attentionParams)
+        .then((result) => withQueueView(result, attentionParams.view))
+        .catch(rejectingOldApi),
+    enabled: attentionEnabled,
     // Cancelamento com problema nao corre contra relogio: a cadencia do resumo.
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
@@ -1032,10 +1129,9 @@ export function OrdersCenter({
       { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
       { key: ["orders", "ready", readyQueryParams], result: readyQuery },
       { key: ["orders", "decide", decideQueryParams], result: decideQuery },
-      {
-        key: ["orders", "cancelled-bridge", cancelledBridgeParams],
-        result: cancelledBridgeQuery,
-      },
+      { key: ["orders", "attention", attentionParams], result: attentionQuery },
+      { key: ["orders", "summary", doneSummaryParams], result: doneSummaryQuery },
+      { key: ["orders", "center", openPageParams], result: openPageQuery },
     ];
     for (const { key, result } of presented) {
       if (result.data === undefined || result.isPlaceholderData) continue;
@@ -1045,13 +1141,15 @@ export function OrdersCenter({
   }, [
     queryClient, visitDataQueries, listQueryParams, periodRange,
     scopedSummaryParams, readyQueryParams, decideQueryParams,
-    cancelledBridgeParams,
+    doneSummaryParams, openPageParams,
     listQuery.data, listQuery.isPlaceholderData,
     summaryQuery.data, summaryQuery.isPlaceholderData,
     scopedSummaryQuery.data, scopedSummaryQuery.isPlaceholderData,
+    doneSummaryQuery.data, doneSummaryQuery.isPlaceholderData,
+    openPageQuery.data, openPageQuery.isPlaceholderData,
     readyQuery.data, readyQuery.isPlaceholderData,
     decideQuery.data, decideQuery.isPlaceholderData,
-    cancelledBridgeQuery.data, cancelledBridgeQuery.isPlaceholderData,
+    attentionParams, attentionQuery.data, attentionQuery.isPlaceholderData,
   ]);
 
   /*
@@ -1139,15 +1237,12 @@ export function OrdersCenter({
     // Olha as DUAS fontes: com o grupo "Pronto para sair" vindo de consulta
     // propria, procurar so na lista paginada faria a linha de um pedido pronto
     // abrir com esqueleto — que parece lentidao do servidor e e a semente
-    // perdida. O mesmo vale para as consultas proprias de "Precisa de voce"
-    // (o rascunho e a ponte dos cancelados, Onda 2).
+    // perdida. O mesmo vale para a consulta propria do rascunho (Onda 2).
     initialData: () =>
       listQuery.data?.data.find((order) => order.id === selectedOrderId) ??
       readyQuery.data?.data.find((order) => order.id === selectedOrderId) ??
       decideQuery.data?.data.find((order) => order.id === selectedOrderId) ??
-      cancelledBridgeQuery.data?.data.find(
-        (order) => order.id === selectedOrderId,
-      ),
+      attentionQuery.data?.data.find((order) => order.id === selectedOrderId),
     initialDataUpdatedAt: () => listQuery.dataUpdatedAt,
     // staleTime: 0 e OBRIGATORIO com a semente acima: sem ele, a projecao da
     // lista contaria como "fresca", o refetch de complemento seria pulado e
@@ -1249,6 +1344,12 @@ export function OrdersCenter({
    * inteira uma vez por segundo, que e a cadencia do relogio das linhas.
    */
   const orders = useMemo(() => listQuery.data?.data ?? [], [listQuery.data]);
+  // Em Concluidos, a pagina de `open` entra nos grupos que a aba nao desenha:
+  // conta Agora e Agendados e acende o ponto de "Precisa de voce".
+  const openPageOrders = useMemo(
+    () => (queueView === "done" ? (openPageQuery.data?.data ?? []) : []),
+    [openPageQuery.data, queueView],
+  );
   const readyOrders = useMemo(
     () => readyQuery.data?.data ?? [],
     [readyQuery.data],
@@ -1258,10 +1359,9 @@ export function OrdersCenter({
     () => (decideEnabled ? (decideQuery.data?.data ?? []) : []),
     [decideEnabled, decideQuery.data],
   );
-  const cancelledBridgeOrders = useMemo(
-    () =>
-      cancelledBridgeEnabled ? (cancelledBridgeQuery.data?.data ?? []) : [],
-    [cancelledBridgeEnabled, cancelledBridgeQuery.data],
+  const attentionOrders = useMemo(
+    () => (attentionEnabled ? (attentionQuery.data?.data ?? []) : []),
+    [attentionEnabled, attentionQuery.data],
   );
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
@@ -1357,26 +1457,26 @@ export function OrdersCenter({
   const groups = useMemo<OrdersListGroup[]>(
     () =>
       buildOrdersGroups({
-        orders,
+        orders: openPageOrders.length > 0 ? [...orders, ...openPageOrders] : orders,
         readyOrders,
         draftOrders,
-        cancelledOrders: cancelledBridgeOrders,
+        attentionOrders,
         chip,
         now,
         disputeDeadlineByOrderId,
-        consumerCancellationByOrderId: NO_CONSUMER_CANCELLATIONS,
         summary: scopedSummaryQuery.data,
         coversList: summaryScope.coversList,
         // A ordenacao escolhida em Filtros vale fora de "Precisa de voce".
         operatorOrder: filters.sort !== "recent",
       }),
     [
-      cancelledBridgeOrders,
+      attentionOrders,
       chip,
       disputeDeadlineByOrderId,
       draftOrders,
       filters.sort,
       now,
+      openPageOrders,
       orders,
       readyOrders,
       scopedSummaryQuery.data,
@@ -1395,10 +1495,7 @@ export function OrdersCenter({
       // os tickets uma vez so, fora daqui.
       withTicketRows(groups, page === 1 ? queueTickets : [], {
         hasDeadline: (order) =>
-          orderRunningDeadline(order, {
-            disputeDeadlineByOrderId,
-            consumerCancellationByOrderId: NO_CONSUMER_CANCELLATIONS,
-          }) !== null,
+          orderRunningDeadline(order, { disputeDeadlineByOrderId }) !== null,
         arrivalOf: (order) =>
           Date.parse(order.sentAt ?? order.createdAt) || 0,
         scheduledAtOf: (order) =>
@@ -1449,6 +1546,60 @@ export function OrdersCenter({
   const queueCounts = useMemo(() => {
     const data = listQuery.data;
     if (!data) return { agora: null, agendados: null, concluidos: null };
+    const tickets = {
+      now: nowTicketCount,
+      scheduled: scheduledTicketCount,
+    };
+    /*
+     * COM RECORTE DO SERVIDOR: o `total` de cada recorte e o numero. A marca
+     * `queueView` da resposta diz de qual recorte ela e. A resposta anterior
+     * (placeholder, enquanto a nova chega) tem o total de OUTRO recorte ou de
+     * outro filtro: sem numero ate a resposta chegar.
+     */
+    if (data.queueView) {
+      const listFresh = !listQuery.isPlaceholderData;
+      const totals: Record<QueueView, number | null> = { open: null, done: null };
+      if (listFresh) totals[data.queueView] = data.total;
+      const openPage = openPageQuery.data;
+      if (
+        queueView === "done" &&
+        openPage?.queueView === "open" &&
+        !openPageQuery.isPlaceholderData
+      ) {
+        totals.open = openPage.total;
+      }
+      const doneSummary = doneSummaryQuery.data;
+      if (
+        queueView === "open" &&
+        summaryScope.coversList &&
+        doneSummary?.queueView === "done" &&
+        !doneSummaryQuery.isPlaceholderData
+      ) {
+        totals.done = doneSummary.total;
+      }
+      const openList =
+        data.queueView === "open"
+          ? listFresh
+            ? { page, data }
+            : null
+          : openPage?.queueView === "open" && !openPageQuery.isPlaceholderData
+            ? { page: 1, data: openPage }
+            : null;
+      return withTicketCounts(
+        viewQueueCounts({
+          groups,
+          openTotal: totals.open,
+          doneTotal: totals.done,
+          openWholeLoaded: Boolean(
+            openList &&
+              openList.page === 1 &&
+              openList.data.data.length >= openList.data.total,
+          ),
+          screenOnly: Boolean(chip),
+        }),
+        tickets,
+      );
+    }
     const summary =
       summaryScope.coversList && !scopedSummaryQuery.isPlaceholderData
         ? scopedSummaryQuery.data
@@ -1456,7 +1607,7 @@ export function OrdersCenter({
     return withTicketCounts(
       exactQueueCounts({
         groups,
-        loaded: [...orders, ...readyOrders, ...draftOrders, ...cancelledBridgeOrders],
+        loaded: [...orders, ...readyOrders, ...draftOrders, ...attentionOrders],
         summary,
         wholeLoaded: page === 1 && data.data.length >= data.total,
       }),
@@ -1465,12 +1616,19 @@ export function OrdersCenter({
   }, [
     nowTicketCount,
     scheduledTicketCount,
-    cancelledBridgeOrders,
+    attentionOrders,
+    chip,
+    doneSummaryQuery.data,
+    doneSummaryQuery.isPlaceholderData,
     draftOrders,
     groups,
     listQuery.data,
+    listQuery.isPlaceholderData,
+    openPageQuery.data,
+    openPageQuery.isPlaceholderData,
     orders,
     page,
+    queueView,
     readyOrders,
     scopedSummaryQuery.data,
     scopedSummaryQuery.isPlaceholderData,
@@ -1478,18 +1636,43 @@ export function OrdersCenter({
   ]);
   /** O numero da fila que esta na tela: a aba, ou as tres juntas na busca. */
   const queueCount = searching ? searchQueueCount(queueCounts) : queueCounts[tab];
+  /*
+   * O PAGINADOR ANDA PELO RECORTE DO SERVIDOR: sem a divisao exata entre Agora
+   * e Agendados, o "N pedidos" de Agora e o total de `open` (o que as setas
+   * percorrem, agendados inclusive). Agendados nao herda esse total: ele nao
+   * e dela. Atalho de tela e resposta anterior (placeholder) nao contam. O
+   * vazio continua lendo so o numero exato da aba (`queueCount`).
+   */
+  const pagerCount =
+    queueCount ??
+    (!searching &&
+    !chip &&
+    tab !== "agendados" &&
+    !listQuery.isPlaceholderData &&
+    listQuery.data?.queueView &&
+    listQuery.data.queueView === queueView
+      ? listQuery.data.total
+      : null);
 
   /*
    * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
    * autoritativa: abrir a Central com dez pedidos antigos na tela nao e
    * "chegaram agora". Ele vale 120 s, ou ate o operador abrir o pedido.
+   *
+   * E A PRIMEIRA LEITURA DE CADA RECORTE (Onda 2, PR B): a lista de Agora
+   * nunca traz encerrado, entao a primeira ida a Concluidos traria so ids
+   * nunca vistos -- e acenderia "Novo" em todos. Recorte novo so registra;
+   * "Novo" e o id que aparece num recorte que ja estava carregado.
    */
   useEffect(() => {
     if (!listQuery.data) return;
     const ids = listQuery.data.data.map((order) => order.id);
     const seen = seenOrderIdsRef.current;
     seenOrderIdsRef.current = new Set([...(seen ?? []), ...ids]);
-    if (!seen) return;
+    const recorte = listQuery.data.queueView ?? "*";
+    const firstOfRecorte = !seenQueueViewsRef.current.has(recorte);
+    seenQueueViewsRef.current.add(recorte);
+    if (!seen || firstOfRecorte) return;
     const arrived = ids.filter((id) => !seen.has(id));
     if (arrived.length === 0) return;
     const until = Date.now() + 120_000;
@@ -1589,7 +1772,7 @@ export function OrdersCenter({
     (acceptChip?.count ?? 0) +
     (disputeChip?.count ?? 0) +
     (summaryQuery.data?.lateCount ?? 0) +
-    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS) +
+    attentionInHand(groups) +
     // O pedido do link esperando aceite tambem pede voce (Onda 2). Sem
     // permissao a lista e vazia; a lente de marca vale como para o aceite.
     (ticketBrandMatches
@@ -1680,7 +1863,7 @@ export function OrdersCenter({
     ready: ordersRowSourceOf(readyQuery),
     disputes: ordersRowSourceOf(disputesQuery),
     decide: ordersRowSourceOf(decideQuery),
-    cancelled: ordersRowSourceOf(cancelledBridgeQuery),
+    attention: ordersRowSourceOf(attentionQuery),
   };
   /** O recorte em vigor, sem a pagina do servidor. */
   const listScopeKey = [
@@ -1693,6 +1876,8 @@ export function OrdersCenter({
     deferredSearch,
     filters.period,
     listSort,
+    // A aba e um recorte do servidor: trocar de aba nao e evento de operacao.
+    queueView ?? "",
     ordersRowSourcesKey(listSources),
   ].join("|");
   const listLayoutKey = `${listScopeKey}|${page}`;
@@ -1739,7 +1924,7 @@ export function OrdersCenter({
     listQuery,
     summaryQuery,
     ...(decideEnabled ? [decideQuery] : []),
-    ...(cancelledBridgeEnabled ? [cancelledBridgeQuery] : []),
+    ...(attentionEnabled ? [attentionQuery] : []),
   ];
   const ordersHasData =
     listQuery.data !== undefined && summaryQuery.data !== undefined;
@@ -2428,7 +2613,6 @@ export function OrdersCenter({
                 newOrderIds={newOrderIds}
                 landing={landing}
                 disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-                consumerCancellationByOrderId={NO_CONSUMER_CANCELLATIONS}
                 visibleIds={queue.visibleIds}
                 /*
                  * O VAZIO SO AFIRMA COM PROVA: a contagem exata igual a zero.
@@ -2458,14 +2642,15 @@ export function OrdersCenter({
                   servidor, entao nenhum pedido do recorte fica sem caminho. */}
               {queue.showPager && (
                 <div className="orders-pagination">
-                  {/* A troca de pagina e anunciada; o N so quando e exato. */}
+                  {/* A troca de pagina e anunciada; o N so quando e exato
+                      (o da aba, ou o total do recorte que as setas andam). */}
                   <span className="orders-pagination-label" aria-live="polite">
                     {t("orders.center.pageOf", {
                       page: queue.page + 1,
                       total: queue.pages,
                     })}
-                    {queueCount !== null
-                      ? ` · ${t("orders.center.ordersCount", { count: queueCount })}`
+                    {pagerCount !== null
+                      ? ` · ${t("orders.center.ordersCount", { count: pagerCount })}`
                       : null}
                   </span>
                   <button

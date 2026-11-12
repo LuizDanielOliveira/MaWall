@@ -15,7 +15,6 @@ import {
   orderNextAction,
   orderRowState,
   situationOutranksDelay,
-  type ConsumerCancellationEntry,
   type OrderNextActionInput,
 } from "./orders-next-action";
 import {
@@ -126,7 +125,6 @@ export const OrderCard = memo(function OrderCard({
   landing,
   deliveredBy,
   disputeDeadlineByOrderId,
-  consumerCancellationByOrderId,
   onSelect,
 }: {
   order: Order;
@@ -157,12 +155,6 @@ export const OrderCard = memo(function OrderCard({
    * linha e o agrupador discordarem sobre o mesmo pedido — em dinheiro.
    */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
-  /**
-   * Cancelamentos pedidos pelo CLIENTE, por pedido. O MAPA, como o da
-   * disputa, e lido pela mesma funcao que o agrupador usa. Hoje chega vazio:
-   * a lista ainda nao traz o estado.
-   */
-  consumerCancellationByOrderId?: ReadonlyMap<string, ConsumerCancellationEntry>;
   /** Recebe o id: o chamador passa a MESMA funcao para todas as linhas. */
   onSelect: (orderId: string) => void;
 }) {
@@ -200,7 +192,9 @@ export const OrderCard = memo(function OrderCard({
     // A disputa vem da MESMA leitura que o agrupador usa. Escrever
     // `disputeOpen` aqui foi a terceira leitura divergente do mesmo pedido.
     ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
-    ...orderConsumerCancellationOf(order.id, consumerCancellationByOrderId),
+    // O cancelamento pedido pelo CLIENTE vem na propria linha da lista, lido
+    // pela MESMA funcao que o agrupador usa.
+    ...orderConsumerCancellationOf(order),
     acceptanceDeadlineMs: acceptanceDeadline,
     late,
     scheduledAheadAt:

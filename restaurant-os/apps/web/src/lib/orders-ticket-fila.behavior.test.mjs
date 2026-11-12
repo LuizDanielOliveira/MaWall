@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { assertViewAccepted, inQueueView } from "./test-support/orders-queue-view-fake.mjs";
 
 /*
  * O PEDIDO DO LINK QUE ESPERA ACEITE ENTRA NA FILA (Onda 2, passo 11).
@@ -183,14 +184,17 @@ test("o numero dos tickets e exato ou nao existe", () => {
 
 function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
   const calls = [];
+  const summaryCalls = [];
   const inboxCalls = [];
   const matches = (query) => (row) =>
     (!query.status || row.status === query.status) &&
     (!query.origin || row.origin === query.origin) &&
-    (!query.search || row.id.includes(query.search));
+    (!query.search || row.id.includes(query.search)) &&
+    inQueueView(query.view)(row);
   const transport = {
     async orders(_token, query) {
       calls.push(query);
+      assertViewAccepted(query);
       const rows = all.filter(matches(query));
       rows.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
       const limit = query.limit ?? 30;
@@ -198,9 +202,13 @@ function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
       return { data: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit };
     },
     async ordersSummary(_token, query) {
+      summaryCalls.push(query);
+      assertViewAccepted(query);
       const byStatus = {};
-      for (const row of all.filter(matches(query))) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
-      return { total: all.length, totalCents: 0, lateCount: 0, byStatus, byOrigin: {} };
+      const scoped = all.filter(matches(query));
+      for (const row of scoped) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
+      // Com `view`, o total e o do recorte (o numero da aba).
+      return { total: query.view ? scoped.length : all.length, totalCents: 0, lateCount: 0, byStatus, byOrigin: {} };
     },
     async channelDisputes() {
       return [];
@@ -224,7 +232,7 @@ function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
       return key in target ? target[key] : async () => [];
     },
   });
-  return { api, calls, inboxCalls };
+  return { api, calls, summaryCalls, inboxCalls };
 }
 
 async function mountOrders(all, options = {}) {
@@ -482,6 +490,24 @@ test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque
       (scheduled.querySelector(".order-next-chip")?.textContent ?? "").startsWith("orders.channelSchedule.queueChip"),
       "o agendado nao diz a hora combinada",
     );
+    // Com `promotesAt` do servidor (D5), o agendado diz quando entra na fila
+    // de agora ("abre as 20:55"), no lugar da hora combinada; sem ele, a hora
+    // combinada (acima).
+    const promotesAt = new Date(NOW + 80 * 60_000).toISOString();
+    const comPromocao = withTicketRows([], queueTicketsOf({
+      now: [],
+      scheduled: [ticket("t5", 1, { scheduledFor: new Date(NOW + 7_200_000).toISOString(), promotesAt })],
+      scope: { origin: "ALL", search: "", chip: null },
+    }), { hasDeadline: () => false, arrivalOf: () => 0, scheduledAtOf: () => null });
+    await view.render({ ...props, groups: comPromocao });
+    const abre = view.element.querySelector('.order-row[data-flip-id="ticket:t5"] .order-row-right > .order-row-clock');
+    assert.ok(abre, "o agendado com promotesAt nao disse quando abre");
+    assert.equal(abre.textContent, `orders.queueRow.opensAt:${JSON.stringify({ time: promotesAt })}`);
+    assert.ok(
+      !view.element.querySelector('.order-row[data-flip-id="ticket:t5"] .order-next-chip'),
+      "o agendado com promotesAt repetiu a hora combinada",
+    );
+    await view.render(props);
     // O agendado ja promovido para a fila de agora: a hora marcada, nunca o
     // "ha N min" contado da criacao.
     // A falha da decisao fica na linha do ticket.

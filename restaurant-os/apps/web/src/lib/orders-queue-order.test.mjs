@@ -90,27 +90,25 @@ test("prazo mais curto primeiro, seja de que tipo for; os sem prazo depois, o ma
   assert.equal(decidir.deadline, daqui(2));
 });
 
-test("o prazo do cancelamento pedido pelo cliente entra na mesma conta", () => {
-  const ordem = sortWithinGroup(
-    "decidir",
-    [rascunho("aceite", 2), pedido("cliente", { origin: "IFOOD", createdAt: ha(50) })],
-    {
-      consumerCancellationByOrderId: new Map([
-        ["cliente", { pending: true, expiresAt: daqui(1) }],
-      ]),
-    },
-  );
+test("o prazo do cancelamento pedido pelo cliente (da linha da lista) entra na mesma conta", () => {
+  const cliente = (pending) =>
+    pedido("cliente", {
+      origin: "IFOOD",
+      createdAt: ha(50),
+      channelLink: {
+        externalStatus: "CFM",
+        consumerCancellation: {
+          state: pending ? "PENDING" : "DECISION_SENT",
+          pending,
+          requestedAt: ha(1),
+          expiresAt: daqui(1),
+        },
+      },
+    });
+  const ordem = sortWithinGroup("decidir", [rascunho("aceite", 2), cliente(true)]);
   assert.deepEqual(ordem.map((order) => order.id), ["cliente", "aceite"]);
   // Ja respondido nao corre mais: o aceite volta para a frente.
-  const respondido = sortWithinGroup(
-    "decidir",
-    [pedido("cliente", { origin: "IFOOD", createdAt: ha(50) }), rascunho("aceite", 2)],
-    {
-      consumerCancellationByOrderId: new Map([
-        ["cliente", { pending: false, expiresAt: daqui(1) }],
-      ]),
-    },
-  );
+  const respondido = sortWithinGroup("decidir", [cliente(false), rascunho("aceite", 2)]);
   assert.deepEqual(respondido.map((order) => order.id), ["aceite", "cliente"]);
 });
 
