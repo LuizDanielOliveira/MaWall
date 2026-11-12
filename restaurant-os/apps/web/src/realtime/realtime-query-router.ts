@@ -167,6 +167,7 @@ export function invalidateOperationalQueries(
   let capabilitiesChanged = false;
   let deliveriesChanged = false;
   let courierPositionChanged = false;
+  let billPaidChanged = false;
 
   for (const event of eventNames) {
     const tableEvent =
@@ -275,6 +276,19 @@ export function invalidateOperationalQueries(
       billKeys.forEach((key) => keys.add(key));
     }
 
+    // O DINHEIRO QUE ENTROU NA CONTA MUDA O CARIMBO DO PEDIDO (PR S2,
+    // 12/11/2026). A lista e o detalhe de Pedidos trazem `bill.paidCents`, e
+    // o pedido do link pago no link fica "PAGO NO LINK -- conferir no caixa"
+    // ate a conta registrar. So os dois eventos que mexem no pago, e so a
+    // lista e o detalhe (chave composta): resumo e filas de pronto nao leem
+    // o pago.
+    if (
+      event === "bill.payment_registered" ||
+      event === "bill.payment_reversed"
+    ) {
+      billPaidChanged = true;
+    }
+
     if (inventoryEvent) {
       inventoryKeys.forEach((key) => keys.add(key));
       addAiKeys([["brain", "stock"]]);
@@ -367,6 +381,11 @@ export function invalidateOperationalQueries(
     // lista de entregadores; a invalidacao estreita so entra quando o lote e
     // SO posicao.
     void invalidateCourierPositionQueries(queryClient);
+  }
+  // Um evento de pedido no mesmo lote ja rele todo `orders`.
+  if (billPaidChanged && !keys.has("orders")) {
+    void invalidateOperationalQuery(queryClient, { queryKey: ["orders", "center"] });
+    void invalidateOperationalQuery(queryClient, { queryKey: ["orders", "detail"] });
   }
   if (capabilitiesChanged) {
     void invalidateOperationalQuery(queryClient, {
