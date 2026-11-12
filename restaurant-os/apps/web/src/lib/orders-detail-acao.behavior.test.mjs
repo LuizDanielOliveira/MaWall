@@ -716,6 +716,29 @@ test("1b: 'Reabrir pedido' lider em tinta, como o confirmar destrutivo", async (
   );
   assert.ok(tinta, "o Reabrir lider ficou na cor de destaque");
   assert.match(tinta[2], /color:\s*var\(--ros-canvas\)/);
+  // E ocupa a linha, como todo lider da coluna: a moldura antiga da secao
+  // (`justify-self: start`) o deixava encostado a esquerda, estreito.
+  const largo = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+    ([, seletor, corpo]) =>
+      seletor.includes(".channel-cancel-reopen .ds-btn-primary[data-lead-action]") &&
+      /justify-self:\s*stretch/.test(corpo),
+  );
+  assert.ok(largo, "o Reabrir lider continua estreito, encostado a esquerda");
+});
+
+test("1b: a recusa pela linha do tempo com o rotulo de OUTRO estado continua com o titulo", async () => {
+  // O rotulo diz "sem resposta" e a secao da recusa abre pelo evento: sem o
+  // titulo, "A recusa vale aqui..." ficava sem o fato que a explica.
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({
+      cancellation: cancelamento({ state: "UNCONFIRMED_BY_PARTNER" }),
+      timeline: [{ fullCode: "CANCELLATION_REQUEST_FAILED", at: ago(1) }],
+    }),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.ok(coluna.includes(i18n.t("orders.channelCancel.refusedBody")), "a secao da recusa nao abriu: o caso nao prova nada");
+  assert.ok(coluna.includes(i18n.t("orders.channelCancel.refusedTitle")), "a recusa ficou sem o titulo");
 });
 
 /*
@@ -838,6 +861,33 @@ test("3a: o iFood de frota propria pronto nao ganha a linha 'Falta despachar' (s
   assert.ok(!textOf(markup).includes(i18n.t("orders.queueRow.awaitDispatch")));
   assert.ok(!findRecorded(temClasse("order-storefront-run")), "o iFood ganhou o bloco da loja");
   assert.ok(!textOf(markup).includes(i18n.t("nav.delivery.label")));
+});
+
+test("3b: loja em rota: o numero grande diz 'Saiu ha' com a hora em que a corrida saiu, a mesma da linha", async () => {
+  const emRota = (dispatchedAt) =>
+    loja({
+      status: "READY",
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "DISPATCHED", dispatchedAt, deliveryFeeCents: 700, courierId: "c1" },
+    });
+  const text = textOf(await painel(emRota(ago(8)), logistica()));
+  assert.ok(text.includes(i18n.t("orders.detail.lead.dispatchedSince")), "a loja em rota ficou sem 'Saiu ha'");
+  assert.ok(text.includes(i18n.t("orders.detail.lead.minutes", { count: 8 })), "o numero nao e o da saida da corrida");
+  // Sem a hora da saida, sem relogio inventado.
+  const semHora = textOf(await painel(emRota(null), logistica()));
+  assert.ok(!semHora.includes(i18n.t("orders.detail.lead.dispatchedSince")), "'Saiu ha' sem hora de saida");
+});
+
+test("3b: no iFood, a coleta registrada pelo parceiro continua valendo antes da hora da corrida local", async () => {
+  const markup = await painel(
+    pedido({
+      channel: "DELIVERY",
+      channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "IFOOD", externalStatus: "DSP", cancellation: null },
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "DISPATCHED", dispatchedAt: ago(3), deliveryFeeCents: 0, courierId: null },
+    }),
+    logistica({ deliveredBy: "IFOOD", timeline: [{ fullCode: "COLLECTED", at: ago(7) }] }),
+  );
+  const text = textOf(markup);
+  assert.ok(text.includes(i18n.t("orders.detail.lead.minutes", { count: 7 })), "a coleta do iFood perdeu para a corrida local");
 });
 
 test("2a (D8): o prazo da frente tem 68 px; o numero grande dos outros relogios continua 46 px", async () => {

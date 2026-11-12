@@ -192,3 +192,52 @@ test("L6 (D6): loja online pronta com corrida e sem despacho diz 'Falta despacha
   assert.deepEqual(situacao(html), { tone: "warning", text: "Falta despachar" });
   assert.ok(!/pronto há/i.test(semTags(html)), "a linha ainda diz 'pronto ha'");
 });
+
+/*
+ * L7. A SITUACAO QUE DIZ O QUE FALTA VENCE O ATRASO (prototipo, `rowInfo`). A
+ * tabela ja dizia "sem corrida vence o atraso", mas a linha punha "Atrasado"
+ * (e "Critico") na frente: o pedido que ninguem vai levar parecia so atrasado.
+ */
+test("L7: loja sem corrida E atrasada (ou critica) diz 'Sem corrida', nunca so 'Atrasado'", async () => {
+  for (const minutos of [25, 70]) {
+    const html = await linha(
+      pedido({
+        origin: "PUBLIC_LINK",
+        channel: "DELIVERY",
+        status: "IN_PREPARATION",
+        createdAt: ha(minutos),
+        sentAt: ha(minutos),
+        delivery: null,
+      }),
+    );
+    // O pedido esta mesmo atrasado: a linha leva a tinta do atraso.
+    assert.ok(/class="[^"]*\bis-late\b/.test(html), `${minutos} min: o caso nao ficou atrasado`);
+    assert.deepEqual(situacao(html), { tone: "danger", text: "Sem corrida" }, `${minutos} min`);
+    const texto = semTags(html);
+    assert.ok(!texto.includes("Atrasado"), `${minutos} min: 'Atrasado' por cima de 'Sem corrida'`);
+    assert.ok(!texto.includes("Crítico"), `${minutos} min: 'Critico' por cima de 'Sem corrida'`);
+    // A idade continua ao lado da situacao.
+    assert.ok(texto.includes(`há ${minutos} min`) || /há \d+ ?h/.test(texto), texto);
+  }
+});
+
+test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de frota propria continua 'Atrasado'", async () => {
+  const pronto = (extra) =>
+    pedido({
+      status: "READY",
+      createdAt: ha(30),
+      sentAt: ha(30),
+      kitchenTickets: [{ id: "k1", status: "READY", readyAt: ha(3), createdAt: ha(30), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+      ...extra,
+    });
+  const loja = await linha(pronto({ origin: "PUBLIC_LINK", delivery: { id: "d1", status: "PENDING" } }));
+  assert.ok(/class="[^"]*\bis-late\b/.test(loja), "o caso da loja nao ficou atrasado");
+  assert.deepEqual(situacao(loja), { tone: "warning", text: "Falta despachar" });
+  assert.ok(!semTags(loja).includes("Atrasado"), "'Atrasado' por cima de 'Falta despachar'");
+
+  const ifood = await linha(
+    pronto({ channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
+  );
+  assert.ok(semTags(ifood).includes("Atrasado"), "o atraso do iFood sumiu da linha");
+  assert.ok(situacao(ifood) === null, "o iFood ganhou a situacao da loja");
+});

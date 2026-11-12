@@ -365,7 +365,14 @@ export function orderGroup(input: OrderNextActionInput): OrderGroupKey {
   // 3. Terminais — com duas excecoes: o cancelamento que o iFood nao fechou
   //    (o pedido pode estar vivo la) e o 6374.
   if (order.status === "CANCELLED") {
-    return cancellationProblemOf(order) ? "decidir" : "concluidos";
+    // A SAIDA E UM FATO DO PARCEIRO: enquanto o iFood nao encerra o pedido
+    // (concluiu ou cancelou), ele pode estar vivo la e pede voce. Encerrado,
+    // nao ha mais o que tratar -- sem esta saida o "iFood nao avisado", que o
+    // servidor nao deixa reabrir (`canReopen` so vale para comando recusado),
+    // ficava em "Precisa de voce" ate o periodo virar, com o ponto aceso.
+    return cancellationProblemOf(order) && !channelOrderClosedByPartner(order)
+      ? "decidir"
+      : "concluidos";
   }
   if (order.status === "DELIVERED") {
     if (isUndispatchedChannelDelivery(order)) return "prontos";
@@ -545,6 +552,23 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
       };
     }
   }
+}
+
+/**
+ * A SITUACAO QUE VENCE O ATRASO NA LINHA (prototipo aprovado, `rowInfo`). "Sem
+ * corrida" e o "Falta despachar" da loja online dizem O QUE FALTA; com
+ * "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado. A
+ * condicao do despacho e a MESMA que troca o rotulo na tabela (so a loja
+ * online; o iFood de frota propria continua com "pronto ha").
+ */
+export function situationOutranksDelay(
+  action: Pick<OrderNextAction, "kind">,
+  order: Pick<Order, "origin">,
+): boolean {
+  return (
+    action.kind === "noRun" ||
+    (action.kind === "awaitDispatch" && order.origin === "PUBLIC_LINK")
+  );
 }
 
 export function orderNextAction(

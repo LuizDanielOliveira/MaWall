@@ -241,9 +241,13 @@ test("o card da lista da UM chip so: o de aceite ganha a vaga do de atraso", () 
   // (disputa, cancelamento do cliente; Onda 2) -> critico -> atrasado -> nada.
   assert.match(
     card,
-    /\{acceptanceSla \? \([\s\S]*?\) : moneyDecision \? \([\s\S]*?\) : critical \? \([\s\S]*?\) : late \? \([\s\S]*?\) : null\}/,
+    /\{acceptanceSla \? \([\s\S]*?\) : moneyDecision \? \([\s\S]*?\) : showCritical \? \([\s\S]*?\) : showLate \? \([\s\S]*?\) : null\}/,
     "o rodape do card precisa continuar excludente entre aceite e atraso",
   );
+  // O critico e o atrasado da palavra sao os do pedido, menos quando a
+  // situacao diz o que falta ("Sem corrida", "Falta despachar"): ai ela fala.
+  assert.match(card, /const showCritical = critical && !situationFirst;/);
+  assert.match(card, /const showLate = late && !situationFirst;/);
   // E o cronometro de aceite so existe enquanto o pedido esta em DRAFT.
   assert.match(card, /order\.origin === "IFOOD" && order\.status === "DRAFT"/);
 });

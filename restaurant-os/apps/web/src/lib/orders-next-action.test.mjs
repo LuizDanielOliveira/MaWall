@@ -35,6 +35,7 @@ const {
   orderGroup,
   orderNextAction,
   orderRowState,
+  situationOutranksDelay,
   ticketNextAction,
 } = await import(
   "../components/orders/orders-next-action.ts"
@@ -942,6 +943,50 @@ test("O1: o cancelamento que o iFood nao fechou pede voce; o pedido sem resposta
     orderNextAction({ ...cancelado("REFUSED_BY_PARTNER"), disputeOpen: true }).kind,
     "dispute",
   );
+});
+
+test("O1b: o cancelamento que o iFood nao fechou sai de 'Precisa de voce' quando o parceiro encerra o pedido", () => {
+  const cancelado = (cancellation, externalStatus) => ({
+    order: pedido({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "CANCELLED",
+      channelLink: { externalStatus, cancellation },
+    }),
+  });
+  const PROBLEMAS = [
+    "REFUSED_BY_PARTNER",
+    "UNCONFIRMED_BY_PARTNER",
+    "NOT_DELIVERED_TO_PARTNER",
+  ];
+  for (const state of PROBLEMAS) {
+    // Vivo no iFood (aceito, despachado, ou sem status): pede voce.
+    for (const vivo of ["CONFIRMED", "DSP", "DISPATCHED", null]) {
+      assert.equal(orderGroup(cancelado(state, vivo)), "decidir", `${state} vivo (${vivo})`);
+    }
+    // O iFood encerrou (concluiu ou cancelou), nos dois vocabularios: nao ha
+    // mais pedido vivo la para tratar. "iFood nao avisado" nao tem "Reabrir"
+    // no servidor; sem esta saida ele ficava no grupo ate o periodo virar.
+    for (const encerrado of ["CONCLUDED", "CON", "CANCELLED", "CAN"]) {
+      const entrada = cancelado(state, encerrado);
+      assert.equal(orderGroup(entrada), "concluidos", `${state} encerrado (${encerrado})`);
+      const acao = orderNextAction(entrada);
+      assert.equal(acao.group, "concluidos", `${state} encerrado (${encerrado}): tabela`);
+      assert.equal(acao.kind, "cancelled", `${state} encerrado (${encerrado}): passo`);
+    }
+  }
+});
+
+test("O2b: 'Sem corrida' e o 'Falta despachar' da loja vencem o atraso na linha; o resto nao", () => {
+  const loja = { origin: "PUBLIC_LINK" };
+  const ifood = { origin: "IFOOD" };
+  assert.equal(situationOutranksDelay({ kind: "noRun" }, loja), true);
+  assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, loja), true);
+  // O iFood de frota propria continua com "pronto ha" (e com o atraso).
+  assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, ifood), false);
+  for (const kind of ["inProduction", "enRoute", "awaitCourier", "handToCustomer", "draft"]) {
+    assert.equal(situationOutranksDelay({ kind }, loja), false, kind);
+  }
 });
 
 test("O2: entrega da loja online sem corrida viva diz 'Sem corrida' -- e vence o atraso", () => {

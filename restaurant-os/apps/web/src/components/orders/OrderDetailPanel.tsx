@@ -1689,10 +1689,14 @@ export function OrderDetailPanel({
     readyAt: orderReadyAt(order),
     arrivedAt: order.sentAt ?? order.createdAt,
     // "Saiu ha N min": a coleta registrada pelo iFood (a mesma hora do passo
-    // "Saiu para entrega" do caminho). Sem o evento, sem relogio.
+    // "Saiu para entrega" do caminho) ou, na entrega da casa e da loja online,
+    // a hora em que a corrida saiu -- a MESMA que a linha da fila le. Sem
+    // nenhuma das duas, sem relogio.
     dispatchedAt:
       [...timelineEvents].reverse().find((event) => event.fullCode === "COLLECTED")
-        ?.at ?? null,
+        ?.at ??
+      order.delivery?.dispatchedAt ??
+      null,
   };
   const nextAction = orderNextAction(nextActionInput);
   /*
@@ -3104,10 +3108,11 @@ export function OrderDetailPanel({
                 className="order-detail-section channel-cancel-refused"
                 role="alert"
               >
-                {/* Com o rotulo da coluna (chip) ja dizendo a recusa, o titulo
-                    repetiria a frase (1b): ele so fala quando a recusa veio
-                    so da linha do tempo, sem estado. */}
-                {cancelChipState ? null : (
+                {/* Com o rotulo da coluna (chip) ja dizendo a RECUSA, o titulo
+                    repetiria a frase (1b). Com outro rotulo (a recusa veio da
+                    linha do tempo e o estado diz "sem resposta" ou "pedido"),
+                    ou sem rotulo nenhum, o titulo e quem diz o fato. */}
+                {cancelChipState === "REFUSED_BY_PARTNER" ? null : (
                   <strong>{t("orders.channelCancel.refusedTitle")}</strong>
                 )}
                 <p className="channel-code-result is-unavailable">

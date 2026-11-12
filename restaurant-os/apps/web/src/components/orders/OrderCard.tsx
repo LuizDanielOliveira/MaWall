@@ -14,6 +14,7 @@ import {
   orderDisputeOf,
   orderNextAction,
   orderRowState,
+  situationOutranksDelay,
   type ConsumerCancellationEntry,
   type OrderNextActionInput,
 } from "./orders-next-action";
@@ -235,6 +236,14 @@ export const OrderCard = memo(function OrderCard({
           })
         : t(next.labelKey)
       : null;
+  /*
+   * "SEM CORRIDA" E "FALTA DESPACHAR" VENCEM O ATRASO (prototipo aprovado). A
+   * linha atrasada dizia so "Atrasado" e escondia que ninguem vai levar o
+   * pedido. A tinta de atraso da linha continua; o que muda e a palavra.
+   */
+  const situationFirst = situationOutranksDelay(next, order);
+  const showCritical = critical && !situationFirst;
+  const showLate = late && !situationFirst;
   const chips = moneyChips(order);
   const conclusion = channelConclusionOf(order);
   /*
@@ -247,7 +256,7 @@ export const OrderCard = memo(function OrderCard({
     Boolean(acceptanceSla) ||
     (moneyDecision !== null
       ? clock !== null
-      : !late && !critical && clock !== null);
+      : !showLate && !showCritical && clock !== null);
   /*
    * O CANCELAMENTO DE CANAL SAIU DOS SELOS (Onda 2). Ele abria uma terceira
    * faixa em todo cancelado do iFood, com um selo azul; agora o estado e o
@@ -322,21 +331,21 @@ export const OrderCard = memo(function OrderCard({
             <span className="order-next-chip" data-tone={next.tone}>
               {moneyDecision}
             </span>
-          ) : critical ? (
+          ) : showCritical ? (
             <strong className="order-delay critical">
               {t("orders.card.critical")}
             </strong>
-          ) : late ? (
+          ) : showLate ? (
             <strong className="order-delay">{t("orders.card.late")}</strong>
           ) : null}
-          {!acceptanceSla && !moneyDecision && !critical && !late && clock && (
+          {!acceptanceSla && !moneyDecision && !showCritical && !showLate && clock && (
             <span className="order-row-clock" data-tone={clock.tone}>
               {clock.text}
             </span>
           )}
           {/* Sem relogio, a situacao fala no lugar do tempo ("Despachar",
               "Rascunho"): o proximo passo da MESMA tabela do detalhe. */}
-          {!acceptanceSla && !moneyDecision && !critical && !late && !clock && (
+          {!acceptanceSla && !moneyDecision && !showCritical && !showLate && !clock && (
             <span className="order-next-chip" data-tone={next.tone}>
               {t(next.labelKey)}
             </span>

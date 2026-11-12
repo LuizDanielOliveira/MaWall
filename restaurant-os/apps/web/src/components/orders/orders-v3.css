@@ -3238,6 +3238,12 @@
   color: var(--ros-text-muted);
 }
 
+/* "Reabrir pedido" lider ocupa a linha, como todo lider da coluna (prototipo
+   `ifood-cancel-negado`): a moldura antiga o deixava encostado a esquerda. */
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action] {
+  justify-self: stretch;
+}
+
 /* Os prazos da disputa e do cancelamento do cliente: grandes, no alto. */
 .orders-center .order-action .channel-dispute-header {
   display: flex;
