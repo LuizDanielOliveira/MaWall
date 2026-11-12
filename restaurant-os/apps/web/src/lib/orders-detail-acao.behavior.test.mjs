@@ -675,6 +675,40 @@ test("1b: cancelamento pedido ao iFood e dito uma vez; 'Pedido por Luiz · HH:MM
   assert.ok(coluna.includes(i18n.t("orders.detail.path.cancelRequested")), "o caminho perdeu o passo de agora");
 });
 
+/*
+ * A3 (Onda 3): o caminho do detalhe diz QUEM cancelou. iFood nem avisado:
+ * "Cancelado só aqui"; o iFood cancelou: "Cancelado no iFood". Os textos vem
+ * da parte da rota (`parts/*.ordersQueue.ts`), registrada pelo painel.
+ */
+const caminhoDe = (markup) => {
+  const de = markup.indexOf('<ol class="order-path"');
+  assert.ok(de >= 0, "o caminho do pedido nao montou");
+  return textOf(markup.slice(de, markup.indexOf("</ol>", de)));
+};
+
+test("A3: iFood nem avisado, o caminho diz 'Cancelado só aqui' e nao 'Cancelamento pedido'", async () => {
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({ cancellation: cancelamento({ state: "NOT_DELIVERED_TO_PARTNER" }) }),
+  );
+  const caminho = caminhoDe(markup);
+  assert.ok(caminho.includes("Cancelado só aqui"), `o caminho nao diz 'Cancelado só aqui': ${caminho}`);
+  assert.ok(!caminho.includes(i18n.t("orders.detail.path.cancelRequested")), "o caminho diz que o cancelamento foi pedido ao iFood");
+});
+
+test("A3: o iFood cancelou, o caminho diz 'Cancelado no iFood' e nao so 'Cancelado'", async () => {
+  const markup = await painel(
+    pedido({
+      status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [],
+      channelLink: { orderTiming: "IMMEDIATE", deliveredBy: null, cancellation: "CANCELLED_BY_PARTNER", externalStatus: "CAN" },
+    }),
+    logistica({ cancellation: cancelamento({ state: "CANCELLED_BY_PARTNER" }) }),
+  );
+  const caminho = caminhoDe(markup);
+  assert.ok(caminho.includes("Cancelado no iFood"), `o caminho nao diz 'Cancelado no iFood': ${caminho}`);
+  assert.ok(!caminho.includes("orders."), "o caminho mostra a chave crua");
+});
+
 test("1b: negado com rotulo: a recusa e dita uma vez e 'Reabrir pedido' e o unico lider", async () => {
   const markup = await painel(
     pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
@@ -747,7 +781,7 @@ test("1b: a recusa pela linha do tempo com o rotulo de OUTRO estado continua com
  * O rotulo e chave propria da parte da rota (D7), nunca recorte de frase.
  */
 const PRAZO_GRANDE =
-  /<span class="channel-dispute-deadline"><span class="channel-dispute-eyebrow">([^<]+)<\/span><strong class="channel-dispute-countdown">([^<]+)<\/strong><\/span>/g;
+  /<span class="channel-dispute-deadline"><span class="channel-dispute-eyebrow">([^<]+)<\/span><strong class="channel-dispute-countdown" role="timer">([^<]+)<\/strong><\/span>/g;
 const prazosGrandes = (markup) => [...markup.matchAll(PRAZO_GRANDE)].map(([, rotulo, numero]) => ({ rotulo, numero }));
 const secao = (markup, classe) => {
   const de = markup.indexOf(`order-detail-section ${classe}`);

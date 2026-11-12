@@ -1,4 +1,5 @@
 import type { ChannelOrderLogistics, Order } from "../../lib/api";
+import { channelOrderCancelledByPartner } from "./channel-dispatch-gate";
 import { orderReadyAt } from "./order-clock";
 
 /*
@@ -23,7 +24,9 @@ export type OrderPathStepKey =
   | "served"
   | "cancelled"
   | "cancelRequested"
-  | "cancelRefused";
+  | "cancelRefused"
+  | "cancelledHere"
+  | "cancelledByPartner";
 
 export type OrderPathStepState = "done" | "now" | "todo";
 
@@ -34,7 +37,11 @@ export type OrderPathStep = {
   state: OrderPathStepState;
 };
 
-/** Chaves LITERAIS: a varredura dos catalogos precisa enxerga-las. */
+/**
+ * Chaves LITERAIS: a varredura dos catalogos precisa enxerga-las. As duas
+ * ultimas (A3, Onda 3) moram na parte da rota (`parts/*.ordersQueue.ts`),
+ * que viaja no chunk de Pedidos, e nao no nucleo.
+ */
 const STEP_LABEL_KEYS: Record<OrderPathStepKey, string> = {
   draft: "orders.detail.path.draft",
   received: "orders.detail.path.received",
@@ -48,6 +55,8 @@ const STEP_LABEL_KEYS: Record<OrderPathStepKey, string> = {
   cancelled: "orders.detail.path.cancelled",
   cancelRequested: "orders.detail.path.cancelRequested",
   cancelRefused: "orders.detail.path.cancelRefused",
+  cancelledHere: "orders.detailAction.path.cancelledHere",
+  cancelledByPartner: "orders.detailAction.path.cancelledByPartner",
 };
 
 export type OrderPathInput = {
@@ -93,6 +102,27 @@ function latestTicketDeliveredAt(order: OrderPathInput["order"]): string | null 
     }
   }
   return iso;
+}
+
+/*
+ * O CANCELAMENTO QUE O iFOOD AINDA NAO FECHOU (ou recusou), como passo de
+ * agora. A3 (Onda 3): quando o pedido nem chegou ao iFood
+ * (`NOT_DELIVERED_TO_PARTNER`: a conexao nao envia cancelamento), o fato e
+ * "Cancelado so aqui", e nao "Cancelamento pedido" -- ninguem pediu nada la.
+ */
+function pendingCancelStep(
+  state: string,
+  order: OrderPathInput["order"],
+  logistics: OrderPathInput["logistics"],
+): Omit<OrderPathStep, "state"> {
+  const cancellation = logistics?.cancellation ?? null;
+  if (state === "REFUSED_BY_PARTNER") {
+    return step("cancelRefused", eventAt(logistics, "CANCELLATION_REQUEST_FAILED"));
+  }
+  if (state === "NOT_DELIVERED_TO_PARTNER") {
+    return step("cancelledHere", order.cancelledAt ?? cancellation?.requestedAt ?? null);
+  }
+  return step("cancelRequested", cancellation?.requestedAt ?? null);
 }
 
 function step(
@@ -142,19 +172,19 @@ export function orderPath({ order, logistics = null }: OrderPathInput): OrderPat
      */
     const pendingState =
       cancellation?.state ?? order.channelLink?.cancellation ?? null;
-    if (pendingState !== null && pendingState !== "CANCELLED_BY_PARTNER") {
-      const refused = pendingState === "REFUSED_BY_PARTNER";
-      steps.push(
-        step(
-          refused ? "cancelRefused" : "cancelRequested",
-          refused
-            ? eventAt(logistics, "CANCELLATION_REQUEST_FAILED")
-            : (cancellation?.requestedAt ?? null),
-        ),
-      );
+    // A3 (Onda 3): o pedido esta cancelado NO iFood (CAN la), seja porque o
+    // iFood cancelou, seja porque a casa pediu e ele confirmou: "Cancelado
+    // no iFood". Vence um estado pendente atrasado da lista.
+    const byPartner =
+      pendingState === "CANCELLED_BY_PARTNER" ||
+      channelOrderCancelledByPartner(order);
+    if (pendingState !== null && !byPartner) {
+      steps.push(pendingCancelStep(pendingState, order, logistics));
       return withStates(steps, steps.length - 1);
     }
-    steps.push(step("cancelled", order.cancelledAt ?? null));
+    steps.push(
+      step(byPartner ? "cancelledByPartner" : "cancelled", order.cancelledAt ?? null),
+    );
     return withStates(steps, steps.length - 1);
   }
 
@@ -217,15 +247,9 @@ export function orderPath({ order, logistics = null }: OrderPathInput): OrderPat
   // O cancelamento pedido daqui que o iFood ainda nao fechou, ou recusou:
   // vira o passo de agora, depois do ultimo que aconteceu.
   if (cancellation && cancellation.state !== "CANCELLED_BY_PARTNER") {
-    const refused = cancellation.state === "REFUSED_BY_PARTNER";
     const done = withStates(steps.slice(0, current + 1), current + 1);
     done.push({
-      ...step(
-        refused ? "cancelRefused" : "cancelRequested",
-        refused
-          ? eventAt(logistics, "CANCELLATION_REQUEST_FAILED")
-          : cancellation.requestedAt,
-      ),
+      ...pendingCancelStep(cancellation.state, order, logistics),
       state: "now",
     });
     return done;

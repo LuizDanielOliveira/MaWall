@@ -121,7 +121,6 @@ async function mountOrders(all, options = {}) {
     "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
     "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
     "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
-    "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
     "../../features/commerce/StoreStatusPill": { StoreStatusPill: noop },
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
@@ -399,6 +398,7 @@ test("Concluidos aberto pela aba nao desenha a porta de recolher", async () => {
   const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", {
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
     "./OrderCard": { OrderCard: noop },
+    "./TicketRow": { TicketRow: noop },
     "./orders.utils": utils(),
     "./use-orders-row-flip": loadComponent("components/orders/use-orders-row-flip.ts"),
   });

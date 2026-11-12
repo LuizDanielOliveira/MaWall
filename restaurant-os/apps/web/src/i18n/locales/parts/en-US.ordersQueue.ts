@@ -18,6 +18,21 @@ const enUSOrdersQueue = {
     },
     detailAction: {
       replyIn: "Reply within",
+      path: {
+        cancelledHere: "Cancelled here only",
+        cancelledByPartner: "Cancelled on iFood",
+      },
+    },
+    ticketSheet: {
+      waiting: "Waiting for",
+      scheduledFor: "Scheduled for",
+      stampPaid: "PAID VIA LINK",
+      stampCollect: "COLLECT {{amount}}",
+      rejectTitle: "Reject {{name}}'s order?",
+      rejectNote:
+        "The customer sees the rejection on the order tracking page. The reason is recorded.",
+      acceptFailed: "Could not accept the order. Try again.",
+      rejectFailed: "Could not reject the order. Try again.",
     },
   },
 } as const;

@@ -35,6 +35,35 @@ const ptBROrdersQueue = {
     detailAction: {
       /** O rótulo pequeno sobre o prazo grande da disputa e do cliente. */
       replyIn: "Responda em",
+      /** Passos do caminho do pedido que só esta rota diz (A3, Onda 3). */
+      path: {
+        /** Cancelado aqui; a conexão não envia cancelamento: o iFood não sabe. */
+        cancelledHere: "Cancelado só aqui",
+        /** Cancelado no iFood: o iFood cancelou, ou a casa pediu e ele confirmou. */
+        cancelledByPartner: "Cancelado no iFood",
+      },
+    },
+    /**
+     * A coluna da ação do PEDIDO DO LINK que ainda espera aceite (o modo
+     * ticket, Onda 2). Textos do protótipo aprovado (`lj-novo`,
+     * `loja-dinheiro`, `loja-agendado`, `loja-recusar`).
+     */
+    ticketSheet: {
+      /** O rótulo pequeno sobre a espera do cliente ("3min"). */
+      waiting: "Esperando há",
+      /** O rótulo pequeno sobre a hora combinada do agendado. */
+      scheduledFor: "Agendado para",
+      /** O carimbo do papel: o dinheiro já entrou pelo link. */
+      stampPaid: "PAGO NO LINK",
+      /** O carimbo do papel: cobrar na porta. */
+      stampCollect: "COBRAR {{amount}}",
+      /** O ticket não tem código antes do aceite: o nome diz de quem é. */
+      rejectTitle: "Recusar o pedido de {{name}}?",
+      rejectNote:
+        "O cliente vê a recusa no acompanhamento do pedido. O motivo fica registrado.",
+      /** Falha do aceite ou da recusa sem frase melhor do servidor. */
+      acceptFailed: "Não foi possível aceitar o pedido. Tente de novo.",
+      rejectFailed: "Não foi possível recusar o pedido. Tente de novo.",
     },
   },
 } as const;
