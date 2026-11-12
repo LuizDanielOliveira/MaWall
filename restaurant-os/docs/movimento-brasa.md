@@ -206,9 +206,11 @@ Regras:
   `clip-path` e `filter`. O papel sobe (sobra negativa não rola); o carimbo
   cresce dentro do papel, que tem `overflow: clip`; e o último filho da ação,
   que encosta no fundo da coluna, só acende.
-- **Só visual.** Nenhum `aria` muda, o foco não anda e o clique funciona no
-  meio do movimento. Nenhum estilo fica preso: toda animação termina com
-  `fill` sem `forwards`.
+- **Sem trava de interação.** Nenhum `aria` muda, o foco não anda e nada
+  ganha `inert`, `disabled` ou `pointer-events`. Na coluna da ação o clique
+  vale no meio do movimento; no papel, só na parte que já saiu: o
+  `clip-path` que revela o papel também recorta o clique. Nenhum estilo fica
+  preso: toda animação termina com `fill` sem `forwards`.
 - **Silêncio vence.** Movimento reduzido, aba oculta, papel fora da tela ou
   motor sem WAAPI não imprimem e não deixam nada na fila; esconder a aba ou
   pedir menos movimento no meio cancela tudo.

@@ -2,8 +2,10 @@
  * A COMANDA IMPRIME (Onda 3, PR 3.3, prototipo aprovado `Main.dc.html`).
  *
  * Ao ESCOLHER um pedido, o papel sai da fenda, o carimbo do pagamento bate e
- * a coluna da acao entra. E so visual: nada muda de tamanho, nenhum `aria`
- * muda, o foco nao anda e o clique funciona no meio do movimento.
+ * a coluna da acao entra. Nada muda de tamanho, nenhum `aria` muda, o foco
+ * nao anda e nenhuma trava de interacao e posta. Na coluna da acao o clique
+ * vale no meio do movimento; no papel, so na parte que ja saiu: o
+ * `clip-path` que revela o papel tambem recorta o clique.
  *
  * - Alimentacao: o papel desce 22 px (prototipo) e o recorte cresce de cima
  *   para baixo, no tempo `--ros-duration-story` e na curva `--ros-ease-enter`

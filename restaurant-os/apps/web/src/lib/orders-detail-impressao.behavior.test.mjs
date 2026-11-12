@@ -11,8 +11,11 @@ import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
  *  - o mesmo pedido de novo do servidor (tempo real, refetch, troca de
  *    estado) e o relogio da fila nunca reimprimem;
  *  - escolher outro pedido no meio cancela a impressao anterior;
- *  - a impressao e so visual: o foco nao anda, nenhum `aria` muda e o clique
- *    no meio do movimento funciona.
+ *  - a impressao nao poe trava de interacao: durante o movimento nenhum
+ *    `inert`, `disabled`, `aria-hidden`, `aria-busy` ou `pointer-events`
+ *    aparece na folha (comparado com a mesma folha sem motor), e o foco fica
+ *    onde estava. O jsdom nao pinta: que o `clip-path` do papel tambem
+ *    recorta o clique na parte ainda nao revelada nao se prova aqui.
  *
  * Asserts com no do DOM so com `assert.ok`.
  */
@@ -59,7 +62,7 @@ function pedido(extra = {}) {
   };
 }
 
-async function montar(t, order) {
+async function montar(t, order, { motor = true } = {}) {
   const dom = new JSDOM('<div id="root"></div>', {
     url: "https://mawall.test/app/orders",
     pretendToBeVisual: true,
@@ -70,7 +73,7 @@ async function montar(t, order) {
     x: 20, y: 20, top: 20, left: 20, bottom: 520, right: 560, width: 540, height: 500,
   });
   const animations = [];
-  dom.window.HTMLElement.prototype.animate = function (frames, options) {
+  if (motor) dom.window.HTMLElement.prototype.animate = function (frames, options) {
     const animation = {
       element: this, frames, options, cancelled: false, onfinish: null, oncancel: null,
       cancel() { this.cancelled = true; this.oncancel?.(); },
@@ -181,18 +184,45 @@ test("troca direta A -> B: nenhum elemento recebe dois movimentos de opacity/tra
   assert.ok(brigas.length === 0, `dois movimentos no mesmo elemento: ${brigas.join(", ")}`);
 });
 
-test("so visual: o foco nao anda, o aria nao muda e o clique no meio do movimento funciona", async (t) => {
+/** O que poderia travar a interacao, elemento a elemento, na folha inteira. */
+function travas(doc) {
+  return [...doc.querySelectorAll(".order-sheet, .order-sheet *")].map((el) =>
+    [
+      el.tagName,
+      el.getAttribute("class") ?? "",
+      ...["inert", "disabled", "aria-hidden", "aria-busy", "aria-disabled", "tabindex"].map(
+        (name) => (el.hasAttribute(name) ? `${name}=${el.getAttribute(name)}` : ""),
+      ),
+      el.style?.pointerEvents ? `pointer-events=${el.style.pointerEvents}` : "",
+    ].join("|"),
+  );
+}
+
+let folhaSemMotor = null;
+test("a folha sem motor (a referencia do proximo teste)", async (t) => {
+  const view = await montar(t, pedido(), { motor: false });
+  assert.equal(view.animations.length, 0);
+  folhaSemMotor = travas(view.document);
+  assert.ok(folhaSemMotor.length > 10, "a folha montou");
+});
+
+test("durante o movimento nenhuma trava de interacao aparece na folha (igual a folha sem motor)", async (t) => {
   const view = await montar(t, pedido());
-  const doc = view.document;
-  assert.ok(doc.activeElement === doc.body, "imprimir nao move o foco");
-  const acao = doc.querySelector(".order-action");
-  assert.ok(acao.getAttribute("aria-label"), "a coluna continua nomeada");
-  assert.ok(!acao.hasAttribute("aria-hidden") && !acao.hasAttribute("aria-busy"));
   assert.ok(
     view.animations.length > 0 && view.animations.every((a) => !a.cancelled),
     "o movimento ainda corre",
   );
+  assert.ok(folhaSemMotor, "a referencia rodou antes");
+  assert.deepEqual(travas(view.document), folhaSemMotor);
+});
+
+test("o foco fica onde estava quando outro pedido imprime", async (t) => {
+  const view = await montar(t, pedido());
+  const doc = view.document;
   const fechar = doc.querySelector(".order-detail-close");
-  await React.act(async () => fechar.click());
-  assert.equal(view.closed(), 1, "o clique chegou no meio do movimento");
+  await React.act(async () => fechar.focus());
+  assert.ok(doc.activeElement === fechar, "o foco chegou no fechar");
+  await view.rerender({ order: pedido({ id: "ord-2", code: "4822" }) });
+  assert.ok(view.papers().some((a) => !a.cancelled), "B imprimiu");
+  assert.ok(doc.activeElement === fechar, "imprimir nao move o foco");
 });
