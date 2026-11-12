@@ -61,6 +61,7 @@ import {
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
+import { useComandaPrint } from "./comanda-print-motion";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderTimeline } from "./OrderTimeline";
@@ -641,6 +642,8 @@ export function OrderDetailPanel({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [orderId]);
+  // A comanda imprime a cada pedido ESCOLHIDO (Onda 3, decisao A10).
+  const sheetRef = useComandaPrint<HTMLDivElement>(orderId);
   const isIfoodOrder = order?.origin === "IFOOD";
   // "Canal" aqui significa marketplace COM vinculo (ChannelOrderLink) — hoje,
   // so o iFood. PUBLIC_LINK e a loja propria: por desenho nao existe vinculo e
@@ -1070,19 +1073,15 @@ export function OrderDetailPanel({
   }, [canConfirmDelivery, resetDropVerify]);
 
   /*
-   * MOVIMENTO SO EM EVENTO REAL (R1). Trocar de pedido assenta o corpo com o
-   * mesmo 240 ms dos cartoes (opacity + translate, WAAPI, nada de keyframe
-   * novo); um evento NOVO do parceiro assenta so a linha do ultimo evento. Ao
+   * MOVIMENTO SO EM EVENTO REAL (R1). Trocar de pedido e da impressao da
+   * comanda (useComandaPrint, acima), que ja faz a coluna da acao entrar; um
+   * evento NOVO do parceiro assenta so a linha do ultimo evento. Ao
    * montar, num refetch sem mudanca e com movimento reduzido nada se mexe: o
    * hook compara a revisao anterior e a WAAPI desiste sozinha nesses casos.
    */
   const timelineEvents = logistics?.timeline ?? [];
   const latestLogisticsEvent =
     timelineEvents.length > 0 ? timelineEvents[timelineEvents.length - 1] : null;
-  const bodyMotionRef = useOperationalChangeMotion<HTMLDivElement>(
-    "order-detail",
-    orderId ?? "",
-  );
   const eventMotionRef = useOperationalChangeMotion<HTMLParagraphElement>(
     `order-detail-event:${orderId ?? ""}`,
     latestLogisticsEvent
@@ -1959,7 +1958,7 @@ export function OrderDetailPanel({
         * filho: so o caminho de volta da folha estreita mora nele.
         */}
       <div className="order-detail-top">{backToList}</div>
-      <div className="order-sheet">
+      <div className="order-sheet" ref={sheetRef}>
         <article
           className="order-comanda"
           aria-label={t("orders.detail.comandaAria")}
@@ -2650,7 +2649,7 @@ export function OrderDetailPanel({
             </div>
           )}
 
-          <div className="order-detail-body" ref={bodyMotionRef} data-lead={leadKey ?? undefined}>
+          <div className="order-detail-body" data-lead={leadKey ?? undefined}>
             {leadClock && (
               <div className="order-action-lead" data-tone={leadClock.tone}>
                 <span className="order-action-eyebrow">{t(leadClock.eyebrowKey)}</span>
