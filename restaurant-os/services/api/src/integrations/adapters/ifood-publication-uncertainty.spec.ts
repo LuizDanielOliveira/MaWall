@@ -298,17 +298,15 @@ describe('catalog publication durable receipt and complete proof', () => {
         .kind,
     ).toBe('TRANSIENT');
   });
-  it('acceptance without a batch handle is unknown and does not send a second PUT', async () => {
-    const h = harness({ putBody: {} });
+  it('a synchronous 200 without batch is confirmed only by a fresh matching snapshot (measured 12/11/2026)', async () => {
+    const h = harness({ putStatus: 200, putBody: {} });
     const accepted = jest.fn(() => Promise.resolve());
     expect(
-      (
-        await h.adapter.publishPartnerItem(context, payload, {
-          idempotencyKey: 'p',
-          onAccepted: accepted,
-        })
-      ).kind,
-    ).toBe('UNKNOWN');
+      await h.adapter.publishPartnerItem(context, payload, {
+        idempotencyKey: 'p',
+        onAccepted: accepted,
+      }),
+    ).toEqual({ kind: 'SUCCESS', providerRef: 'IFOOD_PUT_ITEMS_SYNC:item' });
     expect(accepted).toHaveBeenCalledWith([
       expect.objectContaining({
         receipt: expect.objectContaining({
@@ -317,6 +315,48 @@ describe('catalog publication durable receipt and complete proof', () => {
         }) as unknown,
       }),
     ]);
+    expect(h.calls.some((call) => call.url.includes('/batch/'))).toBe(false);
+    expect(h.calls.some((call) => call.url.endsWith('/catalogs'))).toBe(true);
     expect(h.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
+  });
+  it.each([{ name: 'Old name' }, { price: { value: 14 } }, { id: 'other' }])(
+    'acceptance without a batch handle stays unknown when the fresh snapshot diverges (%p)',
+    async (item) => {
+      const h = harness({ putBody: {}, item });
+      expect((await h.adapter.publishPartnerItem(context, payload)).kind).toBe(
+        'UNKNOWN',
+      );
+      expect(h.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
+    },
+  );
+  it('recovery confirms a stored no-batch publication receipt by fresh snapshot', async () => {
+    const h = harness({ putStatus: 200, putBody: {} });
+    let stored: readonly CatalogCommandReceipt[] = [];
+    await h.adapter.publishPartnerItem(context, payload, {
+      idempotencyKey: 'p',
+      onAccepted: (entries) => {
+        stored = entries;
+        return Promise.resolve();
+      },
+    });
+    const [result] = await h.adapter.reconcileCatalogBatch(context, stored);
+    expect(result.outcome).toEqual({
+      kind: 'SUCCESS',
+      providerRef: 'IFOOD_PUT_ITEMS_SYNC:item',
+    });
+  });
+  it('a no-batch receipt without the expected projection is still invalid', async () => {
+    const h = harness();
+    const [result] = await h.adapter.reconcileCatalogBatch(context, [
+      {
+        idempotencyKey: 'p',
+        receipt: { batchId: null, resourceId: null, wholeBatch: true },
+      },
+    ]);
+    expect(result.outcome).toEqual({
+      kind: 'UNKNOWN',
+      error: 'IFOOD_CATALOG_BATCH_RECEIPT_INVALID',
+    });
+    expect(h.calls).toHaveLength(0);
   });
 });

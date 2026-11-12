@@ -403,14 +403,25 @@ export async function reconcileCatalogCommands(
   const groups = new Map<string, ProviderCommandJournal[]>();
   for (const row of due) {
     const receipt = catalogRemoteReceipt(row.payload);
+    // Publicacao que o parceiro aplicou sem lote: nao ha `batchId` para
+    // agrupar, e o adapter confirma cada uma por leitura nova do catalogo.
+    // Sem este ramo o recibo ficava fora da recuperacao para sempre.
+    const syncPublication =
+      !receipt.batchId &&
+      receipt.wholeBatch === true &&
+      receipt.resourceId === null &&
+      !!receipt.expectedPublication;
     if (
-      !receipt.batchId ||
-      (!receipt.resourceId && receipt.wholeBatch !== true)
+      !syncPublication &&
+      (!receipt.batchId || (!receipt.resourceId && receipt.wholeBatch !== true))
     )
       continue;
-    const group = groups.get(receipt.batchId) ?? [];
+    const key = syncPublication
+      ? `sync:${row.idempotencyKey}`
+      : (receipt.batchId as string);
+    const group = groups.get(key) ?? [];
     group.push(row);
-    groups.set(receipt.batchId, group);
+    groups.set(key, group);
   }
   for (const rows of groups.values()) {
     // Adapter HTTP authorization rechecks the current grant, credentials,

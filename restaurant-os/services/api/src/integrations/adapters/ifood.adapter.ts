@@ -984,6 +984,11 @@ export const IFOOD_CATALOG_BATCH_FAILED_CODE = 'IFOOD_CATALOG_BATCH_FAILED';
 /** O lote saiu e o desfecho e DESCONHECIDO — nunca "aplicado". */
 export const IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE =
   'IFOOD_CATALOG_BATCH_UNCONFIRMED';
+/**
+ * Referencia de uma publicacao `PUT /items` que o parceiro aplicou sem lote,
+ * confirmada por leitura nova do catalogo (nao ha `batchId` para guardar).
+ */
+export const IFOOD_CATALOG_SYNC_PUBLICATION_REF = 'IFOOD_PUT_ITEMS_SYNC';
 
 /** O que o PATCH devolveu como identificador do lote, ou null. */
 function readCatalogBatchId(body: unknown): string | null {
@@ -3456,6 +3461,46 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         ...entry,
         outcome: { kind: 'UNKNOWN', error },
       }));
+    // `PUT /items` SEM lote (medido na homologacao em 12/11/2026): o parceiro
+    // respondeu 200 sem `batchId` e o item ja estava publicado. Nao ha lote a
+    // consultar, entao a unica prova aceitavel e a mesma do lote concluido sem
+    // linha por recurso: uma leitura NOVA do catalogo que bata, campo a campo,
+    // com a projecao enviada. Sem isso a duvida continua.
+    if (
+      !batchId &&
+      receipts.length > 0 &&
+      receipts.every(
+        (entry) =>
+          !entry.receipt.batchId &&
+          entry.receipt.wholeBatch === true &&
+          entry.receipt.resourceId === null &&
+          !!entry.receipt.expectedPublication,
+      )
+    ) {
+      try {
+        if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
+        const snapshot = await this.fetchPartnerCatalog(context);
+        return receipts.map((entry) => ({
+          ...entry,
+          outcome: matchesCatalogPublication(
+            entry.receipt.expectedPublication!,
+            snapshot,
+          )
+            ? {
+                kind: 'SUCCESS',
+                providerRef: `${IFOOD_CATALOG_SYNC_PUBLICATION_REF}:${entry.receipt.expectedPublication!.itemId}`,
+              }
+            : {
+                kind: 'UNKNOWN',
+                error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:snapshot diverges`,
+              },
+        }));
+      } catch {
+        return unknown(
+          `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:confirmation unavailable`,
+        );
+      }
+    }
     if (
       !batchId ||
       receipts.some(
