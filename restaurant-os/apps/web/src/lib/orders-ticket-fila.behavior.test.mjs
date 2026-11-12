@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { React, act, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 
 /*
  * O PEDIDO DO LINK QUE ESPERA ACEITE ENTRA NA FILA (Onda 2, passo 11).
@@ -495,6 +495,25 @@ test("Central: o ticket aberto ganha a coluna propria; aceito, a coluna abre o p
     assert.equal(h.seen.list.landing?.orderId, "cozinha");
     assert.equal(h.seen.list.landing?.text, "Comanda saiu no Bar", "o aviso da praca nao ficou no pedido");
     await waitFor(() => h.seen.sheet === null, "a coluna do ticket ficou depois do aceite");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("Central: com mais de 30 pedidos, os tickets ficam so na primeira pagina do servidor", async () => {
+  const muitos = Array.from({ length: 70 }, (_, index) => order(`p${index}`, "IN_PREPARATION", index + 1));
+  const h = await mountOrders(muitos, { now: [ticket("t1", 3), ticket("t2", 8)] });
+  try {
+    await waitFor(() => h.ticketIds().length === 2, "os tickets nao entraram na pagina 1");
+    const agoraNaPagina1 = h.counts().agora;
+    // Com 70 ativos e 30 por pagina o numero de Agora nao e exato (null): o
+    // que importa aqui e que a pagina nao o muda. A soma unica esta provada no
+    // teste dos numeros acima.
+    await click(h.view.element.querySelector('[aria-label="orders.center.next"]'));
+    await h.settle();
+    assert.equal(h.calls.filter((query) => query.page !== undefined).at(-1)?.page, 2, "a seta nao levou a pagina 2");
+    assert.deepEqual(h.ticketIds(), [], "os mesmos tickets voltaram no topo da pagina 2");
+    assert.equal(h.counts().agora, agoraNaPagina1, "o numero da aba mudou com a pagina");
   } finally {
     await h.cleanup();
   }

@@ -1361,7 +1361,11 @@ export function OrdersCenter({
    */
   const rowGroups = useMemo(
     () =>
-      withTicketRows(groups, queueTickets, {
+      // So na PRIMEIRA pagina do servidor: a fila dos tickets e inteira (ate
+      // 100) e nao pagina com os pedidos; repeti-la em cada pagina de 30
+      // poria os mesmos tickets de novo no topo. Os numeros das abas somam
+      // os tickets uma vez so, fora daqui.
+      withTicketRows(groups, page === 1 ? queueTickets : [], {
         hasDeadline: (order) =>
           orderRunningDeadline(order, {
             disputeDeadlineByOrderId,
@@ -1372,7 +1376,7 @@ export function OrdersCenter({
         scheduledAtOf: (order) =>
           getOrderScheduledStart(order)?.getTime() ?? null,
       }),
-    [disputeDeadlineByOrderId, groups, queueTickets],
+    [disputeDeadlineByOrderId, groups, page, queueTickets],
   );
   const tabGroups = useMemo(
     () => queueGroupsOf(rowGroups, tab, searching),
