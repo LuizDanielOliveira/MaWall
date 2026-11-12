@@ -32,7 +32,7 @@ const enUSOrdersQueue = {
       stampPaid: "PAID VIA LINK",
       stampCollect: "COLLECT {{amount}}",
       stampPending: "PAYMENT PENDING",
-      pendingNote: "The customer chose to pay via link and the payment has not come in yet.",
+      pendingNote: "{{method}} via link: the payment has not come in yet.",
       rejectTitle: "Reject {{name}}'s order?",
       rejectNote:
         "The customer sees the rejection on the order tracking page. The reason is recorded.",
@@ -50,7 +50,7 @@ const enUSOrdersQueue = {
         delivery: "on delivery",
         pickup: "at pickup",
       },
-      paidNote: "{{method}} — already paid via link.",
+      paidNote: "{{method}} — already paid via link",
       paidUnsettledNote:
         "Paid via link. The bill has not recorded it yet: check at the register before collecting.",
       pendingNote: "{{method}} via link not confirmed yet.",

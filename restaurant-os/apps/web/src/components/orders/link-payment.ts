@@ -51,10 +51,23 @@ export type OrderLinkStamp =
       changeCents: number | null;
     };
 
+/**
+ * Contas que nao recebem mais. `CANCELLED`: inclusive a conta PERDOADA do
+ * "fechar sem receber" da entrega cancelada com o pedido ja entregue
+ * (servidor, `bills.service.ts`, `voidBillOnlyWithin` em modo `DELIVERED`):
+ * `totalCents` cheio e `paidCents` 0, e mandar cobrar seria cobrar o que a
+ * casa perdoou. `CLOSED`: a conta encerrada so admite o "PAGO NO LINK"
+ * quitado; com saldo nao se cobra nem se manda conferir.
+ */
+const BILL_DONE: ReadonlySet<string> = new Set(["CANCELLED", "CLOSED"]);
+
 export function orderLinkPaymentStamp(input: {
   /** Ausente (API antiga) vale como nulo. */
   linkPayment: OrderLinkPayment | null | undefined;
-  bill: { totalCents: number; paidCents: number } | null | undefined;
+  bill:
+    | { totalCents: number; paidCents: number; status?: string | null }
+    | null
+    | undefined;
   cancelled: boolean;
   channel: string | null | undefined;
 }): OrderLinkStamp | null {
@@ -63,29 +76,38 @@ export function orderLinkPaymentStamp(input: {
   if (input.cancelled) return null;
   // 2. Sem o dado: tudo como hoje.
   if (!linkPayment) return null;
+  // Mesa: o valor e o da conta da mesa (a mesma regra da via impressa).
+  if (input.channel === "DINE_IN") return null;
+  // Sem a conta lida, a tela nao afirma nada de dinheiro: como hoje.
+  if (!bill) return null;
+  if (bill.status === "CANCELLED") return null;
   const method = METHOD_OF[linkPayment.paymentIntent];
   if (!method) return null;
-  const dueCents = bill ? Math.max(0, bill.totalCents - bill.paidCents) : null;
+  // O que FALTA, como a via impressa (`ticket-charge.ts`): pago negativo
+  // conta zero.
+  const dueCents = Math.max(0, bill.totalCents - Math.max(0, bill.paidCents));
+  const billDone = typeof bill.status === "string" && BILL_DONE.has(bill.status);
 
   if (isOnlineIntent(linkPayment.paymentIntent)) {
     if (linkPayment.onlinePaid === true) {
-      // 3. Confirmado e quitado. 4. Confirmado com saldo (ou sem conta lida):
-      // nunca "COBRAR" -- o dinheiro ja esta no provedor.
-      return dueCents === 0
-        ? { kind: "PAID_LINK", method }
-        : { kind: "PAID_UNSETTLED", method };
+      // 3. Confirmado e quitado.
+      if (dueCents === 0) return { kind: "PAID_LINK", method };
+      // 4. Confirmado com saldo: nunca "COBRAR" -- o dinheiro ja esta no
+      // provedor. Conta encerrada: como hoje.
+      return billDone ? null : { kind: "PAID_UNSETTLED", method };
     }
-    // 5. Online sem dinheiro confirmado: nao dizer "pago".
+    // 5. Online sem dinheiro confirmado: nao dizer "pago". Sem saldo (pagaram
+    // no caixa, devolucao em curso), a ressalva seria falsa: como hoje.
     if (linkPayment.onlinePaid === false) {
-      return { kind: "ONLINE_PENDING", method };
+      return dueCents > 0 && !billDone ? { kind: "ONLINE_PENDING", method } : null;
     }
     // `null` numa forma online nao existe no contrato: o de hoje.
     return null;
   }
 
   // 6. Forma da porta com saldo: cobrar o que FALTA, com o troco sobre isso
-  // (a regra da via impressa). 7. Sem saldo, ou sem conta: o de hoje.
-  if (dueCents === null || dueCents <= 0) return null;
+  // (a regra da via impressa). 7. Sem saldo, ou conta encerrada: o de hoje.
+  if (dueCents <= 0 || billDone) return null;
   const tendered =
     method === "CASH" && typeof linkPayment.cashTenderedCents === "number"
       ? linkPayment.cashTenderedCents
@@ -94,7 +116,8 @@ export function orderLinkPaymentStamp(input: {
     kind: "COLLECT",
     method,
     dueCents,
-    pickup: input.channel === "TAKEAWAY",
+    // So a entrega diz "na entrega"; o resto e retirada.
+    pickup: input.channel !== "DELIVERY",
     tenderedCents: tendered,
     changeCents: tendered !== null && tendered > dueCents ? tendered - dueCents : null,
   };
@@ -104,7 +127,7 @@ export function orderLinkPaymentStamp(input: {
 export type TicketLinkStamp =
   | { kind: "PAID_LINK" }
   /** Forma online e o dinheiro ainda nao caiu. */
-  | { kind: "ONLINE_PENDING" }
+  | { kind: "ONLINE_PENDING"; method: LinkPayMethod }
   | { kind: "COLLECT" };
 
 export function ticketLinkPaymentStamp(ticket: {
@@ -115,7 +138,7 @@ export function ticketLinkPaymentStamp(ticket: {
   if (!ticket.paymentIntent) return null;
   if (!isOnlineIntent(ticket.paymentIntent)) return { kind: "COLLECT" };
   return ticket.onlinePaid === false
-    ? { kind: "ONLINE_PENDING" }
+    ? { kind: "ONLINE_PENDING", method: METHOD_OF[ticket.paymentIntent] }
     : { kind: "PAID_LINK" };
 }
 
@@ -204,7 +227,9 @@ export function ticketLinkStampText(
       return {
         stamp: t("orders.ticketSheet.stampPending"),
         tone: "warning",
-        note: t("orders.ticketSheet.pendingNote"),
+        note: t("orders.ticketSheet.pendingNote", {
+          method: t(METHOD_LABEL[stamp.method]),
+        }),
       };
     case "COLLECT":
       return {

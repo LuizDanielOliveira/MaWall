@@ -218,7 +218,7 @@ test("online sem o dinheiro confirmado: PAGAMENTO PENDENTE em atencao, e nunca p
   assert.equal(h.texto(".order-paper .order-stamp"), "PAGAMENTO PENDENTE");
   assert.equal(h.document.querySelector(".order-paper .order-stamp")?.getAttribute("data-tone"), "warning");
   const notas = [...h.document.querySelectorAll(".order-comanda-pay-note")].map((node) => node.textContent.trim());
-  assert.deepEqual(notas, ["O cliente escolheu pagar no link e o pagamento ainda não caiu."]);
+  assert.deepEqual(notas, ["Pix no link: o pagamento ainda não caiu."]);
   const papel = h.document.querySelector(".order-paper")?.textContent ?? "";
   assert.ok(!papel.includes("pago no link") && !papel.includes("PAGO NO LINK"), `disse pago: ${papel}`);
   assert.ok(!h.document.querySelector('.order-paper[data-collect="true"]'), "o pendente virou COBRAR");

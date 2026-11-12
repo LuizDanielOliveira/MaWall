@@ -31,7 +31,7 @@ function t(key, options = {}) {
 // com espaco comum.
 const money = (cents) => formatCurrency(cents).replace(/ /g, " ");
 
-const conta = (totalCents, paidCents) => ({ totalCents, paidCents });
+const conta = (totalCents, paidCents, status = "OPEN") => ({ totalCents, paidCents, status });
 const link = (paymentIntent, extra = {}) => ({
   paymentIntent,
   cashTenderedCents: null,
@@ -59,13 +59,13 @@ const PEDIDO = [
     regra: "3. Pix online confirmado e conta quitada: PAGO NO LINK",
     input: { linkPayment: link("PIX_ONLINE"), bill: conta(6490, 6490), cancelled: false, channel: "DELIVERY" },
     kind: "PAID_LINK",
-    texto: { stamp: "PAGO NO LINK", tone: "success", note: "Pix — já pago no link." },
+    texto: { stamp: "PAGO NO LINK", tone: "success", note: "Pix — já pago no link" },
   },
   {
     regra: "3. cartao online confirmado e conta quitada: a nota diz Cartao",
     input: { linkPayment: link("CARD_ONLINE"), bill: conta(6490, 7000), cancelled: false, channel: "TAKEAWAY" },
     kind: "PAID_LINK",
-    texto: { stamp: "PAGO NO LINK", tone: "success", note: "Cartão — já pago no link." },
+    texto: { stamp: "PAGO NO LINK", tone: "success", note: "Cartão — já pago no link" },
   },
   {
     regra: "4. online confirmado com saldo na conta: pago, em atencao, nunca COBRAR",
@@ -84,10 +84,95 @@ const PEDIDO = [
     texto: { stamp: null, tone: "warning", note: "Pix no link ainda não confirmado." },
   },
   {
-    regra: "5. sem confirmacao NAO vira pago nem com a conta quitada",
-    input: { linkPayment: link("CARD_ONLINE", { onlinePaid: false }), bill: conta(6490, 6490), cancelled: false, channel: "DELIVERY" },
-    kind: "ONLINE_PENDING",
-    texto: { stamp: null, tone: "warning", note: "Cartão no link ainda não confirmado." },
+    regra: "5. sem confirmacao e SEM saldo (pagaram no caixa): nem pago nem ressalva, como hoje",
+    input: { linkPayment: link("CARD_ONLINE", { onlinePaid: false }), bill: conta(6490, 6490, "PAID"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "online com onlinePaid null (fora do contrato): como hoje, nunca pago",
+    input: { linkPayment: link("PIX_ONLINE", { onlinePaid: null }), bill: conta(6490, 0), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta NAO lida com Pix online pago: como hoje (nao pisca conferir no caixa)",
+    input: { linkPayment: link("PIX_ONLINE"), bill: null, cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta AUSENTE com Pix online pago: como hoje",
+    input: { linkPayment: link("PIX_ONLINE"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta NAO lida com dinheiro: como hoje",
+    input: { linkPayment: link("CASH_ON_DELIVERY", { cashTenderedCents: 10000 }), bill: null, cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta NAO lida com Pix online sem confirmacao: como hoje",
+    input: { linkPayment: link("PIX_ONLINE", { onlinePaid: false }), bill: null, cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta PERDOADA (fechar sem receber, entregue): CANCELLED cheia e paga 0, nunca COBRAR",
+    input: {
+      linkPayment: link("CASH_ON_DELIVERY", { cashTenderedCents: 10000 }),
+      bill: conta(6490, 0, "CANCELLED"),
+      cancelled: false,
+      channel: "DELIVERY",
+    },
+    kind: null,
+  },
+  {
+    regra: "conta CANCELLED com Pix pago e saldo: nem conferir no caixa",
+    input: { linkPayment: link("PIX_ONLINE"), bill: conta(6490, 0, "CANCELLED"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta CANCELLED com Pix sem confirmacao: sem ressalva",
+    input: { linkPayment: link("PIX_ONLINE", { onlinePaid: false }), bill: conta(6490, 0, "CANCELLED"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta CLOSED com saldo e cartao na entrega: nao cobra",
+    input: { linkPayment: link("CARD_ON_DELIVERY"), bill: conta(6490, 0, "CLOSED"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta CLOSED com saldo e Pix pago: nem conferir no caixa",
+    input: { linkPayment: link("PIX_ONLINE"), bill: conta(6490, 0, "CLOSED"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta CLOSED com saldo e Pix sem confirmacao: sem ressalva",
+    input: { linkPayment: link("PIX_ONLINE", { onlinePaid: false }), bill: conta(6490, 0, "CLOSED"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "conta CLOSED quitada e Pix pago: continua PAGO NO LINK",
+    input: { linkPayment: link("PIX_ONLINE"), bill: conta(6490, 6490, "CLOSED"), cancelled: false, channel: "DELIVERY" },
+    kind: "PAID_LINK",
+  },
+  {
+    regra: "mesa (DINE_IN): como hoje, mesmo com linkPayment",
+    input: { linkPayment: link("CASH_ON_DELIVERY", { cashTenderedCents: 10000 }), bill: conta(6490, 0), cancelled: false, channel: "DINE_IN" },
+    kind: null,
+  },
+  {
+    regra: "mesa com Pix pago e saldo: como hoje",
+    input: { linkPayment: link("PIX_ONLINE"), bill: conta(6490, 0), cancelled: false, channel: "DINE_IN" },
+    kind: null,
+  },
+  {
+    regra: "paidCents NEGATIVO conta zero (via impressa): cobra o total",
+    input: { linkPayment: link("CASH_ON_DELIVERY", { cashTenderedCents: 10000 }), bill: conta(6490, -500), cancelled: false, channel: "DELIVERY" },
+    kind: "COLLECT",
+    campos: { dueCents: 6490, changeCents: 3510 },
+  },
+  {
+    regra: "paidCents NEGATIVO nao inventa saldo: total 0 e Pix pago continua PAGO NO LINK",
+    input: { linkPayment: link("PIX_ONLINE"), bill: conta(0, -500), cancelled: false, channel: "DELIVERY" },
+    kind: "PAID_LINK",
   },
   {
     regra: "6. dinheiro na entrega com troco: COBRAR o que falta e levar o troco",
@@ -175,6 +260,23 @@ const PEDIDO = [
     texto: { stamp: "COBRAR R$ 74,00", tone: "danger", note: "Vale na retirada." },
   },
   {
+    regra: "7. forma da porta e paidCents MAIOR que o total: como hoje",
+    input: { linkPayment: link("PIX_ON_DELIVERY"), bill: conta(6490, 7000, "PAID"), cancelled: false, channel: "DELIVERY" },
+    kind: null,
+  },
+  {
+    regra: "6. balcao (COUNTER) diz na retirada: so DELIVERY diz na entrega",
+    input: { linkPayment: link("CARD_ON_DELIVERY"), bill: conta(7400, 0), cancelled: false, channel: "COUNTER" },
+    kind: "COLLECT",
+    texto: { stamp: "COBRAR R$ 74,00", tone: "danger", note: "Cartão na retirada." },
+  },
+  {
+    regra: "6. canal ausente diz na retirada",
+    input: { linkPayment: link("CARD_ON_DELIVERY"), bill: conta(7400, 0), cancelled: false },
+    kind: "COLLECT",
+    texto: { stamp: "COBRAR R$ 74,00", tone: "danger", note: "Cartão na retirada." },
+  },
+  {
     regra: "7. forma da porta e conta sem saldo: como hoje",
     input: {
       linkPayment: link("CASH_ON_DELIVERY", { cashTenderedCents: 10000 }),
@@ -209,7 +311,7 @@ const TICKET = [
     texto: {
       stamp: "PAGAMENTO PENDENTE",
       tone: "warning",
-      note: "O cliente escolheu pagar no link e o pagamento ainda não caiu.",
+      note: "Cartão no link: o pagamento ainda não caiu.",
     },
   },
   {

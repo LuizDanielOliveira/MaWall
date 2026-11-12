@@ -65,8 +65,8 @@ const ptBROrdersQueue = {
       stampCollect: "COBRAR {{amount}}",
       /** O carimbo do papel: a forma é online e o dinheiro ainda não caiu. */
       stampPending: "PAGAMENTO PENDENTE",
-      /** PROVISÓRIO (o dono ainda aprova): a nota do pendente. */
-      pendingNote: "O cliente escolheu pagar no link e o pagamento ainda não caiu.",
+      /** PROVISÓRIO (o dono ainda aprova): a nota do pendente ("Pix no link: …"). */
+      pendingNote: "{{method}} no link: o pagamento ainda não caiu.",
       /** O ticket não tem código antes do aceite: o nome diz de quem é. */
       rejectTitle: "Recusar o pedido de {{name}}?",
       rejectNote:
@@ -92,8 +92,8 @@ const ptBROrdersQueue = {
         delivery: "na entrega",
         pickup: "na retirada",
       },
-      /** "Pix — já pago no link." */
-      paidNote: "{{method}} — já pago no link.",
+      /** "Pix — já pago no link": sem ponto, igual à linha do ticket. */
+      paidNote: "{{method}} — já pago no link",
       /** PROVISÓRIO (o dono ainda aprova): pago no provedor, a conta com saldo. */
       paidUnsettledNote:
         "Pago no link. A conta ainda não registrou: conferir no caixa antes de cobrar.",
