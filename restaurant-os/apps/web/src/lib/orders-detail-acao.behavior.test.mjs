@@ -877,6 +877,30 @@ test("3b: loja em rota: o numero grande diz 'Saiu ha' com a hora em que a corrid
   assert.ok(!semHora.includes(i18n.t("orders.detail.lead.dispatchedSince")), "'Saiu ha' sem hora de saida");
 });
 
+test("3b: em rota e com mais de 20 min de pedido, 'Saiu ha' nao fica em tom de perigo nem ganha a linha 'Atrasado'", async () => {
+  // Na fila a linha em rota diz "saiu ha", nao "Atrasado": a coluna fala igual.
+  const emRota = (extra = {}) =>
+    loja({
+      status: "READY",
+      createdAt: ago(29),
+      sentAt: ago(28),
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "DISPATCHED", dispatchedAt: ago(8), deliveryFeeCents: 700, courierId: "c1" },
+      ...extra,
+    });
+  const markup = await painel(emRota(), logistica());
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "sem numero grande");
+  assert.equal(lead.props["data-tone"], "plain", "'Saiu ha' em tom de perigo");
+  assert.ok(!colunaDaAcao(markup).includes(i18n.t("orders.card.late")), "a coluna diz 'Atrasado' de um pedido que ja saiu");
+
+  // O mesmo pedido ainda na loja (pronto, corrida sem despacho) continua em perigo.
+  await painel(
+    emRota({ delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
+    logistica(),
+  );
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger", "o atraso sumiu de quem ainda esta na loja");
+});
+
 test("3b: no iFood, a coleta registrada pelo parceiro continua valendo antes da hora da corrida local", async () => {
   const markup = await painel(
     pedido({

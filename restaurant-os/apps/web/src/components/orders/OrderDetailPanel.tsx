@@ -1726,13 +1726,17 @@ export function OrderDetailPanel({
   // O pedido esta PRONTO PARA SAIR pelo mesmo criterio da fila (`orderGroup`),
   // tirando as decisoes do iFood (disputa, cancelamento do cliente), que tem
   // lider proprio e nao dizem nada sobre a cozinha.
-  const readyToLeave =
-    orderGroup({
-      ...nextActionInput,
-      // Sem mapa de disputas: a mesma leitura unica, sem disputa nenhuma.
-      ...orderDisputeOf(order.id),
-      consumerCancellation: null,
-    }) === "prontos";
+  const groupWithoutDecision = orderGroup({
+    ...nextActionInput,
+    // Sem mapa de disputas: a mesma leitura unica, sem disputa nenhuma.
+    ...orderDisputeOf(order.id),
+    consumerCancellation: null,
+  });
+  const readyToLeave = groupWithoutDecision === "prontos";
+  // EM ROTA o pedido ja saiu da loja: o atraso deixa de falar, na coluna como
+  // na linha (`situationOutranksDelay`). "Saiu ha 8 min" em vermelho, ou a
+  // linha "Atrasado", apontavam um problema que a loja ja nao resolve.
+  const lateSpeaks = orderLate && groupWithoutDecision !== "rota";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
   const nextClock = leadClockParts(
@@ -1751,14 +1755,14 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && orderLate
+        : nextClock && lateSpeaks
           ? { ...nextClock, tone: "danger" }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
   // da coluna: vira linha de alerta, com o texto da fila. So a PALAVRA e
   // regiao viva (4c): os minutos mudam a cada minuto e nao sao reanunciados.
   const lateSince =
-    leadClock === null && orderLate
+    leadClock === null && lateSpeaks
       ? sinceText(t, getOrderElapsedMinutes(order, clockNow), "since")
       : null;
 
