@@ -74,7 +74,11 @@ import {
   exactQueueCounts,
   queueGroupsOf,
   searchQueueCount,
+  viewOfTab,
+  viewQueueCounts,
+  withQueueView,
   type QueueTab,
+  type QueueView,
 } from "./orders-queue";
 import { useOrdersQueuePages } from "./use-orders-queue-pages";
 import {
@@ -790,11 +794,24 @@ export function OrdersCenter({
    * Filtros continua valendo: ela e do operador.
    */
   const searching = deferredSearch !== "";
+  /** A ordenacao de Agora e Agendados (a lista deles, e a de `open`). */
+  const openSort: OrdersSortMode =
+    filters.sort === "recent" ? "status" : filters.sort;
   const listSort: OrdersSortMode =
-    filters.sort === "recent" && (tab !== "concluidos" || searching)
-      ? "status"
-      : filters.sort;
+    tab !== "concluidos" || searching ? openSort : filters.sort;
 
+  /*
+   * A ABA E UM RECORTE DO SERVIDOR (Onda 2, PR B): `view=open` para Agora e
+   * Agendados, `view=done` para Concluidos. O `total` da resposta passa a ser
+   * o numero da aba, e a pagina de 30 de Agora deixa de vir cheia de
+   * entregues. Agendados continua separado aqui, pela hora marcada (D1).
+   *
+   * A BUSCA nao recorta (ela mostra todos os grupos que casam): sem `view`.
+   * O recorte so existe dentro de um periodo -- o servidor recusa `view` sem
+   * `from` -- e nunca na paginacao por cursor.
+   */
+  const queueView: QueueView | undefined =
+    !searching && periodRange.from ? viewOfTab(tab) : undefined;
   const listQueryParams = useMemo<OrdersQuery>(
     () => ({
       ...periodRange,
@@ -804,16 +821,22 @@ export function OrdersCenter({
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
+      view: queueView,
       sort: listSort,
       page,
       limit: 30,
     }),
-    [chipStatus, deferredSearch, filters, listSort, page, periodRange],
+    [chipStatus, deferredSearch, filters, listSort, page, periodRange, queueView],
   );
 
   const listQuery = useQuery({
     queryKey: ["orders", "center", listQueryParams],
-    queryFn: () => api.orders(token as string, listQueryParams),
+    // A resposta leva o recorte que pediu: o placeholder da aba anterior
+    // (outro recorte) nunca vira o numero desta.
+    queryFn: () =>
+      api
+        .orders(token as string, listQueryParams)
+        .then((result) => withQueueView(result, listQueryParams.view)),
     enabled: Boolean(token && canView),
     // Cadencia garantida < staleAfterMs (60s): retaguarda W/2 mesmo com
     // realtime — silencio de eventos nao pode congelar a fila em stale.
@@ -875,6 +898,53 @@ export function OrdersCenter({
     // nem vale a chamada: a tela conta o que tem em maos.
     enabled: Boolean(token && canView && summaryScope.coversList),
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+
+  /*
+   * O NUMERO DAS OUTRAS ABAS (Onda 2, PR B). A lista ja da o total do recorte
+   * da aba aberta; o do outro recorte vem de UMA consulta:
+   *
+   *  - em Agora e Agendados, o resumo com `view=done` (o numero de
+   *    Concluidos), so quando o resumo descreve o recorte da lista;
+   *  - em Concluidos, a primeira pagina de `open` -- a MESMA chave da lista de
+   *    Agora: o total de `open` e, num dia que cabe numa pagina, os pedidos
+   *    que dividem Agora de Agendados pela hora marcada (o resumo so saberia
+   *    a soma).
+   *
+   * Uma das duas por vez, no lugar da antiga ponte dos cancelados: a carga da
+   * tela continua com o mesmo numero de consultas.
+   */
+  const doneSummaryParams = useMemo(
+    () => ({ ...scopedSummaryParams, view: "done" as const }),
+    [scopedSummaryParams],
+  );
+  const doneSummaryQuery = useQuery({
+    queryKey: ["orders", "summary", doneSummaryParams],
+    queryFn: () =>
+      api
+        .ordersSummary(token as string, doneSummaryParams)
+        .then((result) => withQueueView(result, doneSummaryParams.view)),
+    enabled: Boolean(
+      token && canView && queueView === "open" && summaryScope.coversList,
+    ),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+  const openPageParams = useMemo<OrdersQuery>(
+    () => ({ ...listQueryParams, view: "open", sort: openSort, page: 1 }),
+    [listQueryParams, openSort],
+  );
+  const openPageQuery = useQuery({
+    queryKey: ["orders", "center", openPageParams],
+    queryFn: () =>
+      api
+        .orders(token as string, openPageParams)
+        .then((result) => withQueueView(result, openPageParams.view)),
+    enabled: Boolean(token && canView && queueView === "done"),
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,
     placeholderData: keepVisitPlaceholder,
   });
@@ -1032,6 +1102,8 @@ export function OrdersCenter({
       { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
       { key: ["orders", "ready", readyQueryParams], result: readyQuery },
       { key: ["orders", "decide", decideQueryParams], result: decideQuery },
+      { key: ["orders", "summary", doneSummaryParams], result: doneSummaryQuery },
+      { key: ["orders", "center", openPageParams], result: openPageQuery },
       {
         key: ["orders", "cancelled-bridge", cancelledBridgeParams],
         result: cancelledBridgeQuery,
@@ -1045,10 +1117,13 @@ export function OrdersCenter({
   }, [
     queryClient, visitDataQueries, listQueryParams, periodRange,
     scopedSummaryParams, readyQueryParams, decideQueryParams,
+    doneSummaryParams, openPageParams,
     cancelledBridgeParams,
     listQuery.data, listQuery.isPlaceholderData,
     summaryQuery.data, summaryQuery.isPlaceholderData,
     scopedSummaryQuery.data, scopedSummaryQuery.isPlaceholderData,
+    doneSummaryQuery.data, doneSummaryQuery.isPlaceholderData,
+    openPageQuery.data, openPageQuery.isPlaceholderData,
     readyQuery.data, readyQuery.isPlaceholderData,
     decideQuery.data, decideQuery.isPlaceholderData,
     cancelledBridgeQuery.data, cancelledBridgeQuery.isPlaceholderData,
@@ -1249,6 +1324,12 @@ export function OrdersCenter({
    * inteira uma vez por segundo, que e a cadencia do relogio das linhas.
    */
   const orders = useMemo(() => listQuery.data?.data ?? [], [listQuery.data]);
+  // Em Concluidos, a pagina de `open` entra nos grupos que a aba nao desenha:
+  // conta Agora e Agendados e acende o ponto de "Precisa de voce".
+  const openPageOrders = useMemo(
+    () => (queueView === "done" ? (openPageQuery.data?.data ?? []) : []),
+    [openPageQuery.data, queueView],
+  );
   const readyOrders = useMemo(
     () => readyQuery.data?.data ?? [],
     [readyQuery.data],
@@ -1357,7 +1438,7 @@ export function OrdersCenter({
   const groups = useMemo<OrdersListGroup[]>(
     () =>
       buildOrdersGroups({
-        orders,
+        orders: openPageOrders.length > 0 ? [...orders, ...openPageOrders] : orders,
         readyOrders,
         draftOrders,
         cancelledOrders: cancelledBridgeOrders,
@@ -1377,6 +1458,7 @@ export function OrdersCenter({
       draftOrders,
       filters.sort,
       now,
+      openPageOrders,
       orders,
       readyOrders,
       scopedSummaryQuery.data,
@@ -1449,6 +1531,56 @@ export function OrdersCenter({
   const queueCounts = useMemo(() => {
     const data = listQuery.data;
     if (!data) return { agora: null, agendados: null, concluidos: null };
+    const tickets = {
+      now: nowTicketCount,
+      scheduled: scheduledTicketCount,
+    };
+    /*
+     * COM RECORTE DO SERVIDOR: o `total` de cada recorte e o numero. A marca
+     * `queueView` da resposta diz de qual recorte ela e -- inclusive a da aba
+     * anterior, mostrada enquanto a nova chega.
+     */
+    if (data.queueView) {
+      const totals: Record<QueueView, number | null> = { open: null, done: null };
+      totals[data.queueView] = data.total;
+      const openPage = openPageQuery.data;
+      if (
+        queueView === "done" &&
+        openPage?.queueView === "open" &&
+        !openPageQuery.isPlaceholderData
+      ) {
+        totals.open = openPage.total;
+      }
+      const doneSummary = doneSummaryQuery.data;
+      if (
+        queueView === "open" &&
+        summaryScope.coversList &&
+        doneSummary?.queueView === "done" &&
+        !doneSummaryQuery.isPlaceholderData
+      ) {
+        totals.done = doneSummary.total;
+      }
+      const openList =
+        data.queueView === "open"
+          ? { page, data }
+          : openPage?.queueView === "open" && !openPageQuery.isPlaceholderData
+            ? { page: 1, data: openPage }
+            : null;
+      return withTicketCounts(
+        viewQueueCounts({
+          groups,
+          openTotal: totals.open,
+          doneTotal: totals.done,
+          openWholeLoaded: Boolean(
+            openList &&
+              openList.page === 1 &&
+              openList.data.data.length >= openList.data.total,
+          ),
+          screenOnly: Boolean(chip),
+        }),
+        tickets,
+      );
+    }
     const summary =
       summaryScope.coversList && !scopedSummaryQuery.isPlaceholderData
         ? scopedSummaryQuery.data
@@ -1466,11 +1598,17 @@ export function OrdersCenter({
     nowTicketCount,
     scheduledTicketCount,
     cancelledBridgeOrders,
+    chip,
+    doneSummaryQuery.data,
+    doneSummaryQuery.isPlaceholderData,
     draftOrders,
     groups,
     listQuery.data,
+    openPageQuery.data,
+    openPageQuery.isPlaceholderData,
     orders,
     page,
+    queueView,
     readyOrders,
     scopedSummaryQuery.data,
     scopedSummaryQuery.isPlaceholderData,

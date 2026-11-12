@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { assertViewAccepted, inQueueView } from "./test-support/orders-queue-view-fake.mjs";
 
 /*
  * O PEDIDO DO LINK QUE ESPERA ACEITE ENTRA NA FILA (Onda 2, passo 11).
@@ -183,14 +184,17 @@ test("o numero dos tickets e exato ou nao existe", () => {
 
 function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
   const calls = [];
+  const summaryCalls = [];
   const inboxCalls = [];
   const matches = (query) => (row) =>
     (!query.status || row.status === query.status) &&
     (!query.origin || row.origin === query.origin) &&
-    (!query.search || row.id.includes(query.search));
+    (!query.search || row.id.includes(query.search)) &&
+    inQueueView(query.view)(row);
   const transport = {
     async orders(_token, query) {
       calls.push(query);
+      assertViewAccepted(query);
       const rows = all.filter(matches(query));
       rows.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
       const limit = query.limit ?? 30;
@@ -198,9 +202,13 @@ function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
       return { data: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit };
     },
     async ordersSummary(_token, query) {
+      summaryCalls.push(query);
+      assertViewAccepted(query);
       const byStatus = {};
-      for (const row of all.filter(matches(query))) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
-      return { total: all.length, totalCents: 0, lateCount: 0, byStatus, byOrigin: {} };
+      const scoped = all.filter(matches(query));
+      for (const row of scoped) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
+      // Com `view`, o total e o do recorte (o numero da aba).
+      return { total: query.view ? scoped.length : all.length, totalCents: 0, lateCount: 0, byStatus, byOrigin: {} };
     },
     async channelDisputes() {
       return [];
@@ -224,7 +232,7 @@ function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
       return key in target ? target[key] : async () => [];
     },
   });
-  return { api, calls, inboxCalls };
+  return { api, calls, summaryCalls, inboxCalls };
 }
 
 async function mountOrders(all, options = {}) {

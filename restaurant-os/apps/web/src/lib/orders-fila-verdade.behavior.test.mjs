@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { assertViewAccepted, inQueueView } from "./test-support/orders-queue-view-fake.mjs";
 
 /*
  * A FILA DIZ A VERDADE (Onda 1, passe de acabamento).
@@ -62,13 +63,16 @@ const delivered = (count, from = 1) =>
 /** O servidor de mentira: filtra, ordena e pagina como `GET /orders`. */
 function server(all, { lateCount = 0, awaiting = 0, disputes = 0 } = {}) {
   const calls = [];
+  const summaryCalls = [];
   const matches = (query) => (row) =>
     (!query.status || row.status === query.status) &&
     (!query.origin || row.origin === query.origin) &&
-    (!query.search || row.id.includes(query.search));
+    (!query.search || row.id.includes(query.search)) &&
+    inQueueView(query.view)(row);
   const transport = {
     async orders(_token, query) {
       calls.push(query);
+      assertViewAccepted(query);
       const rows = all.filter(matches(query));
       const recent = (a, b) => b.createdAt.localeCompare(a.createdAt);
       rows.sort(
@@ -83,9 +87,13 @@ function server(all, { lateCount = 0, awaiting = 0, disputes = 0 } = {}) {
       return { data: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit };
     },
     async ordersSummary(_token, query) {
+      summaryCalls.push(query);
+      assertViewAccepted(query);
       const byStatus = {};
-      for (const row of all.filter(matches(query))) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
-      return { total: all.length, totalCents: 0, lateCount, byStatus, byOrigin: {} };
+      const scoped = all.filter(matches(query));
+      for (const row of scoped) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
+      // Com `view`, o total e o do recorte (o numero da aba).
+      return { total: query.view ? scoped.length : all.length, totalCents: 0, lateCount, byStatus, byOrigin: {} };
     },
     async channelDisputes() {
       return Array.from({ length: disputes }, (_, index) => ({
@@ -107,12 +115,12 @@ function server(all, { lateCount = 0, awaiting = 0, disputes = 0 } = {}) {
       return key in target ? target[key] : async () => [];
     },
   });
-  return { api, calls };
+  return { api, calls, summaryCalls };
 }
 
 async function mountOrders(all, options = {}) {
   const seen = { toolbar: null, list: null, metrics: null };
-  const { api, calls } = server(all, options);
+  const { api, calls, summaryCalls } = server(all, options);
   const t = (key, values) => (values ? `${key}:${JSON.stringify(values)}` : key);
   const stubs = {
     "../../lib/api": { api },
@@ -207,6 +215,8 @@ async function mountOrders(all, options = {}) {
     view,
     seen,
     calls,
+    summaryCalls,
+    client,
     lastList,
     ids,
     counts,
@@ -219,46 +229,91 @@ async function mountOrders(all, options = {}) {
   };
 }
 
-test("I1: o ativo antigo aparece em Agora mesmo atras de 30 concluidos recentes", async () => {
+/** A ultima lista PAGINADA pedida com este recorte (a aba aberta). */
+const lastListOf = (h, view) => h.calls.filter((query) => query.page !== undefined && query.view === view).at(-1);
+
+test("I1: a aba e um recorte do servidor -- Agora pede `open`, Concluidos pede `done`", async () => {
   const old = order("velho", "IN_PREPARATION", 300);
   const h = await mountOrders([...delivered(30), old]);
   try {
+    assert.equal(h.lastList().view, "open", "a aba Agora nao pediu o recorte dos abertos");
     assert.equal(h.lastList().sort, "status", "a aba dos ativos pede os ativos primeiro");
-    assert.ok(h.ids().includes("velho"), `o ativo antigo sumiu de Agora: ${h.ids().join(",")}`);
+    assert.ok(h.lastList().from, "o recorte foi pedido sem o inicio do periodo");
+    // A pagina de Agora nao traz mais os 30 entregues: so o ativo antigo.
+    assert.deepEqual(h.ids(), ["velho"], `a lista de Agora trouxe pedido encerrado: ${h.ids().join(",")}`);
     // A ordenacao escolhida pelo operador continua valendo.
     await act(async () => h.seen.toolbar.onChange({ sort: "oldest" }));
     await h.settle();
     assert.equal(h.lastList().sort, "oldest");
+    assert.equal(h.lastList().view, "open");
     // Concluidos fica na ordem padrao (os mais recentes primeiro).
     await act(async () => h.seen.toolbar.onChange({ sort: "recent" }));
     await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
     await h.settle();
-    assert.equal(h.lastList().sort, "recent");
+    const done = lastListOf(h, "done");
+    assert.ok(done, "a aba Concluidos nao pediu o recorte dos encerrados");
+    assert.equal(done.sort, "recent");
+    // A busca mostra todos os grupos que casam: sem recorte.
+    await act(async () => h.seen.toolbar.onChange({ search: "velho" }));
+    await waitFor(() => h.lastList().search === "velho", "a busca nao chegou ao servidor");
+    assert.equal(h.lastList().view, undefined, "a busca recortou pela aba");
+    // Nenhuma consulta com recorte sem `from`, nem por cursor (o servidor
+    // de mentira recusa as duas como o de verdade).
+    for (const query of [...h.calls, ...h.summaryCalls]) {
+      if (!query.view) continue;
+      assert.ok(query.from, `recorte sem from: ${JSON.stringify(query)}`);
+      assert.ok(query.pagination !== "cursor", "recorte na paginacao por cursor");
+    }
   } finally {
     await h.cleanup();
   }
 });
 
-test("I2: o numero da aba e do paginador e exato, ou nao aparece", async () => {
-  // Resumo cobre o recorte e todo ativo esta em maos: numero exato.
-  const exact = await mountOrders([...delivered(30), order("velho", "IN_PREPARATION", 300)]);
+test("I2: o numero da aba e o total do recorte do servidor, ou nao aparece", async () => {
+  // 30 entregues e 1 ativo: Agora e o total de `open` (a lista inteira em
+  // maos), Concluidos o total de `done` do resumo.
+  const exactOrders = [...delivered(30), order("velho", "IN_PREPARATION", 300)];
+  const exact = await mountOrders(exactOrders);
   try {
-    assert.deepEqual(exact.counts(), { agora: 1, agendados: 0, concluidos: 30 }, "Concluidos vem do resumo, nao das 29 linhas da pagina");
-    assert.match(exact.pagerLabel() ?? "", /orders\.center\.ordersCount:\{"count":1\}/);
+    assert.deepEqual(exact.counts(), { agora: 1, agendados: 0, concluidos: 30 });
+    assert.ok(
+      exact.summaryCalls.some((query) => query.view === "done"),
+      "o numero de Concluidos nao veio do resumo com recorte",
+    );
+    // Uma pagina so: sem paginador.
+    assert.equal(exact.pagerLabel(), null);
+    // Em Concluidos o numero e o total de `done`, e Agora continua exato.
+    await act(async () => exact.seen.toolbar.tabs.onSelect("concluidos"));
+    await exact.settle();
+    assert.deepEqual(exact.counts(), { agora: 1, agendados: 0, concluidos: 30 });
+    assert.equal(lastListOf(exact, "done")?.page, 1, "Concluidos nao pediu o recorte dos encerrados");
+    // De Concluidos, um pedido novo na cozinha chega ao numero de Agora: a
+    // primeira pagina de `open` continua viva nesta aba.
+    exactOrders.push(order("chegou", "SENT", 0));
+    await act(async () => exact.client.invalidateQueries({ queryKey: ["orders"] }));
+    await exact.settle();
+    assert.deepEqual(exact.counts(), { agora: 2, agendados: 0, concluidos: 30 });
   } finally {
     await exact.cleanup();
   }
-  // 40 ativos, 30 em maos: Agora e Agendados ficam sem numero, e o paginador tambem.
-  const partial = await mountOrders(
-    Array.from({ length: 40 }, (_, index) => order(`p${index}`, "IN_PREPARATION", index + 1)),
-  );
+  // 45 entregues e 40 ativos: Concluidos e exato pelo servidor sem nenhum
+  // entregue em maos; Agora e Agendados (30 de 40 em maos) nao.
+  const partial = await mountOrders([
+    ...delivered(45, 100),
+    ...Array.from({ length: 40 }, (_, index) => order(`p${index}`, "IN_PREPARATION", index + 1)),
+  ]);
   try {
     const counts = partial.counts();
     assert.equal(counts.agora, null, `Agora disse o tamanho da pagina: ${counts.agora}`);
     assert.equal(counts.agendados, null);
-    assert.equal(counts.concluidos, 0);
+    assert.equal(counts.concluidos, 45);
     assert.ok(partial.pagerLabel(), "o paginador sumiu");
     assert.doesNotMatch(partial.pagerLabel(), /ordersCount/, "o paginador afirmou um total parcial");
+    // Na aba Concluidos, o total do recorte vai para o paginador.
+    await act(async () => partial.seen.toolbar.tabs.onSelect("concluidos"));
+    await partial.settle();
+    assert.equal(partial.counts().concluidos, 45);
+    assert.match(partial.pagerLabel() ?? "", /orders\.center\.ordersCount:\{"count":45\}/);
   } finally {
     await partial.cleanup();
   }
@@ -293,12 +348,19 @@ test("I3: aba, filtro e atalho voltam a primeira pagina do servidor", async () =
 });
 
 test("I4: sem contagem exata o vazio nao afirma nada; com zero exato, afirma", async () => {
-  // O operador escolheu "mais antigos": a pagina 1 so tem concluidos, e o
-  // ativo novo esta na pagina 2. Agora fica vazia SEM prova.
-  const unproven = await mountOrders([...delivered(30, 100), order("novo", "SENT", 1)]);
+  // 31 abertos: o agendado e o 31o (pagina 2 do servidor). A aba Agendados
+  // fica vazia SEM prova: o servidor so sabe a soma de Agora e Agendados.
+  const agendado = order("agendado", "IN_PREPARATION", 300, {
+    channelLink: { orderTiming: "SCHEDULED", preparationStartAt: new Date(NOW + 2 * 3_600_000).toISOString() },
+  });
+  const unproven = await mountOrders([
+    ...Array.from({ length: 30 }, (_, index) => order(`p${index}`, "IN_PREPARATION", index + 1)),
+    agendado,
+  ]);
   try {
-    await act(async () => unproven.seen.toolbar.onChange({ sort: "oldest" }));
+    await act(async () => unproven.seen.toolbar.tabs.onSelect("agendados"));
     await unproven.settle();
+    assert.equal(unproven.counts().agendados, null);
     assert.deepEqual(unproven.seen.list.groups.map((group) => group.key), []);
     assert.equal(unproven.seen.list.empty, null, "o vazio afirmou 'nenhum pedido' sem prova");
     assert.ok(unproven.pagerLabel(), "sem prova o paginador precisa continuar visivel");

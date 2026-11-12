@@ -5138,13 +5138,18 @@ export type OrdersQuery = {
   limit?: number;
   sort?: "recent" | "oldest" | "late" | "table" | "status";
   lateOnly?: boolean;
+  /**
+   * O recorte da fila no servidor: `open` = Agora e Agendados, `done` =
+   * Concluidos. So na paginacao por pagina, e sempre com `from`.
+   */
+  view?: "open" | "done";
   pagination?: "cursor" | "offset";
   cursor?: string;
 };
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly"
+  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
 >;
 
 export type BillItem = {

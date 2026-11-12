@@ -182,6 +182,73 @@ export function exactQueueCounts(input: {
   };
 }
 
+/** O recorte da fila no servidor (`view` de `GET /orders` e do resumo). */
+export type QueueView = "open" | "done";
+
+/** A aba pede este recorte ao servidor (Agendados mora dentro de `open`). */
+export function viewOfTab(tab: QueueTab): QueueView {
+  return tab === "concluidos" ? "done" : "open";
+}
+
+/**
+ * A resposta guarda o recorte que pediu (`null` = sem recorte). O
+ * react-query mostra a resposta da chave anterior enquanto a nova chega: sem
+ * esta marca, o total de Agora viraria o numero de Concluidos na troca de aba.
+ */
+export function withQueueView<T extends object>(
+  result: T,
+  view: QueueView | undefined,
+): T & { queueView: QueueView | null } {
+  return { ...result, queueView: view ?? null };
+}
+
+/**
+ * O NUMERO DA ABA PELO RECORTE DO SERVIDOR (Onda 2, PR B).
+ *
+ * Com `view`, o servidor responde o recorte da aba, e o `total` da resposta e
+ * a contagem exata dele (`open` = Agora + Agendados; `done` = Concluidos). O
+ * numero de Concluidos deixa de depender dos pedidos em maos, e a lista de
+ * Agora nao divide mais a pagina de 30 com os encerrados.
+ *
+ * - Concluidos: o total de `done`, quando conhecido.
+ * - Agora e Agendados: o servidor nao separa os dois (a hora marcada e regra
+ *   do painel, D1). Cada um so tem numero quando TODO o `open` do recorte esta
+ *   em maos -- a lista de `open` inteira, ou os pedidos fora de Concluidos
+ *   somando o total de `open` --, e ai se conta nos grupos.
+ * - `screenOnly` (atalho de tela): o total do servidor nao descreve o que a
+ *   tela mostra. So a lista inteira de `open` conta Agora e Agendados.
+ */
+export function viewQueueCounts(input: {
+  groups: ReadonlyArray<QueueGroup>;
+  openTotal: number | null;
+  doneTotal: number | null;
+  /** A lista de `open` veio inteira (pagina 1 com todo o recorte). */
+  openWholeLoaded: boolean;
+  screenOnly: boolean;
+}): QueueCounts {
+  const { groups, openTotal, doneTotal, openWholeLoaded, screenOnly } = input;
+  const rows = (tab: QueueTab) => {
+    let sum = 0;
+    for (const group of groups) {
+      if (QUEUE_TABS[tab].includes(group.key)) sum += group.orders.length;
+    }
+    return sum;
+  };
+  const openInHand = new Set<string>();
+  for (const group of groups) {
+    if (group.key === "concluidos") continue;
+    for (const order of group.orders) openInHand.add(order.id);
+  }
+  const wholeOpen =
+    openWholeLoaded ||
+    (!screenOnly && openTotal !== null && openInHand.size >= openTotal);
+  return {
+    agora: wholeOpen ? rows("agora") : null,
+    agendados: wholeOpen ? rows("agendados") : null,
+    concluidos: screenOnly ? null : doneTotal,
+  };
+}
+
 /** O numero da fila com busca: a soma das tres abas, se as tres sao exatas. */
 export function searchQueueCount(counts: QueueCounts): number | null {
   const { agora, agendados, concluidos } = counts;
