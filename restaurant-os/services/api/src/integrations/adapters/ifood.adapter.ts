@@ -980,6 +980,16 @@ export const CATALOG_BATCH_POLL_BACKOFF_MS: readonly number[] = [
 ];
 export const CATALOG_BATCH_POLL_MAX_WAIT_MS =
   CATALOG_BATCH_POLL_BACKOFF_MS.reduce((total, ms) => total + ms, 0);
+/**
+ * Esperas entre as releituras do catalogo quando a escrita foi aceita SEM
+ * lote. O parceiro reflete a escrita com atraso (medido em 12/11/2026: uma
+ * pausa aceita com 2xx so apareceu na listagem segundos depois). Quatro
+ * leituras e ate 4,5 s por recurso; o que nao fechar aqui fica para a
+ * releitura duravel do diario, nunca vira sucesso por decurso de prazo.
+ */
+export const CATALOG_NO_BATCH_PROOF_BACKOFF_MS: readonly number[] = [
+  500, 1500, 2500,
+];
 /** O lote existe e RECUSOU o nosso recurso: repetir daria a mesma recusa. */
 export const IFOOD_CATALOG_BATCH_FAILED_CODE = 'IFOOD_CATALOG_BATCH_FAILED';
 /** O lote saiu e o desfecho e DESCONHECIDO — nunca "aplicado". */
@@ -3482,6 +3492,34 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     }
   }
 
+  /**
+   * Le o catalogo ate a prova fechar ou o orcamento curto acabar. Cada leitura
+   * e NOVA (o cache nunca prova uma escrita). Devolve o ultimo veredito: quem
+   * nao fechou continua em duvida.
+   */
+  private async proveWithoutBatch(
+    context: AdapterContext,
+    judge: (
+      snapshot: Awaited<ReturnType<IfoodAdapter['fetchPartnerCatalog']>>,
+    ) => CatalogCommandOutcome[],
+  ): Promise<CatalogCommandOutcome[]> {
+    // Em teste nao ha parceiro com atraso para esperar: uma leitura basta.
+    const waits =
+      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'test'
+        ? []
+        : CATALOG_NO_BATCH_PROOF_BACKOFF_MS;
+    for (let attempt = 0; ; attempt++) {
+      const verdict = judge(await this.fetchPartnerCatalog(context));
+      if (
+        verdict.every((entry) => entry.outcome.kind === 'SUCCESS') ||
+        attempt >= waits.length
+      )
+        return verdict;
+      await sleep(waits[attempt]);
+      this.forgetCatalogSnapshot(context);
+    }
+  }
+
   async reconcileCatalogBatch(
     context: AdapterContext,
     receipts: readonly CatalogCommandReceipt[],
@@ -3511,22 +3549,23 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     ) {
       try {
         if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
-        const snapshot = await this.fetchPartnerCatalog(context);
-        return receipts.map((entry) => ({
-          ...entry,
-          outcome: matchesCatalogPublication(
-            entry.receipt.expectedPublication!,
-            snapshot,
-          )
-            ? {
-                kind: 'SUCCESS',
-                providerRef: `${IFOOD_CATALOG_SYNC_PUBLICATION_REF}:${entry.receipt.expectedPublication!.itemId}`,
-              }
-            : {
-                kind: 'UNKNOWN',
-                error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:snapshot diverges`,
-              },
-        }));
+        return await this.proveWithoutBatch(context, (snapshot) =>
+          receipts.map((entry) => ({
+            ...entry,
+            outcome: matchesCatalogPublication(
+              entry.receipt.expectedPublication!,
+              snapshot,
+            )
+              ? {
+                  kind: 'SUCCESS' as const,
+                  providerRef: `${IFOOD_CATALOG_SYNC_PUBLICATION_REF}:${entry.receipt.expectedPublication!.itemId}`,
+                }
+              : {
+                  kind: 'UNKNOWN' as const,
+                  error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:snapshot diverges`,
+                },
+          })),
+        );
       } catch {
         return unknown(
           `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:confirmation unavailable`,
@@ -3549,41 +3588,42 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     ) {
       try {
         if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
-        const snapshot = await this.fetchPartnerCatalog(context);
-        return receipts.map((entry) => {
-          const expected = entry.receipt.expectedValue!;
-          const resourceId = entry.receipt.resourceId!;
-          const observed =
-            expected.target === 'ITEM'
-              ? snapshot.items
-                  .filter((item) => item.id === resourceId)
-                  .filter((item) => item.publicationStateVerified !== false)
-              : this.partnerOptionsById(snapshot, resourceId);
-          const proven =
-            observed.length > 0 &&
-            (expected.target === 'OPTION' || observed.length === 1) &&
-            (expected.priceCents !== undefined ||
-              expected.status !== undefined) &&
-            observed.every(
-              (row) =>
-                (expected.priceCents === undefined ||
-                  row.priceCents === expected.priceCents) &&
-                (expected.status === undefined ||
-                  row.status === expected.status),
-            );
-          return {
-            ...entry,
-            outcome: proven
-              ? {
-                  kind: 'SUCCESS' as const,
-                  providerRef: `${IFOOD_CATALOG_SYNC_PATCH_REF}:${resourceId}`,
-                }
-              : {
-                  kind: 'UNKNOWN' as const,
-                  error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:${resourceId}`,
-                },
-          };
-        });
+        return await this.proveWithoutBatch(context, (snapshot) =>
+          receipts.map((entry) => {
+            const expected = entry.receipt.expectedValue!;
+            const resourceId = entry.receipt.resourceId!;
+            const observed =
+              expected.target === 'ITEM'
+                ? snapshot.items
+                    .filter((item) => item.id === resourceId)
+                    .filter((item) => item.publicationStateVerified !== false)
+                : this.partnerOptionsById(snapshot, resourceId);
+            const proven =
+              observed.length > 0 &&
+              (expected.target === 'OPTION' || observed.length === 1) &&
+              (expected.priceCents !== undefined ||
+                expected.status !== undefined) &&
+              observed.every(
+                (row) =>
+                  (expected.priceCents === undefined ||
+                    row.priceCents === expected.priceCents) &&
+                  (expected.status === undefined ||
+                    row.status === expected.status),
+              );
+            return {
+              ...entry,
+              outcome: proven
+                ? {
+                    kind: 'SUCCESS' as const,
+                    providerRef: `${IFOOD_CATALOG_SYNC_PATCH_REF}:${resourceId}`,
+                  }
+                : {
+                    kind: 'UNKNOWN' as const,
+                    error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:${resourceId}`,
+                  },
+            };
+          }),
+        );
       } catch {
         return unknown(
           `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:confirmation unavailable`,

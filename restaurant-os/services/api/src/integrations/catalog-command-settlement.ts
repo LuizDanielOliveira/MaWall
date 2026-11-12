@@ -63,6 +63,22 @@ function isValueExpectation(value: unknown): value is CatalogValueExpectation {
   );
 }
 
+/** Janela em que uma escrita aceita sem lote e relida automaticamente. */
+const NO_BATCH_CONFIRMATION_WINDOW_MS = 15 * 60_000;
+
+/** O recibo sem lote carrega o que a leitura do catalogo precisa provar? */
+export function noBatchProofAvailable(receipt: CatalogRemoteReceipt): boolean {
+  return (
+    !receipt.batchId &&
+    ((receipt.wholeBatch === true &&
+      receipt.resourceId === null &&
+      !!receipt.expectedPublication) ||
+      (receipt.wholeBatch !== true &&
+        !!receipt.resourceId &&
+        !!receipt.expectedValue))
+  );
+}
+
 export function catalogRemoteReceipt(payload: unknown): CatalogRemoteReceipt {
   const receipt = objectPayload(objectPayload(payload).catalogReceipt);
   return {
@@ -197,8 +213,15 @@ export async function writeCatalogOutcome(
           : {}),
         nextAttemptAt:
           uncertain &&
-          savedReceipt.batchId &&
-          (savedReceipt.resourceId || savedReceipt.wholeBatch === true)
+          ((savedReceipt.batchId &&
+            (savedReceipt.resourceId || savedReceipt.wholeBatch === true)) ||
+            // Sem lote a prova e a leitura do catalogo, e o parceiro reflete
+            // a escrita com atraso (medido em 12/11/2026: a pausa so apareceu
+            // segundos depois do 2xx). Relê sozinho por uma janela curta; fora
+            // dela a duvida fica para a resolucao manual, sem GET eterno.
+            (noBatchProofAvailable(savedReceipt) &&
+              now.getTime() - row.createdAt.getTime() <
+                NO_BATCH_CONFIRMATION_WINDOW_MS))
             ? new Date(now.getTime() + READ_RETRY_MS)
             : transition.status === 'PENDING'
               ? transition.nextAttemptAt
@@ -428,15 +451,8 @@ export async function reconcileCatalogCommands(
     // Publicacao que o parceiro aplicou sem lote: nao ha `batchId` para
     // agrupar, e o adapter confirma cada uma por leitura nova do catalogo.
     // Sem este ramo o recibo ficava fora da recuperacao para sempre.
-    const syncPublication =
-      !receipt.batchId &&
-      ((receipt.wholeBatch === true &&
-        receipt.resourceId === null &&
-        !!receipt.expectedPublication) ||
-        // PATCH de preco/status aplicado sem lote: mesma saida, por recurso.
-        (receipt.wholeBatch !== true &&
-          !!receipt.resourceId &&
-          !!receipt.expectedValue));
+    // Publicacao ou PATCH aplicado sem lote: a saida e a leitura do catalogo.
+    const syncPublication = noBatchProofAvailable(receipt);
     if (
       !syncPublication &&
       (!receipt.batchId || (!receipt.resourceId && receipt.wholeBatch !== true))
