@@ -986,7 +986,8 @@ test("C7 o gesto engolido diz o motivo ao leitor de tela (regiao aria-live invis
   assert.ok(live().classList.contains("np-sr"), "a regiao aparece na tela");
   assert.equal(live().textContent, "", "a regiao comecou com texto");
   await pointerClick($(".np-primary"), 1, { stamp: at + 100, ...FAR });
-  assert.match(live().textContent, /novoPedido\.quadro\.swallowed/, "o gesto engolido nao disse o motivo");
+  // Esvazia e escreve logo depois (leitores nao repetem anuncio igual).
+  await waitFor(() => /novoPedido\.quadro\.swallowed/.test(live().textContent), "o gesto engolido nao disse o motivo");
   await settle(2_600);
   assert.equal(live().textContent, "", "a regiao nao esvaziou");
   await pointerClick($(".np-primary"), 1, { stamp: at + 1_000, ...FAR });

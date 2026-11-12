@@ -49,7 +49,8 @@ export function useModalKeys(input: {
   const latest = useRef(input);
   latest.current = input;
   useEffect(() => {
-    // O ultimo Ctrl+Enter que FEZ algo (adicionou ou lancou), na hora do evento.
+    // O ultimo Ctrl+Enter TRATADO (adicionou, lancou ou so acendeu o que
+    // faltava), na hora do evento: a janela vale para qualquer um deles.
     let lastModEnter = Number.NEGATIVE_INFINITY;
     const onKey = (event: KeyboardEvent) => {
       const current = latest.current;

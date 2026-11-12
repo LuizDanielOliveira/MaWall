@@ -23,8 +23,13 @@ export function swallowed(target: Element | null | undefined) {
   nudge(target);
   const live = document.getElementById("np-guard-live");
   if (!live) return;
-  live.textContent = live.getAttribute("data-msg") ?? "";
+  // Esvazia ANTES de escrever: dois gestos engolidos seguidos escreveriam o
+  // mesmo texto, e alguns leitores nao repetem um anuncio igual.
+  live.textContent = "";
   window.clearTimeout(liveTimer);
+  window.setTimeout(() => {
+    live.textContent = live.getAttribute("data-msg") ?? "";
+  }, 50);
   liveTimer = window.setTimeout(() => {
     live.textContent = "";
   }, 2_500);
