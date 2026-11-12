@@ -61,8 +61,16 @@ const CONFIRM_WINDOW_MS = 400;
  * ficaria armado para sempre: depois, um toque so confirmaria dinheiro.
  */
 const ARM_TTL_MS = 8000;
-function confirmTooSoon(event: { detail: number }, armedAt: number) {
-  return event.detail >= 2 || Date.now() - armedAt < CONFIRM_WINDOW_MS;
+/**
+ * HORA DE EVENTO contra HORA DE EVENTO. Em maquina lenta, entre o handler que
+ * arma e o que confirma cabe um re-render de centenas de ms: dois toques a
+ * 100 ms podem ser TRATADOS a mais de 400 ms um do outro. Por isso a janela
+ * compara o `timeStamp` do gesto que armou com o do gesto que confirma, nunca a
+ * hora do handler. Sem limite inferior: um evento mais antigo que o armar,
+ * tratado depois, e o 2o toque enfileirado — engole.
+ */
+function confirmTooSoon(event: { detail: number; timeStamp: number }, armedStamp: number) {
+  return event.detail >= 2 || event.timeStamp - armedStamp < CONFIRM_WINDOW_MS;
 }
 
 /** A parte da divisao (ou o consumo fora dela) e o valor que o chip armado vale. */
@@ -70,7 +78,8 @@ function targetKey(target: BillPaymentTarget) {
   return `${target.billSplitId ?? ""}:${target.amountCents}`;
 }
 
-type Armed = { billId: string; target: string; method: PaymentMethod; at: number };
+/** `at`: relogio de parede (so para o prazo de 8 s); `stamp`: o `timeStamp` do gesto que armou. */
+type Armed = { billId: string; target: string; method: PaymentMethod; at: number; stamp: number };
 
 /**
  * A assinatura da conta: o aviso de recusa so vale enquanto ela for a mesma.
@@ -126,7 +135,7 @@ export function PendingBillsPanel({
   // A confirmacao do "Fechar sem receber" guarda o VALOR que mostrou: mudou o
   // restante ou o pago (ou a conta deixou de poder), ela fecha.
   const [voidArmed, setVoidArmed] = useState<
-    { billId: string; at: number; remainingCents: number; paidCents: number } | null
+    { billId: string; stamp: number; remainingCents: number; paidCents: number } | null
   >(null);
   // O "Confirmar" em andamento: o grupo fica montado e ocupado ate a resposta.
   const [voidBusy, setVoidBusy] = useState<string | null>(null);
@@ -351,12 +360,12 @@ export function PendingBillsPanel({
                     aria-expanded={confirmOpen}
                     onPointerDown={confirmOpen ? (event) => event.preventDefault() : undefined}
                     onMouseDown={confirmOpen ? (event) => event.preventDefault() : undefined}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (confirmOpen) return;
                       setExpanded(null);
                       setArmed(null);
                       setNotice(null);
-                      setVoidArmed({ billId: bill.id, at: Date.now(), remainingCents: bill.remainingCents,
+                      setVoidArmed({ billId: bill.id, stamp: event.timeStamp, remainingCents: bill.remainingCents,
                         paidCents: bill.paidCents });
                     }}
                   >
@@ -398,7 +407,7 @@ export function PendingBillsPanel({
                     onClick={async (event) => {
                       // A unica barreira antes de perdoar a conta: nunca o 2o clique
                       // de um duplo clique vindo do botao que abriu a confirmacao.
-                      if (confirmTooSoon(event, voidArmed.at)) return;
+                      if (confirmTooSoon(event, voidArmed.stamp)) return;
                       // O grupo fica montado e ocupado (spinner aqui) ate a resposta.
                       setVoidBusy(bill.id);
                       const refusal = await onVoidBill(bill.id);
@@ -480,10 +489,10 @@ export function PendingBillsPanel({
                             const live = isArmed && armed !== null && Date.now() - armed.at < ARM_TTL_MS;
                             if (cancelled && !live) {
                               setNotice(null);
-                              setArmed({ billId: bill.id, target: key, method, at: Date.now() });
+                              setArmed({ billId: bill.id, target: key, method, at: Date.now(), stamp: event.timeStamp });
                               return;
                             }
-                            if (live && armed && confirmTooSoon(event, armed.at)) return;
+                            if (live && armed && confirmTooSoon(event, armed.stamp)) return;
                             const origin = event.currentTarget;
                             setArmed(null);
                             setNotice(null);

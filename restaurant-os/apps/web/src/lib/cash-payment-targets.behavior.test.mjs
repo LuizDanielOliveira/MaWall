@@ -895,3 +895,64 @@ test('F2: a refusal that moved to the Cash message (the row left) stays until di
   await sleep(6400);
   assert.ok(ui.element.querySelector('.cash-message') !== null, 'the refusal vanished on its own');
 });
+
+/* ---- G1: a janela compara HORA DE EVENTO com HORA DE EVENTO, nunca a hora do handler ---- */
+
+/** Um toque cujo `timeStamp` e o dado (o jsdom da epoca; a CPU lenta e simulada adiantando o Date.now). */
+async function tapAt(element, stamp, detail = 1) {
+  assert.ok(element, 'tap target exists');
+  const { window } = globalThis;
+  const make = (type) => {
+    const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, detail });
+    Object.defineProperty(event, 'timeStamp', { value: stamp });
+    return event;
+  };
+  await act(async () => {
+    element.dispatchEvent(make('mousedown'));
+    element.dispatchEvent(make('mouseup'));
+    if (!element.disabled) element.dispatchEvent(make('click'));
+  });
+  await flush();
+}
+
+/** Simula a maquina lenta: o handler do 2o toque roda `ms` depois (o relogio de parede anda). */
+function slowMachine(t, ms) {
+  const realNow = Date.now;
+  Date.now = () => realNow() + ms;
+  t.after(() => { Date.now = realNow; });
+}
+
+test('G1 (chip): a 2nd tap 100 ms after arming, HANDLED 1 s later, does not register; 500 ms after arming does', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await ui.expand();
+  await tapAt(ui.method(), 1000);
+  assert.ok(armedChip(ui) === ui.method());
+  slowMachine(t, 1000);
+  await tapAt(ui.method(), 1100);
+  await sleep(30);
+  assert.equal(ui.payments.length, 0, 'a tap 100 ms after arming registered money because the handler ran late');
+  await tapAt(ui.method(), 1500);
+  await waitFor(() => ui.payments.length === 1, 'a tap 500 ms after arming did not register');
+});
+
+test('G1 (chip): an event OLDER than the arming one (a queued 2nd tap) is swallowed', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await ui.expand();
+  await tapAt(ui.method(), 5000);
+  slowMachine(t, 2000);
+  await tapAt(ui.method(), 4900);
+  await sleep(30);
+  assert.equal(ui.payments.length, 0, 'a queued older event confirmed money');
+});
+
+test('G1 (close without collecting): Confirm 100 ms after opening, HANDLED 1 s later, does not void; 500 ms after does', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await tapAt(ui.element.querySelector('.cash-pending-void'), 1000);
+  assert.ok(ui.element.querySelector('.cash-pending-confirm') !== null);
+  slowMachine(t, 1000);
+  await tapAt(ui.element.querySelector('.cash-pending-confirm-go'), 1100);
+  await sleep(30);
+  assert.equal(ui.closes.length, 0, 'Confirm 100 ms after opening voided the bill because the handler ran late');
+  await tapAt(ui.element.querySelector('.cash-pending-confirm-go'), 1500);
+  await waitFor(() => ui.closes.length === 1, 'Confirm 500 ms after opening did not void');
+});
