@@ -47,6 +47,12 @@ const NOW_STALE_AFTER_MS = 45_000;
 /** O agendado nao muda de minuto a minuto: a janela acompanha os 120 s. */
 const SCHEDULED_STALE_AFTER_MS = 150_000;
 
+const NONE: PublicOrderTicket[] = [];
+
+function revoked(state: RemoteDataState) {
+  return state === "failed" || state === "forbidden";
+}
+
 export function useStorefrontTickets({
   token,
   canReview,
@@ -73,12 +79,12 @@ export function useStorefrontTickets({
   });
 
   const { data } = nowQuery;
-  const now = useMemo(
+  const nowRead = useMemo(
     () => (canReview ? (data ?? []) : []),
     [canReview, data],
   );
   const scheduledData = scheduledQuery.data;
-  const scheduled = useMemo(
+  const scheduledRead = useMemo(
     () => (canReview ? (scheduledData ?? []) : []),
     [canReview, scheduledData],
   );
@@ -87,7 +93,7 @@ export function useStorefrontTickets({
     ? deriveRemoteDataState({
         signals: [nowQuery],
         hasData: data !== undefined,
-        isEmpty: now.length === 0,
+        isEmpty: nowRead.length === 0,
         online,
         staleAfterMs: NOW_STALE_AFTER_MS,
       })
@@ -96,11 +102,21 @@ export function useStorefrontTickets({
     ? deriveRemoteDataState({
         signals: [scheduledQuery],
         hasData: scheduledData !== undefined,
-        isEmpty: scheduled.length === 0,
+        isEmpty: scheduledRead.length === 0,
         online,
         staleAfterMs: SCHEDULED_STALE_AFTER_MS,
       })
     : "forbidden";
+
+  /*
+   * FALHA AUTORITATIVA REVOGA O CACHE (como a caixa antiga fazia). Com 403 ou
+   * erro que nao e de rede, a lista guardada deixa de ser aceitavel: um
+   * ticket ja recusado, ou de quem perdeu a permissao, continuaria na fila
+   * com o botao de aceitar ao lado da faixa de falha. Falha de REDE com cache
+   * continua mostrando a lista, dita como passado (`stale-refetch`).
+   */
+  const now = revoked(nowState) ? NONE : nowRead;
+  const scheduled = revoked(scheduledState) ? NONE : scheduledRead;
 
   return {
     now,
