@@ -3,6 +3,7 @@ import { OrderStatus, ProviderCommandStatus } from '@prisma/client';
 import { OrderQueryDto, OrderSummaryQueryDto } from './dto/order-query.dto';
 import {
   loadCancellationProblemTargets,
+  orderQueueViewWhere,
   problemTargetsFrom,
 } from './order-queue-view';
 import { OrdersService } from './orders.service';
@@ -314,4 +315,45 @@ describe('OrdersService com view', () => {
     );
     expect(lateAnd[1]).toEqual(groupAnd[1]);
   });
+});
+
+describe('escopo das subconsultas do recorte', () => {
+  /** Todo filtro de relacao (`is`/`some`) dentro do where, em qualquer nivel. */
+  function relationFilters(node: unknown, out: unknown[] = []): unknown[] {
+    if (Array.isArray(node)) {
+      for (const item of node) relationFilters(item, out);
+    } else if (node && typeof node === 'object') {
+      for (const [key, value] of Object.entries(node)) {
+        if (
+          (key === 'is' || key === 'some') &&
+          value &&
+          typeof value === 'object'
+        )
+          out.push(value);
+        relationFilters(value, out);
+      }
+    }
+    return out;
+  }
+
+  it.each(['open', 'done'] as const)(
+    'em %s, toda subconsulta a vinculo e disputa carrega tenant e filial',
+    (view) => {
+      const where = orderQueueViewWhere({
+        view,
+        scope: { tenantId: 'tenant-1', branchId: 'branch-1' },
+        now: new Date(),
+        problemTargets: [{ connectionId: 'c', externalId: 'x' }],
+      });
+      const filters = relationFilters(where);
+      // vinculo concluido, vinculo encerrado, disputa e cancelamento com problema
+      expect(filters.length).toBeGreaterThanOrEqual(4);
+      for (const filter of filters) {
+        expect(filter).toMatchObject({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+        });
+      }
+    },
+  );
 });

@@ -85,9 +85,25 @@ export type CancellationProblemTarget = {
 
 type Scope = { tenantId: string; branchId: string };
 
-/** O vinculo existe e o parceiro ja encerrou o pedido nele. */
-function closedByPartner(statuses: string[]): Prisma.OrderWhereInput {
-  return { channelLink: { is: { externalStatus: { in: statuses } } } };
+/**
+ * O vinculo existe e o parceiro ja encerrou o pedido nele.
+ *
+ * O escopo vai DENTRO do `is`: o `Order` ja vem filtrado no topo, mas sem
+ * ele a subconsulta varreria os vinculos de todos os tenants, desde sempre.
+ */
+function closedByPartner(
+  scope: Scope,
+  statuses: string[],
+): Prisma.OrderWhereInput {
+  return {
+    channelLink: {
+      is: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        externalStatus: { in: statuses },
+      },
+    },
+  };
 }
 
 /**
@@ -104,13 +120,13 @@ export function openQueueWhere(input: {
     { status: OrderStatus.DRAFT },
     {
       status: { in: ACTIVE_AFTER_ACCEPT },
-      NOT: closedByPartner(PARTNER_CONCLUDED_EXTERNAL_STATUSES),
+      NOT: closedByPartner(scope, PARTNER_CONCLUDED_EXTERNAL_STATUSES),
     },
     {
       status: OrderStatus.DELIVERED,
       origin: OrderOrigin.IFOOD,
       channel: OrderChannel.DELIVERY,
-      NOT: closedByPartner(PARTNER_CLOSED_EXTERNAL_STATUSES),
+      NOT: closedByPartner(scope, PARTNER_CLOSED_EXTERNAL_STATUSES),
     },
     {
       // A disputa que `GET /channel-orders/disputes` lista: OPEN e dentro do
