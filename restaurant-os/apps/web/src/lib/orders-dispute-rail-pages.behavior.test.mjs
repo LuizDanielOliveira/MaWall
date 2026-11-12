@@ -8,8 +8,9 @@ import { React, act, click, flush, loadComponent, mount } from "./test-support/c
  * (`useOrdersQueuePages`) e a conta das disputas fora de vista
  * (`disputesOutOfSight`), com a faixa IRMA do corpo da fila, como na Central.
  *
- * jsdom nao tem layout: a coluna mede 300 px, e o corpo da fila mede 300
- * menos a faixa (44 px) quando ela esta na tela. O rotulo do grupo mede 30, a
+ * jsdom nao tem layout: a coluna mede 260 px, e o corpo da fila mede 260
+ * menos a faixa (44 px) quando ela esta na tela. Com 260, os 44 px decidem
+ * se cabem 2 linhas por pagina ou 1: a conta que esquece a faixa aparece. O rotulo do grupo mede 30, a
  * linha 64 e o paginador 50. O ResizeObserver de mentira so dispara quando o
  * teste manda (`relayout`), como o navegador faria depois de cada pintura.
  *
@@ -21,7 +22,7 @@ import { React, act, click, flush, loadComponent, mount } from "./test-support/c
  *  - a faixa conta e abre so as disputas fora de vista.
  */
 
-const geometry = { panel: 300, rail: 44, row: 64, head: 30, pager: 50 };
+const geometry = { panel: 260, rail: 44, row: 64, head: 30, pager: 50 };
 const proto = globalThis.HTMLElement.prototype;
 function native(key) {
   for (let at = proto; at; at = Object.getPrototypeOf(at)) {
@@ -172,6 +173,7 @@ test("D4: com a faixa aparecendo e sumindo, as paginas nao mudam e a faixa nao p
     // Pagina 1: a disputa esta na 2, fora de vista -- a faixa aparece.
     assert.ok(railOnScreen(), "disputa na pagina 2 e sem faixa");
     const comFaixa = { pagina: c.pagina(), rotulo: c.rotulo() };
+    assert.equal(comFaixa.pagina, "a1,a2", "com a faixa na tela a pagina 1 encolheu");
     // Pagina 2: a linha da disputa esta a vista -- a faixa sai.
     await click(c.view.element.querySelector(".next"));
     await relayout();
