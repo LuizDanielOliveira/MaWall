@@ -203,6 +203,10 @@ export function CashCenter({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [linkingBusy, setLinkingBusy] = useState(false);
   const pendingBillInFlight = useRef(false);
+  // A ULTIMA conta pendente saiu: o painel desmonta e o foco cairia no body.
+  // Ele vai para o aviso do Caixa, onde esta a resposta do gesto.
+  const focusMessageAfterPending = useRef(false);
+  const messageRef = useRef<HTMLDivElement | null>(null);
 
   // Cadencia garantida < staleAfterMs (30s no agregado, 60s no detalhe):
   // retaguarda W/2 mesmo com realtime — silencio de eventos nao pode congelar
@@ -425,6 +429,15 @@ export function CashCenter({
     return () => window.clearTimeout(timer);
   }, [message]);
 
+  // Depois da recarga: so quando a lista ficou vazia (o painel saiu) e o foco
+  // caiu no body. Com outra conta na lista, quem decide o foco e o painel.
+  const pendingCount = pendingBillsQuery.data?.count ?? 0;
+  useEffect(() => {
+    if (!focusMessageAfterPending.current || linkingBusy) return;
+    focusMessageAfterPending.current = false;
+    if (pendingCount === 0 && document.activeElement === document.body) messageRef.current?.focus();
+  }, [linkingBusy, message, pendingCount]);
+
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
@@ -539,16 +552,21 @@ export function CashCenter({
     try {
       updatePendingBalance(await api.closeBill(token, billId, { voidCancelledDelivery: true }));
       setMessage(t("cash.pending.voidedSuccess"));
+      focusMessageAfterPending.current = true;
       return null;
     } catch (error) {
       // Resposta que nao chegou (rede, tempo, servidor fora): o desfecho e
-      // ambiguo. Se a conta saiu das pendentes na recarga, foi fechada — e o
-      // Caixa diz isso, em vez de a linha sumir sem confirmacao nenhuma.
+      // ambiguo. Sair das pendentes NAO prova "fechada sem receber": a conta
+      // tambem sai quando RECEBEU (outro caixa, o Pix online liquidado). So a
+      // conta relida, cancelada e sem pagamento, prova; senao a frase e neutra.
       const kind = (error as { kind?: unknown } | null)?.kind;
       if (kind === "network" || kind === "timeout" || kind === "unavailable") {
         const after = await api.cashRegisterPendingBills(token).catch(() => null);
         if (after && !after.bills.some((entry) => entry.id === billId)) {
-          setMessage(t("cash.pending.voidedUncertain"));
+          const reread = await api.bill(token, billId).catch(() => null);
+          const voided = reread?.status === "CANCELLED" && reread.paidCents === 0;
+          setMessage(t(voided ? "cash.pending.voidedSuccess" : "cash.pending.voidedUncertain"));
+          focusMessageAfterPending.current = true;
           return null;
         }
       }
@@ -588,6 +606,7 @@ export function CashCenter({
       if (registered.paidCents >= registered.totalCents && canCloseBill) {
         updatePendingBalance(await api.closeBill(token, billId));
         setMessage(t("cash.pending.settledSuccess", { amount: formatCashMoney(target.amountCents) }));
+        focusMessageAfterPending.current = true;
       } else {
         setMessage(t(registered.paidCents >= registered.totalCents
           ? "cash.pending.recordedClosePending" : "cash.pending.recordedSuccess", {
@@ -1172,7 +1191,7 @@ export function CashCenter({
       )}
 
       {message && (
-        <div className="cash-message" role="status">
+        <div className="cash-message" role="status" ref={messageRef} tabIndex={-1}>
           <span>{message}</span>
           <button
             type="button"

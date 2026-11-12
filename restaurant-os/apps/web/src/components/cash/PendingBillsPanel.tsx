@@ -176,6 +176,10 @@ export function PendingBillsPanel({
     const plan = focusAfter.current;
     if (!plan) return;
     focusAfter.current = null;
+    // Nunca roubar o foco: se, enquanto a resposta vinha, a pessoa foi para
+    // outro lugar (um campo, um dialogo do Caixa), ele fica onde ela pos.
+    const active = document.activeElement;
+    if (active && active !== document.body && !sectionRef.current?.contains(active)) return;
     // Recusa: volta ao botao que originou (o leitor ja ouve o role=alert).
     if (plan.refused && plan.origin?.isConnected && !(plan.origin as HTMLButtonElement).disabled) {
       plan.origin.focus();
@@ -466,15 +470,25 @@ export function PendingBillsPanel({
                   </div>
                   {/* O que o 2o toque faz, no lugar da dica (2 linhas reservadas: nada desce). */}
                   {armedHere && armed && armed.target === targetKey(target) ? (
-                    <small data-armed="true" aria-live="polite">
+                    <small data-armed="true">
                       {t("cash.pending.armedHint", {
                         method: paymentMethodLabel(t, armed.method),
                         amount: formatCashMoney(target.amountCents),
                       })}
                     </small>
                   ) : (
-                    <small aria-live="polite">{t(cancelled ? "cash.pending.cancelledHint" : "cash.pending.methodHint")}</small>
+                    <small>{t(cancelled ? "cash.pending.cancelledHint" : "cash.pending.methodHint")}</small>
                   )}
+                  {/* So a instrucao do chip armado e falada (ao armar); desarmou, esvazia.
+                      A dica parada nao e anunciada de novo. */}
+                  <span className="sr-only" data-armed-live="true" aria-live="polite">
+                    {armedHere && armed && armed.target === targetKey(target)
+                      ? t("cash.pending.armedHint", {
+                        method: paymentMethodLabel(t, armed.method),
+                        amount: formatCashMoney(target.amountCents),
+                      })
+                      : ""}
+                  </span>
                   </>}
                   {!loading && !loadError && detail?.id === bill.id && !target && (
                     <p role="status">{t("cash.pending.balanceChanged")}</p>

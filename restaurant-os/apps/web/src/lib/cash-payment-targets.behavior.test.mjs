@@ -69,6 +69,7 @@ async function setup(t, initial = fixture(), options = {}) {
     },
     bill: async (_token, id) => {
       reads.push(id);
+      if (options.rereadFails && closes.length > 0) throw new Error('reread failed');
       return structuredClone(id === currentBill.id ? currentBill : (options.others ?? []).find((bill) => bill.id === id));
     },
     registerBillPayment: async (_token, id, payment) => {
@@ -89,8 +90,10 @@ async function setup(t, initial = fixture(), options = {}) {
       closeBodies.push(body ?? null);
       if (options.closeDelay) await options.closeDelay.promise;
       if (options.closeError) {
-        // `closedAnyway`: a resposta se perdeu, mas o servidor fechou a conta.
-        if (options.closedAnyway) currentBill.status = 'CANCELLED';
+        // `closedAnyway`: a resposta se perdeu e a conta saiu das pendentes —
+        // 'void' (cancelada, sem pagamento) ou 'paid' (outro caixa recebeu e fechou).
+        if (options.closedAnyway === 'paid') Object.assign(currentBill, { status: 'CLOSED', paidCents: currentBill.totalCents });
+        else if (options.closedAnyway) currentBill.status = 'CANCELLED';
         throw options.closeError;
       }
       if (closeFailure) throw new Error('Closure refused');
@@ -606,14 +609,82 @@ test('two bills: arming on A and acting on B disarms A, and B needs its own firs
   assert.ok(chip('bill-B').getAttribute('aria-pressed') === 'true', 'the tap on B did not arm B');
 });
 
-test('an ambiguous close (no reply) whose bill left the pending list is confirmed in the Cash message', async (t) => {
-  const ui = await setup(t, cancelledBill(), { closeError: apiError(0, null), closedAnyway: true });
+// A1: sair das pendentes nao prova "fechada sem receber" (ela tambem sai quando RECEBEU).
+for (const [label, extra, expected] of [
+  ['left by our close (cancelled, unpaid): affirmed', { closedAnyway: 'void' }, /^cash\.pending\.voidedSuccess$/],
+  ['left by a PAYMENT (closed and paid): neutral, never "closed unpaid"', { closedAnyway: 'paid' }, /^cash\.pending\.voidedUncertain$/],
+  ['left, but the bill cannot be re-read: neutral', { closedAnyway: 'void', rereadFails: true }, /^cash\.pending\.voidedUncertain$/],
+]) {
+  test(`A1: an ambiguous close (no reply) whose bill ${label}`, async (t) => {
+    const ui = await setup(t, cancelledBill(), { closeError: apiError(0, null), ...extra });
+    await tap(ui.element.querySelector('.cash-pending-void'));
+    await sleep(450);
+    await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+    await waitFor(() => ui.element.querySelector('.cash-message'));
+    assert.match(ui.element.querySelector('.cash-message span').textContent, expected);
+    assert.ok(ui.element.querySelector('.cash-pending-notice') === null);
+  });
+}
+
+test('A2: a reply never steals focus from a field outside the panel; inside the panel it lands as planned', async (t) => {
+  const delay = deferred();
+  const ui = await setup(t, cancelledBill(), { closeDelay: delay, others: [counterBill('bill-B', { totalCents: 2000 })] });
+  const outside = document.createElement('input');
+  document.body.appendChild(outside);
+  t.after(() => outside.remove());
   await tap(ui.element.querySelector('.cash-pending-void'));
   await sleep(450);
   await tap(ui.element.querySelector('.cash-pending-confirm-go'));
-  await waitFor(() => ui.element.querySelector('.cash-message'));
-  assert.match(ui.element.querySelector('.cash-message').textContent, /cash\.pending\.voidedUncertain/);
-  assert.ok(ui.element.querySelector('.cash-pending-notice') === null);
+  // Enquanto a resposta vem, a pessoa vai digitar um valor em outro lugar.
+  outside.focus();
+  assert.ok(document.activeElement === outside);
+  await act(async () => delay.resolve());
+  await waitFor(() => ui.element.querySelectorAll('.cash-pending-row').length === 1);
+  await sleep(50);
+  assert.ok(document.activeElement === outside, 'the reply stole focus from the field outside');
+});
+
+test('A2: with focus still inside the panel, the reply moves it to the planned target', async (t) => {
+  const delay = deferred();
+  const ui = await setup(t, cancelledBill(), { closeDelay: delay, others: [counterBill('bill-B', { totalCents: 2000 })] });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-back'));
+  // Reabre e confirma com o foco DENTRO da secao (no Voltar).
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  ui.element.querySelector('.cash-pending-confirm-back').focus();
+  await act(async () => delay.resolve());
+  const next = () => ui.element.querySelector('[data-bill-id="bill-B"] .cash-pending-settle');
+  await waitFor(() => document.activeElement === next(), 'focus inside the panel did not move to the next row');
+});
+
+test('A3: when the LAST bill leaves, focus goes to the Cash message (not the body)', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelector('.cash-pending') === null);
+  const message = () => ui.element.querySelector('.cash-message');
+  await waitFor(() => message() !== null && document.activeElement === message(), 'focus fell on the body');
+  assert.ok(message().getAttribute('tabindex') === '-1');
+});
+
+test('A4: only the armed instruction is live; the static hint is not announced again on disarm', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await ui.expand();
+  const live = () => ui.element.querySelector('.cash-pending-methods [aria-live]');
+  assert.ok(ui.element.querySelectorAll('.cash-pending-methods [aria-live]').length === 1);
+  assert.ok(ui.element.querySelector('.cash-pending-methods small').getAttribute('aria-live') === null, 'the static hint is live');
+  assert.equal(live().textContent, '');
+  await tap(ui.method());
+  assert.match(live().textContent, /^cash\.pending\.armedHint cash\.paymentMethod\.cash \$100\.00$/);
+  await act(async () => {
+    ui.method().dispatchEvent(new globalThis.window.FocusEvent('focusout', { bubbles: true }));
+  });
+  await flush();
+  assert.equal(live().textContent, '', 'disarming re-announced text');
 });
 
 test('texts: same keys in both languages; every row phrase, hint, confirmation and armed instruction fits two lines', async () => {

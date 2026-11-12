@@ -397,7 +397,7 @@ const ptBRCash = {
       voidConfirmAction: "Confirmar",
       voidBack: "Voltar",
       voidedSuccess: "Conta da entrega cancelada fechada sem receber.",
-      voidedUncertain: "A resposta não chegou, mas a conta saiu das pendentes: foi fechada sem receber.",
+      voidedUncertain: "A resposta não chegou e a conta saiu das pendentes. Confira a conta.",
       errors: {
         hasPayment: "A conta tem pagamento, cobrança ou acabou de mudar. Atualize e confira.",
         deliveryNotCancelled: "A entrega não está cancelada. Receba o pagamento pelo caminho normal.",

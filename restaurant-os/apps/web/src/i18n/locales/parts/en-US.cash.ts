@@ -400,7 +400,7 @@ const enUSCash = {
       voidConfirmAction: "Confirm",
       voidBack: "Back",
       voidedSuccess: "Cancelled delivery bill closed without collecting.",
-      voidedUncertain: "No reply came, but the bill left the pending list: it was closed unpaid.",
+      voidedUncertain: "No reply came and the bill left the pending list. Check the bill.",
       errors: {
         hasPayment: "This bill has a payment, a charge or just changed. Refresh and check it.",
         deliveryNotCancelled: "The delivery is not cancelled. Collect the payment the usual way.",
