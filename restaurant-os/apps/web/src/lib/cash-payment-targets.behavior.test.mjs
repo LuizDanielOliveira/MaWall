@@ -720,7 +720,7 @@ test('texts: same keys in both languages; every row phrase, hint, confirmation a
   }
 });
 
-test('CSS: V2 tokens only, no !important, 44 px targets, hint >= 12 px with two lines reserved, actions wrap at 360 px', async () => {
+test('CSS: V2 tokens only, no !important, 44 px targets, every row text >= 12 px, a narrow LIST stacks the actions', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../components/cash/pending-bills-v2.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.doesNotMatch(css.replace(/var\(--ros-[a-z0-9-]+\)/g, ''), /var\(--/, 'only V2 tokens');
@@ -729,7 +729,18 @@ test('CSS: V2 tokens only, no !important, 44 px targets, hint >= 12 px with two 
   assert.match(css, /\.cash-pending \.cash-pending-actions button,\n\.cash-pending \.cash-pending-methods button \{\n {2}min-height: 44px;/);
   assert.match(css, /\.cash-pending \.cash-pending-confirm button \{[^}]*min-height: 44px;/);
   assert.match(css, /\.cash-pending \.cash-pending-methods small \{[^}]*min-height: calc\(2 \* 1\.4em\);[^}]*font-size: var\(--ros-text-xs\);/);
-  assert.match(css, /@media \(max-width: 720px\) \{\n {2}\.cash-pending \.cash-pending-actions \{\n {4}flex-wrap: wrap;/);
+  // B1: o "falta" (10 px no legado) e a linha "Total · ja pago" (11 px) sobem para 12 px.
+  assert.match(css, /\.cash-pending \.cash-pending-info span,\n\.cash-pending \.cash-pending-remaining em \{\n {2}font-size: var\(--ros-text-xs\);/);
+  // B2: o Caixa nao existe abaixo de 768 px de janela; quem decide e a largura da LISTA (container),
+  // e o corte fica acima da soma informacao + falta + tres botoes (~867 px).
+  assert.doesNotMatch(css, /@media \([a-z-]*width/, 'a window-width media query is dead code on this screen');
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/calc\([^)]*\)/g, '');
+  assert.doesNotMatch(rules, /\*/, 'no universal selector');
+  assert.match(css, /\.cash-pending \.cash-pending-list \{\n {2}container: cashpending \/ inline-size;/);
+  const stack = /@container cashpending \(max-width: ([\d.]+)px\) \{([\s\S]*?)\n\}/.exec(css);
+  assert.ok(stack && Number(stack[1]) >= 867, 'the stacking cut must sit above the measured sum');
+  assert.match(stack[2], /\.cash-pending \.cash-pending-row \{\n {4}grid-template-columns: minmax\(0, 1fr\) auto;/);
+  assert.match(stack[2], /\.cash-pending \.cash-pending-actions \{\n {4}grid-column: 1 \/ -1;\n {4}flex-wrap: wrap;/);
   assert.match(css, /\.cash-pending \.cash-pending-confirm button:focus-visible \{\n {2}outline: none;\n {2}box-shadow: var\(--ros-focus-ring\);/);
   assert.match(readFileSync(new URL('../design-system/v2/tokens.css', import.meta.url), 'utf8'), /--ros-text-xs: 0\.75rem;/);
 });

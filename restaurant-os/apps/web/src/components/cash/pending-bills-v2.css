@@ -15,6 +15,22 @@
   background: var(--ros-danger-soft);
 }
 
+/* Nenhum texto da linha abaixo de 12 px (o legado tinha 10 e 11 px aqui). */
+.cash-pending .cash-pending-info span,
+.cash-pending .cash-pending-remaining em {
+  font-size: var(--ros-text-xs);
+}
+
+/*
+ * A LISTA MEDE A SI MESMA. O Caixa so existe de 768 px de janela para cima
+ * (`viewport-gate.js`), e a largura util depende da barra lateral: consulta de
+ * janela erra. A lista e o container (ancestral das linhas, sem padding: a
+ * caixa de conteudo e a largura que as linhas recebem).
+ */
+.cash-pending .cash-pending-list {
+  container: cashpending / inline-size;
+}
+
 /* Todo botao da linha e todo chip de forma: alvo de 44 px. */
 .cash-pending .cash-pending-actions button,
 .cash-pending .cash-pending-methods button {
@@ -121,12 +137,24 @@
 }
 
 /*
- * 360 px: a linha de acoes QUEBRA inteira (o botao desce) em vez de espremer.
- * Cada botao fica do tamanho do rotulo e cresce para ocupar a linha; o rotulo
- * nunca passa de 2 linhas e nunca corta.
+ * LINHA ESTREITA: as acoes descem para a propria faixa e a informacao fica com
+ * a largura inteira. A conta (linha = 26 px de padding + 2 de borda):
+ *   tres botoes (Receber mesmo assim 184 + Fechar sem receber 132 + Abrir
+ *   conta 107 = 423) + 2 vaos de 7 = 437 px, ~460 em en-US;
+ *   "falta" com o valor (R$ 1.234,56 a 15 px) ~ 90 px; 2 vaos de 12 = 24;
+ *   informacao: "Total R$ 1.234,56 · já pago R$ 1.234,56" a 12 px ~ 265 px
+ *   numa linha (a regra e <= 2 linhas; 1 linha e a folga).
+ *   28 + 265 + 90 + 460 + 24 = 867 -> abaixo de 880 px de lista, desce.
+ * Empilhada: a faixa de acoes tem a largura da linha (>= ~600 px na janela de
+ * 768 menos o trilho e as margens), cabe os 437-460 numa linha; se nao couber,
+ * quebra (`flex-wrap`), cada botao do tamanho do rotulo e crescendo junto.
  */
-@media (max-width: 720px) {
+@container cashpending (max-width: 879.98px) {
+  .cash-pending .cash-pending-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .cash-pending .cash-pending-actions {
+    grid-column: 1 / -1;
     flex-wrap: wrap;
   }
   .cash-pending .cash-pending-actions button {
