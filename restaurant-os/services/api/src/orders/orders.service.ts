@@ -82,6 +82,20 @@ import {
   OrderSortMode,
   type OrderSummaryQueryDto,
 } from './dto/order-query.dto';
+import {
+  loadCancellationProblemTargets,
+  orderQueueViewWhere,
+  type OrderQueueView,
+} from './order-queue-view';
+import {
+  loadListConsumerCancellations,
+  loadPendingConsumerCancellationOrderIds,
+  type OrderListConsumerCancellation,
+} from './order-list-consumer-cancellation';
+import {
+  loadOrderLinkPayments,
+  type OrderLinkPayment,
+} from './order-link-payment';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { resolveModifiers } from './modifier-selection';
@@ -495,6 +509,18 @@ export class OrdersService {
           }
         : {}),
     };
+    // O recorte da fila (S1) entra por ultimo, ao lado da busca: sem `view`
+    // o `where` e o mesmo objeto de sempre.
+    if (query.view) {
+      where.AND = [
+        ...(Array.isArray(where.AND)
+          ? where.AND
+          : where.AND
+            ? [where.AND]
+            : []),
+        await this.queueViewWhere(user, branchId, query.view, query.from, now),
+      ];
+    }
 
     const orderBy: Prisma.OrderOrderByWithRelationInput[] =
       query.sort === OrderSortMode.OLDEST
@@ -517,7 +543,15 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
-    const data = await this.withChannelCancellation(user, branchId, rows);
+    const data = await this.withLinkPayment(
+      user,
+      branchId,
+      await this.withConsumerCancellation(
+        user,
+        branchId,
+        await this.withChannelCancellation(user, branchId, rows),
+      ),
+    );
 
     return {
       data,
@@ -599,6 +633,15 @@ export class OrdersService {
           'Paginacao por cursor de pedidos suporta apenas a ordem recent.',
       });
     }
+    // O cursor nao conhece o recorte da fila (a chave do cursor nao o guarda):
+    // recusar e mais honesto que devolver a lista inteira como se fosse ele.
+    if (query.view) {
+      throw new BadRequestException({
+        code: 'ORDER_CURSOR_VIEW_UNSUPPORTED',
+        message:
+          'Paginacao por cursor de pedidos nao suporta o recorte view; use a paginacao por pagina.',
+      });
+    }
     const branchId = this.getBranchId(user);
     const where = this.orderCursorWhere(user, branchId, query, request.asOf);
     const rows = await this.prisma.order.findMany({
@@ -614,7 +657,87 @@ export class OrdersService {
       take: request.limit + 1,
       include: this.orderListInclude(),
     });
-    return this.withChannelCancellation(user, branchId, rows);
+    return this.withLinkPayment(
+      user,
+      branchId,
+      await this.withConsumerCancellation(
+        user,
+        branchId,
+        await this.withChannelCancellation(user, branchId, rows),
+      ),
+    );
+  }
+
+  /**
+   * Anota `linkPayment` em TODA linha: a forma de pagamento que o cliente
+   * escolheu no cardapio digital, o "paga com" do dinheiro e se a cobranca
+   * online foi paga (ver `order-link-payment.ts`). `null` no pedido que nao e
+   * do link, no pedido do link na mesa e no pedido sem ticket ligado. No
+   * maximo duas consultas para a pagina inteira, nenhuma sem pedido do link.
+   * So LE: nada e copiado para o pedido.
+   */
+  private async withLinkPayment<
+    T extends {
+      id: string;
+      origin?: OrderOrigin | null;
+      channel?: OrderChannel | null;
+      bill?: { id: string } | null;
+    },
+  >(
+    user: JwtPayload,
+    branchId: string,
+    rows: T[],
+  ): Promise<Array<T & { linkPayment: OrderLinkPayment | null }>> {
+    const byOrderId = await loadOrderLinkPayments(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      rows,
+    );
+    return rows.map((row) => ({
+      ...row,
+      linkPayment: byOrderId.get(row.id) ?? null,
+    }));
+  }
+
+  /**
+   * Anota em `channelLink.consumerCancellation` o cancelamento pedido pelo
+   * CLIENTE (ver `order-list-consumer-cancellation.ts`): no maximo duas
+   * consultas para a pagina inteira, nenhuma quando nao ha pedido de canal.
+   * So a LISTA anota; pedido sem vinculo segue como veio.
+   */
+  private async withConsumerCancellation<
+    T extends { id: string; channelLink: ChannelLinkView | null },
+  >(
+    user: JwtPayload,
+    branchId: string,
+    rows: T[],
+  ): Promise<
+    Array<
+      Omit<T, 'channelLink'> & {
+        channelLink:
+          | (ChannelLinkView & {
+              consumerCancellation: OrderListConsumerCancellation | null;
+            })
+          | null;
+      }
+    >
+  > {
+    const byOrderId = await loadListConsumerCancellations(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      rows.flatMap((row) => (row.channelLink ? [row.id] : [])),
+    );
+    return rows.map((row) =>
+      row.channelLink
+        ? {
+            ...row,
+            channelLink: {
+              ...row.channelLink,
+              consumerCancellation: byOrderId.get(row.id) ?? null,
+            },
+          }
+        : (row as T & { channelLink: null }),
+    );
   }
 
   /**
@@ -828,13 +951,26 @@ export class OrdersService {
       { ...query, lateOnly: true },
       asOf,
     );
+    // O recorte da fila (S1) vale para TODAS as contagens do resumo, inclusive
+    // `lateCount`. Sem `view`, a lista fica vazia e o `AND` e o de sempre.
+    const viewWhere: Prisma.OrderWhereInput[] = query.view
+      ? [
+          await this.queueViewWhere(
+            user,
+            branchId,
+            query.view,
+            query.from,
+            asOf,
+          ),
+        ]
+      : [];
     const [groups, lateCount] = await Promise.all([
       this.prisma.order.groupBy({
         by: ['status', 'origin'],
         where: {
           tenantId: user.tenantId,
           branchId,
-          AND: [where, { createdAt: { lte: asOf } }],
+          AND: [where, ...viewWhere, { createdAt: { lte: asOf } }],
         },
         _count: { _all: true },
       }),
@@ -842,7 +978,7 @@ export class OrdersService {
         where: {
           tenantId: user.tenantId,
           branchId,
-          AND: [lateWhere, { createdAt: { lte: asOf } }],
+          AND: [lateWhere, ...viewWhere, { createdAt: { lte: asOf } }],
         },
       }),
     ]);
@@ -1024,9 +1160,11 @@ export class OrdersService {
       throw new NotFoundException('Pedido não encontrado');
     }
 
-    const [annotated] = await this.withChannelCancellation(user, branchId, [
-      order,
-    ]);
+    const [annotated] = await this.withLinkPayment(
+      user,
+      branchId,
+      await this.withChannelCancellation(user, branchId, [order]),
+    );
     return reverterEventosDaSessao(annotated);
   }
 
@@ -3635,6 +3773,53 @@ export class OrdersService {
         );
       }
     }
+  }
+
+  /**
+   * O `where` do recorte `view` (ver `order-queue-view.ts`). Custa no maximo
+   * quatro consultas fixas, qualquer que seja o tamanho da pagina: duas ao
+   * diario (os cancelamentos com problema) e ate duas para o cancelamento
+   * pedido pelo cliente (os vinculos do periodo e as decisoes em lote).
+   */
+  private async queueViewWhere(
+    user: JwtPayload,
+    branchId: string,
+    view: OrderQueueView,
+    from: string | undefined,
+    now: Date,
+  ): Promise<Prisma.OrderWhereInput> {
+    // O recorte so existe DENTRO de um periodo: o painel sempre manda `from`
+    // (hoje, 24 h ou 7 dias), e sem ele as consultas auxiliares leriam o
+    // diario e os vinculos da filial desde sempre.
+    if (!from) {
+      throw new BadRequestException({
+        code: 'ORDER_VIEW_REQUIRES_FROM',
+        message: 'O recorte view exige o inicio do periodo (from).',
+      });
+    }
+    const scope = { tenantId: user.tenantId, branchId };
+    const since = new Date(from);
+    const problemTargets = await loadCancellationProblemTargets(
+      this.prisma,
+      scope,
+      since,
+    );
+    // O cliente pedindo cancelamento leva o pedido para `open` em qualquer
+    // status, como no painel: ate duas consultas a mais, fixas.
+    const consumerPendingOrderIds =
+      await loadPendingConsumerCancellationOrderIds(
+        this.prisma,
+        scope,
+        since,
+        now,
+      );
+    return orderQueueViewWhere({
+      view,
+      scope,
+      now,
+      problemTargets,
+      consumerPendingOrderIds,
+    });
   }
 
   private orderCursorWhere(

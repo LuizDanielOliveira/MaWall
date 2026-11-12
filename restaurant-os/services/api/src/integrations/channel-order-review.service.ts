@@ -56,6 +56,7 @@ import {
   DENY_CONSUMER_CANCELLATION_COMMAND,
   loadConsumerCancellationCommands,
   resolveConsumerCancellation,
+  storedLogisticsTimeline,
 } from './channel-consumer-cancellation';
 import {
   disputeAcceptReasonsOf,
@@ -2650,7 +2651,7 @@ export class ChannelOrderReviewService {
     }
     const link = order.channelLink;
     const pending = resolveConsumerCancellation({
-      timeline: this.timelineOf(link.logisticsEvents),
+      timeline: storedLogisticsTimeline(link.logisticsEvents),
       commands: await loadConsumerCancellationCommands(
         this.prisma,
         { tenantId: user.tenantId, branchId },
@@ -2731,7 +2732,7 @@ export class ChannelOrderReviewService {
   async logistics(user: JwtPayload, orderId: string) {
     const branchId = this.requireBranch(user);
     const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
-    const storedTimeline = this.timelineOf(link.logisticsEvents);
+    const storedTimeline = storedLogisticsTimeline(link.logisticsEvents);
     // O cancelamento pedido DAQUI e o seu desfecho no diario: e o que separa
     // "cancelamento solicitado ao iFood" de "cancelado pelo iFood" na tela, e
     // o que entra na linha do tempo como evento sintetico quando o parceiro
@@ -2976,7 +2977,7 @@ export class ChannelOrderReviewService {
       orderStatus: order.status,
       externalStatus: link.externalStatus,
       command,
-      timeline: this.timelineOf(link.logisticsEvents),
+      timeline: storedLogisticsTimeline(link.logisticsEvents),
     });
     if (resolved?.state === 'CANCELLED_BY_PARTNER') {
       throw new ConflictException({
@@ -3196,7 +3197,7 @@ export class ChannelOrderReviewService {
       informed.length > 0 &&
       informed === link.pickupCode.trim();
 
-    const remoteRequested = this.timelineOf(link.logisticsEvents).some(
+    const remoteRequested = storedLogisticsTimeline(link.logisticsEvents).some(
       (event) =>
         event.fullCode === 'DELIVERY_PICKUP_CODE_REQUESTED' &&
         event.metadata?.HANDSHAKE_VALIDATION_TYPE === 'CODE',
@@ -3291,7 +3292,7 @@ export class ChannelOrderReviewService {
         reason: 'NOT_IFOOD_LOGISTICS',
       } satisfies TrackingUnavailable;
     }
-    const timeline = this.timelineOf(link.logisticsEvents);
+    const timeline = storedLogisticsTimeline(link.logisticsEvents);
     if (!timeline.some((event) => event.fullCode === 'ASSIGN_DRIVER')) {
       return {
         unavailable: true,
@@ -3398,33 +3399,6 @@ export class ChannelOrderReviewService {
       throw new NotFoundException('Este pedido nao veio de um canal externo.');
     }
     return link;
-  }
-
-  /** Linha do tempo persistida no vinculo, tolerante a Json de outra epoca. */
-  private timelineOf(stored: unknown): ChannelLogisticsEvent[] {
-    if (!Array.isArray(stored)) return [];
-    return stored.flatMap((entry) => {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-        return [];
-      }
-      const event = entry as Record<string, unknown>;
-      if (typeof event.fullCode !== 'string' || typeof event.at !== 'string') {
-        return [];
-      }
-      const metadata =
-        event.metadata &&
-        typeof event.metadata === 'object' &&
-        !Array.isArray(event.metadata)
-          ? (event.metadata as Record<string, string>)
-          : undefined;
-      return [
-        {
-          fullCode: event.fullCode,
-          at: event.at,
-          ...(metadata ? { metadata } : {}),
-        },
-      ];
-    });
   }
 
   /** Adapter + contexto da conexao do vinculo, ou null quando indisponivel. */
