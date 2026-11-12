@@ -3314,7 +3314,8 @@
 .orders-center .order-action .order-detail-body > .order-detail-section > header > .channel-dispute-deadline > .channel-dispute-countdown {
   color: var(--ros-text);
   font-family: var(--ros-font-display);
-  font-size: 2.875rem;
+  /* 68 px (D8): medido sem rolagem em 1366x820, 1440x820 e 1536x830. */
+  font-size: 4.25rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 0.95;

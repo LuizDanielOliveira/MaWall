@@ -839,3 +839,17 @@ test("3a: o iFood de frota propria pronto nao ganha a linha 'Falta despachar' (s
   assert.ok(!findRecorded(temClasse("order-storefront-run")), "o iFood ganhou o bloco da loja");
   assert.ok(!textOf(markup).includes(i18n.t("nav.delivery.label")));
 });
+
+test("2a (D8): o prazo da frente tem 68 px; o numero grande dos outros relogios continua 46 px", async () => {
+  const { readFileSync } = await import("node:fs");
+  const folha = readFileSync(new URL("../components/orders/orders-v3.css", import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const regra = (seletor) =>
+    [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, s]) => s.trim() === seletor)?.[2] ?? "";
+  assert.match(
+    regra(".orders-center .order-action .order-detail-body > .order-detail-section > header > .channel-dispute-deadline > .channel-dispute-countdown"),
+    /font-size:\s*4\.25rem/,
+  );
+  assert.match(regra(".orders-center .order-action-big"), /font-size:\s*2\.875rem/);
+});
