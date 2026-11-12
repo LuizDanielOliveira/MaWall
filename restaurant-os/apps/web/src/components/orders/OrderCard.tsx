@@ -10,11 +10,11 @@ import { clockText, orderReadyAt, sinceText } from "./order-clock";
 // O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
 import "./orders-queue-locale";
 import {
+  delaySpeechOf,
   orderConsumerCancellationOf,
   orderDisputeOf,
   orderNextAction,
   orderRowState,
-  situationOutranksDelay,
   type OrderNextActionInput,
 } from "./orders-next-action";
 import {
@@ -231,14 +231,13 @@ export const OrderCard = memo(function OrderCard({
         : t(next.labelKey)
       : null;
   /*
-   * "SEM CORRIDA", "FALTA DESPACHAR" E O PEDIDO EM ROTA VENCEM O ATRASO
-   * (prototipo aprovado). A linha atrasada dizia so "Atrasado": escondia que
-   * ninguem vai levar o pedido e, em rota, escondia o "saiu ha". A tinta de
-   * atraso da linha continua; o que muda e a palavra.
+   * "ATRASADO" SO QUANDO A REGRA UNICA DEIXA (`delaySpeechOf`, a mesma do
+   * detalhe). "Sem corrida", "Falta despachar", o "pronto ha" e o pedido em
+   * rota falam no lugar da palavra: dizem o que falta, ou que ja saiu.
    */
-  const situationFirst = situationOutranksDelay(next, order);
-  const showCritical = critical && !situationFirst;
-  const showLate = late && !situationFirst;
+  const delaySpeech = delaySpeechOf(nextInput);
+  const showLate = delaySpeech === "word";
+  const showCritical = critical && showLate;
   const chips = moneyChips(order);
   const conclusion = channelConclusionOf(order);
   /*

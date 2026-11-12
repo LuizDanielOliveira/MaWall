@@ -332,6 +332,18 @@ test("atrasado + disputa + cancelamento do cliente: um lider (o prazo mais proxi
   );
 });
 
+test("pronto e atrasado com a decisao na frente: a coluna nao diz 'Atrasado', como a linha (a regra unica, Onda 3)", async () => {
+  // O pedido padrao esta pronto ha 2 min e chegou ha 29: atrasado, com o
+  // relogio de "pronto ha". A linha da fila diz "pronto ha"; a coluna diz igual.
+  const markup = await painel(
+    pedido(),
+    logistica({ consumerCancellation: clientePedindo() }),
+  );
+  assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0, "a decisao nao tomou o numero grande");
+  assert.ok(!findRecorded(temClasse("order-action-late")), "a coluna ganhou a linha 'Atrasado' de um pedido pronto");
+  assert.ok(!textOf(markup).includes(`${i18n.t("orders.card.late")} · `));
+});
+
 test("sem permissao para a disputa: nota de bloqueio e o proximo passo lidera", async () => {
   const markup = await painel(pedido(), logistica({ dispute: disputaAberta() }), {
     canCancel: false,

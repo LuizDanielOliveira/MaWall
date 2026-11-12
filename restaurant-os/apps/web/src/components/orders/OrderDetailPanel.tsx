@@ -74,7 +74,12 @@ import {
   type ClockParts,
 } from "./order-clock";
 import { orderPath } from "./order-path";
-import { orderDisputeOf, orderGroup, orderNextAction } from "./orders-next-action";
+import {
+  delaySpeechOf,
+  orderDisputeOf,
+  orderGroup,
+  orderNextAction,
+} from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
 // O texto novo da coluna da acao ("Responda em") mora na parte da rota.
 import "./orders-queue-locale";
@@ -1833,10 +1838,11 @@ export function OrderDetailPanel({
     consumerCancellation: null,
   });
   const readyToLeave = groupWithoutDecision === "prontos";
-  // EM ROTA o pedido ja saiu da loja: o atraso deixa de falar, na coluna como
-  // na linha (`situationOutranksDelay`). "Saiu ha 8 min" em vermelho, ou a
-  // linha "Atrasado", apontavam um problema que a loja ja nao resolve.
-  const lateSpeaks = orderLate && groupWithoutDecision !== "rota";
+  // "ATRASADO" PELA MESMA REGRA DA LINHA DA FILA (`delaySpeechOf`). Em rota o
+  // atraso cala; "Sem corrida", "Falta despachar" e o "Pronto ha" falam no
+  // lugar da palavra. Duas regras deixavam a linha e a coluna discordarem.
+  const delaySpeech = delaySpeechOf(nextActionInput);
+  const lateSpeaks = delaySpeech === "word";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
   const nextClock = leadClockParts(
@@ -1855,7 +1861,7 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && lateSpeaks
+        : nextClock && delaySpeech !== "silent"
           ? { ...nextClock, tone: "danger" }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some

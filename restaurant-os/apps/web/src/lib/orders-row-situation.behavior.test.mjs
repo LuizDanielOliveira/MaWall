@@ -245,7 +245,7 @@ test("L7: loja sem corrida E atrasada (ou critica) diz 'Sem corrida', nunca so '
   }
 });
 
-test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de frota propria continua 'Atrasado'", async () => {
+test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de frota propria diz 'pronto ha', nunca 'Atrasado'", async () => {
   const pronto = (extra) =>
     pedido({
       status: "READY",
@@ -262,8 +262,18 @@ test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de 
   const ifood = await linha(
     pronto({ channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
   );
-  assert.ok(semTags(ifood).includes("Atrasado"), "o atraso do iFood sumiu da linha");
+  // Onda 3 (A5): pronto com o relogio de "pronto ha" diz ha quanto tempo esta
+  // no balcao, a palavra do prototipo; "Atrasado" escondia isso.
+  assert.ok(semTags(ifood).includes("pronto há 03:00"), semTags(ifood));
+  assert.ok(!semTags(ifood).includes("Atrasado"), "'Atrasado' por cima de 'pronto ha'");
   assert.ok(situacao(ifood) === null, "o iFood ganhou a situacao da loja");
+
+  // Pronto SEM a hora do pronto nao tem "pronto ha" para dizer: o atraso fala.
+  const semHora = await linha(
+    pronto({ kitchenTickets: [], channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
+  );
+  assert.ok(semTags(semHora).includes("Atrasado"), semTags(semHora));
+  assert.ok(!/pronto há/.test(semTags(semHora)), semTags(semHora));
 });
 
 test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {

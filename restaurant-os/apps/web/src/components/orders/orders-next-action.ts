@@ -561,25 +561,49 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
 }
 
 /**
- * A SITUACAO QUE VENCE O ATRASO NA LINHA (prototipo aprovado, `rowInfo`). "Sem
- * corrida" e o "Falta despachar" da loja online dizem O QUE FALTA; com
- * "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado. A
- * condicao do despacho e a MESMA que troca o rotulo na tabela (so a loja
- * online; o iFood de frota propria continua com "pronto ha").
+ * COMO O ATRASO FALA -- UMA REGRA SO, para a linha da fila e para a coluna do
+ * detalhe (Onda 3, A5). Antes eram duas: a linha isentava "Sem corrida",
+ * "Falta despachar" e o pedido em rota; o detalhe isentava so o grupo em rota.
+ * O mesmo pedido dizia "Atrasado" de um lado e "Falta despachar" do outro.
  *
- * EM ROTA o pedido ja saiu: "Atrasado" e palavra de quem ainda esta na loja.
- * Como o atraso conta 20 min desde o envio, quase toda entrega em rota ja
- * passou dele, e "saiu ha N min" nunca aparecia na linha.
+ * - `silent`: nao esta atrasado, ou JA SAIU da loja. "Atrasado" e palavra de
+ *   quem ainda esta na loja; como o atraso conta 20 min desde o envio, quase
+ *   toda entrega em rota ja passou dele, e "saiu ha" nunca aparecia.
+ * - `situation`: atrasado, mas a SITUACAO fala no lugar da palavra, porque diz
+ *   o que falta (prototipo aprovado, `rowInfo`): "Sem corrida", o "Falta
+ *   despachar" da loja online e o pronto com o relogio de "pronto ha". Com
+ *   "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado,
+ *   e o pronto escondia ha quanto tempo esta no balcao.
+ * - `word`: "Atrasado" (ou "Critico"), com a idade ao lado.
+ *
+ * QUEM esta atrasado nao se decide aqui: `late` vem do chamador
+ * (`isOrderLate`, os limiares de `orders.utils.ts`). Aqui so se decide que
+ * palavra aparece.
+ *
+ * A DECISAO DO iFOOD NAO CONTA. A disputa e o cancelamento do cliente nao
+ * dizem nada sobre a cozinha: a regra le o passo do pedido SEM eles, o mesmo
+ * que o detalhe usa para dizer se o pedido esta pronto para sair. Onde a
+ * decisao ocupa o lugar da palavra (a linha), isso e do lugar, nao da regra.
  */
-export function situationOutranksDelay(
-  action: Pick<OrderNextAction, "kind">,
-  order: Pick<Order, "origin">,
-): boolean {
-  return (
-    action.kind === "noRun" ||
-    action.kind === "enRoute" ||
-    (action.kind === "awaitDispatch" && order.origin === "PUBLIC_LINK")
-  );
+export type DelaySpeech = "silent" | "situation" | "word";
+
+export function delaySpeechOf(input: OrderNextActionInput): DelaySpeech {
+  if (!input.late) return "silent";
+  const kitchen = orderNextAction({
+    ...input,
+    disputeOpen: false,
+    disputeExpiresAt: null,
+    consumerCancellation: null,
+  });
+  if (kitchen.group === "rota") return "silent";
+  if (
+    kitchen.kind === "noRun" ||
+    (kitchen.kind === "awaitDispatch" && input.order.origin === "PUBLIC_LINK") ||
+    (kitchen.group === "prontos" && kitchen.clock?.kind === "readySince")
+  ) {
+    return "situation";
+  }
+  return "word";
 }
 
 export function orderNextAction(
