@@ -166,6 +166,21 @@ test("outro pedido imprime de novo e cancela a impressao anterior no meio", asyn
   assert.ok(!papers[1].cancelled, "a de ord-2 corre");
 });
 
+test("troca direta A -> B: nenhum elemento recebe dois movimentos de opacity/transform ao mesmo tempo", async (t) => {
+  const view = await montar(t, pedido());
+  await view.rerender({ order: pedido({ id: "ord-2", code: "4822" }) });
+  const vivas = view.animations.filter((a) => !a.cancelled);
+  assert.ok(vivas.some((a) => a.element.matches(".order-paper")), "B imprimiu");
+  const porElemento = new Map();
+  for (const a of vivas) {
+    const chaves = a.frames.flatMap((f) => Object.keys(f));
+    if (!chaves.some((k) => k === "opacity" || k === "transform")) continue;
+    porElemento.set(a.element, (porElemento.get(a.element) ?? 0) + 1);
+  }
+  const brigas = [...porElemento].filter(([, n]) => n > 1).map(([el]) => el.className);
+  assert.ok(brigas.length === 0, `dois movimentos no mesmo elemento: ${brigas.join(", ")}`);
+});
+
 test("so visual: o foco nao anda, o aria nao muda e o clique no meio do movimento funciona", async (t) => {
   const view = await montar(t, pedido());
   const doc = view.document;
