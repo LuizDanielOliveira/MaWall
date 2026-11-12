@@ -522,7 +522,10 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
     'paginar dentro do recorte devolve o recorte inteiro, sem repetir, com o total do recorte',
     async () => {
       const vistos: string[] = [];
-      for (let numero = 1; numero <= 4; numero += 1) {
+      // Todas as paginas do recorte (a massa cresce: o numero sai do total),
+      // mais uma alem do fim, que tem de vir vazia.
+      const paginas = Math.ceil(expectedOpen.length / 4) + 1;
+      for (let numero = 1; numero <= paginas; numero += 1) {
         const pagina = await page({
           view: 'open',
           page: numero,
