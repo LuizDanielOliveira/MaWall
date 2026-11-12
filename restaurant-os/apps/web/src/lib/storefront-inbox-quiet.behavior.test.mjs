@@ -37,11 +37,17 @@ registerTsxHooks({
       "export function useOnlineStatus() { return true; }",
   },
 });
-// O componente le a origem publica do Vite no topo do modulo.
+// Os fatos do ticket (`public-ticket-facts.ts`, extraidos da caixa na Onda 2)
+// leem a origem publica do Vite no topo do modulo.
 registerHooks({
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
-    if (!url.endsWith("/features/commerce/StorefrontInbox.tsx")) return result;
+    if (
+      !url.endsWith("/features/commerce/StorefrontInbox.tsx") &&
+      !url.endsWith("/features/commerce/public-ticket-facts.ts")
+    ) {
+      return result;
+    }
     return {
       ...result,
       source: String(result.source)

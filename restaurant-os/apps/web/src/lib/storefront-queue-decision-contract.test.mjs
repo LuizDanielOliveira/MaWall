@@ -48,7 +48,12 @@ const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 
 const api = read("./api.ts");
-const inbox = read("../features/commerce/StorefrontInbox.tsx");
+// A chamada do aceite e da recusa saiu da caixa para um gancho proprio (Onda
+// 2), usado tambem pela coluna da acao da fila: os dois sao o mesmo dono.
+const inbox = [
+  read("../features/commerce/StorefrontInbox.tsx"),
+  read("../features/commerce/use-storefront-ticket-actions.ts"),
+].join("\n");
 const pill = read("../features/commerce/StoreStatusPill.tsx");
 const inboxCss = read("../features/commerce/storefront-inbox.css");
 const alert = read("../features/commerce/StorefrontAlert.tsx");

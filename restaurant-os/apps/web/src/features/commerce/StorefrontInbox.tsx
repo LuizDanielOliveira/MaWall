@@ -1,27 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import {
   api,
-  type OrderChannel,
   type PublicOrderInboxQueue,
-  type PublicOrderPaymentIntent,
   type PublicOrderTicket,
 } from "../../lib/api";
-import {
-  joinNoticeLines,
-  storefrontTrackingUrl,
-  whatsAppNoticeHref,
-} from "../../components/delivery/customer-notice.js";
 import { deriveRemoteDataState } from "../../lib/remote-data-state";
 import { useOnlineStatus } from "../../components/remote-data/use-online-status";
 import {
   formatAge,
   formatCurrency,
   formatDateTime,
-  formatNumber,
 } from "../../ui/formatters";
+import {
+  CHANNEL_LABEL,
+  PAYMENT_LABEL,
+  addressIsShaky,
+  cashLineOf,
+  deliveryMetaOf,
+  noticeHrefOf,
+  repeatCount,
+} from "./public-ticket-facts";
+import { useStorefrontTicketActions } from "./use-storefront-ticket-actions";
 import "./storefront-inbox.css";
 
 type Props = {
@@ -39,137 +40,15 @@ type Props = {
   storeSlug?: string | null;
 };
 
-/**
- * Origem do app publico — a MESMA regra do painel de configuracao do link.
- * Em desenvolvimento o cardapio roda numa porta propria; em producao vem da
- * variavel de build, porque o admin e a loja publica nao compartilham origem.
- */
-const STOREFRONT_ORIGIN =
-  (import.meta.env.VITE_STOREFRONT_ORIGIN as string | undefined) ??
-  (import.meta.env.DEV ? "http://localhost:5176" : window.location.origin);
-
-/**
- * O token de acompanhamento DESTE ticket, quando existir na resposta.
- *
- * O banco guarda apenas o SHA-256 (`schema.prisma`, `trackingTokenHash`) e o
- * token cru so aparece uma vez, na resposta ao cliente — entao a fila chega
- * com ou sem ele, conforme a versao da API do outro lado. O campo e OPCIONAL
- * no tipo por isso, e a mensagem sai sem link quando ele falta: aviso sem link
- * e melhor que link que abre "pedido nao encontrado".
- */
-function trackingTokenOf(ticket: PublicOrderTicket): string | null {
-  return ticket.trackingToken ?? null;
-}
-
 const money = formatCurrency;
 
-/**
- * O SELO QUE O OPERADOR SO DESCOBRIA DEPOIS DE ACEITAR.
- *
- * Entrega e retirada caem na MESMA fila e mudam tudo depois do aceite: quem
- * leva, se ha taxa, se alguem precisa sair da loja. O servidor manda `channel`
- * desde o primeiro dia; era o cartao que o descartava. Canal ausente (API mais
- * velha que esta aba) nao inventa selo — sem rotulo e melhor que rotulo errado.
+/*
+ * Os fatos do ticket (selo do canal, pagamento, endereco duvidoso,
+ * reincidencia, troco, taxa e distancia, a mensagem do WhatsApp) moram em
+ * `public-ticket-facts.ts`, e a chamada de aceitar e recusar em
+ * `use-storefront-ticket-actions.ts`: a coluna da acao da fila de Pedidos le
+ * o mesmo ticket (Onda 2) e nao pode ter uma segunda copia de nenhuma regra.
  */
-const CHANNEL_LABEL: Record<OrderChannel, string> = {
-  DELIVERY: "publicOrderCard.channelDelivery",
-  TAKEAWAY: "publicOrderCard.channelTakeaway",
-  COUNTER: "publicOrderCard.channelCounter",
-  DINE_IN: "publicOrderCard.channelDineIn",
-};
-
-/**
- * A promessa de pagamento em uma linha.
- *
- * Os dois `_ONLINE` dizem "esse dinheiro ja entrou"; os outros dizem o que
- * ainda precisa acontecer na porta — e maquininha de vale nao e maquininha de
- * cartao para quem monta a sacola do entregador.
- */
-const PAYMENT_LABEL: Record<PublicOrderPaymentIntent, string> = {
-  CASH_ON_DELIVERY: "publicOrderCard.payCashOnDelivery",
-  CARD_ON_DELIVERY: "publicOrderCard.payCardOnDelivery",
-  PIX_ON_DELIVERY: "publicOrderCard.payPixOnDelivery",
-  VOUCHER_ON_DELIVERY: "publicOrderCard.payVoucherOnDelivery",
-  PIX_ONLINE: "publicOrderCard.payPixOnline",
-  CARD_ONLINE: "publicOrderCard.payCardOnline",
-};
-
-/**
- * Acima disto a coordenada nao acha a casa — no maximo o quarteirao.
- *
- * E o MESMO 120 do servidor (`public-store/address-precision.ts`,
- * `IMPRECISE_ABOVE_METERS`), e o pino confirmado escapa pela mesma razao de
- * la: quando um humano olhou o mapa e apontou a porta, o raio do geocoder nao
- * manda mais. Divergir aqui faria a tela pedir telefonema num endereco que o
- * servidor considera bom — ou calar num que ele considera ruim.
- */
-const IMPRECISE_ABOVE_METERS = 120;
-
-function addressIsShaky(ticket: PublicOrderTicket) {
-  if (ticket.precisionSource === "PIN_CONFIRMED") return false;
-  const meters = ticket.precisionMeters;
-  return typeof meters === "number" && meters > IMPRECISE_ABOVE_METERS;
-}
-
-/**
- * Quantas vezes este cliente ja apareceu na ultima hora.
- *
- * O MAIOR dos dois sinais que o servidor conta: quem troca de rede mantem o
- * telefone, quem troca de telefone mantem a rede. MARCA, nao barra — familia,
- * escritorio e wi-fi compartilhado caem no mesmo balde, e recusar por isto
- * puniria cliente honesto de forma invisivel.
- */
-function repeatCount(ticket: PublicOrderTicket) {
-  return Math.max(ticket.repeatFromSender ?? 0, ticket.repeatFromPhone ?? 0);
-}
-
-/**
- * A linha do troco — e a diferenca entre `null` e `0` que ela carrega.
- *
- * `cashTenderedCents` nulo e "levo contado", promessa diferente de "nao
- * informou": o entregador pode sair sem trocado de proposito. E o troco vem
- * CONGELADO do servidor em vez de recalculado aqui porque o que o entregador
- * precisa levar e o que foi PROMETIDO ao cliente, nao um numero novo.
- */
-function cashLineOf(ticket: PublicOrderTicket, t: TFunction): string | null {
-  if (ticket.paymentIntent !== "CASH_ON_DELIVERY") return null;
-  const tendered = ticket.cashTenderedCents;
-  if (typeof tendered !== "number") return t("publicOrderCard.noChange");
-  const change = ticket.cashChangeCents;
-  return typeof change === "number"
-    ? t("publicOrderCard.change", {
-        tendered: money(tendered),
-        change: money(change),
-      })
-    : t("publicOrderCard.changeNoAmount", { tendered: money(tendered) });
-}
-
-/**
- * Taxa e distancia, so quando dizem alguma coisa.
- *
- * "Estimada" nao e enfeite: significa que a taxa saiu de linha reta e nao da
- * rota real, entao o entregador pode rodar mais do que o cliente pagou.
- */
-function deliveryMetaOf(ticket: PublicOrderTicket): string | null {
-  const parts: string[] = [];
-  const fee = ticket.deliveryFeeCents;
-  if (typeof fee === "number" && fee > 0) {
-    parts.push(
-      ticket.deliveryFeeEstimated
-        ? `Taxa ${money(fee)} (estimada)`
-        : `Taxa ${money(fee)}`,
-    );
-  }
-  const meters = ticket.distanceMeters;
-  if (typeof meters === "number" && meters > 0) {
-    parts.push(
-      meters < 1000
-        ? `${meters} m`
-        : `${formatNumber(meters / 1000, { maximumFractionDigits: 1 })} km`,
-    );
-  }
-  return parts.length > 0 ? parts.join(" · ") : null;
-}
 
 /** "ha 3 min" — quanto tempo o cliente esta esperando sem saber de nada. */
 function waitingFor(iso: string) {
@@ -186,7 +65,6 @@ function waitingFor(iso: string) {
  */
 export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
@@ -256,44 +134,30 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
    * mais velha que a A1) nao acende nada — ausencia de campo nao e prova de
    * ausencia de corrida.
    */
-  const accept = useMutation({
-    mutationFn: async (ticket: PublicOrderTicket) => {
-      if (!token || !reviewAuthorityRef.current) throw new Error("FORBIDDEN");
-      const result = await api.storefront.accept(token, ticket.id);
-      return { result, ticket };
-    },
-    onSuccess: ({ result, ticket }) => {
+  // A chamada, a autoridade no instante do clique e as invalidacoes moram no
+  // gancho (`use-storefront-ticket-actions.ts`); aqui fica o que a CAIXA mostra.
+  const { accept, reject } = useStorefrontTicketActions({
+    token,
+    canReview,
+    onAccepted: ({ result, ticket }) => {
       // O pedido entrou, mas a comanda saiu em outra praca: o aviso fica aqui,
       // no lugar da decisao, com a frase que o servidor montou.
       setFailure(result.stationNotice ?? null);
       if (ticket.channel === "DELIVERY" && result.deliveryCreated === false) {
         setNoRun(ticket.customerName);
       }
-      void queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] });
-      // O pedido virou Order de verdade: a cozinha e a lista de pedidos
-      // precisam refletir isso sem F5.
-      void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      void queryClient.invalidateQueries({ queryKey: ["kitchen"] });
     },
-    onError: (error: unknown) => {
+    onAcceptFailed: (error: unknown) => {
       setFailure(
         error instanceof Error
           ? error.message
           : "Nao foi possivel aceitar o pedido.",
       );
     },
-  });
-
-  const reject = useMutation({
-    mutationFn: (input: { ticketId: string; reason: string }) => {
-      if (!token || !reviewAuthorityRef.current) throw new Error("FORBIDDEN");
-      return api.storefront.reject(token, input.ticketId, input.reason);
-    },
-    onSuccess: () => {
+    onRejected: () => {
       setRejecting(null);
       setReason("");
       setFailure(null);
-      void queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] });
     },
   });
 
@@ -427,27 +291,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
    * de mandar mensagem para um numero.
    */
   const noticeHrefFor = useCallback(
-    (ticket: PublicOrderTicket) => {
-      const trackingUrl = storefrontTrackingUrl({
-        origin: STOREFRONT_ORIGIN,
-        slug: ticket.brandSlug ?? storeSlug,
-        token: trackingTokenOf(ticket),
-      });
-      return whatsAppNoticeHref({
-        phone: ticket.customerPhone,
-        message: joinNoticeLines([
-          t("orders.storefrontInbox.noticeHello", {
-            name: ticket.customerName,
-          }),
-          t("orders.storefrontInbox.noticeReceived", {
-            total: money(ticket.totalCents),
-          }),
-          trackingUrl
-            ? t("orders.storefrontInbox.noticeTrack", { url: trackingUrl })
-            : t("orders.storefrontInbox.noticeSoon"),
-        ]),
-      });
-    },
+    (ticket: PublicOrderTicket) => noticeHrefOf(ticket, { storeSlug, t }),
     [storeSlug, t],
   );
 

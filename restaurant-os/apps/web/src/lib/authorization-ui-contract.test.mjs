@@ -286,7 +286,12 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     source("components/brain/Initiative.tsx"),
     source("components/delivery/RoutesDeliveries.tsx"),
     source("features/commerce/StorefrontAlert.tsx"),
-    source("features/commerce/StorefrontInbox.tsx"),
+    // A caixa e o gancho da chamada (extraido dela na Onda 2) sao o MESMO
+    // dono: a chamada que reconfere a autoridade mora no gancho.
+    Promise.all([
+      source("features/commerce/StorefrontInbox.tsx"),
+      source("features/commerce/use-storefront-ticket-actions.ts"),
+    ]).then((parts) => parts.join("\n")),
     source("components/orders/use-storefront-tickets.ts"),
   ]);
 
