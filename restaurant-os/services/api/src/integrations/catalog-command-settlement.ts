@@ -9,6 +9,7 @@ import type {
   AdapterContext,
   CatalogCommandReceipt,
   CatalogPublicationExpectation,
+  CatalogValueExpectation,
   CatalogRemoteReceipt,
   IntegrationAdapter,
 } from './contracts/integration-adapter';
@@ -44,6 +45,24 @@ function nonemptyStringList(value: unknown): value is string[] {
   );
 }
 
+function isValueExpectation(value: unknown): value is CatalogValueExpectation {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  const price =
+    row.priceCents === undefined ||
+    (Number.isSafeInteger(row.priceCents) && (row.priceCents as number) >= 0);
+  const status =
+    row.status === undefined ||
+    row.status === 'AVAILABLE' ||
+    row.status === 'UNAVAILABLE';
+  return (
+    (row.target === 'ITEM' || row.target === 'OPTION') &&
+    price &&
+    status &&
+    (row.priceCents !== undefined || row.status !== undefined)
+  );
+}
+
 export function catalogRemoteReceipt(payload: unknown): CatalogRemoteReceipt {
   const receipt = objectPayload(objectPayload(payload).catalogReceipt);
   return {
@@ -58,6 +77,9 @@ export function catalogRemoteReceipt(payload: unknown): CatalogRemoteReceipt {
     ...(receipt.wholeBatch === true ? { wholeBatch: true as const } : {}),
     ...(nonemptyStringList(receipt.expectedResourceIds)
       ? { expectedResourceIds: [...receipt.expectedResourceIds] }
+      : {}),
+    ...(isValueExpectation(receipt.expectedValue)
+      ? { expectedValue: receipt.expectedValue }
       : {}),
     ...(receipt.expectedPublication &&
     typeof receipt.expectedPublication === 'object' &&
@@ -408,9 +430,13 @@ export async function reconcileCatalogCommands(
     // Sem este ramo o recibo ficava fora da recuperacao para sempre.
     const syncPublication =
       !receipt.batchId &&
-      receipt.wholeBatch === true &&
-      receipt.resourceId === null &&
-      !!receipt.expectedPublication;
+      ((receipt.wholeBatch === true &&
+        receipt.resourceId === null &&
+        !!receipt.expectedPublication) ||
+        // PATCH de preco/status aplicado sem lote: mesma saida, por recurso.
+        (receipt.wholeBatch !== true &&
+          !!receipt.resourceId &&
+          !!receipt.expectedValue));
     if (
       !syncPublication &&
       (!receipt.batchId || (!receipt.resourceId && receipt.wholeBatch !== true))

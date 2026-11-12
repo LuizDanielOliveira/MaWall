@@ -149,7 +149,19 @@ export interface CatalogRemoteReceipt {
   expectedResourceIds?: string[];
   /** JSON projection of the actual PUT, never of its later PATCH children. */
   expectedPublication?: CatalogPublicationExpectation;
+  /**
+   * O valor que um PATCH de preco/status pediu para UM recurso. So serve de
+   * prova quando o parceiro respondeu 2xx sem lote: ai a confirmacao e uma
+   * leitura nova do catalogo com exatamente este valor.
+   */
+  expectedValue?: CatalogValueExpectation;
 }
+
+export type CatalogValueExpectation = {
+  target: 'ITEM' | 'OPTION';
+  priceCents?: number;
+  status?: 'AVAILABLE' | 'UNAVAILABLE';
+};
 
 export type CatalogPublicationExpectation = {
   itemId: string;

@@ -990,6 +990,8 @@ export const IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE =
  * confirmada por leitura nova do catalogo (nao ha `batchId` para guardar).
  */
 export const IFOOD_CATALOG_SYNC_PUBLICATION_REF = 'IFOOD_PUT_ITEMS_SYNC';
+/** Idem para um PATCH de preco/status aplicado sem lote. */
+export const IFOOD_CATALOG_SYNC_PATCH_REF = 'IFOOD_PATCH_ITEM_SYNC';
 
 /** O que o PATCH devolveu como identificador do lote, ou null. */
 function readCatalogBatchId(body: unknown): string | null {
@@ -3310,7 +3312,9 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           });
           continue;
         }
-        const resourceId = isPrice ? item.productId : item.id;
+        // O recurso e SEMPRE o item do parceiro: o PATCH real valida `itemId`
+        // (ver o envio abaixo) e e por esse id que o lote responde.
+        const resourceId = item.id;
         if (!resourceId) {
           outcomes.set(command.idempotencyKey, {
             kind: 'PERMANENT',
@@ -3341,79 +3345,102 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         return true;
       });
       if (!changed.length) return finish();
-      writeStarted = true;
-      const response = await this.withFreshTokenOn401(context, (token) =>
-        this.http(context).request({
-          method: 'PATCH',
-          url: `${IFOOD_BASE_URL}${isPrice ? ITEM_PRICE_PATH(merchantId) : ITEM_STATUS_PATH(merchantId)}`,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(
-            isPrice
-              ? {
-                  prices: changed.map((entry) => ({
-                    productId: entry.resourceId,
-                    price: entry.priceCents / 100,
-                  })),
-                }
-              : {
-                  items: changed.map((entry) => ({
-                    id: entry.resourceId,
-                    status,
-                  })),
-                },
-          ),
-        }),
-      );
-      if (response.status < 200 || response.status >= 300)
-        return settleRemaining({
-          kind:
-            response.status >= 500
-              ? 'UNKNOWN'
-              : response.status === 429
-                ? 'TRANSIENT'
-                : 'PERMANENT',
-          error: describePartnerRejection(response.status, response.body),
-        });
-      accepted = true;
-      const batchId = readCatalogBatchId(response.body);
-      for (const entry of changed)
-        receipts.set(entry.command.idempotencyKey, {
+      // UM PATCH POR ITEM, no formato que a API real valida.
+      //
+      // Medido em 12/11/2026 na loja de teste: o corpo em lista do guia
+      // publico (`{ prices: [{ productId }] }` / `{ items: [{ id }] }`) volta
+      // 400 "PatchItemPriceDto.itemId itemId must be a UUID" — o mesmo contrato
+      // que `patchItemStatus` ja registrava como provado. O lote do NOSSO lado
+      // continua existindo (uma reserva, um resultado por recurso); o que muda
+      // e que cada recurso sai na propria chamada, com o proprio recibo.
+      for (const entry of changed) {
+        writeStarted = true;
+        const response = await this.withFreshTokenOn401(context, (token) =>
+          this.http(context).request({
+            method: 'PATCH',
+            url: `${IFOOD_BASE_URL}${isPrice ? ITEM_PRICE_PATH(merchantId) : ITEM_STATUS_PATH(merchantId)}`,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(
+              isPrice
+                ? {
+                    itemId: entry.resourceId,
+                    price: { value: entry.priceCents / 100 },
+                  }
+                : { itemId: entry.resourceId, status },
+            ),
+          }),
+        );
+        if (response.status < 200 || response.status >= 300) {
+          outcomes.set(entry.command.idempotencyKey, {
+            kind:
+              response.status >= 500
+                ? 'UNKNOWN'
+                : response.status === 429
+                  ? 'TRANSIENT'
+                  : 'PERMANENT',
+            error: describePartnerRejection(response.status, response.body),
+          });
+          // 5xx/429 dizem respeito ao parceiro, nao a este item: parar aqui
+          // evita repetir a mesma falha em cada recurso restante.
+          if (response.status >= 500 || response.status === 429)
+            return settleRemaining({
+              kind: 'TRANSIENT',
+              error: `HTTP ${response.status}`,
+            });
+          continue;
+        }
+        accepted = true;
+        const batchId = readCatalogBatchId(response.body);
+        const receipt: CatalogRemoteReceipt = {
           batchId,
           resourceId: entry.resourceId,
-        });
-      await hooks?.onAccepted(
-        changed.map((entry) => ({
-          idempotencyKey: entry.command.idempotencyKey,
-          receipt: receipts.get(entry.command.idempotencyKey)!,
-        })),
-      );
-      if (!batchId)
-        return settleRemaining({
-          kind: 'UNKNOWN',
-          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:missing batchId`,
-        });
+          expectedValue: isPrice
+            ? { target: 'ITEM', priceCents: entry.priceCents }
+            : { target: 'ITEM', status },
+        };
+        receipts.set(entry.command.idempotencyKey, receipt);
+        await hooks?.onAccepted([
+          { idempotencyKey: entry.command.idempotencyKey, receipt },
+        ]);
+        const applied = () => {
+          if (isPrice) entry.item.priceCents = entry.priceCents;
+          else entry.item.status = status;
+        };
+        if (!batchId) {
+          // 2xx SEM lote: o parceiro aplicou na hora (mesmo comportamento
+          // medido no `PUT /items`). Quem prova e a leitura nova do catalogo.
+          const [confirmed] = await this.reconcileCatalogBatch(context, [
+            { idempotencyKey: entry.command.idempotencyKey, receipt },
+          ]);
+          if (confirmed.outcome.kind === 'SUCCESS') applied();
+          outcomes.set(entry.command.idempotencyKey, confirmed.outcome);
+          continue;
+        }
 
-      // One immediate read. A still-running batch is resumed by the durable
-      // GET-only scheduler, avoiding a burst of polls or another PATCH.
-      const result = await this.withFreshTokenOn401(context, (token) =>
-        this.http(context).request({
-          method: 'GET',
-          url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      );
-      if (result.status < 200 || result.status >= 300)
-        return settleRemaining({
-          kind: 'UNKNOWN',
-          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} HTTP ${result.status}`,
-        });
-      const view = readCatalogBatchView(result.body);
-      for (const entry of changed) {
+        // One immediate read. A still-running batch is resumed by the durable
+        // GET-only scheduler, avoiding a burst of polls or another PATCH.
+        // A consulta de UM recurso que falha nao pode travar os demais: o
+        // PATCH dele ja foi aceito e fica em duvida ate a reconciliacao.
+        const result = await this.withFreshTokenOn401(context, (token) =>
+          this.http(context).request({
+            method: 'GET',
+            url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+        ).catch(() => null);
+        if (!result || result.status < 200 || result.status >= 300) {
+          outcomes.set(entry.command.idempotencyKey, {
+            kind: 'UNKNOWN',
+            error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} ${result ? `HTTP ${result.status}` : 'confirmation unavailable'}`,
+          });
+          continue;
+        }
+        const view = readCatalogBatchView(result.body);
         const results = view.results.filter(
-          (result) => result.resourceId === entry.resourceId,
+          (row) => row.resourceId === entry.resourceId,
         );
         let outcome: CommandOutcome;
         if (
@@ -3432,8 +3459,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           };
         } else {
           outcome = { kind: 'SUCCESS', providerRef: batchId };
-          if (isPrice) entry.item.priceCents = entry.priceCents;
-          else entry.item.status = status;
+          applied();
         }
         outcomes.set(entry.command.idempotencyKey, outcome);
       }
@@ -3501,6 +3527,63 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
                 error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:snapshot diverges`,
               },
         }));
+      } catch {
+        return unknown(
+          `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:confirmation unavailable`,
+        );
+      }
+    }
+    // PATCH de preco/status SEM lote (medido em 12/11/2026): o parceiro
+    // respondeu 2xx sem `batchId`. A prova e a leitura nova do catalogo com o
+    // valor pedido para aquele recurso; qualquer diferenca mantem a duvida.
+    if (
+      !batchId &&
+      receipts.length > 0 &&
+      receipts.every(
+        (entry) =>
+          !entry.receipt.batchId &&
+          entry.receipt.wholeBatch !== true &&
+          !!entry.receipt.resourceId &&
+          !!entry.receipt.expectedValue,
+      )
+    ) {
+      try {
+        if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
+        const snapshot = await this.fetchPartnerCatalog(context);
+        return receipts.map((entry) => {
+          const expected = entry.receipt.expectedValue!;
+          const resourceId = entry.receipt.resourceId!;
+          const observed =
+            expected.target === 'ITEM'
+              ? snapshot.items
+                  .filter((item) => item.id === resourceId)
+                  .filter((item) => item.publicationStateVerified !== false)
+              : this.partnerOptionsById(snapshot, resourceId);
+          const proven =
+            observed.length > 0 &&
+            (expected.target === 'OPTION' || observed.length === 1) &&
+            (expected.priceCents !== undefined ||
+              expected.status !== undefined) &&
+            observed.every(
+              (row) =>
+                (expected.priceCents === undefined ||
+                  row.priceCents === expected.priceCents) &&
+                (expected.status === undefined ||
+                  row.status === expected.status),
+            );
+          return {
+            ...entry,
+            outcome: proven
+              ? {
+                  kind: 'SUCCESS' as const,
+                  providerRef: `${IFOOD_CATALOG_SYNC_PATCH_REF}:${resourceId}`,
+                }
+              : {
+                  kind: 'UNKNOWN' as const,
+                  error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:${resourceId}`,
+                },
+          };
+        });
       } catch {
         return unknown(
           `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:confirmation unavailable`,
@@ -3925,12 +4008,14 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         const receipt = {
           batchId: readCatalogBatchId(response.body),
           resourceId: optionId,
-        };
+          expectedValue: { target: 'OPTION', status },
+        } satisfies CatalogRemoteReceipt;
         await hooks?.onAccepted([{ idempotencyKey, receipt }]);
         const [result] = await this.reconcileCatalogBatch(
           context,
           [{ idempotencyKey, receipt }],
-          true,
+          // Sem lote a prova e uma leitura NOVA: o cache nao serve.
+          !!receipt.batchId,
         );
         if (result.outcome.kind === 'SUCCESS') {
           for (const option of options) option.status = status;
@@ -4018,12 +4103,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         const receipt = {
           batchId: readCatalogBatchId(response.body),
           resourceId: optionId,
-        };
+          expectedValue: { target: 'OPTION', priceCents: targetCents },
+        } satisfies CatalogRemoteReceipt;
         await hooks?.onAccepted([{ idempotencyKey, receipt }]);
         const [result] = await this.reconcileCatalogBatch(
           context,
           [{ idempotencyKey, receipt }],
-          true,
+          !!receipt.batchId,
         );
         if (result.outcome.kind === 'SUCCESS') {
           for (const option of options) option.priceCents = targetCents;
