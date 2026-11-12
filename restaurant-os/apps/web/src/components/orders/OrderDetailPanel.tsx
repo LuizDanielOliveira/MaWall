@@ -120,6 +120,7 @@ import {
   getOrderScheduledStart,
   getOrderTableLabel,
   getOrderTotalCents,
+  isOrderCritical,
   isOrderLate,
   orderChannelLabel,
   orderStatusLabel,
@@ -2695,7 +2696,13 @@ export function OrderDetailPanel({
                 {/* O tom veio do atraso: a palavra tambem, para o leitor de
                     tela. Nunca o atraso so por cor (nada de regiao viva). */}
                 {delaySpeech !== "silent" ? (
-                  <span className="sr-only">{t("orders.card.late")}</span>
+                  <span className="sr-only">
+                    {t(
+                      isOrderCritical(order, clockNow)
+                        ? "orders.card.critical"
+                        : "orders.card.late",
+                    )}
+                  </span>
                 ) : null}
               </div>
             )}

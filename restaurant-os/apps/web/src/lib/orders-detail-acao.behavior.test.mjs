@@ -481,6 +481,13 @@ test("D2: o numero grande com o tom do atraso diz 'Atrasado' ao leitor de tela, 
     assert.deepEqual(soLeitor(trecho), [i18n.t("orders.card.late")], caso);
     assert.doesNotMatch(trecho, /aria-live|role=/, `${caso}: regiao viva no numero grande`);
   }
+  // Critico (35 min ou mais): "Critico", nos dois casos.
+  for (const [caso, order] of [
+    ["pronto", pedido({ sentAt: ago(40), createdAt: ago(41) })],
+    ["cozinha", pedido({ status: "IN_PREPARATION", sentAt: ago(40), createdAt: ago(41), kitchenTickets: [] })],
+  ]) {
+    assert.deepEqual(soLeitor(lead(await painel(order, logistica()))), [i18n.t("orders.card.critical")], `${caso} critico`);
+  }
   // Sem atraso, nada.
   assert.deepEqual(soLeitor(lead(await painel(pedido({ sentAt: ago(9), createdAt: ago(10) }), logistica()))), []);
 });

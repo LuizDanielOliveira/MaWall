@@ -376,7 +376,9 @@ export const OrderCard = memo(function OrderCard({
               ("pronto ha", "saiu ha", "Sem corrida", a disputa), a tinta
               fala para quem ve e esta palavra para o leitor de tela. */}
           {late && !showLate ? (
-            <span className="sr-only">{t("orders.card.late")}</span>
+            <span className="sr-only">
+              {t(critical ? "orders.card.critical" : "orders.card.late")}
+            </span>
           ) : null}
         </span>
       </span>

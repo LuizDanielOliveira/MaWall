@@ -397,11 +397,22 @@ test("L11: atrasado sem a palavra na linha ganha 'Atrasado' so para o leitor de 
     const html = await linha(order);
     assert.ok(!semTags(html).includes("Atrasado"), `${caso}: 'Atrasado' visivel`);
     assert.deepEqual(soLeitor(html), ["Atrasado"], caso);
+    // Critico (35 min ou mais): o leitor de tela ouve "Critico", como o
+    // contorno `is-critical` diz a quem ve.
+    const critico = await linha({ ...order, createdAt: ha(40), sentAt: ha(40) });
+    assert.ok(cor(critico).critical, `${caso}: o caso critico nao ficou critico`);
+    assert.ok(!/Crítico|Atrasado/.test(semTags(critico)), `${caso}: palavra visivel no critico`);
+    assert.deepEqual(soLeitor(critico), ["Crítico"], `${caso} critico`);
   }
+  // Disputa com 90 min: critica.
   const disputa = await linha(pedido({ createdAt: ha(90), sentAt: ha(90) }), {
     disputeDeadlineByOrderId: new Map([["ord-8208", daqui(2 * 60_000)]]),
   });
-  assert.deepEqual(soLeitor(disputa), ["Atrasado"], "disputa atrasada");
+  assert.deepEqual(soLeitor(disputa), ["Crítico"], "disputa critica");
+  const disputaAtrasada = await linha(pedido({ createdAt: ha(25), sentAt: ha(25) }), {
+    disputeDeadlineByOrderId: new Map([["ord-8208", daqui(2 * 60_000)]]),
+  });
+  assert.deepEqual(soLeitor(disputaAtrasada), ["Atrasado"], "disputa atrasada");
 
   // Ja escreve "Atrasado": nada a mais. Sem atraso: nada.
   const naCozinha = await linha(pedido({ createdAt: ha(25), sentAt: ha(25) }));
