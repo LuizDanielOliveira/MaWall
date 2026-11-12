@@ -39,7 +39,7 @@ const ptBROrdersQueue = {
       path: {
         /** Cancelado aqui; a conexão não envia cancelamento: o iFood não sabe. */
         cancelledHere: "Cancelado só aqui",
-        /** Quem cancelou foi o iFood (o pedido fechou lá). */
+        /** Cancelado no iFood: o iFood cancelou, ou a casa pediu e ele confirmou. */
         cancelledByPartner: "Cancelado no iFood",
       },
     },

@@ -172,8 +172,9 @@ export function orderPath({ order, logistics = null }: OrderPathInput): OrderPat
      */
     const pendingState =
       cancellation?.state ?? order.channelLink?.cancellation ?? null;
-    // A3 (Onda 3): quem cancelou foi o parceiro (o iFood fechou o pedido la):
-    // "Cancelado no iFood". Vence um estado pendente atrasado da lista.
+    // A3 (Onda 3): o pedido esta cancelado NO iFood (CAN la), seja porque o
+    // iFood cancelou, seja porque a casa pediu e ele confirmou: "Cancelado
+    // no iFood". Vence um estado pendente atrasado da lista.
     const byPartner =
       pendingState === "CANCELLED_BY_PARTNER" ||
       channelOrderCancelledByPartner(order);

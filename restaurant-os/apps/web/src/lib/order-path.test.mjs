@@ -161,7 +161,7 @@ test("cancelamento pedido ao iFood ou recusado por ele vira o passo de agora (A5
     order: pedido({ status: "CANCELLED", channelLink: { cancellation: "REQUESTED" } }),
   });
   assert.equal(pelaLista.at(-1).key, "cancelRequested");
-  // Fechado pelo iFood: ai sim, cancelado -- e quem cancelou foi ele (A3).
+  // Fechado no iFood (aqui, a casa pediu e ele confirmou): "Cancelado no iFood" (A3).
   const confirmado = orderPath({
     order: cancelado,
     logistics: { timeline: [], cancellation: { state: "CANCELLED_BY_PARTNER", requestedAt: T2 } },
