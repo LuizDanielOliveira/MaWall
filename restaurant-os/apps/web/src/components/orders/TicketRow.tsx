@@ -60,8 +60,8 @@ export const TicketRow = memo(function TicketRow({
    * "abre as 20:55": o texto curto do prototipo, na parte da rota. A fila de
    * agendados nao tem limite de data (a loja aceita ate 7 dias): em OUTRO
    * dia a linha diz o dia ("abre amanha as 19:50"), pelo mesmo formatador da
-   * hora combinada. E a hora combinada desce para a faixa de baixo, para nao
-   * sumir da linha.
+   * hora combinada. E a hora combinada desce para uma faixa propria, a
+   * terceira, para nao sumir da linha nem ser cortada.
    */
   const opensAt = next.clock?.kind === "opensAt" ? next.clock.at : null;
   const today = new Date(now);
@@ -142,9 +142,6 @@ export const TicketRow = memo(function TicketRow({
               {orderChannelLabel(t, ticket.channel)}
             </i>
           ) : null}
-          {scheduledBelow ? (
-            <span className="order-row-meta">{scheduledBelow}</span>
-          ) : null}
           {ticket.brandName ? (
             <span className="order-row-brand">{ticket.brandName}</span>
           ) : null}
@@ -156,6 +153,15 @@ export const TicketRow = memo(function TicketRow({
           {formatOrderMoney(ticket.totalCents)}
         </span>
       </span>
+
+      {/* A hora combinada numa faixa propria: na faixa de cima ela vinha
+          depois de "Loja online · Entrega" e, a 1366, era cortada ao lado do
+          total ("para hoje…"). Aqui ela tem a linha inteira. */}
+      {scheduledBelow ? (
+        <span className="order-row-chips">
+          <span className="order-row-scheduled-for">{scheduledBelow}</span>
+        </span>
+      ) : null}
     </button>
   );
 });

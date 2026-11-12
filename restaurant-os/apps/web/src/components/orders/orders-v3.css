@@ -613,6 +613,14 @@
   display: none;
 }
 
+/* A hora combinada do agendado da loja ("para amanha as 20:30"): texto, nao
+   selo, no tom e no corpo da faixa 2. */
+.orders-center .order-row-scheduled-for {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .orders-center .order-row-chip {
   padding: 0.0625rem 0.375rem;
   border-radius: var(--ros-radius-pill, 999px);

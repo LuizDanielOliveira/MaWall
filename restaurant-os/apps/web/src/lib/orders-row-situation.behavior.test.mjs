@@ -335,5 +335,32 @@ test("L9: o agendado que abre em OUTRO dia diz o dia, e a hora combinada continu
   assert.ok(/abre \S*15\/09\S* às 19:50/.test(depois), depois);
   assert.ok(/para \S*15\/09\S* às 20:30/.test(depois), depois);
   assert.ok(!depois.includes("abre às"), depois);
+
+  // A hora combinada tem faixa propria. Dentro da faixa de origem e tipo, que
+  // corta no fim, ela sumia a 1366 ao lado do total ("para hoje…").
+  const html = await staticMarkup(
+    createElement(TicketRow, {
+      entry: {
+        id: "ticket:t1",
+        scheduled: true,
+        ticket: ticket("2026-09-13T22:50:00.000Z", "2026-09-13T23:30:00.000Z"),
+      },
+      selected: false,
+      now: AGORA,
+      onSelect: () => {},
+    }),
+  );
+  const faixaDeOrigem = html.slice(
+    html.indexOf('class="order-row-trail"'),
+    html.indexOf('class="order-row-total"'),
+  );
+  assert.ok(faixaDeOrigem.length > 0, "a faixa de origem existe");
+  assert.ok(!faixaDeOrigem.includes("para amanhã"), faixaDeOrigem);
+  assert.ok(
+    /class="order-row-chips"[^>]*>\s*<span class="order-row-scheduled-for"[^>]*>para amanhã às 20:30<\/span>/.test(
+      html,
+    ),
+    html,
+  );
 });
 
