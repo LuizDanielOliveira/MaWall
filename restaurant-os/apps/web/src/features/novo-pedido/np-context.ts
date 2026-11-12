@@ -363,6 +363,8 @@ export type Actions = {
    * o toque, o clique ou o Enter que ainda eram para ela nao lancam o pedido.
    */
   justLeftBuild: () => boolean;
+  /** O retangulo do "Adicionar" recem-tocado, enquanto o 2o toque ali nao vale (`ADD_GUARD_MS`). */
+  addGuardRect: () => DOMRect | null;
   /** Quadro: guarda a montagem aberta (com algo feito) antes de sair dela. */
   stashBuild: () => void;
   /** Quadro: retoma a montagem guardada (a aberta com algo escolhido fica guardada). */

@@ -54,6 +54,8 @@ export function buildOfHeld(held: HeldBuild, now: number): BuildState {
     flavorQuery: "",
     openedAt: now,
     holdKey: held.key,
-    qty0: held.qty,
+    // Retomada: o que foi guardado E conteudo (a quantidade tambem, R2). A
+    // quantidade "de partida" so vale na 1a abertura (a que veio da busca).
+    qty0: 1,
   };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { nudge } from "../ui/nudge";
 import { CHANNELS, type Channel } from "../model/draft";
 
 /*
@@ -30,6 +31,8 @@ export function useModalKeys(input: {
   onSearch: () => void;
   onChannel: (channel: Channel) => void;
   onSubmit: () => void;
+  /** O retangulo do "Adicionar" recem-tocado (o 2o toque ali nao vale). */
+  addGuardRect?: () => DOMRect | null;
 }) {
   const latest = useRef(input);
   latest.current = input;
@@ -98,10 +101,46 @@ export function useModalKeys(input: {
         current.bridge.current?.confirmBuild?.();
       }
     };
-    const onPointer = () => latest.current.dialogRef.current?.removeAttribute("data-kbd");
+    // O ultimo toque de ponteiro: so o clique que veio dele cai na guarda do
+    // "Adicionar" (teclado e leitor de tela, `detail` 0 sem ponteiro, passam:
+    // sao gesto deliberado, nunca o 2o toque de um toque duplo).
+    let pointerAt = Number.NEGATIVE_INFINITY;
+    const onPointer = () => {
+      pointerAt = performance.now();
+      latest.current.dialogRef.current?.removeAttribute("data-kbd");
+    };
+    const onClickGuard = (event: MouseEvent) => {
+      const rect = latest.current.addGuardRect?.();
+      const dialog = latest.current.dialogRef.current;
+      const target = event.target as Element | null;
+      if (!rect || !dialog || !target || !dialog.contains(target)) return;
+      // `detail` 0 (leitor de tela, Enter) nunca e o 2o toque: passa.
+      if (event.detail === 0 || performance.now() - pointerAt > 1_000) return;
+      const { clientX: x, clientY: y } = event;
+      if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return;
+      event.preventDefault();
+      event.stopPropagation();
+      nudge(target.closest("button, [role='button'], a, input") ?? target);
+    };
+    // Enter SEGURADO (auto-repeat) nunca abre, escolhe, adiciona nem lanca:
+    // so a 1a descida vale ("2 x-burger" + Enter segurado poria 2 em 2). Na
+    // fase de captura, antes de qualquer handler e da ativacao nativa do
+    // botao; a quebra de linha numa caixa de texto continua (digitar).
+    const onRepeat = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || !event.repeat) return;
+      const dialog = latest.current.dialogRef.current;
+      const target = event.target as HTMLElement | null;
+      if (!dialog || !target || !dialog.contains(target) || target.closest("textarea, [contenteditable='true']")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("keydown", onRepeat, true);
+    document.addEventListener("click", onClickGuard, true);
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer, true);
     return () => {
+      document.removeEventListener("keydown", onRepeat, true);
+      document.removeEventListener("click", onClickGuard, true);
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPointer, true);
     };

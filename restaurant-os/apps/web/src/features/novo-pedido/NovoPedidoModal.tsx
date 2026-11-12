@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -52,6 +53,7 @@ import {
 import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
+import { nudge } from "./ui/nudge";
 import { CatalogBar } from "./ui/CatalogBar";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
@@ -149,8 +151,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       setUi({ tab: "menu" });
       return;
     }
-    // Quadro: a sacola em gaveta fecha antes de sair da montagem.
-    if (ui.view === "build" && ui.drawer) {
+    // Quadro: a sacola em gaveta fecha antes de sair da montagem (so existe
+    // no desenho novo: abaixo de 1280 px nao ha gaveta para fechar).
+    if (ui.view === "build" && ui.drawer && np.desenhoNovo) {
       act.setDrawer(false);
       return;
     }
@@ -202,7 +205,10 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     // janela do botao principal; o envio nao vem junto.
     onSubmit: () => {
       if (!np.act.justLeftBuild()) np.act.submit();
+      // Engolido: o mesmo sinal da montagem no botao principal (B4).
+      else nudge(document.querySelector(".np-modal .np-primary"));
     },
+    addGuardRect: () => np.act.addGuardRect(),
   });
 
   if (!portalTarget) return null;
@@ -247,12 +253,21 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       <span>{t("novoPedido.quadro.opening")}</span>
     </div>
   );
+  // A montagem e preguicosa (Quadro e Builder): o pedaco que nao chega (rede
+  // caida, aba velha depois de uma publicacao) mostra a barreira local com
+  // "Tentar de novo" e "Voltar ao cardapio"; o modal segue vivo.
+  const buildBarrier = (child: ReactNode) => (
+    <AjustesBoundary
+      t={t}
+      onBack={np.act.cancelBuild}
+      idPrefix="npb-fail"
+      texts={{ failed: "novoPedido.quadro.loadError", back: "novoPedido.build.back", retry: "novoPedido.quadro.retry" }}
+    >
+      <Suspense fallback={building}>{child}</Suspense>
+    </AjustesBoundary>
+  );
   if (quadro) {
-    body = (
-      <Suspense fallback={building}>
-        <Quadro />
-      </Suspense>
-    );
+    body = buildBarrier(<Quadro />);
   } else if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
     body = (
       <div className="np-body np-body-full">
@@ -271,9 +286,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
             {onClient ? (
               step1
             ) : ui.view === "build" && ui.build ? (
-              <Suspense fallback={building}>
-                <Builder />
-              </Suspense>
+              buildBarrier(<Builder />)
             ) : ui.view === "ajustes" ? (
               adjustPanel
             ) : (
@@ -306,9 +319,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
                   <Sacola noFoot />
                 </div>
               ) : ui.view === "build" && ui.build ? (
-                <Suspense fallback={building}>
-                  <Builder />
-                </Suspense>
+                buildBarrier(<Builder />)
               ) : ui.view === "ajustes" ? (
                 adjustPanel
               ) : ui.view === "conferir" && draft.lines.length ? (

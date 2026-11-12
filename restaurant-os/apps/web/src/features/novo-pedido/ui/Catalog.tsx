@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../../lib/api";
+import { api, type Product } from "../../../lib/api";
 import { roveKeys } from "./rove";
 import { roveNearest } from "./rove-nearest";
 import { AlertTriangle, ChevronDown, ChevronRight, RotateCcw, Search, X, Loader2 } from "lucide-react";
@@ -72,11 +72,21 @@ export function Catalog() {
  * viraria um pedaco compartilhado com outra tela e o nome desse pedaco
  * entraria na entrada.
  */
+/**
+ * Quem mostra o "a partir de" no ladrilho. No quadro (desenho novo, >= 1280
+ * px): pizza meio a meio e todo produto de base zero com grupo obrigatorio.
+ * No cardapio paginado (abaixo de 1280, retrato, celular): so a pizza meio a
+ * meio, como a producao de 11/11/2026.
+ */
+const halfAndHalf = (product: Product) => product.builderKind === "HALF_AND_HALF";
+const priceFromFor = (desenhoNovo: boolean) => (desenhoNovo ? needsFromPrice : halfAndHalf);
+
 function useFromPrices(entries: readonly CatalogEntry[]) {
   const np = useNp();
   const queryClient = useQueryClient();
+  const wants = priceFromFor(np.desenhoNovo);
   const ids = entries
-    .filter((entry) => !entry.unavailable && needsFromPrice(entry.product))
+    .filter((entry) => !entry.unavailable && wants(entry.product))
     .map((entry) => entry.product.id);
   const key = ids.join(",");
   const details = useQuery({
@@ -159,7 +169,7 @@ function CatalogPages() {
     if (!measure) return [{ start: 0, end: result.list.length, below: false }];
     const tiles = result.list.map((entry) => {
       const paused = Boolean(entry.unavailable);
-      const halves = needsFromPrice(entry.product) && !paused;
+      const halves = priceFromFor(np.desenhoNovo)(entry.product) && !paused;
       return {
         name: entry.product.name,
         amount: rows && paused ? t("novoPedido.catalog.pausedTag") : money(halves ? PRICE_RESERVE : entry.product.priceCents),
@@ -169,7 +179,7 @@ function CatalogPages() {
       };
     });
     return pageTiles(tiles, { cols, width: tileW, height: area.h, gap, rows }, measure);
-  }, [measure, result.list, rows, cols, tileW, area.h, gap, money, t]);
+  }, [measure, result.list, rows, cols, tileW, area.h, gap, money, t, np.desenhoNovo]);
   const page = clamp(ui.page, 0, pages.length - 1);
   const current = pages[page];
   const shown = result.list.slice(current.start, current.end);
@@ -566,7 +576,7 @@ function Tile({
   const { t } = np;
   const product = entry.product;
   const paused = Boolean(entry.unavailable);
-  const halves = needsFromPrice(product) && !paused;
+  const halves = priceFromFor(np.desenhoNovo)(product) && !paused;
   const price = halves ? (fromCents === null ? "" : np.money(fromCents)) : np.money(product.priceCents);
   const tick = np.ui.tick && np.draft.lines.some((line) => line.key === np.ui.tick?.key && line.productId === product.id)
     ? np.ui.tick.n

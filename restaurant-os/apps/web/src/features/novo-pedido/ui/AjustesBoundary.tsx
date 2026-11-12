@@ -15,7 +15,15 @@ type Props = {
   children: ReactNode;
   t: (key: string) => string;
   onBack: () => void;
+  /**
+   * A mesma barreira para a montagem preguicosa (Quadro e Builder): os textos
+   * e o prefixo dos ids dela. Sem eles, os dos Ajustes.
+   */
+  texts?: { failed: string; back: string; retry: string };
+  idPrefix?: string;
 };
+
+const AJUSTES_TEXTS = { failed: "novoPedido.adjust.loadFailed", back: "novoPedido.adjust.back", retry: "novoPedido.adjust.loadRetry" };
 
 export class AjustesBoundary extends Component<Props, { failed: boolean }> {
   state = { failed: false };
@@ -38,20 +46,22 @@ export class AjustesBoundary extends Component<Props, { failed: boolean }> {
   render() {
     if (!this.state.failed) return this.props.children;
     const { t, onBack } = this.props;
+    const texts = this.props.texts ?? AJUSTES_TEXTS;
+    const id = this.props.idPrefix ?? "aj-fail";
     return (
       <div className="np-empty aj-fail" role="alert">
         <p className="np-msg" data-tone="danger">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t("novoPedido.adjust.loadFailed")}</span>
+          <span>{t(texts.failed)}</span>
         </p>
         <div className="aj-acts aj-left">
-          <button type="button" className="np-btn" data-v="ghost" id="aj-fail-back" onClick={onBack}>
+          <button type="button" className="np-btn" data-v="ghost" id={`${id}-back`} onClick={onBack}>
             <ChevronLeft size={16} aria-hidden="true" />
-            {t("novoPedido.adjust.back")}
+            {t(texts.back)}
           </button>
-          <button type="button" className="np-btn" data-v="primary" id="aj-fail-retry" onClick={this.retry}>
+          <button type="button" className="np-btn" data-v="primary" id={`${id}-retry`} onClick={this.retry}>
             <RotateCcw size={16} aria-hidden="true" />
-            {t("novoPedido.adjust.loadRetry")}
+            {t(texts.retry)}
           </button>
         </div>
       </div>

@@ -6,8 +6,8 @@ import { loadComponent } from "./test-support/component-harness.mjs";
  * NOVO PEDIDO: O CARDAPIO (W0, 08/11/2026).
  *
  * Busca sem acento ("agua" acha "Agua sem Gas"), quantidade na frente
- * ("3 coca"), pausado riscado NO LUGAR (decisao do dono, 11/11/2026; antes ia
- * para o fim), categoria inativa nao vende, e a marca do pedido (#500).
+ * ("3 coca"), pausado riscado no FIM (e no lugar, quando acabou no meio do
+ * envio: B5), categoria inativa nao vende, e a marca do pedido (#500).
  */
 const catalog = loadComponent("features/novo-pedido/model/catalog-model.ts");
 
@@ -55,11 +55,10 @@ test("quantidade na frente: '3 coca' e '2x smash'", () => {
   assert.deepEqual(catalog.parseQuery("150 coca"), { qty: 1, term: "150 coca" });
 });
 
-test("pausado e categoria inativa ficam riscados NO LUGAR (ordem da vitrine), nunca somem", () => {
+test("pausado e categoria inativa ficam riscados no fim, nunca somem", () => {
   const entries = catalog.catalogEntries(PRODUCTS, { brandId: null });
   const ids = entries.map((entry) => entry.product.id);
-  // Fish Burger (pausado) fica entre os lanches, na ordem do nome; o antigo, na categoria dele.
-  assert.deepEqual(ids, ["trufada", "fish", "smash", "agua", "coca", "calabresa", "antigo"]);
+  assert.deepEqual(ids.slice(-2), ["fish", "antigo"]);
   assert.equal(entries.find((entry) => entry.product.id === "fish").unavailable, "paused");
   assert.equal(entries.find((entry) => entry.product.id === "antigo").unavailable, "category");
   assert.equal(entries.find((entry) => entry.product.id === "smash").hasChoices, true);
@@ -67,7 +66,7 @@ test("pausado e categoria inativa ficam riscados NO LUGAR (ordem da vitrine), nu
   assert.deepEqual(paused.list.map((entry) => entry.product.id), ["fish", "antigo"]);
 });
 
-test("B5: o que acabou no meio do envio fica NO LUGAR, riscado (com ou sem a lista de antes)", () => {
+test("B5: o que acabou no meio do envio fica NO LUGAR, riscado", () => {
   const before = catalog.catalogEntries(PRODUCTS, { brandId: null });
   const keep = catalog.sellableIds(before);
   const soldOut = PRODUCTS.map((item) => (item.id === "trufada" ? { ...item, isAvailable: false } : item));
@@ -75,8 +74,6 @@ test("B5: o que acabou no meio do envio fica NO LUGAR, riscado (com ou sem a lis
   const index = (list, id) => list.findIndex((entry) => entry.product.id === id);
   assert.equal(index(after, "trufada"), index(before, "trufada"));
   assert.equal(after[index(after, "trufada")].unavailable, "paused");
-  const fresh = catalog.catalogEntries(soldOut, { brandId: null });
-  assert.equal(index(fresh, "trufada"), index(before, "trufada"));
 });
 
 test("marca do pedido: so o cardapio dela; a busca mostra a outra marca com aviso, no fim", () => {
@@ -111,4 +108,29 @@ test("o nome no ladrilho nao quebra no hifen nem entre o numero e a unidade", ()
   assert.deepEqual(catalog.nameParts("X-Bacon"), [{ text: "X-Bacon", keep: true }]);
   assert.deepEqual(catalog.nameParts("Suco 500 ml gelado"), [{ text: "Suco 500 ml gelado", keep: false }]);
   assert.deepEqual(catalog.nameParts("Batata Trufada"), [{ text: "Batata Trufada", keep: false }]);
+});
+
+test("no quadro (desenho novo, >= 1280 px) o pausado fica NO LUGAR; sem o sinal, no fim como sempre", () => {
+  const ids = (options) => catalog.catalogEntries(PRODUCTS, { brandId: null, ...options }).map((entry) => entry.product.id);
+  // Fish Burger (pausado) fica entre os lanches, na ordem do nome; o antigo, na categoria dele.
+  assert.deepEqual(ids({ pausedInPlace: true }), ["trufada", "fish", "smash", "agua", "coca", "calabresa", "antigo"]);
+  assert.deepEqual(ids({}).slice(-2), ["fish", "antigo"], "sem o sinal o pausado foi para o lugar");
+  const soldOut = PRODUCTS.map((item) => (item.id === "trufada" ? { ...item, isAvailable: false } : item));
+  const index = (list, id) => list.findIndex((entry) => entry.product.id === id);
+  const before = catalog.catalogEntries(PRODUCTS, { brandId: null, pausedInPlace: true });
+  assert.equal(index(catalog.catalogEntries(soldOut, { brandId: null, pausedInPlace: true }), "trufada"), index(before, "trufada"));
+});
+
+test("B5 '4 queijos' e NOME (a Pizza 4 Queijos, quantidade 1); '2 calabresa' e quantidade; '2 coca' com a Coca 2 litros tambem", () => {
+  const cat = { id: "pizzas", name: "Pizzas", sortOrder: 1, isActive: true, brands: [] };
+  const P = (id, name) => ({ id, name, priceCents: 1000, isActive: true, isAvailable: true, sortOrder: 0, categoryId: cat.id, category: cat, kitchenStationId: "k", kitchenStation: { id: "k", isActive: true }, modifierGroups: [] });
+  const entries = catalog.catalogEntries([P("q4", "Pizza 4 Queijos"), P("cal", "Pizza Calabresa"), P("c2", "Coca-Cola 2 litros")], { brandId: null });
+  const named = catalog.visibleEntries(entries, { category: "", query: "4 queijos" });
+  assert.equal(named.qty, 1, "o 4 do nome virou quantidade");
+  assert.deepEqual(named.list.map((entry) => entry.product.id), ["q4"]);
+  const many = catalog.visibleEntries(entries, { category: "", query: "2 calabresa" });
+  assert.equal(many.qty, 2);
+  assert.deepEqual(many.list.map((entry) => entry.product.id), ["cal"]);
+  const coca = catalog.visibleEntries(entries, { category: "", query: "2 coca" });
+  assert.equal(coca.qty, 2, "'2 coca' com a Coca-Cola 2 litros deixou de ser quantidade");
 });

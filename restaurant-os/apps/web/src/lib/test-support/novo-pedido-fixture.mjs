@@ -39,8 +39,14 @@ globalThis.ResizeObserver ??= class {
   observe() {}
   disconnect() {}
 };
-globalThis.innerWidth = 1366;
-window.innerWidth = 1366;
+// A largura da janela do teste: 1366 (o desenho novo, >= 1280 px) por
+// padrao; `NOVO_PEDIDO_LARGURA=1024` roda a mesma suite no modo largo abaixo
+// de 1280, onde o modal e a producao de 11/11/2026 (a expectativa da main).
+export const LARGURA = Number(process.env.NOVO_PEDIDO_LARGURA || 1366);
+/** O desenho novo (Quadro do cardapio) vale nesta largura. */
+export const DESENHO_NOVO = LARGURA >= 1280;
+globalThis.innerWidth = LARGURA;
+window.innerWidth = LARGURA;
 
 export const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
 

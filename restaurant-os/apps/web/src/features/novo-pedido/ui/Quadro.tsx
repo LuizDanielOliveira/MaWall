@@ -276,8 +276,10 @@ export function Quadro() {
 
   // A trava conta da pintura das opcoes (dois quadros depois do commit), por
   // montagem aberta: carregando, nada da montagem e clicavel ainda.
-  // Clicavel = as opcoes pintadas, ou o erro do detalhe a vista (R1).
-  const shown = Boolean(detail) || detailQuery.isError;
+  // Clicavel = as opcoes pintadas, ou o erro do detalhe a vista (R1). Cada
+  // troca (erro -> opcoes depois do "Tentar de novo") arma de novo (B8): o 2o
+  // toque do toque duplo no "Tentar de novo" nunca escolhe um sabor.
+  const shown = detail ? "opcoes" : detailQuery.isError ? "erro" : "";
   const paintedAt = useRef(Number.POSITIVE_INFINITY);
   const opening = build.holdKey ?? `${build.productId}|${build.editKey ?? ""}|${build.openedAt}`;
   useLayoutEffect(() => {

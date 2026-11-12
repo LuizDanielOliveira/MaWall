@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, OWNER, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 import { occupied, openMesa, pickAndItems, refused, salao } from "./test-support/salao-fake.mjs";
 
 /*
@@ -112,7 +112,7 @@ test("main/modal: produto com grupo abre a montagem no lugar do cardapio; Esc vo
   const view = await np.open();
   await click(tile("Smash Duplo"));
   await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
-  assert.equal($(".np-catalog"), null, "nunca modal sobre modal: o cardapio sai");
+  assert.ok($(".np-catalog") === null, "nunca modal sobre modal: o cardapio sai");
   assert.equal($("#np-build-add").getAttribute("aria-disabled"), "true");
   await click(button("Ao ponto"));
   assert.equal($("#np-build-add").getAttribute("aria-disabled"), null);
@@ -229,4 +229,108 @@ test("main/mesa-revisao 47: mesa que ja recebeu parte do pedido: o passo diz 'Ve
   await waitFor(() => $("#np-started"), "o cartao nao disse por que a mesa nao troca");
   assert.match($("#np-started").textContent, /novoPedido\.mesa\.startedHere 03/);
   await view.unmount();
+});
+
+/* ---- 3a revisao (A1-A4, B6): o que vazava do desenho novo para baixo de 1280 ---- */
+
+const drinks = { id: "bebidas", name: "Bebidas", sortOrder: 2, isActive: true, brands: [] };
+const LATA = product("lata", "Coca-Cola Lata", 800, { category: drinks, isAvailable: false });
+const ZERO = product("zero", "Coca-Cola Zero", 900, { category: drinks });
+
+test("A1 (main) 'coca' + Enter com a Coca Lata pausada poe a Coca Zero; o pausado fica no FIM da grade", async () => {
+  const np = setupNovoPedido({ products: [LATA, ZERO] });
+  const view = await np.open();
+  const titles = $$(".np-grid .np-tile").map((element) => element.getAttribute("title") ?? element.textContent);
+  assert.match(titles.at(-1), /Coca-Cola Lata/, `o pausado nao foi para o fim: ${titles.join(" | ")}`);
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "coca");
+  await key(search, { key: "Enter" });
+  await waitFor(() => $(".np-lines .np-line"), "o Enter nao pos nada (caiu no pausado)");
+  assert.match($(".np-lines .np-line").textContent, /Coca-Cola Zero/);
+  void np;
+  await view.unmount();
+});
+
+test("A2 (main) produto de preco 0 com grupo obrigatorio (nao pizza) mostra o preco do cadastro no ladrilho", async () => {
+  const molho = { id: "molho", name: "Molho", isActive: true, isRequired: true, minSelected: 1, maxSelected: 1, pricingMode: "ADDITIVE", modifiers: [{ id: "m1", name: "Barbecue", priceCents: 300, isActive: true }] };
+  const LANCHE = product("ln", "Lanche do dia", 0, { modifierGroups: [{ modifierGroup: molho }] });
+  const np = setupNovoPedido({ products: [LANCHE, ZERO] });
+  const view = await np.open();
+  const lanche = tile("Lanche do dia");
+  assert.match(lanche.textContent, /0,00/, `abaixo de 1280 o ladrilho ficou sem o preco do cadastro: ${lanche.textContent}`);
+  void np;
+  await view.unmount();
+});
+
+test("A3 atravessar o corte (1366 com a gaveta aberta -> 1024): a gaveta fecha e o 1o Esc sai da montagem", async () => {
+  setWidth(1366);
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $("#np-pill"), "o Quadro nao abriu");
+  await settle(400);
+  await click($("#np-pill"));
+  await waitFor(() => $("#npq-drawer[data-open]"), "a gaveta nao abriu");
+  await resize(1024);
+  await waitFor(() => $(".np-build"), "a 1024 a montagem nao virou o Builder");
+  // A gaveta fechou ao atravessar o corte: voltando a 1366 ela nao reaparece.
+  await resize(1366);
+  await waitFor(() => $(".npq"), "a 1366 o Quadro nao voltou");
+  assert.ok(!$("#npq-drawer[data-open]"), "a gaveta ficou aberta atras do corte");
+  await resize(1024);
+  await waitFor(() => $(".np-build"), "a 1024 a montagem nao virou o Builder de novo");
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => !$(".np-build"), "o 1o Esc 'fechou' uma gaveta invisivel em vez de sair da montagem");
+  assert.ok($(".np-catalog"), "o Esc nao voltou ao cardapio");
+  void np;
+  await view.unmount();
+});
+
+test("A4 no Builder antigo o Retomar poe o foco no 1o grupo, nunca no Adicionar", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  await click(button("Ao ponto"));
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => $("[data-hold] .np-held-resume"), "nao guardou");
+  await click($("[data-hold] .np-held-resume"));
+  await waitFor(() => $(".np-build") && document.activeElement && document.activeElement !== document.body, "o foco nao chegou na retomada");
+  await settle(60);
+  assert.notEqual(document.activeElement?.id, "np-build-add", "o Retomar pos o foco no Adicionar (um Enter adicionaria)");
+  assert.ok($(".np-build")?.contains(document.activeElement), "o foco saiu da montagem");
+  void np;
+  await view.unmount();
+});
+
+test("B6 sacola cheia no Builder antigo, produto que nao e pizza: o Adicionar nao fecha e diz por que, junto dele", async () => {
+  const seed = setupNovoPedido();
+  const v0 = await seed.open();
+  await click(tile("Coca-Cola Lata"));
+  await click($("#np-close"));
+  await v0.unmount();
+  document.body.innerHTML = "";
+  const [saved] = seed.store.readHeld(OWNER);
+  const base = saved.lines[0];
+  const full = { ...saved, lines: Array.from({ length: 50 }, (_, i) => ({ ...base, key: `l${i}`, note: `n${i}` })) };
+  seed.store.dropDraft(OWNER, saved.key);
+  assert.ok(seed.store.holdDraft(full), "nao deu para semear o rascunho cheio");
+
+  for (const width of [1024, 768]) {
+    setWidth(width);
+    const np = setupNovoPedido();
+    const view = await np.open({ resumeKey: saved.key });
+    await click(tile("Smash Duplo"));
+    await waitFor(() => $(".np-build .np-chip"), `a montagem nao abriu (${width})`);
+    await click(button("Ao ponto"));
+    await click($("#np-build-add"));
+    await settle(60);
+    assert.ok($(".np-build"), `a sacola cheia fechou a montagem (${width})`);
+    assert.match($("#np-build-falta").textContent, /novoPedido\.catalog\.warnFull/, `o Adicionar nao disse por que (${width})`);
+    await view.unmount();
+    document.body.innerHTML = "";
+    clearHeld();
+    assert.ok(seed.store.holdDraft(full), "nao deu para semear de novo");
+  }
 });

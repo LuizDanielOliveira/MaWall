@@ -431,14 +431,31 @@ test("B1 toque duplo no Adicionar nunca lanca o pedido (o botao principal fica n
 // clique chega com detail 2 no MESMO ponto: a 1366x768 o "Adicionar" e o
 // botao principal se sobrepoem em 223 x 38 px, medido pelo Q3 com cliques
 // reais em 2ff8f8f2).
-const pointerClick = async (element, detail) => {
+// `PointerEvent` de verdade (o jsdom 26 tem), com `pointerType` e o ponto: a
+// guarda do "Adicionar" so pega o clique que veio de ponteiro e caiu no
+// retangulo dele (no jsdom todo retangulo e 0 x 0 em (0,0): o ponto (0,0) e
+// "o mesmo lugar"; (500,500) e fora).
+const pointerClick = async (element, detail, { pointerType = "mouse", x = 0, y = 0 } = {}) => {
+  // O jsdom deste painel nao tem PointerEvent: o mesmo evento com o
+  // `pointerType` (o Q3 prova o toque de verdade no app real).
+  const Pointer =
+    window.PointerEvent ??
+    class extends window.MouseEvent {
+      constructor(type, init = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "mouse";
+        this.isPrimary = init.isPrimary ?? true;
+      }
+    };
   await act(async () => {
-    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
-      element.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, detail, button: 0 }));
-    }
+    const at = { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y };
+    element.dispatchEvent(new Pointer("pointerdown", { ...at, pointerType, isPrimary: true }));
+    element.dispatchEvent(new Pointer("pointerup", { ...at, pointerType, isPrimary: true }));
+    for (const type of ["mousedown", "mouseup", "click"]) element.dispatchEvent(new window.MouseEvent(type, { ...at, detail }));
   });
   await flush();
 };
+const FAR = { x: 500, y: 500 };
 
 const AGUIRRE_B1 = {
   id: "aguirre",
@@ -472,7 +489,19 @@ const B1_CHANNELS = {
     const sal = salao({ tables: [freeTable("t5", "05")] });
     const { view } = await openMesa(sal);
     await pickAndItems("05", ["Coca-Cola Lata"]);
-    return { view, sent: () => writes(sal).filter((entry) => entry === "POST /table-sessions/open").length };
+    // TODO envio conta (abrir, rascunho, item, mandar): um 2o lancamento sobre
+    // a sessao ja aberta nao passa despercebido.
+    return { view, sent: () => writes(sal).length };
+  },
+  async retirada() {
+    const np = setupNovoPedido();
+    const view = await np.open();
+    await click(button("novoPedido.channel.retirada"));
+    await waitFor(() => $("#np-who-phone"), "o passo 1 da retirada nao abriu");
+    await input($("#np-who-phone"), "Marcos");
+    await click($("#np-go-menu") ?? $("#np-skip"));
+    await waitFor(() => tile("Smash Duplo"), "a retirada nao seguiu para os itens");
+    return { view, sent: () => np.calls.direct.length };
   },
   async entrega() {
     const np = setupNovoPedido({ delivery: true, search: (query) => (/aguirre/i.test(query) ? [AGUIRRE_B1] : []) });
@@ -511,9 +540,10 @@ for (const channel of Object.keys(B1_CHANNELS)) {
       await pointerClick($(".np-primary"), 2);
       await settle(200);
       assert.equal(sent(), 0, `o 2o clique do duplo clique enviou (${channel}, ${gap} ms)`);
-      await settle(450);
-      await pointerClick($(".np-primary"), 1);
-      await waitFor(() => sent() === 1, `o clique intencional depois foi engolido (${channel})`);
+      // O clique intencional, fora do lugar do "Adicionar", depois dos 400 ms.
+      await settle(250);
+      await pointerClick($(".np-primary"), 1, FAR);
+      await waitFor(() => sent() > 0, `o clique intencional depois foi engolido (${channel})`);
       await view.unmount();
     });
   }
@@ -664,21 +694,27 @@ test("D4 na busca do cardapio a seta e o Enter so andam pelo que esta a vista (o
 
 test("R1 a trava nunca segura 'Tentar de novo', a sacola, Voltar e X: erro no detalhe e carregando (clique de ponteiro)", async () => {
   let fail = true;
+  let asked = 0;
   const { np, view } = await openPizza({
     productDetail: async (id) => {
+      asked += 1;
       if (fail) throw Object.assign(new Error("rede"), { status: 0 });
       return [PIZZA, COCA].find((item) => item.id === id);
     },
   });
   await waitFor(() => $("#npq-retry"), "o erro do detalhe nao apareceu");
+  // DENTRO dos 350 ms do erro a vista (nenhuma espera): o toque vale.
+  const before = asked;
+  await tapN($("#npq-retry"), 1);
+  await waitFor(() => asked > before, "o 'Tentar de novo' ficou atras da trava (dentro da janela)");
+  await waitFor(() => $("#npq-retry"), "o erro nao voltou");
   // A trava conta a partir do erro a vista: depois dela, a quantidade responde.
   await settle(400);
   await tapN($("#npq-qty-more"), 1);
   assert.equal($(".npq-qty .np-n").textContent, "2", "no erro a trava nunca armou (a quantidade ficou travada)");
   fail = false;
-  // Logo que o erro aparece (dentro dos 350 ms): o toque vale.
   await tapN($("#npq-retry"), 1);
-  await waitFor(() => row("Calabresa 1"), "o 'Tentar de novo' ficou atras da trava");
+  await waitFor(() => row("Calabresa 1"), "o 'Tentar de novo' nao trouxe as opcoes");
   void np;
   await view.unmount();
   document.body.innerHTML = "";
@@ -824,30 +860,103 @@ test("R4 sacola cheia (50 linhas): o Adicionar nao fecha nem perde a montagem; o
   await view.unmount();
 });
 
-test("R5 o 2o clique de um duplo clique (detail 2) a 450 ms nao envia; clique simples a 450 e a 600 ms envia", async () => {
-  for (const [gap, detail, expected] of [
-    [450, 2, 0],
-    [450, 1, 1],
-    [600, 1, 1],
-  ]) {
-    const np = setupNovoPedido();
-    const view = await np.open();
-    await click(tile("Smash Duplo"));
-    await waitFor(() => $("#np-build-add"), "a montagem do smash nao abriu");
-    await settle(400);
-    await click(button("Ao ponto"));
-    await pointerClick($("#np-build-add"), 1);
-    await waitFor(() => $(".np-primary"), "a sacola nao voltou");
-    await settle(gap);
-    await pointerClick($(".np-primary"), detail);
-    if (expected) await waitFor(() => np.calls.direct.length === 1, `o clique simples a ${gap} ms foi engolido`);
-    else {
-      await settle(200);
-      assert.equal(np.calls.direct.length, 0, `o 2o clique do duplo clique a ${gap} ms enviou`);
-    }
-    await view.unmount();
-    document.body.innerHTML = "";
+// Abre o smash, escolhe e toca o "Adicionar" com o ponteiro (no ponto 0,0).
+async function smashAdded(options = {}, pointerType = "mouse") {
+  const np = setupNovoPedido(options);
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $("#np-build-add"), "a montagem do smash nao abriu");
+  await settle(400);
+  await click(button("Ao ponto"));
+  await pointerClick($("#np-build-add"), 1, { pointerType });
+  await waitFor(() => $(".np-primary"), "a sacola nao voltou");
+  return { np, view };
+}
+
+for (const pointerType of ["touch", "mouse"]) {
+  for (const gap of [100, 300, 450, 600]) {
+    test(`B2 depois de ADICIONAR, o toque no mesmo lugar (${pointerType}, detail 1, ${gap} ms) nao lanca; fora do lugar vale`, async () => {
+      const { np, view } = await smashAdded({}, pointerType);
+      await settle(gap);
+      // O Chrome zera a contagem no toque: o 2o toque lento chega com detail 1.
+      await pointerClick($(".np-primary"), 1, { pointerType });
+      await settle(150);
+      assert.equal(np.calls.direct.length, 0, `o 2o toque a ${gap} ms (${pointerType}) lancou o pedido`);
+      if (gap >= 450) {
+        await pointerClick($(".np-primary"), 1, { pointerType, ...FAR });
+        await waitFor(() => np.calls.direct.length === 1, `o toque fora do lugar do Adicionar a ${gap} ms foi engolido`);
+      }
+      await view.unmount();
+    });
   }
+}
+
+test("B2 cliques martelados (> 500 ms entre eles) no mesmo lugar: o seguinte ao Adicionar nao lanca; passada a janela, vale", async () => {
+  const { np, view } = await smashAdded();
+  await settle(550);
+  await pointerClick($(".np-primary"), 1);
+  await settle(100);
+  assert.equal(np.calls.direct.length, 0, "o clique martelado a 550 ms lancou");
+  await settle(200);
+  await pointerClick($(".np-primary"), 1);
+  await waitFor(() => np.calls.direct.length === 1, "passada a janela (750 ms) o clique no mesmo lugar foi engolido");
+  await view.unmount();
+});
+
+test("B2 depois de VOLTAR (nao de adicionar) nao ha a janela do lugar: so os 400 ms", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Coca-Cola Lata"));
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $("#np-build-back"), "a montagem nao abriu");
+  await settle(400);
+  await pointerClick($("#np-build-back"), 1);
+  await waitFor(() => $(".np-primary"), "a sacola nao voltou");
+  await settle(450);
+  await pointerClick($(".np-primary"), 1);
+  await waitFor(() => np.calls.direct.length === 1, "depois de Voltar o clique a 450 ms foi engolido");
+  await view.unmount();
+});
+
+test("B3 o 2o clique do duplo clique no Adicionar que cai no X do cardapio nao fecha o modal (nem na busca)", async () => {
+  const { np, view } = await smashAdded();
+  await settle(120);
+  await pointerClick($("#np-close"), 2);
+  await settle(100);
+  assert.deepEqual(np.outcomes, [], "o 2o clique fechou o modal para a espera");
+  assert.ok($("#np-close").classList.contains("np-nudge"), "o clique engolido no X nao deu sinal");
+  await view.unmount();
+});
+
+test("B4 o toque engolido no botao principal (e o Ctrl+Enter) da o sinal da casa, sem texto novo", async () => {
+  const { np, view } = await smashAdded();
+  await settle(50);
+  await pointerClick($(".np-primary"), 1, FAR);
+  assert.ok($(".np-primary").classList.contains("np-nudge"), "o toque dentro dos 400 ms foi engolido sem sinal");
+  assert.equal(np.calls.direct.length, 0);
+  await view.unmount();
+});
+
+test("B9 detail 0 (leitor de tela, sem ponteiro) dentro da janela VALE; Enter nao repetido dentro dos 400 ms nao", async () => {
+  const first = await smashAdded();
+  const enter = new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  await act(async () => {
+    $(".np-primary").dispatchEvent(enter);
+  });
+  assert.equal(enter.defaultPrevented, true, "o Enter (nao repetido) dentro dos 400 ms nao foi barrado");
+  await first.view.unmount();
+  document.body.innerHTML = "";
+
+  // Decisao: a ativacao sem ponteiro (`detail` 0: leitor de tela, teclado
+  // virtual) e gesto deliberado, nunca o 2o toque de um toque duplo: vale
+  // dentro da janela do lugar, depois dos 400 ms.
+  const { np, view } = await smashAdded();
+  await settle(450);
+  await act(async () => {
+    $(".np-primary").dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+  });
+  await waitFor(() => np.calls.direct.length === 1, "o detail 0 dentro da janela do lugar foi engolido");
+  await view.unmount();
 });
 
 test("R5 Ctrl+Enter de novo logo depois do Ctrl+Enter que fechou a montagem nao envia; depois da janela envia", async () => {
@@ -857,13 +966,95 @@ test("R5 Ctrl+Enter de novo logo depois do Ctrl+Enter que fechou a montagem nao 
   await waitFor(() => $("#np-build-add"), "a montagem do smash nao abriu");
   await settle(400);
   await click(button("Ao ponto"));
+  // Os dois na mesma rodada (sem esperar nada entre eles): deterministico.
   await key(document.activeElement ?? document.body, { key: "Enter", ctrlKey: true });
-  await waitFor(() => $(".np-primary"), "o Ctrl+Enter nao fechou a montagem");
   await key(document.activeElement ?? document.body, { key: "Enter", ctrlKey: true });
-  await settle(200);
+  assert.ok($(".np-primary"), "o Ctrl+Enter nao fechou a montagem");
+  await settle(100);
   assert.equal(np.calls.direct.length, 0, "o 2o Ctrl+Enter enviou junto");
+  assert.ok($(".np-primary").classList.contains("np-nudge"), "o Ctrl+Enter engolido nao deu sinal");
   await settle(450);
   await key(document.activeElement ?? document.body, { key: "Enter", ctrlKey: true });
   await waitFor(() => np.calls.direct.length === 1, "o Ctrl+Enter de depois foi engolido");
+  await view.unmount();
+});
+
+test("B1 Enter SEGURADO (repeat) nunca abre, escolhe nem adiciona: busca, campo do sabor vazio, Adicionar focado", async () => {
+  const np = setupNovoPedido({ products: [XBURGER, PIZZA, COCA] });
+  const view = await np.open();
+  await waitFor(() => $("#np-search"));
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "2 x-burger");
+  await key(search, { key: "Enter", repeat: true });
+  await settle(60);
+  assert.ok(!$(".npq"), "o Enter repetido na busca abriu a montagem");
+  await key(search, { key: "Enter" });
+  await waitFor(() => $("#np-build-add"), "o Enter de verdade nao abriu");
+  await settle(400);
+  $("#np-build-add").focus();
+  await key($("#np-build-add"), { key: "Enter", repeat: true });
+  await settle(60);
+  assert.ok($(".npq"), "o Enter repetido no Adicionar focado adicionou");
+  await click($("#np-build-back"));
+  await input($("#np-search"), "");
+  await waitFor(() => tile("Pizza Tradicional Grande"), "a busca nao limpou");
+  await click(tile("Pizza Tradicional Grande"));
+  await waitFor(() => row("Bacon"), "a pizza nao abriu");
+  await settle(400);
+  await click(row("Bacon"));
+  await click(opt("Massa Tradicional + Borda Tradicional"));
+  const field = $("#np-flv-q");
+  field.focus();
+  await key(field, { key: "Enter", repeat: true });
+  await settle(60);
+  assert.ok($(".npq"), "o Enter repetido no campo do sabor vazio adicionou");
+  assert.equal($$(".np-lines .np-line:not(.np-held-line)").length, 0, "entrou linha com Enter segurado");
+  void np;
+  await view.unmount();
+});
+
+test("B7 retomada esvaziada (a quantidade volta a 1) e sair: a guardada antiga sai, com Desfazer, e nao trava o pedido", async () => {
+  const np = setupNovoPedido({ products: [XBURGER, COCA] });
+  const view = await np.open();
+  await click(tile("Coca-Cola 2 litros"));
+  await click(tile("X-burger"));
+  await waitFor(() => $("#npq-qty-more"), "a montagem nao abriu");
+  await settle(400);
+  await tapN($("#npq-qty-more"), 1);
+  await click($("#np-build-back"));
+  await waitFor(() => $("[data-hold]"), "nao guardou");
+  await click($("[data-hold] .np-held-resume"));
+  await waitFor(() => $("#npq-qty-less"), "o Retomar nao abriu");
+  await settle(400);
+  await tapN($("#npq-qty-less"), 1);
+  await click($("#np-build-back"));
+  await settle(60);
+  assert.ok(!$("[data-hold]"), "a retomada esvaziada voltou como era (e trava o pedido)");
+  assert.ok($("#np-undo-held"), "saiu sem o Desfazer");
+  await settle(450);
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1, "o pedido ficou travado pela guardada antiga");
+  await view.unmount();
+});
+
+test("B8 o 2o toque do toque duplo no 'Tentar de novo' nunca escolhe um sabor: a trava arma de novo com as opcoes", async () => {
+  let fail = true;
+  const { view } = await openPizza({
+    productDetail: async (id) => {
+      if (fail) throw Object.assign(new Error("rede"), { status: 0 });
+      return [PIZZA, COCA].find((item) => item.id === id);
+    },
+  });
+  await waitFor(() => $("#npq-retry"), "o erro do detalhe nao apareceu");
+  await settle(400);
+  fail = false;
+  await tapN($("#npq-retry"), 1);
+  await waitFor(() => row("Calabresa 1"), "o 'Tentar de novo' nao trouxe as opcoes");
+  await tapN(row("Calabresa 1"), 2);
+  assert.notEqual(row("Calabresa 1").getAttribute("aria-pressed"), "true", "o 2o toque escolheu o sabor que chegou");
+  await settle(400);
+  await tapN(row("Calabresa 1"), 1);
+  await waitFor(() => row("Calabresa 1").getAttribute("aria-pressed") === "true", "depois da trava o toque nao escolheu");
   await view.unmount();
 });

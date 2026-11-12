@@ -50,6 +50,7 @@ import { useCustomerSuggestions } from "../../../components/orders/use-customer-
 import { FitStreet, Money, PopFrame } from "./bits";
 import { phoneBackspace } from "./phone-keys";
 import { roveKeys } from "./rove";
+import { nudge } from "./nudge";
 import { HeldRow, HeldUndo } from "./Montando";
 
 /*
@@ -2108,15 +2109,19 @@ export function Primary() {
       // O 2o toque de um toque duplo no "Adicionar" do Quadro (o mesmo canto) e
       // o Enter repetido nunca lancam o pedido; o toque de depois vale.
       onKeyDown={(event) => {
-        if ((event.key === "Enter" || event.key === " ") && (event.repeat || np.act.justLeftBuild())) event.preventDefault();
+        if ((event.key === "Enter" || event.key === " ") && (event.repeat || np.act.justLeftBuild())) {
+          event.preventDefault();
+          nudge(event.currentTarget);
+        }
       }}
       onClick={(event) => {
         const now = performance.now();
         if (event.detail === 1) ownClick.current = now;
-        if (event.detail >= 1 && np.act.justLeftBuild()) return;
+        // Engolido: o mesmo sinal da montagem, no proprio botao (B4).
+        if (event.detail >= 1 && np.act.justLeftBuild()) return nudge(event.currentTarget);
         // O 2o clique de um duplo clique cujo 1o NAO nasceu aqui (o duplo
         // clique do Windows vale ate 500 ms, alem da janela de 400 ms): R5.
-        if (event.detail >= 2 && now - ownClick.current > DOUBLE_CLICK_MS) return;
+        if (event.detail >= 2 && now - ownClick.current > DOUBLE_CLICK_MS) return nudge(event.currentTarget);
         np.act.submit();
       }}
     >

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { React, act, click, loadComponent, mount } from "./test-support/component-harness.mjs";
-import { $, $$, clearHeld, key, setupNovoPedido, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, clearHeld, DESENHO_NOVO, key, setupNovoPedido, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * OS MENUS DO NOVO PEDIDO (revisao W0-W3, achado 66): a camada flutuante e um
@@ -74,8 +74,9 @@ test("66: o grupo das categorias so tem radios; o '+N' nao tem aria-checked", as
   const np = setupNovoPedido();
   const view = await np.open();
   // Nenhuma categoria escondida no jsdom (sem medida): o "+N" nao aparece e o grupo de radios so tem radios.
-  // Na tela larga os chips sao os do quadro (`.np-qchips`), com a mesma regra.
-  const group = $(".np-qchips [role='radiogroup']");
+  // >= 1280 px os chips sao os do quadro (`.np-qchips`), com a mesma regra;
+  // abaixo, os da main (`.np-cats`).
+  const group = $(DESENHO_NOVO ? ".np-qchips [role='radiogroup']" : ".np-cats [role='radiogroup']");
   assert.ok(group, "o grupo de radios sumiu");
   for (const child of group.children) assert.equal(child.getAttribute("role"), "radio");
   assert.equal($("#np-cats-more")?.getAttribute("aria-checked") ?? null, null);

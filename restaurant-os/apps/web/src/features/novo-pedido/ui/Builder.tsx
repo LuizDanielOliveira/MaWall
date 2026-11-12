@@ -313,16 +313,21 @@ function BuildFoot({
           : { text: t("novoPedido.build.next", { group: lack.group.name }), back: false, page: target };
     }
   }
+  // Sacola cheia (R4): o Adicionar nao fecha; o motivo aparece AQUI, junto
+  // dele, em qualquer produto (no retrato a sacola esta em outra aba).
+  const full = !lack && build.hint?.kind === "text" ? build.hint.text : "";
   return (
     <div className="np-build-foot">
-      <p className="np-falta" role="status" data-ok={lack ? undefined : ""}>
-        {lack ? <AlertTriangle size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
+      <p className="np-falta" role="status" data-ok={lack || full ? undefined : ""} id="np-build-falta">
+        {lack || full ? <AlertTriangle size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
         <span className="np-one">
-          {lack
-            ? t("novoPedido.build.missing", { what: lackText })
-            : build.editKey
-              ? t("novoPedido.build.readyEdit")
-              : t("novoPedido.build.ready")}
+          {full
+            ? full
+            : lack
+              ? t("novoPedido.build.missing", { what: lackText })
+              : build.editKey
+                ? t("novoPedido.build.readyEdit")
+                : t("novoPedido.build.ready")}
         </span>
       </p>
       <span className="np-step" role="group" aria-label={t("novoPedido.build.qty")}>
@@ -752,14 +757,13 @@ function PizzaBody({
   });
 
   const flavorHint =
-    build.hint && build.hint.kind !== "max"
-      ? build.hint.kind === "text"
-        ? build.hint.text
-        : build.hint.kind === "max2"
-          ? t("novoPedido.build.hintMax2")
-          : build.hint.kind === "same"
-            ? t("novoPedido.build.hintSame")
-            : t("novoPedido.build.hintPaused", { name: build.hint.name ?? "" })
+    // A dica de texto (sacola cheia) mora no rodape, junto do Adicionar.
+    build.hint && build.hint.kind !== "max" && build.hint.kind !== "text"
+      ? build.hint.kind === "max2"
+        ? t("novoPedido.build.hintMax2")
+        : build.hint.kind === "same"
+          ? t("novoPedido.build.hintSame")
+          : t("novoPedido.build.hintPaused", { name: build.hint.name ?? "" })
       : "";
 
   const choose = (flavor: Modifier) => {

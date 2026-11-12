@@ -62,9 +62,9 @@ test("guardar e retomar devolvem a montagem igual (ja semeada, sem edicao, busca
     sizeId: "grande",
   });
   const back = held.buildOfHeld(kept, 42);
-  // D2: volta com a mesma chave (nao duplica ao guardar de novo) e com a
-  // quantidade de partida (retomar sem mexer nao e conteudo novo).
-  assert.deepEqual(back, build({ qty: 2, qty0: 2, holdKey: "h1", note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
+  // D2/R2: volta com a mesma chave (nao duplica ao guardar de novo); na
+  // retomada o que foi guardado E conteudo (a quantidade tambem): qty0 = 1.
+  assert.deepEqual(back, build({ qty: 2, qty0: 1, holdKey: "h1", note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
 });
 
 test("o rascunho guarda, devolve no lugar (Desfazer) e tira a montagem; congelado nao guarda", () => {
@@ -174,7 +174,8 @@ test("D2 a quantidade que veio da busca ('2 x-burger') nao e conteudo; mudar a q
   assert.equal(held.buildHasContent(build({ qty: 1, qty0: 2 })), true, "o - na montagem nao contou");
   const back = held.buildOfHeld(held.heldOf(build({ qty: 3, qty0: 1, note: "x" }), "P", "k"), 0);
   assert.equal(back.holdKey, "k", "retomada perdeu a chave (guardaria em dobro)");
-  assert.equal(back.qty0, 3);
+  // Na retomada o que foi guardado E conteudo (R2/B7): a partida volta a 1.
+  assert.equal(back.qty0, 1);
 });
 
 test("abaixo de 1280 px a casca e a da producao; a barra de 72 px e so do desenho novo (sem quebra morta)", async () => {
@@ -198,4 +199,14 @@ test("abaixo de 1280 px a casca e a da producao; a barra de 72 px e so do desenh
   assert.match(block(quadro, ".np-modal.ds-modal[data-novo] .np-head"), /min-height: 72px/);
   assert.doesNotMatch(quadro, /\[data-mode="wide"\] \.np-head/);
   assert.doesNotMatch(block(quadro, "\n.npq-top"), /flex-wrap/);
+});
+
+test("A5 a montagem preguicosa (Quadro e Builder) tem barreira local com 'Tentar de novo' e 'Voltar'; o pre-carregamento fica", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const modal = (await readFile(new URL("../features/novo-pedido/NovoPedidoModal.tsx", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  assert.match(modal, /const buildBarrier = \(child: ReactNode\) => \(\s*<AjustesBoundary[\s\S]*?onBack=\{np\.act\.cancelBuild\}[\s\S]*?retry: "novoPedido\.quadro\.retry"[\s\S]*?<Suspense fallback=\{building\}>\{child\}<\/Suspense>/);
+  assert.equal((modal.match(/buildBarrier\(<Builder \/>\)/g) ?? []).length, 2, "o Builder fora da barreira");
+  assert.equal((modal.match(/buildBarrier\(<Quadro \/>\)/g) ?? []).length, 1, "o Quadro fora da barreira");
+  assert.ok(!/<Suspense fallback=\{building\}>\s*<(?:Builder|Quadro) \/>/.test(modal), "sobrou montagem sem barreira");
+  assert.match(modal, /void \(np\.desenhoNovo \? loadQuadro\(\) : loadBuilder\(\)\)/, "o pre-carregamento saiu");
 });
