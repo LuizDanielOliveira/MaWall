@@ -24,6 +24,7 @@ const commonStubs = {
   '../remote-data/RemoteDataBoundary': { RemoteDataBoundary: ({ children }) => children },
 };
 
+const apiErrors = loadComponent('lib/api-error.ts');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * Um toque de ponteiro de verdade: pointerdown → mousedown → pointerup →
@@ -60,12 +61,19 @@ async function setup(t, initial = fixture(), options = {}) {
     cashRegisterUnlinkedPayments: async () => ({ count: 0, amountCents: 0, records: [] }),
     cashWallet: async () => ({ entries: [], balanceCents: 0, heldCount: 0, byMethod: [] }),
     cashRegisterPendingBills: async () => {
-      const bills = currentBill.status === 'CLOSED' || currentBill.status === 'CANCELLED' ? [] : [{ ...currentBill, remainingCents: Math.max(0, currentBill.totalCents - currentBill.paidCents) }];
+      const own = currentBill.status === 'CLOSED' || currentBill.status === 'CANCELLED' ? [] : [{ ...currentBill, remainingCents: Math.max(0, currentBill.totalCents - currentBill.paidCents) }];
+      // `others`: contas paradas ao lado (antes, com `othersFirst`), so para a lista.
+      const others = (options.others ?? []).map((bill) => ({ ...bill, remainingCents: Math.max(0, bill.totalCents - bill.paidCents) }));
+      const bills = options.othersFirst ? [...others, ...own] : [...own, ...others];
       return { bills, count: bills.length, remainingCents: bills.reduce((sum, bill) => sum + bill.remainingCents, 0) };
     },
-    bill: async (_token, id) => { reads.push(id); return structuredClone(currentBill); },
+    bill: async (_token, id) => {
+      reads.push(id);
+      return structuredClone(id === currentBill.id ? currentBill : (options.others ?? []).find((bill) => bill.id === id));
+    },
     registerBillPayment: async (_token, id, payment) => {
       payments.push({ id, payment: structuredClone(payment) });
+      if (id !== currentBill.id) return { bill: structuredClone((options.others ?? []).find((bill) => bill.id === id)), idempotencyKey: 'other-intent' };
       if (options.paymentError) throw options.paymentError;
       if (options.paymentFailure) throw new Error('Rejected');
       if (options.paymentDelay) await options.paymentDelay.promise;
@@ -79,7 +87,12 @@ async function setup(t, initial = fixture(), options = {}) {
     closeBill: async (_token, id, body) => {
       closes.push(id);
       closeBodies.push(body ?? null);
-      if (options.closeError) throw options.closeError;
+      if (options.closeDelay) await options.closeDelay.promise;
+      if (options.closeError) {
+        // `closedAnyway`: a resposta se perdeu, mas o servidor fechou a conta.
+        if (options.closedAnyway) currentBill.status = 'CANCELLED';
+        throw options.closeError;
+      }
       if (closeFailure) throw new Error('Closure refused');
       currentBill.status = body?.voidCancelledDelivery ? 'CANCELLED' : 'CLOSED';
       return structuredClone(currentBill);
@@ -87,6 +100,8 @@ async function setup(t, initial = fixture(), options = {}) {
   };
   const { CashCenter } = loadComponent('components/cash/CashCenter.tsx', {
     ...commonStubs,
+    // A MESMA ApiError que o teste lanca: `operatorErrorMessage` reconhece por instanceof.
+    './api-error.ts': apiErrors,
     '../../lib/api': { api },
     '../../auth/use-auth': { useAuth: () => ({ user: { permissions } }) },
   });
@@ -108,6 +123,11 @@ async function setup(t, initial = fixture(), options = {}) {
       await act(async () => { await client.refetchQueries({ queryKey: ['cash-register-pending-bills'] }); });
       await flush();
     },
+    async setTotal(cents) {
+      currentBill.totalCents = cents;
+      await act(async () => { await client.refetchQueries({ queryKey: ['cash-register-pending-bills'] }); });
+      await flush();
+    },
   };
 }
 
@@ -115,7 +135,7 @@ test('cash receives an unsplit bill with payment permission independently of cas
   const ui = await setup(t);
   await ui.expand();
   assert.deepEqual(ui.reads, ['bill-A']);
-  assert.equal(ui.element.querySelector('.cash-pending-methods select'), null);
+  assert.ok(ui.element.querySelector('.cash-pending-methods select') === null);
   await click(ui.method());
   await waitFor(() => ui.element.querySelector('.cash-pending') === null);
   assert.deepEqual(ui.payments, [{ id: 'bill-A', payment: { method: 'CASH', amountCents: 10000, note: 'cash.pending.paymentNote' } }]);
@@ -165,7 +185,7 @@ test('receipt success and close failure keep zero remaining with a close-only re
   assert.match(ui.element.querySelector('.cash-message').textContent, /closePending/);
   assert.match(ui.action().textContent, /closeBill/);
   assert.match(ui.element.querySelector('.cash-pending-remaining').textContent, /0\.00/);
-  assert.equal(ui.method(), null);
+  assert.ok(ui.method() === null);
   ui.permitClose();
   await click(ui.action());
   await waitFor(() => ui.element.querySelector('.cash-pending') === null);
@@ -183,7 +203,7 @@ test('a reopened PAID account offers only closing, and financial permissions rem
 
 test('cash-register manage alone does not offer a receipt or a bill close', async (t) => {
   const ui = await setup(t, fixture(), { permissions: ['cash_register.manage'], canManage: true });
-  assert.equal(ui.action(), null);
+  assert.ok(ui.action() === null);
   assert.ok(ui.element.querySelector('.cash-pending-open'));
 });
 
@@ -205,7 +225,7 @@ test('pending receipt disables target/method controls and a background balance c
   const ui = await setup(t, fixture(), { paymentDelay: delay });
   await ui.expand();
   await ui.externalReceipt(2000);
-  assert.equal(ui.method(), null);
+  assert.ok(ui.method() === null);
   assert.match(ui.element.querySelector('.cash-pending-methods').textContent, /balanceChanged/);
   await click(ui.action());
   await ui.expand();
@@ -225,7 +245,10 @@ test('a cancelled delivery is named in place and "receive anyway" pays only afte
   await ui.expand();
   await click(ui.method());
   assert.equal(ui.payments.length, 0, 'the first tap only arms the method');
-  assert.match(ui.method().textContent, /confirmMethod/);
+  // O rotulo nao muda (nada se desloca): o nome acessivel e a dica dizem o 2o toque.
+  assert.equal(ui.method().textContent, 'cash.paymentMethod.cash');
+  assert.match(ui.method().getAttribute('aria-label'), /^cash\.pending\.confirmMethod cash\.paymentMethod\.cash$/);
+  assert.match(ui.element.querySelector('.cash-pending-methods small').textContent, /^cash\.pending\.armedHint cash\.paymentMethod\.cash \$100\.00$/);
   await sleep(450);
   await tap(ui.method());
   await waitFor(() => ui.element.querySelector('.cash-pending') === null);
@@ -249,8 +272,8 @@ test('"close without collecting" voids an unpaid cancelled-delivery bill after a
 
 test('a live delivery keeps the plain receipt and never offers closing without collecting', async (t) => {
   const ui = await setup(t, fixture({ channel: 'DELIVERY', deliveryCancelled: false }));
-  assert.equal(ui.element.querySelector('.cash-pending-void'), null);
-  assert.equal(ui.element.querySelector('.cash-pending-cancelled'), null);
+  assert.ok(ui.element.querySelector('.cash-pending-void') === null);
+  assert.ok(ui.element.querySelector('.cash-pending-cancelled') === null);
   await ui.expand();
   await click(ui.method());
   await waitFor(() => ui.element.querySelector('.cash-pending') === null);
@@ -391,59 +414,251 @@ test('void confirmation: exact amount, a double click from the opener never conf
   assert.equal(ui.payments.length, 0);
 });
 
-test('P3: a refund in progress refuses "collect anyway" on the row, and the armed chip is gone', async (t) => {
-  const ui = await setup(t, cancelledBill(), { paymentError: Object.assign(new Error('cru'), { status: 409, payload: { code: 'BILL_REFUND_IN_PROGRESS' } }) });
-  await ui.expand();
-  await tap(ui.method());
-  await sleep(450);
-  await tap(ui.method());
-  await waitFor(() => ui.element.querySelector('.cash-pending-notice'));
-  assert.equal(ui.element.querySelector('.cash-pending-notice').textContent, 'cash.pending.errors.refundInProgress');
-  assert.ok(ui.element.querySelector('.cash-message') === null);
-  assert.ok(armedChip(ui) === null, 'the refused chip stayed armed');
-  assert.equal(ui.payments.length, 1);
-});
+/* ---- recusas: a ApiError de verdade, dos dois lados (receber e fechar) ---- */
 
-const refusal = (status, payload) => Object.assign(new Error('Texto cru do servidor em portugues com mais de cem caracteres que nunca deveria aparecer'), { status, payload });
-for (const [label, error, key] of [
-  ['BILL_HAS_PAYMENT', refusal(409, { code: 'BILL_HAS_PAYMENT' }), 'cash.pending.errors.hasPayment'],
-  ['DELIVERY_NOT_CANCELLED', refusal(409, { code: 'DELIVERY_NOT_CANCELLED' }), 'cash.pending.errors.deliveryNotCancelled'],
-  ['BILL_REFUND_IN_PROGRESS', refusal(409, { code: 'BILL_REFUND_IN_PROGRESS' }), 'cash.pending.errors.refundInProgress'],
-  ['PIX_CHARGE_ACTIVE', refusal(409, { code: 'PIX_CHARGE_ACTIVE' }), 'cash.pending.errors.onlineChargeActive'],
-  ['ORDER_EDIT_CHANNEL', refusal(409, { code: 'ORDER_EDIT_CHANNEL' }), 'cash.pending.errors.channelOrder'],
-  ['ORDER_EDIT_PREPAID', refusal(409, { code: 'ORDER_EDIT_PREPAID' }), 'cash.pending.errors.prepaidOrder'],
-  ['ORDER_EDIT_ITEM_DELIVERED', refusal(409, { code: 'ORDER_EDIT_ITEM_DELIVERED' }), 'cash.pending.errors.itemDelivered'],
-  ['409 with an unknown code (the CAS)', refusal(409, { code: 'ALGO_NOVO' }), 'cash.pending.errors.billChanged'],
-  ['409 without a code', refusal(409, {}), 'cash.pending.errors.billChanged'],
-]) {
-  test(`P3: ${label} is said on the bill row, never as the raw server text`, async (t) => {
-    const ui = await setup(t, cancelledBill(), { closeError: error });
-    await tap(ui.element.querySelector('.cash-pending-void'));
+const RAW = 'Texto cru do servidor que nunca deveria aparecer na linha';
+const apiError = (status, payload) => new apiErrors.ApiError(RAW, status, payload);
+
+/** Recusa no lado pedido; devolve a tela, o botao de origem e a frase da linha. */
+async function refuse(t, side, error, bill = cancelledBill(), extra = {}) {
+  const ui = await setup(t, bill, { ...(side === 'close' ? { closeError: error } : { paymentError: error }), ...extra });
+  let origin;
+  if (side === 'close') {
+    origin = ui.element.querySelector('.cash-pending-void');
+    await tap(origin);
     await sleep(450);
     await tap(ui.element.querySelector('.cash-pending-confirm-go'));
-    await waitFor(() => ui.element.querySelector('.cash-pending-row .cash-pending-notice'));
-    assert.equal(ui.element.querySelector('.cash-pending-notice').textContent, key);
-    assert.doesNotMatch(ui.element.textContent, /Texto cru do servidor/);
-    assert.ok(ui.element.querySelector('.cash-message') === null, 'the refusal went to the top message');
-    assert.ok(ui.element.querySelector('.cash-pending-void').disabled === false, 'the row stayed broken');
+  } else {
+    await ui.expand();
+    origin = ui.method();
+    await tap(origin);
+    await sleep(450);
+    await tap(origin);
+  }
+  await waitFor(() => ui.element.querySelector('.cash-pending-row .cash-pending-notice'), 'no notice on the row');
+  return { ui, origin, notice: () => ui.element.querySelector('.cash-pending-notice')?.textContent ?? null };
+}
+
+const FAMILIES = [
+  ['BILL_HAS_PAYMENT (also the lost CAS)', apiError(409, { code: 'BILL_HAS_PAYMENT', message: RAW }), 'cash.pending.errors.hasPayment'],
+  ['BILL_REFUND_IN_PROGRESS', apiError(409, { code: 'BILL_REFUND_IN_PROGRESS', message: RAW }), 'cash.pending.errors.refundInProgress'],
+  ['an unknown payment outcome (check the bill, never "try again")', apiError(409, { code: 'IDEMPOTENCY_OUTCOME_UNKNOWN', message: RAW }), 'cash.pending.paymentErrors.commandUnknown'],
+  ['a command still running (wait)', apiError(409, { code: 'IDEMPOTENCY_COMMAND_PENDING', message: RAW }), 'cash.pending.paymentErrors.commandPending'],
+  ['no open register', apiError(409, { code: 'CASH_REGISTER_REQUIRED', message: RAW }), 'cash.pending.paymentErrors.cashRegisterRequired'],
+  ['409 without a code', apiError(409, { message: RAW }), 'cash.pending.errors.billChanged'],
+  // Codigo que a linha nao conhece: o tradutor de sempre da tela (operatorErrors.codes.<codigo>), nunca "a conta mudou".
+  ['409 with a code the row does not know', apiError(409, { code: 'TERMINAL_CHARGE_LIVE_LOCK', message: RAW }), 'operatorErrors.codes.TERMINAL_CHARGE_LIVE_LOCK '],
+  ['a network failure', apiError(0, null), 'cash.common.operationError'],
+];
+for (const side of ['receive', 'close']) {
+  for (const [label, error, expected] of FAMILIES) {
+    test(`P3 (${side}): ${label} is said on the bill row and focus returns to the button that acted`, async (t) => {
+      const { ui, origin, notice } = await refuse(t, side, error);
+      assert.equal(notice(), expected);
+      assert.ok(ui.element.querySelector('.cash-message') === null, 'the refusal went to the top message');
+      assert.ok(ui.element.querySelector('.cash-pending-notice').getAttribute('role') === 'alert');
+      await waitFor(() => document.activeElement === origin, 'focus did not return to the button that acted');
+      if (side === 'close') assert.ok(ui.element.querySelector('.cash-pending-void').disabled === false, 'the row stayed broken');
+      else assert.ok(armedChip(ui) === null, 'the refused chip stayed armed');
+    });
+  }
+}
+
+for (const [code, key] of [
+  ['DELIVERY_NOT_CANCELLED', 'cash.pending.errors.deliveryNotCancelled'],
+  ['PIX_CHARGE_ACTIVE', 'cash.pending.errors.onlineChargeActive'],
+  ['ORDER_EDIT_CHANNEL', 'cash.pending.errors.channelOrder'],
+  ['ORDER_EDIT_PREPAID', 'cash.pending.errors.prepaidOrder'],
+  ['ORDER_EDIT_ITEM_DELIVERED', 'cash.pending.errors.itemDelivered'],
+]) {
+  test(`P3 (close): ${code} has its own row phrase`, async (t) => {
+    const { notice } = await refuse(t, 'close', apiError(409, { code, message: RAW }));
+    assert.equal(notice(), key);
   });
 }
 
-test('P3/P4: pt-BR and en-US carry the same row phrases, each short enough for two lines at 360 px; the hint is never under 12 px', async () => {
+test('notice ages: after a reload where the bill changed, the old refusal is no longer shown', async (t) => {
+  const { ui, notice } = await refuse(t, 'close', apiError(409, { code: 'BILL_REFUND_IN_PROGRESS', message: RAW }));
+  await sleep(30);
+  assert.equal(notice(), 'cash.pending.errors.refundInProgress', 'the same bill keeps its refusal');
+  await ui.externalReceipt(1000);
+  await waitFor(() => ui.element.querySelector('.cash-pending-notice') === null, 'the stale refusal is still shown');
+});
+
+const counterBill = (id, overrides = {}) => fixture({ id, orderCode: id, ...overrides });
+
+test('focus after a successful close lands on the next row main action', async (t) => {
+  const ui = await setup(t, cancelledBill(), { others: [counterBill('bill-B', { totalCents: 2000 })] });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelectorAll('.cash-pending-row').length === 1);
+  const next = () => ui.element.querySelector('[data-bill-id="bill-B"] .cash-pending-settle');
+  await waitFor(() => document.activeElement === next(), 'focus did not land on the next row');
+});
+
+test('focus after a successful close with no next row lands on the section title', async (t) => {
+  const ui = await setup(t, cancelledBill(), { others: [counterBill('bill-B', { totalCents: 2000 })], othersFirst: true });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelectorAll('.cash-pending-row').length === 1);
+  const title = () => ui.element.querySelector('#cash-pending-title');
+  await waitFor(() => document.activeElement === title(), 'focus did not land on the title');
+  assert.ok(title().getAttribute('tabindex') === '-1');
+});
+
+test('a held Enter/Space (auto-repeat) never acts on a button; a fresh press does', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await ui.expand();
+  await tap(ui.method());
+  const press = (target, key, repeat) => {
+    const event = new globalThis.window.KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const seen = {};
+  await act(async () => {
+    seen.held = press(ui.method(), 'Enter', true);
+    seen.space = press(ui.method(), ' ', true);
+    seen.fresh = press(ui.method(), 'Enter', false);
+    seen.opener = press(ui.element.querySelector('.cash-pending-void'), 'Enter', true);
+  });
+  assert.ok(seen.held === true, 'a repeated Enter was not prevented');
+  assert.ok(seen.space === true, 'a repeated Space was not prevented');
+  assert.ok(seen.fresh === false, 'a fresh Enter was prevented');
+  assert.ok(seen.opener === true, 'a repeated Enter on "close without collecting" was not prevented');
+});
+
+test('arming changes no chip label (nothing moves): the hint line says what the 2nd tap does', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await ui.expand();
+  const labels = () => [...ui.element.querySelectorAll('.cash-pending-methods > div > button')].map((chip) => chip.textContent);
+  const before = labels();
+  const hint = () => ui.element.querySelector('.cash-pending-methods small');
+  assert.ok(hint().getAttribute('data-armed') === null);
+  await tap(ui.method());
+  assert.deepEqual(labels(), before, 'arming changed a chip label');
+  assert.ok(hint().getAttribute('data-armed') === 'true');
+  assert.match(hint().textContent, /^cash\.pending\.armedHint cash\.paymentMethod\.cash \$100\.00$/);
+});
+
+test('the void confirmation is tied to the amount it showed: if the bill changes it closes and does not come back armed', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  assert.match(ui.element.querySelector('.cash-pending-confirm p').textContent, /voidConfirm \$100\.00/);
+  await ui.setTotal(9000);
+  await waitFor(() => ui.element.querySelector('.cash-pending-confirm') === null, 'a changed bill kept the confirmation open');
+  await ui.setTotal(10000);
+  await sleep(30);
+  assert.ok(ui.element.querySelector('.cash-pending-confirm') === null, 'the confirmation came back armed');
+  assert.equal(ui.closes.length, 0);
+});
+
+test('an armed chip expires after 8 s: a tap after that only arms again', async (t) => {
+  const ui = await setup(t, cancelledBill());
+  await ui.expand();
+  await tap(ui.method());
+  const realNow = Date.now;
+  Date.now = () => realNow() + 8100;
+  try {
+    await tap(ui.method());
+    await sleep(30);
+    assert.equal(ui.payments.length, 0, 'an expired arm confirmed money');
+    assert.ok(armedChip(ui) === ui.method(), 'the late tap did not arm again');
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('confirm keeps the group mounted and busy until the reply (spinner on Confirm, both disabled)', async (t) => {
+  const delay = deferred();
+  const ui = await setup(t, cancelledBill(), { closeDelay: delay });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  const group = ui.element.querySelector('.cash-pending-confirm');
+  assert.ok(group !== null, 'the group unmounted before the reply');
+  assert.ok(group.getAttribute('aria-busy') === 'true');
+  assert.ok(ui.element.querySelector('.cash-pending-confirm-go .ndl-spin') !== null, 'no spinner on Confirm');
+  assert.ok(ui.element.querySelector('.cash-pending-confirm-go').disabled === true);
+  assert.ok(ui.element.querySelector('.cash-pending-confirm-back').disabled === true);
+  await act(async () => delay.resolve());
+  await waitFor(() => ui.element.querySelector('.cash-pending') === null);
+  assert.equal(ui.closes.length, 1);
+});
+
+test('two bills: arming on A and acting on B disarms A, and B needs its own first tap', async (t) => {
+  const ui = await setup(t, cancelledBill(), { others: [cancelledBill({ id: 'bill-B', orderCode: 'B202', totalCents: 3000 })] });
+  const settle = (id) => ui.element.querySelector(`[data-bill-id="${id}"] .cash-pending-settle`);
+  const chip = (id) => ui.element.querySelector(`[data-bill-id="${id}"] .cash-pending-methods button`);
+  await click(settle('bill-A'));
+  await waitFor(() => chip('bill-A'));
+  await tap(chip('bill-A'));
+  assert.ok(chip('bill-A').getAttribute('aria-pressed') === 'true');
+  await click(settle('bill-B'));
+  await waitFor(() => chip('bill-B'));
+  assert.ok(ui.element.querySelector('[aria-pressed="true"]') === null, 'A stayed armed');
+  await sleep(450);
+  await tap(chip('bill-B'));
+  await sleep(30);
+  assert.equal(ui.payments.length, 0, 'one tap on B registered money');
+  assert.ok(chip('bill-B').getAttribute('aria-pressed') === 'true', 'the tap on B did not arm B');
+});
+
+test('an ambiguous close (no reply) whose bill left the pending list is confirmed in the Cash message', async (t) => {
+  const ui = await setup(t, cancelledBill(), { closeError: apiError(0, null), closedAnyway: true });
+  await tap(ui.element.querySelector('.cash-pending-void'));
+  await sleep(450);
+  await tap(ui.element.querySelector('.cash-pending-confirm-go'));
+  await waitFor(() => ui.element.querySelector('.cash-message'));
+  assert.match(ui.element.querySelector('.cash-message').textContent, /cash\.pending\.voidedUncertain/);
+  assert.ok(ui.element.querySelector('.cash-pending-notice') === null);
+});
+
+test('texts: same keys in both languages; every row phrase, hint, confirmation and armed instruction fits two lines', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const block = (source) => /\n {6}errors: \{\n([\s\S]*?)\n {6}\},/.exec(source.slice(source.indexOf('    pending: {')))?.[1] ?? '';
-  const phrases = (source) => Object.fromEntries([...block(source).matchAll(/^ {8}(\w+): "([^"]*)",$/gm)].map((m) => [m[1], m[2]]));
-  const pt = phrases(read('../i18n/locales/parts/pt-BR.cash.ts'));
-  const en = phrases(read('../i18n/locales/parts/en-US.cash.ts'));
-  assert.deepEqual(Object.keys(pt).sort(), ['billChanged', 'channelOrder', 'deliveryCancelledBlocked', 'deliveryNotCancelled',
-    'hasPayment', 'itemDelivered', 'onlineChargeActive', 'prepaidOrder', 'refundInProgress']);
-  assert.deepEqual(Object.keys(en).sort(), Object.keys(pt).sort());
-  for (const text of [...Object.values(pt), ...Object.values(en)]) assert.ok(text.length <= 80, `longer than two lines: ${text}`);
-  const css = read('../components/cash/pending-bills-v2.css');
-  assert.match(read('../design-system/v2/tokens.css'), /--ros-text-xs: 0\.75rem;/);
-  assert.match(css, /\.cash-pending \.cash-pending-methods small \{\n {2}font-size: var\(--ros-text-xs\);/);
+  const pending = (source) => source.slice(source.indexOf('    pending: {'), source.indexOf('\n    wallet: {'));
+  const block = (source, name) => new RegExp(`\\n {6}${name}: \\{\\n([\\s\\S]*?)\\n {6}\\},`).exec(pending(source))?.[1] ?? '';
+  const phrases = (text) => Object.fromEntries([...text.matchAll(/^ {8}(\w+): "([^"]*)",$/gm)].map((m) => [m[1], m[2]]));
+  const top = (source, key) => new RegExp(`\\n {6}${key}: "([^"]*)",`).exec(pending(source))?.[1] ?? '';
+  const longestMethod = (source) => [...source.matchAll(/^ {6}(?:cash|creditMachine|debitMachine|pixExternal): "([^"]*)",$/gm)]
+    .map((m) => m[1]).sort((a, b) => b.length - a.length)[0];
+  const fill = (text, method) => text.replace('{{amount}}', 'R$ 1.234,56').replace('{{method}}', method);
+  const sides = {};
+  for (const lang of ['pt-BR', 'en-US']) {
+    const source = read(`../i18n/locales/parts/${lang}.cash.ts`);
+    const errors = phrases(block(source, 'errors'));
+    const payment = phrases(block(source, 'paymentErrors'));
+    sides[lang] = { errors: Object.keys(errors).sort(), payment: Object.keys(payment).sort() };
+    const method = longestMethod(source);
+    assert.ok(method && method.length > 5, `${lang}: no method label`);
+    const texts = [...Object.values(errors), ...Object.values(payment), top(source, 'cancelledHint'),
+      fill(top(source, 'voidConfirm'), method), fill(top(source, 'armedHint'), method)];
+    for (const text of texts) {
+      assert.ok(text.length > 10, `${lang}: missing text`);
+      assert.ok(text.length <= 80, `${lang}: longer than two lines: ${text}`);
+    }
+  }
+  assert.deepEqual(sides['en-US'], sides['pt-BR']);
+  const { paymentErrorMessageName, classifiedPaymentErrorCodes } = await import('./payment-error-code.js');
+  for (const code of classifiedPaymentErrorCodes()) {
+    const name = paymentErrorMessageName({ payload: { code } });
+    assert.ok(sides['pt-BR'].payment.includes(name), `no row phrase for ${code} (${name})`);
+  }
+});
+
+test('CSS: V2 tokens only, no !important, 44 px targets, hint >= 12 px with two lines reserved, actions wrap at 360 px', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../components/cash/pending-bills-v2.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.doesNotMatch(css.replace(/var\(--ros-[a-z0-9-]+\)/g, ''), /var\(--/, 'only V2 tokens');
-  assert.match(css, /\.cash-pending-confirm button \{[^}]*min-height: 44px;/);
-  assert.match(css, /\.cash-pending-confirm button:focus-visible \{\n {2}outline: none;\n {2}box-shadow: var\(--ros-focus-ring\);/);
+  assert.doesNotMatch(css, /!important/);
+  assert.doesNotMatch(css, /font-size:\s*[\d.]+px/);
+  assert.match(css, /\.cash-pending \.cash-pending-actions button,\n\.cash-pending \.cash-pending-methods button \{\n {2}min-height: 44px;/);
+  assert.match(css, /\.cash-pending \.cash-pending-confirm button \{[^}]*min-height: 44px;/);
+  assert.match(css, /\.cash-pending \.cash-pending-methods small \{[^}]*min-height: calc\(2 \* 1\.4em\);[^}]*font-size: var\(--ros-text-xs\);/);
+  assert.match(css, /@media \(max-width: 720px\) \{\n {2}\.cash-pending \.cash-pending-actions \{\n {4}flex-wrap: wrap;/);
+  assert.match(css, /\.cash-pending \.cash-pending-confirm button:focus-visible \{\n {2}outline: none;\n {2}box-shadow: var\(--ros-focus-ring\);/);
+  assert.match(readFileSync(new URL('../design-system/v2/tokens.css', import.meta.url), 'utf8'), /--ros-text-xs: 0\.75rem;/);
 });

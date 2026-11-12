@@ -541,6 +541,17 @@ export function CashCenter({
       setMessage(t("cash.pending.voidedSuccess"));
       return null;
     } catch (error) {
+      // Resposta que nao chegou (rede, tempo, servidor fora): o desfecho e
+      // ambiguo. Se a conta saiu das pendentes na recarga, foi fechada — e o
+      // Caixa diz isso, em vez de a linha sumir sem confirmacao nenhuma.
+      const kind = (error as { kind?: unknown } | null)?.kind;
+      if (kind === "network" || kind === "timeout" || kind === "unavailable") {
+        const after = await api.cashRegisterPendingBills(token).catch(() => null);
+        if (after && !after.bills.some((entry) => entry.id === billId)) {
+          setMessage(t("cash.pending.voidedUncertain"));
+          return null;
+        }
+      }
       // A recusa e da LINHA: dita nela, nunca no aviso do topo.
       return pendingBillNotice(t, error);
     } finally {

@@ -1,5 +1,6 @@
 import type { CashMovementType, PaymentMethod } from "../../lib/api";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { paymentErrorMessageName } from "../../lib/payment-error-code.js";
 import {
   formatCurrency,
   formatDateTime,
@@ -68,8 +69,14 @@ export function formatCashDate(t: Translator, value?: string | null) {
  * servidor: ele vem em portugues ate no en-US e passa de duas linhas).
  * Os codigos sao os do contrato do #523 (`PATCH /bills/:id/close` com
  * `voidCancelledDelivery` e o "Receber mesmo assim"). `BILL_HAS_PAYMENT` cobre
- * tambem o CAS que perdeu a corrida (a conta mudou no meio). 409 sem frase
- * propria → "a conta mudou"; o resto → o tradutor de sempre da tela.
+ * tambem o CAS que perdeu a corrida (a conta mudou no meio).
+ *
+ * Os codigos do caminho de PAGAMENTO (comando pendente, desfecho desconhecido,
+ * caixa fechado...) usam o mesmo mapa do garcom (`payment-error-code.js`), com
+ * frase curta da linha que diz a acao certa: desfecho desconhecido manda
+ * CONFERIR a conta antes de tentar de novo, nunca "tente de novo". "A conta
+ * mudou" e so do 409 SEM codigo; qualquer outro codigo cai no tradutor de
+ * sempre da tela.
  */
 const PENDING_BILL_CODES: Record<string, string> = {
   BILL_HAS_PAYMENT: "cash.pending.errors.hasPayment",
@@ -88,9 +95,11 @@ export function pendingBillNotice(t: Translator, error: unknown): string {
     ? (payload as { code?: unknown }).code
     : null;
   if (typeof code === "string" && PENDING_BILL_CODES[code]) return t(PENDING_BILL_CODES[code]);
-  if ((error as { status?: unknown } | null)?.status === 409) {
-    const key = typeof code === "string" ? `operatorErrors.codes.${code}` : null;
-    if (!key || t(key) === key) return t("cash.pending.errors.billChanged");
+  const payment = paymentErrorMessageName(error);
+  if (payment) return t(`cash.pending.paymentErrors.${payment}`);
+  const hasCode = typeof code === "string" && code.trim().length > 0;
+  if (!hasCode && (error as { status?: unknown } | null)?.status === 409) {
+    return t("cash.pending.errors.billChanged");
   }
   return getCashErrorMessage(t, error);
 }
