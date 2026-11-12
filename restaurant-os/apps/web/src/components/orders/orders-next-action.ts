@@ -606,6 +606,31 @@ export function delaySpeechOf(input: OrderNextActionInput): DelaySpeech {
   return "word";
 }
 
+/**
+ * O TOM QUE O ATRASO IMPOE ao que fala no lugar dele (Onda 3, A5): a palavra
+ * "Atrasado" e perigo; a situacao no lugar dela ("pronto ha 12:40", "Falta
+ * despachar") fica pelo menos em ALERTA -- a palavra do prototipo, sem perder
+ * o sinal de que o pedido passou do tempo. Em silencio, nada.
+ */
+export function delayToneFloor(
+  speech: DelaySpeech,
+): "danger" | "warning" | null {
+  if (speech === "word") return "danger";
+  if (speech === "situation") return "warning";
+  return null;
+}
+
+const TONE_WEIGHT = { plain: 0, warning: 1, danger: 2 } as const;
+
+/** O tom mais forte entre o do proprio relogio e o piso do atraso. */
+export function atLeastTone<T extends keyof typeof TONE_WEIGHT>(
+  tone: T,
+  floor: "danger" | "warning" | null,
+): T | "danger" | "warning" {
+  if (!floor) return tone;
+  return TONE_WEIGHT[floor] > TONE_WEIGHT[tone] ? floor : tone;
+}
+
 export function orderNextAction(
   input: OrderNextActionInput,
 ): OrderNextAction {

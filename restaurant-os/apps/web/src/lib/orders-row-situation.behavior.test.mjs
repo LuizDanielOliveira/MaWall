@@ -89,6 +89,12 @@ function situacao(html) {
 
 const semTags = (html) => html.replace(/<[^>]+>/g, " ");
 
+/** O relogio da direita ("pronto ha 03:00") e o tom dele, ou null. */
+function relogio(html) {
+  const match = /class="order-row-clock" data-tone="([a-z]+)">([^<]*)</.exec(html);
+  return match ? { tone: match[1], text: match[2] } : null;
+}
+
 test("L1: em rota, a linha diz ha quanto tempo a corrida saiu", async () => {
   const emRota = (delivery) =>
     pedido({ origin: "PUBLIC_LINK", status: "READY", sentAt: ha(12), delivery });
@@ -266,6 +272,8 @@ test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de 
   // no balcao, a palavra do prototipo; "Atrasado" escondia isso.
   assert.ok(semTags(ifood).includes("pronto há 03:00"), semTags(ifood));
   assert.ok(!semTags(ifood).includes("Atrasado"), "'Atrasado' por cima de 'pronto ha'");
+  // ... em tom de ALERTA: o atraso nao perde o sinal ao perder a palavra.
+  assert.deepEqual(relogio(ifood), { tone: "warning", text: "pronto há 03:00" });
   assert.ok(situacao(ifood) === null, "o iFood ganhou a situacao da loja");
 
   // Pronto SEM a hora do pronto nao tem "pronto ha" para dizer: o atraso fala.
@@ -274,6 +282,44 @@ test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de 
   );
   assert.ok(semTags(semHora).includes("Atrasado"), semTags(semHora));
   assert.ok(!/pronto há/.test(semTags(semHora)), semTags(semHora));
+});
+
+/*
+ * L10 (Onda 3, A5): PRONTO E ATRASADO DIZ "pronto ha", a palavra do
+ * prototipo, em tom de alerta; NA COZINHA e atrasado continua "Atrasado" (e
+ * "Critico") com a idade. Quem esta atrasado nao muda: so a palavra e o tom.
+ */
+test("L10: pronto e atrasado diz 'pronto ha' em alerta; na cozinha e atrasado continua 'Atrasado'", async () => {
+  const pronto = (minutos, prontoHa) =>
+    pedido({
+      origin: "INTERNAL",
+      channel: "TAKEAWAY",
+      status: "READY",
+      createdAt: ha(minutos),
+      sentAt: ha(minutos),
+      kitchenTickets: [{ id: "k1", status: "READY", readyAt: ha(prontoHa), createdAt: ha(minutos), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+    });
+  // Atrasado (25 min), pronto ha 4 min: o relogio fala, em alerta.
+  const atrasado = await linha(pronto(25, 4));
+  assert.deepEqual(relogio(atrasado), { tone: "warning", text: "pronto há 04:00" });
+  assert.ok(!/Atrasado|Crítico/.test(semTags(atrasado)), semTags(atrasado));
+  // Critico (40 min): a mesma coisa -- e o relogio que ja passou de 10 min no
+  // balcao continua no perigo dele, nunca rebaixado para alerta.
+  assert.deepEqual(relogio(await linha(pronto(40, 4))), { tone: "warning", text: "pronto há 04:00" });
+  assert.deepEqual(relogio(await linha(pronto(40, 12))), { tone: "danger", text: "pronto há 12:00" });
+  // Sem atraso (15 min): o tom calmo de sempre.
+  assert.deepEqual(relogio(await linha(pronto(15, 4))), { tone: "plain", text: "pronto há 04:00" });
+
+  // Na cozinha e atrasado: a palavra, e a idade ao lado.
+  const cozinha = (minutos) =>
+    pedido({ origin: "INTERNAL", channel: "TAKEAWAY", status: "IN_PREPARATION", createdAt: ha(minutos), sentAt: ha(minutos) });
+  const late = await linha(cozinha(25));
+  assert.match(late, /class="order-delay">Atrasado</);
+  assert.match(late, /class="order-row-age">há 25 min</);
+  assert.ok(relogio(late) === null, "o relogio da cozinha apareceu no lugar de 'Atrasado'");
+  const critico = await linha(cozinha(40));
+  assert.match(critico, /class="order-delay critical">Crítico</);
+  assert.match(critico, /class="order-row-age">há 40 min</);
 });
 
 test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {

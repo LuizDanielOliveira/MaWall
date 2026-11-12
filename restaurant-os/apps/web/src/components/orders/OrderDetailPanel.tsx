@@ -75,7 +75,9 @@ import {
 } from "./order-clock";
 import { orderPath } from "./order-path";
 import {
+  atLeastTone,
   delaySpeechOf,
+  delayToneFloor,
   orderDisputeOf,
   orderGroup,
   orderNextAction,
@@ -1861,8 +1863,12 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && delaySpeech !== "silent"
-          ? { ...nextClock, tone: "danger" }
+        : nextClock
+          ? {
+              ...nextClock,
+              // Perigo com a palavra; alerta no "Pronto ha" atrasado.
+              tone: atLeastTone(nextClock.tone, delayToneFloor(delaySpeech)),
+            }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
   // da coluna: vira linha de alerta, com o texto da fila. So a PALAVRA e

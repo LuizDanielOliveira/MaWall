@@ -31,7 +31,9 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 registerTsxHooks();
 
 const {
+  atLeastTone,
   delaySpeechOf,
+  delayToneFloor,
   orderConsumerCancellationOf,
   orderGroup,
   orderNextAction,
@@ -1051,6 +1053,25 @@ test("O2b: a regra unica do atraso, caso a caso -- grupo, relogio e atraso", () 
     // Sem atraso, o atraso nunca fala -- em grupo nenhum.
     assert.equal(delaySpeechOf({ ...entrada, late: false }), "silent", `${caso}: sem atraso`);
     assert.equal(delaySpeechOf(entrada), "silent", `${caso}: sem a entrada 'late'`);
+  }
+});
+
+test("O2d: o tom do atraso -- perigo com a palavra, alerta com a situacao no lugar, nada em silencio", () => {
+  assert.equal(delayToneFloor("word"), "danger");
+  assert.equal(delayToneFloor("situation"), "warning");
+  assert.equal(delayToneFloor("silent"), null);
+  // O piso so sobe o tom; nunca rebaixa o perigo do proprio relogio.
+  const TABELA = [
+    ["plain", "warning", "warning"],
+    ["plain", "danger", "danger"],
+    ["warning", "warning", "warning"],
+    ["danger", "warning", "danger"],
+    ["warning", "danger", "danger"],
+    ["plain", null, "plain"],
+    ["danger", null, "danger"],
+  ];
+  for (const [tom, piso, esperado] of TABELA) {
+    assert.equal(atLeastTone(tom, piso), esperado, `${tom} com piso ${piso}`);
   }
 });
 

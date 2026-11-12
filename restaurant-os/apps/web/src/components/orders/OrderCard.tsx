@@ -10,7 +10,9 @@ import { clockText, orderReadyAt, sinceText } from "./order-clock";
 // O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
 import "./orders-queue-locale";
 import {
+  atLeastTone,
   delaySpeechOf,
+  delayToneFloor,
   orderConsumerCancellationOf,
   orderDisputeOf,
   orderNextAction,
@@ -332,8 +334,13 @@ export const OrderCard = memo(function OrderCard({
           ) : showLate ? (
             <strong className="order-delay">{t("orders.card.late")}</strong>
           ) : null}
+          {/* Atrasado com a situacao falando ("pronto ha"): o tom de alerta
+              guarda o sinal do atraso sem a palavra. */}
           {!acceptanceSla && !moneyDecision && !showCritical && !showLate && clock && (
-            <span className="order-row-clock" data-tone={clock.tone}>
+            <span
+              className="order-row-clock"
+              data-tone={atLeastTone(clock.tone, delayToneFloor(delaySpeech))}
+            >
               {clock.text}
             </span>
           )}

@@ -411,13 +411,26 @@ test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em'; o numero
   assert.ok(text.includes(i18n.t("orders.detail.lead.readySince")), "o numero grande nao e o 'Pronto ha' do proximo passo");
 });
 
-test("pronto e atrasado: o numero grande tem o tom de perigo da fila (A4)", async () => {
+test("pronto e atrasado: o 'Pronto ha' grande fica em ALERTA, o mesmo tom do 'pronto ha' da fila (A4; Onda 3, A5)", async () => {
   await painel(
     pedido({ sentAt: ago(25), createdAt: ago(26) }),
     logistica(),
   );
   const lead = findRecorded(temClasse("order-action-lead"));
-  assert.equal(lead.props["data-tone"], "danger");
+  assert.equal(lead.props["data-tone"], "warning");
+  // Pronto ha mais de 10 min no balcao: o perigo do proprio relogio fica.
+  await painel(
+    pedido({
+      sentAt: ago(25),
+      createdAt: ago(26),
+      kitchenTickets: [{ id: "kt1", status: "READY", readyAt: ago(12), createdAt: ago(25), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+    }),
+    logistica(),
+  );
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger");
+  // Na cozinha e atrasado: perigo, como o "Atrasado" da fila.
+  await painel(pedido({ status: "IN_PREPARATION", sentAt: ago(25), createdAt: ago(26), kitchenTickets: [] }), logistica());
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger");
   // Pronto sem atraso continua neutro.
   await painel(pedido({ sentAt: ago(9), createdAt: ago(10) }), logistica());
   assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "plain");
@@ -939,12 +952,15 @@ test("3b: em rota e com mais de 20 min de pedido, 'Saiu ha' nao fica em tom de p
   assert.equal(lead.props["data-tone"], "plain", "'Saiu ha' em tom de perigo");
   assert.ok(!colunaDaAcao(markup).includes(i18n.t("orders.card.late")), "a coluna diz 'Atrasado' de um pedido que ja saiu");
 
-  // O mesmo pedido ainda na loja (pronto, corrida sem despacho) continua em perigo.
-  await painel(
+  // O mesmo pedido ainda na loja (pronto, corrida sem despacho) continua com o
+  // sinal do atraso: "Pronto ha" em ALERTA, como o "Falta despachar" da fila
+  // (Onda 3, A5: a situacao fala no lugar de "Atrasado", sem perder o tom).
+  const naLoja = await painel(
     emRota({ delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
     logistica(),
   );
-  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger", "o atraso sumiu de quem ainda esta na loja");
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "warning", "o atraso sumiu de quem ainda esta na loja");
+  assert.ok(!colunaDaAcao(naLoja).includes(`${i18n.t("orders.card.late")} · `), "'Atrasado' por cima de 'Falta despachar'");
 });
 
 test("3b: no iFood, a coleta registrada pelo parceiro continua valendo antes da hora da corrida local", async () => {
