@@ -426,6 +426,22 @@ describe('pagamento do link no pedido aceito (banco real)', () => {
       expect(await onlinePaid()).toBe(false);
       await limpar();
 
+      // (g) Estorno antigo, de antes do RefundIntent: a linha segue SETTLED
+      // (ou PAID) com o marcador em `settleError` e o dinheiro ja devolvido
+      // ou a meio caminho.
+      for (const settleError of [
+        'REFUND_UNSETTLED:6490:reembolso-antigo',
+        'REFUND_ATTEMPT:6490',
+      ]) {
+        await naConta({ status: 'SETTLED', settleError });
+        expect(await onlinePaid()).toBe(false);
+        await limpar();
+      }
+      // E um `settleError` que nao e de estorno nao tira o pago.
+      await naConta({ status: 'SETTLED', settleError: 'SETTLE_BLOCKED:caixa' });
+      expect(await onlinePaid()).toBe(true);
+      await limpar();
+
       // O positivo do outro trilho: cartao online pago, migrado no aceite e
       // depois liquidado no razao (SETTLED).
       const cartao = await seedTicket(prisma, loja, {

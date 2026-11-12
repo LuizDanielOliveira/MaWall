@@ -5,6 +5,10 @@ import {
   PublicOrderPaymentIntent,
   type Prisma,
 } from '@prisma/client';
+import {
+  REFUND_ATTEMPT_PREFIX,
+  REFUND_UNSETTLED_PREFIX,
+} from '../payments/payment-attention.query';
 
 /**
  * COMO O PEDIDO DO LINK FOI PAGO, NA LISTA E NO DETALHE (Onda 2, PR S2).
@@ -29,7 +33,10 @@ import {
  *   - `PAID` (o provedor confirmou) ou `SETTLED` (ja foi ao razao). PENDING,
  *     EXPIRED, CANCELLED, FAILED, DISPUTED e CHARGED_BACK nao contam;
  *   - sem `RefundIntent` (devolucao pedida nao e dinheiro que fica — o mesmo
- *     filtro do CAS de migracao do aceite);
+ *     filtro do CAS de migracao do aceite) e sem os marcadores do estorno
+ *     antigo em `settleError` (`REFUND_ATTEMPT:`/`REFUND_UNSETTLED:`, de antes
+ *     do `RefundIntent`: a linha segue SETTLED com o dinheiro ja devolvido ou
+ *     a meio caminho);
  *   - valor que cobre o total do ticket (a cobranca do link nasce com o total
  *     EXATO do ticket; um Pix parcial gerado no painel nao "paga o link");
  *   - alvo: o proprio ticket (antes do aceite, ou o Pix pago depois dele) OU
@@ -160,6 +167,21 @@ export async function loadOnlinePaid(
       status: { in: ['PAID', 'SETTLED'] },
       rail: { in: [PaymentChargeRail.PIX, PaymentChargeRail.CARD] },
       refundIntent: { is: null },
+      // O estorno antigo, sem `RefundIntent`. `settleError: null` em ramo
+      // proprio: no SQL, NOT (null LIKE ...) e nulo e tiraria a linha limpa.
+      AND: [
+        {
+          OR: [
+            { settleError: null },
+            {
+              NOT: [
+                { settleError: { startsWith: REFUND_ATTEMPT_PREFIX } },
+                { settleError: { startsWith: REFUND_UNSETTLED_PREFIX } },
+              ],
+            },
+          ],
+        },
+      ],
       OR: [
         { publicOrderTicketId: { in: [...ticketIds] } },
         ...(billIds.size > 0 ? [{ billId: { in: [...billIds] } }] : []),

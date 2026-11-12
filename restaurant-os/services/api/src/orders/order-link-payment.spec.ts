@@ -5,6 +5,10 @@ import {
   PublicOrderPaymentIntent,
 } from '@prisma/client';
 import {
+  REFUND_ATTEMPT_PREFIX,
+  REFUND_UNSETTLED_PREFIX,
+} from '../payments/payment-attention.query';
+import {
   linkPaymentOf,
   loadOnlinePaid,
   loadOrderLinkPayments,
@@ -25,6 +29,7 @@ const scope = { tenantId: 'tenant-1', branchId: 'branch-1' };
 /** Um no do `where` (so o que as provas leem). */
 type WhereNode = {
   OR?: WhereNode[];
+  AND?: WhereNode[];
   [key: string]: unknown;
 };
 
@@ -203,6 +208,33 @@ describe('loadOnlinePaid: o que conta como pago online', () => {
       },
       { billId: { in: ['conta-migrada', 'conta-parcial'] } },
     ]);
+  });
+
+  it('o estorno antigo (marcador em settleError, sem RefundIntent) fica fora, e a linha limpa fica dentro', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = { paymentCharge: { findMany } };
+    await loadOnlinePaid(prisma, scope, [
+      target('pix', PublicOrderPaymentIntent.PIX_ONLINE),
+    ]);
+
+    // Os prefixos vem de onde ja moram (`payment-attention.query.ts`, cuja
+    // spec os confere contra `payment-charges.service.ts`), e o nulo tem ramo
+    // proprio: sem ele, NOT (null LIKE ...) tiraria a cobranca sem marcador.
+    expect(whereOf(findMany).AND).toEqual([
+      {
+        OR: [
+          { settleError: null },
+          {
+            NOT: [
+              { settleError: { startsWith: REFUND_ATTEMPT_PREFIX } },
+              { settleError: { startsWith: REFUND_UNSETTLED_PREFIX } },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(REFUND_ATTEMPT_PREFIX).toBe('REFUND_ATTEMPT:');
+    expect(REFUND_UNSETTLED_PREFIX).toBe('REFUND_UNSETTLED:');
   });
 
   it('nenhum ticket online: nenhuma consulta', async () => {
