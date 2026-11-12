@@ -25,7 +25,6 @@ import {
   useState,
 } from "react";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
-import { StorefrontInbox } from "../../features/commerce/StorefrontInbox";
 import { StoreStatusPill } from "../../features/commerce/StoreStatusPill";
 import { useTranslation } from "react-i18next";
 import {
@@ -411,12 +410,10 @@ export function OrdersCenter({
   /** Identidade da visita; a volta retida renova a mesma janela de uma montagem. */
   activationKey?: object;
   /**
-   * A FILA DA LOJA ONLINE mora na Central (04/10/2026), nao no painel: ate
-   * aqui o OperationalDashboard importava `StorefrontInbox` e o passava
-   * pronto, e o codigo dela (~4 KiB) viajava no shell de TODAS as rotas
-   * `/app` — inclusive Entregas, a 0,1 KiB do teto de 400 KiB por rota —
-   * para ser desenhado so em Pedidos. Mesmas props, mesmo lugar na tela.
-   * `null` = esta Central nao mostra a fila.
+   * OS PEDIDOS DA LOJA ONLINE que ainda esperam aceite. Desde a Onda 2 eles
+   * sao linhas da propria fila (a caixa "Pedidos do link" saiu da tela), e
+   * `canReview` e a permissao da consulta da caixa no manifesto de Pedidos
+   * (`storefront-inbox`). `null` = esta Central nao mostra esses pedidos.
    */
   storefrontInbox?: { canReview: boolean; storeSlug: string | null } | null;
   token: string | null;
@@ -1297,6 +1294,27 @@ export function OrdersCenter({
       ticketsRead.now,
       ticketsRead.scheduled,
     ],
+  );
+  /*
+   * A leitura dos tickets em falha (dura ou com dado velho), pela mesma regra
+   * do kernel (`remote-data-state`) que decide o numero das abas.
+   */
+  const ticketStates = canReviewTickets
+    ? [ticketsRead.nowState, ticketsRead.scheduledState]
+    : [];
+  const ticketsFailedHard = ticketStates.some(
+    (state) =>
+      state === "failed" || state === "unavailable" || state === "forbidden",
+  );
+  const ticketsDegraded =
+    !ticketsFailedHard &&
+    ticketStates.some(
+      (state) => state === "stale-refetch" || state === "offline-stale",
+    );
+  const ticketsLastSync = Math.min(
+    ...[ticketsRead.nowUpdatedAt, ticketsRead.scheduledUpdatedAt].map(
+      (at) => at || 0,
+    ),
   );
   /** O ticket aberto na coluna da acao, se ele ainda esta na fila. */
   const selectedTicket = useMemo(() => {
@@ -2326,18 +2344,38 @@ export function OrdersCenter({
             </div>
           )}
 
-          {storefrontInbox && (
-            <div className="orders-channel-rail">
-              {/* Antes da central de pedidos de proposito: o que chegou pelo
-                  link ainda NAO e pedido, e cada minuto parado aqui e um
-                  cliente esperando sem resposta. */}
-              <StorefrontInbox
-                token={token}
-                canReview={storefrontInbox.canReview}
-                storeSlug={storefrontInbox.storeSlug}
-              />
-            </div>
-          )}
+          {/*
+           * OS PEDIDOS DO LINK NAO LIDOS NAO VIRAM "NADA ESPERANDO" (P0-08,
+           * agora na fila). A caixa "Pedidos do link" saiu da tela: o ticket
+           * e linha da fila. Quando a leitura dele falha, a fila nao pode
+           * parecer completa -- o numero das abas some (orders-queue-tickets)
+           * e esta faixa diz o que falta, com a hora da ultima lista boa e o
+           * caminho de volta. Com o dado velho, a mesma faixa diz que e
+           * passado. Sem permissao nao ha leitura, e nada aparece.
+           */}
+          {ticketsFailedHard || ticketsDegraded ? (
+            <p className="orders-brand-strip is-urgent" role="alert">
+              <span>
+                {ticketsFailedHard
+                  ? t("orders.storefrontInbox.loadFailed")
+                  : t("orders.storefrontInbox.staleWarn")}
+                {ticketsLastSync > 0
+                  ? ` ${t("orders.storefrontInbox.lastSync", {
+                      timestamp: formatOrderTime(
+                        new Date(ticketsLastSync).toISOString(),
+                      ),
+                    })}`
+                  : null}
+              </span>
+              <button
+                type="button"
+                disabled={ticketsRead.fetching}
+                onClick={() => ticketsRead.refetch()}
+              >
+                {t("orders.storefrontInbox.retry")}
+              </button>
+            </p>
+          ) : null}
           <RemoteDataBoundary
             state={ordersState}
             updatedAt={ordersUpdatedAt}

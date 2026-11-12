@@ -48,14 +48,21 @@ const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 
 const api = read("./api.ts");
-// A chamada do aceite e da recusa saiu da caixa para um gancho proprio (Onda
-// 2), usado tambem pela coluna da acao da fila: os dois sao o mesmo dono.
-const inbox = [
-  read("../features/commerce/StorefrontInbox.tsx"),
-  read("../features/commerce/use-storefront-ticket-actions.ts"),
-].join("\n");
+/*
+ * A CAIXA "PEDIDOS DO LINK" SAIU DA TELA (Onda 2). O pedido do link que espera
+ * aceite e uma linha da fila de Pedidos, e a decisao mora na coluna da acao do
+ * ticket. Os donos novos do que esta caixa prendia:
+ *  - a leitura das duas filas (agora e agendados): `use-storefront-tickets.ts`;
+ *  - a chamada de aceitar e recusar: `use-storefront-ticket-actions.ts`;
+ *  - a coluna da acao do ticket: `StorefrontTicketSheet.tsx`;
+ *  - o agendado na aba Agendados: `orders-queue-tickets.ts` e a Central.
+ */
+const tickets = read("../components/orders/use-storefront-tickets.ts");
+const actions = read("../features/commerce/use-storefront-ticket-actions.ts");
+const sheet = read("../components/orders/StorefrontTicketSheet.tsx");
+const queueTickets = read("../components/orders/orders-queue-tickets.ts");
+const detail = read("../components/orders/OrderDetailPanel.tsx");
 const pill = read("../features/commerce/StoreStatusPill.tsx");
-const inboxCss = read("../features/commerce/storefront-inbox.css");
 const alert = read("../features/commerce/StorefrontAlert.tsx");
 const alertCss = read("../features/commerce/storefront-alert.css");
 const kdsModel = read("../kds/kds-model.ts");
@@ -84,66 +91,50 @@ test("o cliente HTTP sabe pedir a fila de agendados", () => {
   assert.ok(has(api, "query: status || queue ? { status, queue } : undefined,"));
 });
 
-test("a caixa de entrada MONTA a segunda fila, e nao so sabe pedi-la", () => {
+test("a fila de Pedidos MONTA a fila de agendados do link, e nao so sabe pedi-la", () => {
   // A consulta existe...
   assert.ok(
-    has(inbox, 'queryKey: ["storefront-inbox", "scheduled"],'),
+    has(tickets, 'queryKey: ["storefront-inbox", "scheduled"],'),
     "a chave precisa ser DERIVADA da fila de agora",
   );
   assert.ok(
-    has(inbox, 'api.storefront.inbox(token as string, undefined, "scheduled")'),
+    has(tickets, 'api.storefront.inbox(token as string, undefined, "scheduled")'),
   );
   // ...e a chave derivada e o que faz o aceite, a recusa e o roteador de
-  // realtime atualizarem as DUAS abas sem aprender uma chave nova: o
+  // realtime atualizarem as DUAS filas sem aprender uma chave nova: o
   // invalidate por prefixo ja em uso casa `["storefront-inbox", ...]`.
-  assert.ok(has(inbox, 'invalidateQueries({ queryKey: ["storefront-inbox"] })'));
+  assert.ok(has(actions, 'invalidateQueries({ queryKey: ["storefront-inbox"] })'));
 
-  // E ela CHEGA NA TELA: abas, contagem e corpo proprio.
-  assert.ok(has(inbox, 'className="sfi__tabs" role="tablist"'));
-  assert.ok(has(inbox, 't("orders.storefrontInbox.queueScheduled")'));
-  assert.ok(has(inbox, 'aria-selected={queue === "scheduled"}'));
-  assert.ok(has(inbox, "function scheduledQueueBody()"));
-  assert.ok(
-    has(inbox, 'queue === "now" ? nowQueueBody() : scheduledQueueBody()'),
-    "as duas abas precisam de um ponto de montagem de verdade",
-  );
-  // A contagem e metade do valor: uma aba sem numero continua invisivel para
-  // quem nao clica nela.
-  assert.ok(has(inbox, "{scheduledTickets.length}"));
+  // E ela CHEGA NA TELA: o agendado vai para a aba Agendados da Central, com
+  // numero (o comportamento esta provado em orders-ticket-fila.behavior).
+  assert.ok(has(queueTickets, 'const group = ensure("agendados");'));
+  assert.ok(has(ordersCenter, "scheduled: ticketsRead.scheduled,"));
+  assert.ok(has(ordersCenter, "{ now: nowTicketCount, scheduled: scheduledTicketCount },"));
 });
 
-test("a aba de agendados nao inventa 'nao ha nenhum' em cima de falha", () => {
+test("os agendados do link nao inventam 'nao ha nenhum' em cima de falha", () => {
   // Mesmo kernel de autoridade da fila de agora (P0-08), com a janela maior
   // que o proprio poll de 120s.
-  assert.ok(has(inbox, "signals: [scheduledInbox],"));
-  assert.ok(has(inbox, "staleAfterMs: 180_000,"));
-  assert.ok(has(inbox, "if (scheduledFailedHard) {"));
-  const gate = inbox.indexOf('scheduledState === "ready-empty"');
-  const copy = inbox.indexOf('t("orders.storefrontInbox.scheduledEmpty")');
-  assert.ok(gate > -1 && copy > -1);
-  assert.ok(gate < copy, "o vazio da aba fica atras do sucesso fresco");
+  assert.ok(has(tickets, "signals: [scheduledQuery],"));
+  assert.ok(has(tickets, "staleAfterMs: SCHEDULED_STALE_AFTER_MS,"));
+  assert.ok(has(tickets, "const SCHEDULED_STALE_AFTER_MS = 150_000;"));
+  // Sem leitura com autoridade, o ticket nao soma numero: a aba fica sem ele.
+  assert.ok(has(queueTickets, "if (!input.authorityKnown) return null;"));
+  assert.ok(
+    has(ordersCenter, "authorityKnown: isRemoteAuthorityKnown(ticketsRead.scheduledState),"),
+  );
 });
 
 test("o agendado fora da janela nao ganha um botao que so sabe falhar", () => {
   // O servidor recusa o aceite com 409 antes da promocao. Um botao habilitado
   // ali produziria um erro por clique; um botao cinza sem frase produziria um
   // chamado de suporte.
-  assert.ok(has(inbox, "function renderTicket(ticket: PublicOrderTicket, locked: boolean)"));
-  assert.ok(has(inbox, "renderTicket(ticket, true)"));
-  assert.ok(has(inbox, "renderTicket(ticket, false)"));
-  assert.ok(has(inbox, "{locked ? ("));
-  assert.ok(has(inbox, 't("orders.storefrontInbox.scheduledLocked")'));
-  // A recusa CONTINUA ligada no agendado: e antes da janela que ainda da
-  // tempo de avisar o cliente.
-  const card = inbox.slice(
-    inbox.indexOf("function renderTicket("),
-    inbox.indexOf("function nowQueueBody()"),
-  );
-  assert.ok(card.length > 0);
-  assert.ok(
-    has(card, "onClick={() => setRejecting(ticket.id)}"),
-    "recusar nao pode depender de `locked`",
-  );
+  assert.ok(has(sheet, "{scheduled ? null : ("));
+  assert.ok(has(sheet, 't("orders.storefrontInbox.scheduledLocked")'));
+  // A recusa CONTINUA ligada no agendado (e antes da janela que ainda da
+  // tempo de avisar o cliente): provado montado em
+  // storefront-ticket-sheet.behavior ("agendado: nenhum principal...").
+  assert.ok(has(sheet, "setRejecting(true);"));
 });
 
 // ── 2. deliveryCreated: os DOIS chamadores ────────────────────────────────
@@ -152,30 +143,29 @@ test("o aviso de entrega sem corrida atravessa o cliente HTTP", () => {
   assert.ok(has(api, "deliveryCreated?: boolean;"));
 });
 
-test("os DOIS chamadores do aceite leem `deliveryCreated` e o mostram", () => {
-  for (const [nome, source, alvo] of [
-    ["caixa de entrada", inbox, 'setNoRun(ticket.customerName)'],
-    ["campainha", alert, "setDeliveryGap(noRunFor)"],
-  ]) {
-    assert.ok(
-      has(source, "deliveryCreated === false"),
-      `${nome} continua descartando a resposta do aceite`,
-    );
-    assert.ok(has(source, alvo), `${nome} le e nao mostra`);
-  }
-
+test("os DOIS caminhos do aceite mostram a entrega sem corrida", () => {
+  // A campainha le `deliveryCreated` na resposta do aceite.
+  assert.ok(
+    has(alert, "deliveryCreated === false"),
+    "a campainha continua descartando a resposta do aceite",
+  );
+  assert.ok(has(alert, "setDeliveryGap(noRunFor)"), "a campainha le e nao mostra");
   // O aviso so vale para ENTREGA: numa retirada `false` e o normal, e acender
   // ali treinaria o operador a ignorar o aviso.
-  assert.ok(has(inbox, 'ticket.channel === "DELIVERY" && result.deliveryCreated === false'));
   assert.ok(has(alert, 'ticket?.channel === "DELIVERY" && aceito.deliveryCreated === false'));
 
-  // E ele CHEGA NA TELA nas duas, em tom de perigo (nao ha nada degradado:
-  // ha comida sendo preparada para uma entrega que ninguem vai fazer).
-  assert.ok(has(inbox, 'className="sfi__norun" role="alert"'));
-  assert.ok(has(inbox, 't("orders.storefrontInbox.noRunBody", { name: noRun })'));
+  // A fila (Onda 2): aceito pela coluna do ticket, a Central abre o PEDIDO
+  // novo, e o detalhe dele diz "SEM corrida" pelo DADO (a corrida ausente ou
+  // cancelada, `noRun` na tabela) -- nao por um estado de quem clicou, que
+  // sumia ao trocar de pedido e nao chegava a quem nao clicou.
+  assert.ok(has(ordersCenter, "setSelectedOrderId(result.orderId);"));
+  assert.ok(has(detail, 'nextAction.kind === "noRun"'));
+  assert.ok(has(detail, 't("orders.storefrontInbox.noRunTitle")'));
+  assert.ok(has(detail, 'className="order-detail-landed" data-tone="danger" role="status"'));
+
+  // E ele CHEGA NA TELA da campainha em tom de perigo.
   assert.ok(has(alert, 'className="sfr-degraded sfr-degraded--gap"'));
   assert.ok(has(alert, 'className="sfr__gap-note" role="alert"'));
-  assert.match(inboxCss, /\.sfi__norun\s*\{[^}]*--ros-danger/s);
   assert.match(alertCss, /\.sfr-degraded--gap\s*\{[^}]*--ros-danger/s);
 });
 
@@ -230,7 +220,7 @@ test("a pausa saiu de Configuracoes e chegou na tela do turno", () => {
   assert.ok(has(inbox, "PAUSE_MINUTES.map((minutes) =>"));
   assert.ok(has(inbox, "onClick={() => pause.mutate(minutes)}"));
   // O callback tambem fecha o motivo expandido. O clique real e o argumento
-  // zero enviados a API sao exercitados em storefront-inbox-quiet.behavior.
+  // zero enviados a API sao exercitados em store-status-pill.behavior.
   assert.match(inbox, /onClick=\{\(\) => \{[^}]*pause\.mutate\(0\);[^}]*\}\}/);
   assert.ok(has(inbox, 't("orders.storefrontInbox.resume")'));
 
@@ -279,7 +269,11 @@ test("cada peca desta onda tem um chamador no app", () => {
   // as props e a Central de Pedidos desenha (o codigo saiu do shell de todas
   // as rotas em 04/10/2026).
   assert.ok(has(dashboard, "storefrontInbox={{"), "o dashboard entrega a fila a secao de pedidos");
-  assert.ok(has(ordersCenter, "<StorefrontInbox"), "a fila precisa de um ponto de montagem");
+  // Os pedidos do link montam na propria fila (Onda 2): a leitura, a linha e
+  // a coluna da acao do ticket, que chega sob demanda.
+  assert.ok(has(ordersCenter, "useStorefrontTickets({"), "a fila nao le os pedidos do link");
+  assert.ok(has(ordersCenter, "<StorefrontTicketSheet"), "o ticket precisa de uma coluna de acao");
+  assert.ok(!has(ordersCenter, "<StorefrontInbox"), "a caixa antiga voltou para a tela");
   assert.ok(has(dashboard, "<StorefrontAlert"), "a campainha precisa de um ponto de montagem");
   // O cartao do KDS monta pelo board, que roda nos dois modos (integrado e
   // quiosque) — ver `KdsSection` e `KdsKioskPage`.

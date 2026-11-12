@@ -275,7 +275,8 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     initiative,
     delivery,
     storefrontAlert,
-    storefrontInbox,
+    storefrontActions,
+    storefrontSheet,
     storefrontTickets,
   ] = await Promise.all([
     source("components/table-action/TableOperationModal.tsx"),
@@ -286,12 +287,11 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     source("components/brain/Initiative.tsx"),
     source("components/delivery/RoutesDeliveries.tsx"),
     source("features/commerce/StorefrontAlert.tsx"),
-    // A caixa e o gancho da chamada (extraido dela na Onda 2) sao o MESMO
-    // dono: a chamada que reconfere a autoridade mora no gancho.
-    Promise.all([
-      source("features/commerce/StorefrontInbox.tsx"),
-      source("features/commerce/use-storefront-ticket-actions.ts"),
-    ]).then((parts) => parts.join("\n")),
+    // A decisao do pedido do link saiu da caixa "Pedidos do link" (Onda 2):
+    // a chamada que reconfere a autoridade mora no gancho, e a coluna da acao
+    // do ticket so oferece a decisao com a permissao.
+    source("features/commerce/use-storefront-ticket-actions.ts"),
+    source("components/orders/StorefrontTicketSheet.tsx"),
     source("components/orders/use-storefront-tickets.ts"),
   ]);
 
@@ -349,12 +349,17 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
   for (const marker of [
     "reviewAuthorityRef.current = canReview",
     "if (!token || !reviewAuthorityRef.current)",
-    "canReview ? (data ?? []) : []",
-    "if (!reviewAuthorityRef.current) return",
   ]) {
-    assert.ok(storefrontInbox.includes(marker), `inbox sem ${marker}`);
+    assert.ok(storefrontActions.includes(marker), `aceite/recusa do link sem ${marker}`);
   }
-  // A leitura dos tickets para a FILA (Onda 2) tem a mesma autoridade da caixa.
+  for (const marker of [
+    "if (!canReview || busy) return;",
+    "{canReview ? (",
+    "{rejecting && canReview ? (",
+  ]) {
+    assert.ok(storefrontSheet.includes(marker), `coluna do ticket sem ${marker}`);
+  }
+  // A leitura dos tickets para a FILA (Onda 2): sem permissao, nada.
   for (const marker of [
     "enabled: Boolean(token) && canReview",
     "canReview ? (data ?? []) : []",

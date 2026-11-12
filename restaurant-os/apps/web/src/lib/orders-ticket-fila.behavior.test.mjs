@@ -216,7 +216,6 @@ async function mountOrders(all, options = {}) {
     "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
     "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
     "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
-    "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
     "../../features/commerce/StoreStatusPill": { StoreStatusPill: noop },
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
@@ -307,6 +306,7 @@ async function mountOrders(all, options = {}) {
     );
   const counts = () => Object.fromEntries(seen.toolbar.tabs.items.map((item) => [item.key, item.count]));
   return {
+    view,
     seen,
     calls,
     inboxCalls,
@@ -371,6 +371,7 @@ test("Central: sem permissao de revisar, nenhum ticket e nenhuma consulta", asyn
   try {
     await h.settle();
     assert.deepEqual(h.inboxCalls, [], "a caixa foi consultada sem permissao");
+    assert.ok(!h.view.element.querySelector(".orders-brand-strip"), "faixa de falha sem permissao");
     assert.deepEqual(h.ticketIds(), []);
     assert.equal(h.counts().agora, 1, "sem permissao o numero deixou de ser exato");
     assert.equal(h.seen.toolbar.tabs.attention.count, 0);
@@ -386,6 +387,15 @@ test("Central: a caixa caida nao vira 'nenhum pedido' -- a aba Agora fica sem nu
     await h.settle();
     assert.deepEqual(h.ticketIds(), []);
     assert.equal(h.counts().agora, null, "a falha da caixa virou numero exato");
+    // A falha e DITA na fila (a caixa saiu da tela): faixa de alerta com o
+    // caminho de volta, que pede as duas filas de novo.
+    const faixa = h.view.element.querySelector('.orders-brand-strip.is-urgent[role="alert"]');
+    assert.ok(faixa, "a falha dos pedidos do link ficou muda");
+    assert.ok(faixa.textContent.startsWith("orders.storefrontInbox.loadFailed"), faixa.textContent);
+    const antes = h.inboxCalls.length;
+    await act(async () => faixa.querySelector("button").click());
+    await h.settle();
+    assert.ok(h.inboxCalls.length >= antes + 2, "o retry nao pediu as duas filas de novo");
   } finally {
     await h.cleanup();
   }
