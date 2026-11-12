@@ -337,7 +337,13 @@ test("I2: o numero da aba e o total do recorte do servidor, ou nao aparece", asy
     assert.equal(counts.agendados, null);
     assert.equal(counts.concluidos, 45);
     assert.ok(partial.pagerLabel(), "o paginador sumiu");
-    assert.doesNotMatch(partial.pagerLabel(), /ordersCount/, "o paginador afirmou um total parcial");
+    // O paginador anda pelo recorte do servidor: o total de `open` (40) e
+    // conhecido, mesmo sem a divisao exata entre Agora e Agendados.
+    assert.match(partial.pagerLabel() ?? "", /orders\.center\.ordersCount:\{"count":40\}/, "o paginador ficou sem o total conhecido do recorte");
+    // Na aba Agendados, o total de `open` nao e dela: sem numero.
+    await act(async () => partial.seen.toolbar.tabs.onSelect("agendados"));
+    await partial.settle();
+    assert.doesNotMatch(partial.pagerLabel() ?? "", /ordersCount/, "Agendados ganhou o total de Agora");
     // Na aba Concluidos, o total do recorte vai para o paginador.
     await act(async () => partial.seen.toolbar.tabs.onSelect("concluidos"));
     await partial.settle();

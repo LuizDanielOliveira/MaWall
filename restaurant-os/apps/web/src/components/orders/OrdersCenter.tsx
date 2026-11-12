@@ -1636,6 +1636,23 @@ export function OrdersCenter({
   ]);
   /** O numero da fila que esta na tela: a aba, ou as tres juntas na busca. */
   const queueCount = searching ? searchQueueCount(queueCounts) : queueCounts[tab];
+  /*
+   * O PAGINADOR ANDA PELO RECORTE DO SERVIDOR: sem a divisao exata entre Agora
+   * e Agendados, o "N pedidos" de Agora e o total de `open` (o que as setas
+   * percorrem, agendados inclusive). Agendados nao herda esse total: ele nao
+   * e dela. Atalho de tela e resposta anterior (placeholder) nao contam. O
+   * vazio continua lendo so o numero exato da aba (`queueCount`).
+   */
+  const pagerCount =
+    queueCount ??
+    (!searching &&
+    !chip &&
+    tab !== "agendados" &&
+    !listQuery.isPlaceholderData &&
+    listQuery.data?.queueView &&
+    listQuery.data.queueView === queueView
+      ? listQuery.data.total
+      : null);
 
   /*
    * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
@@ -2625,14 +2642,15 @@ export function OrdersCenter({
                   servidor, entao nenhum pedido do recorte fica sem caminho. */}
               {queue.showPager && (
                 <div className="orders-pagination">
-                  {/* A troca de pagina e anunciada; o N so quando e exato. */}
+                  {/* A troca de pagina e anunciada; o N so quando e exato
+                      (o da aba, ou o total do recorte que as setas andam). */}
                   <span className="orders-pagination-label" aria-live="polite">
                     {t("orders.center.pageOf", {
                       page: queue.page + 1,
                       total: queue.pages,
                     })}
-                    {queueCount !== null
-                      ? ` · ${t("orders.center.ordersCount", { count: queueCount })}`
+                    {pagerCount !== null
+                      ? ` · ${t("orders.center.ordersCount", { count: pagerCount })}`
                       : null}
                   </span>
                   <button
