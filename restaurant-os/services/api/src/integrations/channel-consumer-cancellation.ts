@@ -237,8 +237,9 @@ export async function loadConsumerCancellationCommands(
 /**
  * A linha do tempo GUARDADA no vinculo (`ChannelOrderLink.logisticsEvents`,
  * um Json), saneada: so entra evento com `fullCode` e `at` em texto. Mesma
- * leitura de `ChannelOrderReviewService.timelineOf`, para a LISTA de pedidos
- * poder resolver o cancelamento do cliente sem passar pelo servico de revisao.
+ * leitura para a logistica (`ChannelOrderReviewService`) e para a LISTA de
+ * pedidos, que resolve o cancelamento do cliente sem passar pelo servico de
+ * revisao.
  */
 export function storedLogisticsTimeline(
   stored: unknown,
