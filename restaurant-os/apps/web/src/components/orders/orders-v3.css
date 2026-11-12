@@ -2891,6 +2891,20 @@
   background: currentColor;
 }
 
+/* O tom do rotulo pelo estado, so na coluna da acao (prototipo): pedido e
+   sem resposta e nao avisado em alerta; negado e cancelado pelo parceiro em
+   perigo. Nunca o azul de informacao da folha da fila. */
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="REQUESTED"],
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="UNCONFIRMED_BY_PARTNER"],
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="NOT_DELIVERED_TO_PARTNER"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="REFUSED_BY_PARTNER"],
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="CANCELLED_BY_PARTNER"] {
+  color: var(--ros-danger-strong);
+}
+
 .orders-center .order-action > .order-detail-close {
   display: grid;
   place-items: center;

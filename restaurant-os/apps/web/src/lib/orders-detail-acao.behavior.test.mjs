@@ -596,3 +596,48 @@ test("4a: situacoes diferentes em duas pracas: 'Pronto · Bar' e 'Em preparo · 
   assert.ok(itens.includes(`${i18n.t("orders.itemStatus.ready")} · Bar`));
   assert.ok(itens.includes(`${i18n.t("orders.itemStatus.inPreparation")} · Cozinha`));
 });
+
+/*
+ * ITEM 1a: o rotulo do cancelamento na coluna da acao tem o tom do prototipo
+ * por estado, nunca o azul de informacao. O chip leva o estado cru.
+ */
+test("1a: o chip do cancelamento leva o estado, e a coluna pinta alerta ou perigo, sem azul", async () => {
+  const { readFileSync } = await import("node:fs");
+  await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({
+      cancellation: {
+        state: "REQUESTED", requestedAt: ago(2), requestedByName: "Luiz",
+        reason: "Item indisponivel", cancellationCode: "501", partnerReason: null, canReopen: false,
+      },
+    }),
+  );
+  const chip = findRecorded(temClasse("channel-cancellation-chip"));
+  assert.ok(chip, "o chip nao montou");
+  assert.equal(chip.props["data-state"], "REQUESTED");
+
+  const folha = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  )
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const regras = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, seletor, corpo]) => ({
+    seletor: seletor.trim(),
+    corpo,
+  }));
+  const daColuna = regras.filter(
+    ({ seletor }) => seletor.includes(".order-action") && seletor.includes(".channel-cancellation-chip"),
+  );
+  for (const { seletor, corpo } of daColuna) {
+    assert.ok(!/--ros-info/.test(corpo), `${seletor} pinta o rotulo de azul`);
+  }
+  const tomDe = (estado) =>
+    daColuna.find(({ seletor }) => seletor.includes(`[data-state="${estado}"]`))?.corpo ?? "";
+  for (const estado of ["REQUESTED", "UNCONFIRMED_BY_PARTNER", "NOT_DELIVERED_TO_PARTNER"]) {
+    assert.match(tomDe(estado), /color:\s*var\(--ros-warning-strong\)/, `${estado} sem o tom de alerta`);
+  }
+  for (const estado of ["REFUSED_BY_PARTNER", "CANCELLED_BY_PARTNER"]) {
+    assert.match(tomDe(estado), /color:\s*var\(--ros-danger-strong\)/, `${estado} sem o tom de perigo`);
+  }
+});

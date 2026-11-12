@@ -47,6 +47,10 @@ export function ChannelCancellationChip({
   return (
     <i
       className={`channel-cancellation-chip is-${chip.tone}`}
+      // O estado cru, para a coluna da acao pintar o tom do prototipo (o
+      // pedido e o silencio em alerta, a recusa e o parceiro em perigo) sem
+      // mudar o tom da tabela, que a fila tambem le.
+      data-state={state}
       // Recusa e nao-confirmacao sao ALERTAS: o pedido esta vivo no iFood.
       role={chip.tone === "alert" ? "status" : undefined}
     >
