@@ -1186,7 +1186,7 @@ export function OrderDetailPanel({
     (payment) =>
       payment.amountCents - (payment.reversals ?? []).reduce((sum, reversal) => sum + reversal.amountCents, 0) > 0,
   );
-  const hasLinks =
+  const hasPlaceLinks =
     Boolean(table?.id) ||
     hasKitchen ||
     hasBar ||
@@ -1713,6 +1713,12 @@ export function OrderDetailPanel({
         : null;
   const noRunNotice =
     nextAction.kind === "noRun" && noRunDismissedFor !== order.id;
+  // O atalho da Central de Rotas: a loja online sem corrida ou esperando o
+  // despacho (a saida e feita la), so com a secao alcancavel.
+  const deliveryLink =
+    Boolean(onGoToDelivery) &&
+    (nextAction.kind === "noRun" || awaitingStorefrontDispatch);
+  const hasLinks = hasPlaceLinks || deliveryLink;
   // O pedido esta PRONTO PARA SAIR pelo mesmo criterio da fila (`orderGroup`),
   // tirando as decisoes do iFood (disputa, cancelamento do cliente), que tem
   // lider proprio e nao dizem nada sobre a cozinha.
@@ -1776,6 +1782,14 @@ export function OrderDetailPanel({
    * sai. Sem permissao (nenhum lider) nada some (A2). Formulario vence.
    */
   const decisionInFront = leadKey === "dispute" || leadKey === "consumer";
+  /*
+   * DECISAO PENDENTE SEM PERMISSAO: o proximo passo continua liderando e
+   * nada da vez some (A2); saem so os codigos/entregador da faixa viva e o
+   * historico, que empurravam a coluna para a rolagem (medido: 104 px a mais
+   * em 1366x820 com o prazo grande).
+   */
+  const decisionLocked =
+    !decisionInFront && (disputePending || consumerPending);
   /*
    * O PRAZO GRANDE (Onda 2, 2a): rotulo e numero separados, no tamanho do
    * numero grande, so no prazo da decisao da FRENTE. Sem permissao (nenhum
@@ -2371,7 +2385,15 @@ export function OrderDetailPanel({
           ref={actionRef}
           tabIndex={-1}
           aria-label={t("orders.detail.actionAria")}
-          data-focus={actionFocus ? "form" : decisionInFront ? "decision" : undefined}
+          data-focus={
+            actionFocus
+              ? "form"
+              : decisionInFront
+                ? "decision"
+                : decisionLocked
+                  ? "locked"
+                  : undefined
+          }
         >
           {/* Fechar: no canto da coluna, na linha do rotulo pequeno, sem
               fileira propria. A situacao do pedido ja esta no caminho. */}
@@ -2531,18 +2553,16 @@ export function OrderDetailPanel({
                 <strong className="order-action-big">{leadClock.value}</strong>
               </div>
             )}
-            {/* LOJA ONLINE SEM CORRIDA OU ESPERANDO DESPACHO (3a): a saida e
-                feita na Central de Rotas. Sem corrida, o aviso pede o
-                "Entendi"; o atalho so com a secao alcancavel. */}
-            {noRunNotice || (awaitingStorefrontDispatch && onGoToDelivery) ? (
+            {/* LOJA ONLINE SEM CORRIDA (3a): o aviso pede o "Entendi". O
+                atalho para a Central de Rotas mora no pe, com os outros
+                atalhos (na pilha ele empurrava a coluna para a rolagem). */}
+            {noRunNotice ? (
               <section className="order-detail-section order-storefront-run">
-                {noRunNotice ? (
-                  <p className="channel-logistics-hint">
-                    {t("orders.storefrontInbox.noRunBody", {
-                      name: order.customerName ?? "",
-                    })}
-                  </p>
-                ) : null}
+                <p className="channel-logistics-hint">
+                  {t("orders.storefrontInbox.noRunBody", {
+                    name: order.customerName ?? "",
+                  })}
+                </p>
                 <div className="order-review-actions">
                   {noRunNotice ? (
                     <button
@@ -2556,15 +2576,6 @@ export function OrderDetailPanel({
                       }}
                     >
                       {t("orders.storefrontInbox.noRunDismiss")}
-                    </button>
-                  ) : null}
-                  {onGoToDelivery ? (
-                    <button
-                      type="button"
-                      className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
-                      onClick={onGoToDelivery}
-                    >
-                      {t("nav.delivery.label")}
                     </button>
                   ) : null}
                 </div>
@@ -3946,6 +3957,12 @@ export function OrderDetailPanel({
                     {t("orders.detail.openTable")}
                   </button>
                 )}
+                {deliveryLink && onGoToDelivery ? (
+                  <button type="button" onClick={onGoToDelivery}>
+                    <Truck size={14} aria-hidden="true" />
+                    {t("nav.delivery.label")}
+                  </button>
+                ) : null}
                 {hasKitchen && (
                   <button type="button" onClick={onGoToKitchen}>
                     <ChefHat size={14} aria-hidden="true" />

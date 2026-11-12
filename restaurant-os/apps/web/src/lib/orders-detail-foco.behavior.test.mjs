@@ -408,17 +408,29 @@ test("2b: disputa acionavel na frente: data-focus='decision', e a folha esconde 
   assert.equal(acao().getAttribute("data-focus"), null, "respondida, a decisao continuou tomando a coluna");
 });
 
-test("2b: sem permissao para a disputa, nada some: sem data-focus, prazo grande e 'Avisar pronto' lider", async (t) => {
+test("2b: sem permissao para a disputa, o proximo passo fica: 'Avisar pronto' lider, prazo grande, so faixa viva e historico saem", async (t) => {
   const view = await montar(t, {
     order: pedido(),
     logistics: logistica({ dispute: disputa() }),
     props: { canCancel: false },
   });
-  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), null);
+  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), "locked");
   assert.ok(view.document.querySelector(".channel-dispute-deadline"), "sem permissao o prazo deixou de ser grande");
   const lideres = view.leads();
   assert.equal(lideres.length, 1);
   assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
+
+  // A folha, com a decisao travada, nunca esconde o proximo passo nem o pe.
+  const folha = await folhaV3();
+  const travados = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , corpo]) => /display:\s*none/.test(corpo))
+    .flatMap(([, seletores]) => seletores.split(",").map((s) => s.trim()))
+    .filter((seletor) => seletor.includes('.order-action[data-focus="locked"]'));
+  assert.ok(travados.some((s) => s.endsWith(".channel-live-strip")), "a faixa viva continua empurrando a coluna");
+  assert.ok(travados.some((s) => s.endsWith(".order-timeline")), "o historico continua empurrando a coluna");
+  for (const s of travados) {
+    assert.ok(!/channel-ready|order-action-foot|order-production-card/.test(s), `${s} esconde o que a regra A2 manda manter`);
+  }
 });
 
 test("2b: formulario aberto vence a decisao: data-focus='form'", async (t) => {

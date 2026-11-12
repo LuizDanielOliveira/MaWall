@@ -3616,3 +3616,10 @@
 .orders-center .order-action[data-focus="decision"] > .order-action-foot {
   display: none;
 }
+
+/* Decisao pendente SEM permissao: o proximo passo e o pe ficam (A2); saem
+   so a faixa viva e o historico, para a coluna caber sem rolar. */
+.orders-center .order-action[data-focus="locked"] .order-detail-body > .order-detail-section.channel-live-strip,
+.orders-center .order-action[data-focus="locked"] .order-timeline {
+  display: none;
+}
