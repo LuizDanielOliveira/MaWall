@@ -63,6 +63,10 @@ const ptBROrdersQueue = {
       stampPaid: "PAGO NO LINK",
       /** O carimbo do papel: cobrar na porta. */
       stampCollect: "COBRAR {{amount}}",
+      /** O carimbo do papel: a forma é online e o dinheiro ainda não caiu. */
+      stampPending: "PAGAMENTO PENDENTE",
+      /** PROVISÓRIO (o dono ainda aprova): a nota do pendente. */
+      pendingNote: "O cliente escolheu pagar no link e o pagamento ainda não caiu.",
       /** O ticket não tem código antes do aceite: o nome diz de quem é. */
       rejectTitle: "Recusar o pedido de {{name}}?",
       rejectNote:
@@ -70,6 +74,35 @@ const ptBROrdersQueue = {
       /** Falha do aceite ou da recusa sem frase melhor do servidor. */
       acceptFailed: "Não foi possível aceitar o pedido. Tente de novo.",
       rejectFailed: "Não foi possível recusar o pedido. Tente de novo.",
+    },
+    /**
+     * Como o pedido da loja online já aceito foi pago, na comanda (PR S2;
+     * `components/orders/link-payment.ts`). Textos do protótipo aprovado
+     * (`loja-dinheiro` e a entrega paga no link). Os carimbos são os de
+     * `ticketSheet`.
+     */
+    linkPay: {
+      method: {
+        cash: "Dinheiro",
+        card: "Cartão",
+        pix: "Pix",
+        voucher: "Vale",
+      },
+      where: {
+        delivery: "na entrega",
+        pickup: "na retirada",
+      },
+      /** "Pix — já pago no link." */
+      paidNote: "{{method}} — já pago no link.",
+      /** PROVISÓRIO (o dono ainda aprova): pago no provedor, a conta com saldo. */
+      paidUnsettledNote:
+        "Pago no link. A conta ainda não registrou: conferir no caixa antes de cobrar.",
+      /** PROVISÓRIO (o dono ainda aprova): a forma online sem o dinheiro confirmado. */
+      pendingNote: "{{method}} no link ainda não confirmado.",
+      /** "Cartão na entrega." */
+      collectNote: "{{method}} {{where}}.",
+      /** "Dinheiro na entrega. Troco para R$ 100,00 — levar R$ 35,10." */
+      collectNoteChange: "{{method}} {{where}}. Troco para {{tendered}} — levar {{change}}.",
     },
   },
 } as const;
