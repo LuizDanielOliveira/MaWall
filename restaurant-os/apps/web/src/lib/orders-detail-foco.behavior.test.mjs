@@ -363,3 +363,66 @@ test("4c: o atraso e anunciado uma vez; os minutos andam fora da regiao viva", a
   assert.equal(depois.textContent, antes.viva, "o texto da regiao viva mudou com o minuto");
   assert.ok(linha().textContent !== antes.linha, "os minutos visiveis nao andaram");
 });
+
+/*
+ * 2b (D5): A DECISAO DO iFOOD NA FRENTE TOMA A COLUNA. Por atributo e CSS (os
+ * nos ficam no DOM, na ordem que os contratos prendem). jsdom nao calcula
+ * `display` de folha externa: prova-se o par atributo no DOM + regra na folha.
+ */
+const folhaV3 = async () => {
+  const { readFileSync } = await import("node:fs");
+  return readFileSync(new URL("../components/orders/orders-v3.css", import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+};
+
+test("2b: disputa acionavel na frente: data-focus='decision', e a folha esconde producao, faixa viva, pronto, historico e pe", async (t) => {
+  const respostas = [];
+  const view = await montar(t, {
+    order: pedido(),
+    logistics: logistica({ dispute: disputa() }),
+    api: {
+      respondChannelDispute: async (_token, disputeId, response) => {
+        respostas.push({ disputeId, response });
+        return { ok: true };
+      },
+    },
+  });
+  const acao = () => view.document.querySelector(".order-action");
+  assert.equal(acao().getAttribute("data-focus"), "decision", "a decisao na frente nao tomou a coluna");
+  // Os nos continuam no DOM (contratos de ordem): so a folha os esconde.
+  assert.ok(view.button(i18n.t("orders.channelReady.button")), "o Avisar pronto saiu do DOM");
+
+  const folha = await folhaV3();
+  const escondidos = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , corpo]) => /display:\s*none/.test(corpo))
+    .flatMap(([, seletores]) => seletores.split(",").map((s) => s.trim()))
+    .filter((seletor) => seletor.includes('.order-action[data-focus="decision"]'));
+  for (const peca of [".order-production-card", "> .channel-ready", ".channel-live-strip", ".order-timeline", "> .order-action-foot"]) {
+    assert.ok(escondidos.some((seletor) => seletor.endsWith(peca)), `a folha nao esconde ${peca} com a decisao na frente`);
+  }
+
+  // Respondida pelo Aceitar direto, a decisao sai e a coluna volta.
+  await view.click(view.button(i18n.t("orders.channelDispute.accept")));
+  assert.equal(respostas.length, 1, "a resposta nao saiu");
+  assert.equal(acao().getAttribute("data-focus"), null, "respondida, a decisao continuou tomando a coluna");
+});
+
+test("2b: sem permissao para a disputa, nada some: sem data-focus, prazo grande e 'Avisar pronto' lider", async (t) => {
+  const view = await montar(t, {
+    order: pedido(),
+    logistics: logistica({ dispute: disputa() }),
+    props: { canCancel: false },
+  });
+  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), null);
+  assert.ok(view.document.querySelector(".channel-dispute-deadline"), "sem permissao o prazo deixou de ser grande");
+  const lideres = view.leads();
+  assert.equal(lideres.length, 1);
+  assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
+});
+
+test("2b: formulario aberto vence a decisao: data-focus='form'", async (t) => {
+  const view = await montar(t, { order: pedido(), logistics: logistica({ dispute: disputa() }) });
+  await view.click(view.button(i18n.t("orders.channelDispute.reject")));
+  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), "form");
+});

@@ -1737,6 +1737,15 @@ export function OrderDetailPanel({
     partnerCancelFormOpen || cancelFormOpen || rejectFormOpen || disputeFormOpen;
   const showPath = !actionFocus && !disputePending && !consumerPending;
   /*
+   * A DECISAO DO iFOOD NA FRENTE TOMA A COLUNA (Onda 2, 2b; D5): com a
+   * disputa ou o pedido do cliente ACIONAVEL na frente, saem de cena a
+   * producao, a faixa viva (codigos, entregador), o "Avisar pronto"/"Saiu para
+   * entrega", o historico e o pe -- so por atributo e CSS: os nos continuam no
+   * DOM, na ordem que os contratos prendem, e voltam sozinhos quando a decisao
+   * sai. Sem permissao (nenhum lider) nada some (A2). Formulario vence.
+   */
+  const decisionInFront = leadKey === "dispute" || leadKey === "consumer";
+  /*
    * O PRAZO GRANDE (Onda 2, 2a): rotulo e numero separados, no tamanho do
    * numero grande, so no prazo da decisao da FRENTE. Sem permissao (nenhum
    * lider) o prazo continua grande: e o fato mais urgente da coluna. Com
@@ -2327,7 +2336,7 @@ export function OrderDetailPanel({
           ref={actionRef}
           tabIndex={-1}
           aria-label={t("orders.detail.actionAria")}
-          data-focus={actionFocus ? "form" : undefined}
+          data-focus={actionFocus ? "form" : decisionInFront ? "decision" : undefined}
         >
           {/* Fechar: no canto da coluna, na linha do rotulo pequeno, sem
               fileira propria. A situacao do pedido ja esta no caminho. */}

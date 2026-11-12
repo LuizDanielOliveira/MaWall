@@ -3602,3 +3602,14 @@
 .orders-center .order-action[data-focus="form"] > .order-action-foot {
   display: none;
 }
+
+/* DECISAO NA FRENTE (Onda 2, 2b): a disputa ou o pedido do cliente
+   acionavel toma a coluna como no prototipo. O caminho e o relogio ja saem
+   pelo JSX; o resto sai aqui e volta sozinho quando a decisao sai. */
+.orders-center .order-action[data-focus="decision"] .order-production-card,
+.orders-center .order-action[data-focus="decision"] .order-detail-body > .channel-ready,
+.orders-center .order-action[data-focus="decision"] .order-detail-body > .order-detail-section.channel-live-strip,
+.orders-center .order-action[data-focus="decision"] .order-timeline,
+.orders-center .order-action[data-focus="decision"] > .order-action-foot {
+  display: none;
+}
