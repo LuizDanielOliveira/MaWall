@@ -63,6 +63,38 @@ export function formatCashDate(t: Translator, value?: string | null) {
   return formatDateTime(value);
 }
 
+/**
+ * A recusa de uma conta pendente, dita NA LINHA dela (nunca o texto cru do
+ * servidor: ele vem em portugues ate no en-US e passa de duas linhas).
+ * Os codigos sao os do contrato do #523 (`PATCH /bills/:id/close` com
+ * `voidCancelledDelivery` e o "Receber mesmo assim"). `BILL_HAS_PAYMENT` cobre
+ * tambem o CAS que perdeu a corrida (a conta mudou no meio). 409 sem frase
+ * propria → "a conta mudou"; o resto → o tradutor de sempre da tela.
+ */
+const PENDING_BILL_CODES: Record<string, string> = {
+  BILL_HAS_PAYMENT: "cash.pending.errors.hasPayment",
+  DELIVERY_NOT_CANCELLED: "cash.pending.errors.deliveryNotCancelled",
+  BILL_REFUND_IN_PROGRESS: "cash.pending.errors.refundInProgress",
+  PIX_CHARGE_ACTIVE: "cash.pending.errors.onlineChargeActive",
+  ORDER_EDIT_CHANNEL: "cash.pending.errors.channelOrder",
+  ORDER_EDIT_PREPAID: "cash.pending.errors.prepaidOrder",
+  ORDER_EDIT_ITEM_DELIVERED: "cash.pending.errors.itemDelivered",
+  DELIVERY_CANCELLED_PAYMENT_BLOCKED: "cash.pending.errors.deliveryCancelledBlocked",
+};
+
+export function pendingBillNotice(t: Translator, error: unknown): string {
+  const payload = (error as { payload?: unknown } | null)?.payload;
+  const code = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? (payload as { code?: unknown }).code
+    : null;
+  if (typeof code === "string" && PENDING_BILL_CODES[code]) return t(PENDING_BILL_CODES[code]);
+  if ((error as { status?: unknown } | null)?.status === 409) {
+    const key = typeof code === "string" ? `operatorErrors.codes.${code}` : null;
+    if (!key || t(key) === key) return t("cash.pending.errors.billChanged");
+  }
+  return getCashErrorMessage(t, error);
+}
+
 export function getCashErrorMessage(t: Translator, error: unknown) {
   return operatorErrorMessage(error, t, t("cash.common.operationError"));
 }

@@ -1,0 +1,69 @@
+/*
+ * AS CONTAS PENDENTES DO CAIXA (#523) — o que o substrato legado nao tinha.
+ * So tokens V2 (`--ros-*`): o substrato legado da tela so pode encolher.
+ */
+
+/* Os dois botoes da confirmacao do "Fechar sem receber": da casa, >= 44 px. */
+.cash-pending-confirm p {
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  color: var(--ros-text);
+}
+
+.cash-pending-confirm button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 16px;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cash-pending-confirm .cash-pending-confirm-go {
+  border-color: var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.cash-pending-confirm button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Um anel so: o do token, sem o outline global por cima. */
+.cash-pending-confirm button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* A recusa do servidor, na linha da conta (<= 2 linhas a 360 px). */
+.cash-pending-notice {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ros-danger-strong);
+}
+
+/* A dica abaixo das formas: nunca menos de 12 px (vence a regra global de
+   0,6875rem por especificidade, nao pela ordem de carga da folha). */
+.cash-pending .cash-pending-methods small {
+  font-size: var(--ros-text-xs);
+}
+
+@media (forced-colors: active) {
+  .cash-pending-confirm button:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

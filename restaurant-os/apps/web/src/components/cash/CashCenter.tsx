@@ -84,6 +84,7 @@ import {
   formatCashMoney,
   getCashErrorMessage,
   paymentMethodLabel,
+  pendingBillNotice,
   type Translator,
 } from "./cash.utils";
 import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
@@ -528,18 +529,20 @@ export function CashCenter({
    * "Fechar sem receber" a conta de uma entrega cancelada, sem pagamento: o
    * servidor a cancela pelo CAS de `paidCents: 0` e ela sai das pendentes.
    */
-  async function voidPendingBill(billId: string) {
+  async function voidPendingBill(billId: string): Promise<string | null> {
     if (!token || !canCloseBill || pendingBillInFlight.current ||
-      !requireCashAuthority(pendingBillsAuthorityKnown)) return;
+      !requireCashAuthority(pendingBillsAuthorityKnown)) return null;
     const bill = pendingBillsQuery.data?.bills.find((entry) => entry.id === billId);
-    if (!bill?.deliveryCancelled || bill.paidCents > 0) return;
+    if (!bill?.deliveryCancelled || bill.paidCents > 0) return null;
     pendingBillInFlight.current = true;
     setLinkingBusy(true);
     try {
       updatePendingBalance(await api.closeBill(token, billId, { voidCancelledDelivery: true }));
       setMessage(t("cash.pending.voidedSuccess"));
+      return null;
     } catch (error) {
-      setMessage(getCashErrorMessage(t, error));
+      // A recusa e da LINHA: dita nela, nunca no aviso do topo.
+      return pendingBillNotice(t, error);
     } finally {
       await refresh().catch(() => undefined);
       pendingBillInFlight.current = false;
@@ -549,7 +552,7 @@ export function CashCenter({
 
   /** Register only the displayed target. Closing has a separate recovery action. */
   async function settlePendingBill(billId: string, method: PaymentMethod, target: BillPaymentTarget,
-    acknowledgeCancelledDelivery = false) {
+    acknowledgeCancelledDelivery = false): Promise<boolean | string> {
     if (!token || !canReceiveBill || pendingBillInFlight.current ||
       !requireCashAuthority(pendingBillsAuthorityKnown) || target.amountCents <= 0) return false;
     pendingBillInFlight.current = true;
@@ -582,12 +585,13 @@ export function CashCenter({
       }
       return true;
     } catch (error) {
-      setMessage(registered
-        ? t(registered.paidCents >= registered.totalCents ? "cash.pending.closePending" : "cash.pending.recordedRefreshPending", {
-          detail: getCashErrorMessage(t, error),
-        })
-        : getCashErrorMessage(t, error));
-      return Boolean(registered);
+      // Nada registrado: a recusa volta para a LINHA (string). Registrado e o
+      // passo seguinte falhou: o aviso de sempre, que diz o que ja entrou.
+      if (!registered) return pendingBillNotice(t, error);
+      setMessage(t(registered.paidCents >= registered.totalCents ? "cash.pending.closePending" : "cash.pending.recordedRefreshPending", {
+        detail: getCashErrorMessage(t, error),
+      }));
+      return true;
     } finally {
       await refresh().catch(() => undefined);
       pendingBillInFlight.current = false;
@@ -1068,7 +1072,7 @@ export function CashCenter({
                 onLoadBill={(billId) => api.bill(token as string, billId)}
                 onSettle={settlePendingBill}
                 onCloseBill={(billId) => void closePendingBill(billId)}
-                onVoidBill={(billId) => void voidPendingBill(billId)}
+                onVoidBill={voidPendingBill}
                 onOpenBill={(bill) => {
                   // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
                   // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.

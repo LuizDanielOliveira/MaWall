@@ -1,5 +1,6 @@
 import "./substrate.css";
-import { useState } from "react";
+import "./pending-bills-v2.css";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
@@ -47,6 +48,25 @@ const QUICK_METHODS: PaymentMethod[] = [
   "PIX_EXTERNAL",
 ];
 
+/**
+ * O 2o TOQUE SO VALE DEPOIS DE UMA JANELA. "Armar" e "Confirmar" moram no
+ * mesmo lugar (o chip da forma; o botao que abriu a confirmacao do "Fechar sem
+ * receber" fica logo acima do "Confirmar"): um duplo clique armava e ja
+ * registrava dinheiro. O toque que confirma precisa vir 400 ms depois de armar
+ * e nunca como 2o clique de um duplo clique (`detail >= 2`).
+ */
+const CONFIRM_WINDOW_MS = 400;
+function confirmTooSoon(event: { detail: number }, armedAt: number) {
+  return event.detail >= 2 || Date.now() - armedAt < CONFIRM_WINDOW_MS;
+}
+
+/** A parte da divisao (ou o consumo fora dela) e o valor que o chip armado vale. */
+function targetKey(target: BillPaymentTarget) {
+  return `${target.billSplitId ?? ""}:${target.amountCents}`;
+}
+
+type Armed = { billId: string; target: string; method: PaymentMethod; at: number };
+
 export function PendingBillsPanel({
   bills,
   remainingCents,
@@ -65,10 +85,12 @@ export function PendingBillsPanel({
   canReceive: boolean;
   canClose: boolean;
   onLoadBill: (billId: string) => Promise<Bill>;
+  /** `true`: registrado; `false`: nada a dizer; texto: a recusa, dita na linha. */
   onSettle: (billId: string, method: PaymentMethod, target: BillPaymentTarget,
-    acknowledgeCancelledDelivery?: boolean) => Promise<boolean>;
+    acknowledgeCancelledDelivery?: boolean) => Promise<boolean | string>;
   onCloseBill: (billId: string) => void;
-  onVoidBill: (billId: string) => void;
+  /** Devolve a recusa (dita na linha) ou `null`. */
+  onVoidBill: (billId: string) => Promise<string | null>;
   onOpenBill: (bill: PendingBill) => void;
 }) {
   const { t } = useTranslation();
@@ -77,19 +99,37 @@ export function PendingBillsPanel({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
-  // Confirmacao no proprio elemento: o 1o toque arma, o 2o executa.
-  const [armedMethod, setArmedMethod] = useState<PaymentMethod | null>(null);
-  const [voidArmed, setVoidArmed] = useState<string | null>(null);
+  // Confirmacao no proprio elemento: o 1o toque arma, o 2o (depois da janela) executa.
+  // O armado vale para UMA conta, UMA parte e UM valor: trocou qualquer um, desarma.
+  const [armed, setArmed] = useState<Armed | null>(null);
+  const [voidArmed, setVoidArmed] = useState<{ billId: string; at: number } | null>(null);
+  // A recusa do servidor, dita na linha da conta (nunca no aviso do topo).
+  const [notice, setNotice] = useState<{ billId: string; text: string } | null>(null);
+  // Abriu a confirmacao: o foco vai para o "Voltar" (o lado seguro; o Esc mora no
+  // grupo). Desfez: volta ao botao que a abriu.
+  const backRef = useRef<HTMLButtonElement | null>(null);
+  const voidButtons = useRef(new Map<string, HTMLButtonElement>());
+  const confirming = voidArmed?.billId ?? null;
+  useEffect(() => {
+    if (confirming) backRef.current?.focus();
+  }, [confirming]);
+
+  function cancelVoid(billId: string) {
+    setVoidArmed(null);
+    // O botao volta a valer no proximo render; o foco vai depois dele.
+    window.setTimeout(() => voidButtons.current.get(billId)?.focus(), 0);
+  }
 
   async function expand(billId: string) {
     if (busy || loading || !canReceive) return;
+    setArmed(null);
     if (expanded === billId) {
       setExpanded(null);
       return;
     }
     setExpanded(billId);
-    setArmedMethod(null);
     setVoidArmed(null);
+    setNotice(null);
     setDetail(null);
     setLoadError(null);
     setTargetId(null);
@@ -163,14 +203,23 @@ export function PendingBillsPanel({
                     <ChevronDown size={13} className={open ? "is-open" : ""} />
                   </button>
                 )}
-                {canVoid && voidArmed !== bill.id && (
+                {canVoid && (
+                  // Fica no lugar (desligado) enquanto confirma: nada desliza para
+                  // baixo do 2o clique de um duplo clique.
                   <button
                     type="button"
                     className="cash-pending-void"
-                    disabled={busy}
+                    ref={(node) => {
+                      if (node) voidButtons.current.set(bill.id, node);
+                      else voidButtons.current.delete(bill.id);
+                    }}
+                    disabled={busy || voidArmed?.billId === bill.id}
+                    aria-expanded={voidArmed?.billId === bill.id}
                     onClick={() => {
                       setExpanded(null);
-                      setVoidArmed(bill.id);
+                      setArmed(null);
+                      setNotice(null);
+                      setVoidArmed({ billId: bill.id, at: Date.now() });
                     }}
                   >
                     {t("cash.pending.voidBill")}
@@ -196,25 +245,49 @@ export function PendingBillsPanel({
                 </button>
               </div>
 
-              {canVoid && voidArmed === bill.id && (
-                <div className="cash-pending-confirm" role="group">
+              {canVoid && voidArmed?.billId === bill.id && (
+                <div
+                  className="cash-pending-confirm"
+                  role="group"
+                  aria-label={t("cash.pending.voidBill")}
+                  onKeyDown={(event) => {
+                    // Esc desfaz como o "Voltar": sem efeito nenhum.
+                    if (event.key !== "Escape") return;
+                    event.stopPropagation();
+                    cancelVoid(bill.id);
+                  }}
+                >
                   <p>{t("cash.pending.voidConfirm", { amount: formatCashMoney(bill.remainingCents) })}</p>
                   <button
                     type="button"
-                    className="cash-pending-void"
+                    className="cash-pending-confirm-go"
                     disabled={busy}
-                    onClick={() => {
+                    onClick={async (event) => {
+                      // A unica barreira antes de perdoar a conta: nunca o 2o clique
+                      // de um duplo clique vindo do botao que abriu a confirmacao.
+                      if (!voidArmed || confirmTooSoon(event, voidArmed.at)) return;
                       setVoidArmed(null);
-                      onVoidBill(bill.id);
+                      const refusal = await onVoidBill(bill.id);
+                      if (refusal) setNotice({ billId: bill.id, text: refusal });
                     }}
                   >
-                    {busy ? <Loader2 size={13} className="ndl-spin" /> : null}
+                    {busy ? <Loader2 size={14} className="ndl-spin" /> : null}
                     {t("cash.pending.voidConfirmAction")}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => setVoidArmed(null)}>
+                  <button
+                    type="button"
+                    className="cash-pending-confirm-back"
+                    ref={backRef}
+                    disabled={busy}
+                    onClick={() => cancelVoid(bill.id)}
+                  >
                     {t("cash.pending.voidBack")}
                   </button>
                 </div>
+              )}
+
+              {notice?.billId === bill.id && (
+                <p className="cash-pending-notice" role="alert">{notice.text}</p>
               )}
 
               {open && bill.remainingCents > 0 && (
@@ -227,7 +300,10 @@ export function PendingBillsPanel({
                       <select
                         value={target.billSplitId ?? ''}
                         disabled={busy || !canReceive}
-                        onChange={(event) => setTargetId(event.target.value)}
+                        onChange={(event) => {
+                          setArmed(null);
+                          setTargetId(event.target.value);
+                        }}
                       >
                         {targets.map((candidate, index) => (
                           <option key={candidate.billSplitId ?? 'unallocated'} value={candidate.billSplitId ?? ''}>
@@ -248,27 +324,35 @@ export function PendingBillsPanel({
                   </p>
                   <div>
                     {QUICK_METHODS.map((method) => {
-                      const armed = cancelled && armedMethod === method;
+                      const key = targetKey(target);
+                      const isArmed = cancelled && armed !== null && armed.billId === bill.id &&
+                        armed.target === key && armed.method === method;
                       return (
                         <button
                           key={method}
                           type="button"
-                          className={armed ? "cash-pending-armed" : undefined}
-                          aria-pressed={cancelled ? armed : undefined}
+                          className={isArmed ? "cash-pending-armed" : undefined}
+                          aria-pressed={cancelled ? isArmed : undefined}
                           disabled={busy || !canReceive}
-                          onClick={async () => {
-                            if (cancelled && !armed) {
-                              setArmedMethod(method);
+                          onBlur={isArmed ? () => setArmed(null) : undefined}
+                          onClick={async (event) => {
+                            if (cancelled && !isArmed) {
+                              setNotice(null);
+                              setArmed({ billId: bill.id, target: key, method, at: Date.now() });
                               return;
                             }
-                            setArmedMethod(null);
-                            if (await onSettle(bill.id, method, target, cancelled)) setExpanded(null);
+                            if (isArmed && armed && confirmTooSoon(event, armed.at)) return;
+                            setArmed(null);
+                            setNotice(null);
+                            const outcome = await onSettle(bill.id, method, target, cancelled);
+                            if (outcome === true) setExpanded(null);
+                            else if (typeof outcome === "string") setNotice({ billId: bill.id, text: outcome });
                           }}
                         >
                           {busy ? (
                             <Loader2 size={13} className="ndl-spin" />
                           ) : null}
-                          {armed
+                          {isArmed
                             ? t("cash.pending.confirmMethod", { method: paymentMethodLabel(t, method) })
                             : paymentMethodLabel(t, method)}
                         </button>
