@@ -4,11 +4,15 @@ import {
   PaymentChargeRail,
   PublicOrderPaymentIntent,
 } from '@prisma/client';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   REFUND_ATTEMPT_PREFIX,
   REFUND_UNSETTLED_PREFIX,
 } from '../payments/payment-attention.query';
 import {
+  LEGACY_REFUND_ATTEMPT_PREFIX,
+  LEGACY_REFUND_UNSETTLED_PREFIX,
   linkPaymentOf,
   loadOnlinePaid,
   loadOrderLinkPayments,
@@ -219,9 +223,9 @@ describe('loadOnlinePaid: o que conta como pago online', () => {
       target('pix', PublicOrderPaymentIntent.PIX_ONLINE),
     ]);
 
-    // Os prefixos vem de onde ja moram (`payment-attention.query.ts`, cuja
-    // spec os confere contra `payment-charges.service.ts`), e o nulo tem ramo
-    // proprio: sem ele, NOT (null LIKE ...) tiraria a cobranca sem marcador.
+    // Os prefixos sao os de `payment-attention.query.ts` (cuja spec os confere
+    // contra `payment-charges.service.ts`), e o nulo tem ramo proprio: sem
+    // ele, NOT (null LIKE ...) tiraria a cobranca sem marcador.
     expect(whereOf(findMany).AND).toEqual([
       {
         OR: [
@@ -237,6 +241,21 @@ describe('loadOnlinePaid: o que conta como pago online', () => {
     ]);
     expect(REFUND_ATTEMPT_PREFIX).toBe('REFUND_ATTEMPT:');
     expect(REFUND_UNSETTLED_PREFIX).toBe('REFUND_UNSETTLED:');
+  });
+
+  it('a copia dos marcadores e igual a original, e o modulo so importa do Prisma', () => {
+    // A copia existe para o modulo nao importar de `payments/`: esse import
+    // fecha um ciclo (cobrancas -> contas -> pedidos -> aqui -> cobrancas) e a
+    // API nao sobe. As duas metades sao medidas: o valor e o import.
+    expect(LEGACY_REFUND_ATTEMPT_PREFIX).toBe(REFUND_ATTEMPT_PREFIX);
+    expect(LEGACY_REFUND_UNSETTLED_PREFIX).toBe(REFUND_UNSETTLED_PREFIX);
+
+    const source = readFileSync(
+      join(__dirname, 'order-link-payment.ts'),
+      'utf8',
+    );
+    const imports = [...source.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
+    expect(imports).toEqual(['@prisma/client']);
   });
 
   it('nenhum ticket online: nenhuma consulta', async () => {

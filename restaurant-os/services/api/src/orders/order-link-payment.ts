@@ -5,10 +5,22 @@ import {
   PublicOrderPaymentIntent,
   type Prisma,
 } from '@prisma/client';
-import {
-  REFUND_ATTEMPT_PREFIX,
-  REFUND_UNSETTLED_PREFIX,
-} from '../payments/payment-attention.query';
+
+/**
+ * OS MARCADORES DO ESTORNO ANTIGO, COPIADOS DE PROPOSITO.
+ *
+ * Eles moram em `payments/payment-attention.query.ts`, mas importar de la traz
+ * `payment-charges.service.ts` para dentro do fecho de `OrdersService`, e isso
+ * fecha um ciclo de import (cobrancas -> contas -> pedidos -> este arquivo ->
+ * cobrancas): `BillsService` chega indefinido ao construtor de
+ * `PaymentChargesService` e a API nao sobe (`grafo-de-injecao.spec.ts` pega).
+ * Por isso este modulo so importa do Prisma. A copia e medida:
+ * `order-link-payment.spec.ts` exige que ela seja igual a de
+ * `payment-attention.query.ts`, cuja spec a confere contra
+ * `payment-charges.service.ts`.
+ */
+export const LEGACY_REFUND_ATTEMPT_PREFIX = 'REFUND_ATTEMPT:';
+export const LEGACY_REFUND_UNSETTLED_PREFIX = 'REFUND_UNSETTLED:';
 
 /**
  * COMO O PEDIDO DO LINK FOI PAGO, NA LISTA E NO DETALHE (Onda 2, PR S2).
@@ -175,8 +187,8 @@ export async function loadOnlinePaid(
             { settleError: null },
             {
               NOT: [
-                { settleError: { startsWith: REFUND_ATTEMPT_PREFIX } },
-                { settleError: { startsWith: REFUND_UNSETTLED_PREFIX } },
+                { settleError: { startsWith: LEGACY_REFUND_ATTEMPT_PREFIX } },
+                { settleError: { startsWith: LEGACY_REFUND_UNSETTLED_PREFIX } },
               ],
             },
           ],
