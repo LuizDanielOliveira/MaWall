@@ -261,7 +261,13 @@ describe('OrdersService com view', () => {
 
     await service.findAll(
       user as never,
-      { view: 'done', search: 'ana', page: 1, limit: 30 } as never,
+      {
+        view: 'done',
+        search: 'ana',
+        from: '2026-11-12T03:00:00.000Z',
+        page: 1,
+        limit: 30,
+      } as never,
     );
 
     const where = findMany.mock.calls[0][0].where;
@@ -307,7 +313,10 @@ describe('OrdersService com view', () => {
     expect(groupBy.mock.calls[0][0].where.AND).toHaveLength(2);
     expect(count.mock.calls[0][0].where.AND).toHaveLength(2);
 
-    await service.summary(user as never, { view: 'open' } as never);
+    await service.summary(
+      user as never,
+      { view: 'open', from: '2026-11-12T03:00:00.000Z' } as never,
+    );
     const groupAnd = groupBy.mock.calls[1][0].where.AND;
     const lateAnd = count.mock.calls[1][0].where.AND;
     expect(groupAnd).toHaveLength(3);
@@ -359,4 +368,29 @@ describe('escopo das subconsultas do recorte', () => {
       }
     },
   );
+});
+
+describe('view exige o inicio do periodo (C)', () => {
+  it('lista e resumo com view e sem from respondem 400 sem consultar nada', async () => {
+    const { service, findMany, count, groupBy, journalFindMany } =
+      serviceWith();
+
+    await expect(
+      service.findAll(user as never, { view: 'open' } as never),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_VIEW_REQUIRES_FROM' } });
+    await expect(
+      service.summary(user as never, { view: 'done' } as never),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_VIEW_REQUIRES_FROM' } });
+
+    expect(findMany).not.toHaveBeenCalled();
+    expect(count).not.toHaveBeenCalled();
+    expect(groupBy).not.toHaveBeenCalled();
+    expect(journalFindMany).not.toHaveBeenCalled();
+  });
+
+  it('sem view, from continua opcional', async () => {
+    const { service, findMany } = serviceWith();
+    await service.findAll(user as never, {} as never);
+    expect(findMany).toHaveBeenCalledTimes(1);
+  });
 });

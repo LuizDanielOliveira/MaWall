@@ -3743,8 +3743,17 @@ export class OrdersService {
     from: string | undefined,
     now: Date,
   ): Promise<Prisma.OrderWhereInput> {
+    // O recorte so existe DENTRO de um periodo: o painel sempre manda `from`
+    // (hoje, 24 h ou 7 dias), e sem ele as consultas auxiliares leriam o
+    // diario e os vinculos da filial desde sempre.
+    if (!from) {
+      throw new BadRequestException({
+        code: 'ORDER_VIEW_REQUIRES_FROM',
+        message: 'O recorte view exige o inicio do periodo (from).',
+      });
+    }
     const scope = { tenantId: user.tenantId, branchId };
-    const since = from ? new Date(from) : null;
+    const since = new Date(from);
     const problemTargets = await loadCancellationProblemTargets(
       this.prisma,
       scope,
