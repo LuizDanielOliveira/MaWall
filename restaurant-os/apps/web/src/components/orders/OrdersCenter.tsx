@@ -71,6 +71,9 @@ import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
   attentionInHand,
+  disputeOutOfSight,
+  disputeSightOf,
+  disputeToOpen,
   exactQueueCounts,
   isViewUnsupported,
   queueGroupsOf,
@@ -1895,6 +1898,40 @@ export function OrdersCenter({
     totalPages,
     setServerPage: setPage,
   });
+  /** A aba Concluidos ja e o grupo aberto; a busca tambem o abre. */
+  const queueDoneExpanded = tab === "concluidos" || searching;
+  /*
+   * A FAIXA DE DISPUTAS SO COM A DISPUTA FORA DE VISTA (Onda 3, A6). Com a
+   * linha "Negociacao · 12:30" na coluna, a faixa repetia a mesma coisa e
+   * tomava o lugar de uma linha. A trava (`disputeSeenOn`) guarda que a linha
+   * ja foi vista nesta pagina e neste recorte: sem ela, a faixa que sai da
+   * coluna devolve altura, a linha pode ir para a pagina anterior, e a faixa
+   * voltaria e sairia sem fim (`disputeOutOfSight`).
+   */
+  const disputeSight = disputeSightOf({
+    disputes: openDisputes,
+    groups: tabGroups,
+    doneExpanded: queueDoneExpanded,
+    visibleIds: queue.visibleIds,
+  });
+  const disputeSightKey = [
+    listLayoutKey,
+    searching ? "*" : tab,
+    queue.page,
+    openDisputes.map((dispute) => dispute.disputeId).join(","),
+  ].join("|");
+  const [disputeSeenOn, setDisputeSeenOn] = useState<string | null>(null);
+  if (
+    openDisputes.length > 0 &&
+    disputeSight.inRows &&
+    disputeSight.onPage &&
+    disputeSeenOn !== disputeSightKey
+  ) {
+    setDisputeSeenOn(disputeSightKey);
+  }
+  const disputesOutOfSight =
+    openDisputes.length > 0 &&
+    disputeOutOfSight(disputeSight, disputeSeenOn === disputeSightKey);
   /** Recorte em vigor: o vazio entao diz "nenhum encontrado", nao "nenhum aguardando". */
   const filtered =
     Boolean(chip) ||
@@ -2513,12 +2550,13 @@ export function OrdersCenter({
               </button>
             </p>
           ) : null}
-          {openDisputes.length > 0 && (
+          {disputesOutOfSight && (
             <div className="orders-priority-rail">
               {/* Badge de disputa: cor do iFood de proposito — e uma pendencia DO
-                  parceiro, com prazo do parceiro. Clicar abre o pedido em disputa
-                  com o prazo mais curto. */}
-              {openDisputes.length > 0 && (
+                  parceiro, com prazo do parceiro. So aparece com disputa FORA
+                  DE VISTA (outra marca, pagina, filtro, aba ou a busca). Clicar
+                  abre o pedido em disputa com o prazo mais curto. */}
+              {disputesOutOfSight && (
                 <button
                   className="orders-dispute-badge"
                   onClick={() => {
@@ -2528,15 +2566,9 @@ export function OrdersCenter({
                      * o vencimento mais curto, e clicar nele abria outro pedido —
                      * o operador corria para salvar a disputa errada.
                      */
-                    const target =
-                      openDisputes.find(
-                        (item) =>
-                          item.orderId && item.expiresAt === nearestDisputeDeadline,
-                      ) ??
-                      openDisputes.find((item) => item.orderId) ??
-                      null;
-                    if (target?.orderId) {
-                      setSelectedOrderId(target.orderId);
+                    const target = disputeToOpen(openDisputes);
+                    if (target) {
+                      setSelectedOrderId(target);
                     }
                   }}
                 >
@@ -2630,7 +2662,7 @@ export function OrdersCenter({
                         }
                 }
                 /* A aba Concluidos ja e o grupo aberto: sem "Recolher". */
-                doneExpanded={tab === "concluidos" || searching}
+                doneExpanded={queueDoneExpanded}
                 layoutKey={`${listLayoutKey}|${searching ? "*" : tab}|${queue.page}`}
                 settled={listSettled}
                 onSelect={selectOrder}
