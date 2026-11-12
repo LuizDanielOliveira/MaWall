@@ -107,6 +107,7 @@ test("os tokens da arvore vencem o espelho", () => {
     "--ros-duration-story": "800ms",
     "--ros-duration-context": "0.3s",
     "--ros-duration-spring": "450ms",
+    "--ros-stagger": "50ms",
     "--ros-ease-enter": "cubic-bezier(0.2, 0.9, 0.3, 1)",
   });
   try {
@@ -117,6 +118,8 @@ test("os tokens da arvore vencem o espelho", () => {
     assert.equal(papel.options.easing, "cubic-bezier(0.2, 0.9, 0.3, 1)");
     assert.equal(carimbo.options.duration, 300);
     assert.equal(carimbo.options.delay, 450);
+    const acao = p.animations.filter((a) => a.element.parentElement?.matches(".order-action"));
+    assert.ok(acao.length === 2 && acao.every((a) => a.options.delay === 100), "dois passos do --ros-stagger da arvore");
   } finally {
     p.restore();
   }
@@ -184,7 +187,7 @@ test("a pagina da linguagem documenta a impressao com os tokens que o modulo le"
     "--ros-stagger",
   ]) {
     assert.ok(brasaDoc.includes(`\`${token}\``), `a pagina cita ${token}`);
-    if (token !== "--ros-stagger") assert.ok(modulo.includes(`"${token}"`), `o modulo le ${token}`);
+    assert.ok(modulo.includes(`"${token}"`), `o modulo le ${token}`);
   }
   assert.ok(brasaDoc.includes("comanda-print-contract.test.mjs"));
 });

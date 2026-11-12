@@ -61,6 +61,7 @@ const STAMP_CAP = 2;
 const STORY_TOKEN = "--ros-duration-story";
 const CONTEXT_TOKEN = "--ros-duration-context";
 const SPRING_TOKEN = "--ros-duration-spring";
+const STAGGER_TOKEN = "--ros-stagger";
 const ENTER_EASE_TOKEN = "--ros-ease-enter";
 const SPRING_EASE_TOKEN = "--ros-ease-spring";
 
@@ -183,7 +184,7 @@ export function playComandaPrint(sheet: HTMLElement | null): () => void {
   const enterEasings = enter === ENTER_EASE_FALLBACK ? [enter] : [enter, ENTER_EASE_FALLBACK];
   const spring = readEasingToken(sheet, SPRING_EASE_TOKEN, SPRING_EASE_FALLBACK);
   const springEasings = spring === SPRING_EASE_FALLBACK ? [spring] : [spring, SPRING_EASE_FALLBACK];
-  const stride = ms(rosMotion.stagger);
+  const stride = readDurationToken(sheet, STAGGER_TOKEN, ms(rosMotion.stagger));
 
   const animations: Animation[] = [];
   const add = (animation: Animation | null) => {
