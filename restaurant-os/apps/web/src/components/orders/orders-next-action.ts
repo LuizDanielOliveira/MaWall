@@ -560,6 +560,10 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
  * "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado. A
  * condicao do despacho e a MESMA que troca o rotulo na tabela (so a loja
  * online; o iFood de frota propria continua com "pronto ha").
+ *
+ * EM ROTA o pedido ja saiu: "Atrasado" e palavra de quem ainda esta na loja.
+ * Como o atraso conta 20 min desde o envio, quase toda entrega em rota ja
+ * passou dele, e "saiu ha N min" nunca aparecia na linha.
  */
 export function situationOutranksDelay(
   action: Pick<OrderNextAction, "kind">,
@@ -567,6 +571,7 @@ export function situationOutranksDelay(
 ): boolean {
   return (
     action.kind === "noRun" ||
+    action.kind === "enRoute" ||
     (action.kind === "awaitDispatch" && order.origin === "PUBLIC_LINK")
   );
 }

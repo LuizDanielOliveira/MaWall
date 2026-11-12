@@ -977,14 +977,17 @@ test("O1b: o cancelamento que o iFood nao fechou sai de 'Precisa de voce' quando
   }
 });
 
-test("O2b: 'Sem corrida' e o 'Falta despachar' da loja vencem o atraso na linha; o resto nao", () => {
+test("O2b: 'Sem corrida', o 'Falta despachar' da loja e o pedido em rota vencem o atraso na linha; o resto nao", () => {
   const loja = { origin: "PUBLIC_LINK" };
   const ifood = { origin: "IFOOD" };
   assert.equal(situationOutranksDelay({ kind: "noRun" }, loja), true);
   assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, loja), true);
+  // Em rota o pedido ja saiu, de qualquer origem.
+  assert.equal(situationOutranksDelay({ kind: "enRoute" }, loja), true);
+  assert.equal(situationOutranksDelay({ kind: "enRoute" }, ifood), true);
   // O iFood de frota propria continua com "pronto ha" (e com o atraso).
   assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, ifood), false);
-  for (const kind of ["inProduction", "enRoute", "awaitCourier", "handToCustomer", "draft"]) {
+  for (const kind of ["inProduction", "awaitCourier", "handToCustomer", "draft"]) {
     assert.equal(situationOutranksDelay({ kind }, loja), false, kind);
   }
 });

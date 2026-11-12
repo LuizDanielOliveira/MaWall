@@ -87,6 +87,24 @@ test("L1: em rota, a linha diz ha quanto tempo a corrida saiu", async () => {
   assert.equal(situacao(semHora)?.text, "Em rota");
 });
 
+test("L1: em rota e com mais de 20 min de pedido, a linha continua dizendo 'saiu ha', nao 'Atrasado'", async () => {
+  // O atraso conta 20 min desde o envio: quase toda entrega em rota ja passou
+  // dele, e o "saiu ha" nunca aparecia. Em rota o pedido ja saiu da loja.
+  for (const minutos of [28, 50]) {
+    const emRota = (delivery) =>
+      pedido({ origin: "PUBLIC_LINK", status: "READY", createdAt: ha(minutos), sentAt: ha(minutos), delivery });
+    const html = await linha(emRota({ status: "DISPATCHED", dispatchedAt: ha(8) }));
+    assert.ok(/class="[^"]*\bis-late\b/.test(html), `${minutos} min: o caso nao ficou atrasado`);
+    const texto = semTags(html);
+    assert.ok(texto.includes("saiu há 8 min"), texto);
+    assert.ok(!texto.includes("Atrasado") && !texto.includes("Crítico"), `${minutos} min: ${texto}`);
+    // Sem a hora da saida, "Em rota" com a idade ao lado -- ainda sem "Atrasado".
+    const semHora = await linha(emRota({ status: "DISPATCHED" }));
+    assert.equal(situacao(semHora)?.text, "Em rota", `${minutos} min`);
+    assert.ok(!semTags(semHora).includes("Atrasado") && !semTags(semHora).includes("Crítico"), `${minutos} min, sem hora`);
+  }
+});
+
 test("L2: disputa e cancelamento do cliente dizem a situacao com o prazo, em perigo -- e vencem o atraso", async () => {
   const disputa = await linha(pedido({ status: "READY" }), {
     disputeDeadlineByOrderId: new Map([["ord-8208", daqui(12 * 60_000 + 30_000)]]),

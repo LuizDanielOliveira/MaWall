@@ -237,9 +237,10 @@ export const OrderCard = memo(function OrderCard({
         : t(next.labelKey)
       : null;
   /*
-   * "SEM CORRIDA" E "FALTA DESPACHAR" VENCEM O ATRASO (prototipo aprovado). A
-   * linha atrasada dizia so "Atrasado" e escondia que ninguem vai levar o
-   * pedido. A tinta de atraso da linha continua; o que muda e a palavra.
+   * "SEM CORRIDA", "FALTA DESPACHAR" E O PEDIDO EM ROTA VENCEM O ATRASO
+   * (prototipo aprovado). A linha atrasada dizia so "Atrasado": escondia que
+   * ninguem vai levar o pedido e, em rota, escondia o "saiu ha". A tinta de
+   * atraso da linha continua; o que muda e a palavra.
    */
   const situationFirst = situationOutranksDelay(next, order);
   const showCritical = critical && !situationFirst;
