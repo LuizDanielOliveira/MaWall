@@ -193,6 +193,41 @@ test("A1: responder a disputa com o formulario aberto devolve a coluna e o proxi
   assert.equal(lideres.length, 1);
   assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
   assert.ok(view.document.querySelector(".order-path"), "o caminho nao voltou");
+  // 4b: respondida, a disputa nao pede mais decisao e o relogio da fila volta.
+  const lead = view.document.querySelector(".order-action-lead");
+  assert.ok(lead, "a disputa foi respondida e o numero grande nao voltou");
+  assert.ok(
+    lead.textContent.includes(i18n.t("orders.detail.lead.readySince")),
+    "o numero grande que voltou nao e o 'Pronto ha' do proximo passo",
+  );
+});
+
+test("4b: negado o cancelamento do cliente, o numero grande do proximo passo volta", async (t) => {
+  const decisoes = [];
+  const view = await montar(t, {
+    order: pedido({ status: "IN_PREPARATION", kitchenTickets: [] }),
+    logistics: logistica({
+      consumerCancellation: {
+        state: "PENDING", requestedAt: ago(1), expiresAt: ahead(4), reason: null,
+        code: null, decision: null, partnerReason: null, canDecide: true,
+      },
+    }),
+    api: {
+      decideConsumerCancellation: async (_token, orderId, decision) => {
+        decisoes.push({ orderId, decision });
+        return { ok: true };
+      },
+    },
+  });
+  assert.ok(!view.document.querySelector(".order-action-lead"), "com o cliente pendente o prazo grande e o da secao");
+  await view.click(view.button(i18n.t("orders.consumerCancel.deny")));
+  assert.equal(decisoes.length, 1, "a decisao nao saiu");
+  const lead = view.document.querySelector(".order-action-lead");
+  assert.ok(lead, "a decisao foi enviada e o numero grande nao voltou");
+  assert.ok(
+    lead.textContent.includes(i18n.t("orders.detail.lead.inKitchenSince")),
+    "o numero grande que voltou nao e o 'Na cozinha ha'",
+  );
 });
 
 test("A2: Avisar pronto com o formulario de coleta aberto continua com UM lider", async (t) => {

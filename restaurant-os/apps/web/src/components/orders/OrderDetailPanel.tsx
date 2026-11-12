@@ -1633,16 +1633,25 @@ export function OrderDetailPanel({
   // O tom do atraso e o da fila, em todo grupo (pronto atrasado inclusive).
   const orderLate = isOrderLate(order, clockNow);
   const scheduledStart = getOrderScheduledStart(order);
+  /*
+   * SO O QUE AINDA PEDE DECISAO entra na tabela (Onda 2, 4b). Disputa
+   * respondida ou vencida e cancelamento do cliente ja decidido nao seguram
+   * mais o pedido em "decidir": sem isto o numero grande sumia ate o caso sair
+   * da logistica, e o proximo passo ("Pronto ha", "Na cozinha ha") ficava sem
+   * relogio.
+   */
   const nextActionInput: Parameters<typeof orderNextAction>[0] = {
     order,
     deliveredBy: logistics?.deliveredBy,
     ...orderDisputeOf(
       order.id,
-      new Map(dispute ? [[order.id, dispute.expiresAt ?? null]] : []),
+      new Map(
+        dispute && disputePending ? [[order.id, dispute.expiresAt ?? null]] : [],
+      ),
     ),
     consumerCancellation: consumerCancellation
       ? {
-          pending: consumerCancellation.state === "PENDING",
+          pending: consumerPending,
           expiresAt: consumerCancellation.expiresAt ?? null,
         }
       : null,

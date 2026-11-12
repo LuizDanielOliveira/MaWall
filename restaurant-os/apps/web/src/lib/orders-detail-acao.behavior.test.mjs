@@ -382,7 +382,7 @@ test("aguardando aceite: Aceitar e o unico lider", async () => {
   assert.ok(JSON.stringify(unicos[0].props.children).includes(i18n.t("orders.review.accept")));
 });
 
-test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em' (A3)", async () => {
+test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em'; o numero grande e o do proximo passo (A3, 4b)", async () => {
   const markup = await painel(
     pedido({ sentAt: ago(9), createdAt: ago(10) }),
     logistica({ dispute: disputaAberta({ expiresAt: ago(1) }) }),
@@ -390,7 +390,10 @@ test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em' (A3)", as
   const text = textOf(markup);
   assert.ok(!text.includes(i18n.t("orders.detail.lead.acceptIn")), "o prazo da disputa saiu como prazo de aceite");
   assert.ok(!text.includes(i18n.t("orders.row.overdue")));
-  assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0);
+  // 4b: a disputa vencida nao pede mais decisao; o relogio da fila volta.
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "a disputa venceu e o numero grande continuou sumido");
+  assert.ok(text.includes(i18n.t("orders.detail.lead.readySince")), "o numero grande nao e o 'Pronto ha' do proximo passo");
 });
 
 test("pronto e atrasado: o numero grande tem o tom de perigo da fila (A4)", async () => {
