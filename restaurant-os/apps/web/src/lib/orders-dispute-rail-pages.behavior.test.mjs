@@ -283,11 +283,16 @@ test("o clique na faixa com a disputa FORA da lista so abre: a coluna fica onde 
   );
   try {
     assert.equal(c.pagina(), "a1,a2");
+    // Na pagina 2, para que qualquer andar da coluna apareca.
+    await click(c.view.element.querySelector(".next"));
+    await relayout();
+    assert.equal(c.rotulo(), "2/3");
     await click(c.view.element.querySelector(".orders-dispute-badge"));
     await relayout();
     assert.equal(c.probe.opened, "outra-aba");
     assert.equal(c.probe.revealed, false);
-    assert.equal(c.rotulo(), "1/3", "a coluna andou por uma disputa que nao esta nela");
+    assert.equal(c.rotulo(), "2/3", "a coluna andou por uma disputa que nao esta nela");
+    assert.equal(c.pagina(), "a3,a4");
     assert.ok(railOnScreen(), "a faixa sumiu com a disputa ainda fora de vista");
   } finally {
     await c.view.unmount();
