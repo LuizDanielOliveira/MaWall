@@ -150,25 +150,80 @@ test("cancelamento pedido ao iFood ou recusado por ele vira o passo de agora (A5
   });
   assert.equal(recusado.at(-1).key, "cancelRefused");
   assert.equal(recusado.at(-1).at, T3);
-  for (const state of ["UNCONFIRMED_BY_PARTNER", "NOT_DELIVERED_TO_PARTNER"]) {
-    const semResposta = orderPath({
-      order: cancelado,
-      logistics: { timeline: [], cancellation: { state, requestedAt: T2 } },
-    });
-    assert.equal(semResposta.at(-1).key, "cancelRequested", state);
-  }
+  const semResposta = orderPath({
+    order: cancelado,
+    logistics: { timeline: [], cancellation: { state: "UNCONFIRMED_BY_PARTNER", requestedAt: T2 } },
+  });
+  assert.equal(semResposta.at(-1).key, "cancelRequested");
   // Sem a logistica ainda, a anotacao da lista (`channelLink.cancellation`)
   // ja basta para nao afirmar "Cancelado".
   const pelaLista = orderPath({
     order: pedido({ status: "CANCELLED", channelLink: { cancellation: "REQUESTED" } }),
   });
   assert.equal(pelaLista.at(-1).key, "cancelRequested");
-  // Confirmado pelo iFood: ai sim, "Cancelado".
+  // Fechado no iFood (aqui, a casa pediu e ele confirmou): "Cancelado no iFood" (A3).
   const confirmado = orderPath({
     order: cancelado,
     logistics: { timeline: [], cancellation: { state: "CANCELLED_BY_PARTNER", requestedAt: T2 } },
   });
-  assert.equal(confirmado.at(-1).key, "cancelled");
+  assert.equal(confirmado.at(-1).key, "cancelledByPartner");
+});
+
+/*
+ * A3 (Onda 3): O CAMINHO DIZ QUEM CANCELOU. Os tres estados pendentes do
+ * cancelamento daqui, e o cancelamento feito pelo parceiro.
+ */
+test("A3: iFood nem avisado e 'Cancelado so aqui'; sem resposta e pedido continuam 'Cancelamento pedido'", () => {
+  const cancelado = pedido({ status: "CANCELLED", cancelledAt: T3 });
+  const ultimo = (state) =>
+    orderPath({ order: cancelado, logistics: { timeline: [], cancellation: { state, requestedAt: T2 } } }).at(-1);
+  assert.deepEqual(resumo([ultimo("NOT_DELIVERED_TO_PARTNER")]), [`cancelledHere:now:${T3}`]);
+  assert.deepEqual(resumo([ultimo("REQUESTED")]), [`cancelRequested:now:${T2}`]);
+  assert.deepEqual(resumo([ultimo("UNCONFIRMED_BY_PARTNER")]), [`cancelRequested:now:${T2}`]);
+  // Sem `cancelledAt`, a hora e a do pedido de cancelamento.
+  const semHora = pedido({ status: "CANCELLED", cancelledAt: null });
+  assert.equal(
+    orderPath({ order: semHora, logistics: { timeline: [], cancellation: { state: "NOT_DELIVERED_TO_PARTNER", requestedAt: T2 } } }).at(-1).at,
+    T2,
+  );
+  // So pela anotacao da lista (logistica ainda nao chegou), o mesmo fato.
+  const pelaLista = orderPath({ order: pedido({ status: "CANCELLED", cancelledAt: T3, channelLink: { cancellation: "NOT_DELIVERED_TO_PARTNER" } }) });
+  assert.deepEqual(resumo([pelaLista.at(-1)]), [`cancelledHere:now:${T3}`]);
+});
+
+test("A3: o iFood cancelou (CAN no vinculo) e 'Cancelado no iFood', mesmo com um pedido pendente atrasado na lista", () => {
+  const peloParceiro = orderPath({
+    order: pedido({ status: "CANCELLED", cancelledAt: T3, channelLink: { externalStatus: "CAN", cancellation: null } }),
+  });
+  assert.deepEqual(resumo(peloParceiro), [`received:done:${T0}`, `accepted:done:${T1}`, `cancelledByPartner:now:${T3}`]);
+  const atrasada = orderPath({
+    order: pedido({ status: "CANCELLED", cancelledAt: T3, channelLink: { externalStatus: "CANCELLED", cancellation: "REQUESTED" } }),
+  });
+  assert.equal(atrasada.at(-1).key, "cancelledByPartner");
+  // Cancelado na casa, sem parceiro: continua "Cancelado".
+  const daCasa = orderPath({
+    order: pedido({ origin: "INTERNAL", channel: "COUNTER", status: "CANCELLED", cancelledAt: T3 }),
+  });
+  assert.equal(daCasa.at(-1).key, "cancelled");
+});
+
+test("A3: os rotulos novos sao chaves literais da parte da rota, nos dois idiomas, e nunca do nucleo", async () => {
+  const { readFileSync } = await import("node:fs");
+  const fonte = readFileSync(new URL("../components/orders/order-path.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const ptBR = (await import("../i18n/locales/parts/pt-BR.ordersQueue.ts")).default;
+  const enUS = (await import("../i18n/locales/parts/en-US.ordersQueue.ts")).default;
+  const nucleo = readFileSync(new URL("../i18n/locales/pt-BR.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  // O ramo `orders.detail.path` do nucleo (o "path: {" que tem "aria").
+  const ramoDoNucleo = /\n(\s+)path: \{\n\s+aria:[\s\S]*?\n\1\}/.exec(nucleo)?.[0] ?? "";
+  assert.ok(ramoDoNucleo.includes("cancelRefused"), "nao achei o ramo do caminho no nucleo: o teste nao prova nada");
+  assert.ok(!nucleo.includes("Cancelado só aqui"), "o texto novo foi parar no catalogo nucleo");
+  const esperado = { cancelledHere: ["Cancelado só aqui", "Cancelled here only"], cancelledByPartner: ["Cancelado no iFood", "Cancelled on iFood"] };
+  for (const [passo, [pt, en]] of Object.entries(esperado)) {
+    assert.ok(fonte.includes(`${passo}: "orders.detailAction.path.${passo}"`), `a chave de ${passo} nao e literal`);
+    assert.equal(ptBR.orders.detailAction.path[passo], pt);
+    assert.equal(enUS.orders.detailAction.path[passo], en);
+    assert.ok(!ramoDoNucleo.includes(`${passo}:`), `${passo} foi parar no ramo do caminho do catalogo nucleo`);
+  }
 });
 
 test("todo rotulo e uma chave literal do catalogo de pedidos", () => {

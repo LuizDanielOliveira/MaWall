@@ -18,6 +18,10 @@ const enUSOrdersQueue = {
     },
     detailAction: {
       replyIn: "Reply within",
+      path: {
+        cancelledHere: "Cancelled here only",
+        cancelledByPartner: "Cancelled on iFood",
+      },
     },
     ticketSheet: {
       waiting: "Waiting for",

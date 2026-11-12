@@ -35,6 +35,13 @@ const ptBROrdersQueue = {
     detailAction: {
       /** O rótulo pequeno sobre o prazo grande da disputa e do cliente. */
       replyIn: "Responda em",
+      /** Passos do caminho do pedido que só esta rota diz (A3, Onda 3). */
+      path: {
+        /** Cancelado aqui; a conexão não envia cancelamento: o iFood não sabe. */
+        cancelledHere: "Cancelado só aqui",
+        /** Cancelado no iFood: o iFood cancelou, ou a casa pediu e ele confirmou. */
+        cancelledByPartner: "Cancelado no iFood",
+      },
     },
     /**
      * A coluna da ação do PEDIDO DO LINK que ainda espera aceite (o modo

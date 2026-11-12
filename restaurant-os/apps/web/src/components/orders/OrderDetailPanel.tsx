@@ -24,6 +24,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -382,6 +383,44 @@ function disputeCountdown(expiresAtMs: number, nowMs: number) {
   const seconds = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/*
+ * A2 (Onda 3): O QUE CADA `data-focus` ESCONDE NA COLUNA DA ACAO. Espelho do
+ * bloco `data-focus` de orders-v3.css: cada item e o resto do seletor depois
+ * de `.orders-center .order-action[data-focus="<modo>"] `. O contrato em
+ * `lib/orders-detail-foco.behavior.test.mjs` compara as duas listas. Lista, e
+ * nao `checkVisibility()`, porque o jsdom nao calcula `display` de folha.
+ */
+const ACTION_FOCUS_HIDDEN: Record<string, readonly string[]> = {
+  form: [
+    ".order-action-lead",
+    ".order-path",
+    ".order-production-card",
+    ".order-detail-body > .channel-ready",
+    ".order-detail-body > .order-detail-section.channel-live-strip",
+    ".order-timeline",
+    "> .order-action-foot",
+  ],
+  decision: [
+    ".order-production-card",
+    ".order-detail-body > .channel-ready",
+    ".order-detail-body > .order-detail-section.channel-live-strip",
+    ".order-timeline",
+    "> .order-action-foot",
+  ],
+  locked: [
+    ".order-detail-body > .order-detail-section.channel-live-strip",
+    ".order-timeline",
+  ],
+};
+
+function hiddenByActionFocus(column: HTMLElement, mode: string, node: Element) {
+  return (ACTION_FOCUS_HIDDEN[mode] ?? []).some((rest) =>
+    Array.from(
+      column.querySelectorAll(rest.startsWith(">") ? `:scope ${rest}` : rest),
+    ).some((hidden) => hidden.contains(node)),
+  );
 }
 
 export function OrderDetailPanel({
@@ -1089,6 +1128,53 @@ export function OrderDetailPanel({
       .querySelector<HTMLElement>(`[data-focus-return="dispute-${previous}"]`)
       ?.focus();
   }, [disputeMode]);
+
+  /*
+   * A2 (Onda 3): QUANDO A DECISAO (OU UM FORMULARIO) TOMA A COLUNA, o foco
+   * nao cai no <body>. Se `data-focus` passa a um modo que esconde o no em
+   * foco (ex.: o campo da coleta, na faixa viva, quando chega a disputa), o
+   * foco vai para o inicio da decisao (`data-focus-start`) ou para a coluna.
+   * Foco fora da coluna nao e tocado. Layout effect: antes da pintura, o no
+   * escondido ainda e o activeElement (o navegador o solta ao recalcular o
+   * estilo). Le o atributo ja escrito no DOM porque o modo e calculado depois
+   * dos retornos antecipados, onde hook nao entra.
+   */
+  const previousActionFocusRef = useRef<string | null>(null);
+  /*
+   * O foco esta (ou estava) dentro da coluna: liga no `focusin`, desliga no
+   * `focusout` para fora (clicou fora, tabulou para a fila). O no REMOVIDO
+   * pelo JSX nao dispara `focusout` (nem no navegador nem no jsdom): o foco
+   * cai no <body> e a marca continua ligada. E assim que se distingue "o
+   * formulario sumiu debaixo do operador" de "o operador saiu da coluna".
+   */
+  const focusInColumnRef = useRef(false);
+  useLayoutEffect(() => {
+    const column = actionRef.current;
+    if (!column) {
+      previousActionFocusRef.current = null;
+      focusInColumnRef.current = false;
+      return;
+    }
+    const mode = column.getAttribute("data-focus");
+    const previous = previousActionFocusRef.current;
+    previousActionFocusRef.current = mode;
+    const startOrColumn = () => {
+      const start = column.querySelector<HTMLElement>("[data-focus-start]");
+      return start && !(mode && hiddenByActionFocus(column, mode, start)) ? start : column;
+    };
+    const doc = column.ownerDocument;
+    const active = doc.activeElement;
+    // Revisao do PR 3.1: o no em foco SAIU DO DOM (ex.: o formulario da
+    // disputa some porque ela venceu ou foi respondida em outro aparelho).
+    if (focusInColumnRef.current && (!active || active === doc.body)) {
+      startOrColumn().focus();
+      return;
+    }
+    if (!mode || mode === previous) return;
+    if (!active || active === column || !column.contains(active)) return;
+    if (!hiddenByActionFocus(column, mode, active)) return;
+    startOrColumn().focus();
+  });
 
   function revealFormBelowTop(opener?: string) {
     actionRef.current?.scrollTo({ top: 0, behavior: "instant" });
@@ -2392,6 +2478,16 @@ export function OrderDetailPanel({
           className="order-action"
           ref={actionRef}
           tabIndex={-1}
+          onFocus={() => {
+            focusInColumnRef.current = true;
+          }}
+          onBlur={(event) => {
+            // Blur de no ja desligado (algum navegador o dispara na remocao)
+            // nao conta como saida: a marca fica para o efeito acima.
+            if (!event.target.isConnected) return;
+            const next = event.relatedTarget;
+            focusInColumnRef.current = next instanceof Node && event.currentTarget.contains(next);
+          }}
           aria-label={t("orders.detail.actionAria")}
           data-focus={
             actionFocus
@@ -2592,9 +2688,16 @@ export function OrderDetailPanel({
             {/* Disputa vem ANTES de tudo: e a unica coisa da tela com prazo em
                 minutos correndo — depois do expiresAt o iFood decide sozinho. */}
             {dispute && (
-              <section className="order-detail-section channel-dispute" role="alert">
+              /* A1 (Onda 3): a regiao viva e so o aviso fixo (o chip). O
+                  contador muda a cada segundo: dentro do alerta, o leitor de
+                  tela o reanunciaria sem parar. `role="timer"` (aria-live
+                  "off") o deixa legivel para quem navega ate ele. A `key`
+                  pela disputa recria o alerta quando OUTRA disputa entra (o
+                  no reaproveitado com o mesmo texto nao seria reanunciado); o
+                  estado do formulario mora no painel, nao na secao. */
+              <section key={dispute.disputeId} className="order-detail-section channel-dispute">
                 <header className="channel-dispute-header">
-                  <span className="channel-dispute-chip">
+                  <span className="channel-dispute-chip" role="alert">
                     <Handshake size={13} />
                     {t("orders.channelDispute.title")}
                   </span>
@@ -2606,12 +2709,12 @@ export function OrderDetailPanel({
                         <span className="channel-dispute-eyebrow">
                           {t("orders.detailAction.replyIn")}
                         </span>
-                        <strong className="channel-dispute-countdown">
+                        <strong className="channel-dispute-countdown" role="timer">
                           {disputeCountdown(disputeExpiresMs, nowTs)}
                         </strong>
                       </span>
                     ) : (
-                      <strong className="channel-dispute-countdown">
+                      <strong className="channel-dispute-countdown" role="timer">
                         {t("orders.channelDispute.deadline", {
                           time: disputeCountdown(disputeExpiresMs, nowTs),
                         })}
@@ -2977,8 +3080,14 @@ export function OrderDetailPanel({
                 aparece se o parceiro o publicou. */}
             {consumerCancellation && (
               <section
+                // O pedido do cliente nao tem id proprio: o do pedido (com a
+                // hora do pedido do cliente) recria o alerta quando outro
+                // pedido com o mesmo aviso e aberto.
+                key={`${order.id}:${consumerCancellation.requestedAt ?? ""}`}
                 className={`order-detail-section channel-consumer-cancel is-${consumerCancellation.state.toLowerCase().replaceAll("_", "-")}`}
-                role={consumerCancellation.state === "PENDING" ? "alert" : "status"}
+                // A1 (Onda 3): pendente, o alerta e so o pedido do cliente (o
+                // titulo); o contador corre fora dele, como `role="timer"`.
+                role={consumerCancellation.state === "PENDING" ? undefined : "status"}
               >
                 <header className="channel-dispute-header">
                   <span className="channel-dispute-chip is-consumer">
@@ -2992,19 +3101,21 @@ export function OrderDetailPanel({
                         <span className="channel-dispute-eyebrow">
                           {t("orders.detailAction.replyIn")}
                         </span>
-                        <strong className="channel-dispute-countdown">
+                        <strong className="channel-dispute-countdown" role="timer">
                           {disputeCountdown(consumerExpiresMs, nowTs)}
                         </strong>
                       </span>
                     ) : (
-                      <strong className="channel-dispute-countdown">
+                      <strong className="channel-dispute-countdown" role="timer">
                         {t("orders.consumerCancel.deadline", {
                           time: disputeCountdown(consumerExpiresMs, nowTs),
                         })}
                       </strong>
                     ))}
                 </header>
-                <strong>{t("orders.consumerCancel.title")}</strong>
+                <strong role={consumerCancellation.state === "PENDING" ? "alert" : undefined}>
+                  {t("orders.consumerCancel.title")}
+                </strong>
                 <p className="channel-logistics-hint">
                   {t("orders.consumerCancel.requestedAt", {
                     time: formatOrderTime(consumerCancellation.requestedAt),
