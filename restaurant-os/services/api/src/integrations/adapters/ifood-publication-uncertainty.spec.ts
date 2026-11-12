@@ -352,6 +352,70 @@ describe('catalog publication durable receipt and complete proof', () => {
       expect(h.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
     },
   );
+  it.each([
+    [null, 'SUCCESS'],
+    ['merchant/option.png', 'UNKNOWN'],
+  ] as const)(
+    'the iFood listing omits imagePath on options: absent proves only "no photo" (sent %p)',
+    async (sentPhoto, kind) => {
+      // Forma real de 12/11/2026: opcao sem foto volta SEM o campo imagePath.
+      const listed = {
+        id: 'option',
+        productId: 'option-product',
+        name: 'Extra',
+        price: { value: 3 },
+        status: 'AVAILABLE',
+        sequence: 0,
+        index: 0,
+      };
+      const h = harness({
+        putStatus: 200,
+        putBody: {},
+        item: {
+          description: undefined,
+          optionGroups: [
+            {
+              id: 'group',
+              name: 'Extras',
+              min: 0,
+              max: 2,
+              sequence: 0,
+              status: 'AVAILABLE',
+              options: [listed],
+            },
+          ],
+        },
+      });
+      const full = {
+        ...payload,
+        products: [
+          {
+            ...payload.products[0],
+            optionGroups: [{ id: 'group', min: 0, max: 2, sequence: 0 }],
+          },
+          { id: 'option-product', name: 'Extra', imagePath: sentPhoto },
+        ],
+        optionGroups: [
+          {
+            id: 'group',
+            name: 'Extras',
+            status: 'AVAILABLE',
+            optionIds: ['option'],
+          },
+        ],
+        options: [
+          {
+            ...listed,
+            imagePath: sentPhoto,
+            groupId: 'group',
+          },
+        ],
+      };
+      expect((await h.adapter.publishPartnerItem(context, full)).kind).toBe(
+        kind,
+      );
+    },
+  );
   it('recovery confirms a stored no-batch publication receipt by fresh snapshot', async () => {
     const h = harness({ putStatus: 200, putBody: {} });
     let stored: readonly CatalogCommandReceipt[] = [];

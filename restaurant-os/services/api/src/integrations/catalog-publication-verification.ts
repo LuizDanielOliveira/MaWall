@@ -158,7 +158,10 @@ export function matchesCatalogPublication(
           matches[0].name === option.name &&
           matches[0].priceCents === option.priceCents &&
           matches[0].status === option.status &&
-          samePhoto(option.imagePath, matches[0].imagePath)
+          // A listagem do iFood OMITE `imagePath` do complemento sem foto
+          // (medido em 12/11/2026). Ausente so prova "sem foto"; quando uma
+          // foto foi enviada, o campo tem de vir e bater.
+          samePhoto(option.imagePath, matches[0].imagePath ?? null)
         );
       });
     });
@@ -228,7 +231,8 @@ export function catalogPublicationEvidence(
               text(option.id) &&
               text(option.productId) &&
               text(option.name) &&
-              nullableText(option.imagePath),
+              (option.imagePath === undefined ||
+                nullableText(option.imagePath)),
           ),
     );
   return {
