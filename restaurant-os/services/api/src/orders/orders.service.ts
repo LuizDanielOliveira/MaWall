@@ -87,6 +87,10 @@ import {
   orderQueueViewWhere,
   type OrderQueueView,
 } from './order-queue-view';
+import {
+  loadListConsumerCancellations,
+  type OrderListConsumerCancellation,
+} from './order-list-consumer-cancellation';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { resolveModifiers } from './modifier-selection';
@@ -534,7 +538,11 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
-    const data = await this.withChannelCancellation(user, branchId, rows);
+    const data = await this.withConsumerCancellation(
+      user,
+      branchId,
+      await this.withChannelCancellation(user, branchId, rows),
+    );
 
     return {
       data,
@@ -640,7 +648,52 @@ export class OrdersService {
       take: request.limit + 1,
       include: this.orderListInclude(),
     });
-    return this.withChannelCancellation(user, branchId, rows);
+    return this.withConsumerCancellation(
+      user,
+      branchId,
+      await this.withChannelCancellation(user, branchId, rows),
+    );
+  }
+
+  /**
+   * Anota em `channelLink.consumerCancellation` o cancelamento pedido pelo
+   * CLIENTE (ver `order-list-consumer-cancellation.ts`): no maximo duas
+   * consultas para a pagina inteira, nenhuma quando nao ha pedido de canal.
+   * So a LISTA anota; pedido sem vinculo segue como veio.
+   */
+  private async withConsumerCancellation<
+    T extends { id: string; channelLink: ChannelLinkView | null },
+  >(
+    user: JwtPayload,
+    branchId: string,
+    rows: T[],
+  ): Promise<
+    Array<
+      Omit<T, 'channelLink'> & {
+        channelLink:
+          | (ChannelLinkView & {
+              consumerCancellation: OrderListConsumerCancellation | null;
+            })
+          | null;
+      }
+    >
+  > {
+    const byOrderId = await loadListConsumerCancellations(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      rows.flatMap((row) => (row.channelLink ? [row.id] : [])),
+    );
+    return rows.map((row) =>
+      row.channelLink
+        ? {
+            ...row,
+            channelLink: {
+              ...row.channelLink,
+              consumerCancellation: byOrderId.get(row.id) ?? null,
+            },
+          }
+        : (row as T & { channelLink: null }),
+    );
   }
 
   /**

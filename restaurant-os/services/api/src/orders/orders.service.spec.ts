@@ -513,6 +513,9 @@ describe('OrdersService workflow guards', () => {
     const prisma = {
       order: { findMany, count: jest.fn().mockResolvedValue(2) },
       providerCommandJournal: { findMany: journalFindMany },
+      // S4 (Onda 2): a lista tambem procura o cancelamento pedido pelo
+      // cliente nos vinculos da pagina. Nenhum aqui.
+      channelOrderLink: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest
         .fn()
         .mockImplementation((operations: Array<Promise<unknown>>) =>
@@ -546,6 +549,7 @@ describe('OrdersService workflow guards', () => {
       partnerCreatedAt: null,
       externalStatus: 'CONFIRMED',
       cancellation: 'REFUSED_BY_PARTNER',
+      consumerCancellation: null,
     });
     expect(result.data[1].channelLink).toBeNull();
   });

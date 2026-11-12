@@ -502,4 +502,111 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
       expect(abertos.byStatus.CANCELLED).toBe(4);
     },
   );
+
+  ti(
+    'consumerCancellation: o pedido do cliente sai da linha do tempo, com o estado da logistica',
+    async () => {
+      const result = await page({});
+      const byName = new Map(
+        result.data.map((row) => [names([row])[0], row] as const),
+      );
+      const of = (name: string) =>
+        (
+          byName.get(name)?.channelLink as {
+            consumerCancellation?: unknown;
+          } | null
+        )?.consumerCancellation;
+
+      expect(of('cliente-pediu')).toEqual({
+        state: 'PENDING',
+        pending: true,
+        requestedAt: new Date(started - 2 * 60_000).toISOString(),
+        expiresAt: new Date(started + 3 * 60_000).toISOString(),
+      });
+      expect(of('cliente-pediu-e-loja-negou')).toMatchObject({
+        state: 'DECISION_SENT',
+        pending: false,
+      });
+      expect(of('ifood-sem-pedido-do-cliente')).toBeNull();
+      expect(of('cancelado-negado')).toBeNull();
+      expect(byName.get('na-cozinha')?.channelLink).toBeNull();
+      expect(JSON.stringify(result)).not.toContain('logisticsEvents');
+    },
+  );
+
+  ti(
+    'numero fixo de consultas: 5 ou 50 linhas custam o mesmo, com e sem view',
+    async () => {
+      const calls: string[] = [];
+      const watched = new Set([
+        'order',
+        'channelOrderLink',
+        'providerCommandJournal',
+      ]);
+      const counting = new Proxy(prisma, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target) as unknown;
+          if (typeof prop === 'string' && watched.has(prop)) {
+            return new Proxy(value as object, {
+              get(delegate, op) {
+                const fn = Reflect.get(delegate, op, delegate) as unknown;
+                return typeof fn === 'function'
+                  ? (...args: unknown[]) => {
+                      calls.push(`${prop}.${String(op)}`);
+                      return (fn as (...a: unknown[]) => unknown).apply(
+                        delegate,
+                        args,
+                      );
+                    }
+                  : fn;
+              },
+            });
+          }
+          return typeof value === 'function'
+            ? (value as (...a: unknown[]) => unknown).bind(target)
+            : value;
+        },
+      });
+      const watchedService = new OrdersService(
+        counting,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const run = async (limit: number, view?: string) => {
+        calls.length = 0;
+        const result = await watchedService.findAll(user(), {
+          from,
+          to,
+          page: 1,
+          limit,
+          sort: 'status',
+          ...(view ? { view } : {}),
+        } as never);
+        return { rows: result.data.length, calls: [...calls].sort() };
+      };
+
+      const small = await run(5);
+      const large = await run(50);
+      expect(small.rows).toBe(5);
+      expect(large.rows).toBeGreaterThan(20);
+      expect(large.calls).toEqual(small.calls);
+      expect(
+        large.calls.filter((call) => call === 'channelOrderLink.findMany'),
+      ).toHaveLength(1);
+
+      const smallView = await run(5, 'open');
+      const largeView = await run(50, 'open');
+      expect(largeView.calls).toEqual(smallView.calls);
+      // O recorte acrescenta as duas consultas fixas ao diario.
+      expect(
+        largeView.calls.filter((c) => c === 'providerCommandJournal.findMany')
+          .length,
+      ).toBe(
+        large.calls.filter((c) => c === 'providerCommandJournal.findMany')
+          .length + 2,
+      );
+    },
+  );
 });
