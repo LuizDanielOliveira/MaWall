@@ -121,7 +121,11 @@ export function matchesCatalogPublication(
       item.externalCode !== expected.externalCode ||
       item.categoryId !== expected.categoryId ||
       item.name !== expected.name ||
-      item.description !== expected.description ||
+      // As leituras do iFood (listagem e `GET /items/{id}`) NAO devolvem
+      // `description` (medido em 12/11/2026). Ausente = "o parceiro nao
+      // contou", nunca divergencia; presente, tem de bater.
+      (item.description !== undefined &&
+        item.description !== expected.description) ||
       !samePhoto(expected.imagePath, item.imagePath) ||
       item.priceCents !== expected.priceCents ||
       item.status !== expected.status ||
@@ -207,7 +211,7 @@ export function catalogPublicationEvidence(
     text(raw.externalCode) &&
     text(raw.name) &&
     text(categoryId) &&
-    nullableText(raw.description) &&
+    (raw.description === undefined || nullableText(raw.description)) &&
     nullableText(raw.imagePath) &&
     groups !== null &&
     groups.every(

@@ -141,7 +141,8 @@ describe('catalog publication durable receipt and complete proof', () => {
   it.each([
     { name: 'Old name' },
     { price: { value: 14 } },
-    { description: undefined },
+    { description: 'Other description' },
+    { description: 7 },
     { imagePath: undefined },
     { productId: 'other' },
     { optionGroups: undefined },
@@ -318,6 +319,28 @@ describe('catalog publication durable receipt and complete proof', () => {
     expect(h.calls.some((call) => call.url.includes('/batch/'))).toBe(false);
     expect(h.calls.some((call) => call.url.endsWith('/catalogs'))).toBe(true);
     expect(h.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
+  });
+  it('the measured iFood read (no description field, CDN photo, 200 without batch) confirms the publication', async () => {
+    // Forma real de 12/11/2026: listagem e GET /items/{id} nao trazem
+    // `description`; a foto volta como URL de CDN terminando no caminho do upload.
+    const h = harness({
+      putStatus: 200,
+      putBody: {},
+      item: {
+        description: undefined,
+        imagePath:
+          'https://static-images.ifood.com.br/pratos/merchant/photo.png',
+        sequence: 0,
+        index: 0,
+        shifts: [],
+        serving: 'NOT_APPLICABLE',
+        hasOptionGroups: false,
+      },
+    });
+    expect(await h.adapter.publishPartnerItem(context, payload)).toEqual({
+      kind: 'SUCCESS',
+      providerRef: 'IFOOD_PUT_ITEMS_SYNC:item',
+    });
   });
   it.each([{ name: 'Old name' }, { price: { value: 14 } }, { id: 'other' }])(
     'acceptance without a batch handle stays unknown when the fresh snapshot diverges (%p)',
