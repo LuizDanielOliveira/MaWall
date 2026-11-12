@@ -81,6 +81,7 @@ import {
   PUBLIC_TABLE_COUPON_REFUSED,
   PUBLIC_TABLE_SESSION_CHANGED,
 } from './public-store-error-copy';
+import { withPromotesAt } from './ticket-promotion';
 
 /**
  * Quem consta como revisor quando ninguem clicou.
@@ -282,7 +283,8 @@ export class PublicOrderInboxService
     ) => string | null,
   ) {
     const branchId = this.requireBranch(user);
-    const promocao = await this.instanteDePromocao(user.tenantId, branchId);
+    const { instante: promocao, preparoMinutos } =
+      await this.instanteDePromocao(user.tenantId, branchId);
     const tickets = await this.prisma.publicOrderTicket.findMany({
       where: {
         tenantId: user.tenantId,
@@ -371,7 +373,13 @@ export class PublicOrderInboxService
         await this.comMesa(
           user.tenantId,
           branchId,
-          await this.comMarca(user.tenantId, branchId, tickets),
+          await this.comMarca(
+            user.tenantId,
+            branchId,
+            // O instante em que o agendado volta para a fila de agora, com o
+            // MESMO preparo que acabou de separar as duas filas (D5).
+            withPromotesAt(tickets, preparoMinutos),
+          ),
         ),
       ),
       linkDoCliente,
@@ -570,9 +578,12 @@ export class PublicOrderInboxService
   private async instanteDePromocao(
     tenantId: string,
     branchId: string,
-  ): Promise<Date> {
+  ): Promise<{ instante: Date; preparoMinutos: number }> {
     const preparo = await this.minutosDePreparo(tenantId, branchId);
-    return new Date(Date.now() + preparo * 60_000);
+    return {
+      instante: new Date(Date.now() + preparo * 60_000),
+      preparoMinutos: preparo,
+    };
   }
 
   /**
