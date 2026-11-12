@@ -2,6 +2,9 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { AppModule } from './app.module';
 import { AuditModule } from './audit/audit.module';
+import { BillsModule } from './bills/bills.module';
+import { BillsService } from './bills/bills.service';
+import { OrderAmendService } from './orders/order-amend.service';
 import { BackgroundJobProcessor } from './background-jobs/background-job.processor';
 import { CommercialModule } from './commercial/commercial.module';
 import { DatabaseModule } from './database/database.module';
@@ -226,6 +229,20 @@ describe('o grafo de injecao monta', () => {
      * posicao; se `InventoryModule` sair dos imports de `DeliveryModule`, a
      * baixa continua funcionando e o insumo nunca sai do inventario.
      */
+    /*
+     * E O "FECHAR SEM RECEBER" RECEBEU O CANCELAMENTO DO PEDIDO (#523).
+     *
+     * `orderCancellation` NAO e `@Optional()` de proposito: ligacao quebrada
+     * tem de derrubar o boot (o deploy reprova e a versao anterior fica no
+     * ar), e nao virar 503 no caixa. O valor padrao do construtor e so para
+     * as specs que constroem por posicao; esta linha prova que o container
+     * injeta o servico de verdade.
+     */
+    const contas = modulo.get(BillsService, { strict: false });
+    expect(
+      (contas as unknown as { orderCancellation?: unknown }).orderCancellation,
+    ).toBeInstanceOf(OrderAmendService);
+
     const delivery = modulo.get(DeliveryService, { strict: false });
     expect((delivery as unknown as { stock?: unknown }).stock).toBeInstanceOf(
       StockService,
@@ -407,6 +424,8 @@ describe('o grafo de injecao monta', () => {
   it.each([
     ['PaymentsModule', PaymentsModule],
     ['CommercialModule', CommercialModule],
+    // O "fechar sem receber" (#523) injeta o cancelamento do pedido.
+    ['BillsModule', BillsModule],
   ])(
     '%s se sustenta sozinho, sem o AppModule por baixo',
     async (_nome, alvo) => {

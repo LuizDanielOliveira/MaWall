@@ -1,5 +1,6 @@
 import type { CashMovementType, PaymentMethod } from "../../lib/api";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { paymentErrorMessageName } from "../../lib/payment-error-code.js";
 import {
   formatCurrency,
   formatDateTime,
@@ -61,6 +62,46 @@ export function parseCashMoney(value: string): number | null {
 export function formatCashDate(t: Translator, value?: string | null) {
   if (!value) return t("cash.common.notInformed");
   return formatDateTime(value);
+}
+
+/**
+ * A recusa de uma conta pendente, dita NA LINHA dela (nunca o texto cru do
+ * servidor: ele vem em portugues ate no en-US e passa de duas linhas).
+ * Os codigos sao os do contrato do #523 (`PATCH /bills/:id/close` com
+ * `voidCancelledDelivery` e o "Receber mesmo assim"). `BILL_HAS_PAYMENT` cobre
+ * tambem o CAS que perdeu a corrida (a conta mudou no meio).
+ *
+ * Os codigos do caminho de PAGAMENTO (comando pendente, desfecho desconhecido,
+ * caixa fechado...) usam o mesmo mapa do garcom (`payment-error-code.js`), com
+ * frase curta da linha que diz a acao certa: desfecho desconhecido manda
+ * CONFERIR a conta antes de tentar de novo, nunca "tente de novo". "A conta
+ * mudou" e so do 409 SEM codigo; qualquer outro codigo cai no tradutor de
+ * sempre da tela.
+ */
+const PENDING_BILL_CODES: Record<string, string> = {
+  BILL_HAS_PAYMENT: "cash.pending.errors.hasPayment",
+  DELIVERY_NOT_CANCELLED: "cash.pending.errors.deliveryNotCancelled",
+  BILL_REFUND_IN_PROGRESS: "cash.pending.errors.refundInProgress",
+  PIX_CHARGE_ACTIVE: "cash.pending.errors.onlineChargeActive",
+  ORDER_EDIT_CHANNEL: "cash.pending.errors.channelOrder",
+  ORDER_EDIT_PREPAID: "cash.pending.errors.prepaidOrder",
+  ORDER_EDIT_ITEM_DELIVERED: "cash.pending.errors.itemDelivered",
+  DELIVERY_CANCELLED_PAYMENT_BLOCKED: "cash.pending.errors.deliveryCancelledBlocked",
+};
+
+export function pendingBillNotice(t: Translator, error: unknown): string {
+  const payload = (error as { payload?: unknown } | null)?.payload;
+  const code = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? (payload as { code?: unknown }).code
+    : null;
+  if (typeof code === "string" && PENDING_BILL_CODES[code]) return t(PENDING_BILL_CODES[code]);
+  const payment = paymentErrorMessageName(error);
+  if (payment) return t(`cash.pending.paymentErrors.${payment}`);
+  const hasCode = typeof code === "string" && code.trim().length > 0;
+  if (!hasCode && (error as { status?: unknown } | null)?.status === 409) {
+    return t("cash.pending.errors.billChanged");
+  }
+  return getCashErrorMessage(t, error);
 }
 
 export function getCashErrorMessage(t: Translator, error: unknown) {
