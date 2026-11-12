@@ -140,6 +140,10 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
         status,
         idempotencyKey: randomUUID(),
         payload: {},
+        // O banco exige o motivo de todo comando abandonado.
+        ...(status === ProviderCommandStatus.ABANDONED
+          ? { abandonReason: 'adapter sem suporte (fixture)' }
+          : {}),
         createdAt: new Date(started - minutesAgo * 60_000),
       },
     });
@@ -535,7 +539,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
   );
 
   ti(
-    'numero fixo de consultas: 5 ou 50 linhas custam o mesmo, com e sem view',
+    'numero fixo de consultas: a pagina cheia custa uma de cada, e a menor nunca custa mais',
     async () => {
       const calls: string[] = [];
       const watched = new Set([
@@ -587,26 +591,43 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
         return { rows: result.data.length, calls: [...calls].sort() };
       };
 
-      const small = await run(5);
-      const large = await run(50);
-      expect(small.rows).toBe(5);
-      expect(large.rows).toBeGreaterThan(20);
-      expect(large.calls).toEqual(small.calls);
-      expect(
-        large.calls.filter((call) => call === 'channelOrderLink.findMany'),
-      ).toHaveLength(1);
-
-      const smallView = await run(5, 'open');
-      const largeView = await run(50, 'open');
-      expect(largeView.calls).toEqual(smallView.calls);
-      // O recorte acrescenta as duas consultas fixas ao diario.
-      expect(
-        largeView.calls.filter((c) => c === 'providerCommandJournal.findMany')
-          .length,
-      ).toBe(
-        large.calls.filter((c) => c === 'providerCommandJournal.findMany')
-          .length + 2,
-      );
+      const tally = (calls: string[]) =>
+        calls.reduce<Record<string, number>>((acc, call) => {
+          acc[call] = (acc[call] ?? 0) + 1;
+          return acc;
+        }, {});
+      // A pagina inteira do periodo: tem pedido cancelado, pedido do iFood e
+      // pedido com cancelamento do cliente — todas as consultas condicionais
+      // acontecem, e cada uma UMA vez, por mais linhas que venham.
+      const full = await run(50);
+      expect(full.rows).toBe(expectedOpen.length + expectedDone.length);
+      expect(tally(full.calls)).toEqual({
+        'order.findMany': 1,
+        'order.count': 1,
+        // estado do cancelamento de canal (ja existia) + decisoes do cliente
+        'providerCommandJournal.findMany': 2,
+        'channelOrderLink.findMany': 1,
+      });
+      const fullView = await run(50, 'open');
+      expect(tally(fullView.calls)).toEqual({
+        'order.findMany': 1,
+        'order.count': 1,
+        // + as duas consultas fixas do recorte
+        'providerCommandJournal.findMany': 4,
+        'channelOrderLink.findMany': 1,
+      });
+      // Pagina menor nunca custa MAIS: as consultas condicionais so caem.
+      for (const [limit, view, ceiling] of [
+        [5, undefined, full],
+        [12, undefined, full],
+        [5, 'open', fullView],
+        [12, 'open', fullView],
+      ] as const) {
+        const small = tally((await run(limit, view)).calls);
+        for (const [call, count] of Object.entries(small)) {
+          expect(count).toBeLessThanOrEqual(tally(ceiling.calls)[call] ?? 0);
+        }
+      }
     },
   );
 });
