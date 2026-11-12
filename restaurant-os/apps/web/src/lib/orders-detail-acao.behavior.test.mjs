@@ -768,3 +768,74 @@ test("2a: o rotulo 'Responda em' mora na parte da rota, nos dois idiomas, e nao 
   const nucleo = readFileSync(new URL("../i18n/locales/pt-BR.ts", import.meta.url), "utf8");
   assert.ok(!nucleo.includes("detailAction"), "a chave nova entrou no catalogo nucleo");
 });
+
+/*
+ * ITEM 3a: a loja online no detalhe com o que ja existe. Esperando despacho:
+ * linha de alerta "Aguardando despacho", "Pronto ha" grande, nenhum lider e o
+ * atalho para a Central. Sem corrida: o aviso, a nota, "Entendi" lider e
+ * "Na cozinha ha" grande (a linha da fila diz "Sem corrida").
+ */
+const loja = (extra = {}) =>
+  pedido({
+    origin: "PUBLIC_LINK",
+    originRef: null,
+    channel: "DELIVERY",
+    fulfillmentNote: null,
+    channelLink: null,
+    customerName: "Marina Couto",
+    ...extra,
+  });
+
+test("3a: loja pronta com corrida e sem despacho: 'Falta despachar', 'Pronto ha', zero lideres e o atalho da Central", async () => {
+  const markup = await painel(
+    loja({ status: "READY", delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
+    logistica(),
+    { onGoToDelivery: () => {} },
+  );
+  const linhas = findRecorded(temClasse("order-action-lines"));
+  assert.ok(linhas, "sem linha de alerta");
+  const texto = textOf(markup);
+  // A palavra e a da tabela, a mesma da linha da fila ("Falta despachar").
+  assert.ok(texto.includes(i18n.t("orders.queueRow.awaitDispatch")), "a coluna nao diz o que falta");
+  assert.equal(i18n.t("orders.queueRow.awaitDispatch"), "Falta despachar");
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "sem numero grande");
+  assert.ok(texto.includes(i18n.t("orders.detail.lead.readySince")), "o numero grande nao e o 'Pronto ha'");
+  assert.equal(lideres().length, 0, "esperar o despacho nao tem lider aqui: a saida e na Central");
+  assert.ok(texto.includes(i18n.t("nav.delivery.label")), "sem o atalho da Central de Rotas");
+
+  // Sem a secao alcancavel, sem atalho.
+  const semAtalho = await painel(
+    loja({ status: "READY", delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
+    logistica(),
+  );
+  assert.ok(!textOf(semAtalho).includes(i18n.t("nav.delivery.label")));
+});
+
+test("3a: loja sem corrida: o aviso, a nota com o nome, 'Entendi' unico lider e 'Na cozinha ha' grande", async () => {
+  const markup = await painel(
+    loja({ status: "IN_PREPARATION", delivery: null, kitchenTickets: [] }),
+    logistica(),
+    { onGoToDelivery: () => {} },
+  );
+  const texto = textOf(markup);
+  assert.ok(texto.includes(i18n.t("orders.storefrontInbox.noRunTitle")), "sem o aviso de sem corrida");
+  assert.ok(texto.includes(i18n.t("orders.storefrontInbox.noRunBody", { name: "Marina Couto" })), "sem a nota");
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.ok([unicos[0].props.children].flat().includes(i18n.t("orders.storefrontInbox.noRunDismiss")));
+  assert.ok(findRecorded(temClasse("order-action-lead")), "sem numero grande");
+  assert.ok(texto.includes(i18n.t("orders.detail.lead.inKitchenSince")), "o numero grande nao e o 'Na cozinha ha'");
+  assert.ok(texto.includes(i18n.t("nav.delivery.label")));
+});
+
+test("3a: o iFood de frota propria pronto nao ganha a linha 'Falta despachar' (so a loja)", async () => {
+  const markup = await painel(
+    pedido({ channel: "DELIVERY", channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
+    logistica({ deliveredBy: "MERCHANT" }),
+    { onGoToDelivery: () => {} },
+  );
+  assert.ok(!textOf(markup).includes(i18n.t("orders.queueRow.awaitDispatch")));
+  assert.ok(!findRecorded(temClasse("order-storefront-run")), "o iFood ganhou o bloco da loja");
+  assert.ok(!textOf(markup).includes(i18n.t("nav.delivery.label")));
+});

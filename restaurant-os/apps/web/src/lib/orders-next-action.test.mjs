@@ -122,9 +122,10 @@ const PROXIMO_PASSO_DO_PRONTO = {
     tone: "brand",
     concludes: false,
   },
+  // D6 (Onda 2): "Falta despachar", o texto curto do prototipo `lj-despacho`.
   "loja publica entrega com corrida pendente": {
     kind: "awaitDispatch",
-    labelKey: "orders.nextAction.awaitDispatch",
+    labelKey: "orders.queueRow.awaitDispatch",
     tone: "warning",
     concludes: false,
   },
@@ -1052,4 +1053,22 @@ test("O4: o cancelamento do cliente e lido UMA vez, do mapa, e leva grupo e linh
   assert.equal(orderNextAction(entrada("sem-prazo")).clock, null);
   // Ja respondido: volta para a cozinha.
   assert.equal(orderGroup(entrada("respondido")), "producao");
+});
+
+test("D6: a loja online pronta com corrida e sem despacho diz 'Falta despachar' no lugar de 'pronto ha'; o iFood de frota propria continua com o relogio", () => {
+  const readyAt = "2026-09-11T20:00:00.000Z";
+  const loja = orderNextAction(
+    entradaDoCaso({ origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "PENDING" }, { readyAt }),
+  );
+  assert.equal(loja.kind, "awaitDispatch");
+  assert.equal(loja.labelKey, "orders.queueRow.awaitDispatch");
+  assert.equal(loja.tone, "warning");
+  assert.equal(loja.clock, null, "a linha da loja continua com 'pronto ha' no lugar do rotulo");
+
+  const ifood = orderNextAction(
+    entradaDoCaso({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" }, { readyAt }),
+  );
+  assert.equal(ifood.kind, "awaitDispatch");
+  assert.equal(ifood.labelKey, "orders.nextAction.awaitDispatch");
+  assert.deepEqual(ifood.clock, { kind: "readySince", at: readyAt });
 });

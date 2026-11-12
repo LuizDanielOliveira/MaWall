@@ -371,6 +371,7 @@ export function OrdersCenter({
   onOpenTable,
   onGoToKitchen,
   onGoToBar,
+  onGoToDelivery,
   onGoToBilling,
   onOpenBill,
   onRefreshOperation,
@@ -418,6 +419,8 @@ export function OrdersCenter({
   onOpenTable: (tableId: string) => void;
   onGoToKitchen: () => void;
   onGoToBar: () => void;
+  /** Abre Rotas & Entregas; ausente quando a secao nao e alcancavel. */
+  onGoToDelivery?: () => void;
   onGoToBilling: () => void;
   /** Abre a conta do pedido em Contas, onde o pagamento e registrado (#21). */
   onOpenBill?: (billId: string) => void;
@@ -2357,6 +2360,7 @@ export function OrdersCenter({
               onOpenTable={onOpenTable}
               onGoToKitchen={onGoToKitchen}
               onGoToBar={onGoToBar}
+              onGoToDelivery={onGoToDelivery}
               onGoToBilling={onGoToBilling}
               onOpenBill={can("bill.payment.register") && can("bill.view") ? onOpenBill : undefined}
               onClose={() => {

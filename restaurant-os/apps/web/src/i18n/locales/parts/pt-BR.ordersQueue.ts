@@ -21,6 +21,8 @@ const ptBROrdersQueue = {
       cancelPending: "Aguardando o iFood",
       /** Entrega da loja online aceita sem corrida (ou com a corrida cancelada). */
       noRun: "Sem corrida",
+      /** Entrega da loja online pronta, com corrida, ainda sem despacho. */
+      awaitDispatch: "Falta despachar",
       /** A disputa da Plataforma de Negociação do iFood. */
       negotiation: "Negociação",
       /** "Negociação · 12:30": a situação e o prazo dela, juntos. */

@@ -12,6 +12,7 @@ const enUSOrdersQueue = {
       cancelNotDelivered: "iFood not notified",
       cancelPending: "Waiting for iFood",
       noRun: "No delivery run",
+      awaitDispatch: "Needs dispatch",
       negotiation: "Negotiation",
       situationClock: "{{situation}} · {{clock}}",
     },

@@ -426,3 +426,23 @@ test("2b: formulario aberto vence a decisao: data-focus='form'", async (t) => {
   await view.click(view.button(i18n.t("orders.channelDispute.reject")));
   assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), "form");
 });
+
+test("3a: 'Entendi' tira o aviso de sem corrida e o foco pousa na coluna", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ origin: "PUBLIC_LINK", originRef: null, channel: "DELIVERY", status: "IN_PREPARATION", delivery: null, channelLink: null, kitchenTickets: [] }),
+    logistics: logistica(),
+  });
+  const aviso = () =>
+    [...view.document.querySelectorAll(".order-action-lines > p")].some(
+      (node) => node.textContent.includes(i18n.t("orders.storefrontInbox.noRunTitle")),
+    );
+  assert.ok(aviso(), "sem o aviso de sem corrida");
+  await view.click(view.button(i18n.t("orders.storefrontInbox.noRunDismiss")));
+  assert.ok(!aviso(), "Entendi nao tirou o aviso");
+  assert.equal(view.leads().length, 0, "sem o aviso, nada lidera na cozinha");
+  const coluna = view.document.querySelector(".order-action");
+  for (let i = 0; i < 20 && view.document.activeElement !== coluna; i += 1) await settle();
+  assert.ok(view.document.activeElement === coluna, "o foco caiu fora da coluna depois do Entendi");
+  // O numero grande continua: o pedido segue na cozinha.
+  assert.ok(view.document.querySelector(".order-action-lead"));
+});

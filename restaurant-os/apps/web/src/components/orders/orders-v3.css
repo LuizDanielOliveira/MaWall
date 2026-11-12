@@ -2984,6 +2984,7 @@
 }
 
 .orders-center .order-action-lines > .order-detail-action-error,
+.orders-center .order-action-lines > .order-detail-landed[data-tone="danger"],
 .orders-center .order-action-lines > .order-action-late {
   color: var(--ros-danger-strong);
 }
@@ -3222,7 +3223,8 @@
 
 .orders-center .order-action .ds-btn-danger[data-lead-action],
 .orders-center .order-action .order-cancel-form button[data-lead-action],
-.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action] {
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action],
+.orders-center .order-action .order-storefront-run .ds-btn-primary[data-lead-action] {
   border-color: transparent;
   background: var(--ros-text);
   color: var(--ros-canvas);
@@ -3230,7 +3232,8 @@
 
 .orders-center .order-action .ds-btn-danger[data-lead-action]:disabled,
 .orders-center .order-action .order-cancel-form button[data-lead-action]:disabled,
-.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action]:disabled {
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action]:disabled,
+.orders-center .order-action .order-storefront-run .ds-btn-primary[data-lead-action]:disabled {
   background: var(--ros-surface-soft);
   color: var(--ros-text-muted);
 }

@@ -409,6 +409,7 @@ export function OrderDetailPanel({
   onGoToKitchen,
   onGoToBar,
   onGoToBilling,
+  onGoToDelivery,
   onOpenBill,
   onClose,
   now,
@@ -471,6 +472,11 @@ export function OrderDetailPanel({
   onGoToKitchen: () => void;
   onGoToBar: () => void;
   onGoToBilling: () => void;
+  /**
+   * Abre a Central de Rotas (Rotas & Entregas). So chega quando a secao e
+   * alcancavel; sem ele o atalho nao aparece.
+   */
+  onGoToDelivery?: () => void;
   /**
    * Abre a conta em Contas, onde o pagamento e registrado. So chega com
    * `bill.payment.register` (Pedidos decide).
@@ -563,6 +569,9 @@ export function OrderDetailPanel({
   const [showDropConfirm, setShowDropConfirm] = useState(false);
   const [dropInput, setDropInput] = useState("");
   const [trackingRequested, setTrackingRequested] = useState(false);
+  // "Entendi" do aviso de sem corrida: vale para ESTE pedido enquanto o
+  // painel esta aberto (a linha da fila continua dizendo "Sem corrida").
+  const [noRunDismissedFor, setNoRunDismissedFor] = useState<string | null>(null);
   const [disputeMode, setDisputeMode] = useState<
     "REFUND" | "ADDITIONAL_TIME" | "REJECT" | "ACCEPT" | null
   >(null);
@@ -1686,6 +1695,24 @@ export function OrderDetailPanel({
         ?.at ?? null,
   };
   const nextAction = orderNextAction(nextActionInput);
+  /*
+   * LOJA ONLINE: A SITUACAO FALA NA LINHA, O RELOGIO NA COLUNA (Onda 2, 3a).
+   * Na fila, "Sem corrida" e "Falta despachar" tomam o lugar do relogio (a
+   * tabela os entrega sem relogio); aqui o numero grande continua sendo o
+   * tempo do pedido, como no prototipo: "Na cozinha ha" e "Pronto ha".
+   */
+  const storefrontDelivery =
+    order.origin === "PUBLIC_LINK" && order.channel === "DELIVERY";
+  const awaitingStorefrontDispatch =
+    storefrontDelivery && nextAction.kind === "awaitDispatch";
+  const situationClock =
+    nextAction.kind === "noRun" && nextActionInput.arrivedAt
+      ? { kind: "since" as const, at: nextActionInput.arrivedAt }
+      : awaitingStorefrontDispatch && !nextAction.clock && nextActionInput.readyAt
+        ? { kind: "readySince" as const, at: nextActionInput.readyAt }
+        : null;
+  const noRunNotice =
+    nextAction.kind === "noRun" && noRunDismissedFor !== order.id;
   // O pedido esta PRONTO PARA SAIR pelo mesmo criterio da fila (`orderGroup`),
   // tirando as decisoes do iFood (disputa, cancelamento do cliente), que tem
   // lider proprio e nao dizem nada sobre a cozinha.
@@ -1698,7 +1725,11 @@ export function OrderDetailPanel({
     }) === "prontos";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
-  const nextClock = leadClockParts(t, nextAction, clockNow);
+  const nextClock = leadClockParts(
+    t,
+    situationClock ? { ...nextAction, clock: situationClock } : nextAction,
+    clockNow,
+  );
   const leadClock: ClockParts | null =
     disputePending || consumerPending
       ? null
@@ -1781,6 +1812,10 @@ export function OrderDetailPanel({
         : disputeFormOpen
           ? "disputeForm"
           : (leadKey ??
+            // O aviso de sem corrida pede o "Entendi" (prototipo).
+            (noRunNotice
+              ? "noRun"
+              : null) ??
             // O proximo passo do canal so LIDERA com o pedido pronto, pelo
             // mesmo criterio que o poe em "Pronto para sair" na fila
             // (`orderGroup`, em `readyToLeave`). Na cozinha ele fica no
@@ -2364,8 +2399,19 @@ export function OrderDetailPanel({
             * quem tira e o operador, agindo de novo ou dispensando. `role="alert"`
             * porque isto interrompe — e uma decisao pendente.
             */}
-          {landing || actionError || lateSince ? (
+          {landing || actionError || lateSince || noRunNotice || awaitingStorefrontDispatch ? (
             <div className="order-action-lines">
+            {noRunNotice ? (
+              <p className="order-detail-landed" data-tone="danger" role="status">
+                {t("orders.storefrontInbox.noRunTitle")}
+              </p>
+            ) : null}
+            {awaitingStorefrontDispatch ? (
+              <p className="order-detail-landed" data-tone="warn">
+                {/* O rotulo vem da tabela (a mesma palavra da linha da fila). */}
+                {t(nextAction.labelKey)}
+              </p>
+            ) : null}
             {lateSince ? (
               <p className="order-detail-landed order-action-late" data-tone="late">
                 <span>
@@ -2485,6 +2531,45 @@ export function OrderDetailPanel({
                 <strong className="order-action-big">{leadClock.value}</strong>
               </div>
             )}
+            {/* LOJA ONLINE SEM CORRIDA OU ESPERANDO DESPACHO (3a): a saida e
+                feita na Central de Rotas. Sem corrida, o aviso pede o
+                "Entendi"; o atalho so com a secao alcancavel. */}
+            {noRunNotice || (awaitingStorefrontDispatch && onGoToDelivery) ? (
+              <section className="order-detail-section order-storefront-run">
+                {noRunNotice ? (
+                  <p className="channel-logistics-hint">
+                    {t("orders.storefrontInbox.noRunBody", {
+                      name: order.customerName ?? "",
+                    })}
+                  </p>
+                ) : null}
+                <div className="order-review-actions">
+                  {noRunNotice ? (
+                    <button
+                      type="button"
+                      className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                      data-lead-action={leadMark("noRun")}
+                      onClick={() => {
+                        // O botao sai da tela: o foco pousa na coluna.
+                        pendingFocusRef.current = "column";
+                        setNoRunDismissedFor(order.id);
+                      }}
+                    >
+                      {t("orders.storefrontInbox.noRunDismiss")}
+                    </button>
+                  ) : null}
+                  {onGoToDelivery ? (
+                    <button
+                      type="button"
+                      className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
+                      onClick={onGoToDelivery}
+                    >
+                      {t("nav.delivery.label")}
+                    </button>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
             {/* Disputa vem ANTES de tudo: e a unica coisa da tela com prazo em
                 minutos correndo — depois do expiresAt o iFood decide sozinho. */}
             {dispute && (

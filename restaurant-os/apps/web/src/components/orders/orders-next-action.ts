@@ -638,6 +638,21 @@ export function orderNextAction(
 
   if (group === "prontos") {
     const action = readyAction(input);
+    /*
+     * FALTA DESPACHAR (decisao D6, prototipo `lj-despacho`): a entrega da loja
+     * online com a corrida pronta e sem despacho. A linha diz o que falta no
+     * lugar de "pronto ha", em tom de alerta; o iFood de frota propria
+     * continua com "pronto ha". O detalhe mostra "Pronto ha" no numero grande
+     * com o `readyAt` da propria entrada (o mesmo da fila).
+     */
+    if (action.kind === "awaitDispatch" && order.origin === "PUBLIC_LINK") {
+      return {
+        group,
+        ...action,
+        labelKey: "orders.queueRow.awaitDispatch",
+        clock: null,
+      };
+    }
     return {
       group,
       ...action,

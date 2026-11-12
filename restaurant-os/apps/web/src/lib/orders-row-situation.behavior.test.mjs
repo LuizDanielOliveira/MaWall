@@ -177,3 +177,18 @@ test("L5: com o mapa do cancelamento do cliente, o agrupador e a linha falam do 
     "Cancelamento · 03:00",
   );
 });
+
+test("L6 (D6): loja online pronta com corrida e sem despacho diz 'Falta despachar' em alerta, no lugar de 'pronto ha'", async () => {
+  const html = await linha(
+    pedido({
+      origin: "PUBLIC_LINK",
+      status: "READY",
+      createdAt: ha(9),
+      sentAt: ha(9),
+      delivery: { id: "d1", status: "PENDING" },
+      kitchenTickets: [{ id: "k1", status: "READY", readyAt: ha(3), createdAt: ha(9), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+    }),
+  );
+  assert.deepEqual(situacao(html), { tone: "warning", text: "Falta despachar" });
+  assert.ok(!/pronto há/i.test(semTags(html)), "a linha ainda diz 'pronto ha'");
+});
