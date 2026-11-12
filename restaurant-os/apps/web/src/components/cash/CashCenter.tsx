@@ -203,6 +203,10 @@ export function CashCenter({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [linkingBusy, setLinkingBusy] = useState(false);
   const pendingBillInFlight = useRef(false);
+  // A ULTIMA conta pendente saiu: o painel desmonta e o foco cairia no body.
+  // Ele vai para o aviso do Caixa, onde esta a resposta do gesto.
+  const focusMessageAfterPending = useRef(false);
+  const messageRef = useRef<HTMLDivElement | null>(null);
 
   // Cadencia garantida < staleAfterMs (30s no agregado, 60s no detalhe):
   // retaguarda W/2 mesmo com realtime — silencio de eventos nao pode congelar
@@ -419,11 +423,45 @@ export function CashCenter({
     setSelectedCashId(focusedCashRegisterId);
   }, [focusedCashRegisterId]);
 
+  // O aviso some sozinho em 6 s, como sempre — MENOS o que nao pode passar
+  // batido: a recusa que subiu porque a linha saiu, o desfecho incerto e o
+  // sucesso so confirmado DEPOIS de uma resposta perdida. Esses ficam ate a
+  // pessoa dispensar (ou outro aviso tomar o lugar).
+  const [stickyMessage, setStickyMessage] = useState<string | null>(null);
   useEffect(() => {
-    if (!message) return;
+    if (!message || message === stickyMessage) return;
     const timer = window.setTimeout(() => setMessage(null), 6_000);
     return () => window.clearTimeout(timer);
-  }, [message]);
+  }, [message, stickyMessage]);
+
+  function announcePending(text: string, sticky: boolean) {
+    setStickyMessage(sticky ? text : null);
+    setMessage(text);
+    focusMessageAfterPending.current = true;
+  }
+
+  /**
+   * A recusa e da LINHA enquanto a linha existe. Se, relida a lista, a conta
+   * saiu das pendentes, a mesma frase vai para o aviso do Caixa (senao ela
+   * sumiria junto com a linha, sem ninguem ver).
+   */
+  async function refusalPlace(billId: string, text: string, pending?: PendingBillsSummary | null) {
+    const after = pending !== undefined ? pending : await api.cashRegisterPendingBills(token as string).catch(() => null);
+    if (after && !after.bills.some((entry) => entry.id === billId)) {
+      announcePending(text, true);
+      return null;
+    }
+    return text;
+  }
+
+  // Depois da recarga: so quando a lista ficou vazia (o painel saiu) e o foco
+  // caiu no body. Com outra conta na lista, quem decide o foco e o painel.
+  const pendingCount = pendingBillsQuery.data?.count ?? 0;
+  useEffect(() => {
+    if (!focusMessageAfterPending.current || linkingBusy) return;
+    focusMessageAfterPending.current = false;
+    if (pendingCount === 0 && document.activeElement === document.body) messageRef.current?.focus();
+  }, [linkingBusy, message, pendingCount]);
 
   async function refresh() {
     await Promise.all([
@@ -538,11 +576,25 @@ export function CashCenter({
     setLinkingBusy(true);
     try {
       updatePendingBalance(await api.closeBill(token, billId, { voidCancelledDelivery: true }));
-      setMessage(t("cash.pending.voidedSuccess"));
+      announcePending(t("cash.pending.voidedSuccess"), false);
       return null;
     } catch (error) {
-      // A recusa e da LINHA: dita nela, nunca no aviso do topo.
-      return pendingBillNotice(t, error);
+      const after = await api.cashRegisterPendingBills(token).catch(() => null);
+      // Resposta que nao chegou (rede, tempo, servidor fora, ou cortada no meio
+      // do corpo — `malformed`): o desfecho e ambiguo. Sair das pendentes NAO
+      // prova "fechada sem receber": a conta tambem sai quando RECEBEU (outro
+      // caixa, o Pix online liquidado). So a conta relida, cancelada e sem
+      // pagamento, prova; senao a frase e neutra.
+      const kind = (error as { kind?: unknown } | null)?.kind;
+      const ambiguous = kind === "network" || kind === "timeout" || kind === "unavailable" || kind === "malformed";
+      if (ambiguous && after && !after.bills.some((entry) => entry.id === billId)) {
+        const reread = await api.bill(token, billId).catch(() => null);
+        const voided = reread?.status === "CANCELLED" && reread.paidCents === 0;
+        announcePending(t(voided ? "cash.pending.voidedSuccess" : "cash.pending.voidedUncertain"), true);
+        return null;
+      }
+      // A recusa e da LINHA enquanto ela existe; se a linha saiu, vai para o aviso.
+      return refusalPlace(billId, pendingBillNotice(t, error), after);
     } finally {
       await refresh().catch(() => undefined);
       pendingBillInFlight.current = false;
@@ -576,7 +628,7 @@ export function CashCenter({
       );
       if (registered.paidCents >= registered.totalCents && canCloseBill) {
         updatePendingBalance(await api.closeBill(token, billId));
-        setMessage(t("cash.pending.settledSuccess", { amount: formatCashMoney(target.amountCents) }));
+        announcePending(t("cash.pending.settledSuccess", { amount: formatCashMoney(target.amountCents) }), false);
       } else {
         setMessage(t(registered.paidCents >= registered.totalCents
           ? "cash.pending.recordedClosePending" : "cash.pending.recordedSuccess", {
@@ -585,9 +637,11 @@ export function CashCenter({
       }
       return true;
     } catch (error) {
-      // Nada registrado: a recusa volta para a LINHA (string). Registrado e o
-      // passo seguinte falhou: o aviso de sempre, que diz o que ja entrou.
-      if (!registered) return pendingBillNotice(t, error);
+      // Nada registrado: a recusa volta para a LINHA (string) — ou para o aviso
+      // se a linha saiu. Registrado e o passo seguinte falhou: o aviso de
+      // sempre, que diz o que ja entrou.
+      // (A linha saiu: para o painel o gesto acabou — `true` fecha e leva o foco adiante.)
+      if (!registered) return (await refusalPlace(billId, pendingBillNotice(t, error))) ?? true;
       setMessage(t(registered.paidCents >= registered.totalCents ? "cash.pending.closePending" : "cash.pending.recordedRefreshPending", {
         detail: getCashErrorMessage(t, error),
       }));
@@ -1161,7 +1215,7 @@ export function CashCenter({
       )}
 
       {message && (
-        <div className="cash-message" role="status">
+        <div className="cash-message" role="status" ref={messageRef} tabIndex={-1}>
           <span>{message}</span>
           <button
             type="button"

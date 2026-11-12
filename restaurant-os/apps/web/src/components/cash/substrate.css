@@ -229,43 +229,6 @@
   border-top: 1px dashed var(--border);
 }
 
-.cash-pending-cancelled {
-  align-self: flex-start;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-style: normal;
-  font-weight: 600;
-  color: var(--ros-danger-strong);
-  background: var(--ros-danger-soft);
-}
-
-.cash-pending-void {
-  border-color: var(--ros-danger) !important;
-  color: var(--ros-danger-strong) !important;
-}
-
-.cash-pending-armed {
-  border-color: var(--accent) !important;
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface)) !important;
-  color: var(--accent) !important;
-}
-
-.cash-pending-confirm {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--border);
-}
-
-.cash-pending-confirm p {
-  flex: 1 1 220px;
-  margin: 0;
-}
-
 @media (max-width: 720px) {
   .cash-pending-row {
     grid-template-columns: minmax(0, 1fr) auto;
