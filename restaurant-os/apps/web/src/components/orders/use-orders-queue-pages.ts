@@ -183,9 +183,9 @@ export function useOrdersQueuePages({
     observed.current = null;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      const body = element.clientHeight;
+      const next = element.clientHeight;
       // Aba escondida (Activity) mede zero: guarda a ultima medida boa.
-      if (body <= 0) return;
+      if (next <= 0) return;
       // A faixa na tela agora: a altura dela mais o vao ate o corpo.
       const node = railRef?.current;
       const railSpace =
@@ -196,8 +196,8 @@ export function useOrdersQueuePages({
       if (railSpace > 0) {
         setRailHeight((value) => (value === railSpace ? value : railSpace));
       }
-      const next = body + railSpace;
-      setHeight((value) => (value === next ? value : next));
+      const full = next + railSpace;
+      setHeight((value) => (value === full ? value : full));
     });
     observer.observe(element);
     const onFocusIn = (event: FocusEvent) => {
