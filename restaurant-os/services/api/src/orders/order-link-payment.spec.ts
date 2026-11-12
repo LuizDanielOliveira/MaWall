@@ -154,12 +154,14 @@ describe('loadOnlinePaid: o que conta como pago online', () => {
   ) => ({ ticketId, billId, paymentIntent, totalCents: 6490 });
 
   it('trilho certo, valor cheio, no ticket ou na conta do pedido', async () => {
-    const findMany = jest.fn().mockResolvedValue([
-      charge({ ticket: 'pix-no-ticket' }, PaymentChargeRail.PIX, 6490),
-      charge({ bill: 'conta-migrada' }, PaymentChargeRail.CARD, 6490),
-      charge({ ticket: 'trilho-errado' }, PaymentChargeRail.CARD, 6490),
-      charge({ bill: 'conta-parcial' }, PaymentChargeRail.PIX, 2000),
-    ]);
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([
+        charge({ ticket: 'pix-no-ticket' }, PaymentChargeRail.PIX, 6490),
+        charge({ bill: 'conta-migrada' }, PaymentChargeRail.CARD, 6490),
+        charge({ ticket: 'trilho-errado' }, PaymentChargeRail.CARD, 6490),
+        charge({ bill: 'conta-parcial' }, PaymentChargeRail.PIX, 2000),
+      ]);
 
     const prisma = { paymentCharge: { findMany } };
     const paid = await loadOnlinePaid(prisma, scope, [
