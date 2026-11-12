@@ -71,6 +71,7 @@ import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
+  attentionInHand,
   exactQueueCounts,
   queueGroupsOf,
   searchQueueCount,
@@ -147,6 +148,18 @@ const EditOrderModal = lazy(
 );
 
 const READY_GROUP_PAGE_SIZE = 24;
+
+/**
+ * O CANCELAMENTO PEDIDO PELO CLIENTE ainda nao viaja na lista (ele mora na
+ * linha do tempo do vinculo; so a logistica de UM pedido o le). O agrupador e
+ * a linha ja leem o mapa pela mesma funcao (`orderConsumerCancellationOf`);
+ * quando o servidor mandar o dado, so esta origem muda. Constante de modulo:
+ * um `new Map()` por render quebraria a memoria do agrupador e das linhas.
+ */
+const NO_CONSUMER_CANCELLATIONS: ReadonlyMap<
+  string,
+  { pending: boolean; expiresAt: string | null }
+> = new Map();
 
 /** O vazio de cada aba, com os textos do prototipo aprovado. */
 const QUEUE_EMPTY = {
@@ -358,6 +371,7 @@ export function OrdersCenter({
   onOpenTable,
   onGoToKitchen,
   onGoToBar,
+  onGoToDelivery,
   onGoToBilling,
   onOpenBill,
   onRefreshOperation,
@@ -405,6 +419,8 @@ export function OrdersCenter({
   onOpenTable: (tableId: string) => void;
   onGoToKitchen: () => void;
   onGoToBar: () => void;
+  /** Abre Rotas & Entregas; ausente quando a secao nao e alcancavel. */
+  onGoToDelivery?: () => void;
   onGoToBilling: () => void;
   /** Abre a conta do pedido em Contas, onde o pagamento e registrado (#21). */
   onOpenBill?: (billId: string) => void;
@@ -856,6 +872,93 @@ export function OrdersCenter({
     placeholderData: keepVisitPlaceholder,
   });
 
+  /*
+   * "PRECISA DE VOCE" TAMBEM TEM CONSULTA PROPRIA para o rascunho (Onda 2),
+   * no molde da de PRONTO.
+   *
+   * Com `sort=status` o servidor ordena o DRAFT pelo mais NOVO primeiro: com
+   * mais de 30 rascunhos, o mais antigo -- o que vence primeiro o aceite de 8
+   * minutos -- ficava na pagina 2 do servidor. Com "Mais atrasados" ou "Mesa"
+   * em Filtros, o rascunho (sem `sentAt`) podia ir para o fim da lista. Aqui
+   * o servidor devolve os 30 MAIS ANTIGOS, com os parametros que ja existem, e
+   * o agrupador junta por id (o mesmo rascunho nas duas fontes vira uma linha).
+   * O mesmo recorte da lista; desligada quando a barra escolheu outro status.
+   */
+  const decideQueryParams = useMemo<OrdersQuery>(
+    () => ({
+      ...periodRange,
+      status: "DRAFT",
+      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
+      search: deferredSearch || undefined,
+      lateOnly: filters.lateOnly || undefined,
+      sort: "oldest",
+      limit: 30,
+    }),
+    [
+      deferredSearch,
+      filters.lateOnly,
+      filters.origin,
+      filters.tableId,
+      periodRange,
+    ],
+  );
+  const decideEnabled = Boolean(
+    token &&
+    canView &&
+    (filters.status === "ALL" || filters.status === "DRAFT"),
+  );
+  const decideQuery = useQuery({
+    queryKey: ["orders", "decide", decideQueryParams],
+    queryFn: () => api.orders(token as string, decideQueryParams),
+    enabled: decideEnabled,
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+
+  /*
+   * PONTE ATE O SERVIDOR SABER A FILA (decisao D9 do coordenador; sai quando o
+   * `view=open|done` de /orders for publicado).
+   *
+   * O cancelado do iFood que o parceiro NEGOU, nao respondeu ou nem soube
+   * mora em "Precisa de voce" (a tabela). Mas CANCELLED e o ultimo status do
+   * enum: com `sort=status` e mais de 30 pedidos no recorte, ele cai na pagina
+   * 2 do servidor -- e o pedido que pode estar vivo no iFood some da aba Agora.
+   * Aqui vem os 30 cancelados do iFood mais recentes do periodo; o agrupador
+   * so aproveita os que a tabela poe fora de Concluidos.
+   *
+   * So quando o recorte pode conter um: sem status escolhido (ou CANCELLED),
+   * origem livre ou iFood, sem mesa e sem "so atrasados".
+   */
+  const cancelledBridgeParams = useMemo<OrdersQuery>(
+    () => ({
+      ...periodRange,
+      status: "CANCELLED",
+      origin: "IFOOD",
+      search: deferredSearch || undefined,
+      limit: 30,
+    }),
+    [deferredSearch, periodRange],
+  );
+  const cancelledBridgeEnabled = Boolean(
+    token &&
+    canView &&
+    (filters.status === "ALL" || filters.status === "CANCELLED") &&
+    (filters.origin === "ALL" || filters.origin === "IFOOD") &&
+    filters.tableId === "ALL" &&
+    !filters.lateOnly,
+  );
+  const cancelledBridgeQuery = useQuery({
+    queryKey: ["orders", "cancelled-bridge", cancelledBridgeParams],
+    queryFn: () => api.orders(token as string, cancelledBridgeParams),
+    enabled: cancelledBridgeEnabled,
+    // Cancelamento com problema nao corre contra relogio: a cadencia do resumo.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+
   // Apenas um commit visivel com dados reais permite reutiliza-los nesta visita.
   // Render abandonado ou placeholder de outra chave nunca abre essa permissao.
   useLayoutEffect(() => {
@@ -865,6 +968,11 @@ export function OrdersCenter({
       { key: ["orders", "summary", periodRange], result: summaryQuery },
       { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
       { key: ["orders", "ready", readyQueryParams], result: readyQuery },
+      { key: ["orders", "decide", decideQueryParams], result: decideQuery },
+      {
+        key: ["orders", "cancelled-bridge", cancelledBridgeParams],
+        result: cancelledBridgeQuery,
+      },
     ];
     for (const { key, result } of presented) {
       if (result.data === undefined || result.isPlaceholderData) continue;
@@ -873,11 +981,14 @@ export function OrdersCenter({
     }
   }, [
     queryClient, visitDataQueries, listQueryParams, periodRange,
-    scopedSummaryParams, readyQueryParams,
+    scopedSummaryParams, readyQueryParams, decideQueryParams,
+    cancelledBridgeParams,
     listQuery.data, listQuery.isPlaceholderData,
     summaryQuery.data, summaryQuery.isPlaceholderData,
     scopedSummaryQuery.data, scopedSummaryQuery.isPlaceholderData,
     readyQuery.data, readyQuery.isPlaceholderData,
+    decideQuery.data, decideQuery.isPlaceholderData,
+    cancelledBridgeQuery.data, cancelledBridgeQuery.isPlaceholderData,
   ]);
 
   /*
@@ -965,10 +1076,15 @@ export function OrdersCenter({
     // Olha as DUAS fontes: com o grupo "Pronto para sair" vindo de consulta
     // propria, procurar so na lista paginada faria a linha de um pedido pronto
     // abrir com esqueleto — que parece lentidao do servidor e e a semente
-    // perdida.
+    // perdida. O mesmo vale para as consultas proprias de "Precisa de voce"
+    // (o rascunho e a ponte dos cancelados, Onda 2).
     initialData: () =>
       listQuery.data?.data.find((order) => order.id === selectedOrderId) ??
-      readyQuery.data?.data.find((order) => order.id === selectedOrderId),
+      readyQuery.data?.data.find((order) => order.id === selectedOrderId) ??
+      decideQuery.data?.data.find((order) => order.id === selectedOrderId) ??
+      cancelledBridgeQuery.data?.data.find(
+        (order) => order.id === selectedOrderId,
+      ),
     initialDataUpdatedAt: () => listQuery.dataUpdatedAt,
     // staleTime: 0 e OBRIGATORIO com a semente acima: sem ele, a projecao da
     // lista contaria como "fresca", o refetch de complemento seria pulado e
@@ -1074,6 +1190,16 @@ export function OrdersCenter({
     () => readyQuery.data?.data ?? [],
     [readyQuery.data],
   );
+  // Desligada (outro status na barra), o cache antigo da chave nao entra.
+  const draftOrders = useMemo(
+    () => (decideEnabled ? (decideQuery.data?.data ?? []) : []),
+    [decideEnabled, decideQuery.data],
+  );
+  const cancelledBridgeOrders = useMemo(
+    () =>
+      cancelledBridgeEnabled ? (cancelledBridgeQuery.data?.data ?? []) : [],
+    [cancelledBridgeEnabled, cancelledBridgeQuery.data],
+  );
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
 
@@ -1100,15 +1226,23 @@ export function OrdersCenter({
       buildOrdersGroups({
         orders,
         readyOrders,
+        draftOrders,
+        cancelledOrders: cancelledBridgeOrders,
         chip,
         now,
         disputeDeadlineByOrderId,
+        consumerCancellationByOrderId: NO_CONSUMER_CANCELLATIONS,
         summary: scopedSummaryQuery.data,
         coversList: summaryScope.coversList,
+        // A ordenacao escolhida em Filtros vale fora de "Precisa de voce".
+        operatorOrder: filters.sort !== "recent",
       }),
     [
+      cancelledBridgeOrders,
       chip,
       disputeDeadlineByOrderId,
+      draftOrders,
+      filters.sort,
       now,
       orders,
       readyOrders,
@@ -1133,11 +1267,13 @@ export function OrdersCenter({
         : undefined;
     return exactQueueCounts({
       groups,
-      loaded: [...orders, ...readyOrders],
+      loaded: [...orders, ...readyOrders, ...draftOrders, ...cancelledBridgeOrders],
       summary,
       wholeLoaded: page === 1 && data.data.length >= data.total,
     });
   }, [
+    cancelledBridgeOrders,
+    draftOrders,
     groups,
     listQuery.data,
     orders,
@@ -1244,11 +1380,16 @@ export function OrdersCenter({
           : nearestDisputeDeadline,
       }
     : null;
-  /** Aceite pendente, disputa e atraso: as tres fontes que nao dependem da pagina. */
+  /**
+   * Aceite pendente, disputa e atraso: as tres fontes que nao dependem da
+   * pagina. Mais o que a tabela poe em "Precisa de voce" e nenhuma delas conta:
+   * o cancelamento que o iFood nao fechou e o do cliente (Onda 2).
+   */
   const attentionCount =
     (acceptChip?.count ?? 0) +
     (disputeChip?.count ?? 0) +
-    (summaryQuery.data?.lateCount ?? 0);
+    (summaryQuery.data?.lateCount ?? 0) +
+    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS);
 
   /**
    * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O
@@ -1304,6 +1445,8 @@ export function OrdersCenter({
     list: ordersRowSourceOf(listQuery),
     ready: ordersRowSourceOf(readyQuery),
     disputes: ordersRowSourceOf(disputesQuery),
+    decide: ordersRowSourceOf(decideQuery),
+    cancelled: ordersRowSourceOf(cancelledBridgeQuery),
   };
   /** O recorte em vigor, sem a pagina do servidor. */
   const listScopeKey = [
@@ -1356,7 +1499,14 @@ export function OrdersCenter({
     if (seen.signature === listSignature) return;
     void queryClient.invalidateQueries({ queryKey: ["orders", "summary"] });
   }, [listLayoutKey, listSettled, listSignature, queryClient]);
-  const ordersSignals = [listQuery, summaryQuery];
+  // A consulta propria do rascunho tambem e autoridade de "Precisa de voce":
+  // se ela falha, a tela nao pode se dizer completa. Desligada, nao conta.
+  const ordersSignals = [
+    listQuery,
+    summaryQuery,
+    ...(decideEnabled ? [decideQuery] : []),
+    ...(cancelledBridgeEnabled ? [cancelledBridgeQuery] : []),
+  ];
   const ordersHasData =
     listQuery.data !== undefined && summaryQuery.data !== undefined;
   const ordersState = deriveRemoteDataState({
@@ -2022,6 +2172,7 @@ export function OrdersCenter({
                 newOrderIds={newOrderIds}
                 landing={landing}
                 disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                consumerCancellationByOrderId={NO_CONSUMER_CANCELLATIONS}
                 visibleIds={queue.visibleIds}
                 /*
                  * O VAZIO SO AFIRMA COM PROVA: a contagem exata igual a zero.
@@ -2209,6 +2360,7 @@ export function OrdersCenter({
               onOpenTable={onOpenTable}
               onGoToKitchen={onGoToKitchen}
               onGoToBar={onGoToBar}
+              onGoToDelivery={onGoToDelivery}
               onGoToBilling={onGoToBilling}
               onOpenBill={can("bill.payment.register") && can("bill.view") ? onOpenBill : undefined}
               onClose={() => {

@@ -2337,11 +2337,6 @@
   white-space: nowrap;
 }
 
-/* B8: com todos os itens na mesma situacao, o selo por item sai. */
-.orders-center .order-paper > .order-items-card[data-uniform-status="true"] .order-detail-item-main span {
-  display: none;
-}
-
 /* Itens: quantidade mono, nome forte, preco mono a direita. */
 .orders-center .order-paper > .order-items-card > header {
   display: flex;
@@ -2896,6 +2891,20 @@
   background: currentColor;
 }
 
+/* O tom do rotulo pelo estado, so na coluna da acao (prototipo): pedido e
+   sem resposta e nao avisado em alerta; negado e cancelado pelo parceiro em
+   perigo. Nunca o azul de informacao da folha da fila. */
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="REQUESTED"],
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="UNCONFIRMED_BY_PARTNER"],
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="NOT_DELIVERED_TO_PARTNER"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="REFUSED_BY_PARTNER"],
+.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="CANCELLED_BY_PARTNER"] {
+  color: var(--ros-danger-strong);
+}
+
 .orders-center .order-action > .order-detail-close {
   display: grid;
   place-items: center;
@@ -2913,15 +2922,16 @@
   box-shadow: var(--ros-focus-ring);
 }
 
-/* O titulo da secao do cancelamento em curso repete o chip, que ja e o
-   rotulo da coluna: fica so para o leitor de tela. */
-.orders-center .order-action .order-detail-body > .channel-cancel-state > strong {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* A nota do cancelamento (pedido, negado, sem resposta, nao avisado) sem
+   caixa: o rotulo da coluna ja tem o tom; a nota e texto, como as outras. */
+.orders-center .order-action .order-detail-body > .channel-cancel-state > .channel-code-result,
+.orders-center .order-action .order-detail-body > .channel-cancel-refused > .channel-code-result {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 /* Nada da primeira linha passa por baixo do fechar. */
@@ -2974,6 +2984,7 @@
 }
 
 .orders-center .order-action-lines > .order-detail-action-error,
+.orders-center .order-action-lines > .order-detail-landed[data-tone="danger"],
 .orders-center .order-action-lines > .order-action-late {
   color: var(--ros-danger-strong);
 }
@@ -3211,16 +3222,26 @@
 }
 
 .orders-center .order-action .ds-btn-danger[data-lead-action],
-.orders-center .order-action .order-cancel-form button[data-lead-action] {
+.orders-center .order-action .order-cancel-form button[data-lead-action],
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action],
+.orders-center .order-action .order-storefront-run .ds-btn-primary[data-lead-action] {
   border-color: transparent;
   background: var(--ros-text);
   color: var(--ros-canvas);
 }
 
 .orders-center .order-action .ds-btn-danger[data-lead-action]:disabled,
-.orders-center .order-action .order-cancel-form button[data-lead-action]:disabled {
+.orders-center .order-action .order-cancel-form button[data-lead-action]:disabled,
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action]:disabled,
+.orders-center .order-action .order-storefront-run .ds-btn-primary[data-lead-action]:disabled {
   background: var(--ros-surface-soft);
   color: var(--ros-text-muted);
+}
+
+/* "Reabrir pedido" lider ocupa a linha, como todo lider da coluna (prototipo
+   `ifood-cancel-negado`): a moldura antiga o deixava encostado a esquerda. */
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action] {
+  justify-self: stretch;
 }
 
 /* Os prazos da disputa e do cancelamento do cliente: grandes, no alto. */
@@ -3250,6 +3271,70 @@
   font-weight: 800;
   letter-spacing: -0.02em;
   text-transform: none;
+}
+
+/* O PRAZO DA FRENTE (Onda 2, 2a): o nome da decisao vira linha de alerta
+   (ponto e texto, sem caixa), o rotulo pequeno em cima e o numero grande
+   embaixo, no mesmo desenho do numero grande da coluna. */
+.orders-center .order-action .channel-dispute-header > .channel-dispute-chip {
+  gap: 0.625rem;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ros-danger-strong);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+
+.orders-center .order-action .channel-dispute-header > .channel-dispute-chip > svg {
+  display: none;
+}
+
+.orders-center .order-action .channel-dispute-header > .channel-dispute-chip::before {
+  content: "";
+  flex: none;
+  inline-size: 0.5625rem;
+  block-size: 0.5625rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.orders-center .order-action .channel-dispute-header > .channel-dispute-deadline {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.375rem;
+  margin-block-start: 0.375rem;
+}
+
+.orders-center .order-action .channel-dispute-deadline > .channel-dispute-eyebrow {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.orders-center .order-action .order-detail-body > .order-detail-section > header > .channel-dispute-deadline > .channel-dispute-countdown {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  /* 68 px (D8): medido sem rolagem em 1366x820, 1440x820 e 1536x830. */
+  font-size: 4.25rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+/* O pedido do cliente e nota, como no prototipo: o rotulo ja e a linha de
+   alerta. */
+.orders-center .order-action .order-detail-body > .channel-consumer-cancel > strong {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.45;
 }
 
 /* Dois prazos na coluna: so o da decisao da frente e grande. */
@@ -3525,5 +3610,23 @@
 .orders-center .order-action[data-focus="form"] .order-detail-body > .order-detail-section.channel-live-strip,
 .orders-center .order-action[data-focus="form"] .order-timeline,
 .orders-center .order-action[data-focus="form"] > .order-action-foot {
+  display: none;
+}
+
+/* DECISAO NA FRENTE (Onda 2, 2b): a disputa ou o pedido do cliente
+   acionavel toma a coluna como no prototipo. O caminho e o relogio ja saem
+   pelo JSX; o resto sai aqui e volta sozinho quando a decisao sai. */
+.orders-center .order-action[data-focus="decision"] .order-production-card,
+.orders-center .order-action[data-focus="decision"] .order-detail-body > .channel-ready,
+.orders-center .order-action[data-focus="decision"] .order-detail-body > .order-detail-section.channel-live-strip,
+.orders-center .order-action[data-focus="decision"] .order-timeline,
+.orders-center .order-action[data-focus="decision"] > .order-action-foot {
+  display: none;
+}
+
+/* Decisao pendente SEM permissao: o proximo passo e o pe ficam (A2); saem
+   so a faixa viva e o historico, para a coluna caber sem rolar. */
+.orders-center .order-action[data-focus="locked"] .order-detail-body > .order-detail-section.channel-live-strip,
+.orders-center .order-action[data-focus="locked"] .order-timeline {
   display: none;
 }

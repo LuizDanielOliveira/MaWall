@@ -147,6 +147,13 @@ export type OrdersListSources = {
   ready: OrdersRowSource;
   /** Disputas abertas: a primeira resposta muda linha de grupo. */
   disputes: OrdersRowSource;
+  /**
+   * As consultas proprias de "Precisa de voce" (Onda 2): o rascunho mais
+   * antigo e o cancelado do iFood com problema, que a pagina pode nao trazer.
+   * Opcionais: sem elas, a regra de sempre.
+   */
+  decide?: OrdersRowSource;
+  cancelled?: OrdersRowSource;
 };
 
 /**
@@ -159,7 +166,9 @@ export function ordersListSettled(sources: OrdersListSources): boolean {
   return (
     ordersRowSourceAnswered(sources.list) &&
     ordersRowSourceAnswered(sources.ready) &&
-    ordersRowSourceAnswered(sources.disputes)
+    ordersRowSourceAnswered(sources.disputes) &&
+    (!sources.decide || ordersRowSourceAnswered(sources.decide)) &&
+    (!sources.cancelled || ordersRowSourceAnswered(sources.cancelled))
   );
 }
 
@@ -169,10 +178,13 @@ export function ordersListSettled(sources: OrdersListSources): boolean {
  * erro) muda o conjunto que a lista mostra sem evento de operacao nenhum.
  */
 export function ordersRowSourcesKey(
-  sources: Pick<OrdersListSources, "ready" | "disputes">,
+  sources: Pick<OrdersListSources, "ready" | "disputes" | "decide" | "cancelled">,
 ): string {
   const has = (source: OrdersRowSource) => (source.data === undefined ? "0" : "1");
-  return `ready:${has(sources.ready)},disputes:${has(sources.disputes)}`;
+  let key = `ready:${has(sources.ready)},disputes:${has(sources.disputes)}`;
+  if (sources.decide) key += `,decide:${has(sources.decide)}`;
+  if (sources.cancelled) key += `,cancelled:${has(sources.cancelled)}`;
+  return key;
 }
 
 function rowById(root: HTMLElement, id: string): HTMLElement | null {

@@ -3,7 +3,10 @@ import { ExitPresence } from "../../ui/exit-presence";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
-import type { OrderGroupKey } from "./orders-next-action";
+import type {
+  ConsumerCancellationEntry,
+  OrderGroupKey,
+} from "./orders-next-action";
 import { GROUP_ORDER } from "./orders-queue";
 import { getOrderScheduledStart } from "./orders.utils";
 import { ordersRowRevisions, useOrdersRowFlip } from "./use-orders-row-flip";
@@ -57,6 +60,7 @@ export function OrdersList({
   newOrderIds,
   landing,
   disputeDeadlineByOrderId,
+  consumerCancellationByOrderId,
   visibleIds,
   empty,
   doneExpanded,
@@ -86,6 +90,8 @@ export function OrdersList({
   landing?: { orderId: string; tone: "ok" | "warn"; text: string } | null;
   /** Prazo da disputa aberta, por pedido. */
   disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
+  /** Cancelamento pedido pelo cliente, por pedido (o mesmo mapa do agrupador). */
+  consumerCancellationByOrderId?: ReadonlyMap<string, ConsumerCancellationEntry>;
   /**
    * As linhas da PAGINA visivel (o paginador da Central). Ausente = todas.
    * So decide o que se desenha: contagem, movimento e saida contam todas.
@@ -229,6 +235,7 @@ export function OrdersList({
                       isNew={newOrderIds?.has(order.id)}
                       landing={landing && landing.orderId === order.id ? landing : undefined}
                       disputeDeadlineByOrderId={disputeDeadlineByOrderId}
+                      consumerCancellationByOrderId={consumerCancellationByOrderId}
                       onSelect={onSelect}
                     />
                   ))}

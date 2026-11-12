@@ -276,6 +276,7 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     delivery,
     storefrontAlert,
     storefrontInbox,
+    storefrontTickets,
   ] = await Promise.all([
     source("components/table-action/TableOperationModal.tsx"),
     source("components/table-action/OrderPad.tsx"),
@@ -286,6 +287,7 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     source("components/delivery/RoutesDeliveries.tsx"),
     source("features/commerce/StorefrontAlert.tsx"),
     source("features/commerce/StorefrontInbox.tsx"),
+    source("components/orders/use-storefront-tickets.ts"),
   ]);
 
   for (const permission of [
@@ -346,6 +348,14 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     "if (!reviewAuthorityRef.current) return",
   ]) {
     assert.ok(storefrontInbox.includes(marker), `inbox sem ${marker}`);
+  }
+  // A leitura dos tickets para a FILA (Onda 2) tem a mesma autoridade da caixa.
+  for (const marker of [
+    "enabled: Boolean(token) && canReview",
+    "canReview ? (data ?? []) : []",
+    "canReview ? (scheduledData ?? []) : []",
+  ]) {
+    assert.ok(storefrontTickets.includes(marker), `gancho dos tickets sem ${marker}`);
   }
 });
 

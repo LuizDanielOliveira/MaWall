@@ -4341,6 +4341,8 @@ export type DeliveryOrderSummary = {
   status: "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
   deliveryFeeCents: number | null;
   courierId: string | null;
+  /** Quando a corrida saiu da loja ("saiu ha N min"). Ja vem na lista. */
+  dispatchedAt?: string | null;
 };
 
 export type OrdersPage = {

@@ -46,6 +46,7 @@ const apiSource = read("./api.ts");
 const detailPanel = read("../components/orders/OrderDetailPanel.tsx");
 const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const orderCard = read("../components/orders/OrderCard.tsx");
+const nextActionTable = read("../components/orders/orders-next-action.ts");
 const cancellationChip = read(
   "../components/orders/ChannelCancellationChip.tsx",
 );
@@ -618,16 +619,19 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
    * PAINEL enquanto o estado durar, e muda quando o parceiro responde.
    */
   assert.match(ordersCenter, /onCancelChannel=\{cancelChannelOrder\}/);
-  for (const [nome, fonte] of [
-    ["o cartao da lista", orderCard],
-    ["o painel do detalhe", detailPanel],
-  ]) {
-    assert.match(
-      fonte,
-      /<ChannelCancellationChip/,
-      `${nome} nao mostra o estado do cancelamento`,
-    );
-  }
+  assert.match(
+    detailPanel,
+    /<ChannelCancellationChip/,
+    "o painel do detalhe nao mostra o estado do cancelamento",
+  );
+  // A linha da fila diz o estado pela TABELA do proximo passo (Onda 2):
+  // "Aguardando o iFood" enquanto o parceiro nao responde.
+  assert.match(orderCard, /const next = orderNextAction\(nextInput\);/);
+  assert.match(
+    nextActionTable,
+    /cancellation === "REQUESTED"[\s\S]{0,200}labelKey: "orders\.queueRow\.cancelPending"/,
+    "o estado 'solicitado' saiu da linha da fila",
+  );
   assert.match(
     cancellationChip,
     /REQUESTED:\s*\{\s*key:\s*"orders\.channelCancel\.chip\.requested"/,

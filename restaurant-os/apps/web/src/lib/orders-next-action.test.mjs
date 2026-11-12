@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PASS_RELEASE_CASES } from "./fixtures/pass-release-cases.mjs";
-import { catalogValue, loadCatalogCore } from "./locale-catalog.mjs";
+import {
+  catalogValue,
+  loadCatalogCore,
+  loadCatalogWithParts,
+} from "./locale-catalog.mjs";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 /**
@@ -26,7 +30,14 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
-const { orderGroup, orderNextAction, orderRowState } = await import(
+const {
+  orderConsumerCancellationOf,
+  orderGroup,
+  orderNextAction,
+  orderRowState,
+  situationOutranksDelay,
+  ticketNextAction,
+} = await import(
   "../components/orders/orders-next-action.ts"
 );
 
@@ -42,6 +53,15 @@ function pedido(over = {}) {
     ...over,
   };
 }
+
+/** Os cinco estados do cancelamento de canal que a lista anota. */
+const CANCELAMENTOS = [
+  "REQUESTED",
+  "CANCELLED_BY_PARTNER",
+  "REFUSED_BY_PARTNER",
+  "UNCONFIRMED_BY_PARTNER",
+  "NOT_DELIVERED_TO_PARTNER",
+];
 
 /** Entrada do modulo a partir de um caso da tabela do passe. */
 function entradaDoCaso(caso, over = {}) {
@@ -103,9 +123,10 @@ const PROXIMO_PASSO_DO_PRONTO = {
     tone: "brand",
     concludes: false,
   },
+  // D6 (Onda 2): "Falta despachar", o texto curto do prototipo `lj-despacho`.
   "loja publica entrega com corrida pendente": {
     kind: "awaitDispatch",
-    labelKey: "orders.nextAction.awaitDispatch",
+    labelKey: "orders.queueRow.awaitDispatch",
     tone: "warning",
     concludes: false,
   },
@@ -641,6 +662,10 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
       "dispute",
       "consumerCancellation",
       "cancelledByPartner",
+      // Onda 2: cancelado aqui e o iFood negou, calou ou nem soube; e o
+      // pedido do link que ainda espera aceite.
+      "cancellationProblem",
+      "ticket",
       "draft",
     ]),
     prontos: new Set([
@@ -653,10 +678,10 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
       "notifyPartner",
       "awaitUnknown",
     ]),
-    producao: new Set(["inProduction", "late"]),
+    producao: new Set(["inProduction", "late", "noRun"]),
     rota: new Set(["enRoute"]),
     agendados: new Set(["scheduled"]),
-    concluidos: new Set(["done", "cancelled"]),
+    concluidos: new Set(["done", "cancelled", "cancellationPending"]),
   };
   // Guarda contra tabela vazia: um grupo sem entrada tornaria a assercao
   // abaixo um `undefined.has(...)`, e um grupo com o vocabulario INTEIRO a
@@ -671,7 +696,8 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
     for (const channel of canais)
       for (const s of status)
         for (const corrida of corridas)
-          for (const deliveredBy of entregadores) {
+          for (const deliveredBy of entregadores)
+          for (const cancellation of [null, ...CANCELAMENTOS]) {
             combinacoes += 1;
             const entrada = {
               order: pedido({
@@ -679,6 +705,7 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
                 channel,
                 status: s,
                 delivery: corrida ? { status: corrida } : null,
+                channelLink: cancellation ? { cancellation } : null,
               }),
               deliveredBy,
             };
@@ -689,7 +716,9 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
               ESTADOS.has(orderRowState(entrada)),
               "estado de borda fora do vocabulario",
             );
-            assert.match(acao.labelKey, /^orders\.nextAction\./);
+            // `orders.queueRow` e a parte da rota (Onda 2): o texto curto do
+            // prototipo mora fora do nucleo.
+            assert.match(acao.labelKey, /^orders\.(nextAction|queueRow)\./);
             /*
              * O PROXIMO PASSO PERTENCE AO GRUPO EM QUE O PEDIDO APARECE.
              *
@@ -717,7 +746,7 @@ test("R7: exaustivo — nenhuma combinacao lanca, inventa tom ou conclui um iFoo
             }
           }
   // Guarda contra teste vazio.
-  assert.equal(combinacoes, 4 * 4 * 7 * 5 * 3);
+  assert.equal(combinacoes, 4 * 4 * 7 * 5 * 3 * 6);
 });
 
 test("R8: todo rotulo devolvido existe, POR CAMINHO, nos DOIS catalogos", async () => {
@@ -739,13 +768,17 @@ test("R8: todo rotulo devolvido existe, POR CAMINHO, nos DOIS catalogos", async 
         "CANCELLED",
       ])
         for (const deliveredBy of [undefined, "MERCHANT", "IFOOD"])
-          for (const externalStatus of [null, "CONFIRMED", "RTP", "CAN", "CON"]) {
+          for (const externalStatus of [null, "CONFIRMED", "RTP", "CAN", "CON"])
+          for (const cancellation of [null, ...CANCELAMENTOS]) {
             const base = {
               order: pedido({
                 origin,
                 channel,
                 status: s,
-                channelLink: externalStatus ? { externalStatus } : null,
+                channelLink:
+                  externalStatus || cancellation
+                    ? { externalStatus, cancellation }
+                    : null,
               }),
               deliveredBy,
             };
@@ -766,9 +799,20 @@ test("R8: todo rotulo devolvido existe, POR CAMINHO, nos DOIS catalogos", async 
             );
           }
 
-  assert.ok(chaves.size >= 14, `colheita de rotulos vazia demais: ${chaves.size}`);
+  // O ticket do link tambem fala pela tabela.
+  for (const scheduled of [false, true]) {
+    chaves.add(
+      ticketNextAction({
+        ticket: { createdAt: "2026-09-11T20:00:00.000Z" },
+        scheduled,
+      }).labelKey,
+    );
+  }
+  assert.ok(chaves.size >= 20, `colheita de rotulos vazia demais: ${chaves.size}`);
+  // A ROTA ve o nucleo MAIS a parte dela (`ordersQueue`, registrada pela
+  // linha): o rotulo curto do prototipo mora la, nunca no nucleo.
   for (const locale of ["pt-BR", "en-US"]) {
-    const catalogo = await loadCatalogCore(locale);
+    const catalogo = await loadCatalogWithParts(locale, ["ordersQueue"]);
     for (const chave of chaves) {
       const texto = catalogValue(catalogo, chave);
       assert.equal(
@@ -809,4 +853,270 @@ test("os grupos e os chips da barra tambem existem, por caminho, nos dois catalo
     assert.match(countOf, /\{\{visible\}\}/, `${locale}: countOf sem visible`);
     assert.match(countOf, /\{\{total\}\}/, `${locale}: countOf sem total`);
   }
+});
+
+/*
+ * ONDA 2 -- a fila completa com o que ja existe (PR A, passo 1).
+ *
+ *  O1. Cancelado aqui e o iFood nao fechou: "Precisa de voce", com o tom do
+ *      prototipo; o pedido ao iFood sem resposta fica em Concluidos, em alerta.
+ *  O2. Entrega da loja online sem corrida viva: "Sem corrida", vence o atraso.
+ *  O3. O ticket do link fala pela mesma tabela.
+ *  O4. A leitura unica do cancelamento do cliente.
+ */
+test("O1: o cancelamento que o iFood nao fechou pede voce; o pedido sem resposta espera em Concluidos", () => {
+  const cancelado = (cancellation, over = {}) => ({
+    order: pedido({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "CANCELLED",
+      channelLink: { externalStatus: "CONFIRMED", cancellation },
+      ...over,
+    }),
+  });
+  const ESPERADO = {
+    REFUSED_BY_PARTNER: {
+      group: "decidir",
+      kind: "cancellationProblem",
+      labelKey: "orders.queueRow.cancelRefused",
+      tone: "danger",
+    },
+    UNCONFIRMED_BY_PARTNER: {
+      group: "decidir",
+      kind: "cancellationProblem",
+      labelKey: "orders.queueRow.cancelUnconfirmed",
+      tone: "warning",
+    },
+    NOT_DELIVERED_TO_PARTNER: {
+      group: "decidir",
+      kind: "cancellationProblem",
+      labelKey: "orders.queueRow.cancelNotDelivered",
+      tone: "warning",
+    },
+    REQUESTED: {
+      group: "concluidos",
+      kind: "cancellationPending",
+      labelKey: "orders.queueRow.cancelPending",
+      tone: "warning",
+    },
+    // D3 aberta com o dono: fica em Concluidos, com o texto em perigo.
+    CANCELLED_BY_PARTNER: {
+      group: "concluidos",
+      kind: "cancelled",
+      labelKey: "orders.nextAction.cancelledByPartner",
+      tone: "danger",
+    },
+  };
+  for (const [state, esperado] of Object.entries(ESPERADO)) {
+    const acao = orderNextAction(cancelado(state));
+    assert.deepEqual(
+      {
+        group: acao.group,
+        kind: acao.kind,
+        labelKey: acao.labelKey,
+        tone: acao.tone,
+      },
+      esperado,
+      state,
+    );
+    assert.equal(acao.clock, null, `${state}: relogio inventado`);
+    assert.equal(acao.concludes, false, state);
+    assert.equal(orderGroup(cancelado(state)), esperado.group, `${state}: agrupador`);
+  }
+
+  // Cancelado sem passar pelo parceiro: o comportamento de sempre.
+  const semEstado = orderNextAction(cancelado(null));
+  assert.equal(semEstado.group, "concluidos");
+  assert.equal(semEstado.kind, "cancelled");
+  assert.equal(semEstado.labelKey, "orders.nextAction.cancelled");
+  assert.equal(semEstado.tone, "neutral");
+
+  // O estado so vale para pedido CANCELLED: anotacao velha num pedido vivo
+  // nao o tira da cozinha.
+  assert.equal(
+    orderGroup(cancelado("REFUSED_BY_PARTNER", { status: "IN_PREPARATION" })),
+    "producao",
+  );
+
+  // Disputa continua vencendo tudo, ate o cancelamento negado.
+  assert.equal(
+    orderNextAction({ ...cancelado("REFUSED_BY_PARTNER"), disputeOpen: true }).kind,
+    "dispute",
+  );
+});
+
+test("O1b: o cancelamento que o iFood nao fechou sai de 'Precisa de voce' quando o parceiro encerra o pedido", () => {
+  const cancelado = (cancellation, externalStatus) => ({
+    order: pedido({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "CANCELLED",
+      channelLink: { externalStatus, cancellation },
+    }),
+  });
+  const PROBLEMAS = [
+    "REFUSED_BY_PARTNER",
+    "UNCONFIRMED_BY_PARTNER",
+    "NOT_DELIVERED_TO_PARTNER",
+  ];
+  for (const state of PROBLEMAS) {
+    // Vivo no iFood (aceito, despachado, ou sem status): pede voce.
+    for (const vivo of ["CONFIRMED", "DSP", "DISPATCHED", null]) {
+      assert.equal(orderGroup(cancelado(state, vivo)), "decidir", `${state} vivo (${vivo})`);
+    }
+    // O iFood encerrou (concluiu ou cancelou), nos dois vocabularios: nao ha
+    // mais pedido vivo la para tratar. "iFood nao avisado" nao tem "Reabrir"
+    // no servidor; sem esta saida ele ficava no grupo ate o periodo virar.
+    for (const encerrado of ["CONCLUDED", "CON", "CANCELLED", "CAN"]) {
+      const entrada = cancelado(state, encerrado);
+      assert.equal(orderGroup(entrada), "concluidos", `${state} encerrado (${encerrado})`);
+      const acao = orderNextAction(entrada);
+      assert.equal(acao.group, "concluidos", `${state} encerrado (${encerrado}): tabela`);
+      assert.equal(acao.kind, "cancelled", `${state} encerrado (${encerrado}): passo`);
+    }
+  }
+});
+
+test("O2b: 'Sem corrida', o 'Falta despachar' da loja e o pedido em rota vencem o atraso na linha; o resto nao", () => {
+  const loja = { origin: "PUBLIC_LINK" };
+  const ifood = { origin: "IFOOD" };
+  assert.equal(situationOutranksDelay({ kind: "noRun" }, loja), true);
+  assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, loja), true);
+  // Em rota o pedido ja saiu, de qualquer origem.
+  assert.equal(situationOutranksDelay({ kind: "enRoute" }, loja), true);
+  assert.equal(situationOutranksDelay({ kind: "enRoute" }, ifood), true);
+  // O iFood de frota propria continua com "pronto ha" (e com o atraso).
+  assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, ifood), false);
+  for (const kind of ["inProduction", "awaitCourier", "handToCustomer", "draft"]) {
+    assert.equal(situationOutranksDelay({ kind }, loja), false, kind);
+  }
+});
+
+test("O2: entrega da loja online sem corrida viva diz 'Sem corrida' -- e vence o atraso", () => {
+  const loja = (delivery, over = {}) => ({
+    order: pedido({
+      origin: "PUBLIC_LINK",
+      channel: "DELIVERY",
+      status: "IN_PREPARATION",
+      delivery,
+    }),
+    arrivedAt: "2026-09-11T19:40:00.000Z",
+    ...over,
+  });
+
+  for (const [nome, delivery] of [
+    ["sem corrida", null],
+    ["corrida cancelada", { status: "CANCELLED" }],
+  ]) {
+    const acao = orderNextAction(loja(delivery));
+    assert.equal(acao.group, "producao", nome);
+    assert.equal(acao.kind, "noRun", nome);
+    assert.equal(acao.labelKey, "orders.queueRow.noRun", nome);
+    assert.equal(acao.tone, "danger", nome);
+    // Sem relogio: a situacao fala no lugar do tempo.
+    assert.equal(acao.clock, null, nome);
+    // Atrasado o pedido ainda sai; sem corrida, ninguem o leva.
+    assert.equal(orderNextAction(loja(delivery, { late: true })).kind, "noRun", nome);
+  }
+
+  // Com corrida viva, a cozinha de sempre.
+  assert.equal(orderNextAction(loja({ status: "ASSIGNED" })).kind, "inProduction");
+  assert.equal(orderNextAction(loja({ status: "PENDING" })).kind, "inProduction");
+  // Retirada da loja e entrega da casa nao tem corrida a criar.
+  assert.equal(
+    orderNextAction({
+      order: pedido({ origin: "PUBLIC_LINK", channel: "TAKEAWAY", status: "SENT" }),
+    }).kind,
+    "inProduction",
+  );
+  assert.equal(
+    orderNextAction({
+      order: pedido({ origin: "INTERNAL", channel: "DELIVERY", status: "SENT" }),
+    }).kind,
+    "inProduction",
+  );
+  // Rascunho nao e cozinha: o aceite vem antes.
+  assert.equal(orderNextAction(loja(null, {})).group, "producao");
+  assert.equal(
+    orderNextAction({
+      order: pedido({ origin: "PUBLIC_LINK", channel: "DELIVERY", status: "DRAFT" }),
+    }).kind,
+    "accept",
+  );
+});
+
+test("O3: o ticket do link espera voce com o tempo do cliente; o agendado vai para Agendados", () => {
+  const chegada = "2026-09-11T20:00:00.000Z";
+  const agora = ticketNextAction({ ticket: { createdAt: chegada }, scheduled: false });
+  assert.deepEqual(agora, {
+    group: "decidir",
+    kind: "ticket",
+    labelKey: "orders.nextAction.accept",
+    tone: "brand",
+    clock: { kind: "since", at: chegada },
+    concludes: false,
+  });
+
+  const agendado = ticketNextAction({
+    ticket: { createdAt: chegada, scheduledFor: "2026-09-11T23:30:00.000Z" },
+    scheduled: true,
+  });
+  assert.equal(agendado.group, "agendados");
+  assert.equal(agendado.kind, "scheduled");
+  assert.equal(agendado.concludes, false);
+  // Sem `promotesAt` do servidor (D5), nenhum relogio inventado.
+  assert.equal(agendado.clock, null);
+  assert.deepEqual(
+    ticketNextAction({
+      ticket: { createdAt: chegada },
+      scheduled: true,
+      promotesAt: "2026-09-11T22:55:00.000Z",
+    }).clock,
+    { kind: "opensAt", at: "2026-09-11T22:55:00.000Z" },
+  );
+});
+
+test("O4: o cancelamento do cliente e lido UMA vez, do mapa, e leva grupo e linha juntos", () => {
+  const mapa = new Map([
+    ["com-prazo", { pending: true, expiresAt: "2026-09-11T23:40:00.000Z" }],
+    ["sem-prazo", { pending: true, expiresAt: null }],
+    ["respondido", { pending: false, expiresAt: "2026-09-11T23:40:00.000Z" }],
+  ]);
+  assert.deepEqual(orderConsumerCancellationOf("com-prazo", mapa), {
+    consumerCancellation: { pending: true, expiresAt: "2026-09-11T23:40:00.000Z" },
+  });
+  assert.deepEqual(orderConsumerCancellationOf("fora", mapa), { consumerCancellation: null });
+  // Sem mapa (hoje, ate o servidor mandar o dado): nada inventado.
+  assert.deepEqual(orderConsumerCancellationOf("com-prazo"), { consumerCancellation: null });
+
+  const entrada = (id) => ({
+    order: pedido({ id, origin: "IFOOD", channel: "DELIVERY", status: "IN_PREPARATION" }),
+    ...orderConsumerCancellationOf(id, mapa),
+  });
+  assert.equal(orderGroup(entrada("com-prazo")), "decidir");
+  assert.deepEqual(orderNextAction(entrada("com-prazo")).clock, {
+    kind: "countdown",
+    at: "2026-09-11T23:40:00.000Z",
+  });
+  assert.equal(orderNextAction(entrada("sem-prazo")).clock, null);
+  // Ja respondido: volta para a cozinha.
+  assert.equal(orderGroup(entrada("respondido")), "producao");
+});
+
+test("D6: a loja online pronta com corrida e sem despacho diz 'Falta despachar' no lugar de 'pronto ha'; o iFood de frota propria continua com o relogio", () => {
+  const readyAt = "2026-09-11T20:00:00.000Z";
+  const loja = orderNextAction(
+    entradaDoCaso({ origin: "PUBLIC_LINK", channel: "DELIVERY", deliveryStatus: "PENDING" }, { readyAt }),
+  );
+  assert.equal(loja.kind, "awaitDispatch");
+  assert.equal(loja.labelKey, "orders.queueRow.awaitDispatch");
+  assert.equal(loja.tone, "warning");
+  assert.equal(loja.clock, null, "a linha da loja continua com 'pronto ha' no lugar do rotulo");
+
+  const ifood = orderNextAction(
+    entradaDoCaso({ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" }, { readyAt }),
+  );
+  assert.equal(ifood.kind, "awaitDispatch");
+  assert.equal(ifood.labelKey, "orders.nextAction.awaitDispatch");
+  assert.deepEqual(ifood.clock, { kind: "readySince", at: readyAt });
 });
