@@ -2162,6 +2162,10 @@
   padding: 1rem 1.5rem 1.375rem;
   background: var(--orders-paper);
   color: var(--orders-paper-ink);
+  /* O papel ja recorta tudo pelo serrilhado; `clip` so impede que o carimbo
+     na escala 1,8 da impressao (comanda-print-motion.ts) estenda a area que
+     a coluna rola: sem isto a comanda ganhava rolagem no meio do movimento. */
+  overflow: clip;
   clip-path: polygon(
     0 0, 100% 0, 100% 100%,
     98.33% calc(100% - 9px), 96.67% 100%, 95% calc(100% - 9px), 93.33% 100%,

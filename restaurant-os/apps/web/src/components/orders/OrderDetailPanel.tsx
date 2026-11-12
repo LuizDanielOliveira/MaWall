@@ -60,6 +60,7 @@ import {
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
+import { useComandaPrint } from "./comanda-print-motion";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderTimeline } from "./OrderTimeline";
@@ -602,6 +603,8 @@ export function OrderDetailPanel({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [orderId]);
+  // A comanda imprime a cada pedido ESCOLHIDO (Onda 3, decisao A10).
+  const sheetRef = useComandaPrint<HTMLDivElement>(orderId);
   const isIfoodOrder = order?.origin === "IFOOD";
   // "Canal" aqui significa marketplace COM vinculo (ChannelOrderLink) — hoje,
   // so o iFood. PUBLIC_LINK e a loja propria: por desenho nao existe vinculo e
@@ -1873,7 +1876,7 @@ export function OrderDetailPanel({
         * filho: so o caminho de volta da folha estreita mora nele.
         */}
       <div className="order-detail-top">{backToList}</div>
-      <div className="order-sheet">
+      <div className="order-sheet" ref={sheetRef}>
         <article
           className="order-comanda"
           aria-label={t("orders.detail.comandaAria")}
