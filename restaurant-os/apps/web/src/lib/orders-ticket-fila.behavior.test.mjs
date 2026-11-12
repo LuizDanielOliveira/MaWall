@@ -206,7 +206,7 @@ function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
 }
 
 async function mountOrders(all, options = {}) {
-  const seen = { toolbar: null, list: null };
+  const seen = { toolbar: null, list: null, sheet: null, detail: null };
   const { api, calls, inboxCalls } = server(all, options);
   const t = (key, values) => (values ? `${key}:${JSON.stringify(values)}` : key);
   const stubs = {
@@ -228,8 +228,19 @@ async function mountOrders(all, options = {}) {
       useHeldDrafts: () => ({ count: 0, discarded: null, undo() {} }),
     },
     "../../auth/use-auth": { useAuth: () => ({ user: { id: "u1", tenantId: "t1", branchId: "b1" }, token: "tok" }) },
-    "./OrderDetailPanel": { OrderDetailPanel: noop },
-    "./StorefrontTicketSheet": { StorefrontTicketSheet: noop },
+    "./OrderDetailPanel": {
+      OrderDetailPanel: (props) => {
+        seen.detail = props;
+        seen.sheet = null;
+        return null;
+      },
+    },
+    "./StorefrontTicketSheet": {
+      StorefrontTicketSheet: (props) => {
+        seen.sheet = props;
+        return null;
+      },
+    },
     "./OrdersDisclosure": { OrdersDisclosure: noop },
     "./OrdersMetrics": { OrdersMetrics: noop },
     "./OrdersList": {
@@ -448,5 +459,33 @@ test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque
     assert.equal(selected?.getAttribute("data-selected"), "true");
   } finally {
     await view.unmount();
+  }
+});
+
+test("Central: o ticket aberto ganha a coluna propria; aceito, a coluna abre o pedido novo com o aviso da praca", async () => {
+  const h = await mountOrders([order("cozinha", "IN_PREPARATION", 4)], { now: [ticket("t1", 3)] });
+  try {
+    await waitFor(() => h.ticketIds().length === 1, "o ticket nao entrou");
+    assert.equal(h.seen.sheet, null, "a coluna do ticket abriu sem toque");
+    await act(async () => h.seen.list.onSelectTicket("t1"));
+    await waitFor(() => h.seen.sheet !== null, "o toque no ticket nao abriu a coluna dele");
+    assert.equal(h.seen.sheet.ticket.id, "t1");
+    assert.equal(h.seen.sheet.scheduled, false);
+    assert.equal(h.seen.sheet.canReview, true);
+    assert.equal(h.seen.list.selectedTicketId, "t1");
+    assert.equal(h.seen.list.selectedOrderId, null, "o ticket entrou como pedido na selecao");
+    await act(async () =>
+      h.seen.sheet.onAccepted({
+        result: { ticketId: "t1", orderId: "cozinha", stationNotice: "Comanda saiu no Bar" },
+        ticket: h.seen.sheet.ticket,
+      }),
+    );
+    await waitFor(() => h.seen.list.selectedOrderId === "cozinha", "o aceite nao abriu o pedido novo");
+    assert.equal(h.seen.list.selectedTicketId, null);
+    assert.equal(h.seen.list.landing?.orderId, "cozinha");
+    assert.equal(h.seen.list.landing?.text, "Comanda saiu no Bar", "o aviso da praca nao ficou no pedido");
+    await waitFor(() => h.seen.sheet === null, "a coluna do ticket ficou depois do aceite");
+  } finally {
+    await h.cleanup();
   }
 });

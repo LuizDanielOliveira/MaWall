@@ -19,6 +19,15 @@ const enUSOrdersQueue = {
     detailAction: {
       replyIn: "Reply within",
     },
+    ticketSheet: {
+      waiting: "Waiting for",
+      scheduledFor: "Scheduled for",
+      stampPaid: "PAID VIA LINK",
+      stampCollect: "COLLECT {{amount}}",
+      rejectTitle: "Reject {{name}}'s order?",
+      rejectNote:
+        "The customer sees the rejection on the order tracking page. The reason is recorded.",
+    },
   },
 } as const;
 

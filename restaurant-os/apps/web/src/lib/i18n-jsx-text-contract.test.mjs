@@ -29,6 +29,7 @@ const FILES = [
   "../features/commerce/StorefrontInbox.tsx",
   "../features/commerce/StoreStatusPill.tsx",
   "../components/orders/TicketRow.tsx",
+  "../components/orders/StorefrontTicketSheet.tsx",
   "../app/settings-context.tsx",
 ];
 

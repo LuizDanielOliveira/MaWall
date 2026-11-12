@@ -36,6 +36,25 @@ const ptBROrdersQueue = {
       /** O rótulo pequeno sobre o prazo grande da disputa e do cliente. */
       replyIn: "Responda em",
     },
+    /**
+     * A coluna da ação do PEDIDO DO LINK que ainda espera aceite (o modo
+     * ticket, Onda 2). Textos do protótipo aprovado (`lj-novo`,
+     * `loja-dinheiro`, `loja-agendado`, `loja-recusar`).
+     */
+    ticketSheet: {
+      /** O rótulo pequeno sobre a espera do cliente ("3min"). */
+      waiting: "Esperando há",
+      /** O rótulo pequeno sobre a hora combinada do agendado. */
+      scheduledFor: "Agendado para",
+      /** O carimbo do papel: o dinheiro já entrou pelo link. */
+      stampPaid: "PAGO NO LINK",
+      /** O carimbo do papel: cobrar na porta. */
+      stampCollect: "COBRAR {{amount}}",
+      /** O ticket não tem código antes do aceite: o nome diz de quem é. */
+      rejectTitle: "Recusar o pedido de {{name}}?",
+      rejectNote:
+        "O cliente vê a recusa no acompanhamento do pedido. O motivo fica registrado.",
+    },
   },
 } as const;
 

@@ -159,6 +159,17 @@ const EditOrderModal = lazy(
   ),
 );
 
+/*
+ * A COLUNA DA ACAO DO PEDIDO DO LINK QUE AINDA ESPERA ACEITE (modo ticket,
+ * Onda 2) chega sob demanda: a rota so paga por ela quando alguem abre um
+ * ticket na fila.
+ */
+const StorefrontTicketSheet = lazy(() =>
+  import("./StorefrontTicketSheet").then((module) => ({
+    default: module.StorefrontTicketSheet,
+  })),
+);
+
 const READY_GROUP_PAGE_SIZE = 24;
 
 /**
@@ -1287,6 +1298,16 @@ export function OrdersCenter({
       ticketsRead.scheduled,
     ],
   );
+  /** O ticket aberto na coluna da acao, se ele ainda esta na fila. */
+  const selectedTicket = useMemo(() => {
+    if (!selectedTicketId) return null;
+    const current = ticketsRead.now.find((item) => item.id === selectedTicketId);
+    if (current) return { ticket: current, scheduled: false };
+    const later = ticketsRead.scheduled.find(
+      (item) => item.id === selectedTicketId,
+    );
+    return later ? { ticket: later, scheduled: true } : null;
+  }, [selectedTicketId, ticketsRead.now, ticketsRead.scheduled]);
   const groups = useMemo<OrdersListGroup[]>(
     () =>
       buildOrdersGroups({
@@ -2485,6 +2506,37 @@ export function OrdersCenter({
           )}
         </div>
         <div className="orders-detail-column">
+          {/*
+           * O TICKET ABERTO: comanda e acao proprias, nunca um pedido falso.
+           * Aceito, ele vira pedido e a coluna passa a mostrar o pedido novo
+           * (com o aviso da praca, quando o servidor mandou um, no proprio
+           * pedido). Recusado ou decidido em outra tela, ele sai da fila e a
+           * coluna volta ao vazio.
+           */}
+          {selectedTicket ? (
+            <Suspense fallback={null}>
+              <StorefrontTicketSheet
+                key={selectedTicket.ticket.id}
+                token={token}
+                ticket={selectedTicket.ticket}
+                scheduled={selectedTicket.scheduled}
+                canReview={canReviewTickets}
+                storeSlug={storefrontInbox?.storeSlug ?? null}
+                now={now}
+                onClose={() => setSelection(null)}
+                onAccepted={({ result }) => {
+                  if (result.stationNotice) {
+                    setLanding({
+                      orderId: result.orderId,
+                      tone: "warn",
+                      text: result.stationNotice,
+                    });
+                  }
+                  setSelectedOrderId(result.orderId);
+                }}
+              />
+            </Suspense>
+          ) : (
           <RemoteDataBoundary
             state={detailState}
             updatedAt={detailQuery.dataUpdatedAt}
@@ -2533,6 +2585,7 @@ export function OrdersCenter({
               }}
             />
           </RemoteDataBoundary>
+          )}
         </div>
       </div>
       {/*
