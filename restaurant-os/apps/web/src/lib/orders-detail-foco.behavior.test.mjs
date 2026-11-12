@@ -131,6 +131,12 @@ async function montar(t, { order, logistics, api = {}, props = {} }) {
   return {
     document,
     scrolled,
+    // A2 (Onda 3): o servidor manda logistica nova (ex.: chega a disputa).
+    async arrive(next) {
+      current = next;
+      await React.act(async () => client.setQueryData(["channel-orders", "logistics", order.id], next));
+      await settle();
+    },
     setLogistics(next) { current = next; },
     async rerender(extra) {
       await React.act(async () => draw(extra));
@@ -523,4 +529,92 @@ test("3a: 'Entendi' tira o aviso de sem corrida e o foco pousa na coluna", async
   assert.ok(view.document.activeElement === coluna, "o foco caiu fora da coluna depois do Entendi");
   // O numero grande continua: o pedido segue na cozinha.
   assert.ok(view.document.querySelector(".order-action-lead"));
+});
+
+/*
+ * A2 (Onda 3): O FOCO NAO SOME QUANDO A DECISAO TOMA A COLUNA. A disputa que
+ * chega com o foco num no que o novo `data-focus` esconde por CSS (o campo da
+ * coleta mora na faixa viva) leva o foco ao inicio da decisao ou a propria
+ * coluna, nunca ao <body>. jsdom nao esconde por folha: sem o efeito o foco
+ * fica no no escondido, e o teste pega isso.
+ */
+async function esperarFoco(view, longeDe) {
+  for (let i = 0; i < 20 && view.document.activeElement === longeDe; i += 1) await settle();
+  return view.document.activeElement;
+}
+
+test("A2 (Onda 3): foco no campo da coleta e chega a disputa: o foco vai para a decisao ou a coluna, nunca para o body", async (t) => {
+  const base = { deliveredBy: "IFOOD", pickupCode: "4471" };
+  const view = await montar(t, { order: pedido({ channel: "DELIVERY" }), logistics: logistica(base) });
+  await view.click(view.button(i18n.t("orders.channelLogistics.checkPickup")));
+  const campo = view.document.getElementById("channel-pickup-check-input");
+  assert.ok(campo, "o campo da coleta nao abriu");
+  await React.act(async () => campo.focus());
+  assert.ok(view.document.activeElement === campo, "o caso nao prova nada: o campo nao tem o foco");
+  const coluna = view.document.querySelector(".order-action");
+  assert.equal(coluna.getAttribute("data-focus"), null);
+
+  await view.arrive(logistica({ ...base, dispute: disputa() }));
+  assert.equal(coluna.getAttribute("data-focus"), "decision", "a disputa nao tomou a coluna");
+  assert.ok(campo.isConnected && campo.closest(".channel-live-strip"), "o campo saiu do DOM: o caso e outro (a folha e que esconde)");
+  const alvo = await esperarFoco(view, campo);
+  assert.ok(alvo !== view.document.body, "o foco caiu no <body>");
+  assert.ok(
+    alvo === coluna || (alvo?.hasAttribute("data-focus-start") && coluna.contains(alvo)),
+    `o foco ficou num no que a decisao esconde (${alvo?.id || alvo?.tagName})`,
+  );
+});
+
+test("A2 (Onda 3): a disputa que chega nao rouba o foco de quem esta fora da coluna", async (t) => {
+  const base = { deliveredBy: "IFOOD", pickupCode: "4471" };
+  const view = await montar(t, { order: pedido({ channel: "DELIVERY" }), logistics: logistica(base) });
+  const busca = view.document.createElement("input");
+  view.document.body.appendChild(busca);
+  await React.act(async () => busca.focus());
+  assert.ok(view.document.activeElement === busca);
+  await view.arrive(logistica({ ...base, dispute: disputa() }));
+  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), "decision");
+  await settle();
+  assert.ok(view.document.activeElement === busca, "a disputa roubou o foco de fora da coluna");
+});
+
+test("A2 (Onda 3): sem permissao (locked), o foco no 'Avisar pronto' fica: o modo nao o esconde", async (t) => {
+  const view = await montar(t, { order: pedido(), logistics: logistica(), props: { canCancel: false } });
+  const pronto = view.button(i18n.t("orders.channelReady.button"));
+  assert.ok(pronto, "sem o Avisar pronto: o caso nao prova nada");
+  await React.act(async () => pronto.focus());
+  await view.arrive(logistica({ dispute: disputa() }));
+  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), "locked");
+  await settle();
+  assert.ok(view.document.activeElement === view.button(i18n.t("orders.channelReady.button")), "o foco saiu de um botao que continua a vista");
+});
+
+test("A2 (Onda 3) / T3: a lista do que cada data-focus esconde (ao lado do efeito) e a mesma do bloco data-focus da folha", async () => {
+  const { readFileSync } = await import("node:fs");
+  const fonte = readFileSync(new URL("../components/orders/OrderDetailPanel.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const bloco = /const ACTION_FOCUS_HIDDEN[^=]*=\s*\{([\s\S]*?)\n\};/.exec(fonte);
+  assert.ok(bloco, "a lista ACTION_FOCUS_HIDDEN sumiu do painel");
+  const lista = new Map(
+    [...bloco[1].matchAll(/(\w+):\s*\[([\s\S]*?)\]/g)].map(([, modo, itens]) => [
+      modo,
+      [...itens.matchAll(/"([^"]+)"/g)].map(([, s]) => s).sort(),
+    ]),
+  );
+  const folha = await folhaV3();
+  const prefixo = /^\.orders-center \.order-action\[data-focus="(\w+)"\]\s+(.+)$/;
+  const css = new Map();
+  for (const [, seletores, corpo] of folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const seletor of seletores.split(",").map((s) => s.trim().replace(/\s+/g, " "))) {
+      if (!seletor.includes("[data-focus=")) continue;
+      const m = prefixo.exec(seletor);
+      assert.ok(m, `seletor de data-focus fora do molde que a lista entende: ${seletor}`);
+      assert.match(corpo, /display:\s*none/, `regra de data-focus que nao esconde: ${seletor}`);
+      css.set(m[1], [...(css.get(m[1]) ?? []), m[2]]);
+    }
+  }
+  assert.ok(css.size > 0, "a folha perdeu o bloco data-focus: o contrato nao prova nada");
+  assert.deepEqual([...lista.keys()].sort(), [...css.keys()].sort(), "os modos da lista e da folha diferem");
+  for (const [modo, seletores] of css) {
+    assert.deepEqual(lista.get(modo), [...seletores].sort(), `a lista do modo ${modo} difere da folha`);
+  }
 });

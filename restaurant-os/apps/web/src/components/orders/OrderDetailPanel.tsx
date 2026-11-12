@@ -24,6 +24,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -382,6 +383,44 @@ function disputeCountdown(expiresAtMs: number, nowMs: number) {
   const seconds = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/*
+ * A2 (Onda 3): O QUE CADA `data-focus` ESCONDE NA COLUNA DA ACAO. Espelho do
+ * bloco `data-focus` de orders-v3.css: cada item e o resto do seletor depois
+ * de `.orders-center .order-action[data-focus="<modo>"] `. O contrato em
+ * `lib/orders-detail-foco.behavior.test.mjs` compara as duas listas. Lista, e
+ * nao `checkVisibility()`, porque o jsdom nao calcula `display` de folha.
+ */
+const ACTION_FOCUS_HIDDEN: Record<string, readonly string[]> = {
+  form: [
+    ".order-action-lead",
+    ".order-path",
+    ".order-production-card",
+    ".order-detail-body > .channel-ready",
+    ".order-detail-body > .order-detail-section.channel-live-strip",
+    ".order-timeline",
+    "> .order-action-foot",
+  ],
+  decision: [
+    ".order-production-card",
+    ".order-detail-body > .channel-ready",
+    ".order-detail-body > .order-detail-section.channel-live-strip",
+    ".order-timeline",
+    "> .order-action-foot",
+  ],
+  locked: [
+    ".order-detail-body > .order-detail-section.channel-live-strip",
+    ".order-timeline",
+  ],
+};
+
+function hiddenByActionFocus(column: HTMLElement, mode: string, node: Element) {
+  return (ACTION_FOCUS_HIDDEN[mode] ?? []).some((rest) =>
+    Array.from(
+      column.querySelectorAll(rest.startsWith(">") ? `:scope ${rest}` : rest),
+    ).some((hidden) => hidden.contains(node)),
+  );
 }
 
 export function OrderDetailPanel({
@@ -1089,6 +1128,30 @@ export function OrderDetailPanel({
       .querySelector<HTMLElement>(`[data-focus-return="dispute-${previous}"]`)
       ?.focus();
   }, [disputeMode]);
+
+  /*
+   * A2 (Onda 3): QUANDO A DECISAO (OU UM FORMULARIO) TOMA A COLUNA, o foco
+   * nao cai no <body>. Se `data-focus` passa a um modo que esconde o no em
+   * foco (ex.: o campo da coleta, na faixa viva, quando chega a disputa), o
+   * foco vai para o inicio da decisao (`data-focus-start`) ou para a coluna.
+   * Foco fora da coluna nao e tocado. Layout effect: antes da pintura, o no
+   * escondido ainda e o activeElement (o navegador o solta ao recalcular o
+   * estilo). Le o atributo ja escrito no DOM porque o modo e calculado depois
+   * dos retornos antecipados, onde hook nao entra.
+   */
+  const previousActionFocusRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const column = actionRef.current;
+    const mode = column?.getAttribute("data-focus") ?? null;
+    const previous = previousActionFocusRef.current;
+    previousActionFocusRef.current = mode;
+    if (!column || !mode || mode === previous) return;
+    const active = column.ownerDocument.activeElement;
+    if (!active || active === column || !column.contains(active)) return;
+    if (!hiddenByActionFocus(column, mode, active)) return;
+    const start = column.querySelector<HTMLElement>("[data-focus-start]");
+    (start && !hiddenByActionFocus(column, mode, start) ? start : column).focus();
+  });
 
   function revealFormBelowTop(opener?: string) {
     actionRef.current?.scrollTo({ top: 0, behavior: "instant" });
