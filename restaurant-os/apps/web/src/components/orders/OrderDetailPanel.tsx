@@ -1253,11 +1253,25 @@ export function OrderDetailPanel({
       ticket.kitchenStation?.type === "BAR" &&
       LIVE_TICKET_STATUSES.has(ticket.status),
   );
+  // Pedido da LOJA ONLINE: como foi pago, lido do ticket (PR S2). `null` = o
+  // carimbo de hoje (situacao da conta ou CANCELADO). A regra e o texto moram
+  // em `link-payment.ts`, a mesma do ticket antes do aceite.
+  const linkStamp = orderLinkPaymentStamp({
+    linkPayment: order.linkPayment,
+    bill,
+    cancelled: order.status === "CANCELLED",
+    channel: order.channel,
+  });
+  const linkStampText = linkStamp
+    ? orderLinkStampText(linkStamp, t, formatOrderMoney)
+    : null;
   // Balcao e retirada que ficaram a receber ("Cobrar depois", recebimento
   // que falhou): o "Receber" leva a conta em Contas (#21). Mesa paga na mesa;
-  // entrega, na porta.
+  // entrega, na porta. Pago no link e a conta ainda sem o registro: nada de
+  // "Receber" ao lado do "conferir no caixa" (seria cobrar duas vezes).
   const receivable =
     onOpenBill &&
+    linkStamp?.kind !== "PAID_UNSETTLED" &&
     !table &&
     order.bill &&
     order.channel !== "DELIVERY" &&
@@ -1732,18 +1746,6 @@ export function OrderDetailPanel({
     (channelCancellation?.state ?? order.channelLink?.cancellation) !==
       "CANCELLED_BY_PARTNER";
   const cancelConfirmed = order.status === "CANCELLED" && !cancellationInFlight;
-  // Pedido da LOJA ONLINE: como foi pago, lido do ticket (PR S2). `null` = o
-  // carimbo de hoje (situacao da conta ou CANCELADO). A regra e o texto moram
-  // em `link-payment.ts`, a mesma do ticket antes do aceite.
-  const linkStamp = orderLinkPaymentStamp({
-    linkPayment: order.linkPayment,
-    bill,
-    cancelled: order.status === "CANCELLED",
-    channel: order.channel,
-  });
-  const linkStampText = linkStamp
-    ? orderLinkStampText(linkStamp, t, formatOrderMoney)
-    : null;
 
   // O NUMERO GRANDE sai da mesma tabela e do mesmo relogio da linha da fila.
   const clockNow = needsClock ? nowTs : (now ?? nowTs);

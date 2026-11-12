@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resetRecordedElements } from "./testing/jsx-recorder.mjs";
+import { findRecorded, resetRecordedElements } from "./testing/jsx-recorder.mjs";
 import {
   initPtBrI18n,
   registerTsxHooks,
@@ -101,7 +101,7 @@ function pedidoDoLink(extra = {}) {
   };
 }
 
-async function painel(order) {
+async function painel(order, props = {}) {
   resetRecordedElements();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return staticMarkup(
@@ -130,6 +130,7 @@ async function painel(order) {
         onGoToBilling: () => {},
         onClose: () => {},
         now: NOW,
+        ...props,
       }),
     ),
   );
@@ -188,7 +189,7 @@ test("online confirmado e conta quitada: PAGO NO LINK em verde", async () => {
     }),
   );
   assert.deepEqual(carimbos(markup), [{ tone: "success", text: "PAGO NO LINK" }]);
-  assert.deepEqual(notaDoLink(markup), { kind: "PAID_LINK", text: "Pix — já pago no link." });
+  assert.deepEqual(notaDoLink(markup), { kind: "PAID_LINK", text: "Pix — já pago no link" });
 });
 
 test("online confirmado com saldo na conta: pago em atencao, a ressalva, e nunca COBRAR", async () => {
@@ -230,7 +231,7 @@ test("linkPayment AUSENTE (API antiga) e nulo: o papel de hoje, igual nos dois",
   assert.ok(ausente === nulo, "ausente e nulo deram papeis diferentes");
 });
 
-test("pedido do painel (INTERNAL): o papel de hoje, sem a nota do link", async () => {
+test("pedido do painel (INTERNAL): a linha da forma DELE continua, sem nota do link", async () => {
   const markup = await painel(
     pedidoDoLink({
       origin: "INTERNAL",
@@ -243,6 +244,32 @@ test("pedido do painel (INTERNAL): o papel de hoje, sem a nota do link", async (
   );
   assert.deepEqual(carimbos(markup), [{ tone: "warning", text: "Conta aberta" }]);
   assert.equal(notaDoLink(markup), null);
+  assert.ok(!markup.includes("data-link-pay"), "nota do link num pedido do painel");
+  // A linha da forma do painel (pedaco sob demanda) foi montada com a forma
+  // e o "paga com" do proprio pedido.
+  const linha = findRecorded(
+    (props) => props.paymentIntent === "CASH_ON_DELIVERY" && "agreed" in props,
+  );
+  assert.ok(linha, "a linha da forma do pedido do painel sumiu");
+  assert.ok(linha.props.cashTenderedCents === 10000, "a linha da forma perdeu o paga com");
+});
+
+test("conta PERDOADA (fechar sem receber com o pedido entregue): Conta cancelada, nunca COBRAR", async () => {
+  const markup = await painel(
+    pedidoDoLink({ status: "DELIVERED", bill: conta({ status: "CANCELLED", totalCents: 6490, paidCents: 0 }) }),
+  );
+  assert.deepEqual(carimbos(markup), [{ tone: "danger", text: "Conta cancelada" }]);
+  assert.equal(notaDoLink(markup), null);
+  assert.ok(!limpar(markup).includes("COBRAR"), "mandou cobrar o que a casa perdoou");
+});
+
+test("retirada paga no link e conta sem o registro: sem Receber ao lado do conferir no caixa", async () => {
+  const pix = { paymentIntent: "PIX_ONLINE", cashTenderedCents: null, onlinePaid: true };
+  await painel(pedidoDoLink({ channel: "TAKEAWAY", linkPayment: pix }), { onOpenBill() {} });
+  assert.ok(!findRecorded((props) => props.id === "order-detail-receive"), "Receber ao lado do pago no link");
+  // Controle: a mesma retirada com dinheiro na retirada continua com o Receber.
+  await painel(pedidoDoLink({ channel: "TAKEAWAY" }), { onOpenBill() {} });
+  assert.ok(findRecorded((props) => props.id === "order-detail-receive"), "o Receber da retirada sumiu");
 });
 
 test("cancelado: o CANCELADO vence, sem COBRAR nem nota do link", async () => {
