@@ -813,3 +813,32 @@ test("I12: com 30 abertos na frente, o cancelado que pede voce continua em 'Prec
     await h.cleanup();
   }
 });
+
+/*
+ *  I13. O selo NOVO e de pedido que CHEGOU, nao de recorte que mudou: a lista
+ *       de Agora nunca traz encerrado, e a primeira ida a Concluidos nao pode
+ *       acender "Novo" em todos eles. O entregue que chega depois, sim.
+ */
+test("I13: a primeira ida a Concluidos nao acende 'Novo'; o entregue que chega depois, sim", async () => {
+  const pedidos = [...delivered(3), order("cozinha", "IN_PREPARATION", 5)];
+  const h = await mountOrders(pedidos);
+  try {
+    const novos = () => [...(h.seen.list?.newOrderIds ?? [])];
+    assert.deepEqual(novos(), []);
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await waitFor(() => h.ids().includes("c1"), "Concluidos nao carregou");
+    await h.settle();
+    assert.deepEqual(novos(), [], `a troca de recorte acendeu Novo: ${novos().join(",")}`);
+    pedidos.push(order("chegou", "DELIVERED", 0));
+    await act(async () => h.client.invalidateQueries({ queryKey: ["orders"] }));
+    await waitFor(() => h.ids().includes("chegou"), "o entregue novo nao chegou");
+    await h.settle();
+    assert.deepEqual(novos(), ["chegou"]);
+    // De volta a Agora (recorte ja visto): nada novo inventado.
+    await act(async () => h.seen.toolbar.tabs.onSelect("agora"));
+    await h.settle();
+    assert.deepEqual(novos(), ["chegou"]);
+  } finally {
+    await h.cleanup();
+  }
+});

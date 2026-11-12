@@ -572,6 +572,8 @@ export function OrdersCenter({
   );
   // So a troca feita pela pessoa zera a tela: a marca salva carregando nao conta.
   const seenOrderIdsRef = useRef<Set<string> | null>(null);
+  /** Os recortes (`queueView`) cuja lista ja foi lida nesta tela. */
+  const seenQueueViewsRef = useRef<Set<string>>(new Set());
   const previousSwitch = useRef(brandLens.switchCount);
   useEffect(() => {
     if (previousSwitch.current === brandLens.switchCount) return;
@@ -580,6 +582,7 @@ export function OrdersCenter({
     setSelectedOrderId(null);
     // A lista da outra marca nao "chegou agora".
     seenOrderIdsRef.current = null;
+    seenQueueViewsRef.current = new Set();
   }, [brandLens.switchCount, setSelectedOrderId]);
   /*
    * `detailClosed` saiu junto com a selecao automatica.
@@ -1633,13 +1636,21 @@ export function OrdersCenter({
    * O SELO NOVO acende por ID NOVO, e so DEPOIS da primeira leitura
    * autoritativa: abrir a Central com dez pedidos antigos na tela nao e
    * "chegaram agora". Ele vale 120 s, ou ate o operador abrir o pedido.
+   *
+   * E A PRIMEIRA LEITURA DE CADA RECORTE (Onda 2, PR B): a lista de Agora
+   * nunca traz encerrado, entao a primeira ida a Concluidos traria so ids
+   * nunca vistos -- e acenderia "Novo" em todos. Recorte novo so registra;
+   * "Novo" e o id que aparece num recorte que ja estava carregado.
    */
   useEffect(() => {
     if (!listQuery.data) return;
     const ids = listQuery.data.data.map((order) => order.id);
     const seen = seenOrderIdsRef.current;
     seenOrderIdsRef.current = new Set([...(seen ?? []), ...ids]);
-    if (!seen) return;
+    const recorte = listQuery.data.queueView ?? "*";
+    const firstOfRecorte = !seenQueueViewsRef.current.has(recorte);
+    seenQueueViewsRef.current.add(recorte);
+    if (!seen || firstOfRecorte) return;
     const arrived = ids.filter((id) => !seen.has(id));
     if (arrived.length === 0) return;
     const until = Date.now() + 120_000;
