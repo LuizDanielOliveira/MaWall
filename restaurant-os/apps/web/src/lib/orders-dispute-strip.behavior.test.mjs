@@ -137,6 +137,12 @@ test("a Central desenha a faixa pela conta acima, reserva a altura dela e o cliq
   );
   assert.match(faixaNoFonte, /className="orders-dispute-badge"/);
   assert.match(faixaNoFonte, /disputeToOpen\(unseenDisputes\)/, "o clique largou as disputas fora de vista");
+  // E leva a coluna ate a linha da disputa, quando ela esta nesta coluna.
+  assert.match(
+    faixaNoFonte,
+    /setSelectedOrderId\(target\);[\s\S]*?queue\.revealRow\(target\);/,
+    "o clique nao leva a coluna ate a linha",
+  );
   assert.match(faixaNoFonte, /orders\.center\.disputes", \{ count: unseenDisputes\.length \}/, "a contagem e de todas as disputas");
   // A conta le a coluna de verdade: a aba recortada, a pagina aberta e o
   // mesmo grupo recolhido da lista.

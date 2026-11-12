@@ -2565,6 +2565,10 @@ export function OrdersCenter({
                     const target = disputeToOpen(unseenDisputes);
                     if (target) {
                       setSelectedOrderId(target);
+                      // Com a linha nesta coluna (mesma aba e filtro, outra
+                      // pagina), a coluna vai ate ela: a linha selecionada
+                      // fica a vista. Fora da lista, so o detalhe abre.
+                      queue.revealRow(target);
                     }
                   }}
                 >

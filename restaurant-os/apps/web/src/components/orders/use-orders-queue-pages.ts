@@ -376,5 +376,20 @@ export function useOrdersQueuePages({
         setServerPage(serverPage + 1);
       }
     },
+    /**
+     * LEVA A COLUNA ATE A LINHA (Onda 3: o clique na faixa de disputas). Se a
+     * linha esta nas paginas desta coluna, abre a pagina dela e devolve
+     * `true`; fora delas (outra aba, filtro, marca, busca, outra pagina do
+     * servidor), nao mexe em nada e devolve `false`. A memoria do foco passa
+     * a ser a linha: a correcao de foco nao puxa a coluna de volta para uma
+     * linha focada antes.
+     */
+    revealRow: (id: string) => {
+      const target = pages.findIndex((ids) => ids.includes(id));
+      if (target < 0) return false;
+      focusMemory.current = { kind: "row", id };
+      if (target !== page) setPageState({ scope: scopeKey, serverPage, page: target });
+      return true;
+    },
   };
 }

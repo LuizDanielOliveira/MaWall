@@ -110,7 +110,18 @@ function Coluna({ groups, disputes, probe }) {
       h(
         "div",
         { className: "orders-priority-rail", ref: railRef },
-        h("button", { className: "orders-dispute-badge", onClick: () => (probe.opened = disputeToOpen(unseen)) }, String(unseen.length)),
+        h(
+          "button",
+          {
+            className: "orders-dispute-badge",
+            // Como a Central: abre a do prazo mais curto e leva a coluna ate ela.
+            onClick: () => {
+              probe.opened = disputeToOpen(unseen);
+              if (probe.opened) probe.revealed = queue.revealRow(probe.opened);
+            },
+          },
+          String(unseen.length),
+        ),
       ),
     h(
       "div",
@@ -234,6 +245,50 @@ test("D5: a faixa conta e abre so as disputas fora de vista", async () => {
     assert.equal(faixa.textContent, "2", "a faixa contou a disputa que ja esta na tela");
     await click(faixa);
     assert.equal(c.probe.opened, "a5", "o clique abriu a disputa que ja esta na tela");
+  } finally {
+    await c.view.unmount();
+  }
+});
+
+test("o clique na faixa leva a coluna ate a pagina da disputa; a faixa sai e as paginas nao mudam", async () => {
+  // 2 linhas por pagina com a faixa reservada: [a1,a2] [d,a3] [a4].
+  const grupos = [{ key: "decidir", orders: linhas("a1", "a2", "d", "a3", "a4") }];
+  const c = await montar(grupos, [{ orderId: "d", expiresAt: "2026-11-12T22:30:00.000Z" }]);
+  try {
+    assert.equal(c.rotulo(), "1/3");
+    assert.equal(c.pagina(), "a1,a2");
+    assert.ok(railOnScreen(), "o caso: a disputa na pagina 2 e a faixa na tela");
+    await click(c.view.element.querySelector(".orders-dispute-badge"));
+    await relayout();
+    assert.equal(c.probe.opened, "d");
+    assert.equal(c.probe.revealed, true);
+    assert.equal(c.rotulo(), "2/3", "a coluna ficou na pagina 1");
+    assert.ok(c.view.element.querySelector('[data-flip-id="d"]'), "a linha da disputa nao esta na pagina aberta");
+    // A linha ficou a vista: a faixa sai, e as paginas sao as mesmas.
+    for (let vez = 0; vez < 4; vez += 1) {
+      await relayout();
+      assert.ok(!railOnScreen(), `a faixa voltou (rodada ${vez})`);
+      assert.equal(c.pagina(), "d,a3", `as paginas mudaram (rodada ${vez})`);
+      assert.equal(c.rotulo(), "2/3");
+    }
+  } finally {
+    await c.view.unmount();
+  }
+});
+
+test("o clique na faixa com a disputa FORA da lista so abre: a coluna fica onde esta", async () => {
+  const c = await montar(
+    [{ key: "decidir", orders: linhas("a1", "a2", "a3", "a4", "a5") }],
+    [{ orderId: "outra-aba", expiresAt: "2026-11-12T22:30:00.000Z" }],
+  );
+  try {
+    assert.equal(c.pagina(), "a1,a2");
+    await click(c.view.element.querySelector(".orders-dispute-badge"));
+    await relayout();
+    assert.equal(c.probe.opened, "outra-aba");
+    assert.equal(c.probe.revealed, false);
+    assert.equal(c.rotulo(), "1/3", "a coluna andou por uma disputa que nao esta nela");
+    assert.ok(railOnScreen(), "a faixa sumiu com a disputa ainda fora de vista");
   } finally {
     await c.view.unmount();
   }
