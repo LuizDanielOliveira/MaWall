@@ -2166,6 +2166,9 @@ describe('BillsService workflow guards', () => {
       options: {
         deliveryStatus?: string;
         payments?: Array<Record<string, unknown>>;
+        refundInProgress?: boolean;
+        /** A conta relida e sempre a mesma (o "fechar sem receber" rele duas vezes). */
+        stable?: boolean;
       } = {},
     ) {
       const payments = options.payments ?? [];
@@ -2199,7 +2202,7 @@ describe('BillsService workflow guards', () => {
               serviceFeeCents: 0,
               discountCents: 0,
               items: [{ totalCents: 2_000 }],
-              payments: [...payments, recorded],
+              payments: options.stable ? payments : [...payments, recorded],
             }),
           update: jest
             .fn()
@@ -2209,12 +2212,10 @@ describe('BillsService workflow guards', () => {
           updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         },
         deliveryOrder: {
-          findFirst: jest
-            .fn()
-            .mockResolvedValueOnce({ id: 'delivery-1' })
-            .mockResolvedValue({
-              status: options.deliveryStatus ?? 'CANCELLED',
-            }),
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'delivery-1',
+            status: options.deliveryStatus ?? 'CANCELLED',
+          }),
         },
         cashRegister: {
           findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }),
@@ -2233,22 +2234,72 @@ describe('BillsService workflow guards', () => {
         tableSessionEvent: {
           create: jest.fn().mockResolvedValue({ id: 'event-1' }),
         },
+        publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
+        refundIntent: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValue(
+              options.refundInProgress ? { id: 'refund-1' } : null,
+            ),
+        },
       };
     }
 
-    function serviceFor(tx: ReturnType<typeof cancelledDeliveryTx>) {
+    /**
+     * O cancelamento do pedido de verdade e de `OrderAmendService` (provado com
+     * banco em `conta-de-entrega-cancelada.integration.spec.ts`); aqui o duble
+     * so roda o `within` da conta na MESMA transacao, como a porta real.
+     */
+    function serviceFor(
+      tx: ReturnType<typeof cancelledDeliveryTx>,
+      preflightStatus = 'CANCELLED',
+    ) {
       const created = createService({
         bill: { findFirst: jest.fn().mockResolvedValue(deliveryBill) },
+        deliveryOrder: {
+          findFirst: jest.fn().mockResolvedValue({ status: preflightStatus }),
+        },
+        // Pedido vivo e cancelavel: o caminho e o do cancelamento do pedido.
+        order: {
+          findFirst: jest.fn().mockResolvedValue({
+            status: 'SENT',
+            origin: 'INTERNAL',
+            items: [{ status: 'SENT', kitchenStationId: 'cozinha-1' }],
+          }),
+        },
         $transaction: jest
           .fn()
           .mockImplementation(
             (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
           ),
       });
+      const orderCancellation = {
+        cancel: jest.fn(
+          async (
+            _user: unknown,
+            _orderId: string,
+            _input: { reason: string },
+            options: {
+              within?: (
+                client: typeof tx,
+                order: { id: string; billId: string | null },
+              ) => Promise<void>;
+            },
+          ) => {
+            await options.within?.(tx, {
+              id: 'order-1',
+              billId: deliveryBill.id,
+            });
+          },
+        ),
+      };
+      (
+        created.service as unknown as { orderCancellation: unknown }
+      ).orderCancellation = orderCancellation;
       jest
         .spyOn(created.service, 'findOne')
         .mockResolvedValue({ ...deliveryBill } as never);
-      return created;
+      return { ...created, orderCancellation };
     }
 
     it('keeps refusing a payment without the explicit acknowledgement', async () => {
@@ -2295,34 +2346,122 @@ describe('BillsService workflow guards', () => {
       );
     });
 
-    it('closes without receiving: the unpaid bill becomes CANCELLED by CAS', async () => {
-      const tx = cancelledDeliveryTx();
-      const { service, audit } = serviceFor(tx);
+    it('refuses "receive anyway" while a refund is in progress for the bill', async () => {
+      const tx = cancelledDeliveryTx({ refundInProgress: true });
+      const { service } = serviceFor(tx);
+
+      await expect(
+        service.registerPayment(
+          user as never,
+          deliveryBill.id,
+          {
+            method: PaymentMethod.PIX_EXTERNAL,
+            amountCents: 2_000,
+            acknowledgeCancelledDelivery: true,
+          },
+          'payment-cancelled-delivery-003',
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'BILL_REFUND_IN_PROGRESS' },
+      });
+      expect(tx.externalPaymentRecord.create).not.toHaveBeenCalled();
+      // A busca alcanca a devolucao da ENTREGA (nasce com billId nulo).
+      expect(tx.refundIntent.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: expect.arrayContaining([
+              { billId: deliveryBill.id },
+              { deliveryOrderId: 'delivery-1' },
+            ]) as unknown,
+          }) as unknown,
+        }),
+      );
+    });
+
+    it('closes without receiving by cancelling the ORDER, auditing who and how much', async () => {
+      const tx = cancelledDeliveryTx({ stable: true });
+      const { service, audit, domainEvents, realtime, orderCancellation } =
+        serviceFor(tx);
+
+      await service.close(user as never, deliveryBill.id, {
+        voidCancelledDelivery: true,
+        note: 'cliente desistiu',
+      });
+
+      // O pedido cai pela porta do cancelamento, com o motivo do caixa.
+      expect(orderCancellation.cancel).toHaveBeenCalledWith(
+        user,
+        'order-1',
+        { reason: 'cliente desistiu' },
+        expect.objectContaining({
+          source: 'BillsService.voidCancelledDelivery',
+        }),
+      );
+      // A conta nao cai mais por um CAS proprio daqui: quem a cancela e o
+      // cancelamento do pedido (`paidCents: 0`), na mesma transacao.
+      expect(tx.bill.updateMany).not.toHaveBeenCalled();
+      expect(audit.createWithin).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({
+          action: 'bill.voided_cancelled_delivery',
+          userId: user.sub,
+          metadata: expect.objectContaining({
+            forgivenCents: 2_000,
+            totalCents: 2_000,
+            orderId: 'order-1',
+            reason: 'cliente desistiu',
+          }) as unknown,
+        }),
+      );
+      expect(domainEvents.appendWithin).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({
+          aggregateType: 'Bill',
+          aggregateId: deliveryBill.id,
+          eventType: 'bill.cancelled',
+        }),
+      );
+      expect(realtime.emitToBranch).toHaveBeenCalledWith(
+        user.tenantId,
+        user.branchId,
+        'bill.updated',
+        expect.anything(),
+      );
+    });
+
+    it('closes without receiving with the default reason when the cashier writes none', async () => {
+      const tx = cancelledDeliveryTx({ stable: true });
+      const { service, orderCancellation } = serviceFor(tx);
 
       await service.close(user as never, deliveryBill.id, {
         voidCancelledDelivery: true,
       });
 
-      expect(tx.bill.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            id: deliveryBill.id,
-            paidCents: 0,
-          }) as unknown,
-          data: expect.objectContaining({
-            status: BillStatus.CANCELLED,
-            closedBy: user.sub,
-          }) as unknown,
+      expect(orderCancellation.cancel).toHaveBeenCalledWith(
+        user,
+        'order-1',
+        { reason: 'Entrega cancelada: conta fechada sem receber' },
+        expect.anything(),
+      );
+    });
+
+    it('refuses to close without receiving while a refund is in progress', async () => {
+      const tx = cancelledDeliveryTx({ refundInProgress: true, stable: true });
+      const { service, audit } = serviceFor(tx);
+
+      await expect(
+        service.close(user as never, deliveryBill.id, {
+          voidCancelledDelivery: true,
         }),
-      );
-      expect(audit.createWithin).toHaveBeenCalledWith(
-        tx,
-        expect.objectContaining({ action: 'bill.voided_cancelled_delivery' }),
-      );
+      ).rejects.toMatchObject({
+        response: { code: 'BILL_REFUND_IN_PROGRESS' },
+      });
+      expect(audit.createWithin).not.toHaveBeenCalled();
     });
 
     it('refuses to close without receiving when money already came in', async () => {
       const tx = cancelledDeliveryTx({
+        stable: true,
         payments: [
           {
             id: 'payment-partial',
@@ -2343,15 +2482,34 @@ describe('BillsService workflow guards', () => {
     });
 
     it('refuses to close without receiving when the delivery is not cancelled', async () => {
-      const tx = cancelledDeliveryTx({ deliveryStatus: 'DISPATCHED' });
-      const { service } = serviceFor(tx);
+      const tx = cancelledDeliveryTx({
+        deliveryStatus: 'DISPATCHED',
+        stable: true,
+      });
+      const { service, orderCancellation } = serviceFor(tx, 'DISPATCHED');
 
       await expect(
         service.close(user as never, deliveryBill.id, {
           voidCancelledDelivery: true,
         }),
       ).rejects.toMatchObject({ response: { code: 'DELIVERY_NOT_CANCELLED' } });
-      expect(tx.bill.updateMany).not.toHaveBeenCalled();
+      // A recusa sai antes de tocar no pedido.
+      expect(orderCancellation.cancel).not.toHaveBeenCalled();
+    });
+
+    it('refuses under the lock when the delivery stopped being cancelled', async () => {
+      const tx = cancelledDeliveryTx({
+        deliveryStatus: 'PENDING',
+        stable: true,
+      });
+      const { service, audit } = serviceFor(tx);
+
+      await expect(
+        service.close(user as never, deliveryBill.id, {
+          voidCancelledDelivery: true,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'DELIVERY_NOT_CANCELLED' } });
+      expect(audit.createWithin).not.toHaveBeenCalled();
     });
   });
 });
