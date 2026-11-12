@@ -4,6 +4,7 @@ import {
   OrderChannel,
   OrderOrigin,
   OrderStatus,
+  PaymentChargeRail,
   PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
 } from '@prisma/client';
@@ -75,6 +76,8 @@ describe('pagamento do link no pedido aceito (banco real)', () => {
     for (const tenantId of tenantIds) {
       await tenantContext.runWithTenant(tenantId, async () => {
         const scope = { tenantId };
+        // A devolucao trava a cobranca, a filial e o tenant (Restrict).
+        await prisma.refundIntent.deleteMany({ where: scope });
         await prisma.paymentCharge.deleteMany({ where: scope });
         await prisma.outboxEvent.deleteMany({ where: scope });
         await prisma.eventStoreEntry.deleteMany({ where: scope });
@@ -290,6 +293,160 @@ describe('pagamento do link no pedido aceito (banco real)', () => {
       expect(
         (await orders.findOne(operador(loja), balcao.id)).linkPayment,
       ).toBeNull();
+    },
+  );
+
+  /*
+   * AS EXCLUSOES QUE PROTEGEM O DINHEIRO, CONTRA O BANCO. O MESMO pedido de
+   * Pix aceito sem pagamento recebe, um por vez, uma cobranca que difere da
+   * cobranca que PROVA pago em UM atributo — e cada uma tem de deixar
+   * `onlinePaid` falso. O controle (a cobranca que prova) vem antes, para o
+   * falso de cada caso ser do atributo, e nao da massa.
+   */
+  ti(
+    'cada cobranca que nao prova dinheiro deixa onlinePaid false; cartao online liquidado diz true',
+    async () => {
+      const loja = await seed(prisma, { pagamentoAntes: false });
+      tenantIds.add(loja.tenantId);
+      const { inbox, orders } = montar(prisma, config);
+      const scope = { tenantId: loja.tenantId, branchId: loja.branchId };
+      const pix = await seedTicket(prisma, loja, {
+        intent: PublicOrderPaymentIntent.PIX_ONLINE,
+      });
+      const aceito = await inbox.accept(operador(loja), pix.id);
+      const { bill } = await dinheiroDoPedido(loja, aceito.orderId);
+      const onlinePaid = async () => {
+        const link = await linkPaymentNasTresPortas(
+          orders,
+          loja,
+          aceito.orderId,
+        );
+        return link?.onlinePaid;
+      };
+      /** Cobranca na conta do pedido: por padrao, a que PROVA pago. */
+      const naConta = (
+        diferenca: {
+          status?: 'PAID' | 'SETTLED' | 'DISPUTED' | 'CHARGED_BACK';
+          rail?: PaymentChargeRail;
+          amountCents?: number;
+          settleError?: string;
+        } = {},
+      ) => {
+        return prisma.paymentCharge.create({
+          data: {
+            tenantId: loja.tenantId,
+            branchId: loja.branchId,
+            billId: bill.id,
+            provider: 'mercadopago',
+            rail: diferenca.rail ?? PaymentChargeRail.PIX,
+            amountCents: diferenca.amountCents ?? TOTAL,
+            status: diferenca.status ?? 'PAID',
+            paidAt: new Date(),
+            settleError: diferenca.settleError ?? null,
+            createdBy: 'pagamento-do-link',
+          },
+          select: { id: true },
+        });
+      };
+      const limpar = async () => {
+        await prisma.refundIntent.deleteMany({ where: scope });
+        await prisma.paymentCharge.deleteMany({ where: scope });
+      };
+
+      // Controle: sem cobranca, falso; com a cobranca que prova, verdadeiro.
+      expect(await onlinePaid()).toBe(false);
+      await naConta();
+      expect(await onlinePaid()).toBe(true);
+      await limpar();
+
+      // (a) Devolucao pedida sobre a cobranca migrada.
+      const devolvida = await naConta();
+      await prisma.refundIntent.create({
+        data: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          billId: bill.id,
+          paymentChargeId: devolvida.id,
+          commandId: randomUUID(),
+          reason: 'devolucao pedida (fixture)',
+          amountCents: TOTAL,
+          provider: 'mercadopago',
+          createdBy: 'pagamento-do-link',
+        },
+      });
+      expect(await onlinePaid()).toBe(false);
+      await limpar();
+
+      // (b) e (c) Dinheiro contestado e dinheiro que saiu por forca.
+      for (const status of ['DISPUTED', 'CHARGED_BACK'] as const) {
+        await naConta({ status });
+        expect(await onlinePaid()).toBe(false);
+        await limpar();
+      }
+
+      // (d) Outra filial do mesmo tenant: o banco nem deixa a cobranca dela
+      // apontar para a conta ou o ticket desta (chave estrangeira composta
+      // com a filial). O escopo por filial do `where` e a segunda trava.
+      const outra = await prisma.branch.create({
+        data: {
+          tenantId: loja.tenantId,
+          name: 'Outra',
+          slug: `outra-${randomUUID()}`,
+        },
+        select: { id: true },
+      });
+      for (const alvo of [
+        { billId: bill.id },
+        { publicOrderTicketId: pix.id },
+      ]) {
+        await expect(
+          prisma.paymentCharge.create({
+            data: {
+              tenantId: loja.tenantId,
+              branchId: outra.id,
+              ...alvo,
+              provider: 'mercadopago',
+              amountCents: TOTAL,
+              status: 'PAID',
+              paidAt: new Date(),
+              createdBy: 'pagamento-do-link',
+            },
+          }),
+        ).rejects.toThrow();
+      }
+      expect(await onlinePaid()).toBe(false);
+
+      // (e) Valor parcial (um Pix do painel por parte da conta).
+      await naConta({ amountCents: 2_000 });
+      expect(await onlinePaid()).toBe(false);
+      await limpar();
+
+      // (f) Trilho errado: cartao pago para uma intencao de Pix.
+      await naConta({ rail: PaymentChargeRail.CARD });
+      expect(await onlinePaid()).toBe(false);
+      await limpar();
+
+      // O positivo do outro trilho: cartao online pago, migrado no aceite e
+      // depois liquidado no razao (SETTLED).
+      const cartao = await seedTicket(prisma, loja, {
+        intent: PublicOrderPaymentIntent.CARD_ONLINE,
+        cobranca: 'PAID',
+        trilho: PaymentChargeRail.CARD,
+      });
+      const cartaoAceito = await inbox.accept(operador(loja), cartao.id);
+      const contaDoCartao = await dinheiroDoPedido(loja, cartaoAceito.orderId);
+      const liquidadas = await prisma.paymentCharge.updateMany({
+        where: { ...scope, billId: contaDoCartao.bill.id, status: 'PAID' },
+        data: { status: 'SETTLED', settledAt: new Date() },
+      });
+      expect(liquidadas.count).toBe(1);
+      expect(
+        await linkPaymentNasTresPortas(orders, loja, cartaoAceito.orderId),
+      ).toEqual({
+        paymentIntent: 'CARD_ONLINE',
+        cashTenderedCents: null,
+        onlinePaid: true,
+      });
     },
   );
 
@@ -559,6 +716,7 @@ async function seedTicket(
     tenderedCents?: number;
     retido?: boolean;
     cobranca?: 'PENDING' | 'PAID';
+    trilho?: PaymentChargeRail;
   },
 ) {
   const ticket = await prisma.publicOrderTicket.create({
@@ -604,6 +762,7 @@ async function seedTicket(
         branchId: loja.branchId,
         publicOrderTicketId: ticket.id,
         provider: 'mercadopago',
+        rail: options.trilho ?? PaymentChargeRail.PIX,
         amountCents: TOTAL,
         status: options.cobranca,
         ...(options.cobranca === 'PAID' ? { paidAt: new Date() } : {}),
