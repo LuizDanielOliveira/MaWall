@@ -9,22 +9,20 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  * A faixa vermelha ocupava o lugar de uma linha mesmo com a linha da disputa
  * logo abaixo, dizendo "Negociacao · 12:30". Agora ela aparece so quando a
  * coluna NAO mostra a disputa: outra marca, outra pagina da coluna, outro
- * filtro, outra aba ou a busca. O clique continua abrindo a disputa do prazo
- * mais curto.
+ * filtro, outra aba ou a busca -- e fala so dessas: a contagem e o clique
+ * (que abre, entre elas, a do prazo mais curto).
  *
  * A conta e pura (`orders-queue.ts`) e roda aqui com as mesmas pecas da
- * Central: `queueGroupsOf` recorta a aba e `paginateQueue` faz as paginas.
- * O ultimo teste prende que a Central desenha a faixa por ela.
+ * Central: `queueGroupsOf` recorta a aba e `paginateQueue` faz as paginas. O
+ * comportamento com a coluna medindo de verdade (as paginas nao mudam com a
+ * faixa) esta em `orders-dispute-rail-pages.behavior.test.mjs`. O ultimo
+ * teste prende que a Central desenha a faixa por esta conta.
  */
 registerTsxHooks();
 
-const {
-  disputeOutOfSight,
-  disputeSightOf,
-  disputeToOpen,
-  paginateQueue,
-  queueGroupsOf,
-} = await import("../components/orders/orders-queue.ts");
+const { disputesOutOfSight, disputeToOpen, paginateQueue, queueGroupsOf } = await import(
+  "../components/orders/orders-queue.ts"
+);
 
 const linhas = (...ids) => ids.map((id) => ({ id }));
 
@@ -39,16 +37,16 @@ const FILA = [
 
 const DISPUTA = { orderId: "disputa-1", expiresAt: "2026-11-12T22:30:00.000Z" };
 
-/** A faixa aparece? A mesma pergunta que a Central faz, sem a trava. */
-function faixa({ disputes = [DISPUTA], groups = FILA, tab = "agora", searching = false, visibleIds } = {}) {
-  const sight = disputeSightOf({
+/** As disputas fora de vista, com a aba recortada como a Central faz. */
+function foraDeVista({ disputes = [DISPUTA], groups = FILA, tab = "agora", searching = false, visibleIds } = {}) {
+  return disputesOutOfSight({
     disputes,
     groups: queueGroupsOf(groups, tab, searching),
     doneExpanded: tab === "concluidos" || searching,
     visibleIds,
   });
-  return disputeOutOfSight(sight, false);
 }
+const faixa = (opcoes) => foraDeVista(opcoes).length > 0;
 
 test("com a linha da disputa a vista na coluna, nao ha faixa", () => {
   // Sem paginador (tudo cabe): a linha esta montada.
@@ -92,43 +90,22 @@ test("com a disputa em OUTRA ABA (ou no grupo recolhido), ha faixa", () => {
   assert.equal(faixa({ disputes: [depois], searching: true }), false, "busca abre o grupo");
   // Grupo recolhido (a lista nao monta as linhas dele): fora de vista.
   const recolhido = (doneExpanded) =>
-    disputeOutOfSight(disputeSightOf({ disputes: [depois], groups: FILA, doneExpanded }), false);
+    disputesOutOfSight({ disputes: [depois], groups: FILA, doneExpanded }).length > 0;
   assert.equal(recolhido(false), true, "grupo recolhido");
   assert.equal(recolhido(true), false, "grupo aberto");
 });
 
-test("duas disputas, uma a vista e outra fora: ha faixa; sem disputa, nenhuma", () => {
-  const fora = { orderId: "nao-veio", expiresAt: "2026-11-12T22:10:00.000Z" };
-  assert.equal(faixa({ disputes: [DISPUTA, fora] }), true);
-  assert.equal(faixa({ disputes: [] }), false);
-});
-
-test("a faixa nao pisca: a linha que ja foi vista nesta pagina segura a faixa fora", () => {
-  /*
-   * Pagina 2 aberta. Com a faixa, a coluna tem 260 px e a disputa abre a
-   * pagina 2. Sem a faixa, a coluna ganha a altura dela e a disputa sobe
-   * para a pagina 1 -- a faixa voltaria, a disputa desceria, sem fim.
-   */
-  const grupos = [
-    { key: "decidir", orders: linhas("a1", "a2", "a3", "disputa-1") },
-    { key: "producao", orders: linhas("c1", "c2", "c3", "c4", "c5") },
-  ];
-  const fila = grupos.map((group) => ({ key: group.key, rows: group.orders }));
-  const pagina2 = (available) =>
-    new Set(paginateQueue({ groups: grupos, rowHeight: () => 60, headHeight: 20, available })[1]);
-  const vista = (visibleIds) =>
-    disputeSightOf({ disputes: [DISPUTA], groups: fila, doneExpanded: false, visibleIds });
-
-  const comFaixa = vista(pagina2(200));
-  assert.equal(comFaixa.onPage, true, "o caso: com a faixa, a disputa abre a pagina 2");
-  const semFaixa = vista(pagina2(260));
-  assert.equal(semFaixa.onPage, false, "o caso: sem a faixa, a disputa sobe para a pagina 1");
-  // Sem a trava, a faixa voltaria (o pisca-pisca)...
-  assert.equal(disputeOutOfSight(semFaixa, false), true);
-  // ...com a trava (a linha ja foi vista nesta pagina), ela fica fora.
-  assert.equal(disputeOutOfSight(semFaixa, true), false);
-  // A trava nunca esconde disputa que saiu da fila (outra aba, filtro, marca).
-  assert.equal(disputeOutOfSight({ inRows: false, onPage: false }, true), true);
+test("D5: a faixa fala SO das disputas fora de vista: a contagem e o clique", () => {
+  const perto = { orderId: "disputa-1", expiresAt: "2026-11-12T22:05:00.000Z" };
+  const fora = { orderId: "nao-veio", expiresAt: "2026-11-12T22:40:00.000Z" };
+  const foraSemPedido = { orderId: null, expiresAt: "2026-11-12T22:10:00.000Z" };
+  const lista = foraDeVista({ disputes: [perto, fora, foraSemPedido] });
+  // A disputa-1 esta a vista: fica de fora da contagem.
+  assert.deepEqual(lista, [fora, foraSemPedido]);
+  // O clique abre, ENTRE AS FORA DE VISTA, a do prazo mais curto que tem
+  // pedido -- nunca a que ja esta na tela (que tem o prazo mais curto de todos).
+  assert.equal(disputeToOpen(lista), "nao-veio");
+  assert.equal(faixa({ disputes: [] }), false, "sem disputa, sem faixa");
 });
 
 test("o clique abre a disputa do prazo mais curto, nao a primeira da lista", () => {
@@ -144,20 +121,29 @@ test("o clique abre a disputa do prazo mais curto, nao a primeira da lista", () 
   assert.equal(disputeToOpen([]), null);
 });
 
-test("a Central desenha a faixa pela conta acima, e o clique abre pela mesma regra", () => {
+test("a Central desenha a faixa pela conta acima, reserva a altura dela e o clique abre pela mesma lista", () => {
   const center = readFileSync(
     new URL("../components/orders/OrdersCenter.tsx", import.meta.url),
     "utf8",
   ).replace(/\r\n/g, "\n");
   const faixaNoFonte = center.slice(
-    center.indexOf('<div className="orders-priority-rail">') - 80,
-    center.indexOf("orders.center.disputes"),
+    center.indexOf('<div className="orders-priority-rail"') - 80,
+    center.indexOf("orders.center.disputeDeadline"),
   );
-  assert.match(faixaNoFonte, /\{disputesOutOfSight && \(\s*<div className="orders-priority-rail">/, "a faixa voltou a aparecer com qualquer disputa");
+  assert.match(
+    faixaNoFonte,
+    /\{unseenDisputes\.length > 0 && \(\s*<div className="orders-priority-rail" ref=\{disputeRailRef\}>/,
+    "a faixa voltou a aparecer com qualquer disputa, ou largou a reserva de altura",
+  );
   assert.match(faixaNoFonte, /className="orders-dispute-badge"/);
-  assert.match(faixaNoFonte, /disputeToOpen\(openDisputes\)/, "o clique largou a regra do prazo mais curto");
+  assert.match(faixaNoFonte, /disputeToOpen\(unseenDisputes\)/, "o clique largou as disputas fora de vista");
+  assert.match(faixaNoFonte, /orders\.center\.disputes", \{ count: unseenDisputes\.length \}/, "a contagem e de todas as disputas");
   // A conta le a coluna de verdade: a aba recortada, a pagina aberta e o
   // mesmo grupo recolhido da lista.
-  assert.match(center, /disputeSightOf\(\{\s*disputes: openDisputes,\s*groups: tabGroups,\s*doneExpanded: queueDoneExpanded,\s*visibleIds: queue\.visibleIds,/);
+  assert.match(center, /disputesOutOfSight\(\{\s*disputes: openDisputes,\s*groups: tabGroups,\s*doneExpanded: queueDoneExpanded,\s*visibleIds: queue\.visibleIds,/);
   assert.match(center, /doneExpanded=\{queueDoneExpanded\}/);
+  // A paginacao reserva a faixa sempre que ha disputa aberta (D4), e nenhuma
+  // trava em estado segura a faixa escondida.
+  assert.match(center, /rail: \{ ref: disputeRailRef, reserve: openDisputes\.length > 0 \}/);
+  assert.doesNotMatch(center, /disputeSeenOn|setDisputeSeenOn/, "a trava da faixa voltou");
 });

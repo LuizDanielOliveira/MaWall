@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { Order } from "../../lib/api";
 import { channelConclusionOf } from "./channel-conclusion";
 import type { OrderGroupKey } from "./orders-next-action";
@@ -34,6 +41,11 @@ const ESTIMATED_ROW_WITH_CHIPS = 88;
 const ESTIMATED_HEAD = 34;
 /** A faixa do paginador, quando ainda nao foi medida. */
 const ESTIMATED_PAGER = 50;
+/**
+ * A faixa de disputas (botao de 44 px) mais o vao da coluna (8 px), quando
+ * ainda nao foi medida. A primeira vez que ela aparece, a medida real vale.
+ */
+const ESTIMATED_RAIL = 52;
 /** "A ultima pagina", seja qual for a conta quando a lista chegar. */
 const LAST_PAGE = Number.MAX_SAFE_INTEGER;
 
@@ -96,6 +108,7 @@ export function useOrdersQueuePages({
   serverPage,
   totalPages,
   setServerPage,
+  rail,
 }: {
   groups: readonly QueueGroup[];
   /** O recorte em vigor (aba, filtros, busca, atalho), SEM a pagina do servidor. */
@@ -103,6 +116,15 @@ export function useOrdersQueuePages({
   serverPage: number;
   totalPages: number;
   setServerPage: (page: number) => void;
+  /**
+   * A FAIXA DE DISPUTAS, IRMA DO CORPO NA COLUNA (Onda 3, A6). Ela so aparece
+   * com disputa fora de vista, e mostrar ou esconder nao pode mudar as
+   * paginas: a faixa que sai devolveria altura, a linha da disputa subiria de
+   * pagina, sairia de vista, e a faixa voltaria, sem fim. Por isso, com
+   * `reserve` (ha disputa aberta), a altura dela sai da conta SEMPRE, como a
+   * do paginador -- mostrada ou nao. Escondida, sobra o vao no fim da coluna.
+   */
+  rail?: { ref: RefObject<HTMLElement | null>; reserve: boolean };
 }) {
   /*
    * O corpo da fila e um REF, nao estado: guardar o elemento em estado faria
@@ -115,7 +137,14 @@ export function useOrdersQueuePages({
     release: () => void;
   } | null>(null);
   const focusMemory = useRef<FocusMemory>(null);
+  /**
+   * A altura da coluna SEM a faixa de disputas: o corpo medido mais a faixa,
+   * quando ela esta na tela na hora da medida. Assim a mesma coluna da a
+   * mesma altura com a faixa ou sem ela.
+   */
   const [height, setHeight] = useState(0);
+  const [railHeight, setRailHeight] = useState(ESTIMATED_RAIL);
+  const railRef = rail?.ref;
   const [metrics, setMetrics] = useState<Metrics>(() => ({
     rows: new Map(),
     head: ESTIMATED_HEAD,
@@ -154,9 +183,20 @@ export function useOrdersQueuePages({
     observed.current = null;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      const next = element.clientHeight;
+      const body = element.clientHeight;
       // Aba escondida (Activity) mede zero: guarda a ultima medida boa.
-      if (next <= 0) return;
+      if (body <= 0) return;
+      // A faixa na tela agora: a altura dela mais o vao ate o corpo.
+      const node = railRef?.current;
+      const railSpace =
+        node && node.isConnected
+          ? node.offsetHeight +
+            (node.parentElement ? px(getComputedStyle(node.parentElement).rowGap) : 0)
+          : 0;
+      if (railSpace > 0) {
+        setRailHeight((value) => (value === railSpace ? value : railSpace));
+      }
+      const next = body + railSpace;
       setHeight((value) => (value === next ? value : next));
     });
     observer.observe(element);
@@ -194,7 +234,8 @@ export function useOrdersQueuePages({
     [],
   );
 
-  const nudgeKey = `${scopeKey}|${serverPage}|${height}|${metrics.revision}`;
+  const reserve = rail?.reserve ? railHeight : 0;
+  const nudgeKey = `${scopeKey}|${serverPage}|${height}|${reserve}|${metrics.revision}`;
   const nudgeBy = nudge.key === nudgeKey ? nudge.by : 0;
 
   const pages = useMemo(() => {
@@ -206,12 +247,12 @@ export function useOrdersQueuePages({
         groups,
         rowHeight,
         headHeight: metrics.head,
-        available: available - metrics.padding - nudgeBy,
+        available: available - metrics.padding - nudgeBy - reserve,
       });
     const whole = plan(height);
     if (whole.length <= 1 && totalPages <= 1) return whole;
     return plan(height - metrics.pager);
-  }, [groups, height, metrics, nudgeBy, totalPages]);
+  }, [groups, height, metrics, nudgeBy, reserve, totalPages]);
 
   const lastPage = Math.max(0, pages.length - 1);
   const page = Math.min(Math.max(0, current.page), lastPage);

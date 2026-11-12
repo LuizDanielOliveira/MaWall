@@ -350,22 +350,25 @@ type OpenDisputeRef = {
 };
 
 /**
- * A DISPUTA ESTA A VISTA NA COLUNA? (Onda 3, A6)
+ * AS DISPUTAS FORA DE VISTA NA COLUNA (Onda 3, A6).
  *
  * A faixa vermelha "N disputa(s)" ocupava o lugar de uma linha mesmo com a
  * linha da disputa logo abaixo, dizendo "Negociacao · 12:30". Ela so aparece
- * quando ha disputa que a coluna NAO mostra. Duas perguntas, separadas porque
- * so a segunda depende da altura da coluna (veja `disputeOutOfSight`):
+ * quando ha disputa que a coluna NAO mostra, e fala SO delas: a contagem, o
+ * prazo e o clique (`disputeToOpen` desta lista).
  *
- * - `inRows`: toda disputa tem pedido, e ele esta numa linha montada da fila.
- *   Fora disso esta em outra marca, outro filtro, outra aba, sob a busca, em
- *   outra pagina do servidor, no grupo recolhido -- ou a disputa nem tem
- *   pedido ligado.
- * - `onPage`: e essa linha esta na pagina aberta da coluna (`visibleIds`;
- *   sem ele a coluna mostra tudo).
+ * Fora de vista e: sem pedido ligado; pedido fora das linhas montadas da fila
+ * (outra marca, outro filtro, outra aba, sob a busca, outra pagina do
+ * servidor, o grupo recolhido); ou fora da pagina aberta da coluna
+ * (`visibleIds`; sem ele a coluna mostra tudo).
+ *
+ * Mostrar ou esconder a faixa nao muda as paginas: com disputa aberta a
+ * paginacao reserva a altura dela sempre (`useOrdersQueuePages`, `rail`).
+ * Sem isso a faixa que sai devolveria altura, a linha subiria de pagina, e
+ * a faixa voltaria, sem fim.
  */
-export function disputeSightOf(input: {
-  disputes: ReadonlyArray<OpenDisputeRef>;
+export function disputesOutOfSight<D extends OpenDisputeRef>(input: {
+  disputes: ReadonlyArray<D>;
   groups: ReadonlyArray<{
     key: OrderGroupKey;
     rows: ReadonlyArray<{ id: string }>;
@@ -373,39 +376,17 @@ export function disputeSightOf(input: {
   /** O mesmo `doneExpanded` da lista: recolhido nao monta linha. */
   doneExpanded: boolean;
   visibleIds?: ReadonlySet<string>;
-}): { inRows: boolean; onPage: boolean } {
+}): D[] {
   const rows = new Set<string>();
   for (const group of input.groups) {
     if (group.key === "concluidos" && !input.doneExpanded) continue;
     for (const row of group.rows) rows.add(row.id);
   }
-  const inRows = input.disputes.every(
-    (dispute) => Boolean(dispute.orderId) && rows.has(dispute.orderId as string),
-  );
-  const onPage =
-    !input.visibleIds ||
-    input.disputes.every(
-      (dispute) =>
-        Boolean(dispute.orderId) && input.visibleIds!.has(dispute.orderId as string),
-    );
-  return { inRows, onPage };
-}
-
-/**
- * A FAIXA APARECE? So com disputa fora de vista.
- *
- * `pageHeld`: a linha ja esteve na pagina aberta, com o mesmo recorte e a
- * mesma pagina. A faixa ocupa altura da coluna: quando ela sai, a coluna
- * cresce e a paginacao pode puxar a linha da disputa para a pagina anterior.
- * Sem esta trava a faixa voltaria, a coluna encolheria, a linha voltaria, e
- * a faixa piscaria sem fim. Fora de linha (outra aba, filtro, marca, busca)
- * a trava nao vale: ali a faixa nunca mexe na linha.
- */
-export function disputeOutOfSight(
-  sight: { inRows: boolean; onPage: boolean },
-  pageHeld: boolean,
-): boolean {
-  return !sight.inRows || (!sight.onPage && !pageHeld);
+  return input.disputes.filter((dispute) => {
+    const orderId = dispute.orderId;
+    if (!orderId || !rows.has(orderId)) return true;
+    return Boolean(input.visibleIds) && !input.visibleIds!.has(orderId);
+  });
 }
 
 /**

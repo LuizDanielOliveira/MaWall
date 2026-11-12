@@ -584,7 +584,8 @@ test("a selecao nunca e roubada do operador — nem por guard, nem sozinha", () 
   // A escolha saiu para uma funcao pura (Onda 3, A6), avaliada de verdade em
   // `orders-dispute-strip.behavior.test.mjs`; aqui fica a ligacao.
   assert.match(ordersCenter, /setSelectedOrderId\(target\)/);
-  assert.match(ordersCenter, /const target = disputeToOpen\(openDisputes\);/);
+  // Entre as disputas que o selo conta (as fora de vista, Onda 3).
+  assert.match(ordersCenter, /const target = disputeToOpen\(unseenDisputes\);/);
   const queueSource = readFileSync(
     new URL("../components/orders/orders-queue.ts", import.meta.url),
     "utf8",

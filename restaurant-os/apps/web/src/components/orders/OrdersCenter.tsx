@@ -71,8 +71,7 @@ import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
   attentionInHand,
-  disputeOutOfSight,
-  disputeSightOf,
+  disputesOutOfSight,
   disputeToOpen,
   exactQueueCounts,
   isViewUnsupported,
@@ -1891,47 +1890,44 @@ export function OrdersCenter({
    * no fim do lote, para a proxima pagina do servidor (30 por vez). A selecao
    * nao e tocada: o detalhe carrega por id.
    */
+  /*
+   * A faixa de disputas e irma do corpo da fila: com disputa aberta, a
+   * paginacao reserva a altura dela SEMPRE (mostrada ou nao), e mostrar ou
+   * esconder a faixa nao muda as paginas (sem pisca-pisca).
+   */
+  const disputeRailRef = useRef<HTMLDivElement | null>(null);
   const queue = useOrdersQueuePages({
     groups: pagingGroups,
     scopeKey: `${listScopeKey}|${searching ? "*" : tab}`,
     serverPage: page,
     totalPages,
     setServerPage: setPage,
+    rail: { ref: disputeRailRef, reserve: openDisputes.length > 0 },
   });
   /** A aba Concluidos ja e o grupo aberto; a busca tambem o abre. */
   const queueDoneExpanded = tab === "concluidos" || searching;
   /*
-   * A FAIXA DE DISPUTAS SO COM A DISPUTA FORA DE VISTA (Onda 3, A6). Com a
+   * A FAIXA DE DISPUTAS FALA DAS DISPUTAS FORA DE VISTA (Onda 3, A6). Com a
    * linha "Negociacao · 12:30" na coluna, a faixa repetia a mesma coisa e
-   * tomava o lugar de uma linha. A trava (`disputeSeenOn`) guarda que a linha
-   * ja foi vista nesta pagina e neste recorte: sem ela, a faixa que sai da
-   * coluna devolve altura, a linha pode ir para a pagina anterior, e a faixa
-   * voltaria e sairia sem fim (`disputeOutOfSight`).
+   * tomava o lugar de uma linha. Agora ela aparece so com disputa que a coluna
+   * nao mostra, e a contagem, o prazo e o clique sao so dessas.
    */
-  const disputeSight = disputeSightOf({
+  const unseenDisputes = disputesOutOfSight({
     disputes: openDisputes,
     groups: tabGroups,
     doneExpanded: queueDoneExpanded,
     visibleIds: queue.visibleIds,
   });
-  const disputeSightKey = [
-    listLayoutKey,
-    searching ? "*" : tab,
-    queue.page,
-    openDisputes.map((dispute) => dispute.disputeId).join(","),
-  ].join("|");
-  const [disputeSeenOn, setDisputeSeenOn] = useState<string | null>(null);
-  if (
-    openDisputes.length > 0 &&
-    disputeSight.inRows &&
-    disputeSight.onPage &&
-    disputeSeenOn !== disputeSightKey
-  ) {
-    setDisputeSeenOn(disputeSightKey);
-  }
-  const disputesOutOfSight =
-    openDisputes.length > 0 &&
-    disputeOutOfSight(disputeSight, disputeSeenOn === disputeSightKey);
+  const unseenElsewhere = activeBrandId
+    ? unseenDisputes.filter(
+        (dispute) => (dispute.brandId ?? MAIN_STORE_ID) !== activeBrandId,
+      ).length
+    : 0;
+  const unseenDeadline =
+    unseenDisputes
+      .map((dispute) => dispute.expiresAt)
+      .filter((value): value is string => Boolean(value))
+      .sort()[0] ?? null;
   /** Recorte em vigor: o vazio entao diz "nenhum encontrado", nao "nenhum aguardando". */
   const filtered =
     Boolean(chip) ||
@@ -2550,13 +2546,13 @@ export function OrdersCenter({
               </button>
             </p>
           ) : null}
-          {disputesOutOfSight && (
-            <div className="orders-priority-rail">
+          {unseenDisputes.length > 0 && (
+            <div className="orders-priority-rail" ref={disputeRailRef}>
               {/* Badge de disputa: cor do iFood de proposito — e uma pendencia DO
                   parceiro, com prazo do parceiro. So aparece com disputa FORA
-                  DE VISTA (outra marca, pagina, filtro, aba ou a busca). Clicar
-                  abre o pedido em disputa com o prazo mais curto. */}
-              {disputesOutOfSight && (
+                  DE VISTA (outra marca, pagina, filtro, aba ou a busca), e fala
+                  so delas. Clicar abre, entre elas, a do prazo mais curto. */}
+              {unseenDisputes.length > 0 && (
                 <button
                   className="orders-dispute-badge"
                   onClick={() => {
@@ -2566,25 +2562,25 @@ export function OrdersCenter({
                      * o vencimento mais curto, e clicar nele abria outro pedido —
                      * o operador corria para salvar a disputa errada.
                      */
-                    const target = disputeToOpen(openDisputes);
+                    const target = disputeToOpen(unseenDisputes);
                     if (target) {
                       setSelectedOrderId(target);
                     }
                   }}
                 >
                   <Handshake size={14} />
-                  {t("orders.center.disputes", { count: openDisputes.length })}
-                  {openDisputes.length > disputesOfBrand.length ? (
+                  {t("orders.center.disputes", { count: unseenDisputes.length })}
+                  {unseenElsewhere > 0 ? (
                     <small>
                       {t("shell.brand.disputesElsewhere", {
-                        count: openDisputes.length - disputesOfBrand.length,
+                        count: unseenElsewhere,
                       })}
                     </small>
                   ) : null}
-                  {nearestDisputeDeadline && (
+                  {unseenDeadline && (
                     <span>
                       {t("orders.center.disputeDeadline", {
-                        time: formatOrderTime(nearestDisputeDeadline),
+                        time: formatOrderTime(unseenDeadline),
                       })}
                     </span>
                   )}
