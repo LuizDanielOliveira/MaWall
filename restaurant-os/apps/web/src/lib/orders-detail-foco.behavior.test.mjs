@@ -618,3 +618,43 @@ test("A2 (Onda 3) / T3: a lista do que cada data-focus esconde (ao lado do efeit
     assert.deepEqual(lista.get(modo), [...seletores].sort(), `a lista do modo ${modo} difere da folha`);
   }
 });
+
+/*
+ * Revisao do PR 3.1: O NO EM FOCO SAI DO DOM. O operador escreve o motivo no
+ * formulario da disputa; a disputa e respondida em outro aparelho (ou vence)
+ * e o formulario sai do DOM. O foco vai para o inicio da decisao ou para a
+ * coluna, nunca para o <body>. Mas quem saiu da coluna por vontade propria
+ * (clicou fora) nao e puxado de volta.
+ */
+test("revisao 3.1: o formulario da disputa sai do DOM com o foco nele: o foco vai para a coluna, nunca para o body", async (t) => {
+  const view = await montar(t, { order: pedido(), logistics: logistica({ dispute: disputa() }) });
+  await view.click(view.button(i18n.t("orders.channelDispute.reject")));
+  const campo = view.document.getElementById("channel-dispute-reject-reason");
+  assert.ok(campo, "o formulario da disputa nao abriu");
+  await React.act(async () => campo.focus());
+  assert.ok(view.document.activeElement === campo, "o caso nao prova nada: o campo nao tem o foco");
+
+  await view.arrive(logistica({ dispute: null }));
+  assert.ok(!campo.isConnected, "o formulario nao saiu do DOM: o caso e outro");
+  const coluna = view.document.querySelector(".order-action");
+  const alvo = await esperarFoco(view, view.document.body);
+  assert.ok(alvo !== view.document.body, "o foco caiu no <body>");
+  assert.ok(
+    alvo === coluna || (alvo?.hasAttribute("data-focus-start") && coluna.contains(alvo)),
+    `o foco foi parar fora da coluna (${alvo?.id || alvo?.tagName})`,
+  );
+});
+
+test("revisao 3.1: quem saiu da coluna (clicou fora) nao e puxado de volta quando o formulario some", async (t) => {
+  const view = await montar(t, { order: pedido(), logistics: logistica({ dispute: disputa() }) });
+  await view.click(view.button(i18n.t("orders.channelDispute.reject")));
+  const campo = view.document.getElementById("channel-dispute-reject-reason");
+  await React.act(async () => campo.focus());
+  // Clicou num ponto sem foco fora da coluna: o navegador solta o foco no <body>.
+  await React.act(async () => campo.blur());
+  assert.ok(view.document.activeElement === view.document.body);
+  await view.arrive(logistica({ dispute: null }));
+  assert.ok(!campo.isConnected, "o formulario nao saiu do DOM: o caso e outro");
+  await settle();
+  assert.ok(view.document.activeElement === view.document.body, "o painel puxou o foco de quem tinha saido da coluna");
+});

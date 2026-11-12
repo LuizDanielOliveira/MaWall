@@ -1140,17 +1140,40 @@ export function OrderDetailPanel({
    * dos retornos antecipados, onde hook nao entra.
    */
   const previousActionFocusRef = useRef<string | null>(null);
+  /*
+   * O foco esta (ou estava) dentro da coluna: liga no `focusin`, desliga no
+   * `focusout` para fora (clicou fora, tabulou para a fila). O no REMOVIDO
+   * pelo JSX nao dispara `focusout` (nem no navegador nem no jsdom): o foco
+   * cai no <body> e a marca continua ligada. E assim que se distingue "o
+   * formulario sumiu debaixo do operador" de "o operador saiu da coluna".
+   */
+  const focusInColumnRef = useRef(false);
   useLayoutEffect(() => {
     const column = actionRef.current;
-    const mode = column?.getAttribute("data-focus") ?? null;
+    if (!column) {
+      previousActionFocusRef.current = null;
+      focusInColumnRef.current = false;
+      return;
+    }
+    const mode = column.getAttribute("data-focus");
     const previous = previousActionFocusRef.current;
     previousActionFocusRef.current = mode;
-    if (!column || !mode || mode === previous) return;
-    const active = column.ownerDocument.activeElement;
+    const startOrColumn = () => {
+      const start = column.querySelector<HTMLElement>("[data-focus-start]");
+      return start && !(mode && hiddenByActionFocus(column, mode, start)) ? start : column;
+    };
+    const doc = column.ownerDocument;
+    const active = doc.activeElement;
+    // Revisao do PR 3.1: o no em foco SAIU DO DOM (ex.: o formulario da
+    // disputa some porque ela venceu ou foi respondida em outro aparelho).
+    if (focusInColumnRef.current && (!active || active === doc.body)) {
+      startOrColumn().focus();
+      return;
+    }
+    if (!mode || mode === previous) return;
     if (!active || active === column || !column.contains(active)) return;
     if (!hiddenByActionFocus(column, mode, active)) return;
-    const start = column.querySelector<HTMLElement>("[data-focus-start]");
-    (start && !hiddenByActionFocus(column, mode, start) ? start : column).focus();
+    startOrColumn().focus();
   });
 
   function revealFormBelowTop(opener?: string) {
@@ -2455,6 +2478,16 @@ export function OrderDetailPanel({
           className="order-action"
           ref={actionRef}
           tabIndex={-1}
+          onFocus={() => {
+            focusInColumnRef.current = true;
+          }}
+          onBlur={(event) => {
+            // Blur de no ja desligado (algum navegador o dispara na remocao)
+            // nao conta como saida: a marca fica para o efeito acima.
+            if (!event.target.isConnected) return;
+            const next = event.relatedTarget;
+            focusInColumnRef.current = next instanceof Node && event.currentTarget.contains(next);
+          }}
           aria-label={t("orders.detail.actionAria")}
           data-focus={
             actionFocus
