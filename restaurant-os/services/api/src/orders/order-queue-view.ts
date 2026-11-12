@@ -103,6 +103,9 @@ function closedByPartner(
       is: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
+        // Vinculo de espelho (sem pedido) nunca entra na subconsulta: NULL
+        // dentro de um `NOT IN` apagaria o pedido das duas visoes.
+        orderId: { not: null },
         externalStatus: { in: statuses },
       },
     },
@@ -141,6 +144,8 @@ export function openQueueWhere(input: {
         some: {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
+          // Disputa de espelho (sem pedido) fora, pela mesma razao do vinculo.
+          orderId: { not: null },
           status: 'OPEN',
           OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         },
@@ -154,6 +159,7 @@ export function openQueueWhere(input: {
         is: {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
+          orderId: { not: null },
           externalStatus: { notIn: PARTNER_CLOSED_EXTERNAL_STATUSES },
           OR: problemTargets.map((target) => ({
             connectionId: target.connectionId,

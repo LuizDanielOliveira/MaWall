@@ -367,6 +367,37 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
       await journal(aguardando, ProviderCommandStatus.SUCCEEDED, 5);
       await done('cancelado-da-casa', { status: OrderStatus.CANCELLED });
 
+      // D: vinculo e disputa de ESPELHO (orderId nulo) na MESMA filial. Se a
+      // subconsulta devolvesse NULL, `NOT IN (..., NULL)` sumiria com pedidos
+      // das duas visoes; a soma abertos + concluidos === sem view pega isso.
+      await prisma.channelOrderLink.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          merchantRef: 'fixture',
+          externalId: `espelho-${randomUUID().slice(0, 8)}`,
+          orderId: null,
+          externalStatus: 'CON',
+          authorityMode: IntegrationAuthorityMode.CONTROL_PLANE_READ,
+          sourceChecksum: 'fixture',
+          logisticsEvents: [consumerRequest(2, 5)] as never,
+        },
+      });
+      await prisma.channelOrderDispute.create({
+        data: {
+          tenantId,
+          branchId,
+          connectionId,
+          orderId: null,
+          externalId: `espelho-${randomUUID().slice(0, 8)}`,
+          disputeId: randomUUID(),
+          status: 'OPEN',
+          expiresAt: new Date(started + 10 * 60_000),
+          payload: {},
+        },
+      });
+
       // ---- fora do recorte ----------------------------------------------
       // outra filial do MESMO tenant, com cancelamento recusado
       const outraFilial = await order('outra-filial-recusado', {
