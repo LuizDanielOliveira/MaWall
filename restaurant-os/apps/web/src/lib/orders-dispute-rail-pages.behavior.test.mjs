@@ -8,9 +8,11 @@ import { React, act, click, flush, loadComponent, mount } from "./test-support/c
  * (`useOrdersQueuePages`) e a conta das disputas fora de vista
  * (`disputesOutOfSight`), com a faixa IRMA do corpo da fila, como na Central.
  *
- * jsdom nao tem layout: a coluna mede 260 px, e o corpo da fila mede 260
- * menos a faixa (44 px) quando ela esta na tela. Com 260, os 44 px decidem
- * se cabem 2 linhas por pagina ou 1: a conta que esquece a faixa aparece. O rotulo do grupo mede 30, a
+ * jsdom nao tem layout: a coluna mede 280 px, e o corpo da fila mede 280
+ * menos a faixa (44 px) quando ela esta na tela. Com 280, a faixa decide
+ * quantas linhas cabem: reservada, 2 por pagina; sem a reserva e com ela
+ * escondida, 3; contada duas vezes (com ela na tela), 1. A conta que
+ * esquece a faixa, de qualquer jeito, muda as paginas. O rotulo do grupo mede 30, a
  * linha 64 e o paginador 50. O ResizeObserver de mentira so dispara quando o
  * teste manda (`relayout`), como o navegador faria depois de cada pintura.
  *
@@ -22,7 +24,7 @@ import { React, act, click, flush, loadComponent, mount } from "./test-support/c
  *  - a faixa conta e abre so as disputas fora de vista.
  */
 
-const geometry = { panel: 260, rail: 44, row: 64, head: 30, pager: 50 };
+const geometry = { panel: 280, rail: 44, row: 64, head: 30, pager: 50 };
 const proto = globalThis.HTMLElement.prototype;
 function native(key) {
   for (let at = proto; at; at = Object.getPrototypeOf(at)) {
