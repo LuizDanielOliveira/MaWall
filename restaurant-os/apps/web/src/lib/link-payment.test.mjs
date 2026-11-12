@@ -74,7 +74,7 @@ const PEDIDO = [
     texto: {
       stamp: "PAGO NO LINK",
       tone: "warning",
-      note: "Pago no link. A conta ainda não registrou: conferir no caixa antes de cobrar.",
+      note: "Pago no link. Confira no caixa antes de cobrar.",
     },
   },
   {
