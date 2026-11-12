@@ -609,9 +609,8 @@ export function delaySpeechOf(input: OrderNextActionInput): DelaySpeech {
 /**
  * A LINHA DA FILA DIZ "ATRASADO" (OU "CRITICO")? A regra unica, menos o que e
  * do LUGAR: na linha, a decisao de dinheiro com prazo ("Negociacao · 12:30",
- * "Cancelamento · 04:10") ocupa o lugar da palavra. A palavra, a idade ao
- * lado e a cor da linha (`orderRowState`, o contorno `is-late`) perguntam
- * aqui: a linha nunca se pinta de atrasada dizendo outra coisa (Onda 3, A7).
+ * "Cancelamento · 04:10") ocupa o lugar da palavra. A palavra e a idade ao
+ * lado perguntam aqui. A COR nao: ela segue `isOrderLate` (`orderRowState`).
  */
 export function rowSaysLate(input: OrderNextActionInput): boolean {
   if (delaySpeechOf(input) !== "word") return false;
@@ -936,9 +935,14 @@ export type OrderRowState = "new" | "prep" | "ready" | "late" | "done" | "plain"
 export function orderRowState(input: OrderNextActionInput): OrderRowState {
   const group = orderGroup(input);
   if (group === "concluidos") return "done";
-  // A cor acompanha a palavra: so a linha que DIZ "Atrasado" se pinta de
-  // atrasada. Em rota, "Sem corrida", "pronto ha" e a disputa com prazo nao.
-  if (rowSaysLate(input)) return "late";
+  /*
+   * A COR DIZ QUE O PEDIDO ESTA ATRASADO (`isOrderLate`), diga a linha o que
+   * disser: o chip "Atrasados N" e o filtro contam pela mesma regra, e clicar
+   * nele tem de achar as linhas pintadas. A palavra e outra pergunta
+   * (`rowSaysLate`); onde ela nao aparece, a linha escreve "Atrasado" so para
+   * o leitor de tela -- o atraso nunca fica so na cor.
+   */
+  if (input.late) return "late";
   if (group === "prontos") return "ready";
   if (group === "producao") {
     return input.order.status === "SENT" ? "new" : "prep";

@@ -240,9 +240,10 @@ export const OrderCard = memo(function OrderCard({
    */
   const delaySpeech = delaySpeechOf(nextInput);
   /*
-   * A PALAVRA, A IDADE E A COR DA LINHA PERGUNTAM A MESMA COISA
-   * (`rowSaysLate`, que tambem pinta `data-state`). Antes a linha de um
-   * pedido em rota dizia "saiu ha 8 min" e continuava pintada de atrasada.
+   * A PALAVRA E A IDADE perguntam `rowSaysLate`. A COR (o contorno `is-late`
+   * e `data-state`) segue o pedido atrasado (`isOrderLate`), como o chip
+   * "Atrasados N" e o filtro que contam por ela: a tinta diz que esta
+   * atrasado, o texto diz a situacao.
    */
   const showLate = rowSaysLate(nextInput);
   const showCritical = critical && showLate;
@@ -274,8 +275,8 @@ export const OrderCard = memo(function OrderCard({
         "order-card",
         "order-row",
         selected ? "is-selected" : "",
-        showLate ? "is-late" : "",
-        showCritical ? "is-critical" : "",
+        late ? "is-late" : "",
+        critical ? "is-critical" : "",
         acceptanceSla?.state === "overdue" ? "is-acceptance-overdue" : "",
       ]
         .filter(Boolean)

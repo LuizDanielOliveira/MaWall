@@ -37,16 +37,17 @@ const { isOrderLate } = await import("../components/orders/orders.utils.ts");
 /**
  * A cor da linha: o estado (`data-state`) e o contorno de atraso. A prova de
  * que o CASO esta atrasado e `isOrderLate` (a regra de quem esta atrasado),
- * nunca a propria tinta -- a tinta agora acompanha a palavra (Onda 3, A7).
+ * nunca a propria tinta. A TINTA segue o pedido atrasado, diga a linha o que
+ * disser (D1 do coordenador, Onda 3): o chip "Atrasados N" conta por ela.
  */
 function cor(html) {
   const state = /data-state="([a-z]+)"/.exec(html)?.[1] ?? null;
   const cls = /<button class="([^"]*)"/.exec(html)?.[1] ?? "";
   return { state, late: /\bis-late\b/.test(cls), critical: /\bis-critical\b/.test(cls) };
 }
-const SEM_TINTA_DE_ATRASO = (html, quem) => {
+const COM_TINTA_DE_ATRASO = (html, quem) => {
   const c = cor(html);
-  assert.ok(c.state !== "late" && !c.late && !c.critical, `${quem}: pintada de atrasada sem dizer 'Atrasado' (${JSON.stringify(c)})`);
+  assert.ok(c.state === "late" && c.late, `${quem}: atrasado sem a tinta de atrasado (${JSON.stringify(c)})`);
 };
 
 const AGORA = Date.parse("2026-09-12T19:18:30.000Z");
@@ -103,7 +104,9 @@ function situacao(html) {
   return match ? { tone: match[1], text: match[2] } : null;
 }
 
-const semTags = (html) => html.replace(/<[^>]+>/g, " ");
+/** O texto VISIVEL: sem tags e sem o que e so para leitor de tela (`sr-only`). */
+const semTags = (html) =>
+  html.replace(/<span class="sr-only">[^<]*<\/span>/g, " ").replace(/<[^>]+>/g, " ");
 
 /** O relogio da direita ("pronto ha 03:00") e o tom dele, ou null. */
 function relogio(html) {
@@ -136,15 +139,14 @@ test("L1: em rota e com mais de 20 min de pedido, a linha continua dizendo 'saiu
     const texto = semTags(html);
     assert.ok(texto.includes("saiu há 8 min"), texto);
     assert.ok(!texto.includes("Atrasado") && !texto.includes("Crítico"), `${minutos} min: ${texto}`);
-    // Onda 3 (A7): a cor acompanha a palavra. "saiu ha" nao e "Atrasado".
-    SEM_TINTA_DE_ATRASO(html, `${minutos} min`);
-    assert.equal(cor(html).state, "plain", `${minutos} min`);
+    // A tinta diz que esta atrasado; o texto diz a situacao (D1).
+    COM_TINTA_DE_ATRASO(html, `${minutos} min`);
     // Sem a hora da saida, "Em rota" sozinho -- sem "Atrasado" e sem a idade.
     const semHora = await linha(emRota({ status: "DISPATCHED" }));
     assert.equal(situacao(semHora)?.text, "Em rota", `${minutos} min`);
     assert.ok(!semTags(semHora).includes("Atrasado") && !semTags(semHora).includes("Crítico"), `${minutos} min, sem hora`);
     assert.doesNotMatch(semHora, /order-row-age/, `${minutos} min, sem hora: a idade voltou`);
-    SEM_TINTA_DE_ATRASO(semHora, `${minutos} min, sem hora`);
+    COM_TINTA_DE_ATRASO(semHora, `${minutos} min, sem hora`);
   }
 });
 
@@ -165,9 +167,8 @@ test("L2: disputa e cancelamento do cliente dizem a situacao com o prazo, em per
   });
   assert.equal(situacao(atrasado)?.text, "Negociação · 02:00");
   assert.doesNotMatch(atrasado, /class="order-delay/, "o atraso tomou o lugar da disputa");
-  // A linha diz "Negociacao": a cor e a da decisao, nao a do atraso (A7).
-  SEM_TINTA_DE_ATRASO(atrasado, "disputa atrasada");
-  assert.equal(cor(atrasado).state, "new");
+  // A linha diz "Negociacao"; a tinta continua dizendo que esta atrasado (D1).
+  COM_TINTA_DE_ATRASO(atrasado, "disputa atrasada");
 
   // Disputa sem prazo publicado: so a situacao, como no prototipo -- sem a
   // idade ao lado (Onda 3, A7).
@@ -274,9 +275,9 @@ test("L7: loja sem corrida E atrasada (ou critica) diz 'Sem corrida', nunca so '
     const texto = semTags(html);
     assert.ok(!texto.includes("Atrasado"), `${minutos} min: 'Atrasado' por cima de 'Sem corrida'`);
     assert.ok(!texto.includes("Crítico"), `${minutos} min: 'Critico' por cima de 'Sem corrida'`);
-    // Onda 3 (A7): a situacao sozinha, sem a idade; e a cor e a da palavra.
+    // Onda 3 (A7): a situacao sozinha, sem a idade; a tinta diz o atraso (D1).
     assert.doesNotMatch(html, /order-row-age/, `${minutos} min: a idade ao lado da situacao`);
-    SEM_TINTA_DE_ATRASO(html, `${minutos} min`);
+    COM_TINTA_DE_ATRASO(html, `${minutos} min`);
   }
 });
 
@@ -295,8 +296,7 @@ test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de 
   assert.deepEqual(situacao(loja), { tone: "warning", text: "Falta despachar" });
   assert.ok(!semTags(loja).includes("Atrasado"), "'Atrasado' por cima de 'Falta despachar'");
   assert.doesNotMatch(loja, /order-row-age/, "a idade ao lado de 'Falta despachar'");
-  SEM_TINTA_DE_ATRASO(loja, "loja");
-  assert.equal(cor(loja).state, "ready");
+  COM_TINTA_DE_ATRASO(loja, "loja");
 
   const ifood = await linha(
     pronto({ channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
@@ -336,13 +336,14 @@ test("L10: pronto e atrasado diz 'pronto ha' em alerta; na cozinha e atrasado co
   const atrasado = await linha(pronto(25, 4));
   assert.deepEqual(relogio(atrasado), { tone: "warning", text: "pronto há 04:00" });
   assert.ok(!/Atrasado|Crítico/.test(semTags(atrasado)), semTags(atrasado));
-  // A cor da linha e a do pronto, e sem a idade (Onda 3, A7).
-  SEM_TINTA_DE_ATRASO(atrasado, "pronto atrasado");
-  assert.equal(cor(atrasado).state, "ready");
+  // A tinta diz o atraso (D1), e sem a idade (Onda 3, A7).
+  COM_TINTA_DE_ATRASO(atrasado, "pronto atrasado");
   assert.doesNotMatch(atrasado, /order-row-age/);
   // Critico (40 min): a mesma coisa -- e o relogio que ja passou de 10 min no
   // balcao continua no perigo dele, nunca rebaixado para alerta.
-  assert.deepEqual(relogio(await linha(pronto(40, 4))), { tone: "warning", text: "pronto há 04:00" });
+  const critico40 = await linha(pronto(40, 4));
+  assert.deepEqual(relogio(critico40), { tone: "warning", text: "pronto há 04:00" });
+  assert.deepEqual(cor(critico40), { state: "late", late: true, critical: true });
   assert.deepEqual(relogio(await linha(pronto(40, 12))), { tone: "danger", text: "pronto há 12:00" });
   // Sem atraso (15 min): o tom calmo de sempre.
   assert.deepEqual(relogio(await linha(pronto(15, 4))), { tone: "plain", text: "pronto há 04:00" });
