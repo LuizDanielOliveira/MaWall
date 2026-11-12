@@ -168,13 +168,57 @@ Venda rápida e nas métricas do Caixa.
 | --- | --- |
 | **Venda rápida** | Ladrilhos com peso e brasa; selo de quantidade que salta; o item voa do ladrilho até o total (`ui/fly-to.ts`), que rola dígito a dígito; "Registrar venda" é o `Button` canônico com espera e confirmação; o recibo chega em fila. |
 | **Caixa** | "Em caixa agora" vira a métrica líder (tinta invertida, número maior, coluna mais larga); as três outras apoiam; a equação alinha em mono tabular; o ponto "aberto" respira no compositor; valores rolam a cada venda. |
-| **Pedidos** | Cartões chegam em fila; quando o status muda de verdade, o chip ganha um anel de brasa na cor do status, publicado pela mesma WAAPI que já animava a mudança (`data-operational-change`). |
+| **Pedidos** | Cartões chegam em fila; quando o status muda de verdade, o chip ganha um anel de brasa na cor do status, publicado pela mesma WAAPI que já animava a mudança (`data-operational-change`). Ao escolher um pedido, a comanda imprime (seção abaixo). |
 | **Mapa do salão** | O popover da mesa nasce na ponta da seta (escala a partir da mesa, na mola) e a gaveta lateral nasce na mesa tocada (`applyPressOrigin`); no celular ela sobe do polegar na mola de gaveta. |
 | **Cozinha** | O ticket novo chega com massa; a ação principal tem peso e brasa; ao confirmar "Pronto", a faixa de desfazer chega na mola e o risco salta. |
 
 Nenhuma dessas telas ganhou texto novo (a catraca de i18n não se move) e
 nenhuma depende de animação para a geometria final: o gate de browser as mede
 com movimento reduzido.
+
+## A comanda imprime (Pedidos, Onda 3, 12/11/2026)
+
+A comanda é o pedido desenhado como o papel que sai da impressora. Ao
+**escolher** um pedido, o papel sai da fenda, o carimbo do pagamento bate e a
+coluna da ação entra, como no protótipo aprovado
+(`pedidos-design/project/Main.dc.html`, `print`, `stamp` e `swap`). Mora em
+`apps/web/src/components/orders/comanda-print-motion.ts`, viaja com a rota de
+Pedidos e é WAAPI, no molde de `ui/operational-motion.ts`: nenhuma
+`@keyframes` nova e nenhum `animation:` em `orders-v3.css`.
+
+| Peça | O que anima | Tempo e curva | Protótipo |
+| --- | --- | --- | --- |
+| Papel | `transform` (desce 22 px) e o `clip-path` serrilhado crescendo de cima para baixo | `--ros-duration-story` (720 ms), `--ros-ease-enter` | 660 ms, a mesma curva |
+| Sombra | `filter` da comanda: some enquanto o papel corre e volta nos últimos 40 % | `--ros-duration-story`, linear | sempre acesa |
+| Carimbo | `opacity` e `scale` de 1,8 a 1 (a mola passa por 0,94) | `--ros-duration-context` (360 ms) depois de `--ros-duration-spring` (480 ms), `--ros-ease-spring` | 320 ms depois de 500 ms, 1,8 → 0,95 → 1 |
+| Ação | `opacity` e `transform` (sobe 8 px); o último filho da coluna só acende | `--ros-duration-context`, dois `--ros-stagger` (72 ms) de atraso, `--ros-ease-enter` | 420 ms depois de 80 ms |
+
+Regras:
+
+- **Só na escolha.** Imprime quando o id do pedido escolhido muda e a folha
+  está montada. O mesmo pedido de novo do servidor (tempo real, refetch, troca
+  de estado) e o relógio da fila nunca reimprimem. Fechar e reabrir é escolher
+  de novo. Escolher outro no meio cancela a impressão anterior inteira.
+- **O recorte é o próprio serrilhado.** O começo é o polígono da `.order-paper`
+  lido do estilo computado, com todo `y` em zero: os mesmos vértices, que o
+  motor interpola ponto a ponto, e o fim é o desenho do CSS.
+- **Nada muda de tamanho nem rola.** Só `transform`, `scale`, `opacity`,
+  `clip-path` e `filter`. O papel sobe (sobra negativa não rola); o carimbo
+  cresce dentro do papel, que tem `overflow: clip`; e o último filho da ação,
+  que encosta no fundo da coluna, só acende.
+- **Só visual.** Nenhum `aria` muda, o foco não anda e o clique funciona no
+  meio do movimento. Nenhum estilo fica preso: toda animação termina com
+  `fill` sem `forwards`.
+- **Silêncio vence.** Movimento reduzido, aba oculta, papel fora da tela ou
+  motor sem WAAPI não imprimem e não deixam nada na fila; esconder a aba ou
+  pedir menos movimento no meio cancela tudo.
+- **Sem número próprio de tempo ou curva.** Os tokens são lidos na partida,
+  com o espelho `rosMotion` de reserva; se o motor recusa o `linear()` da
+  mola, o carimbo bate com o `cubic-bezier` que `tokens.css` declara antes.
+
+O contrato é `apps/web/src/lib/comanda-print-contract.test.mjs`; o
+comportamento, `comanda-print-motion.behavior.test.mjs` e
+`orders-detail-impressao.behavior.test.mjs`.
 
 ## O que este movimento respeita
 
