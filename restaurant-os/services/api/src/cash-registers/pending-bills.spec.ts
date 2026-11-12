@@ -128,4 +128,47 @@ describe('CashRegistersService pending closure recovery', () => {
     ).rejects.toThrow('Usuário sem filial ativa.');
     expect(findMany).not.toHaveBeenCalled();
   });
+
+  it('flags the bill whose delivery was cancelled so the cashier gets both exits', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        ...base,
+        id: 'cancelled-delivery',
+        status: BillStatus.PAYMENT_REQUESTED,
+        paidCents: 0,
+        order: {
+          code: 'D-6D6DE2',
+          channel: 'DELIVERY',
+          delivery: { status: 'CANCELLED' },
+        },
+      },
+      {
+        ...base,
+        id: 'live-delivery',
+        status: BillStatus.PAYMENT_REQUESTED,
+        paidCents: 0,
+        order: {
+          code: 'D-C62866',
+          channel: 'DELIVERY',
+          delivery: { status: 'DISPATCHED' },
+        },
+      },
+    ]);
+    const service = new CashRegistersService(
+      { bill: { findMany } } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const result = await service.findPendingBills(user);
+
+    expect(
+      result.bills.map((bill) => [bill.id, bill.deliveryCancelled]),
+    ).toEqual([
+      ['cancelled-delivery', true],
+      ['live-delivery', false],
+    ]);
+  });
 });
