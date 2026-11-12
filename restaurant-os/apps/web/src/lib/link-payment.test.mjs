@@ -81,7 +81,7 @@ const PEDIDO = [
     regra: "5. Pix online sem dinheiro confirmado: carimbo da conta e a ressalva",
     input: { linkPayment: link("PIX_ONLINE", { onlinePaid: false }), bill: conta(6490, 0), cancelled: false, channel: "DELIVERY" },
     kind: "ONLINE_PENDING",
-    texto: { stamp: null, tone: "warning", note: "Pix no link ainda não confirmado." },
+    texto: { stamp: null, tone: "warning", note: "Pix no link: o pagamento ainda não caiu." },
   },
   {
     regra: "5. sem confirmacao e SEM saldo (pagaram no caixa): nem pago nem ressalva, como hoje",

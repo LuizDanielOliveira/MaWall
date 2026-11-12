@@ -53,7 +53,7 @@ const enUSOrdersQueue = {
       paidNote: "{{method}} — already paid via link",
       paidUnsettledNote:
         "Paid via link. The bill has not recorded it yet: check at the register before collecting.",
-      pendingNote: "{{method}} via link not confirmed yet.",
+      pendingNote: "{{method}} via link: the payment has not come in yet.",
       collectNote: "{{method}} {{where}}.",
       collectNoteChange: "{{method}} {{where}}. Change for {{tendered}} — bring {{change}}.",
     },

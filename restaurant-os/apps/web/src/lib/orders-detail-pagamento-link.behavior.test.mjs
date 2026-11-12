@@ -215,7 +215,7 @@ test("online sem confirmacao: o carimbo da conta, a ressalva, e nunca pago", asy
   assert.deepEqual(carimbos(markup), [{ tone: "warning", text: "Conta aberta" }]);
   assert.deepEqual(notaDoLink(markup), {
     kind: "ONLINE_PENDING",
-    text: "Cartão no link ainda não confirmado.",
+    text: "Cartão no link: o pagamento ainda não caiu.",
   });
   assert.ok(!limpar(markup).includes("PAGO NO LINK"), "disse pago sem o dinheiro confirmado");
 });

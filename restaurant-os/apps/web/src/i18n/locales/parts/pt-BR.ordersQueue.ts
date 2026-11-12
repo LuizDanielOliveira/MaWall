@@ -98,7 +98,7 @@ const ptBROrdersQueue = {
       paidUnsettledNote:
         "Pago no link. A conta ainda não registrou: conferir no caixa antes de cobrar.",
       /** PROVISÓRIO (o dono ainda aprova): a forma online sem o dinheiro confirmado. */
-      pendingNote: "{{method}} no link ainda não confirmado.",
+      pendingNote: "{{method}} no link: o pagamento ainda não caiu.",
       /** "Cartão na entrega." */
       collectNote: "{{method}} {{where}}.",
       /** "Dinheiro na entrega. Troco para R$ 100,00 — levar R$ 35,10." */
