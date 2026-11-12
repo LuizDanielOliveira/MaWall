@@ -432,6 +432,42 @@ test("L12: cancelado no iFood e atrasado diz 'Cancelado no iFood', nunca 'Atrasa
   }
 });
 
+/*
+ * L13 (D6 do coordenador): CONCLUIDO MOSTRA A HORA, como o prototipo
+ * (`rowInfo`): "15:48" no tom apagado; o do iFood, "Concluido · 15:48". A hora
+ * e a da ultima comanda entregue; sem ela, so "Concluido". Cancelado continua
+ * "Cancelado", sem hora.
+ */
+test("L13: concluido mostra a hora da conclusao; o do iFood, 'Concluido · HH:MM'; cancelado sem hora", async () => {
+  const comanda = (deliveredAt) => ({
+    id: "k1", status: "DELIVERED", readyAt: ha(40), deliveredAt, createdAt: ha(60),
+    kitchenStation: { name: "Cozinha", type: "KITCHEN" },
+  });
+  // AGORA = 16:18 em Sao Paulo: entregue ha 30 min = 15:48; a ultima comanda vence.
+  const daCasa = pedido({
+    origin: "INTERNAL",
+    channel: "TAKEAWAY",
+    status: "DELIVERED",
+    kitchenTickets: [comanda(ha(50)), { ...comanda(ha(30)), id: "k2" }],
+  });
+  assert.deepEqual(situacao(await linha(daCasa)), { tone: "neutral", text: "15:48" });
+  const doIfood = pedido({
+    status: "DELIVERED",
+    channelLink: { externalStatus: "CON" },
+    kitchenTickets: [comanda(ha(30))],
+  });
+  assert.deepEqual(situacao(await linha(doIfood)), { tone: "neutral", text: "Concluído · 15:48" });
+  // Sem comanda entregue: so "Concluido", sem hora inventada.
+  assert.deepEqual(
+    situacao(await linha({ ...daCasa, kitchenTickets: [comanda(null)] })),
+    { tone: "neutral", text: "Concluído" },
+  );
+  // Cancelado: "Cancelado", sem hora, mesmo com comanda entregue.
+  const cancelado = await linha({ ...daCasa, status: "CANCELLED" });
+  assert.deepEqual(situacao(cancelado), { tone: "neutral", text: "Cancelado" });
+  assert.doesNotMatch(semTags(cancelado), /\d{2}:\d{2}/);
+});
+
 test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {
   const { TicketRow } = await import("../components/orders/TicketRow.tsx");
   const ticket = (extra) => ({

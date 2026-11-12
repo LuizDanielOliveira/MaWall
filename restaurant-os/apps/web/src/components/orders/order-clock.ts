@@ -34,6 +34,29 @@ export function orderReadyAt(order: Pick<Order, "kitchenTickets">): string | nul
 }
 
 /**
+ * Quando o pedido foi concluido: o MAIOR `deliveredAt` das comandas (a hora
+ * em que a ultima praca entregou), o mesmo carimbo que o caminho do pedido
+ * usa no passo "Entregue". A lista ja traz as comandas inteiras.
+ *
+ * Sem nenhuma comanda entregue devolve null, e a linha diz so "Concluido" --
+ * nunca `updatedAt` (que muda com qualquer edicao) nem uma hora inventada.
+ */
+export function orderDoneAt(order: Pick<Order, "kitchenTickets">): string | null {
+  let latest: number | null = null;
+  let iso: string | null = null;
+  for (const ticket of order.kitchenTickets ?? []) {
+    if (!ticket.deliveredAt) continue;
+    const at = Date.parse(ticket.deliveredAt);
+    if (!Number.isFinite(at)) continue;
+    if (latest === null || at > latest) {
+      latest = at;
+      iso = ticket.deliveredAt;
+    }
+  }
+  return iso;
+}
+
+/**
  * "ha 12 min" ate a primeira hora; depois, horas ("ha 2h08"). "ha 128 min"
  * obrigava o operador a fazer conta no pico.
  */

@@ -6,7 +6,7 @@ import { useOperationalChangeMotion } from "../../ui/use-operational-change-moti
 import { channelConclusionOf } from "./channel-conclusion";
 import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
-import { clockText, orderReadyAt, sinceText } from "./order-clock";
+import { clockText, orderDoneAt, orderReadyAt, sinceText } from "./order-clock";
 // O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
 import "./orders-queue-locale";
 import {
@@ -23,6 +23,7 @@ import {
   channelAcceptanceDeadlineMs,
   describeChannelAcceptanceSla,
   formatOrderMoney,
+  formatOrderTime,
   formatScheduleWhen,
   getOrderElapsedMinutes,
   getOrderRowItemsCount,
@@ -255,6 +256,20 @@ export const OrderCard = memo(function OrderCard({
    */
   const showAge = showLate;
   /*
+   * CONCLUIDO MOSTRA A HORA (prototipo `rowInfo`): "19:42" no tom apagado; o
+   * do iFood, "Concluido · 19:42". A hora e a da ultima comanda entregue
+   * (`orderDoneAt`); sem ela, so "Concluido". Cancelado continua sem hora.
+   */
+  const doneAt = next.kind === "done" ? orderDoneAt(order) : null;
+  const situationText = doneAt
+    ? order.origin === "IFOOD"
+      ? t("orders.queueRow.situationClock", {
+          situation: t(next.labelKey),
+          clock: formatOrderTime(doneAt),
+        })
+      : formatOrderTime(doneAt)
+    : t(next.labelKey);
+  /*
    * O CANCELAMENTO DE CANAL SAIU DOS SELOS (Onda 2). Ele abria uma terceira
    * faixa em todo cancelado do iFood, com um selo azul; agora o estado e o
    * PROXIMO PASSO da tabela, no lugar da situacao ("iFood negou", "Aguardando
@@ -349,7 +364,7 @@ export const OrderCard = memo(function OrderCard({
               "Rascunho"): o proximo passo da MESMA tabela do detalhe. */}
           {!acceptanceSla && !moneyDecision && !showCritical && !showLate && !clock && (
             <span className="order-next-chip" data-tone={next.tone}>
-              {t(next.labelKey)}
+              {situationText}
             </span>
           )}
           {showAge ? (
