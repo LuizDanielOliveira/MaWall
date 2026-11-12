@@ -56,13 +56,12 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
   const expectedOpen: string[] = [];
   const expectedDone: string[] = [];
 
-  const user = (): JwtPayload =>
-    ({
-      sub: 'fila-fixture',
-      tenantId,
-      branchId,
-      email: 'fila@example.invalid',
-    }) as JwtPayload;
+  const user = (): JwtPayload => ({
+    sub: 'fila-fixture',
+    tenantId,
+    branchId,
+    email: 'fila@example.invalid',
+  });
 
   type Seed = {
     status: OrderStatus;
@@ -323,7 +322,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
         decidido,
         ProviderCommandStatus.SUCCEEDED,
         3,
-        'DENY_CONSUMER_CANCELLATION' as ProviderCommandType,
+        'DENY_CONSUMER_CANCELLATION',
       );
       await open('ifood-sem-pedido-do-cliente', {
         ...ifood(OrderStatus.SENT, 'CFM'),
@@ -560,7 +559,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
   ti(
     'o resumo com view conta o recorte, e as duas visoes somam o resumo sem view',
     async () => {
-      const semView = await service.summary(user(), { from, to } as never);
+      const semView = await service.summary(user(), { from, to });
       const abertos = await service.summary(user(), {
         from,
         to,

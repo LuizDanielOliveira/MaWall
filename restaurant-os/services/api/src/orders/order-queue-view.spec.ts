@@ -210,6 +210,26 @@ describe('cancelamentos com problema (os que entram em open)', () => {
   });
 });
 
+/** Um no do `where` como o servico o monta (so o que as provas leem). */
+type WhereNode = {
+  tenantId?: unknown;
+  branchId?: unknown;
+  AND?: WhereNode[];
+  OR?: WhereNode[];
+  NOT?: WhereNode;
+};
+type QueryArgs = {
+  where: WhereNode;
+  orderBy?: unknown;
+  skip?: number;
+  take?: number;
+};
+
+/** O 1o argumento da chamada `call` de um jest.fn, tipado (`mock.calls` e any). */
+function argOf<T>(mock: jest.Mock, call = 0): T {
+  return (mock.mock.calls as unknown as T[][])[call][0];
+}
+
 function serviceWith(prismaExtra: Record<string, unknown> = {}) {
   const findMany = jest.fn().mockResolvedValue([]);
   const count = jest.fn().mockResolvedValue(0);
@@ -241,51 +261,49 @@ describe('OrdersService com view', () => {
   it('SEM view a consulta e a de sempre: nenhum recorte e nenhuma ida ao diario', async () => {
     const { service, findMany, count, journalFindMany } = serviceWith();
 
-    await service.findAll(
-      user as never,
-      { sort: 'status', page: 2, limit: 30 } as never,
-    );
+    await service.findAll(user, {
+      sort: 'status',
+      page: 2,
+      limit: 30,
+    } as never);
 
-    const args = findMany.mock.calls[0][0];
+    const args = argOf<QueryArgs>(findMany);
     // O `where` inteiro, chave por chave: escopo e nada mais.
     expect(args.where).toEqual({ tenantId: 'tenant-1', branchId: 'branch-1' });
     expect(args.orderBy).toEqual([{ status: 'asc' }, { createdAt: 'desc' }]);
     expect(args.skip).toBe(30);
     expect(args.take).toBe(30);
-    expect(count.mock.calls[0][0]).toEqual({ where: args.where });
+    expect(argOf<QueryArgs>(count)).toEqual({ where: args.where });
     expect(journalFindMany).not.toHaveBeenCalled();
   });
 
   it('com view o recorte entra em AND, ao lado da busca, sem apagar a busca', async () => {
     const { service, findMany, count } = serviceWith();
 
-    await service.findAll(
-      user as never,
-      {
-        view: 'done',
-        search: 'ana',
-        from: '2026-11-12T03:00:00.000Z',
-        page: 1,
-        limit: 30,
-      } as never,
-    );
+    await service.findAll(user, {
+      view: 'done',
+      search: 'ana',
+      from: '2026-11-12T03:00:00.000Z',
+      page: 1,
+      limit: 30,
+    } as never);
 
-    const where = findMany.mock.calls[0][0].where;
+    const { where } = argOf<QueryArgs>(findMany);
     expect(where.tenantId).toBe('tenant-1');
     expect(where.branchId).toBe('branch-1');
     expect(where.AND).toHaveLength(2);
-    expect(where.AND[0].OR).toEqual(
+    expect(where.AND?.[0]?.OR).toEqual(
       expect.arrayContaining([
         { customerName: { contains: 'ana', mode: 'insensitive' } },
       ]),
     );
     // `done` e a negacao de `open`.
-    expect(Object.keys(where.AND[1])).toEqual(['NOT']);
-    expect(where.AND[1].NOT.OR).toEqual(
+    expect(Object.keys(where.AND?.[1] ?? {})).toEqual(['NOT']);
+    expect(where.AND?.[1]?.NOT?.OR).toEqual(
       expect.arrayContaining([{ status: OrderStatus.DRAFT }]),
     );
     // A contagem usa o MESMO where: o total e o do recorte.
-    expect(count.mock.calls[0][0].where).toBe(where);
+    expect(argOf<QueryArgs>(count).where).toBe(where);
   });
 
   it('cursor com view responde 400 sem consultar', async () => {
@@ -309,19 +327,19 @@ describe('OrdersService com view', () => {
   it('o resumo aplica o recorte a TODAS as contagens, e sem view nada muda', async () => {
     const { service, count, groupBy } = serviceWith();
 
-    await service.summary(user as never, {} as never);
-    expect(groupBy.mock.calls[0][0].where.AND).toHaveLength(2);
-    expect(count.mock.calls[0][0].where.AND).toHaveLength(2);
+    await service.summary(user, {});
+    expect(argOf<QueryArgs>(groupBy).where.AND).toHaveLength(2);
+    expect(argOf<QueryArgs>(count).where.AND).toHaveLength(2);
 
-    await service.summary(
-      user as never,
-      { view: 'open', from: '2026-11-12T03:00:00.000Z' } as never,
-    );
-    const groupAnd = groupBy.mock.calls[1][0].where.AND;
-    const lateAnd = count.mock.calls[1][0].where.AND;
+    await service.summary(user, {
+      view: 'open',
+      from: '2026-11-12T03:00:00.000Z',
+    });
+    const groupAnd = argOf<QueryArgs>(groupBy, 1).where.AND ?? [];
+    const lateAnd = argOf<QueryArgs>(count, 1).where.AND ?? [];
     expect(groupAnd).toHaveLength(3);
     expect(lateAnd).toHaveLength(3);
-    expect(groupAnd[1].OR).toEqual(
+    expect(groupAnd[1]?.OR).toEqual(
       expect.arrayContaining([{ status: OrderStatus.DRAFT }]),
     );
     expect(lateAnd[1]).toEqual(groupAnd[1]);
@@ -390,7 +408,7 @@ describe('view exige o inicio do periodo (C)', () => {
 
   it('sem view, from continua opcional', async () => {
     const { service, findMany } = serviceWith();
-    await service.findAll(user as never, {} as never);
+    await service.findAll(user, {} as never);
     expect(findMany).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,19 +16,17 @@ const OPERADOR = {
 
 function montar(linhas: unknown[], preparoMax: number | null) {
   const findMany = jest.fn().mockResolvedValue(linhas);
+  const configuracao =
+    preparoMax === null
+      ? null
+      : {
+          publicStorePrepMinutesMin: 10,
+          publicStorePrepMinutesMax: preparoMax,
+        };
   const prisma = {
     publicOrderTicket: { findMany },
     branchSettings: {
-      findFirst: jest
-        .fn()
-        .mockResolvedValue(
-          preparoMax === null
-            ? null
-            : {
-                publicStorePrepMinutesMin: 10,
-                publicStorePrepMinutesMax: preparoMax,
-              },
-        ),
+      findFirst: jest.fn().mockResolvedValue(configuracao),
     },
   };
   const service = new PublicOrderInboxService(
@@ -86,7 +84,10 @@ describe('promotesAt do ticket do link', () => {
     // A fronteira das filas usa o MESMO preparo: o ticket so sai de
     // "agendados" quando agora + 55 min passa da hora marcada, isto e,
     // exatamente quando agora passa de promotesAt.
-    const fronteira = findMany.mock.calls[0][0].where.scheduledFor.gt as Date;
+    const [[consulta]] = findMany.mock.calls as unknown as Array<
+      [{ where: { scheduledFor: { gt: Date } } }]
+    >;
+    const fronteira = consulta.where.scheduledFor.gt;
     const agoraDaConsulta = fronteira.getTime() - 55 * 60_000;
     expect(Math.abs(agoraDaConsulta - Date.now())).toBeLessThan(5_000);
   });
