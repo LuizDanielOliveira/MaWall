@@ -121,7 +121,8 @@ describe('OrdersService workflow guards', () => {
     });
 
     expect(result).toEqual({
-      data: [{ id: 'order-1' }],
+      // `linkPayment` (S2) vem em toda linha; nulo no pedido que nao e do link.
+      data: [{ id: 'order-1', linkPayment: null }],
       total: 1,
       page: 2,
       limit: 10,

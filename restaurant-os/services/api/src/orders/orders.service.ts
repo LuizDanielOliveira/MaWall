@@ -92,6 +92,10 @@ import {
   loadPendingConsumerCancellationOrderIds,
   type OrderListConsumerCancellation,
 } from './order-list-consumer-cancellation';
+import {
+  loadOrderLinkPayments,
+  type OrderLinkPayment,
+} from './order-link-payment';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { resolveModifiers } from './modifier-selection';
@@ -539,10 +543,14 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
-    const data = await this.withConsumerCancellation(
+    const data = await this.withLinkPayment(
       user,
       branchId,
-      await this.withChannelCancellation(user, branchId, rows),
+      await this.withConsumerCancellation(
+        user,
+        branchId,
+        await this.withChannelCancellation(user, branchId, rows),
+      ),
     );
 
     return {
@@ -649,11 +657,46 @@ export class OrdersService {
       take: request.limit + 1,
       include: this.orderListInclude(),
     });
-    return this.withConsumerCancellation(
+    return this.withLinkPayment(
       user,
       branchId,
-      await this.withChannelCancellation(user, branchId, rows),
+      await this.withConsumerCancellation(
+        user,
+        branchId,
+        await this.withChannelCancellation(user, branchId, rows),
+      ),
     );
+  }
+
+  /**
+   * Anota `linkPayment` em TODA linha: a forma de pagamento que o cliente
+   * escolheu no cardapio digital, o "paga com" do dinheiro e se a cobranca
+   * online foi paga (ver `order-link-payment.ts`). `null` no pedido que nao e
+   * do link, no pedido do link na mesa e no pedido sem ticket ligado. No
+   * maximo duas consultas para a pagina inteira, nenhuma sem pedido do link.
+   * So LE: nada e copiado para o pedido.
+   */
+  private async withLinkPayment<
+    T extends {
+      id: string;
+      origin?: OrderOrigin | null;
+      channel?: OrderChannel | null;
+      bill?: { id: string } | null;
+    },
+  >(
+    user: JwtPayload,
+    branchId: string,
+    rows: T[],
+  ): Promise<Array<T & { linkPayment: OrderLinkPayment | null }>> {
+    const byOrderId = await loadOrderLinkPayments(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      rows,
+    );
+    return rows.map((row) => ({
+      ...row,
+      linkPayment: byOrderId.get(row.id) ?? null,
+    }));
   }
 
   /**
@@ -1117,9 +1160,11 @@ export class OrdersService {
       throw new NotFoundException('Pedido não encontrado');
     }
 
-    const [annotated] = await this.withChannelCancellation(user, branchId, [
-      order,
-    ]);
+    const [annotated] = await this.withLinkPayment(
+      user,
+      branchId,
+      await this.withChannelCancellation(user, branchId, [order]),
+    );
     return reverterEventosDaSessao(annotated);
   }
 
