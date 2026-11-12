@@ -101,17 +101,17 @@ type BillOrderRow = { id: string; orderId: string | null };
 
 export type OnlinePaidPrisma = {
   paymentCharge: {
-    findMany: (args: Prisma.PaymentChargeFindManyArgs) => Promise<
-      PaidChargeRow[]
-    >;
+    findMany: (
+      args: Prisma.PaymentChargeFindManyArgs,
+    ) => Promise<PaidChargeRow[]>;
   };
 };
 
 export type OrderLinkPaymentPrisma = OnlinePaidPrisma & {
   publicOrderTicket: {
-    findMany: (args: Prisma.PublicOrderTicketFindManyArgs) => Promise<
-      TicketPaymentRow[]
-    >;
+    findMany: (
+      args: Prisma.PublicOrderTicketFindManyArgs,
+    ) => Promise<TicketPaymentRow[]>;
   };
 };
 
@@ -235,22 +235,17 @@ export async function loadOrderLinkPayments(
   });
   const billOf = new Map<string, string | null>();
   for (const order of linkOrders) billOf.set(order.id, order.bill?.id ?? null);
-  const paid = await loadOnlinePaid(
-    prisma,
-    scope,
-    tickets.flatMap((ticket) =>
-      ticket.orderId
-        ? [
-            {
-              ticketId: ticket.id,
-              billId: billOf.get(ticket.orderId) ?? null,
-              paymentIntent: ticket.paymentIntent,
-              totalCents: ticket.totalCents,
-            },
-          ]
-        : [],
-    ),
-  );
+  const targets: OnlinePaidTarget[] = [];
+  for (const ticket of tickets) {
+    if (!ticket.orderId) continue;
+    targets.push({
+      ticketId: ticket.id,
+      billId: billOf.get(ticket.orderId) ?? null,
+      paymentIntent: ticket.paymentIntent,
+      totalCents: ticket.totalCents,
+    });
+  }
+  const paid = await loadOnlinePaid(prisma, scope, targets);
   for (const ticket of tickets) {
     if (!ticket.orderId) continue;
     byOrderId.set(

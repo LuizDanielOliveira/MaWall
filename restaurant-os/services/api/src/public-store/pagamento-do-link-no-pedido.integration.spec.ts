@@ -153,9 +153,7 @@ describe('pagamento do link no pedido aceito (banco real)', () => {
       const { inbox, orders } = montar(prisma, config);
 
       const fila = await inbox.list(operador(loja));
-      expect(
-        fila.find((item) => item.id === ticket.id)?.onlinePaid,
-      ).toBeNull();
+      expect(fila.find((item) => item.id === ticket.id)?.onlinePaid).toBeNull();
 
       const aceito = await inbox.accept(operador(loja), ticket.id);
       const antes = await dinheiroDoPedido(loja, aceito.orderId);

@@ -156,7 +156,8 @@ describe('loadOnlinePaid: o que conta como pago online', () => {
       charge({ bill: 'conta-parcial' }, PaymentChargeRail.PIX, 2000),
     ]);
 
-    const paid = await loadOnlinePaid({ paymentCharge: { findMany } }, scope, [
+    const prisma = { paymentCharge: { findMany } };
+    const paid = await loadOnlinePaid(prisma, scope, [
       target('pix-no-ticket', PublicOrderPaymentIntent.PIX_ONLINE),
       target(
         'cartao-aceito',
@@ -206,7 +207,8 @@ describe('loadOnlinePaid: o que conta como pago online', () => {
 
   it('nenhum ticket online: nenhuma consulta', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const paid = await loadOnlinePaid({ paymentCharge: { findMany } }, scope, [
+    const prisma = { paymentCharge: { findMany } };
+    const paid = await loadOnlinePaid(prisma, scope, [
       target('dinheiro', PublicOrderPaymentIntent.CASH_ON_DELIVERY),
       target('vale', PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY),
     ]);
