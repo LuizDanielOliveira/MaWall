@@ -17,6 +17,7 @@ import {
   orderDisputeOf,
   orderNextAction,
   orderRowState,
+  rowSaysLate,
   type OrderNextActionInput,
 } from "./orders-next-action";
 import {
@@ -238,21 +239,22 @@ export const OrderCard = memo(function OrderCard({
    * rota falam no lugar da palavra: dizem o que falta, ou que ja saiu.
    */
   const delaySpeech = delaySpeechOf(nextInput);
-  const showLate = delaySpeech === "word";
+  /*
+   * A PALAVRA, A IDADE E A COR DA LINHA PERGUNTAM A MESMA COISA
+   * (`rowSaysLate`, que tambem pinta `data-state`). Antes a linha de um
+   * pedido em rota dizia "saiu ha 8 min" e continuava pintada de atrasada.
+   */
+  const showLate = rowSaysLate(nextInput);
   const showCritical = critical && showLate;
   const chips = moneyChips(order);
   const conclusion = channelConclusionOf(order);
   /*
-   * A IDADE SO NAO SE REPETE. Quando a direita ja mostra o tempo (o prazo do
-   * aceite ou o relogio do proximo passo), nao ha idade. Quando ela mostra a
-   * SITUACAO (atrasado, critico, o proximo passo sem relogio), a idade vai
-   * junto, na direita da primeira faixa, num tom mais calmo.
+   * A IDADE SO AO LADO DE "ATRASADO" E "CRITICO" (Onda 3, A7, prototipo
+   * `rowInfo`). A situacao ("Negociacao", "Falta despachar", "Sem corrida",
+   * "iFood nao avisado") fala sozinha: a idade ao lado cortava o nome, e ela
+   * continua no detalhe. O relogio do proximo passo ja e tempo.
    */
-  const timeOnRight =
-    Boolean(acceptanceSla) ||
-    (moneyDecision !== null
-      ? clock !== null
-      : !showLate && !showCritical && clock !== null);
+  const showAge = showLate;
   /*
    * O CANCELAMENTO DE CANAL SAIU DOS SELOS (Onda 2). Ele abria uma terceira
    * faixa em todo cancelado do iFood, com um selo azul; agora o estado e o
@@ -272,8 +274,8 @@ export const OrderCard = memo(function OrderCard({
         "order-card",
         "order-row",
         selected ? "is-selected" : "",
-        late ? "is-late" : "",
-        critical ? "is-critical" : "",
+        showLate ? "is-late" : "",
+        showCritical ? "is-critical" : "",
         acceptanceSla?.state === "overdue" ? "is-acceptance-overdue" : "",
       ]
         .filter(Boolean)
@@ -351,11 +353,11 @@ export const OrderCard = memo(function OrderCard({
               {t(next.labelKey)}
             </span>
           )}
-          {timeOnRight ? null : (
+          {showAge ? (
             <span className="order-row-age">
               {sinceText(t, getOrderElapsedMinutes(order, now), "since")}
             </span>
-          )}
+          ) : null}
         </span>
       </span>
 

@@ -367,14 +367,39 @@ test("P6: a borda da linha, estado por estado, em literais", () => {
     }),
     "plain",
   );
-  // ATRASO vence tudo que ainda nao terminou — e NAO pinta o que ja terminou:
-  // borda vermelha num pedido entregue e alarme falso.
+  // ATRASO pinta quando a linha DIZ "Atrasado" -- e NAO pinta o que ja
+  // terminou: borda vermelha num pedido entregue e alarme falso.
   assert.equal(borda({ order: { status: "IN_PREPARATION" }, late: true }), "late");
   assert.equal(borda({ order: { status: "READY" }, late: true }), "late");
   assert.equal(borda({ order: { status: "DELIVERED" }, late: true }), "done");
   assert.equal(borda({ order: { status: "CANCELLED" }, late: true }), "done");
-  // Disputa: decisao agora, e a borda acompanha.
+  // Onda 3 (A7): a cor acompanha a palavra. Onde a linha diz outra coisa que
+  // nao "Atrasado", a borda e a do estado dela.
+  const PRONTO_HA = "2026-09-11T20:00:00.000Z";
+  assert.equal(borda({ order: { status: "READY" }, readyAt: PRONTO_HA, late: true }), "ready", "pronto ha");
+  assert.equal(
+    borda({ order: { status: "READY", delivery: { status: "DISPATCHED" } }, late: true }),
+    "plain",
+    "em rota",
+  );
+  assert.equal(
+    borda({ order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "IN_PREPARATION" }, late: true }),
+    "prep",
+    "sem corrida",
+  );
+  assert.equal(
+    borda({ order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "READY", delivery: { status: "PENDING" } }, late: true }),
+    "ready",
+    "falta despachar",
+  );
+  // Disputa: decisao agora, e a borda acompanha -- atrasada ou nao: a linha
+  // diz "Negociacao", nao "Atrasado".
   assert.equal(borda({ order: { status: "READY" }, disputeOpen: true }), "new");
+  assert.equal(borda({ order: { status: "IN_PREPARATION" }, disputeOpen: true, late: true }), "new");
+  assert.equal(
+    borda({ order: { status: "IN_PREPARATION" }, consumerCancellation: { pending: true, expiresAt: null }, late: true }),
+    "new",
+  );
 });
 
 test("R1 (o 6374): iFood entregue AQUI sem despacho fica em 'Pronto para sair'", () => {

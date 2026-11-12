@@ -607,6 +607,19 @@ export function delaySpeechOf(input: OrderNextActionInput): DelaySpeech {
 }
 
 /**
+ * A LINHA DA FILA DIZ "ATRASADO" (OU "CRITICO")? A regra unica, menos o que e
+ * do LUGAR: na linha, a decisao de dinheiro com prazo ("Negociacao · 12:30",
+ * "Cancelamento · 04:10") ocupa o lugar da palavra. A palavra, a idade ao
+ * lado e a cor da linha (`orderRowState`, o contorno `is-late`) perguntam
+ * aqui: a linha nunca se pinta de atrasada dizendo outra coisa (Onda 3, A7).
+ */
+export function rowSaysLate(input: OrderNextActionInput): boolean {
+  if (delaySpeechOf(input) !== "word") return false;
+  const kind = orderNextAction(input).kind;
+  return kind !== "dispute" && kind !== "consumerCancellation";
+}
+
+/**
  * O TOM QUE O ATRASO IMPOE ao que fala no lugar dele (Onda 3, A5): a palavra
  * "Atrasado" e perigo; a situacao no lugar dela ("pronto ha 12:40", "Falta
  * despachar") fica pelo menos em ALERTA -- a palavra do prototipo, sem perder
@@ -923,7 +936,9 @@ export type OrderRowState = "new" | "prep" | "ready" | "late" | "done" | "plain"
 export function orderRowState(input: OrderNextActionInput): OrderRowState {
   const group = orderGroup(input);
   if (group === "concluidos") return "done";
-  if (input.late) return "late";
+  // A cor acompanha a palavra: so a linha que DIZ "Atrasado" se pinta de
+  // atrasada. Em rota, "Sem corrida", "pronto ha" e a disputa com prazo nao.
+  if (rowSaysLate(input)) return "late";
   if (group === "prontos") return "ready";
   if (group === "producao") {
     return input.order.status === "SENT" ? "new" : "prep";
