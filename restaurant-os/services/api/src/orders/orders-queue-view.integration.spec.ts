@@ -74,6 +74,12 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
     branch?: string;
     connection?: string;
     createdAt?: Date;
+    /** Colunas extras do vinculo (agendamento). */
+    link?: {
+      scheduledTo?: Date;
+      preparationStartAt?: Date;
+      orderTiming?: string;
+    };
   };
 
   async function order(name: string, seed: Seed) {
@@ -108,6 +114,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
           externalStatus: seed.externalStatus,
           authorityMode: IntegrationAuthorityMode.CONTROL_PLANE_READ,
           sourceChecksum: 'fixture',
+          ...(seed.link ?? {}),
           ...(seed.logisticsEvents
             ? { logisticsEvents: seed.logisticsEvents as never }
             : {}),
@@ -366,6 +373,43 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
       );
       await journal(aguardando, ProviderCommandStatus.SUCCEEDED, 5);
       await done('cancelado-da-casa', { status: OrderStatus.CANCELLED });
+      // E (revisao de 12/11): os casos que faltavam
+      await done(
+        'ativo-concluido-por-extenso',
+        ifood(OrderStatus.SENT, 'CONCLUDED'),
+      );
+      await done(
+        'entregue-ifood-entrega-cancelado-la',
+        ifood(OrderStatus.DELIVERED, 'CAN'),
+      );
+      await done('loja-online-entregue', {
+        status: OrderStatus.DELIVERED,
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+      });
+      await open('agendado-para-a-noite', {
+        ...ifood(OrderStatus.SENT, 'CFM'),
+        link: {
+          orderTiming: 'SCHEDULED',
+          scheduledTo: new Date(started + 5 * 60 * 60_000),
+          preparationStartAt: new Date(started + 4 * 60 * 60_000),
+        },
+      });
+      // B: o cliente pedindo cancelamento leva o pedido para open em
+      // QUALQUER status (regra 1 do orderGroup)
+      await open('cancelado-com-cliente-pendente', {
+        ...ifood(OrderStatus.CANCELLED, 'CFM'),
+        logisticsEvents: [consumerRequest(2, 5)],
+      });
+      await open('entregue-com-cliente-pendente', {
+        ...ifood(OrderStatus.DELIVERED, 'CFM', OrderChannel.TAKEAWAY),
+        logisticsEvents: [consumerRequest(2, 5)],
+      });
+      // ...e o pedido do cliente ja vencido nao segura o pedido em open
+      await done('entregue-com-cliente-vencido', {
+        ...ifood(OrderStatus.DELIVERED, 'CFM', OrderChannel.TAKEAWAY),
+        logisticsEvents: [consumerRequest(10, -5)],
+      });
 
       // D: vinculo e disputa de ESPELHO (orderId nulo) na MESMA filial. Se a
       // subconsulta devolvesse NULL, `NOT IN (..., NULL)` sumiria com pedidos
@@ -503,6 +547,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
       });
       expect(names(result.data).sort()).toEqual(
         [
+          'cancelado-com-cliente-pendente',
           'cancelado-com-disputa-sem-prazo',
           'cancelado-negado',
           'cancelado-nao-avisado',
@@ -534,7 +579,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
       expect(concluidos.byStatus.READY).toBe(1);
       expect(abertos.byStatus.DRAFT).toBe(1);
       expect(concluidos.byStatus.DRAFT).toBeUndefined();
-      expect(abertos.byStatus.CANCELLED).toBe(4);
+      expect(abertos.byStatus.CANCELLED).toBe(5);
     },
   );
 
@@ -570,7 +615,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
   );
 
   ti(
-    'numero fixo de consultas: a pagina cheia custa uma de cada, e a menor nunca custa mais',
+    'numero fixo de consultas: a pagina cheia tem a conta exata, e a menor nunca custa mais',
     async () => {
       const calls: string[] = [];
       const watched = new Set([
@@ -629,7 +674,7 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
         }, {});
       // A pagina inteira do periodo: tem pedido cancelado, pedido do iFood e
       // pedido com cancelamento do cliente — todas as consultas condicionais
-      // acontecem, e cada uma UMA vez, por mais linhas que venham.
+      // acontecem, e o numero de cada uma nao depende de quantas linhas vem.
       const full = await run(50);
       expect(full.rows).toBe(expectedOpen.length + expectedDone.length);
       expect(tally(full.calls)).toEqual({
@@ -643,9 +688,10 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
       expect(tally(fullView.calls)).toEqual({
         'order.findMany': 1,
         'order.count': 1,
-        // + as duas consultas fixas do recorte
-        'providerCommandJournal.findMany': 4,
-        'channelOrderLink.findMany': 1,
+        // + recorte: 2 ao diario (cancelamentos com problema), 1 vinculo do
+        // periodo com pedido do cliente e 1 com as decisoes desses vinculos
+        'providerCommandJournal.findMany': 5,
+        'channelOrderLink.findMany': 2,
       });
       // Pagina menor nunca custa MAIS: as consultas condicionais so caem.
       for (const [limit, view, ceiling] of [
@@ -661,4 +707,13 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
       }
     },
   );
+
+  ti('view sem from responde 400 e nao consulta (C)', async () => {
+    await expect(
+      service.findAll(user(), { view: 'open', page: 1, limit: 30 } as never),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_VIEW_REQUIRES_FROM' } });
+    await expect(
+      service.summary(user(), { view: 'done' } as never),
+    ).rejects.toMatchObject({ response: { code: 'ORDER_VIEW_REQUIRES_FROM' } });
+  });
 });
