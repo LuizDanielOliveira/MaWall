@@ -206,6 +206,8 @@ export const SECTION_ACCESS = Object.freeze({
       query("storefront-inbox", {
         allOf: ["order.view", "order.create"],
       }),
+      // A pilula da loja le o turno (sem grade, quem abre a loja e ele).
+      query("shift-current", { allOf: ["shift.view"] }),
     ],
     actions: [
       action("order-create", {

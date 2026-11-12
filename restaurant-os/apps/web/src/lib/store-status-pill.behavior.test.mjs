@@ -21,7 +21,7 @@ import { initPtBrI18n, registerTsxHooks } from "./testing/mount-tsx.mjs";
 registerTsxHooks({
   stubs: {
     "/lib/api.ts":
-      "export const api = { storefront: new Proxy({}, { get: (_, method) => (...args) => globalThis.__pillApi(String(method), args) }) };",
+      "export const api = { storefront: new Proxy({}, { get: (_, method) => (...args) => globalThis.__pillApi(String(method), args) }), shiftCurrent: (...args) => globalThis.__pillApi('shiftCurrent', args) };",
     "/auth/use-auth.ts":
       "export function useAuth() { return { user: { permissions: globalThis.__pillPermissions } }; }",
   },
@@ -34,9 +34,11 @@ await initPtBrI18n();
 configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" });
 const { StoreStatusPill } = await import("../features/commerce/StoreStatusPill.tsx");
 
-const PODE_PAUSAR = ["order.view", "branch.manage"];
+// `shift.view`: sem grade, quem abre a loja e o turno (4d), e a pilula o le.
+const PODE_PAUSAR = ["order.view", "branch.manage", "shift.view"];
+const TURNO_ABERTO = async () => ({ shift: { id: "s1", status: "OPEN" } });
 
-async function montar(t, { horario = async () => ({ pause: null }), acoes = {}, permissoes = PODE_PAUSAR } = {}) {
+async function montar(t, { horario = async () => ({ pause: null }), acoes = {}, permissoes = PODE_PAUSAR, turno = TURNO_ABERTO } = {}) {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', {
     url: "https://mawall.test/app/orders",
     pretendToBeVisual: true,
@@ -53,6 +55,7 @@ async function montar(t, { horario = async () => ({ pause: null }), acoes = {}, 
     __pillApi: (method, args) => {
       chamadas.push([method, args]);
       if (method === "openingHours") return horario();
+      if (method === "shiftCurrent") return turno();
       if (acoes[method]) return acoes[method](...args);
       throw new Error(`chamada inesperada: ${method}`);
     },
@@ -109,8 +112,11 @@ async function montar(t, { horario = async () => ({ pause: null }), acoes = {}, 
 
 test("recebendo: a pilula diz o estado e abre as tres pausas", async (t) => {
   const h = await montar(t);
-  await h.esperar(() => h.pilula(), "a pilula nao montou");
-  assert.equal(h.resumo().textContent.trim(), "Recebendo pedidos");
+  // Sem grade, o turno aberto chega numa segunda leitura (4d).
+  await h.esperar(
+    () => h.pilula() && h.resumo().textContent.trim() === "Recebendo pedidos",
+    "a pilula nao montou dizendo recebendo",
+  );
   assert.equal(h.pilula().querySelector(".orders-store-dot").dataset.state, "receiving");
   await h.clicar(h.resumo());
   assert.equal(h.pilula().open, true);
@@ -228,4 +234,50 @@ test("R6: dentro do horario continua 'Recebendo pedidos'", async (t) => {
   });
   await h.esperar(() => h.pilula(), "a pilula nao montou");
   assert.equal(h.resumo().textContent.trim(), "Recebendo pedidos");
+});
+
+/*
+ * 4d (Onda 2): SEM GRADE, QUEM ABRE A LOJA E O TURNO. O servidor so aceita
+ * pedido de filial sem horario cadastrado com turno aberto; a pilula le o
+ * turno pela mesma chave do chip do cabecalho.
+ */
+test("4d: sem horario cadastrado e com o turno aberto, 'Recebendo pedidos'", async (t) => {
+  const h = await montar(t, { horario: grade([]) });
+  await h.esperar(() => h.pilula() && h.resumo().textContent.trim() === "Recebendo pedidos", "turno aberto e a pilula nao diz recebendo");
+  assert.equal(h.pilula().querySelector(".orders-store-dot").dataset.state, "receiving");
+  assert.ok(h.chamadas.some(([method]) => method === "shiftCurrent"), "o turno nao foi lido");
+});
+
+test("4d: sem horario cadastrado e sem turno aberto, a pilula nao diz 'Recebendo pedidos'", async (t) => {
+  const h = await montar(t, { horario: grade([]), turno: async () => null });
+  await h.esperar(() => h.pilula(), "a pilula nao montou");
+  await h.esperar(() => h.chamadas.some(([method]) => method === "shiftCurrent"), "o turno nao foi lido");
+  for (let i = 0; i < 5; i += 1) await h.flush();
+  assert.ok(!h.pilula().textContent.includes("Recebendo pedidos"), "turno fechado e a pilula diz recebendo");
+  assert.equal(h.pilula().querySelector(".orders-store-dot").dataset.state, "unknown");
+  assert.equal(h.resumo().textContent.trim(), "Pausar loja");
+});
+
+test("4d: sem poder ver o turno, nao consulta e nao afirma 'Recebendo pedidos'", async (t) => {
+  const h = await montar(t, {
+    horario: grade([]),
+    permissoes: ["order.view", "branch.manage"],
+  });
+  await h.esperar(() => h.pilula(), "a pilula nao montou");
+  for (let i = 0; i < 5; i += 1) await h.flush();
+  assert.ok(!h.pilula().textContent.includes("Recebendo pedidos"));
+  assert.equal(h.pilula().querySelector(".orders-store-dot").dataset.state, "unknown");
+  assert.ok(!h.chamadas.some(([method]) => method === "shiftCurrent"), "consultou o turno sem a permissao");
+});
+
+test("4d: com grade, o turno nem e consultado", async (t) => {
+  const h = await montar(t, {
+    horario: grade(
+      [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ id: `w${weekday}`, weekday, opensAt: "00:00", closesAt: "23:59" })),
+    ),
+    turno: async () => null,
+  });
+  await h.esperar(() => h.pilula(), "a pilula nao montou");
+  assert.equal(h.resumo().textContent.trim(), "Recebendo pedidos");
+  assert.ok(!h.chamadas.some(([method]) => method === "shiftCurrent"));
 });

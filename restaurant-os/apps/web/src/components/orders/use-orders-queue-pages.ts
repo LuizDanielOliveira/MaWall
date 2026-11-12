@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Order } from "../../lib/api";
+import { channelConclusionOf } from "./channel-conclusion";
 import type { OrderGroupKey } from "./orders-next-action";
 import { paginateQueue } from "./orders-queue";
 
@@ -38,8 +39,15 @@ const LAST_PAGE = Number.MAX_SAFE_INTEGER;
 
 type QueueGroup = { key: OrderGroupKey; orders: Order[] };
 
+/*
+ * O cancelado deixou de abrir a terceira faixa (Onda 2: o estado do
+ * cancelamento e dito pela tabela, a direita). O selo mais comum que sobrou e
+ * o "Concluido" do parceiro; a medida real corrige o resto.
+ */
 function estimateRow(order: Order) {
-  return order.status === "CANCELLED" ? ESTIMATED_ROW_WITH_CHIPS : ESTIMATED_ROW;
+  return channelConclusionOf(order) !== null
+    ? ESTIMATED_ROW_WITH_CHIPS
+    : ESTIMATED_ROW;
 }
 
 function px(value: string) {

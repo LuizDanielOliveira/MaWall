@@ -72,7 +72,7 @@ function logistica(extra = {}) {
   };
 }
 
-async function montar(t, { order, logistics, api = {} }) {
+async function montar(t, { order, logistics, api = {}, props = {} }) {
   const dom = new JSDOM('<div id="root"></div>', {
     url: "https://mawall.test/app/orders",
     pretendToBeVisual: true,
@@ -112,7 +112,7 @@ async function montar(t, { order, logistics, api = {} }) {
       else delete globalThis[key];
     }
   });
-  await React.act(async () =>
+  const draw = (extra) =>
     root.render(
       React.createElement(QueryClientProvider, { client },
         React.createElement(OrderDetailPanel, {
@@ -122,15 +122,20 @@ async function montar(t, { order, logistics, api = {} }) {
           onAccept: async () => true, onReject: async () => true, onCancel: async () => true,
           onCancelChannel: async () => true, onOpenTable() {}, onGoToKitchen() {},
           onGoToBar() {}, onGoToBilling() {}, onClose() {},
+          ...props, ...extra,
         })),
-    ),
-  );
+    );
+  await React.act(async () => draw({}));
   await settle();
   const document = dom.window.document;
   return {
     document,
     scrolled,
     setLogistics(next) { current = next; },
+    async rerender(extra) {
+      await React.act(async () => draw(extra));
+      await settle();
+    },
     leads: () => [...document.querySelectorAll("[data-lead-action]")],
     button: (text) =>
       [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === text) ?? null,
@@ -193,6 +198,41 @@ test("A1: responder a disputa com o formulario aberto devolve a coluna e o proxi
   assert.equal(lideres.length, 1);
   assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
   assert.ok(view.document.querySelector(".order-path"), "o caminho nao voltou");
+  // 4b: respondida, a disputa nao pede mais decisao e o relogio da fila volta.
+  const lead = view.document.querySelector(".order-action-lead");
+  assert.ok(lead, "a disputa foi respondida e o numero grande nao voltou");
+  assert.ok(
+    lead.textContent.includes(i18n.t("orders.detail.lead.readySince")),
+    "o numero grande que voltou nao e o 'Pronto ha' do proximo passo",
+  );
+});
+
+test("4b: negado o cancelamento do cliente, o numero grande do proximo passo volta", async (t) => {
+  const decisoes = [];
+  const view = await montar(t, {
+    order: pedido({ status: "IN_PREPARATION", kitchenTickets: [] }),
+    logistics: logistica({
+      consumerCancellation: {
+        state: "PENDING", requestedAt: ago(1), expiresAt: ahead(4), reason: null,
+        code: null, decision: null, partnerReason: null, canDecide: true,
+      },
+    }),
+    api: {
+      decideConsumerCancellation: async (_token, orderId, decision) => {
+        decisoes.push({ orderId, decision });
+        return { ok: true };
+      },
+    },
+  });
+  assert.ok(!view.document.querySelector(".order-action-lead"), "com o cliente pendente o prazo grande e o da secao");
+  await view.click(view.button(i18n.t("orders.consumerCancel.deny")));
+  assert.equal(decisoes.length, 1, "a decisao nao saiu");
+  const lead = view.document.querySelector(".order-action-lead");
+  assert.ok(lead, "a decisao foi enviada e o numero grande nao voltou");
+  assert.ok(
+    lead.textContent.includes(i18n.t("orders.detail.lead.inKitchenSince")),
+    "o numero grande que voltou nao e o 'Na cozinha ha'",
+  );
 });
 
 test("A2: Avisar pronto com o formulario de coleta aberto continua com UM lider", async (t) => {
@@ -294,4 +334,127 @@ test("R7: depois de cancelar no iFood com sucesso o foco pousa na coluna da acao
     view.document.activeElement === view.document.querySelector(".order-action"),
     "depois de cancelar o foco nao pousou na coluna da acao",
   );
+});
+
+test("4c: o atraso e anunciado uma vez; os minutos andam fora da regiao viva", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ status: "IN_PREPARATION", sentAt: ago(30), createdAt: ago(31), kitchenTickets: [] }),
+    // Cliente pedindo SEM prazo: a decisao na frente tira o numero grande,
+    // e o relogio da coluna e o `now` da fila (sem o relogio de 1 s).
+    logistics: logistica({
+      consumerCancellation: {
+        state: "PENDING", requestedAt: ago(1), expiresAt: null, reason: null,
+        code: null, decision: null, partnerReason: null, canDecide: true,
+      },
+    }),
+    props: { now: NOW },
+  });
+  const linha = () => view.document.querySelector(".order-action-late");
+  assert.ok(linha(), "o atraso nao virou linha de alerta");
+  const viva = linha().querySelector('[role="status"]');
+  assert.ok(viva, "a linha do atraso nao tem regiao viva");
+  assert.ok(!linha().hasAttribute("role"), "a linha inteira continua viva: cada minuto seria reanunciado");
+  const antes = { linha: linha().textContent, viva: viva.textContent };
+  assert.equal(antes.viva, i18n.t("orders.card.late"));
+
+  await view.rerender({ now: NOW + 2 * 60_000 });
+  const depois = linha().querySelector('[role="status"]');
+  assert.ok(depois === viva, "a regiao viva foi recriada: o leitor de tela anuncia de novo");
+  assert.equal(depois.textContent, antes.viva, "o texto da regiao viva mudou com o minuto");
+  assert.ok(linha().textContent !== antes.linha, "os minutos visiveis nao andaram");
+});
+
+/*
+ * 2b (D5): A DECISAO DO iFOOD NA FRENTE TOMA A COLUNA. Por atributo e CSS (os
+ * nos ficam no DOM, na ordem que os contratos prendem). jsdom nao calcula
+ * `display` de folha externa: prova-se o par atributo no DOM + regra na folha.
+ */
+const folhaV3 = async () => {
+  const { readFileSync } = await import("node:fs");
+  return readFileSync(new URL("../components/orders/orders-v3.css", import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+};
+
+test("2b: disputa acionavel na frente: data-focus='decision', e a folha esconde producao, faixa viva, pronto, historico e pe", async (t) => {
+  const respostas = [];
+  const view = await montar(t, {
+    order: pedido(),
+    logistics: logistica({ dispute: disputa() }),
+    api: {
+      respondChannelDispute: async (_token, disputeId, response) => {
+        respostas.push({ disputeId, response });
+        return { ok: true };
+      },
+    },
+  });
+  const acao = () => view.document.querySelector(".order-action");
+  assert.equal(acao().getAttribute("data-focus"), "decision", "a decisao na frente nao tomou a coluna");
+  // Os nos continuam no DOM (contratos de ordem): so a folha os esconde.
+  assert.ok(view.button(i18n.t("orders.channelReady.button")), "o Avisar pronto saiu do DOM");
+
+  const folha = await folhaV3();
+  const escondidos = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , corpo]) => /display:\s*none/.test(corpo))
+    .flatMap(([, seletores]) => seletores.split(",").map((s) => s.trim()))
+    .filter((seletor) => seletor.includes('.order-action[data-focus="decision"]'));
+  for (const peca of [".order-production-card", "> .channel-ready", ".channel-live-strip", ".order-timeline", "> .order-action-foot"]) {
+    assert.ok(escondidos.some((seletor) => seletor.endsWith(peca)), `a folha nao esconde ${peca} com a decisao na frente`);
+  }
+
+  // Respondida pelo Aceitar direto, a decisao sai e a coluna volta.
+  await view.click(view.button(i18n.t("orders.channelDispute.accept")));
+  assert.equal(respostas.length, 1, "a resposta nao saiu");
+  assert.equal(acao().getAttribute("data-focus"), null, "respondida, a decisao continuou tomando a coluna");
+});
+
+test("2b: sem permissao para a disputa, o proximo passo fica: 'Avisar pronto' lider, prazo grande, so faixa viva e historico saem", async (t) => {
+  const view = await montar(t, {
+    order: pedido(),
+    logistics: logistica({ dispute: disputa() }),
+    props: { canCancel: false },
+  });
+  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), "locked");
+  assert.ok(view.document.querySelector(".channel-dispute-deadline"), "sem permissao o prazo deixou de ser grande");
+  const lideres = view.leads();
+  assert.equal(lideres.length, 1);
+  assert.equal(lideres[0].textContent.trim(), i18n.t("orders.channelReady.button"));
+
+  // A folha, com a decisao travada, nunca esconde o proximo passo nem o pe.
+  const folha = await folhaV3();
+  const travados = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , corpo]) => /display:\s*none/.test(corpo))
+    .flatMap(([, seletores]) => seletores.split(",").map((s) => s.trim()))
+    .filter((seletor) => seletor.includes('.order-action[data-focus="locked"]'));
+  assert.ok(travados.some((s) => s.endsWith(".channel-live-strip")), "a faixa viva continua empurrando a coluna");
+  assert.ok(travados.some((s) => s.endsWith(".order-timeline")), "o historico continua empurrando a coluna");
+  for (const s of travados) {
+    assert.ok(!/channel-ready|order-action-foot|order-production-card/.test(s), `${s} esconde o que a regra A2 manda manter`);
+  }
+});
+
+test("2b: formulario aberto vence a decisao: data-focus='form'", async (t) => {
+  const view = await montar(t, { order: pedido(), logistics: logistica({ dispute: disputa() }) });
+  await view.click(view.button(i18n.t("orders.channelDispute.reject")));
+  assert.equal(view.document.querySelector(".order-action").getAttribute("data-focus"), "form");
+});
+
+test("3a: 'Entendi' tira o aviso de sem corrida e o foco pousa na coluna", async (t) => {
+  const view = await montar(t, {
+    order: pedido({ origin: "PUBLIC_LINK", originRef: null, channel: "DELIVERY", status: "IN_PREPARATION", delivery: null, channelLink: null, kitchenTickets: [] }),
+    logistics: logistica(),
+  });
+  const aviso = () =>
+    [...view.document.querySelectorAll(".order-action-lines > p")].some(
+      (node) => node.textContent.includes(i18n.t("orders.storefrontInbox.noRunTitle")),
+    );
+  assert.ok(aviso(), "sem o aviso de sem corrida");
+  await view.click(view.button(i18n.t("orders.storefrontInbox.noRunDismiss")));
+  assert.ok(!aviso(), "Entendi nao tirou o aviso");
+  assert.equal(view.leads().length, 0, "sem o aviso, nada lidera na cozinha");
+  const coluna = view.document.querySelector(".order-action");
+  for (let i = 0; i < 20 && view.document.activeElement !== coluna; i += 1) await settle();
+  assert.ok(view.document.activeElement === coluna, "o foco caiu fora da coluna depois do Entendi");
+  // O numero grande continua: o pedido segue na cozinha.
+  assert.ok(view.document.querySelector(".order-action-lead"));
 });
