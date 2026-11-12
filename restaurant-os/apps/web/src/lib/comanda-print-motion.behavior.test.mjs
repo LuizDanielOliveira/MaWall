@@ -146,9 +146,14 @@ test("o papel sai da fenda pelo proprio poligono, o carimbo bate depois e a acao
     const [papel] = env.on(".order-paper");
     assert.ok(papel, "o papel anima");
     assert.deepEqual(papel.frames.map((f) => f.clipPath), [
-      "polygon(0px 0px, 100% 0px, 100% 0px, 98.33% 0px, 96.67% 0px, 0px 0px)",
+      "polygon(0px 22px, 100% 22px, 100% 22px, 98.33% 22px, 96.67% 22px, 0px 22px)",
       POLYGON,
     ]);
+    // O recorte fecha na linha da subida: com o mesmo tempo e a mesma curva do
+    // translateY, a borda de cima fica parada na altura de repouso (por baixo da
+    // fenda) e o papel nunca aparece acima dela.
+    assert.equal(papel.frames[0].transform, `translateY(-${22}px)`);
+    assert.ok(papel.frames.every((f) => !f.easing), "uma curva so para recorte e subida");
     assert.equal(papel.frames[0].transform, "translateY(-22px)");
     assert.equal(papel.frames[1].transform, "none");
     assert.equal(papel.options.duration, 720);
@@ -357,7 +362,7 @@ test("recorte que nao e poligono: o papel ainda sai, sem quebrar", () => {
   try {
     playComandaPrint(sheet);
     const [papel] = env.on(".order-paper");
-    assert.deepEqual(papel.frames.map((f) => f.clipPath), ["inset(0px 0px 100% 0px)", "inset(0px)"]);
+    assert.deepEqual(papel.frames.map((f) => f.clipPath), ["inset(22px 0px calc(100% - 22px) 0px)", "inset(0px)"]);
   } finally {
     sheet.remove();
     env.restore();

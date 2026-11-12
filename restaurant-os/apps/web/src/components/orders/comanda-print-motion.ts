@@ -11,7 +11,8 @@
  *   para baixo, no tempo `--ros-duration-story` e na curva `--ros-ease-enter`
  *   (a mesma `--ease` do prototipo). O recorte e o PROPRIO poligono serrilhado
  *   da `.order-paper`, lido do estilo computado: o comeco e o mesmo poligono
- *   com todo `y` em zero, entao o motor interpola ponto a ponto e o fim e
+ *   com todo `y` na linha da subida (22 px), entao o motor interpola ponto a
+ *   ponto, a borda de cima fica parada por baixo da fenda e o fim e
  *   exatamente o desenho do CSS.
  * - Sombra: o `drop-shadow` da `.order-comanda` fica fora a alimentacao
  *   inteira e so acende DEPOIS, com o papel parado, em `--ros-duration-context`
@@ -102,11 +103,16 @@ function splitTop(value: string, separator: RegExp): string[] {
 }
 
 /**
- * O poligono do papel com todo ponto na linha de cima: o recorte "fechado"
- * com os MESMOS vertices, para o motor interpolar ponto a ponto. `null` quando
- * o valor nao e um poligono legivel.
+ * O poligono do papel com todo ponto na linha `top`: o recorte "fechado" com
+ * os MESMOS vertices, para o motor interpolar ponto a ponto. `null` quando o
+ * valor nao e um poligono legivel.
+ *
+ * A impressao fecha na linha da SUBIDA (22 px), nao no zero: o recorte e o
+ * `translateY` andam na mesma curva, entao a borda de cima do recorte fica
+ * parada na tela, na altura de repouso do papel, por baixo da fenda. Fechado no
+ * zero, a faixa de cima do papel aparecia ACIMA da fenda nos primeiros quadros.
  */
-export function collapsedPolygon(value: string): string | null {
+export function collapsedPolygon(value: string, top = "0px"): string | null {
   const match = /^polygon\(([\s\S]*)\)$/.exec(value.trim());
   if (!match) return null;
   const parts = splitTop(match[1], /,/);
@@ -119,7 +125,7 @@ export function collapsedPolygon(value: string): string | null {
     }
     const point = splitTop(part, /\s/);
     if (point.length !== 2) return null;
-    out.push(`${point[0]} 0px`);
+    out.push(`${point[0]} ${top}`);
   }
   return `polygon(${out.join(", ")})`;
 }
@@ -127,8 +133,9 @@ export function collapsedPolygon(value: string): string | null {
 function paperClip(paper: HTMLElement): [string, string] | null {
   const view = paper.ownerDocument.defaultView;
   const raw = view?.getComputedStyle(paper).getPropertyValue("clip-path").trim() ?? "";
-  if (!raw || raw === "none") return ["inset(0px 0px 100% 0px)", "inset(0px)"];
-  const start = collapsedPolygon(raw);
+  const lift = `${FEED_LIFT_PX}px`;
+  if (!raw || raw === "none") return [`inset(${lift} 0px calc(100% - ${lift}) 0px)`, "inset(0px)"];
+  const start = collapsedPolygon(raw, lift);
   return start ? [start, raw] : null;
 }
 

@@ -200,8 +200,11 @@ Regras:
   de estado) e o relógio da fila nunca reimprimem. Fechar e reabrir é escolher
   de novo. Escolher outro no meio cancela a impressão anterior inteira.
 - **O recorte é o próprio serrilhado.** O começo é o polígono da `.order-paper`
-  lido do estilo computado, com todo `y` em zero: os mesmos vértices, que o
-  motor interpola ponto a ponto, e o fim é o desenho do CSS.
+  lido do estilo computado, com todo `y` na linha da subida (22 px): os mesmos
+  vértices, que o motor interpola ponto a ponto, e o fim é o desenho do CSS.
+  Recorte e subida andam na mesma curva, então a borda de cima do recorte fica
+  parada na altura de repouso do papel, por baixo da fenda: o papel nunca
+  aparece acima dela.
 - **Nada muda de tamanho nem rola.** Só `transform`, `scale`, `opacity`,
   `clip-path` e `filter`. O papel sobe (sobra negativa não rola); o carimbo
   cresce dentro do papel, que tem `overflow: clip`; e o último filho da ação,
