@@ -747,7 +747,7 @@ test("1b: a recusa pela linha do tempo com o rotulo de OUTRO estado continua com
  * O rotulo e chave propria da parte da rota (D7), nunca recorte de frase.
  */
 const PRAZO_GRANDE =
-  /<span class="channel-dispute-deadline"><span class="channel-dispute-eyebrow">([^<]+)<\/span><strong class="channel-dispute-countdown">([^<]+)<\/strong><\/span>/g;
+  /<span class="channel-dispute-deadline"><span class="channel-dispute-eyebrow">([^<]+)<\/span><strong class="channel-dispute-countdown" role="timer">([^<]+)<\/strong><\/span>/g;
 const prazosGrandes = (markup) => [...markup.matchAll(PRAZO_GRANDE)].map(([, rotulo, numero]) => ({ rotulo, numero }));
 const secao = (markup, classe) => {
   const de = markup.indexOf(`order-detail-section ${classe}`);

@@ -365,6 +365,72 @@ test("4c: o atraso e anunciado uma vez; os minutos andam fora da regiao viva", a
 });
 
 /*
+ * A1 (Onda 3): O CONTADOR DA DECISAO FICA FORA DA REGIAO VIVA. A secao
+ * inteira era `role="alert"` e o mm:ss muda a cada segundo: o leitor de tela
+ * reanunciaria a secao sem parar. O aviso fixo continua vivo (anunciado uma
+ * vez) e o contador e `role="timer"` (aria-live "off" por padrao), legivel
+ * para quem navega ate ele. O relogio de 1 s anda de verdade aqui.
+ */
+const regioesVivas = (document) => [
+  ...document.querySelectorAll(
+    '.order-action [role="alert"], .order-action [role="status"], .order-action [role="log"], .order-action [aria-live]:not([aria-live="off"])',
+  ),
+];
+
+async function contadorAnda(contador) {
+  const antes = contador.textContent;
+  for (let i = 0; i < 150 && contador.textContent === antes; i += 1) await settle();
+  return contador.textContent !== antes;
+}
+
+for (const caso of [
+  {
+    nome: "a disputa do iFood",
+    secao: ".channel-dispute",
+    aviso: () => i18n.t("orders.channelDispute.title"),
+    logistics: () => logistica({ dispute: disputa() }),
+  },
+  {
+    nome: "o cancelamento pedido pelo cliente",
+    secao: ".channel-consumer-cancel",
+    aviso: () => i18n.t("orders.consumerCancel.title"),
+    logistics: () =>
+      logistica({
+        consumerCancellation: {
+          state: "PENDING", requestedAt: ago(1), expiresAt: ahead(4), reason: null,
+          code: null, decision: null, partnerReason: null, canDecide: true,
+        },
+      }),
+  },
+]) {
+  test(`A1: em ${caso.nome}, o contador anda fora da regiao viva e o aviso fixo continua anunciado`, async (t) => {
+    const view = await montar(t, {
+      order: pedido({ status: "IN_PREPARATION", kitchenTickets: [] }),
+      logistics: caso.logistics(),
+    });
+    const contador = view.document.querySelector(`${caso.secao} .channel-dispute-countdown`);
+    assert.ok(contador, "sem o contador: o caso nao prova nada");
+    assert.ok(contador.getAttribute("role") === "timer", "o contador nao e um timer");
+    const avisos = () =>
+      regioesVivas(view.document).filter((node) => node.closest(caso.secao) && node.textContent.includes(caso.aviso()));
+    const aviso = avisos()[0];
+    assert.ok(aviso && aviso.getAttribute("role") === "alert", "o aviso fixo deixou de ser anunciado");
+    const textoDoAviso = aviso.textContent;
+
+    assert.ok(await contadorAnda(contador), "o relogio de 1 s nao andou: o caso nao prova nada");
+    const contadorAgora = view.document.querySelector(`${caso.secao} .channel-dispute-countdown`);
+    for (const viva of regioesVivas(view.document)) {
+      assert.ok(
+        !viva.contains(contadorAgora),
+        `o contador mora dentro de uma regiao viva (${viva.className || viva.tagName}): seria reanunciado a cada segundo`,
+      );
+    }
+    assert.ok(avisos()[0] === aviso, "a regiao viva do aviso foi recriada: o leitor de tela anuncia de novo");
+    assert.ok(aviso.textContent === textoDoAviso, "o texto da regiao viva mudou com o relogio");
+  });
+}
+
+/*
  * 2b (D5): A DECISAO DO iFOOD NA FRENTE TOMA A COLUNA. Por atributo e CSS (os
  * nos ficam no DOM, na ordem que os contratos prendem). jsdom nao calcula
  * `display` de folha externa: prova-se o par atributo no DOM + regra na folha.

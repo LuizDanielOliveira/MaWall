@@ -2592,9 +2592,13 @@ export function OrderDetailPanel({
             {/* Disputa vem ANTES de tudo: e a unica coisa da tela com prazo em
                 minutos correndo — depois do expiresAt o iFood decide sozinho. */}
             {dispute && (
-              <section className="order-detail-section channel-dispute" role="alert">
+              /* A1 (Onda 3): a regiao viva e so o aviso fixo (o chip). O
+                  contador muda a cada segundo: dentro do alerta, o leitor de
+                  tela o reanunciaria sem parar. `role="timer"` (aria-live
+                  "off") o deixa legivel para quem navega ate ele. */
+              <section className="order-detail-section channel-dispute">
                 <header className="channel-dispute-header">
-                  <span className="channel-dispute-chip">
+                  <span className="channel-dispute-chip" role="alert">
                     <Handshake size={13} />
                     {t("orders.channelDispute.title")}
                   </span>
@@ -2606,12 +2610,12 @@ export function OrderDetailPanel({
                         <span className="channel-dispute-eyebrow">
                           {t("orders.detailAction.replyIn")}
                         </span>
-                        <strong className="channel-dispute-countdown">
+                        <strong className="channel-dispute-countdown" role="timer">
                           {disputeCountdown(disputeExpiresMs, nowTs)}
                         </strong>
                       </span>
                     ) : (
-                      <strong className="channel-dispute-countdown">
+                      <strong className="channel-dispute-countdown" role="timer">
                         {t("orders.channelDispute.deadline", {
                           time: disputeCountdown(disputeExpiresMs, nowTs),
                         })}
@@ -2978,7 +2982,9 @@ export function OrderDetailPanel({
             {consumerCancellation && (
               <section
                 className={`order-detail-section channel-consumer-cancel is-${consumerCancellation.state.toLowerCase().replaceAll("_", "-")}`}
-                role={consumerCancellation.state === "PENDING" ? "alert" : "status"}
+                // A1 (Onda 3): pendente, o alerta e so o pedido do cliente (o
+                // titulo); o contador corre fora dele, como `role="timer"`.
+                role={consumerCancellation.state === "PENDING" ? undefined : "status"}
               >
                 <header className="channel-dispute-header">
                   <span className="channel-dispute-chip is-consumer">
@@ -2992,19 +2998,21 @@ export function OrderDetailPanel({
                         <span className="channel-dispute-eyebrow">
                           {t("orders.detailAction.replyIn")}
                         </span>
-                        <strong className="channel-dispute-countdown">
+                        <strong className="channel-dispute-countdown" role="timer">
                           {disputeCountdown(consumerExpiresMs, nowTs)}
                         </strong>
                       </span>
                     ) : (
-                      <strong className="channel-dispute-countdown">
+                      <strong className="channel-dispute-countdown" role="timer">
                         {t("orders.consumerCancel.deadline", {
                           time: disputeCountdown(consumerExpiresMs, nowTs),
                         })}
                       </strong>
                     ))}
                 </header>
-                <strong>{t("orders.consumerCancel.title")}</strong>
+                <strong role={consumerCancellation.state === "PENDING" ? "alert" : undefined}>
+                  {t("orders.consumerCancel.title")}
+                </strong>
                 <p className="channel-logistics-hint">
                   {t("orders.consumerCancel.requestedAt", {
                     time: formatOrderTime(consumerCancellation.requestedAt),
