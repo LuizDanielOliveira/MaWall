@@ -89,6 +89,7 @@ import {
 } from './order-queue-view';
 import {
   loadListConsumerCancellations,
+  loadPendingConsumerCancellationOrderIds,
   type OrderListConsumerCancellation,
 } from './order-list-consumer-cancellation';
 import { SendOrderDto } from './dto/send-order.dto';
@@ -3730,9 +3731,10 @@ export class OrdersService {
   }
 
   /**
-   * O `where` do recorte `view` (ver `order-queue-view.ts`). Custa duas
-   * consultas fixas ao diario de comandos (os cancelamentos com problema),
-   * qualquer que seja o tamanho da pagina.
+   * O `where` do recorte `view` (ver `order-queue-view.ts`). Custa no maximo
+   * quatro consultas fixas, qualquer que seja o tamanho da pagina: duas ao
+   * diario (os cancelamentos com problema) e ate duas para o cancelamento
+   * pedido pelo cliente (os vinculos do periodo e as decisoes em lote).
    */
   private async queueViewWhere(
     user: JwtPayload,
@@ -3742,12 +3744,28 @@ export class OrdersService {
     now: Date,
   ): Promise<Prisma.OrderWhereInput> {
     const scope = { tenantId: user.tenantId, branchId };
+    const since = from ? new Date(from) : null;
     const problemTargets = await loadCancellationProblemTargets(
       this.prisma,
       scope,
-      from ? new Date(from) : null,
+      since,
     );
-    return orderQueueViewWhere({ view, scope, now, problemTargets });
+    // O cliente pedindo cancelamento leva o pedido para `open` em qualquer
+    // status, como no painel: ate duas consultas a mais, fixas.
+    const consumerPendingOrderIds =
+      await loadPendingConsumerCancellationOrderIds(
+        this.prisma,
+        scope,
+        since,
+        now,
+      );
+    return orderQueueViewWhere({
+      view,
+      scope,
+      now,
+      problemTargets,
+      consumerPendingOrderIds,
+    });
   }
 
   private orderCursorWhere(

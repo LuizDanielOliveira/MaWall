@@ -1,5 +1,8 @@
 import { OrderStatus } from '@prisma/client';
-import { loadListConsumerCancellations } from './order-list-consumer-cancellation';
+import {
+  loadListConsumerCancellations,
+  loadPendingConsumerCancellationOrderIds,
+} from './order-list-consumer-cancellation';
 import { OrdersService } from './orders.service';
 
 /**
@@ -233,4 +236,93 @@ describe('OrdersService.findAll anota channelLink.consumerCancellation', () => {
     ]);
     expect(result.total).toBe(3);
   });
+});
+
+describe('cancelamento do cliente pendente leva o pedido para view=open (B)', () => {
+  const pendingLink = (orderId: string) =>
+    link(orderId, [
+      request(
+        new Date(Date.now() - 60_000).toISOString(),
+        new Date(Date.now() + 240_000).toISOString(),
+      ),
+    ]);
+
+  it('so os pendentes do periodo, escopados, em qualquer status', async () => {
+    const since = new Date('2026-11-12T03:00:00.000Z');
+    const prisma = fakePrisma(
+      [pendingLink('entregue-1'), pendingLink('decidido-1')],
+      [
+        {
+          id: 'cmd-1',
+          connectionId: 'conn-1',
+          externalId: 'ext-decidido-1',
+          type: 'ACCEPT_CONSUMER_CANCELLATION',
+          status: 'PENDING',
+          createdAt: new Date(),
+          lastError: null,
+          abandonReason: null,
+        },
+      ],
+    );
+
+    const ids = await loadPendingConsumerCancellationOrderIds(
+      prisma as never,
+      scope,
+      since,
+    );
+
+    expect(ids).toEqual(['entregue-1']);
+    expect(prisma.channelOrderLink.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.providerCommandJournal.findMany).toHaveBeenCalledTimes(1);
+    expect(
+      prisma.channelOrderLink.findMany.mock.calls[0][0].where,
+    ).toMatchObject({
+      ...scope,
+      orderId: { not: null },
+      order: { is: { ...scope, createdAt: { gte: since } } },
+      logisticsEvents: {
+        array_contains: [{ fullCode: 'CONSUMER_CANCELLATION_REQUESTED' }],
+      },
+    });
+  });
+
+  it.each([
+    ['open', (where: Record<string, any>) => where.OR],
+    ['done', (where: Record<string, any>) => where.NOT.OR],
+  ] as const)(
+    'view=%s: o pedido pendente entra no ramo de open (e sai de done)',
+    async (view, branchesOf) => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma = {
+        order: { findMany, count: jest.fn().mockResolvedValue(0) },
+        providerCommandJournal: { findMany: jest.fn().mockResolvedValue([]) },
+        channelOrderLink: {
+          findMany: jest.fn().mockResolvedValue([pendingLink('entregue-1')]),
+        },
+        $transaction: jest
+          .fn()
+          .mockImplementation((operations: Array<Promise<unknown>>) =>
+            Promise.all(operations),
+          ),
+      };
+      const service = new OrdersService(
+        prisma as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+      await service.findAll(
+        { sub: 'u', tenantId: 'tenant-1', branchId: 'branch-1' } as never,
+        { view, from: '2026-11-12T03:00:00.000Z' } as never,
+      );
+
+      const where = findMany.mock.calls[0][0].where;
+      const recorte = where.AND[where.AND.length - 1];
+      expect(branchesOf(recorte)).toContainEqual({
+        id: { in: ['entregue-1'] },
+      });
+    },
+  );
 });

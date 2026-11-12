@@ -51,19 +51,19 @@ export type ConsumerCancellationListPrisma = {
   };
 } & Parameters<typeof loadConsumerCancellationCommandsByTarget>[0];
 
-export async function loadListConsumerCancellations(
+/** Os vinculos com pedido do cliente que casam `where`, ja resolvidos. */
+async function resolveConsumerCancellations(
   prisma: ConsumerCancellationListPrisma,
   scope: { tenantId: string; branchId: string },
-  orderIds: readonly string[],
-  now: Date = new Date(),
+  where: Prisma.ChannelOrderLinkWhereInput,
+  now: Date,
 ): Promise<Map<string, OrderListConsumerCancellation>> {
   const byOrderId = new Map<string, OrderListConsumerCancellation>();
-  if (orderIds.length === 0) return byOrderId;
   const links = await prisma.channelOrderLink.findMany({
     where: {
+      ...where,
       tenantId: scope.tenantId,
       branchId: scope.branchId,
-      orderId: { in: [...orderIds] },
       logisticsEvents: {
         array_contains: [{ fullCode: CONSUMER_CANCELLATION_REQUESTED }],
       },
@@ -99,4 +99,53 @@ export async function loadListConsumerCancellations(
     });
   }
   return byOrderId;
+}
+
+/** A anotacao da PAGINA da lista: so os vinculos dos pedidos dela. */
+export async function loadListConsumerCancellations(
+  prisma: ConsumerCancellationListPrisma,
+  scope: { tenantId: string; branchId: string },
+  orderIds: readonly string[],
+  now: Date = new Date(),
+): Promise<Map<string, OrderListConsumerCancellation>> {
+  if (orderIds.length === 0) return new Map();
+  return resolveConsumerCancellations(
+    prisma,
+    scope,
+    { orderId: { in: [...orderIds] } },
+    now,
+  );
+}
+
+/**
+ * Os pedidos do PERIODO com cancelamento do cliente esperando decisao
+ * (`pending`, o `canDecide` da logistica), em QUALQUER status: e o ramo do
+ * recorte `open` que espelha a regra 1 do `orderGroup` do painel (o pedido
+ * com o cliente pedindo cancelamento vai para "Precisa de voce" mesmo ja
+ * entregue, cancelado ou concluido no parceiro). No maximo duas consultas.
+ */
+export async function loadPendingConsumerCancellationOrderIds(
+  prisma: ConsumerCancellationListPrisma,
+  scope: { tenantId: string; branchId: string },
+  since: Date | null,
+  now: Date = new Date(),
+): Promise<string[]> {
+  const resolved = await resolveConsumerCancellations(
+    prisma,
+    scope,
+    {
+      orderId: { not: null },
+      order: {
+        is: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          ...(since ? { createdAt: { gte: since } } : {}),
+        },
+      },
+    },
+    now,
+  );
+  return [...resolved].flatMap(([orderId, entry]) =>
+    entry.pending ? [orderId] : [],
+  );
 }

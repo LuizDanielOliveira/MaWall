@@ -215,9 +215,11 @@ function serviceWith(prismaExtra: Record<string, unknown> = {}) {
   const count = jest.fn().mockResolvedValue(0);
   const groupBy = jest.fn().mockResolvedValue([]);
   const journalFindMany = jest.fn().mockResolvedValue([]);
+  const linkFindMany = jest.fn().mockResolvedValue([]);
   const prisma = {
     order: { findMany, count, groupBy },
     providerCommandJournal: { findMany: journalFindMany },
+    channelOrderLink: { findMany: linkFindMany },
     $transaction: jest
       .fn()
       .mockImplementation((operations: Array<Promise<unknown>>) =>
@@ -344,6 +346,7 @@ describe('escopo das subconsultas do recorte', () => {
         scope: { tenantId: 'tenant-1', branchId: 'branch-1' },
         now: new Date(),
         problemTargets: [{ connectionId: 'c', externalId: 'x' }],
+        consumerPendingOrderIds: [],
       });
       const filters = relationFilters(where);
       // vinculo concluido, vinculo encerrado, disputa e cancelamento com problema

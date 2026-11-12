@@ -34,7 +34,10 @@ import {
  *   - CANCELLED cujo ultimo pedido de cancelamento ao parceiro voltou
  *     recusado, sem resposta ou nunca saiu (REJECTED/FAILED/ABANDONED no
  *     diario), com o pedido ainda nao encerrado pelo parceiro, e `open`;
- *   - disputa ABERTA e dentro do prazo leva qualquer pedido para `open`.
+ *   - disputa ABERTA e dentro do prazo leva qualquer pedido para `open`;
+ *   - cancelamento pedido pelo CLIENTE esperando decisao (o `canDecide` da
+ *     logistica) leva qualquer pedido para `open`, mesmo ja entregue,
+ *     cancelado ou concluido no parceiro (regra 1 do `orderGroup`).
  *
  * `done` e a NEGACAO de `open` no mesmo `where`: os dois somam o periodo
  * inteiro, sem buraco e sem sobreposicao, por construcao.
@@ -114,8 +117,10 @@ export function openQueueWhere(input: {
   scope: Scope;
   now: Date;
   problemTargets: readonly CancellationProblemTarget[];
+  /** De `loadPendingConsumerCancellationOrderIds`. */
+  consumerPendingOrderIds: readonly string[];
 }): Prisma.OrderWhereInput {
-  const { scope, now, problemTargets } = input;
+  const { scope, now, problemTargets, consumerPendingOrderIds } = input;
   const branches: Prisma.OrderWhereInput[] = [
     { status: OrderStatus.DRAFT },
     {
@@ -158,6 +163,9 @@ export function openQueueWhere(input: {
       },
     });
   }
+  if (consumerPendingOrderIds.length > 0) {
+    branches.push({ id: { in: [...consumerPendingOrderIds] } });
+  }
   return { OR: branches };
 }
 
@@ -167,6 +175,7 @@ export function orderQueueViewWhere(input: {
   scope: Scope;
   now: Date;
   problemTargets: readonly CancellationProblemTarget[];
+  consumerPendingOrderIds: readonly string[];
 }): Prisma.OrderWhereInput {
   const open = openQueueWhere(input);
   return input.view === 'open' ? open : { NOT: open };
