@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import type { PublicOrderTicket } from "../../lib/api";
+import { operatorErrorMessage } from "../../lib/operator-error";
 import { formatElapsed } from "../../ui/formatters";
 import {
   CHANNEL_LABEL,
@@ -95,10 +96,10 @@ export function StorefrontTicketSheet({
       onAccepted({ result, ticket: accepted });
     },
     onAcceptFailed: (error: unknown) => {
+      // O tradutor unico: codigo do servidor, frase de operador ou a copy da
+      // tela. O texto cru do transporte nunca chega ao operador.
       onFailure(
-        error instanceof Error
-          ? error.message
-          : "Nao foi possivel aceitar o pedido.",
+        operatorErrorMessage(error, t, t("orders.ticketSheet.acceptFailed")),
       );
     },
     onRejected: () => {
@@ -108,9 +109,7 @@ export function StorefrontTicketSheet({
     },
     onRejectFailed: (error: unknown) => {
       onFailure(
-        error instanceof Error
-          ? error.message
-          : "Nao foi possivel recusar o pedido.",
+        operatorErrorMessage(error, t, t("orders.ticketSheet.rejectFailed")),
       );
     },
   });

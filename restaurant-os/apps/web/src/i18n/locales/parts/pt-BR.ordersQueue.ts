@@ -54,6 +54,9 @@ const ptBROrdersQueue = {
       rejectTitle: "Recusar o pedido de {{name}}?",
       rejectNote:
         "O cliente vê a recusa no acompanhamento do pedido. O motivo fica registrado.",
+      /** Falha do aceite ou da recusa sem frase melhor do servidor. */
+      acceptFailed: "Não foi possível aceitar o pedido. Tente de novo.",
+      rejectFailed: "Não foi possível recusar o pedido. Tente de novo.",
     },
   },
 } as const;

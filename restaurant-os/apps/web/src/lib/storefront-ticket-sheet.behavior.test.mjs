@@ -281,9 +281,15 @@ test("aceitar: uma chamada so, mesmo com clique duplo, e a tela recebe o pedido 
   assert.equal(h.aceitos[0].result.orderId, "ord-9");
 });
 
+/** Um 409 do servidor com frase de operador, como o aceite repetido devolve. */
+const erroDoServidor = async (frase) => {
+  const { ApiError } = await import("./api-error.ts");
+  return new ApiError(frase, 409, { message: frase });
+};
+
 test("aceite que falha: a falha fica na coluna ate ser dispensada", async (t) => {
   const h = await montar(t, {
-    acoes: { accept: async () => { throw new Error("Este pedido ja foi aceito."); } },
+    acoes: { accept: async () => { throw await erroDoServidor("Este pedido ja foi aceito."); } },
   });
   await h.clicar(h.botao("Aceitar e enviar à cozinha"));
   await h.esperar(() => h.document.querySelector('.order-detail-action-error[role="alert"]'), "a falha nao apareceu");
@@ -295,12 +301,23 @@ test("aceite que falha: a falha fica na coluna ate ser dispensada", async (t) =>
   assert.ok(!h.document.querySelector(".order-detail-action-error"), "a falha nao saiu ao dispensar");
 });
 
+test("falha sem frase de operador: a coluna diz a copy da tela, nunca o texto cru do erro", async (t) => {
+  const h = await montar(t, {
+    acoes: { accept: async () => { throw new Error("Cannot read properties of undefined (reading 'id')"); } },
+  });
+  await h.clicar(h.botao("Aceitar e enviar à cozinha"));
+  await h.esperar(() => h.document.querySelector('.order-detail-action-error[role="alert"]'), "a falha nao apareceu");
+  const dito = h.texto(".order-detail-action-error span") ?? "";
+  assert.ok(dito.includes("Não foi possível aceitar o pedido"), `sem a copy da tela: ${dito}`);
+  assert.ok(!dito.includes("Cannot read"), `o texto cru do erro chegou ao operador: ${dito}`);
+});
+
 test("a resposta que chega com a coluna fechada ainda entrega a falha a Central", async (t) => {
   let falhar;
   const h = await montar(t, {
     acoes: {
       accept: () => new Promise((_, reject) => {
-        falhar = () => reject(new Error("Este pedido ja foi aceito."));
+        falhar = () => erroDoServidor("Este pedido ja foi aceito.").then(reject);
       }),
     },
   });
