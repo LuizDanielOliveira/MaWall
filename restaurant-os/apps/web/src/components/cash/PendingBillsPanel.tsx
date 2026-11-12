@@ -72,8 +72,9 @@ const ARM_TTL_MS = 8000;
  * E A PAREDE TAMBEM. Um carimbo anomalo so no gesto que confirma (0 vira
  * `Date.now()`, regua de epoca contra uma de alta resolucao) daria diferenca
  * enorme e positiva. Confirma so quando AS DUAS valem: carimbos com diferenca
- * finita, >= 400 ms e nao absurda (<= `maxGap`, o prazo do chip, quando ha) E o
- * relogio de parede tambem passou dos 400 ms desde o armar (`armedAt`). O pior
+ * finita, de pelo menos 400 ms e nao absurda (no maximo `maxGap`, o prazo do
+ * chip, quando ha) E o relogio de parede tambem passou dos 400 ms desde o armar
+ * (`armedAt`). O pior
  * caso de carimbo estranho recai na hora do handler (o comportamento antigo).
  */
 function confirmTooSoon(
