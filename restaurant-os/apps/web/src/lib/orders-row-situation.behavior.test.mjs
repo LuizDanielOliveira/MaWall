@@ -265,3 +265,32 @@ test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de 
   assert.ok(semTags(ifood).includes("Atrasado"), "o atraso do iFood sumiu da linha");
   assert.ok(situacao(ifood) === null, "o iFood ganhou a situacao da loja");
 });
+
+test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {
+  const { TicketRow } = await import("../components/orders/TicketRow.tsx");
+  const ticket = (extra) => ({
+    id: "t1",
+    status: "PENDING",
+    customerName: "Ana",
+    customerPhone: "11999990000",
+    customerNote: null,
+    itemsSnapshot: [{ productId: "p1", name: "Pizza", quantity: 1, note: null }],
+    subtotalCents: 6000,
+    totalCents: 6000,
+    createdAt: ha(5),
+    expiresAt: daqui(60 * 60_000),
+    scheduledFor: "2026-09-12T23:30:00.000Z",
+    ...extra,
+  });
+  const linhaDoTicket = (entry) =>
+    staticMarkup(createElement(TicketRow, { entry, selected: false, now: AGORA, onSelect: () => {} }));
+  const comPromocao = semTags(
+    await linhaDoTicket({ id: "ticket:t1", scheduled: true, ticket: ticket({ promotesAt: "2026-09-12T22:50:00.000Z" }) }),
+  );
+  assert.ok(comPromocao.includes("abre às 19:50"), comPromocao);
+  assert.ok(!comPromocao.includes("Agendado"), comPromocao);
+  const semPromocao = semTags(await linhaDoTicket({ id: "ticket:t1", scheduled: true, ticket: ticket({}) }));
+  // A data relativa ("hoje") e contada do relogio de verdade: so o texto e a hora.
+  assert.ok(/Agendado · .*20:30/.test(semPromocao), semPromocao);
+  assert.ok(!semPromocao.includes("abre às"), semPromocao);
+});

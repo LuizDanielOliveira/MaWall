@@ -7,6 +7,7 @@ import { ticketNextAction } from "./orders-next-action";
 import type { QueueTicket } from "./orders-queue-tickets";
 import {
   formatOrderMoney,
+  formatOrderTime,
   formatScheduleWhen,
   orderChannelLabel,
 } from "./orders.utils";
@@ -24,9 +25,10 @@ import {
  *
  * O PROXIMO PASSO VEM DA TABELA (`ticketNextAction`), como o de todo pedido:
  * agora, "ha 3 min" na cor da marca (o cliente esperando); agendado, a hora
- * combinada ("Agendado · hoje as 21:30") enquanto o servidor nao manda a hora
- * em que ele entra na fila de preparo (D5). A linha nunca aceita nem recusa:
- * o toque abre a coluna da acao.
+ * em que ele entra na fila de agora ("abre as 20:55", prototipo `lj-agendado`)
+ * com o `promotesAt` do servidor (D5), ou a hora combinada ("Agendado · hoje
+ * as 21:30") quando a API nao o manda. A linha nunca aceita nem recusa: o
+ * toque abre a coluna da acao.
  */
 export const TicketRow = memo(function TicketRow({
   entry,
@@ -49,8 +51,20 @@ export const TicketRow = memo(function TicketRow({
 }) {
   const { t } = useTranslation();
   const { ticket } = entry;
-  const next = ticketNextAction({ ticket, scheduled: entry.scheduled });
-  const clock = clockText(t, next.clock, now);
+  const next = ticketNextAction({
+    ticket,
+    scheduled: entry.scheduled,
+    promotesAt: ticket.promotesAt ?? null,
+  });
+  // "abre as 20:55": o texto curto do prototipo, na parte da rota.
+  const clock =
+    next.clock?.kind === "opensAt"
+      ? {
+          text: t("orders.queueRow.opensAt", {
+            time: formatOrderTime(next.clock.at),
+          }),
+        }
+      : clockText(t, next.clock, now);
   const items = ticket.itemsSnapshot.reduce(
     (sum, line) => sum + (line.quantity ?? 0),
     0,

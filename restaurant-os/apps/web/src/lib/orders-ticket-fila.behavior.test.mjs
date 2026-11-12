@@ -490,6 +490,24 @@ test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque
       (scheduled.querySelector(".order-next-chip")?.textContent ?? "").startsWith("orders.channelSchedule.queueChip"),
       "o agendado nao diz a hora combinada",
     );
+    // Com `promotesAt` do servidor (D5), o agendado diz quando entra na fila
+    // de agora ("abre as 20:55"), no lugar da hora combinada; sem ele, a hora
+    // combinada (acima).
+    const promotesAt = new Date(NOW + 80 * 60_000).toISOString();
+    const comPromocao = withTicketRows([], queueTicketsOf({
+      now: [],
+      scheduled: [ticket("t5", 1, { scheduledFor: new Date(NOW + 7_200_000).toISOString(), promotesAt })],
+      scope: { origin: "ALL", search: "", chip: null },
+    }), { hasDeadline: () => false, arrivalOf: () => 0, scheduledAtOf: () => null });
+    await view.render({ ...props, groups: comPromocao });
+    const abre = view.element.querySelector('.order-row[data-flip-id="ticket:t5"] .order-row-right > .order-row-clock');
+    assert.ok(abre, "o agendado com promotesAt nao disse quando abre");
+    assert.equal(abre.textContent, `orders.queueRow.opensAt:${JSON.stringify({ time: promotesAt })}`);
+    assert.ok(
+      !view.element.querySelector('.order-row[data-flip-id="ticket:t5"] .order-next-chip'),
+      "o agendado com promotesAt repetiu a hora combinada",
+    );
+    await view.render(props);
     // O agendado ja promovido para a fila de agora: a hora marcada, nunca o
     // "ha N min" contado da criacao.
     // A falha da decisao fica na linha do ticket.

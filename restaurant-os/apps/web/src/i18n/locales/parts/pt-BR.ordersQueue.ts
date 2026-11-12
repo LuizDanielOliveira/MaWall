@@ -27,6 +27,8 @@ const ptBROrdersQueue = {
       negotiation: "Negociação",
       /** "Negociação · 12:30": a situação e o prazo dela, juntos. */
       situationClock: "{{situation}} · {{clock}}",
+      /** O pedido do link agendado: quando ele entra na fila de agora. */
+      opensAt: "abre às {{time}}",
     },
     /**
      * A coluna da ação do detalhe (Onda 2). Mesma parte da fila: viaja no

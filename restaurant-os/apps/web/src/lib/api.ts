@@ -14872,6 +14872,11 @@ export type PublicOrderTicket = {
   channel?: OrderChannel;
   /** Para quando o cliente pediu. Ausente ou `null` significa "para agora". */
   scheduledFor?: string | null;
+  /**
+   * Quando o agendado entra na fila de agora (`scheduledFor` menos o preparo
+   * maximo da filial). `null` sem `scheduledFor`; ausente na API antiga.
+   */
+  promotesAt?: string | null;
   addressLabel?: string | null;
   /** "Portao verde ao lado da farmacia" — o que salva a entrega no fim. */
   addressReference?: string | null;
