@@ -50,6 +50,9 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
   // modal abre.
   "Quadro-": "src/features/novo-pedido/ui/Quadro.tsx",
   "Builder-": "src/features/novo-pedido/ui/Builder.tsx",
+  // A comanda e a acao do pedido do link que espera aceite (Onda 2 de
+  // Pedidos, 12/11/2026): chegam so quando um ticket e escolhido na fila.
+  "StorefrontTicketSheet-": "src/components/orders/StorefrontTicketSheet.tsx",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";

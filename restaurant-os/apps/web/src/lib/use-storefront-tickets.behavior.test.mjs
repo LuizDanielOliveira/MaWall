@@ -31,10 +31,12 @@ const ticket = (id, scheduledFor = null) => ({
 
 function harness({ fail = false } = {}) {
   const calls = [];
+  const control = { error: null };
   const api = {
     storefront: {
       async inbox(token, status, queue) {
         calls.push({ token, status, queue: queue ?? "now" });
+        if (control.error) throw control.error;
         if (fail) {
           throw Object.assign(new Error("Failed to fetch"), { kind: "network" });
         }
@@ -53,7 +55,7 @@ function harness({ fail = false } = {}) {
     seen.read = useStorefrontTickets(props);
     return null;
   }
-  return { calls, seen, Probe };
+  return { calls, seen, Probe, control };
 }
 
 async function mountProbe(h, props, client) {
@@ -136,6 +138,39 @@ test("T3: a falha da consulta nunca vira fila vazia afirmada", async () => {
     assert.notEqual(h.seen.read.nowState, "ready-empty", "a falha virou 'nenhum pedido aguardando'");
     assert.notEqual(h.seen.read.nowState, "ready");
     assert.notEqual(h.seen.read.scheduledState, "ready-empty");
+  } finally {
+    await view.unmount();
+    client.clear();
+  }
+});
+
+test("T4: falha autoritativa revoga a lista em cache; falha de rede a mantem, como passado", async () => {
+  const h = harness();
+  const client = newClient();
+  const view = await mountProbe(h, { token: "tok", canReview: true, online: true }, client);
+  try {
+    await waitFor(() => h.seen.read?.now.length === 2, "a fila nao chegou");
+    // Rede caida com a lista em maos: a lista fica (degradada).
+    h.control.error = Object.assign(new Error("Failed to fetch"), { kind: "network" });
+    await React.act(async () => {
+      await client.refetchQueries({ queryKey: ["storefront-inbox"] });
+    });
+    await waitFor(() => h.seen.read.nowState === "stale-refetch", "a falha de rede nao assentou");
+    assert.equal(h.seen.read.now.length, 2, "a falha de rede apagou a lista em maos");
+    // 403: a lista guardada deixa de ser aceitavel.
+    h.control.error = Object.assign(new Error("Forbidden"), { status: 403 });
+    await React.act(async () => {
+      await client.refetchQueries({ queryKey: ["storefront-inbox"] });
+    });
+    await waitFor(() => h.seen.read.nowState === "forbidden", "o 403 nao assentou");
+    assert.deepEqual(h.seen.read.now, [], "o cache continuou aceitavel depois do 403");
+    // Erro autoritativo que nao e 403 (ex.: 404): o mesmo.
+    h.control.error = Object.assign(new Error("Nao encontrado"), { status: 404 });
+    await React.act(async () => {
+      await client.refetchQueries({ queryKey: ["storefront-inbox", "scheduled"] });
+    });
+    await waitFor(() => h.seen.read.scheduledState === "failed", "o erro dos agendados nao assentou");
+    assert.deepEqual(h.seen.read.scheduled, [], "o cache dos agendados continuou aceitavel");
   } finally {
     await view.unmount();
     client.clear();

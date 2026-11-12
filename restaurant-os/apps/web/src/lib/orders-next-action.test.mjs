@@ -1074,6 +1074,16 @@ test("O3: o ticket do link espera voce com o tempo do cliente; o agendado vai pa
     }).clock,
     { kind: "opensAt", at: "2026-09-11T22:55:00.000Z" },
   );
+
+  // O agendado que o servidor ja promoveu para a fila de AGORA: decide-se
+  // agora, mas sem "ha N min" contado da criacao (que pode ser de dias).
+  const promovido = ticketNextAction({
+    ticket: { createdAt: "2026-09-09T12:00:00.000Z", scheduledFor: "2026-09-11T23:30:00.000Z" },
+    scheduled: false,
+  });
+  assert.equal(promovido.group, "decidir");
+  assert.equal(promovido.kind, "ticket");
+  assert.equal(promovido.clock, null, "o agendado promovido ganhou o relogio da criacao");
 });
 
 test("O4: o cancelamento do cliente e lido UMA vez, do mapa, e leva grupo e linha juntos", () => {

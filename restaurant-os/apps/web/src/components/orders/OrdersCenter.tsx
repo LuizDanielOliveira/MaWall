@@ -25,7 +25,6 @@ import {
   useState,
 } from "react";
 import { playAlertSound, primeAlertSound } from "../../lib/alert-sound";
-import { StorefrontInbox } from "../../features/commerce/StorefrontInbox";
 import { StoreStatusPill } from "../../features/commerce/StoreStatusPill";
 import { useTranslation } from "react-i18next";
 import {
@@ -83,7 +82,18 @@ import {
   buildOriginCounts,
 } from "./orders-origin-counts";
 import { useOriginSummaries } from "./use-origin-summaries";
-import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
+import {
+  buildOrdersGroups,
+  orderRunningDeadline,
+  summaryScopeOf,
+} from "./orders-summary-scope";
+import { useStorefrontTickets } from "./use-storefront-tickets";
+import {
+  queueTicketsOf,
+  ticketCountOf,
+  withTicketCounts,
+  withTicketRows,
+} from "./orders-queue-tickets";
 import {
   ordersListSettled,
   ordersRowSourceOf,
@@ -95,6 +105,7 @@ import {
   formatOrderTime,
   getOrderErrorMessage,
   getOrderPeriodRange,
+  getOrderScheduledStart,
 } from "./orders.utils";
 import {
   AUTO_PRINT_CLAIM_KEY,
@@ -145,6 +156,17 @@ const EditOrderModal = lazy(
       default: module.EditOrderModal,
     })),
   ),
+);
+
+/*
+ * A COLUNA DA ACAO DO PEDIDO DO LINK QUE AINDA ESPERA ACEITE (modo ticket,
+ * Onda 2) chega sob demanda: a rota so paga por ela quando alguem abre um
+ * ticket na fila.
+ */
+const StorefrontTicketSheet = lazy(() =>
+  import("./StorefrontTicketSheet").then((module) => ({
+    default: module.StorefrontTicketSheet,
+  })),
 );
 
 const READY_GROUP_PAGE_SIZE = 24;
@@ -388,12 +410,10 @@ export function OrdersCenter({
   /** Identidade da visita; a volta retida renova a mesma janela de uma montagem. */
   activationKey?: object;
   /**
-   * A FILA DA LOJA ONLINE mora na Central (04/10/2026), nao no painel: ate
-   * aqui o OperationalDashboard importava `StorefrontInbox` e o passava
-   * pronto, e o codigo dela (~4 KiB) viajava no shell de TODAS as rotas
-   * `/app` — inclusive Entregas, a 0,1 KiB do teto de 400 KiB por rota —
-   * para ser desenhado so em Pedidos. Mesmas props, mesmo lugar na tela.
-   * `null` = esta Central nao mostra a fila.
+   * OS PEDIDOS DA LOJA ONLINE que ainda esperam aceite. Desde a Onda 2 eles
+   * sao linhas da propria fila (a caixa "Pedidos do link" saiu da tela), e
+   * `canReview` e a permissao da consulta da caixa no manifesto de Pedidos
+   * (`storefront-inbox`). `null` = esta Central nao mostra esses pedidos.
    */
   storefrontInbox?: { canReview: boolean; storeSlug: string | null } | null;
   token: string | null;
@@ -513,7 +533,50 @@ export function OrdersCenter({
   const brandLens = useBrandLens();
   const activeBrandId = brandLens.activeBrandId;
   const [page, setPage] = useState(1);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  /*
+   * A SELECAO E UM PEDIDO OU UM TICKET DO LINK (Onda 2). O ticket ainda nao e
+   * pedido (nao tem conta, comanda nem id de pedido), entao ele nunca entra
+   * em `selectedOrderId`: o detalhe do pedido continua carregando so pedido,
+   * e o ticket abre a propria coluna da acao.
+   */
+  const [selection, setSelection] = useState<
+    { kind: "order" | "ticket"; id: string } | null
+  >(null);
+  /*
+   * A selecao DE AGORA, para a resposta que chega depois: o aceite de um
+   * ticket so leva a coluna ao pedido novo se aquele ticket AINDA esta aberto.
+   * Quem ja tocou outro ticket (ou fechou a coluna) nao pode ser arrastado.
+   */
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  /*
+   * A FALHA DA DECISAO DE UM TICKET, por id do ticket. Mora aqui, e nao na
+   * coluna do ticket: a resposta do aceite ou da recusa pode chegar depois de
+   * a coluna desmontar, e a falha tem de continuar a vista -- na linha do
+   * ticket e na coluna dele quando ele for reaberto. Sai quando o operador
+   * dispensa, quando a decisao seguinte da certo, ou com o ticket.
+   */
+  const [ticketFailures, setTicketFailures] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
+  const setTicketFailure = useCallback(
+    (ticketId: string, text: string | null) =>
+      setTicketFailures((current) => {
+        if (!text && !current.has(ticketId)) return current;
+        const next = new Map(current);
+        if (text) next.set(ticketId, text);
+        else next.delete(ticketId);
+        return next;
+      }),
+    [],
+  );
+  const selectedOrderId = selection?.kind === "order" ? selection.id : null;
+  const selectedTicketId = selection?.kind === "ticket" ? selection.id : null;
+  const setSelectedOrderId = useCallback(
+    (orderId: string | null) =>
+      setSelection(orderId ? { kind: "order", id: orderId } : null),
+    [],
+  );
   // So a troca feita pela pessoa zera a tela: a marca salva carregando nao conta.
   const seenOrderIdsRef = useRef<Set<string> | null>(null);
   const previousSwitch = useRef(brandLens.switchCount);
@@ -524,7 +587,7 @@ export function OrdersCenter({
     setSelectedOrderId(null);
     // A lista da outra marca nao "chegou agora".
     seenOrderIdsRef.current = null;
-  }, [brandLens.switchCount]);
+  }, [brandLens.switchCount, setSelectedOrderId]);
   /*
    * `detailClosed` saiu junto com a selecao automatica.
    *
@@ -1221,6 +1284,76 @@ export function OrdersCenter({
             (activeFromSummary(summaryQuery.data) ?? 0),
         )
       : 0;
+  /*
+   * OS PEDIDOS DO LINK QUE AINDA ESPERAM ACEITE, NA FILA (Onda 2). As mesmas
+   * chaves e a mesma autoridade da caixa: sem permissao de revisar, nada e
+   * consultado e nenhum ticket aparece.
+   */
+  const canReviewTickets = storefrontInbox?.canReview ?? false;
+  const ticketsRead = useStorefrontTickets({
+    token,
+    canReview: canReviewTickets,
+    online,
+  });
+  const ticketBrandMatches = useMemo(
+    () =>
+      activeBrandId
+        ? (brandId: string | null) => (brandId ?? MAIN_STORE_ID) === activeBrandId
+        : undefined,
+    [activeBrandId],
+  );
+  const queueTickets = useMemo(
+    () =>
+      queueTicketsOf({
+        now: ticketsRead.now,
+        scheduled: ticketsRead.scheduled,
+        scope: {
+          origin: filters.origin,
+          search: deferredSearch,
+          chip,
+          brandMatches: ticketBrandMatches,
+        },
+      }),
+    [
+      chip,
+      deferredSearch,
+      filters.origin,
+      ticketBrandMatches,
+      ticketsRead.now,
+      ticketsRead.scheduled,
+    ],
+  );
+  /*
+   * A leitura dos tickets em falha (dura ou com dado velho), pela mesma regra
+   * do kernel (`remote-data-state`) que decide o numero das abas.
+   */
+  const ticketStates = canReviewTickets
+    ? [ticketsRead.nowState, ticketsRead.scheduledState]
+    : [];
+  const ticketsFailedHard = ticketStates.some(
+    (state) =>
+      state === "failed" || state === "unavailable" || state === "forbidden",
+  );
+  const ticketsDegraded =
+    !ticketsFailedHard &&
+    ticketStates.some(
+      (state) => state === "stale-refetch" || state === "offline-stale",
+    );
+  const ticketsLastSync = Math.min(
+    ...[ticketsRead.nowUpdatedAt, ticketsRead.scheduledUpdatedAt].map(
+      (at) => at || 0,
+    ),
+  );
+  /** O ticket aberto na coluna da acao, se ele ainda esta na fila. */
+  const selectedTicket = useMemo(() => {
+    if (!selectedTicketId) return null;
+    const current = ticketsRead.now.find((item) => item.id === selectedTicketId);
+    if (current) return { ticket: current, scheduled: false };
+    const later = ticketsRead.scheduled.find(
+      (item) => item.id === selectedTicketId,
+    );
+    return later ? { ticket: later, scheduled: true } : null;
+  }, [selectedTicketId, ticketsRead.now, ticketsRead.scheduled]);
   const groups = useMemo<OrdersListGroup[]>(
     () =>
       buildOrdersGroups({
@@ -1250,10 +1383,65 @@ export function OrdersCenter({
       summaryScope,
     ],
   );
-  const tabGroups = useMemo(
-    () => queueGroupsOf(groups, tab, searching),
-    [groups, searching, tab],
+  /*
+   * O ticket entra no grupo que a tabela manda (`ticketNextAction`): agora em
+   * "Precisa de voce", agendado em Agendados, na ordem do grupo.
+   */
+  const rowGroups = useMemo(
+    () =>
+      // So na PRIMEIRA pagina do servidor: a fila dos tickets e inteira (ate
+      // 100) e nao pagina com os pedidos; repeti-la em cada pagina de 30
+      // poria os mesmos tickets de novo no topo. Os numeros das abas somam
+      // os tickets uma vez so, fora daqui.
+      withTicketRows(groups, page === 1 ? queueTickets : [], {
+        hasDeadline: (order) =>
+          orderRunningDeadline(order, {
+            disputeDeadlineByOrderId,
+            consumerCancellationByOrderId: NO_CONSUMER_CANCELLATIONS,
+          }) !== null,
+        arrivalOf: (order) =>
+          Date.parse(order.sentAt ?? order.createdAt) || 0,
+        scheduledAtOf: (order) =>
+          getOrderScheduledStart(order)?.getTime() ?? null,
+      }),
+    [disputeDeadlineByOrderId, groups, page, queueTickets],
   );
+  const tabGroups = useMemo(
+    () => queueGroupsOf(rowGroups, tab, searching),
+    [rowGroups, searching, tab],
+  );
+  /** O paginador mede linhas: pedidos e tickets, pelo id da linha. */
+  const pagingGroups = useMemo(
+    () =>
+      tabGroups.map((group) => ({
+        key: group.key,
+        orders: group.rows.map((row) =>
+          row.kind === "order" ? row.order : { id: row.id },
+        ),
+      })),
+    [tabGroups],
+  );
+  /*
+   * Quanto os tickets somam nos numeros. A resposta e a fila inteira ate
+   * 100: exata, ou nenhum numero (carregando, falha, dado velho, fila cheia).
+   */
+  const ticketsShown =
+    !chip && (filters.origin === "ALL" || filters.origin === "PUBLIC_LINK");
+  const nowTicketsInScope = queueTickets.filter((entry) => !entry.scheduled).length;
+  const nowTicketCount = ticketCountOf({
+    canReview: canReviewTickets,
+    shown: ticketsShown,
+    authorityKnown: isRemoteAuthorityKnown(ticketsRead.nowState),
+    received: ticketsRead.now.length,
+    inScope: nowTicketsInScope,
+  });
+  const scheduledTicketCount = ticketCountOf({
+    canReview: canReviewTickets,
+    shown: ticketsShown,
+    authorityKnown: isRemoteAuthorityKnown(ticketsRead.scheduledState),
+    received: ticketsRead.scheduled.length,
+    inScope: queueTickets.length - nowTicketsInScope,
+  });
   /*
    * O NUMERO DA ABA E EXATO OU NAO EXISTE (orders-queue.ts). Sem a lista
    * medida nao ha numero: zero seria afirmacao.
@@ -1265,13 +1453,18 @@ export function OrdersCenter({
       summaryScope.coversList && !scopedSummaryQuery.isPlaceholderData
         ? scopedSummaryQuery.data
         : undefined;
-    return exactQueueCounts({
-      groups,
-      loaded: [...orders, ...readyOrders, ...draftOrders, ...cancelledBridgeOrders],
-      summary,
-      wholeLoaded: page === 1 && data.data.length >= data.total,
-    });
+    return withTicketCounts(
+      exactQueueCounts({
+        groups,
+        loaded: [...orders, ...readyOrders, ...draftOrders, ...cancelledBridgeOrders],
+        summary,
+        wholeLoaded: page === 1 && data.data.length >= data.total,
+      }),
+      { now: nowTicketCount, scheduled: scheduledTicketCount },
+    );
   }, [
+    nowTicketCount,
+    scheduledTicketCount,
     cancelledBridgeOrders,
     draftOrders,
     groups,
@@ -1327,6 +1520,13 @@ export function OrdersCenter({
    * funcao para as 24 linhas memorizadas da lista (OrderCard). Abrir o
    * pedido dispensa o selo NOVO dele, na mesma transicao.
    */
+  /** Abrir um ticket do link: a coluna da acao dele, na mesma transicao. */
+  const selectTicket = useCallback((ticketId: string) => {
+    startTransition(() => {
+      setSelection({ kind: "ticket", id: ticketId });
+    });
+  }, []);
+
   const selectOrder = useCallback((orderId: string) => {
     startTransition(() => {
       setSelectedOrderId(orderId);
@@ -1337,7 +1537,7 @@ export function OrdersCenter({
         return next;
       });
     });
-  }, []);
+  }, [setSelectedOrderId]);
 
   /*
    * CHIP AUSENTE NAO E CHIP ZERADO. Sem `canReview`/`canQueryChannel` a fila de
@@ -1389,7 +1589,14 @@ export function OrdersCenter({
     (acceptChip?.count ?? 0) +
     (disputeChip?.count ?? 0) +
     (summaryQuery.data?.lateCount ?? 0) +
-    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS);
+    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS) +
+    // O pedido do link esperando aceite tambem pede voce (Onda 2). Sem
+    // permissao a lista e vazia; a lente de marca vale como para o aceite.
+    (ticketBrandMatches
+      ? ticketsRead.now.filter((ticket) =>
+          ticketBrandMatches(ticket.brandId ?? null),
+        ).length
+      : ticketsRead.now.length);
 
   /**
    * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O
@@ -1400,7 +1607,7 @@ export function OrdersCenter({
    * ao agregado dos chips nao afirma numero — e "Todos" so aparece quando as
    * tres partes existem e a soma nao fica abaixo do total do periodo.
    */
-  const originCounts = buildOriginCounts({
+  const baseOriginCounts = buildOriginCounts({
     ifood: ifoodSummary,
     link: linkSummary,
     house: houseSummary,
@@ -1409,6 +1616,33 @@ export function OrdersCenter({
       group.key === "concluidos" ? [] : group.orders,
     ),
   });
+  /*
+   * A faixa de origem conta os pedidos do link que esperam aceite junto com
+   * os pedidos ativos da loja online: sao a mesma fila para quem opera.
+   * Sem leitura exata dos tickets, a loja online (e o "Todos") fica sem numero.
+   */
+  const ticketOriginCount = ticketCountOf({
+    canReview: canReviewTickets,
+    shown: true,
+    authorityKnown:
+      isRemoteAuthorityKnown(ticketsRead.nowState) &&
+      isRemoteAuthorityKnown(ticketsRead.scheduledState),
+    received: Math.max(ticketsRead.now.length, ticketsRead.scheduled.length),
+    inScope: ticketBrandMatches
+      ? [...ticketsRead.now, ...ticketsRead.scheduled].filter((ticket) =>
+          ticketBrandMatches(ticket.brandId ?? null),
+        ).length
+      : ticketsRead.now.length + ticketsRead.scheduled.length,
+  });
+  const addTickets = (count: number | undefined) =>
+    count === undefined || ticketOriginCount === null
+      ? undefined
+      : count + ticketOriginCount;
+  const originCounts = {
+    ...baseOriginCounts,
+    ALL: addTickets(baseOriginCounts.ALL),
+    PUBLIC_LINK: addTickets(baseOriginCounts.PUBLIC_LINK),
+  };
 
   /*
    * OS NUMEROS ACOMPANHAM A LISTA NA MESMA BATIDA.
@@ -1470,7 +1704,7 @@ export function OrdersCenter({
    * nao e tocada: o detalhe carrega por id.
    */
   const queue = useOrdersQueuePages({
-    groups: tabGroups,
+    groups: pagingGroups,
     scopeKey: `${listScopeKey}|${searching ? "*" : tab}`,
     serverPage: page,
     totalPages,
@@ -2142,18 +2376,38 @@ export function OrdersCenter({
             </div>
           )}
 
-          {storefrontInbox && (
-            <div className="orders-channel-rail">
-              {/* Antes da central de pedidos de proposito: o que chegou pelo
-                  link ainda NAO e pedido, e cada minuto parado aqui e um
-                  cliente esperando sem resposta. */}
-              <StorefrontInbox
-                token={token}
-                canReview={storefrontInbox.canReview}
-                storeSlug={storefrontInbox.storeSlug}
-              />
-            </div>
-          )}
+          {/*
+           * OS PEDIDOS DO LINK NAO LIDOS NAO VIRAM "NADA ESPERANDO" (P0-08,
+           * agora na fila). A caixa "Pedidos do link" saiu da tela: o ticket
+           * e linha da fila. Quando a leitura dele falha, a fila nao pode
+           * parecer completa -- o numero das abas some (orders-queue-tickets)
+           * e esta faixa diz o que falta, com a hora da ultima lista boa e o
+           * caminho de volta. Com o dado velho, a mesma faixa diz que e
+           * passado. Sem permissao nao ha leitura, e nada aparece.
+           */}
+          {ticketsFailedHard || ticketsDegraded ? (
+            <p className="orders-brand-strip is-urgent" role="alert">
+              <span>
+                {ticketsFailedHard
+                  ? t("orders.storefrontInbox.loadFailed")
+                  : t("orders.storefrontInbox.staleWarn")}
+                {ticketsLastSync > 0
+                  ? ` ${t("orders.storefrontInbox.lastSync", {
+                      timestamp: formatOrderTime(
+                        new Date(ticketsLastSync).toISOString(),
+                      ),
+                    })}`
+                  : null}
+              </span>
+              <button
+                type="button"
+                disabled={ticketsRead.fetching}
+                onClick={() => ticketsRead.refetch()}
+              >
+                {t("orders.storefrontInbox.retry")}
+              </button>
+            </p>
+          ) : null}
           <RemoteDataBoundary
             state={ordersState}
             updatedAt={ordersUpdatedAt}
@@ -2166,6 +2420,8 @@ export function OrdersCenter({
               <OrdersList
                 groups={tabGroups}
                 selectedOrderId={selectedOrderId}
+                selectedTicketId={selectedTicketId}
+                ticketFailures={ticketFailures}
                 now={now}
                 loading={listQuery.isLoading}
                 scheduledByOrderId={scheduledByOrderId}
@@ -2194,6 +2450,7 @@ export function OrdersCenter({
                 layoutKey={`${listLayoutKey}|${searching ? "*" : tab}|${queue.page}`}
                 settled={listSettled}
                 onSelect={selectOrder}
+                onSelectTicket={selectTicket}
               />
 
               {/* "Pagina X de Y · N pedidos": as paginas sao as da coluna, o N
@@ -2320,6 +2577,46 @@ export function OrdersCenter({
           )}
         </div>
         <div className="orders-detail-column">
+          {/*
+           * O TICKET ABERTO: comanda e acao proprias, nunca um pedido falso.
+           * Aceito, ele vira pedido e a coluna passa a mostrar o pedido novo
+           * (com o aviso da praca, quando o servidor mandou um, no proprio
+           * pedido). Recusado ou decidido em outra tela, ele sai da fila e a
+           * coluna volta ao vazio.
+           */}
+          {selectedTicket ? (
+            <Suspense fallback={null}>
+              <StorefrontTicketSheet
+                key={selectedTicket.ticket.id}
+                token={token}
+                ticket={selectedTicket.ticket}
+                scheduled={selectedTicket.scheduled}
+                canReview={canReviewTickets}
+                storeSlug={storefrontInbox?.storeSlug ?? null}
+                now={now}
+                onClose={() => setSelection(null)}
+                failure={ticketFailures.get(selectedTicket.ticket.id) ?? null}
+                onFailure={(text) =>
+                  setTicketFailure(selectedTicket.ticket.id, text)
+                }
+                onAccepted={({ result, ticket: accepted }) => {
+                  setTicketFailure(accepted.id, null);
+                  if (result.stationNotice) {
+                    setLanding({
+                      orderId: result.orderId,
+                      tone: "warn",
+                      text: result.stationNotice,
+                    });
+                  }
+                  // So segue para o pedido novo quem ainda esta no ticket.
+                  const current = selectionRef.current;
+                  if (current?.kind === "ticket" && current.id === accepted.id) {
+                    setSelectedOrderId(result.orderId);
+                  }
+                }}
+              />
+            </Suspense>
+          ) : (
           <RemoteDataBoundary
             state={detailState}
             updatedAt={detailQuery.dataUpdatedAt}
@@ -2368,6 +2665,7 @@ export function OrdersCenter({
               }}
             />
           </RemoteDataBoundary>
+          )}
         </div>
       </div>
       {/*

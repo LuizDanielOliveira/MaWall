@@ -833,6 +833,24 @@ export function ticketNextAction(input: TicketNextActionInput): OrderNextAction 
       concludes: false,
     };
   }
+  /*
+   * O AGENDADO QUE JA ENTROU NA FILA DE AGORA (o servidor o promove quando
+   * falta o tempo de preparo) continua com HORA MARCADA. "ha N min" contado da
+   * criacao (que pode ser de dias atras) seria falso, e um pedido para outra
+   * hora no meio da fila de agora sem a hora a vista e o que faz a cozinha
+   * produzir cedo demais. Sem relogio aqui: a linha e a coluna dizem a hora
+   * marcada.
+   */
+  if (input.ticket.scheduledFor) {
+    return {
+      group: "decidir",
+      kind: "ticket",
+      labelKey: "orders.nextAction.accept",
+      tone: "brand",
+      clock: null,
+      concludes: false,
+    };
+  }
   return {
     group: "decidir",
     kind: "ticket",

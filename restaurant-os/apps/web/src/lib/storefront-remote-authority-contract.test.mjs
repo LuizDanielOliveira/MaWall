@@ -43,8 +43,17 @@ const readFileSync = (alvo, opcoes) => {
 const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 
-const inbox = read("../features/commerce/StorefrontInbox.tsx");
-const inboxCss = read("../features/commerce/storefront-inbox.css");
+/*
+ * A caixa "Pedidos do link" saiu da tela na Onda 2: o pedido do link que
+ * espera aceite e uma linha da fila de Pedidos. O P0-08 mudou de dono junto:
+ * a leitura com autoridade e `use-storefront-tickets.ts`, o numero que so
+ * existe com resposta boa e fresca e `orders-queue-tickets.ts`, e a falha
+ * dita como falha e a faixa da propria fila (`OrdersCenter.tsx`).
+ */
+const tickets = read("../components/orders/use-storefront-tickets.ts");
+const queueTickets = read("../components/orders/orders-queue-tickets.ts");
+const ordersCenter = read("../components/orders/OrdersCenter.tsx");
+const stripCss = read("../components/layout/brand-switcher.css");
 const alert = read("../features/commerce/StorefrontAlert.tsx");
 const alertCss = read("../features/commerce/storefront-alert.css");
 const ptBR = readCatalogSource("pt-BR");
@@ -105,55 +114,38 @@ test("nenhuma familia de falha alcanca 'ready-empty' com os parametros da caixa"
   );
 });
 
-test("a caixa de entrada usa o kernel e so imprime o vazio em 'ready-empty'", () => {
-  assert.ok(has(inbox, "deriveRemoteDataState({"), "caixa fora do kernel");
-  assert.ok(has(inbox, "signals: [inbox],"));
-  assert.ok(has(inbox, "staleAfterMs: 45_000,"));
+test("a fila le os pedidos do link pelo kernel e so conta o vazio com sucesso fresco", () => {
+  assert.ok(has(tickets, "deriveRemoteDataState({"), "a leitura saiu do kernel");
+  assert.ok(has(tickets, "signals: [nowQuery],"));
+  assert.ok(has(tickets, "staleAfterMs: NOW_STALE_AFTER_MS,"));
+  assert.ok(has(tickets, "const NOW_STALE_AFTER_MS = 45_000;"), "a janela da fila de agora mudou");
 
-  // A condicao dishonesta morreu...
-  assert.ok(
-    !has(inbox, "!isLoading && tickets.length === 0"),
-    "a condicao antiga (falha vira vazio) nao pode voltar",
-  );
-  // ...e o texto do vazio vem DEPOIS do gate de sucesso fresco.
-  //
-  // O texto saiu do TSX para o catalogo em 12/09/2026, quando a fila vazia
-  // virou uma linha com a frase curta: a MESMA afirmacao, agora pelas chaves
-  // `empty` (cartao aberto) e `emptyShort` (linha quieta). A PRIMEIRA
-  // aparicao de cada uma precisa estar atras do gate, e as duas precisam
-  // dizer o vazio no catalogo.
-  const gate = inbox.indexOf('remoteState === "ready-empty"');
-  assert.ok(gate > -1, "falta o gate ready-empty");
-  for (const key of ["empty", "emptyShort"]) {
-    const copy = inbox.indexOf(`t("orders.storefrontInbox.${key}")`);
-    assert.ok(copy > -1, `falta o texto do vazio (${key})`);
-    assert.ok(gate < copy, `o vazio (${key}) precisa estar atras do gate ready-empty`);
-  }
-  assert.match(ptBR, /\n\s+empty:\s+"Nenhum pedido aguardando\. /);
-  assert.match(ptBR, /\n\s+emptyShort: "Nenhum pedido aguardando\."/);
-
-  // E a falha dura vem ANTES do vazio: erro nunca cai no caminho feliz.
-  const hard = inbox.indexOf("if (failedHard)");
-  assert.ok(hard > -1 && hard < gate, "falha dura decide antes do vazio");
+  // A condicao dishonesta (falha vira vazio) nao volta: o ticket so entra no
+  // numero da aba com a leitura com autoridade (`ready`/`ready-empty`), e
+  // "nenhum pedido" so aparece com o numero exato em zero.
+  assert.ok(has(queueTickets, "if (!input.authorityKnown) return null;"));
+  assert.ok(has(ordersCenter, "authorityKnown: isRemoteAuthorityKnown(ticketsRead.nowState),"));
+  assert.ok(has(ordersCenter, "queueCount !== 0\n                    ? null"));
 });
 
 test("a falha aparece como falha: role=alert, retry no refetch, ultima sincronizacao", () => {
-  assert.ok(has(inbox, '<div className="sfi__load-failed" role="alert">'));
-  assert.ok(has(inbox, 't("orders.storefrontInbox.loadFailed")'));
-  assert.ok(has(inbox, 't("orders.storefrontInbox.retry")'));
-  assert.ok(has(inbox, "onClick={() => void inbox.refetch()}"));
+  assert.ok(has(ordersCenter, '<p className="orders-brand-strip is-urgent" role="alert">'));
+  assert.ok(has(ordersCenter, 't("orders.storefrontInbox.loadFailed")'));
+  assert.ok(has(ordersCenter, 't("orders.storefrontInbox.retry")'));
+  assert.ok(has(ordersCenter, "onClick={() => ticketsRead.refetch()}"));
   assert.ok(
-    has(inbox, 't("orders.storefrontInbox.lastSync", {'),
+    has(ordersCenter, 't("orders.storefrontInbox.lastSync", {'),
     "a hora da ultima lista boa precisa aparecer",
   );
   assert.ok(
-    has(inbox, "const lastSyncAt = inbox.dataUpdatedAt;"),
+    has(tickets, "nowUpdatedAt: nowQuery.dataUpdatedAt,"),
     "a hora vem do dataUpdatedAt do proprio query",
   );
+  // A falha dura decide antes do dado velho.
+  assert.ok(has(ordersCenter, 'state === "failed" || state === "unavailable" || state === "forbidden",'));
 
-  // Visualmente distinto, na paleta de perigo/aviso — nunca o cinza do vazio.
-  assert.match(inboxCss, /\.sfi__load-failed\s*\{[^}]*--ros-danger/s);
-  assert.match(inboxCss, /\.sfi__degraded\s*\{[^}]*--ros-warning/s);
+  // Visualmente distinto, na paleta de aviso — nunca o cinza do vazio.
+  assert.match(stripCss, /\.orders-brand-strip\.is-urgent\s*\{[^}]*--ros-warning/s);
 });
 
 test("cache vivo sobrevive a falha de disponibilidade como degradado, nunca como fresco", () => {
@@ -169,9 +161,9 @@ test("cache vivo sobrevive a falha de disponibilidade como degradado, nunca como
     ),
     "stale-refetch",
   );
-  // Tela: a faixa degradada existe, avisa e oferece o retry.
-  assert.ok(has(inbox, '<div className="sfi__degraded" role="alert">'));
-  assert.ok(has(inbox, 't("orders.storefrontInbox.staleWarn")'));
+  // Tela: a faixa da fila avisa que e passado e oferece o retry.
+  assert.ok(has(ordersCenter, "{ticketsFailedHard || ticketsDegraded ? ("));
+  assert.ok(has(ordersCenter, 't("orders.storefrontInbox.staleWarn")'));
 });
 
 test("a campainha nao devolve null em falha: estado degradado por fonte", () => {

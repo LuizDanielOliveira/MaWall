@@ -497,6 +497,12 @@
   color: var(--ros-danger-strong);
 }
 
+/* O pedido do link esperando aceite: "ha 3 min" na cor da marca, como o
+   prazo do aceite do iFood (prototipo `lj-novo`). E o cliente esperando. */
+.orders-center .order-row-right > .order-row-clock[data-tone="brand"] {
+  color: var(--ros-brand-strong);
+}
+
 /* A situacao sem relogio: na fila so ALERTA e PERIGO tem cor (prototipo
    `noite-cheia`). Andamento, sucesso e o tom "brand" da tabela (que continua
    vindo dela; quatro testes o afirmam) falam na tinta da propria linha, so
