@@ -193,7 +193,8 @@ test("pago no link: carimbo de pago, a espera grande e UM principal", async (t) 
   assert.equal(h.texto(".order-paper .order-stamp"), "PAGO NO LINK");
   assert.equal(h.document.querySelector(".order-paper .order-stamp")?.getAttribute("data-tone"), "success");
   assert.equal(h.texto(".order-action-eyebrow"), "Esperando há");
-  assert.equal(h.texto(".order-action-big"), "3min");
+  // O mesmo formato do numero grande do pedido ("3 min"), nao "3min".
+  assert.equal(h.texto(".order-action-big"), "3 min");
   assert.deepEqual(h.lideres(), ["Aceitar e enviar à cozinha"]);
   assert.ok(h.botao("Avisar cliente"), "o aviso ao cliente sumiu");
   assert.ok(h.botao("Recusar"), "a recusa sumiu");

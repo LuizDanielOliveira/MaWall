@@ -152,9 +152,11 @@ export function StorefrontTicketSheet({
     0,
   );
   const fee = ticket.deliveryFeeCents ?? 0;
+  // Minutos inteiros, truncados: o MESMO numero da linha da fila ("ha 6 min")
+  // e o mesmo formato do numero grande do pedido ("6 min", nao "6min").
   const waitedMinutes = Math.max(
     0,
-    (now - Date.parse(ticket.createdAt)) / 60_000,
+    Math.floor((now - Date.parse(ticket.createdAt)) / 60_000),
   );
   const scheduledAt = ticket.scheduledFor ?? null;
   const scheduledToday =
@@ -173,7 +175,10 @@ export function StorefrontTicketSheet({
       }
     : {
         eyebrow: t("orders.ticketSheet.waiting"),
-        value: formatElapsed(waitedMinutes),
+        value:
+          waitedMinutes < 60
+            ? t("orders.detail.lead.minutes", { count: waitedMinutes })
+            : formatElapsed(waitedMinutes),
       };
   const pickup = ticket.channel !== "DELIVERY";
   const pathSteps: Array<{ key: string; label: string }> = [
