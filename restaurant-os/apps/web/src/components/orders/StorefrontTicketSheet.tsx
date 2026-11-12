@@ -56,6 +56,8 @@ export function StorefrontTicketSheet({
   now,
   onClose,
   onAccepted,
+  failure,
+  onFailure,
 }: {
   token: string | null;
   ticket: PublicOrderTicket;
@@ -70,9 +72,16 @@ export function StorefrontTicketSheet({
     result: StorefrontAcceptResult;
     ticket: PublicOrderTicket;
   }) => void;
+  /**
+   * A falha da decisao DESTE ticket. Mora na Central, por id do ticket, e nao
+   * aqui: a resposta pode chegar depois de o operador trocar de ticket ou
+   * fechar a coluna (o componente ja desmontou), e a falha nao pode sumir.
+   */
+  failure: string | null;
+  /** Guarda (ou limpa, com `null`) a falha deste ticket na Central. */
+  onFailure: (text: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const [failure, setFailure] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const rejectButtonRef = useRef<HTMLButtonElement>(null);
@@ -82,11 +91,11 @@ export function StorefrontTicketSheet({
     token,
     canReview,
     onAccepted: ({ result, ticket: accepted }) => {
-      setFailure(null);
+      onFailure(null);
       onAccepted({ result, ticket: accepted });
     },
     onAcceptFailed: (error: unknown) => {
-      setFailure(
+      onFailure(
         error instanceof Error
           ? error.message
           : "Nao foi possivel aceitar o pedido.",
@@ -95,10 +104,10 @@ export function StorefrontTicketSheet({
     onRejected: () => {
       setRejecting(false);
       setReason("");
-      setFailure(null);
+      onFailure(null);
     },
     onRejectFailed: (error: unknown) => {
-      setFailure(
+      onFailure(
         error instanceof Error
           ? error.message
           : "Nao foi possivel recusar o pedido.",
@@ -106,11 +115,11 @@ export function StorefrontTicketSheet({
     },
   });
 
-  // Outro ticket na coluna: nada do anterior fica (motivo, erro, formulario).
+  // Outro ticket na coluna: nada do anterior fica (motivo, formulario). A
+  // falha e do ticket, nao da coluna: ela continua guardada na Central.
   useEffect(() => {
     setRejecting(false);
     setReason("");
-    setFailure(null);
   }, [ticket.id]);
 
   // Sem permissao, o formulario aberto fecha (a chamada ja nao sairia).
@@ -370,7 +379,7 @@ export function StorefrontTicketSheet({
                   <button
                     type="button"
                     className="order-detail-action-error-dismiss"
-                    onClick={() => setFailure(null)}
+                    onClick={() => onFailure(null)}
                   >
                     {t("common.dismiss")}
                   </button>
@@ -462,7 +471,7 @@ export function StorefrontTicketSheet({
                         disabled={busy}
                         onClick={() => {
                           if (busy) return;
-                          setFailure(null);
+                          onFailure(null);
                           accept.mutate(ticket);
                         }}
                       >
@@ -492,7 +501,7 @@ export function StorefrontTicketSheet({
                       className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
                       disabled={busy}
                       onClick={() => {
-                        setFailure(null);
+                        onFailure(null);
                         setRejecting(true);
                       }}
                     >

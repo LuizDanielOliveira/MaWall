@@ -542,6 +542,34 @@ export function OrdersCenter({
   const [selection, setSelection] = useState<
     { kind: "order" | "ticket"; id: string } | null
   >(null);
+  /*
+   * A selecao DE AGORA, para a resposta que chega depois: o aceite de um
+   * ticket so leva a coluna ao pedido novo se aquele ticket AINDA esta aberto.
+   * Quem ja tocou outro ticket (ou fechou a coluna) nao pode ser arrastado.
+   */
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  /*
+   * A FALHA DA DECISAO DE UM TICKET, por id do ticket. Mora aqui, e nao na
+   * coluna do ticket: a resposta do aceite ou da recusa pode chegar depois de
+   * a coluna desmontar, e a falha tem de continuar a vista -- na linha do
+   * ticket e na coluna dele quando ele for reaberto. Sai quando o operador
+   * dispensa, quando a decisao seguinte da certo, ou com o ticket.
+   */
+  const [ticketFailures, setTicketFailures] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
+  const setTicketFailure = useCallback(
+    (ticketId: string, text: string | null) =>
+      setTicketFailures((current) => {
+        if (!text && !current.has(ticketId)) return current;
+        const next = new Map(current);
+        if (text) next.set(ticketId, text);
+        else next.delete(ticketId);
+        return next;
+      }),
+    [],
+  );
   const selectedOrderId = selection?.kind === "order" ? selection.id : null;
   const selectedTicketId = selection?.kind === "ticket" ? selection.id : null;
   const setSelectedOrderId = useCallback(
@@ -2393,6 +2421,7 @@ export function OrdersCenter({
                 groups={tabGroups}
                 selectedOrderId={selectedOrderId}
                 selectedTicketId={selectedTicketId}
+                ticketFailures={ticketFailures}
                 now={now}
                 loading={listQuery.isLoading}
                 scheduledByOrderId={scheduledByOrderId}
@@ -2566,7 +2595,12 @@ export function OrdersCenter({
                 storeSlug={storefrontInbox?.storeSlug ?? null}
                 now={now}
                 onClose={() => setSelection(null)}
-                onAccepted={({ result }) => {
+                failure={ticketFailures.get(selectedTicket.ticket.id) ?? null}
+                onFailure={(text) =>
+                  setTicketFailure(selectedTicket.ticket.id, text)
+                }
+                onAccepted={({ result, ticket: accepted }) => {
+                  setTicketFailure(accepted.id, null);
                   if (result.stationNotice) {
                     setLanding({
                       orderId: result.orderId,
@@ -2574,7 +2608,11 @@ export function OrdersCenter({
                       text: result.stationNotice,
                     });
                   }
-                  setSelectedOrderId(result.orderId);
+                  // So segue para o pedido novo quem ainda esta no ticket.
+                  const current = selectionRef.current;
+                  if (current?.kind === "ticket" && current.id === accepted.id) {
+                    setSelectedOrderId(result.orderId);
+                  }
                 }}
               />
             </Suspense>

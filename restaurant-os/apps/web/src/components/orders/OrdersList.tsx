@@ -83,6 +83,7 @@ export function OrdersList({
   groups,
   selectedOrderId,
   selectedTicketId = null,
+  ticketFailures,
   now,
   loading,
   scheduledByOrderId,
@@ -103,6 +104,8 @@ export function OrdersList({
   selectedOrderId: string | null;
   /** O ticket do link aberto na coluna da acao (id do TICKET). */
   selectedTicketId?: string | null;
+  /** A decisao que falhou, por id do TICKET (fica na linha dele). */
+  ticketFailures?: ReadonlyMap<string, string>;
   now: number;
   loading: boolean;
   /**
@@ -265,6 +268,7 @@ export function OrdersList({
                           entry={row.entry}
                           selected={selectedTicketId === row.entry.ticket.id}
                           now={now}
+                          failure={ticketFailures?.get(row.entry.ticket.id) ?? null}
                           onSelect={onSelectTicket ?? noop}
                         />
                       );

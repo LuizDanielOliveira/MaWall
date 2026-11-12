@@ -118,13 +118,26 @@ async function montar(t, { props = {}, acoes = {} } = {}) {
     onClose() {},
     onAccepted: (input) => aceitos.push(input),
   };
+  // A Central guarda a falha por ticket; aqui, um anfitriao faz esse papel.
+  const falhas = [];
+  function Anfitriao(sheetProps) {
+    const [failure, setFailure] = React.useState(null);
+    return React.createElement(StorefrontTicketSheet, {
+      ...sheetProps,
+      failure,
+      onFailure: (text) => {
+        falhas.push(text);
+        setFailure(text);
+      },
+    });
+  }
   const render = async (extra) => {
     await React.act(async () => {
       root.render(
         React.createElement(
           QueryClientProvider,
           { client: queryClient },
-          React.createElement(StorefrontTicketSheet, { ...base, ...props, ...extra }),
+          React.createElement(Anfitriao, { ...base, ...props, ...extra }),
         ),
       );
     });
@@ -167,7 +180,12 @@ async function montar(t, { props = {}, acoes = {} } = {}) {
     });
   };
   const lideres = () => [...document.querySelectorAll("[data-lead-action]")].map((node) => node.textContent.trim());
-  return { document, chamadas, aceitos, render, flush, esperar, texto, botao, clicar, digitar, lideres };
+  // Fecha a coluna (troca de ticket, fechar) com o cliente do react-query vivo.
+  const fecharColuna = () =>
+    React.act(async () => {
+      root.render(React.createElement(QueryClientProvider, { client: queryClient }, null));
+    });
+  return { document, chamadas, aceitos, falhas, fecharColuna, render, flush, esperar, texto, botao, clicar, digitar, lideres };
 }
 
 test("pago no link: carimbo de pago, a espera grande e UM principal", async (t) => {
@@ -270,8 +288,30 @@ test("aceite que falha: a falha fica na coluna ate ser dispensada", async (t) =>
   await h.esperar(() => h.document.querySelector('.order-detail-action-error[role="alert"]'), "a falha nao apareceu");
   assert.ok((h.texto(".order-detail-action-error span") ?? "").includes("ja foi aceito"));
   assert.equal(h.aceitos.length, 0);
+  // A falha foi entregue a Central (que a guarda por ticket), nao so desenhada.
+  assert.ok(h.falhas.some((text) => (text ?? "").includes("ja foi aceito")), "a falha nao chegou a Central");
   await h.clicar(h.botao("Dispensar"));
   assert.ok(!h.document.querySelector(".order-detail-action-error"), "a falha nao saiu ao dispensar");
+});
+
+test("a resposta que chega com a coluna fechada ainda entrega a falha a Central", async (t) => {
+  let falhar;
+  const h = await montar(t, {
+    acoes: {
+      accept: () => new Promise((_, reject) => {
+        falhar = () => reject(new Error("Este pedido ja foi aceito."));
+      }),
+    },
+  });
+  await h.clicar(h.botao("Aceitar e enviar à cozinha"));
+  await h.esperar(() => typeof falhar === "function", "o aceite nao saiu");
+  await h.fecharColuna();
+  assert.ok(!h.document.querySelector(".order-action"), "a coluna nao fechou");
+  falhar();
+  await h.esperar(
+    () => h.falhas.some((text) => (text ?? "").includes("ja foi aceito")),
+    "a falha morreu com a coluna fechada",
+  );
 });
 
 test("recusar: motivo de 3 letras, a frase aparada, e Cancelar devolve o foco", async (t) => {

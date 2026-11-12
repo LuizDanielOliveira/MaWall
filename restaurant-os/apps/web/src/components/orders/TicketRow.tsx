@@ -32,11 +32,18 @@ export const TicketRow = memo(function TicketRow({
   entry,
   selected,
   now,
+  failure = null,
   onSelect,
 }: {
   entry: QueueTicket;
   selected: boolean;
   now: number;
+  /**
+   * A decisao deste ticket falhou (o aceite ou a recusa responderam com erro,
+   * talvez depois de o operador ter saido dele). Fica na linha ate o operador
+   * dispensar na coluna do ticket.
+   */
+  failure?: string | null;
   /** Recebe o id do TICKET: a mesma funcao para todas as linhas. */
   onSelect: (ticketId: string) => void;
 }) {
@@ -73,6 +80,16 @@ export const TicketRow = memo(function TicketRow({
       <span className="order-row-line">
         <span className="order-row-lead">
           <span className="order-row-name">{ticket.customerName}</span>
+          {failure ? (
+            <span
+              className="order-row-landed"
+              data-tone="warn"
+              role="status"
+              title={failure}
+            >
+              {failure}
+            </span>
+          ) : null}
         </span>
         <span className="order-row-right">
           {clock ? (

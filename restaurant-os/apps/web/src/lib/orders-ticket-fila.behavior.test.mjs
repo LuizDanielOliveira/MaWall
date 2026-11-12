@@ -484,6 +484,12 @@ test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque
     );
     // O agendado ja promovido para a fila de agora: a hora marcada, nunca o
     // "ha N min" contado da criacao.
+    // A falha da decisao fica na linha do ticket.
+    await view.render({ ...props, ticketFailures: new Map([["t1", "Este pedido ja foi aceito."]]) });
+    const comFalha = view.element.querySelector('.order-row[data-flip-id="ticket:t1"] .order-row-landed[data-tone="warn"]');
+    assert.ok(comFalha, "a falha do ticket nao apareceu na linha");
+    assert.equal(comFalha.textContent, "Este pedido ja foi aceito.");
+    await view.render(props);
     const promovidoGroups = withTicketRows([], queueTicketsOf({
       now: [ticket("t9", 2 * 24 * 60, { scheduledFor: new Date(NOW + 30 * 60_000).toISOString() })],
       scheduled: [],
@@ -533,6 +539,42 @@ test("Central: o ticket aberto ganha a coluna propria; aceito, a coluna abre o p
     assert.equal(h.seen.list.landing?.orderId, "cozinha");
     assert.equal(h.seen.list.landing?.text, "Comanda saiu no Bar", "o aviso da praca nao ficou no pedido");
     await waitFor(() => h.seen.sheet === null, "a coluna do ticket ficou depois do aceite");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("Central: a resposta do aceite que chega depois de trocar de ticket nao rouba a selecao; a falha fica na linha", async () => {
+  const h = await mountOrders([order("cozinha", "IN_PREPARATION", 4)], {
+    now: [ticket("t1", 3), ticket("t2", 8)],
+  });
+  try {
+    await waitFor(() => h.ticketIds().length === 2, "os tickets nao entraram");
+    await act(async () => h.seen.list.onSelectTicket("t1"));
+    await waitFor(() => h.seen.sheet?.ticket.id === "t1", "a coluna do t1 nao abriu");
+    const doT1 = h.seen.sheet;
+    // O operador toca outro ticket antes de a resposta do t1 chegar.
+    await act(async () => h.seen.list.onSelectTicket("t2"));
+    await waitFor(() => h.seen.sheet?.ticket.id === "t2", "a coluna do t2 nao abriu");
+    await act(async () =>
+      doT1.onAccepted({ result: { ticketId: "t1", orderId: "cozinha" }, ticket: doT1.ticket }),
+    );
+    await h.settle();
+    assert.equal(h.seen.list.selectedTicketId, "t2", "a resposta atrasada roubou a selecao");
+    assert.equal(h.seen.list.selectedOrderId, null);
+    // A falha de uma decisao que chega com o ticket ja fechado nao some: fica
+    // guardada por ticket, aparece na linha e volta quando ele e reaberto.
+    await act(async () => doT1.onFailure("Este pedido ja foi aceito."));
+    await h.settle();
+    assert.equal(h.seen.list.ticketFailures?.get("t1"), "Este pedido ja foi aceito.", "a falha do t1 sumiu");
+    assert.equal(h.seen.sheet.failure, null, "a falha do t1 apareceu na coluna do t2");
+    await act(async () => h.seen.list.onSelectTicket("t1"));
+    await waitFor(() => h.seen.sheet?.ticket.id === "t1", "o t1 nao reabriu");
+    assert.equal(h.seen.sheet.failure, "Este pedido ja foi aceito.", "a falha nao voltou com o ticket");
+    // Dispensada, ela sai da linha.
+    await act(async () => h.seen.sheet.onFailure(null));
+    await h.settle();
+    assert.equal(h.seen.list.ticketFailures?.has("t1"), false);
   } finally {
     await h.cleanup();
   }
