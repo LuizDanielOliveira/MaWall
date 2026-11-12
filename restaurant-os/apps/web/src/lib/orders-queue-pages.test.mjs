@@ -17,6 +17,7 @@ const {
   QUEUE_TABS,
   exactQueueCounts,
   groupsOfTab,
+  isViewUnsupported,
   paginateQueue,
   queueGroupsOf,
   searchQueueCount,
@@ -221,3 +222,30 @@ test("com o recorte do servidor, o numero e o total de cada recorte; Agora e Age
   assert.equal(withQueueView(page, undefined).queueView, null);
   assert.ok(!("queueView" in page), "a marca alterou a resposta original");
 });
+
+test("so o 400 do parametro desconhecido e 'API antiga'; outro 400, outro status ou erro de rede, nao", () => {
+  const erro = (status, payload) => Object.assign(new Error("x"), { status, payload });
+  // O corpo do ValidationPipe da API sem `view` (forbidNonWhitelisted).
+  assert.equal(
+    isViewUnsupported(erro(400, { statusCode: 400, message: ["property view should not exist"], error: "Bad Request" })),
+    true,
+  );
+  // Junto de outro parametro recusado, ainda e a API antiga.
+  assert.equal(
+    isViewUnsupported(erro(400, { message: ["property foo should not exist", "property view should not exist"] })),
+    true,
+  );
+  assert.equal(isViewUnsupported(erro(400, { message: "property view should not exist" })), true);
+  // Os 400 do servidor NOVO tem outra causa.
+  assert.equal(isViewUnsupported(erro(400, { code: "ORDER_VIEW_REQUIRES_FROM", message: "O recorte view exige o inicio do periodo (from)." })), false);
+  assert.equal(isViewUnsupported(erro(400, { code: "ORDER_CURSOR_VIEW_UNSUPPORTED", message: "x" })), false);
+  assert.equal(isViewUnsupported(erro(400, { message: ["view must be one of the following values: open, done"] })), false);
+  // Outro parametro desconhecido nao e o `view`.
+  assert.equal(isViewUnsupported(erro(400, { message: ["property foo should not exist"] })), false);
+  // A mesma frase com outro status, sem corpo, ou nada de erro.
+  assert.equal(isViewUnsupported(erro(500, { message: ["property view should not exist"] })), false);
+  assert.equal(isViewUnsupported(erro(400, null)), false);
+  assert.equal(isViewUnsupported(new Error("property view should not exist")), false);
+  assert.equal(isViewUnsupported(null), false);
+});
+

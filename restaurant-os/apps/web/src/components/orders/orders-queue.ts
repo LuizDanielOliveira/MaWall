@@ -201,6 +201,29 @@ export function viewOfTab(tab: QueueTab): QueueView {
 }
 
 /**
+ * A API ANTIGA RECUSOU O RECORTE (Onda 2, PR B)?
+ *
+ * O servidor recusa parametro que nao conhece (`ValidationPipe` com
+ * `forbidNonWhitelisted`): uma API sem `view` responde 400 com
+ * "property view should not exist". So ESSE 400 e "API antiga". Um 400 de
+ * outra causa -- o `view` sem `from` (`ORDER_VIEW_REQUIRES_FROM`), com cursor
+ * (`ORDER_CURSOR_VIEW_UNSUPPORTED`) ou com valor invalido -- e erro de
+ * verdade e segue o caminho de erro de sempre.
+ */
+export function isViewUnsupported(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { status, payload } = error as { status?: unknown; payload?: unknown };
+  if (status !== 400 || !payload || typeof payload !== "object") return false;
+  const message = (payload as { message?: unknown }).message;
+  const lines: unknown[] = Array.isArray(message) ? message : [message];
+  return lines.some(
+    (line) =>
+      typeof line === "string" &&
+      line.trim() === "property view should not exist",
+  );
+}
+
+/**
  * A resposta guarda o recorte que pediu (`null` = sem recorte). O
  * react-query mostra a resposta da chave anterior enquanto a nova chega: sem
  * esta marca, o total de Agora viraria o numero de Concluidos na troca de aba.

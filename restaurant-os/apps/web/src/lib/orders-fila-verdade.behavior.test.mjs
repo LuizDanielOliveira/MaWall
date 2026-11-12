@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
-import { assertViewAccepted, inQueueView } from "./test-support/orders-queue-view-fake.mjs";
+import {
+  assertViewAccepted,
+  inQueueView,
+  legacyViewRejection,
+  otherViewRejection,
+} from "./test-support/orders-queue-view-fake.mjs";
 
 /*
  * A FILA DIZ A VERDADE (Onda 1, passe de acabamento).
@@ -61,7 +66,7 @@ const delivered = (count, from = 1) =>
   Array.from({ length: count }, (_, index) => order(`c${index + 1}`, "DELIVERED", from + index));
 
 /** O servidor de mentira: filtra, ordena e pagina como `GET /orders`. */
-function server(all, { lateCount = 0, awaiting = 0, disputes = 0 } = {}) {
+function server(all, { lateCount = 0, awaiting = 0, disputes = 0, viewRejection = null } = {}) {
   const calls = [];
   const summaryCalls = [];
   const matches = (query) => (row) =>
@@ -72,6 +77,7 @@ function server(all, { lateCount = 0, awaiting = 0, disputes = 0 } = {}) {
   const transport = {
     async orders(_token, query) {
       calls.push(query);
+      if (query.view && viewRejection) throw viewRejection();
       assertViewAccepted(query);
       const rows = all.filter(matches(query));
       const recent = (a, b) => b.createdAt.localeCompare(a.createdAt);
@@ -88,6 +94,7 @@ function server(all, { lateCount = 0, awaiting = 0, disputes = 0 } = {}) {
     },
     async ordersSummary(_token, query) {
       summaryCalls.push(query);
+      if (query.view && viewRejection) throw viewRejection();
       assertViewAccepted(query);
       const byStatus = {};
       const scoped = all.filter(matches(query));
@@ -217,6 +224,7 @@ async function mountOrders(all, options = {}) {
     calls,
     summaryCalls,
     client,
+    properties,
     lastList,
     ids,
     counts,
@@ -637,3 +645,80 @@ test("I9: o cancelamento pedido pelo cliente, lido da lista, abre 'Precisa de vo
     await h.cleanup();
   }
 });
+
+/*
+ *  I10. API ANTIGA (um retorno do servidor a versao anterior): o 400
+ *       "property view should not exist" poe a fila na regra de antes -- sem
+ *       `view`, numero so quando exato -- e ela nao fica pedindo `view` em
+ *       laco. Um 400 de outra causa nao e "API antiga".
+ */
+test("I10: o 400 da API antiga poe a fila na regra de antes, uma vez so, sem laco", async () => {
+  const pedidos = [...delivered(30), order("velho", "IN_PREPARATION", 300)];
+  const h = await mountOrders(pedidos, { viewRejection: legacyViewRejection });
+  try {
+    await waitFor(() => h.lastList()?.view === undefined && h.seen.list?.loading === false, "a fila nao caiu na regra de antes");
+    await h.settle();
+    const comView = () => [...h.calls, ...h.summaryCalls].filter((query) => query.view).length;
+    const recusas = comView();
+    // A primeira lista e o resumo de `done`: no maximo uma recusa de cada.
+    assert.ok(recusas >= 1 && recusas <= 2, `pedidos com view: ${recusas}`);
+    // A regra de antes: sort=status poe o ativo antigo na pagina, e os
+    // numeros vem do resumo por status (exatos aqui).
+    assert.equal(h.lastList().sort, "status");
+    assert.ok(h.ids().includes("velho"), `o ativo sumiu: ${h.ids().join(",")}`);
+    assert.deepEqual(h.counts(), { agora: 1, agendados: 0, concluidos: 30 });
+    // Sem laco: trocar de aba, voltar e reler tudo nao pede `view` de novo.
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    await act(async () => h.seen.toolbar.tabs.onSelect("agora"));
+    await act(async () => h.client.invalidateQueries({ queryKey: ["orders"] }));
+    await h.settle();
+    assert.equal(comView(), recusas, "a fila voltou a pedir view a API antiga");
+    assert.equal(h.lastList().view, undefined);
+    // Nenhum aviso flutuante.
+    assert.ok(!h.view.element.querySelector('[role="alert"], .toast, [data-toast]'), "a queda virou aviso");
+    // A PROXIMA VISITA a Pedidos (activationKey novo) tenta o recorte de novo,
+    // uma vez, e volta a regra de antes se a API ainda for a antiga.
+    await h.view.render({ ...h.properties, activationKey: {} });
+    await waitFor(() => comView() > recusas, "a proxima visita nao tentou o recorte de novo");
+    await waitFor(() => h.lastList()?.view === undefined, "a proxima visita ficou presa no recorte");
+    await h.settle();
+    const depoisDaVisita = comView();
+    assert.ok(depoisDaVisita - recusas <= 2, `a nova visita pediu view ${depoisDaVisita - recusas} vezes`);
+    await act(async () => h.client.invalidateQueries({ queryKey: ["orders"] }));
+    await h.settle();
+    assert.equal(comView(), depoisDaVisita, "a nova visita entrou em laco");
+  } finally {
+    await h.cleanup();
+  }
+  // A regra de antes, inteira: com "mais antigos" e a pagina 1 so de
+  // encerrados, Agora fica vazia SEM afirmar "nenhum pedido".
+  const unproven = await mountOrders([...delivered(30, 100), order("novo", "SENT", 1)], { viewRejection: legacyViewRejection });
+  try {
+    await waitFor(() => unproven.lastList()?.view === undefined, "a fila nao caiu na regra de antes");
+    await act(async () => unproven.seen.toolbar.onChange({ sort: "oldest" }));
+    await unproven.settle();
+    assert.deepEqual(unproven.seen.list.groups.map((group) => group.key), []);
+    assert.equal(unproven.seen.list.empty, null, "o vazio afirmou 'nenhum pedido' sem prova");
+    assert.equal(unproven.counts().agora, null);
+  } finally {
+    await unproven.cleanup();
+  }
+});
+
+test("I10: um 400 de outra causa nao e 'API antiga' -- o recorte continua sendo pedido", async () => {
+  const h = await mountOrders([...delivered(2), order("velho", "IN_PREPARATION", 300)], { viewRejection: otherViewRejection });
+  try {
+    await h.settle();
+    assert.ok(h.calls.length > 0 && h.calls.every((query) => query.page === undefined || query.view === "open"), "a fila desistiu do recorte por um 400 qualquer");
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.ok(lastListOf(h, "done"), "a aba Concluidos deixou de pedir o recorte");
+    assert.ok(!h.calls.some((query) => query.page !== undefined && !query.view), "a fila caiu na regra de antes por um 400 de outra causa");
+    // O numero nao e inventado sobre a falha.
+    assert.equal(h.counts().concluidos, null);
+  } finally {
+    await h.cleanup();
+  }
+});
+

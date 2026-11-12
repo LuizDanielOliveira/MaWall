@@ -72,6 +72,7 @@ import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
   attentionInHand,
   exactQueueCounts,
+  isViewUnsupported,
   queueGroupsOf,
   searchQueueCount,
   viewOfTab,
@@ -797,9 +798,30 @@ export function OrdersCenter({
    * A BUSCA nao recorta (ela mostra todos os grupos que casam): sem `view`.
    * O recorte so existe dentro de um periodo -- o servidor recusa `view` sem
    * `from` -- e nunca na paginacao por cursor.
+   *
+   * A API ANTIGA NAO DERRUBA A FILA. O servidor recusa parametro que nao
+   * conhece: um painel novo contra uma API sem `view` (um retorno do servidor
+   * a versao anterior) leva 400 "property view should not exist". Esse 400, e
+   * so ele (`isViewUnsupported`), desliga o recorte NESTA visita: a fila
+   * volta a regra de antes (sem `view`, numero so quando exato), sem aviso
+   * flutuante e sem pedir `view` de novo a cada batida. A proxima visita a
+   * Pedidos (`activationKey` novo) ou a proxima carga da pagina tentam o
+   * recorte outra vez. Outro 400 e erro de verdade, pelo caminho de sempre.
    */
+  const [viewRejectedIn, setViewRejectedIn] = useState<{
+    visit: object | undefined;
+  } | null>(null);
+  const viewSupported =
+    viewRejectedIn === null || viewRejectedIn.visit !== activationKey;
+  const rejectingOldApi = useCallback(
+    (error: unknown): never => {
+      if (isViewUnsupported(error)) setViewRejectedIn({ visit: activationKey });
+      throw error;
+    },
+    [activationKey],
+  );
   const queueView: QueueView | undefined =
-    !searching && periodRange.from ? viewOfTab(tab) : undefined;
+    viewSupported && !searching && periodRange.from ? viewOfTab(tab) : undefined;
   const listQueryParams = useMemo<OrdersQuery>(
     () => ({
       ...periodRange,
@@ -824,7 +846,8 @@ export function OrdersCenter({
     queryFn: () =>
       api
         .orders(token as string, listQueryParams)
-        .then((result) => withQueueView(result, listQueryParams.view)),
+        .then((result) => withQueueView(result, listQueryParams.view))
+        .catch(rejectingOldApi),
     enabled: Boolean(token && canView),
     // Cadencia garantida < staleAfterMs (60s): retaguarda W/2 mesmo com
     // realtime — silencio de eventos nao pode congelar a fila em stale.
@@ -914,7 +937,8 @@ export function OrdersCenter({
     queryFn: () =>
       api
         .ordersSummary(token as string, doneSummaryParams)
-        .then((result) => withQueueView(result, doneSummaryParams.view)),
+        .then((result) => withQueueView(result, doneSummaryParams.view))
+        .catch(rejectingOldApi),
     enabled: Boolean(
       token && canView && queueView === "open" && summaryScope.coversList,
     ),
@@ -931,7 +955,8 @@ export function OrdersCenter({
     queryFn: () =>
       api
         .orders(token as string, openPageParams)
-        .then((result) => withQueueView(result, openPageParams.view)),
+        .then((result) => withQueueView(result, openPageParams.view))
+        .catch(rejectingOldApi),
     enabled: Boolean(token && canView && queueView === "done"),
     refetchInterval: realtimeActive ? 30_000 : 5_000,
     refetchIntervalInBackground: false,

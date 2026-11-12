@@ -59,3 +59,17 @@ export function assertViewAccepted(query) {
     throw badRequest({ code: "ORDER_VIEW_REQUIRES_FROM", message: "view sem from" });
   }
 }
+
+/** O 400 da API ANTIGA (ValidationPipe com `forbidNonWhitelisted`), byte a byte. */
+export function legacyViewRejection() {
+  return badRequest({
+    statusCode: 400,
+    message: ["property view should not exist"],
+    error: "Bad Request",
+  });
+}
+
+/** Um 400 do servidor NOVO por outra causa (o corpo tem `code`). */
+export function otherViewRejection() {
+  return badRequest({ code: "ORDER_VIEW_REQUIRES_FROM", message: "O recorte view exige o inicio do periodo (from)." });
+}
