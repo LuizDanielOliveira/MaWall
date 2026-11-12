@@ -1127,11 +1127,15 @@ test("O2c: a linha e o detalhe perguntam a mesma regra do atraso, e nenhum deles
   const card = readFileSync(new URL("OrderCard.tsx", dir), "utf8");
   const detalhe = readFileSync(new URL("OrderDetailPanel.tsx", dir), "utf8");
   // A linha le a regra unica pelas duas portas dela (a palavra e o tom); o
-  // detalhe, pela regra e pelo tom.
+  // detalhe, pela regra e pelo tom. O tom e UMA funcao (`leadToneOf`, que
+  // sobe o relogio por `delayToneOf`), a mesma nos dois lugares.
   assert.match(card, /\browSaysLate\(nextInput\)/, "linha: largou a regra unica da palavra");
   assert.match(detalhe, /\bdelaySpeechOf\(nextActionInput\)/, "detalhe: largou a regra unica");
+  assert.match(card, /leadToneOf\(next, nextInput, now\)/, "linha: largou o tom unico");
+  assert.match(detalhe, /leadToneOf\(nextAction, nextActionInput, clockNow\)/, "detalhe: largou o tom unico");
   for (const [nome, fonte] of [["linha", card], ["detalhe", detalhe]]) {
-    assert.match(fonte, /\bdelayToneOf\(/, `${nome}: largou o tom unico do atraso`);
+    // Nenhum dos dois volta a montar o tom por fora.
+    assert.doesNotMatch(fonte, /\bdelayToneOf\(|\batLeastTone\(/, `${nome}: o tom voltou a ser montado por fora`);
     // As duas regras antigas nao voltam: a da linha e a do detalhe.
     assert.doesNotMatch(fonte, /situationOutranksDelay/, `${nome}: a regra antiga da linha voltou`);
     assert.doesNotMatch(fonte, /!==\s*"rota"/, `${nome}: o detalhe reescreveu a isencao de rota`);

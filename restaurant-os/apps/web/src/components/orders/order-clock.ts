@@ -1,6 +1,12 @@
 import type { Order } from "../../lib/api";
 import { formatElapsed } from "../../ui/formatters";
-import type { NextActionClock, OrderNextAction } from "./orders-next-action";
+import {
+  atLeastTone,
+  delayToneOf,
+  type NextActionClock,
+  type OrderNextAction,
+  type OrderNextActionInput,
+} from "./orders-next-action";
 import { formatOrderTime, type Translator } from "./orders.utils";
 
 /*
@@ -82,6 +88,24 @@ export function mmss(ms: number) {
 
 export type ClockTone = "plain" | "warning" | "danger";
 
+/**
+ * O TOM DO RELOGIO, num lugar so: a linha (`clockText`), o numero grande
+ * (`clockParts`) e o tom da situacao (`leadToneOf`) leem daqui.
+ */
+export function clockTone(clock: NextActionClock, now: number): ClockTone {
+  if (!clock) return "plain";
+  const at = Date.parse(clock.at);
+  if (!Number.isFinite(at)) return "plain";
+  if (clock.kind === "countdown") {
+    const left = at - now;
+    if (left <= 0) return "danger";
+    return left < 120_000 ? "warning" : "plain";
+  }
+  // 10 min esperando saida deixa de ser espera normal.
+  if (clock.kind === "readySince") return now - at >= 600_000 ? "danger" : "plain";
+  return "plain";
+}
+
 /** O relogio da linha. O modulo puro diz O QUE contar; aqui vira texto. */
 export function clockText(
   t: Translator,
@@ -94,18 +118,17 @@ export function clockText(
 
   if (clock.kind === "countdown") {
     const left = at - now;
-    if (left <= 0) return { text: t("orders.row.overdue"), tone: "danger" };
+    if (left <= 0) return { text: t("orders.row.overdue"), tone: clockTone(clock, now) };
     return {
       text: mmss(left),
-      tone: left < 120_000 ? "warning" : "plain",
+      tone: clockTone(clock, now),
     };
   }
   if (clock.kind === "readySince") {
     const waiting = now - at;
     return {
       text: t("orders.row.readySince", { clock: mmss(waiting) }),
-      // 10 min esperando saida deixa de ser espera normal.
-      tone: waiting >= 600_000 ? "danger" : "plain",
+      tone: clockTone(clock, now),
     };
   }
   if (clock.kind === "since") {
@@ -156,13 +179,13 @@ export function clockParts(
       return {
         eyebrowKey: "orders.detail.lead.acceptIn",
         value: t("orders.row.overdue"),
-        tone: "danger",
+        tone: clockTone(clock, now),
       };
     }
     return {
       eyebrowKey: "orders.detail.lead.acceptIn",
       value: mmss(left),
-      tone: left < 120_000 ? "warning" : "plain",
+      tone: clockTone(clock, now),
     };
   }
   if (clock.kind === "readySince") {
@@ -170,7 +193,7 @@ export function clockParts(
     return {
       eyebrowKey: "orders.detail.lead.readySince",
       value: mmss(waiting),
-      tone: waiting >= 600_000 ? "danger" : "plain",
+      tone: clockTone(clock, now),
     };
   }
   if (clock.kind === "since" || clock.kind === "dispatchedSince") {
@@ -210,4 +233,46 @@ export function leadClockParts(
     return null;
   }
   return clockParts(t, action.clock, now);
+}
+
+/**
+ * O RELOGIO DA SITUACAO QUE FALA SEM RELOGIO NA LINHA (Onda 2, 3a). Na fila,
+ * "Sem corrida" e "Falta despachar" tomam o lugar do relogio (a tabela os
+ * entrega sem relogio); no numero grande do detalhe o tempo continua: "Na
+ * cozinha ha" e "Pronto ha". Sem a hora, sem relogio.
+ */
+export function situationClockOf(
+  action: Pick<OrderNextAction, "kind" | "clock">,
+  input: Pick<OrderNextActionInput, "order" | "arrivedAt" | "readyAt">,
+): NextActionClock {
+  if (action.kind === "noRun" && input.arrivedAt) {
+    return { kind: "since", at: input.arrivedAt };
+  }
+  if (
+    action.kind === "awaitDispatch" &&
+    input.order.origin === "PUBLIC_LINK" &&
+    input.order.channel === "DELIVERY" &&
+    !action.clock &&
+    input.readyAt
+  ) {
+    return { kind: "readySince", at: input.readyAt };
+  }
+  return null;
+}
+
+/**
+ * O TOM DO PROXIMO PASSO, O MESMO NA LINHA E NO NUMERO GRANDE: o do relogio
+ * (o da situacao, quando ela fala sem relogio na linha) subido pelo atraso
+ * (`delayToneOf`). "Falta despachar" pronto ha 10 min ou mais e perigo nos
+ * dois lugares; antes a linha dizia alerta e o detalhe, perigo.
+ */
+export function leadToneOf(
+  action: Pick<OrderNextAction, "kind" | "clock">,
+  input: OrderNextActionInput,
+  now: number,
+): ClockTone {
+  return atLeastTone(
+    clockTone(situationClockOf(action, input) ?? action.clock, now),
+    delayToneOf(input),
+  );
 }

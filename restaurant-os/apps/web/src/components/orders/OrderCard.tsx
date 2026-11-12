@@ -6,12 +6,16 @@ import { useOperationalChangeMotion } from "../../ui/use-operational-change-moti
 import { channelConclusionOf } from "./channel-conclusion";
 import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
-import { clockText, orderDoneAt, orderReadyAt, sinceText } from "./order-clock";
+import {
+  clockText,
+  leadToneOf,
+  orderDoneAt,
+  orderReadyAt,
+  sinceText,
+} from "./order-clock";
 // O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
 import "./orders-queue-locale";
 import {
-  atLeastTone,
-  delayToneOf,
   orderConsumerCancellationOf,
   orderDisputeOf,
   orderNextAction,
@@ -235,7 +239,7 @@ export const OrderCard = memo(function OrderCard({
       : null;
   /*
    * "ATRASADO" SO QUANDO A REGRA UNICA DEIXA (`delaySpeechOf`, a mesma do
-   * detalhe, lida por `rowSaysLate` e pelo tom `delayToneOf`). "Sem corrida",
+   * detalhe, lida por `rowSaysLate` e pelo tom `leadToneOf`). "Sem corrida",
    * "Falta despachar", o "pronto ha", quem pede decisao e o pedido em rota
    * falam no lugar da palavra: dizem o que falta, ou que ja saiu.
    *
@@ -351,19 +355,27 @@ export const OrderCard = memo(function OrderCard({
             <strong className="order-delay">{t("orders.card.late")}</strong>
           ) : null}
           {/* Atrasado com a situacao falando ("pronto ha"): o tom de alerta
-              guarda o sinal do atraso sem a palavra. */}
+              guarda o sinal do atraso sem a palavra. O tom e o do numero
+              grande do detalhe (`leadToneOf`). */}
           {!acceptanceSla && !moneyDecision && !showCritical && !showLate && clock && (
             <span
               className="order-row-clock"
-              data-tone={atLeastTone(clock.tone, delayToneOf(nextInput))}
+              data-tone={leadToneOf(next, nextInput, now)}
             >
               {clock.text}
             </span>
           )}
           {/* Sem relogio, a situacao fala no lugar do tempo ("Despachar",
-              "Rascunho"): o proximo passo da MESMA tabela do detalhe. */}
+              "Rascunho"): o proximo passo da MESMA tabela do detalhe. Quando
+              o numero grande do detalhe e perigo ("Falta despachar" pronto ha
+              10 min ou mais), a linha tambem: vale o mais grave. */}
           {!acceptanceSla && !moneyDecision && !showCritical && !showLate && !clock && (
-            <span className="order-next-chip" data-tone={next.tone}>
+            <span
+              className="order-next-chip"
+              data-tone={
+                leadToneOf(next, nextInput, now) === "danger" ? "danger" : next.tone
+              }
+            >
               {situationText}
             </span>
           )}

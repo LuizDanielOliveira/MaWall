@@ -69,15 +69,15 @@ import { OrderTimeline } from "./OrderTimeline";
 import { orderIsCancellable, orderIsEditable } from "./order-edit";
 import {
   leadClockParts,
+  leadToneOf,
+  situationClockOf,
   orderReadyAt,
   sinceText,
   type ClockParts,
 } from "./order-clock";
 import { orderPath } from "./order-path";
 import {
-  atLeastTone,
   delaySpeechOf,
-  delayToneOf,
   orderDisputeOf,
   orderGroup,
   orderNextAction,
@@ -1817,12 +1817,7 @@ export function OrderDetailPanel({
     order.origin === "PUBLIC_LINK" && order.channel === "DELIVERY";
   const awaitingStorefrontDispatch =
     storefrontDelivery && nextAction.kind === "awaitDispatch";
-  const situationClock =
-    nextAction.kind === "noRun" && nextActionInput.arrivedAt
-      ? { kind: "since" as const, at: nextActionInput.arrivedAt }
-      : awaitingStorefrontDispatch && !nextAction.clock && nextActionInput.readyAt
-        ? { kind: "readySince" as const, at: nextActionInput.readyAt }
-        : null;
+  const situationClock = situationClockOf(nextAction, nextActionInput);
   const noRunNotice =
     nextAction.kind === "noRun" && noRunDismissedFor !== order.id;
   // O atalho da Central de Rotas: a loja online sem corrida ou esperando o
@@ -1867,8 +1862,9 @@ export function OrderDetailPanel({
         : nextClock
           ? {
               ...nextClock,
-              // Perigo com a palavra; alerta no "Pronto ha" atrasado.
-              tone: atLeastTone(nextClock.tone, delayToneOf(nextActionInput)),
+              // O MESMO tom da linha da fila (`leadToneOf`): o do relogio,
+              // subido pelo atraso.
+              tone: leadToneOf(nextAction, nextActionInput, clockNow),
             }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some

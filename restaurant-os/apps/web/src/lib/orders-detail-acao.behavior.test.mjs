@@ -436,6 +436,44 @@ test("pronto e atrasado: o 'Pronto ha' grande fica em ALERTA, o mesmo tom do 'pr
   assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "plain");
 });
 
+test("'Falta despachar': a linha da fila e o numero grande do detalhe no MESMO tom, com o mesmo pedido", async () => {
+  const { OrderCard } = await import("../components/orders/OrderCard.tsx");
+  const lojaPronta = (enviadoHa, prontoHa) =>
+    pedido({
+      origin: "PUBLIC_LINK",
+      originRef: null,
+      channel: "DELIVERY",
+      status: "READY",
+      fulfillmentNote: null,
+      channelLink: null,
+      sentAt: ago(enviadoHa),
+      createdAt: ago(enviadoHa + 1),
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null },
+      kitchenTickets: [{ id: "kt1", status: "READY", readyAt: ago(prontoHa), createdAt: ago(enviadoHa), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+    });
+  const tomDaLinha = async (order) => {
+    const html = await staticMarkup(createElement(OrderCard, { order, selected: false, now: NOW, onSelect: () => {} }));
+    const chip = /class="order-next-chip" data-tone="([a-z]+)">([^<]*)</.exec(html);
+    assert.ok(chip && chip[2] === i18n.t("orders.queueRow.awaitDispatch"), `a linha nao diz 'Falta despachar': ${html}`);
+    return chip[1];
+  };
+  const tomDoDetalhe = async (order) => {
+    await painel(order, logistica());
+    return findRecorded(temClasse("order-action-lead")).props["data-tone"];
+  };
+  // Pronto ha 12 min no balcao: perigo nos dois (vale o mais grave), atrasado
+  // ou nao.
+  for (const enviadoHa of [15, 25]) {
+    const order = lojaPronta(enviadoHa, 12);
+    assert.equal(await tomDaLinha(order), "danger", `linha, enviado ha ${enviadoHa}`);
+    assert.equal(await tomDoDetalhe(order), "danger", `detalhe, enviado ha ${enviadoHa}`);
+  }
+  // Pronto ha 4 min e atrasado: alerta nos dois.
+  const quatro = lojaPronta(25, 4);
+  assert.equal(await tomDaLinha(quatro), "warning", "linha, pronto ha 4 min");
+  assert.equal(await tomDoDetalhe(quatro), "warning", "detalhe, pronto ha 4 min");
+});
+
 test("D7: 'Sem corrida' atrasado: o numero grande fica em PERIGO, o mesmo tom do 'Sem corrida' da fila", async () => {
   await painel(
     pedido({
