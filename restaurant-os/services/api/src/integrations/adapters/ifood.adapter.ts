@@ -1,3 +1,4 @@
+import { toIfoodAcceptedImage } from './ifood-image-format';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { captureIfoodFiscalSnapshot } from './ifood-fiscal-snapshot';
 import {
@@ -2932,6 +2933,11 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     input: { base64: string; contentType: string },
   ): Promise<{ imagePath: string }> {
     const merchantId = this.merchantId(context);
+    // O parceiro so aceita JPG/PNG; a foto enviada do aparelho chega em WebP.
+    // Converte ANTES de pedir token: foto inconvertivel nao gasta chamada.
+    const image = await toIfoodAcceptedImage(
+      Buffer.from(input.base64, 'base64'),
+    );
     const accessToken = await this.accessToken(context);
     const response = await this.http(context).request({
       method: 'POST',
@@ -2941,7 +2947,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        image: `data:${input.contentType};base64,${input.base64}`,
+        image: `data:${image.contentType};base64,${image.bytes.toString('base64')}`,
       }),
     });
     if (response.status < 200 || response.status >= 300) {
