@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useSectionPortalTarget } from "../../lib/section-portals";
+import { AjustesBoundary } from "./ui/AjustesBoundary";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
@@ -55,6 +56,7 @@ import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
 import { Money, PopFrame } from "./ui/bits";
 import { roveKeys } from "./ui/rove";
+import { ensureManagerApprovalLocale } from "../../components/manager-approval/manager-approval-locale";
 
 /*
  * O MODAL "NOVO PEDIDO" (W1/W2 do plano). Chunk sob demanda, aberto pela porta
@@ -81,6 +83,14 @@ const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEnt
 
 /** O passo 1 da mesa (a grade e a conta da escolhida): so com o canal Mesa. */
 const MesaPanel = retryableLazyComponent(() => import("./mesa/MesaPanel"));
+
+/**
+ * Os Ajustes (desconto, taxa, servico, acrescimo): so quando o operador abre,
+ * com o texto da caixa do gerente (compartilhada com a Conta).
+ */
+const Ajustes = retryableLazyComponent(() =>
+  Promise.all([import("./ui/Ajustes"), ensureManagerApprovalLocale()]).then(([module]) => module),
+);
 
 const CHANNEL_ICON = { balcao: Store, retirada: ShoppingBag, entrega: Bike, mesa: UtensilsCrossed } as const;
 const IS_MAC =
@@ -131,6 +141,10 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       act.cancelBuild();
       return;
     }
+    if (ui.view === "ajustes") {
+      act.closeAdjust();
+      return;
+    }
     // O Conferir fecha primeiro e o operador volta a aba de onde veio (L2-7).
     if (ui.view === "conferir") {
       setUi({ view: "menu" });
@@ -172,6 +186,20 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   // Retirada tem passo 1 so no modo largo, como no prototipo ("Para quem").
   const onPickup = draft.channel === "retirada" && mode === "wide";
   const onClient = (draft.channel === "entrega" || onMesa || onPickup) && ui.tab === "client";
+  const adjustPanel = (
+    <Suspense
+      fallback={
+        <div className="np-empty" role="status">
+          <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
+          <span>{t("novoPedido.adjust.loading")}</span>
+        </div>
+      }
+    >
+      <AjustesBoundary t={t} onBack={np.act.closeAdjust}>
+        <Ajustes />
+      </AjustesBoundary>
+    </Suspense>
+  );
   const step1 = (
     <Suspense
       fallback={
@@ -198,9 +226,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           <Progress />
           <div
             className="np-workin"
-            key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}
+            key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : ui.view === "ajustes" ? "aj" : "m"}
           >
-            {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : <Catalog />}
+            {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : ui.view === "ajustes" ? adjustPanel : <Catalog />}
           </div>
         </section>
         <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
@@ -229,6 +257,8 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
                 </div>
               ) : ui.view === "build" && ui.build ? (
                 <Builder />
+              ) : ui.view === "ajustes" ? (
+                adjustPanel
               ) : ui.view === "conferir" && draft.lines.length ? (
                 <Conferir />
               ) : (

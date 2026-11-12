@@ -16,6 +16,7 @@ import {
   sectionAllowsQuery,
   type SectionAccessContext,
 } from "../../../lib/section-access";
+import type { AdjustPerms } from "./adjust";
 
 export type NovoPedidoAbilities = {
   open: boolean;
@@ -35,6 +36,8 @@ export type NovoPedidoAbilities = {
   /** A chave da S3 (`delivery.out_of_range`), quando o servidor a anuncia. */
   outOfRangeServer: boolean;
   customerSuggest: boolean;
+  /** Os Ajustes: o que esta pessoa faz sozinha (contrato dos Ajustes, 2). */
+  adjust: AdjustPerms;
 };
 
 export function novoPedidoAbilities(
@@ -75,5 +78,11 @@ export function novoPedidoAbilities(
     outOfRange: can("delivery.config.manage"),
     outOfRangeServer: can("delivery.out_of_range"),
     customerSuggest: can("order.create"),
+    adjust: {
+      discount: can("bill.discount.apply"),
+      discountHigh: can("bill.discount.high"),
+      fee: can("order.delivery_fee.override"),
+      service: can("bill.service.adjust"),
+    },
   };
 }

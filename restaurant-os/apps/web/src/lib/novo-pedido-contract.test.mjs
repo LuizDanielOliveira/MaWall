@@ -59,6 +59,9 @@ const NEW_SOURCES = [
   "../features/novo-pedido/ui/pop-place.ts",
   "../features/novo-pedido/ui/pay-text.ts",
   "../features/novo-pedido/ui/phone-keys.ts",
+  "../features/novo-pedido/ui/Ajustes.tsx",
+  "../features/novo-pedido/model/adjust.ts",
+  "../features/novo-pedido/model/adjust-payload.ts",
   "../features/novo-pedido/model/payment-outcome.ts",
   "../features/novo-pedido/novo-pedido-hop.ts",
   "../features/novo-pedido/novo-pedido-lazy.ts",
@@ -68,6 +71,14 @@ const NEW_SOURCES = [
   "../features/novo-pedido/entrega/ClienteEntrega.tsx",
   "../features/novo-pedido/model/mesa.ts",
   "../features/novo-pedido/mesa/MesaPanel.tsx",
+  // A caixa do gerente, compartilhada com a Conta (11/11/2026).
+  "../components/manager-approval/ManagerApprovalBox.tsx",
+  "../components/manager-approval/RadioGroup.tsx",
+  "../components/manager-approval/approval-codes.ts",
+  "../components/manager-approval/approval-api.ts",
+  "../components/manager-approval/manager-approval-locale.ts",
+  "../components/billing/BillDiscountForm.tsx",
+  "../components/billing/bill-discount.ts",
 ];
 
 const rule = (sheet, selector) => {

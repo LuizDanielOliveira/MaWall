@@ -1,4 +1,4 @@
-import { RotateCcw, Tags } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -11,6 +11,13 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import { formatMoney } from "./billing.utils";
+import {
+  BillDiscountForm,
+  type ApprovalCalls,
+  type BillDiscountInput,
+  type BillDiscountResult,
+} from "./BillDiscountForm";
+import type { DiscountRules } from "./bill-discount";
 
 // ESPELHO do `externallyCaptured` do servidor (`bills.service.ts`): dinheiro
 // capturado fora daqui so estorna com o comprovante do provedor. Fora de
@@ -42,19 +49,25 @@ export function BillAdjustmentsPanel(props: Parameters<typeof AdjustmentDraft>[0
 function AdjustmentDraft({
   bill,
   canDiscount,
+  canDiscountHigh,
   canReverse,
   busy,
+  discountRules,
+  approvalCalls,
   onDiscount,
   onReverse,
 }: {
   bill: Bill;
   canDiscount: boolean;
+  canDiscountHigh?: boolean;
   canReverse: boolean;
   busy: boolean;
-  onDiscount: (input: {
-    discountCents: number;
-    note: string;
-  }) => Promise<boolean>;
+  discountRules?: DiscountRules;
+  approvalCalls?: ApprovalCalls;
+  onDiscount: (
+    input: BillDiscountInput,
+    idempotencyKey: string,
+  ) => Promise<BillDiscountResult>;
   onReverse: (
     paymentId: string,
     input: {
@@ -66,9 +79,6 @@ function AdjustmentDraft({
   ) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const [discount, setDiscount] = useState("");
-  const [discountReason, setDiscountReason] = useState("");
-  const [discountError, setDiscountError] = useState<string | null>(null);
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(
     null,
   );
@@ -83,27 +93,6 @@ function AdjustmentDraft({
   const reversibleCents = selectedPayment
     ? netPaymentCents(selectedPayment)
     : 0;
-
-  async function applyDiscount() {
-    const parsed = parseMoneyInput(discount);
-    if (!parsed.ok) {
-      setDiscountError(t(moneyInputErrorKey(parsed.code)));
-      return;
-    }
-    if (!discountReason.trim()) {
-      return;
-    }
-    setDiscountError(null);
-    if (
-      await onDiscount({
-        discountCents: parsed.cents,
-        note: discountReason.trim(),
-      })
-    ) {
-      setDiscount("");
-      setDiscountReason("");
-    }
-  }
 
   async function reverse() {
     if (!selectedPayment) return;
@@ -144,39 +133,15 @@ function AdjustmentDraft({
         <span>{t("billing.adjustments.auditHint")}</span>
       </header>
 
-      {bill.status !== "CLOSED" && bill.status !== "CANCELLED" && (
-        <div className="bill-adjustment-form">
-          <Tags size={15} />
-          <strong>{t("billing.adjustments.discount")}</strong>
-          <input
-            inputMode="decimal"
-            value={discount}
-            disabled={!canDiscount || busy}
-            placeholder={t("billing.adjustments.amount")}
-            aria-label={t("billing.adjustments.discountAmountAria")}
-            aria-invalid={Boolean(discountError)}
-            onChange={(event) => {
-              setDiscount(event.target.value);
-              setDiscountError(null);
-            }}
-          />
-          <input
-            value={discountReason}
-            disabled={!canDiscount || busy}
-            placeholder={t("billing.adjustments.reason")}
-            aria-label={t("billing.adjustments.discountReasonAria")}
-            onChange={(event) => setDiscountReason(event.target.value)}
-          />
-          <button
-            type="button"
-            disabled={!canDiscount || busy || !discountReason.trim()}
-            onClick={() => void applyDiscount()}
-          >
-            {t("billing.adjustments.apply")}
-          </button>
-          {discountError && <small role="alert">{discountError}</small>}
-        </div>
-      )}
+      <BillDiscountForm
+        bill={bill}
+        canDiscount={canDiscount}
+        canDiscountHigh={canDiscountHigh}
+        busy={busy}
+        rules={discountRules}
+        approvalCalls={approvalCalls}
+        onDiscount={onDiscount}
+      />
 
       {(bill.payments ?? []).some(
         (payment) => netPaymentCents(payment) > 0,

@@ -15,6 +15,7 @@
  * Comentario sem acento de proposito (catraca de i18n).
  */
 
+import type { Adjustments } from "./adjust";
 import type { DeliveryAddress } from "./entrega";
 import type { MesaDraft, TableProgress } from "./mesa";
 import type { DeliveryBody, DirectBody } from "./payload";
@@ -111,7 +112,7 @@ export type Submit = {
    * reabriu e os itens nao entraram, a conta ja estava pedida (o servidor
    * provou a trava da filial) ou ha cobranca viva na conta.
    */
-  code?: "resumeFailed" | "reopenedNoItems" | "billRequested" | "chargeLive";
+  code?: "resumeFailed" | "reopenedNoItems" | "billRequested" | "chargeLive" | "adjustFailed" | "adjustExpired";
   /** Mensagem do servidor (recusa) ou codigo da falha de recebimento. */
   msg?: string;
   /** Faltou o motivo da carteira (sem caixa aberto). */
@@ -158,6 +159,11 @@ export type Draft = {
   note: string;
   when: { kind: "asap" };
   payment: Payment;
+  /**
+   * Desconto, taxa, servico e acrescimo (Ajustes, 10/11/2026). Opcional: o
+   * rascunho guardado antes dos Ajustes volta sem eles (nenhum ajuste).
+   */
+  adjust?: Adjustments;
   submit: Submit;
   created: Created | null;
 };
@@ -306,6 +312,7 @@ export type DraftAction =
   | { type: "lines"; lines: Line[] }
   | { type: "acceptPrice"; key: string }
   | { type: "payment"; patch: Partial<Payment> }
+  | { type: "adjust"; patch: Partial<Adjustments> }
   | { type: "submit"; submit: Submit }
   | { type: "created"; created: Created | null }
   | { type: "mark"; problems: Record<string, LineProblem | null> };
@@ -462,6 +469,14 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       if (draft.submit.state === "sending" || draft.submit.state === "unknown") return draft;
       if (draft.submit.state === "ok" || draft.submit.state === "elsewhere") return draft;
       return { ...draft, payment: { ...draft.payment, ...action.patch } };
+    }
+    case "adjust": {
+      // Os ajustes mudam o corpo do pedido: depois de criado ou no meio do
+      // envio, nada muda (a mesma chave reenvia o mesmo corpo).
+      if (draft.created || draft.submit.state === "sending" || draft.submit.state === "unknown") return draft;
+      if (draft.submit.state === "ok" || draft.submit.state === "elsewhere") return draft;
+      const adjust = { discount: null, fee: null, service: null, surcharge: null, ...draft.adjust, ...action.patch };
+      return { ...draft, adjust };
     }
     case "submit":
       return { ...draft, submit: action.submit };
