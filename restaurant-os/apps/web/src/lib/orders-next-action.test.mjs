@@ -1053,6 +1053,18 @@ test("O2b: a regra unica do atraso, caso a caso -- grupo, relogio e atraso", () 
       { order: { status: "READY" }, readyAt: PRONTO_HA, disputeOpen: true, disputeExpiresAt: SAIU },
       "decidir", "countdown", "situation",
     ],
+    // Quem pede decisao diz a situacao (D3 do coordenador): o cancelado no
+    // iFood com a comanda daqui viva diz "Cancelado no iFood", nunca "Atrasado".
+    [
+      "cancelado no iFood, comanda daqui pronta",
+      { order: { origin: "IFOOD", channel: "DELIVERY", status: "READY", channelLink: { externalStatus: "CAN" } }, readyAt: PRONTO_HA },
+      "decidir", null, "situation",
+    ],
+    [
+      "cancelado no iFood, comanda daqui na cozinha",
+      { order: { origin: "IFOOD", channel: "DELIVERY", status: "IN_PREPARATION", channelLink: { externalStatus: "CANCELLED" } }, arrivedAt: CHEGOU },
+      "decidir", null, "situation",
+    ],
     [
       "cancelamento do cliente num pedido em rota",
       { order: { status: "READY", delivery: { status: "DISPATCHED" } }, consumerCancellation: { pending: true, expiresAt: null } },

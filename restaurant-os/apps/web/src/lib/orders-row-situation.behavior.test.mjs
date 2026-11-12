@@ -412,6 +412,26 @@ test("L11: atrasado sem a palavra na linha ganha 'Atrasado' so para o leitor de 
   assert.doesNotMatch(disputa, /aria-live/);
 });
 
+/*
+ * L12 (D3 do coordenador): QUEM PEDE DECISAO DIZ A SITUACAO. iFood cancelado
+ * la (CAN) com a comanda daqui pronta, enviado ha 30 min: a linha dizia
+ * "Atrasado ha 30 min"; o prototipo (`pc-partner`) diz sempre "Cancelado no
+ * iFood".
+ */
+test("L12: cancelado no iFood e atrasado diz 'Cancelado no iFood', nunca 'Atrasado'", async () => {
+  for (const externalStatus of ["CAN", "CANCELLED"]) {
+    const caso = pedido({ status: "READY", createdAt: ha(30), sentAt: ha(30), channelLink: { externalStatus } });
+    assert.ok(isOrderLate(caso, AGORA), `${externalStatus}: o caso nao esta atrasado`);
+    const html = await linha(caso);
+    assert.deepEqual(situacao(html), { tone: "danger", text: "Cancelado no iFood" }, externalStatus);
+    assert.ok(!/Atrasado|Crítico/.test(semTags(html)), `${externalStatus}: ${semTags(html)}`);
+    assert.doesNotMatch(html, /order-row-age/, `${externalStatus}: a idade ao lado da situacao`);
+    // A tinta diz o atraso (D1), e o leitor de tela ouve a palavra (D2).
+    COM_TINTA_DE_ATRASO(html, externalStatus);
+    assert.match(html, /<span class="sr-only">Atrasado<\/span>/);
+  }
+});
+
 test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {
   const { TicketRow } = await import("../components/orders/TicketRow.tsx");
   const ticket = (extra) => ({

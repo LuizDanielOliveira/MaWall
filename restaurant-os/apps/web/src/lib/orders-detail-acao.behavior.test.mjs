@@ -436,6 +436,17 @@ test("pronto e atrasado: o 'Pronto ha' grande fica em ALERTA, o mesmo tom do 'pr
   assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "plain");
 });
 
+test("D3: cancelado no iFood (CAN) e atrasado: a coluna nao diz 'Atrasado · ha N min'", async () => {
+  // A comanda daqui esta pronta, enviada ha 29 min (o pedido padrao): atrasado.
+  const markup = await painel(
+    pedido({ channel: "DELIVERY", channelLink: { orderTiming: "IMMEDIATE", deliveredBy: null, cancellation: null, externalStatus: "CAN" } }),
+    logistica(),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.ok(!coluna.includes(`${i18n.t("orders.card.late")} · `), "a coluna diz 'Atrasado · ha N min' do cancelado no iFood");
+  assert.ok(!findRecorded(temClasse("order-action-late")), "a linha de atraso voltou");
+});
+
 test("D2: o numero grande com o tom do atraso diz 'Atrasado' ao leitor de tela, sem regiao viva", async () => {
   const lead = (markup) => /class="order-action-lead"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? null;
   const soLeitor = (trecho) => [...(trecho ?? "").matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1]);

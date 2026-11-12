@@ -573,7 +573,9 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
  *   o que falta (prototipo aprovado, `rowInfo`): "Sem corrida", o "Falta
  *   despachar" da loja online e o pronto com o relogio de "pronto ha". Com
  *   "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado,
- *   e o pronto escondia ha quanto tempo esta no balcao.
+ *   e o pronto escondia ha quanto tempo esta no balcao. Tambem quem pede
+ *   decisao sem prazo de dinheiro (o cancelado no iFood vivo aqui, o
+ *   cancelamento que o iFood nao fechou): diz a situacao, sempre.
  * - `word`: "Atrasado" (ou "Critico"), com a idade ao lado.
  *
  * QUEM esta atrasado nao se decide aqui: `late` vem do chamador
@@ -597,6 +599,10 @@ export function delaySpeechOf(input: OrderNextActionInput): DelaySpeech {
   });
   if (kitchen.group === "rota") return "silent";
   if (
+    // Quem pede decisao diz a situacao ("Cancelado no iFood", "iFood negou",
+    // "Aceitar", "Rascunho"), nunca "Atrasado" (prototipo, `pc-partner`): o
+    // pedido cancelado la e vivo aqui nao se resolve correndo com a cozinha.
+    kitchen.group === "decidir" ||
     kitchen.kind === "noRun" ||
     (kitchen.kind === "awaitDispatch" && input.order.origin === "PUBLIC_LINK") ||
     (kitchen.group === "prontos" && kitchen.clock?.kind === "readySince")
