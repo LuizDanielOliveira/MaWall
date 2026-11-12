@@ -62,6 +62,8 @@ export function useModalKeys(input: {
       }
       if (mod && event.key === "Enter") {
         stop();
+        // Ctrl+Enter segurado: so a 1a vale (a montagem fecha e o envio nao vem junto).
+        if (event.repeat) return;
         if (current.building && current.bridge.current?.confirmBuild) current.bridge.current.confirmBuild();
         else current.onSubmit();
         return;

@@ -98,7 +98,8 @@ test("o dialogo usa a fiacao da casa: portal da secao, ciclo de vida, origem do 
   // Sem espaco no aparelho o primeiro fechar avisa e so o segundo sai.
   assert.match(
     controller,
-    /if \(hasContent\(current\)\) \{[^}]*if \(!holdDraft\(current\) && !uiRef\.current\.holdFailed\) \{\s*setUi\(\{ holdFailed: true \}\);\s*return;\s*\}\s*finish\(\{ kind: "held" \}\);/,
+    // B3: a montagem aberta vai junto para a espera (fechar pelo X ou pelo veu).
+    /if \(hasContent\(withOpenBuild\(current\)\)\) \{[^}]*const kept = withOpenBuild\(current\);[^}]*if \(!holdDraft\(kept\) && !uiRef\.current\.holdFailed\) \{\s*setUi\(\{ holdFailed: true \}\);\s*return;\s*\}\s*finish\(\{ kind: "held" \}\);/,
   );
 });
 

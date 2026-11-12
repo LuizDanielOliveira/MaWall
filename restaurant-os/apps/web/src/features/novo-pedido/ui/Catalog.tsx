@@ -809,7 +809,8 @@ function CatalogBoard() {
   const lay = searching ? found : viewLay;
   const list = searching ? result.list : view.list;
   const items = searching ? foundItems : viewItems;
-  const hl = searching ? searchHighlight(result.list, ui.hl) : -1;
+  // O destaque so anda pelo que esta a vista (o resto mora no "Mais N").
+  const hl = searching ? searchHighlight(result.list.slice(0, Math.max(1, result.list.length - (lay?.mais ?? 0))), ui.hl) : -1;
   const best = hl >= 0 && list[hl] && !list[hl].unavailable ? hl : -1;
 
   const inCart = useMemo(() => {

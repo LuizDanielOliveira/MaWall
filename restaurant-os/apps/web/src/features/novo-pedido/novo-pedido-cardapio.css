@@ -230,7 +230,9 @@
   box-shadow: inset 0 0 0 1px var(--ros-brand);
 }
 
+/* Um anel so: com o foco, a borda da marca do destaque cede ao anel de foco. */
 .np-qboard .np-tile.np-qr[data-hl]:focus-visible {
+  border-color: transparent;
   box-shadow: var(--ros-focus-ring);
 }
 

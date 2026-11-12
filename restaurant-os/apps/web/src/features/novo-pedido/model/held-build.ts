@@ -10,16 +10,20 @@ import type { BuildState } from "../np-context";
 import { countIn } from "./builder-model";
 import type { HeldBuild } from "./draft";
 
-/** Algo foi feito nesta montagem (o tamanho-base da pizza nao conta: veio sozinho). */
+/**
+ * Algo foi feito nesta montagem (o tamanho-base da pizza nao conta: veio
+ * sozinho; a quantidade so conta se o operador a mudou AQUI: "2 x" da busca
+ * abrindo o produto errado nao trava o pedido).
+ */
 export function buildHasContent(build: BuildState | null | undefined): boolean {
   if (!build) return false;
   if (build.pizza && (build.pizza.flavors[0] || build.pizza.flavors[1])) return true;
-  if (build.note.trim() || build.qty > 1) return true;
+  if (build.note.trim() || build.qty !== (build.qty0 ?? 1)) return true;
   return Object.keys(build.picks).some((groupId) => countIn(build.picks, groupId) > 0);
 }
 
 /** A montagem como fica guardada no rascunho. */
-export function heldOf(build: BuildState, name: string, key: string): HeldBuild {
+export function heldOf(build: BuildState, name: string, key: string = build.holdKey ?? ""): HeldBuild {
   return {
     key,
     productId: build.productId,
@@ -49,5 +53,7 @@ export function buildOfHeld(held: HeldBuild, now: number): BuildState {
     page: 0,
     flavorQuery: "",
     openedAt: now,
+    holdKey: held.key,
+    qty0: held.qty,
   };
 }

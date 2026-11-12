@@ -91,8 +91,9 @@ export const EXCECOES_PX = Object.freeze([
       ".npq-fprc", // preco da opcao da faixa (--fpf)
       ".npq-l1", // status, 1a frase (linhas contadas a 15 px)
       ".npq-l2", // status, 2a frase (cabe inteira numa linha a 13 px)
-      ".np-held-nm", // a linha "Montando" na sacola: 2 linhas, 52 px
     ]),
+    // Casamento EXATO com o seletor do bloco (nunca por pedaco do texto).
+    exato: true,
     motivo:
       "medida vem do modelo (encaixe por canvas em px): o Quadro do cardapio " +
       "(prototipo v4 aprovado em 11/11/2026) mede cada nome, preco, rotulo da faixa " +
@@ -109,6 +110,7 @@ export const EXCECOES_PX = Object.freeze([
       ".np-qpr", // preco do produto (--pf)
       ".np-qpz", // "Pausado"/"Outra marca" no lugar do preco (--pzf)
     ]),
+    exato: true,
     motivo:
       "medida vem do modelo (encaixe por canvas em px): o Quadro do cardapio " +
       "(prototipo v4 aprovado em 11/11/2026) mede cada nome, preco, rotulo da faixa " +
@@ -195,6 +197,11 @@ function tamanhosEmPx(fonte) {
 
 function excecaoCobre(excecao, achado) {
   if (excecao.dentroDeMediaPrint && achado.emImpressao) return true;
+  if (excecao.exato) {
+    // Todo seletor do bloco tem de estar na lista (nada de liberar por pedaco).
+    const doBloco = achado.seletor.split(",").map((parte) => parte.trim()).filter(Boolean);
+    return doBloco.length > 0 && doBloco.every((seletor) => (excecao.seletores ?? []).includes(seletor));
+  }
   return (excecao.seletores ?? []).some((seletor) =>
     achado.seletor.includes(seletor),
   );

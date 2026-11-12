@@ -2098,7 +2098,15 @@ export function Primary() {
       aria-disabled={blocked ? "true" : undefined}
       aria-busy={state === "sending" ? "true" : undefined}
       aria-describedby="np-falta"
-      onClick={np.act.submit}
+      // O 2o toque de um toque duplo no "Adicionar" do Quadro (o mesmo canto) e
+      // o Enter repetido nunca lancam o pedido; o toque de depois vale.
+      onKeyDown={(event) => {
+        if ((event.key === "Enter" || event.key === " ") && (event.repeat || np.act.justLeftBuild())) event.preventDefault();
+      }}
+      onClick={(event) => {
+        if (event.detail >= 1 && np.act.justLeftBuild()) return;
+        np.act.submit();
+      }}
     >
       {content}
     </button>

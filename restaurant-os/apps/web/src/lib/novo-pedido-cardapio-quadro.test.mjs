@@ -251,9 +251,12 @@ test("fromPrice: em cada grupo obrigatorio as opcoes mais baratas no minimo; qua
   const molhos = grupo("molho", { minSelected: 2, maxSelected: 3, pricingMode: "ADDITIVE", modifiers: [opcao("a", 300), opcao("b", 100), opcao("c", 200)] });
   const opcional = grupo("add", { maxSelected: 5, modifiers: [opcao("bacon", 500)] });
   assert.equal(C.fromPrice(comGrupos(0, [tamanho, opcional])), 3200, "o mais barato ATIVO");
-  // molhos e "toggle" (sem quantidade por opcao? tem preco: stepper) -> 2x o mais barato
-  const style = loadComponent("features/novo-pedido/model/builder-model.ts").groupStyle(molhos);
-  assert.equal(C.fromPrice(comGrupos(0, [tamanho, molhos])), style === "stepper" ? 3200 + 2 * 100 : 3200 + 100 + 200);
+  // molhos: ate 3, com preco, ADITIVO = grupo de quantidade (stepper): 2x o mais barato.
+  assert.equal(loadComponent("features/novo-pedido/model/builder-model.ts").groupStyle(molhos), "stepper");
+  assert.equal(C.fromPrice(comGrupos(0, [tamanho, molhos])), 3200 + 2 * 100);
+  // "o mais caro" com minimo 2: os 2 mais baratos, cobra o maior deles (100 e 200 -> 200).
+  const molhosMax = { ...molhos, pricingMode: "MAX_OF_SELECTED" };
+  assert.equal(C.fromPrice(comGrupos(0, [tamanho, molhosMax])), 3200 + 200);
   assert.equal(C.fromPrice(comGrupos(500, [grupo("vazio", { isRequired: true, modifiers: [opcao("z", 900, false)] })])), 500, "obrigatorio sem opcao a venda: o preco de base");
 });
 

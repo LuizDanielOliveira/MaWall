@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, click, flush, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, OWNER, product, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { freeTable, openMesa, pickAndItems, salao, writes } from "./test-support/salao-fake.mjs";
 
 /*
  * O QUADRO DA MONTAGEM (prototipo v4 aprovado pelo dono em 11/11/2026), no
@@ -319,8 +320,8 @@ test("(5).2 o dialogo aponta para um titulo que existe na montagem", async () =>
   await view.unmount();
 });
 
-test("o Adicionar com falta acende o que falta e nao adiciona; com tudo, entra na sacola com o preco do mais caro", async () => {
-  const { view } = await openPizza();
+test("o Adicionar com falta acende o que falta e nao adiciona; com tudo, entra na sacola com o preco do mais caro (e o corpo leva as escolhas)", async () => {
+  const { np, view } = await openPizza();
   await click($("#np-build-add"));
   assert.ok(!$(".np-lines .np-line"));
   assert.match(status(), /novoPedido\.build\.missing/);
@@ -331,6 +332,13 @@ test("o Adicionar com falta acende o que falta e nao adiciona; com tudo, entra n
   await click($("#np-build-add"));
   await waitFor(() => $(".np-lines .np-line"), "a pizza nao entrou");
   assert.match($(".np-lines .np-line").textContent, /79,00/, "64,00 do mais caro + 15,00 da borda");
+  await settle(450);
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  const [item] = np.calls.direct[0].body.items;
+  assert.equal(item.productId, "pz");
+  assert.equal(item.quantity, 1);
+  assert.deepEqual(item.modifiers.map((m) => m.modifierId).sort(), ["calabresa", "cheddar", "grande", "quatro"], "o corpo nao leva as metades, o tamanho e a borda");
   void button;
   await view.unmount();
 });
@@ -345,6 +353,14 @@ test("'2 smash' + Enter na busca do cardapio abre a montagem com quantidade 2 (p
   await key(search, { key: "Enter" });
   await waitFor(() => $(".npq-qty .np-n"), "a montagem nao abriu");
   assert.equal($(".npq-qty .np-n").textContent, "2", "a quantidade da busca se perdeu");
+  await settle(400);
+  await click(button("Ao ponto"));
+  await click($("#np-build-add"));
+  await waitFor(() => $(".np-lines .np-line"), "o smash nao entrou");
+  await settle(450);
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.equal(np.calls.direct[0].body.items[0].quantity, 2, "o corpo nao levou a quantidade da busca");
   await view.unmount();
 });
 
@@ -378,5 +394,268 @@ test("pronta: o foco vai ao Adicionar (Enter adiciona) e a opcao escolhida da fa
   // Enter num botao focado e o clique nativo do navegador (o jsdom nao o sintetiza).
   await click(document.activeElement);
   await waitFor(() => $(".np-lines .np-line"), "o Adicionar focado nao adicionou");
+  await view.unmount();
+});
+
+const tapN = async (element, detail) => {
+  await act(async () => {
+    element.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+  });
+  await flush();
+};
+
+test("B1 toque duplo no Adicionar nunca lanca o pedido (o botao principal fica no mesmo canto); o toque de depois vale", async () => {
+  const { np, view } = await openPizza();
+  await settle(400);
+  await click(row("Bacon"));
+  await click(opt("Massa Tradicional + Borda Tradicional"));
+  await tapN($("#np-build-add"), 1);
+  await waitFor(() => $(".np-primary"), "a sacola nao voltou");
+  // O 2o toque (detail 2) e o Enter repetido logo depois: nada sai.
+  await tapN($(".np-primary"), 2);
+  await settle(200);
+  const enter = new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, repeat: true });
+  await act(async () => {
+    $(".np-primary").dispatchEvent(enter);
+  });
+  assert.equal(enter.defaultPrevented, true, "o Enter repetido no botao principal nao foi barrado");
+  assert.equal(np.calls.direct.length, 0, "o toque duplo no Adicionar lancou o pedido");
+  await settle(450);
+  await tapN($(".np-primary"), 1);
+  await waitOutcome(np, 1);
+  assert.equal(np.calls.direct.length, 1, "o toque intencional depois foi engolido");
+  await view.unmount();
+});
+
+// O clique de ponteiro inteiro, como o navegador manda (o 2o de um duplo
+// clique chega com detail 2 no MESMO ponto: a 1366x768 o "Adicionar" e o
+// botao principal se sobrepoem em 223 x 38 px, medido pelo Q3 com cliques
+// reais em 2ff8f8f2).
+const pointerClick = async (element, detail) => {
+  await act(async () => {
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      element.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, detail, button: 0 }));
+    }
+  });
+  await flush();
+};
+
+const AGUIRRE_B1 = {
+  id: "aguirre",
+  label: "Rua Dom Aguirre, 1500",
+  fullLabel: "Rua Dom Aguirre, 1500, Centro, Sorocaba, SP",
+  lat: -23.51,
+  lng: -47.46,
+  precisionMeters: 8,
+  street: "Rua Dom Aguirre",
+  houseNumber: "1500",
+  accuracy: "rooftop",
+  numberMatched: true,
+  kind: "address",
+  postalCode: null,
+  city: "Sorocaba",
+  state: "SP",
+  district: "Centro",
+  distanceKm: 2.1,
+  feeCents: 500,
+  outOfRange: false,
+};
+
+const B1_CHANNELS = {
+  async balcao() {
+    const np = setupNovoPedido();
+    const view = await np.open();
+    await waitFor(() => tile("Smash Duplo"), "o cardapio do balcao nao abriu");
+    return { view, sent: () => np.calls.direct.length };
+  },
+  async mesa() {
+    const sal = salao({ tables: [freeTable("t5", "05")] });
+    const { view } = await openMesa(sal);
+    await pickAndItems("05", ["Coca-Cola Lata"]);
+    return { view, sent: () => writes(sal).filter((entry) => entry === "POST /table-sessions/open").length };
+  },
+  async entrega() {
+    const np = setupNovoPedido({ delivery: true, search: (query) => (/aguirre/i.test(query) ? [AGUIRRE_B1] : []) });
+    const view = await np.open();
+    await click(button("novoPedido.channel.entrega"));
+    await waitFor(() => $("#np-phone"), "o passo 1 da entrega nao abriu");
+    await input($("#np-phone"), "15996302214");
+    await input($("#np-name"), "Juliana Prado");
+    await input($("#np-addr"), "rua aguirre");
+    await settle(380);
+    await waitFor(() => $("#np-addrlist .np-pop-item"), "a busca do endereco nao listou");
+    await click($("#np-addrlist .np-pop-item"));
+    await click($("#np-confirm"));
+    await waitFor(() => /novoPedido\.totals\.fee/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
+    await click($("#np-go-menu"));
+    await waitFor(() => tile("Smash Duplo"), "a entrega nao seguiu para os itens");
+    await click(tile("Coca-Cola Lata"));
+    // Com a forma escolhida, "Criar entrega" fica habilitado: o mesmo risco.
+    await click(button("novoPedido.pay.card"));
+    return { view, sent: () => np.calls.delivery.length };
+  },
+};
+
+for (const channel of Object.keys(B1_CHANNELS)) {
+  for (const gap of [80, 250]) {
+    test(`B1 duplo clique de ponteiro no Adicionar (${channel}, ${gap} ms) nao envia; ~400 ms depois o clique envia`, async () => {
+      const { view, sent } = await B1_CHANNELS[channel]();
+      await click(tile("Smash Duplo"));
+      await waitFor(() => $("#np-build-add"), "a montagem do smash nao abriu");
+      await settle(400);
+      await click(button("Ao ponto"));
+      await pointerClick($("#np-build-add"), 1);
+      await waitFor(() => $(".np-primary"), "a sacola nao voltou");
+      assert.ok(!$(".np-primary").disabled, "o botao principal nem estava habilitado (o caso nao prova nada)");
+      await settle(gap);
+      await pointerClick($(".np-primary"), 2);
+      await settle(200);
+      assert.equal(sent(), 0, `o 2o clique do duplo clique enviou (${channel}, ${gap} ms)`);
+      await settle(450);
+      await pointerClick($(".np-primary"), 1);
+      await waitFor(() => sent() === 1, `o clique intencional depois foi engolido (${channel})`);
+      await view.unmount();
+    });
+  }
+}
+
+test("B2 a trava de 350 ms vale para a montagem INTEIRA (rodape, barra de cima) e, carregando, nada e clicavel", async () => {
+  const { view } = await openPizza();
+  await tapN($("#npq-qty-more"), 1);
+  assert.equal($(".npq-qty .np-n").textContent, "1", "o 2o toque caiu no + da quantidade");
+  await tapN($("#npq-hf-meio"), 1);
+  assert.equal($("#npq-hf-meio").getAttribute("aria-checked"), "false", "o 2o toque caiu no Meio a meio da barra de cima");
+  await settle(400);
+  await tapN($("#npq-qty-more"), 1);
+  assert.equal($(".npq-qty .np-n").textContent, "2", "depois da trava o toque nao valeu");
+  await view.unmount();
+  document.body.innerHTML = "";
+  // Carregando o detalhe: a trava nao herda a montagem anterior.
+  let release;
+  const gate = new Promise((done) => {
+    release = done;
+  });
+  const slow = await openPizza({ productDetail: async (id) => (await gate, [PIZZA, COCA].find((item) => item.id === id)) });
+  await waitFor(() => $("#npq-qty-more"), "a montagem carregando nao abriu");
+  await settle(400);
+  await tapN($("#npq-qty-more"), 1);
+  assert.equal($(".npq-qty .np-n").textContent, "1", "carregando, o toque valeu");
+  release();
+  await slow.view.unmount();
+});
+
+test("B3 toda saida guarda a montagem aberta: fechar pelo veu e recarregar a pagina", async () => {
+  const { np, view } = await openPizza();
+  await settle(400);
+  await click(row("Bacon"));
+  const scrim = $(".np-scrim");
+  await act(async () => {
+    scrim.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  });
+  await flush();
+  assert.deepEqual(np.outcomes, [{ kind: "held" }], "o veu nao poe em espera");
+  const [saved] = np.store.readHeld(OWNER);
+  assert.ok(saved, "nada ficou em espera");
+  assert.equal(saved.held?.[0]?.productId, "pz", "a montagem aberta se perdeu ao fechar pelo veu");
+  await view.unmount();
+  document.body.innerHTML = "";
+  clearHeld();
+
+  const again = await openPizza();
+  await settle(400);
+  await click(row("Mussarela"));
+  await act(async () => {
+    window.dispatchEvent(new window.Event("pagehide"));
+  });
+  const [reloaded] = again.np.store.readHeld(OWNER);
+  assert.ok(reloaded, "recarregar nao guardou o rascunho");
+  assert.equal(reloaded.held?.[0]?.productId, "pz", "a montagem aberta se perdeu ao recarregar");
+  await again.view.unmount();
+});
+
+test("B4 com montagem guardada o botao leva o foco ao Retomar dela (nunca a um controle que nao existe)", async () => {
+  const { view } = await openPizza();
+  await settle(400);
+  await click(row("Bacon"));
+  await click($("#np-build-back"));
+  await waitFor(() => $("[data-hold]"), "a montagem nao ficou guardada");
+  await click(tile("Coca-Cola 2 litros"));
+  await settle(450);
+  await click($(".np-primary"));
+  await waitFor(() => document.activeElement?.matches("[data-hold] .np-held-resume"), "o foco nao foi ao Retomar da montagem guardada");
+  await view.unmount();
+});
+
+test("D1 seta no grupo de radio da faixa escolhe e o foco FICA no grupo; o clique leva ao proximo", async () => {
+  const { view } = await openPizza();
+  await settle(400);
+  // Com o sabor escolhido, a borda e a ultima falta: escolher pelo clique
+  // levaria o foco ao Adicionar; pela seta, ele FICA no grupo.
+  await click(row("Bacon"));
+  await settle(120);
+  const first = opt("Massa Tradicional + Borda Tradicional");
+  first.focus();
+  await key(first, { key: "ArrowRight" });
+  const cheddar = opt("Massa Tradicional + Borda Cheddar");
+  assert.equal(cheddar.getAttribute("aria-checked"), "true", "a seta nao escolheu");
+  await settle(150);
+  assert.ok(document.activeElement === cheddar, `a seta tirou o foco do grupo (foi para ${document.activeElement?.id})`);
+  await view.unmount();
+});
+
+test("D3 o 'a partir de' da montagem e o do ladrilho (fromPrice); o adicional opcional no quadro sai '+5', nunca '5'", async () => {
+  const molhos = group(
+    "molhos",
+    "Molhos da casa",
+    [option("m1", "Molho 1", 300), option("m2", "Molho 2", 100), option("m3", "Molho 3", 200), option("m4", "Molho 4", 400)],
+    { isRequired: true, minSelected: 2, maxSelected: 3, pricingMode: "MAX_OF_SELECTED" },
+  );
+  const LANCHE = product("ln", "Lanche montado", 0, { modifierGroups: [molhos] });
+  const first = setupNovoPedido({ products: [LANCHE, COCA] });
+  const v1 = await first.open();
+  await click(tile("Lanche montado"));
+  await waitFor(() => $(".npq [data-flv]"), "o quadro do lanche nao abriu");
+  // Os 2 mais baratos (1,00 e 2,00); o mais caro deles e o preco: 2,00, como no ladrilho.
+  assert.match($("#npq-ctx").textContent, /novoPedido\.quadro\.from R\$\s?2,00/, `o topo diverge do ladrilho: ${$("#npq-ctx").textContent}`);
+  await v1.unmount();
+  document.body.innerHTML = "";
+
+  const ponto = group("pt", "Ponto", [option("p1", "Mal passado", 0), option("p2", "Bem passado", 0)], { isRequired: true, minSelected: 1 });
+  const extras = group(
+    "ex",
+    "Adicionais",
+    ["a", "b", "c", "d", "e"].map((id) => option(id, `Extra ${id}`, 500)),
+    { maxSelected: 5 },
+  );
+  const BASE0 = product("b0", "Burger base zero", 0, { modifierGroups: [ponto, extras] });
+  const second = setupNovoPedido({ products: [BASE0, COCA] });
+  const v2 = await second.open();
+  await click(tile("Burger base zero"));
+  await waitFor(() => $(".npq [data-flv]"), "o quadro do burger nao abriu");
+  const prices = $$(".npq [data-flv] .npq-pr").map((element) => element.textContent);
+  assert.ok(prices.length > 0, "o quadro nao mostrou os adicionais");
+  for (const price of prices) assert.match(price, /^\+/, `o adicional opcional saiu como preco cheio: ${price}`);
+  await v2.unmount();
+});
+
+test("D4 na busca do cardapio a seta e o Enter so andam pelo que esta a vista (o resto fica no 'Mais N')", async () => {
+  const many = Array.from({ length: 90 }, (_, i) => product(`p${i}`, `Pizza ${String(i).padStart(2, "0")}`, 1000 + i));
+  const np = setupNovoPedido({ products: many });
+  const view = await np.open();
+  await waitFor(() => $("#np-search"), "a busca do cardapio nao apareceu");
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "pizza");
+  await waitFor(() => $("#np-qboard [data-prod]"), "a busca nao desenhou");
+  const shown = $$("#np-qboard [data-prod]").map((element) => element.dataset.prod);
+  assert.ok(shown.length < 90, `a caixa de teste nao escondeu nada (${shown.length} a vista)`);
+  for (let i = 0; i < 100; i += 1) await key(search, { key: "ArrowDown" });
+  const lit = $("#np-qboard [data-hl]");
+  assert.ok(lit, "o destaque saiu do que esta a vista");
+  assert.equal(lit.dataset.prod, shown[shown.length - 1], "o destaque nao parou no ultimo a vista");
+  await key(search, { key: "Enter" });
+  await waitFor(() => $(".np-lines .np-line"), "o Enter nao pos nada na sacola");
+  const last = Number(shown[shown.length - 1].slice(1));
+  assert.match($(".np-lines .np-line").textContent, new RegExp(`Pizza ${String(last).padStart(2, "0")}`), "o Enter pos um produto escondido no 'Mais N'");
   await view.unmount();
 });

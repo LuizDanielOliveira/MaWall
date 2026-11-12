@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -62,6 +63,7 @@ import {
   sentKeys,
   type Channel,
   type Draft,
+  type HeldBuild,
   type Line,
   type LineProblem,
   type Owner,
@@ -262,6 +264,9 @@ const INITIAL_UI: Ui = {
   heldUndo: null,
 };
 
+/** Quanto o botao principal espera depois que a montagem fecha (toque duplo, Enter repetido). */
+export const SUBMIT_AFTER_BUILD_MS = 400;
+
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
 function clientRefusal(error: unknown) {
   const status = (error as { status?: unknown } | null)?.status;
@@ -391,6 +396,8 @@ export function useNovoPedido(
   // Retomado: a montagem o toma (vivo desta aba) e avisa a espera.
   const persistedRef = useRef(Boolean(props.resumeKey) && draft.key === props.resumeKey);
   /** O rascunho continua desta aba: aberto, com conteudo, nada concluido. */
+  // A montagem aberta guardada no rascunho, para o `pagehide` (definida mais abaixo).
+  const withOpenBuildRef = useRef<(current: Draft) => Draft>((current) => current);
   const isLive = useCallback(
     (current: Draft) =>
       !closedRef.current &&
@@ -447,7 +454,9 @@ export function useNovoPedido(
     // Recarregar: o rascunho vai para a espera ja (a aba nova mostra
     // "Retomar" na hora). Pagina guardada pelo navegador ("voltar"): viva.
     const hide = (event: PageTransitionEvent) => {
-      const current = draftRef.current;
+      // Recarregar com a montagem aberta: ela vai junto (Quadro), mesmo que
+      // seja a unica coisa feita.
+      const current = withOpenBuildRef.current(draftRef.current);
       if (!isLive(current)) return;
       if (event.persisted) keepLive(current);
       else holdDraft(current);
@@ -1203,12 +1212,52 @@ export function useNovoPedido(
   // Quadro: a montagem aberta com algo feito nunca se perde ao sair dela
   // (outra montagem, o Conferir, os Ajustes, voltar ao cardapio): fica
   // guardada no rascunho. A edicao de uma linha nao guarda (a linha fica).
-  const stashBuild = useCallback(() => {
-    const open = uiRef.current.view === "build" ? uiRef.current.build : null;
-    if (!open || open.editKey || !buildHasContent(open)) return;
+  // A montagem aberta que ja virou linha (Adicionar) ou ja foi levada junto
+  // (Retomar outro rascunho): nunca volta como "Montando".
+  const consumedRef = useRef(new Set<string>());
+  /** A montagem aberta como fica guardada (null: nada a guardar). */
+  const openHeld = useCallback((): HeldBuild | null => {
+    const open = uiRef.current.build;
+    if (!open || open.editKey || !buildHasContent(open)) return null;
+    if (open.holdKey && consumedRef.current.has(open.holdKey)) return null;
     const name = productById.get(open.productId)?.name ?? "";
-    dispatch({ type: "hold", build: heldOf(open, name, randomKey()) });
+    return heldOf(open, name, open.holdKey ?? randomKey());
   }, [productById]);
+  const stashBuild = useCallback(() => {
+    const held = openHeld();
+    if (held) dispatch({ type: "hold", build: held });
+  }, [openHeld]);
+  /** O rascunho com a montagem aberta ja guardada (para gravar de uma vez: fechar, espera, recarregar). */
+  const withOpenBuild = useCallback(
+    (current: Draft): Draft => {
+      const held = openHeld();
+      if (!held || isFrozen(current)) return current;
+      return reduceDraft(current, { type: "hold", build: held });
+    },
+    [openHeld],
+  );
+  withOpenBuildRef.current = withOpenBuild;
+  // Toda saida da montagem guarda o que tem conteudo (o dono: dado digitado
+  // nunca se perde), inclusive as que nao passam pelo Voltar/X: canal
+  // desligado no meio, passo do cliente, Conferir, Ajustes.
+  const lastBuildRef = useRef<BuildState | null>(null);
+  // A tela trocou da montagem para o cardapio/sacola: o botao principal da
+  // sacola fica no mesmo canto do "Adicionar"; o 2o toque de um toque duplo
+  // (ou o Enter repetido) nunca lanca o pedido (ver `submit`).
+  const leftBuildAt = useRef(Number.NEGATIVE_INFINITY);
+  const activeBuild = ui.view === "build" ? ui.build : null;
+  useLayoutEffect(() => {
+    const prev = lastBuildRef.current;
+    lastBuildRef.current = activeBuild;
+    if (prev && !activeBuild) leftBuildAt.current = performance.now();
+    if (!prev || prev.editKey || !prev.holdKey || activeBuild?.holdKey === prev.holdKey) return;
+    // Saiu da montagem sem limpar a montagem (a vista mudou): limpa, para ela
+    // nunca voltar duas vezes (aberta e guardada).
+    if (uiRef.current.build === prev) setUi({ build: null });
+    if (consumedRef.current.has(prev.holdKey) || !buildHasContent(prev) || isFrozen(draftRef.current)) return;
+    if ((draftRef.current.held ?? []).some((item) => item.key === prev.holdKey)) return;
+    dispatch({ type: "hold", build: heldOf(prev, productById.get(prev.productId)?.name ?? "", prev.holdKey) });
+  }, [activeBuild, productById, setUi]);
 
   const openBuilder = useCallback(
     (product: Product, options: { editKey?: string; fromConferir?: boolean; qty?: number } = {}) => {
@@ -1222,6 +1271,8 @@ export function useNovoPedido(
         fromConferir: Boolean(options.fromConferir),
         // "2 calabresa" + Enter (a busca do cardapio): a montagem abre com 2.
         qty: line?.qty ?? Math.max(1, Math.min(99, options.qty ?? 1)),
+        qty0: line?.qty ?? Math.max(1, Math.min(99, options.qty ?? 1)),
+        holdKey: randomKey(),
         note: line?.note ?? "",
         picks: {},
         pizza: null,
@@ -1318,6 +1369,7 @@ export function useNovoPedido(
         return;
       }
       pushLine(line, from, detail);
+      if (build.holdKey) consumedRef.current.add(build.holdKey);
       setUi({ build: null, view: "menu" });
       focus("#np-search", true);
     },
@@ -1903,10 +1955,12 @@ export function useNovoPedido(
         actions.payLater();
         return;
       }
-      if (hasContent(current)) {
+      if (hasContent(withOpenBuild(current))) {
+        // A montagem aberta vai junto para a espera (fechar pelo X ou pelo veu).
+        const kept = withOpenBuild(current);
         // Sem espaco no aparelho: avisa no proprio modal e so fecha no
         // segundo toque (o rascunho fica so nesta aba ate recarregar).
-        if (!holdDraft(current) && !uiRef.current.holdFailed) {
+        if (!holdDraft(kept) && !uiRef.current.holdFailed) {
           setUi({ holdFailed: true });
           return;
         }
@@ -1934,6 +1988,7 @@ export function useNovoPedido(
       }
       void send();
     },
+    justLeftBuild: () => performance.now() - leftBuildAt.current < SUBMIT_AFTER_BUILD_MS,
     receive: () => void receive(),
     payLater: () => void payLater(),
     otherMethod: () => void otherMethod(),
@@ -1977,7 +2032,8 @@ export function useNovoPedido(
       }));
       const targets: Record<string, FocusTarget> = {
         build: "#np-build-add",
-        lines: ".np-line[data-bad] .np-fix",
+        // A linha com problema: o conserto, ou a propria linha (que abre a edicao).
+        lines: [".np-line[data-bad] .np-fix", ".np-line[data-bad] .np-line-main"],
         who: "#np-who-name",
         search: "#np-search",
         brand: "#np-brandfix",
@@ -2004,7 +2060,8 @@ export function useNovoPedido(
         pickBrand: "#np-brand",
         note: ["#np-note", "#np-note-btn"],
       };
-      const target = targets[lack.focus];
+      // Montagem guardada (Quadro): o Retomar dela, na sacola ou no Conferir.
+      const target = lack.code === "finishHeld" ? ["[data-hold] .np-held-resume", "[data-hold] .np-held-x"] : targets[lack.focus];
       if (target) focus(target);
     },
     openPop: (pop: Pop, anchor) => {
@@ -2021,8 +2078,12 @@ export function useNovoPedido(
       const next = takeDraft(ownerRef.current, key);
       if (!next) return;
       // O que estava aberto vai para a espera, inclusive o pedido criado que
-      // falta receber (retomado, volta direto para o recebimento).
-      if (hasContent(current)) holdDraft(current);
+      // falta receber (retomado, volta direto para o recebimento) e a montagem
+      // aberta (Quadro).
+      const kept = withOpenBuild(current);
+      const openKey = uiRef.current.build?.holdKey;
+      if (openKey) consumedRef.current.add(openKey);
+      if (hasContent(kept)) holdDraft(kept);
       else dropDraft(ownerRef.current, current.key);
       persistedRef.current = true;
       rechecked.current = false;

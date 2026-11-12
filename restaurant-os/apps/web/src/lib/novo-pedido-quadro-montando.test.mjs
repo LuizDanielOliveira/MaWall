@@ -62,7 +62,9 @@ test("guardar e retomar devolvem a montagem igual (ja semeada, sem edicao, busca
     sizeId: "grande",
   });
   const back = held.buildOfHeld(kept, 42);
-  assert.deepEqual(back, build({ qty: 2, note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
+  // D2: volta com a mesma chave (nao duplica ao guardar de novo) e com a
+  // quantidade de partida (retomar sem mexer nao e conteudo novo).
+  assert.deepEqual(back, build({ qty: 2, qty0: 2, holdKey: "h1", note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
 });
 
 test("o rascunho guarda, devolve no lugar (Desfazer) e tira a montagem; congelado nao guarda", () => {
@@ -130,7 +132,7 @@ test("a linha 'Montando' tem a altura das outras (2 linhas, nunca encolhe) para 
   };
   assert.match(rule(".np-line.np-held-line"), /flex: none/);
   assert.match(rule(".np-line.np-held-line"), /min-height: 52px/);
-  assert.match(rule(".np-held-nm"), /font: 650 13px\/1\.2 /);
+  assert.match(rule(".np-held-nm"), /font: 650 0\.8125rem\/1\.2 /, "a linha Montando segue a fonte do sistema (rem)");
   assert.doesNotMatch(rule(".np-held-nm"), /ellipsis|line-clamp|nowrap/, "o nome inteiro, sem reticencia");
 });
 
@@ -163,4 +165,29 @@ test("o que o encaixe mede no canvas e desenhado SEM letter-spacing (o button do
   for (const selector of [".np-qnm", ".np-qpr", ".np-qpz"]) {
     assert.match(ruleOf(cardapio, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0 (o ladrilho e um button)`);
   }
+});
+
+test("D2 a quantidade que veio da busca ('2 x-burger') nao e conteudo; mudar a quantidade NA montagem e", () => {
+  assert.equal(held.buildHasContent(build({ qty: 2, qty0: 2 })), false, "so a quantidade da busca virou montagem guardada");
+  assert.equal(held.buildHasContent(build({ qty: 3, qty0: 2 })), true, "o + na montagem nao contou");
+  assert.equal(held.buildHasContent(build({ qty: 1, qty0: 2 })), true, "o - na montagem nao contou");
+  const back = held.buildOfHeld(held.heldOf(build({ qty: 3, qty0: 1, note: "x" }), "P", "k"), 0);
+  assert.equal(back.holdKey, "k", "retomada perdeu a chave (guardaria em dobro)");
+  assert.equal(back.qty0, 3);
+});
+
+test("D5 a barra de cima (montagem e cardapio) quebra em vez de cortar entre 900 e ~1250 px", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = (await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  const block = (head) => {
+    const at = css.indexOf(`${head} {`);
+    assert.ok(at >= 0, `sem ${head}`);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  assert.match(block("\n.npq-top"), /flex-wrap: wrap/);
+  assert.match(block('.np-modal.ds-modal[data-mode="wide"] .np-head'), /flex-wrap: wrap/);
+  // Quebrando, a sacola e o X ficam a DIREITA da 2a linha (medido pela sonda
+  // do Q1 a 900/960/1024/1100: X e pilula inteiros dentro do modal).
+  assert.match(block("\n.npq-pill"), /margin-left: auto/);
+  assert.match(block('.np-modal.ds-modal[data-mode="wide"] .np-head .np-x'), /margin-left: auto/);
 });

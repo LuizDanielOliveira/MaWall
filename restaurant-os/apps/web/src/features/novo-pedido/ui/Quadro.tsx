@@ -38,7 +38,6 @@ import {
   groupMax,
   groupMin,
   groupStyle,
-  minPizzaPrice,
   newPizza,
   pickFlavor,
   pickOption,
@@ -72,6 +71,7 @@ import {
   type FaixaOption,
 } from "../model/board-layout";
 import { itemCount, itemsTotal } from "../model/rules";
+import { fromPrice as fromPriceOf } from "../model/catalog-board";
 import { textWidth } from "./text-measure";
 import { Money } from "./bits";
 import { Sacola } from "./Sacola";
@@ -127,8 +127,6 @@ const CFG_FLV: BoardConfig = {
 const CFG_FX: FaixaConfig = { padX: 8, padY: 7, lh: 1.15, minH: 52, slot: 0, slotGap: 0, gap: 8, rowGap: 6, prGap: 6, minInner: 56 };
 const PAUSED_FS = 13;
 
-let paintedAt = Number.POSITIVE_INFINITY;
-
 function nudge(target: HTMLElement) {
   target.classList.remove("np-nudge");
   void target.offsetWidth;
@@ -136,8 +134,12 @@ function nudge(target: HTMLElement) {
   window.setTimeout(() => target.classList.remove("np-nudge"), 260);
 }
 
-/** O 2o toque do toque duplo no produto nao vale no quadro nem na faixa; o teclado passa sempre. */
-function guardEarly(event: MouseEvent<HTMLElement>) {
+/**
+ * O 2o toque do toque duplo no produto nao vale em NADA da montagem (quadro,
+ * faixa, rodape, barra de cima, gaveta) ate ela ficar clicavel e mais 350 ms;
+ * o teclado passa sempre. `paintedAt` e desta montagem (nunca a anterior).
+ */
+function guardEarly(event: MouseEvent<HTMLElement>, paintedAt: number) {
   if (event.detail === 0) return;
   if (performance.now() - paintedAt >= OPEN_GUARD_MS) return;
   const button = (event.target as HTMLElement).closest("button");
@@ -264,22 +266,25 @@ export function Quadro() {
     setUi({ build: { ...build, seeded: true, picks: line ? picksFromChoices(groups, choices) : {} } });
   }, [build, detail, groups, np.act, np.draft.lines, pizza, setUi]);
 
-  // A trava conta da pintura das opcoes (dois quadros depois do commit).
+  // A trava conta da pintura das opcoes (dois quadros depois do commit), por
+  // montagem aberta: carregando, nada da montagem e clicavel ainda.
   const shown = Boolean(detail);
+  const paintedAt = useRef(Number.POSITIVE_INFINITY);
+  const opening = build.holdKey ?? `${build.productId}|${build.editKey ?? ""}|${build.openedAt}`;
   useLayoutEffect(() => {
+    paintedAt.current = Number.POSITIVE_INFINITY;
     if (!shown) return;
-    paintedAt = Number.POSITIVE_INFINITY;
     let second = 0;
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() => {
-        paintedAt = performance.now();
+        paintedAt.current = performance.now();
       });
     });
     return () => {
       cancelAnimationFrame(first);
       cancelAnimationFrame(second);
     };
-  }, [shown, build.productId, build.editKey]);
+  }, [shown, opening]);
 
   /* ------------------------------ os grupos ------------------------------ */
   const boardGroup: ModifierGroup | null = pizza
@@ -296,7 +301,9 @@ export function Quadro() {
     () => (boardGroup ? (halves ? boardGroup.modifiers : activeOptions(boardGroup)) : []),
     [boardGroup, halves],
   );
-  const fullPrice = halves || boardGroup?.pricingMode === "MAX_OF_SELECTED" || baseZero;
+  // Preco cheio na linha: metades, "o mais caro" ou o grupo obrigatorio do
+  // produto de base zero; senao e acrescimo ("+5"), mesmo com a base zero.
+  const fullPrice = halves || boardGroup?.pricingMode === "MAX_OF_SELECTED" || (baseZero && Boolean(boardGroup) && groupMin(boardGroup as ModifierGroup) > 0);
   const money = np.money;
   const flavorCents = (option: Modifier) =>
     halves && source
@@ -494,7 +501,9 @@ export function Quadro() {
     setUi({ build: next });
     focusAfterPick(next, from);
   };
-  const chooseOption = (group: ModifierGroup, option: Modifier, delta: number, from: string | null) => {
+  // `keep`: escolhido pela seta num grupo de radio (o foco fica no grupo; so o
+  // clique e o Enter levam ao proximo que falta).
+  const chooseOption = (group: ModifierGroup, option: Modifier, delta: number, from: string | null, keep = false) => {
     if (!option.isActive) {
       setBuild({ hint: { kind: "paused", name: option.name } });
       return;
@@ -506,13 +515,14 @@ export function Quadro() {
     }
     const next = { ...build, picks: result.picks, hint: null, ...(group === boardGroup ? { flavorQuery: "", fsel: 0 } : {}) };
     setUi({ build: next });
+    if (keep) return;
     if (group !== boardGroup && groupStyle(group) === "radio") focusAfterPick(next, `#npq-o-${option.id}`);
     else if (from) np.act.focus(from);
   };
-  const pickSize = (id: string) => {
+  const pickSize = (id: string, keep = false) => {
     const next = { ...build, sizeId: id, hint: null };
     setUi({ build: next });
-    focusAfterPick(next, `#npq-o-${id}`);
+    if (!keep) focusAfterPick(next, `#npq-o-${id}`);
   };
 
   const focusMissing = (miss: BuildMissing | null) => {
@@ -799,18 +809,8 @@ export function Quadro() {
     const brand = channel !== "mesa" && draft.brandId ? np.brandName(draft.brandId) : "";
     return [head, brand].filter(Boolean).join(" · ");
   })();
-  const from =
-    source && pizza
-      ? t("novoPedido.quadro.from", { price: money(minPizzaPrice(source, groups, pizza)) })
-      : baseZero && source
-        ? t("novoPedido.quadro.from", { price: money(source.priceCents + groups.reduce((sum, group) => {
-            if (groupMin(group) < 1) return sum;
-            const cents = activeOptions(group).map((option) => option.priceCents);
-            if (!cents.length) return sum;
-            const low = Math.min(...cents);
-            return sum + (group.pricingMode === "MAX_OF_SELECTED" ? low : low * groupMin(group));
-          }, 0)) })
-        : "";
+  // "a partir de": o MESMO calculo do ladrilho do cardapio (`fromPrice`).
+  const from = source && (pizza || baseZero) ? t("novoPedido.quadro.from", { price: money(fromPriceOf(source)) }) : "";
 
   // A linha do contexto nunca corta: sem espaco, o "a partir de" sai (como o prototipo).
   const ctxRef = useRef<HTMLParagraphElement | null>(null);
@@ -1004,7 +1004,7 @@ export function Quadro() {
       <span>{`· ${boardOptions.length}`}</span>
       <span className="npq-st0">{`· ${capRule}`}</span>
       <span className="np-sp" />
-      <span className="npq-rs">{halves || baseZero || fullPrice ? t("novoPedido.quadro.pricesIn") : t("novoPedido.quadro.extraIn")}</span>
+      <span className="npq-rs">{fullPrice ? t("novoPedido.quadro.pricesIn") : t("novoPedido.quadro.extraIn")}</span>
     </div>
   ) : (
     <div className="npq-cap" />
@@ -1434,9 +1434,10 @@ export function Quadro() {
                 tabIndex={tab}
                 title={option.full}
                 aria-label={`${option.full}, ${option.cents ? t("novoPedido.quadro.plus", { price: money(option.cents) }) : spec.size ? "" : t("novoPedido.quadro.noExtra")}`}
-                onClick={() => {
-                  if (spec.size) pickSize(option.id);
-                  else if (modifier) chooseOption(group, modifier, 1, `#npq-o-${option.id}`);
+                onClick={(event) => {
+                  const keep = event.currentTarget.hasAttribute("data-arrow");
+                  if (spec.size) pickSize(option.id, keep);
+                  else if (modifier) chooseOption(group, modifier, 1, `#npq-o-${option.id}`, keep);
                 }}
               >
                 <span className="npq-ck" aria-hidden="true">
@@ -1491,7 +1492,13 @@ export function Quadro() {
   };
 
   return (
-    <div className="npq" data-nivel={nivel} data-drawer={ui.drawer ? "" : undefined} onKeyDown={onRootKey}>
+    <div
+      className="npq"
+      data-nivel={nivel}
+      data-drawer={ui.drawer ? "" : undefined}
+      onKeyDown={onRootKey}
+      onClickCapture={(event) => guardEarly(event, paintedAt.current)}
+    >
       <div className="npq-under" inert={ui.drawer || undefined}>
         {top}
         <div className="npq-main" ref={mainRef} role="region" aria-label={t("novoPedido.build.region", { name })}>
@@ -1502,7 +1509,7 @@ export function Quadro() {
               <span>{t("novoPedido.quadro.blocked", { group: blocked[0].name })}</span>
             </p>
           ) : null}
-          <div className="npq-area" onClickCapture={guardEarly}>
+          <div className="npq-area">
             {boardNode}
             {faixas}
           </div>
@@ -1574,5 +1581,10 @@ function arrowMove(event: KeyboardEvent<HTMLElement>) {
   element.tabIndex = -1;
   best.tabIndex = 0;
   best.focus({ preventScroll: true });
-  if (best.getAttribute("role") === "radio") best.click();
+  if (best.getAttribute("role") === "radio") {
+    // A seta marca o radio e o foco FICA no grupo (o clique sabe pela marca).
+    best.setAttribute("data-arrow", "");
+    best.click();
+    best.removeAttribute("data-arrow");
+  }
 }

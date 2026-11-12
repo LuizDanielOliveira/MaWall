@@ -58,9 +58,13 @@ export function CatalogSearch() {
       return;
     }
     if (!result.term || !result.list.length) return;
+    // So o que esta A VISTA no quadro (o "Mais N" esconde o resto): o destaque
+    // e o Enter nunca pegam um produto que o caixa nao ve.
+    const shownRows = document.querySelectorAll("#np-qboard [data-prod]").length;
+    const visible = shownRows ? result.list.slice(0, shownRows) : result.list;
     if (event.key === "Enter") {
       event.preventDefault();
-      const index = clamp(searchHighlight(result.list, ui.hl), 0, result.list.length - 1);
+      const index = clamp(searchHighlight(visible, ui.hl), 0, visible.length - 1);
       const entry = result.list[index];
       const row =
         [...document.querySelectorAll<HTMLElement>("#np-qboard [data-prod]")].find(
@@ -75,7 +79,7 @@ export function CatalogSearch() {
       });
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setUi({ hl: stepHighlight(result.list, ui.hl, event.key === "ArrowDown" ? 1 : -1) });
+      setUi({ hl: stepHighlight(visible, ui.hl, event.key === "ArrowDown" ? 1 : -1) });
     }
   };
 

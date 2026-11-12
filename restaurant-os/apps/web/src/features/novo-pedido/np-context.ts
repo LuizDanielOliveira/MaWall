@@ -49,6 +49,13 @@ export type BuildState = {
   page: number;
   flavorQuery: string;
   openedAt: number;
+  /**
+   * Quadro: a chave da montagem no rascunho quando guardada (a mesma em toda
+   * saida, entao guardar duas vezes nao duplica).
+   */
+  holdKey?: string;
+  /** Quadro: a quantidade com que a montagem abriu ("2 x" da busca nao e conteudo). */
+  qty0?: number;
   /** Quadro: qual dos achados pela busca o Enter escolhe (setas trocam). */
   fsel?: number;
   /** Quadro: o campo da observacao aberto no lugar do status (tela estreita). */
@@ -339,6 +346,11 @@ export type Actions = {
   openPop: (pop: Pop, anchor: HTMLElement | null) => void;
   closePop: () => void;
   resumeHeld: (key: string) => void;
+  /**
+   * Quadro: a montagem acabou de fechar (Adicionar/Voltar ha menos de 400 ms):
+   * o toque, o clique ou o Enter que ainda eram para ela nao lancam o pedido.
+   */
+  justLeftBuild: () => boolean;
   /** Quadro: guarda a montagem aberta (com algo feito) antes de sair dela. */
   stashBuild: () => void;
   /** Quadro: retoma a montagem guardada (a aberta com algo escolhido fica guardada). */
