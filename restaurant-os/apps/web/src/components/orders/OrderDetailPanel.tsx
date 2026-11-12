@@ -2692,6 +2692,11 @@ export function OrderDetailPanel({
               <div className="order-action-lead" data-tone={leadClock.tone}>
                 <span className="order-action-eyebrow">{t(leadClock.eyebrowKey)}</span>
                 <strong className="order-action-big">{leadClock.value}</strong>
+                {/* O tom veio do atraso: a palavra tambem, para o leitor de
+                    tela. Nunca o atraso so por cor (nada de regiao viva). */}
+                {delaySpeech !== "silent" ? (
+                  <span className="sr-only">{t("orders.card.late")}</span>
+                ) : null}
               </div>
             )}
             {/* LOJA ONLINE SEM CORRIDA (3a): o aviso pede o "Entendi". O

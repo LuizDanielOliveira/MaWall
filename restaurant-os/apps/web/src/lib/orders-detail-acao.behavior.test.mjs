@@ -436,6 +436,23 @@ test("pronto e atrasado: o 'Pronto ha' grande fica em ALERTA, o mesmo tom do 'pr
   assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "plain");
 });
 
+test("D2: o numero grande com o tom do atraso diz 'Atrasado' ao leitor de tela, sem regiao viva", async () => {
+  const lead = (markup) => /class="order-action-lead"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? null;
+  const soLeitor = (trecho) => [...(trecho ?? "").matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1]);
+  // Pronto e atrasado ("Pronto ha" em alerta) e na cozinha atrasado (perigo).
+  for (const [caso, order] of [
+    ["pronto", pedido({ sentAt: ago(25), createdAt: ago(26) })],
+    ["cozinha", pedido({ status: "IN_PREPARATION", sentAt: ago(25), createdAt: ago(26), kitchenTickets: [] })],
+  ]) {
+    const trecho = lead(await painel(order, logistica()));
+    assert.ok(trecho, `${caso}: sem numero grande`);
+    assert.deepEqual(soLeitor(trecho), [i18n.t("orders.card.late")], caso);
+    assert.doesNotMatch(trecho, /aria-live|role=/, `${caso}: regiao viva no numero grande`);
+  }
+  // Sem atraso, nada.
+  assert.deepEqual(soLeitor(lead(await painel(pedido({ sentAt: ago(9), createdAt: ago(10) }), logistica()))), []);
+});
+
 test("na folha, so o botao marcado como lider e alto: nenhuma outra regra da acao da 56 px", async () => {
   const { readFileSync } = await import("node:fs");
   const folha = readFileSync(

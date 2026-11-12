@@ -368,6 +368,50 @@ test("L10: pronto e atrasado diz 'pronto ha' em alerta; na cozinha e atrasado co
   assert.equal(cor(emDia).state, "prep");
 });
 
+/*
+ * L11 (D2 do coordenador, Onda 3): ATRASO NUNCA SO POR COR. Atrasado e a
+ * linha diz a situacao no lugar de "Atrasado": a palavra vai so para o leitor
+ * de tela (`sr-only`), uma vez. Quem ja escreve "Atrasado", e quem nao esta
+ * atrasado, nao ganha nada.
+ */
+test("L11: atrasado sem a palavra na linha ganha 'Atrasado' so para o leitor de tela", async () => {
+  const soLeitor = (html) => [...html.matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1]);
+  const pronto = (extra = {}) =>
+    pedido({
+      origin: "INTERNAL",
+      channel: "TAKEAWAY",
+      status: "READY",
+      createdAt: ha(30),
+      sentAt: ha(30),
+      kitchenTickets: [{ id: "k1", status: "READY", readyAt: ha(3), createdAt: ha(30), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+      ...extra,
+    });
+  const CASOS = [
+    ["pronto ha", pronto()],
+    ["em rota", pronto({ origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: { status: "DISPATCHED", dispatchedAt: ha(8) } })],
+    ["falta despachar", pronto({ origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: { id: "d1", status: "PENDING" } })],
+    ["sem corrida", pedido({ origin: "PUBLIC_LINK", status: "IN_PREPARATION", createdAt: ha(30), sentAt: ha(30), delivery: null })],
+  ];
+  for (const [caso, order] of CASOS) {
+    assert.ok(isOrderLate(order, AGORA), `${caso}: o caso nao esta atrasado`);
+    const html = await linha(order);
+    assert.ok(!semTags(html).includes("Atrasado"), `${caso}: 'Atrasado' visivel`);
+    assert.deepEqual(soLeitor(html), ["Atrasado"], caso);
+  }
+  const disputa = await linha(pedido({ createdAt: ha(90), sentAt: ha(90) }), {
+    disputeDeadlineByOrderId: new Map([["ord-8208", daqui(2 * 60_000)]]),
+  });
+  assert.deepEqual(soLeitor(disputa), ["Atrasado"], "disputa atrasada");
+
+  // Ja escreve "Atrasado": nada a mais. Sem atraso: nada.
+  const naCozinha = await linha(pedido({ createdAt: ha(25), sentAt: ha(25) }));
+  assert.match(naCozinha, /class="order-delay">Atrasado</);
+  assert.deepEqual(soLeitor(naCozinha), []);
+  assert.deepEqual(soLeitor(await linha(pronto({ createdAt: ha(9), sentAt: ha(9) }))), []);
+  // Nenhuma regiao viva nova na linha.
+  assert.doesNotMatch(disputa, /aria-live/);
+});
+
 test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {
   const { TicketRow } = await import("../components/orders/TicketRow.tsx");
   const ticket = (extra) => ({

@@ -359,6 +359,12 @@ export const OrderCard = memo(function OrderCard({
               {sinceText(t, getOrderElapsedMinutes(order, now), "since")}
             </span>
           ) : null}
+          {/* ATRASO NUNCA SO POR COR: atrasado e a linha diz a situacao
+              ("pronto ha", "saiu ha", "Sem corrida", a disputa), a tinta
+              fala para quem ve e esta palavra para o leitor de tela. */}
+          {late && !showLate ? (
+            <span className="sr-only">{t("orders.card.late")}</span>
+          ) : null}
         </span>
       </span>
 
