@@ -468,9 +468,19 @@ test("L13: concluido mostra a hora da conclusao; o do iFood, 'Concluido · HH:MM
     kitchenTickets: [comanda(ha(30))],
   });
   assert.deepEqual(situacao(await linha(doIfood)), { tone: "neutral", text: "Concluído · 15:48" });
-  // Sem comanda entregue: so "Concluido", sem hora inventada.
+  // Com comanda ainda nao entregue: so "Concluido", sem hora inventada.
   assert.deepEqual(
     situacao(await linha({ ...daCasa, kitchenTickets: [comanda(null)] })),
+    { tone: "neutral", text: "Concluído" },
+  );
+  // SEM PRODUCAO (nenhuma comanda): nasce concluido no envio, e a hora e o
+  // `sentAt` (enviado ha 12 min = 16:06). Sem nem ele: so "Concluido".
+  assert.deepEqual(
+    situacao(await linha({ ...daCasa, kitchenTickets: [], sentAt: ha(12) })),
+    { tone: "neutral", text: "16:06" },
+  );
+  assert.deepEqual(
+    situacao(await linha({ ...daCasa, kitchenTickets: [], sentAt: null })),
     { tone: "neutral", text: "Concluído" },
   );
   // Cancelado: "Cancelado", sem hora, mesmo com comanda entregue.

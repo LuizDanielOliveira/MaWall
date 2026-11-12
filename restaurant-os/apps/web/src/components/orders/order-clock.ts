@@ -44,10 +44,15 @@ export function orderReadyAt(order: Pick<Order, "kitchenTickets">): string | nul
  * em que a ultima praca entregou), o mesmo carimbo que o caminho do pedido
  * usa no passo "Entregue". A lista ja traz as comandas inteiras.
  *
- * Sem nenhuma comanda entregue devolve null, e a linha diz so "Concluido" --
- * nunca `updatedAt` (que muda com qualquer edicao) nem uma hora inventada.
+ * PEDIDO SEM PRODUCAO (nenhuma comanda): ele nasce concluido no envio, e a
+ * hora e o `sentAt`. Com comanda ainda nao entregue, ou sem `sentAt`, devolve
+ * null, e a linha diz so "Concluido" -- nunca `updatedAt` (que muda com
+ * qualquer edicao) nem uma hora inventada.
  */
-export function orderDoneAt(order: Pick<Order, "kitchenTickets">): string | null {
+export function orderDoneAt(
+  order: Pick<Order, "kitchenTickets" | "sentAt">,
+): string | null {
+  if ((order.kitchenTickets ?? []).length === 0) return order.sentAt ?? null;
   let latest: number | null = null;
   let iso: string | null = null;
   for (const ticket of order.kitchenTickets ?? []) {
