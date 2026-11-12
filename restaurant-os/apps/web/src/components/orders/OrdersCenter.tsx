@@ -83,7 +83,18 @@ import {
   buildOriginCounts,
 } from "./orders-origin-counts";
 import { useOriginSummaries } from "./use-origin-summaries";
-import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
+import {
+  buildOrdersGroups,
+  orderRunningDeadline,
+  summaryScopeOf,
+} from "./orders-summary-scope";
+import { useStorefrontTickets } from "./use-storefront-tickets";
+import {
+  queueTicketsOf,
+  ticketCountOf,
+  withTicketCounts,
+  withTicketRows,
+} from "./orders-queue-tickets";
 import {
   ordersListSettled,
   ordersRowSourceOf,
@@ -95,6 +106,7 @@ import {
   formatOrderTime,
   getOrderErrorMessage,
   getOrderPeriodRange,
+  getOrderScheduledStart,
 } from "./orders.utils";
 import {
   AUTO_PRINT_CLAIM_KEY,
@@ -513,7 +525,22 @@ export function OrdersCenter({
   const brandLens = useBrandLens();
   const activeBrandId = brandLens.activeBrandId;
   const [page, setPage] = useState(1);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  /*
+   * A SELECAO E UM PEDIDO OU UM TICKET DO LINK (Onda 2). O ticket ainda nao e
+   * pedido (nao tem conta, comanda nem id de pedido), entao ele nunca entra
+   * em `selectedOrderId`: o detalhe do pedido continua carregando so pedido,
+   * e o ticket abre a propria coluna da acao.
+   */
+  const [selection, setSelection] = useState<
+    { kind: "order" | "ticket"; id: string } | null
+  >(null);
+  const selectedOrderId = selection?.kind === "order" ? selection.id : null;
+  const selectedTicketId = selection?.kind === "ticket" ? selection.id : null;
+  const setSelectedOrderId = useCallback(
+    (orderId: string | null) =>
+      setSelection(orderId ? { kind: "order", id: orderId } : null),
+    [],
+  );
   // So a troca feita pela pessoa zera a tela: a marca salva carregando nao conta.
   const seenOrderIdsRef = useRef<Set<string> | null>(null);
   const previousSwitch = useRef(brandLens.switchCount);
@@ -524,7 +551,7 @@ export function OrdersCenter({
     setSelectedOrderId(null);
     // A lista da outra marca nao "chegou agora".
     seenOrderIdsRef.current = null;
-  }, [brandLens.switchCount]);
+  }, [brandLens.switchCount, setSelectedOrderId]);
   /*
    * `detailClosed` saiu junto com a selecao automatica.
    *
@@ -1221,6 +1248,45 @@ export function OrdersCenter({
             (activeFromSummary(summaryQuery.data) ?? 0),
         )
       : 0;
+  /*
+   * OS PEDIDOS DO LINK QUE AINDA ESPERAM ACEITE, NA FILA (Onda 2). As mesmas
+   * chaves e a mesma autoridade da caixa: sem permissao de revisar, nada e
+   * consultado e nenhum ticket aparece.
+   */
+  const canReviewTickets = storefrontInbox?.canReview ?? false;
+  const ticketsRead = useStorefrontTickets({
+    token,
+    canReview: canReviewTickets,
+    online,
+  });
+  const ticketBrandMatches = useMemo(
+    () =>
+      activeBrandId
+        ? (brandId: string | null) => (brandId ?? MAIN_STORE_ID) === activeBrandId
+        : undefined,
+    [activeBrandId],
+  );
+  const queueTickets = useMemo(
+    () =>
+      queueTicketsOf({
+        now: ticketsRead.now,
+        scheduled: ticketsRead.scheduled,
+        scope: {
+          origin: filters.origin,
+          search: deferredSearch,
+          chip,
+          brandMatches: ticketBrandMatches,
+        },
+      }),
+    [
+      chip,
+      deferredSearch,
+      filters.origin,
+      ticketBrandMatches,
+      ticketsRead.now,
+      ticketsRead.scheduled,
+    ],
+  );
   const groups = useMemo<OrdersListGroup[]>(
     () =>
       buildOrdersGroups({
@@ -1250,10 +1316,61 @@ export function OrdersCenter({
       summaryScope,
     ],
   );
-  const tabGroups = useMemo(
-    () => queueGroupsOf(groups, tab, searching),
-    [groups, searching, tab],
+  /*
+   * O ticket entra no grupo que a tabela manda (`ticketNextAction`): agora em
+   * "Precisa de voce", agendado em Agendados, na ordem do grupo.
+   */
+  const rowGroups = useMemo(
+    () =>
+      withTicketRows(groups, queueTickets, {
+        hasDeadline: (order) =>
+          orderRunningDeadline(order, {
+            disputeDeadlineByOrderId,
+            consumerCancellationByOrderId: NO_CONSUMER_CANCELLATIONS,
+          }) !== null,
+        arrivalOf: (order) =>
+          Date.parse(order.sentAt ?? order.createdAt) || 0,
+        scheduledAtOf: (order) =>
+          getOrderScheduledStart(order)?.getTime() ?? null,
+      }),
+    [disputeDeadlineByOrderId, groups, queueTickets],
   );
+  const tabGroups = useMemo(
+    () => queueGroupsOf(rowGroups, tab, searching),
+    [rowGroups, searching, tab],
+  );
+  /** O paginador mede linhas: pedidos e tickets, pelo id da linha. */
+  const pagingGroups = useMemo(
+    () =>
+      tabGroups.map((group) => ({
+        key: group.key,
+        orders: group.rows.map((row) =>
+          row.kind === "order" ? row.order : { id: row.id },
+        ),
+      })),
+    [tabGroups],
+  );
+  /*
+   * Quanto os tickets somam nos numeros. A resposta e a fila inteira ate
+   * 100: exata, ou nenhum numero (carregando, falha, dado velho, fila cheia).
+   */
+  const ticketsShown =
+    !chip && (filters.origin === "ALL" || filters.origin === "PUBLIC_LINK");
+  const nowTicketsInScope = queueTickets.filter((entry) => !entry.scheduled).length;
+  const nowTicketCount = ticketCountOf({
+    canReview: canReviewTickets,
+    shown: ticketsShown,
+    authorityKnown: isRemoteAuthorityKnown(ticketsRead.nowState),
+    received: ticketsRead.now.length,
+    inScope: nowTicketsInScope,
+  });
+  const scheduledTicketCount = ticketCountOf({
+    canReview: canReviewTickets,
+    shown: ticketsShown,
+    authorityKnown: isRemoteAuthorityKnown(ticketsRead.scheduledState),
+    received: ticketsRead.scheduled.length,
+    inScope: queueTickets.length - nowTicketsInScope,
+  });
   /*
    * O NUMERO DA ABA E EXATO OU NAO EXISTE (orders-queue.ts). Sem a lista
    * medida nao ha numero: zero seria afirmacao.
@@ -1265,13 +1382,18 @@ export function OrdersCenter({
       summaryScope.coversList && !scopedSummaryQuery.isPlaceholderData
         ? scopedSummaryQuery.data
         : undefined;
-    return exactQueueCounts({
-      groups,
-      loaded: [...orders, ...readyOrders, ...draftOrders, ...cancelledBridgeOrders],
-      summary,
-      wholeLoaded: page === 1 && data.data.length >= data.total,
-    });
+    return withTicketCounts(
+      exactQueueCounts({
+        groups,
+        loaded: [...orders, ...readyOrders, ...draftOrders, ...cancelledBridgeOrders],
+        summary,
+        wholeLoaded: page === 1 && data.data.length >= data.total,
+      }),
+      { now: nowTicketCount, scheduled: scheduledTicketCount },
+    );
   }, [
+    nowTicketCount,
+    scheduledTicketCount,
     cancelledBridgeOrders,
     draftOrders,
     groups,
@@ -1327,6 +1449,13 @@ export function OrdersCenter({
    * funcao para as 24 linhas memorizadas da lista (OrderCard). Abrir o
    * pedido dispensa o selo NOVO dele, na mesma transicao.
    */
+  /** Abrir um ticket do link: a coluna da acao dele, na mesma transicao. */
+  const selectTicket = useCallback((ticketId: string) => {
+    startTransition(() => {
+      setSelection({ kind: "ticket", id: ticketId });
+    });
+  }, []);
+
   const selectOrder = useCallback((orderId: string) => {
     startTransition(() => {
       setSelectedOrderId(orderId);
@@ -1337,7 +1466,7 @@ export function OrdersCenter({
         return next;
       });
     });
-  }, []);
+  }, [setSelectedOrderId]);
 
   /*
    * CHIP AUSENTE NAO E CHIP ZERADO. Sem `canReview`/`canQueryChannel` a fila de
@@ -1389,7 +1518,14 @@ export function OrdersCenter({
     (acceptChip?.count ?? 0) +
     (disputeChip?.count ?? 0) +
     (summaryQuery.data?.lateCount ?? 0) +
-    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS);
+    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS) +
+    // O pedido do link esperando aceite tambem pede voce (Onda 2). Sem
+    // permissao a lista e vazia; a lente de marca vale como para o aceite.
+    (ticketBrandMatches
+      ? ticketsRead.now.filter((ticket) =>
+          ticketBrandMatches(ticket.brandId ?? null),
+        ).length
+      : ticketsRead.now.length);
 
   /**
    * ATIVOS por origem: a soma dos status que ainda pedem alguma coisa. O
@@ -1400,7 +1536,7 @@ export function OrdersCenter({
    * ao agregado dos chips nao afirma numero — e "Todos" so aparece quando as
    * tres partes existem e a soma nao fica abaixo do total do periodo.
    */
-  const originCounts = buildOriginCounts({
+  const baseOriginCounts = buildOriginCounts({
     ifood: ifoodSummary,
     link: linkSummary,
     house: houseSummary,
@@ -1409,6 +1545,33 @@ export function OrdersCenter({
       group.key === "concluidos" ? [] : group.orders,
     ),
   });
+  /*
+   * A faixa de origem conta os pedidos do link que esperam aceite junto com
+   * os pedidos ativos da loja online: sao a mesma fila para quem opera.
+   * Sem leitura exata dos tickets, a loja online (e o "Todos") fica sem numero.
+   */
+  const ticketOriginCount = ticketCountOf({
+    canReview: canReviewTickets,
+    shown: true,
+    authorityKnown:
+      isRemoteAuthorityKnown(ticketsRead.nowState) &&
+      isRemoteAuthorityKnown(ticketsRead.scheduledState),
+    received: Math.max(ticketsRead.now.length, ticketsRead.scheduled.length),
+    inScope: ticketBrandMatches
+      ? [...ticketsRead.now, ...ticketsRead.scheduled].filter((ticket) =>
+          ticketBrandMatches(ticket.brandId ?? null),
+        ).length
+      : ticketsRead.now.length + ticketsRead.scheduled.length,
+  });
+  const addTickets = (count: number | undefined) =>
+    count === undefined || ticketOriginCount === null
+      ? undefined
+      : count + ticketOriginCount;
+  const originCounts = {
+    ...baseOriginCounts,
+    ALL: addTickets(baseOriginCounts.ALL),
+    PUBLIC_LINK: addTickets(baseOriginCounts.PUBLIC_LINK),
+  };
 
   /*
    * OS NUMEROS ACOMPANHAM A LISTA NA MESMA BATIDA.
@@ -1470,7 +1633,7 @@ export function OrdersCenter({
    * nao e tocada: o detalhe carrega por id.
    */
   const queue = useOrdersQueuePages({
-    groups: tabGroups,
+    groups: pagingGroups,
     scopeKey: `${listScopeKey}|${searching ? "*" : tab}`,
     serverPage: page,
     totalPages,
@@ -2166,6 +2329,7 @@ export function OrdersCenter({
               <OrdersList
                 groups={tabGroups}
                 selectedOrderId={selectedOrderId}
+                selectedTicketId={selectedTicketId}
                 now={now}
                 loading={listQuery.isLoading}
                 scheduledByOrderId={scheduledByOrderId}
@@ -2194,6 +2358,7 @@ export function OrdersCenter({
                 layoutKey={`${listLayoutKey}|${searching ? "*" : tab}|${queue.page}`}
                 settled={listSettled}
                 onSelect={selectOrder}
+                onSelectTicket={selectTicket}
               />
 
               {/* "Pagina X de Y · N pedidos": as paginas sao as da coluna, o N

@@ -1,0 +1,452 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { React, act, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+
+/*
+ * O PEDIDO DO LINK QUE ESPERA ACEITE ENTRA NA FILA (Onda 2, passo 11).
+ *
+ * Ate aqui o ticket do link (`PublicOrderTicket`) morava numa caixa acima da
+ * fila, fora de grupo, numero de aba, ponto de atencao, faixa de origem e
+ * busca. Duas camadas de prova:
+ *
+ *  - a conta pura (`orders-queue-tickets.ts`): onde o ticket entra no grupo,
+ *    o que o recorte mostra e quando o numero existe;
+ *  - a Central de verdade, com um servidor de mentira para os pedidos e para
+ *    a caixa (`api.storefront.inbox`), e a lista, a barra e os atalhos como
+ *    sondas que guardam as props.
+ *
+ * Nenhum `assert.equal` com no do DOM ou elemento React: so ids, numeros e
+ * booleanos.
+ */
+
+const require = createRequire(import.meta.url);
+const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const noop = () => null;
+
+const NOW = Date.now();
+const iso = (minutesAgo) => new Date(NOW - minutesAgo * 60_000).toISOString();
+const STATUS_ORDER = ["DRAFT", "SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY", "DELIVERED", "CANCELLED"];
+
+function order(id, status, minutesAgo, extra = {}) {
+  return {
+    id,
+    code: id,
+    status,
+    origin: "INTERNAL",
+    channel: "COUNTER",
+    customerName: `Cliente ${id}`,
+    createdAt: iso(minutesAgo),
+    sentAt: status === "DRAFT" ? null : iso(minutesAgo),
+    items: [],
+    kitchenTickets: [],
+    payments: [],
+    totalCents: 1000,
+    channelLink: null,
+    fulfillmentNote: null,
+    delivery: null,
+    brand: null,
+    ...extra,
+  };
+}
+
+function ticket(id, minutesAgo, extra = {}) {
+  return {
+    id,
+    status: "PENDING",
+    customerName: `Ticket ${id}`,
+    customerPhone: "11999990000",
+    customerNote: null,
+    itemsSnapshot: [{ productId: "p1", name: "Pizza Calabresa", quantity: 2, note: null }],
+    subtotalCents: 6000,
+    totalCents: 6750,
+    createdAt: iso(minutesAgo),
+    expiresAt: iso(-60),
+    channel: "DELIVERY",
+    brandId: null,
+    brandName: "Caserita",
+    ...extra,
+  };
+}
+
+const tickets = () => loadComponent("components/orders/orders-queue-tickets.ts");
+
+// ── A conta pura ──────────────────────────────────────────────────────────
+
+test("o ticket de agora entra em 'Precisa de voce' depois do prazo de dinheiro, pela chegada", () => {
+  const { withTicketRows, queueTicketsOf } = tickets();
+  const ifood = order("ifood", "DRAFT", 2, { origin: "IFOOD" });
+  const casa = order("casa", "DRAFT", 10);
+  const entries = queueTicketsOf({
+    now: [ticket("t5", 5), ticket("t20", 20)],
+    scheduled: [ticket("tag", 1, { scheduledFor: new Date(NOW + 3 * 3_600_000).toISOString() })],
+    scope: { origin: "ALL", search: "", chip: null },
+  });
+  const agendado = order("ag", "SENT", 3);
+  const groups = withTicketRows(
+    [
+      { key: "decidir", orders: [ifood, casa], total: 2 },
+      { key: "agendados", orders: [agendado], total: 1 },
+    ],
+    entries,
+    {
+      hasDeadline: (row) => row.id === "ifood",
+      arrivalOf: (row) => Date.parse(row.sentAt ?? row.createdAt),
+      scheduledAtOf: (row) => (row.id === "ag" ? NOW + 3_600_000 : null),
+    },
+  );
+  const decidir = groups.find((group) => group.key === "decidir");
+  assert.deepEqual(
+    decidir.rows.map((row) => row.id),
+    ["ifood", "ticket:t20", "casa", "ticket:t5"],
+  );
+  assert.equal(decidir.total, 4, "o total do grupo nao somou os tickets");
+  assert.equal(decidir.orders.length, 2, "o ticket virou pedido no grupo");
+  const agendados = groups.find((group) => group.key === "agendados");
+  assert.deepEqual(agendados.rows.map((row) => row.id), ["ag", "ticket:tag"]);
+  assert.equal(agendados.total, 2);
+});
+
+test("sem grupo de decisao, o ticket abre um", () => {
+  const { withTicketRows, queueTicketsOf } = tickets();
+  const groups = withTicketRows(
+    [{ key: "producao", orders: [order("p", "SENT", 3)], total: 1 }],
+    queueTicketsOf({ now: [ticket("t1", 1)], scheduled: [], scope: { origin: "ALL", search: "", chip: null } }),
+    { hasDeadline: () => false, arrivalOf: () => 0, scheduledAtOf: () => null },
+  );
+  const decidir = groups.find((group) => group.key === "decidir");
+  assert.ok(decidir, "o ticket ficou sem grupo");
+  assert.deepEqual(decidir.rows.map((row) => row.id), ["ticket:t1"]);
+  assert.equal(decidir.total, 1);
+});
+
+test("o recorte: origem, atalho, busca e marca", () => {
+  const { queueTicketsOf } = tickets();
+  const now = [
+    ticket("a", 1, { customerName: "Otavio Mendes", brandId: "b1" }),
+    ticket("b", 2, { customerPhone: "15988887777", itemsSnapshot: [{ productId: "x", name: "Coca lata", quantity: 1, note: null }] }),
+  ];
+  const ids = (scope) =>
+    queueTicketsOf({ now, scheduled: [], scope: { origin: "ALL", search: "", chip: null, ...scope } }).map((row) => row.id);
+  assert.deepEqual(ids({}), ["ticket:a", "ticket:b"]);
+  assert.deepEqual(ids({ origin: "PUBLIC_LINK" }), ["ticket:a", "ticket:b"]);
+  assert.deepEqual(ids({ origin: "IFOOD" }), [], "a faixa do iFood mostrou ticket");
+  assert.deepEqual(ids({ origin: "INTERNAL" }), [], "a faixa da casa mostrou ticket");
+  assert.deepEqual(ids({ chip: "accept" }), [], "o atalho (recorte de pedido) mostrou ticket");
+  assert.deepEqual(ids({ search: "otavio" }), ["ticket:a"]);
+  assert.deepEqual(ids({ search: "98888" }), ["ticket:b"], "a busca nao achou pelo telefone");
+  assert.deepEqual(ids({ search: "coca" }), ["ticket:b"], "a busca nao achou pelo item");
+  assert.deepEqual(ids({ brandMatches: (brandId) => brandId === "b1" }), ["ticket:a"]);
+});
+
+test("o numero dos tickets e exato ou nao existe", () => {
+  const { ticketCountOf, withTicketCounts } = tickets();
+  const base = { canReview: true, shown: true, authorityKnown: true, received: 3, inScope: 2 };
+  assert.equal(ticketCountOf(base), 2);
+  assert.equal(ticketCountOf({ ...base, canReview: false }), 0, "sem permissao a fila nao e desta pessoa");
+  assert.equal(ticketCountOf({ ...base, shown: false }), 0);
+  assert.equal(ticketCountOf({ ...base, authorityKnown: false }), null, "falha virou numero");
+  assert.equal(ticketCountOf({ ...base, received: 100 }), null, "fila cheia virou numero");
+  assert.deepEqual(
+    withTicketCounts({ agora: 4, agendados: 1, concluidos: 9 }, { now: 2, scheduled: 1 }),
+    { agora: 6, agendados: 2, concluidos: 9 },
+  );
+  assert.deepEqual(
+    withTicketCounts({ agora: 4, agendados: 1, concluidos: 9 }, { now: null, scheduled: 0 }),
+    { agora: null, agendados: 1, concluidos: 9 },
+  );
+});
+
+// ── A Central de verdade ──────────────────────────────────────────────────
+
+function server(all, { now = [], scheduled = [], inboxFails = false } = {}) {
+  const calls = [];
+  const inboxCalls = [];
+  const matches = (query) => (row) =>
+    (!query.status || row.status === query.status) &&
+    (!query.origin || row.origin === query.origin) &&
+    (!query.search || row.id.includes(query.search));
+  const transport = {
+    async orders(_token, query) {
+      calls.push(query);
+      const rows = all.filter(matches(query));
+      rows.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
+      const limit = query.limit ?? 30;
+      const page = query.page ?? 1;
+      return { data: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit };
+    },
+    async ordersSummary(_token, query) {
+      const byStatus = {};
+      for (const row of all.filter(matches(query))) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
+      return { total: all.length, totalCents: 0, lateCount: 0, byStatus, byOrigin: {} };
+    },
+    async channelDisputes() {
+      return [];
+    },
+    async channelOrdersAwaitingCursor() {
+      return { items: [], summary: { total: 0, oldestCreatedAt: null } };
+    },
+    async order(_token, id) {
+      return all.find((row) => row.id === id) ?? null;
+    },
+    storefront: {
+      async inbox(_token, _status, queue) {
+        inboxCalls.push(queue ?? "now");
+        if (inboxFails) throw Object.assign(new Error("indisponivel"), { status: 503 });
+        return queue === "scheduled" ? scheduled : now;
+      },
+    },
+  };
+  const api = new Proxy(transport, {
+    get(target, key) {
+      return key in target ? target[key] : async () => [];
+    },
+  });
+  return { api, calls, inboxCalls };
+}
+
+async function mountOrders(all, options = {}) {
+  const seen = { toolbar: null, list: null };
+  const { api, calls, inboxCalls } = server(all, options);
+  const t = (key, values) => (values ? `${key}:${JSON.stringify(values)}` : key);
+  const stubs = {
+    "../../lib/api": { api },
+    "../../auth/permissions": { usePermissions: () => ({ can: () => true }) },
+    "react-i18next": { useTranslation: () => ({ t }) },
+    "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
+    "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
+    "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
+    "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
+    "../../features/commerce/StoreStatusPill": { StoreStatusPill: noop },
+    "../documents/PrintButton": { PrintButton: noop },
+    "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
+    "../../features/novo-pedido/novo-pedido-door": {
+      NovoPedidoModal: noop,
+      HeldDraftsPopover: noop,
+      prefetchNovoPedido() {},
+      useDraftOwner: () => ({ tenantId: "t1", branchId: "b1", userId: "u1" }),
+      useHeldDrafts: () => ({ count: 0, discarded: null, undo() {} }),
+    },
+    "../../auth/use-auth": { useAuth: () => ({ user: { id: "u1", tenantId: "t1", branchId: "b1" }, token: "tok" }) },
+    "./OrderDetailPanel": { OrderDetailPanel: noop },
+    "./StorefrontTicketSheet": { StorefrontTicketSheet: noop },
+    "./OrdersDisclosure": { OrdersDisclosure: noop },
+    "./OrdersMetrics": { OrdersMetrics: noop },
+    "./OrdersList": {
+      OrdersList: (props) => {
+        seen.list = props;
+        return null;
+      },
+    },
+    "./OrdersToolbar": {
+      OrdersToolbar: (props) => {
+        seen.toolbar = props;
+        return null;
+      },
+    },
+    "./use-origin-summaries": {
+      useOriginSummaries: (_token, _range, summary) => ({ ifoodSummary: summary, linkSummary: summary, houseSummary: summary }),
+    },
+    "../remote-data/RemoteDataBoundary": { RemoteDataBoundary: ({ children }) => children },
+    "../remote-data/use-online-status": { useOnlineStatus: () => true },
+  };
+  for (const [id, path] of Object.entries({
+    "./orders-origin-counts": "components/orders/orders-origin-counts.ts",
+    "./orders-summary-scope": "components/orders/orders-summary-scope.ts",
+    "./use-orders-row-flip": "components/orders/use-orders-row-flip.ts",
+    "../../lib/channel-auto-print": "lib/channel-auto-print.js",
+    "../../lib/remote-data-state": "lib/remote-data-state.ts",
+  })) stubs[id] = loadComponent(path);
+  stubs["./orders.utils"] = loadComponent("components/orders/orders.utils.ts", {
+    "../../ui/formatters": { getActiveFormatting: () => ({ timeZone: "America/Sao_Paulo" }) },
+  });
+  const { OrdersCenter } = loadComponent("components/orders/OrdersCenter.tsx", stubs);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: Infinity } } });
+  const properties = {
+    token: "tok",
+    tables: [],
+    canView: true,
+    canCreate: false,
+    canCancel: false,
+    canReview: true,
+    canSignalReady: false,
+    canConfirmDelivery: false,
+    canDispatch: false,
+    realtimeActive: true,
+    storefrontInbox: options.noPermission ? null : { canReview: true, storeSlug: null },
+    onOpenTable() {},
+    onGoToKitchen() {},
+    onGoToBar() {},
+    onGoToBilling() {},
+    onRefreshOperation: async () => {},
+  };
+  const view = await mount(OrdersCenter, properties, (child) => React.createElement(QueryClientProvider, { client }, child));
+  const settle = async () => {
+    for (let index = 0; index < 6; index += 1) await flush();
+  };
+  await waitFor(() => seen.list && seen.list.loading === false && seen.toolbar, "a Central nao carregou");
+  await settle();
+  const rowsOf = (key) => {
+    const group = (seen.list?.groups ?? []).find((item) => item.key === key);
+    return group ? (group.rows ?? group.orders.map((row) => ({ kind: "order", id: row.id }))) : [];
+  };
+  const ticketIds = () =>
+    (seen.list?.groups ?? []).flatMap((group) =>
+      (group.rows ?? []).filter((row) => row.kind === "ticket").map((row) => row.id),
+    );
+  const counts = () => Object.fromEntries(seen.toolbar.tabs.items.map((item) => [item.key, item.count]));
+  return {
+    seen,
+    calls,
+    inboxCalls,
+    settle,
+    rowsOf,
+    ticketIds,
+    counts,
+    async cleanup() {
+      await view.unmount();
+      client.clear();
+    },
+  };
+}
+
+test("Central: os tickets de agora em 'Precisa de voce', o agendado em Agendados, e os numeros somam", async () => {
+  const h = await mountOrders([order("cozinha", "IN_PREPARATION", 4)], {
+    now: [ticket("t1", 3), ticket("t2", 8)],
+    scheduled: [ticket("t3", 1, { scheduledFor: new Date(NOW + 7_200_000).toISOString() })],
+  });
+  try {
+    await waitFor(() => h.ticketIds().length === 2, "os tickets de agora nao entraram na fila");
+    assert.deepEqual(
+      h.rowsOf("decidir").map((row) => row.id),
+      ["ticket:t2", "ticket:t1"],
+      "o ticket mais antigo nao abre o grupo",
+    );
+    assert.deepEqual(h.rowsOf("producao").map((row) => row.id), ["cozinha"]);
+    assert.equal(h.counts().agora, 3, "a aba Agora nao somou os tickets");
+    assert.equal(h.counts().agendados, 1, "a aba Agendados nao somou o agendado");
+    assert.ok(h.seen.toolbar.tabs.attention.count > 0, "o ticket nao acendeu o ponto de Agora");
+    await act(async () => h.seen.toolbar.tabs.onSelect("agendados"));
+    await h.settle();
+    assert.deepEqual(h.rowsOf("agendados").map((row) => row.id), ["ticket:t3"]);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("Central: a faixa do iFood esconde o ticket; a busca pelo nome o acha", async () => {
+  const h = await mountOrders([order("cozinha", "IN_PREPARATION", 4)], {
+    now: [ticket("t1", 3, { customerName: "Otavio Mendes" }), ticket("t2", 8)],
+  });
+  try {
+    await waitFor(() => h.ticketIds().length === 2, "os tickets nao entraram");
+    await act(async () => h.seen.toolbar.onChange({ origin: "IFOOD" }));
+    await h.settle();
+    assert.deepEqual(h.ticketIds(), [], "a faixa do iFood mostrou ticket");
+    assert.notEqual(h.counts().agora, 3, "o numero de Agora contou ticket escondido");
+    await act(async () => h.seen.toolbar.onChange({ origin: "ALL", search: "otavio" }));
+    await waitFor(() => h.ticketIds().length === 1, "a busca nao achou o ticket pelo nome");
+    assert.deepEqual(h.ticketIds(), ["ticket:t1"]);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("Central: sem permissao de revisar, nenhum ticket e nenhuma consulta", async () => {
+  const h = await mountOrders([order("cozinha", "IN_PREPARATION", 4)], {
+    now: [ticket("t1", 3)],
+    noPermission: true,
+  });
+  try {
+    await h.settle();
+    assert.deepEqual(h.inboxCalls, [], "a caixa foi consultada sem permissao");
+    assert.deepEqual(h.ticketIds(), []);
+    assert.equal(h.counts().agora, 1, "sem permissao o numero deixou de ser exato");
+    assert.equal(h.seen.toolbar.tabs.attention.count, 0);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("Central: a caixa caida nao vira 'nenhum pedido' -- a aba Agora fica sem numero", async () => {
+  const h = await mountOrders([order("cozinha", "IN_PREPARATION", 4)], { inboxFails: true });
+  try {
+    await waitFor(() => h.inboxCalls.length > 0, "a caixa nao foi consultada");
+    await h.settle();
+    assert.deepEqual(h.ticketIds(), []);
+    assert.equal(h.counts().agora, null, "a falha da caixa virou numero exato");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+// ── A linha do ticket, montada ────────────────────────────────────────────
+
+test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque abre o TICKET", async () => {
+  const echo = (key, values) => (values ? `${key}:${JSON.stringify(values)}` : key);
+  const formatters = {
+    getActiveFormatting: () => ({ timeZone: "America/Sao_Paulo" }),
+    formatElapsed: (minutes) => `${minutes}min`,
+    formatCurrency: (cents) => `R$ ${(cents / 100).toFixed(2)}`,
+    formatDate: (value) => String(value),
+    formatTime: (value) => String(value),
+  };
+  const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", {
+    "react-i18next": { useTranslation: () => ({ t: echo }) },
+    "../../ui/formatters": formatters,
+    "./OrderCard": { OrderCard: noop },
+    "./use-orders-row-flip": loadComponent("components/orders/use-orders-row-flip.ts"),
+  });
+  const { queueTicketsOf, withTicketRows } = tickets();
+  const entries = queueTicketsOf({
+    now: [ticket("t1", 3)],
+    scheduled: [ticket("t2", 1, { scheduledFor: new Date(NOW + 7_200_000).toISOString() })],
+    scope: { origin: "ALL", search: "", chip: null },
+  });
+  const groups = withTicketRows([], entries, {
+    hasDeadline: () => false,
+    arrivalOf: () => 0,
+    scheduledAtOf: () => null,
+  });
+  const opened = [];
+  const ordersOpened = [];
+  const props = {
+    groups,
+    selectedOrderId: null,
+    selectedTicketId: null,
+    now: NOW,
+    loading: false,
+    doneExpanded: false,
+    onSelect: (id) => ordersOpened.push(id),
+    onSelectTicket: (id) => opened.push(id),
+  };
+  const view = await mount(OrdersList, props);
+  try {
+    const row = view.element.querySelector('.order-row[data-flip-id="ticket:t1"]');
+    assert.ok(row, "a linha do ticket nao foi desenhada");
+    assert.ok(row.tagName === "BUTTON", "a linha do ticket nao e um botao");
+    assert.ok(!row.querySelector(".order-row-code"), "o ticket ganhou um codigo inventado");
+    assert.equal(row.querySelector(".order-row-name")?.textContent, "Ticket t1");
+    const clock = row.querySelector('.order-row-right > .order-row-clock[data-tone="brand"]');
+    assert.ok(clock, "a espera do cliente nao saiu na cor da marca");
+    assert.equal(clock.textContent, 'orders.row.since:{"count":3}');
+    assert.equal(row.querySelector(".order-row-meta")?.textContent, 'orders.common.items:{"count":2}');
+    assert.equal(row.querySelector(".order-row-total")?.textContent, "R$ 67.50");
+    assert.equal(row.getAttribute("data-state"), "new");
+    const scheduled = view.element.querySelector('.order-row[data-flip-id="ticket:t2"]');
+    assert.ok(scheduled, "o agendado nao foi desenhado");
+    assert.ok(
+      (scheduled.querySelector(".order-next-chip")?.textContent ?? "").startsWith("orders.channelSchedule.queueChip"),
+      "o agendado nao diz a hora combinada",
+    );
+    await act(async () => row.click());
+    await flush();
+    assert.deepEqual(opened, ["t1"], "o toque nao abriu o ticket");
+    assert.deepEqual(ordersOpened, [], "o toque no ticket abriu um PEDIDO");
+    await view.render({ ...props, selectedTicketId: "t1" });
+    const selected = view.element.querySelector('.order-row[data-flip-id="ticket:t1"]');
+    assert.equal(selected?.getAttribute("data-selected"), "true");
+  } finally {
+    await view.unmount();
+  }
+});

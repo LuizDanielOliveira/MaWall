@@ -399,6 +399,7 @@ test("Concluidos aberto pela aba nao desenha a porta de recolher", async () => {
   const { OrdersList } = loadComponent("components/orders/OrdersList.tsx", {
     "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
     "./OrderCard": { OrderCard: noop },
+    "./TicketRow": { TicketRow: noop },
     "./orders.utils": utils(),
     "./use-orders-row-flip": loadComponent("components/orders/use-orders-row-flip.ts"),
   });

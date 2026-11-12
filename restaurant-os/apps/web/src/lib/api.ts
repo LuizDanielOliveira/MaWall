@@ -14821,6 +14821,8 @@ export type PublicOrderPrecisionSource =
  */
 export type PublicOrderTicket = {
   id: string;
+  /** A marca do ticket (o servidor ja a manda): a lente de marca da fila. */
+  brandId?: string | null;
   brandName?: string | null;
   /** O endereco da loja da marca: o link de acompanhar precisa ser o dela. */
   brandSlug?: string | null;
