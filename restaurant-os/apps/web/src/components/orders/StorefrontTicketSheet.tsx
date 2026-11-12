@@ -151,7 +151,9 @@ export function StorefrontTicketSheet({
   const scheduledToday =
     scheduledAt !== null &&
     new Date(scheduledAt).toDateString() === new Date(now).toDateString();
-  const lead = scheduled
+  // A hora marcada vence a espera nas DUAS filas: o agendado que ja entrou
+  // na fila de agora (aceitavel) continua dizendo para quando e.
+  const lead = scheduledAt !== null || scheduled
     ? {
         eyebrow: t("orders.ticketSheet.scheduledFor"),
         value: scheduledAt

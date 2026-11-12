@@ -163,8 +163,10 @@ export function withTicketRows<G extends ListGroup>(
     const rest = group.orders.filter((order) => !input.hasDeadline(order));
     const timed: Array<{ at: number; row: QueueRow }> = [
       ...rest.map((order) => ({ at: input.arrivalOf(order), row: asRow(order) })),
+      // O agendado promovido entra pela HORA MARCADA, nao pela criacao
+      // (que pode ser de dias atras e o poria no topo da fila).
       ...nowTickets.map((entry) => ({
-        at: ms(entry.ticket.createdAt) ?? 0,
+        at: ms(entry.ticket.scheduledFor) ?? ms(entry.ticket.createdAt) ?? 0,
         row: ticketRow(entry),
       })),
     ];

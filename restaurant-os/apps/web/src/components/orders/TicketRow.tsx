@@ -48,13 +48,15 @@ export const TicketRow = memo(function TicketRow({
     (sum, line) => sum + (line.quantity ?? 0),
     0,
   );
-  const scheduledText = entry.scheduled
-    ? ticket.scheduledFor
-      ? t("orders.channelSchedule.queueChip", {
-          when: formatScheduleWhen(t, ticket.scheduledFor),
-        })
-      : t(next.labelKey)
-    : null;
+  // A hora marcada, nas DUAS filas: o agendado que ja entrou na fila de agora
+  // continua dizendo para quando e (a tabela nao lhe da relogio).
+  const scheduledText = ticket.scheduledFor
+    ? t("orders.channelSchedule.queueChip", {
+        when: formatScheduleWhen(t, ticket.scheduledFor),
+      })
+    : entry.scheduled
+      ? t(next.labelKey)
+      : null;
 
   return (
     <button

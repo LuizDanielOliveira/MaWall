@@ -226,6 +226,21 @@ test("agendado: nenhum principal, a frase do bloqueio, e a recusa continua", asy
   assert.ok(!h.botao("Aceitar e enviar à cozinha"));
 });
 
+test("agendado ja na fila de agora: a hora marcada no numero grande, e o aceite continua", async (t) => {
+  const quando = new Date(NOW + 40 * 60_000);
+  const h = await montar(t, {
+    props: {
+      scheduled: false,
+      ticket: ticket({ createdAt: new Date(NOW - 2 * 86_400_000).toISOString(), scheduledFor: quando.toISOString() }),
+    },
+  });
+  assert.equal(h.texto(".order-action-eyebrow"), "Agendado para", "a coluna escondeu a hora marcada");
+  const grande = h.texto(".order-action-big") ?? "";
+  assert.ok(/\d{2}:\d{2}/.test(grande), `numero grande: ${grande}`);
+  assert.deepEqual(h.lideres(), ["Aceitar e enviar à cozinha"], "o promovido perdeu o aceite");
+  assert.ok(!h.document.querySelector(".channel-schedule-warning"), "o promovido ganhou a frase do bloqueio");
+});
+
 test("aceitar: uma chamada so, mesmo com clique duplo, e a tela recebe o pedido novo", async (t) => {
   let soltar;
   const h = await montar(t, {

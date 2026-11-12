@@ -107,6 +107,28 @@ test("o ticket de agora entra em 'Precisa de voce' depois do prazo de dinheiro, 
   assert.equal(agendados.total, 2);
 });
 
+test("o agendado ja promovido para a fila de agora entra pela hora marcada, nao pela criacao", () => {
+  const { withTicketRows, queueTicketsOf } = tickets();
+  const entries = queueTicketsOf({
+    now: [
+      ticket("velho", 2 * 24 * 60, { scheduledFor: new Date(NOW + 30 * 60_000).toISOString() }),
+      ticket("novo", 5),
+    ],
+    scheduled: [],
+    scope: { origin: "ALL", search: "", chip: null },
+  });
+  const [decidir] = withTicketRows([], entries, {
+    hasDeadline: () => false,
+    arrivalOf: () => 0,
+    scheduledAtOf: () => null,
+  });
+  assert.deepEqual(
+    decidir.rows.map((row) => row.id),
+    ["ticket:novo", "ticket:velho"],
+    "o agendado criado ha dois dias foi para o topo pela criacao",
+  );
+});
+
 test("sem grupo de decisao, o ticket abre um", () => {
   const { withTicketRows, queueTicketsOf } = tickets();
   const groups = withTicketRows(
@@ -460,7 +482,23 @@ test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque
       (scheduled.querySelector(".order-next-chip")?.textContent ?? "").startsWith("orders.channelSchedule.queueChip"),
       "o agendado nao diz a hora combinada",
     );
-    await act(async () => row.click());
+    // O agendado ja promovido para a fila de agora: a hora marcada, nunca o
+    // "ha N min" contado da criacao.
+    const promovidoGroups = withTicketRows([], queueTicketsOf({
+      now: [ticket("t9", 2 * 24 * 60, { scheduledFor: new Date(NOW + 30 * 60_000).toISOString() })],
+      scheduled: [],
+      scope: { origin: "ALL", search: "", chip: null },
+    }), { hasDeadline: () => false, arrivalOf: () => 0, scheduledAtOf: () => null });
+    await view.render({ ...props, groups: promovidoGroups });
+    const promovido = view.element.querySelector('.order-row[data-flip-id="ticket:t9"]');
+    assert.ok(promovido, "o agendado promovido nao foi desenhado");
+    assert.ok(!promovido.querySelector(".order-row-clock"), "o agendado promovido ganhou o relogio da criacao");
+    assert.ok(
+      (promovido.querySelector(".order-next-chip")?.textContent ?? "").startsWith("orders.channelSchedule.queueChip"),
+      "o agendado promovido perdeu a hora marcada",
+    );
+    await view.render(props);
+    await act(async () => view.element.querySelector('.order-row[data-flip-id="ticket:t1"]').click());
     await flush();
     assert.deepEqual(opened, ["t1"], "o toque nao abriu o ticket");
     assert.deepEqual(ordersOpened, [], "o toque no ticket abriu um PEDIDO");
