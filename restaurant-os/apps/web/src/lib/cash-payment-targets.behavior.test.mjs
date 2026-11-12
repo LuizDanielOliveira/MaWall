@@ -956,3 +956,30 @@ test('G1 (close without collecting): Confirm 100 ms after opening, HANDLED 1 s l
   await tapAt(ui.element.querySelector('.cash-pending-confirm-go'), 1500);
   await waitFor(() => ui.closes.length === 1, 'Confirm 500 ms after opening did not void');
 });
+
+/* ---- G2: carimbo anomalo so no gesto que confirma recai na hora do handler (parede) ---- */
+
+for (const side of ['chip', 'close']) {
+  test(`G2 (${side}): a confirming stamp on the epoch ruler, with the wall clock only 100 ms after arming, does nothing`, async (t) => {
+    const ui = await setup(t, cancelledBill());
+    const opener = () => (side === 'chip' ? ui.method() : ui.element.querySelector('.cash-pending-void'));
+    const confirm = () => (side === 'chip' ? ui.method() : ui.element.querySelector('.cash-pending-confirm-go'));
+    if (side === 'chip') await ui.expand();
+    await tapAt(opener(), 1000);
+    slowMachine(t, 100);
+    await tapAt(confirm(), Date.now());
+    await sleep(30);
+    assert.equal(side === 'chip' ? ui.payments.length : ui.closes.length, 0, 'an epoch-ruler stamp confirmed at once');
+  });
+
+  test(`G2 (${side}): the normal case (stamp +500 ms and wall clock +500 ms) confirms once`, async (t) => {
+    const ui = await setup(t, cancelledBill());
+    const opener = () => (side === 'chip' ? ui.method() : ui.element.querySelector('.cash-pending-void'));
+    const confirm = () => (side === 'chip' ? ui.method() : ui.element.querySelector('.cash-pending-confirm-go'));
+    if (side === 'chip') await ui.expand();
+    await tapAt(opener(), 1000);
+    slowMachine(t, 500);
+    await tapAt(confirm(), 1500);
+    await waitFor(() => (side === 'chip' ? ui.payments.length : ui.closes.length) === 1, 'the normal case did not confirm');
+  });
+}

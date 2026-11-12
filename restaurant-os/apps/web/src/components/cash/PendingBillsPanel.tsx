@@ -68,9 +68,23 @@ const ARM_TTL_MS = 8000;
  * compara o `timeStamp` do gesto que armou com o do gesto que confirma, nunca a
  * hora do handler. Sem limite inferior: um evento mais antigo que o armar,
  * tratado depois, e o 2o toque enfileirado — engole.
+ *
+ * E A PAREDE TAMBEM. Um carimbo anomalo so no gesto que confirma (0 vira
+ * `Date.now()`, regua de epoca contra uma de alta resolucao) daria diferenca
+ * enorme e positiva. Confirma so quando AS DUAS valem: carimbos com diferenca
+ * finita, >= 400 ms e nao absurda (<= `maxGap`, o prazo do chip, quando ha) E o
+ * relogio de parede tambem passou dos 400 ms desde o armar (`armedAt`). O pior
+ * caso de carimbo estranho recai na hora do handler (o comportamento antigo).
  */
-function confirmTooSoon(event: { detail: number; timeStamp: number }, armedStamp: number) {
-  return event.detail >= 2 || event.timeStamp - armedStamp < CONFIRM_WINDOW_MS;
+function confirmTooSoon(
+  event: { detail: number; timeStamp: number },
+  armed: { stamp: number; at: number },
+  maxGap: number = Number.POSITIVE_INFINITY,
+) {
+  if (event.detail >= 2) return true;
+  const gap = event.timeStamp - armed.stamp;
+  if (!Number.isFinite(gap) || gap < CONFIRM_WINDOW_MS || gap > maxGap) return true;
+  return Date.now() - armed.at < CONFIRM_WINDOW_MS;
 }
 
 /** A parte da divisao (ou o consumo fora dela) e o valor que o chip armado vale. */
@@ -135,7 +149,7 @@ export function PendingBillsPanel({
   // A confirmacao do "Fechar sem receber" guarda o VALOR que mostrou: mudou o
   // restante ou o pago (ou a conta deixou de poder), ela fecha.
   const [voidArmed, setVoidArmed] = useState<
-    { billId: string; stamp: number; remainingCents: number; paidCents: number } | null
+    { billId: string; stamp: number; at: number; remainingCents: number; paidCents: number } | null
   >(null);
   // O "Confirmar" em andamento: o grupo fica montado e ocupado ate a resposta.
   const [voidBusy, setVoidBusy] = useState<string | null>(null);
@@ -365,7 +379,7 @@ export function PendingBillsPanel({
                       setExpanded(null);
                       setArmed(null);
                       setNotice(null);
-                      setVoidArmed({ billId: bill.id, stamp: event.timeStamp, remainingCents: bill.remainingCents,
+                      setVoidArmed({ billId: bill.id, stamp: event.timeStamp, at: Date.now(), remainingCents: bill.remainingCents,
                         paidCents: bill.paidCents });
                     }}
                   >
@@ -407,7 +421,7 @@ export function PendingBillsPanel({
                     onClick={async (event) => {
                       // A unica barreira antes de perdoar a conta: nunca o 2o clique
                       // de um duplo clique vindo do botao que abriu a confirmacao.
-                      if (confirmTooSoon(event, voidArmed.stamp)) return;
+                      if (confirmTooSoon(event, voidArmed)) return;
                       // O grupo fica montado e ocupado (spinner aqui) ate a resposta.
                       setVoidBusy(bill.id);
                       const refusal = await onVoidBill(bill.id);
@@ -492,7 +506,7 @@ export function PendingBillsPanel({
                               setArmed({ billId: bill.id, target: key, method, at: Date.now(), stamp: event.timeStamp });
                               return;
                             }
-                            if (live && armed && confirmTooSoon(event, armed.stamp)) return;
+                            if (live && armed && confirmTooSoon(event, armed, ARM_TTL_MS)) return;
                             const origin = event.currentTarget;
                             setArmed(null);
                             setNotice(null);
