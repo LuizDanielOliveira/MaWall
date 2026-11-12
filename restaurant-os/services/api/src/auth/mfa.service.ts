@@ -115,6 +115,18 @@ function fatorInvalido(message: string) {
     message,
   });
 }
+/**
+ * O CODIGO DO GERENTE JA FOI USADO (aprovacao na tela do caixa, 11/11/2026).
+ * Codigo VALIDO, mas do passo de tempo ja consumido: e repeticao, nao palpite.
+ */
+export function codigoJaUsado() {
+  return new UnauthorizedException({
+    statusCode: 401,
+    code: 'MFA_CODE_ALREADY_USED',
+    message: 'Esse código já foi usado. Espere o próximo aparecer no app.',
+  });
+}
+
 function recuperacaoInvalida(message: string) {
   return new UnauthorizedException({
     statusCode: 401,
@@ -589,6 +601,117 @@ export class MfaService {
       tenantId: actor.tenantId,
       branchId: actor.branchId,
     };
+    const verifiedAt = await this.verifySubjectFactor(
+      subject,
+      factor,
+      (tx, kind) =>
+        this.createAudit(tx, actor, 'auth.mfa_step_up', { factor: kind }),
+    );
+    return { verifiedAt };
+  }
+
+  /**
+   * O GERENTE CONFIRMA NA TELA DO CAIXA (10/11/2026; trava revista em 11/11).
+   *
+   * So TOTP (o codigo de recuperacao e do titular e nao se digita na tela de
+   * outra pessoa), e o passo de tempo do TOTP e consumido: o mesmo codigo nao
+   * aprova duas vezes.
+   *
+   * O CODIGO ERRADO AQUI NAO TOCA A TRAVA DE LOGIN DO GERENTE. Na primeira
+   * versao esta rota reusava `verifySubjectFactor`, e qualquer sessao (um
+   * garcom) trancava o login do dono com dez codigos errados - a mesma
+   * alavanca de negacao de servico que o AUTH-04 desarmou, agora entre
+   * pessoas. A falha volta como resultado (a trilha de quem pediu), e a trava
+   * e so das APROVACOES (`ApprovalGrantService.approvalsLock`).
+   */
+  /*
+   * CODIGO JA USADO NAO E PALPITE (11/11/2026). O gerente que aprova duas
+   * coisas seguidas (desconto e taxa da mesma entrega), ou que acabou de entrar
+   * com o codigo da tela do app, digita o MESMO codigo dentro dos 30 s. Ele e
+   * valido, mas o passo de tempo ja foi consumido: responder "codigo errado" e
+   * contar na trava das aprovacoes mentia e trancava o par por engano. Aqui:
+   * - recusado o TOTP, confere-se se ele seria valido SEM `afterTimeStep` (a
+   *   mesma tolerancia) e de um passo ja consumido. Se for, `reused`: 401
+   *   `MFA_CODE_ALREADY_USED`, trilha propria, fora das contagens da trava;
+   * - a corrida de dois pedidos com o mesmo codigo novo (o segundo perde o
+   *   consumo do passo dentro da transacao) recebe a MESMA resposta.
+   * O codigo repetido NUNCA aprova: a resposta e sempre recusa.
+   *
+   * POR QUE NAO ABRE ORACULO. So recebe esta resposta o palpite IGUAL a um
+   * codigo valido cujo passo ja foi gasto - e esse codigo ja nao vale para
+   * nada (nunca vai aprovar, e o proximo passo e outro numero). Saber que "o
+   * 123456 de agora ha pouco ja foi usado" nao ajuda a acertar o proximo. Todo
+   * outro palpite continua `MFA_FACTOR_INVALID` e continua contando na trava.
+   * So nesta rota: o login e o step-up proprio ficam como estao.
+   *
+   * RODA DENTRO DA TRANSACAO DE QUEM APROVA (serializada por gerente em
+   * `ApprovalGrantService.approve`) e DEVOLVE o resultado em vez de lancar:
+   * a linha da falha precisa ficar commitada mesmo com a recusa.
+   */
+  async verifyApproverCodeWithin(
+    tx: Prisma.TransactionClient,
+    approver: { id: string; tenantId: string; branchId: string | null },
+    code: string,
+  ): Promise<
+    | { kind: 'ok' }
+    | { kind: 'invalid'; error: UnauthorizedException }
+    | { kind: 'reused' }
+  > {
+    let prepared: PreparedFactor;
+    try {
+      prepared = await this.prepareFactor(
+        approver.id,
+        { type: MfaFactorType.TOTP, code },
+        tx,
+      );
+    } catch (error) {
+      if (!(error instanceof UnauthorizedException)) throw error;
+      if (await this.isSpentTotp(tx, approver.id, code)) {
+        return { kind: 'reused' };
+      }
+      return { kind: 'invalid', error };
+    }
+    await this.lockUser(tx, approver.tenantId, approver.id);
+    try {
+      await this.consumePreparedFactor(tx, approver.id, prepared, approver);
+    } catch (error) {
+      // A corrida: outro pedido gastou este passo entre a leitura e o consumo.
+      if (error instanceof UnauthorizedException) return { kind: 'reused' };
+      throw error;
+    }
+    return { kind: 'ok' };
+  }
+
+  /** O TOTP seria valido sem `afterTimeStep`, e o passo dele ja foi gasto. */
+  private async isSpentTotp(
+    client: Prisma.TransactionClient,
+    userId: string,
+    code: string,
+  ): Promise<boolean> {
+    if (!/^\d{6}$/.test(code)) return false;
+    const credential = await client.multiFactorCredential.findUnique({
+      where: { userId },
+    });
+    if (!credential || credential.lastUsedTimeStep === null) return false;
+    const verification = await this.totp.verify({
+      secret: this.crypto.decrypt(userId, credential),
+      token: code,
+      epochTolerance: TOTP_EPOCH_TOLERANCE,
+    });
+    return (
+      verification.valid &&
+      BigInt(verification.timeStep) <= credential.lastUsedTimeStep
+    );
+  }
+
+  private async verifySubjectFactor(
+    subject: { id: string; tenantId: string; branchId: string | null },
+    factor: VerifyMfaFactorDto,
+    onVerified: (
+      tx: Prisma.TransactionClient,
+      kind: PreparedFactor['kind'],
+    ) => Promise<unknown>,
+  ): Promise<number> {
     /*
      * O LOCKOUT E LIDO ANTES DE AVALIAR O FATOR — espelho do que
      * `completeLoginChallenge` ja faz.
@@ -617,7 +740,7 @@ export class MfaService {
      * nunca colidir entre inquilinos.
      */
     const account = await this.prisma.user.findUnique({
-      where: { tenantId_id: { tenantId: actor.tenantId, id: actor.sub } },
+      where: { tenantId_id: { tenantId: subject.tenantId, id: subject.id } },
       select: { failedLoginAttempts: true, loginLockedUntil: true },
     });
     if (!account) {
@@ -652,7 +775,7 @@ export class MfaService {
 
     let prepared: PreparedFactor;
     try {
-      prepared = await this.prepareFactor(actor.sub, factor);
+      prepared = await this.prepareFactor(subject.id, factor);
     } catch (error) {
       // O step-up e a mesma superficie de adivinhacao do login (throttle por
       // IP, 5/min): quem tem uma sessao sequestrada e tenta escalar para o
@@ -669,31 +792,35 @@ export class MfaService {
     const verifiedAt = Math.floor(Date.now() / 1000);
 
     await this.prisma.$transaction(async (tx) => {
-      await this.lockUser(tx, actor.tenantId, actor.sub);
-      await this.consumePreparedFactor(tx, actor.sub, prepared, actor);
+      await this.lockUser(tx, subject.tenantId, subject.id);
+      await this.consumePreparedFactor(tx, subject.id, prepared, subject);
       // Segundo fator correto zera o contador, aqui como no login por senha e
       // no `completeLoginChallenge`: as falhas que sobraram eram desta mesma
       // pessoa errando o dedo, e deixa-las de pe faria o residuo do step-up
       // vencer o titular na porta de login.
       if (account.failedLoginAttempts > 0 || account.loginLockedUntil) {
         await tx.user.updateMany({
-          where: { id: actor.sub, tenantId: actor.tenantId },
+          where: { id: subject.id, tenantId: subject.tenantId },
           data: { failedLoginAttempts: 0, loginLockedUntil: null },
         });
       }
-      await this.createAudit(tx, actor, 'auth.mfa_step_up', {
-        factor: prepared.kind,
-      });
+      await onVerified(tx, prepared.kind);
     });
 
-    return { verifiedAt };
+    return verifiedAt;
   }
 
   private async prepareFactor(
     userId: string,
     factor: VerifyMfaFactorDto,
+    // A aprovacao do gerente le DENTRO da transacao serializada: pela conexao
+    // de fora, transacoes na fila da trava esgotariam o pool.
+    client: Pick<
+      Prisma.TransactionClient,
+      'multiFactorCredential' | 'mfaRecoveryCode'
+    > = this.prisma,
   ): Promise<PreparedFactor> {
-    const credential = await this.prisma.multiFactorCredential.findUnique({
+    const credential = await client.multiFactorCredential.findUnique({
       where: { userId },
     });
     if (!credential) {
@@ -734,7 +861,7 @@ export class MfaService {
     if (!/^[A-F0-9]{20}$/.test(normalized)) {
       throw recuperacaoInvalida('Código de recuperação inválido.');
     }
-    const candidates = await this.prisma.mfaRecoveryCode.findMany({
+    const candidates = await client.mfaRecoveryCode.findMany({
       where: { userId, usedAt: null },
       select: { id: true, codeHash: true },
       take: RECOVERY_CODE_COUNT,

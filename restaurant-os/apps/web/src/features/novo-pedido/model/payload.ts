@@ -14,8 +14,9 @@
 import type { PanelPaymentChoice } from "../../../lib/api";
 import { realBrandId } from "../../../lib/brand-lens";
 import type { Draft } from "./draft";
-import { addressOf, composeAddress, DELIVERY_NOTE_MAX, outReasonSent, pointOf } from "./entrega";
-import { onlyDigits, PHONE_MIN_SEND, totalOf } from "./rules";
+import { addressOf, composeAddress, deliveryFee, DELIVERY_NOTE_MAX, outReasonSent, pointOf } from "./entrega";
+import { itemsTotal, onlyDigits, PHONE_MIN_SEND, totalOf } from "./rules";
+import { adjustmentFields, canonicalAdjustments, NO_ADJUST_FEATURES, type AdjustFeatures, type AdjustmentFields } from "./adjust-payload";
 
 export type DirectItem = {
   productId: string;
@@ -24,7 +25,7 @@ export type DirectItem = {
   notes?: string;
 };
 
-export type DirectBody = {
+export type DirectBody = AdjustmentFields & {
   channel: "COUNTER" | "TAKEAWAY";
   brandId?: string;
   customerName?: string;
@@ -39,6 +40,8 @@ export type PayloadContext = {
   itemNotes: boolean;
   /** Teto de troco do balcao (`panelChangeLimit(settings, "counter")`). */
   counterChangeLimit: number;
+  /** Os ajustes que o servidor anunciou (`intake-context`). */
+  adjust?: AdjustFeatures;
 };
 
 /** A marca vai so fora da mesa (`create-order` e `add-order-item` nao a tem). */
@@ -84,6 +87,13 @@ export function directBody(draft: Draft, ctx: PayloadContext): DirectBody {
   const phone = onlyDigits(draft.customer.phone);
   const note = draft.note.trim();
   const payment = paymentIntentOf(draft, ctx);
+  const adjustments = adjustmentFields({
+    adjust: draft.adjust,
+    channel: draft.channel === "retirada" ? "retirada" : "balcao",
+    itemsCents: itemsTotal(draft.lines),
+    quotedFeeCents: null,
+    features: ctx.adjust ?? NO_ADJUST_FEATURES,
+  });
   return {
     channel: draft.channel === "retirada" ? "TAKEAWAY" : "COUNTER",
     ...(brandId ? { brandId } : {}),
@@ -91,6 +101,7 @@ export function directBody(draft: Draft, ctx: PayloadContext): DirectBody {
     ...(phone.length >= PHONE_MIN_SEND ? { customerPhone: phone } : {}),
     ...(note ? { fulfillmentNote: note } : {}),
     ...(payment ? { payment } : {}),
+    ...adjustments,
     items: draft.lines.map((line) => {
       const item: DirectItem = { productId: line.productId, quantity: line.qty };
       const modifiers = line.modifiers.filter((choice) => choice.quantity > 0);
@@ -129,6 +140,7 @@ export function canonicalBody(body: DirectBody): unknown {
         item.notes ?? null,
       ])
       .sort(compare),
+    ...canonicalAdjustments(body),
   ];
 }
 
@@ -148,7 +160,7 @@ export type DeliveryItem = {
   notes?: string;
 };
 
-export type DeliveryBody = {
+export type DeliveryBody = AdjustmentFields & {
   customerName: string;
   phone?: string;
   address: string;
@@ -166,6 +178,8 @@ export type DeliveryContext = {
   itemNotes: boolean;
   /** `note` livre da entrega ("delivery-note"). */
   deliveryNote: boolean;
+  /** Os ajustes que o servidor anunciou (`intake-context`). */
+  adjust?: AdjustFeatures;
 };
 
 /**
@@ -191,6 +205,13 @@ export function deliveryBody(draft: Draft, ctx: DeliveryContext): DeliveryBody {
             ? "VOUCHER_ON_DELIVERY"
             : null;
   const reason = outReasonSent(address);
+  const adjustments = adjustmentFields({
+    adjust: draft.adjust,
+    channel: "entrega",
+    itemsCents: itemsTotal(draft.lines),
+    quotedFeeCents: deliveryFee({ channel: "entrega", address: draft.address ?? null }),
+    features: ctx.adjust ?? NO_ADJUST_FEATURES,
+  });
   return {
     customerName: draft.customer.name.trim(),
     ...(phone.length >= PHONE_MIN_SEND ? { phone } : {}),
@@ -209,6 +230,7 @@ export function deliveryBody(draft: Draft, ctx: DeliveryContext): DeliveryBody {
           },
         }
       : {}),
+    ...adjustments,
     items: draft.lines.map((line) => {
       const item: DeliveryItem = { productId: line.productId, qty: line.qty };
       const modifiers = line.modifiers.filter((choice) => choice.quantity > 0);
@@ -242,6 +264,7 @@ export function deliveryIdentity(draft: Pick<Draft, "key">, body: DeliveryBody):
         item.notes ?? null,
       ])
       .sort(compare),
+    ...canonicalAdjustments(body),
   ];
   return JSON.stringify(["np-v1", "delivery", draft.key, canonical]);
 }

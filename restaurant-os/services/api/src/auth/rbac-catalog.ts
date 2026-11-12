@@ -191,6 +191,21 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { key: 'bill.request_payment', name: 'Solicitar conta', module: 'bill' },
   { key: 'bill.close', name: 'Fechar conta', module: 'bill' },
   { key: 'bill.discount.apply', name: 'Aplicar desconto', module: 'bill' },
+  // AJUSTES DO PEDIDO (10/11/2026): o caixa desconta ate R$ 49,99; dali para
+  // cima o gerente aprova na tela dele com o codigo do app. Mudar o servico
+  // da mesa para outro percentual e trocar a taxa de entrega tambem sao do
+  // gerente. Owner e manager recebem as tres pelo catalogo inteiro.
+  { key: 'bill.discount.high', name: 'Aprovar desconto alto', module: 'bill' },
+  {
+    key: 'bill.service.adjust',
+    name: 'Mudar o serviço da conta',
+    module: 'bill',
+  },
+  {
+    key: 'order.delivery_fee.override',
+    name: 'Mudar a taxa de entrega',
+    module: 'order',
+  },
   {
     // O rótulo mudou junto com o escopo: esta chave deixou de abranger tudo que
     // se faz com dinheiro na conta. Quem for revisar a cortesia na tela de

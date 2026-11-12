@@ -8,7 +8,10 @@ import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
 import type { Picks, PizzaState } from "./model/builder-model";
-import type { SessionBill, SessionLine, TableView } from "./model/mesa";
+import type { SessionBill, SessionLine, TableProjection, TableView } from "./model/mesa";
+import type { Adjustments, AdjustPerms, AdjustTotals, Approval, DiscountPolicy, DiscountState, FeeState, ServiceState } from "./model/adjust";
+import type { AdjustFeatures } from "./model/adjust-payload";
+import type { Approver } from "./api/novo-pedido-client";
 
 /*
  * O que as pecas do modal dividem: o rascunho, o estado de tela e as acoes.
@@ -53,7 +56,9 @@ export type Pop =
 export type IntakeState = "known" | "loading" | "error";
 
 export type Ui = {
-  view: "menu" | "build" | "conferir";
+  view: "menu" | "build" | "conferir" | "ajustes";
+  /** A taxa trocada saiu porque a cotacao mudou (o endereco): a taxa que era, para o aviso. */
+  feeReset?: number | null;
   /**
    * O passo: Cliente (entrega: passo 1 na coluna de trabalho), Cardapio ou
    * Sacola (a sacola so e passo no celular e no tablet em pe).
@@ -140,7 +145,7 @@ export type MesaState = {
   /** A taxa de servico da filial (`settings.view`); sem ela, `null`. */
   servicePercent: number | null;
   /** O que a conta fica depois de lancar (a regra do servidor), ou `null`. */
-  projection: { totalCents: number; serviceCents: number } | null;
+  projection: TableProjection | null;
   /** Os itens da sacola, somados (o valor deste pedido). */
   cartCents: number;
   /** Itens alheios do rascunho da sessao, ainda sem "Enviar junto". */
@@ -226,6 +231,7 @@ export type Np = {
   storeBanner: string | null;
   /** Mesa (W4). */
   mesa: MesaState;
+  adjust: AdjustCtx;
   otherBrandKeys: Set<string>;
   heldCount: number;
   /** Acoes */
@@ -248,8 +254,50 @@ export const BUILD_FOCUS: FocusTarget = [
   "#np-build-back",
 ];
 
+/** Os Ajustes do pedido (desconto, taxa, servico, acrescimo) como a tela os ve. */
+export type AdjustCtx = {
+  features: AdjustFeatures;
+  perms: AdjustPerms;
+  /** `defaultDiscountLimitPercent` da filial; nulo enquanto nao se sabe. */
+  limitPct: number | null;
+  /** `allowDiscounts` da filial (falso so quando a filial desligou). */
+  allowDiscounts: boolean;
+  /** Ha pelo menos uma secao neste canal: o botao Ajustes aparece. */
+  any: boolean;
+  /** O desconto conferido contra os itens de agora (na Mesa, a conta depois de lancar). */
+  discount: DiscountState | null;
+  /** O que o caixa da sozinho (teto em R$ e limite % da filial). */
+  policy: DiscountPolicy;
+  /** A base do desconto: os itens; na Mesa, a conta depois de lancar. */
+  discountBase: number;
+  /** O total com este desconto em centavos no lugar do atual (`null` sem a conta da mesa). */
+  discountAfter: (cents: number) => number | null;
+  /** A taxa do gerente (entrega), conferida contra quem esta no teclado. */
+  fee: FeeState | null;
+  /** O servico desta conta (mesa), conferido contra quem esta no teclado. */
+  service: ServiceState | null;
+  /** O servico da filial (`settings.view`); sem ele, `null`. */
+  housePct: number | null;
+  /** A conta da mesa depois de lancar com este servico (`null` = o da casa). */
+  serviceAfter: (pct: number | null) => TableProjection | null;
+  /** Os totais com os ajustes (fora da mesa). */
+  totals: AdjustTotals;
+  /** A taxa cotada (entrega), sem a do gerente. */
+  quotedFeeCents: number | null;
+  /** Quem pode aprovar a acao, e o gerente confirmar com o codigo do app. */
+  approvers: (action: string) => Promise<Approver[]>;
+  /** Quem esta logado (a caixa do gerente marca "voce"). */
+  selfId: string | null;
+  /** O step-up proprio ainda vale (300 s): o ajuste segue sem perguntar de novo. */
+  selfReuse: (amountCents: number) => Approval | null;
+  approve: (input: { approverId: string; code: string; action: string; amountCents: number }) => Promise<Approval>;
+};
+
 export type Actions = {
   setChannel: (channel: Channel) => void;
+  openAdjust: () => void;
+  closeAdjust: () => void;
+  setAdjust: (patch: Partial<Adjustments>) => void;
   tapProduct: (entry: CatalogEntry, from: HTMLElement | null, qty?: number) => void;
   openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean }) => void;
   confirmBuild: (groups: ModifierGroup[], detail: Product, from: HTMLElement | null) => void;

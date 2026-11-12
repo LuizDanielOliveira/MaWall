@@ -8,6 +8,7 @@ import {
   PreconditionFailedException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { effectiveActorId } from '../auth/effective-actor';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import {
@@ -74,6 +75,7 @@ import {
 } from './service-area';
 import {
   DirectOrderService,
+  type DirectOrderInput,
   type PanelPaymentIntentInput,
 } from '../orders/direct-order.service';
 import { doorPaymentMethodOf } from './door-payment-method';
@@ -190,6 +192,11 @@ import {
   arrivalModeFromEnv,
   loadArrivalMode,
 } from '../core-ai/arrival/arrival-mode';
+import type { Approver } from '../auth/approval-grant.service';
+import {
+  DELIVERY_FEE_OVERRIDE_MAX_CENTS,
+  normalizeAdjustmentReason,
+} from '../orders/order-adjustments';
 import {
   departureEligibility,
   dispatchNotBeforeOf,
@@ -2880,6 +2887,8 @@ export class DeliveryService {
           status: true,
           totalCents: true,
           deliveryFeeCents: true,
+          // O "% da taxa" do entregador e sobre a COTADA (decisao 11/11).
+          quotedFeeCents: true,
           distanceMeters: true,
           // A ida medida por maquina. Entra no relatorio porque, com a
           // distancia cobrada congelada, ela e a UNICA ida que existe em
@@ -3204,6 +3213,7 @@ export class DeliveryService {
                 // do pedido de canal, que nunca teve cotacao previa.
                 outboundMeters: outboundDistance(delivery).meters,
                 deliveryFeeCents: delivery.deliveryFeeCents,
+                quotedFeeCents: delivery.quotedFeeCents,
               },
               faixasDaFilial as never,
               regionalization,
@@ -7226,6 +7236,23 @@ export class DeliveryService {
       brandId?: string;
       /** Como o cliente vai pagar na porta (escolhido no painel). */
       paymentIntent?: PanelPaymentIntentInput;
+      /** Desconto e acrescimo do painel (ver `order-adjustments.ts`). */
+      panelAdjustments?: DirectOrderInput['panelAdjustments'];
+      /**
+       * TAXA TROCADA NO PAINEL: a taxa cobrada no lugar da cotacao, com
+       * motivo. `authorize` roda DENTRO da transacao do pedido (comprovante do
+       * gerente, ou a permissao de quem lanca).
+       */
+      feeOverride?: {
+        cents: number;
+        reason: string | null;
+        note: string | null;
+        authorize: (
+          tx: Prisma.TransactionClient,
+          cents: number,
+          orderId: string,
+        ) => Promise<Approver>;
+      };
       items: Array<{
         productId: string;
         qty: number;
@@ -7432,6 +7459,34 @@ export class DeliveryService {
       routeEtaMinutes,
     });
 
+    /*
+     * A TAXA TROCADA NO PAINEL (10/11/2026). A cotacao fica guardada em
+     * `quotedFeeCents`; a conta, o motoboy e a comanda usam a taxa nova. Igual
+     * a cotacao nao e troca: segue sem motivo e sem gerente.
+     */
+    const quotedFeeCents = deliveryFeeCents;
+    const feeOverride =
+      input.feeOverride && input.feeOverride.cents !== quotedFeeCents
+        ? input.feeOverride
+        : null;
+    if (feeOverride) {
+      if (
+        !Number.isInteger(feeOverride.cents) ||
+        feeOverride.cents < 0 ||
+        feeOverride.cents > DELIVERY_FEE_OVERRIDE_MAX_CENTS
+      ) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'DELIVERY_FEE_INVALID',
+          message: 'Taxa de entrega inválida.',
+        });
+      }
+      deliveryFeeCents = feeOverride.cents;
+    }
+    const feeReason = feeOverride
+      ? normalizeAdjustmentReason(feeOverride.reason, feeOverride.note)
+      : null;
+
     const { extension } = await this.directOrders.create(
       user,
       {
@@ -7453,6 +7508,9 @@ export class DeliveryService {
         extraFeeCents: deliveryFeeCents ?? 0,
         // O troco e conferido contra o total COM a taxa, dentro da transacao.
         ...(input.paymentIntent ? { paymentIntent: input.paymentIntent } : {}),
+        ...(input.panelAdjustments
+          ? { panelAdjustments: input.panelAdjustments }
+          : {}),
         items: input.items.map((item) => ({
           productId: item.productId,
           quantity: item.qty,
@@ -7471,8 +7529,31 @@ export class DeliveryService {
           ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
         })),
       },
-      (tx, order) =>
-        tx.deliveryOrder.create({
+      async (tx, order) => {
+        const feeApprover = feeOverride
+          ? await feeOverride.authorize(tx, feeOverride.cents, order.orderId)
+          : null;
+        if (feeOverride) {
+          // A trilha da taxa trocada (revisao do #527): a cotada, a cobrada,
+          // o motivo e quem aprovou.
+          // Pela REDACAO da trilha: `note` redigida, quem aprovou so por id.
+          await this.audit.createWithin(tx, {
+            tenantId,
+            branchId,
+            userId: effectiveActorId(user),
+            action: 'order.delivery_fee_overridden',
+            entity: 'Order',
+            entityId: order.orderId,
+            metadata: {
+              quotedFeeCents,
+              chargedFeeCents: feeOverride.cents,
+              reason: feeReason?.reason ?? null,
+              note: feeReason?.note ?? null,
+              approvedById: feeApprover?.id ?? null,
+            },
+          });
+        }
+        return tx.deliveryOrder.create({
           data: {
             tenantId,
             branchId,
@@ -7490,6 +7571,11 @@ export class DeliveryService {
             })),
             totalCents: order.totalCents,
             deliveryFeeCents,
+            quotedFeeCents,
+            feeOverrideReason: feeReason?.reason ?? null,
+            feeOverrideNote: feeReason?.note ?? null,
+            feeApprovedById: feeApprover?.id ?? null,
+            feeApprovedByName: feeApprover?.name ?? null,
             distanceMeters,
             promisedDeadlineAt: promise.promisedDeadlineAt,
             // A forma que o entregador recebe na porta, pela MESMA regra do
@@ -7506,7 +7592,8 @@ export class DeliveryService {
             deliveryFeeCents: true,
             addressLine: true,
           },
-        }),
+        });
+      },
     );
     return extension;
   }

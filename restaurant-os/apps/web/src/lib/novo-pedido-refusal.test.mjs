@@ -61,3 +61,23 @@ test("recusa sem nome conhecido nao marca linha nenhuma, mas mostra a frase", ()
   const refused = classifyError(apiError(422, "Filial sem estacao de cozinha."), LINES);
   assert.deepEqual(refused, { kind: "refused", message: "Filial sem estacao de cozinha.", lineKeys: [] });
 });
+
+test("Ajustes (contrato final 11/11): APPROVAL_REQUIRED com o porque; cada codigo de ajuste com a sua frase", () => {
+  const required = (reason) => classifyError(apiError(403, "precisa do gerente", { code: "APPROVAL_REQUIRED", reason, limitPercent: 20, discountPercent: 77 }), []);
+  assert.deepEqual(required("OVER_BRANCH_LIMIT"), { kind: "approval", why: "required", reason: "OVER_BRANCH_LIMIT" });
+  assert.deepEqual(required("HIGH_AMOUNT"), { kind: "approval", why: "required", reason: "HIGH_AMOUNT" });
+  assert.deepEqual(required("NO_DISCOUNT_PERMISSION"), { kind: "approval", why: "required", reason: "NO_DISCOUNT_PERMISSION" });
+  assert.deepEqual(required("OUTRA"), { kind: "approval", why: "required", reason: undefined });
+  // O codigo antigo continua tratado como o limite.
+  assert.equal(classifyError(apiError(400, "x", { code: "BILL_DISCOUNT_OVER_LIMIT" }), []).reason, "OVER_BRANCH_LIMIT");
+  assert.deepEqual(classifyError(apiError(403, "x", { code: "APPROVAL_INVALID" }), []), { kind: "approval", why: "invalid" });
+  const phrase = (code) => classifyError(apiError(400, "x", { code }), []);
+  assert.deepEqual(phrase("DELIVERY_FEE_INVALID"), { kind: "adjust", group: "fee", phrase: "feeInvalid" });
+  assert.deepEqual(phrase("SERVICE_PERCENT_INVALID"), { kind: "adjust", group: "service", phrase: "servicePercent" });
+  assert.deepEqual(phrase("SURCHARGE_NAME_RESERVED"), { kind: "adjust", group: "surcharge", phrase: "surchargeReserved" });
+  assert.deepEqual(phrase("BILL_DISCOUNTS_DISABLED"), { kind: "adjust", group: "disabled", phrase: "disabled" });
+  assert.deepEqual(phrase("DISCOUNT_OVER_ITEMS"), { kind: "adjust", group: "discount", phrase: "overItems" });
+  assert.deepEqual(phrase("DISCOUNT_PERCENT_MISMATCH"), { kind: "adjust", group: "discount", phrase: "percentMismatch" });
+  // Chave herdada do objeto nunca vira ajuste.
+  assert.equal(phrase("constructor").kind, "refused");
+});

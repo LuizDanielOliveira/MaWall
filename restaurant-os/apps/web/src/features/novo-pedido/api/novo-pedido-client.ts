@@ -169,6 +169,34 @@ export function sessionBill(token: string, tableSessionId: string) {
 }
 
 /**
+ * `PATCH /bills/:id/discount` (contrato 4): o desconto DESTA conta, com o
+ * motivo e o comprovante do gerente (R$ 50 ou mais). Valor absoluto.
+ */
+export function adjustBillDiscount(
+  token: string,
+  billId: string,
+  body: { discountCents: number; reason?: string; note?: string; approvalToken?: string },
+  idempotencyKey: string,
+) {
+  // A chave do passo (gravada no progresso da mesa): "Tentar de novo" repete a
+  // MESMA, e o servidor devolve o recibo sem gastar o comprovante de novo.
+  return apiFetch<SessionBill>(`/bills/${billId}/discount`, { method: "PATCH", token, body, idempotencyKey });
+}
+
+/**
+ * `PATCH /bills/:id/service` (contrato 3): o servico DESTA conta. Valor
+ * absoluto (repetir grava o mesmo); `null` volta ao da casa.
+ */
+export function adjustBillService(
+  token: string,
+  billId: string,
+  body: { servicePercent: number | null; reason?: string; note?: string; approvalToken?: string },
+  idempotencyKey: string,
+) {
+  return apiFetch<SessionBill>(`/bills/${billId}/service`, { method: "PATCH", token, body, idempotencyKey });
+}
+
+/**
  * O que o servidor sabe do pedido manual (S1): recursos ligados, loja online
  * pausada ou fechada, preparo e marcas, para quem so tem `order.create`.
  * 404 (servidor anterior a S1) = nenhum recurso: a tela fica como hoje.
@@ -178,6 +206,15 @@ export type IntakeContext = {
   store: { paused: boolean; pausedUntil: string | null; openNow: boolean } | null;
   prepMinutes: { min: number | null; max: number | null } | null;
   brands: Array<{ id: string; name: string }>;
+  /**
+   * As regras do desconto que o servidor aplica (pedido do painel, 11/11): o
+   * teto em R$ do caixa sozinho (`FINANCIAL_STEP_UP_DISCOUNT_CENTS`), o limite
+   * % da filial e se a filial da desconto. Ausentes = a tela usa as flags
+   * operacionais e R$ 50.
+   */
+  discountApprovalCents?: number;
+  defaultDiscountLimitPercent?: number;
+  allowDiscounts?: boolean;
 };
 
 export const NO_INTAKE_CONTEXT: IntakeContext = Object.freeze({
@@ -208,6 +245,9 @@ export async function intakeContext(token: string): Promise<IntakeContext> {
       store: value?.store && typeof value.store === "object" ? value.store : null,
       prepMinutes: value?.prepMinutes ?? null,
       brands: Array.isArray(value?.brands) ? value.brands : [],
+      ...(typeof value?.discountApprovalCents === "number" && value.discountApprovalCents > 0 ? { discountApprovalCents: value.discountApprovalCents } : {}),
+      ...(typeof value?.defaultDiscountLimitPercent === "number" ? { defaultDiscountLimitPercent: value.defaultDiscountLimitPercent } : {}),
+      ...(typeof value?.allowDiscounts === "boolean" ? { allowDiscounts: value.allowDiscounts } : {}),
     };
   } catch (error) {
     const status = (error as { status?: unknown })?.status;
@@ -229,3 +269,8 @@ export async function releasePaymentKey(
   const key = await paymentIntentIdempotencyKey(intent);
   await clearPaymentIntentIdempotencyKey(intent, key);
 }
+
+/* ------------------------- aprovacao do gerente ------------------------- */
+
+export type { Approver } from "../../../components/manager-approval/approval-codes";
+export { approversFor, approveOnThisDevice, type ApprovalReply } from "../../../components/manager-approval/approval-api";

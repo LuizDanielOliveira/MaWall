@@ -37,6 +37,7 @@ import {
   type AmendTicketState,
 } from './order-amend-plan';
 import { OrdersService } from './orders.service';
+import { assertDiscountWithinItems } from '../bills/bill-discount-floor';
 
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO, PELA TELA DE PEDIDOS (06/11/2026).
@@ -1090,6 +1091,15 @@ export class OrderAmendService {
     const foodAfter = this.cartAfter(order, requested, plan).subtotalCents;
     // O cupom percentual acompanha a sacola: a diferenca do desconto da CONTA
     // (o mesmo helper da gravacao) entra no total.
+    // O desconto nunca passa dos itens que sobram, com ou sem motivo
+    // (`bill-discount-floor.ts`): o excesso comeria a taxa e o acrescimo.
+    if (order.bill) {
+      assertDiscountWithinItems(
+        this.billDiscountAfter(order.bill, coupon),
+        foodAfter,
+        foodBefore,
+      );
+    }
     const discountDelta = order.bill
       ? this.billDiscountAfter(order.bill, coupon) - order.bill.discountCents
       : 0;
@@ -1415,6 +1425,13 @@ export class OrderAmendService {
         0,
       );
       const billDiscountCents = this.billDiscountAfter(order.bill, coupon);
+      assertDiscountWithinItems(
+        billDiscountCents,
+        subtotalCents,
+        order.items
+          .filter((item) => item.status !== OrderItemStatus.CANCELLED)
+          .reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0),
+      );
       billTotalCents = Math.max(
         0,
         billSubtotal + order.bill.serviceFeeCents - billDiscountCents,

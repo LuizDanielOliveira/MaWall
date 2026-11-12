@@ -70,6 +70,8 @@ function isAuthFlowPath(path: string) {
     // 401 aqui e veredito sobre o FATOR, nao access token vencido: repetir
     // depois do refresh nao ajuda e gasta o contador do bloqueio da conta.
     path.startsWith("/auth/mfa/step-up") ||
+    // O codigo do gerente no aparelho do caixa: o 401 e do codigo dele.
+    path.startsWith("/auth/step-up/approve") ||
     path.startsWith("/auth/mfa/enrollment/confirm") ||
     path.startsWith("/auth/refresh") ||
     path.startsWith("/auth/logout") ||
@@ -11901,12 +11903,16 @@ export const api = {
     body: {
       discountCents: number;
       note?: string;
+      reason?: "CORTESIA" | "ERRO_DA_CASA" | "CLIENTE_FREQUENTE" | "OUTRO";
+      approvalToken?: string;
     },
+    idempotencyKey?: string,
   ) {
     return apiFetch<Bill>(`/bills/${billId}/discount`, {
       method: "PATCH",
       token,
       body,
+      idempotencyKey,
     });
   },
 

@@ -1,5 +1,13 @@
 # Inventário de dados pessoais — tabela, campo, base legal, prazo, acesso
 
+## Ajustes do pedido: quem aprovou e o motivo escrito — 11/11/2026
+
+`ApprovalGrant` guarda o comprovante de uso único da aprovação do gerente na tela do caixa: `approverUserId`, `approverName` (nome copiado) e `requestedByUserId`, mais ação, valor e validade (300 s). Só o hash do comprovante é gravado. A linha fica como evidência de quem autorizou dinheiro, junto da trilha `auth.approval_*`.
+
+`Bill` (`discountNote`, `discountApprovedByName`, `serviceNote`, `serviceApprovedByName`), `Order` (`discountNote`, `discountApprovedByName`) e `DeliveryOrder` (`feeOverrideNote`, `feeApprovedByName`) copiam o nome de quem aprovou o ajuste e o motivo escrito (`OUTRO`), para a comanda, a conta impressa e o relatório de descontos.
+
+Saídas: a anonimização do funcionário (`user-data-subject.service.ts`) troca o nome copiado dele, por id, nas quatro tabelas; o encerramento da conta redige os nomes e os motivos escritos (`tenant-offboarding-plan.ts`). Sem prazo por relógio: conta, pedido e comprovante são evidência financeira.
+
 ## Declaração de recebimento do garçom — 17/10/2026
 
 `BillReceiptDeclaration` guarda `declaredBy`, `declaredByName`, `reviewedBy`, `reviewedByName`, `note`, `proofReference` e `reviewNote`. Os identificadores e nomes registram quem informou e quem conferiu; as observações e a referência externa podem conter dados pessoais residuais. A referência é texto do comprovante externo. Não há upload de arquivo nesse fluxo; o campo não deve receber números de cartão nem credenciais bancárias.

@@ -5,6 +5,12 @@ import {
   trimmedOrAbsent,
 } from '../orders/dto/optional-text';
 import { PanelPaymentIntentDto } from '../orders/dto/panel-payment-intent.dto';
+import { PanelOrderAdjustmentsDto } from '../orders/dto/order-adjustments.dto';
+import {
+  ADJUSTMENT_NOTE_MAX,
+  ADJUSTMENT_REASONS,
+  DELIVERY_FEE_OVERRIDE_MAX_CENTS,
+} from '../orders/order-adjustments';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -181,7 +187,33 @@ export class DeliveryItemDto {
   notes?: string;
 }
 
-export class CreateDeliveryDto {
+export class CreateDeliveryDto extends PanelOrderAdjustmentsDto {
+  /**
+   * TAXA TROCADA NO PAINEL (10/11/2026): a taxa que o cliente paga no lugar da
+   * cotacao, com motivo. Quem tem `order.delivery_fee.override` troca direto;
+   * o resto traz o comprovante do gerente (`deliveryFeeApprovalToken`).
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(DELIVERY_FEE_OVERRIDE_MAX_CENTS)
+  deliveryFeeOverrideCents?: number;
+
+  @IsOptional()
+  @IsIn(ADJUSTMENT_REASONS)
+  deliveryFeeOverrideReason?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(ADJUSTMENT_NOTE_MAX)
+  deliveryFeeOverrideNote?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  deliveryFeeApprovalToken?: string;
+
   /** A entrega lancada de dentro de uma marca sai com ela. */
   @IsOptional()
   @IsUUID()

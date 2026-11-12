@@ -23,6 +23,7 @@ import {
   SKIP_HTTP_IDEMPOTENCY,
   type SkipIdempotencyPolicy,
 } from './skip-http-idempotency.decorator';
+import { withoutApprovalTokens } from './approval-token-fingerprint';
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const IDEMPOTENCY_KEY = 'idempotency-key';
@@ -131,7 +132,8 @@ export class HttpIdempotencyInterceptor implements NestInterceptor {
         request: {
           params: request.params,
           query: request.query,
-          body: request.body,
+          // Sem os comprovantes do gerente: credencial nao e pedido.
+          body: withoutApprovalTokens(request.body),
         },
         unorderedArrayPaths: required.unorderedArrayPaths,
         receiptVersion: required.receiptVersion,
