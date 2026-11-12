@@ -135,15 +135,23 @@ function nudge(target: HTMLElement) {
 }
 
 /**
- * O 2o toque do toque duplo no produto nao vale em NADA da montagem (quadro,
- * faixa, rodape, barra de cima, gaveta) ate ela ficar clicavel e mais 350 ms;
- * o teclado passa sempre. `paintedAt` e desta montagem (nunca a anterior).
+ * O que a trava protege: so o que ESCOLHE ou ADICIONA (as linhas do quadro, a
+ * faixa, Inteira/Meio a meio, as metades, a quantidade e o Adicionar). Voltar,
+ * X, "Tentar de novo", a sacola e a Observacao nunca ficam atras dela (revisao
+ * independente, R1: com a rede caida nada mais respondia).
+ */
+const GUARDED = "[data-flv], [data-opt], .npq-segs, .npq-hf, .npq-qty, #np-build-add";
+
+/**
+ * O 2o toque do toque duplo no produto nao ESCOLHE nem ADICIONA nada da
+ * montagem ate ela ficar clicavel (opcoes pintadas, ou o erro do detalhe a
+ * vista) e mais 350 ms; o teclado passa sempre. `paintedAt` e desta montagem.
  */
 function guardEarly(event: MouseEvent<HTMLElement>, paintedAt: number) {
   if (event.detail === 0) return;
   if (performance.now() - paintedAt >= OPEN_GUARD_MS) return;
   const button = (event.target as HTMLElement).closest("button");
-  if (!button || !event.currentTarget.contains(button)) return;
+  if (!button || !event.currentTarget.contains(button) || !button.closest(GUARDED)) return;
   event.preventDefault();
   event.stopPropagation();
   nudge(button);
@@ -268,7 +276,8 @@ export function Quadro() {
 
   // A trava conta da pintura das opcoes (dois quadros depois do commit), por
   // montagem aberta: carregando, nada da montagem e clicavel ainda.
-  const shown = Boolean(detail);
+  // Clicavel = as opcoes pintadas, ou o erro do detalhe a vista (R1).
+  const shown = Boolean(detail) || detailQuery.isError;
   const paintedAt = useRef(Number.POSITIVE_INFINITY);
   const opening = build.holdKey ?? `${build.productId}|${build.editKey ?? ""}|${build.openedAt}`;
   useLayoutEffect(() => {

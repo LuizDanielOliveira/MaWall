@@ -37,10 +37,6 @@
   padding: 6px 12px;
   /* Entra com o fade da casa (na propria barra: `> *` cairia no balde universal). */
   animation: np-fade var(--ros-duration-base) var(--ros-ease-standard) both;
-  /* Entre 900 e ~1250 px (modo largo sem desenho no prototipo) a barra quebra
-     em duas linhas em vez de cortar o X e a sacola; o quadro mede o que sobra. */
-  flex-wrap: wrap;
-  row-gap: 6px;
 }
 
 
@@ -188,8 +184,6 @@
   box-shadow: var(--ros-shadow-xs);
   cursor: pointer;
   animation: np-bump var(--ros-duration-base) var(--ros-ease-spring) both;
-  /* Quebrando (900-1250 px), a sacola e o X ficam a direita da 2a linha. */
-  margin-left: auto;
 }
 
 .npq-pill b {
@@ -1064,18 +1058,12 @@
   font: 750 0.9375rem/1 var(--ros-font-ui);
 }
 
-/* A barra de cima do modal (cardapio, Conferir) com 72 px, como o #np-head do prototipo. */
-.np-modal.ds-modal[data-mode="wide"] .np-head {
-  /* Entre 900 e ~1250 px: quebra em vez de cortar o X (sem rolagem). */
-  flex-wrap: wrap;
-  row-gap: 8px;
+/* A barra de cima do modal (cardapio, Conferir) com 72 px, como o #np-head do
+   prototipo; so no desenho novo (>= 1280 px, `data-novo`). */
+.np-modal.ds-modal[data-novo] .np-head {
   min-height: 72px;
   padding-top: 10px;
   padding-bottom: 10px;
-}
-
-.np-modal.ds-modal[data-mode="wide"] .np-head .np-x {
-  margin-left: auto;
 }
 
 /* a montagem guardada na sacola */

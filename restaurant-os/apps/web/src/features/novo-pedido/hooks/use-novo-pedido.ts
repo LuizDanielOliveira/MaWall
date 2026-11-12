@@ -175,6 +175,7 @@ import { buildHasContent, buildOfHeld, heldOf } from "../model/held-build";
 import {
   BUILD_FOCUS,
   modeFor,
+  desenhoNovoFor,
   type Actions,
   type BuildState,
   type IntakeState,
@@ -348,8 +349,12 @@ export function useNovoPedido(
   onCloseRef.current = props.onClose;
 
   const [mode, setMode] = useState<Mode>(() => modeFor(window.innerWidth));
+  const [wideEnough, setWideEnough] = useState(() => desenhoNovoFor(window.innerWidth));
   useEffect(() => {
-    const onResize = () => setMode(modeFor(window.innerWidth));
+    const onResize = () => {
+      setMode(modeFor(window.innerWidth));
+      setWideEnough(desenhoNovoFor(window.innerWidth));
+    };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -1186,14 +1191,15 @@ export function useNovoPedido(
     [brandIds],
   );
 
+  /** Poe a linha na sacola; `false` = a sacola esta cheia (50 linhas) e nada entrou. */
   const pushLine = useCallback(
-    (line: Line, from: HTMLElement | null, product: Product) => {
+    (line: Line, from: HTMLElement | null, product: Product): boolean => {
       const { key, full } = addLine(draftRef.current, line);
       if (full) {
         const at = Date.now();
         setUi({ cartFull: at });
         later(() => setUi((u) => (u.cartFull === at ? { cartFull: null } : {})), 4_200);
-        return;
+        return false;
       }
       const merged = key !== line.key;
       autoBrand(product);
@@ -1205,15 +1211,16 @@ export function useNovoPedido(
         removed: null,
       });
       flyToLine(from, key);
+      return true;
     },
     [autoBrand, flyToLine, later, setUi],
   );
 
-  // Quadro: a montagem aberta com algo feito nunca se perde ao sair dela
-  // (outra montagem, o Conferir, os Ajustes, voltar ao cardapio): fica
-  // guardada no rascunho. A edicao de uma linha nao guarda (a linha fica).
-  // A montagem aberta que ja virou linha (Adicionar) ou ja foi levada junto
-  // (Retomar outro rascunho): nunca volta como "Montando".
+  // A montagem aberta com algo feito nunca se perde ao sair dela (outra
+  // montagem, o Conferir, os Ajustes, voltar ao cardapio): fica guardada no
+  // rascunho. A edicao de uma linha nao guarda (a linha fica). A guardada so
+  // sai do rascunho quando vira linha (Adicionar) ou e descartada; retomar a
+  // deixa la (R2). `consumedRef`: so o que foi ADICIONADO de verdade (R3).
   const consumedRef = useRef(new Set<string>());
   /** A montagem aberta como fica guardada (null: nada a guardar). */
   const openHeld = useCallback((): HeldBuild | null => {
@@ -1255,7 +1262,7 @@ export function useNovoPedido(
     // nunca voltar duas vezes (aberta e guardada).
     if (uiRef.current.build === prev) setUi({ build: null });
     if (consumedRef.current.has(prev.holdKey) || !buildHasContent(prev) || isFrozen(draftRef.current)) return;
-    if ((draftRef.current.held ?? []).some((item) => item.key === prev.holdKey)) return;
+    // A mesma chave: atualiza a guardada no lugar (retomada e mexida).
     dispatch({ type: "hold", build: heldOf(prev, productById.get(prev.productId)?.name ?? "", prev.holdKey) });
   }, [activeBuild, productById, setUi]);
 
@@ -1368,8 +1375,16 @@ export function useNovoPedido(
         backFromBuild(line.key);
         return;
       }
-      pushLine(line, from, detail);
-      if (build.holdKey) consumedRef.current.add(build.holdKey);
+      // Sacola cheia (R4): a montagem NAO fecha nem se perde; o aviso aparece
+      // no proprio rodape (Quadro) e na sacola.
+      if (!pushLine(line, from, detail)) {
+        setUi({ build: { ...build, hint: { kind: "text", text: t("novoPedido.catalog.warnFull") } } });
+        return;
+      }
+      if (build.holdKey) {
+        consumedRef.current.add(build.holdKey);
+        dispatch({ type: "unhold", key: build.holdKey });
+      }
       setUi({ build: null, view: "menu" });
       focus("#np-search", true);
     },
@@ -1785,7 +1800,7 @@ export function useNovoPedido(
       const held = (draftRef.current.held ?? []).find((item) => item.key === key);
       if (!held || isFrozen(draftRef.current)) return;
       stashBuild();
-      dispatch({ type: "unhold", key });
+      // A guardada FICA no rascunho ate virar linha ou ser descartada (R2).
       setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false, heldUndo: null });
       focus(["#np-flv-q", "#np-build-add"]);
     },
@@ -2081,8 +2096,10 @@ export function useNovoPedido(
       // falta receber (retomado, volta direto para o recebimento) e a montagem
       // aberta (Quadro).
       const kept = withOpenBuild(current);
-      const openKey = uiRef.current.build?.holdKey;
-      if (openKey) consumedRef.current.add(openKey);
+      // A montagem aberta foi junto com o rascunho que saiu: o efeito de
+      // "toda saida guarda" esquece ela (nunca a poe no rascunho que entra) e
+      // nada vira "consumido" (R3: so o que foi adicionado).
+      lastBuildRef.current = null;
       if (hasContent(kept)) holdDraft(kept);
       else dropDraft(ownerRef.current, current.key);
       persistedRef.current = true;
@@ -3191,6 +3208,7 @@ export function useNovoPedido(
     t,
     money: formatCurrency,
     mode,
+    desenhoNovo: mode === "wide" && wideEnough,
     token,
     draft,
     dispatch,

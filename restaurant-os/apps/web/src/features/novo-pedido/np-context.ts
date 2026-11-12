@@ -24,6 +24,16 @@ export type Mode = "wide" | "portrait" | "phone";
 export const modeFor = (width: number): Mode =>
   width >= 900 ? "wide" : width > 520 ? "portrait" : "phone";
 
+/**
+ * O desenho novo do modo largo (Quadro do cardapio: casca na janela inteira,
+ * cardapio em quadro, barra com busca e marca, Quadro da montagem, sacola em
+ * gaveta) so vale a partir de 1280 px, onde o prototipo aprovado existe.
+ * Abaixo disso o modal fica como a producao de 11/11/2026 (decisao de 11/11,
+ * 22:44). E O UNICO corte: toda peca do desenho novo pergunta a `desenhoNovo`.
+ */
+export const DESENHO_NOVO_MIN = 1280;
+export const desenhoNovoFor = (width: number): boolean => width >= DESENHO_NOVO_MIN;
+
 export type BuildState = {
   productId: string;
   /** Editando uma linha que ja esta na sacola. */
@@ -205,6 +215,8 @@ export type Np = {
   t: TFunction;
   money: (cents: number) => string;
   mode: Mode;
+  /** O desenho novo (>= 1280 px, so no modo largo): ver `desenhoNovoFor`. */
+  desenhoNovo: boolean;
   token: string;
   draft: Draft;
   dispatch: (action: DraftAction) => void;

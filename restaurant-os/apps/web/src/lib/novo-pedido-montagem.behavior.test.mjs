@@ -55,8 +55,9 @@ async function relayout() {
   await flush();
 }
 
-// O Builder paginado mora no retrato e no celular: no modo largo a montagem e o
-// Quadro (11/11/2026), com testes proprios (novo-pedido-quadro*.test.mjs).
+// O Builder paginado mora no retrato, no celular e no modo largo abaixo de
+// 1280 px; a partir de 1280 a montagem e o Quadro (11/11/2026), com testes
+// proprios (novo-pedido-quadro*.test.mjs).
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
@@ -70,6 +71,18 @@ test.afterEach(async () => {
   globalThis.innerWidth = 1366;
   window.innerWidth = 1366;
 });
+
+// Cada caso roda no retrato (768) e no modo largo abaixo de 1280 px (1024),
+// onde o modal e a producao de 11/11/2026 (o desenho novo so a partir de 1280).
+const each = (name, fn) => {
+  for (const width of [768, 1024]) {
+    test(`${name} [${width} px]`, async (context) => {
+      globalThis.innerWidth = width;
+      window.innerWidth = width;
+      await fn(context);
+    });
+  }
+};
 
 const groupOf = (n) => ({
   id: `g${n}`,
@@ -118,7 +131,7 @@ async function openCombo() {
   return view;
 }
 
-test("9/11: a divisao dos grupos nao muda ao escolher nem ao trocar de pagina (R2)", async () => {
+each("9/11: a divisao dos grupos nao muda ao escolher nem ao trocar de pagina (R2)", async () => {
   const view = await openCombo();
   assert.equal(label(), "novoPedido.build.groupMany 1 4 9");
   assert.deepEqual(shown(), ["Grupo 1", "Grupo 2", "Grupo 3", "Grupo 4"]);
@@ -149,7 +162,7 @@ test("9/11: a divisao dos grupos nao muda ao escolher nem ao trocar de pagina (R
   await view.unmount();
 });
 
-test("9/11: nenhuma pagina corta o ultimo grupo (a linha do ja escolhido e o paginador contam com o espaco da coluna)", async () => {
+each("9/11: nenhuma pagina corta o ultimo grupo (a linha do ja escolhido e o paginador contam com o espaco da coluna)", async () => {
   // 455 px: com o espaco de 10 px de cada um, cabem 2 grupos nas paginas
   // seguintes; sem ele a conta poria 3 e o 3o sairia cortado 7 px.
   COL = 455;
@@ -165,7 +178,7 @@ test("9/11: nenhuma pagina corta o ultimo grupo (a linha do ja escolhido e o pag
   await view.unmount();
 });
 
-test("9/11: o 'Proximo: <grupo>' leva ao grupo que falta num toque so", async () => {
+each("9/11: o 'Proximo: <grupo>' leva ao grupo que falta num toque so", async () => {
   const view = await openCombo();
   for (const n of [1, 2, 3, 4]) await click(button(`Opcao ${n}A`));
   await relayout();
@@ -177,7 +190,7 @@ test("9/11: o 'Proximo: <grupo>' leva ao grupo que falta num toque so", async ()
   await view.unmount();
 });
 
-test("9/11: a caixa mudou de tamanho no meio: a pagina segue o grupo que estava no topo", async () => {
+each("9/11: a caixa mudou de tamanho no meio: a pagina segue o grupo que estava no topo", async () => {
   const view = await openCombo();
   await click(pagerButton("novoPedido.build.groupsNext"));
   await relayout();
@@ -227,7 +240,7 @@ const PIZZA = product("pz", "Pizza salgada", 0, {
   ],
 });
 
-test("59: o 2o toque de um toque duplo nao vale em Inteira/Meio a meio; o teclado vale; depois de 350 ms o toque vale", async () => {
+each("59: o 2o toque de um toque duplo nao vale em Inteira/Meio a meio; o teclado vale; depois de 350 ms o toque vale", async () => {
   const np = setupNovoPedido({ products: [PIZZA] });
   const view = await np.open();
   await click(tile("Pizza salgada"));
@@ -246,7 +259,7 @@ test("59: o 2o toque de um toque duplo nao vale em Inteira/Meio a meio; o teclad
   await view.unmount();
 });
 
-test("59: a trava vale para o paginador dos grupos e para as opcoes, nunca para o rodape", async () => {
+each("59: a trava vale para o paginador dos grupos e para as opcoes, nunca para o rodape", async () => {
   const view = await openCombo();
   const next = pagerButton("novoPedido.build.groupsNext");
   await tap(next);

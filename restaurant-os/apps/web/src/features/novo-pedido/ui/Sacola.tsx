@@ -182,14 +182,17 @@ export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoo
     rows.push(<Removed key={`rm${ui.removed.line.key}`} id="np-undo-line" />);
   }
   // Quadro: as montagens guardadas ("Montando") vem depois das linhas.
+  // A guardada que esta aberta agora (retomada) fica no rascunho ate virar
+  // linha, mas aparece so como a montagem aberta (nunca duas vezes).
   const held = draft.held ?? [];
+  const openKey = building?.holdKey;
   held.forEach((item, index) => {
     if (ui.heldUndo && ui.heldUndo.index === index) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
-    rows.push(<HeldRow key={`h${item.key}`} held={item} />);
+    if (item.key !== openKey) rows.push(<HeldRow key={`h${item.key}`} held={item} />);
   });
   if (ui.heldUndo && ui.heldUndo.index >= held.length) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
   // Itens em montagem (a quantidade de cada uma, como o "montando" de hoje).
-  const montando = (building ? building.qty : 0) + held.reduce((sum, item) => sum + item.qty, 0);
+  const montando = (building ? building.qty : 0) + held.reduce((sum, item) => sum + (item.key === openKey ? 0 : item.qty), 0);
   // O "+N acima" e o "..." (na gaveta, numa 2a linha; o X fica na 1a).
   const tools = (
     <>
@@ -303,7 +306,7 @@ export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoo
       ) : null}
       <div className="np-lines" ref={ref} data-bare={emptyOff ? "" : undefined}>
         {rows}
-        {!draft.lines.length && !held.length && !ui.removed && !ui.heldUndo && !emptyOff ? (
+        {!draft.lines.length && !held.some((item) => item.key !== openKey) && !ui.removed && !ui.heldUndo && !emptyOff ? (
           <div className="np-cart-empty">
             <ShoppingBag size={28} aria-hidden="true" />
             {building ? t("novoPedido.cart.emptyBuild") : t("novoPedido.cart.emptyStart")}
@@ -773,7 +776,7 @@ function QuemMesa() {
         <small>{sub}</small>
       </span>
       {/* Quadro (prototipo v4): na tela larga a mesa troca daqui (a barra de passos sai). */}
-      {np.mode === "wide" && chosen ? (
+      {np.desenhoNovo && chosen ? (
         <span className="np-lnk np-who-trocar" aria-hidden="true">
           {mesa.started ? t("novoPedido.mesa.seeTable") : t("novoPedido.entrega.change")}
         </span>
@@ -2031,8 +2034,12 @@ export function Falta() {
   return <p className="np-falta" id="np-falta" role="status" />;
 }
 
+/** O maior intervalo de duplo clique do sistema (Windows: 500 ms por padrao). */
+const DOUBLE_CLICK_MS = 600;
+
 export function Primary() {
   const np = useNp();
+  const ownClick = useRef(Number.NEGATIVE_INFINITY);
   const { t, draft } = np;
   const state = draft.submit.state;
   const blocked =
@@ -2104,7 +2111,12 @@ export function Primary() {
         if ((event.key === "Enter" || event.key === " ") && (event.repeat || np.act.justLeftBuild())) event.preventDefault();
       }}
       onClick={(event) => {
+        const now = performance.now();
+        if (event.detail === 1) ownClick.current = now;
         if (event.detail >= 1 && np.act.justLeftBuild()) return;
+        // O 2o clique de um duplo clique cujo 1o NAO nasceu aqui (o duplo
+        // clique do Windows vale ate 500 ms, alem da janela de 400 ms): R5.
+        if (event.detail >= 2 && now - ownClick.current > DOUBLE_CLICK_MS) return;
         np.act.submit();
       }}
     >

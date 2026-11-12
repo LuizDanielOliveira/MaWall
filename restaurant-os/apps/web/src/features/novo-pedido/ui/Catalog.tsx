@@ -62,7 +62,7 @@ const PRICE_RESERVE = 9_999;
 
 export function Catalog() {
   const np = useNp();
-  return np.mode === "wide" ? <CatalogBoard /> : <CatalogPages />;
+  return np.desenhoNovo ? <CatalogBoard /> : <CatalogPages />;
 }
 
 /**

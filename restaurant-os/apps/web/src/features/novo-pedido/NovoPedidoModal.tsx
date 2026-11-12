@@ -180,8 +180,8 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   }, []);
   // A montagem da vez ja vem a caminho enquanto o operador olha o cardapio.
   useEffect(() => {
-    void (np.mode === "wide" ? loadQuadro() : loadBuilder()).catch(() => undefined);
-  }, [np.mode]);
+    void (np.desenhoNovo ? loadQuadro() : loadBuilder()).catch(() => undefined);
+  }, [np.desenhoNovo]);
 
   useModalKeys({
     dialogRef,
@@ -198,7 +198,11 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       act.focus("#np-search", true);
     },
     onChannel: (channel) => np.act.setChannel(channel),
-    onSubmit: () => np.act.submit(),
+    // Ctrl+Enter logo depois do Ctrl+Enter que fechou a montagem (R5): a mesma
+    // janela do botao principal; o envio nao vem junto.
+    onSubmit: () => {
+      if (!np.act.justLeftBuild()) np.act.submit();
+    },
   });
 
   if (!portalTarget) return null;
@@ -236,7 +240,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   let body;
   // Quadro (modo largo): a montagem ocupa o modal inteiro, com a barra dela no
   // topo; a sacola vira o botao que abre a gaveta.
-  const quadro = mode === "wide" && ui.view === "build" && Boolean(ui.build);
+  const quadro = np.desenhoNovo && ui.view === "build" && Boolean(ui.build);
   const building = (
     <div className="np-empty" role="status">
       <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
@@ -337,6 +341,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           data-channel={draft.channel}
           data-view={ui.view}
           data-quadro={quadro ? "" : undefined}
+          data-novo={np.desenhoNovo ? "" : undefined}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
@@ -408,7 +413,7 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
   const brand = np.brands.length >= 2 ? <BrandChip /> : null;
   // Quadro do cardapio (11/11/2026): no cardapio da tela larga a
   // barra de cima leva a marca e a busca (`CatalogBar`).
-  const catalogBar = np.ui.view === "menu" && np.ui.tab !== "client";
+  const catalogBar = np.desenhoNovo && np.ui.view === "menu" && np.ui.tab !== "client";
   let head;
   if (mode === "wide") {
     head = (
@@ -815,7 +820,7 @@ function Progress() {
   const mesa = draft.channel === "mesa";
   // Quadro (prototipo v4): na Mesa, nos itens, a barra de passos sai; a mesa e o
   // "Trocar" ficam no cartao do topo da sacola (o cardapio ganha a altura).
-  if (mesa && !onClient) return null;
+  if (mesa && !onClient && np.desenhoNovo) return null;
   const pickup = draft.channel === "retirada";
   const step = mesa ? mesaStep(np) : null;
   const done = step ? step.done : pickup ? pickupWhoDone(draft) : clientDone(draft);

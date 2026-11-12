@@ -753,11 +753,13 @@ function PizzaBody({
 
   const flavorHint =
     build.hint && build.hint.kind !== "max"
-      ? build.hint.kind === "max2"
-        ? t("novoPedido.build.hintMax2")
-        : build.hint.kind === "same"
-          ? t("novoPedido.build.hintSame")
-          : t("novoPedido.build.hintPaused", { name: build.hint.name ?? "" })
+      ? build.hint.kind === "text"
+        ? build.hint.text
+        : build.hint.kind === "max2"
+          ? t("novoPedido.build.hintMax2")
+          : build.hint.kind === "same"
+            ? t("novoPedido.build.hintSame")
+            : t("novoPedido.build.hintPaused", { name: build.hint.name ?? "" })
       : "";
 
   const choose = (flavor: Modifier) => {

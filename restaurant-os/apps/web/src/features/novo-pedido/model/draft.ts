@@ -429,8 +429,10 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       return { ...draft, table: { ...draft.table, ...action.patch } };
     case "hold": {
       if (frozen) return draft;
+      // A mesma chave (a retomada que mudou) fica no MESMO lugar da lista.
+      const was = (draft.held ?? []).findIndex((item) => item.key === action.build.key);
       const held = (draft.held ?? []).filter((item) => item.key !== action.build.key);
-      held.splice(Math.max(0, Math.min(action.index ?? held.length, held.length)), 0, action.build);
+      held.splice(Math.max(0, Math.min(action.index ?? (was >= 0 ? was : held.length), held.length)), 0, action.build);
       return { ...draft, held };
     }
     case "unhold": {

@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
+import { $, $$, button, clearHeld, key, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { occupied, openMesa, pickAndItems, refused, salao } from "./test-support/salao-fake.mjs";
+
+/*
+ * ABAIXO DE 1280 px O MODAL E A PRODUCAO DE 11/11/2026 (decisao do
+ * coordenador, 11/11 22:44): o prototipo aprovado do Quadro do cardapio so
+ * existe a partir de 1280 px. Um sinal so (`desenhoNovo` = modo largo e
+ * largura >= 1280) liga a casca, o cardapio em quadro, a barra com busca e
+ * marca, o Quadro da montagem e a sacola em gaveta.
+ *
+ * Aqui: o sinal (1279 antigo, 1280 novo, redimensionar com a montagem aberta
+ * nao a perde) e os casos da tela larga da main (7848e4af) que o Quadro tinha
+ * trocado, copiados SEM mudar a expectativa, rodando a 1024 px. Os outros
+ * casos da main na tela larga rodam a 1024 em `novo-pedido-cardapio` e
+ * `novo-pedido-montagem` (cada um a 768 e a 1024).
+ */
+
+const setWidth = (width) => {
+  globalThis.innerWidth = width;
+  window.innerWidth = width;
+};
+
+test.beforeEach(() => {
+  clearHeld();
+  document.body.innerHTML = "";
+  setWidth(1024);
+});
+
+test.afterEach(async () => {
+  await unmountAll();
+  setWidth(1366);
+});
+
+const resize = async (width) => {
+  setWidth(width);
+  await act(async () => {
+    window.dispatchEvent(new window.Event("resize"));
+  });
+};
+
+test("o sinal: 1279 px e a producao (cardapio paginado, Builder, sacola do lado); 1280 e o desenho novo", async () => {
+  setWidth(1279);
+  const old = setupNovoPedido();
+  const v1 = await old.open();
+  const modal = $(".np-modal");
+  assert.equal(modal.dataset.mode, "wide");
+  assert.equal(modal.hasAttribute("data-novo"), false, "1279 px ligou o desenho novo");
+  assert.ok($(".np-catalog .np-grid"), "1279 px sem o cardapio paginado");
+  assert.ok(!$("#np-qboard"), "1279 px com o cardapio em quadro");
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build"), "1279 px nao abriu o Builder");
+  assert.ok(!$(".npq"), "1279 px abriu o Quadro");
+  assert.ok($(".np-cart .np-primary"), "1279 px sem a sacola do lado");
+  await v1.unmount();
+  document.body.innerHTML = "";
+
+  setWidth(1280);
+  const novo = setupNovoPedido();
+  const v2 = await novo.open();
+  assert.ok($(".np-modal").hasAttribute("data-novo"), "1280 px sem o desenho novo");
+  assert.ok($("#np-qboard"), "1280 px sem o cardapio em quadro");
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".npq"), "1280 px nao abriu o Quadro");
+  assert.ok(!$(".np-build"), "1280 px abriu o Builder");
+  await v2.unmount();
+});
+
+test("o sinal: redimensionar com a montagem aberta (1366 -> 1024 -> 1366) nao perde a montagem", async () => {
+  setWidth(1366);
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".npq"), "o Quadro nao abriu");
+  await click(button("Ao ponto"));
+  await resize(1024);
+  await waitFor(() => $(".np-build"), "a 1024 a montagem nao virou o Builder");
+  assert.equal($(".np-build .np-chip[aria-pressed='true'], .np-build .np-chip[aria-checked='true']")?.textContent.includes("Ao ponto"), true, "a escolha se perdeu ao estreitar");
+  await resize(1366);
+  await waitFor(() => $(".npq"), "a 1366 a montagem nao voltou ao Quadro");
+  await click($("#np-build-add"));
+  await waitFor(() => $(".np-lines .np-line"), "a montagem nao entrou depois de ir e voltar");
+  assert.match($(".np-lines .np-line").textContent, /Ao ponto/);
+  await view.unmount();
+});
+
+test("B3 com o Builder antigo (1024 px): sair no meio guarda ('Montando'); Retomar reabre o Builder com a escolha", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  await click(button("Ao ponto"));
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => $("[data-hold] .np-held-resume"), "sair do Builder no meio nao guardou");
+  await click($("[data-hold] .np-held-resume"));
+  await waitFor(() => $(".np-build"), "o Retomar nao reabriu o Builder");
+  assert.ok(!$(".npq"), "abaixo de 1280 o Retomar abriu o Quadro");
+  await click($("#np-build-add"));
+  await waitFor(() => $(".np-lines .np-line:not(.np-held-line)"), "a retomada nao entrou");
+  assert.match($(".np-lines .np-line").textContent, /Ao ponto/);
+  assert.ok(!$("[data-hold]"), "a guardada ficou depois de virar linha");
+  void np;
+  await view.unmount();
+});
+
+/* ---- da main (7848e4af), sem mudar a expectativa, a 1024 px ---- */
+
+test("main/modal: produto com grupo abre a montagem no lugar do cardapio; Esc volta ao cardapio sem fechar", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  assert.equal($(".np-catalog"), null, "nunca modal sobre modal: o cardapio sai");
+  assert.equal($("#np-build-add").getAttribute("aria-disabled"), "true");
+  await click(button("Ao ponto"));
+  assert.equal($("#np-build-add").getAttribute("aria-disabled"), null);
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  assert.ok($(".np-catalog"), "Esc fecha a montagem e volta ao cardapio");
+  assert.equal(np.outcomes.length, 0, "Esc na montagem nao fecha o modal");
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build .np-chip"));
+  await click(button("Mal passado"));
+  await click($("#np-build-add"));
+  const line = $(".np-lines .np-line");
+  assert.match(line.textContent, /Smash Duplo/);
+  assert.match(line.textContent, /Mal passado/);
+  await view.unmount();
+});
+
+test("main/keyboard B1: Enter na busca abre a montagem com o foco nela, nunca no body", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "smash");
+  await key(search, { key: "Enter" });
+  await waitFor(() => $(".np-build"), "a montagem nao abriu");
+  await waitFor(
+    () => document.activeElement !== document.body && $(".np-build")?.contains(document.activeElement),
+    "o foco ficou fora da montagem",
+  );
+  assert.notEqual(document.activeElement?.id, "np-build-back", "o foco parou no Voltar com as escolhas na tela");
+  await view.unmount();
+});
+
+test("main/menus 66: o grupo das categorias so tem radios; o '+N' nao tem aria-checked", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  // Nenhuma categoria escondida no jsdom (sem medida): o "+N" nao aparece e o grupo de radios so tem radios.
+  const group = $(".np-cats [role='radiogroup']");
+  assert.ok(group, "o grupo de radios sumiu");
+  for (const child of group.children) assert.equal(child.getAttribute("role"), "radio");
+  assert.equal($("#np-cats-more")?.getAttribute("aria-checked") ?? null, null);
+  await view.unmount();
+});
+
+test("main/acabamento 38: a pizza meio a meio diz na linha que cobra o sabor mais caro", async () => {
+  const option = (id, priceCents = 0, extra = {}) => ({ id, name: id, priceCents, isActive: true, ...extra });
+  const group = (id, modifiers, extra = {}) => ({
+    id,
+    name: id,
+    isActive: true,
+    isRequired: false,
+    minSelected: 0,
+    maxSelected: 1,
+    pricingMode: "ADDITIVE",
+    builderRole: "STANDARD",
+    modifiers,
+    ...extra,
+  });
+  const tamanho = group("tamanho", [option("Grande", 0, { priceMultiplierBps: 10000 })], {
+    builderRole: "SIZE",
+    isRequired: true,
+    minSelected: 1,
+    maxSelected: 1,
+  });
+  const sabores = group("sabores", [option("Calabresa", 5400), option("Quatro queijos", 4900)], {
+    builderRole: "HALVES",
+    pricingMode: "MAX_OF_SELECTED",
+    isRequired: true,
+    minSelected: 1,
+    maxSelected: 2,
+  });
+  const pizza = {
+    id: "pz",
+    name: "Pizza salgada",
+    priceCents: 0,
+    isActive: true,
+    isAvailable: true,
+    sortOrder: 0,
+    categoryId: "lanches",
+    category: { id: "lanches", name: "Lanches", sortOrder: 1, isActive: true, brands: [] },
+    kitchenStationId: "k",
+    kitchenStation: { id: "k", isActive: true },
+    builderKind: "HALF_AND_HALF",
+    modifierGroups: [{ modifierGroup: tamanho }, { modifierGroup: sabores }],
+  };
+  const np = setupNovoPedido({ products: [pizza] });
+  const view = await np.open();
+  await click(tile("Pizza salgada"));
+  await waitFor(() => $(".np-build"), "a montagem nao abriu");
+  const half = $$(".np-build button").find((element) => /novoPedido\.build\.half/.test(element.textContent) && !/Short/.test(element.textContent));
+  if (half) await click(half);
+  for (const name of ["Calabresa", "Quatro queijos"]) {
+    const chip = await waitFor(() => $$(".np-build button").find((element) => element.textContent.includes(name)), `o sabor ${name} nao apareceu`);
+    void chip;
+    await click($$(".np-build button").find((element) => element.textContent.includes(name)));
+  }
+  await click($("#np-build-add"));
+  await waitFor(() => $(".np-lines .np-line"), "a pizza nao entrou");
+  assert.match($(".np-lines .np-line").textContent, /novoPedido\.cart\.pizzaRule/, "a linha nao diz que cobra o sabor mais caro");
+  await view.unmount();
+});
+
+const coca = (method, path, body) => method === "POST" && /\/items$/.test(path) && body?.productId === "coca";
+
+test("main/mesa-revisao 47: mesa que ja recebeu parte do pedido: o passo diz 'Ver mesa' e o cartao diz por que nao troca", async () => {
+  const sal = salao(occupied());
+  sal.fail(coca, refused("Produto indisponível: Coca-Cola Lata."));
+  const { view } = await openMesa(sal);
+  await pickAndItems("03");
+  await click($(".np-primary"));
+  await waitFor(() => $(".np-line[data-bad]"));
+  assert.match($("#np-step1").textContent, /novoPedido\.mesa\.seeTable/, "o passo ainda oferece Trocar");
+  assert.match($("#np-who-sum").getAttribute("aria-label"), /novoPedido\.mesa\.whoAriaSeen/);
+  await click($("#np-step1"));
+  await waitFor(() => $("#np-started"), "o cartao nao disse por que a mesa nao troca");
+  assert.match($("#np-started").textContent, /novoPedido\.mesa\.startedHere 03/);
+  await view.unmount();
+});

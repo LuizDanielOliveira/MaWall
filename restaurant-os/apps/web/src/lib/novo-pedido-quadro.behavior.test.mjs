@@ -659,3 +659,211 @@ test("D4 na busca do cardapio a seta e o Enter so andam pelo que esta a vista (o
   assert.match($(".np-lines .np-line").textContent, new RegExp(`Pizza ${String(last).padStart(2, "0")}`), "o Enter pos um produto escondido no 'Mais N'");
   await view.unmount();
 });
+
+/* ---- revisao independente de d27f01a3 (R1-R6) ---- */
+
+test("R1 a trava nunca segura 'Tentar de novo', a sacola, Voltar e X: erro no detalhe e carregando (clique de ponteiro)", async () => {
+  let fail = true;
+  const { np, view } = await openPizza({
+    productDetail: async (id) => {
+      if (fail) throw Object.assign(new Error("rede"), { status: 0 });
+      return [PIZZA, COCA].find((item) => item.id === id);
+    },
+  });
+  await waitFor(() => $("#npq-retry"), "o erro do detalhe nao apareceu");
+  // A trava conta a partir do erro a vista: depois dela, a quantidade responde.
+  await settle(400);
+  await tapN($("#npq-qty-more"), 1);
+  assert.equal($(".npq-qty .np-n").textContent, "2", "no erro a trava nunca armou (a quantidade ficou travada)");
+  fail = false;
+  // Logo que o erro aparece (dentro dos 350 ms): o toque vale.
+  await tapN($("#npq-retry"), 1);
+  await waitFor(() => row("Calabresa 1"), "o 'Tentar de novo' ficou atras da trava");
+  void np;
+  await view.unmount();
+  document.body.innerHTML = "";
+
+  // Carregando (o detalhe nao chega): sacola, X e Voltar respondem.
+  const slow = await openPizza({ productDetail: () => new Promise(() => {}) });
+  await waitFor(() => $("#np-pill"), "a montagem carregando nao abriu");
+  await tapN($("#np-pill"), 1);
+  await waitFor(() => $("#npq-drawer[data-open]"), "a sacola ficou atras da trava");
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => !$("#npq-drawer[data-open]"), "a gaveta nao fechou");
+  await tapN($("#np-build-back"), 1);
+  await waitFor(() => !$(".npq"), "o Voltar ficou atras da trava (produto errado, rede lenta)");
+  await slow.view.unmount();
+  document.body.innerHTML = "";
+
+  const slow2 = await openPizza({ productDetail: () => new Promise(() => {}) });
+  await waitFor(() => $("#np-close"), "a montagem carregando nao abriu");
+  await tapN($("#np-close"), 1);
+  await waitFor(() => !$(".npq"), "o X ficou atras da trava");
+  await slow2.view.unmount();
+});
+
+const XBURGER = product("xb", "X-burger", 2500, {
+  modifierGroups: [group("ad", "Adicionais", [option("ad-bacon", "Bacon extra", 500), option("ad-ovo", "Ovo", 300)])],
+});
+
+test("R2 retomar a guardada em que so a quantidade mudou e sair de novo NAO a perde (ela so sai ao virar linha)", async () => {
+  const np = setupNovoPedido({ products: [XBURGER, COCA] });
+  const view = await np.open();
+  await click(tile("X-burger"));
+  await waitFor(() => $("#npq-qty-more"), "a montagem nao abriu");
+  await settle(400);
+  await tapN($("#npq-qty-more"), 1);
+  await tapN($("#npq-qty-more"), 1);
+  assert.equal($(".npq-qty .np-n").textContent, "3");
+  await click($("#np-build-back"));
+  await waitFor(() => $("[data-hold]"), "a quantidade mudada nao guardou");
+  await click($("[data-hold] .np-held-resume"));
+  await waitFor(() => $(".npq"), "o Retomar nao abriu");
+  assert.ok(!$("[data-hold]"), "a aberta aparece tambem como guardada");
+  await click($("#np-build-back"));
+  await waitFor(() => $("[data-hold]"), "retomar e sair sem mexer PERDEU a montagem guardada");
+  await click($("[data-hold] .np-held-resume"));
+  await waitFor(() => $("#np-build-add"));
+  assert.equal($(".npq-qty .np-n").textContent, "3", "a guardada voltou sem a quantidade");
+  await settle(400);
+  await click($("#np-build-add"));
+  await waitFor(() => $(".np-lines .np-line:not(.np-held-line)"), "o X-burger nao entrou");
+  assert.match($(".np-lines .np-line").textContent, /3/, "a linha nao saiu com a quantidade 3");
+  assert.ok(!$("[data-hold]"), "a guardada ficou depois de virar linha");
+  await view.unmount();
+});
+
+test("R3 (retrato) ir e voltar entre rascunhos em espera com a montagem aberta e retomar a guardada nao a perde", async () => {
+  globalThis.innerWidth = 768;
+  window.innerWidth = 768;
+  try {
+    // B: um rascunho em espera (a Coca).
+    const first = setupNovoPedido({ products: [XBURGER, COCA] });
+    const v1 = await first.open();
+    await click(tile("Coca-Cola 2 litros"));
+    await click($("#np-close"));
+    await v1.unmount();
+    document.body.innerHTML = "";
+
+    // A: o X-burger aberto com um adicional (H).
+    const np = setupNovoPedido({ products: [XBURGER, COCA] });
+    const view = await np.open();
+    await click(tile("X-burger"));
+    await waitFor(() => button("Bacon extra"), "a montagem nao abriu");
+    await settle(400);
+    await click(button("Bacon extra"));
+    const resumeOnly = async () => {
+      await click($("#np-espera"));
+      await waitFor(() => $(".np-pop-line .np-btn[data-v='tonal']"), "o 'Em espera' nao listou");
+      await click($(".np-pop-line .np-btn[data-v='tonal']"));
+      await settle(60);
+    };
+    const toCart = async () => {
+      if ($("[data-hold]")) return;
+      const tab = $$("button, [role='tab']").find((element) => /novoPedido\.steps\.cart/.test(element.textContent));
+      if (tab) await click(tab);
+    };
+    await resumeOnly(); // B entra; A (com H) vai para a espera.
+    await toCart();
+    await settle(60);
+    assert.ok(!$("[data-hold]"), "a montagem de A entrou no rascunho B");
+    await resumeOnly(); // A volta, com H guardada.
+    await toCart();
+    await waitFor(() => $("[data-hold] .np-held-resume"), "A voltou sem a montagem guardada");
+    await click($("[data-hold] .np-held-resume"));
+    await waitFor(() => button("Bacon extra"), "o Retomar nao abriu o X-burger");
+    // Mexe na retomada (troca para Ovo) e sai: a mudanca fica guardada.
+    await settle(400);
+    await click(button("Ovo"));
+    await click($("#np-build-back"));
+    await settle(60);
+    await toCart();
+    await waitFor(() => $("[data-hold]"), "a guardada SUMIU depois de ir e voltar entre rascunhos");
+    await click($("[data-hold] .np-held-resume"));
+    await waitFor(() => button("Ovo"), "o Retomar nao abriu de novo");
+    const chosen = (name) => {
+      const element = button(name);
+      return element.getAttribute("aria-checked") === "true" || element.getAttribute("aria-pressed") === "true";
+    };
+    assert.ok(chosen("Ovo") && !chosen("Bacon extra"), "a mudanca na retomada se perdeu (a montagem ficou como 'consumida')");
+    void np;
+    await view.unmount();
+  } finally {
+    globalThis.innerWidth = 1366;
+    window.innerWidth = 1366;
+  }
+});
+
+test("R4 sacola cheia (50 linhas): o Adicionar nao fecha nem perde a montagem; o aviso fica no rodape", async () => {
+  const seed = setupNovoPedido({ products: [PIZZA, COCA] });
+  const v0 = await seed.open();
+  await click(tile("Coca-Cola 2 litros"));
+  await click($("#np-close"));
+  await v0.unmount();
+  document.body.innerHTML = "";
+  const [saved] = seed.store.readHeld(OWNER);
+  const base = saved.lines[0];
+  const full = { ...saved, lines: Array.from({ length: 50 }, (_, i) => ({ ...base, key: `l${i}`, note: `n${i}` })) };
+  seed.store.dropDraft(OWNER, saved.key);
+  assert.ok(seed.store.holdDraft(full), "nao deu para semear o rascunho cheio");
+
+  const np = setupNovoPedido({ products: [PIZZA, COCA] });
+  const view = await np.open({ resumeKey: saved.key });
+  await click(tile("Pizza Tradicional Grande"));
+  await waitFor(() => row("Bacon"), "a pizza nao abriu");
+  await settle(400);
+  await click(row("Bacon"));
+  await click(opt("Massa Tradicional + Borda Tradicional"));
+  await click($("#np-build-add"));
+  await settle(100);
+  assert.ok($(".npq"), "a sacola cheia FECHOU a montagem");
+  assert.match(status(), /novoPedido\.catalog\.warnFull/, "sem o aviso da sacola cheia no rodape");
+  assert.equal(row("Bacon").getAttribute("aria-pressed") ?? row("Bacon").getAttribute("aria-checked"), "true", "a escolha se perdeu");
+  await click($("#np-build-back"));
+  await waitFor(() => $("[data-hold]"), "a montagem da sacola cheia nao ficou guardada");
+  await view.unmount();
+});
+
+test("R5 o 2o clique de um duplo clique (detail 2) a 450 ms nao envia; clique simples a 450 e a 600 ms envia", async () => {
+  for (const [gap, detail, expected] of [
+    [450, 2, 0],
+    [450, 1, 1],
+    [600, 1, 1],
+  ]) {
+    const np = setupNovoPedido();
+    const view = await np.open();
+    await click(tile("Smash Duplo"));
+    await waitFor(() => $("#np-build-add"), "a montagem do smash nao abriu");
+    await settle(400);
+    await click(button("Ao ponto"));
+    await pointerClick($("#np-build-add"), 1);
+    await waitFor(() => $(".np-primary"), "a sacola nao voltou");
+    await settle(gap);
+    await pointerClick($(".np-primary"), detail);
+    if (expected) await waitFor(() => np.calls.direct.length === 1, `o clique simples a ${gap} ms foi engolido`);
+    else {
+      await settle(200);
+      assert.equal(np.calls.direct.length, 0, `o 2o clique do duplo clique a ${gap} ms enviou`);
+    }
+    await view.unmount();
+    document.body.innerHTML = "";
+  }
+});
+
+test("R5 Ctrl+Enter de novo logo depois do Ctrl+Enter que fechou a montagem nao envia; depois da janela envia", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $("#np-build-add"), "a montagem do smash nao abriu");
+  await settle(400);
+  await click(button("Ao ponto"));
+  await key(document.activeElement ?? document.body, { key: "Enter", ctrlKey: true });
+  await waitFor(() => $(".np-primary"), "o Ctrl+Enter nao fechou a montagem");
+  await key(document.activeElement ?? document.body, { key: "Enter", ctrlKey: true });
+  await settle(200);
+  assert.equal(np.calls.direct.length, 0, "o 2o Ctrl+Enter enviou junto");
+  await settle(450);
+  await key(document.activeElement ?? document.body, { key: "Enter", ctrlKey: true });
+  await waitFor(() => np.calls.direct.length === 1, "o Ctrl+Enter de depois foi engolido");
+  await view.unmount();
+});

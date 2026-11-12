@@ -77,7 +77,8 @@ test("o rascunho guarda, devolve no lugar (Desfazer) e tira a montagem; congelad
   draft = reduceDraft(draft, { type: "hold", build: c, index: 0 });
   assert.deepEqual(draft.held.map((item) => item.key), ["c", "a", "b"], "o Desfazer volta no mesmo lugar");
   draft = reduceDraft(draft, { type: "hold", build: { ...a, note: "a2" } });
-  assert.deepEqual(draft.held.map((item) => `${item.key}:${item.note}`), ["c:c", "b:b", "a:a2"], "a mesma chave nao duplica");
+  // A mesma chave (a retomada que mudou, R2) nao duplica e fica no MESMO lugar.
+  assert.deepEqual(draft.held.map((item) => `${item.key}:${item.note}`), ["c:c", "a:a2", "b:b"], "a mesma chave nao duplica nem muda de lugar");
   draft = reduceDraft(draft, { type: "unhold", key: "b" });
   assert.deepEqual(draft.held.map((item) => item.key), ["c", "a"]);
   assert.equal(reduceDraft(draft, { type: "unhold", key: "zz" }), draft, "chave que nao existe nao muda nada");
@@ -136,10 +137,10 @@ test("a linha 'Montando' tem a altura das outras (2 linhas, nunca encolhe) para 
   assert.doesNotMatch(rule(".np-held-nm"), /ellipsis|line-clamp|nowrap/, "o nome inteiro, sem reticencia");
 });
 
-test("a barra de cima do modal largo tem 72 px, como o #np-head do prototipo", async () => {
+test("a barra de cima do desenho novo (>= 1280 px) tem 72 px, como o #np-head do prototipo", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8");
-  const at = css.indexOf('.np-modal.ds-modal[data-mode="wide"] .np-head {');
+  const at = css.indexOf(".np-modal.ds-modal[data-novo] .np-head {");
   assert.ok(at >= 0, "sem a regra da barra de cima");
   assert.match(css.slice(at, css.indexOf("}", at)), /min-height: 72px[^}]*padding-top: 10px[^}]*padding-bottom: 10px/);
 });
@@ -176,18 +177,25 @@ test("D2 a quantidade que veio da busca ('2 x-burger') nao e conteudo; mudar a q
   assert.equal(back.qty0, 3);
 });
 
-test("D5 a barra de cima (montagem e cardapio) quebra em vez de cortar entre 900 e ~1250 px", async () => {
+test("abaixo de 1280 px a casca e a da producao; a barra de 72 px e so do desenho novo (sem quebra morta)", async () => {
   const { readFile } = await import("node:fs/promises");
-  const css = (await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  const block = (head) => {
+  const read = async (name) => (await readFile(new URL(`../features/novo-pedido/${name}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  const quadro = await read("novo-pedido-quadro.css");
+  const base = await read("novo-pedido.css");
+  const block = (css, head) => {
     const at = css.indexOf(`${head} {`);
     assert.ok(at >= 0, `sem ${head}`);
     return css.slice(at, css.indexOf("}", at));
   };
-  assert.match(block("\n.npq-top"), /flex-wrap: wrap/);
-  assert.match(block('.np-modal.ds-modal[data-mode="wide"] .np-head'), /flex-wrap: wrap/);
-  // Quebrando, a sacola e o X ficam a DIREITA da 2a linha (medido pela sonda
-  // do Q1 a 900/960/1024/1100: X e pilula inteiros dentro do modal).
-  assert.match(block("\n.npq-pill"), /margin-left: auto/);
-  assert.match(block('.np-modal.ds-modal[data-mode="wide"] .np-head .np-x'), /margin-left: auto/);
+  // A casca de < 1280 da main 7848e4af (sacola 464, altura ate 680), pelo sinal.
+  const old = block(base, '.np-modal.ds-modal[data-mode="wide"]:not([data-novo])');
+  assert.match(old, /--np-cart-w: 464px;/);
+  assert.match(old, /width: calc\(100vw - 32px\);/);
+  assert.match(old, /height: min\(680px, calc\(100dvh - 32px\)\);/);
+  // Nenhum segundo corte: nada de @media de largura no lugar do sinal.
+  assert.doesNotMatch(base + quadro, /@media \((?:max|min)-width: 12[78]\dpx\)/);
+  // A barra de 72 px so com o sinal; a quebra em 2 linhas (900-1250) saiu.
+  assert.match(block(quadro, ".np-modal.ds-modal[data-novo] .np-head"), /min-height: 72px/);
+  assert.doesNotMatch(quadro, /\[data-mode="wide"\] \.np-head/);
+  assert.doesNotMatch(block(quadro, "\n.npq-top"), /flex-wrap/);
 });

@@ -46,6 +46,14 @@
   }
 }
 
+/* Modo largo abaixo de 1280 px (sem `data-novo`, o sinal `desenhoNovo`): a
+   casca da producao de 11/11/2026 (o prototipo aprovado nao desenha aqui). */
+.np-modal.ds-modal[data-mode="wide"]:not([data-novo]) {
+  --np-cart-w: 464px;
+  width: calc(100vw - 32px);
+  height: min(680px, calc(100dvh - 32px));
+}
+
 .np-modal.ds-modal[data-mode="portrait"] {
   width: calc(100vw - 32px);
   height: calc(100dvh - 32px);
