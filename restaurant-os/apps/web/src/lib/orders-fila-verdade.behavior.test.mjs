@@ -536,9 +536,10 @@ test("I7: com 'Mais antigos' em Filtros, o rascunho novo da pagina 2 continua em
 });
 
 /*
- *  I8. Ponte ate o servidor saber a fila (D9): o cancelado do iFood que o
- *      parceiro negou volta para Agora mesmo na pagina 2; o que espera
- *      resposta continua so em Concluidos; Concluidos nao o conta duas vezes.
+ *  I8. Com `view=open` o servidor ja manda o cancelado do iFood que o
+ *      parceiro negou na lista de Agora, mesmo atras de 31 entregues: a ponte
+ *      dos cancelados (D9) saiu. O que so espera o iFood continua em
+ *      Concluidos, e Concluidos nao o conta duas vezes.
  */
 const canceladoIfood = (id, minutesAgo, cancellation) =>
   order(id, "CANCELLED", minutesAgo, {
@@ -547,7 +548,7 @@ const canceladoIfood = (id, minutesAgo, cancellation) =>
     channelLink: { externalStatus: "CONFIRMED", cancellation },
   });
 
-test("I8: o cancelado que o iFood negou, na pagina 2, volta para 'Precisa de voce' -- e so ele", async () => {
+test("I8: o cancelado que o iFood negou chega a 'Precisa de voce' pela lista de `open`, sem a ponte", async () => {
   const h = await mountOrders([
     ...delivered(31),
     canceladoIfood("negado", 200, "REFUSED_BY_PARTNER"),
@@ -555,25 +556,24 @@ test("I8: o cancelado que o iFood negou, na pagina 2, volta para 'Precisa de voc
   ]);
   try {
     assert.equal(h.lastList().page, 1);
+    assert.equal(h.lastList().view, "open");
     assert.ok(
-      h.calls.some((query) => query.status === "CANCELLED" && query.origin === "IFOOD"),
-      "a ponte dos cancelados do iFood nao foi pedida",
+      !h.calls.some((query) => query.status === "CANCELLED"),
+      "a ponte dos cancelados do iFood ainda foi pedida",
     );
+    // A carga da tela: a lista, PRONTO e o rascunho; o resumo do periodo e o
+    // de `done`. A ponte saiu e o resumo com recorte entrou no lugar dela.
+    assert.deepEqual(
+      h.calls.map((query) => query.view ?? query.status ?? "?").sort(),
+      ["DRAFT", "READY", "open"],
+    );
+    assert.deepEqual(h.summaryCalls.map((query) => query.view ?? "periodo").sort(), ["done", "periodo"]);
     const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
     assert.deepEqual(decidir?.orders.map((row) => row.id), ["negado"]);
-    // O que so espera o iFood nao entra pela ponte: mora em Concluidos, pela lista.
+    // O que so espera o iFood mora em Concluidos.
     assert.equal(h.ids().includes("aguardando"), false);
-    // O agregado conta 33 encerrados; o negado esta em Agora, nao em Concluidos.
+    // 31 entregues e o que espera o iFood: o negado esta em Agora, nao aqui.
     assert.equal(h.counts().concluidos, 32);
-    // Recorte que nao pode ter cancelado do iFood: a ponte se cala.
-    const antes = h.calls.length;
-    await act(async () => h.seen.toolbar.onChange({ origin: "INTERNAL" }));
-    await h.settle();
-    assert.ok(
-      !h.calls.slice(antes).some((query) => query.status === "CANCELLED" && query.origin === "IFOOD"),
-      "a ponte rodou num recorte da casa",
-    );
-    assert.equal(h.ids().includes("negado"), false, "o cancelado do iFood vazou para o recorte da casa");
   } finally {
     await h.cleanup();
   }
