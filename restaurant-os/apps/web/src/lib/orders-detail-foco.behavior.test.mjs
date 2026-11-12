@@ -137,6 +137,10 @@ async function montar(t, { order, logistics, api = {}, props = {} }) {
       await React.act(async () => client.setQueryData(["channel-orders", "logistics", order.id], next));
       await settle();
     },
+    // Revisao 3.1: a logistica de OUTRO pedido ja no cache (troca sem buraco).
+    seed(orderId, next) {
+      client.setQueryData(["channel-orders", "logistics", orderId], next);
+    },
     setLogistics(next) { current = next; },
     async rerender(extra) {
       await React.act(async () => draw(extra));
@@ -657,4 +661,54 @@ test("revisao 3.1: quem saiu da coluna (clicou fora) nao e puxado de volta quand
   assert.ok(!campo.isConnected, "o formulario nao saiu do DOM: o caso e outro");
   await settle();
   assert.ok(view.document.activeElement === view.document.body, "o painel puxou o foco de quem tinha saido da coluna");
+});
+
+/*
+ * Revisao do PR 3.1: TROCAR DE DECISAO REANUNCIA. O no do alerta reaproveitado
+ * com o mesmo texto nao e reanunciado pelo leitor de tela: a secao tem `key`
+ * pela disputa (e, no cliente, pelo pedido). O estado do formulario mora no
+ * painel: uma atualizacao do MESMO pedido nao o fecha.
+ */
+const clientePendente = (extra = {}) => ({
+  state: "PENDING", requestedAt: ago(1), expiresAt: ahead(4), reason: null,
+  code: null, decision: null, partnerReason: null, canDecide: true, ...extra,
+});
+
+test("revisao 3.1: outro pedido com outra disputa recria o alerta (o leitor de tela anuncia de novo)", async (t) => {
+  const view = await montar(t, { order: pedido(), logistics: logistica({ dispute: disputa() }) });
+  const alerta = () => view.document.querySelector('.channel-dispute [role="alert"]');
+  const antes = alerta();
+  assert.ok(antes, "sem o alerta da disputa");
+  view.seed("ord-2", logistica({ dispute: disputa({ disputeId: "d2" }) }));
+  await view.rerender({ order: pedido({ id: "ord-2", code: "4822" }) });
+  const depois = alerta();
+  assert.ok(depois, "o outro pedido ficou sem o alerta da disputa");
+  assert.ok(depois !== antes, "o no do alerta foi reaproveitado: a disputa nova nao seria anunciada");
+});
+
+test("revisao 3.1: outro pedido com o cliente pedindo para cancelar recria o alerta", async (t) => {
+  const order = pedido({ status: "IN_PREPARATION", kitchenTickets: [] });
+  const view = await montar(t, { order, logistics: logistica({ consumerCancellation: clientePendente() }) });
+  const alerta = () => view.document.querySelector('.channel-consumer-cancel [role="alert"]');
+  const antes = alerta();
+  assert.ok(antes, "sem o alerta do cliente");
+  view.seed("ord-2", logistica({ consumerCancellation: clientePendente() }));
+  await view.rerender({ order: { ...order, id: "ord-2", code: "4822" } });
+  const depois = alerta();
+  assert.ok(depois, "o outro pedido ficou sem o alerta do cliente");
+  assert.ok(depois !== antes, "o no do alerta foi reaproveitado: o pedido novo nao seria anunciado");
+});
+
+test("revisao 3.1: atualizacao do MESMO pedido com o formulario da disputa aberto nao fecha o formulario nem recria o alerta", async (t) => {
+  const view = await montar(t, { order: pedido(), logistics: logistica({ dispute: disputa() }) });
+  const alerta = view.document.querySelector('.channel-dispute [role="alert"]');
+  await view.click(view.button(i18n.t("orders.channelDispute.reject")));
+  const campo = view.document.getElementById("channel-dispute-reject-reason");
+  assert.ok(campo, "o formulario da disputa nao abriu");
+  await view.type(campo, "Pedido saiu no prazo");
+  await view.arrive(logistica({ dispute: disputa(), timeline: [{ fullCode: "COLLECTED", at: ago(1) }] }));
+  const agora = view.document.getElementById("channel-dispute-reject-reason");
+  assert.ok(agora === campo, "a atualizacao do mesmo pedido recriou o formulario");
+  assert.equal(agora.value, "Pedido saiu no prazo", "o motivo digitado se perdeu");
+  assert.ok(view.document.querySelector('.channel-dispute [role="alert"]') === alerta, "o alerta foi recriado sem disputa nova");
 });

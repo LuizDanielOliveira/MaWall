@@ -2691,8 +2691,11 @@ export function OrderDetailPanel({
               /* A1 (Onda 3): a regiao viva e so o aviso fixo (o chip). O
                   contador muda a cada segundo: dentro do alerta, o leitor de
                   tela o reanunciaria sem parar. `role="timer"` (aria-live
-                  "off") o deixa legivel para quem navega ate ele. */
-              <section className="order-detail-section channel-dispute">
+                  "off") o deixa legivel para quem navega ate ele. A `key`
+                  pela disputa recria o alerta quando OUTRA disputa entra (o
+                  no reaproveitado com o mesmo texto nao seria reanunciado); o
+                  estado do formulario mora no painel, nao na secao. */
+              <section key={dispute.disputeId} className="order-detail-section channel-dispute">
                 <header className="channel-dispute-header">
                   <span className="channel-dispute-chip" role="alert">
                     <Handshake size={13} />
@@ -3077,6 +3080,10 @@ export function OrderDetailPanel({
                 aparece se o parceiro o publicou. */}
             {consumerCancellation && (
               <section
+                // O pedido do cliente nao tem id proprio: o do pedido (com a
+                // hora do pedido do cliente) recria o alerta quando outro
+                // pedido com o mesmo aviso e aberto.
+                key={`${order.id}:${consumerCancellation.requestedAt ?? ""}`}
                 className={`order-detail-section channel-consumer-cancel is-${consumerCancellation.state.toLowerCase().replaceAll("_", "-")}`}
                 // A1 (Onda 3): pendente, o alerta e so o pedido do cliente (o
                 // titulo); o contador corre fora dele, como `role="timer"`.
