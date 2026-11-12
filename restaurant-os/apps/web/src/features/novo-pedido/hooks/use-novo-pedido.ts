@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -62,6 +63,7 @@ import {
   sentKeys,
   type Channel,
   type Draft,
+  type HeldBuild,
   type Line,
   type LineProblem,
   type Owner,
@@ -168,10 +170,25 @@ import {
   deliveryClientMissing,
   onlyDigits,
 } from "../model/rules";
-import type { KeyBridge } from "./use-modal-keys";
+import type { AddGuard, KeyBridge } from "./use-modal-keys";
+import { gestureTime } from "./gesture-time";
+
+/** O retangulo do elemento sem a escala do :active (o `scale(0.97)` do `.np-btn`). */
+function unscaledRect(element: HTMLElement | null): AddGuard["rect"] {
+  if (!element) return null;
+  const rect = element.getBoundingClientRect();
+  const match = /matrix\(([-\d.e]+)/.exec(getComputedStyle(element).transform ?? "");
+  const scale = match ? Number(match[1]) : 1;
+  const grow = (size: number) => (scale > 0 && scale < 1 ? (size / scale - size) / 2 : 0);
+  const dx = grow(rect.width);
+  const dy = grow(rect.height);
+  return { left: rect.left - dx, top: rect.top - dy, right: rect.right + dx, bottom: rect.bottom + dy };
+}
+import { buildHasContent, buildOfHeld, heldOf } from "../model/held-build";
 import {
   BUILD_FOCUS,
   modeFor,
+  desenhoNovoFor,
   type Actions,
   type BuildState,
   type IntakeState,
@@ -257,7 +274,20 @@ const INITIAL_UI: Ui = {
   tableQuery: "",
   tablePage: null,
   adoptFailed: false,
+  drawer: false,
+  heldUndo: null,
 };
+
+/** Quanto o botao principal espera depois que a montagem fecha (toque duplo, Enter repetido). */
+export const SUBMIT_AFTER_BUILD_MS = 400;
+/*
+ * Depois de ADICIONAR (nunca depois de Voltar/Esc), por 750 ms (ADD_GUARD_MS,
+ * em use-modal-keys) o botao principal inteiro e o lugar onde estava o
+ * "Adicionar" (24 px de folga) nao aceitam ponteiro: cobre o toque duplo lento
+ * do toque (o Chrome zera a contagem em ~300 ms e o 2o toque chega com
+ * `detail` 1) e o duplo clique do Windows (ate 500 ms), sem depender de
+ * `detail`. Vale para a barra de cima do nivel 2 (busca, "Em espera", X).
+ */
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
 function clientRefusal(error: unknown) {
@@ -340,8 +370,14 @@ export function useNovoPedido(
   onCloseRef.current = props.onClose;
 
   const [mode, setMode] = useState<Mode>(() => modeFor(window.innerWidth));
+  const [wideEnough, setWideEnough] = useState(() => desenhoNovoFor(window.innerWidth));
+  /** O desenho novo (Quadro do cardapio): modo largo e >= 1280 px. */
+  const desenhoNovo = mode === "wide" && wideEnough;
   useEffect(() => {
-    const onResize = () => setMode(modeFor(window.innerWidth));
+    const onResize = () => {
+      setMode(modeFor(window.innerWidth));
+      setWideEnough(desenhoNovoFor(window.innerWidth));
+    };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -377,6 +413,12 @@ export function useNovoPedido(
   const setUi = useCallback((patch: Partial<Ui> | ((ui: Ui) => Partial<Ui>)) => {
     setUiState((current) => ({ ...current, ...(typeof patch === "function" ? patch(current) : patch) }));
   }, []);
+  // A gaveta da sacola e do desenho novo: atravessando o corte para baixo de
+  // 1280 px (o Builder e a sacola do lado), ela fecha (o Esc nunca fecha uma
+  // gaveta invisivel nem manda o foco ao botao que nao existe).
+  useEffect(() => {
+    if (!desenhoNovo && uiRef.current.drawer) setUi({ drawer: false });
+  }, [desenhoNovo, setUi]);
 
   /* ----------------------------- persistencia ----------------------------- */
 
@@ -388,6 +430,8 @@ export function useNovoPedido(
   // Retomado: a montagem o toma (vivo desta aba) e avisa a espera.
   const persistedRef = useRef(Boolean(props.resumeKey) && draft.key === props.resumeKey);
   /** O rascunho continua desta aba: aberto, com conteudo, nada concluido. */
+  // A montagem aberta guardada no rascunho, para o `pagehide` (definida mais abaixo).
+  const withOpenBuildRef = useRef<(current: Draft) => Draft>((current) => current);
   const isLive = useCallback(
     (current: Draft) =>
       !closedRef.current &&
@@ -444,7 +488,9 @@ export function useNovoPedido(
     // Recarregar: o rascunho vai para a espera ja (a aba nova mostra
     // "Retomar" na hora). Pagina guardada pelo navegador ("voltar"): viva.
     const hide = (event: PageTransitionEvent) => {
-      const current = draftRef.current;
+      // Recarregar com a montagem aberta: ela vai junto (Quadro), mesmo que
+      // seja a unica coisa feita.
+      const current = withOpenBuildRef.current(draftRef.current);
       if (!isLive(current)) return;
       if (event.persisted) keepLive(current);
       else holdDraft(current);
@@ -830,10 +876,12 @@ export function useNovoPedido(
       brandId: effBrand,
       streetSale,
       keepInPlace: keepInPlace.current,
+      // O pausado no lugar e do quadro (>= 1280 px); abaixo, o fim (a main).
+      pausedInPlace: desenhoNovo,
     });
     if (!keepInPlace.current && products.length) keepInPlace.current = sellableIds(list);
     return list;
-  }, [effBrand, products, streetSale]);
+  }, [desenhoNovo, effBrand, products, streetSale]);
 
   const brands = useMemo(
     () =>
@@ -1174,14 +1222,15 @@ export function useNovoPedido(
     [brandIds],
   );
 
+  /** Poe a linha na sacola; `false` = a sacola esta cheia (50 linhas) e nada entrou. */
   const pushLine = useCallback(
-    (line: Line, from: HTMLElement | null, product: Product) => {
+    (line: Line, from: HTMLElement | null, product: Product): boolean => {
       const { key, full } = addLine(draftRef.current, line);
       if (full) {
         const at = Date.now();
         setUi({ cartFull: at });
         later(() => setUi((u) => (u.cartFull === at ? { cartFull: null } : {})), 4_200);
-        return;
+        return false;
       }
       const merged = key !== line.key;
       autoBrand(product);
@@ -1193,20 +1242,98 @@ export function useNovoPedido(
         removed: null,
       });
       flyToLine(from, key);
+      return true;
     },
     [autoBrand, flyToLine, later, setUi],
   );
 
+  // A montagem aberta com algo feito nunca se perde ao sair dela (outra
+  // montagem, o Conferir, os Ajustes, voltar ao cardapio): fica guardada no
+  // rascunho. A edicao de uma linha nao guarda (a linha fica). A guardada so
+  // sai do rascunho quando vira linha (Adicionar) ou e descartada; retomar a
+  // deixa la (R2). `consumedRef`: so o que foi ADICIONADO de verdade (R3).
+  const consumedRef = useRef(new Set<string>());
+  /** A montagem aberta como fica guardada (null: nada a guardar). */
+  // ABAIXO DE 1280 NAO SE CRIA "MONTANDO" (regra do coordenador, 12/11): sem
+  // o desenho novo, Voltar/Esc/Ajustes/outro produto descartam a montagem como
+  // a producao (7848e4af). Excecao unica: a que veio de uma guardada (criada
+  // acima do corte) volta a ser guardada ao sair.
+  const holdable = useCallback((build: BuildState) => desenhoNovo || Boolean(build.fromHeld), [desenhoNovo]);
+  const openHeld = useCallback((): HeldBuild | null => {
+    const open = uiRef.current.build;
+    if (!open || open.editKey || !holdable(open) || !buildHasContent(open)) return null;
+    if (open.holdKey && consumedRef.current.has(open.holdKey)) return null;
+    const name = productById.get(open.productId)?.name ?? "";
+    return heldOf(open, name, open.holdKey ?? randomKey());
+  }, [holdable, productById]);
+  const stashBuild = useCallback(() => {
+    const held = openHeld();
+    if (held) dispatch({ type: "hold", build: held });
+  }, [openHeld]);
+  /** O rascunho com a montagem aberta ja guardada (para gravar de uma vez: fechar, espera, recarregar). */
+  const withOpenBuild = useCallback(
+    (current: Draft): Draft => {
+      if (isFrozen(current)) return current;
+      const held = openHeld();
+      if (held) return reduceDraft(current, { type: "hold", build: held });
+      // A retomada esvaziada (B7) sai da espera junto: nunca volta como era.
+      const open = uiRef.current.build;
+      if (open && !open.editKey && open.holdKey && !buildHasContent(open)) return reduceDraft(current, { type: "unhold", key: open.holdKey });
+      return current;
+    },
+    [openHeld],
+  );
+  withOpenBuildRef.current = withOpenBuild;
+  // Toda saida da montagem guarda o que tem conteudo (o dono: dado digitado
+  // nunca se perde), inclusive as que nao passam pelo Voltar/X: canal
+  // desligado no meio, passo do cliente, Conferir, Ajustes.
+  const lastBuildRef = useRef<BuildState | null>(null);
+  // A tela trocou da montagem para o cardapio/sacola: o botao principal da
+  // sacola fica no mesmo canto do "Adicionar"; o 2o toque de um toque duplo
+  // (ou o Enter repetido) nunca lanca o pedido (ver `submit`).
+  const leftBuildAt = useRef(Number.NEGATIVE_INFINITY);
+  const addGuard = useRef<AddGuard>({ rect: null, at: Number.NEGATIVE_INFINITY });
+  const activeBuild = ui.view === "build" ? ui.build : null;
+  useLayoutEffect(() => {
+    const prev = lastBuildRef.current;
+    lastBuildRef.current = activeBuild;
+    // A hora do GESTO que saiu da montagem (o clique no Adicionar), nao a do efeito.
+    if (prev && !activeBuild) leftBuildAt.current = gestureTime();
+    if (!prev || prev.editKey || !prev.holdKey || activeBuild?.holdKey === prev.holdKey) return;
+    // Saiu da montagem sem limpar a montagem (a vista mudou): limpa, para ela
+    // nunca voltar duas vezes (aberta e guardada).
+    if (uiRef.current.build === prev) setUi({ build: null });
+    if (consumedRef.current.has(prev.holdKey) || isFrozen(draftRef.current) || !holdable(prev)) return;
+    if (!buildHasContent(prev)) {
+      // Retomada e esvaziada (tirou o sabor) e saiu: a guardada antiga NAO
+      // volta como era nem trava o pedido; sai com o mesmo Desfazer do X (B7).
+      const list = draftRef.current.held ?? [];
+      const index = list.findIndex((item) => item.key === prev.holdKey);
+      if (index < 0) return;
+      dispatch({ type: "unhold", key: prev.holdKey });
+      const at = Date.now();
+      setUi({ heldUndo: { build: list[index], index, at } });
+      later(() => setUi((u) => (u.heldUndo?.at === at ? { heldUndo: null } : {})), 6_000);
+      return;
+    }
+    // A mesma chave: atualiza a guardada no lugar (retomada e mexida).
+    dispatch({ type: "hold", build: heldOf(prev, productById.get(prev.productId)?.name ?? "", prev.holdKey) });
+  }, [activeBuild, holdable, later, productById, setUi]);
+
   const openBuilder = useCallback(
-    (product: Product, options: { editKey?: string; fromConferir?: boolean } = {}) => {
+    (product: Product, options: { editKey?: string; fromConferir?: boolean; qty?: number } = {}) => {
       const current = draftRef.current;
       if (isFrozen(current)) return;
+      stashBuild();
       const line = options.editKey ? current.lines.find((item) => item.key === options.editKey) : null;
       const build: BuildState = {
         productId: product.id,
         editKey: options.editKey ?? null,
         fromConferir: Boolean(options.fromConferir),
-        qty: line?.qty ?? 1,
+        // "2 calabresa" + Enter (a busca do cardapio): a montagem abre com 2.
+        qty: line?.qty ?? Math.max(1, Math.min(99, options.qty ?? 1)),
+        qty0: line?.qty ?? Math.max(1, Math.min(99, options.qty ?? 1)),
+        holdKey: randomKey(),
         note: line?.note ?? "",
         picks: {},
         pizza: null,
@@ -1218,9 +1345,9 @@ export function useNovoPedido(
         flavorQuery: "",
         openedAt: performance.now(),
       };
-      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null });
+      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false });
     },
-    [setUi],
+    [setUi, stashBuild],
   );
 
   const tapProduct = useCallback(
@@ -1236,7 +1363,9 @@ export function useNovoPedido(
         return;
       }
       if (entry.hasChoices) {
-        openBuilder(product);
+        // "2 smash" abre a montagem com 2 so no desenho novo; abaixo de 1280,
+        // como a main, abre com 1.
+        openBuilder(product, desenhoNovo ? { qty } : {});
         return;
       }
       pushLine(
@@ -1255,7 +1384,7 @@ export function useNovoPedido(
         product,
       );
     },
-    [later, openBuilder, pushLine, setUi],
+    [desenhoNovo, later, openBuilder, pushLine, setUi],
   );
 
   const backFromBuild = useCallback(
@@ -1296,13 +1425,25 @@ export function useNovoPedido(
         // Meio a meio com os dois sabores: "Cobra o sabor mais caro" (38).
         ...(build.pizza?.half === "meio" && build.pizza.flavors[0] && build.pizza.flavors[1] ? { rule: "max" as const } : {}),
       };
+      // O retangulo do "Adicionar" (ver ADD_GUARD_MS): o 2o toque ali nao vale.
+      // A hora do GESTO que adicionou (sem gesto: a adicao automatica, o agora).
+      addGuard.current = { rect: unscaledRect(from), at: gestureTime() };
       if (build.editKey) {
         dispatch({ type: "replace", key: build.editKey, line });
         setUi({ fresh: { key: line.key, n: Date.now() } });
         backFromBuild(line.key);
         return;
       }
-      pushLine(line, from, detail);
+      // Sacola cheia (R4): a montagem NAO fecha nem se perde; o aviso aparece
+      // no proprio rodape (Quadro) e na sacola.
+      if (!pushLine(line, from, detail)) {
+        setUi({ build: { ...build, hint: { kind: "full" } } });
+        return;
+      }
+      if (build.holdKey) {
+        consumedRef.current.add(build.holdKey);
+        dispatch({ type: "unhold", key: build.holdKey });
+      }
       setUi({ build: null, view: "menu" });
       focus("#np-search", true);
     },
@@ -1707,9 +1848,45 @@ export function useNovoPedido(
     adoptTable: () => void adoptTable(),
 
     tapProduct,
+    stashBuild,
     openBuilder,
     confirmBuild,
-    cancelBuild: () => backFromBuild(uiRef.current.build?.editKey ?? null),
+    cancelBuild: () => {
+      stashBuild();
+      backFromBuild(uiRef.current.build?.editKey ?? null);
+    },
+    resumeBuild: (key) => {
+      const held = (draftRef.current.held ?? []).find((item) => item.key === key);
+      if (!held || isFrozen(draftRef.current)) return;
+      stashBuild();
+      // A guardada FICA no rascunho ate virar linha ou ser descartada (R2).
+      setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false, heldUndo: null });
+      // Quadro: o campo do sabor (ou o Adicionar, ja semeada). Builder antigo:
+      // o foco de sempre da montagem (o 1o grupo), nunca o Adicionar (um Enter
+      // em seguida adicionaria a retomada sem olhar).
+      focus(desenhoNovo ? ["#np-flv-q", "#np-build-add"] : [".np-group:not([hidden]) [data-rv][tabindex='0']", ".np-group:not([hidden]) button", "#np-build-back"]);
+    },
+    discardBuild: (key) => {
+      const list = draftRef.current.held ?? [];
+      const index = list.findIndex((item) => item.key === key);
+      if (index < 0) return;
+      dispatch({ type: "unhold", key });
+      const at = Date.now();
+      setUi({ heldUndo: { build: list[index], index, at } });
+      later(() => setUi((u) => (u.heldUndo?.at === at ? { heldUndo: null } : {})), 6_000);
+      focus("#np-undo-held");
+    },
+    undoDiscardBuild: () => {
+      const undo = uiRef.current.heldUndo;
+      if (!undo) return;
+      dispatch({ type: "hold", build: undo.build, index: undo.index });
+      setUi({ heldUndo: null });
+      focus(`[data-held="${undo.build.key}"] .np-held-resume`);
+    },
+    setDrawer: (open) => {
+      setUi({ drawer: open, pop: null, popAnchor: null });
+      focus(open ? "#np-drawer-x" : "#np-pill");
+    },
     dropEdited: () => {
       const build = uiRef.current.build;
       if (!build?.editKey) return;
@@ -1855,10 +2032,12 @@ export function useNovoPedido(
         actions.payLater();
         return;
       }
-      if (hasContent(current)) {
+      if (hasContent(withOpenBuild(current))) {
+        // A montagem aberta vai junto para a espera (fechar pelo X ou pelo veu).
+        const kept = withOpenBuild(current);
         // Sem espaco no aparelho: avisa no proprio modal e so fecha no
         // segundo toque (o rascunho fica so nesta aba ate recarregar).
-        if (!holdDraft(current) && !uiRef.current.holdFailed) {
+        if (!holdDraft(kept) && !uiRef.current.holdFailed) {
           setUi({ holdFailed: true });
           return;
         }
@@ -1886,12 +2065,16 @@ export function useNovoPedido(
       }
       void send();
     },
+    // Hora de evento contra hora de evento, sem limite inferior.
+    justLeftBuild: (stamp = performance.now()) => stamp - leftBuildAt.current < SUBMIT_AFTER_BUILD_MS,
+    addGuard: () => addGuard.current,
     receive: () => void receive(),
     payLater: () => void payLater(),
     otherMethod: () => void otherMethod(),
     openAdjust: () => {
       const current = draftRef.current;
       if (current.created || isFrozen(current)) return;
+      stashBuild();
       setUi({ view: "ajustes", build: null, pop: null, popAnchor: null, qtyKey: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
       focus(["#aj-row-disc", "#aj-row-svc", "#aj-back"]);
     },
@@ -1928,7 +2111,8 @@ export function useNovoPedido(
       }));
       const targets: Record<string, FocusTarget> = {
         build: "#np-build-add",
-        lines: ".np-line[data-bad] .np-fix",
+        // A linha com problema: o conserto, ou a propria linha (que abre a edicao).
+        lines: [".np-line[data-bad] .np-fix", ".np-line[data-bad] .np-line-main"],
         who: "#np-who-name",
         search: "#np-search",
         brand: "#np-brandfix",
@@ -1955,7 +2139,8 @@ export function useNovoPedido(
         pickBrand: "#np-brand",
         note: ["#np-note", "#np-note-btn"],
       };
-      const target = targets[lack.focus];
+      // Montagem guardada (Quadro): o Retomar dela, na sacola ou no Conferir.
+      const target = lack.code === "finishHeld" ? ["[data-hold] .np-held-resume", "[data-hold] .np-held-x"] : targets[lack.focus];
       if (target) focus(target);
     },
     openPop: (pop: Pop, anchor) => {
@@ -1972,8 +2157,14 @@ export function useNovoPedido(
       const next = takeDraft(ownerRef.current, key);
       if (!next) return;
       // O que estava aberto vai para a espera, inclusive o pedido criado que
-      // falta receber (retomado, volta direto para o recebimento).
-      if (hasContent(current)) holdDraft(current);
+      // falta receber (retomado, volta direto para o recebimento) e a montagem
+      // aberta (Quadro).
+      const kept = withOpenBuild(current);
+      // A montagem aberta foi junto com o rascunho que saiu: o efeito de
+      // "toda saida guarda" esquece ela (nunca a poe no rascunho que entra) e
+      // nada vira "consumido" (R3: so o que foi adicionado).
+      lastBuildRef.current = null;
+      if (hasContent(kept)) holdDraft(kept);
       else dropDraft(ownerRef.current, current.key);
       persistedRef.current = true;
       rechecked.current = false;
@@ -3081,6 +3272,7 @@ export function useNovoPedido(
     t,
     money: formatCurrency,
     mode,
+    desenhoNovo,
     token,
     draft,
     dispatch,

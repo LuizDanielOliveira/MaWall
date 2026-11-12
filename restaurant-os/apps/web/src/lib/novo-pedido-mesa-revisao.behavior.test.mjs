@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, click, loadComponent, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, DESENHO_NOVO, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 import { cents, freeTable, occupied, offline, openMesa, pickAndItems, refused, salao, tableTile, writes } from "./test-support/salao-fake.mjs";
 
 /*
@@ -761,9 +761,19 @@ test("47: mesa que ja recebeu parte do pedido: o passo diz 'Ver mesa' e o cartao
   await pickAndItems("03");
   await click($(".np-primary"));
   await waitFor(() => $(".np-line[data-bad]"));
-  assert.match($("#np-step1").textContent, /novoPedido\.mesa\.seeTable/, "o passo ainda oferece Trocar");
-  assert.match($("#np-who-sum").getAttribute("aria-label"), /novoPedido\.mesa\.whoAriaSeen/);
-  await click($("#np-step1"));
+  if (DESENHO_NOVO) {
+    // Quadro (prototipo v4, >= 1280 px): a barra de passos sai da Mesa; o
+    // cartao da mesa na sacola diz "Ver mesa" no lugar do "Trocar".
+    assert.ok(!$("#np-step1"), "a barra de passos da Mesa voltou nos itens");
+    assert.match($("#np-who-sum .np-who-trocar").textContent, /novoPedido\.mesa\.seeTable/, "o cartao ainda oferece Trocar");
+    assert.match($("#np-who-sum").getAttribute("aria-label"), /novoPedido\.mesa\.whoAriaSeen/);
+    await click($("#np-who-sum"));
+  } else {
+    // Abaixo de 1280 px: a main (7848e4af), com a barra de passos.
+    assert.match($("#np-step1").textContent, /novoPedido\.mesa\.seeTable/, "o passo ainda oferece Trocar");
+    assert.match($("#np-who-sum").getAttribute("aria-label"), /novoPedido\.mesa\.whoAriaSeen/);
+    await click($("#np-step1"));
+  }
   await waitFor(() => $("#np-started"), "o cartao nao disse por que a mesa nao troca");
   assert.match($("#np-started").textContent, /novoPedido\.mesa\.startedHere 03/);
   await view.unmount();

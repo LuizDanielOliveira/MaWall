@@ -20,6 +20,7 @@ import { adjustedTotal, adjustMissing, DEFAULT_DISCOUNT_POLICY, discountState, f
 
 export type MissingCode =
   | "finishBuild"
+  | "finishHeld"
   | "resolveLines"
   | "customerName"
   | "customerName2"
@@ -224,6 +225,7 @@ export function hasContent(draft: Draft | null | undefined) {
       draft.note.trim() ||
       addressTyped(draft) ||
       draft.table ||
+      draft.held?.length ||
       draft.created,
   );
 }
@@ -293,6 +295,8 @@ export function deliveryClientMissing(draft: Draft): Missing | null {
 export function missing(draft: Draft | null, ctx: RuleContext): Missing | null {
   if (!draft) return null;
   if (ctx.building) return { code: "finishBuild", name: ctx.building, focus: "build" };
+  // Montagem guardada (Quadro): o pedido nao sai com pizza pela metade.
+  if (draft.held?.length && !draft.created) return { code: "finishHeld", count: draft.held.length, focus: "lines" };
   const total = totalOf(draft);
   if (draft.created) {
     const pay = cashMissing(draft, total, "receiveHow");

@@ -193,8 +193,8 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
   // quando o canal Entrega abre (o modal antigo de entrega e o seletor de
   // endereco sairam do fecho estatico de Pedidos). A mesa (W4) tambem: a
   // grade e a conta da mesa so chegam quando o canal Mesa abre.
-  orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-"],
-  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-"],
+  orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Quadro-", "Builder-"],
+  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Quadro-", "Builder-"],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];

@@ -1,0 +1,496 @@
+/*
+ * O CARDAPIO COMO QUADRO (prototipo v4 aprovado em 11/11/2026): a barra de
+ * cima (marca e busca), os chips e o quadro sem pagina e sem rolagem. As
+ * medidas (letra, colunas, altura da linha) chegam do encaixe por variaveis
+ * (`--fs`, `--colw`, `--rowh`...); aqui so o desenho, e so com tokens.
+ * Comentario sem acento (catraca de i18n).
+ */
+
+/* --------------------------- a barra de cima --------------------------- */
+
+.np-qbrandw {
+  position: relative;
+  flex: none;
+}
+
+.np-qbrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-qbrand:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.np-qbrand:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-qbrand-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.np-qbrand-tx small {
+  font: 650 0.75rem / 1 var(--ros-font-ui);
+  color: var(--ros-text-soft);
+}
+
+.np-qbrand-tx b {
+  font: 750 0.9375rem / 1.1 var(--ros-font-ui);
+  color: var(--ros-text);
+  white-space: nowrap;
+}
+
+.np-head .np-qsearch {
+  flex: 1 1 320px;
+  min-width: 260px;
+  max-width: 560px;
+}
+
+.np-qsearch .np-qcap {
+  flex: none;
+  padding-right: 4px;
+  font: 650 0.8125rem / 1 var(--ros-font-ui);
+  color: var(--ros-text-soft);
+  white-space: nowrap;
+}
+
+.np-qsearch .np-qcap b {
+  font-weight: 750;
+}
+
+.np-qsearch .np-qclear {
+  flex: none;
+}
+
+/* ------------------------------- os chips ------------------------------- */
+
+.np-qcat {
+  position: relative;
+  gap: 8px;
+}
+
+.np-qchips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  /* O prototipo roda com `data-v="2"`: 5 px entre os chips e 11 px de lado
+     (medido: 2 fileiras = 93 px la, 94 aqui com 6 px). Sem o letter-spacing
+     herdado, como o resto do quadro. */
+  gap: 5px;
+  min-width: 0;
+  letter-spacing: 0;
+}
+
+.np-qchip {
+  padding: 0 11px;
+  font: 700 0.9375rem / 1 var(--ros-font-ui);
+}
+
+.np-qchips[data-tight] {
+  gap: 4px;
+}
+
+.np-qchips[data-tight] .np-qchip {
+  padding: 0 9px;
+  font-size: 0.875rem;
+}
+
+.np-qchips[data-nocount] .np-ct {
+  display: none;
+}
+
+.np-qchip[aria-checked="true"] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  box-shadow: none;
+}
+
+.np-qchip[aria-checked="true"] .np-ct {
+  color: var(--ros-on-brand);
+}
+
+/* ------------------------------- o quadro ------------------------------- */
+
+/* A caixa medida. O encaixe usa ela MENOS 4 px de cada lado (o anel de foco
+   da borda cabe nessa folga), como o `boxOf` do prototipo: sem margem
+   negativa (antes, -4 px davam ao quadro 8 px a mais que o prototipo e, a
+   1366x649, a grade de "Todas" virava 16 px em 2 colunas em vez de 15 em 3). */
+.np-qwrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.np-qboard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cg, 14px);
+  padding: 4px;
+  overflow: hidden;
+  isolation: isolate;
+  /* A medida do encaixe (canvas) nao conhece o letter-spacing herdado do
+     painel (-0,01em): o quadro inteiro fica sem ele, como o prototipo, para a
+     quebra prevista ser a desenhada (o cabecalho tem o dele, abaixo). */
+  letter-spacing: 0;
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-qcol {
+  position: relative;
+  display: flex;
+  flex: 0 0 var(--colw, 200px);
+  flex-direction: column;
+  gap: var(--rg, 2px);
+  min-width: 0;
+}
+
+.np-qcol + .np-qcol::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: calc(var(--cg, 14px) / -2);
+  border-left: 1px solid var(--ros-border);
+}
+
+/* A linha do produto (tambem `.np-tile`: o resto do painel a conhece assim). */
+.np-qboard .np-tile.np-qr {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) var(--prw, 24px) 22px;
+  align-items: center;
+  column-gap: 5px;
+  height: var(--rowh, 44px);
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ros-text);
+  text-align: left;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.np-qboard .np-tile.np-qr::before {
+  display: none;
+}
+
+.np-qboard .np-tile.np-qr[aria-disabled="true"],
+.np-qboard .np-tile.np-qr[data-other] {
+  grid-template-columns: minmax(0, 1fr) var(--pzw, 56px) 22px;
+}
+
+.np-qboard .np-tile.np-qr:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-border);
+  background: var(--ros-surface-raised);
+  box-shadow: none;
+}
+
+.np-qboard .np-tile.np-qr:active:not([aria-disabled="true"]) {
+  transform: scale(0.985);
+}
+
+.np-qboard .np-tile.np-qr:focus-visible {
+  z-index: 2;
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* O destacado da busca: borda da cor do sistema (o "2x" vai no nome, em texto). */
+.np-qboard .np-tile.np-qr[data-hl],
+.np-qboard .np-tile.np-qr[data-hl]:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-brand);
+  background: var(--ros-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+}
+
+/* Um anel so: com o foco, a borda da marca do destaque cede ao anel de foco. */
+.np-qboard .np-tile.np-qr[data-hl]:focus-visible {
+  border-color: transparent;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* "Ja na sacola" e so o circulo do fim; a linha nao muda de cor. */
+.np-qboard .np-tile.np-qr[data-in]:not([data-hl]),
+.np-qboard .np-tile.np-qr[data-in]:not([data-hl]):hover:not([aria-disabled="true"]) {
+  box-shadow: none;
+}
+
+.np-qboard .np-tile.np-qr[data-in]:not([data-hl]) {
+  border-color: transparent;
+}
+
+.np-qboard .np-tile.np-qr[aria-disabled="true"] {
+  border-style: solid;
+  border-color: transparent;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.np-qnm {
+  min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  font: 700 var(--fs, 16px) / 1.15 var(--ros-font-ui);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: normal;
+  /* O ladrilho e um `button` (styles.css re-declara -0,01em em todo botao): o
+     que o encaixe mede fica sem espacamento, como o canvas e o prototipo. */
+  letter-spacing: 0;
+}
+
+.np-qpre {
+  display: inline-block;
+  color: var(--ros-brand-strong);
+  font-weight: 800;
+}
+
+.np-qboard .np-tile.np-qr[aria-disabled="true"] .np-qnm {
+  color: var(--ros-text-soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.np-qpr {
+  justify-self: end;
+  color: var(--ros-text-soft);
+  font: 700 var(--pf, 15px) / 1 var(--ros-font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+
+.np-qc {
+  display: inline-block;
+  min-width: var(--cw, 0px);
+  text-align: left;
+}
+
+.np-qpz {
+  justify-self: end;
+  color: var(--ros-warning-strong);
+  font: 750 var(--pzf, 13px) / 1 var(--ros-font-ui);
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+
+.np-qpz[data-tone="other"] {
+  color: var(--ros-text-soft);
+}
+
+.np-qchev {
+  justify-self: center;
+  color: var(--ros-text-muted);
+}
+
+.np-qboard .np-tile.np-qr .np-q {
+  position: static;
+  justify-self: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  font-size: 0.75rem;
+}
+
+/* O aviso no proprio lugar (pausado ou outra marca), por 2,8 s. */
+.np-qwarn {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: inherit;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font: 750 0.875rem / 1.2 var(--ros-font-ui);
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+/* O cabecalho do bloco no "Tudo". */
+.np-qhead {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  min-width: 0;
+  height: var(--hh, 30px);
+  padding: 0 6px 5px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ros-border-strong);
+}
+
+.np-qhead b {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font: 750 0.9375rem / 1.1 var(--ros-font-ui);
+  letter-spacing: 0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-qboard[data-hh-curto] .np-qhead {
+  padding-bottom: 3px;
+}
+
+.np-qboard[data-hh-curto] .np-qhead b {
+  font-size: 0.8125rem;
+}
+
+/* A categoria recolhida do "Tudo" parcial: abre a categoria inteira. */
+.np-qrec {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  min-height: 44px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.np-qrec:hover {
+  border-color: var(--ros-brand);
+}
+
+.np-qrec:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.np-qrec b {
+  min-width: 0;
+  overflow: hidden;
+  font: 750 1rem / 1.1 var(--ros-font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-qrec span {
+  flex: none;
+  color: var(--ros-text-soft);
+  font: 700 0.9375rem / 1 var(--ros-font-ui);
+}
+
+.np-qrec .np-qchev {
+  margin-left: auto;
+  color: var(--ros-text-soft);
+}
+
+.np-qmais {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  left: 6px;
+  margin: 0;
+  padding: 2px 10px 0;
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font: 700 0.9375rem / 1.3 var(--ros-font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-qnada {
+  margin: 0;
+  padding: 10px 8px;
+  color: var(--ros-text-soft);
+  font: 700 1rem / 1.3 var(--ros-font-ui);
+}
+
+/* Produto de outra marca tocado: o aviso com "Trocar a marca" embaixo do quadro. */
+.np-qbwarn {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 4px 6px 4px 14px;
+  border: 1px solid var(--ros-warning);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+  box-shadow: var(--ros-shadow-lg);
+  color: var(--ros-text);
+  font: 700 0.9375rem / 1.25 var(--ros-font-ui);
+  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.np-qbwarn > svg {
+  flex: none;
+  color: var(--ros-warning-strong);
+}
+
+.np-qbwarn > span {
+  flex: 1 1 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-qboard,
+  .np-qwarn,
+  .np-qbwarn {
+    animation-name: np-fade !important;
+    animation-duration: 140ms !important;
+  }
+
+  .np-qboard .np-tile.np-qr,
+  .np-qrec,
+  .np-qbrand {
+    transition-property: opacity, background-color, border-color;
+  }
+
+  .np-qboard .np-tile.np-qr:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
+
+html[data-ros-power="lite"] .np-qboard,
+html[data-ros-power="lite"] .np-qwarn,
+html[data-ros-power="lite"] .np-qbwarn {
+  animation-name: np-fade !important;
+  animation-duration: 140ms !important;
+}
+
+html[data-ros-power="lite"] .np-qboard .np-tile.np-qr:active:not([aria-disabled="true"]) {
+  transform: none;
+}

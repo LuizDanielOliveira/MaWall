@@ -50,6 +50,9 @@ import { useCustomerSuggestions } from "../../../components/orders/use-customer-
 import { FitStreet, Money, PopFrame } from "./bits";
 import { phoneBackspace } from "./phone-keys";
 import { roveKeys } from "./rove";
+import { swallowed } from "./nudge";
+import { eventTime } from "../hooks/gesture-time";
+import { HeldRow, HeldUndo } from "./Montando";
 
 /*
  * A SACOLA: quem, itens, observacao, pagamento, totais e o botao. E a previa
@@ -62,7 +65,12 @@ import { roveKeys } from "./rove";
 /** A sacola e a previa da comanda: pelo menos tantas linhas a vista (A4, M2). */
 const LINES_MIN = 4;
 
-export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
+/**
+ * `drawer` (Quadro): a mesma sacola como gaveta por cima da montagem; o titulo
+ * vira "Sacola", o X (`close`) fica na 1a linha e o "+N acima" e o "..." descem
+ * para a 2a (prototipo v4).
+ */
+export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoot?: boolean; drawer?: boolean; close?: ReactNode }) {
   const np = useNp();
   const { t, ui, draft } = np;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -175,12 +183,57 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   if (ui.removed && ui.removed.index >= draft.lines.length) {
     rows.push(<Removed key={`rm${ui.removed.line.key}`} id="np-undo-line" />);
   }
+  // Quadro: as montagens guardadas ("Montando") vem depois das linhas.
+  // A guardada que esta aberta agora (retomada) fica no rascunho ate virar
+  // linha, mas aparece so como a montagem aberta (nunca duas vezes).
+  const held = draft.held ?? [];
+  const openKey = building?.holdKey;
+  held.forEach((item, index) => {
+    if (ui.heldUndo && ui.heldUndo.index === index) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
+    if (item.key !== openKey) rows.push(<HeldRow key={`h${item.key}`} held={item} />);
+  });
+  if (ui.heldUndo && ui.heldUndo.index >= held.length) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
+  // Itens em montagem (a quantidade de cada uma, como o "montando" de hoje).
+  const montando = (building ? building.qty : 0) + held.reduce((sum, item) => sum + (item.key === openKey ? 0 : item.qty), 0);
+  // O "+N acima" e o "..." (na gaveta, numa 2a linha; o X fica na 1a).
+  const tools = (
+    <>
+      {hidden ? (
+        <button
+          type="button"
+          className="np-more"
+          onClick={() => {
+            np.act.stashBuild();
+            np.setUi({ view: "conferir", tab: "menu", build: null, drawer: false });
+          }}
+        >
+          <ChevronUp size={14} aria-hidden="true" />
+          <span className="np-bump" key={hidden}>
+            {np.mode === "phone" ? t("novoPedido.cart.aboveShort", { count: hidden }) : t("novoPedido.cart.above", { count: hidden })}
+          </span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="np-icon-btn"
+        id="np-cartmenu"
+        aria-label={t("novoPedido.cart.menu")}
+        aria-haspopup="menu"
+        aria-expanded={ui.pop?.id === "cart"}
+        onClick={(event) => np.act.openPop({ id: "cart" }, event.currentTarget)}
+      >
+        <MoreHorizontal size={20} aria-hidden="true" />
+      </button>
+      {ui.pop?.id === "cart" ? <CartMenu /> : null}
+    </>
+  );
   const conflict = np.otherBrandKeys.size;
   const brand = np.brandName(draft.brandId);
 
   return (
     <>
-      {draft.channel === "entrega" ? (
+      {/* Na gaveta do Quadro o contexto (canal, cliente, mesa) ja esta no topo da montagem. */}
+      {drawer ? null : draft.channel === "entrega" ? (
         <QuemPede />
       ) : draft.channel === "mesa" ? (
         <QuemMesa />
@@ -195,41 +248,19 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
           <span>{t("novoPedido.catalog.warnFull")}</span>
         </p>
       ) : null}
-      <div className="np-carthead">
+      <div className={drawer ? "np-carthead npq-dh" : "np-carthead"}>
         <h3 className="np-sec-h">
-          {t("novoPedido.cart.items")}
+          {drawer ? t("novoPedido.quadro.pill") : t("novoPedido.cart.items")}
           <small className="np-pill">{count ? t("novoPedido.cart.count", { count }) : t("novoPedido.cart.none")}</small>
-          {building ? (
+          {montando ? (
             <span className="np-ghost-pill" aria-live="polite">
-              {t("novoPedido.cart.building", { count: building.qty })}
+              {t("novoPedido.cart.building", { count: montando })}
             </span>
           ) : null}
         </h3>
-        {hidden ? (
-          <button
-            type="button"
-            className="np-more"
-            onClick={() => np.setUi({ view: "conferir", tab: "menu", build: null })}
-          >
-            <ChevronUp size={14} aria-hidden="true" />
-            <span className="np-bump" key={hidden}>
-              {np.mode === "phone" ? t("novoPedido.cart.aboveShort", { count: hidden }) : t("novoPedido.cart.above", { count: hidden })}
-            </span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="np-icon-btn"
-          id="np-cartmenu"
-          aria-label={t("novoPedido.cart.menu")}
-          aria-haspopup="menu"
-          aria-expanded={ui.pop?.id === "cart"}
-          onClick={(event) => np.act.openPop({ id: "cart" }, event.currentTarget)}
-        >
-          <MoreHorizontal size={20} aria-hidden="true" />
-        </button>
-        {ui.pop?.id === "cart" ? <CartMenu /> : null}
+        {drawer ? close : tools}
       </div>
+      {drawer ? <div className="np-carthead npq-dh2">{tools}</div> : null}
       {ui.recheck ? (
         <div className="np-box" data-tone="warn">
           <p className="np-msg">
@@ -277,7 +308,7 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       ) : null}
       <div className="np-lines" ref={ref} data-bare={emptyOff ? "" : undefined}>
         {rows}
-        {!draft.lines.length && !ui.removed && !emptyOff ? (
+        {!draft.lines.length && !held.some((item) => item.key !== openKey) && !ui.removed && !ui.heldUndo && !emptyOff ? (
           <div className="np-cart-empty">
             <ShoppingBag size={28} aria-hidden="true" />
             {building ? t("novoPedido.cart.emptyBuild") : t("novoPedido.cart.emptyStart")}
@@ -746,6 +777,12 @@ function QuemMesa() {
         <b>{title}</b>
         <small>{sub}</small>
       </span>
+      {/* Quadro (prototipo v4): na tela larga a mesa troca daqui (a barra de passos sai). */}
+      {np.desenhoNovo && chosen ? (
+        <span className="np-lnk np-who-trocar" aria-hidden="true">
+          {mesa.started ? t("novoPedido.mesa.seeTable") : t("novoPedido.entrega.change")}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -1999,8 +2036,12 @@ export function Falta() {
   return <p className="np-falta" id="np-falta" role="status" />;
 }
 
+/** O maior intervalo de duplo clique do sistema (Windows: 500 ms por padrao). */
+const DOUBLE_CLICK_MS = 600;
+
 export function Primary() {
   const np = useNp();
+  const ownClick = useRef(Number.NEGATIVE_INFINITY);
   const { t, draft } = np;
   const state = draft.submit.state;
   const blocked =
@@ -2066,7 +2107,25 @@ export function Primary() {
       aria-disabled={blocked ? "true" : undefined}
       aria-busy={state === "sending" ? "true" : undefined}
       aria-describedby="np-falta"
-      onClick={np.act.submit}
+      // O 2o toque de um toque duplo no "Adicionar" do Quadro (o mesmo canto) e
+      // o Enter repetido nunca lancam o pedido; o toque de depois vale.
+      onKeyDown={(event) => {
+        if ((event.key === "Enter" || event.key === " ") && (event.repeat || np.act.justLeftBuild(eventTime(event.nativeEvent)))) {
+          event.preventDefault();
+          swallowed(event.currentTarget);
+        }
+      }}
+      onClick={(event) => {
+        // Hora do EVENTO (com a CPU lenta o 2o clique chega 1 s depois de feito).
+        const now = eventTime(event.nativeEvent);
+        if (event.detail === 1) ownClick.current = now;
+        // Engolido: o mesmo sinal da montagem, no proprio botao (B4).
+        if (event.detail >= 1 && np.act.justLeftBuild(now)) return swallowed(event.currentTarget);
+        // O 2o clique de um duplo clique cujo 1o NAO nasceu aqui (o duplo
+        // clique do Windows vale ate 500 ms, alem da janela de 400 ms): R5.
+        if (event.detail >= 2 && now - ownClick.current > DOUBLE_CLICK_MS) return swallowed(event.currentTarget);
+        np.act.submit();
+      }}
     >
       {content}
     </button>

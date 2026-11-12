@@ -1,8 +1,8 @@
 import { createContext, useContext, type RefObject } from "react";
-import type { KeyBridge } from "./hooks/use-modal-keys";
+import type { AddGuard, KeyBridge } from "./hooks/use-modal-keys";
 import type { TFunction } from "i18next";
 import type { ModifierGroup, OrderCustomerSuggestion, Product } from "../../lib/api";
-import type { Channel, Draft, DraftAction, Line } from "./model/draft";
+import type { Channel, Draft, DraftAction, HeldBuild, Line } from "./model/draft";
 import type { DeliveryAddress, Place, Point } from "./model/entrega";
 import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
@@ -24,6 +24,16 @@ export type Mode = "wide" | "portrait" | "phone";
 export const modeFor = (width: number): Mode =>
   width >= 900 ? "wide" : width > 520 ? "portrait" : "phone";
 
+/**
+ * O desenho novo do modo largo (Quadro do cardapio: casca na janela inteira,
+ * cardapio em quadro, barra com busca e marca, Quadro da montagem, sacola em
+ * gaveta) so vale a partir de 1280 px, onde o prototipo aprovado existe.
+ * Abaixo disso o modal fica como a producao de 11/11/2026 (decisao de 11/11,
+ * 22:44). E O UNICO corte: toda peca do desenho novo pergunta a `desenhoNovo`.
+ */
+export const DESENHO_NOVO_MIN = 1280;
+export const desenhoNovoFor = (width: number): boolean => width >= DESENHO_NOVO_MIN;
+
 export type BuildState = {
   productId: string;
   /** Editando uma linha que ja esta na sacola. */
@@ -35,7 +45,14 @@ export type BuildState = {
   picks: Picks;
   pizza: PizzaState | null;
   sizeId: string | null;
-  hint: { kind: "max"; groupId: string } | { kind: "same" | "max2" | "paused"; name?: string } | null;
+  hint:
+    | { kind: "max"; groupId: string }
+    | { kind: "same" | "max2" | "paused"; name?: string; half?: number }
+    /** Quadro: a resposta do campo do sabor ("Nenhum sabor com ...") no proprio rodape. */
+    | { kind: "text"; text: string; name?: string }
+    /** Sacola cheia (50 linhas): o Adicionar nao fecha; so enquanto ela estiver cheia. */
+    | { kind: "full" }
+    | null;
   /** Tentou adicionar com falta: os grupos que faltam acendem. */
   tried: boolean;
   /** As escolhas da linha (ou o tamanho-base da pizza) ja entraram. */
@@ -44,6 +61,23 @@ export type BuildState = {
   page: number;
   flavorQuery: string;
   openedAt: number;
+  /**
+   * Quadro: a chave da montagem no rascunho quando guardada (a mesma em toda
+   * saida, entao guardar duas vezes nao duplica).
+   */
+  holdKey?: string;
+  /** Quadro: a quantidade com que a montagem abriu ("2 x" da busca nao e conteudo). */
+  qty0?: number;
+  /**
+   * Veio de uma montagem guardada ("Montando", Retomar). Abaixo de 1280 px
+   * nao se cria "Montando" (a producao descarta ao sair), mas a que nasceu
+   * guardada acima do corte continua sendo guardada ao sair (regra de 12/11).
+   */
+  fromHeld?: boolean;
+  /** Quadro: qual dos achados pela busca o Enter escolhe (setas trocam). */
+  fsel?: number;
+  /** Quadro: o campo da observacao aberto no lugar do status (tela estreita). */
+  noteOpen?: boolean;
 };
 
 export type Pop =
@@ -121,6 +155,10 @@ export type Ui = {
   tablePage: number | null;
   /** O gesto da mesa que virou nao conseguiu conferir a conta antiga: o cartao diz (B2). */
   adoptFailed: boolean;
+  /** Quadro: a sacola aberta como gaveta por cima da montagem. */
+  drawer: boolean;
+  /** Quadro: a montagem guardada que saiu pelo X (o Desfazer volta no lugar). */
+  heldUndo: { build: HeldBuild; index: number; at: number } | null;
 };
 
 export type BrandOption = { id: string; name: string; count: number };
@@ -185,6 +223,8 @@ export type Np = {
   t: TFunction;
   money: (cents: number) => string;
   mode: Mode;
+  /** O desenho novo (>= 1280 px, so no modo largo): ver `desenhoNovoFor`. */
+  desenhoNovo: boolean;
   token: string;
   draft: Draft;
   dispatch: (action: DraftAction) => void;
@@ -248,6 +288,9 @@ export type FocusTarget = string | readonly string[];
  * primeiro grupo visivel; sem grupos, o "Adicionar"; carregando, o "Voltar".
  */
 export const BUILD_FOCUS: FocusTarget = [
+  // Quadro (modo largo): o campo do sabor, como o prototipo; sem quadro, a faixa.
+  ".npq #np-flv-q",
+  ".npq [data-opt][tabindex='0']",
   ".np-group:not([hidden]) [data-rv][tabindex='0']",
   ".np-group:not([hidden]) button",
   "#np-build-add",
@@ -299,7 +342,7 @@ export type Actions = {
   closeAdjust: () => void;
   setAdjust: (patch: Partial<Adjustments>) => void;
   tapProduct: (entry: CatalogEntry, from: HTMLElement | null, qty?: number) => void;
-  openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean }) => void;
+  openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean; qty?: number }) => void;
   confirmBuild: (groups: ModifierGroup[], detail: Product, from: HTMLElement | null) => void;
   cancelBuild: () => void;
   dropEdited: () => void;
@@ -323,6 +366,23 @@ export type Actions = {
   openPop: (pop: Pop, anchor: HTMLElement | null) => void;
   closePop: () => void;
   resumeHeld: (key: string) => void;
+  /**
+   * Quadro: a montagem acabou de fechar (Adicionar/Voltar ha menos de 400 ms):
+   * o toque, o clique ou o Enter que ainda eram para ela nao lancam o pedido.
+   */
+  /** `stamp`: a hora do EVENTO de agora (sem ela, o agora). */
+  justLeftBuild: (stamp?: number) => boolean;
+  /** O "Adicionar" recem-tocado: onde estava e quando (o 2o toque ali nao vale). */
+  addGuard: () => AddGuard | null;
+  /** Quadro: guarda a montagem aberta (com algo feito) antes de sair dela. */
+  stashBuild: () => void;
+  /** Quadro: retoma a montagem guardada (a aberta com algo escolhido fica guardada). */
+  resumeBuild: (key: string) => void;
+  /** Quadro: descarta a montagem guardada, com Desfazer no lugar. */
+  discardBuild: (key: string) => void;
+  undoDiscardBuild: () => void;
+  /** Quadro: abre ou fecha a sacola em gaveta durante a montagem. */
+  setDrawer: (open: boolean) => void;
   /**
    * Foco no proximo quadro. Uma lista (array) e uma ordem de preferencia: o
    * primeiro que existe, nao esta desabilitado e recebe foco (63). Uma string
