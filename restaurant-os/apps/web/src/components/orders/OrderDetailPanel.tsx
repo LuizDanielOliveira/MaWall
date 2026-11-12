@@ -73,6 +73,8 @@ import {
 import { orderPath } from "./order-path";
 import { orderDisputeOf, orderGroup, orderNextAction } from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
+// O texto novo da coluna da acao ("Responda em") mora na parte da rota.
+import "./orders-queue-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
 // (`ordersEdit`): o "Novo pedido" grava, o detalhe do pedido mostra.
@@ -407,6 +409,7 @@ export function OrderDetailPanel({
   onGoToKitchen,
   onGoToBar,
   onGoToBilling,
+  onGoToDelivery,
   onOpenBill,
   onClose,
   now,
@@ -469,6 +472,11 @@ export function OrderDetailPanel({
   onGoToKitchen: () => void;
   onGoToBar: () => void;
   onGoToBilling: () => void;
+  /**
+   * Abre a Central de Rotas (Rotas & Entregas). So chega quando a secao e
+   * alcancavel; sem ele o atalho nao aparece.
+   */
+  onGoToDelivery?: () => void;
   /**
    * Abre a conta em Contas, onde o pagamento e registrado. So chega com
    * `bill.payment.register` (Pedidos decide).
@@ -561,6 +569,9 @@ export function OrderDetailPanel({
   const [showDropConfirm, setShowDropConfirm] = useState(false);
   const [dropInput, setDropInput] = useState("");
   const [trackingRequested, setTrackingRequested] = useState(false);
+  // "Entendi" do aviso de sem corrida: vale para ESTE pedido enquanto o
+  // painel esta aberto (a linha da fila continua dizendo "Sem corrida").
+  const [noRunDismissedFor, setNoRunDismissedFor] = useState<string | null>(null);
   const [disputeMode, setDisputeMode] = useState<
     "REFUND" | "ADDITIONAL_TIME" | "REJECT" | "ACCEPT" | null
   >(null);
@@ -1175,7 +1186,7 @@ export function OrderDetailPanel({
     (payment) =>
       payment.amountCents - (payment.reversals ?? []).reduce((sum, reversal) => sum + reversal.amountCents, 0) > 0,
   );
-  const hasLinks =
+  const hasPlaceLinks =
     Boolean(table?.id) ||
     hasKitchen ||
     hasBar ||
@@ -1568,6 +1579,14 @@ export function OrderDetailPanel({
   const itemsUniformStatus = allItems.every(
     (item) => item.status === allItems[0]?.status,
   );
+  // A praca por item so quando o pedido passa por MAIS DE UMA (D4): com todos
+  // os itens na mesma situacao, a estacao continua dizendo qual vai ao bar.
+  const itemsManyStations =
+    new Set(
+      (order.kitchenTickets ?? [])
+        .map((ticket) => ticket.kitchenStation?.name)
+        .filter(Boolean),
+    ).size > 1;
   // A linha "Itens" so quando o servidor mandou o subtotal e ele difere do
   // Total (taxa, desconto): sem ela o papel nao inventa conta.
   const showItemsSubtotal =
@@ -1633,16 +1652,25 @@ export function OrderDetailPanel({
   // O tom do atraso e o da fila, em todo grupo (pronto atrasado inclusive).
   const orderLate = isOrderLate(order, clockNow);
   const scheduledStart = getOrderScheduledStart(order);
+  /*
+   * SO O QUE AINDA PEDE DECISAO entra na tabela (Onda 2, 4b). Disputa
+   * respondida ou vencida e cancelamento do cliente ja decidido nao seguram
+   * mais o pedido em "decidir": sem isto o numero grande sumia ate o caso sair
+   * da logistica, e o proximo passo ("Pronto ha", "Na cozinha ha") ficava sem
+   * relogio.
+   */
   const nextActionInput: Parameters<typeof orderNextAction>[0] = {
     order,
     deliveredBy: logistics?.deliveredBy,
     ...orderDisputeOf(
       order.id,
-      new Map(dispute ? [[order.id, dispute.expiresAt ?? null]] : []),
+      new Map(
+        dispute && disputePending ? [[order.id, dispute.expiresAt ?? null]] : [],
+      ),
     ),
     consumerCancellation: consumerCancellation
       ? {
-          pending: consumerCancellation.state === "PENDING",
+          pending: consumerPending,
           expiresAt: consumerCancellation.expiresAt ?? null,
         }
       : null,
@@ -1661,25 +1689,61 @@ export function OrderDetailPanel({
     readyAt: orderReadyAt(order),
     arrivedAt: order.sentAt ?? order.createdAt,
     // "Saiu ha N min": a coleta registrada pelo iFood (a mesma hora do passo
-    // "Saiu para entrega" do caminho). Sem o evento, sem relogio.
+    // "Saiu para entrega" do caminho) ou, na entrega da casa e da loja online,
+    // a hora em que a corrida saiu -- a MESMA que a linha da fila le. Sem
+    // nenhuma das duas, sem relogio.
     dispatchedAt:
       [...timelineEvents].reverse().find((event) => event.fullCode === "COLLECTED")
-        ?.at ?? null,
+        ?.at ??
+      order.delivery?.dispatchedAt ??
+      null,
   };
   const nextAction = orderNextAction(nextActionInput);
+  /*
+   * LOJA ONLINE: A SITUACAO FALA NA LINHA, O RELOGIO NA COLUNA (Onda 2, 3a).
+   * Na fila, "Sem corrida" e "Falta despachar" tomam o lugar do relogio (a
+   * tabela os entrega sem relogio); aqui o numero grande continua sendo o
+   * tempo do pedido, como no prototipo: "Na cozinha ha" e "Pronto ha".
+   */
+  const storefrontDelivery =
+    order.origin === "PUBLIC_LINK" && order.channel === "DELIVERY";
+  const awaitingStorefrontDispatch =
+    storefrontDelivery && nextAction.kind === "awaitDispatch";
+  const situationClock =
+    nextAction.kind === "noRun" && nextActionInput.arrivedAt
+      ? { kind: "since" as const, at: nextActionInput.arrivedAt }
+      : awaitingStorefrontDispatch && !nextAction.clock && nextActionInput.readyAt
+        ? { kind: "readySince" as const, at: nextActionInput.readyAt }
+        : null;
+  const noRunNotice =
+    nextAction.kind === "noRun" && noRunDismissedFor !== order.id;
+  // O atalho da Central de Rotas: a loja online sem corrida ou esperando o
+  // despacho (a saida e feita la), so com a secao alcancavel.
+  const deliveryLink =
+    Boolean(onGoToDelivery) &&
+    (nextAction.kind === "noRun" || awaitingStorefrontDispatch);
+  const hasLinks = hasPlaceLinks || deliveryLink;
   // O pedido esta PRONTO PARA SAIR pelo mesmo criterio da fila (`orderGroup`),
   // tirando as decisoes do iFood (disputa, cancelamento do cliente), que tem
   // lider proprio e nao dizem nada sobre a cozinha.
-  const readyToLeave =
-    orderGroup({
-      ...nextActionInput,
-      // Sem mapa de disputas: a mesma leitura unica, sem disputa nenhuma.
-      ...orderDisputeOf(order.id),
-      consumerCancellation: null,
-    }) === "prontos";
+  const groupWithoutDecision = orderGroup({
+    ...nextActionInput,
+    // Sem mapa de disputas: a mesma leitura unica, sem disputa nenhuma.
+    ...orderDisputeOf(order.id),
+    consumerCancellation: null,
+  });
+  const readyToLeave = groupWithoutDecision === "prontos";
+  // EM ROTA o pedido ja saiu da loja: o atraso deixa de falar, na coluna como
+  // na linha (`situationOutranksDelay`). "Saiu ha 8 min" em vermelho, ou a
+  // linha "Atrasado", apontavam um problema que a loja ja nao resolve.
+  const lateSpeaks = orderLate && groupWithoutDecision !== "rota";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
-  const nextClock = leadClockParts(t, nextAction, clockNow);
+  const nextClock = leadClockParts(
+    t,
+    situationClock ? { ...nextAction, clock: situationClock } : nextAction,
+    clockNow,
+  );
   const leadClock: ClockParts | null =
     disputePending || consumerPending
       ? null
@@ -1691,18 +1755,15 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && orderLate
+        : nextClock && lateSpeaks
           ? { ...nextClock, tone: "danger" }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
-  // da coluna: vira linha de alerta, com o texto da fila.
-  const lateLine =
-    leadClock === null && orderLate
-      ? `${t("orders.card.late")} · ${sinceText(
-          t,
-          getOrderElapsedMinutes(order, clockNow),
-          "since",
-        )}`
+  // da coluna: vira linha de alerta, com o texto da fila. So a PALAVRA e
+  // regiao viva (4c): os minutos mudam a cada minuto e nao sao reanunciados.
+  const lateSince =
+    leadClock === null && lateSpeaks
+      ? sinceText(t, getOrderElapsedMinutes(order, clockNow), "since")
       : null;
 
   // O caminho do pedido, e o FOCO: formulario aberto toma a coluna. Cada
@@ -1720,6 +1781,42 @@ export function OrderDetailPanel({
   const actionFocus =
     partnerCancelFormOpen || cancelFormOpen || rejectFormOpen || disputeFormOpen;
   const showPath = !actionFocus && !disputePending && !consumerPending;
+  /*
+   * A DECISAO DO iFOOD NA FRENTE TOMA A COLUNA (Onda 2, 2b; D5): com a
+   * disputa ou o pedido do cliente ACIONAVEL na frente, saem de cena a
+   * producao, a faixa viva (codigos, entregador), o "Avisar pronto"/"Saiu para
+   * entrega", o historico e o pe -- so por atributo e CSS: os nos continuam no
+   * DOM, na ordem que os contratos prendem, e voltam sozinhos quando a decisao
+   * sai. Sem permissao (nenhum lider) nada some (A2). Formulario vence.
+   */
+  const decisionInFront = leadKey === "dispute" || leadKey === "consumer";
+  /*
+   * DECISAO PENDENTE SEM PERMISSAO: o proximo passo continua liderando e
+   * nada da vez some (A2); saem so os codigos/entregador da faixa viva e o
+   * historico, que empurravam a coluna para a rolagem (medido: 104 px a mais
+   * em 1366x820 com o prazo grande).
+   */
+  const decisionLocked =
+    !decisionInFront && (disputePending || consumerPending);
+  /*
+   * O PRAZO GRANDE (Onda 2, 2a): rotulo e numero separados, no tamanho do
+   * numero grande, so no prazo da decisao da FRENTE. Sem permissao (nenhum
+   * lider) o prazo continua grande: e o fato mais urgente da coluna. Com
+   * formulario em foco, o prazo volta a frase pequena do cabecalho (D12).
+   */
+  const deadlineFront: "dispute" | "consumer" | null = actionFocus
+    ? null
+    : leadKey === "dispute" || leadKey === "consumer"
+      ? leadKey
+      : disputePending && consumerPending
+        ? (consumerExpiresMs ?? Infinity) < (disputeExpiresMs ?? Infinity)
+          ? "consumer"
+          : "dispute"
+        : disputePending
+          ? "dispute"
+          : consumerPending
+            ? "consumer"
+            : null;
 
   /*
    * UM BOTAO LIDER POR VEZ. Com um formulario em foco, o confirmar dele; senao
@@ -1737,6 +1834,10 @@ export function OrderDetailPanel({
         : disputeFormOpen
           ? "disputeForm"
           : (leadKey ??
+            // O aviso de sem corrida pede o "Entendi" (prototipo).
+            (noRunNotice
+              ? "noRun"
+              : null) ??
             // O proximo passo do canal so LIDERA com o pedido pronto, pelo
             // mesmo criterio que o poe em "Pronto para sair" na fila
             // (`orderGroup`, em `readyToLeave`). Na cozinha ele fica no
@@ -1840,10 +1941,7 @@ export function OrderDetailPanel({
               </>
             )}
 
-            <section
-              className="order-detail-section order-items-card"
-              data-uniform-status={itemsUniformStatus ? "true" : undefined}
-            >
+            <section className="order-detail-section order-items-card">
               <header>
                 <strong>{t("orders.detail.orderItems")}</strong>
                 <span>{t("orders.common.items", { count: getOrderItemsCount(order) })}</span>
@@ -1864,7 +1962,11 @@ export function OrderDetailPanel({
                   </p>
                 </section>
               )}
-              <OrderItemsList items={itemsShown} />
+              <OrderItemsList
+                items={itemsShown}
+                showStatus={!itemsUniformStatus}
+                showStation={itemsManyStations}
+              />
               {itemsHidden > 0 || itemsExpanded ? (
                 <button
                   type="button"
@@ -2291,7 +2393,15 @@ export function OrderDetailPanel({
           ref={actionRef}
           tabIndex={-1}
           aria-label={t("orders.detail.actionAria")}
-          data-focus={actionFocus ? "form" : undefined}
+          data-focus={
+            actionFocus
+              ? "form"
+              : decisionInFront
+                ? "decision"
+                : decisionLocked
+                  ? "locked"
+                  : undefined
+          }
         >
           {/* Fechar: no canto da coluna, na linha do rotulo pequeno, sem
               fileira propria. A situacao do pedido ja esta no caminho. */}
@@ -2319,11 +2429,25 @@ export function OrderDetailPanel({
             * quem tira e o operador, agindo de novo ou dispensando. `role="alert"`
             * porque isto interrompe — e uma decisao pendente.
             */}
-          {landing || actionError || lateLine ? (
+          {landing || actionError || lateSince || noRunNotice || awaitingStorefrontDispatch ? (
             <div className="order-action-lines">
-            {lateLine ? (
-              <p className="order-detail-landed order-action-late" data-tone="late" role="status">
-                {lateLine}
+            {noRunNotice ? (
+              <p className="order-detail-landed" data-tone="danger" role="status">
+                {t("orders.storefrontInbox.noRunTitle")}
+              </p>
+            ) : null}
+            {awaitingStorefrontDispatch ? (
+              <p className="order-detail-landed" data-tone="warn">
+                {/* O rotulo vem da tabela (a mesma palavra da linha da fila). */}
+                {t(nextAction.labelKey)}
+              </p>
+            ) : null}
+            {lateSince ? (
+              <p className="order-detail-landed order-action-late" data-tone="late">
+                <span>
+                  <span role="status">{t("orders.card.late")}</span>
+                  {` · ${lateSince}`}
+                </span>
               </p>
             ) : null}
             {landing ? (
@@ -2437,6 +2561,34 @@ export function OrderDetailPanel({
                 <strong className="order-action-big">{leadClock.value}</strong>
               </div>
             )}
+            {/* LOJA ONLINE SEM CORRIDA (3a): o aviso pede o "Entendi". O
+                atalho para a Central de Rotas mora no pe, com os outros
+                atalhos (na pilha ele empurrava a coluna para a rolagem). */}
+            {noRunNotice ? (
+              <section className="order-detail-section order-storefront-run">
+                <p className="channel-logistics-hint">
+                  {t("orders.storefrontInbox.noRunBody", {
+                    name: order.customerName ?? "",
+                  })}
+                </p>
+                <div className="order-review-actions">
+                  {noRunNotice ? (
+                    <button
+                      type="button"
+                      className="ros-button is-primary ds-btn ds-btn-primary ds-btn-md"
+                      data-lead-action={leadMark("noRun")}
+                      onClick={() => {
+                        // O botao sai da tela: o foco pousa na coluna.
+                        pendingFocusRef.current = "column";
+                        setNoRunDismissedFor(order.id);
+                      }}
+                    >
+                      {t("orders.storefrontInbox.noRunDismiss")}
+                    </button>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
             {/* Disputa vem ANTES de tudo: e a unica coisa da tela com prazo em
                 minutos correndo — depois do expiresAt o iFood decide sozinho. */}
             {dispute && (
@@ -2448,13 +2600,23 @@ export function OrderDetailPanel({
                   </span>
                   {disputeExpiresMs !== null &&
                     !disputeExpired &&
-                    !disputeAnswered && (
+                    !disputeAnswered &&
+                    (deadlineFront === "dispute" ? (
+                      <span className="channel-dispute-deadline">
+                        <span className="channel-dispute-eyebrow">
+                          {t("orders.detailAction.replyIn")}
+                        </span>
+                        <strong className="channel-dispute-countdown">
+                          {disputeCountdown(disputeExpiresMs, nowTs)}
+                        </strong>
+                      </span>
+                    ) : (
                       <strong className="channel-dispute-countdown">
                         {t("orders.channelDispute.deadline", {
                           time: disputeCountdown(disputeExpiresMs, nowTs),
                         })}
                       </strong>
-                    )}
+                    ))}
                 </header>
                 <p className="channel-dispute-scenario">
                   {disputeScenarioLabel(t, dispute.scenario)}
@@ -2825,13 +2987,22 @@ export function OrderDetailPanel({
                   </span>
                   {consumerExpiresMs !== null &&
                     consumerCancellation.state === "PENDING" &&
-                    consumerExpiresMs > nowTs && (
+                    consumerExpiresMs > nowTs && (deadlineFront === "consumer" ? (
+                      <span className="channel-dispute-deadline">
+                        <span className="channel-dispute-eyebrow">
+                          {t("orders.detailAction.replyIn")}
+                        </span>
+                        <strong className="channel-dispute-countdown">
+                          {disputeCountdown(consumerExpiresMs, nowTs)}
+                        </strong>
+                      </span>
+                    ) : (
                       <strong className="channel-dispute-countdown">
                         {t("orders.consumerCancel.deadline", {
                           time: disputeCountdown(consumerExpiresMs, nowTs),
                         })}
                       </strong>
-                    )}
+                    ))}
                 </header>
                 <strong>{t("orders.consumerCancel.title")}</strong>
                 <p className="channel-logistics-hint">
@@ -2941,7 +3112,13 @@ export function OrderDetailPanel({
                 className="order-detail-section channel-cancel-refused"
                 role="alert"
               >
-                <strong>{t("orders.channelCancel.refusedTitle")}</strong>
+                {/* Com o rotulo da coluna (chip) ja dizendo a RECUSA, o titulo
+                    repetiria a frase (1b). Com outro rotulo (a recusa veio da
+                    linha do tempo e o estado diz "sem resposta" ou "pedido"),
+                    ou sem rotulo nenhum, o titulo e quem diz o fato. */}
+                {cancelChipState === "REFUSED_BY_PARTNER" ? null : (
+                  <strong>{t("orders.channelCancel.refusedTitle")}</strong>
+                )}
                 <p className="channel-code-result is-unavailable">
                   {t("orders.channelCancel.refusedBody")}
                 </p>
@@ -2973,17 +3150,8 @@ export function OrderDetailPanel({
                     : "status"
                 }
               >
-                {channelCancellation.state !== "CANCELLED_BY_PARTNER" && (
-                  <strong>
-                    {t(
-                      channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
-                        ? "orders.channelCancel.unconfirmedTitle"
-                        : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
-                          ? "orders.channelCancel.notDeliveredTitle"
-                          : "orders.channelCancel.requestedTitle",
-                    )}
-                  </strong>
-                )}
+                {/* Sem titulo (1b): o rotulo da coluna (chip) ja diz o estado
+                    UMA vez, para os olhos e para o leitor de tela. */}
                 <p
                   className={
                     channelCancellation.state === "CANCELLED_BY_PARTNER"
@@ -3012,10 +3180,12 @@ export function OrderDetailPanel({
             )}
 
             {/* Quem pediu, quando e por que — a linha CANCELLATION_REQUESTED da
-                timeline so tem hora; o detalhe vive aqui. */}
+                timeline so tem hora; o detalhe vive aqui. Com quem pediu, a hora
+                vai na mesma linha ("Pedido por Luiz · 19:58"): a linha propria
+                repetia o rotulo da coluna (1b). */}
             {channelCancellation && (channelCancellation.requestedByName || channelCancellation.reason) && (
               <dl className="channel-cancel-request">
-                {channelCancellation.requestedAt && (
+                {channelCancellation.requestedAt && !channelCancellation.requestedByName && (
                   <div>
                     <dt>{logisticsEventLabel(t, "CANCELLATION_REQUESTED")}</dt>
                     <dd>{formatOrderTime(channelCancellation.requestedAt)}</dd>
@@ -3027,6 +3197,9 @@ export function OrderDetailPanel({
                       {t("orders.channelCancel.requestedBy", {
                         name: channelCancellation.requestedByName,
                       })}
+                      {channelCancellation.requestedAt
+                        ? ` · ${formatOrderTime(channelCancellation.requestedAt)}`
+                        : null}
                     </dd>
                   </div>
                 )}
@@ -3793,6 +3966,12 @@ export function OrderDetailPanel({
                     {t("orders.detail.openTable")}
                   </button>
                 )}
+                {deliveryLink && onGoToDelivery ? (
+                  <button type="button" onClick={onGoToDelivery}>
+                    <Truck size={14} aria-hidden="true" />
+                    {t("nav.delivery.label")}
+                  </button>
+                ) : null}
                 {hasKitchen && (
                   <button type="button" onClick={onGoToKitchen}>
                     <ChefHat size={14} aria-hidden="true" />

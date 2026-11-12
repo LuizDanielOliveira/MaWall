@@ -192,8 +192,9 @@ async function mountOrders(all, options = {}) {
     onRefreshOperation: async () => {},
   };
   const view = await mount(OrdersCenter, properties, (child) => React.createElement(QueryClientProvider, { client }, child));
-  // A lista principal e a unica consulta com `sort` (a de PRONTO nao ordena).
-  const listCalls = () => calls.filter((query) => query.sort !== undefined);
+  // A lista principal e a unica consulta PAGINADA: a de PRONTO nao ordena, e a
+  // do rascunho (Onda 2) ordena pelo mais antigo mas nao pagina.
+  const listCalls = () => calls.filter((query) => query.page !== undefined);
   const lastList = () => listCalls().at(-1);
   const ids = () => (seen.list?.groups ?? []).flatMap((group) => group.orders.map((row) => row.id));
   const counts = () => Object.fromEntries(seen.toolbar.tabs.items.map((item) => [item.key, item.count]));
@@ -414,5 +415,125 @@ test("Concluidos aberto pela aba nao desenha a porta de recolher", async () => {
     assert.equal(Boolean(view.element.querySelector(".orders-group-deadline")), false, "o horario voltou ao rotulo");
   } finally {
     await view.unmount();
+  }
+});
+
+/*
+ * ONDA 2 -- "Precisa de voce" completo com o que o servidor ja oferece.
+ *
+ *  I7. O rascunho do iFood que vence primeiro aparece e ABRE o grupo, mesmo na
+ *      pagina 2 do servidor ou com outra ordenacao em Filtros.
+ */
+const rascunhoIfood = (id, minutesAgo) =>
+  order(id, "DRAFT", minutesAgo, { origin: "IFOOD", channel: "DELIVERY" });
+
+test("I7: o rascunho mais antigo da pagina 2 do servidor abre 'Precisa de voce', uma vez so", async () => {
+  // 30 rascunhos da casa mais novos: com `sort=status` o do iFood (7 min) e o
+  // 31o -- pagina 2 do servidor.
+  const casa = Array.from({ length: 30 }, (_, index) =>
+    order(`casa${index}`, "DRAFT", (index + 1) / 10),
+  );
+  const h = await mountOrders([...casa, rascunhoIfood("ifood-velho", 7)]);
+  try {
+    assert.equal(h.lastList().page, 1);
+    assert.ok(
+      !h.lastList().search && h.calls.some((query) => query.status === "DRAFT" && query.sort === "oldest"),
+      "a consulta propria do rascunho nao foi pedida",
+    );
+    const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
+    assert.ok(decidir, "o grupo 'Precisa de voce' sumiu");
+    assert.equal(decidir.orders[0]?.id, "ifood-velho", "o aceite que vence primeiro nao abre o grupo");
+    // Nas duas fontes, uma linha so.
+    const vezes = h.ids().filter((id) => id === "ifood-velho").length;
+    assert.equal(vezes, 1, `o rascunho apareceu ${vezes} vezes`);
+    assert.equal(h.ids().filter((id) => id === "casa0").length, 1);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("I7: com 'Mais antigos' em Filtros, o rascunho novo da pagina 2 continua em 'Precisa de voce'", async () => {
+  const h = await mountOrders([...delivered(30, 100), rascunhoIfood("ifood-novo", 1)]);
+  try {
+    await act(async () => h.seen.toolbar.onChange({ sort: "oldest" }));
+    await h.settle();
+    assert.equal(h.lastList().sort, "oldest");
+    assert.ok(h.ids().includes("ifood-novo"), `o rascunho sumiu: ${h.ids().join(",")}`);
+    // Com outro status escolhido na barra, a consulta do rascunho se cala.
+    const antes = h.calls.length;
+    await act(async () => h.seen.toolbar.onChange({ status: "READY" }));
+    await h.settle();
+    assert.ok(
+      !h.calls.slice(antes).some((query) => query.status === "DRAFT"),
+      "a consulta do rascunho contradiz o status escolhido",
+    );
+    assert.equal(h.ids().includes("ifood-novo"), false, "o cache do rascunho vazou para o recorte READY");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+/*
+ *  I8. Ponte ate o servidor saber a fila (D9): o cancelado do iFood que o
+ *      parceiro negou volta para Agora mesmo na pagina 2; o que espera
+ *      resposta continua so em Concluidos; Concluidos nao o conta duas vezes.
+ */
+const canceladoIfood = (id, minutesAgo, cancellation) =>
+  order(id, "CANCELLED", minutesAgo, {
+    origin: "IFOOD",
+    channel: "DELIVERY",
+    channelLink: { externalStatus: "CONFIRMED", cancellation },
+  });
+
+test("I8: o cancelado que o iFood negou, na pagina 2, volta para 'Precisa de voce' -- e so ele", async () => {
+  const h = await mountOrders([
+    ...delivered(31),
+    canceladoIfood("negado", 200, "REFUSED_BY_PARTNER"),
+    canceladoIfood("aguardando", 210, "REQUESTED"),
+  ]);
+  try {
+    assert.equal(h.lastList().page, 1);
+    assert.ok(
+      h.calls.some((query) => query.status === "CANCELLED" && query.origin === "IFOOD"),
+      "a ponte dos cancelados do iFood nao foi pedida",
+    );
+    const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
+    assert.deepEqual(decidir?.orders.map((row) => row.id), ["negado"]);
+    // O que so espera o iFood nao entra pela ponte: mora em Concluidos, pela lista.
+    assert.equal(h.ids().includes("aguardando"), false);
+    // O agregado conta 33 encerrados; o negado esta em Agora, nao em Concluidos.
+    assert.equal(h.counts().concluidos, 32);
+    // Recorte que nao pode ter cancelado do iFood: a ponte se cala.
+    const antes = h.calls.length;
+    await act(async () => h.seen.toolbar.onChange({ origin: "INTERNAL" }));
+    await h.settle();
+    assert.ok(
+      !h.calls.slice(antes).some((query) => query.status === "CANCELLED" && query.origin === "IFOOD"),
+      "a ponte rodou num recorte da casa",
+    );
+    assert.equal(h.ids().includes("negado"), false, "o cancelado do iFood vazou para o recorte da casa");
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("I6 (Onda 2): so um cancelamento negado em maos acende Agora; o que espera o iFood, nao", async () => {
+  const h = await mountOrders([...delivered(2), canceladoIfood("negado", 20, "REFUSED_BY_PARTNER")]);
+  try {
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.equal(h.seen.toolbar.tabs.attention?.key, "agora");
+    assert.ok(
+      (h.seen.toolbar.tabs.attention?.count ?? 0) > 0,
+      "o cancelamento que o iFood negou nao acendeu a aba Agora",
+    );
+  } finally {
+    await h.cleanup();
+  }
+  const quiet = await mountOrders([...delivered(2), canceladoIfood("aguardando", 20, "REQUESTED")]);
+  try {
+    assert.equal(quiet.seen.toolbar.tabs.attention?.count ?? 0, 0, "o pedido que so espera o iFood acendeu o ponto");
+  } finally {
+    await quiet.cleanup();
   }
 });

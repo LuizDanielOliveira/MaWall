@@ -1995,6 +1995,11 @@ export function OperationalDashboard() {
               onGoToKitchen={() => setActiveSection("kitchen")}
               onGoToBar={() => setActiveSection("bar")}
               onGoToBilling={() => setActiveSection("billing")}
+              onGoToDelivery={
+                visibleSections.includes("delivery")
+                  ? () => setActiveSection("delivery")
+                  : undefined
+              }
               onOpenBill={openBill}
               onRefreshOperation={refreshOperationalData}
               onRemoteStateChange={reportOrdersRemoteState}

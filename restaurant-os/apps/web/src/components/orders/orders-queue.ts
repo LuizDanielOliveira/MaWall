@@ -42,8 +42,32 @@ export function tabOf(key: OrderGroupKey): QueueTab {
 
 type QueueGroup = {
   key: OrderGroupKey;
-  orders: ReadonlyArray<{ id: string }>;
+  /** `status` so para a conta de Concluidos (`exactQueueCounts`). */
+  orders: ReadonlyArray<{ id: string; status?: string }>;
 };
+
+/**
+ * O QUE PEDE VOCE E NENHUMA FONTE DO PERIODO CONTA (Onda 2).
+ *
+ * O ponto da aba Agora somava a fila de aceite, as disputas e o atraso -- as
+ * tres fontes que nao dependem da pagina. Ficavam de fora o cancelamento que o
+ * iFood negou, nao respondeu ou nem soube (CANCELLED em "Precisa de voce",
+ * pela tabela) e o cancelamento pedido pelo cliente. Aqui eles sao contados
+ * entre os pedidos EM MAOS desse grupo. O ponto nao mostra numero (I6): a
+ * soma so decide se ele acende.
+ */
+export function attentionInHand(
+  groups: ReadonlyArray<QueueGroup>,
+  consumerCancellationByOrderId?: ReadonlyMap<string, { pending: boolean }>,
+): number {
+  const decidir = groups.find((group) => group.key === "decidir");
+  let count = 0;
+  for (const order of decidir?.orders ?? []) {
+    if (order.status === "CANCELLED") count += 1;
+    else if (consumerCancellationByOrderId?.get(order.id)?.pending) count += 1;
+  }
+  return count;
+}
 
 /** Os grupos de uma aba, na ordem fixa de leitura. */
 export function groupsOfTab<G extends QueueGroup>(
@@ -129,10 +153,32 @@ export function exactQueueCounts(input: {
   const activesInHand =
     wholeLoaded || (activeAggregate !== null && activeLoaded >= activeAggregate);
   const done = statusSum(DONE_STATUSES);
+  /*
+   * O agregado conta por STATUS, e a fila por GRUPO: um CANCELLED que o iFood
+   * negou mora em "Precisa de voce", um DELIVERED com disputa tambem. O que
+   * esta em maos fora de Concluidos sai da conta do agregado -- senao a aba
+   * Concluidos contaria o mesmo pedido que a aba Agora mostra.
+   */
+  let doneElsewhere = 0;
+  const counted = new Set<string>();
+  for (const group of groups) {
+    if (group.key === "concluidos") continue;
+    for (const order of group.orders) {
+      if (counted.has(order.id)) continue;
+      counted.add(order.id);
+      if ((DONE_STATUSES as readonly string[]).includes(order.status ?? "")) {
+        doneElsewhere += 1;
+      }
+    }
+  }
   return {
     agora: activesInHand ? rows("agora") : null,
     agendados: activesInHand ? rows("agendados") : null,
-    concluidos: wholeLoaded ? rows("concluidos") : done,
+    concluidos: wholeLoaded
+      ? rows("concluidos")
+      : done === null
+        ? null
+        : Math.max(0, done - doneElsewhere),
   };
 }
 
