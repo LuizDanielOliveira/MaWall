@@ -13,8 +13,8 @@ import { initPtBrI18n, registerTsxHooks, staticMarkup } from "./testing/mount-ts
  *  L3. Cancelamento de canal: dito pela tabela, no lugar da situacao; a
  *      terceira faixa com o selo azul saiu.
  *  L4. Entrega da loja online sem corrida: "Sem corrida".
- *  L5. Com o mapa do cancelamento do cliente preenchido, o agrupador e a linha
- *      concordam (hoje o mapa chega vazio).
+ *  L5. Com o cancelamento do cliente na linha da lista (S4), o agrupador e a
+ *      linha concordam.
  *
  * A prova e o texto que a linha escreve (string), nunca um no do DOM.
  */
@@ -53,6 +53,21 @@ const pedido = (extra = {}) => ({
   fulfillmentNote: null,
   ...extra,
 });
+
+/** `channelLink.consumerCancellation` como `GET /orders` o manda (Onda 2, S4). */
+const pedidoComCliente = ({ pending, expiresAt }, extra = {}) =>
+  pedido({
+    channelLink: {
+      externalStatus: "CFM",
+      consumerCancellation: {
+        state: pending ? "PENDING" : "DECISION_SENT",
+        pending,
+        requestedAt: ha(1),
+        expiresAt,
+      },
+    },
+    ...extra,
+  });
 
 function linha(order, props = {}) {
   return staticMarkup(
@@ -111,11 +126,7 @@ test("L2: disputa e cancelamento do cliente dizem a situacao com o prazo, em per
   });
   assert.deepEqual(situacao(disputa), { tone: "danger", text: "Negociação · 12:30" });
 
-  const cliente = await linha(pedido(), {
-    consumerCancellationByOrderId: new Map([
-      ["ord-8208", { pending: true, expiresAt: daqui(4 * 60_000 + 10_000) }],
-    ]),
-  });
+  const cliente = await linha(pedidoComCliente({ pending: true, expiresAt: daqui(4 * 60_000 + 10_000) }));
   assert.deepEqual(situacao(cliente), { tone: "danger", text: "Cancelamento · 04:10" });
   // Com prazo a direita, a idade nao se repete.
   assert.doesNotMatch(cliente, /order-row-age/);
@@ -168,32 +179,27 @@ test("L4: entrega da loja online sem corrida diz 'Sem corrida', com a idade ao l
   assert.equal(situacao(comCorrida), null);
 });
 
-test("L5: com o mapa do cancelamento do cliente, o agrupador e a linha falam do mesmo pedido", async () => {
-  const order = pedido({ id: "cliente", status: "READY" });
-  const mapa = new Map([["cliente", { pending: true, expiresAt: daqui(3 * 60_000) }]]);
-  const agrupar = (consumerCancellationByOrderId) =>
+test("L5: com o cancelamento do cliente na linha da lista, o agrupador e a linha falam do mesmo pedido", async () => {
+  const pedindo = pedidoComCliente({ pending: true, expiresAt: daqui(3 * 60_000) }, { id: "cliente", status: "READY" });
+  const agrupar = (order) =>
     buildOrdersGroups({
       orders: [order],
       readyOrders: [],
       chip: null,
       now: AGORA,
       disputeDeadlineByOrderId: new Map(),
-      consumerCancellationByOrderId,
       summary: undefined,
       coversList: true,
     }).map((grupo) => grupo.key);
 
-  assert.deepEqual(agrupar(mapa), ["decidir"]);
-  assert.deepEqual(
-    situacao(await linha(order, { consumerCancellationByOrderId: mapa })),
-    { tone: "danger", text: "Cancelamento · 03:00" },
-  );
-  // Hoje o mapa chega vazio: os dois continuam no pronto, juntos.
-  assert.deepEqual(agrupar(new Map()), ["prontos"]);
-  assert.notEqual(
-    situacao(await linha(order, { consumerCancellationByOrderId: new Map() }))?.text,
-    "Cancelamento · 03:00",
-  );
+  assert.deepEqual(agrupar(pedindo), ["decidir"]);
+  assert.deepEqual(situacao(await linha(pedindo)), { tone: "danger", text: "Cancelamento · 03:00" });
+  // Ja respondido (ou nunca houve, ou API antiga sem o campo): os dois no pronto, juntos.
+  const respondido = pedidoComCliente({ pending: false, expiresAt: daqui(3 * 60_000) }, { id: "cliente", status: "READY" });
+  for (const order of [respondido, pedido({ id: "cliente", status: "READY", channelLink: { externalStatus: "CFM" } })]) {
+    assert.deepEqual(agrupar(order), ["prontos"]);
+    assert.notEqual(situacao(await linha(order))?.text, "Cancelamento · 03:00");
+  }
 });
 
 test("L6 (D6): loja online pronta com corrida e sem despacho diz 'Falta despachar' em alerta, no lugar de 'pronto ha'", async () => {

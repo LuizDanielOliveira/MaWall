@@ -11,7 +11,6 @@ import {
   orderConsumerCancellationOf,
   orderDisputeOf,
   orderGroup,
-  type ConsumerCancellationEntry,
   type OrderGroupKey,
 } from "./orders-next-action";
 import {
@@ -127,23 +126,20 @@ function arrivalOf(order: Order): number {
 
 /**
  * O PRAZO QUE CORRE CONTRA ESTE PEDIDO -- o mais curto entre a disputa, o
- * cancelamento pedido pelo cliente (enquanto espera resposta) e o aceite do
- * parceiro (so enquanto DRAFT). `null` = nenhum prazo publicado.
+ * cancelamento pedido pelo cliente (enquanto espera resposta; a lista o traz,
+ * lido por `orderConsumerCancellationOf`) e o aceite do parceiro (so
+ * enquanto DRAFT). `null` = nenhum prazo publicado.
  */
 export function orderRunningDeadline(
   order: Order,
   deadlines: {
     disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
-    consumerCancellationByOrderId?: ReadonlyMap<
-      string,
-      { pending: boolean; expiresAt: string | null }
-    >;
   },
 ): number | null {
   const running: number[] = [];
   const dispute = msOf(deadlines.disputeDeadlineByOrderId?.get(order.id));
   if (dispute !== null) running.push(dispute);
-  const consumer = deadlines.consumerCancellationByOrderId?.get(order.id);
+  const consumer = orderConsumerCancellationOf(order).consumerCancellation;
   const consumerAt = consumer?.pending ? msOf(consumer.expiresAt) : null;
   if (consumerAt !== null) running.push(consumerAt);
   if (order.origin === "IFOOD" && order.status === "DRAFT") {
@@ -193,10 +189,6 @@ export function sortWithinGroup(
   orders: readonly Order[],
   input: {
     disputeDeadlineByOrderId?: ReadonlyMap<string, string | null>;
-    consumerCancellationByOrderId?: ReadonlyMap<
-      string,
-      { pending: boolean; expiresAt: string | null }
-    >;
     operatorOrder?: boolean;
   } = {},
 ): Order[] {
@@ -251,11 +243,6 @@ export type BuildOrdersGroupsInput = {
   /** Agora, em ms. */
   now: number;
   disputeDeadlineByOrderId: ReadonlyMap<string, string | null>;
-  /**
-   * Cancelamento pedido pelo CLIENTE, por pedido. Hoje chega vazio (a lista
-   * nao traz o estado); a linha le o MESMO mapa pela MESMA funcao.
-   */
-  consumerCancellationByOrderId?: ReadonlyMap<string, ConsumerCancellationEntry>;
   /** Agregado do servidor JA no recorte da lista, ou `undefined`. */
   summary: Pick<OrdersSummary, "byStatus"> | undefined;
   /** O agregado descreve o mesmo recorte que a lista? */
@@ -286,7 +273,6 @@ export function buildOrdersGroups(
     chip,
     now,
     disputeDeadlineByOrderId,
-    consumerCancellationByOrderId,
     coversList,
   } = input;
 
@@ -318,7 +304,8 @@ export function buildOrdersGroups(
       // A MESMA leitura da disputa que a linha usa (orderDisputeOf), e nao
       // uma segunda escrita do mesmo booleano sobre dinheiro.
       ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
-      ...orderConsumerCancellationOf(order.id, consumerCancellationByOrderId),
+      // O cancelamento pedido pelo cliente vem na propria linha da lista.
+      ...orderConsumerCancellationOf(order),
       late: isOrderLate(order, now),
       scheduledAheadAt:
         scheduledStart && scheduledStart.getTime() > now
@@ -330,10 +317,7 @@ export function buildOrdersGroups(
     buckets.set(key, bucket);
 
     // Prazo mais curto do grupo: a MESMA conta que ordena a linha.
-    const at = orderRunningDeadline(order, {
-      disputeDeadlineByOrderId,
-      consumerCancellationByOrderId,
-    });
+    const at = orderRunningDeadline(order, { disputeDeadlineByOrderId });
     if (at !== null) {
       const current = deadlines.get(key);
       if (current === undefined || at < current) deadlines.set(key, at);
@@ -396,7 +380,6 @@ export function buildOrdersGroups(
       key,
       orders: sortWithinGroup(key, list, {
         disputeDeadlineByOrderId,
-        consumerCancellationByOrderId,
         operatorOrder: input.operatorOrder,
       }),
       total: groupHeaderTotal({

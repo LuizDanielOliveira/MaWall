@@ -1,4 +1,7 @@
-import type { OrderGroupKey } from "./orders-next-action";
+import {
+  orderConsumerCancellationOf,
+  type OrderGroupKey,
+} from "./orders-next-action";
 
 /**
  * A FILA PAGINA E NAO ROLA: a conta, pura e avaliada em teste.
@@ -42,8 +45,15 @@ export function tabOf(key: OrderGroupKey): QueueTab {
 
 type QueueGroup = {
   key: OrderGroupKey;
-  /** `status` so para a conta de Concluidos (`exactQueueCounts`). */
-  orders: ReadonlyArray<{ id: string; status?: string }>;
+  /**
+   * `status` so para a conta de Concluidos (`exactQueueCounts`);
+   * `channelLink` so para o cancelamento do cliente (`attentionInHand`).
+   */
+  orders: ReadonlyArray<{
+    id: string;
+    status?: string;
+    channelLink?: Parameters<typeof orderConsumerCancellationOf>[0]["channelLink"];
+  }>;
 };
 
 /**
@@ -52,19 +62,19 @@ type QueueGroup = {
  * O ponto da aba Agora somava a fila de aceite, as disputas e o atraso -- as
  * tres fontes que nao dependem da pagina. Ficavam de fora o cancelamento que o
  * iFood negou, nao respondeu ou nem soube (CANCELLED em "Precisa de voce",
- * pela tabela) e o cancelamento pedido pelo cliente. Aqui eles sao contados
- * entre os pedidos EM MAOS desse grupo. O ponto nao mostra numero (I6): a
- * soma so decide se ele acende.
+ * pela tabela) e o cancelamento pedido pelo cliente (que a lista traz, lido
+ * pela mesma funcao do agrupador). Aqui eles sao contados entre os pedidos EM
+ * MAOS desse grupo. O ponto nao mostra numero (I6): a soma so decide se ele
+ * acende.
  */
-export function attentionInHand(
-  groups: ReadonlyArray<QueueGroup>,
-  consumerCancellationByOrderId?: ReadonlyMap<string, { pending: boolean }>,
-): number {
+export function attentionInHand(groups: ReadonlyArray<QueueGroup>): number {
   const decidir = groups.find((group) => group.key === "decidir");
   let count = 0;
   for (const order of decidir?.orders ?? []) {
     if (order.status === "CANCELLED") count += 1;
-    else if (consumerCancellationByOrderId?.get(order.id)?.pending) count += 1;
+    else if (orderConsumerCancellationOf(order).consumerCancellation?.pending) {
+      count += 1;
+    }
   }
   return count;
 }

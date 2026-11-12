@@ -599,3 +599,41 @@ test("I6 (Onda 2): so um cancelamento negado em maos acende Agora; o que espera 
     await quiet.cleanup();
   }
 });
+
+/*
+ *  I9. O cancelamento pedido pelo CLIENTE vem na linha da lista (S4): o
+ *      pedido ja entregue e concluido no iFood volta para "Precisa de voce",
+ *      na frente do aceite que vence depois, e acende Agora de Concluidos.
+ */
+test("I9: o cancelamento pedido pelo cliente, lido da lista, abre 'Precisa de voce' e acende Agora", async () => {
+  const cliente = order("cliente", "DELIVERED", 90, {
+    origin: "IFOOD",
+    channel: "DELIVERY",
+    channelLink: {
+      externalStatus: "CON",
+      consumerCancellation: {
+        state: "PENDING",
+        pending: true,
+        requestedAt: iso(1),
+        expiresAt: new Date(NOW + 60_000).toISOString(),
+      },
+    },
+  });
+  const h = await mountOrders([...delivered(31), rascunhoIfood("aceite", 2), cliente]);
+  try {
+    const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
+    // Prazo de 1 min do cliente antes do aceite que vence em 6.
+    assert.deepEqual(decidir?.orders.map((row) => row.id), ["cliente", "aceite"]);
+    // Concluidos nao o conta: ele esta em Agora.
+    assert.equal(h.counts().concluidos, 31);
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.equal(h.seen.toolbar.tabs.attention?.key, "agora");
+    assert.ok(
+      (h.seen.toolbar.tabs.attention?.count ?? 0) > 0,
+      "o cancelamento pedido pelo cliente nao acendeu a aba Agora",
+    );
+  } finally {
+    await h.cleanup();
+  }
+});

@@ -175,18 +175,6 @@ const StorefrontTicketSheet = lazy(() =>
 
 const READY_GROUP_PAGE_SIZE = 24;
 
-/**
- * O CANCELAMENTO PEDIDO PELO CLIENTE ainda nao viaja na lista (ele mora na
- * linha do tempo do vinculo; so a logistica de UM pedido o le). O agrupador e
- * a linha ja leem o mapa pela mesma funcao (`orderConsumerCancellationOf`);
- * quando o servidor mandar o dado, so esta origem muda. Constante de modulo:
- * um `new Map()` por render quebraria a memoria do agrupador e das linhas.
- */
-const NO_CONSUMER_CANCELLATIONS: ReadonlyMap<
-  string,
-  { pending: boolean; expiresAt: string | null }
-> = new Map();
-
 /** O vazio de cada aba, com os textos do prototipo aprovado. */
 const QUEUE_EMPTY = {
   agora: ["orders.queue.agora", "orders.queue.agoraBody"],
@@ -1388,7 +1376,6 @@ export function OrdersCenter({
         chip,
         now,
         disputeDeadlineByOrderId,
-        consumerCancellationByOrderId: NO_CONSUMER_CANCELLATIONS,
         summary: scopedSummaryQuery.data,
         coversList: summaryScope.coversList,
         // A ordenacao escolhida em Filtros vale fora de "Precisa de voce".
@@ -1419,10 +1406,7 @@ export function OrdersCenter({
       // os tickets uma vez so, fora daqui.
       withTicketRows(groups, page === 1 ? queueTickets : [], {
         hasDeadline: (order) =>
-          orderRunningDeadline(order, {
-            disputeDeadlineByOrderId,
-            consumerCancellationByOrderId: NO_CONSUMER_CANCELLATIONS,
-          }) !== null,
+          orderRunningDeadline(order, { disputeDeadlineByOrderId }) !== null,
         arrivalOf: (order) =>
           Date.parse(order.sentAt ?? order.createdAt) || 0,
         scheduledAtOf: (order) =>
@@ -1668,7 +1652,7 @@ export function OrdersCenter({
     (acceptChip?.count ?? 0) +
     (disputeChip?.count ?? 0) +
     (summaryQuery.data?.lateCount ?? 0) +
-    attentionInHand(groups, NO_CONSUMER_CANCELLATIONS) +
+    attentionInHand(groups) +
     // O pedido do link esperando aceite tambem pede voce (Onda 2). Sem
     // permissao a lista e vazia; a lente de marca vale como para o aceite.
     (ticketBrandMatches
@@ -2505,7 +2489,6 @@ export function OrdersCenter({
                 newOrderIds={newOrderIds}
                 landing={landing}
                 disputeDeadlineByOrderId={disputeDeadlineByOrderId}
-                consumerCancellationByOrderId={NO_CONSUMER_CANCELLATIONS}
                 visibleIds={queue.visibleIds}
                 /*
                  * O VAZIO SO AFIRMA COM PROVA: a contagem exata igual a zero.

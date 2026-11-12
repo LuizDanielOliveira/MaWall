@@ -4332,6 +4332,26 @@ export type OrderChannelSchedule = {
    * e de "o iFood recusou" sem uma chamada de logistica por pedido).
    */
   cancellation?: ChannelCancellationState | null;
+  /**
+   * Cancelamento pedido pelo CLIENTE, como a LISTA o traz (`GET /orders`).
+   * `null` = nunca houve; ausente = API antiga ou o detalhe (que le a
+   * logistica). `pending` e o `canDecide` da logistica.
+   */
+  consumerCancellation?: OrderListConsumerCancellation | null;
+};
+
+export type OrderListConsumerCancellation = {
+  state:
+    | "PENDING"
+    | "DECISION_SENT"
+    | "DECISION_REFUSED"
+    | "ACCEPTED"
+    | "DENIED"
+    | "EXPIRED";
+  pending: boolean;
+  requestedAt: string;
+  /** Prazo para decidir, so se o parceiro o publicou. */
+  expiresAt: string | null;
 };
 
 export type DeliveryOrderSummary = {
