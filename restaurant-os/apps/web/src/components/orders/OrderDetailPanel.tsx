@@ -2959,7 +2959,12 @@ export function OrderDetailPanel({
                 className="order-detail-section channel-cancel-refused"
                 role="alert"
               >
-                <strong>{t("orders.channelCancel.refusedTitle")}</strong>
+                {/* Com o rotulo da coluna (chip) ja dizendo a recusa, o titulo
+                    repetiria a frase (1b): ele so fala quando a recusa veio
+                    so da linha do tempo, sem estado. */}
+                {cancelChipState ? null : (
+                  <strong>{t("orders.channelCancel.refusedTitle")}</strong>
+                )}
                 <p className="channel-code-result is-unavailable">
                   {t("orders.channelCancel.refusedBody")}
                 </p>
@@ -2991,17 +2996,8 @@ export function OrderDetailPanel({
                     : "status"
                 }
               >
-                {channelCancellation.state !== "CANCELLED_BY_PARTNER" && (
-                  <strong>
-                    {t(
-                      channelCancellation.state === "UNCONFIRMED_BY_PARTNER"
-                        ? "orders.channelCancel.unconfirmedTitle"
-                        : channelCancellation.state === "NOT_DELIVERED_TO_PARTNER"
-                          ? "orders.channelCancel.notDeliveredTitle"
-                          : "orders.channelCancel.requestedTitle",
-                    )}
-                  </strong>
-                )}
+                {/* Sem titulo (1b): o rotulo da coluna (chip) ja diz o estado
+                    UMA vez, para os olhos e para o leitor de tela. */}
                 <p
                   className={
                     channelCancellation.state === "CANCELLED_BY_PARTNER"
@@ -3030,10 +3026,12 @@ export function OrderDetailPanel({
             )}
 
             {/* Quem pediu, quando e por que — a linha CANCELLATION_REQUESTED da
-                timeline so tem hora; o detalhe vive aqui. */}
+                timeline so tem hora; o detalhe vive aqui. Com quem pediu, a hora
+                vai na mesma linha ("Pedido por Luiz · 19:58"): a linha propria
+                repetia o rotulo da coluna (1b). */}
             {channelCancellation && (channelCancellation.requestedByName || channelCancellation.reason) && (
               <dl className="channel-cancel-request">
-                {channelCancellation.requestedAt && (
+                {channelCancellation.requestedAt && !channelCancellation.requestedByName && (
                   <div>
                     <dt>{logisticsEventLabel(t, "CANCELLATION_REQUESTED")}</dt>
                     <dd>{formatOrderTime(channelCancellation.requestedAt)}</dd>
@@ -3045,6 +3043,9 @@ export function OrderDetailPanel({
                       {t("orders.channelCancel.requestedBy", {
                         name: channelCancellation.requestedByName,
                       })}
+                      {channelCancellation.requestedAt
+                        ? ` · ${formatOrderTime(channelCancellation.requestedAt)}`
+                        : null}
                     </dd>
                   </div>
                 )}

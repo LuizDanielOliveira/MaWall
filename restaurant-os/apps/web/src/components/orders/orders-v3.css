@@ -2922,15 +2922,16 @@
   box-shadow: var(--ros-focus-ring);
 }
 
-/* O titulo da secao do cancelamento em curso repete o chip, que ja e o
-   rotulo da coluna: fica so para o leitor de tela. */
-.orders-center .order-action .order-detail-body > .channel-cancel-state > strong {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* A nota do cancelamento (pedido, negado, sem resposta, nao avisado) sem
+   caixa: o rotulo da coluna ja tem o tom; a nota e texto, como as outras. */
+.orders-center .order-action .order-detail-body > .channel-cancel-state > .channel-code-result,
+.orders-center .order-action .order-detail-body > .channel-cancel-refused > .channel-code-result {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 /* Nada da primeira linha passa por baixo do fechar. */
@@ -3220,14 +3221,16 @@
 }
 
 .orders-center .order-action .ds-btn-danger[data-lead-action],
-.orders-center .order-action .order-cancel-form button[data-lead-action] {
+.orders-center .order-action .order-cancel-form button[data-lead-action],
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action] {
   border-color: transparent;
   background: var(--ros-text);
   color: var(--ros-canvas);
 }
 
 .orders-center .order-action .ds-btn-danger[data-lead-action]:disabled,
-.orders-center .order-action .order-cancel-form button[data-lead-action]:disabled {
+.orders-center .order-action .order-cancel-form button[data-lead-action]:disabled,
+.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action]:disabled {
   background: var(--ros-surface-soft);
   color: var(--ros-text-muted);
 }

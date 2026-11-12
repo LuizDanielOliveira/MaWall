@@ -641,3 +641,79 @@ test("1a: o chip do cancelamento leva o estado, e a coluna pinta alerta ou perig
     assert.match(tomDe(estado), /color:\s*var\(--ros-danger-strong\)/, `${estado} sem o tom de perigo`);
   }
 });
+
+/*
+ * ITEM 1b: o estado do cancelamento e dito UMA vez na coluna (o rotulo); a
+ * hora vai na linha de quem pediu; "Reabrir pedido" lidera em tinta.
+ */
+const colunaDaAcao = (markup) => {
+  const de = markup.indexOf('class="order-action"');
+  assert.ok(de >= 0, "a coluna da acao nao montou");
+  return textOf(markup.slice(de));
+};
+const vezes = (texto, trecho) => texto.split(trecho).length - 1;
+const cancelamento = (extra = {}) => ({
+  state: "REQUESTED", requestedAt: ago(2), requestedByName: "Luiz",
+  reason: "Item indisponivel", cancellationCode: "501", partnerReason: null, canReopen: false,
+  ...extra,
+});
+
+test("1b: cancelamento pedido ao iFood e dito uma vez; 'Pedido por Luiz · HH:MM' e o motivo ficam", async () => {
+  const { formatOrderTime } = await import("../components/orders/orders.utils.ts");
+  const requestedAt = ago(2);
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({ cancellation: cancelamento({ requestedAt }) }),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.equal(vezes(coluna, i18n.t("orders.channelCancel.chip.requested")), 1, "o estado do cancelamento repetido na coluna");
+  assert.ok(
+    coluna.includes(`${i18n.t("orders.channelCancel.requestedBy", { name: "Luiz" })} · ${formatOrderTime(requestedAt)}`),
+    "quem pediu perdeu a hora",
+  );
+  assert.ok(coluna.includes(i18n.t("orders.channelCancel.requestedReason", { reason: "Item indisponivel" })));
+  assert.ok(coluna.includes(i18n.t("orders.detail.path.cancelRequested")), "o caminho perdeu o passo de agora");
+});
+
+test("1b: negado com rotulo: a recusa e dita uma vez e 'Reabrir pedido' e o unico lider", async () => {
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({ cancellation: cancelamento({ state: "REFUSED_BY_PARTNER", canReopen: true }) }),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.equal(
+    vezes(coluna, i18n.t("orders.channelCancel.chip.refused")) +
+      vezes(coluna, i18n.t("orders.channelCancel.refusedTitle")),
+    1,
+    "a recusa repetida na coluna",
+  );
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.ok([unicos[0].props.children].flat().includes(i18n.t("orders.channelCancel.reopen")));
+});
+
+test("1b: a recusa vinda so da linha do tempo, sem estado, continua com o titulo", async () => {
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [], channelLink: { orderTiming: "IMMEDIATE", deliveredBy: null, cancellation: null } }),
+    logistica({ timeline: [{ fullCode: "CANCELLATION_REQUEST_FAILED", at: ago(1) }] }),
+  );
+  assert.ok(colunaDaAcao(markup).includes(i18n.t("orders.channelCancel.refusedTitle")));
+});
+
+test("1b: 'Reabrir pedido' lider em tinta, como o confirmar destrutivo", async () => {
+  const { readFileSync } = await import("node:fs");
+  const folha = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  )
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const tinta = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+    ([, seletor, corpo]) =>
+      seletor.includes(".channel-cancel-reopen .ds-btn-primary[data-lead-action]") &&
+      !seletor.includes(":disabled") &&
+      /background:\s*var\(--ros-text\)/.test(corpo),
+  );
+  assert.ok(tinta, "o Reabrir lider ficou na cor de destaque");
+  assert.match(tinta[2], /color:\s*var\(--ros-canvas\)/);
+});
