@@ -11,8 +11,7 @@ import { clockText, orderReadyAt, sinceText } from "./order-clock";
 import "./orders-queue-locale";
 import {
   atLeastTone,
-  delaySpeechOf,
-  delayToneFloor,
+  delayToneOf,
   orderConsumerCancellationOf,
   orderDisputeOf,
   orderNextAction,
@@ -235,11 +234,10 @@ export const OrderCard = memo(function OrderCard({
       : null;
   /*
    * "ATRASADO" SO QUANDO A REGRA UNICA DEIXA (`delaySpeechOf`, a mesma do
-   * detalhe). "Sem corrida", "Falta despachar", o "pronto ha" e o pedido em
-   * rota falam no lugar da palavra: dizem o que falta, ou que ja saiu.
-   */
-  const delaySpeech = delaySpeechOf(nextInput);
-  /*
+   * detalhe, lida por `rowSaysLate` e pelo tom `delayToneOf`). "Sem corrida",
+   * "Falta despachar", o "pronto ha", quem pede decisao e o pedido em rota
+   * falam no lugar da palavra: dizem o que falta, ou que ja saiu.
+   *
    * A PALAVRA E A IDADE perguntam `rowSaysLate`. A COR (o contorno `is-late`
    * e `data-state`) segue o pedido atrasado (`isOrderLate`), como o chip
    * "Atrasados N" e o filtro que contam por ela: a tinta diz que esta
@@ -342,7 +340,7 @@ export const OrderCard = memo(function OrderCard({
           {!acceptanceSla && !moneyDecision && !showCritical && !showLate && clock && (
             <span
               className="order-row-clock"
-              data-tone={atLeastTone(clock.tone, delayToneFloor(delaySpeech))}
+              data-tone={atLeastTone(clock.tone, delayToneOf(nextInput))}
             >
               {clock.text}
             </span>

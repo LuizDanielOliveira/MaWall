@@ -77,7 +77,7 @@ import { orderPath } from "./order-path";
 import {
   atLeastTone,
   delaySpeechOf,
-  delayToneFloor,
+  delayToneOf,
   orderDisputeOf,
   orderGroup,
   orderNextAction,
@@ -1867,7 +1867,7 @@ export function OrderDetailPanel({
           ? {
               ...nextClock,
               // Perigo com a palavra; alerta no "Pronto ha" atrasado.
-              tone: atLeastTone(nextClock.tone, delayToneFloor(delaySpeech)),
+              tone: atLeastTone(nextClock.tone, delayToneOf(nextActionInput)),
             }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some

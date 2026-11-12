@@ -436,6 +436,27 @@ test("pronto e atrasado: o 'Pronto ha' grande fica em ALERTA, o mesmo tom do 'pr
   assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "plain");
 });
 
+test("D7: 'Sem corrida' atrasado: o numero grande fica em PERIGO, o mesmo tom do 'Sem corrida' da fila", async () => {
+  await painel(
+    pedido({
+      origin: "PUBLIC_LINK",
+      originRef: null,
+      channel: "DELIVERY",
+      status: "IN_PREPARATION",
+      fulfillmentNote: null,
+      channelLink: null,
+      delivery: null,
+      kitchenTickets: [],
+      sentAt: ago(25),
+      createdAt: ago(26),
+    }),
+    logistica(),
+  );
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "sem numero grande");
+  assert.equal(lead.props["data-tone"], "danger", "o detalhe rebaixou o 'Sem corrida' atrasado");
+});
+
 test("D3: cancelado no iFood (CAN) e atrasado: a coluna nao diz 'Atrasado · ha N min'", async () => {
   // A comanda daqui esta pronta, enviada ha 29 min (o pedido padrao): atrasado.
   const markup = await painel(

@@ -33,7 +33,7 @@ registerTsxHooks();
 const {
   atLeastTone,
   delaySpeechOf,
-  delayToneFloor,
+  delayToneOf,
   orderConsumerCancellationOf,
   orderGroup,
   orderNextAction,
@@ -1084,10 +1084,28 @@ test("O2b: a regra unica do atraso, caso a caso -- grupo, relogio e atraso", () 
   }
 });
 
-test("O2d: o tom do atraso -- perigo com a palavra, alerta com a situacao no lugar, nada em silencio", () => {
-  assert.equal(delayToneFloor("word"), "danger");
-  assert.equal(delayToneFloor("situation"), "warning");
-  assert.equal(delayToneFloor("silent"), null);
+test("O2d: o tom do atraso -- perigo com a palavra; a situacao no tom dela, pelo menos alerta; nada em silencio", () => {
+  const PRONTO_HA = "2026-09-11T20:00:00.000Z";
+  const tom = ({ order, ...resto }, late = true) => delayToneOf({ order: pedido(order), ...resto, late });
+  // A palavra: perigo.
+  assert.equal(tom({ order: { status: "IN_PREPARATION" } }), "danger", "na cozinha");
+  // A situacao no lugar dela: o tom dela, nunca abaixo de alerta (D7: a
+  // linha e o detalhe falam no mesmo tom).
+  assert.equal(tom({ order: { status: "READY" }, readyAt: PRONTO_HA }), "warning", "pronto ha");
+  assert.equal(
+    tom({ order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "READY", delivery: { status: "PENDING" } } }),
+    "warning",
+    "falta despachar",
+  );
+  assert.equal(tom({ order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "IN_PREPARATION" } }), "danger", "sem corrida");
+  assert.equal(
+    tom({ order: { origin: "IFOOD", channel: "DELIVERY", status: "READY", channelLink: { externalStatus: "CAN" } } }),
+    "danger",
+    "cancelado no iFood",
+  );
+  // Em rota e sem atraso: nada.
+  assert.equal(tom({ order: { status: "READY", delivery: { status: "DISPATCHED" } } }), null, "em rota");
+  assert.equal(tom({ order: { status: "IN_PREPARATION" } }, false), null, "sem atraso");
   // O piso so sobe o tom; nunca rebaixa o perigo do proprio relogio.
   const TABELA = [
     ["plain", "warning", "warning"],
@@ -1108,8 +1126,12 @@ test("O2c: a linha e o detalhe perguntam a mesma regra do atraso, e nenhum deles
   const dir = new URL("../components/orders/", import.meta.url);
   const card = readFileSync(new URL("OrderCard.tsx", dir), "utf8");
   const detalhe = readFileSync(new URL("OrderDetailPanel.tsx", dir), "utf8");
+  // A linha le a regra unica pelas duas portas dela (a palavra e o tom); o
+  // detalhe, pela regra e pelo tom.
+  assert.match(card, /\browSaysLate\(nextInput\)/, "linha: largou a regra unica da palavra");
+  assert.match(detalhe, /\bdelaySpeechOf\(nextActionInput\)/, "detalhe: largou a regra unica");
   for (const [nome, fonte] of [["linha", card], ["detalhe", detalhe]]) {
-    assert.match(fonte, /\bdelaySpeechOf\(/, `${nome}: largou a regra unica`);
+    assert.match(fonte, /\bdelayToneOf\(/, `${nome}: largou o tom unico do atraso`);
     // As duas regras antigas nao voltam: a da linha e a do detalhe.
     assert.doesNotMatch(fonte, /situationOutranksDelay/, `${nome}: a regra antiga da linha voltou`);
     assert.doesNotMatch(fonte, /!==\s*"rota"/, `${nome}: o detalhe reescreveu a isencao de rota`);

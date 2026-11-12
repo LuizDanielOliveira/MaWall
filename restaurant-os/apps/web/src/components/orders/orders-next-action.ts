@@ -625,17 +625,25 @@ export function rowSaysLate(input: OrderNextActionInput): boolean {
 }
 
 /**
- * O TOM QUE O ATRASO IMPOE ao que fala no lugar dele (Onda 3, A5): a palavra
- * "Atrasado" e perigo; a situacao no lugar dela ("pronto ha 12:40", "Falta
- * despachar") fica pelo menos em ALERTA -- a palavra do prototipo, sem perder
- * o sinal de que o pedido passou do tempo. Em silencio, nada.
+ * O TOM QUE O ATRASO IMPOE ao que fala no lugar dele (Onda 3, A5), o MESMO
+ * na linha e no detalhe: a palavra "Atrasado" e perigo; a situacao no lugar
+ * dela fica no tom DELA, e pelo menos em ALERTA -- "Sem corrida" e "Cancelado
+ * no iFood" sao perigo, "pronto ha 12:40" e "Falta despachar" sao alerta.
+ * Nunca rebaixa um perigo. Em silencio, nada.
  */
-export function delayToneFloor(
-  speech: DelaySpeech,
+export function delayToneOf(
+  input: OrderNextActionInput,
 ): "danger" | "warning" | null {
+  const speech = delaySpeechOf(input);
   if (speech === "word") return "danger";
-  if (speech === "situation") return "warning";
-  return null;
+  if (speech === "silent") return null;
+  const situation = orderNextAction({
+    ...input,
+    disputeOpen: false,
+    disputeExpiresAt: null,
+    consumerCancellation: null,
+  });
+  return situation.tone === "danger" ? "danger" : "warning";
 }
 
 const TONE_WEIGHT = { plain: 0, warning: 1, danger: 2 } as const;
