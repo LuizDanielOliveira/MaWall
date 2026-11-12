@@ -1854,6 +1854,8 @@ export function OrdersCenter({
     deferredSearch,
     filters.period,
     listSort,
+    // A aba e um recorte do servidor: trocar de aba nao e evento de operacao.
+    queueView ?? "",
     ordersRowSourcesKey(listSources),
   ].join("|");
   const listLayoutKey = `${listScopeKey}|${page}`;

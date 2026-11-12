@@ -842,3 +842,25 @@ test("I13: a primeira ida a Concluidos nao acende 'Novo'; o entregue que chega d
     await h.cleanup();
   }
 });
+
+/*
+ *  I14. Trocar de aba troca o recorte, nao e evento de operacao: com outra
+ *       ordenacao em Filtros, a troca nao rele os resumos.
+ */
+test("I14: trocar de aba com 'Mais antigos' nao rele o resumo do periodo", async () => {
+  const h = await mountOrders([...delivered(3), order("cozinha", "IN_PREPARATION", 5)]);
+  try {
+    await act(async () => h.seen.toolbar.onChange({ sort: "oldest" }));
+    await h.settle();
+    const doPeriodo = () => h.summaryCalls.filter((query) => !query.view && !query.status && !query.origin).length;
+    const antes = doPeriodo();
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await waitFor(() => h.ids().includes("c1"), "Concluidos nao carregou");
+    await h.settle();
+    await act(async () => h.seen.toolbar.tabs.onSelect("agora"));
+    await h.settle();
+    assert.equal(doPeriodo(), antes, "a troca de aba releu o resumo do periodo");
+  } finally {
+    await h.cleanup();
+  }
+});
