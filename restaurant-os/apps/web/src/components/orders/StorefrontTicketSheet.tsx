@@ -12,13 +12,13 @@ import {
   deliveryMetaOf,
   noticeHrefOf,
   repeatCount,
-  ticketPaidOnline,
 } from "../../features/commerce/public-ticket-facts";
 import {
   useStorefrontTicketActions,
   type StorefrontAcceptResult,
 } from "../../features/commerce/use-storefront-ticket-actions";
 import { OrderOriginBadge } from "./OrderOriginBadge";
+import { ticketLinkPaymentStamp, ticketLinkStampText } from "./link-payment";
 // O texto do modo ticket (`orders.ticketSheet.*`) mora na parte da rota.
 import "./orders-queue-locale";
 import {
@@ -138,7 +138,12 @@ export function StorefrontTicketSheet({
   const busy = accept.isPending || reject.isPending;
   const repeats = repeatCount(ticket);
   const shakyAddress = addressIsShaky(ticket);
-  const paidOnline = ticketPaidOnline(ticket);
+  // O carimbo do papel: a mesma regra da comanda do pedido aceito
+  // (`link-payment.ts`). Forma online sem o dinheiro confirmado nao diz pago.
+  const linkStamp = ticketLinkPaymentStamp(ticket);
+  const linkStampText = linkStamp
+    ? ticketLinkStampText(linkStamp, t, formatOrderMoney, ticket.totalCents)
+    : null;
   const paymentLabel = ticket.paymentIntent
     ? t(PAYMENT_LABEL[ticket.paymentIntent])
     : null;
@@ -209,7 +214,7 @@ export function StorefrontTicketSheet({
         >
           <div
             className="order-paper"
-            data-collect={ticket.paymentIntent && !paidOnline ? "true" : undefined}
+            data-collect={linkStamp?.kind === "COLLECT" ? "true" : undefined}
           >
             <header className="order-detail-header">
               <div className="order-detail-headline">
@@ -265,19 +270,15 @@ export function StorefrontTicketSheet({
 
             <section className="order-detail-section order-comanda-pay">
               <div className="order-comanda-stamp-area">
-                {ticket.paymentIntent ? (
-                  <span
-                    className="order-stamp"
-                    data-tone={paidOnline ? "success" : "danger"}
-                  >
-                    {paidOnline
-                      ? t("orders.ticketSheet.stampPaid")
-                      : t("orders.ticketSheet.stampCollect", {
-                          amount: formatOrderMoney(ticket.totalCents),
-                        })}
+                {linkStampText ? (
+                  <span className="order-stamp" data-tone={linkStampText.tone}>
+                    {linkStampText.stamp}
                   </span>
                 ) : null}
-                {paymentLabel || cashLine ? (
+                {/* Pendente: a ressalva no lugar de "Pix — ja pago no link". */}
+                {linkStampText?.note ? (
+                  <span className="order-comanda-pay-note">{linkStampText.note}</span>
+                ) : paymentLabel || cashLine ? (
                   <span className="order-comanda-pay-note">
                     {[paymentLabel, cashLine].filter(Boolean).join(". ")}
                   </span>
