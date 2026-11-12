@@ -566,7 +566,7 @@ const canceladoIfood = (id, minutesAgo, cancellation) =>
     channelLink: { externalStatus: "CONFIRMED", cancellation },
   });
 
-test("I8: o cancelado que o iFood negou chega a 'Precisa de voce' pela lista de `open`, sem a ponte", async () => {
+test("I8: o cancelado que o iFood negou chega a 'Precisa de voce' pelo recorte `open`, sem a ponte antiga", async () => {
   const h = await mountOrders([
     ...delivered(31),
     canceladoIfood("negado", 200, "REFUSED_BY_PARTNER"),
@@ -575,15 +575,16 @@ test("I8: o cancelado que o iFood negou chega a 'Precisa de voce' pela lista de 
   try {
     assert.equal(h.lastList().page, 1);
     assert.equal(h.lastList().view, "open");
+    // A ponte antiga (todo cancelado do iFood, sem recorte) nao e mais pedida.
     assert.ok(
-      !h.calls.some((query) => query.status === "CANCELLED"),
-      "a ponte dos cancelados do iFood ainda foi pedida",
+      !h.calls.some((query) => query.status === "CANCELLED" && !query.view),
+      "a ponte antiga dos cancelados do iFood ainda foi pedida",
     );
-    // A carga da tela: a lista, PRONTO e o rascunho; o resumo do periodo e o
-    // de `done`. A ponte saiu e o resumo com recorte entrou no lugar dela.
+    // A carga da tela: a lista, PRONTO, o rascunho e os cancelados de `open`;
+    // o resumo do periodo e o de `done`.
     assert.deepEqual(
-      h.calls.map((query) => query.view ?? query.status ?? "?").sort(),
-      ["DRAFT", "READY", "open"],
+      h.calls.map((query) => [query.status ?? "-", query.view ?? "-"].join("/")).sort(),
+      ["-/open", "CANCELLED/open", "DRAFT/-", "READY/-"],
     );
     assert.deepEqual(h.summaryCalls.map((query) => query.view ?? "periodo").sort(), ["done", "periodo"]);
     const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
@@ -670,8 +671,9 @@ test("I10: o 400 da API antiga poe a fila na regra de antes, uma vez so, sem lac
     await h.settle();
     const comView = () => [...h.calls, ...h.summaryCalls].filter((query) => query.view).length;
     const recusas = comView();
-    // A primeira lista e o resumo de `done`: no maximo uma recusa de cada.
-    assert.ok(recusas >= 1 && recusas <= 2, `pedidos com view: ${recusas}`);
+    // A lista, o resumo de `done` e os cancelados de `open`: no maximo uma
+    // recusa de cada.
+    assert.ok(recusas >= 1 && recusas <= 3, `pedidos com view: ${recusas}`);
     // A regra de antes: sort=status poe o ativo antigo na pagina, e os
     // numeros vem do resumo por status (exatos aqui).
     assert.equal(h.lastList().sort, "status");
@@ -694,7 +696,7 @@ test("I10: o 400 da API antiga poe a fila na regra de antes, uma vez so, sem lac
     await waitFor(() => h.lastList()?.view === undefined, "a proxima visita ficou presa no recorte");
     await h.settle();
     const depoisDaVisita = comView();
-    assert.ok(depoisDaVisita - recusas <= 2, `a nova visita pediu view ${depoisDaVisita - recusas} vezes`);
+    assert.ok(depoisDaVisita - recusas <= 3, `a nova visita pediu view ${depoisDaVisita - recusas} vezes`);
     await act(async () => h.client.invalidateQueries({ queryKey: ["orders"] }));
     await h.settle();
     assert.equal(comView(), depoisDaVisita, "a nova visita entrou em laco");
@@ -760,3 +762,54 @@ test("I11: o entregue com disputa aberta vem na lista de Agora e abre 'Precisa d
   }
 });
 
+
+/*
+ *  I12. Com mais de 30 abertos, o encerrado que pede voce cai na pagina 2 da
+ *       lista (`sort=status` poe CANCELLED no fim). A consulta propria dos
+ *       cancelados de `open` o traz: "iFood negou" e o cancelamento pedido
+ *       pelo cliente num pedido cancelado abrem "Precisa de voce", acendem o
+ *       ponto e o numero das abas volta a ser exato.
+ */
+test("I12: com 30 abertos na frente, o cancelado que pede voce continua em 'Precisa de voce'", async () => {
+  const agendado = (id) =>
+    order(id, "SENT", 2, {
+      channelLink: { orderTiming: "SCHEDULED", preparationStartAt: new Date(NOW + 3 * 3_600_000).toISOString() },
+    });
+  const clienteCancelado = order("cliente-cancelado", "CANCELLED", 40, {
+    origin: "IFOOD",
+    channel: "DELIVERY",
+    channelLink: {
+      externalStatus: "CON",
+      cancellation: null,
+      consumerCancellation: { state: "PENDING", pending: true, requestedAt: iso(1), expiresAt: new Date(NOW + 4 * 60_000).toISOString() },
+    },
+  });
+  const h = await mountOrders([
+    ...Array.from({ length: 26 }, (_, index) => order(`cozinha${index}`, "IN_PREPARATION", index + 1)),
+    ...["ag1", "ag2", "ag3", "ag4"].map(agendado),
+    canceladoIfood("negado", 200, "REFUSED_BY_PARTNER"),
+    clienteCancelado,
+    ...delivered(5, 300),
+  ]);
+  try {
+    // A lista de Agora (30 de 32 abertos) nao os traz...
+    const lista = h.calls.find((query) => query.view === "open" && query.page === 1);
+    assert.ok(lista, "a lista de open nao foi pedida");
+    // ...a consulta propria sim, no mesmo periodo e recorte.
+    const propria = h.calls.find((query) => query.status === "CANCELLED" && query.view === "open");
+    assert.ok(propria, "a consulta dos cancelados de open nao foi pedida");
+    assert.ok(propria.from, "a consulta propria saiu sem o periodo");
+    assert.ok(propria.limit < 100);
+    const decidir = h.seen.list.groups.find((group) => group.key === "decidir");
+    assert.deepEqual(
+      [...(decidir?.orders.map((row) => row.id) ?? [])].sort(),
+      ["cliente-cancelado", "negado"],
+      "o encerrado que pede voce sumiu de 'Precisa de voce'",
+    );
+    assert.ok((h.seen.toolbar.tabs.attention?.count ?? 0) > 0, "o ponto da aba Agora nao acendeu");
+    // Os 32 abertos em maos: as abas voltam a ter numero.
+    assert.deepEqual(h.counts(), { agora: 28, agendados: 4, concluidos: 5 });
+  } finally {
+    await h.cleanup();
+  }
+});

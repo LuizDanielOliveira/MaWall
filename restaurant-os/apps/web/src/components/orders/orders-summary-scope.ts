@@ -238,6 +238,13 @@ export type BuildOrdersGroupsInput = {
    * vence primeiro nao fica na pagina 2. So DRAFT entra daqui.
    */
   draftOrders?: Order[];
+  /**
+   * Os cancelados que pedem voce (consulta propria, no lugar da ponte). So
+   * entra daqui o que a TABELA poe fora de Concluidos -- com a disputa e o
+   * cancelamento do cliente lidos como no resto --; contra a API antiga a
+   * consulta traz todo cancelado do iFood, e o resto ja esta na lista.
+   */
+  attentionOrders?: Order[];
   /** Chip de acao ativo: recorta NA TELA. */
   chip: string | null;
   /** Agora, em ms. */
@@ -283,6 +290,15 @@ export function buildOrdersGroups(
   }
   for (const order of input.draftOrders ?? []) {
     if (order.status === "DRAFT" && !byId.has(order.id)) byId.set(order.id, order);
+  }
+  for (const order of input.attentionOrders ?? []) {
+    if (byId.has(order.id)) continue;
+    const key = orderGroup({
+      order,
+      ...orderDisputeOf(order.id, disputeDeadlineByOrderId),
+      ...orderConsumerCancellationOf(order),
+    });
+    if (key !== "concluidos") byId.set(order.id, order);
   }
 
   const matchesChip = (order: Order) => {

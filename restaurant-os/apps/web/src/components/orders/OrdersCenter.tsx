@@ -1064,6 +1064,58 @@ export function OrdersCenter({
     placeholderData: keepVisitPlaceholder,
   });
 
+  /*
+   * OS CANCELADOS QUE PEDEM VOCE TEM CONSULTA PROPRIA (no lugar da ponte).
+   *
+   * A lista de `open` pede `sort=status`, e CANCELLED e o ultimo status do
+   * enum: com mais de 30 abertos, o "iFood negou" (e o cancelamento pedido
+   * pelo cliente num pedido ja cancelado) cai na pagina 2 -- some de
+   * "Precisa de voce", o ponto da aba nao acende e a aba fica sem numero.
+   * Aqui vem os cancelados de `open`, exatos (o servidor so devolve os que
+   * pedem voce), no mesmo periodo, marca e busca da lista.
+   *
+   * `status` do servidor e UM valor (`order-query.dto.ts`): o entregue com
+   * pedido do cliente pendente ou com disputa continua dependendo da
+   * pagina 1 (a disputa ainda tem o selo da Central e a lista de disputas).
+   *
+   * Contra a API antiga (sem `view`), e a ponte de antes: os cancelados do
+   * iFood, e o agrupador so aproveita os que a tabela poe fora de Concluidos.
+   * So quando o recorte pode conter um: sem status escolhido (ou CANCELLED),
+   * origem livre ou iFood, sem mesa e sem "so atrasados".
+   */
+  const attentionParams = useMemo<OrdersQuery>(
+    () => ({
+      ...periodRange,
+      status: "CANCELLED",
+      origin: "IFOOD",
+      search: deferredSearch || undefined,
+      view: viewSupported && periodRange.from ? "open" : undefined,
+      limit: 30,
+    }),
+    [deferredSearch, periodRange, viewSupported],
+  );
+  const attentionEnabled = Boolean(
+    token &&
+    canView &&
+    (filters.status === "ALL" || filters.status === "CANCELLED") &&
+    (filters.origin === "ALL" || filters.origin === "IFOOD") &&
+    filters.tableId === "ALL" &&
+    !filters.lateOnly,
+  );
+  const attentionQuery = useQuery({
+    queryKey: ["orders", "attention", attentionParams],
+    queryFn: () =>
+      api
+        .orders(token as string, attentionParams)
+        .then((result) => withQueueView(result, attentionParams.view))
+        .catch(rejectingOldApi),
+    enabled: attentionEnabled,
+    // Cancelamento com problema nao corre contra relogio: a cadencia do resumo.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepVisitPlaceholder,
+  });
+
   // Apenas um commit visivel com dados reais permite reutiliza-los nesta visita.
   // Render abandonado ou placeholder de outra chave nunca abre essa permissao.
   useLayoutEffect(() => {
@@ -1074,6 +1126,7 @@ export function OrdersCenter({
       { key: ["orders", "summary", scopedSummaryParams], result: scopedSummaryQuery },
       { key: ["orders", "ready", readyQueryParams], result: readyQuery },
       { key: ["orders", "decide", decideQueryParams], result: decideQuery },
+      { key: ["orders", "attention", attentionParams], result: attentionQuery },
       { key: ["orders", "summary", doneSummaryParams], result: doneSummaryQuery },
       { key: ["orders", "center", openPageParams], result: openPageQuery },
     ];
@@ -1093,6 +1146,7 @@ export function OrdersCenter({
     openPageQuery.data, openPageQuery.isPlaceholderData,
     readyQuery.data, readyQuery.isPlaceholderData,
     decideQuery.data, decideQuery.isPlaceholderData,
+    attentionParams, attentionQuery.data, attentionQuery.isPlaceholderData,
   ]);
 
   /*
@@ -1184,7 +1238,8 @@ export function OrdersCenter({
     initialData: () =>
       listQuery.data?.data.find((order) => order.id === selectedOrderId) ??
       readyQuery.data?.data.find((order) => order.id === selectedOrderId) ??
-      decideQuery.data?.data.find((order) => order.id === selectedOrderId),
+      decideQuery.data?.data.find((order) => order.id === selectedOrderId) ??
+      attentionQuery.data?.data.find((order) => order.id === selectedOrderId),
     initialDataUpdatedAt: () => listQuery.dataUpdatedAt,
     // staleTime: 0 e OBRIGATORIO com a semente acima: sem ele, a projecao da
     // lista contaria como "fresca", o refetch de complemento seria pulado e
@@ -1301,6 +1356,10 @@ export function OrdersCenter({
     () => (decideEnabled ? (decideQuery.data?.data ?? []) : []),
     [decideEnabled, decideQuery.data],
   );
+  const attentionOrders = useMemo(
+    () => (attentionEnabled ? (attentionQuery.data?.data ?? []) : []),
+    [attentionEnabled, attentionQuery.data],
+  );
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
 
@@ -1398,6 +1457,7 @@ export function OrdersCenter({
         orders: openPageOrders.length > 0 ? [...orders, ...openPageOrders] : orders,
         readyOrders,
         draftOrders,
+        attentionOrders,
         chip,
         now,
         disputeDeadlineByOrderId,
@@ -1407,6 +1467,7 @@ export function OrdersCenter({
         operatorOrder: filters.sort !== "recent",
       }),
     [
+      attentionOrders,
       chip,
       disputeDeadlineByOrderId,
       draftOrders,
@@ -1539,7 +1600,7 @@ export function OrdersCenter({
     return withTicketCounts(
       exactQueueCounts({
         groups,
-        loaded: [...orders, ...readyOrders, ...draftOrders],
+        loaded: [...orders, ...readyOrders, ...draftOrders, ...attentionOrders],
         summary,
         wholeLoaded: page === 1 && data.data.length >= data.total,
       }),
@@ -1548,6 +1609,7 @@ export function OrdersCenter({
   }, [
     nowTicketCount,
     scheduledTicketCount,
+    attentionOrders,
     chip,
     doneSummaryQuery.data,
     doneSummaryQuery.isPlaceholderData,
@@ -1768,6 +1830,7 @@ export function OrdersCenter({
     ready: ordersRowSourceOf(readyQuery),
     disputes: ordersRowSourceOf(disputesQuery),
     decide: ordersRowSourceOf(decideQuery),
+    attention: ordersRowSourceOf(attentionQuery),
   };
   /** O recorte em vigor, sem a pagina do servidor. */
   const listScopeKey = [
@@ -1826,6 +1889,7 @@ export function OrdersCenter({
     listQuery,
     summaryQuery,
     ...(decideEnabled ? [decideQuery] : []),
+    ...(attentionEnabled ? [attentionQuery] : []),
   ];
   const ordersHasData =
     listQuery.data !== undefined && summaryQuery.data !== undefined;
