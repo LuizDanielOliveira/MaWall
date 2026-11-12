@@ -56,15 +56,31 @@ export const TicketRow = memo(function TicketRow({
     scheduled: entry.scheduled,
     promotesAt: ticket.promotesAt ?? null,
   });
-  // "abre as 20:55": o texto curto do prototipo, na parte da rota.
-  const clock =
-    next.clock?.kind === "opensAt"
-      ? {
-          text: t("orders.queueRow.opensAt", {
-            time: formatOrderTime(next.clock.at),
-          }),
-        }
-      : clockText(t, next.clock, now);
+  /*
+   * "abre as 20:55": o texto curto do prototipo, na parte da rota. A fila de
+   * agendados nao tem limite de data (a loja aceita ate 7 dias): em OUTRO
+   * dia a linha diz o dia ("abre amanha as 19:50"), pelo mesmo formatador da
+   * hora combinada. E a hora combinada desce para a faixa de baixo, para nao
+   * sumir da linha.
+   */
+  const opensAt = next.clock?.kind === "opensAt" ? next.clock.at : null;
+  const today = new Date(now);
+  const clock = opensAt
+    ? {
+        text:
+          new Date(opensAt).toDateString() === today.toDateString()
+            ? t("orders.queueRow.opensAt", { time: formatOrderTime(opensAt) })
+            : t("orders.queueRow.opensAtWhen", {
+                when: formatScheduleWhen(t, opensAt, today),
+              }),
+      }
+    : clockText(t, next.clock, now);
+  const scheduledBelow =
+    opensAt && ticket.scheduledFor
+      ? t("orders.queueRow.scheduledFor", {
+          when: formatScheduleWhen(t, ticket.scheduledFor, today),
+        })
+      : null;
   const items = ticket.itemsSnapshot.reduce(
     (sum, line) => sum + (line.quantity ?? 0),
     0,
@@ -125,6 +141,9 @@ export const TicketRow = memo(function TicketRow({
             <i className="order-row-type">
               {orderChannelLabel(t, ticket.channel)}
             </i>
+          ) : null}
+          {scheduledBelow ? (
+            <span className="order-row-meta">{scheduledBelow}</span>
           ) : null}
           {ticket.brandName ? (
             <span className="order-row-brand">{ticket.brandName}</span>

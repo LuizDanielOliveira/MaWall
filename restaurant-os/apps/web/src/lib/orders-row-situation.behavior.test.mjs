@@ -294,3 +294,46 @@ test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; 
   assert.ok(/Agendado · .*20:30/.test(semPromocao), semPromocao);
   assert.ok(!semPromocao.includes("abre às"), semPromocao);
 });
+
+test("L9: o agendado que abre em OUTRO dia diz o dia, e a hora combinada continua na linha", async () => {
+  const { TicketRow } = await import("../components/orders/TicketRow.tsx");
+  const ticket = (promotesAt, scheduledFor) => ({
+    id: "t1",
+    status: "PENDING",
+    customerName: "Ana",
+    customerPhone: "11999990000",
+    customerNote: null,
+    itemsSnapshot: [{ productId: "p1", name: "Pizza", quantity: 1, note: null }],
+    subtotalCents: 6000,
+    totalCents: 6000,
+    createdAt: ha(5),
+    expiresAt: daqui(60 * 60_000),
+    scheduledFor,
+    promotesAt,
+  });
+  const texto = async (promotesAt, scheduledFor) =>
+    semTags(
+      await staticMarkup(
+        createElement(TicketRow, {
+          entry: { id: "ticket:t1", scheduled: true, ticket: ticket(promotesAt, scheduledFor) },
+          selected: false,
+          now: AGORA,
+          onSelect: () => {},
+        }),
+      ),
+    ).replace(/\s+/g, " ");
+  // Hoje (AGORA = 12/09 16:18 em Sao Paulo): so a hora, e a combinada embaixo.
+  const hoje = await texto("2026-09-12T22:50:00.000Z", "2026-09-12T23:30:00.000Z");
+  assert.ok(hoje.includes("abre às 19:50"), hoje);
+  assert.ok(hoje.includes("para hoje às 20:30"), hoje);
+  // Amanha.
+  const amanha = await texto("2026-09-13T22:50:00.000Z", "2026-09-13T23:30:00.000Z");
+  assert.ok(amanha.includes("abre amanhã às 19:50"), amanha);
+  assert.ok(amanha.includes("para amanhã às 20:30"), amanha);
+  // Daqui a 3 dias: a data explicita.
+  const depois = await texto("2026-09-15T22:50:00.000Z", "2026-09-15T23:30:00.000Z");
+  assert.ok(/abre \S*15\/09\S* às 19:50/.test(depois), depois);
+  assert.ok(/para \S*15\/09\S* às 20:30/.test(depois), depois);
+  assert.ok(!depois.includes("abre às"), depois);
+});
+

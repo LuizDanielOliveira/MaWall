@@ -29,6 +29,10 @@ const ptBROrdersQueue = {
       situationClock: "{{situation}} · {{clock}}",
       /** O pedido do link agendado: quando ele entra na fila de agora. */
       opensAt: "abre às {{time}}",
+      /** O mesmo, quando ele abre em OUTRO dia ("abre amanhã às 19:50"). */
+      opensAtWhen: "abre {{when}}",
+      /** A hora combinada com o cliente, na faixa de baixo ("para amanhã às 20:30"). */
+      scheduledFor: "para {{when}}",
     },
     /**
      * A coluna da ação do detalhe (Onda 2). Mesma parte da fila: viaja no
