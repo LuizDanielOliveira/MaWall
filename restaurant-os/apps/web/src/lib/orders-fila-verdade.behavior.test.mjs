@@ -67,6 +67,7 @@ const delivered = (count, from = 1) =>
 
 /** O servidor de mentira: filtra, ordena e pagina como `GET /orders`. */
 function server(all, { lateCount = 0, awaiting = 0, disputes = 0, viewRejection = null } = {}) {
+  const gate = { held: false, waiters: [] };
   // As disputas com pedido sao as que o proprio pedido declara (o mesmo dado
   // que o recorte `open` do servidor de mentira le).
   const disputedOrders = all.filter((row) => (row.channelDisputes ?? []).some((dispute) => dispute.status === "OPEN"));
@@ -80,6 +81,8 @@ function server(all, { lateCount = 0, awaiting = 0, disputes = 0, viewRejection 
   const transport = {
     async orders(_token, query) {
       calls.push(query);
+      // Segura a resposta da lista (para ver a tela enquanto ela nao chega).
+      if (gate.held && query.page !== undefined) await new Promise((resolve) => gate.waiters.push(resolve));
       if (query.view && viewRejection) throw viewRejection();
       assertViewAccepted(query);
       const rows = all.filter(matches(query));
@@ -132,12 +135,12 @@ function server(all, { lateCount = 0, awaiting = 0, disputes = 0, viewRejection 
       return key in target ? target[key] : async () => [];
     },
   });
-  return { api, calls, summaryCalls };
+  return { api, calls, summaryCalls, gate };
 }
 
 async function mountOrders(all, options = {}) {
   const seen = { toolbar: null, list: null, metrics: null };
-  const { api, calls, summaryCalls } = server(all, options);
+  const { api, calls, summaryCalls, gate } = server(all, options);
   const t = (key, values) => (values ? `${key}:${JSON.stringify(values)}` : key);
   const stubs = {
     "../../lib/api": { api },
@@ -235,6 +238,14 @@ async function mountOrders(all, options = {}) {
     summaryCalls,
     client,
     properties,
+    hold() {
+      gate.held = true;
+    },
+    async release() {
+      gate.held = false;
+      for (const resolve of gate.waiters.splice(0)) resolve();
+      await act(async () => {});
+    },
     lastList,
     ids,
     counts,
@@ -864,3 +875,31 @@ test("I14: trocar de aba com 'Mais antigos' nao rele o resumo do periodo", async
     await h.cleanup();
   }
 });
+
+/*
+ *  I15. Na troca de filtro dentro de Concluidos, a resposta anterior fica na
+ *       tela enquanto a nova nao chega -- mas o numero dela e o do filtro
+ *       ANTERIOR: sem numero ate a resposta chegar.
+ */
+test("I15: trocar o filtro em Concluidos nao mostra o total do filtro anterior", async () => {
+  const doIfood = Array.from({ length: 15 }, (_, index) =>
+    order(`if${index}`, "DELIVERED", 200 + index, { origin: "IFOOD", channel: "TAKEOUT", channelLink: { externalStatus: "CON" } }),
+  );
+  const h = await mountOrders([...delivered(30), ...doIfood]);
+  try {
+    await act(async () => h.seen.toolbar.tabs.onSelect("concluidos"));
+    await h.settle();
+    assert.equal(h.counts().concluidos, 45);
+    h.hold();
+    await act(async () => h.seen.toolbar.onChange({ origin: "IFOOD" }));
+    await h.settle();
+    assert.equal(h.counts().concluidos, null, `o numero do filtro anterior ficou na aba: ${h.counts().concluidos}`);
+    await h.release();
+    await h.settle();
+    assert.equal(h.counts().concluidos, 15);
+  } finally {
+    await h.release();
+    await h.cleanup();
+  }
+});
+

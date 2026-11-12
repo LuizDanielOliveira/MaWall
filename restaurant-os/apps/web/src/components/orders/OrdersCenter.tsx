@@ -1552,12 +1552,14 @@ export function OrdersCenter({
     };
     /*
      * COM RECORTE DO SERVIDOR: o `total` de cada recorte e o numero. A marca
-     * `queueView` da resposta diz de qual recorte ela e -- inclusive a da aba
-     * anterior, mostrada enquanto a nova chega.
+     * `queueView` da resposta diz de qual recorte ela e. A resposta anterior
+     * (placeholder, enquanto a nova chega) tem o total de OUTRO recorte ou de
+     * outro filtro: sem numero ate a resposta chegar.
      */
     if (data.queueView) {
+      const listFresh = !listQuery.isPlaceholderData;
       const totals: Record<QueueView, number | null> = { open: null, done: null };
-      totals[data.queueView] = data.total;
+      if (listFresh) totals[data.queueView] = data.total;
       const openPage = openPageQuery.data;
       if (
         queueView === "done" &&
@@ -1577,7 +1579,9 @@ export function OrdersCenter({
       }
       const openList =
         data.queueView === "open"
-          ? { page, data }
+          ? listFresh
+            ? { page, data }
+            : null
           : openPage?.queueView === "open" && !openPageQuery.isPlaceholderData
             ? { page: 1, data: openPage }
             : null;
@@ -1619,6 +1623,7 @@ export function OrdersCenter({
     draftOrders,
     groups,
     listQuery.data,
+    listQuery.isPlaceholderData,
     openPageQuery.data,
     openPageQuery.isPlaceholderData,
     orders,
