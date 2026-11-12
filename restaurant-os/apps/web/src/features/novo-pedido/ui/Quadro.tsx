@@ -75,6 +75,8 @@ import { fromPrice as fromPriceOf } from "../model/catalog-board";
 import { textWidth } from "./text-measure";
 import { Money } from "./bits";
 import { Sacola } from "./Sacola";
+import { MAX_LINES } from "../model/draft";
+import { eventTime } from "../hooks/gesture-time";
 
 /*
  * A MONTAGEM EM QUADRO (prototipo v4 aprovado pelo dono em 11/11/2026; modo
@@ -149,7 +151,9 @@ const GUARDED = "[data-flv], [data-opt], .npq-segs, .npq-hf, .npq-qty, #np-build
  */
 function guardEarly(event: MouseEvent<HTMLElement>, paintedAt: number) {
   if (event.detail === 0) return;
-  if (performance.now() - paintedAt >= OPEN_GUARD_MS) return;
+  // Hora do EVENTO contra a da pintura (sem limite inferior: o toque feito
+  // antes da pintura e tratado depois e o 2o do toque duplo).
+  if (eventTime(event.nativeEvent) - paintedAt >= OPEN_GUARD_MS) return;
   const button = (event.target as HTMLElement).closest("button");
   if (!button || !event.currentTarget.contains(button) || !button.closest(GUARDED)) return;
   event.preventDefault();
@@ -241,6 +245,12 @@ type Layout = {
 export function Quadro() {
   const np = useNp();
   const { t, ui, setUi, draft } = np;
+  // O pedaco chegou pela rede (1a abertura, ou o "Tentar de novo" da barreira):
+  // o foco que esperava por ele e cumprido agora (C3b), nunca cai no body.
+  const { flushFocus } = np.act;
+  useLayoutEffect(() => {
+    flushFocus();
+  }, [flushFocus]);
   const build = ui.build as BuildState;
   const listed = np.productById.get(build.productId);
   const detailQuery = useQuery({
@@ -268,6 +278,9 @@ export function Quadro() {
     }
     if (!groups.length && !build.editKey) {
       setUi({ build: { ...build, seeded: true } });
+      // Produto so com grupos INATIVOS: entra direto, como o ladrilho simples.
+      // Decisao (12/11, C12): o duplo clique no ladrilho poe 2 unidades, igual
+      // ao ladrilho simples na producao (cada toque poe um).
       np.act.confirmBuild([], detail, null);
       return;
     }
@@ -644,7 +657,8 @@ export function Quadro() {
     let l2: ReactNode = null;
     /** O texto de l2, para medir (o no pode ter negrito). */
     let l2text = "";
-    const hint = build.hint;
+    // O aviso da sacola cheia so enquanto ela estiver cheia (C6).
+    const hint = build.hint?.kind === "full" && np.draft.lines.length < MAX_LINES ? null : build.hint;
     // "Falta: sabor." para o grupo de sabores (como o prototipo); senao o nome do
     // grupo em minusculas, sem o "(grande)" do fim.
     const groupLabel = (name: string) =>
@@ -668,7 +682,9 @@ export function Quadro() {
       l1 =
         hint.kind === "text"
           ? hint.text
-          : hint.kind === "max"
+          : hint.kind === "full"
+            ? t("novoPedido.catalog.warnFull")
+            : hint.kind === "max"
             ? maxHint(hint.groupId)
             : hint.kind === "same"
               ? t("novoPedido.quadro.same", { name: hint.name ?? "", n: hint.half ?? 1 })

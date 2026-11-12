@@ -57,5 +57,6 @@ export function buildOfHeld(held: HeldBuild, now: number): BuildState {
     // Retomada: o que foi guardado E conteudo (a quantidade tambem, R2). A
     // quantidade "de partida" so vale na 1a abertura (a que veio da busca).
     qty0: 1,
+    fromHeld: true,
   };
 }

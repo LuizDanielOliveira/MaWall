@@ -33,3 +33,35 @@ test("o painel que falha mostra o aviso no lugar; Tentar de novo monta de novo; 
     console.error = quiet;
   }
 });
+
+test("a barreira da montagem: ao aparecer o foco vai ao 'Tentar de novo'; ao voltar, o foco inicial da montagem roda; textos e ids proprios", async () => {
+  const quiet = console.error;
+  console.error = () => {};
+  let fail = true;
+  let retried = 0;
+  const Panel = () => {
+    if (fail) throw new Error("Failed to fetch dynamically imported module");
+    return React.createElement("p", { id: "npb-ok" }, "ok");
+  };
+  try {
+    const view = await mount(AjustesBoundary, {
+      t: (key) => key,
+      onBack: () => {},
+      onRetry: () => (retried += 1),
+      idPrefix: "npb-fail",
+      texts: { failed: "novoPedido.quadro.loadError", back: "novoPedido.conferir.back", retry: "novoPedido.quadro.retry" },
+      children: React.createElement(Panel),
+    });
+    assert.match(view.element.querySelector('[role="alert"]').textContent, /novoPedido\.quadro\.loadError/);
+    assert.match(view.element.querySelector("#npb-fail-back").textContent, /novoPedido\.conferir\.back/, "o Voltar diz 'ao cardapio' (mente vindo do Conferir)");
+    await new Promise((done) => setTimeout(done, 40));
+    assert.ok(document.activeElement === view.element.querySelector("#npb-fail-retry"), "o foco nao foi ao 'Tentar de novo'");
+    fail = false;
+    await click(view.element.querySelector("#npb-fail-retry"));
+    assert.ok(view.element.querySelector("#npb-ok"), "Tentar de novo nao montou a montagem");
+    assert.equal(retried, 1, "ao voltar, o foco inicial da montagem nao rodou");
+    await view.unmount();
+  } finally {
+    console.error = quiet;
+  }
+});

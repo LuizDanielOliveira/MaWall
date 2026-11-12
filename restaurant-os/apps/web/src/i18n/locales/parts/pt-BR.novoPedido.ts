@@ -952,6 +952,7 @@ const ptBRNovoPedido = {
       loadError: "Não deu para carregar as opções deste produto.",
       opening: "Abrindo a montagem…",
       retry: "Tentar de novo",
+      swallowed: "Toque ignorado: o item acabou de entrar. Toque de novo para seguir.",
     },
     landed: {
       feeChangedCash: "Taxa recalculada · levar troco {{change}} (dizia {{was}})",

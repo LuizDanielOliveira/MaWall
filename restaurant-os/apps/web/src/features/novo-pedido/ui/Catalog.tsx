@@ -13,6 +13,7 @@ import {
   nameParts,
   pageTiles,
   PAUSED,
+  qtyForProduct,
   visibleEntries,
   type CatalogEntry,
   type TileMeasure,
@@ -942,7 +943,7 @@ function CatalogBoard() {
                     price={priceText(list[cell], false)}
                     count={inCart.get(list[cell].product.id) ?? 0}
                     best={cell === best}
-                    qty={result.qty}
+                    qty={qtyForProduct(list[cell].product.name, ui.query, result.qty)}
                     tab={cell === tabStop ? 0 : -1}
                     warn={warn && warn.productId === list[cell].product.id ? warn.kind : null}
                     owner={ownerBrand?.name ?? ""}

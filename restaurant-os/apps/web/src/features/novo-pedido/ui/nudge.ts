@@ -10,3 +10,22 @@ export function nudge(target: Element | null | undefined) {
   target.classList.add("np-nudge");
   window.setTimeout(() => target.classList.remove("np-nudge"), 260);
 }
+
+let liveTimer = 0;
+
+/**
+ * O gesto engolido pelas travas (o 2o toque, o Enter dentro da janela): o
+ * balanco da casa e, para quem usa leitor de tela, o motivo na regiao
+ * invisivel `#np-guard-live` (aria-live polite, a frase vem traduzida no
+ * `data-msg` dela). A regiao esvazia sozinha (C7).
+ */
+export function swallowed(target: Element | null | undefined) {
+  nudge(target);
+  const live = document.getElementById("np-guard-live");
+  if (!live) return;
+  live.textContent = live.getAttribute("data-msg") ?? "";
+  window.clearTimeout(liveTimer);
+  liveTimer = window.setTimeout(() => {
+    live.textContent = "";
+  }, 2_500);
+}

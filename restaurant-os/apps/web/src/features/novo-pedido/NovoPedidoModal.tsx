@@ -39,7 +39,7 @@ import { applyPressOrigin } from "../../ui/press-origin";
 import { formatCurrency } from "../../ui/formatters";
 import { useNovoPedido, type NovoPedidoProps } from "./hooks/use-novo-pedido";
 import { useModalKeys, type KeyBridge } from "./hooks/use-modal-keys";
-import { NpContext, useNp } from "./np-context";
+import { BUILD_FOCUS, NpContext, useNp } from "./np-context";
 import { CHANNELS, type Draft, type Owner } from "./model/draft";
 import { mesaStarted } from "./model/mesa";
 import { releaseTableKeys } from "./api/novo-pedido-client";
@@ -53,7 +53,7 @@ import {
 import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
-import { nudge } from "./ui/nudge";
+import { swallowed } from "./ui/nudge";
 import { CatalogBar } from "./ui/CatalogBar";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
@@ -203,12 +203,12 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     onChannel: (channel) => np.act.setChannel(channel),
     // Ctrl+Enter logo depois do Ctrl+Enter que fechou a montagem (R5): a mesma
     // janela do botao principal; o envio nao vem junto.
-    onSubmit: () => {
-      if (!np.act.justLeftBuild()) np.act.submit();
+    onSubmit: (stamp) => {
+      if (!np.act.justLeftBuild(stamp)) np.act.submit();
       // Engolido: o mesmo sinal da montagem no botao principal (B4).
-      else nudge(document.querySelector(".np-modal .np-primary"));
+      else swallowed(document.querySelector(".np-modal .np-primary"));
     },
-    addGuardRect: () => np.act.addGuardRect(),
+    addGuard: () => np.act.addGuard(),
   });
 
   if (!portalTarget) return null;
@@ -260,8 +260,10 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     <AjustesBoundary
       t={t}
       onBack={np.act.cancelBuild}
+      onRetry={() => np.act.focus(BUILD_FOCUS)}
       idPrefix="npb-fail"
-      texts={{ failed: "novoPedido.quadro.loadError", back: "novoPedido.build.back", retry: "novoPedido.quadro.retry" }}
+      // "Voltar" (nunca "Voltar ao cardapio": a montagem aberta pelo Conferir volta ao Conferir).
+      texts={{ failed: "novoPedido.quadro.loadError", back: "novoPedido.conferir.back", retry: "novoPedido.quadro.retry" }}
     >
       <Suspense fallback={building}>{child}</Suspense>
     </AjustesBoundary>
@@ -372,6 +374,8 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
             <Head titleId={titleId} descriptionId={descriptionId} />
           )}
           {body}
+          {/* C7: o motivo do gesto engolido pelas travas, so para o leitor de tela (ver ui/nudge). */}
+          <p className="np-sr" id="np-guard-live" aria-live="polite" data-msg={t("novoPedido.quadro.swallowed")} />
         </div>
       </NpContext.Provider>
     </div>,

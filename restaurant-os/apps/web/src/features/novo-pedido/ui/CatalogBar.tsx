@@ -2,7 +2,7 @@ import { useMemo, type KeyboardEvent } from "react";
 import { Check, ChevronDown, Search, Store, X } from "lucide-react";
 import { useNp } from "../np-context";
 import { clamp } from "../hooks/use-box";
-import { ALL, inBrand, visibleEntries } from "../model/catalog-model";
+import { ALL, inBrand, qtyForProduct, visibleEntries } from "../model/catalog-model";
 import { searchHighlight, stepHighlight } from "../model/catalog-board";
 import { PopFrame } from "./bits";
 
@@ -70,7 +70,7 @@ export function CatalogSearch() {
         [...document.querySelectorAll<HTMLElement>("#np-qboard [data-prod]")].find(
           (element) => element.dataset.prod === entry.product.id,
         ) ?? null;
-      np.act.tapProduct(entry, row, result.qty);
+      np.act.tapProduct(entry, row, qtyForProduct(entry.product.name, ui.query, result.qty));
       // O campo e lido AGORA (o React zera `currentTarget` depois do evento):
       // selecionado, o proximo nome substitui o anterior.
       const input = event.currentTarget;
@@ -83,9 +83,12 @@ export function CatalogSearch() {
     }
   };
 
+  // Quantos o Enter poe no destacado (o numero pode ser parte do nome dele).
+  const lit = result.list[clamp(searchHighlight(result.list, ui.hl), 0, Math.max(0, result.list.length - 1))];
+  const enterQty = lit ? qtyForProduct(lit.product.name, ui.query, result.qty) : result.qty;
   const caption = [
     t("novoPedido.catalog.count", { count: shown }),
-    result.term && result.qty > 1 ? t("novoPedido.catalog.enterPuts", { count: result.qty }) : "",
+    result.term && enterQty > 1 ? t("novoPedido.catalog.enterPuts", { count: enterQty }) : "",
     t("novoPedido.catalog.prices", { currency: currencyOf(np.money) }),
   ].filter(Boolean);
 

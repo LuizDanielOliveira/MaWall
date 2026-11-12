@@ -290,7 +290,10 @@ export function setupNovoPedido(options = {}) {
     }
     return portal;
   };
-  const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", {
+  // `modules`: stubs a mais, com os getters preservados (o pedaco preguicoso
+  // da montagem que falha e volta: o getter e lido a cada import).
+  const withModules = (stubs) => Object.defineProperties(stubs, Object.getOwnPropertyDescriptors(options.modules ?? {}));
+  const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", withModules({
     "../../lib/api": { api, apiFetch, ApiError },
     "../../lib/section-portals": { useSectionPortalTarget: root },
     "../../i18n": { default: { t: (key) => key, language: "pt-BR" } },
@@ -340,7 +343,7 @@ export function setupNovoPedido(options = {}) {
         },
       }),
     },
-  });
+  }));
   const abilities = {
     open: true,
     delivery: options.delivery ?? false,

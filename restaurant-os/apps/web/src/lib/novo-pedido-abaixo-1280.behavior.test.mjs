@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
+import { act, click, input, PASSTHROUGH, waitFor } from "./test-support/component-harness.mjs";
 import { $, $$, button, clearHeld, key, OWNER, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 import { occupied, openMesa, pickAndItems, refused, salao } from "./test-support/salao-fake.mjs";
 
@@ -86,21 +86,35 @@ test("o sinal: redimensionar com a montagem aberta (1366 -> 1024 -> 1366) nao pe
   await view.unmount();
 });
 
-test("B3 com o Builder antigo (1024 px): sair no meio guarda ('Montando'); Retomar reabre o Builder com a escolha", async () => {
+test("C1 (main) a 1024 px nao se cria 'Montando': smash -> opcao -> Esc descarta, a sacola fica como estava e o envio sai", async () => {
+  // Escrito com a expectativa da main 7848e4af (la o Esc descartava a montagem).
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Coca-Cola Lata"));
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  await click(button("Ao ponto"));
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => $(".np-catalog"), "o Esc nao voltou ao cardapio");
+  await settle(60);
+  assert.ok($("[data-hold]") === null, "abaixo de 1280 o Esc criou 'Montando'");
+  assert.deepEqual($$(".np-lines .np-line").map((element) => /Coca-Cola Lata/.test(element.textContent)), [true], "a sacola mudou");
+  await settle(450);
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.direct.length === 1, "o envio travou (montagem guardada criada abaixo do corte)");
+  assert.deepEqual(np.calls.direct[0].body.items.map((item) => item.productId), ["coca"]);
+  await view.unmount();
+});
+
+test("C1 (main) a 1024 px Voltar com montagem em curso descarta (nada de 'Montando')", async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Smash Duplo"));
   await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
   await click(button("Ao ponto"));
-  await key(document.activeElement ?? document.body, { key: "Escape" });
-  await waitFor(() => $("[data-hold] .np-held-resume"), "sair do Builder no meio nao guardou");
-  await click($("[data-hold] .np-held-resume"));
-  await waitFor(() => $(".np-build"), "o Retomar nao reabriu o Builder");
-  assert.ok(!$(".npq"), "abaixo de 1280 o Retomar abriu o Quadro");
-  await click($("#np-build-add"));
-  await waitFor(() => $(".np-lines .np-line:not(.np-held-line)"), "a retomada nao entrou");
-  assert.match($(".np-lines .np-line").textContent, /Ao ponto/);
-  assert.ok(!$("[data-hold]"), "a guardada ficou depois de virar linha");
+  await click($("#np-build-back"));
+  await waitFor(() => $(".np-catalog"), "o Voltar nao voltou ao cardapio");
+  assert.ok($("[data-hold]") === null, "o Voltar abaixo de 1280 criou 'Montando'");
   void np;
   await view.unmount();
 });
@@ -287,20 +301,40 @@ test("A3 atravessar o corte (1366 com a gaveta aberta -> 1024): a gaveta fecha e
   await view.unmount();
 });
 
-test("A4 no Builder antigo o Retomar poe o foco no 1o grupo, nunca no Adicionar", async () => {
+test("A4/C1 guardada ACIMA de 1280 e a tela encolheu: continua na sacola, o Retomar foca o 1o grupo e o Esc guarda de novo", async () => {
+  setWidth(1366);
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  await waitFor(() => $(".npq"), "o Quadro nao abriu");
+  await settle(400);
   await click(button("Ao ponto"));
-  await key(document.activeElement ?? document.body, { key: "Escape" });
-  await waitFor(() => $("[data-hold] .np-held-resume"), "nao guardou");
+  await click($("#np-build-back"));
+  await waitFor(() => $("[data-hold]"), "a 1366 nao guardou");
+  await resize(1024);
+  await waitFor(() => $(".np-catalog"), "a 1024 o cardapio nao virou o paginado");
+  assert.ok($("[data-hold] .np-held-resume"), "encolher tirou a guardada da sacola");
   await click($("[data-hold] .np-held-resume"));
   await waitFor(() => $(".np-build") && document.activeElement && document.activeElement !== document.body, "o foco nao chegou na retomada");
   await settle(60);
   assert.notEqual(document.activeElement?.id, "np-build-add", "o Retomar pos o foco no Adicionar (um Enter adicionaria)");
   assert.ok($(".np-build")?.contains(document.activeElement), "o foco saiu da montagem");
-  void np;
+  // Mexe na retomada abaixo do corte (Mal passado) e sai: a mudanca e guardada.
+  await click(button("Mal passado"));
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => $(".np-catalog"), "o Esc nao voltou ao cardapio");
+  await waitFor(() => $("[data-hold]"), "a que nasceu 'Montando' foi descartada pelo Esc abaixo do corte");
+  await click($("[data-hold] .np-held-resume"));
+  await waitFor(() => $(".np-build .np-chip"), "o Retomar nao reabriu");
+  const pressed = (name) => ["true"].includes(button(name)?.getAttribute("aria-pressed") ?? button(name)?.getAttribute("aria-checked"));
+  assert.ok(pressed("Mal passado") && !pressed("Ao ponto"), "a mudanca na retomada abaixo do corte nao foi guardada");
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => $("[data-hold]"), "o 2o Esc descartou");
+  // E continua travando o envio: terminar ou descartar.
+  await settle(450);
+  await click($(".np-primary"));
+  await settle(100);
+  assert.equal(np.calls.direct.length, 0, "o envio saiu com a montagem guardada");
   await view.unmount();
 });
 
@@ -332,5 +366,49 @@ test("B6 sacola cheia no Builder antigo, produto que nao e pizza: o Adicionar na
     document.body.innerHTML = "";
     clearHeld();
     assert.ok(seed.store.holdDraft(full), "nao deu para semear de novo");
+  }
+});
+
+test("(main) a 1024 px '2 smash' + Enter abre a montagem com 1 (a quantidade da busca abrindo a montagem e so do desenho novo)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "2 smash");
+  await key(search, { key: "Enter" });
+  await waitFor(() => $(".np-build .np-step .np-n"), "a montagem nao abriu");
+  assert.equal($(".np-build .np-step .np-n").textContent, "1", "abaixo de 1280 a montagem abriu com a quantidade da busca");
+  void np;
+  await view.unmount();
+});
+
+test("C3 (1024) o pedaco do Builder que nao chega: barreira com o foco no 'Tentar de novo'; volta com o foco na montagem; a sacola fica", async () => {
+  const quiet = console.error;
+  console.error = () => {};
+  let offline = true;
+  try {
+    const np = setupNovoPedido({
+      modules: {
+        get "./ui/Builder"() {
+          if (offline) throw new Error("Failed to fetch dynamically imported module");
+          return PASSTHROUGH;
+        },
+      },
+    });
+    const view = await np.open();
+    await click(tile("Coca-Cola Lata"));
+    await click(tile("Smash Duplo"));
+    await waitFor(() => $("#npb-fail-retry"), "a barreira da montagem nao apareceu");
+    await waitFor(() => document.activeElement === $("#npb-fail-retry"), "o foco nao foi ao 'Tentar de novo'");
+    offline = false;
+    await click($("#npb-fail-retry"));
+    await waitFor(() => $(".np-build .np-chip"), "o 'Tentar de novo' nao abriu o Builder");
+    await waitFor(() => $(".np-build")?.contains(document.activeElement), "o foco nao voltou a montagem");
+    assert.ok(document.activeElement !== document.body, "o foco caiu no body");
+    assert.match($(".np-lines").textContent, /Coca-Cola Lata/, "a sacola perdeu a Coca");
+    void np;
+    await view.unmount();
+  } finally {
+    console.error = quiet;
   }
 });

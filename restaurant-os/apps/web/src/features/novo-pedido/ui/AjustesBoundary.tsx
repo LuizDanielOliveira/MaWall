@@ -21,6 +21,8 @@ type Props = {
    */
   texts?: { failed: string; back: string; retry: string };
   idPrefix?: string;
+  /** Depois do "Tentar de novo", quando o conteudo voltou (o foco inicial dele). */
+  onRetry?: () => void;
 };
 
 const AJUSTES_TEXTS = { failed: "novoPedido.adjust.loadFailed", back: "novoPedido.adjust.back", retry: "novoPedido.adjust.loadRetry" };
@@ -37,10 +39,26 @@ export class AjustesBoundary extends Component<Props, { failed: boolean }> {
     this.failure = error;
   }
 
+  // A barreira apareceu: o foco vai ao "Tentar de novo" (nunca fica no body).
+  // O erro na 1a montagem (o pedaco que nunca chegou) passa pelo DidMount; o
+  // erro depois (a montagem ja aberta) pelo DidUpdate.
+  componentDidMount() {
+    if (this.state.failed) this.focusRetry();
+  }
+
+  componentDidUpdate(_: Props, previous: { failed: boolean }) {
+    if (!previous.failed && this.state.failed) this.focusRetry();
+  }
+
+  private focusRetry() {
+    const id = `${this.props.idPrefix ?? "aj-fail"}-retry`;
+    requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }));
+  }
+
   private retry = () => {
     retryRejectedLazy(this.failure);
     this.failure = null;
-    this.setState({ failed: false });
+    this.setState({ failed: false }, () => this.props.onRetry?.());
   };
 
   render() {

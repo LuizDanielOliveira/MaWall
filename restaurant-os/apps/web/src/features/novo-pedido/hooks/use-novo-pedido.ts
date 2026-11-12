@@ -170,7 +170,20 @@ import {
   deliveryClientMissing,
   onlyDigits,
 } from "../model/rules";
-import type { KeyBridge } from "./use-modal-keys";
+import type { AddGuard, KeyBridge } from "./use-modal-keys";
+import { gestureTime } from "./gesture-time";
+
+/** O retangulo do elemento sem a escala do :active (o `scale(0.97)` do `.np-btn`). */
+function unscaledRect(element: HTMLElement | null): AddGuard["rect"] {
+  if (!element) return null;
+  const rect = element.getBoundingClientRect();
+  const match = /matrix\(([-\d.e]+)/.exec(getComputedStyle(element).transform ?? "");
+  const scale = match ? Number(match[1]) : 1;
+  const grow = (size: number) => (scale > 0 && scale < 1 ? (size / scale - size) / 2 : 0);
+  const dx = grow(rect.width);
+  const dy = grow(rect.height);
+  return { left: rect.left - dx, top: rect.top - dy, right: rect.right + dx, bottom: rect.bottom + dy };
+}
 import { buildHasContent, buildOfHeld, heldOf } from "../model/held-build";
 import {
   BUILD_FOCUS,
@@ -267,15 +280,14 @@ const INITIAL_UI: Ui = {
 
 /** Quanto o botao principal espera depois que a montagem fecha (toque duplo, Enter repetido). */
 export const SUBMIT_AFTER_BUILD_MS = 400;
-/**
- * Depois de ADICIONAR (nunca depois de Voltar/Esc), o toque de ponteiro que
- * cai no retangulo onde estava o "Adicionar" nao vale por 750 ms: cobre o
- * toque duplo lento do toque (o Chrome zera a contagem em ~300 ms e o 2o
- * toque chega com `detail` 1) e o duplo clique do Windows (ate 500 ms), sem
- * depender de `detail`. Vale para o botao principal e para a barra de cima
- * (nivel 2: o Adicionar mora ao lado da busca, do "Em espera" e do X).
+/*
+ * Depois de ADICIONAR (nunca depois de Voltar/Esc), por 750 ms (ADD_GUARD_MS,
+ * em use-modal-keys) o botao principal inteiro e o lugar onde estava o
+ * "Adicionar" (24 px de folga) nao aceitam ponteiro: cobre o toque duplo lento
+ * do toque (o Chrome zera a contagem em ~300 ms e o 2o toque chega com
+ * `detail` 1) e o duplo clique do Windows (ate 500 ms), sem depender de
+ * `detail`. Vale para a barra de cima do nivel 2 (busca, "Em espera", X).
  */
-export const ADD_GUARD_MS = 750;
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
 function clientRefusal(error: unknown) {
@@ -1242,13 +1254,18 @@ export function useNovoPedido(
   // deixa la (R2). `consumedRef`: so o que foi ADICIONADO de verdade (R3).
   const consumedRef = useRef(new Set<string>());
   /** A montagem aberta como fica guardada (null: nada a guardar). */
+  // ABAIXO DE 1280 NAO SE CRIA "MONTANDO" (regra do coordenador, 12/11): sem
+  // o desenho novo, Voltar/Esc/Ajustes/outro produto descartam a montagem como
+  // a producao (7848e4af). Excecao unica: a que veio de uma guardada (criada
+  // acima do corte) volta a ser guardada ao sair.
+  const holdable = useCallback((build: BuildState) => desenhoNovo || Boolean(build.fromHeld), [desenhoNovo]);
   const openHeld = useCallback((): HeldBuild | null => {
     const open = uiRef.current.build;
-    if (!open || open.editKey || !buildHasContent(open)) return null;
+    if (!open || open.editKey || !holdable(open) || !buildHasContent(open)) return null;
     if (open.holdKey && consumedRef.current.has(open.holdKey)) return null;
     const name = productById.get(open.productId)?.name ?? "";
     return heldOf(open, name, open.holdKey ?? randomKey());
-  }, [productById]);
+  }, [holdable, productById]);
   const stashBuild = useCallback(() => {
     const held = openHeld();
     if (held) dispatch({ type: "hold", build: held });
@@ -1275,17 +1292,18 @@ export function useNovoPedido(
   // sacola fica no mesmo canto do "Adicionar"; o 2o toque de um toque duplo
   // (ou o Enter repetido) nunca lanca o pedido (ver `submit`).
   const leftBuildAt = useRef(Number.NEGATIVE_INFINITY);
-  const addGuard = useRef<{ rect: DOMRect | null; at: number }>({ rect: null, at: Number.NEGATIVE_INFINITY });
+  const addGuard = useRef<AddGuard>({ rect: null, at: Number.NEGATIVE_INFINITY });
   const activeBuild = ui.view === "build" ? ui.build : null;
   useLayoutEffect(() => {
     const prev = lastBuildRef.current;
     lastBuildRef.current = activeBuild;
-    if (prev && !activeBuild) leftBuildAt.current = performance.now();
+    // A hora do GESTO que saiu da montagem (o clique no Adicionar), nao a do efeito.
+    if (prev && !activeBuild) leftBuildAt.current = gestureTime();
     if (!prev || prev.editKey || !prev.holdKey || activeBuild?.holdKey === prev.holdKey) return;
     // Saiu da montagem sem limpar a montagem (a vista mudou): limpa, para ela
     // nunca voltar duas vezes (aberta e guardada).
     if (uiRef.current.build === prev) setUi({ build: null });
-    if (consumedRef.current.has(prev.holdKey) || isFrozen(draftRef.current)) return;
+    if (consumedRef.current.has(prev.holdKey) || isFrozen(draftRef.current) || !holdable(prev)) return;
     if (!buildHasContent(prev)) {
       // Retomada e esvaziada (tirou o sabor) e saiu: a guardada antiga NAO
       // volta como era nem trava o pedido; sai com o mesmo Desfazer do X (B7).
@@ -1300,7 +1318,7 @@ export function useNovoPedido(
     }
     // A mesma chave: atualiza a guardada no lugar (retomada e mexida).
     dispatch({ type: "hold", build: heldOf(prev, productById.get(prev.productId)?.name ?? "", prev.holdKey) });
-  }, [activeBuild, later, productById, setUi]);
+  }, [activeBuild, holdable, later, productById, setUi]);
 
   const openBuilder = useCallback(
     (product: Product, options: { editKey?: string; fromConferir?: boolean; qty?: number } = {}) => {
@@ -1345,7 +1363,9 @@ export function useNovoPedido(
         return;
       }
       if (entry.hasChoices) {
-        openBuilder(product, { qty });
+        // "2 smash" abre a montagem com 2 so no desenho novo; abaixo de 1280,
+        // como a main, abre com 1.
+        openBuilder(product, desenhoNovo ? { qty } : {});
         return;
       }
       pushLine(
@@ -1364,7 +1384,7 @@ export function useNovoPedido(
         product,
       );
     },
-    [later, openBuilder, pushLine, setUi],
+    [desenhoNovo, later, openBuilder, pushLine, setUi],
   );
 
   const backFromBuild = useCallback(
@@ -1406,7 +1426,8 @@ export function useNovoPedido(
         ...(build.pizza?.half === "meio" && build.pizza.flavors[0] && build.pizza.flavors[1] ? { rule: "max" as const } : {}),
       };
       // O retangulo do "Adicionar" (ver ADD_GUARD_MS): o 2o toque ali nao vale.
-      addGuard.current = { rect: from?.getBoundingClientRect() ?? null, at: performance.now() };
+      // A hora do GESTO que adicionou (sem gesto: a adicao automatica, o agora).
+      addGuard.current = { rect: unscaledRect(from), at: gestureTime() };
       if (build.editKey) {
         dispatch({ type: "replace", key: build.editKey, line });
         setUi({ fresh: { key: line.key, n: Date.now() } });
@@ -1416,7 +1437,7 @@ export function useNovoPedido(
       // Sacola cheia (R4): a montagem NAO fecha nem se perde; o aviso aparece
       // no proprio rodape (Quadro) e na sacola.
       if (!pushLine(line, from, detail)) {
-        setUi({ build: { ...build, hint: { kind: "text", text: t("novoPedido.catalog.warnFull") } } });
+        setUi({ build: { ...build, hint: { kind: "full" } } });
         return;
       }
       if (build.holdKey) {
@@ -2044,8 +2065,9 @@ export function useNovoPedido(
       }
       void send();
     },
-    justLeftBuild: () => performance.now() - leftBuildAt.current < SUBMIT_AFTER_BUILD_MS,
-    addGuardRect: () => (performance.now() - addGuard.current.at < ADD_GUARD_MS ? addGuard.current.rect : null),
+    // Hora de evento contra hora de evento, sem limite inferior.
+    justLeftBuild: (stamp = performance.now()) => stamp - leftBuildAt.current < SUBMIT_AFTER_BUILD_MS,
+    addGuard: () => addGuard.current,
     receive: () => void receive(),
     payLater: () => void payLater(),
     otherMethod: () => void otherMethod(),

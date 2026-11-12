@@ -64,7 +64,7 @@ test("guardar e retomar devolvem a montagem igual (ja semeada, sem edicao, busca
   const back = held.buildOfHeld(kept, 42);
   // D2/R2: volta com a mesma chave (nao duplica ao guardar de novo); na
   // retomada o que foi guardado E conteudo (a quantidade tambem): qty0 = 1.
-  assert.deepEqual(back, build({ qty: 2, qty0: 1, holdKey: "h1", note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
+  assert.deepEqual(back, build({ qty: 2, qty0: 1, fromHeld: true, holdKey: "h1", note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
 });
 
 test("o rascunho guarda, devolve no lugar (Desfazer) e tira a montagem; congelado nao guarda", () => {

@@ -1,5 +1,5 @@
 import { createContext, useContext, type RefObject } from "react";
-import type { KeyBridge } from "./hooks/use-modal-keys";
+import type { AddGuard, KeyBridge } from "./hooks/use-modal-keys";
 import type { TFunction } from "i18next";
 import type { ModifierGroup, OrderCustomerSuggestion, Product } from "../../lib/api";
 import type { Channel, Draft, DraftAction, HeldBuild, Line } from "./model/draft";
@@ -50,6 +50,8 @@ export type BuildState = {
     | { kind: "same" | "max2" | "paused"; name?: string; half?: number }
     /** Quadro: a resposta do campo do sabor ("Nenhum sabor com ...") no proprio rodape. */
     | { kind: "text"; text: string; name?: string }
+    /** Sacola cheia (50 linhas): o Adicionar nao fecha; so enquanto ela estiver cheia. */
+    | { kind: "full" }
     | null;
   /** Tentou adicionar com falta: os grupos que faltam acendem. */
   tried: boolean;
@@ -66,6 +68,12 @@ export type BuildState = {
   holdKey?: string;
   /** Quadro: a quantidade com que a montagem abriu ("2 x" da busca nao e conteudo). */
   qty0?: number;
+  /**
+   * Veio de uma montagem guardada ("Montando", Retomar). Abaixo de 1280 px
+   * nao se cria "Montando" (a producao descarta ao sair), mas a que nasceu
+   * guardada acima do corte continua sendo guardada ao sair (regra de 12/11).
+   */
+  fromHeld?: boolean;
   /** Quadro: qual dos achados pela busca o Enter escolhe (setas trocam). */
   fsel?: number;
   /** Quadro: o campo da observacao aberto no lugar do status (tela estreita). */
@@ -362,9 +370,10 @@ export type Actions = {
    * Quadro: a montagem acabou de fechar (Adicionar/Voltar ha menos de 400 ms):
    * o toque, o clique ou o Enter que ainda eram para ela nao lancam o pedido.
    */
-  justLeftBuild: () => boolean;
-  /** O retangulo do "Adicionar" recem-tocado, enquanto o 2o toque ali nao vale (`ADD_GUARD_MS`). */
-  addGuardRect: () => DOMRect | null;
+  /** `stamp`: a hora do EVENTO de agora (sem ela, o agora). */
+  justLeftBuild: (stamp?: number) => boolean;
+  /** O "Adicionar" recem-tocado: onde estava e quando (o 2o toque ali nao vale). */
+  addGuard: () => AddGuard | null;
   /** Quadro: guarda a montagem aberta (com algo feito) antes de sair dela. */
   stashBuild: () => void;
   /** Quadro: retoma a montagem guardada (a aberta com algo escolhido fica guardada). */

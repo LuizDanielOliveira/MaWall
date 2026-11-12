@@ -52,6 +52,28 @@ export const fold = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+/**
+ * O numero da busca e quantidade ou parte do NOME? Decidido POR PRODUTO na
+ * hora de pegar (so no quadro, o desenho novo; abaixo de 1280 vale a main):
+ * se o nome do produto pego contem "N resto" como escrito ("Pizza 4 Queijos"
+ * para "4 queijos", "Combo 2 X-Burger" para "2 x-burger"), o numero era nome e
+ * entra 1; senao entram N ("2 x-burger" no X-Burger, "2 coca" na Coca-Cola 2
+ * litros). A busca e sempre pelo resto (o numero nao filtra), como a main.
+ */
+export function qtyForProduct(name: string, query: string, qty: number): number {
+  if (qty <= 1) return qty;
+  // A forma que o `parseQuery` entendeu ("2x x-burger" e "2 x x-burger" sao
+  // "2 x-burger"), casada com BORDA de palavra a esquerda do numero ("2 coca"
+  // nao casa o "12 coca" de "Kit 12 Coca-Cola"): C17.
+  const parsed = parseQuery(query);
+  const whole = `${parsed.qty} ${parsed.term.replace(/\s+/g, " ")}`;
+  const hay = fold(name).replace(/\s+/g, " ");
+  for (let at = hay.indexOf(whole); at >= 0; at = hay.indexOf(whole, at + 1)) {
+    if (at === 0 || !/[0-9a-z]/.test(hay[at - 1])) return 1;
+  }
+  return qty;
+}
+
 /** "3 coca" -> 3 x "coca"; sem numero, 1. Ate 99 de uma vez. */
 export function parseQuery(raw: string): { qty: number; term: string } {
   const text = fold(raw).trim();
@@ -147,13 +169,7 @@ export function visibleEntries(
   entries: readonly CatalogEntry[],
   input: { category: string; query: string },
 ): { list: CatalogEntry[]; qty: number; term: string } {
-  const parsed = parseQuery(input.query);
-  // "4 queijos": o numero e NOME quando a consulta inteira, como escrita, esta
-  // no nome de algum produto ("Pizza 4 Queijos"); so vira quantidade quando e
-  // o resto que casa ("2 calabresa", "2 coca" com a "Coca-Cola 2 litros").
-  const whole = fold(input.query).trim().replace(/\s+/g, " ");
-  const named = parsed.qty > 1 && entries.some((entry) => fold(entry.product.name).replace(/\s+/g, " ").includes(whole));
-  const { qty, term } = named ? { qty: 1, term: whole } : parsed;
+  const { qty, term } = parseQuery(input.query);
   if (term) {
     const words = term.split(/\s+/).filter(Boolean);
     const found = entries.filter((entry) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input } from "./test-support/component-harness.mjs";
-import { $, $$, PONTO, clearHeld, key, product, settle, setupNovoPedido, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, PONTO, clearHeld, key, product, settle, setupNovoPedido, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O CARDAPIO COMO QUADRO, NA TELA (prototipo v4 aprovado em 11/11/2026).
@@ -308,5 +308,31 @@ test("03: o 1o item tocado DENTRO de uma categoria trava a marca e o quadro volt
   assert.deepEqual(ids(), ["xegg", "xsalada", "coca"]);
   // Trocar a marca de novo (ou a mesma) com o Tudo aberto nao mexe em nada.
   assert.equal($(".np-qchips [data-chip='__all']")?.getAttribute("aria-checked"), "true");
+  await view.unmount();
+});
+
+test("C4 '2 x-burger' com X-Burger e Combo 2 X-Burger: a lista mostra os dois; Enter poe 2 X-Burger; tocar no Combo poe 1", async () => {
+  const XB = product("xb", "X-Burger", 2500);
+  const COMBO = product("combo", "Combo 2 X-Burger", 4500);
+  const np = setupNovoPedido({ products: [XB, COMBO] });
+  const view = await np.open();
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "2 x-burger");
+  await settle(60);
+  const shown = $$("#np-qboard [data-prod]").map((element) => element.dataset.prod).sort();
+  assert.deepEqual(shown, ["combo", "xb"], "a busca escondeu um dos dois");
+  // Enter poe o destacado com a quantidade DELE; tocar em cada um tambem.
+  const lit = $("#np-qboard [data-hl]")?.dataset.prod;
+  await key(search, { key: "Enter" });
+  await settle(60);
+  await input(search, "2 x-burger");
+  await settle(60);
+  await click($(`#np-qboard [data-prod="${lit === "xb" ? "combo" : "xb"}"]`));
+  await settle(450);
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  const items = Object.fromEntries(np.calls.direct[0].body.items.map((item) => [item.productId, item.quantity]));
+  assert.deepEqual(items, { xb: 2, combo: 1 }, "o numero virou a quantidade errada");
   await view.unmount();
 });

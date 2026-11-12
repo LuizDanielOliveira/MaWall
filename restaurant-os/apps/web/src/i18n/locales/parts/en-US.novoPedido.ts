@@ -950,6 +950,7 @@ const enUSNovoPedido = {
       loadError: "Could not load the options of this product.",
       retry: "Try again",
       opening: "Opening the item…",
+      swallowed: "Tap ignored: the item was just added. Tap again to continue.",
     },
     landed: {
       feeChangedCash: "Fee recalculated · take change {{change}} (was {{was}})",
