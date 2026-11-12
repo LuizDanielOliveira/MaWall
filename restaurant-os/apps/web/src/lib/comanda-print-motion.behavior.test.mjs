@@ -424,3 +424,29 @@ test("o gancho imprime na TROCA de pedido; tempo real, refetch e troca de estado
     env.restore();
   }
 });
+
+test("StrictMode montando ja com pedido: imprime uma vez so, e desmontar ainda cancela", async () => {
+  const env = motionEnvironment();
+  function Painel({ id }) {
+    const ref = useComandaPrint(id);
+    return React.createElement(
+      "div",
+      { ref, className: "order-sheet" },
+      React.createElement("div", { className: "order-paper" }),
+    );
+  }
+  const view = await mount(Painel, { id: "A" }, (child) =>
+    React.createElement(React.StrictMode, null, child),
+  );
+  try {
+    const papeis = env.on(".order-paper");
+    assert.equal(papeis.length, 1, "a limpeza dupla do StrictMode nao reimprime");
+    assert.ok(!papeis[0].cancelled, "e nao cancela a impressao que esta correndo");
+    await view.render({ id: "A" });
+    assert.equal(env.on(".order-paper").length, 1);
+  } finally {
+    await view.unmount();
+    assert.ok(env.on(".order-paper").every((a) => a.cancelled), "desmontar de verdade cancela");
+    env.restore();
+  }
+});

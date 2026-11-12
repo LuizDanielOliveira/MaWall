@@ -330,14 +330,23 @@ export function useComandaPrint<T extends HTMLElement>(orderId: string | null) {
     stop.current = playComandaPrint(sheet);
   });
 
-  useEffect(
-    () => () => {
-      stop.current?.();
-      stop.current = null;
-      printed.current = null;
-    },
-    [],
-  );
+  // Desmontar no meio cancela. O StrictMode (so desenvolvimento) desmonta e
+  // remonta no mesmo tique: a parada espera uma microtarefa e desiste se o
+  // componente voltou, entao a memoria do ultimo id sobrevive e nada
+  // reimprime.
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      queueMicrotask(() => {
+        if (alive.current) return;
+        stop.current?.();
+        stop.current = null;
+        printed.current = null;
+      });
+    };
+  }, []);
 
   return sheetRef;
 }
