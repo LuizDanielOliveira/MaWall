@@ -62,6 +62,7 @@ import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { useComandaPrint } from "./comanda-print-motion";
+import { orderLinkPaymentStamp, orderLinkStampText } from "./link-payment";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderTimeline } from "./OrderTimeline";
@@ -1731,6 +1732,18 @@ export function OrderDetailPanel({
     (channelCancellation?.state ?? order.channelLink?.cancellation) !==
       "CANCELLED_BY_PARTNER";
   const cancelConfirmed = order.status === "CANCELLED" && !cancellationInFlight;
+  // Pedido da LOJA ONLINE: como foi pago, lido do ticket (PR S2). `null` = o
+  // carimbo de hoje (situacao da conta ou CANCELADO). A regra e o texto moram
+  // em `link-payment.ts`, a mesma do ticket antes do aceite.
+  const linkStamp = orderLinkPaymentStamp({
+    linkPayment: order.linkPayment,
+    bill,
+    cancelled: order.status === "CANCELLED",
+    channel: order.channel,
+  });
+  const linkStampText = linkStamp
+    ? orderLinkStampText(linkStamp, t, formatOrderMoney)
+    : null;
 
   // O NUMERO GRANDE sai da mesma tabela e do mesmo relogio da linha da fila.
   const clockNow = needsClock ? nowTs : (now ?? nowTs);
@@ -2218,6 +2231,10 @@ export function OrderDetailPanel({
                     <span className="order-stamp" data-tone="danger">
                       {orderStatusLabel(t, "CANCELLED")}
                     </span>
+                  ) : linkStampText?.stamp ? (
+                    <span className="order-stamp" data-tone={linkStampText.tone}>
+                      {linkStampText.stamp}
+                    </span>
                   ) : bill ? (
                     <span
                       className="order-stamp"
@@ -2242,6 +2259,13 @@ export function OrderDetailPanel({
                         agreed={receivedPayments.length > 0}
                       />
                     </Suspense>
+                  )}
+                  {/* O pedido do link: a forma, o troco ou a ressalva, no
+                      lugar da linha da forma do pedido do painel. */}
+                  {linkStampText && (
+                    <span className="order-comanda-pay-note" data-link-pay={linkStamp?.kind}>
+                      {linkStampText.note}
+                    </span>
                   )}
                   {bill && (
                     <span className="order-comanda-pay-note">
