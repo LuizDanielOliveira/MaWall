@@ -15,6 +15,9 @@ const enUSOrdersQueue = {
       negotiation: "Negotiation",
       situationClock: "{{situation}} · {{clock}}",
     },
+    detailAction: {
+      replyIn: "Reply within",
+    },
   },
 } as const;
 

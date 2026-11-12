@@ -73,6 +73,8 @@ import {
 import { orderPath } from "./order-path";
 import { orderDisputeOf, orderGroup, orderNextAction } from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
+// O texto novo da coluna da acao ("Responda em") mora na parte da rota.
+import "./orders-queue-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
 // (`ordersEdit`): o "Novo pedido" grava, o detalhe do pedido mostra.
@@ -1734,6 +1736,25 @@ export function OrderDetailPanel({
   const actionFocus =
     partnerCancelFormOpen || cancelFormOpen || rejectFormOpen || disputeFormOpen;
   const showPath = !actionFocus && !disputePending && !consumerPending;
+  /*
+   * O PRAZO GRANDE (Onda 2, 2a): rotulo e numero separados, no tamanho do
+   * numero grande, so no prazo da decisao da FRENTE. Sem permissao (nenhum
+   * lider) o prazo continua grande: e o fato mais urgente da coluna. Com
+   * formulario em foco, o prazo volta a frase pequena do cabecalho (D12).
+   */
+  const deadlineFront: "dispute" | "consumer" | null = actionFocus
+    ? null
+    : leadKey === "dispute" || leadKey === "consumer"
+      ? leadKey
+      : disputePending && consumerPending
+        ? (consumerExpiresMs ?? Infinity) < (disputeExpiresMs ?? Infinity)
+          ? "consumer"
+          : "dispute"
+        : disputePending
+          ? "dispute"
+          : consumerPending
+            ? "consumer"
+            : null;
 
   /*
    * UM BOTAO LIDER POR VEZ. Com um formulario em foco, o confirmar dele; senao
@@ -2466,13 +2487,23 @@ export function OrderDetailPanel({
                   </span>
                   {disputeExpiresMs !== null &&
                     !disputeExpired &&
-                    !disputeAnswered && (
+                    !disputeAnswered &&
+                    (deadlineFront === "dispute" ? (
+                      <span className="channel-dispute-deadline">
+                        <span className="channel-dispute-eyebrow">
+                          {t("orders.detailAction.replyIn")}
+                        </span>
+                        <strong className="channel-dispute-countdown">
+                          {disputeCountdown(disputeExpiresMs, nowTs)}
+                        </strong>
+                      </span>
+                    ) : (
                       <strong className="channel-dispute-countdown">
                         {t("orders.channelDispute.deadline", {
                           time: disputeCountdown(disputeExpiresMs, nowTs),
                         })}
                       </strong>
-                    )}
+                    ))}
                 </header>
                 <p className="channel-dispute-scenario">
                   {disputeScenarioLabel(t, dispute.scenario)}
@@ -2843,13 +2874,22 @@ export function OrderDetailPanel({
                   </span>
                   {consumerExpiresMs !== null &&
                     consumerCancellation.state === "PENDING" &&
-                    consumerExpiresMs > nowTs && (
+                    consumerExpiresMs > nowTs && (deadlineFront === "consumer" ? (
+                      <span className="channel-dispute-deadline">
+                        <span className="channel-dispute-eyebrow">
+                          {t("orders.detailAction.replyIn")}
+                        </span>
+                        <strong className="channel-dispute-countdown">
+                          {disputeCountdown(consumerExpiresMs, nowTs)}
+                        </strong>
+                      </span>
+                    ) : (
                       <strong className="channel-dispute-countdown">
                         {t("orders.consumerCancel.deadline", {
                           time: disputeCountdown(consumerExpiresMs, nowTs),
                         })}
                       </strong>
-                    )}
+                    ))}
                 </header>
                 <strong>{t("orders.consumerCancel.title")}</strong>
                 <p className="channel-logistics-hint">

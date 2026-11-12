@@ -26,6 +26,14 @@ const ptBROrdersQueue = {
       /** "Negociação · 12:30": a situação e o prazo dela, juntos. */
       situationClock: "{{situation}} · {{clock}}",
     },
+    /**
+     * A coluna da ação do detalhe (Onda 2). Mesma parte da fila: viaja no
+     * chunk de Pedidos, nunca no núcleo.
+     */
+    detailAction: {
+      /** O rótulo pequeno sobre o prazo grande da disputa e do cliente. */
+      replyIn: "Responda em",
+    },
   },
 } as const;
 

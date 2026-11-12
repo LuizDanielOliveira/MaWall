@@ -717,3 +717,54 @@ test("1b: 'Reabrir pedido' lider em tinta, como o confirmar destrutivo", async (
   assert.ok(tinta, "o Reabrir lider ficou na cor de destaque");
   assert.match(tinta[2], /color:\s*var\(--ros-canvas\)/);
 });
+
+/*
+ * ITEM 2a: no prazo da decisao da FRENTE, rotulo e numero separados (o
+ * numero sozinho, grande). A decisao de tras continua com a frase pequena.
+ * O rotulo e chave propria da parte da rota (D7), nunca recorte de frase.
+ */
+const PRAZO_GRANDE =
+  /<span class="channel-dispute-deadline"><span class="channel-dispute-eyebrow">([^<]+)<\/span><strong class="channel-dispute-countdown">([^<]+)<\/strong><\/span>/g;
+const prazosGrandes = (markup) => [...markup.matchAll(PRAZO_GRANDE)].map(([, rotulo, numero]) => ({ rotulo, numero }));
+const secao = (markup, classe) => {
+  const de = markup.indexOf(`order-detail-section ${classe}`);
+  assert.ok(de >= 0, `sem a secao ${classe}`);
+  return markup.slice(de, markup.indexOf("</section>", de));
+};
+
+test("2a: a disputa na frente tem 'Responda em' em cima e so o mm:ss grande embaixo", async () => {
+  const markup = await painel(pedido(), logistica({ dispute: disputaAberta() }));
+  const grandes = prazosGrandes(markup);
+  assert.equal(grandes.length, 1, "o prazo da frente nao saiu separado em rotulo e numero");
+  assert.equal(grandes[0].rotulo, i18n.t("orders.detailAction.replyIn"));
+  assert.equal(grandes[0].rotulo, "Responda em");
+  assert.match(grandes[0].numero, /^\d{2}:\d{2}$/, "o numero grande carrega mais que o mm:ss");
+  assert.ok(secao(markup, "channel-dispute").includes("channel-dispute-deadline"));
+});
+
+test("2a: cliente vence antes da disputa: o grande e o do cliente; a disputa fica na frase pequena", async () => {
+  const markup = await painel(
+    pedido(),
+    logistica({ dispute: disputaAberta({ expiresAt: ahead(6) }), consumerCancellation: clientePedindo({ expiresAt: ahead(3) }) }),
+  );
+  const grandes = prazosGrandes(markup);
+  assert.equal(grandes.length, 1, "dois prazos grandes na coluna");
+  assert.ok(secao(markup, "channel-consumer-cancel").includes("channel-dispute-deadline"), "o grande nao e o do cliente");
+  const disputa = textOf(secao(markup, "channel-dispute"));
+  assert.match(disputa, /Responda em \d{2}:\d{2}/, "a disputa de tras perdeu a frase pequena");
+});
+
+test("2a: sem permissao, o prazo continua grande (e o fato mais urgente da coluna)", async () => {
+  const markup = await painel(pedido(), logistica({ dispute: disputaAberta() }), { canCancel: false });
+  assert.equal(prazosGrandes(markup).length, 1);
+});
+
+test("2a: o rotulo 'Responda em' mora na parte da rota, nos dois idiomas, e nao no nucleo", async () => {
+  const pt = (await import("../i18n/locales/parts/pt-BR.ordersQueue.ts")).default;
+  const en = (await import("../i18n/locales/parts/en-US.ordersQueue.ts")).default;
+  assert.equal(pt.orders.detailAction.replyIn, "Responda em");
+  assert.equal(en.orders.detailAction.replyIn, "Reply within");
+  const { readFileSync } = await import("node:fs");
+  const nucleo = readFileSync(new URL("../i18n/locales/pt-BR.ts", import.meta.url), "utf8");
+  assert.ok(!nucleo.includes("detailAction"), "a chave nova entrou no catalogo nucleo");
+});
