@@ -152,6 +152,7 @@
     "<rootDir>/orders/direct-order-item-notes.integration.spec.ts",
     "<rootDir>/orders/ajustes-do-pedido.integration.spec.ts",
     "<rootDir>/orders/order-amend.integration.spec.ts",
+    "<rootDir>/orders/orders-queue-view.integration.spec.ts",
     "<rootDir>/orders/order-cancel-active-charge.integration.spec.ts",
     "<rootDir>/orders/order-cancel-financial-floor-concurrency.integration.spec.ts",
     "<rootDir>/orders/order-cancel-financial-floor.integration.spec.ts",

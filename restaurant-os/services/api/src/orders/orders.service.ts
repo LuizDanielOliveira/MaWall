@@ -82,6 +82,11 @@ import {
   OrderSortMode,
   type OrderSummaryQueryDto,
 } from './dto/order-query.dto';
+import {
+  loadCancellationProblemTargets,
+  orderQueueViewWhere,
+  type OrderQueueView,
+} from './order-queue-view';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { resolveModifiers } from './modifier-selection';
@@ -495,6 +500,18 @@ export class OrdersService {
           }
         : {}),
     };
+    // O recorte da fila (S1) entra por ultimo, ao lado da busca: sem `view`
+    // o `where` e o mesmo objeto de sempre.
+    if (query.view) {
+      where.AND = [
+        ...(Array.isArray(where.AND)
+          ? where.AND
+          : where.AND
+            ? [where.AND]
+            : []),
+        await this.queueViewWhere(user, branchId, query.view, query.from, now),
+      ];
+    }
 
     const orderBy: Prisma.OrderOrderByWithRelationInput[] =
       query.sort === OrderSortMode.OLDEST
@@ -597,6 +614,15 @@ export class OrdersService {
         code: 'ORDER_CURSOR_SORT_UNSUPPORTED',
         message:
           'Paginacao por cursor de pedidos suporta apenas a ordem recent.',
+      });
+    }
+    // O cursor nao conhece o recorte da fila (a chave do cursor nao o guarda):
+    // recusar e mais honesto que devolver a lista inteira como se fosse ele.
+    if (query.view) {
+      throw new BadRequestException({
+        code: 'ORDER_CURSOR_VIEW_UNSUPPORTED',
+        message:
+          'Paginacao por cursor de pedidos nao suporta o recorte view; use a paginacao por pagina.',
       });
     }
     const branchId = this.getBranchId(user);
@@ -828,13 +854,26 @@ export class OrdersService {
       { ...query, lateOnly: true },
       asOf,
     );
+    // O recorte da fila (S1) vale para TODAS as contagens do resumo, inclusive
+    // `lateCount`. Sem `view`, a lista fica vazia e o `AND` e o de sempre.
+    const viewWhere: Prisma.OrderWhereInput[] = query.view
+      ? [
+          await this.queueViewWhere(
+            user,
+            branchId,
+            query.view,
+            query.from,
+            asOf,
+          ),
+        ]
+      : [];
     const [groups, lateCount] = await Promise.all([
       this.prisma.order.groupBy({
         by: ['status', 'origin'],
         where: {
           tenantId: user.tenantId,
           branchId,
-          AND: [where, { createdAt: { lte: asOf } }],
+          AND: [where, ...viewWhere, { createdAt: { lte: asOf } }],
         },
         _count: { _all: true },
       }),
@@ -842,7 +881,7 @@ export class OrdersService {
         where: {
           tenantId: user.tenantId,
           branchId,
-          AND: [lateWhere, { createdAt: { lte: asOf } }],
+          AND: [lateWhere, ...viewWhere, { createdAt: { lte: asOf } }],
         },
       }),
     ]);
@@ -3635,6 +3674,27 @@ export class OrdersService {
         );
       }
     }
+  }
+
+  /**
+   * O `where` do recorte `view` (ver `order-queue-view.ts`). Custa duas
+   * consultas fixas ao diario de comandos (os cancelamentos com problema),
+   * qualquer que seja o tamanho da pagina.
+   */
+  private async queueViewWhere(
+    user: JwtPayload,
+    branchId: string,
+    view: OrderQueueView,
+    from: string | undefined,
+    now: Date,
+  ): Promise<Prisma.OrderWhereInput> {
+    const scope = { tenantId: user.tenantId, branchId };
+    const problemTargets = await loadCancellationProblemTargets(
+      this.prisma,
+      scope,
+      from ? new Date(from) : null,
+    );
+    return orderQueueViewWhere({ view, scope, now, problemTargets });
   }
 
   private orderCursorWhere(
