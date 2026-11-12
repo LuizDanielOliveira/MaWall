@@ -1568,6 +1568,14 @@ export function OrderDetailPanel({
   const itemsUniformStatus = allItems.every(
     (item) => item.status === allItems[0]?.status,
   );
+  // A praca por item so quando o pedido passa por MAIS DE UMA (D4): com todos
+  // os itens na mesma situacao, a estacao continua dizendo qual vai ao bar.
+  const itemsManyStations =
+    new Set(
+      (order.kitchenTickets ?? [])
+        .map((ticket) => ticket.kitchenStation?.name)
+        .filter(Boolean),
+    ).size > 1;
   // A linha "Itens" so quando o servidor mandou o subtotal e ele difere do
   // Total (taxa, desconto): sem ela o papel nao inventa conta.
   const showItemsSubtotal =
@@ -1846,10 +1854,7 @@ export function OrderDetailPanel({
               </>
             )}
 
-            <section
-              className="order-detail-section order-items-card"
-              data-uniform-status={itemsUniformStatus ? "true" : undefined}
-            >
+            <section className="order-detail-section order-items-card">
               <header>
                 <strong>{t("orders.detail.orderItems")}</strong>
                 <span>{t("orders.common.items", { count: getOrderItemsCount(order) })}</span>
@@ -1870,7 +1875,11 @@ export function OrderDetailPanel({
                   </p>
                 </section>
               )}
-              <OrderItemsList items={itemsShown} />
+              <OrderItemsList
+                items={itemsShown}
+                showStatus={!itemsUniformStatus}
+                showStation={itemsManyStations}
+              />
               {itemsHidden > 0 || itemsExpanded ? (
                 <button
                   type="button"

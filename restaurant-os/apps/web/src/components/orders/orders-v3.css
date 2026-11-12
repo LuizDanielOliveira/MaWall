@@ -2337,11 +2337,6 @@
   white-space: nowrap;
 }
 
-/* B8: com todos os itens na mesma situacao, o selo por item sai. */
-.orders-center .order-paper > .order-items-card[data-uniform-status="true"] .order-detail-item-main span {
-  display: none;
-}
-
 /* Itens: quantidade mono, nome forte, preco mono a direita. */
 .orders-center .order-paper > .order-items-card > header {
   display: flex;

@@ -527,3 +527,72 @@ test("R2: aguardando aceite nao oferece conferir coleta nem confirmar entrega; a
   assert.ok(textOf(aceito).includes(i18n.t("orders.channelLogistics.checkPickup")));
   assert.ok(textOf(aceito).includes(i18n.t("orders.channelLogistics.confirmDelivery")));
 });
+
+/*
+ * 4a (D4): A PRACA POR ITEM no papel so quando o pedido passa por mais de uma.
+ * A regra antiga (B8) escondia o selo inteiro com os itens na mesma situacao,
+ * e a praca ia junto. Le-se o texto do bloco dos itens no markup.
+ */
+const itensDoPapel = (markup) => {
+  const de = markup.indexOf('class="order-detail-items"');
+  assert.ok(de >= 0, "o papel nao tem a lista de itens");
+  return textOf(markup.slice(de, markup.indexOf("</section>", de)));
+};
+const itemNa = (id, station, status = "SENT") => ({
+  ...item(id),
+  status,
+  product: { name: `Produto ${id}`, kitchenStation: { name: station } },
+});
+const ticketDa = (id, name, type) => ({
+  id, status: "IN_PREPARATION", createdAt: ago(9), kitchenStation: { name, type },
+});
+
+test("4a: duas pracas e todos os itens enviados: cada item diz a praca, nenhum diz 'Enviado'", async () => {
+  const markup = await painel(
+    pedido({
+      status: "IN_PREPARATION",
+      items: [itemNa("a", "Cozinha"), itemNa("b", "Bar")],
+      kitchenTickets: [ticketDa("k1", "Cozinha", "KITCHEN"), ticketDa("k2", "Bar", "BAR")],
+    }),
+    logistica(),
+  );
+  const itens = itensDoPapel(markup);
+  assert.ok(itens.includes("Produto a Cozinha"), "o item da cozinha perdeu a praca");
+  assert.ok(itens.includes("Produto b Bar"), "o item do bar perdeu a praca");
+  assert.ok(!itens.includes(i18n.t("orders.itemStatus.sent")), "a situacao repetida voltou ao papel");
+  // E nenhuma regra da folha esconde o selo por item (a B8 levava a praca).
+  const { readFileSync } = await import("node:fs");
+  const folha = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  assert.ok(!folha.includes("data-uniform-status"), "a folha ainda esconde o selo por item");
+});
+
+test("4a: uma praca so: nenhum selo por item", async () => {
+  const markup = await painel(
+    pedido({
+      status: "IN_PREPARATION",
+      items: [itemNa("a", "Cozinha"), itemNa("b", "Cozinha")],
+      kitchenTickets: [ticketDa("k1", "Cozinha", "KITCHEN")],
+    }),
+    logistica(),
+  );
+  const itens = itensDoPapel(markup);
+  assert.ok(!itens.includes("Cozinha"), "com uma praca so, a praca repete em cada item");
+  assert.ok(!itens.includes(i18n.t("orders.itemStatus.sent")));
+});
+
+test("4a: situacoes diferentes em duas pracas: 'Pronto · Bar' e 'Em preparo · Cozinha'", async () => {
+  const markup = await painel(
+    pedido({
+      status: "IN_PREPARATION",
+      items: [itemNa("a", "Cozinha", "IN_PREPARATION"), itemNa("b", "Bar", "READY")],
+      kitchenTickets: [ticketDa("k1", "Cozinha", "KITCHEN"), ticketDa("k2", "Bar", "BAR")],
+    }),
+    logistica(),
+  );
+  const itens = itensDoPapel(markup);
+  assert.ok(itens.includes(`${i18n.t("orders.itemStatus.ready")} · Bar`));
+  assert.ok(itens.includes(`${i18n.t("orders.itemStatus.inPreparation")} · Cozinha`));
+});
