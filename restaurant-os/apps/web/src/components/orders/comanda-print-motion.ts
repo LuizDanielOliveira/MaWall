@@ -11,9 +11,10 @@
  *   da `.order-paper`, lido do estilo computado: o comeco e o mesmo poligono
  *   com todo `y` em zero, entao o motor interpola ponto a ponto e o fim e
  *   exatamente o desenho do CSS.
- * - Sombra: o `drop-shadow` da `.order-comanda` sai enquanto o papel corre e
- *   volta no fim da alimentacao (decisao T4: refazer o desfoque a cada quadro
- *   do recorte e o que engasga num Mac Intel).
+ * - Sombra: o `drop-shadow` da `.order-comanda` fica fora a alimentacao
+ *   inteira e so acende DEPOIS, com o papel parado, em `--ros-duration-context`
+ *   (decisao T4: refazer o desfoque a cada quadro do recorte e o que engasga
+ *   num Mac Intel).
  * - Carimbo: escala 1,8 ate 1 na mola da casa (`--ros-ease-spring`, o
  *   sobressalto dela passa por 0,94, o 0,95 do prototipo), depois de
  *   `--ros-duration-spring`, quando o papel ja saiu. Anima a propriedade
@@ -52,8 +53,6 @@ export const COMANDA_PRINT_PROPERTIES = [
 const FEED_LIFT_PX = 22;
 const STAMP_FROM_SCALE = 1.8;
 const ACTION_RISE_PX = 8;
-/** O fim da alimentacao em que a sombra comeca a voltar (fracao). */
-const SHADOW_RETURN_AT = 0.6;
 /** Teto de carimbos por papel (o pago e o cancelado nunca passam de dois). */
 const STAMP_CAP = 2;
 
@@ -206,21 +205,23 @@ export function playComandaPrint(sheet: HTMLElement | null): () => void {
     ),
   );
 
-  // 2. Sem sombra enquanto o papel corre; ela volta no fim da alimentacao.
+  // 2. Sem sombra nos `story` ms inteiros da alimentacao; ela so acende
+  //    DEPOIS, em `context` ms, com o papel ja parado (T4).
   const comanda = paper.closest<HTMLElement>(".order-comanda");
   const shadow = comanda
     ? (view.getComputedStyle(comanda).getPropertyValue("filter").trim() ?? "")
     : "";
   if (comanda && shadow && shadow !== "none") {
+    const total = story + context;
     add(
       animateWith(
         comanda,
         [
           { filter: "none" },
-          { filter: "none", offset: SHADOW_RETURN_AT },
+          { filter: "none", offset: story / total },
           { filter: shadow },
         ],
-        { duration: story, fill: "backwards" },
+        { duration: total, fill: "backwards" },
         ["linear"],
       ),
     );

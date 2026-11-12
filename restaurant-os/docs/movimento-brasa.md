@@ -189,7 +189,7 @@ Pedidos e é WAAPI, no molde de `ui/operational-motion.ts`: nenhuma
 | Peça | O que anima | Tempo e curva | Protótipo |
 | --- | --- | --- | --- |
 | Papel | `transform` (desce 22 px) e o `clip-path` serrilhado crescendo de cima para baixo | `--ros-duration-story` (720 ms), `--ros-ease-enter` | 660 ms, a mesma curva |
-| Sombra | `filter` da comanda: some enquanto o papel corre e volta nos últimos 40 % | `--ros-duration-story`, linear | sempre acesa |
+| Sombra | `filter` da comanda: fora a alimentação inteira, acende só depois, com o papel parado | fora por `--ros-duration-story`, acende em `--ros-duration-context`, linear | sempre acesa |
 | Carimbo | `opacity` e `scale` de 1,8 a 1 (a mola passa por 0,94) | `--ros-duration-context` (360 ms) depois de `--ros-duration-spring` (480 ms), `--ros-ease-spring` | 320 ms depois de 500 ms, 1,8 → 0,95 → 1 |
 | Ação | `opacity` e `transform` (sobe 8 px); o último filho da coluna só acende | `--ros-duration-context`, dois `--ros-stagger` (72 ms) de atraso, `--ros-ease-enter` | 420 ms depois de 80 ms |
 

@@ -157,7 +157,11 @@ test("o papel sai da fenda pelo proprio poligono, o carimbo bate depois e a acao
     const [sombra] = env.on(".order-comanda");
     assert.ok(sombra, "a sombra sai enquanto o papel corre");
     assert.deepEqual(sombra.frames.map((f) => f.filter), ["none", "none", SHADOW]);
-    assert.equal(sombra.options.duration, 720);
+    assert.equal(sombra.options.duration, 720 + 360, "acende em context ms depois da alimentacao");
+    assert.ok(
+      Math.round(sombra.frames[1].offset * sombra.options.duration) >= papel.options.duration,
+      "sem sombra nos 720 ms inteiros: ela so comeca a acender depois de o papel parar",
+    );
 
     const [carimbo] = env.on(".order-stamp");
     assert.ok(carimbo, "o carimbo bate");
@@ -187,7 +191,7 @@ test("o papel sai da fenda pelo proprio poligono, o carimbo bate depois e a acao
       }
       assert.ok(!["forwards", "both"].includes(animation.options.fill), "nada preso no fim");
       assert.notEqual(animation.options.iterations, Infinity);
-      assert.ok(animation.options.duration > 0 && animation.options.duration <= 720);
+      assert.ok(animation.options.duration > 0 && animation.options.duration <= 720 + 360);
     }
     semEstiloPreso(sheet);
   } finally {
