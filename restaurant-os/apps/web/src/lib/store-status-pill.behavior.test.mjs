@@ -210,6 +210,14 @@ const grade = (windows) => async () => ({
   exceptions: [],
   pause: null,
 });
+/*
+ * Aberta o dia INTEIRO, todo dia: "00:00 as 00:00" cruza a meia-noite e so
+ * fecha no dia seguinte. Com "00:00 as 23:59" a loja ficava fechada no ultimo
+ * minuto do dia, e as provas de "dentro do horario" caiam se rodassem as 23:59.
+ */
+const diaInteiro = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+  id: `w${weekday}`, weekday, opensAt: "00:00", closesAt: "00:00",
+}));
 
 test("R6: fora do horario a pilula nao diz 'Recebendo pedidos'", async (t) => {
   const h = await montar(t, {
@@ -225,13 +233,7 @@ test("R6: fora do horario a pilula nao diz 'Recebendo pedidos'", async (t) => {
 });
 
 test("R6: dentro do horario continua 'Recebendo pedidos'", async (t) => {
-  const h = await montar(t, {
-    horario: grade(
-      [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-        id: `w${weekday}`, weekday, opensAt: "00:00", closesAt: "23:59",
-      })),
-    ),
-  });
+  const h = await montar(t, { horario: grade(diaInteiro) });
   await h.esperar(() => h.pilula(), "a pilula nao montou");
   assert.equal(h.resumo().textContent.trim(), "Recebendo pedidos");
 });
@@ -272,9 +274,7 @@ test("4d: sem poder ver o turno, nao consulta e nao afirma 'Recebendo pedidos'",
 
 test("4d: com grade, o turno nem e consultado", async (t) => {
   const h = await montar(t, {
-    horario: grade(
-      [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ id: `w${weekday}`, weekday, opensAt: "00:00", closesAt: "23:59" })),
-    ),
+    horario: grade(diaInteiro),
     turno: async () => null,
   });
   await h.esperar(() => h.pilula(), "a pilula nao montou");

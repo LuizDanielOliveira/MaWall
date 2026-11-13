@@ -496,8 +496,9 @@ test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque
     // O "hoje" desta prova e o meio-dia do relogio da linha (`now`), nao a
     // hora em que o teste roda: com o relogio de verdade, das 22:40 a
     // meia-noite "daqui a 80 min" ja e amanha, a linha (certa) dizia o dia e
-    // a prova caia.
-    const meioDia = new Date(NOW).setHours(12, 0, 0, 0);
+    // a prova caia. Tres dias ATRAS, para a prova cair se a linha voltar a
+    // olhar o relogio de verdade em vez do `now` que recebe.
+    const meioDia = new Date(NOW - 3 * 86_400_000).setHours(12, 0, 0, 0);
     const promotesAt = new Date(meioDia + 80 * 60_000).toISOString();
     const comPromocao = withTicketRows([], queueTicketsOf({
       now: [],
