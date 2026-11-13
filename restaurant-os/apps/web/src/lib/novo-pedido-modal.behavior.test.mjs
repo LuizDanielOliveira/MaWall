@@ -48,7 +48,7 @@ test("produto com grupo abre a montagem no lugar do cardapio; Esc volta ao carda
   const view = await np.open();
   await click(tile("Smash Duplo"));
   await waitFor(choice, "a montagem nao abriu");
-  assert.equal($(".np-catalog"), null, "nunca modal sobre modal: o cardapio sai");
+  assert.ok($(".np-catalog") === null, "nunca modal sobre modal: o cardapio sai");
   assert.equal($("#np-build-add").getAttribute("aria-disabled"), "true");
   await click(button("Ao ponto"));
   assert.equal($("#np-build-add").getAttribute("aria-disabled"), null);
@@ -74,7 +74,7 @@ test("M6: Esc na observacao fecha so o editor (o texto fica); o Esc seguinte poe
   await input($("#np-note"), "sem gelo");
   $("#np-note").focus();
   await key($("#np-note"), { key: "Escape" });
-  assert.equal($("#np-note"), null, "o editor fechou");
+  assert.ok($("#np-note") === null, "o editor fechou");
   assert.match($("#np-note-btn").textContent, /sem gelo/);
   assert.equal(np.outcomes.length, 0);
   void note;
@@ -114,7 +114,7 @@ test("fechar vazio nao guarda nada; fechar com conteudo guarda e retomar devolve
   // o armazenamento por outra copia do modulo (outra aba), entao a prova e o
   // registro cru e o "Em espera" do proprio modal.
   const stored = () => JSON.parse(window.localStorage.getItem("mawall:novo-pedido:v1:t1:b1:u1")).drafts;
-  assert.equal($("#np-espera"), null, "o retomado continua contado em 'Em espera'");
+  assert.ok($("#np-espera") === null, "o retomado continua contado em 'Em espera'");
   assert.equal(stored().length, 1);
   assert.equal(stored()[0].key, saved.key);
   assert.equal(typeof stored()[0].live, "string", "o retomado nao virou o vivo desta aba");
@@ -215,7 +215,7 @@ test("recusa com linha nomeada: marca a linha (Acabou · Tirar / Trocar); tirar 
   assert.match($(".np-falta").textContent, /Produto indisponível: Batata Trufada\./);
   assert.equal($(".np-primary").getAttribute("aria-disabled"), "true", "falta resolver a linha");
   await click(button("novoPedido.cart.fixRemove", bad));
-  assert.equal($(".np-line[data-bad]"), null);
+  assert.ok($(".np-line[data-bad]") === null);
   assert.equal($(".np-primary").getAttribute("aria-disabled"), null);
   await click($(".np-primary"));
   await waitFor(() => np.calls.direct.length === 2, "o reenvio nao saiu");
@@ -242,7 +242,7 @@ test("retirada pede nome ou telefone; letras no Telefone vao para o Nome (M5)", 
     // O botao final nunca fica morto: diz o que falta, em tracejado ambar.
     assert.ok($(".np-primary").hasAttribute("data-need"), "o botao nao mostrou o que falta");
     assert.match($(".np-primary .npk-need").textContent, /novoPedido\.missing\.nameOrPhone/);
-    assert.equal($("#np-skip"), null, "a retirada ainda tem passo 1 na Comanda viva");
+    assert.ok($("#np-skip") === null, "a retirada ainda tem passo 1 na Comanda viva");
   } else await click($("#np-who-sum"));
   await waitFor(() => $("#np-who-phone"));
   await input($("#np-who-phone"), "Marcos");

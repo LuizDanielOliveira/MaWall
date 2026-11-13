@@ -39,26 +39,26 @@ test("a ordem do prototipo: para quem, linhas (que rolam), doca; a comanda vazia
   assert.match(col.querySelector(".npk-nil").textContent, /novoPedido\.cart\.emptyTitle/);
   assert.match(col.querySelector(".npk-nil").textContent, /novoPedido\.cart\.emptyHint/);
   // Sem o cabecalho "Itens · N" nem o "N acima": a lista rola.
-  assert.equal(col.querySelector(".np-carthead"), null);
-  assert.equal(col.querySelector(".np-more"), null);
+  assert.ok(col.querySelector(".np-carthead") === null);
+  assert.ok(col.querySelector(".np-more") === null);
   // A doca: Observacao, "..." e o pagamento aberto (4 botoes numa linha).
   assert.ok(dock.querySelector("#np-note-btn") && dock.querySelector("#np-cartmenu"), "a linha pequena da doca nao esta la");
   assert.equal(dock.querySelectorAll(".np-payopts .np-payopt").length, 4);
   assert.ok(dock.querySelector("#np-total"), "o total grande nao esta na doca");
   await click(tile("Batata Trufada"));
   await waitFor(() => lines.querySelector(".np-line[data-k]"), "a linha nao entrou");
-  assert.equal(col.querySelector(".npk-nil"), null, "o desenho da comanda vazia ficou com a linha");
+  assert.ok(col.querySelector(".npk-nil") === null, "o desenho da comanda vazia ficou com a linha");
   await view.unmount();
 });
 
 test("balcao: o nome para chamar fica direto na comanda (opcional); o telefone so aparece quando um numero chega", novo, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
-  assert.equal(button("novoPedido.who.callName"), undefined, "o botao recolhido do nome voltou");
+  assert.ok(button("novoPedido.who.callName") === undefined, "o botao recolhido do nome voltou");
   assert.match($(".npk-wt").textContent, /novoPedido\.who\.counterTitle/);
   assert.match($(".npk-wt").textContent, /novoPedido\.who\.optionalTag/);
   assert.ok($("#np-who-name"), "o campo do nome nao esta na comanda");
-  assert.equal($("#np-who-phone"), null, "o telefone do balcao apareceu sem numero");
+  assert.ok($("#np-who-phone") === null, "o telefone do balcao apareceu sem numero");
   // B3: "nome + telefone" colado no Nome separa os dois; o telefone aparece.
   const paste = new window.Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(paste, "clipboardData", { value: { getData: () => "Maria Souza +55 15 99812-4410" } });
@@ -76,8 +76,8 @@ test("retirada sem passo 1: nome e telefone lado a lado na comanda, com o 'pront
   await waitFor(() => document.activeElement?.id === "np-who-phone", "o foco nao foi ao Telefone da comanda");
   assert.ok(comanda().contains($("#np-who-name")) && comanda().contains($("#np-who-phone")), "nome e telefone fora da comanda");
   assert.ok(tile("Batata Trufada"), "o cardapio nao ficou a vista");
-  assert.equal($("#np-skip"), null);
-  assert.equal($(".np-prog"), null, "a barra de passos voltou na retirada");
+  assert.ok($("#np-skip") === null);
+  assert.ok($(".np-prog") === null, "a barra de passos voltou na retirada");
   assert.match($(".npk-wt").textContent, /novoPedido\.who\.pickupTitle/);
   assert.match($(".npk-wt").textContent, /novoPedido\.extras\.ready/);
   // A retirada so anota como vai pagar (nunca cobra no modal): "Depois" marcado.
@@ -123,11 +123,11 @@ test("pagamento sempre aberto: dinheiro mostra as notas e o 'devolver R$ x'; o T
   await waitFor(() => $("#np-cash-first"), "o dinheiro nao abriu as notas");
   await click($$(".np-cash .np-chip").find((element) => element.textContent === "R$ 50"));
   // Nada recolhe em resumo: as opcoes e as notas ficam.
-  assert.equal($(".np-pay-sum"), null, "a forma recolheu em resumo");
+  assert.ok($(".np-pay-sum") === null, "a forma recolheu em resumo");
   assert.ok($(".np-payopts") && $("#np-cash-first"), "as opcoes sumiram");
   assert.match($(".np-payopt[aria-checked='true']").textContent, /novoPedido\.pay\.cash/);
   assert.match($("#np-change").textContent, /novoPedido\.pay\.giveBack/);
-  assert.equal($(".np-chg"), null, "o troco voltou a ser o numero grande");
+  assert.ok($(".np-chg") === null, "o troco voltou a ser o numero grande");
   assert.ok($("#np-total"), "o total grande sumiu");
   // Tocar de novo no Dinheiro (radio ja marcado) nao apaga a nota escolhida.
   await click(button("novoPedido.pay.cash"));
@@ -135,7 +135,7 @@ test("pagamento sempre aberto: dinheiro mostra as notas e o 'devolver R$ x'; o T
   // Cartao cobrando agora: credito ou debito, no lugar das notas.
   await click(button("novoPedido.pay.card"));
   await waitFor(() => $("#np-card-first"), "o cartao nao perguntou credito ou debito");
-  assert.equal($("#np-cash-first"), null);
+  assert.ok($("#np-cash-first") === null);
   // Depois: "vai pagar com", opcional.
   await click(button("novoPedido.pay.later"));
   await waitFor(() => $("#np-later-dinheiro"), "o Depois nao perguntou como vai pagar");
@@ -168,12 +168,12 @@ test("entrega: o resumo tracejado com o F2; o F2 volta ao passo 1 a partir dos i
   assert.match($("#np-who-sum .npk-kbd").textContent, /novoPedido\.sheet\.f2/);
   await click($("#np-skip"));
   await waitFor(() => tile("Batata Trufada"), "Itens primeiro nao foi ao cardapio");
-  assert.equal($("#np-phone"), null);
+  assert.ok($("#np-phone") === null);
   await key($("#np-search"), { key: "F2" });
   await waitFor(() => $("#np-phone"), "o F2 nao abriu o passo 1");
   // A entrega pede a forma (obrigatoria), com o Vale so com a configuracao.
   assert.match($(".npk-payh").textContent, /novoPedido\.pay\.required/);
-  assert.equal(button("novoPedido.pay.voucher"), undefined);
+  assert.ok(button("novoPedido.pay.voucher") === undefined);
   await view.unmount();
 });
 
@@ -187,7 +187,7 @@ test("Ajustes em folha sobre o trilho e o cardapio, com a comanda a vista; Volta
   await click($("#np-adj-btn"));
   await waitFor(() => $(".npf #aj-back"), "os Ajustes nao abriram em folha");
   assert.ok($(".np-col.npf-col"), "a folha nao e a coluna do corpo");
-  assert.equal($(".npc-rail"), null, "o trilho ficou ao lado da folha");
+  assert.ok($(".npc-rail") === null, "o trilho ficou ao lado da folha");
   assert.ok(comanda()?.classList.contains("npk"), "a comanda saiu de vista");
   assert.match($(".npf-t").textContent, /novoPedido\.adjust\.title/);
   assert.ok($(".npf-esc"), "a folha nao mostra o Esc");

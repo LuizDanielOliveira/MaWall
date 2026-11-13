@@ -191,7 +191,7 @@ test("43: sem filial ativa, 'Novo pedido' fica desabilitado e diz por que; a tec
       window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "n", bubbles: true, cancelable: true }));
     });
     await flush();
-    assert.equal(seen.modal, null, "a tecla N abriu o modal sem filial");
+    assert.ok(seen.modal === null, "a tecla N abriu o modal sem filial");
   } finally {
     await view.unmount();
     client.clear();

@@ -37,7 +37,7 @@ test("57: Enter no chip leva o foco ao '+'; Enter soma um; Esc devolve o foco ao
   await waitFor(() => document.activeElement?.classList.contains("np-qp"), "o foco nao foi ao '+'");
   await click(document.activeElement);
   await waitFor(() => /novoPedido\.cart\.qty Batata Trufada 2/.test($(".np-lines .np-qbtn")?.getAttribute("aria-label") ?? ""), "o Enter no '+' nao somou um");
-  assert.equal($(".np-removed"), null, "o item foi tirado");
+  assert.ok($(".np-removed") === null, "o item foi tirado");
   await key(document.activeElement, { key: "Escape" });
   await waitFor(() => document.activeElement?.classList.contains("np-qbtn"), "o Esc nao devolveu o foco ao chip");
   assert.equal(np.calls.direct.length, 0);
@@ -50,7 +50,7 @@ test("Comanda viva: o '- qtd +' sempre a vista; no 1 o '-' e a lixeira (com Desf
   await click(tile("Batata Trufada"));
   const group = () => $(".np-lines .npk-st[role='group']");
   await waitFor(group, "a linha nao entrou com o -/+ a vista");
-  assert.equal($(".np-lines .np-qbtn"), null, "o chip que abre o -/+ voltou");
+  assert.ok($(".np-lines .np-qbtn") === null, "o chip que abre o -/+ voltou");
   assert.match(group().getAttribute("aria-label"), /novoPedido\.cart\.qtyGroup Batata Trufada 1/);
   // No 1, o "-" e a lixeira.
   assert.equal($(".np-lines .np-qm").getAttribute("data-v"), "danger");
@@ -70,7 +70,7 @@ test("Comanda viva: o '- qtd +' sempre a vista; no 1 o '-' e a lixeira (com Desf
   // Delete tira a linha, com o Desfazer de sempre.
   await key($(".np-lines .np-qp"), { key: "Delete" });
   await waitFor(() => $("#np-undo-line"), "o Desfazer da linha nao apareceu");
-  assert.equal($(".np-lines .np-line[data-k]"), null);
+  assert.ok($(".np-lines .np-line[data-k]") === null);
   await click($("#np-undo-line"));
   await waitFor(() => group(), "o Desfazer nao trouxe a linha");
   assert.match(group().getAttribute("aria-label"), /qtyGroup Batata Trufada 2/);

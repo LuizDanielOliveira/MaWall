@@ -53,7 +53,7 @@ test("78: trocar 'Cobrar agora' por 'Depois' nao apaga a forma; sem troco no bal
   assert.equal($("#np-later-cartao").getAttribute("aria-pressed"), "true", "o Depois apagou a forma escolhida");
   // Loja sem troco no balcao: dinheiro no Cobrar depois nao pergunta a nota.
   await click($("#np-later-dinheiro"));
-  assert.equal($(".np-laterhow .np-cash"), null);
+  assert.ok($(".np-laterhow .np-cash") === null);
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.deepEqual(np.calls.direct[0].body.payment, { paymentIntent: "CASH_ON_DELIVERY", cashTenderedCents: null });
@@ -107,7 +107,7 @@ test("33: retirada numa loja sem troco: dinheiro fecha na hora e a comanda diz v
   await waitFor(() => tile("Batata Trufada"));
   await click(tile("Batata Trufada"));
   await click(button("novoPedido.pay.cash"));
-  assert.equal($(".np-cash"), null, "perguntou um troco que a loja nao registra");
+  assert.ok($(".np-cash") === null, "perguntou um troco que a loja nao registra");
   if (DESENHO_NOVO) assert.match($(".np-payopt[aria-checked='true']").textContent, /novoPedido\.pay\.cash/);
   else assert.match($(".np-pay-sum").textContent, /novoPedido\.pay\.sumPickupCash/);
   await click($(".np-primary"));

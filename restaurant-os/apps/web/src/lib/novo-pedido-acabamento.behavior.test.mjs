@@ -395,7 +395,7 @@ test("4 (retirada): a lista vinda do Nome nao vem marcada e o Enter segue; com o
   await input($("#np-who-name"), "Ana");
   await settle(300);
   await waitFor(() => $(".np-sugcard .np-pop-item"), "a busca pelo nome nao listou");
-  assert.equal($(".np-sugcard [aria-selected='true']"), null, "a lista do Nome veio com um marcado");
+  assert.ok($(".np-sugcard [aria-selected='true']") === null, "a lista do Nome veio com um marcado");
   await key($("#np-who-name"), { key: "Enter" });
   await waitFor(() => tile("Batata Trufada"), "o Enter no Nome nao seguiu aos itens");
   // Comanda viva: o proprio campo no cartao da comanda (sem resumo).
@@ -408,7 +408,7 @@ test("4 (retirada): a lista vinda do Nome nao vem marcada e o Enter segue; com o
   await input($("#np-who-phone"), "15996302214");
   await input($("#np-who-name"), "Mar");
   await settle(300);
-  assert.equal($(".np-sugcard"), null, "o Nome buscou com o telefone completo digitado");
+  assert.ok($(".np-sugcard") === null, "o Nome buscou com o telefone completo digitado");
   await view.unmount();
 });
 
@@ -439,11 +439,11 @@ test("68: observacao aberta: o pagamento vira uma linha; 'Trocar' e a falta da f
   await waitFor(() => $("#np-note"), "a observacao nao abriu");
   await input($("#np-note"), "Separar os molhos");
   assert.ok($("#np-pay-compact"), "o pagamento continuou inteiro com a observacao aberta");
-  assert.equal($(".np-payopts"), null);
+  assert.ok($(".np-payopts") === null);
   assert.match($("#np-pay-compact").textContent, /novoPedido\.conferir\.payLater/);
   await click($("#np-pay-compact #np-pay-first"));
   await waitFor(() => $(".np-payopts"), "o 'Trocar' nao voltou as opcoes");
-  assert.equal($("#np-note"), null, "a observacao continuou aberta");
+  assert.ok($("#np-note") === null, "a observacao continuou aberta");
   // Cobrar agora em dinheiro, sem o valor: a falta leva ao valor e fecha a observacao.
   await click(button("novoPedido.pay.cash"));
   await click($("#np-note-btn"));
@@ -451,7 +451,7 @@ test("68: observacao aberta: o pagamento vira uma linha; 'Trocar' e a falta da f
   assert.equal($("#np-note").value, "Separar os molhos", "o texto da observacao se perdeu");
   await click($(".np-primary"));
   await waitFor(() => document.activeElement?.id === "np-cash-first", "a falta do valor nao levou as notas");
-  assert.equal($("#np-note"), null);
+  assert.ok($("#np-note") === null);
   assert.equal(np.calls.direct.length, 0);
   await view.unmount();
 });

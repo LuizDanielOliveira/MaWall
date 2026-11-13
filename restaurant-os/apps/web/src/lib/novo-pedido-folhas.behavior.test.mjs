@@ -79,8 +79,8 @@ test("entrega: o passo 1 e a folha 'Cliente e endereco' sobre o trilho e o carda
   assert.ok($(".npf-h #np-skip"), "o 'Itens primeiro' nao esta no cabecalho");
   assert.match($("#np-skip").textContent, /novoPedido\.sheet\.itemsFirst/);
   assert.ok($(".npf-esc"), "a folha nao mostra o Esc");
-  assert.equal($(".np-prog"), null, "a barra de passos voltou");
-  assert.equal($(".npc-rail"), null, "o trilho ficou ao lado da folha");
+  assert.ok($(".np-prog") === null, "a barra de passos voltou");
+  assert.ok($(".npc-rail") === null, "o trilho ficou ao lado da folha");
   assert.ok(comanda()?.classList.contains("npk"), "a comanda saiu de vista");
   // Formulario a esquerda e o mapa a direita (com a faixa das zonas por cima).
   assert.ok($(".npe .np-s1-form #np-phone") && $(".npe .np-s1-side .np-map"), "o formulario e o mapa nao estao lado a lado");
@@ -89,7 +89,7 @@ test("entrega: o passo 1 e a folha 'Cliente e endereco' sobre o trilho e o carda
   assert.match($(".npf-sum").textContent, /novoPedido\.missing\.label/);
   const next = $("#np-sheet-next");
   assert.ok(next?.hasAttribute("data-need"), "o botao do rodape nao disse que falta algo");
-  assert.equal($("#np-go-menu"), null, "'Pronto, escolher itens' apareceu com o cliente incompleto");
+  assert.ok($("#np-go-menu") === null, "'Pronto, escolher itens' apareceu com o cliente incompleto");
   await click(next);
   await waitFor(() => ["np-phone", "np-name"].includes(document.activeElement?.id), "o botao do rodape nao levou ao campo");
   assert.ok($("#np-phone"), "o botao do rodape fechou a folha");
@@ -118,7 +118,7 @@ test("entrega: a faixa sobre o mapa: confirmar, e a taxa com km e previsao; pron
   assert.match($("#np-go-menu").textContent, /novoPedido\.sheet\.ready/);
   await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"), "o rodape nao levou aos itens");
-  assert.equal($(".npf"), null);
+  assert.ok($(".npf") === null);
   await view.unmount();
 });
 
@@ -150,7 +150,7 @@ test("entrega: fora da area na faixa: 'Virar retirada' sempre; 'Entregar mesmo a
     assert.equal($(".npe-band").getAttribute("data-tone"), "out");
     const force = button("novoPedido.entrega.force", $(".npe-band"));
     if (!outOfRange) {
-      assert.equal(force, undefined, "liberou sem a permissao");
+      assert.ok(force === undefined, "liberou sem a permissao");
       assert.match($(".npe-band").textContent, /novoPedido\.entrega\.managerOnly/);
     } else {
       await click(force);
@@ -170,7 +170,7 @@ test("mesa: 'Qual mesa?' em folha com a contagem; ladrilhos grandes; 'Lancar nes
   assert.match($(".npf-tag").textContent, /novoPedido\.sheet\.tablesCount 3 2/);
   assert.ok($(".np-mesa.npt"), "a grade nao e a da folha (ladrilhos grandes)");
   assert.ok($(".npf-h #np-skip"), "o 'Itens primeiro' nao esta no cabecalho");
-  assert.equal($("#np-go-menu"), null, "'Lancar' apareceu sem mesa escolhida");
+  assert.ok($("#np-go-menu") === null, "'Lancar' apareceu sem mesa escolhida");
   assert.match($(".npf-sum").textContent, /novoPedido\.missing\.label/);
   await click(tableTile("01"));
   await waitFor(() => $("#np-go-menu"), "faltou o 'Lancar nesta mesa'");
@@ -181,7 +181,7 @@ test("mesa: 'Qual mesa?' em folha com a contagem; ladrilhos grandes; 'Lancar nes
   assert.ok($(".np-mesa-side #np-people-more"), "as pessoas sairam do lado da mesa");
   await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"), "nao seguiu aos itens");
-  assert.equal($(".npf"), null);
+  assert.ok($(".npf") === null);
   await view.unmount();
 });
 
@@ -212,7 +212,7 @@ test("sem onCreated: o modal fecha sozinho com o pedido, como sempre", novo, asy
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.equal(np.outcomes[0].kind, "created");
-  assert.equal($(".npd"), null, "a tela 'Pedido criado' apareceu sem o host pedir");
+  assert.ok($(".npd") === null, "a tela 'Pedido criado' apareceu sem o host pedir");
   await view.unmount();
 });
 
@@ -373,7 +373,7 @@ test("com onCreated e cobrar agora: a tela so vem depois do recebimento (com o t
   await click(button("novoPedido.pay.debit"));
   await click($(".np-primary"));
   await waitFor(() => $("#np-retry-pay"), "a falha do pagamento nao apareceu");
-  assert.equal($(".npd"), null, "a falha virou 'Pedido criado'");
+  assert.ok($(".npd") === null, "a falha virou 'Pedido criado'");
   assert.equal(created.length, 0);
   await click($("#np-pay-later"));
   await waitOutcome(np, 1);
@@ -389,7 +389,7 @@ test("o texto de apoio da forma volta numa linha sob os botoes (Pix, Cartao)", n
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Batata Trufada"));
-  assert.equal($("#np-pay-text"), null);
+  assert.ok($("#np-pay-text") === null);
   await click(button("novoPedido.pay.pix"));
   await waitFor(() => $("#np-pay-text"), "o texto do Pix nao apareceu");
   assert.match($("#np-pay-text").textContent, /novoPedido\.pay\.sumPix/);

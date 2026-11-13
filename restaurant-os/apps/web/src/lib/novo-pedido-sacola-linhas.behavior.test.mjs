@@ -77,9 +77,9 @@ testSacola("M2: com 5 itens, a forma vira uma linha e as 5 linhas ficam a vista 
   for (const item of FIVE) await click(tile(item.name));
   await settle(60);
   await waitFor(() => $("#np-pay-compact"), "a forma nao virou uma linha");
-  assert.equal($(".np-pay"), null);
+  assert.ok($(".np-pay") === null);
   assert.equal(visibleLines(), 5, "a sacola nao mostrou as 5 linhas");
-  assert.equal($(".np-more"), null, "sobrou o 'N acima'");
+  assert.ok($(".np-more") === null, "sobrou o 'N acima'");
   // A linha diz a forma de agora (cobrar depois, o padrao do balcao).
   assert.match($("#np-pay-compact").textContent, /novoPedido\.conferir\.payLater/);
   await view.unmount();
@@ -98,7 +98,7 @@ testSacola("M2: 'Trocar' abre a forma inteira enquanto o operador mexe nela; sai
   await click(button("novoPedido.pay.pix"));
   // O foco segue na forma (o "Trocar" do resumo); enquanto isso ela e inteira.
   await waitFor(() => $(".np-paywrap")?.contains(document.activeElement), "o foco saiu da forma");
-  assert.equal($("#np-pay-compact"), null);
+  assert.ok($("#np-pay-compact") === null);
   tile("Coca-Cola Lata").focus();
   await settle(60);
   await waitFor(() => $("#np-pay-compact"), "a forma nao voltou a ser a linha");
@@ -114,7 +114,7 @@ testSacola("M2: com 2 itens a lista cabe: a forma fica inteira", async () => {
   await click(tile("Onion Rings"));
   await settle(60);
   assert.ok($(".np-payopts"), "a forma encolheu sem precisar");
-  assert.equal($("#np-pay-compact"), null);
+  assert.ok($("#np-pay-compact") === null);
   assert.equal(visibleLines(), 2);
   await view.unmount();
 });

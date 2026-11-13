@@ -58,8 +58,8 @@ test("vale com 'Cobrar agora' (vindo da entrega): o balcao cria e recebe o vale 
     // Comanda viva (pagamento sempre aberto): o Vale e so da entrega; no
     // balcao a forma volta a vazia e o Vale nao vira um quinto botao.
     await waitFor(() => $(".np-pay .np-payopts"), "o pagamento do balcao nao abriu");
-    assert.equal(button("novoPedido.pay.voucher"), undefined, "o Vale apareceu no balcao");
-    assert.equal($(".np-pay .np-payopt[aria-checked='true']"), null, "a forma da entrega ficou marcada no balcao");
+    assert.ok(button("novoPedido.pay.voucher") === undefined, "o Vale apareceu no balcao");
+    assert.ok($(".np-pay .np-payopt[aria-checked='true']") === null, "a forma da entrega ficou marcada no balcao");
     await view.unmount();
     return;
   }
@@ -210,7 +210,7 @@ for (const ambiguous of ["10.5", "50.50"]) {
     await settle(60);
     assert.equal(np.calls.direct.length, 0, "criou o pedido com um valor ambiguo");
     assert.equal(np.calls.payments.length, 0, "cobrou um valor ambiguo");
-    assert.equal(document.activeElement, $("#np-cash-other"), "o Falta nao levou ao campo recusado");
+    assert.ok(document.activeElement === $("#np-cash-other"), "o Falta nao levou ao campo recusado");
     await view.unmount();
   });
 }
