@@ -283,7 +283,8 @@ test("'2 coca' + Enter poe 2; o destacado leva '2x' e a dica diz 'Enter adiciona
   const lines = $$(".np-cart .np-line");
   assert.equal(lines.length, 1);
   assert.match(lines[0].textContent, /Coca-Cola Lata/);
-  assert.match(lines[0].textContent, /\b2\b/);
+  // A quantidade: o "2x" (abaixo de 1280) ou o "- 2 +" da Comanda viva.
+  assert.match(lines[0].querySelector(".npk-q, .np-qty")?.textContent ?? "", /^2/);
   await input(search, "coca");
   assert.equal(card("coca").querySelector(".np-q")?.textContent, "2");
   assert.ok(!card("coca").querySelector(".npc-pre"), "sem quantidade, sem o '1x'");

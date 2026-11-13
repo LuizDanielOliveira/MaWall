@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, DESENHO_NOVO, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * A SACOLA CABE INTEIRA A 1280 x 640 (portao do segundo construtor, 09/11/2026).
@@ -83,6 +83,15 @@ const lines = () => $(".np-lines");
 
 const TWO = [product("coca", "Coca-Cola Lata", 800), product("onion", "Onion Rings", 2400)];
 
+/**
+ * O encaixe sem rolagem da Sacola (a forma que vira linha, o "N acima") so
+ * existe abaixo de 1280 px; na Comanda viva as linhas ROLAM (decisao 7) e a
+ * forma fica sempre aberta (`novo-pedido-comanda.behavior`). A 1024 px
+ * (`abaixo-1280-suites-3`) estes casos seguem valendo inteiros.
+ */
+const testSacola = (name, fn) =>
+  test(name, { skip: DESENHO_NOVO ? "Comanda viva: as linhas rolam (novo-pedido-comanda.behavior)" : false }, fn);
+
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
@@ -93,7 +102,7 @@ test.afterEach(async () => {
   await unmountAll();
 });
 
-test("1280 x 640, sacola vazia: a forma vira uma linha, o desenho cabe inteiro e nada estoura (antes: 32 px cortados)", async () => {
+testSacola("1280 x 640, sacola vazia: a forma vira uma linha, o desenho cabe inteiro e nada estoura (antes: 32 px cortados)", async () => {
   const np = setupNovoPedido({ products: TWO });
   const view = await np.open();
   await settle(60);
@@ -105,7 +114,7 @@ test("1280 x 640, sacola vazia: a forma vira uma linha, o desenho cabe inteiro e
   await view.unmount();
 });
 
-test("com a forma aberta (Trocar) e a sacola vazia, o desenho sai inteiro, sem corte; saindo da forma, ele volta", async () => {
+testSacola("com a forma aberta (Trocar) e a sacola vazia, o desenho sai inteiro, sem corte; saindo da forma, ele volta", async () => {
   const np = setupNovoPedido({ products: TWO });
   const view = await np.open();
   await waitFor(() => $("#np-pay-compact"), "a forma nao virou uma linha");
@@ -124,7 +133,7 @@ test("com a forma aberta (Trocar) e a sacola vazia, o desenho sai inteiro, sem c
   await view.unmount();
 });
 
-test("dinheiro sem valor numa janela baixa: a forma fica inteira, a Observacao cede e nada estoura (antes: 70 px cortados)", async () => {
+testSacola("dinheiro sem valor numa janela baixa: a forma fica inteira, a Observacao cede e nada estoura (antes: 70 px cortados)", async () => {
   room = 240;
   const np = setupNovoPedido({ products: TWO });
   const view = await np.open();
@@ -151,7 +160,7 @@ test("dinheiro sem valor numa janela baixa: a forma fica inteira, a Observacao c
   await view.unmount();
 });
 
-test("bem baixa: sem o desenho da sacola vazia; o primeiro item volta a segurar a altura de uma linha inteira", async () => {
+testSacola("bem baixa: sem o desenho da sacola vazia; o primeiro item volta a segurar a altura de uma linha inteira", async () => {
   room = 120;
   const np = setupNovoPedido({ products: TWO });
   const view = await np.open();
@@ -168,7 +177,7 @@ test("bem baixa: sem o desenho da sacola vazia; o primeiro item volta a segurar 
   await view.unmount();
 });
 
-test("com espaco de sobra, nada cede: forma inteira, desenho e Observacao", async () => {
+testSacola("com espaco de sobra, nada cede: forma inteira, desenho e Observacao", async () => {
   room = 400;
   const np = setupNovoPedido({ products: TWO });
   const view = await np.open();

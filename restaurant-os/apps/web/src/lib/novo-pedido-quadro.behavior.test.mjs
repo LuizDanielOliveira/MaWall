@@ -601,7 +601,8 @@ const B1_CHANNELS = {
     await click(button("novoPedido.channel.retirada"));
     await waitFor(() => $("#np-who-phone"), "o passo 1 da retirada nao abriu");
     await input($("#np-who-phone"), "Marcos");
-    await click($("#np-go-menu") ?? $("#np-skip"));
+    // Comanda viva: a retirada nao tem passo 1 (o cardapio ja esta a vista).
+    if ($("#np-go-menu") ?? $("#np-skip")) await click($("#np-go-menu") ?? $("#np-skip"));
     await waitFor(() => tile("Smash Duplo"), "a retirada nao seguiu para os itens");
     return { view, sent: () => np.calls.direct.length };
   },

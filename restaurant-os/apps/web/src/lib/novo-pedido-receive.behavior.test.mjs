@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, DESENHO_NOVO, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * "COBRAR AGORA" NO BALCAO (W2, 08/11/2026).
@@ -43,8 +43,16 @@ test("dinheiro: cria, recebe nas duas chamadas e o troco e o numero grande", asy
   const np = setupNovoPedido({ directResults: [{ bill: BILL }] });
   const view = await np.open();
   await chargeCash(np, "R$ 50");
-  assert.match($(".np-chg").textContent, /novoPedido\.totals\.change/);
-  assert.match($(".np-chg").textContent, /R\$ 21,10/);
+  if (DESENHO_NOVO) {
+    // Comanda viva (decisao 8): o grande e o TOTAL; o troco e "devolver R$ x" na linha do dinheiro.
+    assert.equal($(".np-chg"), null, "o troco voltou a ser o numero grande");
+    assert.match($("#np-total").textContent, /R\$ 28,90/);
+    assert.match($("#np-change").textContent, /novoPedido\.pay\.giveBack/);
+    assert.match($("#np-change").textContent, /R\$ 21,10/);
+  } else {
+    assert.match($(".np-chg").textContent, /novoPedido\.totals\.change/);
+    assert.match($(".np-chg").textContent, /R\$ 21,10/);
+  }
   assert.match($(".np-primary").textContent, /novoPedido\.primary\.chargeAndProduce/);
   await click($(".np-primary"));
   await waitOutcome(np, 1, "nao terminou de receber");

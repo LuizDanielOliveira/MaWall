@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * DINHEIRO E REGRAS DA FILIAL NO NOVO PEDIDO (revisao W0-W3, achados 22, 23,
@@ -54,7 +54,14 @@ test("vale com 'Cobrar agora' (vindo da entrega): o balcao cria e recebe o vale 
   await waitFor(() => button("novoPedido.pay.voucher"), "o vale nao apareceu na entrega");
   await click(button("novoPedido.pay.voucher"));
   await click(button("novoPedido.channel.balcao"));
-  await waitFor(() => /novoPedido\.pay\.sumVoucher/.test($(".np-pay")?.textContent ?? ""), "o balcao nao disse que e vale");
+  // Comanda viva: a forma fica aberta, com o Vale marcado (sem o resumo).
+  await waitFor(
+    () =>
+      DESENHO_NOVO
+        ? /novoPedido\.pay\.voucher/.test($(".np-pay .np-payopt[aria-checked='true']")?.textContent ?? "")
+        : /novoPedido\.pay\.sumVoucher/.test($(".np-pay")?.textContent ?? ""),
+    "o balcao nao disse que e vale",
+  );
   await click($(".np-primary"));
   await waitOutcome(np, 1, "nao terminou de receber o vale");
   assert.equal(np.calls.direct[0].body.payment.paymentIntent, "VOUCHER_ON_DELIVERY");
@@ -102,7 +109,8 @@ test("entrega sem o preparo do servidor: nada de horario prometido ('Chega ~'); 
     await click($("#np-addrlist .np-pop-item"));
     await click($("#np-confirm"));
     await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
-    const text = $(".np-extras")?.textContent ?? "";
+    // Comanda viva: a previsao mora no rotulo do cartao "para quem".
+    const text = $(DESENHO_NOVO ? ".npk-wt" : ".np-extras")?.textContent ?? "";
     if (prepMinutes) assert.match(text, /novoPedido\.extras\.arrives/, "com o preparo, o horario devia aparecer");
     else {
       assert.doesNotMatch(text, /novoPedido\.extras\.arrives/, "prometeu horario sem o preparo do servidor");

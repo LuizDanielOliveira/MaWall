@@ -78,7 +78,8 @@ test("20/30: telefone sem DDD (9 digitos) vai no corpo como digitado; comecado (
   await click($(".np-primary"));
   assert.equal(np.calls.direct.length, 0, "saiu com telefone pela metade, calado");
   assert.match($("#np-falta").textContent, /novoPedido\.missing\.phoneShort/);
-  await click($("#np-who-sum"));
+  // Comanda viva: o telefone mora no cartao da comanda (sem passo 1).
+  if (!DESENHO_NOVO) await click($("#np-who-sum"));
   await waitFor(() => $("#np-who-phone"));
   await input($("#np-who-phone"), "998124410");
   await key($("#np-who-phone"), { key: "Enter" });
@@ -397,10 +398,12 @@ test("4 (retirada): a lista vinda do Nome nao vem marcada e o Enter segue; com o
   assert.equal($(".np-sugcard [aria-selected='true']"), null, "a lista do Nome veio com um marcado");
   await key($("#np-who-name"), { key: "Enter" });
   await waitFor(() => tile("Batata Trufada"), "o Enter no Nome nao seguiu aos itens");
-  assert.match($("#np-who-sum").textContent, /Ana/);
-  assert.doesNotMatch($("#np-who-sum").textContent, /Mariana/, "o Enter aceitou um cliente que ninguem escolheu");
+  // Comanda viva: o proprio campo no cartao da comanda (sem resumo).
+  const who = () => (DESENHO_NOVO ? $("#np-who-name").value : $("#np-who-sum").textContent);
+  assert.match(who(), /Ana/);
+  assert.doesNotMatch(who(), /Mariana/, "o Enter aceitou um cliente que ninguem escolheu");
   // Telefone completo digitado: o Nome nao busca.
-  await click($("#np-who-sum"));
+  if (!DESENHO_NOVO) await click($("#np-who-sum"));
   await waitFor(() => $("#np-who-phone"));
   await input($("#np-who-phone"), "15996302214");
   await input($("#np-who-name"), "Mar");
@@ -461,7 +464,15 @@ test("B8 (critico): o passo 1 da retirada diz 'Para quem' uma vez e a dica uma v
   const text = $(".np-modal").textContent;
   const count = (needle) => text.split(needle).length - 1;
   assert.equal(count("novoPedido.who.pickupHelp"), 1, "a dica 'Um dos dois basta' saiu mais de uma vez");
-  assert.equal(count("novoPedido.who.forWhomPickup"), 1, "'Para quem · nome ou telefone' repetido");
-  assert.match($("#np-who-sum").textContent, /novoPedido\.who\.pickupTitle/);
+  if (DESENHO_NOVO) {
+    // Comanda viva: sem passo 1; o cartao da comanda diz "Quem retira" e a previsao, uma vez.
+    assert.equal(count("novoPedido.who.forWhomPickup"), 0, "o rotulo do passo 1 voltou");
+    assert.equal(count("novoPedido.who.pickupTitle"), 1, "'Quem retira' repetido");
+    assert.match($(".npk-wt").textContent, /novoPedido\.who\.pickupTitle/);
+    assert.match($(".npk-wt").textContent, /novoPedido\.extras\.ready/);
+  } else {
+    assert.equal(count("novoPedido.who.forWhomPickup"), 1, "'Para quem · nome ou telefone' repetido");
+    assert.match($("#np-who-sum").textContent, /novoPedido\.who\.pickupTitle/);
+  }
   await view.unmount();
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, DESENHO_NOVO, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * M2 (critico, 09/11/2026): A SACOLA MOSTRA PELO MENOS 4 LINHAS.
@@ -51,6 +51,15 @@ const FIVE = [
   product("mandioca", "Mandioca Frita", 2300),
 ];
 
+/**
+ * O encaixe sem rolagem da Sacola (a forma que vira linha, o "N acima") so
+ * existe abaixo de 1280 px; na Comanda viva as linhas ROLAM (decisao 7) e a
+ * forma fica sempre aberta (`novo-pedido-comanda.behavior`). A 1024 px
+ * (`abaixo-1280-suites-3`) estes casos seguem valendo inteiros.
+ */
+const testSacola = (name, fn) =>
+  test(name, { skip: DESENHO_NOVO ? "Comanda viva: as linhas rolam (novo-pedido-comanda.behavior)" : false }, fn);
+
 test.beforeEach(() => {
   clearHeld();
   document.body.innerHTML = "";
@@ -62,7 +71,7 @@ test.afterEach(async () => {
 
 const visibleLines = () => $$(".np-lines [data-line]:not([data-off])").length;
 
-test("M2: com 5 itens, a forma vira uma linha e as 5 linhas ficam a vista (antes: 2 e '3 acima')", async () => {
+testSacola("M2: com 5 itens, a forma vira uma linha e as 5 linhas ficam a vista (antes: 2 e '3 acima')", async () => {
   const np = setupNovoPedido({ products: FIVE });
   const view = await np.open();
   for (const item of FIVE) await click(tile(item.name));
@@ -76,7 +85,7 @@ test("M2: com 5 itens, a forma vira uma linha e as 5 linhas ficam a vista (antes
   await view.unmount();
 });
 
-test("M2: 'Trocar' abre a forma inteira enquanto o operador mexe nela; saindo, volta a linha", async () => {
+testSacola("M2: 'Trocar' abre a forma inteira enquanto o operador mexe nela; saindo, volta a linha", async () => {
   const np = setupNovoPedido({ products: FIVE });
   const view = await np.open();
   for (const item of FIVE) await click(tile(item.name));
@@ -98,7 +107,7 @@ test("M2: 'Trocar' abre a forma inteira enquanto o operador mexe nela; saindo, v
   await view.unmount();
 });
 
-test("M2: com 2 itens a lista cabe: a forma fica inteira", async () => {
+testSacola("M2: com 2 itens a lista cabe: a forma fica inteira", async () => {
   const np = setupNovoPedido({ products: FIVE });
   const view = await np.open();
   await click(tile("Coca-Cola Lata"));
@@ -110,7 +119,7 @@ test("M2: com 2 itens a lista cabe: a forma fica inteira", async () => {
   await view.unmount();
 });
 
-test("M2: o que falta da forma a deixa inteira, mesmo apertada (o Falta leva as opcoes)", async () => {
+testSacola("M2: o que falta da forma a deixa inteira, mesmo apertada (o Falta leva as opcoes)", async () => {
   const np = setupNovoPedido({ products: FIVE });
   const view = await np.open();
   for (const item of FIVE) await click(tile(item.name));

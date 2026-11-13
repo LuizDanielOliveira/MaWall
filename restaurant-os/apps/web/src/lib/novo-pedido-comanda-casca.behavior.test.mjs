@@ -53,7 +53,7 @@ test("os tres trilhos chapados: trilho | cardapio | comanda, colunas do corpo; o
   assert.ok(body, "o corpo da Comanda viva sumiu");
   assert.ok(body.hasAttribute("data-rail"), "o corpo nao sabe que tem trilho");
   const columns = [...body.children].map((element) => element.className);
-  assert.deepEqual(columns, ["npc-rail", "np-col np-work", "np-col np-cart"], "as tres colunas fora de ordem");
+  assert.deepEqual(columns, ["npc-rail", "np-col np-work", "np-col np-cart npk"], "as tres colunas fora de ordem");
   const work = $(".np-body.npc > .np-work");
   assert.ok(work.querySelector(".npc-cat > .npc-work [data-prod]"), "o cardapio fora da coluna dele");
   assert.ok(!work.querySelector(".npc-rail"), "o trilho ficou dentro do cardapio");

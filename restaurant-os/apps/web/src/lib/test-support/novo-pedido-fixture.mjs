@@ -405,6 +405,12 @@ export const builder = () => document.querySelector(".np-build, .npm");
 export const choice = () =>
   document.querySelector(".np-build .np-chip, .npm [data-flv], .npm [data-opt]");
 
+/**
+ * A comanda (a coluna da direita): a Sacola de hoje abaixo de 1280 px ou a
+ * Comanda viva (`.npk`, 13/11/2026) de 1280 px para cima.
+ */
+export const comanda = () => document.querySelector("aside.np-cart");
+
 export function button(text, root = document) {
   return [...root.querySelectorAll("button")].find((element) => element.textContent.includes(text));
 }

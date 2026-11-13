@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * A ENTREGA DENTRO DO "NOVO PEDIDO" (W3, 09/11/2026).
@@ -307,7 +307,8 @@ test("fora da area: 'Virar retirada' mantem a sacola; sem permissao, so gerente 
   await click($("#np-out-first"));
   assert.equal($(".np-seg [aria-checked='true']").textContent.includes("novoPedido.channel.retirada"), true);
   assert.match($(".np-lines").textContent, /Coca-Cola Lata/);
-  assert.match($("#np-who-sum").textContent, /Juliana Prado/, "virar retirada perdeu o nome");
+  // Comanda viva: a retirada mostra o nome no proprio campo do cartao da comanda.
+  assert.match(DESENHO_NOVO ? $("#np-who-name").value : $("#np-who-sum").textContent, /Juliana Prado/, "virar retirada perdeu o nome");
   await view.unmount();
 });
 

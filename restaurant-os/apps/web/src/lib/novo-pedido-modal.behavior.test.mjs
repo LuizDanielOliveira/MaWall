@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, choice, clearHeld, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, choice, clearHeld, DESENHO_NOVO, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+
+/** O nome para chamar do balcao: recolhido abaixo de 1280 px; aberto na Comanda viva. */
+async function openCallName() {
+  if (!DESENHO_NOVO) await click(button("novoPedido.who.callName"));
+}
 
 /*
  * O MODAL "NOVO PEDIDO" MONTADO DE VERDADE (W1, 08/11/2026).
@@ -93,7 +98,7 @@ test("fechar vazio nao guarda nada; fechar com conteudo guarda e retomar devolve
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Batata Trufada"));
-  await click(button("novoPedido.who.callName"));
+  await openCallName();
   await input($("#np-who-name"), "Rita");
   await click($("#np-close"));
   assert.deepEqual(np.outcomes, [{ kind: "held" }]);
@@ -126,12 +131,14 @@ test("trocar de canal nunca apaga: balcao -> retirada -> balcao mantem itens e n
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Coca-Cola Lata"));
-  await click(button("novoPedido.who.callName"));
+  await openCallName();
   await input($("#np-who-name"), "Paulo");
   await click(button("novoPedido.channel.retirada"));
   assert.equal($(".np-seg [aria-checked='true']").textContent.includes("retirada"), true);
-  // No largo a retirada mostra quem retira no resumo da sacola (prototipo).
-  assert.match($("#np-who-sum").textContent, /Paulo/);
+  // No largo a retirada mostra quem retira no resumo da sacola (prototipo); na
+  // Comanda viva, o proprio campo no cartao da comanda.
+  if (DESENHO_NOVO) assert.equal($("#np-who-name").value, "Paulo");
+  else assert.match($("#np-who-sum").textContent, /Paulo/);
   assert.equal($$(".np-lines .np-line").length, 1);
   await click(button("novoPedido.channel.balcao"));
   assert.equal($("#np-who-name").value, "Paulo");
@@ -226,11 +233,17 @@ test("retirada pede nome ou telefone; letras no Telefone vao para o Nome (M5)", 
   await click(button("novoPedido.channel.retirada"));
   // Largo: a retirada abre no passo 1 "Para quem", com o foco no Telefone.
   await waitFor(() => document.activeElement?.id === "np-who-phone", "o passo 1 da retirada nao pos o foco no Telefone");
-  await click($("#np-skip"));
+  // Comanda viva: sem passo 1, o foco vai ao Telefone do cartao da comanda.
+  if (!DESENHO_NOVO) await click($("#np-skip"));
   await waitFor(() => tile("Coca-Cola Lata"));
   await click(tile("Coca-Cola Lata"));
   assert.match($(".np-falta").textContent, /novoPedido\.missing\.nameOrPhone/);
-  await click($("#np-who-sum"));
+  if (DESENHO_NOVO) {
+    // O botao final nunca fica morto: diz o que falta, em tracejado ambar.
+    assert.ok($(".np-primary").hasAttribute("data-need"), "o botao nao mostrou o que falta");
+    assert.match($(".np-primary .npk-need").textContent, /novoPedido\.missing\.nameOrPhone/);
+    assert.equal($("#np-skip"), null, "a retirada ainda tem passo 1 na Comanda viva");
+  } else await click($("#np-who-sum"));
   await waitFor(() => $("#np-who-phone"));
   await input($("#np-who-phone"), "Marcos");
   assert.equal($("#np-who-name").value, "Marcos");
