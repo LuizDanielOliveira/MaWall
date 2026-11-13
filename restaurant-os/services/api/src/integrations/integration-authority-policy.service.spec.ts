@@ -321,6 +321,31 @@ describe('IntegrationAuthorityPolicyService.save', () => {
     expect(view.effects.decisionReason).toBe(AUTHORITY_REASONS.SOR);
   });
 
+  it('recusa a venda completa para a 99Food, e nao grava nada', async () => {
+    const h = buildHarness({ current: null, provider: 'ninetynine-food' });
+
+    await expect(
+      h.service.save(USER as never, 'pub-1', grantAll),
+    ).rejects.toMatchObject({
+      response: { code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE' },
+    });
+    expect(h.creates).toHaveLength(0);
+    expect(h.updates).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('a 99Food aceita espelho e comando assistido', async () => {
+    for (const authorityMode of ['CONTROL_PLANE_READ', 'ASSISTED_WRITE']) {
+      const h = buildHarness({ current: null, provider: 'ninetynine-food' });
+      await h.service.save(USER as never, 'pub-1', {
+        authorityMode: authorityMode as never,
+        reason: 'Homologacao da 99Food: ainda sem venda local.',
+      });
+      expect(h.creates).toHaveLength(1);
+      expect(h.creates[0].authorityMode).toBe(authorityMode);
+    }
+  });
+
   it('atualiza a linha existente escopada por tenant', async () => {
     const h = buildHarness({ current: STORED });
 

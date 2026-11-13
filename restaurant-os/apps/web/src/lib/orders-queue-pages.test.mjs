@@ -17,10 +17,14 @@ const {
   QUEUE_TABS,
   exactQueueCounts,
   groupsOfTab,
+  isViewUnsupported,
   paginateQueue,
   queueGroupsOf,
   searchQueueCount,
   tabOf,
+  viewOfTab,
+  viewQueueCounts,
+  withQueueView,
 } = await import("../components/orders/orders-queue.ts");
 
 const rows = (prefix, count) =>
@@ -174,3 +178,74 @@ test("o numero da aba vem do resumo ou da lista inteira, nunca de uma pagina par
   assert.equal(searchQueueCount(whole), 30);
   assert.equal(searchQueueCount({ agora: 1, agendados: null, concluidos: 29 }), null);
 });
+
+test("com o recorte do servidor, o numero e o total de cada recorte; Agora e Agendados so com todo o open em maos", () => {
+  assert.equal(viewOfTab("agora"), "open");
+  assert.equal(viewOfTab("agendados"), "open");
+  assert.equal(viewOfTab("concluidos"), "done");
+  const agendado = pedido("ag1", "SENT");
+  const groups = [
+    { key: "decidir", orders: [pedido("d1", "CANCELLED")] },
+    { key: "producao", orders: [pedido("a1", "IN_PREPARATION"), pedido("a2", "SENT")] },
+    { key: "agendados", orders: [agendado] },
+    // Um encerrado em maos (de outra fonte) nao conta como aberto.
+    { key: "concluidos", orders: [pedido("c1", "DELIVERED")] },
+  ];
+  // Todo o open em maos (4 de 4): cada aba conta nos grupos; Concluidos e o total de done.
+  assert.deepEqual(
+    viewQueueCounts({ groups, openTotal: 4, doneTotal: 57, openWholeLoaded: false, screenOnly: false }),
+    { agora: 3, agendados: 1, concluidos: 57 },
+  );
+  // O servidor tem 5 abertos e a tela 4 (o encerrado em maos nao completa a conta).
+  assert.deepEqual(
+    viewQueueCounts({ groups, openTotal: 5, doneTotal: 57, openWholeLoaded: false, screenOnly: false }),
+    { agora: null, agendados: null, concluidos: 57 },
+  );
+  // O servidor tem 9 abertos e a tela 4: Agora e Agendados sem numero.
+  assert.deepEqual(
+    viewQueueCounts({ groups, openTotal: 9, doneTotal: 57, openWholeLoaded: false, screenOnly: false }),
+    { agora: null, agendados: null, concluidos: 57 },
+  );
+  // A lista de open inteira na pagina 1 vale sozinha.
+  assert.deepEqual(
+    viewQueueCounts({ groups, openTotal: null, doneTotal: null, openWholeLoaded: true, screenOnly: false }),
+    { agora: 3, agendados: 1, concluidos: null },
+  );
+  // Atalho de tela: o total do servidor nao descreve a tela.
+  assert.deepEqual(
+    viewQueueCounts({ groups, openTotal: 4, doneTotal: 57, openWholeLoaded: false, screenOnly: true }),
+    { agora: null, agendados: null, concluidos: null },
+  );
+  // A marca do recorte viaja com a resposta, e a ausencia vira null.
+  const page = { data: [], total: 3 };
+  assert.deepEqual(withQueueView(page, "done"), { data: [], total: 3, queueView: "done" });
+  assert.equal(withQueueView(page, undefined).queueView, null);
+  assert.ok(!("queueView" in page), "a marca alterou a resposta original");
+});
+
+test("so o 400 do parametro desconhecido e 'API antiga'; outro 400, outro status ou erro de rede, nao", () => {
+  const erro = (status, payload) => Object.assign(new Error("x"), { status, payload });
+  // O corpo do ValidationPipe da API sem `view` (forbidNonWhitelisted).
+  assert.equal(
+    isViewUnsupported(erro(400, { statusCode: 400, message: ["property view should not exist"], error: "Bad Request" })),
+    true,
+  );
+  // Junto de outro parametro recusado, ainda e a API antiga.
+  assert.equal(
+    isViewUnsupported(erro(400, { message: ["property foo should not exist", "property view should not exist"] })),
+    true,
+  );
+  assert.equal(isViewUnsupported(erro(400, { message: "property view should not exist" })), true);
+  // Os 400 do servidor NOVO tem outra causa.
+  assert.equal(isViewUnsupported(erro(400, { code: "ORDER_VIEW_REQUIRES_FROM", message: "O recorte view exige o inicio do periodo (from)." })), false);
+  assert.equal(isViewUnsupported(erro(400, { code: "ORDER_CURSOR_VIEW_UNSUPPORTED", message: "x" })), false);
+  assert.equal(isViewUnsupported(erro(400, { message: ["view must be one of the following values: open, done"] })), false);
+  // Outro parametro desconhecido nao e o `view`.
+  assert.equal(isViewUnsupported(erro(400, { message: ["property foo should not exist"] })), false);
+  // A mesma frase com outro status, sem corpo, ou nada de erro.
+  assert.equal(isViewUnsupported(erro(500, { message: ["property view should not exist"] })), false);
+  assert.equal(isViewUnsupported(erro(400, null)), false);
+  assert.equal(isViewUnsupported(new Error("property view should not exist")), false);
+  assert.equal(isViewUnsupported(null), false);
+});
+

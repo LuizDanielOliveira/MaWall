@@ -39,8 +39,14 @@ globalThis.ResizeObserver ??= class {
   observe() {}
   disconnect() {}
 };
-globalThis.innerWidth = 1366;
-window.innerWidth = 1366;
+// A largura da janela do teste: 1366 (o desenho novo, >= 1280 px) por
+// padrao; `NOVO_PEDIDO_LARGURA=1024` roda a mesma suite no modo largo abaixo
+// de 1280, onde o modal e a producao de 11/11/2026 (a expectativa da main).
+export const LARGURA = Number(process.env.NOVO_PEDIDO_LARGURA || 1366);
+/** O desenho novo (Quadro do cardapio) vale nesta largura. */
+export const DESENHO_NOVO = LARGURA >= 1280;
+globalThis.innerWidth = LARGURA;
+window.innerWidth = LARGURA;
 
 export const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
 
@@ -201,7 +207,9 @@ export function setupNovoPedido(options = {}) {
     },
     tables: async () => (options.tableServer ? options.tableServer("GET /tables", {}) : []),
     products: async () => options.products ?? CATALOG,
-    product: async (_token, id) => (options.products ?? CATALOG).find((item) => item.id === id),
+    // `productDetail`: o detalhe do produto chega quando o teste quiser (carregando, erro).
+    product: async (_token, id) =>
+      options.productDetail ? options.productDetail(id) : (options.products ?? CATALOG).find((item) => item.id === id),
     cashRegisterCurrent: async () => options.cashRegister ?? { cashRegister: { status: "OPEN" } },
     // As flags operacionais (como o Vender): abertas a quem opera.
     operationalFlags: async () => {
@@ -282,7 +290,10 @@ export function setupNovoPedido(options = {}) {
     }
     return portal;
   };
-  const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", {
+  // `modules`: stubs a mais, com os getters preservados (o pedaco preguicoso
+  // da montagem que falha e volta: o getter e lido a cada import).
+  const withModules = (stubs) => Object.defineProperties(stubs, Object.getOwnPropertyDescriptors(options.modules ?? {}));
+  const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", withModules({
     "../../lib/api": { api, apiFetch, ApiError },
     "../../lib/section-portals": { useSectionPortalTarget: root },
     "../../i18n": { default: { t: (key) => key, language: "pt-BR" } },
@@ -332,7 +343,7 @@ export function setupNovoPedido(options = {}) {
         },
       }),
     },
-  });
+  }));
   const abilities = {
     open: true,
     delivery: options.delivery ?? false,
@@ -384,6 +395,11 @@ export const $$ = (selector) => [...document.querySelectorAll(selector)];
 export function tile(name) {
   return $$(".np-tile").find((element) => element.getAttribute("title") === name);
 }
+
+/** A montagem aberta: o Builder (retrato, celular) ou o Quadro (modo largo, 11/11/2026). */
+export const builder = () => document.querySelector(".np-build, .npq");
+/** Uma opcao tocavel da montagem: chip do Builder, linha do quadro ou opcao da faixa. */
+export const choice = () => document.querySelector(".np-build .np-chip, .npq [data-flv], .npq [data-opt]");
 
 export function button(text, root = document) {
   return [...root.querySelectorAll("button")].find((element) => element.textContent.includes(text));

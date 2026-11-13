@@ -13,6 +13,7 @@ import {
 import { CsvBrPosAdapter } from './adapters/csv-br-pos.adapter';
 import { FixtureBrPosAdapter } from './adapters/fixture-br-pos.adapter';
 import { IfoodAdapter } from './adapters/ifood.adapter';
+import { NinetyNineFoodAdapter } from './adapters/ninetynine-food.adapter';
 import { NuvemFiscalAdapter } from './adapters/nuvem-fiscal.adapter';
 // Os tres transportes e o token `INTEGRATION_HTTP_TRANSPORT` saiam importados
 // aqui e nao eram usados por nada: sobraram da mudanca que levou o transporte
@@ -147,6 +148,7 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     CsvBrPosAdapter,
     NuvemFiscalAdapter,
     IfoodAdapter,
+    NinetyNineFoodAdapter,
     IfoodProductionGrantsService,
     IfoodOrdersScopeGuard,
     {
@@ -161,6 +163,7 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
         CsvBrPosAdapter,
         NuvemFiscalAdapter,
         IfoodAdapter,
+        NinetyNineFoodAdapter,
       ],
       useFactory: (
         config: ConfigService,
@@ -168,12 +171,18 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
         _csv: CsvBrPosAdapter,
         nuvemFiscal: NuvemFiscalAdapter,
         ifood: IfoodAdapter,
+        ninetyNineFood: NinetyNineFoodAdapter,
       ) =>
         selectIntegrationAdapters(
           config.get<string>('NODE_ENV', 'development'),
           fixture,
           nuvemFiscal,
           ifood,
+          // 99Food so entra no registro com a flag PROPRIA ligada. Desligada
+          // (o padrao), a lista e byte a byte a de antes em todo ambiente.
+          config.get<string>('NINETYNINE_FOOD_ENABLED', 'false') === 'true'
+            ? ninetyNineFood
+            : undefined,
         ),
     },
     AdapterRegistryService,
@@ -267,10 +276,21 @@ export function selectIntegrationAdapters(
   fixture: FixtureBrPosAdapter,
   nuvemFiscal: NuvemFiscalAdapter,
   ifood: IfoodAdapter,
+  /**
+   * Opcional e so fora de producao: o sync e o webhook do kernel recusam em
+   * producao todo provider que nao seja o iFood, entao anunciar a 99Food la
+   * criaria uma conexao que nunca roda. Ausente = lista identica a de antes.
+   */
+  ninetyNineFood?: NinetyNineFoodAdapter,
 ) {
   // Fixture data must never be capable of satisfying a production baseline.
   // CSV remains unadvertised until a production-safe source loader is bound.
   return nodeEnv === 'production'
     ? [nuvemFiscal, ifood]
-    : [fixture, nuvemFiscal, ifood];
+    : [
+        fixture,
+        nuvemFiscal,
+        ifood,
+        ...(ninetyNineFood ? [ninetyNineFood] : []),
+      ];
 }

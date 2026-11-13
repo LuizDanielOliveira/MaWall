@@ -400,30 +400,14 @@
   inset: -0.5rem;
 }
 
-/* AS FAIXAS DA FILA: a marca, a disputa e os pedidos do link moram no alto
-   da coluna da fila, fora da fronteira de pedidos. */
+/* AS FAIXAS DA FILA: a marca, a disputa e a leitura dos pedidos do link que
+   falhou moram no alto da coluna da fila, fora da fronteira de pedidos. (Os
+   pedidos do link sao linhas da fila desde a Onda 2: a caixa saiu.) */
 .orders-workbench .orders-list-panel > .orders-brand-strip,
-.orders-workbench .orders-list-panel > .orders-priority-rail,
-.orders-workbench .orders-list-panel > .orders-channel-rail {
+.orders-workbench .orders-list-panel > .orders-priority-rail {
   flex: 0 0 auto;
   min-inline-size: 0;
   margin: 0;
-}
-/* A faixa dos pedidos do link so ocupa lugar quando tem o que mostrar. O
-   trilho nao tem caixa: a caixa e a da propria faixa. Quieta (nenhum pedido
-   nas duas listas) ela nao desenha nada e sai do fluxo da coluna, sem o
-   `gap` dela; so a regiao de anuncio fica, para o leitor de tela. */
-.orders-workbench .orders-channel-rail {
-  display: contents;
-}
-.orders-workbench .orders-channel-rail > .sfi {
-  flex: 0 0 auto;
-  min-inline-size: 0;
-  padding-block-end: 8px;
-  border-block-end: 1px solid var(--ros-border);
-}
-.orders-workbench .orders-channel-rail > .sfi--silent {
-  display: contents;
 }
 .orders-workbench .orders-dispute-badge {
   margin: 0;

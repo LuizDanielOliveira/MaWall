@@ -81,6 +81,8 @@ import {
   PUBLIC_TABLE_COUPON_REFUSED,
   PUBLIC_TABLE_SESSION_CHANGED,
 } from './public-store-error-copy';
+import { withPromotesAt } from './ticket-promotion';
+import { loadTicketOnlinePaid } from '../orders/order-link-payment';
 
 /**
  * Quem consta como revisor quando ninguem clicou.
@@ -282,7 +284,8 @@ export class PublicOrderInboxService
     ) => string | null,
   ) {
     const branchId = this.requireBranch(user);
-    const promocao = await this.instanteDePromocao(user.tenantId, branchId);
+    const { instante: promocao, preparoMinutos } =
+      await this.instanteDePromocao(user.tenantId, branchId);
     const tickets = await this.prisma.publicOrderTicket.findMany({
       where: {
         tenantId: user.tenantId,
@@ -358,6 +361,10 @@ export class PublicOrderInboxService
         cashTenderedCents: true,
         cashChangeCents: true,
         paymentIntentNote: true,
+        // O pedido que nasceu do ticket (so o ja aceito tem): sai daqui para
+        // achar a conta para onde o aceite migrou o pago online, em
+        // `comPagamentoOnline`, e NUNCA chega na resposta.
+        orderId: true,
         createdAt: true,
         expiresAt: true,
         // Sem isto a aba de agendados mostraria pedidos sem dizer PARA QUANDO,
@@ -371,11 +378,63 @@ export class PublicOrderInboxService
         await this.comMesa(
           user.tenantId,
           branchId,
-          await this.comMarca(user.tenantId, branchId, tickets),
+          await this.comMarca(
+            user.tenantId,
+            branchId,
+            await this.comPagamentoOnline(
+              user.tenantId,
+              branchId,
+              // O instante em que o agendado volta para a fila de agora, com
+              // o MESMO preparo que acabou de separar as duas filas (D5).
+              withPromotesAt(tickets, preparoMinutos),
+            ),
+          ),
         ),
       ),
       linkDoCliente,
     );
+  }
+
+  /**
+   * A COBRANCA ONLINE FOI PAGA? (Onda 2, PR S2.)
+   *
+   * A fila ja dizia a INTENCAO (`paymentIntent`), e a intencao online nao
+   * prova dinheiro: a filial que desligou `publicOrderPaymentFirst` recebe na
+   * fila o ticket de Pix ainda pendente (o aceite o permite de proposito,
+   * porque o QR continua pagavel). Cada ticket ganha `onlinePaid`:
+   *
+   *   - `true`/`false` na intencao online (Pix ou cartao no link), pela MESMA
+   *     regra do pedido aceito (`order-link-payment.ts`): cobranca do trilho
+   *     da intencao em PAID/SETTLED, sem devolucao pedida, cobrindo o total;
+   *   - `null` nas formas da porta.
+   *
+   * Com `publicOrderPaymentFirst` ligado (o padrao) o ticket online so entra
+   * na fila depois de pago, entao ali ele sempre chega `true`.
+   *
+   * No maximo duas leituras por PAGINA, com `tenantId` e `branchId` literais;
+   * nenhuma sem ticket online. O `orderId` lido para isso sai do objeto aqui.
+   */
+  private async comPagamentoOnline<
+    T extends {
+      id: string;
+      orderId: string | null;
+      paymentIntent: PublicOrderPaymentIntent;
+      totalCents: number;
+    },
+  >(
+    tenantId: string,
+    branchId: string,
+    tickets: readonly T[],
+  ): Promise<Array<Omit<T, 'orderId'> & { onlinePaid: boolean | null }>> {
+    const pagos = await loadTicketOnlinePaid(
+      this.prisma,
+      { tenantId, branchId },
+      tickets,
+    );
+    return tickets.map(({ orderId: _orderId, ...ticket }) => {
+      void _orderId;
+      return { ...ticket, onlinePaid: pagos.get(ticket.id) ?? null };
+    });
   }
 
   /**
@@ -570,9 +629,12 @@ export class PublicOrderInboxService
   private async instanteDePromocao(
     tenantId: string,
     branchId: string,
-  ): Promise<Date> {
+  ): Promise<{ instante: Date; preparoMinutos: number }> {
     const preparo = await this.minutosDePreparo(tenantId, branchId);
-    return new Date(Date.now() + preparo * 60_000);
+    return {
+      instante: new Date(Date.now() + preparo * 60_000),
+      preparoMinutos: preparo,
+    };
   }
 
   /**

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const read = (relativePath) =>
@@ -83,7 +83,7 @@ test("cash and inventory dialogs keep chrome fixed around a scroll region", () =
   );
 });
 
-test("order intake and delivery have an initial target and viewport-safe body", () => {
+test("order intake and delivery have an initial target and viewport-safe body", async () => {
   // Entrega (W3): o passo 1 abre no telefone (o cliente salvo aparece ali).
   assert.match(delivery, /id="np-phone"[\s\S]{0,120}data-autofocus=""/);
   // O "Novo pedido" (08/11/2026) abre na busca do cardapio (balcao) ou no
@@ -100,16 +100,26 @@ test("order intake and delivery have an initial target and viewport-safe body", 
   );
   assert.match(appStyles, /\.ndl-foot\s*\{[^}]*flex:\s*0 0 auto/);
   /*
-   * O "Novo pedido" NAO rola por dentro (regra do dono): a moldura tem um
-   * tamanho so que acompanha a tela (nunca maior que a janela) e o corpo
-   * esconde o que sobra, porque tudo la dentro pagina.
+   * O "Novo pedido" NAO rola por dentro (regra do dono): a moldura ocupa a
+   * janela toda com 16 px de margem (Quadro do cardapio, o dono em
+   * 11/11/2026; teto de 1560 x 940 so em tela muito alta) e o corpo esconde
+   * o que sobra, porque tudo la dentro cabe pelo encaixe. Vale para TODA
+   * folha do modal (o quadro, o cardapio, a entrega, a mesa).
    */
   assert.match(
     intakeStyles,
-    /\.np-modal\.ds-modal\s*\{[^}]*width:\s*min\(clamp\(1040px, 80vw, 1240px\), calc\(100vw - 64px\)\)[^}]*height:\s*min\(clamp\(680px, 85vh, 760px\), calc\(100dvh - 64px\)\)[^}]*overflow:\s*hidden/,
+    /\.np-modal\.ds-modal\s*\{[^}]*width:\s*calc\(100vw - 32px\)[^}]*height:\s*calc\(100dvh - 32px\)[^}]*overflow:\s*hidden/,
+  );
+  assert.match(
+    intakeStyles,
+    /@media \(min-height: 1200px\)\s*\{\s*\.np-modal\.ds-modal\[data-mode="wide"\]\s*\{[^}]*width:\s*min\(calc\(100vw - 32px\), 1560px\)[^}]*height:\s*min\(calc\(100dvh - 32px\), 940px\)/,
   );
   assert.match(intakeStyles, /\.np-col\s*\{[^}]*min-height:\s*0[^}]*overflow:\s*hidden/);
-  assert.doesNotMatch(intakeStyles, /overflow(?:-y)?:\s*(?:auto|scroll)/);
+  const sheets = (await readdir(new URL("../features/novo-pedido/", import.meta.url), { recursive: true })).filter((name) => name.endsWith(".css"));
+  assert.ok(sheets.length >= 4, "as folhas do modal: " + sheets.join(", "));
+  for (const sheet of sheets) {
+    assert.doesNotMatch(await read(`../features/novo-pedido/${sheet.replaceAll("\\", "/")}`), /overflow(?:-[xy])?:\s*(?:auto|scroll)/, sheet);
+  }
 });
 
 test("document preview owns Escape above the table-operation layer", () => {

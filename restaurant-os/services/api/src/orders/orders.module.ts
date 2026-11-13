@@ -37,6 +37,8 @@ import { OrderIntakeContextService } from './order-intake-context.service';
     OrderCustomerBookService,
     OrderStateProjection,
     OrderItemStateProjection,
+    // O "fechar sem receber" da conta cancela o pedido por aqui (#523).
+    OrderAmendService,
   ],
 })
 export class OrdersModule {}

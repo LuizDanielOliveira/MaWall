@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, choice, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O QUE O SERVIDOR ANUNCIA (`intake-context`) E QUANDO ELE NAO RESPONDE
@@ -37,7 +37,7 @@ const down = () => {
 
 async function smashWithNote(note) {
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  await waitFor(choice, "a montagem nao abriu");
   await click(button("Ao ponto"));
   await waitFor(() => $("#np-inote"), "o campo da observacao do item sumiu sem o servidor dizer");
   await input($("#np-inote"), note);
@@ -113,7 +113,7 @@ test("4xx nao repete; 404 (API antiga) e 'sem recursos': sem faixa e sem o campo
   await settle(60);
   assert.equal($("#np-intake-down"), null, "o 404 de API antiga virou sem contato");
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".np-build .np-chip"));
+  await waitFor(choice);
   assert.equal($("#np-inote"), null, "o 404 devia esconder o campo");
   await view.unmount();
 });

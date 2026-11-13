@@ -7,7 +7,9 @@
  * - Pausado (produto indisponivel, praca sem estacao, categoria inativa) NAO
  *   some: fica riscado no fim, para o caixa dizer "acabou" ao cliente. Ele
  *   tambem nao sai do lugar quando acaba no meio do envio (B5): a ordem vem do
- *   cadastro, nunca do estado.
+ *   cadastro, nunca do estado. No QUADRO (desenho novo, >= 1280 px) o pausado
+ *   fica no lugar onde o caixa decorou (`pausedInPlace`; decisao do dono,
+ *   11/11/2026), e o chip "Pausados (N)" junta todos.
  * - Marca (#500): com a lente de marcas, o produto e da marca pela categoria
  *   (`productInBrand`); item de outra marca aparece com aviso na busca.
  *
@@ -50,6 +52,28 @@ export const fold = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+/**
+ * O numero da busca e quantidade ou parte do NOME? Decidido POR PRODUTO na
+ * hora de pegar (so no quadro, o desenho novo; abaixo de 1280 vale a main):
+ * se o nome do produto pego contem "N resto" como escrito ("Pizza 4 Queijos"
+ * para "4 queijos", "Combo 2 X-Burger" para "2 x-burger"), o numero era nome e
+ * entra 1; senao entram N ("2 x-burger" no X-Burger, "2 coca" na Coca-Cola 2
+ * litros). A busca e sempre pelo resto (o numero nao filtra), como a main.
+ */
+export function qtyForProduct(name: string, query: string, qty: number): number {
+  if (qty <= 1) return qty;
+  // A forma que o `parseQuery` entendeu ("2x x-burger" e "2 x x-burger" sao
+  // "2 x-burger"), casada com BORDA de palavra a esquerda do numero ("2 coca"
+  // nao casa o "12 coca" de "Kit 12 Coca-Cola"): C17.
+  const parsed = parseQuery(query);
+  const whole = `${parsed.qty} ${parsed.term.replace(/\s+/g, " ")}`;
+  const hay = fold(name).replace(/\s+/g, " ");
+  for (let at = hay.indexOf(whole); at >= 0; at = hay.indexOf(whole, at + 1)) {
+    if (at === 0 || !/[0-9a-z]/.test(hay[at - 1])) return 1;
+  }
+  return qty;
+}
+
 /** "3 coca" -> 3 x "coca"; sem numero, 1. Ate 99 de uma vez. */
 export function parseQuery(raw: string): { qty: number; term: string } {
   const text = fold(raw).trim();
@@ -78,8 +102,9 @@ const byShelf = (left: Product, right: Product) =>
 
 /**
  * O cardapio na ordem da vitrine, com os que nao vendem agora no fim (cada
- * grupo na ordem do cadastro). Produto inativo de vez (`isActive` falso) nem
- * entra: e item apagado, nao pausado.
+ * grupo na ordem do cadastro); com `pausedInPlace` (o quadro), todo pausado
+ * fica NO LUGAR. Produto inativo de vez (`isActive` falso) nem entra: e item
+ * apagado, nao pausado.
  */
 export function catalogEntries(
   products: readonly Product[],
@@ -91,6 +116,8 @@ export function catalogEntries(
      * ficam NO LUGAR, riscados (B5), em vez de pular para o fim.
      */
     keepInPlace?: ReadonlySet<string> | null;
+    /** O quadro (desenho novo): todo pausado fica no lugar. */
+    pausedInPlace?: boolean;
   },
 ): CatalogEntry[] {
   const entries = products
@@ -102,6 +129,7 @@ export function catalogEntries(
       otherBrand: options.brandId ? !inBrand(product, options.brandId) : false,
     }))
     .sort((left, right) => byShelf(left.product, right.product));
+  if (options.pausedInPlace) return entries;
   const inPlace = (entry: CatalogEntry) =>
     !entry.unavailable || Boolean(options.keepInPlace?.has(entry.product.id));
   return [...entries.filter(inPlace), ...entries.filter((entry) => !inPlace(entry))];

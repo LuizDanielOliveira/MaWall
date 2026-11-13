@@ -128,6 +128,38 @@ const CANCELLABLE_DELIVERY_STATUSES: ReadonlySet<DeliveryStatus> = new Set([
 ]);
 const PREPAID_INTENTS = new Set(['PIX_ONLINE', 'CARD_ONLINE']);
 
+/** A marca que fixa UM item por id no planejador (nunca casa outra linha). */
+function pinnedSignature(itemId: string) {
+  return `fixado:${itemId}`;
+}
+
+/**
+ * QUEM CANCELA O PEDIDO POR OUTRA PORTA (12/11/2026, revisao do #523). O
+ * "fechar sem receber" da conta de uma entrega cancelada perdoa a conta
+ * INTEIRA: o pedido nao pode ficar vivo na fila e nos relatorios com a conta
+ * cancelada. Ele passa por AQUI — aviso CANCELADA por praca, estoque do que
+ * nao virou prato, conta e evento `order.cancelled` — em vez de um CAS avulso
+ * na conta. `within` roda na transacao, sob conta -> pedido, depois das regras
+ * do cancelamento e antes de qualquer escrita.
+ */
+export type OrderCancelOptions = {
+  source?: string;
+  within?: (
+    tx: Prisma.TransactionClient,
+    order: { id: string; billId: string | null },
+  ) => Promise<void>;
+  /**
+   * O PEDIDO DO LINK PAGO ONLINE CUJO DINHEIRO JA VOLTOU (revisao do #523,
+   * caso d). A entrega cancelada abre a devolucao do Pix; quando ela termina,
+   * o pago da conta volta a zero, mas `paymentIntent` continua PIX_ONLINE e
+   * `ORDER_EDIT_PREPAID` recusaria para sempre. So o "fechar sem receber"
+   * liga isto, e so depois de provar no `within`, sob a trava da conta, que nao
+   * ha pagamento, cobranca viva nem devolucao em curso. A rota HTTP de
+   * cancelamento nao passa `options`: esta porta nao e alcancavel por ela.
+   */
+  prepaidMoneyResolved?: boolean;
+};
+
 type PreparedLine = {
   lineIndex: number;
   productId: string;
@@ -472,19 +504,42 @@ export class OrderAmendService {
    * recebe o aviso CANCELADA (sai sozinho na impressora, como toda comanda
    * nova), a conta cai, a corrida cai e o estoque do que nao virou prato volta.
    */
-  async cancel(user: JwtPayload, orderId: string, input: { reason: string }) {
+  async cancel(
+    user: JwtPayload,
+    orderId: string,
+    input: { reason: string },
+    options: OrderCancelOptions = {},
+  ) {
     const branchId = this.branchOf(user);
+    const source = options.source ?? 'OrderAmendService.cancel';
     const reason = input.reason?.trim().slice(0, 200) ?? '';
     if (reason.length < 3)
       throw new BadRequestException('Informe o motivo do cancelamento.');
     const snapshot = await this.load(this.prisma, user, branchId, orderId);
-    await this.assertEditable(this.prisma, user, branchId, snapshot, 'cancel');
+    const rules = {
+      skipPrepaid: options.prepaidMoneyResolved === true && !!options.within,
+    };
+    await this.assertEditable(
+      this.prisma,
+      user,
+      branchId,
+      snapshot,
+      'cancel',
+      rules,
+    );
 
     const outcome = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockAndReload(tx, user, branchId, snapshot);
-      await this.assertEditable(tx, user, branchId, order, 'cancel');
+      await this.assertEditable(tx, user, branchId, order, 'cancel', rules);
       const plan = this.plan(order, []);
       this.assertRemovable(order, plan);
+      // As regras de quem chama (o "fechar sem receber" da conta), sob as
+      // mesmas travas conta -> pedido e ANTES de qualquer escrita: a recusa
+      // dele sai sem ter mexido em item, comanda, estoque ou conta.
+      await options.within?.(tx, {
+        id: order.id,
+        billId: order.bill?.id ?? null,
+      });
       const now = new Date();
       const removed = order.items.filter((item) =>
         plan.removedItemIds.includes(item.id),
@@ -542,7 +597,7 @@ export class OrderAmendService {
           reason,
           itemIds: removed.map((item) => item.id),
         }),
-        metadata: this.json({ source: 'OrderAmendService.cancel' }),
+        metadata: this.json({ source }),
         createdBy: user.sub,
       });
 
@@ -563,7 +618,7 @@ export class OrderAmendService {
       entityId: orderId,
       metadata: this.json({
         reason,
-        source: 'OrderAmendService.cancel',
+        source,
         status: outcome.before.status,
       }),
     });
@@ -580,6 +635,163 @@ export class OrderAmendService {
       });
     }
     return order;
+  }
+
+  /**
+   * O PEDIDO PELA METADE DO "FECHAR SEM RECEBER" (revisao do #523, A). Um
+   * item ja saiu ENTREGUE e outro ainda esta na praca: o pedido nao pode ser
+   * cancelado (o item entregue nao volta), mas a cozinha tambem nao pode
+   * seguir fazendo comida para uma entrega cancelada. Aqui saem SO os itens
+   * ainda nao entregues, pela mesma retirada da alteracao do pedido: aviso
+   * CANCELADA na praca, o insumo do que nao virou prato volta (o prato pronto
+   * e desperdicio), eventos `order.item.cancelled` e o status refeito. Os
+   * entregues ficam. As linhas da conta ficam (ela cai inteira logo depois,
+   * pelo chamador). Roda na transacao de quem chama, que ja segura conta ->
+   * pedido.
+   */
+  async retireUndeliveredWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    orderId: string,
+    reason: string,
+  ): Promise<{ deliveredItems: number; retiredItems: number }> {
+    const branchId = this.branchOf(user);
+    const order = await this.load(tx, user, branchId, orderId);
+    const active = order.items.filter(
+      (item) => item.status !== OrderItemStatus.CANCELLED,
+    );
+    const delivered = active.filter(
+      (item) => item.status === OrderItemStatus.DELIVERED,
+    );
+    if (delivered.length === active.length) {
+      return { deliveredItems: delivered.length, retiredItems: 0 };
+    }
+    /*
+     * QUEM SAI E DECIDIDO POR ID E ESTADO, nao pelo planejador. Com duas
+     * linhas iguais (mesmo produto, assinatura e quantidade), uma DELIVERED e
+     * outra READY, o planejador poderia manter a pronta e retirar a entregue
+     * — o empate dependia da ordem em que o banco devolve as linhas. Cada
+     * entregue entra FIXADA pela propria id; o planejador so desenha o papel
+     * de cada praca para o que sai.
+     */
+    const pinned = new Set(delivered.map((item) => item.id));
+    const plan = this.plan(
+      order,
+      delivered.map((item, lineIndex) => ({
+        lineIndex,
+        productId: item.productId,
+        quantity: item.quantity,
+        signature: pinnedSignature(item.id),
+        stationId: item.kitchenStationId,
+      })),
+      pinned,
+    );
+    const removed = active.filter((item) => !pinned.has(item.id));
+    const planned = new Set(plan.removedItemIds);
+    if (
+      planned.size !== removed.length ||
+      removed.some((item) => !planned.has(item.id))
+    ) {
+      throw new ConflictException({
+        code: 'ORDER_CHANGED',
+        message: 'O pedido mudou. Atualize e tente novamente.',
+      });
+    }
+    const now = new Date();
+    await this.retireItems(tx, user, branchId, order, removed, reason, now, {
+      keepBillLines: true,
+    });
+    await this.writeTickets(tx, user, branchId, order, plan, [], now);
+    /*
+     * A COMANDA QUE SOBROU SO COM O ENTREGUE SAI DA FILA. A praca tinha o
+     * refri entregue e a calabresa no forno: a comanda seguia IN_PREPARATION
+     * por causa da calabresa. Sem ela, o que resta ja foi entregue — e a
+     * comanda viva prenderia o pedido no KDS para sempre.
+     */
+    const alive = await tx.kitchenTicket.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        orderId: order.id,
+        status: {
+          in: [
+            KitchenTicketStatus.OPEN,
+            KitchenTicketStatus.IN_PREPARATION,
+            KitchenTicketStatus.READY,
+          ],
+        },
+      },
+      select: {
+        id: true,
+        items: { select: { orderItem: { select: { status: true } } } },
+      },
+    });
+    for (const ticket of alive) {
+      const left = ticket.items
+        .map((link) => link.orderItem.status)
+        .filter((status) => status !== OrderItemStatus.CANCELLED);
+      if (left.length === 0) {
+        await tx.kitchenTicket.updateMany({
+          where: { id: ticket.id, tenantId: user.tenantId, branchId },
+          data: { status: KitchenTicketStatus.CANCELLED, cancelledAt: now },
+        });
+      } else if (left.every((status) => status === OrderItemStatus.DELIVERED)) {
+        await tx.kitchenTicket.updateMany({
+          where: { id: ticket.id, tenantId: user.tenantId, branchId },
+          data: { status: KitchenTicketStatus.DELIVERED, deliveredAt: now },
+        });
+      }
+    }
+    const remaining = order.items.filter(
+      (item) =>
+        item.status !== OrderItemStatus.CANCELLED &&
+        !plan.removedItemIds.includes(item.id),
+    );
+    const status = this.nextStatus(remaining, order.status);
+    await tx.order.updateMany({
+      where: { id: order.id, tenantId: user.tenantId, branchId },
+      data: { status },
+    });
+    for (const item of removed) {
+      await this.events.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: order.id,
+        correlationId: order.id,
+        eventType: 'order.item.cancelled',
+        payload: this.json({ orderId: order.id, orderItemId: item.id }),
+        metadata: this.json({
+          source: 'OrderAmendService.retireUndeliveredWithin',
+        }),
+        createdBy: user.sub,
+      });
+    }
+    if (status !== order.status) {
+      await this.events.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: order.id,
+        correlationId: order.id,
+        eventType: 'order.status.changed',
+        payload: this.json({
+          orderId: order.id,
+          fromStatus: order.status,
+          status,
+        }),
+        metadata: this.json({
+          source: 'OrderAmendService.retireUndeliveredWithin',
+        }),
+        createdBy: user.sub,
+      });
+    }
+    return { deliveredItems: delivered.length, retiredItems: removed.length };
+  }
+
+  /** O aviso de praca e de Pedidos depois do commit de quem retirou itens. */
+  async announceOrderUpdated(user: JwtPayload, orderId: string) {
+    await this.broadcast(user, this.branchOf(user), orderId, 'order.updated');
   }
 
   // ---- regras -------------------------------------------------------------
@@ -604,6 +816,7 @@ export class OrderAmendService {
     branchId: string,
     order: EditableOrder,
     intent: 'amend' | 'cancel' = 'amend',
+    rules: { skipPrepaid?: boolean } = {},
   ) {
     if (order.origin === OrderOrigin.IFOOD) {
       throw new ConflictException({
@@ -666,7 +879,7 @@ export class OrderAmendService {
             : 'Há uma cobrança online ativa: concilie ou espere o QR expirar.',
       });
     }
-    if (order.origin === OrderOrigin.PUBLIC_LINK) {
+    if (order.origin === OrderOrigin.PUBLIC_LINK && !rules.skipPrepaid) {
       const ticket = await reader.publicOrderTicket.findFirst({
         where: { tenantId: user.tenantId, branchId, orderId: order.id },
         select: { paymentIntent: true },
@@ -993,6 +1206,7 @@ export class OrderAmendService {
   private plan(
     order: EditableOrder,
     requested: readonly PlanLine[],
+    pinned: ReadonlySet<string> = new Set(),
   ): AmendPlan {
     return planOrderAmendment({
       current: order.items.map((item) => ({
@@ -1001,7 +1215,10 @@ export class OrderAmendService {
         quantity: item.quantity,
         status: item.status as AmendItemStatus,
         stationId: item.kitchenStationId,
-        signature: this.itemSignature(item),
+        // Item FIXADO por id: so a linha pedida com a mesma marca o mantem.
+        signature: pinned.has(item.id)
+          ? pinnedSignature(item.id)
+          : this.itemSignature(item),
       })),
       requested: requested.map((line) => ({
         lineIndex: line.lineIndex,

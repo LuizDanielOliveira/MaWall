@@ -149,11 +149,11 @@ export type OrdersListSources = {
   disputes: OrdersRowSource;
   /**
    * As consultas proprias de "Precisa de voce" (Onda 2): o rascunho mais
-   * antigo e o cancelado do iFood com problema, que a pagina pode nao trazer.
+   * antigo e o cancelado que pede voce, que a pagina pode nao trazer.
    * Opcionais: sem elas, a regra de sempre.
    */
   decide?: OrdersRowSource;
-  cancelled?: OrdersRowSource;
+  attention?: OrdersRowSource;
 };
 
 /**
@@ -168,7 +168,7 @@ export function ordersListSettled(sources: OrdersListSources): boolean {
     ordersRowSourceAnswered(sources.ready) &&
     ordersRowSourceAnswered(sources.disputes) &&
     (!sources.decide || ordersRowSourceAnswered(sources.decide)) &&
-    (!sources.cancelled || ordersRowSourceAnswered(sources.cancelled))
+    (!sources.attention || ordersRowSourceAnswered(sources.attention))
   );
 }
 
@@ -178,12 +178,12 @@ export function ordersListSettled(sources: OrdersListSources): boolean {
  * erro) muda o conjunto que a lista mostra sem evento de operacao nenhum.
  */
 export function ordersRowSourcesKey(
-  sources: Pick<OrdersListSources, "ready" | "disputes" | "decide" | "cancelled">,
+  sources: Pick<OrdersListSources, "ready" | "disputes" | "decide" | "attention">,
 ): string {
   const has = (source: OrdersRowSource) => (source.data === undefined ? "0" : "1");
   let key = `ready:${has(sources.ready)},disputes:${has(sources.disputes)}`;
   if (sources.decide) key += `,decide:${has(sources.decide)}`;
-  if (sources.cancelled) key += `,cancelled:${has(sources.cancelled)}`;
+  if (sources.attention) key += `,attention:${has(sources.attention)}`;
   return key;
 }
 

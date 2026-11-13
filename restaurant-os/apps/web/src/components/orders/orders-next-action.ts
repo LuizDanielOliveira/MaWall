@@ -243,18 +243,24 @@ export type ConsumerCancellationEntry = {
 
 /**
  * O CANCELAMENTO DO CLIENTE DESTE PEDIDO, LIDO UMA VEZ SO -- a irma de
- * `orderDisputeOf`, e pela mesma razao: o agrupador e a linha perguntam a
- * MESMA funcao, e nao podem discordar sobre um pedido que pede decisao agora.
+ * `orderDisputeOf`, e pela mesma razao: o agrupador, a linha, a ordem do
+ * grupo e o ponto da aba perguntam a MESMA funcao, e nao podem discordar
+ * sobre um pedido que pede decisao agora.
  *
- * Hoje o mapa chega vazio: a lista de pedidos ainda nao traz o estado (ele
- * mora na linha do tempo do vinculo, e so a logistica de UM pedido o le). Quando
- * o servidor o mandar, so a origem do mapa muda; as duas leituras ja estao aqui.
+ * A LISTA traz o estado (Onda 2, PR B): `channelLink.consumerCancellation`,
+ * com o `pending` igual ao `canDecide` da logistica. Ausente (API antiga) ou
+ * `null` (nunca houve) e "sem cancelamento do cliente". O detalhe continua
+ * lendo a logistica, que traz o motivo e o comando.
  */
-export function orderConsumerCancellationOf(
-  orderId: string,
-  consumerCancellationByOrderId?: ReadonlyMap<string, ConsumerCancellationEntry>,
-): Pick<OrderNextActionInput, "consumerCancellation"> {
-  const entry = consumerCancellationByOrderId?.get(orderId);
+export function orderConsumerCancellationOf(order: {
+  channelLink?: {
+    consumerCancellation?: {
+      pending?: boolean;
+      expiresAt?: string | null;
+    } | null;
+  } | null;
+}): Pick<OrderNextActionInput, "consumerCancellation"> {
+  const entry = order.channelLink?.consumerCancellation;
   return {
     consumerCancellation: entry
       ? { pending: entry.pending === true, expiresAt: entry.expiresAt ?? null }
@@ -830,6 +836,24 @@ export function ticketNextAction(input: TicketNextActionInput): OrderNextAction 
       clock: input.promotesAt
         ? { kind: "opensAt", at: input.promotesAt }
         : null,
+      concludes: false,
+    };
+  }
+  /*
+   * O AGENDADO QUE JA ENTROU NA FILA DE AGORA (o servidor o promove quando
+   * falta o tempo de preparo) continua com HORA MARCADA. "ha N min" contado da
+   * criacao (que pode ser de dias atras) seria falso, e um pedido para outra
+   * hora no meio da fila de agora sem a hora a vista e o que faz a cozinha
+   * produzir cedo demais. Sem relogio aqui: a linha e a coluna dizem a hora
+   * marcada.
+   */
+  if (input.ticket.scheduledFor) {
+    return {
+      group: "decidir",
+      kind: "ticket",
+      labelKey: "orders.nextAction.accept",
+      tone: "brand",
+      clock: null,
       concludes: false,
     };
   }

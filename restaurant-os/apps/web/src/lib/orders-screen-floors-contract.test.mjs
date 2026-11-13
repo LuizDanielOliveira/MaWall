@@ -68,7 +68,6 @@ const declared = (body, property) => {
 
 const styles = topLevelRules(read("../styles.css"));
 const commerce = topLevelRules(read("../features/commerce/commerce-v2.css"));
-const inbox = topLevelRules(read("../features/commerce/storefront-inbox.css"));
 
 const only = (rules, selector) =>
   rules.filter((rule) => rule.selector === selector);
@@ -194,31 +193,9 @@ test("o Caixa continua com o piso de antes, e a Conta mede o palco", () => {
   );
 });
 
-test("a linha quieta dos pedidos do link quebra em vez de cortar", () => {
-  const quiet = only(inbox, ".sfi--quiet");
-  assert.equal(quiet.length, 1);
-  assert.equal(declared(quiet[0].body, "display"), "flex");
-  assert.equal(
-    declared(quiet[0].body, "flex-wrap"),
-    "wrap",
-    "sem wrap a pausa longa cortaria a linha",
-  );
-  assert.equal(declared(quiet[0].body, "overflow"), null);
-  for (const rule of inbox.filter((candidate) =>
-    candidate.selector.includes(".sfi--quiet"),
-  )) {
-    for (const property of [
-      "overflow",
-      "text-overflow",
-      "white-space",
-      "max-height",
-      "height",
-    ]) {
-      assert.equal(
-        declared(rule.body, property),
-        null,
-        `${rule.selector} declara ${property}`,
-      );
-    }
-  }
-});
+/*
+ * "A linha quieta dos pedidos do link quebra em vez de cortar" saiu com a
+ * propria linha (Onda 2): a caixa "Pedidos do link" deixou a tela, e o pedido
+ * do link que espera aceite e uma linha da fila, com as classes da linha do
+ * pedido (provas em orders-ticket-fila.behavior).
+ */

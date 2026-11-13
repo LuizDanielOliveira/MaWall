@@ -2,7 +2,8 @@ import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Modifier, Product, ProductModifierGroup } from "../../lib/api";
-import { Modal } from "../../ui/components";
+// Do arquivo, nao do barril: pelo barril o garcom baixaria o shell-ui-kit inteiro.
+import { Modal } from "../../ui/components/Modal";
 import {
   activeOptionsOf,
   requiredMinimumOf,

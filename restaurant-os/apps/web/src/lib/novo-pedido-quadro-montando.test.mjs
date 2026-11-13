@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadComponent } from "./test-support/component-harness.mjs";
+
+/*
+ * A MONTAGEM GUARDADA (Quadro do cardapio, prototipo v4 aprovado em 11/11/2026).
+ *
+ * Sair da montagem com algo feito (sabor, opcao, observacao ou quantidade) nao
+ * perde a pizza: ela fica no rascunho como "Montando". O pedido nao sai com
+ * montagem guardada. As respostas estao escritas em literal.
+ */
+const held = loadComponent("features/novo-pedido/model/held-build.ts");
+const rules = loadComponent("features/novo-pedido/model/rules.ts");
+const { newDraft, reduceDraft } = loadComponent("features/novo-pedido/model/draft.ts");
+const { floorFor } = loadComponent("features/novo-pedido/model/board-layout.ts");
+
+const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
+const base = () => newDraft({ owner: OWNER, channel: "balcao", brandId: null, now: 1_000, key: "k1" });
+const build = (over = {}) => ({
+  productId: "pz",
+  editKey: null,
+  fromConferir: false,
+  qty: 1,
+  note: "",
+  picks: {},
+  pizza: null,
+  sizeId: null,
+  hint: null,
+  tried: false,
+  seeded: true,
+  page: 0,
+  flavorQuery: "",
+  openedAt: 0,
+  ...over,
+});
+const pizza = (flavors = [null, null]) => ({ half: "meio", flavors, active: 0 });
+
+test("montagem comecada: sabor, opcao, observacao ou quantidade contam; o tamanho-base sozinho nao", () => {
+  assert.equal(held.buildHasContent(null), false);
+  assert.equal(held.buildHasContent(build()), false, "montagem vazia");
+  assert.equal(held.buildHasContent(build({ pizza: pizza(), sizeId: "grande" })), false, "so o tamanho-base que veio sozinho");
+  assert.equal(held.buildHasContent(build({ pizza: pizza([null, "calabresa"]) })), true, "metade 2");
+  assert.equal(held.buildHasContent(build({ pizza: pizza(["calabresa", null]) })), true, "metade 1");
+  assert.equal(held.buildHasContent(build({ note: "sem cebola" })), true, "(1).6a observacao antes do sabor");
+  assert.equal(held.buildHasContent(build({ note: "   " })), false, "observacao em branco");
+  assert.equal(held.buildHasContent(build({ qty: 2 })), true, "(1).6a quantidade antes do sabor");
+  assert.equal(held.buildHasContent(build({ picks: { borda: { cheddar: 1 } } })), true, "opcao da faixa");
+  assert.equal(held.buildHasContent(build({ picks: { borda: {} } })), false, "grupo sem nada");
+});
+
+test("guardar e retomar devolvem a montagem igual (ja semeada, sem edicao, busca limpa)", () => {
+  const open = build({ qty: 2, note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", flavorQuery: "cal", tried: true });
+  const kept = held.heldOf(open, "Pizza Tradicional Grande", "h1");
+  assert.deepEqual(kept, {
+    key: "h1",
+    productId: "pz",
+    name: "Pizza Tradicional Grande",
+    qty: 2,
+    note: "sem cebola",
+    picks: { borda: { cheddar: 1 } },
+    pizza: pizza(["calabresa", "quatro"]),
+    sizeId: "grande",
+  });
+  const back = held.buildOfHeld(kept, 42);
+  // D2/R2: volta com a mesma chave (nao duplica ao guardar de novo); na
+  // retomada o que foi guardado E conteudo (a quantidade tambem): qty0 = 1.
+  assert.deepEqual(back, build({ qty: 2, qty0: 1, fromHeld: true, holdKey: "h1", note: "sem cebola", picks: { borda: { cheddar: 1 } }, pizza: pizza(["calabresa", "quatro"]), sizeId: "grande", openedAt: 42 }));
+});
+
+test("o rascunho guarda, devolve no lugar (Desfazer) e tira a montagem; congelado nao guarda", () => {
+  const a = held.heldOf(build({ note: "a" }), "A", "a");
+  const b = held.heldOf(build({ note: "b" }), "B", "b");
+  const c = held.heldOf(build({ note: "c" }), "C", "c");
+  let draft = reduceDraft(base(), { type: "hold", build: a });
+  draft = reduceDraft(draft, { type: "hold", build: b });
+  assert.deepEqual(draft.held.map((item) => item.key), ["a", "b"]);
+  draft = reduceDraft(draft, { type: "hold", build: c, index: 0 });
+  assert.deepEqual(draft.held.map((item) => item.key), ["c", "a", "b"], "o Desfazer volta no mesmo lugar");
+  draft = reduceDraft(draft, { type: "hold", build: { ...a, note: "a2" } });
+  // A mesma chave (a retomada que mudou, R2) nao duplica e fica no MESMO lugar.
+  assert.deepEqual(draft.held.map((item) => `${item.key}:${item.note}`), ["c:c", "a:a2", "b:b"], "a mesma chave nao duplica nem muda de lugar");
+  draft = reduceDraft(draft, { type: "unhold", key: "b" });
+  assert.deepEqual(draft.held.map((item) => item.key), ["c", "a"]);
+  assert.equal(reduceDraft(draft, { type: "unhold", key: "zz" }), draft, "chave que nao existe nao muda nada");
+  const sent = { ...draft, submit: { ...draft.submit, state: "sending" } };
+  assert.equal(reduceDraft(sent, { type: "hold", build: b }), sent, "enviando: o rascunho congelado nao muda");
+});
+
+test("com montagem guardada o pedido nao sai: 'terminar ou descartar'; e o rascunho tem conteudo", () => {
+  const line = { key: "l1", productId: "coca", name: "Coca", qty: 1, modifiers: [], summary: "", note: "", unitCents: 1800, baseCents: 1800 };
+  const one = { ...base(), lines: [line] };
+  assert.equal(rules.missing(one, { canReceive: true }), null);
+  const withHeld = reduceDraft(one, { type: "hold", build: held.heldOf(build({ note: "x" }), "Pizza", "h") });
+  assert.deepEqual(rules.missing(withHeld, { canReceive: true }), { code: "finishHeld", count: 1, focus: "lines" });
+  assert.equal(rules.hasContent(base()), false);
+  assert.equal(rules.hasContent(reduceDraft(base(), { type: "hold", build: held.heldOf(build({ qty: 2 }), "Pizza", "h") })), true, "so a montagem guardada ja e conteudo (o X poe em espera)");
+  // A montagem aberta continua vindo antes da guardada.
+  assert.deepEqual(rules.missing(withHeld, { canReceive: true, building: "Pizza" }), { code: "finishBuild", name: "Pizza", focus: "build" });
+});
+
+test("o piso de letra do quadro pela janela (o dono, 11/11)", () => {
+  assert.equal(floorFor(1280, 720), 15);
+  assert.equal(floorFor(1366, 649), 15);
+  assert.equal(floorFor(1366, 700), 16);
+  assert.equal(floorFor(1366, 768), 16);
+  assert.equal(floorFor(1439, 900), 16);
+  assert.equal(floorFor(1440, 600), 17);
+  assert.equal(floorFor(1512, 867), 17);
+  assert.equal(floorFor(1920, 1080), 17);
+});
+
+test("(3).11 a busca do sabor: o nome que COMECA com o termo vem antes, mesmo depois no cadastro; descricao e mais fraca", () => {
+  const { searchBoard } = loadComponent("features/novo-pedido/model/board-layout.ts");
+  const opts = [
+    { id: "brocolis", name: "Brocolis com bacon", desc: "brocolis e alho", available: true },
+    { id: "lombo", name: "Lombo", desc: "lombo e bacon", available: true },
+    { id: "bacon", name: "Bacon", desc: "mussarela e bacon", available: true },
+  ];
+  const found = searchBoard(opts, "bacon", false);
+  assert.equal(found.best, "bacon", "o Enter escolhe o que comeca com o nome");
+  assert.deepEqual(found.name, ["brocolis", "bacon"]);
+  assert.deepEqual(found.desc, ["lombo"]);
+  assert.equal(searchBoard(opts, "alho", false).best, "brocolis", "so pela descricao tambem acha");
+});
+
+test("a linha 'Montando' tem a altura das outras (2 linhas, nunca encolhe) para a sacola guardar 4 linhas a vista", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8");
+  const rule = (selector) => {
+    const at = css.indexOf(`${selector} {`);
+    assert.ok(at >= 0, `sem a regra ${selector}`);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  assert.match(rule(".np-line.np-held-line"), /flex: none/);
+  assert.match(rule(".np-line.np-held-line"), /min-height: 52px/);
+  assert.match(rule(".np-held-nm"), /font: 650 0\.8125rem\/1\.2 /, "a linha Montando segue a fonte do sistema (rem)");
+  assert.doesNotMatch(rule(".np-held-nm"), /ellipsis|line-clamp|nowrap/, "o nome inteiro, sem reticencia");
+});
+
+test("a barra de cima do desenho novo (>= 1280 px) tem 72 px, como o #np-head do prototipo", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8");
+  const at = css.indexOf(".np-modal.ds-modal[data-novo] .np-head {");
+  assert.ok(at >= 0, "sem a regra da barra de cima");
+  assert.match(css.slice(at, css.indexOf("}", at)), /min-height: 72px[^}]*padding-top: 10px[^}]*padding-bottom: 10px/);
+});
+
+test("o que o encaixe mede no canvas e desenhado SEM letter-spacing (o button do painel re-declara -0,01em)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sheet = async (path) => (await readFile(new URL(path, import.meta.url), "utf8")).replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const styles = await sheet("../styles.css");
+  // A causa: todo `button` (o ladrilho e a linha do quadro sao botoes) volta a -0,01em, por cima do que herdaria.
+  assert.match(styles, /\nbutton,\ninput,\nselect,\ntextarea \{[^}]*letter-spacing: -0\.01em/);
+  const ruleOf = (css, selector) => {
+    const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    return blocks
+      .filter(([, head]) => head.split(",").map((part) => part.trim()).includes(selector))
+      .map(([, , body]) => body)
+      .join("\n");
+  };
+  const quadro = await sheet("../features/novo-pedido/novo-pedido-quadro.css");
+  for (const selector of [".npq-r", ".npq-o", ".npq-ft", ".npq-nm", ".npq-tx", ".npq-st", ".npq-t"]) {
+    assert.match(ruleOf(quadro, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0`);
+  }
+  const cardapio = await sheet("../features/novo-pedido/novo-pedido-cardapio.css");
+  for (const selector of [".np-qnm", ".np-qpr", ".np-qpz"]) {
+    assert.match(ruleOf(cardapio, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0 (o ladrilho e um button)`);
+  }
+});
+
+test("D2 a quantidade que veio da busca ('2 x-burger') nao e conteudo; mudar a quantidade NA montagem e", () => {
+  assert.equal(held.buildHasContent(build({ qty: 2, qty0: 2 })), false, "so a quantidade da busca virou montagem guardada");
+  assert.equal(held.buildHasContent(build({ qty: 3, qty0: 2 })), true, "o + na montagem nao contou");
+  assert.equal(held.buildHasContent(build({ qty: 1, qty0: 2 })), true, "o - na montagem nao contou");
+  const back = held.buildOfHeld(held.heldOf(build({ qty: 3, qty0: 1, note: "x" }), "P", "k"), 0);
+  assert.equal(back.holdKey, "k", "retomada perdeu a chave (guardaria em dobro)");
+  // Na retomada o que foi guardado E conteudo (R2/B7): a partida volta a 1.
+  assert.equal(back.qty0, 1);
+});
+
+test("abaixo de 1280 px a casca e a da producao; a barra de 72 px e so do desenho novo (sem quebra morta)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = async (name) => (await readFile(new URL(`../features/novo-pedido/${name}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  const quadro = await read("novo-pedido-quadro.css");
+  const base = await read("novo-pedido.css");
+  const block = (css, head) => {
+    const at = css.indexOf(`${head} {`);
+    assert.ok(at >= 0, `sem ${head}`);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  // A casca de < 1280 da main 7848e4af (sacola 464, altura ate 680), pelo sinal.
+  const old = block(base, '.np-modal.ds-modal[data-mode="wide"]:not([data-novo])');
+  assert.match(old, /--np-cart-w: 464px;/);
+  assert.match(old, /width: calc\(100vw - 32px\);/);
+  assert.match(old, /height: min\(680px, calc\(100dvh - 32px\)\);/);
+  // Nenhum segundo corte: nada de @media de largura no lugar do sinal.
+  assert.doesNotMatch(base + quadro, /@media \((?:max|min)-width: 12[78]\dpx\)/);
+  // A barra de 72 px so com o sinal; a quebra em 2 linhas (900-1250) saiu.
+  assert.match(block(quadro, ".np-modal.ds-modal[data-novo] .np-head"), /min-height: 72px/);
+  assert.doesNotMatch(quadro, /\[data-mode="wide"\] \.np-head/);
+  assert.doesNotMatch(block(quadro, "\n.npq-top"), /flex-wrap/);
+});
+
+test("A5 a montagem preguicosa (Quadro e Builder) tem barreira local com 'Tentar de novo' e 'Voltar'; o pre-carregamento fica", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const modal = (await readFile(new URL("../features/novo-pedido/NovoPedidoModal.tsx", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  assert.match(modal, /const buildBarrier = \(child: ReactNode\) => \(\s*<AjustesBoundary[\s\S]*?onBack=\{np\.act\.cancelBuild\}[\s\S]*?retry: "novoPedido\.quadro\.retry"[\s\S]*?<Suspense fallback=\{building\}>\{child\}<\/Suspense>/);
+  assert.equal((modal.match(/buildBarrier\(<Builder \/>\)/g) ?? []).length, 2, "o Builder fora da barreira");
+  assert.equal((modal.match(/buildBarrier\(<Quadro \/>\)/g) ?? []).length, 1, "o Quadro fora da barreira");
+  assert.ok(!/<Suspense fallback=\{building\}>\s*<(?:Builder|Quadro) \/>/.test(modal), "sobrou montagem sem barreira");
+  assert.match(modal, /void \(np\.desenhoNovo \? loadQuadro\(\) : loadBuilder\(\)\)/, "o pre-carregamento saiu");
+});

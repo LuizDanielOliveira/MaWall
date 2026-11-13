@@ -1074,24 +1074,47 @@ test("O3: o ticket do link espera voce com o tempo do cliente; o agendado vai pa
     }).clock,
     { kind: "opensAt", at: "2026-09-11T22:55:00.000Z" },
   );
+
+  // O agendado que o servidor ja promoveu para a fila de AGORA: decide-se
+  // agora, mas sem "ha N min" contado da criacao (que pode ser de dias).
+  const promovido = ticketNextAction({
+    ticket: { createdAt: "2026-09-09T12:00:00.000Z", scheduledFor: "2026-09-11T23:30:00.000Z" },
+    scheduled: false,
+  });
+  assert.equal(promovido.group, "decidir");
+  assert.equal(promovido.kind, "ticket");
+  assert.equal(promovido.clock, null, "o agendado promovido ganhou o relogio da criacao");
 });
 
-test("O4: o cancelamento do cliente e lido UMA vez, do mapa, e leva grupo e linha juntos", () => {
-  const mapa = new Map([
-    ["com-prazo", { pending: true, expiresAt: "2026-09-11T23:40:00.000Z" }],
-    ["sem-prazo", { pending: true, expiresAt: null }],
-    ["respondido", { pending: false, expiresAt: "2026-09-11T23:40:00.000Z" }],
-  ]);
-  assert.deepEqual(orderConsumerCancellationOf("com-prazo", mapa), {
+test("O4: o cancelamento do cliente e lido UMA vez, da linha da lista, e leva grupo e linha juntos", () => {
+  // `channelLink.consumerCancellation` como `GET /orders` o manda (Onda 2, S4).
+  const daLista = {
+    "com-prazo": { state: "PENDING", pending: true, requestedAt: "2026-09-11T23:35:00.000Z", expiresAt: "2026-09-11T23:40:00.000Z" },
+    "sem-prazo": { state: "PENDING", pending: true, requestedAt: "2026-09-11T23:35:00.000Z", expiresAt: null },
+    respondido: { state: "DECISION_SENT", pending: false, requestedAt: "2026-09-11T23:35:00.000Z", expiresAt: "2026-09-11T23:40:00.000Z" },
+  };
+  const pedidoDe = (id) =>
+    pedido({
+      id,
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "IN_PREPARATION",
+      channelLink: { externalStatus: "CFM", consumerCancellation: daLista[id] ?? null },
+    });
+  assert.deepEqual(orderConsumerCancellationOf(pedidoDe("com-prazo")), {
     consumerCancellation: { pending: true, expiresAt: "2026-09-11T23:40:00.000Z" },
   });
-  assert.deepEqual(orderConsumerCancellationOf("fora", mapa), { consumerCancellation: null });
-  // Sem mapa (hoje, ate o servidor mandar o dado): nada inventado.
-  assert.deepEqual(orderConsumerCancellationOf("com-prazo"), { consumerCancellation: null });
+  // Nunca houve (`null`), API antiga (campo ausente) ou pedido sem vinculo: nada inventado.
+  assert.deepEqual(orderConsumerCancellationOf(pedidoDe("fora")), { consumerCancellation: null });
+  assert.deepEqual(
+    orderConsumerCancellationOf(pedido({ channelLink: { externalStatus: "CFM" } })),
+    { consumerCancellation: null },
+  );
+  assert.deepEqual(orderConsumerCancellationOf(pedido({ channelLink: null })), { consumerCancellation: null });
 
   const entrada = (id) => ({
-    order: pedido({ id, origin: "IFOOD", channel: "DELIVERY", status: "IN_PREPARATION" }),
-    ...orderConsumerCancellationOf(id, mapa),
+    order: pedidoDe(id),
+    ...orderConsumerCancellationOf(pedidoDe(id)),
   });
   assert.equal(orderGroup(entrada("com-prazo")), "decidir");
   assert.deepEqual(orderNextAction(entrada("com-prazo")).clock, {
