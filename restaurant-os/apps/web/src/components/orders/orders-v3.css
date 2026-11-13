@@ -2502,15 +2502,41 @@
 .orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > strong {
   grid-column: 1 / 3;
   justify-self: start;
+  margin-block-start: max(0px, calc(7% - 0.375rem));
   margin-block-end: 0.375rem;
 }
 
+/* A dica ("Nao cobrar na entrega") e a lista das formas ficam cada uma na sua
+   linha, as duas na largura toda da esquerda (1 / 3). Lado a lado, a dica
+   media a trilha 1 (max-content) e a lista ficava com a sobra da 2: 18 px em
+   1280, e a forma (sem quebra) vazava por cima da soma. Agora nenhuma peca
+   mora so na trilha 1: ela mede 0 e a esquerda toda e a trilha 2. */
 .orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > span {
-  grid-column: 1;
+  grid-column: 1 / 3;
+  min-inline-size: 0;
 }
 
-.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] ~ .channel-payment-methods {
-  grid-column: 2;
+/* O carimbo CANCELADO e item da grade: sem isto ele esticava na largura da
+   esquerda e a ponta girada subia por cima da regua de cima. */
+.orders-center .order-paper > .channel-payment > .order-stamp {
+  justify-self: start;
+  margin-block-start: max(0px, calc(7% - 0.375rem));
+}
+
+/* FOLGA DO GIRO na CONTA do canal: o giro (-4 graus, eixo a esquerda) levanta
+   a ponta direita em largura x sen 4 (< 7% da largura), e a ponta cruzava a
+   regua tracejada de cima em 3 a 10 px. A margem em % mede a largura da AREA
+   do carimbo, que limita a dele (max-inline-size: 100%): a ponta nunca cruza
+   a regua, qualquer que seja o texto. Desconta o respiro que ja existe: 8 px
+   da secao (pago e CANCELADO, acima), 12 px no aviso de cobrar (+ o do aviso). */
+.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="warning"] > .channel-payment-callout-text > strong {
+  margin-block-start: max(0px, calc(7% - 0.625rem));
+}
+
+/* Cancelado: o aviso do pagamento vira nota sem giro, sem folga de giro. */
+.orders-center .order-paper[data-cancelled="true"] > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > strong,
+.orders-center .order-paper[data-cancelled="true"] > .channel-payment > .channel-payment-callout[data-tone="warning"] > .channel-payment-callout-text > strong {
+  margin-block-start: 0;
 }
 
 .orders-center .order-paper > .order-comanda-pay {
@@ -2605,6 +2631,7 @@
 
 /* Pedido cancelado: o carimbo e o CANCELADO; o aviso do pagamento vira nota. */
 .orders-center .order-paper[data-cancelled="true"] .channel-payment-callout-text strong {
+  margin-block-start: 0;
   padding: 0;
   border: 0;
   font-family: inherit;
@@ -2639,8 +2666,12 @@
   list-style: none;
 }
 
+/* A lista quebra POR FORMA (cada uma inteira na linha, se couber); so uma
+   forma mais larga que a esquerda inteira quebra por dentro. Nunca vaza. */
 .orders-center .order-paper .channel-payment-methods .channel-payment-method {
-  white-space: nowrap;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   min-block-size: 0;
   padding: 0;
   border: 0;
