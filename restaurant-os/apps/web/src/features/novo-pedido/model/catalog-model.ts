@@ -164,6 +164,21 @@ export function categoryChips(entries: readonly CatalogEntry[]): CategoryChip[] 
 export const ALL = "__all";
 export const PAUSED = "__paused";
 
+/**
+ * A prateleira da Comanda viva (>= 1280 px, decisao 3 do dono, 13/11/2026):
+ * fora da busca, o pausado so aparece com o "Mostrar pausados" do trilho. O
+ * que vendia quando o modal abriu e acabou depois (`soldAtOpen`, B5) fica no
+ * lugar, riscado: o caixa ve que acabou onde decorou.
+ */
+export function shelfEntries(
+  entries: readonly CatalogEntry[],
+  pausedShown: boolean,
+  soldAtOpen: ReadonlySet<string> | null,
+): readonly CatalogEntry[] {
+  if (pausedShown) return entries;
+  return entries.filter((entry) => !entry.unavailable || Boolean(soldAtOpen?.has(entry.product.id)));
+}
+
 /** O que a grade mostra: categoria escolhida ou resultado da busca. */
 export function visibleEntries(
   entries: readonly CatalogEntry[],

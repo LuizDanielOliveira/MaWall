@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertTriangle, Banknote, Bike, Check, ChevronDown, ChevronLeft, ChevronUp, Lock, Plus, Trash2, Undo2, Users } from "lucide-react";
 import { useNp, type Np } from "../np-context";
+import { Folha } from "./Folha";
 import {
   aloneMaxCents,
   approvalLive,
@@ -169,18 +170,11 @@ export default function Ajustes() {
     },
   });
 
-  return (
-    <div className="np-build aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={openNow ? "" : undefined}>
-      <div className="np-build-head">
-        <button type="button" className="np-link np-back" id="aj-back" onClick={np.act.closeAdjust}>
-          <ChevronLeft size={18} aria-hidden="true" />
-          {t("novoPedido.adjust.back")}
-        </button>
-        <h3>{t("novoPedido.adjust.title")}</h3>
-        {total === null ? null : (
-          <small className="aj-total">{t(mesa ? "novoPedido.adjust.service.total" : "novoPedido.adjust.total", { amount: np.money(total) })}</small>
-        )}
-      </div>
+  const totalTag =
+    total === null ? null : (
+      <small className="aj-total">{t(mesa ? "novoPedido.adjust.service.total" : "novoPedido.adjust.total", { amount: np.money(total) })}</small>
+    );
+  const body = (
       <div className="aj-body">
         <div className="aj-list">
           {discountOn ? <DiscountSection {...props("discount")} /> : null}
@@ -198,6 +192,29 @@ export default function Ajustes() {
         </div>
         <Comanda />
       </div>
+  );
+  // Comanda viva (>= 1280 px): os Ajustes sao uma folha sobre o trilho e o
+  // cardapio (o Voltar e o Esc no cabecalho), com a comanda a vista ao lado.
+  if (np.desenhoNovo) {
+    return (
+      <Folha title={t("novoPedido.adjust.title")} back={{ id: "aj-back", label: t("novoPedido.adjust.back"), onClick: np.act.closeAdjust }} aside={totalTag}>
+        <div className="np-build aj npf-aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={openNow ? "" : undefined}>
+          {body}
+        </div>
+      </Folha>
+    );
+  }
+  return (
+    <div className="np-build aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={openNow ? "" : undefined}>
+      <div className="np-build-head">
+        <button type="button" className="np-link np-back" id="aj-back" onClick={np.act.closeAdjust}>
+          <ChevronLeft size={18} aria-hidden="true" />
+          {t("novoPedido.adjust.back")}
+        </button>
+        <h3>{t("novoPedido.adjust.title")}</h3>
+        {totalTag}
+      </div>
+      {body}
     </div>
   );
 }

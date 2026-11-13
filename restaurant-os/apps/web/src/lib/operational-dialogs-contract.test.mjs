@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
+import { rolagensProibidas } from "./test-support/novo-pedido-rolagem.mjs";
 
 const read = (relativePath) =>
   readFile(new URL(relativePath, import.meta.url), "utf8");
@@ -103,8 +104,10 @@ test("order intake and delivery have an initial target and viewport-safe body", 
    * O "Novo pedido" NAO rola por dentro (regra do dono): a moldura ocupa a
    * janela toda com 16 px de margem (Quadro do cardapio, o dono em
    * 11/11/2026; teto de 1560 x 940 so em tela muito alta) e o corpo esconde
-   * o que sobra, porque tudo la dentro cabe pelo encaixe. Vale para TODA
-   * folha do modal (o quadro, o cardapio, a entrega, a mesa).
+   * o que sobra. Vale para TODA folha do modal (o quadro, o cardapio, a
+   * entrega, a mesa), com a lista branca da Comanda viva (decisao 1 do dono,
+   * 13/11/2026): so o cardapio, o trilho, os sabores e as linhas da comanda
+   * rolam, e so na vertical (`test-support/novo-pedido-rolagem.mjs`).
    */
   assert.match(
     intakeStyles,
@@ -118,7 +121,7 @@ test("order intake and delivery have an initial target and viewport-safe body", 
   const sheets = (await readdir(new URL("../features/novo-pedido/", import.meta.url), { recursive: true })).filter((name) => name.endsWith(".css"));
   assert.ok(sheets.length >= 4, "as folhas do modal: " + sheets.join(", "));
   for (const sheet of sheets) {
-    assert.doesNotMatch(await read(`../features/novo-pedido/${sheet.replaceAll("\\", "/")}`), /overflow(?:-[xy])?:\s*(?:auto|scroll)/, sheet);
+    assert.deepEqual(rolagensProibidas(await read(`../features/novo-pedido/${sheet.replaceAll("\\", "/")}`)), [], sheet);
   }
 });
 

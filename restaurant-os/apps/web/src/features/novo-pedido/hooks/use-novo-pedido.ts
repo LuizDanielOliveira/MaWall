@@ -228,19 +228,31 @@ export type NovoPedidoProps = {
   /** Retomar este rascunho em espera (em vez de abrir um novo). */
   resumeKey?: string | null;
   onClose: (outcome: NovoPedidoOutcome) => void;
+  /**
+   * Comanda viva (>= 1280 px, decisao 6 do dono): com ela, o pedido criado
+   * chega ao host NA HORA (uma vez so) e o modal mostra "Pedido criado", que
+   * espera o operador (N ou Enter = novo pedido; Esc ou Fechar = fecha com
+   * `empty`, o pouso ja aconteceu). Sem ela (e abaixo de 1280 px), o modal
+   * fecha sozinho com `created` como sempre.
+   */
+  onCreated?: (outcome: CreatedOutcome) => void;
 };
+
+export type CreatedOutcome = Extract<NovoPedidoOutcome, { kind: "created" }>;
 
 /** O ultimo canal usado nesta aba: o modal abre nele. */
 let lastChannel: Channel = "balcao";
 
 /**
  * Abre no passo 1: entrega sem cliente pronto, mesa sem mesa escolhida e,
- * no modo largo (prototipo aprovado), retirada sem "para quem".
+ * no modo largo abaixo de 1280 px (prototipo aprovado), retirada sem "para
+ * quem". Na Comanda viva (`novo`) a retirada nao tem passo 1: o nome e o
+ * telefone moram no cartao da comanda.
  */
-function needsStep1(draft: Draft, mode: Mode) {
+function needsStep1(draft: Draft, mode: Mode, novo: boolean) {
   if (draft.channel === "entrega") return !clientDone(draft);
   if (draft.channel === "mesa") return !draft.table;
-  if (draft.channel === "retirada") return mode === "wide" && !pickupWhoDone(draft);
+  if (draft.channel === "retirada") return mode === "wide" && !novo && !pickupWhoDone(draft);
   return false;
 }
 
@@ -274,7 +286,6 @@ const INITIAL_UI: Ui = {
   tableQuery: "",
   tablePage: null,
   adoptFailed: false,
-  drawer: false,
   heldUndo: null,
 };
 
@@ -368,11 +379,15 @@ export function useNovoPedido(
   const ownerRef = useRef(props.owner);
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
+  const onCreatedRef = useRef(props.onCreated);
+  onCreatedRef.current = props.onCreated;
 
   const [mode, setMode] = useState<Mode>(() => modeFor(window.innerWidth));
   const [wideEnough, setWideEnough] = useState(() => desenhoNovoFor(window.innerWidth));
   /** O desenho novo (Quadro do cardapio): modo largo e >= 1280 px. */
   const desenhoNovo = mode === "wide" && wideEnough;
+  const desenhoNovoRef = useRef(desenhoNovo);
+  desenhoNovoRef.current = desenhoNovo;
   useEffect(() => {
     const onResize = () => {
       setMode(modeFor(window.innerWidth));
@@ -406,19 +421,15 @@ export function useNovoPedido(
   draftRef.current = draft;
 
   const [ui, setUiState] = useState<Ui>(() =>
-    needsStep1(draft, modeFor(window.innerWidth)) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI,
+    needsStep1(draft, modeFor(window.innerWidth), modeFor(window.innerWidth) === "wide" && desenhoNovoFor(window.innerWidth))
+      ? { ...INITIAL_UI, tab: "client" }
+      : INITIAL_UI,
   );
   const uiRef = useRef(ui);
   uiRef.current = ui;
   const setUi = useCallback((patch: Partial<Ui> | ((ui: Ui) => Partial<Ui>)) => {
     setUiState((current) => ({ ...current, ...(typeof patch === "function" ? patch(current) : patch) }));
   }, []);
-  // A gaveta da sacola e do desenho novo: atravessando o corte para baixo de
-  // 1280 px (o Builder e a sacola do lado), ela fecha (o Esc nunca fecha uma
-  // gaveta invisivel nem manda o foco ao botao que nao existe).
-  useEffect(() => {
-    if (!desenhoNovo && uiRef.current.drawer) setUi({ drawer: false });
-  }, [desenhoNovo, setUi]);
 
   /* ----------------------------- persistencia ----------------------------- */
 
@@ -882,6 +893,11 @@ export function useNovoPedido(
     if (!keepInPlace.current && products.length) keepInPlace.current = sellableIds(list);
     return list;
   }, [desenhoNovo, effBrand, products, streetSale]);
+  // Comanda viva: o trilho esconde os pausados, menos os que vendiam na abertura (B5).
+  const soldAtOpen = useMemo(() => {
+    void entries;
+    return keepInPlace.current;
+  }, [entries]);
 
   const brands = useMemo(
     () =>
@@ -1212,6 +1228,45 @@ export function useNovoPedido(
     [],
   );
 
+  /**
+   * O pedido criado (e, cobrando agora, recebido). Sem `onCreated` (ou abaixo
+   * de 1280 px): o "{code} na cozinha" do botao e o modal fecha sozinho com o
+   * pedido (como sempre). Com ele (decisao 6): o host recebe o pedido NA HORA,
+   * uma vez so, e a tela "Pedido criado" espera o operador.
+   */
+  const landedRef = useRef(false);
+  const landCreated = useCallback(
+    (outcome: CreatedOutcome, current: Draft, totalCents: number, extraItems = 0) => {
+      const host = onCreatedRef.current;
+      if (!host || !desenhoNovoRef.current) {
+        later(() => finish(outcome), window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650);
+        return;
+      }
+      if (landedRef.current || closedRef.current) return;
+      landedRef.current = true;
+      // "Novo pedido" nasce no mesmo canal deste.
+      lastChannel = current.channel;
+      const mesa = current.channel === "mesa" ? current.table : null;
+      setUi({
+        done: {
+          code: outcome.code,
+          channel: current.channel,
+          who: mesa ? mesa.code : current.customer.name.trim(),
+          brand: mesa ? "" : brandName(current.brandId),
+          count: itemCount(current.lines) + extraItems,
+          totalCents,
+          note: outcome.feedback,
+          tone: outcome.tone,
+        },
+        pop: null,
+        popAnchor: null,
+        noteOpen: false,
+      });
+      host(outcome);
+    },
+    [brandName, finish, later, setUi],
+  );
+
   const autoBrand = useCallback(
     (product: Product) => {
       const current = draftRef.current;
@@ -1345,7 +1400,7 @@ export function useNovoPedido(
         flavorQuery: "",
         openedAt: performance.now(),
       };
-      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false });
+      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null });
     },
     [setUi, stashBuild],
   );
@@ -1619,7 +1674,13 @@ export function useNovoPedido(
       if (current.channel === "mesa" && mesaStarted(current.table)) return;
       lastChannel = channel;
       dispatch({ type: "channel", channel });
-      const toClient = needsStep1({ ...current, channel }, mode);
+      // Comanda viva (pagamento sempre aberto): o Vale e so da Entrega com a
+      // loja que o aceita; no canal que nao o aceita a forma volta a vazia (o
+      // botao nao existe la). Abaixo de 1280 px fica como hoje (o resumo).
+      if (desenhoNovo && current.payment.method === "vale" && !(channel === "entrega" && settings?.publicOrderAcceptsVoucher === true)) {
+        dispatch({ type: "payment", patch: { method: null, cashCents: null, cardKind: null, editing: false } });
+      }
+      const toClient = needsStep1({ ...current, channel }, mode, desenhoNovo);
       setUi((u) => ({
         pop: null,
         popAnchor: null,
@@ -1639,7 +1700,8 @@ export function useNovoPedido(
         focus(toClient ? [".np-table[aria-checked='true']", "#np-table-first", "#np-tables-retry"] : "#np-search");
         return;
       }
-      focus(channel === "retirada" && toClient ? "#np-who-phone" : "#np-search");
+      // Retirada sem "para quem": o Telefone (no passo 1, ou no cartao da Comanda viva).
+      focus(channel === "retirada" && (toClient || (desenhoNovo && !pickupWhoDone(current))) ? "#np-who-phone" : "#np-search");
     },
     address: (patch) => {
       if (isFrozen(draftRef.current)) return;
@@ -1860,7 +1922,7 @@ export function useNovoPedido(
       if (!held || isFrozen(draftRef.current)) return;
       stashBuild();
       // A guardada FICA no rascunho ate virar linha ou ser descartada (R2).
-      setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false, heldUndo: null });
+      setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, heldUndo: null });
       // Quadro: o campo do sabor (ou o Adicionar, ja semeada). Builder antigo:
       // o foco de sempre da montagem (o 1o grupo), nunca o Adicionar (um Enter
       // em seguida adicionaria a retomada sem olhar).
@@ -1882,10 +1944,6 @@ export function useNovoPedido(
       dispatch({ type: "hold", build: undo.build, index: undo.index });
       setUi({ heldUndo: null });
       focus(`[data-held="${undo.build.key}"] .np-held-resume`);
-    },
-    setDrawer: (open) => {
-      setUi({ drawer: open, pop: null, popAnchor: null });
-      focus(open ? "#np-drawer-x" : "#np-pill");
     },
     dropEdited: () => {
       const build = uiRef.current.build;
@@ -2016,7 +2074,11 @@ export function useNovoPedido(
     },
     close: () => {
       const current = draftRef.current;
-      if (current.submit.state === "ok") return;
+      if (current.submit.state === "ok") {
+        // "Pedido criado" na tela (decisao 6): o host ja pousou o pedido; so fecha.
+        if (uiRef.current.done) finish({ kind: "empty" });
+        return;
+      }
       // Mesa lancando: o passo em voo e os seguintes acabam aqui, com a tela
       // aberta (o prototipo nao fecha no envio; o botao diz "Lancando...").
       if (current.channel === "mesa" && current.submit.state === "sending") return;
@@ -2153,7 +2215,9 @@ export function useNovoPedido(
     },
     resumeHeld: (key) => {
       const current = draftRef.current;
-      if (current.submit.state === "sending") return;
+      // "Pedido criado" na tela: o pedido ja foi para a cozinha; nunca vai
+      // para a espera (seria refeito a mao, em dobro).
+      if (current.submit.state === "sending" || current.submit.state === "ok") return;
       const next = takeDraft(ownerRef.current, key);
       if (!next) return;
       // O que estava aberto vai para a espera, inclusive o pedido criado que
@@ -2169,7 +2233,9 @@ export function useNovoPedido(
       persistedRef.current = true;
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
-      const toClient = needsStep1(next, mode);
+      // O rascunho que entra e outro pedido: o pouso dele ainda nao aconteceu.
+      landedRef.current = false;
+      const toClient = needsStep1(next, mode, desenhoNovo);
       setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
       focus(toClient ? (next.channel === "mesa" ? CLIENT_FOCUS.table : "#np-phone") : "#np-search");
     },
@@ -2258,17 +2324,10 @@ export function useNovoPedido(
       }
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       dropDraft(ownerRef.current, current.key);
-      later(
-        () =>
-          finish({
-            kind: "created",
-            orderId: order.id,
-            code,
-            channel: current.channel,
-            tone: "ok",
-            feedback: t("novoPedido.landed.created"),
-          }),
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      landCreated(
+        { kind: "created", orderId: order.id, code, channel: current.channel, tone: "ok", feedback: t("novoPedido.landed.created") },
+        current,
+        order.bill?.totalCents ?? totalOf(current),
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
@@ -2400,17 +2459,10 @@ export function useNovoPedido(
           : t("novoPedido.landed.feeChanged", { total: formatCurrency(result.totalCents), was: formatCurrency(totalOf(current)) })
         : t("novoPedido.landed.delivery", { amount: formatCurrency(result.totalCents) });
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
-      later(
-        () =>
-          finish({
-            kind: "created",
-            orderId: result.orderId,
-            code,
-            channel: "entrega",
-            tone: recalculated ? "warn" : "ok",
-            feedback: landing,
-          }),
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      landCreated(
+        { kind: "created", orderId: result.orderId, code, channel: "entrega", tone: recalculated ? "warn" : "ok", feedback: landing },
+        current,
+        result.totalCents,
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
@@ -2531,6 +2583,10 @@ export function useNovoPedido(
     }
     sendingRef.current = true;
     const tries = start.submit.tries + 1;
+    // O que vai junto (itens de outra pessoa no rascunho da mesa), como o botao
+    // mostrava no toque: entra no total e na contagem do tiquete.
+    const togetherCents = together.reduce((sum, line) => sum + line.cents, 0);
+    const togetherQty = together.reduce((sum, line) => sum + line.qty, 0);
     let mesa: MesaDraft = start.table;
     // A copia gravada no aparelho pode ter ido mais longe (outra aba levou o
     // rascunho, lancou um pedaco e o pos em espera): o que um passo fez no
@@ -2746,17 +2802,19 @@ export function useNovoPedido(
       if (closedRef.current || unmountedRef.current) return;
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       const reopened = progress.resumed;
-      later(
-        () =>
-          finish({
-            kind: "created",
-            orderId,
-            code,
-            channel: "mesa",
-            tone: "ok",
-            feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
-          }),
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      const now = draftRef.current;
+      landCreated(
+        {
+          kind: "created",
+          orderId,
+          code,
+          channel: "mesa",
+          tone: "ok",
+          feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
+        },
+        { ...now, table: now.table ? { ...now.table, progress } : now.table },
+        totalOf(now) + togetherCents,
+        togetherQty,
       );
     };
 
@@ -3161,21 +3219,21 @@ export function useNovoPedido(
         ? pay.cashCents - created.totalCents
         : 0;
     dispatch({ type: "submit", submit: { state: "ok", tries, msg: created.code } });
-    later(
-      () =>
-        finish({
-          kind: "created",
-          orderId: created.orderId,
-          code: created.code,
-          channel: current.channel,
-          tone: "ok",
-          feedback: !fate.ours
-            ? t("novoPedido.landed.alreadyPaid")
-            : changeCents
-              ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
-              : t("novoPedido.landed.paid"),
-        }),
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+    landCreated(
+      {
+        kind: "created",
+        orderId: created.orderId,
+        code: created.code,
+        channel: current.channel,
+        tone: "ok",
+        feedback: !fate.ours
+          ? t("novoPedido.landed.alreadyPaid")
+          : changeCents
+            ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
+            : t("novoPedido.landed.paid"),
+      },
+      current,
+      created.totalCents,
     );
   }
 
@@ -3284,6 +3342,7 @@ export function useNovoPedido(
     productsState,
     retryProducts: () => void productsQuery.refetch(),
     entries,
+    soldAtOpen,
     productById,
     brands,
     brandName,

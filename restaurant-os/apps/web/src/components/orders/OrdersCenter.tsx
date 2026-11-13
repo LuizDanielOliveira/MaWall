@@ -2131,6 +2131,19 @@ export function OrdersCenter({
     deferredSearch,
   ]);
 
+  /**
+   * O pedido criado pousa na lista com o selo NOVO por 120 s: no fechar do
+   * modal ou, com a tela "Pedido criado" da Comanda viva, na hora (`onCreated`).
+   */
+  function landNovo(outcome: { orderId: string; tone: string; feedback: string }) {
+    setLanding({ orderId: outcome.orderId, tone: outcome.tone === "warn" ? "warn" : "ok", text: outcome.feedback });
+    const until = Date.now() + 120_000;
+    setNewUntil((current) => new Map(current).set(outcome.orderId, until));
+    // Visto: a proxima leitura nao o marca de novo (um selo so).
+    seenOrderIdsRef.current?.add(outcome.orderId);
+    void refresh();
+  }
+
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["orders"] }),
@@ -2510,15 +2523,9 @@ export function OrdersCenter({
                 document.querySelector<HTMLElement>(".orders-resume-held")?.focus({ preventScroll: true }),
               );
             }
-            if (outcome.kind === "created") {
-              setLanding({ orderId: outcome.orderId, tone: outcome.tone === "warn" ? "warn" : "ok", text: outcome.feedback });
-              const until = Date.now() + 120_000;
-              setNewUntil((current) => new Map(current).set(outcome.orderId, until));
-              // Visto: a proxima leitura nao o marca de novo (um selo so).
-              seenOrderIdsRef.current?.add(outcome.orderId);
-              void refresh();
-            }
+            if (outcome.kind === "created") landNovo(outcome);
           }}
+          onCreated={landNovo}
         />
       )}</DialogPresence>
       </Suspense>

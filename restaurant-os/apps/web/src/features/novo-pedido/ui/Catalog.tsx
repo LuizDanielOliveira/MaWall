@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Product } from "../../../lib/api";
 import { roveKeys } from "./rove";
 import { roveNearest } from "./rove-nearest";
-import { AlertTriangle, ChevronDown, ChevronRight, RotateCcw, Search, X, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, Plus, RotateCcw, Search, X, Loader2 } from "lucide-react";
 import { useNp } from "../np-context";
 import { clamp, useBox } from "../hooks/use-box";
 import {
@@ -14,40 +14,34 @@ import {
   pageTiles,
   PAUSED,
   qtyForProduct,
+  shelfEntries,
   visibleEntries,
   type CatalogEntry,
   type TileMeasure,
 } from "../model/catalog-model";
 import {
-  boardItems,
-  catalogConfig,
-  categoryLayout,
-  fallbackCategory,
-  fromPrice as fromPriceOf,
+  cardDetail,
+  cardName,
   needsFromPrice,
-  PAUSED_FS,
-  searchFrame,
+  roundMoney,
   searchHighlight,
-  searchLayout,
-  tudoBlocks,
-  tudoLayout,
-  withCents,
+  type CardDetail,
 } from "../model/catalog-board";
-import { glue, shortPrice, type BoardLayout, type BoardMeasure } from "../model/board-layout";
+import { glue } from "../model/board-layout";
 import { Pager, PopFrame } from "./bits";
+import { categoryOf, useRailChips } from "./category-rail-model";
 import { sheetFont, tabular, textWidth } from "./text-measure";
 import "../novo-pedido-cardapio.css";
 
 /*
  * O CARDAPIO.
  *
- * - Na tela larga (o modal de hoje), o QUADRO (prototipo v4 aprovado em
- *   11/11/2026): sem pagina e sem rolagem, abre em "Tudo" em blocos por
- *   categoria; quando nao cabe, recolhe a maior categoria numa linha que abre
- *   a categoria inteira. A busca mora na barra de cima (`CatalogBar`) e tem
- *   UM encaixe, o da visao em que o caixa estava. O encaixe e o do
- *   `model/board-layout.ts`; o que e do cardapio, `model/catalog-board.ts`.
- * - Tablet em pe e celular: a grade paginada de antes (a busca no topo dela).
+ * - De 1280 px para cima (Comanda viva, prototipo aprovado em 13/11/2026): os
+ *   CARTOES com foto em secoes por categoria, numa regiao que rola
+ *   (`CatalogCards`); a busca mora no cabecalho (`CatalogBar`) e o trilho de
+ *   categorias e a 1a coluna do corpo (`CategoryRail`).
+ * - Abaixo de 1280 (modo largo, tablet em pe e celular): a grade paginada de
+ *   antes (a busca no topo dela), a producao de 11/11/2026.
  *
  * Comentario sem acento (catraca de i18n).
  */
@@ -63,33 +57,31 @@ const PRICE_RESERVE = 9_999;
 
 export function Catalog() {
   const np = useNp();
-  return np.desenhoNovo ? <CatalogBoard /> : <CatalogPages />;
+  return np.desenhoNovo ? <CatalogCards /> : <CatalogPages />;
 }
 
 /**
- * O menor preco ("de R$ 47") dos produtos que custam pelas opcoes. Uma
+ * O detalhe dos produtos com opcoes, para o cartao: o menor preco ("a partir
+ * de R$ 47"), quantas opcoes tem o grupo principal e se e meio a meio. Uma
  * consulta so, que le cada detalhe pela chave da montagem (`fetchQuery`
  * divide o cache: abrir a montagem ja nao espera). Sem `useQueries`: ele
  * viraria um pedaco compartilhado com outra tela e o nome desse pedaco
  * entraria na entrada.
- */
-/**
- * Quem mostra o "a partir de" no ladrilho. No quadro (desenho novo, >= 1280
- * px): pizza meio a meio e todo produto de base zero com grupo obrigatorio.
- * No cardapio paginado (abaixo de 1280, retrato, celular): so a pizza meio a
- * meio, como a producao de 11/11/2026.
+ *
+ * Quem pede o detalhe: nos cartoes (desenho novo, >= 1280 px), todo produto
+ * com opcoes que vende agora; no cardapio paginado (abaixo de 1280, retrato,
+ * celular), so a pizza meio a meio, como a producao de 11/11/2026.
  */
 const halfAndHalf = (product: Product) => product.builderKind === "HALF_AND_HALF";
-const priceFromFor = (desenhoNovo: boolean) => (desenhoNovo ? needsFromPrice : halfAndHalf);
 
 function useFromPrices(entries: readonly CatalogEntry[]) {
   const np = useNp();
   const queryClient = useQueryClient();
-  const wants = priceFromFor(np.desenhoNovo);
+  const wants = (entry: CatalogEntry) => (np.desenhoNovo ? entry.hasChoices : halfAndHalf(entry.product));
   const ids = entries
-    .filter((entry) => !entry.unavailable && wants(entry.product))
+    .filter((entry) => !entry.unavailable && wants(entry))
     .map((entry) => entry.product.id);
-  const key = ids.join(",");
+  const key = [...new Set(ids)].join(",");
   const details = useQuery({
     queryKey: ["novo-pedido", "price-from", key],
     queryFn: () =>
@@ -106,8 +98,8 @@ function useFromPrices(entries: readonly CatalogEntry[]) {
     staleTime: 60_000,
   });
   return useMemo(() => {
-    const map = new Map<string, number>();
-    for (const detail of details.data ?? []) map.set(detail.id, fromPriceOf(detail));
+    const map = new Map<string, CardDetail>();
+    for (const detail of details.data ?? []) map.set(detail.id, cardDetail(detail));
     return map;
   }, [details.data]);
 }
@@ -170,7 +162,7 @@ function CatalogPages() {
     if (!measure) return [{ start: 0, end: result.list.length, below: false }];
     const tiles = result.list.map((entry) => {
       const paused = Boolean(entry.unavailable);
-      const halves = priceFromFor(np.desenhoNovo)(entry.product) && !paused;
+      const halves = halfAndHalf(entry.product) && !paused;
       return {
         name: entry.product.name,
         amount: rows && paused ? t("novoPedido.catalog.pausedTag") : money(halves ? PRICE_RESERVE : entry.product.priceCents),
@@ -180,7 +172,7 @@ function CatalogPages() {
       };
     });
     return pageTiles(tiles, { cols, width: tileW, height: area.h, gap, rows }, measure);
-  }, [measure, result.list, rows, cols, tileW, area.h, gap, money, t, np.desenhoNovo]);
+  }, [measure, result.list, rows, cols, tileW, area.h, gap, money, t]);
   const page = clamp(ui.page, 0, pages.length - 1);
   const current = pages[page];
   const shown = result.list.slice(current.start, current.end);
@@ -322,7 +314,7 @@ function CatalogPages() {
             warn={warn && warn.productId === entry.product.id ? warn.kind : null}
             rows={rows}
             below={below}
-            fromCents={fromPrice.get(entry.product.id) ?? null}
+            fromCents={fromPrice.get(entry.product.id)?.from ?? null}
           />
         ))}
       </div>
@@ -577,7 +569,7 @@ function Tile({
   const { t } = np;
   const product = entry.product;
   const paused = Boolean(entry.unavailable);
-  const halves = priceFromFor(np.desenhoNovo)(product) && !paused;
+  const halves = halfAndHalf(product) && !paused;
   const price = halves ? (fromCents === null ? "" : np.money(fromCents)) : np.money(product.priceCents);
   const tick = np.ui.tick && np.draft.lines.some((line) => line.key === np.ui.tick?.key && line.productId === product.id)
     ? np.ui.tick.n
@@ -661,75 +653,42 @@ function Tile({
   );
 }
 
-/* ================================ O QUADRO ================================ */
+/* ================================ OS CARTOES ================================ */
+
+/** O que o cabecalho fixo da secao cobre no topo da regiao que rola (px). */
+const STICKY = 56;
+
+/** Traz o elemento para dentro da regiao que rola, sem o cabecalho fixo por cima. */
+function reveal(container: HTMLElement | null, element: Element | null) {
+  if (!container || !element) return;
+  const box = container.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  if (rect.top < box.top + STICKY) container.scrollTop = Math.max(0, container.scrollTop - (box.top + STICKY - rect.top));
+  else if (rect.bottom > box.bottom - 8) container.scrollTop += rect.bottom - box.bottom + 8;
+}
+
+type Section = {
+  id: string;
+  name: string;
+  items: Array<{ entry: CatalogEntry; index: number }>;
+};
 
 /**
- * Larguras de texto na fonte da tela, guardadas (o encaixe mede muito). Com
- * `cents`, todo preco leva a largura de ",00" (a coluna dos centavos e a mesma
- * regua para todos, como o `measureFor(1)` do prototipo): o recorte com algum
- * preco quebrado e a busca medem assim.
+ * O CARDAPIO EM CARTOES (Comanda viva, >= 1280 px): secoes por categoria com
+ * o cabecalho fixo, a grade de cartoes que rola (`.npc-work`, lista branca da
+ * decisao 1), as secoes pequenas lado a lado. Na busca: "Resultado para" e,
+ * fora da Mesa, "Em outra marca". O trilho e a 1a coluna do corpo (o modal o
+ * desenha); aqui o cardapio diz ao trilho qual secao esta no topo (`ui.spy`).
  */
-function useBoardMeasure(
-  element: HTMLElement | null,
-  labels: string[],
-  fontsTick: number,
-): { plain: BoardMeasure; cents: BoardMeasure } | null {
-  const labelKey = labels.join("|");
-  return useMemo(() => {
-    void fontsTick;
-    if (!element) return null;
-    const family = getComputedStyle(element).getPropertyValue("--ros-font-ui").trim() || "sans-serif";
-    const cache = new Map<string, number>();
-    const width = (text: string, weight: number, px: number) => {
-      const key = `${weight}|${px}|${text}`;
-      let value = cache.get(key);
-      if (value === undefined) {
-        value = textWidth(text, `${weight} ${px}px ${family}`);
-        cache.set(key, value);
-      }
-      return value;
-    };
-    const tags = labelKey.split("|");
-    const make = (cents: boolean): BoardMeasure => ({
-      nome: (text: string, fs: number) => width(text, 700, fs),
-      espaco: (fs: number) => width(" ", 700, fs),
-      // Algarismos de largura fixa; os centavos na mesma regua (",00").
-      preco: (text: string, pf: number) => {
-        const match = /^(.*?)(,\d\d)?$/.exec(String(text));
-        return width(tabular(match?.[1] ?? String(text)), 700, pf) + (cents ? width(",00", 700, pf) : 0);
-      },
-      pausado: () => Math.max(0, ...tags.map((tag) => width(tag, 750, PAUSED_FS))),
-    });
-    return { plain: make(false), cents: make(true) };
-  }, [element, labelKey, fontsTick]);
-}
-
-/** Tick quando as fontes chegam (a mesma fonte mede outra largura). */
-function useFontsTick() {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    void document.fonts?.ready.then(() => alive && setTick((value) => value + 1));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return tick;
-}
-
-function CatalogBoard() {
+function CatalogCards() {
   const np = useNp();
   const { t, ui, setUi, draft } = np;
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null);
-  const box = useBox(wrapRef);
-  const fontsTick = useFontsTick();
+  const workRef = useRef<HTMLDivElement | null>(null);
+  const [workEl, setWorkEl] = useState<HTMLDivElement | null>(null);
   const brand = draft.channel === "mesa" ? null : draft.brandId;
 
-  // Trocou a marca (o 1o item que trava, o seletor, a Mesa sem marca): o
+  // Trocou a marca (o 1o item que trava, os botoes, a Mesa sem marca): o
   // cardapio e outro e volta ao "Tudo" dele, como o `applyBrand` do prototipo.
-  // Sem isto, quem abriu "Sabor que vicia" pela linha recolhida e tocou o
-  // X-Burguer ficava na categoria, sem o cabecalho e com a letra dela.
   const brandSeen = useRef(brand);
   useEffect(() => {
     if (brandSeen.current === brand) return;
@@ -737,92 +696,56 @@ function CatalogBoard() {
     setUi((current) => (current.category === ALL ? {} : { category: ALL, page: 0, hl: 0 }));
   }, [brand, setUi]);
 
-  const chips = useMemo(() => categoryChips(np.entries), [np.entries]);
-  const mine = useMemo(() => np.entries.filter((entry) => !entry.otherBrand), [np.entries]);
-  const pausedCount = mine.filter((entry) => entry.unavailable).length;
-  const fromCents = useFromPrices(mine);
+  // Fora da busca, o pausado so aparece com o "Mostrar pausados" do trilho
+  // (decisao 3); o que vendia na abertura e acabou depois fica no lugar (B5).
+  const shelf = useMemo(
+    () => shelfEntries(np.entries, Boolean(ui.pausedShown), np.soldAtOpen),
+    [np.entries, ui.pausedShown, np.soldAtOpen],
+  );
+  const { chips } = useRailChips();
+  const details = useFromPrices(np.entries);
+  const category = ui.category === PAUSED || !ui.category ? ALL : ui.category;
 
-  // O preco curto do quadro ("57", "29,99", "de 47"). Ainda sem o detalhe, o
-  // encaixe reserva "de 00" (algarismos de largura fixa) e a linha fica sem valor.
-  const priceText = (entry: CatalogEntry, reserve: boolean) => {
-    if (!needsFromPrice(entry.product)) return shortPrice(entry.product.priceCents);
-    const cents = fromCents.get(entry.product.id);
-    if (cents === undefined) return reserve ? t("novoPedido.catalog.from", { price: "00" }) : "";
-    return t("novoPedido.catalog.from", { price: shortPrice(cents) });
-  };
-  const priceKey = `${mine.map((entry) => `${entry.product.id}:${fromCents.get(entry.product.id) ?? ""}`).join("|")}|${t("novoPedido.catalog.from", { price: "0" })}`;
-  const layoutPrice = (entry: CatalogEntry) => priceText(entry, true);
-
-  const measures = useBoardMeasure(wrapEl, [t("novoPedido.catalog.pausedTag"), t("novoPedido.catalog.otherBrand")], fontsTick);
-  const area = useMemo(() => ({ w: Math.max(0, box.w - RING * 2), h: Math.max(0, box.h - RING * 2) }), [box.w, box.h]);
-  // O piso de letra e o da JANELA (regra da casa); muda com ela (a caixa muda junto).
-  const cfg = useMemo(() => {
-    void area;
-    return catalogConfig(window.innerWidth, window.innerHeight);
-  }, [area]);
-
-  // "Tudo": o cardapio inteiro em blocos (ou parcial, com a maior recolhida).
-  const allItems = useMemo(() => {
-    void priceKey;
-    return boardItems(mine, layoutPrice);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `priceKey` resume o preco de cada um
-  }, [mine, priceKey]);
-  // Marca de uma categoria so (Sabor que Vicia) tambem abre em "Tudo": um
-  // bloco com o cabecalho dela, como no prototipo (sem os chips).
-  const single = chips.length < 2;
-  const tudo = useMemo(() => {
-    if (!measures || !area.w || !chips.length) return null;
-    const measure = withCents(allItems) ? measures.cents : measures.plain;
-    return tudoLayout(allItems, tudoBlocks(mine, chips, t("novoPedido.catalog.noCategory")), area, cfg, measure);
-  }, [allItems, mine, chips, area, cfg, measures, t]);
-  // Sem "Tudo" que caiba (nem recolhendo): uma categoria, nunca a de 1 produto.
-  const category =
-    ui.category === ALL && !tudo && chips.length && measures && area.w
-      ? (fallbackCategory(chips) ?? ALL)
-      : ui.category === PAUSED && !pausedCount
-        ? ALL
-        : ui.category;
-
-  const view = useMemo(() => visibleEntries(np.entries, { category, query: "" }), [np.entries, category]);
-  const viewItems = useMemo(() => {
-    void priceKey;
-    return boardItems(view.list, layoutPrice);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `priceKey` resume o preco de cada um
-  }, [view.list, priceKey]);
-  const viewLay = useMemo<BoardLayout | null>(() => {
-    if (!measures || !area.w || !viewItems.length) return null;
-    if (category === ALL && tudo) return tudo;
-    return categoryLayout(viewItems, area, cfg, withCents(viewItems) ? measures.cents : measures.plain);
-  }, [category, tudo, viewItems, area, cfg, measures]);
-
-  // A busca: o encaixe e calculado quando ela comeca (a letra e as colunas
-  // da visao de agora) e fica ate ela acabar; digitar nunca reencaixa.
   const result = useMemo(() => visibleEntries(np.entries, { category, query: ui.query }), [np.entries, category, ui.query]);
   const searching = Boolean(result.term);
-  // So a caixa, a fonte e o comeco da busca mexem no encaixe dela: o preco que
-  // chega, a marca que trava ou o cardapio que muda no meio da busca nao
-  // reencaixam (a letra nunca muda enquanto o caixa digita).
-  const frame = useMemo(() => {
-    if (!searching || !measures || !area.w) return null;
-    return searchFrame(allItems, area, cfg, measures.cents, viewLay, tudo);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- UMA vez quando a busca comeca (ou a caixa/fonte muda)
-  }, [searching, area, cfg, measures]);
-  const foundItems = useMemo(() => {
-    void priceKey;
-    return boardItems(result.list, layoutPrice);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `priceKey` resume o preco de cada um
-  }, [result.list, priceKey]);
-  const found = useMemo(
-    () => (frame && measures ? searchLayout(foundItems, area, frame, cfg, measures.cents) : null),
-    [frame, measures, foundItems, area, cfg],
-  );
+  const view = useMemo(() => visibleEntries(shelf, { category, query: "" }), [shelf, category]);
+  const noCategory = t("novoPedido.catalog.noCategory");
 
-  const lay = searching ? found : viewLay;
-  const list = searching ? result.list : view.list;
-  const items = searching ? foundItems : viewItems;
-  // O destaque so anda pelo que esta a vista (o resto mora no "Mais N").
-  const hl = searching ? searchHighlight(result.list.slice(0, Math.max(1, result.list.length - (lay?.mais ?? 0))), ui.hl) : -1;
-  const best = hl >= 0 && list[hl] && !list[hl].unavailable ? hl : -1;
+  const { sections, other } = useMemo(() => {
+    if (searching) {
+      const hits: Section["items"] = [];
+      const rest: Section["items"] = [];
+      result.list.forEach((entry, index) => (entry.otherBrand ? rest : hits).push({ entry, index }));
+      return { sections: [{ id: "__hit", name: "", items: hits }], other: rest };
+    }
+    const byCategory = new Map<string, CatalogEntry[]>();
+    for (const entry of view.list) {
+      const id = categoryOf(entry);
+      const group = byCategory.get(id) ?? [];
+      group.push(entry);
+      byCategory.set(id, group);
+    }
+    // A ordem do trilho (na Mesa, por marca); o que nao estiver nele, no fim.
+    const order = [...chips.map((chip) => chip.id), ...[...byCategory.keys()].filter((id) => !chips.some((chip) => chip.id === id))];
+    const out: Section[] = [];
+    let index = 0;
+    for (const id of order) {
+      const group = byCategory.get(id);
+      if (!group?.length) continue;
+      out.push({
+        id,
+        name: chips.find((chip) => chip.id === id)?.name || group[0].product.category?.name || noCategory,
+        items: group.map((entry) => ({ entry, index: index++ })),
+      });
+    }
+    return { sections: out, other: [] as Section["items"] };
+  }, [searching, result.list, view.list, chips, noCategory]);
+
+  const hl = searching ? searchHighlight(result.list, ui.hl) : -1;
+  const best = hl >= 0 && result.list[hl] && !result.list[hl].unavailable ? hl : -1;
+  const tabStop = searching ? Math.max(0, hl) : 0;
+  const lit = best >= 0 ? result.list[best] : null;
+  const enterQty = lit ? qtyForProduct(lit.product.name, ui.query, result.qty) : result.qty;
 
   const inCart = useMemo(() => {
     const map = new Map<string, number>();
@@ -832,16 +755,75 @@ function CatalogBoard() {
 
   const warn = ui.tileWarn;
   const warnProduct = warn ? np.productById.get(warn.productId) : null;
-  const ownerBrand =
-    warn?.kind === "brand" && warnProduct
-      ? np.brands.find((option) => option.id !== brand && inBrand(warnProduct, option.id))
-      : undefined;
+  const ownerOf = (product: CatalogEntry["product"]) =>
+    np.brands.find((option) => option.id !== brand && inBrand(product, option.id));
+  const ownerBrand = warn?.kind === "brand" && warnProduct ? ownerOf(warnProduct) : undefined;
 
-  const openCategory = (id: string) => {
-    setUi({ category: id, query: "", page: 0, hl: 0, pop: null, popAnchor: null });
+  const bindWork = (element: HTMLDivElement | null) => {
+    workRef.current = element;
+    setWorkEl(element);
   };
 
-  // Teclado no quadro: setas pelo vizinho mais perto; digitar vai para a
+  // O trilho acompanha a rolagem em "Tudo" sem busca: a secao cujo cabecalho
+  // passou do topo (como o prototipo); no topo, a primeira; no fim da regiao,
+  // a ultima (as secoes curtas do fim nunca passam do topo: Calzones e
+  // Bebidas ficavam sem marca, e a 1920 o trilho parava na 1a).
+  const spyOn = !searching && category === ALL;
+  // As secoes que estao na tela: mudou (o cardapio chegou, pausados a vista), le de novo.
+  const sectionKey = sections.map((section) => section.id).join("|");
+  useEffect(() => {
+    setUi((current) => (current.spy ? { spy: null } : {}));
+    if (!workEl || !spyOn) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const all = [...workEl.querySelectorAll<HTMLElement>("[data-sec]")];
+      let current: string | null = all[0]?.dataset.sec ?? null;
+      const end = workEl.scrollHeight - workEl.clientHeight;
+      if (end > 0 && workEl.scrollTop >= end - 2) {
+        current = all[all.length - 1]?.dataset.sec ?? current;
+      } else if (workEl.scrollTop >= 8) {
+        // Cada secao ganha a vez quando o cabecalho passa do topo (60 px). As
+        // do fim, que nunca chegam ao topo, dividem a ultima rolagem que sobra
+        // entre a ultima que chega e o fim: uma a uma, na ordem.
+        const scroll = workEl.scrollTop;
+        const top = workEl.getBoundingClientRect().top;
+        const turns = all.map((section) => section.getBoundingClientRect().top - top + scroll - 60);
+        const late = end > 0 ? turns.filter((turn) => turn > end).length : 0;
+        const reached = turns.filter((turn) => end <= 0 || turn <= end);
+        const from = Math.max(8, ...reached);
+        all.forEach((section, index) => {
+          const turn = index < all.length - late ? turns[index] : from + ((end - from) * (index - (all.length - late) + 1)) / (late + 1);
+          if (turn <= scroll) current = section.dataset.sec ?? null;
+        });
+      }
+      setUi((state) => ((state.spy ?? null) === current ? {} : { spy: current }));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    workEl.addEventListener("scroll", onScroll, { passive: true });
+    // Ao abrir (e ao voltar para "Tudo") a marca ja nasce na 1a secao.
+    if (sectionKey) frame = requestAnimationFrame(read);
+    return () => {
+      workEl.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [workEl, spyOn, setUi, sectionKey]);
+
+  // A seta da busca troca o destacado: ele vem para dentro da regiao.
+  useEffect(() => {
+    if (searching && best >= 0) reveal(workRef.current, workRef.current?.querySelector("[data-hl]") ?? null);
+  }, [searching, best]);
+
+  // PgUp/PgDn rolam a regiao (decisao 1; R6), uma tela menos o cabecalho fixo.
+  const scrollPage = (dir: 1 | -1) => {
+    const element = workRef.current;
+    if (!element) return;
+    element.scrollTop = element.scrollTop + dir * Math.max(STICKY, element.clientHeight - STICKY - 24);
+  };
+
+  // Teclado no cardapio: setas pelo vizinho mais perto; digitar vai para a
   // busca; Esc limpa a busca antes de qualquer outra coisa.
   // O foco vai para a busca NA HORA: a 2a letra digitada depressa ja cai no campo.
   const toSearch = () => {
@@ -849,7 +831,7 @@ function CatalogBoard() {
     if (field) field.focus({ preventScroll: true });
     else np.act.focus("#np-search");
   };
-  const onBoardKey = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onCardsKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Escape" && ui.query) {
       event.preventDefault();
@@ -858,7 +840,10 @@ function CatalogBoard() {
       toSearch();
       return;
     }
-    if (roveNearest(event)) return;
+    if (roveNearest(event)) {
+      reveal(workRef.current, document.activeElement);
+      return;
+    }
     if (event.key.length === 1 && /[\p{L}\p{N}]/u.test(event.key)) {
       event.preventDefault();
       setUi({ query: ui.query + event.key, page: 0, hl: 0 });
@@ -866,32 +851,21 @@ function CatalogBoard() {
     }
   };
 
-  const tabStop = searching ? Math.max(0, hl) : firstIndex(lay);
-  const pf = lay ? (lay.pf ?? Math.max(14, lay.fs - 1)) : 0;
-  const style = lay
-    ? ({
-        "--colw": `${lay.colW ?? 0}px`,
-        "--fs": `${lay.fs}px`,
-        "--pf": `${pf}px`,
-        "--rowh": `${lay.rowH}px`,
-        "--cg": `${cfg.colGap}px`,
-        "--rg": `${lay.rowGap ?? cfg.rowGap}px`,
-        "--prw": `${lay.prW ?? 0}px`,
-        "--pzw": `${lay.pzW || 48}px`,
-        "--hh": `${lay.headH ?? 30}px`,
-        "--pzf": `${PAUSED_FS}px`,
-        "--cw": `${searching || withCents(items) ? (measures?.plain.nome(",00", pf) ?? 0) : 0}px`,
-      } as CSSProperties)
-    : undefined;
-  const fit = lay
-    ? `${lay.fs}px \u00b7 ${lay.cols} col \u00b7 ${lay.rows} lin \u00b7 linha ${lay.rowH}` +
-      (lay.blocos && !searching ? " \u00b7 blocos" : "") +
-      (searching ? " \u00b7 busca fixa" : "") +
-      (lay.recolhidas?.length && !searching ? ` \u00b7 recolhidas ${lay.recolhidas.length}` : "") +
-      (lay.reticencias.length ? ` \u00b7 ${lay.reticencias.length} com reticencias` : "") +
-      (lay.mais ? ` \u00b7 mais ${lay.mais}` : "")
-    : "";
+  const card = ({ entry, index }: { entry: CatalogEntry; index: number }) => (
+    <Card
+      key={entry.product.id}
+      entry={entry}
+      detail={details.get(entry.product.id) ?? null}
+      count={inCart.get(entry.product.id) ?? 0}
+      best={index === best}
+      qty={qtyForProduct(entry.product.name, ui.query, result.qty)}
+      tab={index === tabStop ? 0 : -1}
+      warn={warn && warn.productId === entry.product.id ? warn.kind : null}
+      owner={entry.otherBrand ? (ownerOf(entry.product)?.name ?? "") : ""}
+    />
+  );
 
+  const typed = ui.query.trim().replace(/^\d{1,2}\s*[x*]?\s+/i, "").slice(0, 40);
   let body;
   if (np.productsState === "error") {
     body = (
@@ -911,119 +885,77 @@ function CatalogBoard() {
         <span>{t("novoPedido.catalog.loading")}</span>
       </div>
     );
-  } else if (searching && !list.length) {
+  } else if (searching) {
+    const hits = sections[0]?.items ?? [];
     body = (
-      <p className="np-qnada" role="status">
-        {t("novoPedido.catalog.nothing", { query: ui.query.trim().slice(0, 24) })}
-      </p>
+      <div className="npc-secs" data-search="">
+        <section className="npc-sec npc-sec-full" aria-labelledby="npc-sh-hit">
+          <h3 className="npc-sec-h" id="npc-sh-hit">
+            <span className="npc-sec-nm">{t("novoPedido.catalog.resultFor", { query: typed })}</span>
+            {best >= 0 ? (
+              <small className="npc-sec-note">
+                {enterQty > 1 ? t("novoPedido.catalog.enterAddsQty", { count: enterQty }) : t("novoPedido.catalog.enterFirst")}
+              </small>
+            ) : null}
+          </h3>
+          {hits.length ? (
+            <div className="npc-grid">{hits.map(card)}</div>
+          ) : (
+            <p className="npc-nada" role="status">
+              {other.length
+                ? t("novoPedido.catalog.nothingBrand", { query: typed.slice(0, 24) })
+                : t("novoPedido.catalog.nothing", { query: typed.slice(0, 24) })}
+            </p>
+          )}
+        </section>
+        {other.length ? (
+          <section className="npc-sec npc-sec-full" aria-labelledby="npc-sh-other" data-other-sec="">
+            <h3 className="npc-sec-h" id="npc-sh-other">
+              <span className="npc-sec-nm">{t("novoPedido.catalog.otherSection")}</span>
+              <small className="npc-sec-note">{t("novoPedido.catalog.otherNote")}</small>
+            </h3>
+            <div className="npc-grid">{other.map(card)}</div>
+          </section>
+        ) : null}
+      </div>
     );
-  } else if (!list.length) {
+  } else if (!sections.length) {
     body = (
       <div className="np-empty">
         <Search size={28} aria-hidden="true" />
-        <span>{mine.length ? t("novoPedido.catalog.emptyCategory") : t("novoPedido.catalog.emptyMenu")}</span>
+        <span>
+          {np.entries.some((entry) => !entry.otherBrand)
+            ? t("novoPedido.catalog.emptyCategory")
+            : t("novoPedido.catalog.emptyMenu")}
+        </span>
       </div>
     );
-  } else if (lay) {
-    const blocks = Boolean(lay.blocos) && !searching;
+  } else {
     body = (
-      <>
-        {lay.colunas.map((column, ci) => (
-          <div
-            className="np-qcol"
-            key={`c${ci}`}
-            style={blocks && lay.colWs ? ({ "--colw": `${lay.colWs[ci]}px` } as CSSProperties) : undefined}
+      <div className="npc-secs">
+        {sections.map((section, at) => (
+          <section
+            className="npc-sec"
+            key={section.id}
+            data-sec={section.id}
+            aria-labelledby={`npc-sh-${at}`}
+            style={{ ["--n" as string]: String(Math.min(section.items.length, 4)) } as CSSProperties}
           >
-            {column.map((cell) =>
-              typeof cell === "number" ? (
-                list[cell] ? (
-                  <BoardRow
-                    key={list[cell].product.id}
-                    entry={list[cell]}
-                    price={priceText(list[cell], false)}
-                    count={inCart.get(list[cell].product.id) ?? 0}
-                    best={cell === best}
-                    qty={qtyForProduct(list[cell].product.name, ui.query, result.qty)}
-                    tab={cell === tabStop ? 0 : -1}
-                    warn={warn && warn.productId === list[cell].product.id ? warn.kind : null}
-                    owner={ownerBrand?.name ?? ""}
-                    cut={lay.reticencias.includes(cell)}
-                  />
-                ) : null
-              ) : cell.rec ? (
-                <button
-                  type="button"
-                  className="np-qrec"
-                  key={`r${cell.id ?? cell.cab}`}
-                  data-rv=""
-                  data-recolhida={cell.id ?? cell.cab}
-                  tabIndex={-1}
-                  aria-label={t("novoPedido.catalog.openCategory", { name: cell.cab, count: cell.n ?? 0 })}
-                  onClick={() => openCategory(cell.id ?? ALL)}
-                >
-                  <b>{cell.cab}</b>
-                  <span>{`\u00b7 ${cell.n ?? 0}`}</span>
-                  <ChevronRight className="np-qchev" size={16} aria-hidden="true" />
-                </button>
-              ) : (
-                <div className="np-qhead" key={`h${cell.cab}${cell.cont ? "+" : ""}`} data-cont={cell.cont ? "" : undefined}>
-                  <b>{cell.cont ? t("novoPedido.catalog.cont", { name: cell.cab }) : cell.cab}</b>
-                </div>
-              ),
-            )}
-          </div>
+            <h3 className="npc-sec-h" id={`npc-sh-${at}`}>
+              <span className="npc-sec-nm">{section.name}</span>
+            </h3>
+            <div className="npc-grid">{section.items.map(card)}</div>
+          </section>
         ))}
-        {Array.from({ length: Math.max(0, lay.cols - lay.colunas.length) }, (_, index) => (
-          <div className="np-qcol" key={`e${index}`} />
-        ))}
-        {lay.mais ? (
-          <p className="np-qmais">
-            {searching
-              ? t("novoPedido.catalog.moreSearch", { count: lay.mais, term: result.term })
-              : t("novoPedido.catalog.moreCategory", { count: lay.mais })}
-          </p>
-        ) : null}
-      </>
+      </div>
     );
   }
 
   return (
-    <div className="np-catalog np-qcat">
-      <BoardChips
-        chips={chips}
-        current={searching ? "" : category}
-        tudo={Boolean(tudo)}
-        paused={pausedCount}
-        measureKey={`${box.w}|${fontsTick}`}
-        onPick={openCategory}
-        hidden={single && !pausedCount}
-      />
-      <div
-        className="np-qwrap"
-        ref={(element) => {
-          wrapRef.current = element;
-          if (element && element !== wrapEl) setWrapEl(element);
-        }}
-      >
-        <div
-          className="np-qboard"
-          id="np-qboard"
-          role="group"
-          aria-label={t("novoPedido.catalog.board")}
-          data-fit={fit}
-          data-blocos={lay?.blocos && !searching ? "" : undefined}
-          data-search={searching ? "" : undefined}
-          data-hh-curto={lay && (lay.headH ?? 30) < 28 ? "" : undefined}
-          key={searching ? "busca" : `v${category}|${brand ?? ""}`}
-          style={style}
-          onKeyDown={onBoardKey}
-        >
-          {body}
-        </div>
-      </div>
+    <div className="np-catalog npc-cat">
       {warn?.kind === "brand" && warnProduct ? (
-        <div className="np-qbwarn" role="status" key={`w${warn.at}`}>
-          <AlertTriangle size={16} aria-hidden="true" />
+        <div className="npc-warnbar" role="status" key={`w${warn.at}`}>
+          <AlertTriangle size={18} aria-hidden="true" />
           <span>{t("novoPedido.catalog.warnBrand", { brand: ownerBrand?.name ?? "" })}</span>
           {!draft.lines.length ? (
             <button
@@ -1038,53 +970,77 @@ function CatalogBoard() {
           ) : null}
         </div>
       ) : null}
+      <div
+        className="npc-work"
+        id="np-cards"
+        ref={bindWork}
+        key={searching ? "busca" : `v${category}|${brand ?? ""}`}
+        role="group"
+        aria-label={t("novoPedido.catalog.board")}
+        data-search={searching ? "" : undefined}
+        onKeyDown={onCardsKey}
+      >
+        {body}
+      </div>
+      <PageBridge onPage={scrollPage} />
     </div>
   );
 }
 
-/** O 1o item do quadro (a parada de Tab), pulando cabecalhos. */
-function firstIndex(lay: BoardLayout | null) {
-  for (const column of lay?.colunas ?? []) for (const cell of column) if (typeof cell === "number") return cell;
-  return 0;
+/** A foto do produto; sem foto (ou a que nao carrega), a inicial do nome. */
+function Photo({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <span className="npc-ini">{Array.from(name.trim())[0]?.toLocaleUpperCase() ?? ""}</span>;
+  return <img src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />;
 }
 
-/** Uma linha do quadro: nome (ate 2 linhas), preco curto ou "Pausado", e o fim (selo ou seta). */
-function BoardRow({
+/**
+ * Um cartao: foto, nome em ate 2 linhas, etiquetas ("56 sabores", "inteira
+ * ou meio a meio", a marca na busca de outra marca), o preco grande ("a
+ * partir de" em cima quando custa pelas opcoes) e a acao ("Montar" ou "+").
+ * O pausado vem riscado com "Pausado"; o toque avisa no lugar (sem toast).
+ */
+function Card({
   entry,
-  price,
+  detail,
   count,
   best,
   qty,
   tab,
   warn,
   owner,
-  cut,
 }: {
   entry: CatalogEntry;
-  price: string;
+  detail: CardDetail | null;
   count: number;
   best: boolean;
   qty: number;
   tab: number;
   warn: "paused" | "brand" | null;
   owner: string;
-  /** O encaixe nao coube e o nome ganhou reticencias (a bancada conta e reprova). */
-  cut: boolean;
 }) {
   const np = useNp();
   const { t } = np;
   const product = entry.product;
   const paused = Boolean(entry.unavailable);
-  const fullPrice = needsFromPrice(product) ? "" : np.money(product.priceCents);
+  const wantsDetail = entry.hasChoices && !paused;
+  const fromNeeded = needsFromPrice(product);
+  const cents = fromNeeded ? (detail && !paused ? detail.from : null) : product.priceCents;
+  const price = cents === null ? "" : roundMoney(np.money(cents), cents);
+  const tags: string[] = [];
+  if (detail && wantsDetail && detail.count > 0) {
+    tags.push(t(detail.flavors ? "novoPedido.catalog.flavors" : "novoPedido.catalog.choices", { count: detail.count }));
+  }
+  if (detail && wantsDetail && detail.halves) tags.push(t("novoPedido.catalog.halves"));
+  const priceLabel = cents === null ? "" : fromNeeded ? t("novoPedido.catalog.fromPrice", { price: np.money(cents) }) : np.money(cents);
   const label = [
     paused
       ? t("novoPedido.catalog.tilePaused", { name: product.name })
-      : fullPrice
-        ? t("novoPedido.catalog.tile", { name: product.name, price: fullPrice })
-        : price
-          ? t("novoPedido.catalog.tile", { name: product.name, price })
-          : product.name,
-    entry.otherBrand ? t("novoPedido.catalog.otherBrand") : "",
+      : priceLabel
+        ? t("novoPedido.catalog.tile", { name: product.name, price: priceLabel })
+        : product.name,
+    ...tags,
+    entry.otherBrand ? (owner ? t("novoPedido.catalog.otherBrandRow", { brand: owner }) : t("novoPedido.catalog.otherBrand")) : "",
     entry.hasChoices && !paused ? t("novoPedido.catalog.tileOptions") : "",
     count ? t("novoPedido.catalog.tileInCart", { count }) : "",
     best ? t("novoPedido.catalog.enterAdds", { count: qty }) : "",
@@ -1095,12 +1051,13 @@ function BoardRow({
     np.ui.tick && np.draft.lines.some((line) => line.key === np.ui.tick?.key && line.productId === product.id)
       ? np.ui.tick.n
       : 0;
-  const match = /^(.*?)(,\d\d)?$/.exec(price);
-  const off = paused || entry.otherBrand;
+  const src = typeof product.imageUrl === "string" ? product.imageUrl.trim() : "";
+  const shown = cardName(product.name);
+  const meta = wantsDetail || entry.otherBrand;
   return (
     <button
       type="button"
-      className="np-tile np-qr"
+      className="np-tile npc-card"
       data-rv=""
       data-prod={product.id}
       tabIndex={tab}
@@ -1112,167 +1069,60 @@ function BoardRow({
       title={product.name}
       onClick={(event) => np.act.tapProduct(entry, event.currentTarget, qty)}
     >
-      <span className="np-qnm" data-nome="" data-cortado={cut ? "" : undefined}>
-        {best && qty > 1 ? <span className="np-qpre">{t("novoPedido.catalog.qtyPrefix", { count: qty })}</span> : null}
-        {glue(product.name)}
+      <span className="npc-ph" aria-hidden="true">
+        <Photo key={src} src={src} name={shown} />
       </span>
-      {off ? (
-        <span className="np-qpz" data-tone={entry.otherBrand ? "other" : undefined}>
-          {entry.otherBrand ? t("novoPedido.catalog.otherBrand") : t("novoPedido.catalog.pausedTag")}
+      <span className="npc-tx">
+        <span className="npc-nm">
+          {best && qty > 1 ? <span className="npc-pre">{t("novoPedido.catalog.qtyPrefix", { count: qty })}</span> : null}
+          {glue(shown)}
         </span>
-      ) : (
-        <span className="np-qpr">
-          <span className="np-qi">{match?.[1] ?? price}</span>
-          <span className="np-qc">{match?.[2] ?? ""}</span>
+        {meta ? (
+          <span className="npc-meta">
+            {wantsDetail && !detail ? <span className="npc-tag" data-wait="" aria-hidden="true" /> : null}
+            {tags.map((tag) => (
+              <span className="npc-tag" key={tag}>
+                {tag}
+              </span>
+            ))}
+            {entry.otherBrand ? (
+              <span className="npc-tag" data-tone="brand">
+                {owner || t("novoPedido.catalog.otherBrand")}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+        <span className="npc-pr">
+          <span className="npc-val">
+            {fromNeeded && !paused ? <small>{t("novoPedido.catalog.fromLabel")}</small> : null}
+            {price ? <b>{price}</b> : fromNeeded && !paused ? <b className="npc-wait" aria-hidden="true" /> : null}
+          </span>
+          {paused ? (
+            <span className="npc-tag" data-tone="warn">
+              {t("novoPedido.catalog.pausedTag")}
+            </span>
+          ) : entry.otherBrand ? null : entry.hasChoices ? (
+            <span className="npc-act" aria-hidden="true">
+              <span className="npc-act-tx">{t("novoPedido.catalog.build")}</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </span>
+          ) : (
+            <span className="npc-act npc-plus" aria-hidden="true">
+              <Plus size={20} aria-hidden="true" />
+            </span>
+          )}
         </span>
-      )}
+      </span>
       {count ? (
-        <span className={`np-q${tick ? " tick" : ""}`} key={`q${count}:${tick}`} aria-hidden="true">
+        <span className={`np-q npc-q${tick ? " tick" : ""}`} key={`q${count}:${tick}`} aria-hidden="true">
           {count}
         </span>
-      ) : entry.hasChoices && !off ? (
-        <ChevronRight className="np-qchev" size={12} aria-hidden="true" />
-      ) : (
-        <span aria-hidden="true" />
-      )}
+      ) : null}
       {warn ? (
-        <span className="np-qwarn" role="status">
-          {warn === "paused" ? t("novoPedido.catalog.pausedRow") : t("novoPedido.catalog.otherBrandRow", { brand: owner })}
+        <span className="npc-warn" role="status">
+          {warn === "paused" ? t("novoPedido.catalog.pausedCard") : t("novoPedido.catalog.otherBrandRow", { brand: owner })}
         </span>
       ) : null}
     </button>
-  );
-}
-
-/**
- * Os chips do quadro: "Tudo" (quando cabe), as categorias e "Pausados (N)".
- * Ate 2 linhas: primeiro saem as contagens, depois apertam um pouco; o que
- * passaria de 2 linhas vai para o "+N" (o menu do real).
- */
-function BoardChips({
-  chips,
-  current,
-  tudo,
-  paused,
-  measureKey,
-  onPick,
-  hidden,
-}: {
-  chips: Array<{ id: string; name: string; count: number }>;
-  current: string;
-  tudo: boolean;
-  paused: number;
-  measureKey: string;
-  onPick: (id: string) => void;
-  hidden: boolean;
-}) {
-  const np = useNp();
-  const { t, ui } = np;
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState<{ counts: boolean; tight: boolean; over: string[] }>({
-    counts: true,
-    tight: false,
-    over: [],
-  });
-  const list = [
-    ...(tudo ? [{ id: ALL, name: t("novoPedido.catalog.all"), count: 0 }] : []),
-    ...chips.map((chip) => ({ ...chip, name: chip.name || t("novoPedido.catalog.noCategory") })),
-    ...(paused ? [{ id: PAUSED, name: t("novoPedido.catalog.paused"), count: paused }] : []),
-  ];
-  const listKey = list.map((chip) => `${chip.id}:${chip.name}:${chip.count}`).join("|");
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const kids = () => [...element.querySelectorAll<HTMLElement>("[data-chip]")];
-    const tops = () => [...new Set(kids().map((kid) => Math.round(kid.offsetTop)))].sort((a, b) => a - b);
-    const apply = (counts: boolean, tight: boolean) => {
-      element.toggleAttribute("data-nocount", !counts);
-      element.toggleAttribute("data-tight", tight);
-      kids().forEach((kid) => kid.removeAttribute("data-off"));
-    };
-    let counts = true;
-    let tight = false;
-    apply(counts, tight);
-    if (tops().length > 1) {
-      counts = false;
-      apply(counts, tight);
-    }
-    if (tops().length > 1) {
-      tight = true;
-      apply(counts, tight);
-      if (tops().length > 1) {
-        tight = false;
-        apply(counts, tight);
-      }
-    }
-    const rows = tops();
-    const over =
-      rows.length > 2
-        ? kids()
-            .filter((kid) => Math.round(kid.offsetTop) > rows[1])
-            .map((kid) => kid.getAttribute("data-chip") ?? "")
-        : [];
-    if (counts !== fit.counts || tight !== fit.tight || over.join("|") !== fit.over.join("|")) {
-      setFit({ counts, tight, over });
-    } else {
-      apply(fit.counts, fit.tight);
-      for (const kid of kids()) if (fit.over.includes(kid.getAttribute("data-chip") ?? "")) kid.setAttribute("data-off", "");
-    }
-  }, [listKey, measureKey, fit]);
-  if (hidden) return null;
-  const visible = list.filter((chip) => !fit.over.includes(chip.id));
-  const hiddenSelected = fit.over.includes(current);
-  const active = Math.max(0, visible.findIndex((chip) => chip.id === current));
-  return (
-    <div
-      className="np-qchips"
-      ref={ref}
-      data-nocount={fit.counts ? undefined : ""}
-      data-tight={fit.tight ? "" : undefined}
-      onKeyDown={(event) => roveKeys(event, 1)}
-    >
-      <div className="np-cats-in" role="radiogroup" aria-label={t("novoPedido.catalog.categories")}>
-        {list.map((chip) => (
-          <button
-            type="button"
-            key={chip.id}
-            className="np-chip np-qchip"
-            data-chip={chip.id}
-            data-off={fit.over.includes(chip.id) ? "" : undefined}
-            data-rv=""
-            tabIndex={visible[active]?.id === chip.id ? 0 : -1}
-            role="radio"
-            aria-checked={current === chip.id}
-            onClick={() => onPick(chip.id)}
-          >
-            {chip.name}
-            {chip.count ? <span className="np-ct">{chip.count}</span> : null}
-          </button>
-        ))}
-      </div>
-      {fit.over.length ? (
-        <button
-          type="button"
-          className="np-chip np-qchip"
-          id="np-cats-more"
-          aria-haspopup="menu"
-          data-on={hiddenSelected ? "" : undefined}
-          aria-expanded={ui.pop?.id === "cats"}
-          onClick={(event) => np.act.openPop({ id: "cats" }, event.currentTarget)}
-        >
-          {hiddenSelected
-            ? list.find((chip) => chip.id === current)?.name
-            : t("novoPedido.catalog.more", { count: fit.over.length })}
-          <ChevronDown size={16} aria-hidden="true" />
-        </button>
-      ) : null}
-      {ui.pop?.id === "cats" ? (
-        <CatsMenu
-          items={list.filter((chip) => fit.over.includes(chip.id)).map((chip) => ({ ...chip, color: 0 }))}
-          current={current}
-          onPick={onPick}
-        />
-      ) : null}
-    </div>
   );
 }

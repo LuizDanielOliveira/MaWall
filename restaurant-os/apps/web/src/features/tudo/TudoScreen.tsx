@@ -1088,6 +1088,11 @@ export function TudoScreen({
                 setMobileTab("prep");
               }
             }}
+            // Comanda viva ("Pedido criado"): o mesmo pouso, na hora, com o modal aberto.
+            onCreated={(outcome) => {
+              actions.land(`order:${outcome.orderId}`, outcome.tone, outcome.feedback);
+              setMobileTab("prep");
+            }}
           />
         ) : null}
       </DialogPresence>

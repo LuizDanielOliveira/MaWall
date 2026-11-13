@@ -43,7 +43,7 @@ globalThis.ResizeObserver ??= class {
 // padrao; `NOVO_PEDIDO_LARGURA=1024` roda a mesma suite no modo largo abaixo
 // de 1280, onde o modal e a producao de 11/11/2026 (a expectativa da main).
 export const LARGURA = Number(process.env.NOVO_PEDIDO_LARGURA || 1366);
-/** O desenho novo (Quadro do cardapio) vale nesta largura. */
+/** O desenho novo (Comanda viva) vale nesta largura. */
 export const DESENHO_NOVO = LARGURA >= 1280;
 globalThis.innerWidth = LARGURA;
 window.innerWidth = LARGURA;
@@ -396,10 +396,20 @@ export function tile(name) {
   return $$(".np-tile").find((element) => element.getAttribute("title") === name);
 }
 
-/** A montagem aberta: o Builder (retrato, celular) ou o Quadro (modo largo, 11/11/2026). */
-export const builder = () => document.querySelector(".np-build, .npq");
-/** Uma opcao tocavel da montagem: chip do Builder, linha do quadro ou opcao da faixa. */
-export const choice = () => document.querySelector(".np-build .np-chip, .npq [data-flv], .npq [data-opt]");
+/**
+ * A montagem aberta: o Builder (abaixo de 1280 px) ou a folha da Comanda viva
+ * (`.npm`, 13/11/2026, de 1280 px para cima).
+ */
+export const builder = () => document.querySelector(".np-build, .npm");
+/** Uma opcao tocavel da montagem: chip do Builder, sabor ou opcao da folha. */
+export const choice = () =>
+  document.querySelector(".np-build .np-chip, .npm [data-flv], .npm [data-opt]");
+
+/**
+ * A comanda (a coluna da direita): a Sacola de hoje abaixo de 1280 px ou a
+ * Comanda viva (`.npk`, 13/11/2026) de 1280 px para cima.
+ */
+export const comanda = () => document.querySelector("aside.np-cart");
 
 export function button(text, root = document) {
   return [...root.querySelectorAll("button")].find((element) => element.textContent.includes(text));

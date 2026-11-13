@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, DESENHO_NOVO, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * "COBRAR AGORA" NO BALCAO (W2, 08/11/2026).
@@ -43,8 +43,16 @@ test("dinheiro: cria, recebe nas duas chamadas e o troco e o numero grande", asy
   const np = setupNovoPedido({ directResults: [{ bill: BILL }] });
   const view = await np.open();
   await chargeCash(np, "R$ 50");
-  assert.match($(".np-chg").textContent, /novoPedido\.totals\.change/);
-  assert.match($(".np-chg").textContent, /R\$ 21,10/);
+  if (DESENHO_NOVO) {
+    // Comanda viva (decisao 8): o grande e o TOTAL; o troco e "devolver R$ x" na linha do dinheiro.
+    assert.ok($(".np-chg") === null, "o troco voltou a ser o numero grande");
+    assert.match($("#np-total").textContent, /R\$ 28,90/);
+    assert.match($("#np-change").textContent, /novoPedido\.pay\.giveBack/);
+    assert.match($("#np-change").textContent, /R\$ 21,10/);
+  } else {
+    assert.match($(".np-chg").textContent, /novoPedido\.totals\.change/);
+    assert.match($(".np-chg").textContent, /R\$ 21,10/);
+  }
   assert.match($(".np-primary").textContent, /novoPedido\.primary\.chargeAndProduce/);
   await click($(".np-primary"));
   await waitOutcome(np, 1, "nao terminou de receber");
@@ -164,7 +172,7 @@ test("A2: resposta perdida e a conta ainda devendo: a conferir, e Tentar de novo
   assert.match($(".np-paystat").textContent, /novoPedido\.receive\.unknown/);
   assert.equal($(".np-paystat").dataset.tone, "warn");
   // O botao principal some: so a faixa com as tres saidas.
-  assert.equal($(".np-primary:not(#np-retry-pay)"), null);
+  assert.ok($(".np-primary:not(#np-retry-pay)") === null);
   assert.equal(np.outcomes.length, 0);
   await click($("#np-retry-pay"));
   await waitOutcome(np, 1);
@@ -324,7 +332,7 @@ test("sem bill.payment.register o Cobrar agora some: o balcao so cria", async ()
   const np = setupNovoPedido({ receive: false });
   const view = await np.open();
   await click(tile("Batata Trufada"));
-  assert.equal($(".np-payopts"), null);
+  assert.ok($(".np-payopts") === null);
   assert.match($(".np-pay").textContent, /novoPedido\.pay\.noReceive/);
   assert.match($(".np-primary").textContent, /novoPedido\.primary\.createAndProduce/);
   await click($(".np-primary"));

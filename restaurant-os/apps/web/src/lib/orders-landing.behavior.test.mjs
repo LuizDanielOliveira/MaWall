@@ -48,6 +48,13 @@ async function mountOrders(seen, OWNER, { can = () => true, extra = {}, orders =
     "../../features/novo-pedido/novo-pedido-door": {
       NovoPedidoModal: (props) => {
         seen.modal = props;
+        // Fechou (a Central desmontou o modal): a sonda volta a vazia.
+        React.useEffect(
+          () => () => {
+            seen.modal = null;
+          },
+          [],
+        );
         return null;
       },
       HeldDraftsPopover: noop,
@@ -66,6 +73,8 @@ async function mountOrders(seen, OWNER, { can = () => true, extra = {}, orders =
     "./OrdersMetrics": { OrdersMetrics: noop },
     "./OrdersList": {
       OrdersList: (props) => {
+        // Cada pouso novo (outro objeto) entra na conta: o mesmo pouso nunca repete.
+        if (seen.list && seen.list.landing !== props.landing) seen.landings = [...(seen.landings ?? []), props.landing ?? null];
         seen.list = props;
         return null;
       },
@@ -147,6 +156,44 @@ test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido 
   }
 });
 
+test("Comanda viva ('Pedido criado'): o onCreated pousa o pedido na hora, com o modal aberto; o Fechar depois so fecha", async () => {
+  const seen = { list: null, detail: null, modal: null };
+  const { view, client } = await mountOrders(seen, { tenantId: "t1", branchId: "b1", userId: "u1" });
+  try {
+    await waitFor(
+      () => [...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder") && !element.disabled),
+      "o botao Novo pedido nao ficou pronto",
+    );
+    await click([...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder")));
+    await waitFor(() => seen.modal, "o modal nao abriu");
+    assert.equal(typeof seen.modal.onCreated, "function", "Pedidos nao passou o onCreated");
+    const modal = seen.modal;
+    await act(async () => {
+      modal.onCreated({ kind: "created", orderId: "o1", code: "#B-1", channel: "balcao", tone: "ok", feedback: "Troco R$ 21,10" });
+    });
+    await flush();
+    assert.deepEqual(seen.list.landing, { orderId: "o1", tone: "ok", text: "Troco R$ 21,10" }, "o pouso nao chegou com o modal aberto");
+    // A sonda zera no desmonte (depois da saida animada do DialogPresence):
+    // passado mais que a saida, o modal segue montado.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 1_100));
+    });
+    await flush();
+    assert.ok(seen.modal !== null, "o onCreated fechou o modal");
+    const landed = seen.list.landing;
+    const landings = (seen.landings ?? []).length;
+    // "Fechar" na tela "Pedido criado": `empty` (o pouso ja aconteceu e fica).
+    await act(async () => seen.modal.onClose({ kind: "empty" }));
+    await flush();
+    await waitFor(() => seen.modal === null, "o Fechar nao fechou o modal");
+    assert.ok(seen.list.landing === landed, "fechar trocou o pouso");
+    assert.equal((seen.landings ?? []).length, landings, "fechar pousou de novo");
+  } finally {
+    await view.unmount();
+    client.clear();
+  }
+});
+
 test("43: sem filial ativa, 'Novo pedido' fica desabilitado e diz por que; a tecla N nao abre", async () => {
   const seen = { list: null, detail: null, modal: null };
   const { view, client } = await mountOrders(seen, null);
@@ -163,7 +210,7 @@ test("43: sem filial ativa, 'Novo pedido' fica desabilitado e diz por que; a tec
       window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "n", bubbles: true, cancelable: true }));
     });
     await flush();
-    assert.equal(seen.modal, null, "a tecla N abriu o modal sem filial");
+    assert.ok(seen.modal === null, "a tecla N abriu o modal sem filial");
   } finally {
     await view.unmount();
     client.clear();

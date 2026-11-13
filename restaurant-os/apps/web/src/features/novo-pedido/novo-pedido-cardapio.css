@@ -1,59 +1,14 @@
 /*
- * O CARDAPIO COMO QUADRO (prototipo v4 aprovado em 11/11/2026): a barra de
- * cima (marca e busca), os chips e o quadro sem pagina e sem rolagem. As
- * medidas (letra, colunas, altura da linha) chegam do encaixe por variaveis
- * (`--fs`, `--colw`, `--rowh`...); aqui so o desenho, e so com tokens.
+ * O CARDAPIO EM CARTOES (Comanda viva, prototipo aprovado em 13/11/2026; so
+ * de 1280 px para cima): a busca do cabecalho, as secoes por categoria com o
+ * cabecalho fixo e a grade de cartoes com foto, numa regiao que rola
+ * (`.npc-work`, lista branca da decisao 1 do dono). Tamanhos do bloco "v2" do
+ * prototipo (cartao de ~106 px, foto de 84, preco de ~19), letra em rem, so
+ * tokens da casa (tema claro e escuro e a cor da filial de graca).
  * Comentario sem acento (catraca de i18n).
  */
 
-/* --------------------------- a barra de cima --------------------------- */
-
-.np-qbrandw {
-  position: relative;
-  flex: none;
-}
-
-.np-qbrand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 12px 0 10px;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-soft);
-  color: var(--ros-text-soft);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
-}
-
-.np-qbrand:hover {
-  border-color: var(--ros-border-strong);
-}
-
-.np-qbrand:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-.np-qbrand-tx {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.np-qbrand-tx small {
-  font: 650 0.75rem / 1 var(--ros-font-ui);
-  color: var(--ros-text-soft);
-}
-
-.np-qbrand-tx b {
-  font: 750 0.9375rem / 1.1 var(--ros-font-ui);
-  color: var(--ros-text);
-  white-space: nowrap;
-}
+/* ------------------------------- a busca ------------------------------- */
 
 .np-head .np-qsearch {
   flex: 1 1 320px;
@@ -77,420 +32,397 @@
   flex: none;
 }
 
-/* ------------------------------- os chips ------------------------------- */
+/* ------------------------------ a regiao ------------------------------ */
 
-.np-qcat {
-  position: relative;
+.np-catalog.npc-cat {
   gap: 8px;
 }
 
-.np-qchips {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  /* O prototipo roda com `data-v="2"`: 5 px entre os chips e 11 px de lado
-     (medido: 2 fileiras = 93 px la, 94 aqui com 6 px). Sem o letter-spacing
-     herdado, como o resto do quadro. */
-  gap: 5px;
-  min-width: 0;
-  letter-spacing: 0;
-}
-
-.np-qchip {
-  padding: 0 11px;
-  font: 700 0.9375rem / 1 var(--ros-font-ui);
-}
-
-.np-qchips[data-tight] {
-  gap: 4px;
-}
-
-.np-qchips[data-tight] .np-qchip {
-  padding: 0 9px;
-  font-size: 0.875rem;
-}
-
-.np-qchips[data-nocount] .np-ct {
-  display: none;
-}
-
-.np-qchip[aria-checked="true"] {
-  border-color: var(--ros-brand);
-  background: var(--ros-brand);
-  color: var(--ros-on-brand);
-  box-shadow: none;
-}
-
-.np-qchip[aria-checked="true"] .np-ct {
-  color: var(--ros-on-brand);
-}
-
-/* ------------------------------- o quadro ------------------------------- */
-
-/* A caixa medida. O encaixe usa ela MENOS 4 px de cada lado (o anel de foco
-   da borda cabe nessa folga), como o `boxOf` do prototipo: sem margem
-   negativa (antes, -4 px davam ao quadro 8 px a mais que o prototipo e, a
-   1366x649, a grade de "Todas" virava 16 px em 2 colunas em vez de 15 em 3). */
-.np-qwrap {
+/* So ela rola (na vertical); o cabecalho fixo da secao nao cobre o cartao focado.
+   `--npc-card`: a largura minima do cartao (18,5rem, a do prototipo). */
+.npc-work {
+  --npc-card: 18.5rem;
   position: relative;
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  margin: 0 -6px -12px -4px;
+  padding: 0 6px 24px 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  scroll-padding-top: 3.5rem;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 
-.np-qboard {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--cg, 14px);
-  padding: 4px;
-  overflow: hidden;
-  isolation: isolate;
-  /* A medida do encaixe (canvas) nao conhece o letter-spacing herdado do
-     painel (-0,01em): o quadro inteiro fica sem ele, como o prototipo, para a
-     quebra prevista ser a desenhada (o cabecalho tem o dele, abaixo). */
-  letter-spacing: 0;
-  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
+.npc-work:focus-visible {
+  outline: none;
 }
 
-.np-qcol {
-  position: relative;
+/* As secoes pequenas ficam lado a lado quando cabem (ate 4 cartoes de largura cada). */
+.npc-secs {
   display: flex;
-  flex: 0 0 var(--colw, 200px);
-  flex-direction: column;
-  gap: var(--rg, 2px);
+  flex-wrap: wrap;
+  gap: 0 1.125rem;
   min-width: 0;
 }
 
-.np-qcol + .np-qcol::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: calc(var(--cg, 14px) / -2);
-  border-left: 1px solid var(--ros-border);
+.npc-sec {
+  --n: 4;
+  flex: var(--n) 1 calc(var(--n) * var(--npc-card) + (var(--n) - 1) * 0.625rem);
+  min-width: 0;
 }
 
-/* A linha do produto (tambem `.np-tile`: o resto do painel a conhece assim). */
-.np-qboard .np-tile.np-qr {
-  position: relative;
-  display: grid;
-  flex: none;
-  grid-template-columns: minmax(0, 1fr) var(--prw, 24px) 22px;
-  align-items: center;
-  column-gap: 5px;
-  height: var(--rowh, 44px);
-  min-height: 44px;
-  min-width: 0;
-  padding: 0 6px;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: var(--ros-radius-sm);
-  background: transparent;
-  box-shadow: none;
+.npc-sec.npc-sec-full {
+  flex: 1 1 100%;
+}
+
+/* O cabecalho fixo: fundo solido da coluna e borda (sem degrade). */
+.npc-sec-h {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0 0 10px;
+  padding: 1.125rem 2px 0.625rem;
+  border-bottom: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
   color: var(--ros-text);
-  text-align: left;
+  font: 750 0.9375rem / 1.2 var(--ros-font-ui);
+}
+
+.npc-sec-nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.npc-sec-note {
+  color: var(--ros-text-muted);
+  font: 600 0.8125rem / 1.2 var(--ros-font-ui);
+}
+
+.npc-sec + .npc-sec.npc-sec-full .npc-sec-h {
+  margin-top: 0.5rem;
+}
+
+.npc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--npc-card), 100%), 1fr));
+  gap: 0.625rem;
+  padding-bottom: 0.5rem;
+}
+
+.npc-nada {
+  margin: 0;
+  padding: 1rem 2px 1.5rem;
+  color: var(--ros-text-soft);
+  font: 600 0.9375rem / 1.4 var(--ros-font-ui);
+}
+
+/* ------------------------------ o cartao ------------------------------ */
+
+.np-tile.npc-card {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 6.625rem;
+  padding: 0.625rem 0.875rem 0.625rem 0.625rem;
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface-raised);
   transition:
-    background-color var(--ros-duration-fast) var(--ros-ease-standard),
     border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
     transform var(--ros-duration-press) var(--ros-ease-standard);
 }
 
-.np-qboard .np-tile.np-qr::before {
-  display: none;
+.np-tile.npc-card::before {
+  content: none;
 }
 
-.np-qboard .np-tile.np-qr[aria-disabled="true"],
-.np-qboard .np-tile.np-qr[data-other] {
-  grid-template-columns: minmax(0, 1fr) var(--pzw, 56px) 22px;
+.np-tile.npc-card:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-sm);
 }
 
-.np-qboard .np-tile.np-qr:hover:not([aria-disabled="true"]) {
-  border-color: var(--ros-border);
-  background: var(--ros-surface-raised);
-  box-shadow: none;
-}
-
-.np-qboard .np-tile.np-qr:active:not([aria-disabled="true"]) {
-  transform: scale(0.985);
-}
-
-.np-qboard .np-tile.np-qr:focus-visible {
-  z-index: 2;
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-/* O destacado da busca: borda da cor do sistema (o "2x" vai no nome, em texto). */
-.np-qboard .np-tile.np-qr[data-hl],
-.np-qboard .np-tile.np-qr[data-hl]:hover:not([aria-disabled="true"]) {
+.np-tile.npc-card[data-in],
+.np-tile.npc-card[data-in]:hover:not([aria-disabled="true"]) {
   border-color: var(--ros-brand);
-  background: var(--ros-surface-raised);
   box-shadow: inset 0 0 0 1px var(--ros-brand);
 }
 
-/* Um anel so: com o foco, a borda da marca do destaque cede ao anel de foco. */
-.np-qboard .np-tile.np-qr[data-hl]:focus-visible {
-  border-color: transparent;
+.np-tile.npc-card[data-hl] {
   box-shadow: var(--ros-focus-ring);
 }
 
-/* "Ja na sacola" e so o circulo do fim; a linha nao muda de cor. */
-.np-qboard .np-tile.np-qr[data-in]:not([data-hl]),
-.np-qboard .np-tile.np-qr[data-in]:not([data-hl]):hover:not([aria-disabled="true"]) {
-  box-shadow: none;
+/* A foto (84 px); sem foto, a inicial do nome. */
+.npc-ph {
+  display: grid;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  border-radius: var(--ros-radius-md);
+  background: var(--np-sunk);
+  place-items: center;
 }
 
-.np-qboard .np-tile.np-qr[data-in]:not([data-hl]) {
-  border-color: transparent;
+.npc-ph img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.np-qboard .np-tile.np-qr[aria-disabled="true"] {
-  border-style: solid;
-  border-color: transparent;
-  background: transparent;
-  cursor: not-allowed;
+.npc-ini {
+  color: var(--ros-text-muted);
+  font: 700 1.5rem / 1 var(--ros-font-display);
 }
 
-.np-qnm {
+.npc-tx {
+  display: grid;
+  align-content: center;
+  gap: 0.375rem;
   min-width: 0;
+}
+
+.npc-nm {
   display: -webkit-box;
   overflow: hidden;
-  font: 700 var(--fs, 16px) / 1.15 var(--ros-font-ui);
+  color: var(--ros-text);
+  font: 700 0.96875rem / 1.22 var(--ros-font-ui);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow-wrap: normal;
-  /* O ladrilho e um `button` (styles.css re-declara -0,01em em todo botao): o
-     que o encaixe mede fica sem espacamento, como o canvas e o prototipo. */
-  letter-spacing: 0;
+  overflow-wrap: anywhere;
 }
 
-.np-qpre {
-  display: inline-block;
+.npc-pre {
+  margin-right: 0.25rem;
   color: var(--ros-brand-strong);
   font-weight: 800;
 }
 
-.np-qboard .np-tile.np-qr[aria-disabled="true"] .np-qnm {
+/* As etiquetas; enquanto o detalhe nao chega, o lugar fica guardado. */
+.npc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3125rem;
+  min-height: 1.375rem;
+}
+
+.npc-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.375rem;
+  padding: 0 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--np-sunk);
+  color: var(--ros-text-soft);
+  font: 600 0.75rem / 1.2 var(--ros-font-ui);
+  white-space: nowrap;
+}
+
+.npc-tag[data-wait] {
+  width: 5.5rem;
+}
+
+.npc-tag[data-tone="brand"] {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.npc-tag[data-tone="warn"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-weight: 750;
+}
+
+/* Preco e acao na mesma linha; preco longo num cartao estreito: a acao desce (nunca por cima). */
+.npc-pr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.375rem 0.625rem;
+  margin-top: 0.125rem;
+}
+
+.npc-val {
+  display: grid;
+  min-width: 0;
+  line-height: 1.05;
+}
+
+.npc-val small {
+  margin-bottom: 0.1875rem;
+  color: var(--ros-text-muted);
+  font: 600 0.75rem / 1.1 var(--ros-font-ui);
+}
+
+.npc-val b {
+  color: var(--ros-text);
+  font: 750 1.1875rem / 1.05 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+/* O preco "a partir de" que ainda nao chegou: o lugar guardado. */
+.npc-val b.npc-wait {
+  width: 4.5rem;
+  height: 1.25rem;
+  border-radius: var(--ros-radius-xs);
+  background: var(--np-sunk);
+}
+
+/* A acao: "Montar" (produto com opcoes) ou "+" (simples). */
+.npc-act {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font: 700 0.875rem / 1 var(--ros-font-ui);
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.npc-act.npc-plus {
+  width: 2.25rem;
+  padding: 0;
+  justify-content: center;
+}
+
+/* Cartao estreito (1280 a 1339 px, ou secao lado a lado): o "Montar" vira so a
+   seta, do tamanho do "+", e o preco nunca empurra a acao para baixo. O nome
+   da acao segue no leitor de tela (o rotulo do cartao). */
+.np-tile.npc-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 17.75rem) {
+  .npc-act:not(.npc-plus) {
+    width: 2.25rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .npc-act-tx {
+    display: none;
+  }
+}
+
+.np-tile.npc-card:hover:not([aria-disabled="true"]) .npc-act,
+.np-tile.npc-card:focus-visible .npc-act {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+/* O selo da quantidade ja na comanda, no canto. */
+.np-tile.npc-card .np-q.npc-q {
+  top: 0.5rem;
+  right: 0.5rem;
+  bottom: auto;
+}
+
+/* O pausado: riscado, a foto apagada, "Pausado" no lugar da acao. */
+.np-tile.npc-card[aria-disabled="true"] .npc-nm {
   color: var(--ros-text-soft);
   text-decoration: line-through;
-  text-decoration-thickness: 2px;
 }
 
-.np-qpr {
-  justify-self: end;
-  color: var(--ros-text-soft);
-  font: 700 var(--pf, 15px) / 1 var(--ros-font-ui);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-  letter-spacing: 0;
+.np-tile.npc-card[aria-disabled="true"] .npc-ph {
+  opacity: 0.55;
 }
 
-.np-qc {
-  display: inline-block;
-  min-width: var(--cw, 0px);
-  text-align: left;
-}
-
-.np-qpz {
-  justify-self: end;
-  color: var(--ros-warning-strong);
-  font: 750 var(--pzf, 13px) / 1 var(--ros-font-ui);
-  white-space: nowrap;
-  letter-spacing: 0;
-}
-
-.np-qpz[data-tone="other"] {
-  color: var(--ros-text-soft);
-}
-
-.np-qchev {
-  justify-self: center;
+.np-tile.npc-card[aria-disabled="true"] .npc-val b {
   color: var(--ros-text-muted);
 }
 
-.np-qboard .np-tile.np-qr .np-q {
-  position: static;
-  justify-self: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 4px;
-  font-size: 0.75rem;
-}
-
-/* O aviso no proprio lugar (pausado ou outra marca), por 2,8 s. */
-.np-qwarn {
+/* O aviso no lugar (pausado, outra marca): a faixa de baixo do cartao, ate 2 linhas. */
+.npc-warn {
   position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-  border-radius: inherit;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 0.375rem 0.75rem;
+  border-top: 1px solid var(--ros-warning);
   background: var(--ros-warning-soft);
-  color: var(--ros-warning-strong);
-  font: 750 0.875rem / 1.2 var(--ros-font-ui);
-  animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
-}
-
-/* O cabecalho do bloco no "Tudo". */
-.np-qhead {
-  display: flex;
-  flex: none;
-  align-items: flex-end;
-  min-width: 0;
-  height: var(--hh, 30px);
-  padding: 0 6px 5px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--ros-border-strong);
-}
-
-.np-qhead b {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ros-text-soft);
-  font: 750 0.9375rem / 1.1 var(--ros-font-ui);
-  letter-spacing: 0.005em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.np-qboard[data-hh-curto] .np-qhead {
-  padding-bottom: 3px;
-}
-
-.np-qboard[data-hh-curto] .np-qhead b {
-  font-size: 0.8125rem;
-}
-
-/* A categoria recolhida do "Tudo" parcial: abre a categoria inteira. */
-.np-qrec {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 46px;
-  min-height: 44px;
-  padding: 0 10px 0 8px;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-raised);
   color: var(--ros-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+  font: 650 0.8125rem / 1.25 var(--ros-font-ui);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  animation: np-fade var(--ros-duration-fast) var(--ros-ease-enter) both;
 }
 
-.np-qrec:hover {
-  border-color: var(--ros-brand);
-}
-
-.np-qrec:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-.np-qrec b {
-  min-width: 0;
-  overflow: hidden;
-  font: 750 1rem / 1.1 var(--ros-font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.np-qrec span {
-  flex: none;
-  color: var(--ros-text-soft);
-  font: 700 0.9375rem / 1 var(--ros-font-ui);
-}
-
-.np-qrec .np-qchev {
-  margin-left: auto;
-  color: var(--ros-text-soft);
-}
-
-.np-qmais {
-  position: absolute;
-  right: 6px;
-  bottom: 4px;
-  left: 6px;
-  margin: 0;
-  padding: 2px 10px 0;
-  overflow: hidden;
-  color: var(--ros-text-soft);
-  font: 700 0.9375rem / 1.3 var(--ros-font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.np-qnada {
-  margin: 0;
-  padding: 10px 8px;
-  color: var(--ros-text-soft);
-  font: 700 1rem / 1.3 var(--ros-font-ui);
-}
-
-/* Produto de outra marca tocado: o aviso com "Trocar a marca" embaixo do quadro. */
-.np-qbwarn {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  left: 8px;
-  z-index: 6;
+/* Outra marca tocada: a faixa do topo do cardapio, com "Trocar a marca" (regra de hoje). */
+.npc-warnbar {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
+  gap: 8px 10px;
+  min-height: 44px;
   padding: 4px 6px 4px 14px;
   border: 1px solid var(--ros-warning);
   border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-soft);
-  box-shadow: var(--ros-shadow-lg);
+  background: var(--ros-warning-soft);
   color: var(--ros-text);
-  font: 700 0.9375rem / 1.25 var(--ros-font-ui);
+  font: 650 0.875rem / 1.3 var(--ros-font-ui);
   animation: np-fade var(--ros-duration-base) var(--ros-ease-enter) both;
 }
 
-.np-qbwarn > svg {
+.npc-warnbar > svg {
   flex: none;
   color: var(--ros-warning-strong);
 }
 
-.np-qbwarn > span {
-  flex: 1 1 auto;
+.npc-warnbar > span {
+  flex: 1 1 14rem;
+  min-width: 0;
 }
+
+/* ------------------------------ larguras ------------------------------ */
+
+/* De 1280 a 1339 px a coluna do cardapio tem ~557 px uteis: o cartao minimo
+   desce a 16,5rem para caberem 2 por linha (2 x 264 + 10 = 538 px, com folga
+   para a barra de rolagem classica). De 1340 para cima nada muda. */
+@media (max-width: 1339.98px) {
+  .npc-work {
+    --npc-card: 16.5rem;
+  }
+}
+
+/* ------------------------------ movimento ------------------------------ */
 
 @media (prefers-reduced-motion: reduce) {
-  .np-qboard,
-  .np-qwarn,
-  .np-qbwarn {
-    animation-name: np-fade !important;
-    animation-duration: 140ms !important;
+  .npc-work {
+    scroll-behavior: auto;
   }
 
-  .np-qboard .np-tile.np-qr,
-  .np-qrec,
-  .np-qbrand {
-    transition-property: opacity, background-color, border-color;
-  }
-
-  .np-qboard .np-tile.np-qr:active:not([aria-disabled="true"]) {
-    transform: none;
+  .np-tile.npc-card,
+  .npc-act {
+    transition: none;
   }
 }
 
-html[data-ros-power="lite"] .np-qboard,
-html[data-ros-power="lite"] .np-qwarn,
-html[data-ros-power="lite"] .np-qbwarn {
-  animation-name: np-fade !important;
-  animation-duration: 140ms !important;
+html[data-ros-power="lite"] .npc-work {
+  scroll-behavior: auto;
 }
 
-html[data-ros-power="lite"] .np-qboard .np-tile.np-qr:active:not([aria-disabled="true"]) {
-  transform: none;
+html[data-ros-power="lite"] .np-tile.npc-card,
+html[data-ros-power="lite"] .npc-act {
+  transition: none;
 }

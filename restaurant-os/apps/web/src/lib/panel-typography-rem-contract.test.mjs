@@ -78,48 +78,9 @@ export const EXCECOES_PX = Object.freeze([
       "milimetros de A4. `px` no CSS de impressao vale 1/96 de polegada e nao " +
       "depende da preferencia de tela; `rem` dependeria e mudaria a paginacao.",
   }),
-  // O Quadro do cardapio (11/11/2026): so o que o ENCAIXE mede, seletor por seletor.
-  Object.freeze({
-    arquivo: "src/features/novo-pedido/novo-pedido-quadro.css",
-    seletores: Object.freeze([
-      ".npq-nm", // nome do sabor no quadro (--fs)
-      ".npq-pr", // preco na linha (--pf)
-      ".npq-pz", // "Pausado" no lugar do preco (medido a 13 px)
-      ".npq-ft b", // titulo da faixa (a coluna do titulo e medida a 15 px)
-      ".npq-ft small", // subtitulo da faixa (medido a 13 px)
-      ".npq-tx", // opcao da faixa (--ffs)
-      ".npq-fprc", // preco da opcao da faixa (--fpf)
-      ".npq-l1", // status, 1a frase (linhas contadas a 15 px)
-      ".npq-l2", // status, 2a frase (cabe inteira numa linha a 13 px)
-    ]),
-    // Casamento EXATO com o seletor do bloco (nunca por pedaco do texto).
-    exato: true,
-    motivo:
-      "medida vem do modelo (encaixe por canvas em px): o Quadro do cardapio " +
-      "(prototipo v4 aprovado em 11/11/2026) mede cada nome, preco, rotulo da faixa " +
-      "e o status com o canvas EM PX e escolhe a letra, as colunas e as quebras por " +
-      "essa conta (model/board-layout.ts); a folha so desenha o que o modelo mediu " +
-      "(--fs/--pf/--ffs/--fpf/--pzf em px). Em rem, quem subiu a fonte do sistema " +
-      "veria nomes quebrando onde o encaixe previu uma linha. Todo o resto das duas " +
-      "folhas (rotulos, legendas, pilulas, botoes) esta em rem.",
-  }),
-  Object.freeze({
-    arquivo: "src/features/novo-pedido/novo-pedido-cardapio.css",
-    seletores: Object.freeze([
-      ".np-qnm", // nome do produto no quadro do cardapio (--fs)
-      ".np-qpr", // preco do produto (--pf)
-      ".np-qpz", // "Pausado"/"Outra marca" no lugar do preco (--pzf)
-    ]),
-    exato: true,
-    motivo:
-      "medida vem do modelo (encaixe por canvas em px): o Quadro do cardapio " +
-      "(prototipo v4 aprovado em 11/11/2026) mede cada nome, preco, rotulo da faixa " +
-      "e o status com o canvas EM PX e escolhe a letra, as colunas e as quebras por " +
-      "essa conta (model/board-layout.ts); a folha so desenha o que o modelo mediu " +
-      "(--fs/--pf/--ffs/--fpf/--pzf em px). Em rem, quem subiu a fonte do sistema " +
-      "veria nomes quebrando onde o encaixe previu uma linha. Todo o resto das duas " +
-      "folhas (rotulos, legendas, pilulas, botoes) esta em rem.",
-  }),
+  // O cardapio e a montagem do Quadro (`novo-pedido-cardapio.css` e
+  // `novo-pedido-quadro.css`) sairam da lista com a Comanda viva (13/11/2026):
+  // os cartoes e a folha da montagem nao medem texto, as folhas sao todas em rem.
 ]);
 
 function folhas(diretorio, encontradas = []) {
