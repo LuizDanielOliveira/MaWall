@@ -9446,6 +9446,14 @@ async function browserInteractionAudit(pathname) {
           cancelable: true,
         }),
       );
+      // Comanda viva (>= 1280 px, 13/11/2026): o 1o Esc fecha a folha
+      // "Cliente e endereco" (volta aos itens, nada se perde); o 2o fecha.
+      await settle();
+      if (document.querySelector(".np-modal[data-novo]") && !document.querySelector(".np-modal .np-client")) {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }),
+        );
+      }
       const deliveryClosed = await waitFor(
         () => !document.querySelector(".np-modal") || null,
       );
@@ -9746,6 +9754,14 @@ async function browserInteractionAudit(pathname) {
             cancelable: true,
           }),
         );
+        // Comanda viva (>= 1280 px): o 1o Esc fecha a folha "Qual mesa?" (volta
+        // aos itens); o 2o poe em espera e devolve o foco.
+        await settle();
+        if (document.querySelector(".np-modal[data-novo]") && !document.querySelector(".np-modal .np-client")) {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }),
+          );
+        }
         tableCheck.closed = Boolean(await waitFor(() => !document.querySelector(".np-modal") || null));
         await settle();
         tableCheck.focusRestored = document.activeElement === orderOpener ||
