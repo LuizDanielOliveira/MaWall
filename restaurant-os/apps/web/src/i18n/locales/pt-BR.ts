@@ -1794,6 +1794,7 @@ const ptBR = {
        */
       backToList: "Voltar à lista",
       createdAt: "Criado às {{time}}",
+      partnerOrderId: "Pedido nº {{id}}",
       channel: "Canal",
       channelOrders: "Pedidos",
       channelAvgTicket: "Ticket medio",
@@ -4116,6 +4117,7 @@ const ptBR = {
       itemCount: "Total de itens: {{count}}",
       channel: {
         provider: "{{provider}}",
+        partnerOrderId: "Pedido nº {{id}}",
         title: "Entrega",
         customer: "Cliente",
         phone: "Telefone",

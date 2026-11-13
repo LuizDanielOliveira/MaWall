@@ -1698,6 +1698,7 @@ const enUS: TranslationResource = {
       /** Shown only where the detail becomes a sheet over the list. */
       backToList: "Back to list",
       createdAt: "Created at {{time}}",
+      partnerOrderId: "Order no. {{id}}",
       channel: "Channel",
       channelOrders: "Orders",
       channelAvgTicket: "Average ticket",
@@ -3935,6 +3936,7 @@ const enUS: TranslationResource = {
       itemCount: "Total items: {{count}}",
       channel: {
         provider: "{{provider}}",
+        partnerOrderId: "Order no. {{id}}",
         title: "Delivery",
         customer: "Customer",
         phone: "Phone",

@@ -2086,6 +2086,11 @@ export function OrderDetailPanel({
                     time: formatOrderTime(order.createdAt),
                   })}
                 </span>
+                {order.origin === "NINETYNINE_FOOD" && order.originRef && (
+                  <span className="order-detail-times order-detail-partner-order">
+                    {t("orders.detail.partnerOrderId", { id: order.originRef })}
+                  </span>
+                )}
               </div>
             </header>
 

@@ -8977,6 +8977,11 @@ export type TicketChannelInfo = {
   provider: string;
   /** Numero curto do pedido no app do parceiro (displayId). */
   displayId: string | null;
+  /**
+   * Numero LONGO do pedido no parceiro. So a 99Food manda: ela exige o longo
+   * junto do curto na tela e no papel. Ausente no iFood.
+   */
+  partnerOrderId?: string | null;
   customerName: string | null;
   customerPhone: string | null;
   /** Localizador que o ENTREGADOR digita no 0800 do parceiro. */

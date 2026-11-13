@@ -62,6 +62,13 @@ export function TicketDocument({
             d.orderCode
           )}
         </p>
+        {channel?.partnerOrderId && (
+          <p className="doc-ticket-partner-order">
+            {t("documents.ticket.channel.partnerOrderId", {
+              id: channel.partnerOrderId,
+            })}
+          </p>
+        )}
       </section>
 
       {d.customerName && !channel && (
