@@ -24,6 +24,7 @@ import {
 } from './integration-authority';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
 
 /**
  * A matriz de autoridade so governa o PEDIDO.
@@ -254,6 +255,7 @@ export class IntegrationAuthorityPolicyService {
       };
 
       assertAuthorityCoherent(next);
+      assertProviderMaySellOrders(connection.provider, next);
 
       const decidedAt = new Date();
       const saved = current
@@ -498,4 +500,31 @@ function auditSnapshot(
     reason: row.reason,
     decidedBy: row.decidedBy,
   };
+}
+
+/**
+ * A 99Food ainda NAO pode virar venda (etapa 3 da integracao).
+ *
+ * `RESTAURANT_OS_SOR` manda o kernel materializar o pedido do canal — comanda,
+ * estoque, conta, nota. Esse caminho grava origem iFood fixa e le campos do
+ * iFood; ligado para a 99Food ele criaria uma venda marcada como iFood a
+ * partir de um pedido que nao sabe ler por inteiro. Ate a etapa 3 a conexao
+ * 99Food fica em espelho (`CONTROL_PLANE_READ`) ou em comando sem efeito
+ * local (`ASSISTED_WRITE`), e a recusa e dita em voz alta aqui, na UNICA
+ * escrita da matriz, em vez de virar um pedido torto na cozinha.
+ *
+ * So olha o provider da 99Food: para qualquer outro (iFood incluido) esta
+ * funcao retorna sem fazer nada.
+ */
+function assertProviderMaySellOrders(
+  provider: string,
+  next: AuthorityPolicyInput,
+) {
+  if (provider !== NINETYNINE_FOOD_PROVIDER) return;
+  if (next.authorityMode !== IntegrationAuthorityMode.RESTAURANT_OS_SOR) return;
+  throw new ConflictException({
+    code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE',
+    message:
+      'O pedido da 99Food ainda nao vira venda no MaWall. A conexao aceita espelho ou comando assistido; a venda completa chega na proxima etapa da integracao.',
+  });
 }

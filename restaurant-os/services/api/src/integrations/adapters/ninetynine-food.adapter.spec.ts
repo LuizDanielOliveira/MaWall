@@ -1,0 +1,511 @@
+import { createHash } from 'node:crypto';
+import type { ProviderCommandType } from '@prisma/client';
+import { Test } from '@nestjs/testing';
+import { AdapterRegistryService } from '../adapter-registry.service';
+import { parseCanonicalRecord } from '../contracts/canonical-contract';
+import type { AdapterContext } from '../contracts/integration-adapter';
+import {
+  ScriptedSecretResolver,
+  ScriptedTransport,
+  type ScriptEntry,
+} from '../../../test/provider-harness';
+import {
+  NinetyNineFoodAdapter,
+  jsonBody,
+  readCredentials,
+} from './ninetynine-food.adapter';
+import { parseNinetyNineFoodJson } from './ninetynine-food.protocol';
+
+const APP_SECRET = 'segredo-do-app';
+const SECRET = JSON.stringify({ appSecret: APP_SECRET });
+const ORDER_ID = '5764607801871631353';
+const NOW = 1_800_000_000_000;
+
+const context: AdapterContext = {
+  tenantId: 't1',
+  branchId: 'b1',
+  connectionId: 'conn-99',
+  secretRef: 'secret-99',
+  config: { merchantId: 'mawall-teste-001', appId: '5764607720542439624' },
+};
+
+const commandType = (name: string) => name as unknown as ProviderCommandType;
+
+const ok = (data: unknown = true): ScriptEntry => ({
+  status: 200,
+  body: { errno: 0, errmsg: 'ok', data },
+});
+const errno = (code: number, errmsg = 'recusado'): ScriptEntry => ({
+  status: 200,
+  body: { errno: code, errmsg },
+});
+const TOKEN = (token = 'tok-1'): ScriptEntry =>
+  ok({
+    auth_token: token,
+    token_expiration_time: Math.floor(NOW / 1000) + 86_400,
+  });
+
+function harness(script: Record<string, ScriptEntry[]>) {
+  const transport = new ScriptedTransport(script);
+  const adapter = new NinetyNineFoodAdapter(
+    new ScriptedSecretResolver(SECRET),
+    transport,
+    () => NOW,
+  );
+  return { adapter, transport };
+}
+
+const urls = (transport: ScriptedTransport) =>
+  transport.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`);
+
+const ORDER_NEW_RAW = `{"app_id":5764607720542439624,"app_shop_id":"mawall-teste-001","timestamp":1615432308,"type":"orderNew","data":{"order_id":${ORDER_ID},"order_info":{"order_id":${ORDER_ID},"status":100,"order_index":2,"remark":"sem cebola","pay_type":1,"delivery_type":2,"create_time":1602832474,"pickup_code":"3316","price":{"order_price":2000,"real_price":2500,"delivery_price":500,"real_pay_price":2500},"receive_address":{"name":"Maria","phone":"00016004812","poi_address":"R. Congonhas, 405","poi_lat":-19.9440597,"poi_lng":-43.9392454},"order_items":[{"app_item_id":"110003_2_1","app_external_id":"SKU-7","name":"Hamburguer","total_price":2000,"sku_price":1000,"amount":2,"remark":"","sub_item_list":[{"app_item_id":"110001","app_external_id":"","name":"Queijo extra","sku_price":0,"amount":1,"sub_item_list":[{"app_item_id":"x1","name":"Cheddar","sku_price":0,"amount":1,"sub_item_list":[]}]}]}]}}}`;
+
+describe('NinetyNineFoodAdapter', () => {
+  describe('manifesto', () => {
+    it('declara um stream DELTA sem baseline e pagina vazia sem rede', async () => {
+      const { adapter, transport } = harness({});
+      expect(adapter.provider).toBe('ninetynine-food');
+      expect(adapter.baselineStreams).toEqual([]);
+      await expect(
+        adapter.pull(context, { stream: 'orders', cursor: null, limit: 50 }),
+      ).resolves.toEqual({ records: [], nextCursor: null });
+      expect(transport.calls).toHaveLength(0);
+    });
+  });
+
+  describe('encaixe no kernel', () => {
+    it('passa nas validacoes de manifesto do registro de adapters', () => {
+      const registry = new AdapterRegistryService([
+        new NinetyNineFoodAdapter(),
+      ]);
+      expect(registry.list()).toEqual([
+        expect.objectContaining({
+          provider: 'ninetynine-food',
+          displayName: '99Food',
+          capabilities: ['orders', 'activity', 'health', 'settings'],
+          streams: ['orders'],
+          baselineStreams: [],
+        }),
+      ]);
+    });
+
+    it('e construido pelo container do Nest sem dependencias extras', async () => {
+      const moduleRef = await Test.createTestingModule({
+        providers: [NinetyNineFoodAdapter],
+      }).compile();
+      const adapter = moduleRef.get(NinetyNineFoodAdapter);
+      // Sem resolvedor de segredos o adapter recusa, mas nao quebra.
+      await expect(adapter.testConnection(context)).resolves.toEqual({
+        ok: false,
+        code: 'NINETYNINE_FOOD_CREDENTIALS_DISABLED',
+      });
+    });
+  });
+
+  describe('handleWebhook', () => {
+    it('transforma orderNew em pedido canonico sem ir a rede', async () => {
+      const { adapter, transport } = harness({});
+      const result = await adapter.handleWebhook(context, {
+        providerEventId: 'e1',
+        headers: {},
+        body: parseNinetyNineFoodJson(ORDER_NEW_RAW),
+      });
+      expect(transport.calls).toHaveLength(0);
+      expect(result.records).toHaveLength(1);
+      const record = result.records[0];
+      // O contrato canonico do kernel aceita o registro como esta.
+      expect(() => parseCanonicalRecord(record)).not.toThrow();
+      expect(record.externalId).toBe(ORDER_ID);
+      expect(record.reference).toBe('2');
+      expect(record.payload).toMatchObject({
+        channel: '99FOOD',
+        status: 'PLACED',
+        providerStatus: 'orderNew',
+        totalCents: 2500,
+        subTotalCents: 2000,
+        deliveryFeeCents: 500,
+        itemCount: 1,
+        customerName: 'Maria',
+        pickupCode: '3316',
+        orderObservations: 'sem cebola',
+        createdAt: '2020-10-16T07:14:34.000Z',
+      });
+      const payload = record.payload as {
+        items: Array<Record<string, unknown>>;
+        deliveryAddress: Record<string, unknown>;
+        providerFields: Record<string, unknown>;
+      };
+      expect(payload.deliveryAddress).toMatchObject({
+        formatted: 'R. Congonhas, 405',
+        latitude: -19.9440597,
+        longitude: -43.9392454,
+      });
+      // Codigos sem documentacao seguem crus, sem interpretacao.
+      expect(payload.providerFields).toMatchObject({
+        status: 100,
+        payType: 1,
+        deliveryType: 2,
+      });
+      expect(payload.items[0]).toMatchObject({
+        externalRef: 'SKU-7',
+        name: 'Hamburguer',
+        quantity: 2,
+        unitPriceCents: 1000,
+        totalPriceCents: 2000,
+        observations: null,
+      });
+      // Complementos aninhados achatados; sem codigo do restaurante cai no
+      // identificador do item.
+      expect(payload.items[0].options).toEqual([
+        expect.objectContaining({
+          externalRef: '110001',
+          name: 'Queijo extra',
+        }),
+        expect.objectContaining({ externalRef: 'x1', name: 'Cheddar' }),
+      ]);
+    });
+
+    it('rele o detalhe nos eventos de status e usa o status do evento', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/detail': [
+          ok({ order_info: { status: 400, price: { real_price: 2500 } } }),
+        ],
+      });
+      const result = await adapter.handleWebhook(context, {
+        providerEventId: 'e2',
+        headers: {},
+        body: parseNinetyNineFoodJson(
+          `{"app_id":1,"app_shop_id":"mawall-teste-001","type":"orderCancel","timestamp":1592970557,"data":{"order_id":${ORDER_ID}}}`,
+        ),
+      });
+      expect(result.records[0].payload).toMatchObject({
+        status: 'CANCELLED',
+        totalCents: 2500,
+      });
+      expect(result.records[0].externalId).toBe(ORDER_ID);
+      // O order_id vai ao fio com TODOS os digitos.
+      const detail = transport.calls.find((call) =>
+        call.url.includes('/order/order/detail'),
+      );
+      expect(new URL(detail!.url).searchParams.get('order_id')).toBe(ORDER_ID);
+    });
+
+    it('aceita o detalhe sem o involucro order_info', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/detail': [ok({ price: { real_price: 900 } })],
+      });
+      const result = await adapter.handleWebhook(context, {
+        providerEventId: 'e3',
+        headers: {},
+        body: {
+          app_shop_id: 'mawall-teste-001',
+          type: 'orderFinish',
+          data: { order_id: ORDER_ID },
+        },
+      });
+      expect(result.records[0].payload).toMatchObject({
+        status: 'CONCLUDED',
+        totalCents: 900,
+      });
+    });
+
+    it('nao inventa registro para tipos que nao interpreta', async () => {
+      const { adapter, transport } = harness({});
+      for (const type of [
+        'orderCancelApply',
+        'orderRefundApply',
+        'orderPartialCancel',
+        'deliveryStatus',
+        'tipoNovoQualquer',
+      ]) {
+        await expect(
+          adapter.handleWebhook(context, {
+            providerEventId: type,
+            headers: {},
+            body: { type, data: { order_id: ORDER_ID } },
+          }),
+        ).resolves.toEqual({ records: [] });
+      }
+      expect(transport.calls).toHaveLength(0);
+    });
+
+    it('falha de forma retentavel quando o detalhe esta fora do ar', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/detail': [{ status: 503, body: 'x' }],
+      });
+      await expect(
+        adapter.handleWebhook(context, {
+          providerEventId: 'e4',
+          headers: {},
+          body: { type: 'orderReady', data: { order_id: ORDER_ID } },
+        }),
+      ).rejects.toMatchObject({
+        code: 'NINETYNINE_FOOD_ORDER_DETAIL_UNAVAILABLE',
+        retryable: true,
+      });
+    });
+  });
+
+  describe('verifyWebhookSignature', () => {
+    const body = Buffer.from(ORDER_NEW_RAW);
+    const signature = createHash('md5')
+      .update(ORDER_NEW_RAW + APP_SECRET)
+      .digest('hex');
+
+    it('confere MD5(corpo + segredo), pelo parametro ou pelo header', async () => {
+      const { adapter } = harness({});
+      await expect(
+        adapter.verifyWebhookSignature(context, { rawBody: body, signature }),
+      ).resolves.toBe(true);
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: body,
+          headers: { 'didi-header-sign': signature },
+        }),
+      ).resolves.toBe(true);
+    });
+
+    it('recusa assinatura errada, ausente e credencial ilegivel', async () => {
+      const { adapter } = harness({});
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: body,
+          signature: 'f'.repeat(32),
+        }),
+      ).resolves.toBe(false);
+      await expect(
+        adapter.verifyWebhookSignature(context, { rawBody: body }),
+      ).resolves.toBe(false);
+      await expect(
+        adapter.verifyWebhookSignature(
+          { ...context, secretRef: null },
+          { rawBody: body, signature },
+        ),
+      ).resolves.toBe(false);
+    });
+  });
+
+  describe('token por loja', () => {
+    it('reaproveita o token em cache entre chamadas', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/ready': [ok()],
+      });
+      const ready = {
+        type: commandType('READY_TO_PICKUP'),
+        externalId: ORDER_ID,
+        idempotencyKey: 'k',
+      };
+      await adapter.sendCommand(context, ready);
+      await adapter.sendCommand(context, ready);
+      expect(urls(transport)).toEqual([
+        'GET /v1/auth/authtoken/get',
+        'GET /v1/order/order/ready',
+        'GET /v1/order/order/ready',
+      ]);
+    });
+
+    it('renova quando a loja ainda nao tem token', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [errno(10102, 'no token'), TOKEN('tok-novo')],
+        '/authtoken/refresh': [ok(true)],
+      });
+      await expect(adapter.testConnection(context)).resolves.toEqual({
+        ok: true,
+        code: 'NINETYNINE_FOOD_TOKEN_OK',
+      });
+      expect(urls(transport)).toEqual([
+        'GET /v1/auth/authtoken/get',
+        'GET /v1/auth/authtoken/refresh',
+        'GET /v1/auth/authtoken/get',
+      ]);
+      const query = new URL(transport.calls[0].url).searchParams;
+      expect(query.get('app_id')).toBe('5764607720542439624');
+      expect(query.get('app_shop_id')).toBe('mawall-teste-001');
+    });
+
+    it('renova quando o token devolvido ja esta perto de vencer', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [
+          ok({
+            auth_token: 'velho',
+            token_expiration_time: Math.floor(NOW / 1000) + 60,
+          }),
+          TOKEN('novo'),
+        ],
+        '/authtoken/refresh': [ok(true)],
+      });
+      await adapter.testConnection(context);
+      expect(urls(transport)).toContain('GET /v1/auth/authtoken/refresh');
+    });
+
+    it('reporta credencial recusada sem lancar', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [errno(10001)],
+        '/authtoken/refresh': [errno(10001)],
+      });
+      await expect(adapter.testConnection(context)).resolves.toEqual({
+        ok: false,
+        code: 'NINETYNINE_FOOD_CREDENTIALS_REFUSED',
+      });
+    });
+  });
+
+  describe('sendCommand', () => {
+    const accept = {
+      type: commandType('ACCEPT_ORDER'),
+      externalId: ORDER_ID,
+      idempotencyKey: 'k1',
+    };
+
+    it('confirma com o order_id escrito como numero de 64 bits', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN('tok-1')],
+        '/order/order/confirm': [ok()],
+      });
+      await expect(adapter.sendCommand(context, accept)).resolves.toEqual({
+        kind: 'SUCCESS',
+      });
+      const call = transport.calls.at(-1)!;
+      expect(call.method).toBe('POST');
+      expect(call.body).toBe(`{"auth_token":"tok-1","order_id":${ORDER_ID}}`);
+    });
+
+    it('trata 200 com errno diferente de zero como recusa definitiva', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/confirm': [errno(20301, 'order status error')],
+      });
+      await expect(adapter.sendCommand(context, accept)).resolves.toEqual({
+        kind: 'PERMANENT',
+        error: 'NINETYNINE_FOOD_ERRNO_20301: order status error',
+      });
+    });
+
+    it('renova o token e repete UMA vez quando a 99Food o recusa', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN('velho'), TOKEN('novo')],
+        '/authtoken/refresh': [ok(true)],
+        '/order/order/confirm': [errno(10100, 'token invalid'), ok()],
+      });
+      await expect(adapter.sendCommand(context, accept)).resolves.toEqual({
+        kind: 'SUCCESS',
+      });
+      expect(urls(transport)).toEqual([
+        'GET /v1/auth/authtoken/get',
+        'POST /v1/order/order/confirm',
+        'GET /v1/auth/authtoken/refresh',
+        'GET /v1/auth/authtoken/get',
+        'POST /v1/order/order/confirm',
+      ]);
+      expect(transport.calls.at(-1)!.body).toContain('"auth_token":"novo"');
+    });
+
+    it('separa indisponibilidade, recusa HTTP e efeito desconhecido', async () => {
+      const cases: Array<[ScriptEntry, string]> = [
+        [{ status: 503, body: 'x' }, 'TRANSIENT'],
+        [{ status: 429, body: 'x' }, 'TRANSIENT'],
+        [{ status: 400, body: 'x' }, 'PERMANENT'],
+        [{ status: 200, body: '<html>' }, 'UNKNOWN'],
+        [{ kind: 'timeout' }, 'UNKNOWN'],
+      ];
+      for (const [reply, kind] of cases) {
+        const { adapter } = harness({
+          '/authtoken/get': [TOKEN()],
+          '/order/order/confirm': [reply],
+        });
+        await expect(
+          adapter.sendCommand(context, accept),
+        ).resolves.toMatchObject({ kind });
+      }
+    });
+
+    it('cancela so com reason_id da lista aceita', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN('t')],
+        '/order/order/cancel': [ok()],
+      });
+      const cancel = (payload?: Record<string, unknown>) =>
+        adapter.sendCommand(context, {
+          type: commandType('REQUEST_CANCELLATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'k2',
+          payload,
+        });
+      await expect(cancel()).resolves.toMatchObject({ kind: 'PERMANENT' });
+      await expect(cancel({ reasonId: 9999 })).resolves.toMatchObject({
+        kind: 'PERMANENT',
+      });
+      expect(transport.calls).toHaveLength(0);
+
+      await expect(
+        cancel({ reasonId: '1010', reason: 'sem estoque' }),
+      ).resolves.toEqual({ kind: 'SUCCESS' });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"t","order_id":${ORDER_ID},"reason_id":1010,"reason":"sem estoque"}`,
+      );
+    });
+
+    it('marca entregue por GET e recusa comando fora da lista e ID torto', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/delivered': [ok()],
+      });
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('CONCLUDE_ORDER'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'k3',
+        }),
+      ).resolves.toEqual({ kind: 'SUCCESS' });
+      expect(urls(transport).at(-1)).toBe('GET /v1/order/order/delivered');
+
+      const before = transport.calls.length;
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('DISPATCH_ORDER'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'k4',
+        }),
+      ).resolves.toMatchObject({ kind: 'PERMANENT' });
+      await expect(
+        adapter.sendCommand(context, { ...accept, externalId: 'abc; drop' }),
+      ).resolves.toMatchObject({ kind: 'PERMANENT' });
+      expect(transport.calls).toHaveLength(before);
+    });
+  });
+
+  describe('funcoes puras', () => {
+    it('jsonBody escreve inteiro cru e escapa texto', () => {
+      expect(
+        jsonBody({
+          a: 'x"y',
+          order_id: { rawInteger: ORDER_ID },
+          n: 3,
+          vazio: null,
+        }),
+      ).toBe(`{"a":"x\\"y","order_id":${ORDER_ID},"n":3}`);
+    });
+
+    it('readCredentials aceita segredo em JSON ou texto puro e exige os tres', () => {
+      const config = { merchantId: 'loja', appId: '123' };
+      expect(readCredentials('{"appSecret":"s"}', config)).toEqual({
+        appId: '123',
+        appSecret: 's',
+        appShopId: 'loja',
+      });
+      expect(readCredentials('texto-puro', config)).toMatchObject({
+        appSecret: 'texto-puro',
+      });
+      expect(readCredentials('{"outro":1}', config)).toBeNull();
+      expect(readCredentials('s', { merchantId: 'loja' })).toBeNull();
+      expect(readCredentials('s', { appId: '123' })).toBeNull();
+      expect(
+        readCredentials('s', { ...config, appId: 'nao-numero' }),
+      ).toBeNull();
+    });
+  });
+});

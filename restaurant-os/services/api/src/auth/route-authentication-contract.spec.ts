@@ -111,6 +111,9 @@ const EXPECTED_PUBLIC_ROUTES = [
   // por app (a que o Portal do parceiro aceita): a conexão dona é resolvida
   // pelo merchantId do corpo e a assinatura conferida contra o clientSecret
   // dela; allowlist de IPs de origem antes do HMAC nas duas.
+  // Webhook da 99Food: assinado pelo parceiro (didi-header-sign), fechado
+  // por flag propria e indisponivel em producao.
+  'POST /webhooks/providers/99food',
   'POST /webhooks/providers/ifood',
   'POST /webhooks/providers/ifood/:publicId',
   // Storefront público. Não são rotas sem guarda: o `PublicStoreGuard` toma o
