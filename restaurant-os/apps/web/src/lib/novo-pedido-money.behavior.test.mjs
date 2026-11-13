@@ -60,6 +60,20 @@ test("vale com 'Cobrar agora' (vindo da entrega): o balcao cria e recebe o vale 
     await waitFor(() => $(".np-pay .np-payopts"), "o pagamento do balcao nao abriu");
     assert.ok(button("novoPedido.pay.voucher") === undefined, "o Vale apareceu no balcao");
     assert.ok($(".np-pay .np-payopt[aria-checked='true']") === null, "a forma da entrega ficou marcada no balcao");
+    // Sem forma o botao nao cria (nada de Vale invisivel no balcao).
+    await click($(".np-primary"));
+    await settle(60);
+    assert.equal(np.calls.direct.length, 0, "o balcao criou sem forma depois do Vale da entrega");
+    // O operador escolhe Dinheiro: cria e recebe em dinheiro, nunca o Vale.
+    await click($("#np-pay-first"));
+    await waitFor(() => $("#np-cash-first"), "o dinheiro nao abriu");
+    await click(button("R$ 50", $(".np-cash")));
+    await click($(".np-primary"));
+    await waitOutcome(np, 1, "nao terminou de receber o dinheiro");
+    assert.equal(np.calls.direct.length, 1);
+    // Sem sobrepagamento na filial: recebe o total e devolve o troco.
+    assert.deepEqual(np.calls.direct[0].body.payment, { paymentIntent: "CASH_ON_DELIVERY", cashTenderedCents: null });
+    assert.deepEqual(np.calls.payments.map((call) => call.body), [{ method: "CASH", amountCents: 2890 }]);
     await view.unmount();
     return;
   }
@@ -68,6 +82,55 @@ test("vale com 'Cobrar agora' (vindo da entrega): o balcao cria e recebe o vale 
   await waitOutcome(np, 1, "nao terminou de receber o vale");
   assert.equal(np.calls.direct[0].body.payment.paymentIntent, "VOUCHER_ON_DELIVERY");
   assert.deepEqual(np.calls.payments.map((call) => call.body), [{ method: "VOUCHER", amountCents: 2890 }]);
+  await view.unmount();
+});
+
+test("Comanda viva: a entrega com Vale cria com VOUCHER_ON_DELIVERY e nada e recebido na hora", { skip: DESENHO_NOVO ? false : "so de 1280 px para cima", timeout: 20_000 }, async () => {
+  const AGUIRRE = {
+    id: "aguirre",
+    label: "Rua Dom Aguirre, 1500",
+    fullLabel: "Rua Dom Aguirre, 1500, Centro, Sorocaba, SP",
+    lat: -23.51,
+    lng: -47.46,
+    precisionMeters: 8,
+    street: "Rua Dom Aguirre",
+    houseNumber: "1500",
+    accuracy: "rooftop",
+    numberMatched: true,
+    kind: "address",
+    postalCode: null,
+    city: "Sorocaba",
+    state: "SP",
+    district: "Centro",
+    distanceKm: 2.1,
+    feeCents: 500,
+    outOfRange: false,
+  };
+  const np = setupNovoPedido({ delivery: true, acceptsVoucher: true, search: () => [AGUIRRE] });
+  const view = await np.open();
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"), "a folha da entrega nao abriu");
+  await input($("#np-phone"), "15996302214");
+  await input($("#np-name"), "Juliana Prado");
+  await input($("#np-addr"), "rua aguirre");
+  await settle(380);
+  await waitFor(() => $("#np-addrlist .np-pop-item"), "a busca nao listou");
+  await click($("#np-addrlist .np-pop-item"));
+  await waitFor(() => $("#np-confirm"), "o Confirmar endereco nao apareceu");
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-go-menu"), "a taxa nao chegou");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"), "nao seguiu aos itens");
+  await click(tile("Batata Trufada"));
+  await waitFor(() => button("novoPedido.pay.voucher"), "o Vale nao apareceu na entrega");
+  await click(button("novoPedido.pay.voucher"));
+  await click($(".np-primary"));
+  await waitFor(() => np.calls.delivery.length === 1, "a entrega com Vale nao foi criada");
+  await waitOutcome(np, 1, "a entrega com Vale nao fechou");
+  assert.deepEqual(np.calls.delivery[0].body.payment, { paymentIntent: "VOUCHER_ON_DELIVERY", cashTenderedCents: null });
+  assert.equal(np.calls.direct.length, 0);
+  assert.equal(np.calls.payments.length, 0, "a entrega com Vale recebeu na hora");
+  assert.equal(np.outcomes[0].kind, "created");
   await view.unmount();
 });
 
