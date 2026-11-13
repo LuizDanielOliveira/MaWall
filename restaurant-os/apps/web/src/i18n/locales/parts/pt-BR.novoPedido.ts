@@ -819,6 +819,7 @@ const ptBRNovoPedido = {
         sayPct: "Diga quantos %.",
         pctMax: "Até 100%.",
         positive: "O desconto precisa ser maior que zero.",
+        emptyCart: "Ponha um item antes: desconto em R$ vale sobre os itens. Em % já pode.",
         overItems: "Maior que os itens ({{amount}}). O desconto vale só sobre os itens.",
         pickReason: "Escolha o motivo: ele vai para os relatórios.",
         writeReason: "Escreva o motivo (3 letras ou mais).",

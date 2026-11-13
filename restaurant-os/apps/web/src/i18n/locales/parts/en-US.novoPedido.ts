@@ -814,6 +814,7 @@ const enUSNovoPedido = {
         sayPct: "Enter the %.",
         pctMax: "Up to 100%.",
         positive: "The discount must be more than zero.",
+        emptyCart: "Add an item first: a R$ discount applies to the items. A % one can go now.",
         overItems: "More than the items ({{amount}}). The discount is only on the items.",
         pickReason: "Pick the reason: it goes to the reports.",
         writeReason: "Write the reason (3 letters or more).",
