@@ -2,13 +2,16 @@
  * A MONTAGEM EM FOLHA (Comanda viva, prototipo aprovado em 13/11/2026; so de
  * 1280 px para cima). Chega com o pedaco da montagem (`ui/Montagem.tsx`). A
  * folha cobre o trilho e o cardapio (a primeira coluna do corpo); a comanda
- * fica a vista ao lado. Medidas do bloco "v2" do prototipo (esquerda de
- * 348 px, pizza de 216 px e de 172 px em tela com menos de 900 px de altura,
- * sabor de ~78 px com foto de 56, botao de 48), letra em rem, alvos de 44 px,
- * so tokens da casa (tema claro e escuro e a cor da filial de graca).
- * So a lista de sabores rola (`.npm-flav`, lista branca da decisao 1 do dono);
- * o lado esquerdo cabe pela altura da tela (a pizza encolhe e, em tela baixa,
- * sai: as metades seguem nos cartoes). Comentario sem acento (catraca de i18n).
+ * fica a vista ao lado. Medidas do bloco "v2" do prototipo (pizza de 216 px e
+ * de 172 px em tela com menos de 900 px de altura, sabor de ~78 px, botao de
+ * 48), com a esquerda mais estreita (19rem; 17,5rem a 1280) para os sabores
+ * ficarem em 2 colunas a 1280 e 1366 e em 3 a 1920 (bancada de 13/11/2026);
+ * letra em rem, alvos de 44 px, so tokens da casa (tema claro e escuro e a cor
+ * da filial de graca). Rolam so a lista de sabores e os grupos menores
+ * (`.npm-flav`, `.npm-xtra`, lista branca da decisao 1 do dono); o lado
+ * esquerdo cabe pela altura que sobra (a pizza fica com a sobra, ate 172 ou
+ * 216 px, e so sai quando a coluna nao tem nem 25rem: as metades seguem nos
+ * cartoes). Comentario sem acento (catraca de i18n).
  */
 
 /* ------------------------------ a folha ------------------------------ */
@@ -27,7 +30,7 @@
 }
 
 .npm {
-  --npm-pz: clamp(6rem, calc(100dvh - 41rem), 13.5rem);
+  --npm-pz: 13.5rem;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -116,13 +119,15 @@
 .npm-b {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: 21.75rem minmax(0, 1fr);
+  grid-template-columns: clamp(17.5rem, calc(17.5rem + (100vw - 1280px) * 0.35), 19rem) minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
 
-/* A esquerda nao rola: o que cabe pela altura (ver as alturas no fim). */
+/* A esquerda nao rola: o que cabe pela altura (ver as alturas no fim). E um
+   container de tamanho: a pizza sai so quando a coluna e baixa demais. */
 .npm-l {
+  container: npm-l / size;
   display: flex;
   flex-direction: column;
   gap: 1.125rem;
@@ -144,13 +149,18 @@
 
 /* ------------------------------ a pizza ------------------------------ */
 
-/* A borda e a "massa": um tom quente dos tokens, nunca uma cor escrita a mao. */
+/* A borda e a "massa": um tom quente dos tokens, nunca uma cor escrita a mao.
+   A pizza fica com a altura que sobra na coluna (ate --npm-pz), redonda pelo
+   aspect-ratio: o resto da coluna nunca e cortado por ela. */
 .npm-pz {
   display: flex;
-  flex: none;
-  width: var(--npm-pz);
-  height: var(--npm-pz);
+  flex: 0 1 var(--npm-pz);
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-height: var(--npm-pz);
   margin: 0 auto;
+  aspect-ratio: 1;
   overflow: hidden;
   border: 0.5rem solid color-mix(in srgb, var(--ros-warning) 55%, var(--ros-surface-raised));
   border-radius: 50%;
@@ -227,10 +237,13 @@
 /* O produto que nao e pizza: a foto dele no lugar do disco. */
 .npm-photo {
   display: grid;
-  flex: none;
-  width: var(--npm-pz);
-  height: var(--npm-pz);
+  flex: 0 1 var(--npm-pz);
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-height: var(--npm-pz);
   margin: 0 auto;
+  aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--ros-radius-xl);
   background: var(--np-sunk);
@@ -255,7 +268,7 @@
   flex: none;
   align-self: center;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-pill);
   background: var(--ros-surface-raised);
@@ -328,12 +341,12 @@
 
 .npm-slot-b {
   display: grid;
-  grid-template-columns: 2.125rem minmax(0, 1fr);
+  grid-template-columns: 1.875rem minmax(0, 1fr);
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
   min-width: 0;
   min-height: 44px;
-  padding: 0.75rem 0.5rem 0.75rem 0.875rem;
+  padding: 0.5rem 0.25rem 0.5rem 0.625rem;
   border: 0;
   border-radius: var(--ros-radius-md);
   background: transparent;
@@ -350,8 +363,8 @@
 
 .npm-k {
   display: grid;
-  width: 2.125rem;
-  height: 2.125rem;
+  width: 1.875rem;
+  height: 1.875rem;
   border-radius: 50%;
   background: var(--np-sunk);
   color: var(--ros-text-soft);
@@ -370,11 +383,10 @@
   min-width: 0;
 }
 
+/* O nome e o preco da metade quebram a linha (nunca cortam). */
 .npm-slot-tx strong {
-  overflow: hidden;
   font: 700 0.9375rem / 1.2 var(--ros-font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .npm-slot-pr {
@@ -467,11 +479,14 @@
 
 /* ------------------------- os sabores em cartoes ------------------------- */
 
-/* So ela rola (na vertical); PgUp/PgDn rolam a lista. */
+/* So ela rola (na vertical); PgUp/PgDn rolam a lista. Fica com a sobra da
+   coluna (base 0): os grupos menores nunca viram fresta por causa dela. Ate
+   3 colunas de no minimo 14rem (2 a 1280 e 1366, 3 a 1920). */
 .npm-flav {
+  container: npm-flav / inline-size;
   display: grid;
-  flex: 1 1 auto;
-  grid-template-columns: repeat(auto-fill, minmax(min(18.125rem, 100%), 1fr));
+  flex: 1 1 0;
+  grid-template-columns: repeat(auto-fill, minmax(max(min(14rem, 100%), calc((100% - 1.25rem) / 3)), 1fr));
   align-content: start;
   gap: 0.625rem;
   min-height: 0;
@@ -618,6 +633,48 @@
   color: var(--ros-brand-strong);
 }
 
+/* Cartao estreito (2 colunas a 1280 e 1366): nome e preco na 1a linha, o
+   recheio embaixo com a largura toda (2 linhas). */
+@container npm-flav (max-width: 40rem) {
+  .npm-fc {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 3px 0.75rem;
+    padding: 0.625rem 0.75rem 0.625rem 0.625rem;
+  }
+
+  .npm-fc > .npm-ph {
+    grid-row: 1 / 3;
+    align-self: center;
+    width: 48px;
+    height: 48px;
+  }
+
+  .npm-fc:not(.npm-skel) > .npm-ft {
+    display: contents;
+  }
+
+  .npm-fc .npm-fn {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .npm-fc .npm-fd {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    margin-top: 0;
+  }
+
+  .npm-fc > .npm-fp,
+  .npm-fc > .npm-pz-tag {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+  }
+}
+
 .npm-pz-tag {
   padding: 0.25rem 0.5rem;
   border-radius: var(--ros-radius-pill);
@@ -711,16 +768,18 @@
 /* ------------------- os grupos menores (recolhidos) ------------------- */
 
 /* Os grupos menores: com 3 ou mais abertos a 1280 x 720 eles passavam da
-   altura e as opcoes de baixo ficavam cortadas. Ate 55% da coluna (os sabores
-   ficam com o resto); o que passar disso rola so aqui (lista branca). */
+   altura e as opcoes de baixo ficavam cortadas. Ate 60% da coluna (os sabores
+   cedem a altura: "Massa e borda" aberta cabe inteira, titulo e as 7 opcoes
+   em 4 fileiras, a 1280 x 720); o que passar disso rola so aqui (lista
+   branca). */
 .npm-xtra {
   display: grid;
   flex: 0 1 auto;
   align-content: start;
   gap: 0.625rem;
   min-height: 0;
-  max-height: 55%;
-  padding: 0.875rem 0 1rem;
+  max-height: 60%;
+  padding: 0.75rem 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -771,6 +830,18 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   min-width: 0;
+}
+
+/* Aberto: as opcoes numa grade de fileiras iguais (2 por fileira a 1280 e
+   1366); o nome quebra dentro da pilula, nunca corta. Recolhido: a pilula do
+   escolhido e o "Trocar". */
+.npm-x[data-open] .npm-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+}
+
+.npm-x[data-open] .npm-ot {
+  flex: 1 1 auto;
 }
 
 .npm-o {
@@ -903,7 +974,7 @@
 }
 
 .npm-sum[data-two] .npm-l1 {
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
 }
 
 /* O icone fica NA linha do texto (a base do painel poe svg em bloco). */
@@ -932,7 +1003,7 @@
 .npm-l2 {
   color: var(--ros-text);
   font: 650 0.8125rem / 1.25 var(--ros-font-ui);
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
 }
 
 .np-step.npm-qty {
@@ -947,7 +1018,7 @@
 .np-btn.npm-add {
   --np-btn-h: 48px;
   flex: none;
-  min-width: 15rem;
+  min-width: 12rem;
   padding: 0 1.5rem;
   font-size: 0.96875rem;
 }
@@ -966,18 +1037,31 @@
 /* Menos de 900 px de altura: a pizza de 172 px (prototipo) e o respiro menor. */
 @media (max-height: 899.98px) {
   .npm {
-    --npm-pz: clamp(6rem, calc(100dvh - 41rem), 10.75rem);
+    --npm-pz: 10.75rem;
   }
 
   .npm-l {
-    gap: 0.875rem;
-    padding: 1.125rem 1.375rem;
+    gap: 0.625rem;
+    padding: 0.875rem 1.125rem;
+  }
+
+  .npm-r {
+    padding: 1rem 1.125rem 0;
   }
 }
 
-/* Tela baixa: a pizza sai (as metades seguem nos cartoes) e a descricao do
-   cartao da metade fica numa linha; o lado esquerdo cabe sem rolar. */
+/* Tela baixa: o topo e o rodape da folha apertam o respiro (a pizza ganha). */
 @media (max-height: 759.98px) {
+  .npm-h,
+  .npm-f {
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+  }
+}
+
+/* Coluna baixa demais (menos de 25rem): a pizza sai, as metades seguem nos
+   cartoes; o lado esquerdo cabe sem rolar. */
+@container npm-l (max-height: 25rem) {
   .npm-pz,
   .npm-photo {
     display: none;
