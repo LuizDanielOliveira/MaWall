@@ -274,7 +274,6 @@ const INITIAL_UI: Ui = {
   tableQuery: "",
   tablePage: null,
   adoptFailed: false,
-  drawer: false,
   heldUndo: null,
 };
 
@@ -413,12 +412,6 @@ export function useNovoPedido(
   const setUi = useCallback((patch: Partial<Ui> | ((ui: Ui) => Partial<Ui>)) => {
     setUiState((current) => ({ ...current, ...(typeof patch === "function" ? patch(current) : patch) }));
   }, []);
-  // A gaveta da sacola e do desenho novo: atravessando o corte para baixo de
-  // 1280 px (o Builder e a sacola do lado), ela fecha (o Esc nunca fecha uma
-  // gaveta invisivel nem manda o foco ao botao que nao existe).
-  useEffect(() => {
-    if (!desenhoNovo && uiRef.current.drawer) setUi({ drawer: false });
-  }, [desenhoNovo, setUi]);
 
   /* ----------------------------- persistencia ----------------------------- */
 
@@ -1350,7 +1343,7 @@ export function useNovoPedido(
         flavorQuery: "",
         openedAt: performance.now(),
       };
-      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false });
+      setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null });
     },
     [setUi, stashBuild],
   );
@@ -1865,7 +1858,7 @@ export function useNovoPedido(
       if (!held || isFrozen(draftRef.current)) return;
       stashBuild();
       // A guardada FICA no rascunho ate virar linha ou ser descartada (R2).
-      setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, drawer: false, heldUndo: null });
+      setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, heldUndo: null });
       // Quadro: o campo do sabor (ou o Adicionar, ja semeada). Builder antigo:
       // o foco de sempre da montagem (o 1o grupo), nunca o Adicionar (um Enter
       // em seguida adicionaria a retomada sem olhar).
@@ -1887,10 +1880,6 @@ export function useNovoPedido(
       dispatch({ type: "hold", build: undo.build, index: undo.index });
       setUi({ heldUndo: null });
       focus(`[data-held="${undo.build.key}"] .np-held-resume`);
-    },
-    setDrawer: (open) => {
-      setUi({ drawer: open, pop: null, popAnchor: null });
-      focus(open ? "#np-drawer-x" : "#np-pill");
     },
     dropEdited: () => {
       const build = uiRef.current.build;

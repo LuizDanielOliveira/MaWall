@@ -156,12 +156,6 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       setUi({ tab: "menu" });
       return;
     }
-    // Quadro: a sacola em gaveta fecha antes de sair da montagem (so existe
-    // no desenho novo: abaixo de 1280 px nao ha gaveta para fechar).
-    if (ui.view === "build" && ui.drawer && np.desenhoNovo) {
-      act.setDrawer(false);
-      return;
-    }
     if (ui.view === "build") {
       act.cancelBuild();
       return;

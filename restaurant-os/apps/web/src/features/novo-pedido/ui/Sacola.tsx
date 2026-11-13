@@ -65,12 +65,7 @@ import { HeldRow, HeldUndo } from "./Montando";
 /** A sacola e a previa da comanda: pelo menos tantas linhas a vista (A4, M2). */
 const LINES_MIN = 4;
 
-/**
- * `drawer` (Quadro): a mesma sacola como gaveta por cima da montagem; o titulo
- * vira "Sacola", o X (`close`) fica na 1a linha e o "+N acima" e o "..." descem
- * para a 2a (prototipo v4).
- */
-export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoot?: boolean; drawer?: boolean; close?: ReactNode }) {
+export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
   const np = useNp();
   const { t, ui, draft } = np;
   const ref = useRef<HTMLDivElement | null>(null);
@@ -195,7 +190,7 @@ export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoo
   if (ui.heldUndo && ui.heldUndo.index >= held.length) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
   // Itens em montagem (a quantidade de cada uma, como o "montando" de hoje).
   const montando = (building ? building.qty : 0) + held.reduce((sum, item) => sum + (item.key === openKey ? 0 : item.qty), 0);
-  // O "+N acima" e o "..." (na gaveta, numa 2a linha; o X fica na 1a).
+  // O "+N acima" e o "...".
   const tools = (
     <>
       {hidden ? (
@@ -204,7 +199,7 @@ export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoo
           className="np-more"
           onClick={() => {
             np.act.stashBuild();
-            np.setUi({ view: "conferir", tab: "menu", build: null, drawer: false });
+            np.setUi({ view: "conferir", tab: "menu", build: null });
           }}
         >
           <ChevronUp size={14} aria-hidden="true" />
@@ -232,8 +227,7 @@ export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoo
 
   return (
     <>
-      {/* Na gaveta do Quadro o contexto (canal, cliente, mesa) ja esta no topo da montagem. */}
-      {drawer ? null : draft.channel === "entrega" ? (
+      {draft.channel === "entrega" ? (
         <QuemPede />
       ) : draft.channel === "mesa" ? (
         <QuemMesa />
@@ -248,9 +242,9 @@ export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoo
           <span>{t("novoPedido.catalog.warnFull")}</span>
         </p>
       ) : null}
-      <div className={drawer ? "np-carthead npq-dh" : "np-carthead"}>
+      <div className="np-carthead">
         <h3 className="np-sec-h">
-          {drawer ? t("novoPedido.quadro.pill") : t("novoPedido.cart.items")}
+          {t("novoPedido.cart.items")}
           <small className="np-pill">{count ? t("novoPedido.cart.count", { count }) : t("novoPedido.cart.none")}</small>
           {montando ? (
             <span className="np-ghost-pill" aria-live="polite">
@@ -258,9 +252,8 @@ export function Sacola({ noFoot = false, drawer = false, close = null }: { noFoo
             </span>
           ) : null}
         </h3>
-        {drawer ? close : tools}
+        {tools}
       </div>
-      {drawer ? <div className="np-carthead npq-dh2">{tools}</div> : null}
       {ui.recheck ? (
         <div className="np-box" data-tone="warn">
           <p className="np-msg">

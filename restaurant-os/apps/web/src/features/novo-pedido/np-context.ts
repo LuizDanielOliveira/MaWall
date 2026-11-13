@@ -25,9 +25,9 @@ export const modeFor = (width: number): Mode =>
   width >= 900 ? "wide" : width > 520 ? "portrait" : "phone";
 
 /**
- * O desenho novo do modo largo (Quadro do cardapio: casca na janela inteira,
- * cardapio em quadro, barra com busca e marca, Quadro da montagem, sacola em
- * gaveta) so vale a partir de 1280 px, onde o prototipo aprovado existe.
+ * O desenho novo do modo largo (Comanda viva: casca de tres trilhos na janela
+ * inteira, cardapio em cartoes, busca e marcas no cabecalho, montagem em folha
+ * com a comanda a vista) so vale a partir de 1280 px, onde o prototipo aprovado existe.
  * Abaixo disso o modal fica como a producao de 11/11/2026 (decisao de 11/11,
  * 22:44). E O UNICO corte: toda peca do desenho novo pergunta a `desenhoNovo`.
  */
@@ -155,8 +155,6 @@ export type Ui = {
   tablePage: number | null;
   /** O gesto da mesa que virou nao conseguiu conferir a conta antiga: o cartao diz (B2). */
   adoptFailed: boolean;
-  /** Quadro: a sacola aberta como gaveta por cima da montagem. */
-  drawer: boolean;
   /** Quadro: a montagem guardada que saiu pelo X (o Desfazer volta no lugar). */
   heldUndo: { build: HeldBuild; index: number; at: number } | null;
   /**
@@ -397,8 +395,6 @@ export type Actions = {
   /** Quadro: descarta a montagem guardada, com Desfazer no lugar. */
   discardBuild: (key: string) => void;
   undoDiscardBuild: () => void;
-  /** Quadro: abre ou fecha a sacola em gaveta durante a montagem. */
-  setDrawer: (open: boolean) => void;
   /**
    * Foco no proximo quadro. Uma lista (array) e uma ordem de preferencia: o
    * primeiro que existe, nao esta desabilitado e recebe foco (63). Uma string
