@@ -460,6 +460,73 @@
   box-shadow: inset 0 0 0 2px var(--ros-focus-color);
 }
 
+/* ---------------- Comanda viva: a folha "Qual mesa?" ---------------------- */
+
+/* So de 1280 px para cima (`.npt`, prototipo aprovado): a grade com os
+   ladrilhos grandes (~150 px, o numero de 30 px) e a conta
+   da mesa tocada na coluna de 340 px a direita. Nada rola: a grade pagina. */
+.np-mesa.npt {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 0;
+  height: 100%;
+}
+
+.npt .np-mesa-grid {
+  gap: 12px;
+  padding: 16px 22px;
+}
+
+.npt .np-mesa-side {
+  gap: 14px;
+  padding: 22px;
+  border-left: 1px solid var(--ros-border);
+}
+
+.npt .np-table {
+  gap: 4px;
+  border-width: 1.5px;
+  border-radius: var(--ros-radius-md);
+}
+
+.npt .np-table b {
+  font-size: 1.875rem;
+}
+
+.npt .np-table small {
+  font-size: 0.8125rem;
+}
+
+.npt .np-table:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-brand);
+  transform: translateY(-2px);
+}
+
+/* Limpar, bloqueada e paga: apagadas, com a palavra (nao se escolhem). */
+.npt .np-table[data-tone="dirty"],
+.npt .np-table[data-tone="blocked"],
+.npt .np-table[data-tone="paid"] {
+  background: var(--np-sunk);
+}
+
+.npt .np-tdetail {
+  padding: 14px 14px 14px 16px;
+}
+
+.npt .np-thead {
+  font-size: 1.125rem;
+}
+
+@media (max-height: 760px) {
+  .npt .np-mesa-grid {
+    padding: 12px 18px;
+  }
+
+  .npt .np-mesa-side {
+    gap: 10px;
+    padding: 16px;
+  }
+}
+
 /* ----------------------------- menos movimento ---------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -472,7 +539,8 @@
     transition: none;
   }
 
-  .np-table:active:not([aria-disabled="true"]) {
+  .np-table:active:not([aria-disabled="true"]),
+  .npt .np-table:hover:not([aria-disabled="true"]) {
     transform: none;
   }
 }
@@ -488,6 +556,7 @@ html[data-ros-power="lite"] .np-table {
   transition: none;
 }
 
-html[data-ros-power="lite"] .np-table:active:not([aria-disabled="true"]) {
+html[data-ros-power="lite"] .np-table:active:not([aria-disabled="true"]),
+html[data-ros-power="lite"] .npt .np-table:hover:not([aria-disabled="true"]) {
   transform: none;
 }

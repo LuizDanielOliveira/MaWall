@@ -620,6 +620,12 @@ const ptBRNovoPedido = {
       whoNoAddress: "Falta o endereço",
       forTitle: "Entrega para",
       confirmBand: "Confira com o cliente e confirme o endereço",
+      bandFee: "taxa de entrega",
+      bandZone: "faixa até {{km}} km",
+      bandDistance: "distância",
+      bandAt: "~{{time}}",
+      bandEta: "previsão de chegada",
+      recLast: "último endereço {{when}}",
       whoAria: "Cliente: {{who}}. Trocar",
     },
     mesa: {
@@ -1014,6 +1020,8 @@ const ptBRNovoPedido = {
       close: "Fechar",
       ticketItems_one: "{{count}} item · {{total}}",
       ticketItems_other: "{{count}} itens · {{total}}",
+      keyAgain: "N",
+      region: "Pedido criado: {{code}}",
     },
   },
 } as const;

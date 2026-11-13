@@ -113,6 +113,24 @@ export default function ClienteEntrega() {
   // vazia embaixo da busca; as faixas sobem para la e o mapa cresce sozinho.
   const hasRecent = useMemo(() => readRecent(draft.owner).length > 0, [draft.owner]);
   const zonesLeft = wide && !address.place && !hasRecent && !address.query.trim();
+  if (np.desenhoNovo) {
+    // Comanda viva (>= 1280 px): a folha "Cliente e endereco". O formulario a
+    // esquerda (o motivo do fora da area no topo, quando liberado) e o mapa a
+    // direita ocupando a altura, com UMA faixa por cima dizendo o estado:
+    // confirmar, calculando, erro, a taxa ou o fora da area.
+    return (
+      <div className="np-s1 np-client npe" data-step="client">
+        <div className="np-s1-form">
+          {showOut && address.force ? <OutReason key="reason" hint={false} /> : null}
+          <ClientForm />
+        </div>
+        <div className="np-s1-side">
+          <MapBox location={location} />
+          <Band location={location} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`np-s1 np-client${wide ? "" : " np-s1-one"}`} data-step="client">
       <div className="np-s1-form">
@@ -376,6 +394,21 @@ function ClientForm() {
       {np.ui.phoneSwap ? (
         <p className="np-help" data-tone="warn" id="np-phone-swap" role="status">
           {t("novoPedido.entrega.phoneSwapped", { was: np.ui.phoneSwap })}
+        </p>
+      ) : null}
+      {np.desenhoNovo && draft.customer.customerId ? (
+        // O cliente salvo reconhecido: so o que o servidor tem (o nome e
+        // quando foi o ultimo endereco); nada de "ja pediu N vezes".
+        <p className="npe-rec" id="np-rec" role="status">
+          <Check size={16} aria-hidden="true" />
+          <span>
+            <b>{name.trim()}</b>
+            {" · "}
+            {t("novoPedido.entrega.house")}
+            {address.place?.usedAt && address.place.id === `saved:${draft.customer.customerId}`
+              ? ` · ${t("novoPedido.entrega.recLast", { when: ago(t, address.place.usedAt) })}`
+              : ""}
+          </span>
         </p>
       ) : null}
       <AddressBlock frozen={frozen} />
@@ -744,7 +777,7 @@ function MapBox({ location }: { location: DeliveryLocation | null }) {
   );
 }
 
-function FeeLine() {
+function FeeLine({ location = null, band = false }: { location?: DeliveryLocation | null; band?: boolean }) {
   const np = useNp();
   const { t, draft } = np;
   const address = addressOf(draft);
@@ -794,6 +827,40 @@ function FeeLine() {
     );
   }
   const at = arrivalAt(Date.now(), np.prepMinutes, quote.etaMinutes);
+  if (band) {
+    // A faixa sobre o mapa (Comanda viva): a taxa grande, a distancia com a
+    // faixa de entrega e a previsao (so com o preparo e a rua do servidor).
+    const zone = quote.km != null ? (location?.deliveryConfig?.zones ?? []).find((item) => quote.km! <= item.maxKm) : undefined;
+    return (
+      <div className="np-feerow npe-fee" key={`fee${quote.km}`}>
+        <p className="np-fee" role="status">
+          <span className="npe-cell">
+            <b>{fee}</b>
+            <small>
+              {t("novoPedido.entrega.bandFee")}
+              {quote.estimated ? ` ${t("novoPedido.entrega.estimated")}` : ""}
+            </small>
+          </span>
+          {km ? (
+            <span className="npe-cell">
+              <b>{t("novoPedido.entrega.km", { km })}</b>
+              <small>
+                {zone
+                  ? t("novoPedido.entrega.bandZone", { km: formatNumber(zone.maxKm, { maximumFractionDigits: 1 }) })
+                  : t("novoPedido.entrega.bandDistance")}
+              </small>
+            </span>
+          ) : null}
+          {at ? (
+            <span className="npe-cell">
+              <b>{t("novoPedido.entrega.bandAt", { time: formatTime(at) })}</b>
+              <small>{t("novoPedido.entrega.bandEta")}</small>
+            </span>
+          ) : null}
+        </p>
+      </div>
+    );
+  }
   const line = at
     ? t("novoPedido.entrega.feeEta", { km, fee, time: formatTime(at) })
     : t("novoPedido.entrega.fee", { km, fee });
@@ -818,7 +885,41 @@ function FeeLine() {
   );
 }
 
-function OutBox() {
+/** O motivo de entregar fora da area (so com a liberacao), com a taxa da faixa mais distante. */
+function OutReason({ hint }: { hint: boolean }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const quote = quoteReady(address);
+  return (
+    <div className="np-field">
+      <label htmlFor="np-reason">{t("novoPedido.entrega.reasonLabel")}</label>
+      <input
+        id="np-reason"
+        className="np-input"
+        autoComplete="off"
+        maxLength={200}
+        placeholder={t("novoPedido.entrega.reasonPlaceholder")}
+        aria-invalid={address.tried && address.reason.trim().length < 3 ? "true" : undefined}
+        value={address.reason}
+        onChange={(event) => np.act.address({ reason: event.target.value })}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && address.reason.trim().length >= 3) {
+            event.preventDefault();
+            np.act.advanceClient();
+          }
+        }}
+      />
+      {hint ? (
+        <p className="np-help">
+          {t("novoPedido.entrega.farthest", { fee: quote?.feeCents != null ? np.money(quote.feeCents) : "" })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function OutBox({ apart = false }: { apart?: boolean }) {
   const np = useNp();
   const { t, draft } = np;
   const address = addressOf(draft);
@@ -833,28 +934,14 @@ function OutBox() {
         <span>{t("novoPedido.entrega.out", { km, max })}</span>
       </p>
       {address.force ? (
-        <div className="np-field" key="reason">
-          <label htmlFor="np-reason">{t("novoPedido.entrega.reasonLabel")}</label>
-          <input
-            id="np-reason"
-            className="np-input"
-            autoComplete="off"
-            maxLength={200}
-            placeholder={t("novoPedido.entrega.reasonPlaceholder")}
-            aria-invalid={address.tried && address.reason.trim().length < 3 ? "true" : undefined}
-            value={address.reason}
-            onChange={(event) => np.act.address({ reason: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && address.reason.trim().length >= 3) {
-                event.preventDefault();
-                np.act.advanceClient();
-              }
-            }}
-          />
-          <p className="np-help">
+        // Comanda viva: o campo do motivo mora no topo do formulario; aqui fica a taxa.
+        apart ? (
+          <p className="np-help" key="far">
             {t("novoPedido.entrega.farthest", { fee: quote.feeCents != null ? np.money(quote.feeCents) : "" })}
           </p>
-        </div>
+        ) : (
+          <OutReason key="reason" hint />
+        )
       ) : (
         <div className="np-acts" key="acts">
           <button type="button" id="np-out-first" className="np-btn" data-v="primary" onClick={np.act.toPickup}>
@@ -879,6 +966,45 @@ function OutBox() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A faixa unica sobre o mapa (Comanda viva): sem endereco, as faixas de
+ * entrega; escolhido, "confira com o cliente" e o Confirmar endereco (Enter);
+ * confirmado, o calculando, o erro com Tentar de novo, a taxa ou o fora da
+ * area (Virar retirada; Entregar mesmo assim so com a permissao).
+ */
+function Band({ location }: { location: DeliveryLocation | null }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const address = addressOf(draft);
+  const quote = quoteReady(address);
+  let content;
+  if (!address.place) {
+    if (!(location?.deliveryConfig?.zones ?? []).length) return null;
+    content = <Zones location={location} />;
+  } else if (!address.confirmed) {
+    content = (
+      <>
+        <p className="npe-say">{t("novoPedido.entrega.confirmBand")}</p>
+        <FeeLine location={location} band />
+      </>
+    );
+  } else if (quote?.out) {
+    content = (
+      <>
+        {address.force ? <FeeLine location={location} band /> : null}
+        <OutBox apart />
+      </>
+    );
+  } else {
+    content = <FeeLine location={location} band />;
+  }
+  return (
+    <div className="npe-band" data-tone={quote?.out ? "out" : address.quote?.state === "error" ? "danger" : undefined}>
+      {content}
     </div>
   );
 }

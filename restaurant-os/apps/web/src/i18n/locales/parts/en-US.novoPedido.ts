@@ -615,6 +615,12 @@ const enUSNovoPedido = {
       whoNoAddress: "Address missing",
       forTitle: "Deliver to",
       confirmBand: "Check with the customer and confirm the address",
+      bandFee: "delivery fee",
+      bandZone: "zone up to {{km}} km",
+      bandDistance: "distance",
+      bandAt: "~{{time}}",
+      bandEta: "estimated arrival",
+      recLast: "last address {{when}}",
       whoAria: "Customer: {{who}}. Change",
     },
     mesa: {
@@ -1009,6 +1015,8 @@ const enUSNovoPedido = {
       close: "Close",
       ticketItems_one: "{{count}} item · {{total}}",
       ticketItems_other: "{{count}} items · {{total}}",
+      keyAgain: "N",
+      region: "Order created: {{code}}",
     },
   },
 } as const;
