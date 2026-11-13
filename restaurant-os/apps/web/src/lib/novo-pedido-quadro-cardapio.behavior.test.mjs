@@ -9,9 +9,10 @@ import { $, $$, PONTO, clearHeld, key, product, settle, setupNovoPedido, unmount
  * React de verdade, rede dublada. O jsdom nao mede texto (toda largura e 0) e
  * toda caixa tem 640 x 420: o encaixe roda inteiro, so que com nomes de uma
  * linha. O que se prova aqui e o comportamento: Tudo em blocos, Tudo parcial,
- * pausado no lugar, a busca na barra de cima com UM encaixe, "2 coca", o
- * destacado x o "ja na sacola", nada encontrado, Esc, Enter no pausado, outra
- * marca no fim e o teclado. A fidelidade de letra e colunas ao prototipo esta
+ * o trilho de categorias da Comanda viva (13/11/2026) com o pausado escondido
+ * atras do "Mostrar pausados" (e no lugar quando mostrado), a busca na barra
+ * de cima com UM encaixe, "2 coca", o destacado x o "ja na sacola", nada
+ * encontrado, Esc, Enter no pausado, outra marca no fim e o teclado. A fidelidade de letra e colunas ao prototipo esta
  * em novo-pedido-cardapio-quadro.test.mjs (medida real) e na bancada do Q3.
  */
 
@@ -47,26 +48,61 @@ const fitOf = () => board().getAttribute("data-fit");
 const letter = () => board().style.getPropertyValue("--fs");
 const cols = () => board().querySelectorAll(".np-qcol").length;
 const cartQty = () => $$(".np-cart .np-line").length;
+const rail = (id) => $(`.npc-rail [data-chip='${id}']`);
+const SELLING = MENU.filter((item) => item.isAvailable);
 
-test("abre em Tudo: blocos por categoria na ordem dos chips, sem pagina, e o pausado NO LUGAR com 'Pausado'", async () => {
+test("abre em Tudo: blocos por categoria na ordem do trilho, sem pagina; o pausado escondido ate 'Mostrar pausados', e entao NO LUGAR com 'Pausado'", async () => {
   const np = setupNovoPedido({ products: MENU });
   const view = await np.open();
   assert.ok(board().hasAttribute("data-blocos"), "nao abriu em Tudo");
   assert.deepEqual(heads(), ["Lanches", "Bebidas"]);
+  // Decisao 3 do dono (13/11/2026): fora da busca, o pausado so aparece com o "Mostrar pausados".
+  assert.deepEqual(ids(), ["trufada", "smash", "coca", "cocaz"]);
+  assert.ok(!$(".np-catalog .np-pager"), "o quadro nao pagina");
+  assert.ok(!$(".np-grid"), "a grade paginada nao aparece na tela larga");
+  // O trilho: Tudo marcado, as categorias com quantos VENDEM, e o pe com os pausados.
+  const chips = $$(".npc-rail [data-chip]").map((element) => [element.getAttribute("data-chip"), element.querySelector(".npc-rail-ct").textContent]);
+  assert.deepEqual(chips, [["__all", "4"], ["lanches", "2"], ["bebidas", "2"]]);
+  assert.equal(rail("__all").getAttribute("aria-checked"), "true");
+  assert.equal(rail("__all").getAttribute("role"), "radio");
+  const foot = $("#npc-paused");
+  assert.ok(foot, "o pe do trilho sumiu");
+  assert.match(foot.textContent, /novoPedido\.catalog\.showPaused/);
+  assert.match(foot.getAttribute("aria-label"), /novoPedido\.catalog\.showPaused, novoPedido\.catalog\.pausedCount 2/);
+  await click(foot);
   // A ordem da vitrine: o Fish Burger (pausado) fica entre os lanches, onde o caixa decorou.
   assert.deepEqual(ids(), ["trufada", "fish", "smash", "coca", "cocaz", "kuat"]);
   assert.equal(row("fish").getAttribute("aria-disabled"), "true");
   assert.match(row("fish").textContent, /novoPedido\.catalog\.pausedTag/);
-  assert.ok(!$(".np-catalog .np-pager"), "o quadro nao pagina");
-  assert.ok(!$(".np-grid"), "a grade paginada nao aparece na tela larga");
-  // Os chips: Tudo marcado, as categorias e "Pausados (2)" do real.
-  const chips = $$(".np-qchips [data-chip]").map((element) => [element.getAttribute("data-chip"), element.textContent]);
-  assert.deepEqual(chips.map(([id]) => id), ["__all", "lanches", "bebidas", "__paused"]);
-  assert.match(chips[3][1], /novoPedido\.catalog\.paused2?/);
-  assert.equal($(".np-qchips [data-chip='__all']").getAttribute("aria-checked"), "true");
-  await click($(".np-qchips [data-chip='__paused']"));
-  assert.deepEqual(ids(), ["fish", "kuat"], "o chip Pausados junta os pausados");
+  assert.match($("#npc-paused").textContent, /novoPedido\.catalog\.hidePaused/);
+  // Esconder de novo.
+  await click($("#npc-paused"));
+  assert.deepEqual(ids(), ["trufada", "smash", "coca", "cocaz"]);
+  await view.unmount();
+});
+
+test("o trilho filtra: tocar numa categoria mostra so ela; Tudo volta; categoria so de pausados some com eles", async () => {
+  const SOBREMESA = cat("doce", "Sobremesas", 3);
+  const menu = [...MENU, product("pudim", "Pudim", 1200, { category: SOBREMESA, isAvailable: false })];
+  const np = setupNovoPedido({ products: menu });
+  const view = await np.open();
+  assert.ok(!rail("doce"), "a categoria so de pausados apareceu com eles escondidos");
+  await click(rail("bebidas"));
+  assert.equal(rail("bebidas").getAttribute("aria-checked"), "true");
+  assert.equal(rail("__all").getAttribute("aria-checked"), "false");
+  assert.deepEqual(ids(), ["coca", "cocaz"]);
   assert.ok(!board().hasAttribute("data-blocos"));
+  await click(rail("__all"));
+  assert.ok(board().hasAttribute("data-blocos"));
+  assert.equal(ids().length, SELLING.length);
+  await click($("#npc-paused"));
+  assert.ok(rail("doce"), "a categoria so de pausados nao voltou com eles");
+  assert.equal(rail("doce").querySelector(".npc-rail-ct").textContent, "0");
+  assert.match($("#npc-paused").getAttribute("aria-label"), /pausedCount 3/);
+  // Uma parada de Tab no grupo de radios: a marcada.
+  const stops = $$(".npc-rail [role='radio']").filter((element) => element.tabIndex === 0);
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].getAttribute("data-chip"), "__all");
   await view.unmount();
 });
 
@@ -183,13 +219,15 @@ test("Esc na busca limpa a busca antes de qualquer outra coisa (o modal fica abe
   assert.equal(search.value, "");
   assert.equal(np.outcomes.length, 0, "o Esc fechou o modal com a busca escrita");
   assert.ok(board().hasAttribute("data-blocos"));
-  assert.equal(ids().length, MENU.length);
+  assert.equal(ids().length, SELLING.length);
   await view.unmount();
 });
 
 test("teclado do quadro: uma parada de Tab, setas pelo vizinho, letra digitada vai para a busca, Esc limpa a busca", async () => {
   const np = setupNovoPedido({ products: MENU });
   const view = await np.open();
+  // Com os pausados a vista (o pe do trilho), o pausado tambem e parada das setas.
+  await click($("#npc-paused"));
   const stops = rows().filter((element) => element.tabIndex === 0);
   assert.equal(stops.length, 1, "o quadro tem uma parada de Tab so");
   assert.equal(stops[0].getAttribute("data-prod"), "trufada", "a parada e o 1o produto, nao o cabecalho");
@@ -226,11 +264,11 @@ test("Tudo parcial: o que nao cabe recolhe a MAIOR categoria numa linha que abre
   assert.equal(rec.getAttribute("data-recolhida"), "lanches");
   assert.match(rec.getAttribute("aria-label"), /novoPedido\.catalog\.openCategory Lanches 40/);
   assert.match(fitOf(), /recolhidas 1/);
-  assert.deepEqual(ids(), ["promo1", "coca", "cocaz", "kuat"], "o resto inteiro, na ordem");
+  assert.deepEqual(ids(), ["promo1", "coca", "cocaz"], "o resto inteiro, na ordem (o pausado escondido)");
   // A linha recolhida tem alvo de verdade e esta na roda das setas.
   assert.ok(rec.hasAttribute("data-rv"));
   await click(rec);
-  assert.equal($(".np-qchips [data-chip='lanches']").getAttribute("aria-checked"), "true");
+  assert.equal(rail("lanches").getAttribute("aria-checked"), "true");
   assert.ok(!board().hasAttribute("data-blocos"));
   // 40 nao cabem na caixa do teste: os primeiros e "Mais N nesta categoria".
   const shown = rows().length;
@@ -272,13 +310,14 @@ test("marca: o cardapio e o da marca; a busca acha a outra marca no fim, marcada
   await view.unmount();
 });
 
-test("marca de uma categoria so tambem abre em Tudo: o bloco com o cabecalho dela, sem chips", async () => {
+test("marca de uma categoria so tambem abre em Tudo: o bloco com o cabecalho dela; o trilho fica (Tudo e ela), sem o pe", async () => {
   const menu = MENU.filter((item) => item.category === LANCHES && item.isAvailable);
   const np = setupNovoPedido({ products: menu });
   const view = await np.open();
   assert.ok(board().hasAttribute("data-blocos"), "uma categoria so abriu sem o cabecalho");
   assert.deepEqual(heads(), ["Lanches"]);
-  assert.ok(!$(".np-qchips"), "chips com uma categoria so");
+  assert.deepEqual($$(".npc-rail [data-chip]").map((element) => element.getAttribute("data-chip")), ["__all", "lanches"]);
+  assert.ok(!$("#npc-paused"), "o pe sem pausado nenhum");
   await view.unmount();
 });
 
@@ -299,7 +338,7 @@ test("03: o 1o item tocado DENTRO de uma categoria trava a marca e o quadro volt
     intake: { features: [], store: null, prepMinutes: null, brands: [{ id: "burger", name: "Burger" }, { id: "pizza", name: "Pizzaria" }] },
   });
   const view = await np.open();
-  await click($(".np-qchips [data-chip='lanches']"));
+  await click(rail("lanches"));
   assert.ok(!board().hasAttribute("data-blocos"), "a categoria aberta nao e o Tudo");
   await click(row("xsalada"));
   await settle();
@@ -307,7 +346,7 @@ test("03: o 1o item tocado DENTRO de uma categoria trava a marca e o quadro volt
   assert.deepEqual(heads(), ["Lanches", "Bebidas"]);
   assert.deepEqual(ids(), ["xegg", "xsalada", "coca"]);
   // Trocar a marca de novo (ou a mesma) com o Tudo aberto nao mexe em nada.
-  assert.equal($(".np-qchips [data-chip='__all']")?.getAttribute("aria-checked"), "true");
+  assert.equal(rail("__all")?.getAttribute("aria-checked"), "true");
   await view.unmount();
 });
 

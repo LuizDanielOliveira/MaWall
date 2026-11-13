@@ -882,6 +882,11 @@ export function useNovoPedido(
     if (!keepInPlace.current && products.length) keepInPlace.current = sellableIds(list);
     return list;
   }, [desenhoNovo, effBrand, products, streetSale]);
+  // Comanda viva: o trilho esconde os pausados, menos os que vendiam na abertura (B5).
+  const soldAtOpen = useMemo(() => {
+    void entries;
+    return keepInPlace.current;
+  }, [entries]);
 
   const brands = useMemo(
     () =>
@@ -3284,6 +3289,7 @@ export function useNovoPedido(
     productsState,
     retryProducts: () => void productsQuery.refetch(),
     entries,
+    soldAtOpen,
     productById,
     brands,
     brandName,

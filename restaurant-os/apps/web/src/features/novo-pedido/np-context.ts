@@ -159,6 +159,11 @@ export type Ui = {
   drawer: boolean;
   /** Quadro: a montagem guardada que saiu pelo X (o Desfazer volta no lugar). */
   heldUndo: { build: HeldBuild; index: number; at: number } | null;
+  /**
+   * Comanda viva (>= 1280 px): o "Mostrar pausados" do pe do trilho. Escondido
+   * (o padrao), o pausado so aparece na busca, riscado.
+   */
+  pausedShown?: boolean;
 };
 
 export type BrandOption = { id: string; name: string; count: number };
@@ -237,6 +242,11 @@ export type Np = {
   productsState: "loading" | "error" | "ready";
   retryProducts: () => void;
   entries: CatalogEntry[];
+  /**
+   * Os que vendiam quando o modal abriu (B5): se acabarem agora, ficam no
+   * lugar, riscados, mesmo com os pausados escondidos no trilho.
+   */
+  soldAtOpen: ReadonlySet<string> | null;
   productById: Map<string, Product>;
   /** Marca */
   brands: BrandOption[];

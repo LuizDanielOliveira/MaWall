@@ -14,6 +14,7 @@ import {
   pageTiles,
   PAUSED,
   qtyForProduct,
+  shelfEntries,
   visibleEntries,
   type CatalogEntry,
   type TileMeasure,
@@ -35,6 +36,7 @@ import {
 } from "../model/catalog-board";
 import { glue, shortPrice, type BoardLayout, type BoardMeasure } from "../model/board-layout";
 import { Pager, PopFrame } from "./bits";
+import { CategoryRail } from "./CategoryRail";
 import { sheetFont, tabular, textWidth } from "./text-measure";
 import "../novo-pedido-cardapio.css";
 
@@ -737,10 +739,16 @@ function CatalogBoard() {
     setUi((current) => (current.category === ALL ? {} : { category: ALL, page: 0, hl: 0 }));
   }, [brand, setUi]);
 
-  const chips = useMemo(() => categoryChips(np.entries), [np.entries]);
-  const mine = useMemo(() => np.entries.filter((entry) => !entry.otherBrand), [np.entries]);
-  const pausedCount = mine.filter((entry) => entry.unavailable).length;
-  const fromCents = useFromPrices(mine);
+  // Comanda viva (13/11/2026): fora da busca, o pausado so aparece com o
+  // "Mostrar pausados" do trilho (a prateleira); a busca acha todos.
+  const shelf = useMemo(
+    () => shelfEntries(np.entries, Boolean(ui.pausedShown), np.soldAtOpen),
+    [np.entries, ui.pausedShown, np.soldAtOpen],
+  );
+  const chips = useMemo(() => categoryChips(shelf), [shelf]);
+  const everything = useMemo(() => np.entries.filter((entry) => !entry.otherBrand), [np.entries]);
+  const mine = useMemo(() => shelf.filter((entry) => !entry.otherBrand), [shelf]);
+  const fromCents = useFromPrices(everything);
 
   // O preco curto do quadro ("57", "29,99", "de 47"). Ainda sem o detalhe, o
   // encaixe reserva "de 00" (algarismos de largura fixa) e a linha fica sem valor.
@@ -750,7 +758,7 @@ function CatalogBoard() {
     if (cents === undefined) return reserve ? t("novoPedido.catalog.from", { price: "00" }) : "";
     return t("novoPedido.catalog.from", { price: shortPrice(cents) });
   };
-  const priceKey = `${mine.map((entry) => `${entry.product.id}:${fromCents.get(entry.product.id) ?? ""}`).join("|")}|${t("novoPedido.catalog.from", { price: "0" })}`;
+  const priceKey = `${everything.map((entry) => `${entry.product.id}:${fromCents.get(entry.product.id) ?? ""}`).join("|")}|${t("novoPedido.catalog.from", { price: "0" })}`;
   const layoutPrice = (entry: CatalogEntry) => priceText(entry, true);
 
   const measures = useBoardMeasure(wrapEl, [t("novoPedido.catalog.pausedTag"), t("novoPedido.catalog.otherBrand")], fontsTick);
@@ -768,8 +776,7 @@ function CatalogBoard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `priceKey` resume o preco de cada um
   }, [mine, priceKey]);
   // Marca de uma categoria so (Sabor que Vicia) tambem abre em "Tudo": um
-  // bloco com o cabecalho dela, como no prototipo (sem os chips).
-  const single = chips.length < 2;
+  // bloco com o cabecalho dela, como no prototipo.
   const tudo = useMemo(() => {
     if (!measures || !area.w || !chips.length) return null;
     const measure = withCents(allItems) ? measures.cents : measures.plain;
@@ -779,11 +786,11 @@ function CatalogBoard() {
   const category =
     ui.category === ALL && !tudo && chips.length && measures && area.w
       ? (fallbackCategory(chips) ?? ALL)
-      : ui.category === PAUSED && !pausedCount
+      : ui.category === PAUSED
         ? ALL
         : ui.category;
 
-  const view = useMemo(() => visibleEntries(np.entries, { category, query: "" }), [np.entries, category]);
+  const view = useMemo(() => visibleEntries(shelf, { category, query: "" }), [shelf, category]);
   const viewItems = useMemo(() => {
     void priceKey;
     return boardItems(view.list, layoutPrice);
@@ -988,56 +995,50 @@ function CatalogBoard() {
   }
 
   return (
-    <div className="np-catalog np-qcat">
-      <BoardChips
-        chips={chips}
-        current={searching ? "" : category}
-        tudo={Boolean(tudo)}
-        paused={pausedCount}
-        measureKey={`${box.w}|${fontsTick}`}
-        onPick={openCategory}
-        hidden={single && !pausedCount}
-      />
-      <div
-        className="np-qwrap"
-        ref={(element) => {
-          wrapRef.current = element;
-          if (element && element !== wrapEl) setWrapEl(element);
-        }}
-      >
+    <div className="np-catalog np-qcat npc-cat">
+      <CategoryRail entries={everything} current={searching ? "" : category} tudo={Boolean(tudo)} onPick={openCategory} />
+      <div className="npc-work">
         <div
-          className="np-qboard"
-          id="np-qboard"
-          role="group"
-          aria-label={t("novoPedido.catalog.board")}
-          data-fit={fit}
-          data-blocos={lay?.blocos && !searching ? "" : undefined}
-          data-search={searching ? "" : undefined}
-          data-hh-curto={lay && (lay.headH ?? 30) < 28 ? "" : undefined}
-          key={searching ? "busca" : `v${category}|${brand ?? ""}`}
-          style={style}
-          onKeyDown={onBoardKey}
+          className="np-qwrap"
+          ref={(element) => {
+            wrapRef.current = element;
+            if (element && element !== wrapEl) setWrapEl(element);
+          }}
         >
-          {body}
+          <div
+            className="np-qboard"
+            id="np-qboard"
+            role="group"
+            aria-label={t("novoPedido.catalog.board")}
+            data-fit={fit}
+            data-blocos={lay?.blocos && !searching ? "" : undefined}
+            data-search={searching ? "" : undefined}
+            data-hh-curto={lay && (lay.headH ?? 30) < 28 ? "" : undefined}
+            key={searching ? "busca" : `v${category}|${brand ?? ""}`}
+            style={style}
+            onKeyDown={onBoardKey}
+          >
+            {body}
+          </div>
         </div>
+        {warn?.kind === "brand" && warnProduct ? (
+          <div className="np-qbwarn" role="status" key={`w${warn.at}`}>
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{t("novoPedido.catalog.warnBrand", { brand: ownerBrand?.name ?? "" })}</span>
+            {!draft.lines.length ? (
+              <button
+                type="button"
+                className="np-btn"
+                data-v="ghost"
+                id="np-brandswitch"
+                onClick={() => np.act.setBrand(ownerBrand?.id ?? null)}
+              >
+                {t("novoPedido.catalog.switchBrand")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-      {warn?.kind === "brand" && warnProduct ? (
-        <div className="np-qbwarn" role="status" key={`w${warn.at}`}>
-          <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t("novoPedido.catalog.warnBrand", { brand: ownerBrand?.name ?? "" })}</span>
-          {!draft.lines.length ? (
-            <button
-              type="button"
-              className="np-btn"
-              data-v="ghost"
-              id="np-brandswitch"
-              onClick={() => np.act.setBrand(ownerBrand?.id ?? null)}
-            >
-              {t("novoPedido.catalog.switchBrand")}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -1141,138 +1142,5 @@ function BoardRow({
         </span>
       ) : null}
     </button>
-  );
-}
-
-/**
- * Os chips do quadro: "Tudo" (quando cabe), as categorias e "Pausados (N)".
- * Ate 2 linhas: primeiro saem as contagens, depois apertam um pouco; o que
- * passaria de 2 linhas vai para o "+N" (o menu do real).
- */
-function BoardChips({
-  chips,
-  current,
-  tudo,
-  paused,
-  measureKey,
-  onPick,
-  hidden,
-}: {
-  chips: Array<{ id: string; name: string; count: number }>;
-  current: string;
-  tudo: boolean;
-  paused: number;
-  measureKey: string;
-  onPick: (id: string) => void;
-  hidden: boolean;
-}) {
-  const np = useNp();
-  const { t, ui } = np;
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState<{ counts: boolean; tight: boolean; over: string[] }>({
-    counts: true,
-    tight: false,
-    over: [],
-  });
-  const list = [
-    ...(tudo ? [{ id: ALL, name: t("novoPedido.catalog.all"), count: 0 }] : []),
-    ...chips.map((chip) => ({ ...chip, name: chip.name || t("novoPedido.catalog.noCategory") })),
-    ...(paused ? [{ id: PAUSED, name: t("novoPedido.catalog.paused"), count: paused }] : []),
-  ];
-  const listKey = list.map((chip) => `${chip.id}:${chip.name}:${chip.count}`).join("|");
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const kids = () => [...element.querySelectorAll<HTMLElement>("[data-chip]")];
-    const tops = () => [...new Set(kids().map((kid) => Math.round(kid.offsetTop)))].sort((a, b) => a - b);
-    const apply = (counts: boolean, tight: boolean) => {
-      element.toggleAttribute("data-nocount", !counts);
-      element.toggleAttribute("data-tight", tight);
-      kids().forEach((kid) => kid.removeAttribute("data-off"));
-    };
-    let counts = true;
-    let tight = false;
-    apply(counts, tight);
-    if (tops().length > 1) {
-      counts = false;
-      apply(counts, tight);
-    }
-    if (tops().length > 1) {
-      tight = true;
-      apply(counts, tight);
-      if (tops().length > 1) {
-        tight = false;
-        apply(counts, tight);
-      }
-    }
-    const rows = tops();
-    const over =
-      rows.length > 2
-        ? kids()
-            .filter((kid) => Math.round(kid.offsetTop) > rows[1])
-            .map((kid) => kid.getAttribute("data-chip") ?? "")
-        : [];
-    if (counts !== fit.counts || tight !== fit.tight || over.join("|") !== fit.over.join("|")) {
-      setFit({ counts, tight, over });
-    } else {
-      apply(fit.counts, fit.tight);
-      for (const kid of kids()) if (fit.over.includes(kid.getAttribute("data-chip") ?? "")) kid.setAttribute("data-off", "");
-    }
-  }, [listKey, measureKey, fit]);
-  if (hidden) return null;
-  const visible = list.filter((chip) => !fit.over.includes(chip.id));
-  const hiddenSelected = fit.over.includes(current);
-  const active = Math.max(0, visible.findIndex((chip) => chip.id === current));
-  return (
-    <div
-      className="np-qchips"
-      ref={ref}
-      data-nocount={fit.counts ? undefined : ""}
-      data-tight={fit.tight ? "" : undefined}
-      onKeyDown={(event) => roveKeys(event, 1)}
-    >
-      <div className="np-cats-in" role="radiogroup" aria-label={t("novoPedido.catalog.categories")}>
-        {list.map((chip) => (
-          <button
-            type="button"
-            key={chip.id}
-            className="np-chip np-qchip"
-            data-chip={chip.id}
-            data-off={fit.over.includes(chip.id) ? "" : undefined}
-            data-rv=""
-            tabIndex={visible[active]?.id === chip.id ? 0 : -1}
-            role="radio"
-            aria-checked={current === chip.id}
-            onClick={() => onPick(chip.id)}
-          >
-            {chip.name}
-            {chip.count ? <span className="np-ct">{chip.count}</span> : null}
-          </button>
-        ))}
-      </div>
-      {fit.over.length ? (
-        <button
-          type="button"
-          className="np-chip np-qchip"
-          id="np-cats-more"
-          aria-haspopup="menu"
-          data-on={hiddenSelected ? "" : undefined}
-          aria-expanded={ui.pop?.id === "cats"}
-          onClick={(event) => np.act.openPop({ id: "cats" }, event.currentTarget)}
-        >
-          {hiddenSelected
-            ? list.find((chip) => chip.id === current)?.name
-            : t("novoPedido.catalog.more", { count: fit.over.length })}
-          <ChevronDown size={16} aria-hidden="true" />
-        </button>
-      ) : null}
-      {ui.pop?.id === "cats" ? (
-        <CatsMenu
-          items={list.filter((chip) => fit.over.includes(chip.id)).map((chip) => ({ ...chip, color: 0 }))}
-          current={current}
-          onPick={onPick}
-        />
-      ) : null}
-    </div>
   );
 }
