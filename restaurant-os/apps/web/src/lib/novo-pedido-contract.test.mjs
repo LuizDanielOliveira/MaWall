@@ -522,4 +522,9 @@ test("revisao 25/28: as duas telas pousam o novo pedido sem relogio (o comportam
   assert.match(close, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\)/);
   assert.doesNotMatch(close, /actions\.say\(/, "o pouso da Tela de Tudo voltou para o relogio do say");
   assert.match(tudo, /useLandingSeen\(actions\.landed, sheet\?\.kind === "detail" \? sheet\.key : null, actions\.clearLanding\)/);
+  // "Pedido criado" (Comanda viva): o onCreated pousa o mesmo pouso na hora e NAO fecha o modal.
+  const created = close.slice(close.indexOf("onCreated={"));
+  assert.ok(created.startsWith("onCreated={"), "a Tela de Tudo nao passou o onCreated");
+  assert.match(created, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\)/);
+  assert.doesNotMatch(created, /setNovoPedido\(null\)/, "o onCreated da Tela de Tudo fecha o modal");
 });

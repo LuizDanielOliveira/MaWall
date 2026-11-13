@@ -295,6 +295,7 @@ test("com onCreated: o host recebe na hora (uma vez), a tela espera; N = novo pe
   await key(document.activeElement ?? document.body, { key: "Escape" });
   await waitOutcome(np, 1, "o Esc nao fechou");
   assert.deepEqual(np.outcomes, [{ kind: "empty" }]);
+  assert.equal(created.length, 2, "o Esc pousou de novo");
   await view.unmount();
 });
 
@@ -377,10 +378,20 @@ test("com onCreated, entrega: o 'Novo pedido' reabre a folha 'Cliente e endereco
   assert.equal(created.length, 1);
   assert.equal(created[0].channel, "entrega");
   assert.match($(".npd-tk").textContent, /#D-77A1/);
-  await click($("#np-again"));
+  // O Enter no "Novo pedido" e do botao (a ativacao nativa vira o clique):
+  // a moldura nao abre outro junto (seriam dois pedidos novos seguidos).
+  const again = $("#np-again");
+  const enter = new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  await act(async () => {
+    again.dispatchEvent(enter);
+  });
+  assert.equal(enter.defaultPrevented, false, "a moldura agiu no Enter do 'Novo pedido' (o clique viria em dobro)");
+  assert.ok($(".npd"), "o Enter no botao abriu o pedido novo pela moldura");
+  await click(again);
   await waitFor(() => $(".npf #np-phone"), "o pedido novo da entrega nao abriu a folha");
   assert.equal($("#np-phone").value, "");
   assert.deepEqual(np.outcomes, []);
+  assert.equal(created.length, 1, "o 'Novo pedido' pousou de novo");
   await view.unmount();
 });
 
@@ -397,6 +408,10 @@ test("com onCreated e cobrar agora: a tela so vem depois do recebimento (com o t
   await click($(".np-primary"));
   await waitFor(() => $(".npd"), "a tela nao veio depois do recebimento");
   assert.equal(np.calls.payments.length, 1, "a tela veio antes de receber");
+  assert.equal(np.calls.direct.length, 1);
+  // Sem sobrepagamento na filial: recebe o total e devolve o troco.
+  assert.deepEqual(np.calls.direct[0].body.payment, { paymentIntent: "CASH_ON_DELIVERY", cashTenderedCents: null });
+  assert.deepEqual(np.calls.payments[0].body, { method: "CASH", amountCents: 2890 });
   assert.equal(created.length, 1);
   assert.ok($(".npd-tk").textContent.includes("novoPedido.landed.change R$ 21,10"), "o tiquete nao disse o troco");
   await view.unmount();
@@ -420,6 +435,36 @@ test("com onCreated e cobrar agora: a tela so vem depois do recebimento (com o t
   assert.equal(np.outcomes[0].kind, "created");
   assert.equal(np.outcomes[0].tone, "warn");
   assert.equal(created.length, 0, "o pouso veio em dobro");
+  await view.unmount();
+});
+
+test("com onCreated e cobrar agora: o toque duplo no botao final cria e recebe uma vez so (o modal agora nao fecha)", { ...novo, timeout: 20_000 }, async () => {
+  const BILL = { id: "bill-1", totalCents: 2890, paidCents: 0, status: "OPEN" };
+  const np = setupNovoPedido({ directResults: [{ bill: BILL }] });
+  const created = [];
+  const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(tile("Batata Trufada"));
+  await click($("#np-pay-first"));
+  await waitFor(() => $("#np-cash-first"));
+  await click(button("R$ 50", $(".np-cash")));
+  const primary = $(".np-primary");
+  await act(async () => {
+    primary.click();
+    primary.click();
+  });
+  await waitFor(() => $(".npd"), "a tela nao veio depois do recebimento");
+  // O 2o toque (e o Enter seguido) no lugar do botao, ja com a tela na frente.
+  await settle(60);
+  const repeat = new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, repeat: true });
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(repeat);
+  });
+  await settle(60);
+  assert.equal(np.calls.direct.length, 1, "o toque duplo criou dois pedidos");
+  assert.equal(np.calls.payments.length, 1, "o toque duplo recebeu duas vezes");
+  assert.equal(created.length, 1, "o toque duplo pousou duas vezes");
+  assert.ok($(".npd"), "o Enter repetido saiu do 'Pedido criado'");
+  assert.deepEqual(np.outcomes, []);
   await view.unmount();
 });
 

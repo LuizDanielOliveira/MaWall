@@ -48,6 +48,13 @@ async function mountOrders(seen, OWNER, { can = () => true, extra = {}, orders =
     "../../features/novo-pedido/novo-pedido-door": {
       NovoPedidoModal: (props) => {
         seen.modal = props;
+        // Fechou (a Central desmontou o modal): a sonda volta a vazia.
+        React.useEffect(
+          () => () => {
+            seen.modal = null;
+          },
+          [],
+        );
         return null;
       },
       HeldDraftsPopover: noop,
@@ -66,6 +73,8 @@ async function mountOrders(seen, OWNER, { can = () => true, extra = {}, orders =
     "./OrdersMetrics": { OrdersMetrics: noop },
     "./OrdersList": {
       OrdersList: (props) => {
+        // Cada pouso novo (outro objeto) entra na conta: o mesmo pouso nunca repete.
+        if (seen.list && seen.list.landing !== props.landing) seen.landings = [...(seen.landings ?? []), props.landing ?? null];
         seen.list = props;
         return null;
       },
@@ -164,11 +173,21 @@ test("Comanda viva ('Pedido criado'): o onCreated pousa o pedido na hora, com o 
     });
     await flush();
     assert.deepEqual(seen.list.landing, { orderId: "o1", tone: "ok", text: "Troco R$ 21,10" }, "o pouso nao chegou com o modal aberto");
-    assert.ok(seen.modal, "o onCreated fechou o modal");
+    // A sonda zera no desmonte (depois da saida animada do DialogPresence):
+    // passado mais que a saida, o modal segue montado.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 1_100));
+    });
+    await flush();
+    assert.ok(seen.modal !== null, "o onCreated fechou o modal");
+    const landed = seen.list.landing;
+    const landings = (seen.landings ?? []).length;
     // "Fechar" na tela "Pedido criado": `empty` (o pouso ja aconteceu e fica).
     await act(async () => seen.modal.onClose({ kind: "empty" }));
     await flush();
-    assert.equal(seen.list.landing?.text, "Troco R$ 21,10", "fechar tirou o pouso");
+    await waitFor(() => seen.modal === null, "o Fechar nao fechou o modal");
+    assert.ok(seen.list.landing === landed, "fechar trocou o pouso");
+    assert.equal((seen.landings ?? []).length, landings, "fechar pousou de novo");
   } finally {
     await view.unmount();
     client.clear();
