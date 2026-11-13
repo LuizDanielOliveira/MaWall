@@ -166,15 +166,24 @@ export function Builder() {
       cancelAnimationFrame(second);
     };
   }, [shown, build.productId, build.editKey]);
-  // B1: o detalhe chegou depois de abrir; o foco que esperou no "Voltar" (ou
-  // caiu no body) vai a primeira escolha. Quem ja andou com o Tab fica onde
-  // esta.
+  // B1: o detalhe chegou depois de abrir; o foco que esperou na propria
+  // montagem (`.np-build[data-wait]`), no "Voltar" ou no body vai a primeira
+  // escolha. Quem ja andou com o Tab fica onde esta.
   const { focus } = np.act;
   useEffect(() => {
     if (!shown) return;
     const active = document.activeElement;
     if (!active || active === document.body || active.id === "np-build-back" || active.matches(".np-build")) focus(BUILD_FOCUS);
   }, [shown, focus]);
+  // O detalhe falhou: a montagem deixa de ser focavel (sem `data-wait`) e o
+  // foco que esperava nela (ou caiu no body) iria se perder. Vai ao "Voltar",
+  // como na folha da Comanda viva; o "Tentar de novo" fica ao lado.
+  const failed = !detail && detailQuery.isError;
+  useEffect(() => {
+    if (!failed) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || active.matches(".np-build")) focus(BUILD_FOCUS);
+  }, [failed, focus]);
   const confirmRef = useRef<() => void>(() => undefined);
   const addRef = useRef<HTMLButtonElement | null>(null);
   confirmRef.current = () => {
