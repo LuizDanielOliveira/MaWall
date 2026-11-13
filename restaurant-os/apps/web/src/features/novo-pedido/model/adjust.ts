@@ -234,6 +234,7 @@ export type EditProblem = {
     | "sayPct"
     | "pctMax"
     | "positive"
+    | "emptyCart"
     | "overItems"
     | "overLimit"
     | "pickReason"
@@ -264,6 +265,11 @@ export function discountProblem(input: {
 }): EditProblem | null {
   if (!String(input.raw ?? "").trim()) return { key: input.mode === "pct" ? "sayPct" : "sayValue", soft: true };
   if (input.mode === "pct" && parsePct(input.raw) > 1000) return { key: "pctMax" };
+  // Comanda vazia: o desconto em % ja pode ser posto (ele acompanha os itens
+  // que entrarem); o em R$ precisa de item, porque vale sobre os itens.
+  const empty = input.baseCents <= 0;
+  if (input.mode === "pct" ? parsePct(input.raw) <= 0 : input.cents <= 0) return { key: "positive" };
+  if (empty) return input.mode === "pct" ? reasonProblem(input.reason) : { key: "emptyCart" };
   if (input.cents <= 0) return { key: "positive" };
   if (input.cents > input.baseCents) return { key: "overItems", cents: input.baseCents };
   return reasonProblem(input.reason);
