@@ -2229,6 +2229,47 @@ function ConnectionWizard({
               </label>
             </>
           )}
+          {draft.provider === "ninetynine-food" && (
+            <>
+              <label>
+                {t("integrations.center.wizard.ninetyNineFood.appShopId")}
+                <input
+                  value={draft.merchantId}
+                  maxLength={255}
+                  onChange={(event) =>
+                    onDraft({ ...draft, merchantId: event.target.value })
+                  }
+                />
+                <small>
+                  {t("integrations.center.wizard.ninetyNineFood.appShopIdHint")}
+                </small>
+              </label>
+              <label>
+                {t("integrations.center.wizard.ninetyNineFood.appId")}
+                <input
+                  inputMode="numeric"
+                  value={draft.clientId}
+                  maxLength={32}
+                  onChange={(event) =>
+                    onDraft({ ...draft, clientId: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                {t("integrations.center.wizard.ninetyNineFood.appSecret")}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={draft.secret}
+                  maxLength={65_536}
+                  onChange={(event) =>
+                    onDraft({ ...draft, secret: event.target.value })
+                  }
+                />
+                <small>{t("integrations.center.wizard.secretHint")}</small>
+              </label>
+            </>
+          )}
           {draft.provider === "nuvem-fiscal" && (
             <>
               <label>

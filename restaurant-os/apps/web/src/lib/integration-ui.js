@@ -39,6 +39,15 @@ export function buildIntegrationConnectionPayload(draft, scopedSecretRef, provid
       config.commissionBps = commissionBps;
     }
   }
+  if (draft.provider === "ninetynine-food") {
+    // A 99Food identifica a loja pelo AppShopID (o ID da loja no NOSSO
+    // sistema, cadastrado no portal dela). Ele vai em `merchantId` porque e
+    // por essa chave que o servidor acha a conexao dona de cada evento. O
+    // campo `clientId` do rascunho carrega o APP ID. O segredo do app nunca
+    // entra no config: vira referencia lacrada.
+    config.merchantId = draft.merchantId.trim();
+    config.appId = draft.clientId.trim();
+  }
   if (draft.provider === "nuvem-fiscal") {
     config.environment = "sandbox";
     config.clientId = draft.clientId.trim();
@@ -180,7 +189,11 @@ export function canRunIntegrationOperations(status) {
  * deixa a conexao sem credencial (falha visivel, recuperavel), enquanto errar
  * para o lado de registrar manda texto sensivel de um provider que nao pediu.
  */
-const PROVIDERS_REQUIRING_SEALED_SECRET = new Set(["nuvem-fiscal", "ifood"]);
+const PROVIDERS_REQUIRING_SEALED_SECRET = new Set([
+  "nuvem-fiscal",
+  "ifood",
+  "ninetynine-food",
+]);
 
 export function integrationRequiresSealedSecret(provider) {
   return PROVIDERS_REQUIRING_SEALED_SECRET.has(provider);
@@ -201,6 +214,15 @@ export function isIntegrationConfigReady(draft) {
       Boolean(draft.secret) &&
       draft.secret.length <= 65_536 &&
       Boolean(draft.clientId.trim())
+    );
+  }
+  if (draft.provider === "ninetynine-food") {
+    return (
+      Boolean(draft.merchantId.trim()) &&
+      // O APP ID e um inteiro de 64 bits: so digitos, e sempre como texto.
+      /^[0-9]{1,32}$/.test(draft.clientId.trim()) &&
+      Boolean(draft.secret) &&
+      draft.secret.length <= 65_536
     );
   }
   if (draft.provider === "ifood") {
