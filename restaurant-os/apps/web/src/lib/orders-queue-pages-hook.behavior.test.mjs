@@ -241,3 +241,34 @@ test("o foco nao se perde: seta desabilitada e linha que muda de pagina", async 
     await q.view.unmount();
   }
 });
+
+test("revealRow leva a coluna ate a pagina da linha; linha fora das paginas nao mexe em nada", async () => {
+  const q = await setup(sevenThenFour);
+  try {
+    assert.equal(q.label(), "1/3");
+    let achou;
+    await act(async () => {
+      achou = q.probe.current.revealRow("a7");
+    });
+    await q.settle();
+    assert.equal(achou, true);
+    assert.equal(q.label(), "3/3", "a coluna nao foi ate a linha");
+    assert.ok(q.view.element.querySelector('[data-flip-id="a7"]'), "a linha nao esta na pagina aberta");
+    // Ja na pagina dela: fica.
+    await act(async () => {
+      achou = q.probe.current.revealRow("a7");
+    });
+    await q.settle();
+    assert.equal(q.label(), "3/3");
+    // Fora das paginas desta coluna (outra aba, filtro, pagina do servidor).
+    await act(async () => {
+      achou = q.probe.current.revealRow("b1");
+    });
+    await q.settle();
+    assert.equal(achou, false);
+    assert.equal(q.label(), "3/3", "a linha de fora mexeu na coluna");
+    assert.equal(q.server.page, 1, "a linha de fora mexeu na pagina do servidor");
+  } finally {
+    await q.view.unmount();
+  }
+});

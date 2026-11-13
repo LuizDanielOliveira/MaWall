@@ -561,25 +561,100 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
 }
 
 /**
- * A SITUACAO QUE VENCE O ATRASO NA LINHA (prototipo aprovado, `rowInfo`). "Sem
- * corrida" e o "Falta despachar" da loja online dizem O QUE FALTA; com
- * "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado. A
- * condicao do despacho e a MESMA que troca o rotulo na tabela (so a loja
- * online; o iFood de frota propria continua com "pronto ha").
+ * COMO O ATRASO FALA -- UMA REGRA SO, para a linha da fila e para a coluna do
+ * detalhe (Onda 3, A5). Antes eram duas: a linha isentava "Sem corrida",
+ * "Falta despachar" e o pedido em rota; o detalhe isentava so o grupo em rota.
+ * O mesmo pedido dizia "Atrasado" de um lado e "Falta despachar" do outro.
  *
- * EM ROTA o pedido ja saiu: "Atrasado" e palavra de quem ainda esta na loja.
- * Como o atraso conta 20 min desde o envio, quase toda entrega em rota ja
- * passou dele, e "saiu ha N min" nunca aparecia na linha.
+ * - `silent`: nao esta atrasado, ou JA SAIU da loja. "Atrasado" e palavra de
+ *   quem ainda esta na loja; como o atraso conta 20 min desde o envio, quase
+ *   toda entrega em rota ja passou dele, e "saiu ha" nunca aparecia.
+ * - `situation`: atrasado, mas a SITUACAO fala no lugar da palavra, porque diz
+ *   o que falta (prototipo aprovado, `rowInfo`): "Sem corrida", o "Falta
+ *   despachar" da loja online e o pronto com o relogio de "pronto ha". Com
+ *   "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado,
+ *   e o pronto escondia ha quanto tempo esta no balcao. Tambem quem pede
+ *   decisao sem prazo de dinheiro (o cancelado no iFood vivo aqui, o
+ *   cancelamento que o iFood nao fechou): diz a situacao, sempre.
+ * - `word`: "Atrasado" (ou "Critico"), com a idade ao lado.
+ *
+ * QUEM esta atrasado nao se decide aqui: `late` vem do chamador
+ * (`isOrderLate`, os limiares de `orders.utils.ts`). Aqui so se decide que
+ * palavra aparece.
+ *
+ * A DECISAO DO iFOOD NAO CONTA. A disputa e o cancelamento do cliente nao
+ * dizem nada sobre a cozinha: a regra le o passo do pedido SEM eles, o mesmo
+ * que o detalhe usa para dizer se o pedido esta pronto para sair. Onde a
+ * decisao ocupa o lugar da palavra (a linha), isso e do lugar, nao da regra.
  */
-export function situationOutranksDelay(
-  action: Pick<OrderNextAction, "kind">,
-  order: Pick<Order, "origin">,
-): boolean {
-  return (
-    action.kind === "noRun" ||
-    action.kind === "enRoute" ||
-    (action.kind === "awaitDispatch" && order.origin === "PUBLIC_LINK")
-  );
+export type DelaySpeech = "silent" | "situation" | "word";
+
+export function delaySpeechOf(input: OrderNextActionInput): DelaySpeech {
+  if (!input.late) return "silent";
+  const kitchen = orderNextAction({
+    ...input,
+    disputeOpen: false,
+    disputeExpiresAt: null,
+    consumerCancellation: null,
+  });
+  if (kitchen.group === "rota") return "silent";
+  if (
+    // Quem pede decisao diz a situacao ("Cancelado no iFood", "iFood negou",
+    // "Aceitar", "Rascunho"), nunca "Atrasado" (prototipo, `pc-partner`): o
+    // pedido cancelado la e vivo aqui nao se resolve correndo com a cozinha.
+    kitchen.group === "decidir" ||
+    kitchen.kind === "noRun" ||
+    (kitchen.kind === "awaitDispatch" && input.order.origin === "PUBLIC_LINK") ||
+    (kitchen.group === "prontos" && kitchen.clock?.kind === "readySince")
+  ) {
+    return "situation";
+  }
+  return "word";
+}
+
+/**
+ * A LINHA DA FILA DIZ "ATRASADO" (OU "CRITICO")? A regra unica, menos o que e
+ * do LUGAR: na linha, a decisao de dinheiro com prazo ("Negociacao · 12:30",
+ * "Cancelamento · 04:10") ocupa o lugar da palavra. A palavra e a idade ao
+ * lado perguntam aqui. A COR nao: ela segue `isOrderLate` (`orderRowState`).
+ */
+export function rowSaysLate(input: OrderNextActionInput): boolean {
+  if (delaySpeechOf(input) !== "word") return false;
+  const kind = orderNextAction(input).kind;
+  return kind !== "dispute" && kind !== "consumerCancellation";
+}
+
+/**
+ * O TOM QUE O ATRASO IMPOE ao que fala no lugar dele (Onda 3, A5), o MESMO
+ * na linha e no detalhe: a palavra "Atrasado" e perigo; a situacao no lugar
+ * dela fica no tom DELA, e pelo menos em ALERTA -- "Sem corrida" e "Cancelado
+ * no iFood" sao perigo, "pronto ha 12:40" e "Falta despachar" sao alerta.
+ * Nunca rebaixa um perigo. Em silencio, nada.
+ */
+export function delayToneOf(
+  input: OrderNextActionInput,
+): "danger" | "warning" | null {
+  const speech = delaySpeechOf(input);
+  if (speech === "word") return "danger";
+  if (speech === "silent") return null;
+  const situation = orderNextAction({
+    ...input,
+    disputeOpen: false,
+    disputeExpiresAt: null,
+    consumerCancellation: null,
+  });
+  return situation.tone === "danger" ? "danger" : "warning";
+}
+
+const TONE_WEIGHT = { plain: 0, warning: 1, danger: 2 } as const;
+
+/** O tom mais forte entre o do proprio relogio e o piso do atraso. */
+export function atLeastTone<T extends keyof typeof TONE_WEIGHT>(
+  tone: T,
+  floor: "danger" | "warning" | null,
+): T | "danger" | "warning" {
+  if (!floor) return tone;
+  return TONE_WEIGHT[floor] > TONE_WEIGHT[tone] ? floor : tone;
 }
 
 export function orderNextAction(
@@ -874,6 +949,13 @@ export type OrderRowState = "new" | "prep" | "ready" | "late" | "done" | "plain"
 export function orderRowState(input: OrderNextActionInput): OrderRowState {
   const group = orderGroup(input);
   if (group === "concluidos") return "done";
+  /*
+   * A COR DIZ QUE O PEDIDO ESTA ATRASADO (`isOrderLate`), diga a linha o que
+   * disser: o chip "Atrasados N" e o filtro contam pela mesma regra, e clicar
+   * nele tem de achar as linhas pintadas. A palavra e outra pergunta
+   * (`rowSaysLate`); onde ela nao aparece, a linha escreve "Atrasado" so para
+   * o leitor de tela -- o atraso nunca fica so na cor.
+   */
   if (input.late) return "late";
   if (group === "prontos") return "ready";
   if (group === "producao") {

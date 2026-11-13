@@ -71,6 +71,8 @@ import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
   attentionInHand,
+  disputesOutOfSight,
+  disputeToOpen,
   exactQueueCounts,
   isViewUnsupported,
   queueGroupsOf,
@@ -1888,13 +1890,44 @@ export function OrdersCenter({
    * no fim do lote, para a proxima pagina do servidor (30 por vez). A selecao
    * nao e tocada: o detalhe carrega por id.
    */
+  /*
+   * A faixa de disputas e irma do corpo da fila: com disputa aberta, a
+   * paginacao reserva a altura dela SEMPRE (mostrada ou nao), e mostrar ou
+   * esconder a faixa nao muda as paginas (sem pisca-pisca).
+   */
+  const disputeRailRef = useRef<HTMLDivElement | null>(null);
   const queue = useOrdersQueuePages({
     groups: pagingGroups,
     scopeKey: `${listScopeKey}|${searching ? "*" : tab}`,
     serverPage: page,
     totalPages,
     setServerPage: setPage,
+    rail: { ref: disputeRailRef, reserve: openDisputes.length > 0 },
   });
+  /** A aba Concluidos ja e o grupo aberto; a busca tambem o abre. */
+  const queueDoneExpanded = tab === "concluidos" || searching;
+  /*
+   * A FAIXA DE DISPUTAS FALA DAS DISPUTAS FORA DE VISTA (Onda 3, A6). Com a
+   * linha "Negociacao · 12:30" na coluna, a faixa repetia a mesma coisa e
+   * tomava o lugar de uma linha. Agora ela aparece so com disputa que a coluna
+   * nao mostra, e a contagem, o prazo e o clique sao so dessas.
+   */
+  const unseenDisputes = disputesOutOfSight({
+    disputes: openDisputes,
+    groups: tabGroups,
+    doneExpanded: queueDoneExpanded,
+    visibleIds: queue.visibleIds,
+  });
+  const unseenElsewhere = activeBrandId
+    ? unseenDisputes.filter(
+        (dispute) => (dispute.brandId ?? MAIN_STORE_ID) !== activeBrandId,
+      ).length
+    : 0;
+  const unseenDeadline =
+    unseenDisputes
+      .map((dispute) => dispute.expiresAt)
+      .filter((value): value is string => Boolean(value))
+      .sort()[0] ?? null;
   /** Recorte em vigor: o vazio entao diz "nenhum encontrado", nao "nenhum aguardando". */
   const filtered =
     Boolean(chip) ||
@@ -2513,12 +2546,13 @@ export function OrdersCenter({
               </button>
             </p>
           ) : null}
-          {openDisputes.length > 0 && (
-            <div className="orders-priority-rail">
+          {unseenDisputes.length > 0 && (
+            <div className="orders-priority-rail" ref={disputeRailRef}>
               {/* Badge de disputa: cor do iFood de proposito — e uma pendencia DO
-                  parceiro, com prazo do parceiro. Clicar abre o pedido em disputa
-                  com o prazo mais curto. */}
-              {openDisputes.length > 0 && (
+                  parceiro, com prazo do parceiro. So aparece com disputa FORA
+                  DE VISTA (outra marca, pagina, filtro, aba ou a busca), e fala
+                  so delas. Clicar abre, entre elas, a do prazo mais curto. */}
+              {unseenDisputes.length > 0 && (
                 <button
                   className="orders-dispute-badge"
                   onClick={() => {
@@ -2528,31 +2562,29 @@ export function OrdersCenter({
                      * o vencimento mais curto, e clicar nele abria outro pedido —
                      * o operador corria para salvar a disputa errada.
                      */
-                    const target =
-                      openDisputes.find(
-                        (item) =>
-                          item.orderId && item.expiresAt === nearestDisputeDeadline,
-                      ) ??
-                      openDisputes.find((item) => item.orderId) ??
-                      null;
-                    if (target?.orderId) {
-                      setSelectedOrderId(target.orderId);
+                    const target = disputeToOpen(unseenDisputes);
+                    if (target) {
+                      setSelectedOrderId(target);
+                      // Com a linha nesta coluna (mesma aba e filtro, outra
+                      // pagina), a coluna vai ate ela: a linha selecionada
+                      // fica a vista. Fora da lista, so o detalhe abre.
+                      queue.revealRow(target);
                     }
                   }}
                 >
                   <Handshake size={14} />
-                  {t("orders.center.disputes", { count: openDisputes.length })}
-                  {openDisputes.length > disputesOfBrand.length ? (
+                  {t("orders.center.disputes", { count: unseenDisputes.length })}
+                  {unseenElsewhere > 0 ? (
                     <small>
                       {t("shell.brand.disputesElsewhere", {
-                        count: openDisputes.length - disputesOfBrand.length,
+                        count: unseenElsewhere,
                       })}
                     </small>
                   ) : null}
-                  {nearestDisputeDeadline && (
+                  {unseenDeadline && (
                     <span>
                       {t("orders.center.disputeDeadline", {
-                        time: formatOrderTime(nearestDisputeDeadline),
+                        time: formatOrderTime(unseenDeadline),
                       })}
                     </span>
                   )}
@@ -2630,7 +2662,7 @@ export function OrdersCenter({
                         }
                 }
                 /* A aba Concluidos ja e o grupo aberto: sem "Recolher". */
-                doneExpanded={tab === "concluidos" || searching}
+                doneExpanded={queueDoneExpanded}
                 layoutKey={`${listLayoutKey}|${searching ? "*" : tab}|${queue.page}`}
                 settled={listSettled}
                 onSelect={selectOrder}

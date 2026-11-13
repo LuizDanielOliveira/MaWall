@@ -31,11 +31,13 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 registerTsxHooks();
 
 const {
+  atLeastTone,
+  delaySpeechOf,
+  delayToneOf,
   orderConsumerCancellationOf,
   orderGroup,
   orderNextAction,
   orderRowState,
-  situationOutranksDelay,
   ticketNextAction,
 } = await import(
   "../components/orders/orders-next-action.ts"
@@ -365,13 +367,29 @@ test("P6: a borda da linha, estado por estado, em literais", () => {
     }),
     "plain",
   );
-  // ATRASO vence tudo que ainda nao terminou — e NAO pinta o que ja terminou:
-  // borda vermelha num pedido entregue e alarme falso.
+  // ATRASO pinta quando a linha DIZ "Atrasado" -- e NAO pinta o que ja
+  // terminou: borda vermelha num pedido entregue e alarme falso.
   assert.equal(borda({ order: { status: "IN_PREPARATION" }, late: true }), "late");
   assert.equal(borda({ order: { status: "READY" }, late: true }), "late");
   assert.equal(borda({ order: { status: "DELIVERED" }, late: true }), "done");
   assert.equal(borda({ order: { status: "CANCELLED" }, late: true }), "done");
-  // Disputa: decisao agora, e a borda acompanha.
+  // A COR SEGUE O PEDIDO ATRASADO (D1 do coordenador, Onda 3): mesmo onde a
+  // linha diz outra coisa ("pronto ha", "saiu ha", "Sem corrida", "Falta
+  // despachar", a disputa), a borda e de atrasado -- o chip "Atrasados N" e
+  // o filtro contam pela mesma regra.
+  const PRONTO_HA = "2026-09-11T20:00:00.000Z";
+  const ATRASADOS = [
+    ["pronto ha", { order: { status: "READY" }, readyAt: PRONTO_HA }],
+    ["em rota", { order: { status: "READY", delivery: { status: "DISPATCHED" } } }],
+    ["sem corrida", { order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "IN_PREPARATION" } }],
+    ["falta despachar", { order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "READY", delivery: { status: "PENDING" } } }],
+    ["disputa", { order: { status: "IN_PREPARATION" }, disputeOpen: true }],
+    ["cancelamento do cliente", { order: { status: "IN_PREPARATION" }, consumerCancellation: { pending: true, expiresAt: null } }],
+  ];
+  for (const [caso, entrada] of ATRASADOS) {
+    assert.equal(borda({ ...entrada, late: true }), "late", caso);
+  }
+  // Disputa sem atraso: decisao agora, e a borda acompanha.
   assert.equal(borda({ order: { status: "READY" }, disputeOpen: true }), "new");
 });
 
@@ -977,18 +995,150 @@ test("O1b: o cancelamento que o iFood nao fechou sai de 'Precisa de voce' quando
   }
 });
 
-test("O2b: 'Sem corrida', o 'Falta despachar' da loja e o pedido em rota vencem o atraso na linha; o resto nao", () => {
-  const loja = { origin: "PUBLIC_LINK" };
-  const ifood = { origin: "IFOOD" };
-  assert.equal(situationOutranksDelay({ kind: "noRun" }, loja), true);
-  assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, loja), true);
-  // Em rota o pedido ja saiu, de qualquer origem.
-  assert.equal(situationOutranksDelay({ kind: "enRoute" }, loja), true);
-  assert.equal(situationOutranksDelay({ kind: "enRoute" }, ifood), true);
-  // O iFood de frota propria continua com "pronto ha" (e com o atraso).
-  assert.equal(situationOutranksDelay({ kind: "awaitDispatch" }, ifood), false);
-  for (const kind of ["inProduction", "awaitCourier", "handToCustomer", "draft"]) {
-    assert.equal(situationOutranksDelay({ kind }, loja), false, kind);
+/*
+ * O2b (Onda 3, A5): COMO O ATRASO FALA, UMA REGRA SO. A linha da fila e a
+ * coluna do detalhe perguntam a `delaySpeechOf`; a tabela abaixo e a regra
+ * inteira, em literais: grupo, relogio e atraso -> silencio, a situacao no
+ * lugar, ou a palavra "Atrasado"/"Critico".
+ */
+test("O2b: a regra unica do atraso, caso a caso -- grupo, relogio e atraso", () => {
+  const PRONTO_HA = "2026-09-11T20:00:00.000Z";
+  const CHEGOU = "2026-09-11T19:30:00.000Z";
+  const SAIU = "2026-09-11T20:05:00.000Z";
+  const TABELA = [
+    // [caso, entrada (sem `late`), grupo esperado, relogio esperado, fala atrasado]
+    ["na cozinha", { order: { status: "IN_PREPARATION" }, arrivedAt: CHEGOU }, "producao", "since", "word"],
+    ["na cozinha sem hora de chegada", { order: { status: "IN_PREPARATION" } }, "producao", null, "word"],
+    ["pronto com 'pronto ha'", { order: { status: "READY" }, readyAt: PRONTO_HA }, "prontos", "readySince", "situation"],
+    ["pronto sem hora do pronto", { order: { status: "READY" } }, "prontos", null, "word"],
+    [
+      "iFood de frota propria pronto, com 'pronto ha'",
+      { order: { origin: "IFOOD", channel: "DELIVERY", status: "READY" }, deliveredBy: "MERCHANT", readyAt: PRONTO_HA },
+      "prontos", "readySince", "situation",
+    ],
+    [
+      "iFood de frota propria pronto, sem hora do pronto",
+      { order: { origin: "IFOOD", channel: "DELIVERY", status: "READY" }, deliveredBy: "MERCHANT" },
+      "prontos", null, "word",
+    ],
+    [
+      "loja pronta sem despacho ('Falta despachar')",
+      { order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "READY", delivery: { status: "PENDING" } }, readyAt: PRONTO_HA },
+      "prontos", null, "situation",
+    ],
+    [
+      "loja sem corrida ('Sem corrida')",
+      { order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "IN_PREPARATION" }, arrivedAt: CHEGOU },
+      "producao", null, "situation",
+    ],
+    [
+      "em rota com 'saiu ha'",
+      { order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "READY", delivery: { status: "DISPATCHED" } }, dispatchedAt: SAIU },
+      "rota", "dispatchedSince", "silent",
+    ],
+    [
+      "em rota sem hora da saida",
+      { order: { status: "READY", delivery: { status: "DISPATCHED" } } },
+      "rota", null, "silent",
+    ],
+    // A decisao do iFood na frente nao diz nada sobre a cozinha: a regra le o
+    // passo sem ela (o grupo da tabela continua sendo "decidir").
+    [
+      "disputa num pedido na cozinha",
+      { order: { status: "IN_PREPARATION" }, arrivedAt: CHEGOU, disputeOpen: true },
+      "decidir", null, "word",
+    ],
+    [
+      "disputa num pedido pronto com 'pronto ha'",
+      { order: { status: "READY" }, readyAt: PRONTO_HA, disputeOpen: true, disputeExpiresAt: SAIU },
+      "decidir", "countdown", "situation",
+    ],
+    // Quem pede decisao diz a situacao (D3 do coordenador): o cancelado no
+    // iFood com a comanda daqui viva diz "Cancelado no iFood", nunca "Atrasado".
+    [
+      "cancelado no iFood, comanda daqui pronta",
+      { order: { origin: "IFOOD", channel: "DELIVERY", status: "READY", channelLink: { externalStatus: "CAN" } }, readyAt: PRONTO_HA },
+      "decidir", null, "situation",
+    ],
+    [
+      "cancelado no iFood, comanda daqui na cozinha",
+      { order: { origin: "IFOOD", channel: "DELIVERY", status: "IN_PREPARATION", channelLink: { externalStatus: "CANCELLED" } }, arrivedAt: CHEGOU },
+      "decidir", null, "situation",
+    ],
+    [
+      "cancelamento do cliente num pedido em rota",
+      { order: { status: "READY", delivery: { status: "DISPATCHED" } }, consumerCancellation: { pending: true, expiresAt: null } },
+      "decidir", null, "silent",
+    ],
+  ];
+  for (const [caso, { order, ...resto }, grupo, relogio, fala] of TABELA) {
+    const entrada = { order: pedido(order), ...resto };
+    const acao = orderNextAction(entrada);
+    // A tabela do proximo passo e o que a linha mostra: o caso e o que diz ser.
+    assert.equal(acao.group, grupo, `${caso}: grupo`);
+    assert.equal(acao.clock?.kind ?? null, relogio, `${caso}: relogio`);
+    assert.equal(delaySpeechOf({ ...entrada, late: true }), fala, `${caso}: atrasado`);
+    // Sem atraso, o atraso nunca fala -- em grupo nenhum.
+    assert.equal(delaySpeechOf({ ...entrada, late: false }), "silent", `${caso}: sem atraso`);
+    assert.equal(delaySpeechOf(entrada), "silent", `${caso}: sem a entrada 'late'`);
+  }
+});
+
+test("O2d: o tom do atraso -- perigo com a palavra; a situacao no tom dela, pelo menos alerta; nada em silencio", () => {
+  const PRONTO_HA = "2026-09-11T20:00:00.000Z";
+  const tom = ({ order, ...resto }, late = true) => delayToneOf({ order: pedido(order), ...resto, late });
+  // A palavra: perigo.
+  assert.equal(tom({ order: { status: "IN_PREPARATION" } }), "danger", "na cozinha");
+  // A situacao no lugar dela: o tom dela, nunca abaixo de alerta (D7: a
+  // linha e o detalhe falam no mesmo tom).
+  assert.equal(tom({ order: { status: "READY" }, readyAt: PRONTO_HA }), "warning", "pronto ha");
+  assert.equal(
+    tom({ order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "READY", delivery: { status: "PENDING" } } }),
+    "warning",
+    "falta despachar",
+  );
+  assert.equal(tom({ order: { origin: "PUBLIC_LINK", channel: "DELIVERY", status: "IN_PREPARATION" } }), "danger", "sem corrida");
+  assert.equal(
+    tom({ order: { origin: "IFOOD", channel: "DELIVERY", status: "READY", channelLink: { externalStatus: "CAN" } } }),
+    "danger",
+    "cancelado no iFood",
+  );
+  // Em rota e sem atraso: nada.
+  assert.equal(tom({ order: { status: "READY", delivery: { status: "DISPATCHED" } } }), null, "em rota");
+  assert.equal(tom({ order: { status: "IN_PREPARATION" } }, false), null, "sem atraso");
+  // O piso so sobe o tom; nunca rebaixa o perigo do proprio relogio.
+  const TABELA = [
+    ["plain", "warning", "warning"],
+    ["plain", "danger", "danger"],
+    ["warning", "warning", "warning"],
+    ["danger", "warning", "danger"],
+    ["warning", "danger", "danger"],
+    ["plain", null, "plain"],
+    ["danger", null, "danger"],
+  ];
+  for (const [tom, piso, esperado] of TABELA) {
+    assert.equal(atLeastTone(tom, piso), esperado, `${tom} com piso ${piso}`);
+  }
+});
+
+test("O2c: a linha e o detalhe perguntam a mesma regra do atraso, e nenhum deles a reescreve", async () => {
+  const { readFileSync } = await import("node:fs");
+  const dir = new URL("../components/orders/", import.meta.url);
+  const card = readFileSync(new URL("OrderCard.tsx", dir), "utf8");
+  const detalhe = readFileSync(new URL("OrderDetailPanel.tsx", dir), "utf8");
+  // A linha le a regra unica pelas duas portas dela (a palavra e o tom); o
+  // detalhe, pela regra e pelo tom. O tom e UMA funcao (`leadToneOf`, que
+  // sobe o relogio por `delayToneOf`), a mesma nos dois lugares.
+  assert.match(card, /\browSaysLate\(nextInput\)/, "linha: largou a regra unica da palavra");
+  assert.match(detalhe, /\bdelaySpeechOf\(nextActionInput\)/, "detalhe: largou a regra unica");
+  assert.match(card, /leadToneOf\(next, nextInput, now\)/, "linha: largou o tom unico");
+  assert.match(detalhe, /leadToneOf\(nextAction, nextActionInput, clockNow\)/, "detalhe: largou o tom unico");
+  for (const [nome, fonte] of [["linha", card], ["detalhe", detalhe]]) {
+    // Nenhum dos dois volta a montar o tom por fora.
+    assert.doesNotMatch(fonte, /\bdelayToneOf\(|\batLeastTone\(/, `${nome}: o tom voltou a ser montado por fora`);
+    // As duas regras antigas nao voltam: a da linha e a do detalhe.
+    assert.doesNotMatch(fonte, /situationOutranksDelay/, `${nome}: a regra antiga da linha voltou`);
+    assert.doesNotMatch(fonte, /!==\s*"rota"/, `${nome}: o detalhe reescreveu a isencao de rota`);
   }
 });
 

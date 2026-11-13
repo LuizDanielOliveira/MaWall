@@ -342,3 +342,71 @@ export function paginateQueue<O extends { id: string }>(
   if (current.length > 0) pages.push(current);
   return pages;
 }
+
+/** A disputa aberta como a faixa a le: so o pedido e o prazo. */
+type OpenDisputeRef = {
+  orderId?: string | null;
+  expiresAt?: string | null;
+};
+
+/**
+ * AS DISPUTAS FORA DE VISTA NA COLUNA (Onda 3, A6).
+ *
+ * A faixa vermelha "N disputa(s)" ocupava o lugar de uma linha mesmo com a
+ * linha da disputa logo abaixo, dizendo "Negociacao · 12:30". Ela so aparece
+ * quando ha disputa que a coluna NAO mostra, e fala SO delas: a contagem, o
+ * prazo e o clique (`disputeToOpen` desta lista).
+ *
+ * Fora de vista e: sem pedido ligado; pedido fora das linhas montadas da fila
+ * (outra marca, outro filtro, outra aba, sob a busca, outra pagina do
+ * servidor, o grupo recolhido); ou fora da pagina aberta da coluna
+ * (`visibleIds`; sem ele a coluna mostra tudo).
+ *
+ * Mostrar ou esconder a faixa nao muda as paginas: com disputa aberta a
+ * paginacao reserva a altura dela sempre (`useOrdersQueuePages`, `rail`).
+ * Sem isso a faixa que sai devolveria altura, a linha subiria de pagina, e
+ * a faixa voltaria, sem fim.
+ */
+export function disputesOutOfSight<D extends OpenDisputeRef>(input: {
+  disputes: ReadonlyArray<D>;
+  groups: ReadonlyArray<{
+    key: OrderGroupKey;
+    rows: ReadonlyArray<{ id: string }>;
+  }>;
+  /** O mesmo `doneExpanded` da lista: recolhido nao monta linha. */
+  doneExpanded: boolean;
+  visibleIds?: ReadonlySet<string>;
+}): D[] {
+  const rows = new Set<string>();
+  for (const group of input.groups) {
+    if (group.key === "concluidos" && !input.doneExpanded) continue;
+    for (const row of group.rows) rows.add(row.id);
+  }
+  return input.disputes.filter((dispute) => {
+    const orderId = dispute.orderId;
+    if (!orderId || !rows.has(orderId)) return true;
+    return Boolean(input.visibleIds) && !input.visibleIds!.has(orderId);
+  });
+}
+
+/**
+ * O pedido que o clique na faixa abre: o da disputa de PRAZO MAIS CURTO --
+ * o prazo que a faixa exibe --, nunca a primeira que a API devolveu. Sem
+ * prazo publicado em nenhuma, a primeira com pedido.
+ */
+export function disputeToOpen(
+  disputes: ReadonlyArray<OpenDisputeRef>,
+): string | null {
+  const nearest =
+    disputes
+      .map((dispute) => dispute.expiresAt)
+      .filter((value): value is string => Boolean(value))
+      .sort()[0] ?? null;
+  const target =
+    disputes.find(
+      (dispute) => dispute.orderId && dispute.expiresAt === nearest,
+    ) ??
+    disputes.find((dispute) => dispute.orderId) ??
+    null;
+  return target?.orderId ?? null;
+}

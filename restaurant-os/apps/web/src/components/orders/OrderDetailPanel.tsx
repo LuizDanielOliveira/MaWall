@@ -69,12 +69,19 @@ import { OrderTimeline } from "./OrderTimeline";
 import { orderIsCancellable, orderIsEditable } from "./order-edit";
 import {
   leadClockParts,
+  leadToneOf,
+  situationClockOf,
   orderReadyAt,
   sinceText,
   type ClockParts,
 } from "./order-clock";
 import { orderPath } from "./order-path";
-import { orderDisputeOf, orderGroup, orderNextAction } from "./orders-next-action";
+import {
+  delaySpeechOf,
+  orderDisputeOf,
+  orderGroup,
+  orderNextAction,
+} from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
 // O texto novo da coluna da acao ("Responda em") mora na parte da rota.
 import "./orders-queue-locale";
@@ -113,6 +120,7 @@ import {
   getOrderScheduledStart,
   getOrderTableLabel,
   getOrderTotalCents,
+  isOrderCritical,
   isOrderLate,
   orderChannelLabel,
   orderStatusLabel,
@@ -1809,12 +1817,7 @@ export function OrderDetailPanel({
     order.origin === "PUBLIC_LINK" && order.channel === "DELIVERY";
   const awaitingStorefrontDispatch =
     storefrontDelivery && nextAction.kind === "awaitDispatch";
-  const situationClock =
-    nextAction.kind === "noRun" && nextActionInput.arrivedAt
-      ? { kind: "since" as const, at: nextActionInput.arrivedAt }
-      : awaitingStorefrontDispatch && !nextAction.clock && nextActionInput.readyAt
-        ? { kind: "readySince" as const, at: nextActionInput.readyAt }
-        : null;
+  const situationClock = situationClockOf(nextAction, nextActionInput);
   const noRunNotice =
     nextAction.kind === "noRun" && noRunDismissedFor !== order.id;
   // O atalho da Central de Rotas: a loja online sem corrida ou esperando o
@@ -1833,10 +1836,11 @@ export function OrderDetailPanel({
     consumerCancellation: null,
   });
   const readyToLeave = groupWithoutDecision === "prontos";
-  // EM ROTA o pedido ja saiu da loja: o atraso deixa de falar, na coluna como
-  // na linha (`situationOutranksDelay`). "Saiu ha 8 min" em vermelho, ou a
-  // linha "Atrasado", apontavam um problema que a loja ja nao resolve.
-  const lateSpeaks = orderLate && groupWithoutDecision !== "rota";
+  // "ATRASADO" PELA MESMA REGRA DA LINHA DA FILA (`delaySpeechOf`). Em rota o
+  // atraso cala; "Sem corrida", "Falta despachar" e o "Pronto ha" falam no
+  // lugar da palavra. Duas regras deixavam a linha e a coluna discordarem.
+  const delaySpeech = delaySpeechOf(nextActionInput);
+  const lateSpeaks = delaySpeech === "word";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
   const nextClock = leadClockParts(
@@ -1855,8 +1859,13 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && lateSpeaks
-          ? { ...nextClock, tone: "danger" }
+        : nextClock
+          ? {
+              ...nextClock,
+              // O MESMO tom da linha da fila (`leadToneOf`): o do relogio,
+              // subido pelo atraso.
+              tone: leadToneOf(nextAction, nextActionInput, clockNow),
+            }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
   // da coluna: vira linha de alerta, com o texto da fila. So a PALAVRA e
@@ -2680,6 +2689,17 @@ export function OrderDetailPanel({
               <div className="order-action-lead" data-tone={leadClock.tone}>
                 <span className="order-action-eyebrow">{t(leadClock.eyebrowKey)}</span>
                 <strong className="order-action-big">{leadClock.value}</strong>
+                {/* O tom veio do atraso: a palavra tambem, para o leitor de
+                    tela. Nunca o atraso so por cor (nada de regiao viva). */}
+                {delaySpeech !== "silent" ? (
+                  <span className="sr-only">
+                    {t(
+                      isOrderCritical(order, clockNow)
+                        ? "orders.card.critical"
+                        : "orders.card.late",
+                    )}
+                  </span>
+                ) : null}
               </div>
             )}
             {/* LOJA ONLINE SEM CORRIDA (3a): o aviso pede o "Entendi". O
