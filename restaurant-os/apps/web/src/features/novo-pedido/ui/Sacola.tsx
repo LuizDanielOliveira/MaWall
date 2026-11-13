@@ -1902,13 +1902,13 @@ export function CardKind() {
   );
 }
 
-export function WalletHint() {
+export function WalletHint({ novo = false }: { novo?: boolean }) {
   const np = useNp();
   if (np.ui.walletAsk) return null;
   return (
     <p className="np-msg" data-tone="warn">
       <Lock size={16} aria-hidden="true" />
-      <span>{np.t("novoPedido.pay.cashClosed")}</span>
+      <span title={novo ? np.t("novoPedido.pay.cashClosed") : undefined}>{np.t("novoPedido.pay.cashClosed")}</span>
     </p>
   );
 }
@@ -2027,10 +2027,13 @@ export function Totals({ novo = false }: { novo?: boolean }) {
   // Mesa com "Enviar junto": o envio leva os itens da outra pessoa, e o Total e
   // o mesmo do botao ("Itens" + "Vai junto"), nunca dois valores (B4).
   const togetherCents = draft.channel === "mesa" && !draft.created ? otherCents(mesa.together) : 0;
+  // Comanda viva: "Itens R$ x" igual ao Total so repete o numero (a doca
+  // aperta com o troco aberto); com taxa, desconto ou acrescimo ele volta.
+  const sameAsTotal = novo && items === np.total && !feeText && !np.adjust.discount && !np.adjust.totals.surchargeCents;
   return (
     <div className="np-totals" aria-live="polite">
       <div className="np-det">
-        {mesaRows ?? <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>}
+        {mesaRows ?? (sameAsTotal ? null : <span>{t("novoPedido.totals.items", { amount: np.money(items) })}</span>)}
         <AdjustLines />
         {feeText ? (
           <span className="np-feetot" key={`f${fee ?? "x"}`}>

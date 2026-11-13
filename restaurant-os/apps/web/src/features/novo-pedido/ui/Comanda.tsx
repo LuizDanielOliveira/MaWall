@@ -60,6 +60,25 @@ export function Comanda() {
     if (list && count > lastCount.current) list.scrollTop = list.scrollHeight;
     lastCount.current = count;
   }, [count]);
+  // A lista encolheu (a doca cresceu com o troco, o aviso do caixa): quem
+  // estava no fim continua no fim, com as ultimas linhas inteiras a vista.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    let atEnd = true;
+    const onScroll = () => {
+      atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+    };
+    const observer = new ResizeObserver(() => {
+      if (atEnd) list.scrollTop = list.scrollHeight;
+    });
+    observer.observe(list);
+    list.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", onScroll);
+    };
+  }, []);
   const freshKey = ui.fresh?.key ?? null;
   const freshN = ui.fresh?.n ?? 0;
   useLayoutEffect(() => {
@@ -378,7 +397,7 @@ function PayOpen() {
           </b>
         </p>
       ) : null}
-      {np.cashClosed && charging ? <WalletHint /> : null}
+      {np.cashClosed && charging ? <WalletHint novo /> : null}
       {np.ui.walletAsk ? <WalletAsk /> : null}
     </section>
   );

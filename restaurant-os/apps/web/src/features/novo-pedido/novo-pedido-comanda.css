@@ -5,7 +5,10 @@
  * cabem: `.np-lines`, lista branca da decisao 7) e a doca (Observacao,
  * Ajustes e o "...", o pagamento sempre aberto, os totais com o TOTAL de
  * ~28 px e o botao final de 50 px). Cabe a 1280 x 640 sem cortar o botao: as
- * linhas e que cedem (e, em tela baixa, os respiros encolhem).
+ * linhas e que cedem (e, em tela baixa, os respiros encolhem), mas com linha
+ * nunca ficam com menos de duas inteiras; com o complemento do pagamento
+ * aberto a doca se compacta e, no ultimo caso, so o pagamento rola por dentro
+ * (`.npk-pay`, lista branca): o total e o botao final nunca saem.
  * Aqui tambem mora a FOLHA (`ui/Folha.tsx`), que cobre o trilho e o
  * cardapio com a comanda a vista (os Ajustes e o passo 1 da Entrega e da
  * Mesa), e a tela "Pedido criado" (`ui/PedidoCriado.tsx`).
@@ -138,16 +141,22 @@
 
 /* ------------------------------ as linhas ------------------------------ */
 
-/* Rolam quando nao cabem (decisao 7); o resto da coluna nunca rola. */
+/* Rolam quando nao cabem (decisao 7). Ficam com a sobra da coluna (base 0:
+   a doca nunca encolhe por causa delas) e, com linha, nunca com menos de
+   duas linhas inteiras (2 x 62 px + os respiros). */
 .np-cart .np-lines.npk-lines {
   display: block;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
-  padding: 6px 12px 8px;
+  padding: 6px 12px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+
+.np-cart .np-lines.npk-lines:has(.npk-ln) {
+  min-height: 8rem;
 }
 
 /* Mesa: o que ja esta na conta, uma vez so (os totais nao repetem). */
@@ -321,15 +330,36 @@
 
 /* ------------------------------ a doca ------------------------------ */
 
+/* So encolhe se nem a doca compacta couber com as duas linhas: ai o
+   pagamento rola por dentro (`.npk-pay`); o total e o botao final ficam. */
 .npk-dock {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
   padding: 14px 18px 18px;
   border-top: 1px dashed var(--ros-border-strong);
   border-radius: 0 0 var(--ros-radius-md) var(--ros-radius-md);
   background: var(--ros-surface-raised);
+}
+
+.npk-dock > :not(.npk-pay) {
+  flex: none;
+}
+
+/* Com o complemento do pagamento aberto (notas do dinheiro, credito ou
+   debito, o motivo da carteira) a doca aperta os respiros e os botoes da
+   forma ficam numa linha so: as linhas da comanda seguem a vista. */
+.npk-dock:has(.np-cash, .np-wallet) {
+  gap: 8px;
+  padding: 10px 16px 12px;
+}
+
+.npk-dock:has(.np-cash, .np-wallet) .np-payopt {
+  flex-direction: row;
+  min-height: 48px;
+  padding: 4px 2px;
 }
 
 /* Observacao, Ajustes e o "...": pilulas pequenas numa linha. */
@@ -362,6 +392,17 @@
   flex: none;
 }
 
+/* Com o "+1 montando" na linha, as pilulas apertam o respiro e nenhum texto
+   corta ("Observacao" e "Ajustes" inteiros a 1280 e 1366). */
+.npk-mini:has(.np-ghost-pill) .np-xbtn {
+  padding: 0 10px;
+}
+
+.npk-mini .np-ghost-pill {
+  flex: none;
+  padding: 0 6px;
+}
+
 .npk-mtx,
 .npk-mini .np-one {
   display: block;
@@ -375,9 +416,23 @@
   flex: 1 1 auto;
 }
 
-/* O pagamento sempre aberto: o titulo pequeno, os botoes e o complemento. */
+/* O pagamento sempre aberto: o titulo pequeno, os botoes e o complemento.
+   Rola por dentro so no ultimo caso (doca maior que a coluna com as duas
+   linhas); os 3 px de folga guardam o anel de foco dos botoes da borda. */
 .npk-pay {
-  gap: 8px;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-height: 0;
+  margin: -3px;
+  padding: 3px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.npk-pay > * {
+  flex: none;
 }
 
 .npk-payh {
@@ -419,24 +474,42 @@
   gap: 6px;
 }
 
+/* As notas e o "Outro" na mesma faixa (cabem 4 notas na comanda de 400 px). */
 .npk .np-cash .np-chip {
-  padding: 0 12px;
+  padding: 0 10px;
   font-size: 0.8125rem;
 }
 
 .npk .np-cash .np-input {
-  flex: 1 1 5.5rem;
-  width: 5.5rem;
+  flex: 1 1 4.5rem;
+  width: 4.5rem;
+  font-size: 0.875rem;
 }
 
-/* O texto de apoio da forma escolhida, numa linha sob os botoes. */
+/* "Vai pagar com": Dinheiro, Cartao e Pix numa linha so ao lado do rotulo. */
+.npk .np-laterhow .np-chip {
+  gap: 5px;
+  padding: 0 11px;
+}
+
+/* O texto de apoio da forma escolhida, sob os botoes: ate 2 linhas. */
 .npk-paytx {
+  display: -webkit-box;
   margin: 0;
   overflow: hidden;
   color: var(--ros-text-soft);
   font: 600 0.8125rem / 1.3 var(--ros-font-ui);
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* O aviso do caixa fechado numa linha; o texto inteiro fica no title e no
+   leitor de tela. */
+.npk-pay > .np-msg[data-tone="warn"] > span {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* O troco: "devolver R$ x" em negrito na linha do dinheiro (decisao 8). */
@@ -805,6 +878,10 @@
 
   .npk .np-tot b {
     font-size: 1.5rem;
+  }
+
+  .npk-dock:has(.np-cash, .np-wallet) {
+    gap: 6px;
   }
 
   .npf-h {
