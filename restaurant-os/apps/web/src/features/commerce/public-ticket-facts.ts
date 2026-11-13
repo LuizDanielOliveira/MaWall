@@ -78,13 +78,10 @@ export const PAYMENT_LABEL: Record<PublicOrderPaymentIntent, string> = {
   CARD_ONLINE: "publicOrderCard.payCardOnline",
 };
 
-/** O dinheiro ja entrou pelo link (Pix ou cartao online). */
-export function ticketPaidOnline(ticket: PublicOrderTicket): boolean {
-  return (
-    ticket.paymentIntent === "PIX_ONLINE" ||
-    ticket.paymentIntent === "CARD_ONLINE"
-  );
-}
+/*
+ * Se o dinheiro do link de fato entrou NAO se decide aqui pela forma: o
+ * carimbo do ticket le `onlinePaid` em `components/orders/link-payment.ts`.
+ */
 
 /**
  * Acima disto a coordenada nao acha a casa — no maximo o quarteirao.

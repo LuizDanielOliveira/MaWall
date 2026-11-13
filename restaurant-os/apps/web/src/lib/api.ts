@@ -4221,6 +4221,12 @@ export type Order = {
   paymentIntent?: PublicOrderPaymentIntent | null;
   /** Dinheiro: com quanto o cliente vai pagar; nulo = leva contado. */
   cashTenderedCents?: number | null;
+  /**
+   * Como o pedido da LOJA ONLINE foi pago, lido do ticket do link (PR S2).
+   * `null` fora do link, na mesa do link ou sem ticket; AUSENTE na API
+   * antiga (tratar como `null`). Ver `components/orders/link-payment.ts`.
+   */
+  linkPayment?: OrderLinkPayment | null;
   status: OrderStatus;
   createdBy?: string;
   sentAt: string | null;
@@ -14826,6 +14832,19 @@ export type PublicOrderPaymentIntent =
   | "PIX_ONLINE"
   | "CARD_ONLINE";
 
+/** O pagamento do pedido do link, como `GET /orders` o manda. */
+export type OrderLinkPayment = {
+  paymentIntent: PublicOrderPaymentIntent;
+  /** "Paga com", so em dinheiro; `null` = leva contado ou outra forma. */
+  cashTenderedCents: number | null;
+  /**
+   * `true`: o provedor confirmou o dinheiro do link (NAO quer dizer conta
+   * quitada); `false`: forma online sem dinheiro confirmado; `null`: forma
+   * da porta.
+   */
+  onlinePaid: boolean | null;
+};
+
 /** As formas que o painel escolhe: so as da porta, nunca online. */
 export type PanelPaymentIntent = Exclude<
   PublicOrderPaymentIntent,
@@ -14893,6 +14912,11 @@ export type PublicOrderTicket = {
   /** Troco COMBINADO, congelado pelo servidor no instante do pedido. */
   cashChangeCents?: number | null;
   paymentIntentNote?: string | null;
+  /**
+   * O dinheiro da forma online foi confirmado pelo provedor (PR S2). `null`
+   * nas formas da porta; AUSENTE na API antiga (o carimbo fica como era).
+   */
+  onlinePaid?: boolean | null;
   /** Pedidos do mesmo remetente na ultima hora, este incluso. Marca, nao barra. */
   repeatFromSender?: number;
   /** O mesmo, pelo telefone informado — pega quem troca de rede. */

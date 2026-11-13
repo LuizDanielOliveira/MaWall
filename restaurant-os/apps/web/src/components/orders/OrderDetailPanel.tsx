@@ -62,6 +62,7 @@ import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { useComandaPrint } from "./comanda-print-motion";
+import { orderLinkPaymentStamp, orderLinkStampText } from "./link-payment";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderTimeline } from "./OrderTimeline";
@@ -1252,11 +1253,25 @@ export function OrderDetailPanel({
       ticket.kitchenStation?.type === "BAR" &&
       LIVE_TICKET_STATUSES.has(ticket.status),
   );
+  // Pedido da LOJA ONLINE: como foi pago, lido do ticket (PR S2). `null` = o
+  // carimbo de hoje (situacao da conta ou CANCELADO). A regra e o texto moram
+  // em `link-payment.ts`, a mesma do ticket antes do aceite.
+  const linkStamp = orderLinkPaymentStamp({
+    linkPayment: order.linkPayment,
+    bill,
+    cancelled: order.status === "CANCELLED",
+    channel: order.channel,
+  });
+  const linkStampText = linkStamp
+    ? orderLinkStampText(linkStamp, t, formatOrderMoney)
+    : null;
   // Balcao e retirada que ficaram a receber ("Cobrar depois", recebimento
   // que falhou): o "Receber" leva a conta em Contas (#21). Mesa paga na mesa;
-  // entrega, na porta.
+  // entrega, na porta. Pago no link e a conta ainda sem o registro: nada de
+  // "Receber" ao lado do "conferir no caixa" (seria cobrar duas vezes).
   const receivable =
     onOpenBill &&
+    linkStamp?.kind !== "PAID_UNSETTLED" &&
     !table &&
     order.bill &&
     order.channel !== "DELIVERY" &&
@@ -2218,6 +2233,10 @@ export function OrderDetailPanel({
                     <span className="order-stamp" data-tone="danger">
                       {orderStatusLabel(t, "CANCELLED")}
                     </span>
+                  ) : linkStampText?.stamp ? (
+                    <span className="order-stamp" data-tone={linkStampText.tone}>
+                      {linkStampText.stamp}
+                    </span>
                   ) : bill ? (
                     <span
                       className="order-stamp"
@@ -2242,6 +2261,13 @@ export function OrderDetailPanel({
                         agreed={receivedPayments.length > 0}
                       />
                     </Suspense>
+                  )}
+                  {/* O pedido do link: a forma, o troco ou a ressalva, no
+                      lugar da linha da forma do pedido do painel. */}
+                  {linkStampText && (
+                    <span className="order-comanda-pay-note" data-link-pay={linkStamp?.kind}>
+                      {linkStampText.note}
+                    </span>
                   )}
                   {bill && (
                     <span className="order-comanda-pay-note">

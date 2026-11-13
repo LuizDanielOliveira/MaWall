@@ -204,6 +204,26 @@ test("pago no link: carimbo de pago, a espera grande e UM principal", async (t) 
   assert.equal(h.chamadas.length, 0, "abrir o ticket chamou a API");
 });
 
+// PR S2: o servidor diz se o dinheiro online caiu (`onlinePaid`). O ticket
+// acima nao traz o campo (API antiga) e continua PAGO NO LINK.
+test("online com o dinheiro confirmado: PAGO NO LINK e a forma, como antes", async (t) => {
+  const h = await montar(t, { props: { ticket: ticket({ onlinePaid: true }) } });
+  assert.equal(h.texto(".order-paper .order-stamp"), "PAGO NO LINK");
+  assert.equal(h.document.querySelector(".order-paper .order-stamp")?.getAttribute("data-tone"), "success");
+  assert.equal(h.texto(".order-comanda-pay-note"), "Pix — já pago no link");
+});
+
+test("online sem o dinheiro confirmado: PAGAMENTO PENDENTE em atencao, e nunca pago", async (t) => {
+  const h = await montar(t, { props: { ticket: ticket({ onlinePaid: false }) } });
+  assert.equal(h.texto(".order-paper .order-stamp"), "PAGAMENTO PENDENTE");
+  assert.equal(h.document.querySelector(".order-paper .order-stamp")?.getAttribute("data-tone"), "warning");
+  const notas = [...h.document.querySelectorAll(".order-comanda-pay-note")].map((node) => node.textContent.trim());
+  assert.deepEqual(notas, ["Pix no link: o pagamento ainda não caiu."]);
+  const papel = h.document.querySelector(".order-paper")?.textContent ?? "";
+  assert.ok(!papel.includes("pago no link") && !papel.includes("PAGO NO LINK"), `disse pago: ${papel}`);
+  assert.ok(!h.document.querySelector('.order-paper[data-collect="true"]'), "o pendente virou COBRAR");
+});
+
 test("dinheiro na entrega: COBRAR com o valor, o troco combinado e os dois avisos", async (t) => {
   const h = await montar(t, {
     props: {
