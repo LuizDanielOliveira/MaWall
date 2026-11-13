@@ -224,7 +224,7 @@ test("item fora da loja principal e de duas marcas: pede a marca e nunca sai sem
   await click($(".np-primary"));
   assert.equal(np.calls.direct.length, 0, "saiu sem marca um item que a principal nao vende");
   assert.match($("#np-falta").textContent, /novoPedido\.missing\.pickBrand/);
-  if ($(".npc-brands")) {
+  if (DESENHO_NOVO) {
     // >= 1280 px (Comanda viva): as marcas sao botoes no cabecalho.
     await click($$(".npc-brands button").find((element) => /Sabor/.test(element.textContent)));
   } else {

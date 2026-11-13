@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, click, flush, input, PASSTHROUGH, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, OWNER, product, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, DESENHO_NOVO, $$, button, clearHeld, key, OWNER, product, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 import { freeTable, openMesa, pickAndItems, salao, writes } from "./test-support/salao-fake.mjs";
 
 /*
@@ -602,7 +602,8 @@ const B1_CHANNELS = {
     await waitFor(() => $("#np-who-phone"), "o passo 1 da retirada nao abriu");
     await input($("#np-who-phone"), "Marcos");
     // Comanda viva: a retirada nao tem passo 1 (o cardapio ja esta a vista).
-    if ($("#np-go-menu") ?? $("#np-skip")) await click($("#np-go-menu") ?? $("#np-skip"));
+    if (DESENHO_NOVO) assert.ok(!$("#np-go-menu") && !$("#np-skip"), "a retirada voltou a ter passo 1 na Comanda viva");
+    else await click($("#np-go-menu") ?? $("#np-skip"));
     await waitFor(() => tile("Smash Duplo"), "a retirada nao seguiu para os itens");
     return { view, sent: () => np.calls.direct.length };
   },
