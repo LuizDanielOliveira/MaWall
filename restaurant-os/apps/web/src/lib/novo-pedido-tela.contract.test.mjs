@@ -16,6 +16,10 @@ const SHEETS = {
   modal: read("../features/novo-pedido/novo-pedido.css"),
   entrega: read("../features/novo-pedido/entrega/novo-pedido-entrega.css"),
   mesa: read("../features/novo-pedido/mesa/novo-pedido-mesa.css"),
+  // As folhas do desenho novo (>= 1280 px, Comanda viva, 13/11/2026). A do
+  // Quadro (`novo-pedido-quadro.css`) fica de fora: sai inteira na Onda 3 e
+  // a folha da montagem que a substitui entra aqui no commit em que nasce.
+  cardapio: read("../features/novo-pedido/novo-pedido-cardapio.css"),
 };
 const css = SHEETS.modal;
 
@@ -129,7 +133,9 @@ test("M4 (critico): todo `small` do modal tem tamanho proprio; o 'smaller' do na
   for (const sheet of Object.values(SHEETS)) {
     for (const { selectors, body } of rulesOf(sheet).rules) {
       for (const selector of selectors) {
-        if (/(^|[\s>])small$/.test(selector)) smalls.push({ selector, sized: /font-size:/.test(body) });
+        // O atalho `font: 650 0.75rem/1 ...` tambem da o tamanho (as folhas do desenho novo usam ele).
+        const sized = /font-size:/.test(body) || /(?:^|[;\s])font:\s*[^;]*\d(?:\.\d+)?(?:rem|px|em)\b/.test(body);
+        if (/(^|[\s>])small$/.test(selector)) smalls.push({ selector, sized });
       }
     }
   }

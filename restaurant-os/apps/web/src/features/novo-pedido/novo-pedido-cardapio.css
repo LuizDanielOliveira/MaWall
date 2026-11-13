@@ -491,6 +491,12 @@ html[data-ros-power="lite"] .np-qbwarn {
   animation-duration: 140ms !important;
 }
 
+html[data-ros-power="lite"] .np-qboard .np-tile.np-qr,
+html[data-ros-power="lite"] .np-qrec,
+html[data-ros-power="lite"] .np-qbrand {
+  transition-property: opacity, background-color, border-color;
+}
+
 html[data-ros-power="lite"] .np-qboard .np-tile.np-qr:active:not([aria-disabled="true"]) {
   transform: none;
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync as bytesDoArquivo } from "node:fs";
+import { readFileSync as bytesDoArquivo, readdirSync } from "node:fs";
 import test from "node:test";
+import { ROLAGEM_LIVRE, rolagensProibidas } from "./test-support/novo-pedido-rolagem.mjs";
 
 /*
  * O CONTRATO DO MODAL "NOVO PEDIDO" (W1/W2, 08/11/2026).
@@ -13,7 +14,7 @@ import test from "node:test";
  * - alvos de 44 px, letra de 12 px para cima, movimento reduzido so com fade;
  * - o chip da quantidade pela geometria (coluna de 116 px) e a sacola larga
  *   (>= 464 px) para o nome caber em 2 linhas (A4);
- * - nada rola por dentro;
+ * - nada rola por dentro, fora da lista branca da Comanda viva (13/11/2026);
  * - mensagens operacionais curtas (cabem em 2 linhas a 360 px);
  * - arquivos novos sem acento (a catraca de i18n conta ate comentario);
  * - W3: o passo nunca muda sozinho (ir para os itens e sempre um gesto);
@@ -50,6 +51,11 @@ const NEW_SOURCES = [
   "../features/novo-pedido/model/abilities.ts",
   "../features/novo-pedido/model/phone.ts",
   "../features/novo-pedido/ui/Catalog.tsx",
+  // Comanda viva (13/11/2026): as pecas do desenho novo entram na catraca.
+  "../features/novo-pedido/ui/CatalogBar.tsx",
+  "../features/novo-pedido/ui/Montando.tsx",
+  "../features/novo-pedido/model/held-build.ts",
+  "../features/novo-pedido/model/catalog-board.ts",
   "../features/novo-pedido/ui/Builder.tsx",
   "../features/novo-pedido/ui/Sacola.tsx",
   "../features/novo-pedido/ui/Conferir.tsx",
@@ -184,8 +190,25 @@ test("A4: a sacola tem de 400 a 470 px (Quadro, 11/11/2026: 400 ate 1366, cresce
   assert.doesNotMatch(rule(css, ".np-line-main .np-nm"), /line-clamp|ellipsis/);
 });
 
-test("nada rola por dentro do modal", () => {
-  assert.doesNotMatch(css, /overflow(?:-[xy])?:\s*(?:auto|scroll)/);
+test("nada rola por dentro do modal, fora da lista branca da Comanda viva (so na vertical)", () => {
+  // Decisao 1 do dono (13/11/2026): rolam so o cardapio, o trilho, os sabores e as linhas da comanda.
+  assert.deepEqual([...ROLAGEM_LIVRE], [".npc-work", ".npc-rail", ".npm-flav", ".np-lines"]);
+  const root = new URL("../features/novo-pedido/", import.meta.url);
+  const sheets = readdirSync(root, { recursive: true }).filter((name) => String(name).endsWith(".css"));
+  assert.ok(sheets.length >= 5, `as folhas do modal: ${sheets.join(", ")}`);
+  for (const sheet of sheets) {
+    const name = String(sheet).replaceAll("\\", "/");
+    assert.deepEqual(rolagensProibidas(read(`../features/novo-pedido/${name}`)), [], name);
+  }
+  // A lista branca reprova o que deve reprovar.
+  assert.equal(rolagensProibidas(".np-col { overflow: auto; }").length, 1);
+  assert.equal(rolagensProibidas(".npc-work { overflow: auto; }").length, 1, "overflow sem eixo rola na horizontal");
+  assert.equal(rolagensProibidas(".npc-work { overflow-x: auto; }").length, 1);
+  assert.equal(rolagensProibidas(".npc-work, .np-col { overflow-y: auto; }").length, 1);
+  assert.equal(rolagensProibidas(".npc-work-x { overflow-y: auto; }").length, 1);
+  assert.equal(rolagensProibidas(".npc-work .np-tile { overflow-y: auto; }").length, 1);
+  assert.equal(rolagensProibidas(".npc-work { overflow-y: scroll; }").length, 1);
+  assert.equal(rolagensProibidas("@media (min-width: 1280px) { .np-modal[data-novo] .npc-rail { overflow-y: auto; } }").length, 0);
 });
 
 test("movimento reduzido: so fade (e o modo leve do Mac tambem)", () => {

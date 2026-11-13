@@ -83,6 +83,11 @@ const visualCssFiles = [
   "apps/web/src/features/novo-pedido/novo-pedido.css",
   "apps/web/src/features/novo-pedido/entrega/novo-pedido-entrega.css",
   "apps/web/src/features/novo-pedido/mesa/novo-pedido-mesa.css",
+  // As folhas do desenho novo do modal (>= 1280 px): o cardapio e a montagem.
+  // Ficaram fora da lista quando nasceram (11/11/2026); entram com a Comanda
+  // viva (13/11/2026), que reescreve as duas.
+  "apps/web/src/features/novo-pedido/novo-pedido-cardapio.css",
+  "apps/web/src/features/novo-pedido/novo-pedido-quadro.css",
   // Folha da conciliacao D+1 (lazy, na aba Recebimento de Configuracoes).
   // Entra na lista no mesmo PR em que nasce: a lista e FIXA e uma folha nova
   // ficaria fora da proibicao de gradiente ate alguem lembrar dela.

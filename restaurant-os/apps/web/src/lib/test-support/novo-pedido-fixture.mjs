@@ -396,10 +396,14 @@ export function tile(name) {
   return $$(".np-tile").find((element) => element.getAttribute("title") === name);
 }
 
-/** A montagem aberta: o Builder (retrato, celular) ou o Quadro (modo largo, 11/11/2026). */
-export const builder = () => document.querySelector(".np-build, .npq");
-/** Uma opcao tocavel da montagem: chip do Builder, linha do quadro ou opcao da faixa. */
-export const choice = () => document.querySelector(".np-build .np-chip, .npq [data-flv], .npq [data-opt]");
+/**
+ * A montagem aberta: o Builder (retrato, celular), o Quadro (modo largo,
+ * 11/11/2026) ou a folha da Comanda viva (`.npm`, 13/11/2026).
+ */
+export const builder = () => document.querySelector(".np-build, .npq, .npm");
+/** Uma opcao tocavel da montagem: chip do Builder, sabor ou opcao do Quadro ou da folha. */
+export const choice = () =>
+  document.querySelector(".np-build .np-chip, .npq [data-flv], .npq [data-opt], .npm [data-flv], .npm [data-opt]");
 
 export function button(text, root = document) {
   return [...root.querySelectorAll("button")].find((element) => element.textContent.includes(text));
