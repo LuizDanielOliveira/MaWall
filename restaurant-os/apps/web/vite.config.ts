@@ -363,9 +363,44 @@ const MARKETING_OCR_CHUNK = {
 // Navigation, access and session helpers are also eager shell dependencies.
 // Keep them together as new lazy workspaces share them, without pulling in the
 // lazy section loaders or any recursive dependency.
+// `circle-check` and `info` are the toast's icons (ToastProvider is mounted by
+// the shell): without the barrel they would split into two one-icon chunks
+// that every route downloads.
 const ENTRY_UI_CHUNK = {
   name: 'entry-ui',
-  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry|authorization-session|dashboard-route|section-access|viewport-gate)|realtime[\\/]operational-query-refresh|components[\\/]errors[\\/]SafeErrorBoundary)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle))\.m?js$/,
+  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry|authorization-session|dashboard-route|section-access|viewport-gate)|realtime[\\/]operational-query-refresh|components[\\/]errors[\\/]SafeErrorBoundary)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle|circle-check|info))\.m?js$/,
+  priority: 30,
+  includeDependenciesRecursively: false,
+};
+
+/*
+ * O KIT DE COMPONENTES QUE SAIU DA ENTRADA (12/11/2026).
+ *
+ * Ate esta data o shell importava ToastProvider e Modal do barril
+ * `ui/components`, e o barril prendia na entrada estes componentes, que
+ * nenhum modulo do shell usa (panel-entry-barrel-contract.test.mjs). Fora da
+ * entrada, o Rolldown os espalhava em quatro chunks (o barril com o kit,
+ * ConfirmDialog, Toggle, operational-motion): cada resposta custa 300 B em
+ * toda rota que a usa, e Entregas passou do teto de 400 KiB.
+ *
+ * Juntos num chunk so, o kit desce com o shell das rotas `/app` e o login nao
+ * o paga. Sozinho, esse chunk custava ~0,45 KiB a mais em cada rota `/app`
+ * (uma resposta a mais e o contexto de compressao que o kit tinha na entrada).
+ * Por isso ele leva junto tres modulos que ja desciam em chunk proprio, de uma
+ * resposta cada: `use-operational-change-motion` (importa operational-motion)
+ * e `operational-shared`, que o fecho do OperationalDashboard baixa em TODA
+ * rota `/app`, e o icone `refresh-cw`, que o garcom, o quiosque do KDS e as
+ * contas da plataforma tambem ja baixam. Nenhum importa folha; so react e
+ * modulos da entrada. Medido em 12/11/2026 contra a main 93e36db1: entrada
+ * -3,09 KiB, cada rota `/app` -0,30 a -0,35 KiB e duas respostas a menos;
+ * garcom, quiosque e contas da plataforma +1,2 KiB (o kit que usam deixou de
+ * vir de graca na entrada).
+ * Sem recursao: as dependencias (react, i18n, o Modal e o Button da entrada)
+ * ficam onde estao.
+ */
+const SHELL_UI_KIT_CHUNK = {
+  name: 'shell-ui-kit',
+  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:index|Badge|MetricCard|EmptyState|PageHeader|Input|CurrencyInput|Tabs|RealtimeStatus|Skeleton|DataTable|ConfirmDialog|Toggle)|use-tab-list|operational-motion|use-operational-change-motion)|pages[\\/]operational-shared)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]refresh-cw\.m?js$/,
   priority: 30,
   includeDependenciesRecursively: false,
 };
@@ -551,7 +586,7 @@ export default defineConfig(({ mode }) => {
           assetFileNames: asset => asset.names.includes('web.css')
             ? 'assets/index-[hash][extname]'
             : 'assets/[name]-[hash][extname]',
-          codeSplitting: { groups: [ENTRY_UI_CHUNK, REALTIME_TRANSPORT_CHUNK, MARKETING_OCR_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
+          codeSplitting: { groups: [ENTRY_UI_CHUNK, SHELL_UI_KIT_CHUNK, REALTIME_TRANSPORT_CHUNK, MARKETING_OCR_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
         },
       },
     },

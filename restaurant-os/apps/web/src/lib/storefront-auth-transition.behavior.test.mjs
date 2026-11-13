@@ -313,6 +313,10 @@ test("an MFA status error loaded after actor change is discarded and never retri
       Button: ({ children, onClick }) =>
         React.createElement("button", { onClick }, children),
     },
+    // O provider importa o Modal do arquivo (fora do barril): o mesmo duble.
+    get "../ui/components/Modal"() {
+      return { Modal: this["../ui/components"].Modal };
+    },
   });
   const app = await mount(MfaStepUpProvider, { children: null });
   try {

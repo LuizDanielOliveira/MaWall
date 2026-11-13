@@ -6,6 +6,7 @@ function fixture() {
   let request, loads = 0;
   const submissions = [];
   class ApiError extends Error { constructor(message, status, detail) { super(message); this.status = status; this.code = detail.code; } }
+  const Modal = ({ children, onClose }) => React.createElement('section', { role: 'dialog' }, children, React.createElement('button', { 'data-close': true, onClick: onClose }, 'Close'));
   const shared = {
     'react-i18next': { useTranslation: () => ({ t: key => key }) },
     '../i18n': { __esModule: true, default: { t: key => key } },
@@ -13,9 +14,11 @@ function fixture() {
     '../lib/async-auth-error-message': { safeAuthErrorMessage: async () => 'safe error' },
     '../lib/api': { ApiError, api: { mfaStatus: async () => ({ enabled: true }), mfaStepUp: async (...args) => { submissions.push(args); } }, registerMfaStepUpHandler: handler => { request = handler; return () => {}; } },
     '../ui/components': {
-      Modal: ({ children, onClose }) => React.createElement('section', { role: 'dialog' }, children, React.createElement('button', { 'data-close': true, onClick: onClose }, 'Close')),
+      Modal,
       Button: ({ children, variant, ...props }) => React.createElement('button', props, children),
     },
+    // O provider importa o Modal do arquivo (fora do barril); o dialogo, do barril.
+    '../ui/components/Modal': { Modal },
   };
   const { MfaStepUpProvider } = loadComponent('auth/MfaStepUpProvider.tsx', {
     ...shared,
