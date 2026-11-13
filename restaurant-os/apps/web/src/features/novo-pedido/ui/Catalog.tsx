@@ -1084,7 +1084,7 @@ function Card({
             </span>
           ) : entry.otherBrand ? null : entry.hasChoices ? (
             <span className="npc-act" aria-hidden="true">
-              {t("novoPedido.catalog.build")}
+              <span className="npc-act-tx">{t("novoPedido.catalog.build")}</span>
               <ArrowRight size={16} aria-hidden="true" />
             </span>
           ) : (

@@ -38,8 +38,10 @@
   gap: 8px;
 }
 
-/* So ela rola (na vertical); o cabecalho fixo da secao nao cobre o cartao focado. */
+/* So ela rola (na vertical); o cabecalho fixo da secao nao cobre o cartao focado.
+   `--npc-card`: a largura minima do cartao (18,5rem, a do prototipo). */
 .npc-work {
+  --npc-card: 18.5rem;
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
@@ -69,7 +71,7 @@
 
 .npc-sec {
   --n: 4;
-  flex: var(--n) 1 calc(var(--n) * 18.5rem + (var(--n) - 1) * 0.625rem);
+  flex: var(--n) 1 calc(var(--n) * var(--npc-card) + (var(--n) - 1) * 0.625rem);
   min-width: 0;
 }
 
@@ -110,7 +112,7 @@
 
 .npc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(18.5rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--npc-card), 100%), 1fr));
   gap: 0.625rem;
   padding-bottom: 0.5rem;
 }
@@ -301,6 +303,25 @@
   justify-content: center;
 }
 
+/* Cartao estreito (1280 a 1339 px, ou secao lado a lado): o "Montar" vira so a
+   seta, do tamanho do "+", e o preco nunca empurra a acao para baixo. O nome
+   da acao segue no leitor de tela (o rotulo do cartao). */
+.np-tile.npc-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 17.75rem) {
+  .npc-act:not(.npc-plus) {
+    width: 2.25rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .npc-act-tx {
+    display: none;
+  }
+}
+
 .np-tile.npc-card:hover:not([aria-disabled="true"]) .npc-act,
 .np-tile.npc-card:focus-visible .npc-act {
   background: var(--ros-brand);
@@ -371,6 +392,17 @@
 .npc-warnbar > span {
   flex: 1 1 14rem;
   min-width: 0;
+}
+
+/* ------------------------------ larguras ------------------------------ */
+
+/* De 1280 a 1339 px a coluna do cardapio tem ~557 px uteis: o cartao minimo
+   desce a 16,5rem para caberem 2 por linha (2 x 264 + 10 = 538 px, com folga
+   para a barra de rolagem classica). De 1340 para cima nada muda. */
+@media (max-width: 1339.98px) {
+  .npc-work {
+    --npc-card: 16.5rem;
+  }
 }
 
 /* ------------------------------ movimento ------------------------------ */
