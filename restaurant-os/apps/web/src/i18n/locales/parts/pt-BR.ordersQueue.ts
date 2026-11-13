@@ -95,7 +95,7 @@ const ptBROrdersQueue = {
       /** "Pix — já pago no link": sem ponto, igual à linha do ticket. */
       paidNote: "{{method}} — já pago no link",
       /** PROVISÓRIO (o dono ainda aprova): pago no provedor, a conta com saldo. */
-      paidUnsettledNote: "Pago no link. Confira no caixa antes de cobrar.",
+      paidUnsettledNote: "Já pago no link. Não cobre de novo.",
       /** PROVISÓRIO (o dono ainda aprova): a forma online sem o dinheiro confirmado. */
       pendingNote: "{{method}} no link: o pagamento ainda não caiu.",
       /** "Cartão na entrega." */

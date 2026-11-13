@@ -201,7 +201,7 @@ test("online confirmado com saldo na conta: pago em atencao, a ressalva, e nunca
   assert.deepEqual(carimbos(markup), [{ tone: "warning", text: "PAGO NO LINK" }]);
   assert.deepEqual(notaDoLink(markup), {
     kind: "PAID_UNSETTLED",
-    text: "Pago no link. Confira no caixa antes de cobrar.",
+    text: "Já pago no link. Não cobre de novo.",
   });
   assert.ok(!limpar(markup).includes("COBRAR"), "mandou cobrar um dinheiro ja confirmado");
 });

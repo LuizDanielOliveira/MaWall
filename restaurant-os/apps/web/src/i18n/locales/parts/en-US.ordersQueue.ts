@@ -51,7 +51,7 @@ const enUSOrdersQueue = {
         pickup: "at pickup",
       },
       paidNote: "{{method}} — already paid via link",
-      paidUnsettledNote: "Paid via link. Check the register before collecting.",
+      paidUnsettledNote: "Already paid via link. Do not charge again.",
       pendingNote: "{{method}} via link: the payment has not come in yet.",
       collectNote: "{{method}} {{where}}.",
       collectNoteChange: "{{method}} {{where}}. Change for {{tendered}} — bring {{change}}.",
