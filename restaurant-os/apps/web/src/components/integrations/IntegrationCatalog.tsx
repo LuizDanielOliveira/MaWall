@@ -9,6 +9,25 @@ import {
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 
+/**
+ * Como cada provider que o SERVIDOR anuncia aparece no catalogo. A 99Food so
+ * chega aqui quando o ambiente a liga (`NINETYNINE_FOOD_ENABLED`); desligada,
+ * o servidor nao a lista e o cartao nao existe.
+ */
+const CATALOG_PRESENTATION = {
+  "nuvem-fiscal": {
+    icon: ReceiptText,
+    category: "fiscal",
+    body: "fiscalBody",
+  },
+  "csv-br-pos": { icon: FileSpreadsheet, category: "data", body: "csvBody" },
+  "ninetynine-food": {
+    icon: Store,
+    category: "orders",
+    body: "ninetyNineFoodBody",
+  },
+} as const;
+
 /** Discovery only: opening this page does not mount a provider's operational hooks. */
 export function IntegrationCatalog({
   token,
@@ -40,18 +59,16 @@ export function IntegrationCatalog({
     ...(canManage && !ifoodManagementOnly
       ? (providers.data ?? [])
           .filter((provider) =>
-            ["csv-br-pos", "nuvem-fiscal"].includes(provider.provider),
+            ["csv-br-pos", "nuvem-fiscal", "ninetynine-food"].includes(
+              provider.provider,
+            ),
           )
           .map((provider) => ({
             id: provider.provider,
             label: provider.displayName || provider.provider,
-            icon:
-              provider.provider === "nuvem-fiscal"
-                ? ReceiptText
-                : FileSpreadsheet,
-            category: provider.provider === "nuvem-fiscal" ? "fiscal" : "data",
-            body:
-              provider.provider === "nuvem-fiscal" ? "fiscalBody" : "csvBody",
+            ...CATALOG_PRESENTATION[
+              provider.provider as keyof typeof CATALOG_PRESENTATION
+            ],
             action: "open",
           }))
       : []),

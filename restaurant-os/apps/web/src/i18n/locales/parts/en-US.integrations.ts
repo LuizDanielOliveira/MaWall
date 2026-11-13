@@ -133,6 +133,8 @@ const enUSIntegrations: IntegrationsResource = {
         fiscalBody:
           "Review the tax integration and features available to your store.",
         csvBody: "Import data from your system using a file.",
+        ninetyNineFoodBody:
+          "Receive 99Food orders in MaWall. In homologation: orders arrive and are recorded, but do not become sales yet.",
         configure: "Set up iFood",
         open: "Open integration",
         paymentAction: "Set up payments",
@@ -1440,6 +1442,12 @@ const enUSIntegrations: IntegrationsResource = {
         sourceRefLabel: "Server-managed sourceRef",
         sourceRefHint:
           "There is no browser upload. Without CSV_SOURCE_LOADER on the backend, the test will fail closed.",
+        ninetyNineFood: {
+          appShopId: "AppShopID",
+          appShopIdHint: "The store ID you registered in the 99Food portal.",
+          appId: "APP ID",
+          appSecret: "App secret",
+        },
         sandboxSecret: "Sandbox credential",
         secretHint:
           "The credential is stored securely on the server and will not be displayed again.",
