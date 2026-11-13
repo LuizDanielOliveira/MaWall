@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, comanda, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
+import { $, $$, button, clearHeld, comanda, DESENHO_NOVO, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 import { occupied, openMesa, salao, tableTile } from "./test-support/salao-fake.mjs";
 
 /*
@@ -255,6 +255,68 @@ test("com onCreated: o host recebe na hora (uma vez), a tela espera; N = novo pe
   await key(document.activeElement ?? document.body, { key: "Escape" });
   await waitOutcome(np, 1, "o Esc nao fechou");
   assert.deepEqual(np.outcomes, [{ kind: "empty" }]);
+  await view.unmount();
+});
+
+test("com onCreated: o cabecalho do 'Pedido criado' e so titulo e X (sem 'Em espera', busca, canal); o N num campo e do campo; o X fecha com empty", { ...novo, timeout: 20_000 }, async () => {
+  // Um rascunho em espera (o "Em espera (1)" do cabecalho existe antes do envio).
+  const first = setupNovoPedido();
+  const firstView = await first.open();
+  await click(tile("Batata Trufada"));
+  await click($("#np-close"));
+  assert.deepEqual(first.outcomes, [{ kind: "held" }]);
+  await firstView.unmount();
+  document.body.innerHTML = "";
+  const np = setupNovoPedido();
+  const created = [];
+  const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  assert.ok($("#np-espera"), "o rascunho em espera nao apareceu no cabecalho");
+  await click(button("novoPedido.channel.retirada"));
+  await input($("#np-who-name"), "Ana");
+  await click(tile("Coca-Cola Lata"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "a tela 'Pedido criado' nao apareceu");
+  assert.equal(created.length, 1);
+  const head = $(".np-head");
+  assert.ok(!$("#np-espera"), "o 'Em espera' ficou no 'Pedido criado' (retomar guardaria o pedido ja criado)");
+  assert.ok(!head.querySelector("#np-search"), "a busca ficou no cabecalho do 'Pedido criado'");
+  assert.ok(!head.querySelector(".np-seg"), "o canal ficou no cabecalho do 'Pedido criado'");
+  assert.ok(head.querySelector("#np-close"), "o X saiu do cabecalho");
+  // O N num campo de texto e do campo: nunca abre um pedido novo.
+  const field = document.createElement("input");
+  $(".npd").append(field);
+  field.focus();
+  await key(field, { key: "n" });
+  await settle(30);
+  assert.ok($(".npd"), "o N num campo abriu um pedido novo");
+  field.remove();
+  // O X fecha (o pouso ja aconteceu: `empty`), sem pousar de novo nem guardar o criado.
+  await click($("#np-close"));
+  await waitOutcome(np, 1, "o X nao fechou o 'Pedido criado'");
+  assert.deepEqual(np.outcomes, [{ kind: "empty" }]);
+  assert.equal(created.length, 1, "o X pousou de novo");
+  const held = np.store.readHeld(OWNER);
+  assert.equal(held.length, 1, "o pedido criado foi para a espera");
+  assert.match(held[0].lines[0].name, /Batata Trufada/);
+  await view.unmount();
+});
+
+test("com onCreated: o veu fecha o 'Pedido criado' com empty, uma vez so", { ...novo, timeout: 20_000 }, async () => {
+  const np = setupNovoPedido();
+  const created = [];
+  const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(button("novoPedido.channel.retirada"));
+  await input($("#np-who-name"), "Ana");
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "a tela 'Pedido criado' nao apareceu");
+  const scrim = $(".np-scrim");
+  await act(async () => {
+    scrim.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  });
+  await waitOutcome(np, 1, "o veu nao fechou o 'Pedido criado'");
+  assert.deepEqual(np.outcomes, [{ kind: "empty" }]);
+  assert.equal(created.length, 1, "o veu pousou de novo");
   await view.unmount();
 });
 

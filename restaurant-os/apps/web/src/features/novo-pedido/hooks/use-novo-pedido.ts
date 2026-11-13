@@ -2215,7 +2215,9 @@ export function useNovoPedido(
     },
     resumeHeld: (key) => {
       const current = draftRef.current;
-      if (current.submit.state === "sending") return;
+      // "Pedido criado" na tela: o pedido ja foi para a cozinha; nunca vai
+      // para a espera (seria refeito a mao, em dobro).
+      if (current.submit.state === "sending" || current.submit.state === "ok") return;
       const next = takeDraft(ownerRef.current, key);
       if (!next) return;
       // O que estava aberto vai para a espera, inclusive o pedido criado que
@@ -2231,6 +2233,8 @@ export function useNovoPedido(
       persistedRef.current = true;
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
+      // O rascunho que entra e outro pedido: o pouso dele ainda nao aconteceu.
+      landedRef.current = false;
       const toClient = needsStep1(next, mode, desenhoNovo);
       setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
       focus(toClient ? (next.channel === "mesa" ? CLIENT_FOCUS.table : "#np-phone") : "#np-search");

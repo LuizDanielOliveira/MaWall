@@ -314,8 +314,10 @@ function NovoPedidoSession({ again, onAgain, ...props }: NovoPedidoProps & { aga
       <Suspense fallback={building}>{child}</Suspense>
     </AjustesBoundary>
   );
-  if (np.desenhoNovo && ui.done) {
-    // "Pedido criado" (decisao 6): cobre o corpo e espera o operador.
+  if (ui.done) {
+    // "Pedido criado" (decisao 6): cobre o corpo e espera o operador. Em
+    // qualquer largura: a janela reduzida abaixo de 1280 px com a tela aberta
+    // segue nela (o N e o Esc valem), nunca volta ao botao do envio.
     body = (
       <div className="np-body np-body-full">
         <PedidoCriado onAgain={onAgain} />
@@ -449,18 +451,21 @@ function NovoPedidoSession({ again, onAgain, ...props }: NovoPedidoProps & { aga
           data-channel={draft.channel}
           data-view={ui.view}
           data-novo={np.desenhoNovo ? "" : undefined}
-          data-done={np.desenhoNovo && ui.done ? "" : undefined}
+          data-done={ui.done ? "" : undefined}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={descriptionId}
           tabIndex={-1}
           onKeyDown={
-            np.desenhoNovo && ui.done
+            ui.done
               ? (event) => {
                   // "Pedido criado": N (ou Enter fora de um botao) = novo pedido.
+                  // Nunca com o foco num campo de texto (a letra e do campo).
                   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-                  const onButton = (event.target as HTMLElement).closest("button");
+                  const target = event.target as HTMLElement;
+                  if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+                  const onButton = target.closest("button");
                   if (event.key === "n" || event.key === "N" || (event.key === "Enter" && !onButton)) {
                     event.preventDefault();
                     event.stopPropagation();
@@ -530,7 +535,18 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
   // Comanda viva (>= 1280 px): a loja online fechada vira a pilula do cabecalho.
   const storePill = np.desenhoNovo && mode === "wide";
   let head;
-  if (mode === "wide" && np.desenhoNovo) {
+  if (np.ui.done) {
+    // "Pedido criado": so o titulo e o X. Sem "Em espera" (retomar daqui
+    // guardaria o pedido ja criado), sem busca, canal ou marcas (o N da
+    // tela nao pode cair num campo) e em qualquer largura.
+    head = (
+      <header className={np.desenhoNovo ? "np-head npc-head" : "np-head"}>
+        {title}
+        <span className="np-sp" />
+        {close}
+      </header>
+    );
+  } else if (mode === "wide" && np.desenhoNovo) {
     // Comanda viva (13/11/2026): titulo, canal, marcas em botoes, a busca no
     // espaco que sobra, a pilula da loja, "Em espera" e o X.
     head = (
