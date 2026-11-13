@@ -235,12 +235,14 @@ let lastChannel: Channel = "balcao";
 
 /**
  * Abre no passo 1: entrega sem cliente pronto, mesa sem mesa escolhida e,
- * no modo largo (prototipo aprovado), retirada sem "para quem".
+ * no modo largo abaixo de 1280 px (prototipo aprovado), retirada sem "para
+ * quem". Na Comanda viva (`novo`) a retirada nao tem passo 1: o nome e o
+ * telefone moram no cartao da comanda.
  */
-function needsStep1(draft: Draft, mode: Mode) {
+function needsStep1(draft: Draft, mode: Mode, novo: boolean) {
   if (draft.channel === "entrega") return !clientDone(draft);
   if (draft.channel === "mesa") return !draft.table;
-  if (draft.channel === "retirada") return mode === "wide" && !pickupWhoDone(draft);
+  if (draft.channel === "retirada") return mode === "wide" && !novo && !pickupWhoDone(draft);
   return false;
 }
 
@@ -405,7 +407,9 @@ export function useNovoPedido(
   draftRef.current = draft;
 
   const [ui, setUiState] = useState<Ui>(() =>
-    needsStep1(draft, modeFor(window.innerWidth)) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI,
+    needsStep1(draft, modeFor(window.innerWidth), modeFor(window.innerWidth) === "wide" && desenhoNovoFor(window.innerWidth))
+      ? { ...INITIAL_UI, tab: "client" }
+      : INITIAL_UI,
   );
   const uiRef = useRef(ui);
   uiRef.current = ui;
@@ -1617,7 +1621,7 @@ export function useNovoPedido(
       if (current.channel === "mesa" && mesaStarted(current.table)) return;
       lastChannel = channel;
       dispatch({ type: "channel", channel });
-      const toClient = needsStep1({ ...current, channel }, mode);
+      const toClient = needsStep1({ ...current, channel }, mode, desenhoNovo);
       setUi((u) => ({
         pop: null,
         popAnchor: null,
@@ -1637,7 +1641,8 @@ export function useNovoPedido(
         focus(toClient ? [".np-table[aria-checked='true']", "#np-table-first", "#np-tables-retry"] : "#np-search");
         return;
       }
-      focus(channel === "retirada" && toClient ? "#np-who-phone" : "#np-search");
+      // Retirada sem "para quem": o Telefone (no passo 1, ou no cartao da Comanda viva).
+      focus(channel === "retirada" && (toClient || (desenhoNovo && !pickupWhoDone(current))) ? "#np-who-phone" : "#np-search");
     },
     address: (patch) => {
       if (isFrozen(draftRef.current)) return;
@@ -2163,7 +2168,7 @@ export function useNovoPedido(
       persistedRef.current = true;
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
-      const toClient = needsStep1(next, mode);
+      const toClient = needsStep1(next, mode, desenhoNovo);
       setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
       focus(toClient ? (next.channel === "mesa" ? CLIENT_FOCUS.table : "#np-phone") : "#np-search");
     },
