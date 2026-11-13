@@ -769,6 +769,8 @@ function CatalogCards() {
   // a ultima (as secoes curtas do fim nunca passam do topo: Calzones e
   // Bebidas ficavam sem marca, e a 1920 o trilho parava na 1a).
   const spyOn = !searching && category === ALL;
+  // As secoes que estao na tela: mudou (o cardapio chegou, pausados a vista), le de novo.
+  const sectionKey = sections.map((section) => section.id).join("|");
   useEffect(() => {
     setUi((current) => (current.spy ? { spy: null } : {}));
     if (!workEl || !spyOn) return;
@@ -781,15 +783,19 @@ function CatalogCards() {
       if (end > 0 && workEl.scrollTop >= end - 2) {
         current = all[all.length - 1]?.dataset.sec ?? current;
       } else if (workEl.scrollTop >= 8) {
-        // Na ultima tela de rolagem a linha que marca desce do topo ate o pe:
-        // as secoes do fim tambem ganham a vez antes da ultima.
-        const view = workEl.clientHeight;
-        const tail = view > 0 ? Math.min(1, Math.max(0, (workEl.scrollTop - (end - view)) / view)) : 0;
-        const line = 60 + Math.max(0, view - 100) * tail;
+        // Cada secao ganha a vez quando o cabecalho passa do topo (60 px). As
+        // do fim, que nunca chegam ao topo, dividem a ultima rolagem que sobra
+        // entre a ultima que chega e o fim: uma a uma, na ordem.
+        const scroll = workEl.scrollTop;
         const top = workEl.getBoundingClientRect().top;
-        for (const section of all) {
-          if (section.getBoundingClientRect().top - top < line) current = section.dataset.sec ?? null;
-        }
+        const turns = all.map((section) => section.getBoundingClientRect().top - top + scroll - 60);
+        const late = end > 0 ? turns.filter((turn) => turn > end).length : 0;
+        const reached = turns.filter((turn) => end <= 0 || turn <= end);
+        const from = Math.max(8, ...reached);
+        all.forEach((section, index) => {
+          const turn = index < all.length - late ? turns[index] : from + ((end - from) * (index - (all.length - late) + 1)) / (late + 1);
+          if (turn <= scroll) current = section.dataset.sec ?? null;
+        });
       }
       setUi((state) => ((state.spy ?? null) === current ? {} : { spy: current }));
     };
@@ -798,12 +804,12 @@ function CatalogCards() {
     };
     workEl.addEventListener("scroll", onScroll, { passive: true });
     // Ao abrir (e ao voltar para "Tudo") a marca ja nasce na 1a secao.
-    frame = requestAnimationFrame(read);
+    if (sectionKey) frame = requestAnimationFrame(read);
     return () => {
       workEl.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [workEl, spyOn, setUi]);
+  }, [workEl, spyOn, setUi, sectionKey]);
 
   // A seta da busca troca o destacado: ele vem para dentro da regiao.
   useEffect(() => {
