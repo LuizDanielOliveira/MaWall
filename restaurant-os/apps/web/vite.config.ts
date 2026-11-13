@@ -363,9 +363,59 @@ const MARKETING_OCR_CHUNK = {
 // Navigation, access and session helpers are also eager shell dependencies.
 // Keep them together as new lazy workspaces share them, without pulling in the
 // lazy section loaders or any recursive dependency.
+// `circle-check` and `info` are the toast's icons (ToastProvider is mounted by
+// the shell): without the barrel they would split into two one-icon chunks
+// that every route downloads.
 const ENTRY_UI_CHUNK = {
   name: 'entry-ui',
-  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry|authorization-session|dashboard-route|section-access|viewport-gate)|realtime[\\/]operational-query-refresh|components[\\/]errors[\\/]SafeErrorBoundary)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle))\.m?js$/,
+  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry|authorization-session|dashboard-route|section-access|viewport-gate)|realtime[\\/]operational-query-refresh|components[\\/]errors[\\/]SafeErrorBoundary)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle|circle-check|info))\.m?js$/,
+  priority: 30,
+  includeDependenciesRecursively: false,
+};
+
+/*
+ * O KIT DE COMPONENTES QUE SAIU DA ENTRADA (12/11/2026).
+ *
+ * Ate esta data o shell importava ToastProvider e Modal do barril
+ * `ui/components`, e o barril prendia na entrada estes componentes, que
+ * nenhum modulo do shell usa (panel-entry-barrel-contract.test.mjs). Tirados
+ * da entrada SEM este grupo, o Rolldown os espalhava em seis chunks (o barril
+ * com o kit, ConfirmDialog, Toggle, operational-motion e dois icones do
+ * toast): cada resposta custa 300 B em toda rota que a usa, e nessa tentativa
+ * Entregas foi a 402,99 KiB, acima do teto de 400 (na main ela passava, com
+ * 399,34).
+ *
+ * Juntos num chunk so, o kit desce com o shell das rotas `/app` e o login nao
+ * o paga. Sozinho, esse chunk custava ~0,45 KiB a mais em cada rota `/app`
+ * (uma resposta a mais e o contexto de compressao que o kit tinha na entrada).
+ * Por isso ele leva junto tres modulos que ja desciam em chunk proprio, de uma
+ * resposta cada, e que so o fecho do OperationalDashboard (TODA rota `/app`)
+ * baixa: `use-operational-change-motion` (importa operational-motion),
+ * `operational-shared` e `overview-source-state`. Nenhum importa folha nem
+ * icone; so react e modulos da entrada. NAO ponha aqui modulo que pagina fora
+ * de `/app` baixe sem usar o kit: o chunk inteiro iria junto (o icone
+ * `refresh-cw` ja esteve aqui e fazia o garcom baixar o kit por ele).
+ *
+ * `PageHeader`, `DataTable`, `CurrencyInput` e `Tabs` hoje nao sao importados
+ * por ninguem; ficam na lista de proposito. O barril os re-exporta, e com
+ * `strictExecutionOrder` cada membro do barril vira um inicializador que vai
+ * para o chunk do barril; e no dia em que alguem os usar, caem no kit, nunca
+ * na entrada nem num chunk proprio.
+ *
+ * Medido em 13/11/2026 contra a main 93e36db1: entrada -3,09 KiB; cada rota
+ * `/app` -0,31 a -0,38 KiB e duas respostas a menos; login, cadastro e garcom
+ * -2,6 KiB; quiosque do KDS e contas da plataforma +1,8 KiB. As contas da
+ * plataforma usam o kit pelo barril, que antes vinha de graca na entrada. O
+ * quiosque so usa `operational-motion` (por `exit-presence` e `use-flip`) e
+ * baixa o kit inteiro por ele: custo aceito, porque fora do grupo esse modulo
+ * desce num chunk proprio (como na tentativa sem o grupo), uma resposta a mais
+ * em toda rota `/app`.
+ * Sem recursao: as dependencias (react, i18n, o Modal e o Button da entrada)
+ * ficam onde estao.
+ */
+const SHELL_UI_KIT_CHUNK = {
+  name: 'shell-ui-kit',
+  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:index|Badge|MetricCard|EmptyState|PageHeader|Input|CurrencyInput|Tabs|RealtimeStatus|Skeleton|DataTable|ConfirmDialog|Toggle)|use-tab-list|operational-motion|use-operational-change-motion)|pages[\\/]operational-shared|lib[\\/]overview-source-state)\.[jt]sx?$/,
   priority: 30,
   includeDependenciesRecursively: false,
 };
@@ -551,7 +601,7 @@ export default defineConfig(({ mode }) => {
           assetFileNames: asset => asset.names.includes('web.css')
             ? 'assets/index-[hash][extname]'
             : 'assets/[name]-[hash][extname]',
-          codeSplitting: { groups: [ENTRY_UI_CHUNK, REALTIME_TRANSPORT_CHUNK, MARKETING_OCR_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
+          codeSplitting: { groups: [ENTRY_UI_CHUNK, SHELL_UI_KIT_CHUNK, REALTIME_TRANSPORT_CHUNK, MARKETING_OCR_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
         },
       },
     },
