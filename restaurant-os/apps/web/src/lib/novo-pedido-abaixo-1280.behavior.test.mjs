@@ -49,7 +49,7 @@ test("o sinal: 1279 px e a producao (cardapio paginado, Builder, sacola do lado)
   assert.equal(modal.dataset.mode, "wide");
   assert.equal(modal.hasAttribute("data-novo"), false, "1279 px ligou o desenho novo");
   assert.ok($(".np-catalog .np-grid"), "1279 px sem o cardapio paginado");
-  assert.ok(!$("#np-qboard"), "1279 px com o cardapio em quadro");
+  assert.ok(!$("#np-cards") && !$(".npc-rail"), "1279 px com o cardapio em cartoes");
   await click(tile("Smash Duplo"));
   await waitFor(() => $(".np-build"), "1279 px nao abriu o Builder");
   assert.ok(!$(".npq"), "1279 px abriu o Quadro");
@@ -61,7 +61,7 @@ test("o sinal: 1279 px e a producao (cardapio paginado, Builder, sacola do lado)
   const novo = setupNovoPedido();
   const v2 = await novo.open();
   assert.ok($(".np-modal").hasAttribute("data-novo"), "1280 px sem o desenho novo");
-  assert.ok($("#np-qboard"), "1280 px sem o cardapio em quadro");
+  assert.ok($("#np-cards .npc-card") && $(".npc-rail"), "1280 px sem o cardapio em cartoes");
   await click(tile("Smash Duplo"));
   await waitFor(() => $(".npq"), "1280 px nao abriu o Quadro");
   assert.ok(!$(".np-build"), "1280 px abriu o Builder");

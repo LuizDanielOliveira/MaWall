@@ -700,7 +700,7 @@ test("D3 o 'a partir de' da montagem e o do ladrilho (fromPrice); o adicional op
   await v2.unmount();
 });
 
-test("D4 na busca do cardapio a seta e o Enter so andam pelo que esta a vista (o resto fica no 'Mais N')", async () => {
+test("D4 na busca do cardapio a seta e o Enter andam por todo resultado (os cartoes rolam: nada fica escondido)", async () => {
   const many = Array.from({ length: 90 }, (_, i) => product(`p${i}`, `Pizza ${String(i).padStart(2, "0")}`, 1000 + i));
   const np = setupNovoPedido({ products: many });
   const view = await np.open();
@@ -708,17 +708,17 @@ test("D4 na busca do cardapio a seta e o Enter so andam pelo que esta a vista (o
   const search = $("#np-search");
   search.focus();
   await input(search, "pizza");
-  await waitFor(() => $("#np-qboard [data-prod]"), "a busca nao desenhou");
-  const shown = $$("#np-qboard [data-prod]").map((element) => element.dataset.prod);
-  assert.ok(shown.length < 90, `a caixa de teste nao escondeu nada (${shown.length} a vista)`);
+  await waitFor(() => $(".npc-work [data-prod]"), "a busca nao desenhou");
+  const shown = $$(".npc-work [data-prod]").map((element) => element.dataset.prod);
+  assert.equal(shown.length, 90, `a busca escondeu resultados (${shown.length} a vista)`);
   for (let i = 0; i < 100; i += 1) await key(search, { key: "ArrowDown" });
-  const lit = $("#np-qboard [data-hl]");
-  assert.ok(lit, "o destaque saiu do que esta a vista");
-  assert.equal(lit.dataset.prod, shown[shown.length - 1], "o destaque nao parou no ultimo a vista");
+  const lit = $(".npc-work [data-hl]");
+  assert.ok(lit, "o destaque sumiu");
+  assert.equal(lit.dataset.prod, shown[shown.length - 1], "o destaque nao parou no ultimo");
   await key(search, { key: "Enter" });
   await waitFor(() => $(".np-lines .np-line"), "o Enter nao pos nada na sacola");
   const last = Number(shown[shown.length - 1].slice(1));
-  assert.match($(".np-lines .np-line").textContent, new RegExp(`Pizza ${String(last).padStart(2, "0")}`), "o Enter pos um produto escondido no 'Mais N'");
+  assert.match($(".np-lines .np-line").textContent, new RegExp(`Pizza ${String(last).padStart(2, "0")}`), "o Enter pos outro produto");
   await view.unmount();
 });
 

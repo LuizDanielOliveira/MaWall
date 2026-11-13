@@ -164,6 +164,11 @@ export type Ui = {
    * (o padrao), o pausado so aparece na busca, riscado.
    */
   pausedShown?: boolean;
+  /**
+   * Comanda viva: a categoria cuja secao esta no topo do cardapio rolado em
+   * "Tudo" (o trilho acompanha a rolagem); `null` no topo.
+   */
+  spy?: string | null;
 };
 
 export type BrandOption = { id: string; name: string; count: number };

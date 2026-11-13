@@ -46,13 +46,17 @@ const BRANDS = { features: [], store: null, prepMinutes: null, brands: [{ id: "b
 const brandButton = (name) => $$(".npc-brands button").find((element) => element.textContent.includes(name));
 const lines = () => $$(".np-cart .np-line");
 
-test("os tres trilhos: o trilho de categorias e o cardapio na coluna de trabalho, a comanda ao lado; o cabecalho com a busca", async () => {
+test("os tres trilhos chapados: trilho | cardapio | comanda, colunas do corpo; o cabecalho com a busca", async () => {
   const np = setupNovoPedido({ products: MENU, intake: BRANDS });
   const view = await np.open();
+  const body = $(".np-body.npc");
+  assert.ok(body, "o corpo da Comanda viva sumiu");
+  assert.ok(body.hasAttribute("data-rail"), "o corpo nao sabe que tem trilho");
+  const columns = [...body.children].map((element) => element.className);
+  assert.deepEqual(columns, ["npc-rail", "np-col np-work", "np-col np-cart"], "as tres colunas fora de ordem");
   const work = $(".np-body.npc > .np-work");
-  assert.ok(work, "o corpo da Comanda viva sumiu");
-  assert.ok(work.querySelector(".npc-cat > .npc-rail"), "o trilho fora do cardapio");
-  assert.ok(work.querySelector(".npc-cat > .npc-work #np-qboard"), "o cardapio fora da coluna dele");
+  assert.ok(work.querySelector(".npc-cat > .npc-work [data-prod]"), "o cardapio fora da coluna dele");
+  assert.ok(!work.querySelector(".npc-rail"), "o trilho ficou dentro do cardapio");
   assert.ok($(".np-body.npc > .np-cart .np-primary"), "a comanda saiu do lado");
   const head = $(".np-head.npc-head");
   assert.ok(head, "o cabecalho da Comanda viva sumiu");
@@ -178,6 +182,8 @@ test("Mesa: o botao parado de marca e o trilho por marca (o cabecalho escondido 
   assert.ok(all && all.classList.contains("np-static"), "a Mesa ofereceu marca");
   assert.match(all.textContent, /novoPedido\.brand\.mesaAll/);
   assert.ok(!$(".npc-brands"));
+  // O passo 1 (a mesa) nao tem trilho: o corpo fica com duas colunas.
+  assert.ok(!$(".npc-rail") && !$(".np-body.npc").hasAttribute("data-rail"), "o trilho apareceu no passo da mesa");
   await click(tableTile("05"));
   await waitFor(() => $("#np-go-menu, #np-skip"), "faltou o caminho para os itens");
   await click($("#np-go-menu") ?? $("#np-skip"));

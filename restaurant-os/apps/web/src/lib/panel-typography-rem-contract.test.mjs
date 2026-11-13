@@ -103,23 +103,8 @@ export const EXCECOES_PX = Object.freeze([
       "veria nomes quebrando onde o encaixe previu uma linha. Todo o resto das duas " +
       "folhas (rotulos, legendas, pilulas, botoes) esta em rem.",
   }),
-  Object.freeze({
-    arquivo: "src/features/novo-pedido/novo-pedido-cardapio.css",
-    seletores: Object.freeze([
-      ".np-qnm", // nome do produto no quadro do cardapio (--fs)
-      ".np-qpr", // preco do produto (--pf)
-      ".np-qpz", // "Pausado"/"Outra marca" no lugar do preco (--pzf)
-    ]),
-    exato: true,
-    motivo:
-      "medida vem do modelo (encaixe por canvas em px): o Quadro do cardapio " +
-      "(prototipo v4 aprovado em 11/11/2026) mede cada nome, preco, rotulo da faixa " +
-      "e o status com o canvas EM PX e escolhe a letra, as colunas e as quebras por " +
-      "essa conta (model/board-layout.ts); a folha so desenha o que o modelo mediu " +
-      "(--fs/--pf/--ffs/--fpf/--pzf em px). Em rem, quem subiu a fonte do sistema " +
-      "veria nomes quebrando onde o encaixe previu uma linha. Todo o resto das duas " +
-      "folhas (rotulos, legendas, pilulas, botoes) esta em rem.",
-  }),
+  // O cardapio do Quadro (`novo-pedido-cardapio.css`) saiu da lista com a
+  // Comanda viva (13/11/2026): os cartoes nao medem texto, a folha e toda em rem.
 ]);
 
 function folhas(diretorio, encontradas = []) {

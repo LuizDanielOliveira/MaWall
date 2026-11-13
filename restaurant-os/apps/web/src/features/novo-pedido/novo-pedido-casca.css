@@ -106,22 +106,10 @@
 
 /* ------------------------------ corpo ------------------------------ */
 
-/* Os tres trilhos: categorias | cardapio (na coluna de trabalho) | comanda. */
-.np-catalog.npc-cat {
-  display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 0;
-}
-
-.npc-work {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  min-height: 0;
-  padding-left: 12px;
+/* Os tres trilhos, chapados: categorias | cardapio | comanda. Sem o cardapio a
+   vista (passo 1 da Entrega e da Mesa, Ajustes), so cardapio | comanda. */
+.np-body.npc[data-rail] {
+  grid-template-columns: 196px minmax(0, 1fr) var(--np-cart-w);
 }
 
 /* ------------------------------ trilho ------------------------------ */
@@ -133,7 +121,7 @@
   gap: 8px;
   min-width: 0;
   min-height: 0;
-  padding: 4px 10px 4px 4px;
+  padding: 4px 10px 4px 0;
   border-right: 1px solid var(--ros-border);
   overflow-x: hidden;
   overflow-y: auto;
@@ -208,6 +196,34 @@
 }
 
 .npc-rail-b[aria-checked="true"]::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ros-brand);
+  content: "";
+}
+
+/* Rolando em "Tudo": a secao no topo do cardapio ganha a marca; o "Tudo" (o
+   filtro, ainda marcado para o leitor de tela) fica so com o fundo leve. */
+.npc-rail[data-spying] .npc-rail-b[aria-checked="true"] {
+  background: transparent;
+  font-weight: 650;
+}
+
+.npc-rail[data-spying] .npc-rail-b[aria-checked="true"]::before {
+  content: none;
+}
+
+.npc-rail-b[data-spy] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+  font-weight: 750;
+}
+
+.npc-rail-b[data-spy]::before {
   position: absolute;
   top: 8px;
   bottom: 8px;

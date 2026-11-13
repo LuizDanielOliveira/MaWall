@@ -56,6 +56,7 @@ import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
 import { swallowed } from "./ui/nudge";
 import { BrandButtons, BrandSwitchBar, CatalogSearch } from "./ui/CatalogBar";
+import { CategoryRail } from "./ui/CategoryRail";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
@@ -282,8 +283,12 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       </div>
     );
   } else if (mode === "wide") {
+    // Comanda viva: o trilho de categorias e a 1a coluna do corpo enquanto o
+    // cardapio esta a vista (no passo 1 da Entrega e da Mesa, nos Ajustes, nao).
+    const rail = np.desenhoNovo && !onClient && !(ui.view === "build" && ui.build) && ui.view !== "ajustes";
     body = (
-      <div className={np.desenhoNovo ? "np-body npc" : "np-body"}>
+      <div className={np.desenhoNovo ? "np-body npc" : "np-body"} data-rail={rail ? "" : undefined}>
+        {rail ? <CategoryRail /> : null}
         <section className="np-col np-work" aria-label={t("novoPedido.title")}>
           <Progress />
           {/* Comanda viva: a troca de marca que tira itens confirma aqui, no topo do cardapio. */}

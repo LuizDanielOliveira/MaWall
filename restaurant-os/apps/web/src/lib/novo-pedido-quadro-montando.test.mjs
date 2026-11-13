@@ -162,10 +162,10 @@ test("o que o encaixe mede no canvas e desenhado SEM letter-spacing (o button do
   for (const selector of [".npq-r", ".npq-o", ".npq-ft", ".npq-nm", ".npq-tx", ".npq-st", ".npq-t"]) {
     assert.match(ruleOf(quadro, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0`);
   }
+  // O cardapio em cartoes (Comanda viva, 13/11/2026) nao mede texto no canvas: o
+  // nome quebra pela folha (2 linhas). As regras do encaixe do cardapio sairam.
   const cardapio = await sheet("../features/novo-pedido/novo-pedido-cardapio.css");
-  for (const selector of [".np-qnm", ".np-qpr", ".np-qpz"]) {
-    assert.match(ruleOf(cardapio, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0 (o ladrilho e um button)`);
-  }
+  assert.doesNotMatch(cardapio, /\.np-qnm|\.np-qpr|\.np-qpz/, "o encaixe do cardapio voltou");
 });
 
 test("D2 a quantidade que veio da busca ('2 x-burger') nao e conteudo; mudar a quantidade NA montagem e", () => {

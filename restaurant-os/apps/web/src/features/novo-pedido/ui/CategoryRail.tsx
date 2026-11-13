@@ -1,17 +1,20 @@
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useNp } from "../np-context";
-import { ALL, categoryChips, inBrand, shelfEntries, type CatalogEntry } from "../model/catalog-model";
+import { ALL, categoryChips, inBrand, PAUSED, shelfEntries, type CatalogEntry } from "../model/catalog-model";
 import { roveKeys } from "./rove";
 
 /*
  * O TRILHO DE CATEGORIAS (Comanda viva, prototipo aprovado em 13/11/2026; so
- * de 1280 px para cima): "Tudo" e as categorias da marca com quantos vendem
- * agora, e no pe "Mostrar pausados" com quantos estao pausados. Tocar numa
- * categoria filtra o cardapio (decisao 5 do dono).
+ * de 1280 px para cima): a 1a coluna do corpo, chapada (trilho | cardapio |
+ * comanda). "Tudo" e as categorias da marca com quantos vendem agora, e no pe
+ * "Mostrar pausados" com quantos estao pausados. Tocar numa categoria filtra
+ * o cardapio (decisao 5 do dono); em "Tudo", sem busca, o trilho acompanha a
+ * rolagem (`ui.spy`, que o cardapio escreve).
  *
  * - Um grupo de radios com uma parada de Tab e setas (`roveKeys`), como os
- *   chips de antes: o leitor de tela ouve o mesmo papel (achado 66).
+ *   chips de antes: o leitor de tela ouve o mesmo papel (achado 66). O radio
+ *   marcado e o filtro; a secao a vista so ganha o desenho (`data-spy`).
  * - Na Mesa (todas as marcas) as categorias vem por marca, com o nome dela
  *   num cabecalho que o leitor de tela pula (o grupo so tem radios).
  * - Pausado escondido por padrao (decisao 3 do dono): o pe mostra e esconde;
@@ -20,30 +23,22 @@ import { roveKeys } from "./rove";
  * Comentario sem acento (catraca de i18n).
  */
 
-type Chip = { id: string; name: string; count: number; brand: number };
+export type RailChip = { id: string; name: string; count: number; brand: number };
 
-const categoryOf = (entry: CatalogEntry) => entry.product.category?.id ?? entry.product.categoryId ?? "__none";
+export const categoryOf = (entry: CatalogEntry) => entry.product.category?.id ?? entry.product.categoryId ?? "__none";
 
-export function CategoryRail({
-  entries,
-  current,
-  tudo,
-  onPick,
-}: {
-  /** O cardapio da marca (sem os de outra marca), com os pausados. */
-  entries: readonly CatalogEntry[];
-  /** A categoria a vista; vazio na busca (nenhuma marcada). */
-  current: string;
-  /** "Tudo" cabe no cardapio de hoje (o encaixe do quadro). */
-  tudo: boolean;
-  onPick: (id: string) => void;
-}) {
+/**
+ * As categorias do trilho na ordem em que o cardapio desenha as secoes (na
+ * Mesa, por marca), so as que tem algo na prateleira; o total que vende e
+ * quantos estao pausados.
+ */
+export function useRailChips() {
   const np = useNp();
-  const { t, ui, setUi, draft } = np;
+  const { t, ui, draft } = np;
   const shown = Boolean(ui.pausedShown);
   const byBrand = draft.channel === "mesa" && np.brands.length >= 2;
-
-  const { chips, total, paused } = useMemo(() => {
+  return useMemo(() => {
+    const entries = np.entries.filter((entry) => !entry.otherBrand);
     const selling = new Map<string, number>();
     let pausedCount = 0;
     for (const entry of entries) {
@@ -57,7 +52,7 @@ export function CategoryRail({
       const index = np.brands.findIndex((brand) => products.some((product) => inBrand(product, brand.id)));
       return index < 0 ? np.brands.length : index;
     };
-    const list: Chip[] = categoryChips(entries).map((chip) => ({
+    const list: RailChip[] = categoryChips(entries).map((chip) => ({
       id: chip.id,
       name: chip.name || t("novoPedido.catalog.noCategory"),
       count: selling.get(chip.id) ?? 0,
@@ -75,13 +70,23 @@ export function CategoryRail({
       chips: ordered.filter((chip) => onShelf.has(chip.id)),
       total: [...selling.values()].reduce((sum, count) => sum + count, 0),
       paused: pausedCount,
+      byBrand,
     };
-  }, [entries, byBrand, np.brands, np.soldAtOpen, shown, t]);
+  }, [np.entries, byBrand, np.brands, np.soldAtOpen, shown, t]);
+}
 
-  const options: Chip[] = [
-    ...(tudo ? [{ id: ALL, name: t("novoPedido.catalog.all"), count: total, brand: -1 }] : []),
-    ...chips,
-  ];
+export function CategoryRail() {
+  const np = useNp();
+  const { t, ui, setUi } = np;
+  const shown = Boolean(ui.pausedShown);
+  const { chips, total, paused, byBrand } = useRailChips();
+  const category = ui.category === PAUSED ? ALL : ui.category || ALL;
+  const current = ui.query.trim() ? "" : category;
+  const spy = current === ALL && ui.spy ? ui.spy : null;
+
+  const pick = (id: string) => setUi({ category: id, query: "", page: 0, hl: 0, spy: null, pop: null, popAnchor: null });
+
+  const options: RailChip[] = [{ id: ALL, name: t("novoPedido.catalog.all"), count: total, brand: -1 }, ...chips];
   const active = Math.max(0, options.findIndex((option) => option.id === current));
 
   const items: ReactNode[] = [];
@@ -110,11 +115,12 @@ export function CategoryRail({
         key={option.id}
         className="npc-rail-b"
         data-chip={option.id}
+        data-spy={spy === option.id ? "" : undefined}
         data-rv=""
         role="radio"
         aria-checked={current === option.id}
         tabIndex={index === active ? 0 : -1}
-        onClick={() => onPick(option.id)}
+        onClick={() => pick(option.id)}
       >
         <span className="npc-rail-nm">{option.name}</span>
         <span className="npc-rail-ct">{option.count}</span>
@@ -123,7 +129,7 @@ export function CategoryRail({
   });
 
   return (
-    <nav className="npc-rail">
+    <nav className="npc-rail" data-spying={spy ? "" : undefined}>
       <div
         className="npc-rail-in"
         role="radiogroup"

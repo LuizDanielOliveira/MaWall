@@ -7,24 +7,19 @@ import { searchHighlight, stepHighlight } from "../model/catalog-board";
 
 /*
  * A BARRA DE CIMA DO CARDAPIO (so de 1280 px para cima): as marcas e a busca.
- * A casca do modal desenha os dois no cabecalho (Comanda viva, 13/11/2026); o
- * quadro (`Catalog`) mostra o resultado com o encaixe congelado.
+ * A casca do modal desenha os dois no cabecalho (Comanda viva, 13/11/2026); os
+ * cartoes (`Catalog`) mostram o resultado.
  *
  * - "2 coca" soma 2 (`parseQuery` do real); Enter poe o destacado (que pula
  *   o pausado) e seleciona o texto (o proximo nome substitui); setas trocam
  *   o destacado; Esc limpa a busca antes de qualquer outra coisa.
- * - A legenda dentro do campo: quantos produtos, "Enter poe 2x" e "precos
- *   em R$" (o quadro mostra o preco curto).
+ * - A legenda dentro do campo: quantos produtos e "Enter poe 2x".
  * - As marcas em botoes (`BrandButtons`): trocar com itens que saem pede a
  *   confirmacao de hoje (fica o que as duas vendem) na faixa do topo do
  *   cardapio (`BrandSwitchBar`). Na Mesa, um botao parado: todas as marcas.
  *
  * Comentario sem acento (catraca de i18n).
  */
-
-/** A moeda do "precos em R$", tirada do formato da casa. */
-const currencyOf = (money: (cents: number) => string) =>
-  money(0).replace(/[\d\s.,\u00a0\u202f-]/g, "") || "R$";
 
 export function CatalogSearch() {
   const np = useNp();
@@ -51,16 +46,14 @@ export function CatalogSearch() {
       return;
     }
     if (!result.term || !result.list.length) return;
-    // So o que esta A VISTA no quadro (o "Mais N" esconde o resto): o destaque
-    // e o Enter nunca pegam um produto que o caixa nao ve.
-    const shownRows = document.querySelectorAll("#np-qboard [data-prod]").length;
-    const visible = shownRows ? result.list.slice(0, shownRows) : result.list;
+    // Todo resultado esta nos cartoes (a regiao rola): o destaque anda por todos.
+    const visible = result.list;
     if (event.key === "Enter") {
       event.preventDefault();
       const index = clamp(searchHighlight(visible, ui.hl), 0, visible.length - 1);
       const entry = result.list[index];
       const row =
-        [...document.querySelectorAll<HTMLElement>("#np-qboard [data-prod]")].find(
+        [...document.querySelectorAll<HTMLElement>(".npc-work [data-prod]")].find(
           (element) => element.dataset.prod === entry.product.id,
         ) ?? null;
       np.act.tapProduct(entry, row, qtyForProduct(entry.product.name, ui.query, result.qty));
@@ -82,7 +75,6 @@ export function CatalogSearch() {
   const caption = [
     t("novoPedido.catalog.count", { count: shown }),
     result.term && enterQty > 1 ? t("novoPedido.catalog.enterPuts", { count: enterQty }) : "",
-    t("novoPedido.catalog.prices", { currency: currencyOf(np.money) }),
   ].filter(Boolean);
 
   return (
