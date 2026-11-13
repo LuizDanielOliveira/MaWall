@@ -303,9 +303,10 @@ export type FocusTarget = string | readonly string[];
  * primeiro grupo visivel; sem grupos, o "Adicionar"; carregando, o "Voltar".
  */
 export const BUILD_FOCUS: FocusTarget = [
-  // Quadro (modo largo): o campo do sabor, como o prototipo; sem quadro, a faixa.
-  ".npq #np-flv-q",
-  ".npq [data-opt][tabindex='0']",
+  // A folha da montagem (>= 1280 px): o campo do sabor, como o prototipo; sem
+  // ele, a 1a opcao dos grupos menores.
+  ".npm #np-flv-q",
+  ".npm [data-opt][tabindex='0']",
   ".np-group:not([hidden]) [data-rv][tabindex='0']",
   ".np-group:not([hidden]) button",
   "#np-build-add",

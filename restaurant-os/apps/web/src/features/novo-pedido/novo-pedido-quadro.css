@@ -1049,68 +1049,6 @@
   flex: none;
 }
 
-/* Mesa na tela larga: o "Trocar" do cartao da mesa (a barra de passos saiu). */
-.np-who-sum .np-who-trocar {
-  flex: none;
-  margin-left: auto;
-  padding-left: 10px;
-  color: var(--ros-text);
-  font: 750 0.9375rem/1 var(--ros-font-ui);
-}
-
-/* A barra de cima do modal (cardapio, Conferir) com 72 px, como o #np-head do
-   prototipo; so no desenho novo (>= 1280 px, `data-novo`). */
-.np-modal.ds-modal[data-novo] .np-head {
-  min-height: 72px;
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-/* a montagem guardada na sacola */
-.np-line.np-held-line {
-  /* A coluna da sacola e flex: a linha guardada nunca encolhe abaixo do texto. */
-  flex: none;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 44px;
-  align-items: center;
-  gap: 4px;
-  min-height: 52px;
-  padding: 2px 4px 2px 12px;
-  border: 1px dashed var(--ros-brand);
-  border-radius: 12px;
-}
-
-/* A linha guardada cabe em 2 linhas (52 px, a altura das outras): o nome do
-   produto a 0,8125rem (13 px), o "Montando" a 0,875rem (14 px); a sacola guarda
-   as 4 linhas a vista. Nao e medida pelo encaixe: segue a fonte do sistema. */
-.np-held-nm {
-  min-width: 0;
-  color: var(--ros-text-soft);
-  font: 650 0.8125rem/1.2 var(--ros-font-ui);
-  letter-spacing: 0;
-}
-
-.np-held-nm b {
-  color: var(--ros-text);
-  font-size: 0.875rem;
-  font-weight: 750;
-}
-
-.np-link.np-held-resume {
-  min-height: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--ros-surface-soft);
-  color: var(--ros-text);
-  font: 750 0.9375rem/1 var(--ros-font-ui);
-  text-decoration: none;
-}
-
-.np-held-x {
-  width: 44px;
-  height: 44px;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .npq-top,

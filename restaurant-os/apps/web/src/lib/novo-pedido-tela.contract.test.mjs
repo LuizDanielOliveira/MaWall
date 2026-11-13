@@ -16,11 +16,11 @@ const SHEETS = {
   modal: read("../features/novo-pedido/novo-pedido.css"),
   entrega: read("../features/novo-pedido/entrega/novo-pedido-entrega.css"),
   mesa: read("../features/novo-pedido/mesa/novo-pedido-mesa.css"),
-  // As folhas do desenho novo (>= 1280 px, Comanda viva, 13/11/2026). A do
-  // Quadro (`novo-pedido-quadro.css`) fica de fora: sai inteira na Onda 3 e
-  // a folha da montagem que a substitui entra aqui no commit em que nasce.
+  // As folhas do desenho novo (>= 1280 px, Comanda viva, 13/11/2026): o
+  // cardapio, a casca e a montagem em folha (que substituiu o Quadro).
   cardapio: read("../features/novo-pedido/novo-pedido-cardapio.css"),
   casca: read("../features/novo-pedido/novo-pedido-casca.css"),
+  montagem: read("../features/novo-pedido/novo-pedido-montagem.css"),
 };
 const css = SHEETS.modal;
 

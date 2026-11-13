@@ -1,5 +1,4 @@
 import "./novo-pedido.css";
-import "./novo-pedido-quadro.css";
 import "./novo-pedido-casca.css";
 import {
   Suspense,
@@ -92,12 +91,12 @@ export type { NovoPedidoOutcome, NovoPedidoProps } from "./hooks/use-novo-pedido
 const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEntrega"));
 
 /**
- * A montagem chega sob demanda (Quadro do cardapio, 11/11/2026): o Quadro no
- * modo largo, o Builder paginado no retrato e no celular. O modal pede o da
- * vez assim que abre (o primeiro toque num produto nao espera a rede).
+ * A montagem chega sob demanda: a folha da Comanda viva (13/11/2026) de 1280 px
+ * para cima, o Builder paginado abaixo (modo largo, retrato e celular). O modal
+ * pede o da vez assim que abre (o primeiro toque num produto nao espera a rede).
  */
-const loadQuadro = () => import("./ui/Quadro").then((module) => ({ default: module.Quadro }));
-const Quadro = retryableLazyComponent(loadQuadro);
+const loadMontagem = () => import("./ui/Montagem").then((module) => ({ default: module.Montagem }));
+const Montagem = retryableLazyComponent(loadMontagem);
 const loadBuilder = () => import("./ui/Builder").then((module) => ({ default: module.Builder }));
 const Builder = retryableLazyComponent(loadBuilder);
 
@@ -189,7 +188,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   }, []);
   // A montagem da vez ja vem a caminho enquanto o operador olha o cardapio.
   useEffect(() => {
-    void (np.desenhoNovo ? loadQuadro() : loadBuilder()).catch(() => undefined);
+    void (np.desenhoNovo ? loadMontagem() : loadBuilder()).catch(() => undefined);
   }, [np.desenhoNovo]);
 
   useModalKeys({
@@ -250,16 +249,16 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     </Suspense>
   );
   let body;
-  // Quadro (modo largo): a montagem ocupa o modal inteiro, com a barra dela no
-  // topo; a sacola vira o botao que abre a gaveta.
-  const quadro = np.desenhoNovo && ui.view === "build" && Boolean(ui.build);
+  // Comanda viva (>= 1280 px): a montagem e uma folha que cobre o trilho e o
+  // cardapio; a comanda fica a vista ao lado (sem gaveta).
+  const folha = np.desenhoNovo && ui.view === "build" && Boolean(ui.build);
   const building = (
     <div className="np-empty" role="status">
       <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
       <span>{t("novoPedido.quadro.opening")}</span>
     </div>
   );
-  // A montagem e preguicosa (Quadro e Builder): o pedaco que nao chega (rede
+  // A montagem e preguicosa (Montagem e Builder): o pedaco que nao chega (rede
   // caida, aba velha depois de uma publicacao) mostra a barreira local com
   // "Tentar de novo" e "Voltar ao cardapio"; o modal segue vivo.
   const buildBarrier = (child: ReactNode) => (
@@ -274,8 +273,17 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       <Suspense fallback={building}>{child}</Suspense>
     </AjustesBoundary>
   );
-  if (quadro) {
-    body = buildBarrier(<Quadro />);
+  if (folha) {
+    body = (
+      <div className="np-body npc" data-folha="">
+        <section className="np-col npm-col" key={`b${ui.build?.productId}${ui.build?.editKey ?? ""}`}>
+          {buildBarrier(<Montagem />)}
+        </section>
+        <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
+          <Sacola />
+        </aside>
+      </div>
+    );
   } else if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
     body = (
       <div className="np-body np-body-full">
@@ -365,7 +373,6 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           data-mode={mode}
           data-channel={draft.channel}
           data-view={ui.view}
-          data-quadro={quadro ? "" : undefined}
           data-novo={np.desenhoNovo ? "" : undefined}
           role="dialog"
           aria-modal="true"
@@ -373,18 +380,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           aria-describedby={descriptionId}
           tabIndex={-1}
         >
-          {quadro ? (
-            <>
-              <h2 className="np-sr" id={titleId}>
-                {t("novoPedido.quadro.title", { name: np.productById.get(ui.build?.productId ?? "")?.name ?? "" })}
-              </h2>
-              <p id={descriptionId} className="np-sr">
-                {t("novoPedido.description")}
-              </p>
-            </>
-          ) : (
-            <Head titleId={titleId} descriptionId={descriptionId} />
-          )}
+          <Head titleId={titleId} descriptionId={descriptionId} />
           {body}
           {/* C7: o motivo do gesto engolido pelas travas, so para o leitor de tela (ver ui/nudge). */}
           <p className="np-sr" id="np-guard-live" aria-live="polite" data-msg={t("novoPedido.quadro.swallowed")} />
