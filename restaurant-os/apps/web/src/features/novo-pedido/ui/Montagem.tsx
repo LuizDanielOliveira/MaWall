@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, ChevronLeft, CornerDownLeft, Minus, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { api, type Modifier, type ModifierGroup, type Product } from "../../../lib/api";
-import { useNp, type BuildState } from "../np-context";
+import { BUILD_FOCUS, useNp, type BuildState } from "../np-context";
 import {
   activeOptions,
   blockedGroups,
@@ -181,6 +181,23 @@ export function Montagem() {
         null,
       );
   const halves = Boolean(pizza);
+  // B1: a lista pode trazer o grupo so como referencia; ate o detalhe chegar
+  // nao existe campo do sabor nem opcao. O foco espera na propria folha
+  // (`tabIndex=-1`, o "Voltar" nunca e o alvo) e vai a primeira escolha assim
+  // que ela existe. Quem andou com o Tab nesse meio fica onde esta.
+  const waiting = !detail && !boardGroup && !detailQuery.isError;
+  const { focus: focusTo } = np.act;
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waiting) {
+      waited.current = true;
+      return;
+    }
+    if (!waited.current) return;
+    waited.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body || active.matches(".npm")) focusTo(BUILD_FOCUS);
+  }, [waiting, focusTo]);
   const others = groups.filter((group) => group !== boardGroup);
   const style = boardGroup && !halves ? groupStyle(boardGroup) : "radio";
   // A regra do grupo principal ao lado da contagem ("obrigatorio · escolha 1",
@@ -1116,6 +1133,8 @@ export function Montagem() {
       className="npm"
       role="region"
       aria-labelledby="npm-title"
+      tabIndex={waiting ? -1 : undefined}
+      data-wait={waiting ? "" : undefined}
       data-halves={halves ? "" : undefined}
       onKeyDown={onRootKey}
       onClickCapture={(event) => guardEarly(event, paintedAt.current)}

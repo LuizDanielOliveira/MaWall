@@ -173,7 +173,7 @@ export function Builder() {
   useEffect(() => {
     if (!shown) return;
     const active = document.activeElement;
-    if (!active || active === document.body || active.id === "np-build-back") focus(BUILD_FOCUS);
+    if (!active || active === document.body || active.id === "np-build-back" || active.matches(".np-build")) focus(BUILD_FOCUS);
   }, [shown, focus]);
   const confirmRef = useRef<() => void>(() => undefined);
   const addRef = useRef<HTMLButtonElement | null>(null);
@@ -199,8 +199,17 @@ export function Builder() {
   );
 
   if (!detail) {
+    // Esperando o detalhe (sem erro), o foco fica na propria montagem, nunca
+    // no "Voltar"; o efeito acima o leva a primeira escolha quando ela chega.
+    const waiting = !detailQuery.isError;
     return (
-      <div className="np-build" role="region" aria-label={t("novoPedido.build.region", { name })}>
+      <div
+        className="np-build"
+        role="region"
+        aria-label={t("novoPedido.build.region", { name })}
+        tabIndex={waiting ? -1 : undefined}
+        data-wait={waiting ? "" : undefined}
+      >
         <div className="np-build-head">
           {back}
           <h3>{name}</h3>

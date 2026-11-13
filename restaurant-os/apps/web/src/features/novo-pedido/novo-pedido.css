@@ -1134,6 +1134,11 @@
   min-height: 0;
 }
 
+/* Esperando o detalhe, o foco mora na montagem inteira: sem anel nela. */
+.np-build[data-wait]:focus {
+  outline: none;
+}
+
 .np-build-head {
   display: flex;
   flex: none;

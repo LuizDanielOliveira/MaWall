@@ -38,6 +38,12 @@
   min-height: 0;
 }
 
+/* Esperando o detalhe, o foco mora na folha inteira (nao e um controle): sem
+   anel em volta dela; o "Abrindo" das opcoes ja diz que esta carregando. */
+.npm[data-wait]:focus {
+  outline: none;
+}
+
 /* ------------------------------ o topo ------------------------------ */
 
 .npm-h {

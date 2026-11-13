@@ -327,6 +327,10 @@ export const BUILD_FOCUS: FocusTarget = [
   ".np-group:not([hidden]) [data-rv][tabindex='0']",
   ".np-group:not([hidden]) button",
   "#np-build-add",
+  // A montagem esperando o detalhe (nada para escolher ainda): o foco fica
+  // nela, nunca no "Voltar".
+  ".npm[data-wait]",
+  ".np-build[data-wait]",
   "#np-build-back",
 ];
 
