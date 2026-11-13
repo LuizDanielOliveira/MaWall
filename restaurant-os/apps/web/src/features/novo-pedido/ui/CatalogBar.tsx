@@ -153,8 +153,22 @@ export function BrandButtons() {
   }
   const anchorId = draft.brandId && np.brands.some((brand) => brand.id === draft.brandId) ? draft.brandId : np.brands[0]?.id;
   const empty = !draft.lines.length;
+  // Nenhuma marca escolhida: a marca sai do 1o item (a regra de hoje). Os
+  // botoes ficam soltos e a legenda curta diz isso, ao lado e no leitor de tela.
+  const byFirst = !draft.brandId;
   return (
-    <div className="npc-brands" role="group" aria-label={t("novoPedido.brand.menu")}>
+    <div
+      className="npc-brands"
+      role="group"
+      aria-label={t("novoPedido.brand.menu")}
+      aria-describedby={byFirst ? "npc-brand-hint" : undefined}
+      data-first={byFirst ? "" : undefined}
+    >
+      {byFirst ? (
+        <span className="npc-brand-hint" id="npc-brand-hint" title={t("novoPedido.brand.byFirstHint")}>
+          {t("novoPedido.brand.byFirst")}
+        </span>
+      ) : null}
       {np.brands.map((brand, index) => {
         const on = draft.brandId === brand.id;
         return (

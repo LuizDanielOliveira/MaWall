@@ -71,6 +71,16 @@
   white-space: nowrap;
 }
 
+/* Nenhuma marca escolhida: a legenda curta "Pelo 1o item" antes dos botoes soltos. */
+.npc-brand-hint {
+  flex: none;
+  align-self: center;
+  padding: 0 4px 0 2px;
+  color: var(--ros-text-muted);
+  font: 650 0.8125rem / 1.2 var(--ros-font-ui);
+  white-space: nowrap;
+}
+
 /* Na Mesa: um botao parado, tracejado (todas as marcas). */
 .np-brand.np-static.npc-brand-all {
   flex: none;

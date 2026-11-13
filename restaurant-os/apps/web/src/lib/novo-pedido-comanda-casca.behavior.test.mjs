@@ -76,11 +76,16 @@ test("marcas em botoes: o 1o item trava a marca; trocar com itens confirma na fa
   assert.equal($$(".npc-brands button").length, 3);
   assert.ok($$(".npc-brands button").every((element) => element.getAttribute("aria-pressed") === "false"));
   assert.ok($("#np-brand") === $$(".npc-brands button")[0], "o #np-brand nao e o 1o botao");
+  // Nenhuma marca escolhida: a legenda curta "Pelo 1o item", lida pelo leitor de tela no grupo.
+  assert.equal($("#npc-brand-hint")?.textContent, "novoPedido.brand.byFirst");
+  assert.equal(group.getAttribute("aria-describedby"), "npc-brand-hint");
   await click(tile("X-Salada"));
   await click(tile("Coca-Cola Lata"));
   await settle();
   assert.equal(brandButton("Burger").getAttribute("aria-pressed"), "true", "o 1o item nao travou a marca");
   assert.ok($("#np-brand") === brandButton("Burger"), "o #np-brand nao seguiu a marca escolhida");
+  assert.ok(!$("#npc-brand-hint"), "a legenda do 1o item ficou com a marca escolhida");
+  assert.ok(!$(".npc-brands").hasAttribute("aria-describedby"));
   assert.equal(lines().length, 2);
 
   // Trocar para a Pizzaria tiraria o X-Salada: a faixa pergunta, nada muda ainda.
