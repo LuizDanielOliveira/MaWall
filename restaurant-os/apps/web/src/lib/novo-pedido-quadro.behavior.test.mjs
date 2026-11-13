@@ -1632,3 +1632,139 @@ test("R1 a montagem guardada ('Montando') aparece na comanda a vista enquanto ou
   assert.match($("[data-hold]").getAttribute("title") ?? $("[data-hold]").textContent, /Pizza Tradicional Grande/);
   await view.unmount();
 });
+
+/* ---- revisao independente da Comanda viva (grupos menores da folha) ---- */
+
+/** O grupo menor da folha pelo nome (a faixa `.npm-x`). */
+const faixa = (name) => $$(".npm-x").find((element) => element.querySelector(".npm-xh b")?.textContent === name);
+
+const BURGER_GRUPOS = () => {
+  const carnes = group(
+    "cn",
+    "Carne",
+    ["c1", "c2", "c3", "c4", "c5", "c6"].map((id) => option(id, `Carne ${id}`, 0)),
+    { isRequired: true, minSelected: 1, maxSelected: 1 },
+  );
+  const ponto = group("pt", "Ponto", [option("p1", "Mal passado", 0), option("p2", "Bem passado", 0)], { isRequired: true, minSelected: 1, maxSelected: 1 });
+  const adicionais = group(
+    "ad",
+    "Adicionais",
+    ["a1", "a2", "a3", "a4"].map((id) => option(id, `Adicional ${id}`, 0)),
+    { maxSelected: 3 },
+  );
+  const molhos = group(
+    "ml",
+    "Molhos",
+    ["m1", "m2", "m3"].map((id) => option(id, `Molho ${id}`, 0)),
+    { isRequired: true, minSelected: 2, maxSelected: 3 },
+  );
+  return product("bg", "Burger montado", 3000, { modifierGroups: [carnes, ponto, adicionais, molhos] });
+};
+
+test("grupo de varias escolhas segue aberto ate o maximo; o de escolha unica recolhe na escolha", async () => {
+  const np = setupNovoPedido({ products: [BURGER_GRUPOS(), COCA] });
+  const view = await np.open();
+  await click(tile("Burger montado"));
+  await waitFor(() => faixa("Adicionais"), "a folha do burger nao abriu");
+  const visible = (name) => faixa(name).querySelectorAll(".npm-o").length;
+  // "Adicionais ate 3": o 1o e o 2o toque nao recolhem.
+  await click($("#npm-o-a1"));
+  assert.ok(faixa("Adicionais").hasAttribute("data-open"), "o grupo de ate 3 recolheu no 1o toque");
+  assert.equal(visible("Adicionais"), 4);
+  await click($("#npm-o-a2"));
+  assert.ok(faixa("Adicionais").hasAttribute("data-open"), "o grupo de ate 3 recolheu no 2o toque");
+  // No maximo recolhe (so as escolhidas e o "Trocar").
+  await click($("#npm-o-a3"));
+  assert.ok(!faixa("Adicionais").hasAttribute("data-open"), "o grupo no maximo nao recolheu");
+  assert.equal(visible("Adicionais"), 3);
+  assert.ok(faixa("Adicionais").querySelector(".npm-more"), "o grupo recolhido sem o 'Trocar'");
+  // Obrigatorio de minimo 2: o 1o toque deixa o grupo aberto (e faltando).
+  await click($("#npm-o-m1"));
+  assert.ok(faixa("Molhos").hasAttribute("data-open"), "o obrigatorio de minimo 2 recolheu faltando");
+  assert.equal(visible("Molhos"), 3);
+  // Escolha unica: recolhe na escolha.
+  await click($("#npm-o-p1"));
+  assert.ok(!faixa("Ponto").hasAttribute("data-open"), "o grupo de escolha unica nao recolheu");
+  void np;
+  await view.unmount();
+});
+
+test("grupo recolhido: o 2 escolhe a 2a opcao do grupo, a 1a seta ja anda e o 'Trocar' do mouse poe o foco na escolhida", async () => {
+  const np = setupNovoPedido({ products: [BURGER_GRUPOS(), COCA] });
+  const view = await np.open();
+  await click(tile("Burger montado"));
+  await waitFor(() => faixa("Ponto"), "a folha do burger nao abriu");
+  await click($("#npm-o-p1"));
+  await waitFor(() => !faixa("Ponto").hasAttribute("data-open"), "o Ponto nao recolheu");
+  // O 2 com o foco no grupo recolhido escolhe a 2a do grupo (pelo modelo).
+  $("#npm-o-p1").focus();
+  await key($("#npm-o-p1"), { key: "2" });
+  await waitFor(() => $("#npm-o-p2")?.getAttribute("aria-checked") === "true", "o 2 nao escolheu a 2a opcao do grupo recolhido");
+  // A 1a seta no grupo recolhido abre e ja anda (marca o radio vizinho). O
+  // foco que a escolha manda ao proximo grupo que falta assenta antes.
+  await waitFor(() => !faixa("Ponto").hasAttribute("data-open"), "o Ponto nao recolheu de novo");
+  await settle(150);
+  $("#npm-o-p2").focus();
+  await key($("#npm-o-p2"), { key: "ArrowLeft" });
+  await waitFor(() => $("#npm-o-p1")?.getAttribute("aria-checked") === "true", "a 1a seta no grupo recolhido nao andou");
+  assert.ok(document.activeElement === $("#npm-o-p1"), "a seta nao levou o foco a vizinha");
+  // "Trocar" com o mouse (detail 1): o foco vai a escolhida, nunca fica no body.
+  await click($("#npm-o-p1"));
+  await waitFor(() => faixa("Ponto").querySelector(".npm-more"), "o Ponto nao mostrou o 'Trocar'");
+  await settle(150);
+  const change = faixa("Ponto").querySelector(".npm-more");
+  // O mouse poe o foco no proprio "Trocar" antes do clique (e ele some).
+  change.focus();
+  await act(async () => {
+    change.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  });
+  await waitFor(() => document.activeElement === $("#npm-o-p1"), "o 'Trocar' do mouse deixou o foco fora da escolhida");
+  void np;
+  await view.unmount();
+});
+
+test("com o foco na comanda, a montagem aberta ao lado nao recebe os digitos nem o PgDn; o grupo principal diz a regra", async () => {
+  const np = setupNovoPedido({ products: [BURGER_GRUPOS(), COCA] });
+  const view = await np.open();
+  await click(tile("Coca-Cola 2 litros"));
+  await click(tile("Burger montado"));
+  await waitFor(() => $("#np-flv-q"), "a folha do burger nao abriu");
+  // A regra do grupo principal ao lado da contagem (obrigatorio · escolha 1).
+  assert.match($(".npm-count").textContent, /novoPedido\.quadro\.req · novoPedido\.quadro\.one/);
+  const inComanda = $(".npk #np-note-btn");
+  assert.ok(inComanda, "a comanda nao esta a vista ao lado da montagem");
+  inComanda.focus();
+  const digit = new window.KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true });
+  await act(async () => {
+    inComanda.dispatchEvent(digit);
+  });
+  await settle(30);
+  assert.equal(digit.defaultPrevented, false, "o digito com o foco na comanda foi para a montagem");
+  assert.equal($("#np-flv-q").value, "", "o digito com o foco na comanda caiu na busca do sabor");
+  const page = new window.KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true });
+  await act(async () => {
+    inComanda.dispatchEvent(page);
+  });
+  assert.equal(page.defaultPrevented, false, "o PgDn com o foco na comanda rolou os sabores");
+  void np;
+  await view.unmount();
+});
+
+test("o X do topo com a montagem aberta poe o pedido em espera com a montagem guardada (nada se perde)", async () => {
+  const np = setupNovoPedido({ products: [BURGER_GRUPOS(), COCA] });
+  const view = await np.open();
+  await click(tile("Coca-Cola 2 litros"));
+  await click(tile("Burger montado"));
+  await waitFor(() => faixa("Ponto"), "a folha do burger nao abriu");
+  await click($("#npm-o-p2"));
+  await click($("#npm-o-a1"));
+  await click($("#np-close"));
+  assert.deepEqual(np.outcomes, [{ kind: "held" }]);
+  const [saved] = np.store.readHeld(OWNER);
+  assert.ok(saved, "o X nao guardou o pedido");
+  assert.match(saved.lines[0].name, /Coca-Cola 2 litros/);
+  assert.equal(saved.held?.length, 1, "a montagem aberta se perdeu no X");
+  assert.match(JSON.stringify(saved.held[0]), /p2/, "a escolha do Ponto se perdeu");
+  assert.match(JSON.stringify(saved.held[0]), /a1/, "o adicional se perdeu");
+  await view.unmount();
+});

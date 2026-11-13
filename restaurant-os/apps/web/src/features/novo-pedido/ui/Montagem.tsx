@@ -1,5 +1,6 @@
 import "../novo-pedido-montagem.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, ChevronLeft, CornerDownLeft, Minus, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { api, type Modifier, type ModifierGroup, type Product } from "../../../lib/api";
@@ -10,6 +11,7 @@ import {
   buildMissing,
   builderGroups,
   choicesOf,
+  countIn,
   groupMax,
   groupMin,
   groupStyle,
@@ -181,6 +183,17 @@ export function Montagem() {
   const halves = Boolean(pizza);
   const others = groups.filter((group) => group !== boardGroup);
   const style = boardGroup && !halves ? groupStyle(boardGroup) : "radio";
+  // A regra do grupo principal ao lado da contagem ("obrigatorio · escolha 1",
+  // "opcional · ate 3"): a mesma legenda dos grupos menores.
+  const boardRule =
+    !boardGroup || halves
+      ? ""
+      : [
+          groupMin(boardGroup) > 0 ? t("novoPedido.quadro.req") : t("novoPedido.quadro.opt"),
+          style === "radio" ? t("novoPedido.quadro.one") : groupMax(boardGroup) < Number.MAX_SAFE_INTEGER ? t("novoPedido.quadro.upTo", { count: groupMax(boardGroup) }) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
   const baseZero = Boolean(source && source.priceCents === 0 && groups.some((group) => groupMin(group) > 0));
   const boardOptions: Modifier[] = useMemo(
     () => (boardGroup ? (halves ? boardGroup.modifiers : activeOptions(boardGroup)) : []),
@@ -231,12 +244,19 @@ export function Montagem() {
   };
 
   /* -------------------- os grupos menores (recolhidos) -------------------- */
-  // Aberto: o que ainda nao tem escolha (o obrigatorio nasce aberto), ou o
-  // que o operador abriu ("Trocar", ou andando pelas setas). So desenho.
+  // Aberto: o que ainda nao tem escolha (o obrigatorio nasce aberto), o de
+  // varias escolhas enquanto nao chega ao maximo ("Adicionais ate 3" segue
+  // aberto depois do 1o toque), ou o que o operador abriu ("Trocar", ou
+  // andando pelas setas). So o de escolha unica recolhe na escolha.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const isSizeGroup = (group: ModifierGroup) => Boolean(pizza?.size && group.id === pizza.size.id);
   const chosenIn = (group: ModifierGroup) =>
-    pizza?.size && group.id === pizza.size.id ? (build.sizeId ? [build.sizeId] : []) : Object.keys(build.picks[group.id] ?? {});
-  const isOpen = (group: ModifierGroup) => Boolean(opened[group.id]) || !chosenIn(group).length;
+    isSizeGroup(group) ? (build.sizeId ? [build.sizeId] : []) : Object.keys(build.picks[group.id] ?? {});
+  const isOpen = (group: ModifierGroup) => {
+    if (opened[group.id] || !chosenIn(group).length) return true;
+    if (isSizeGroup(group) || groupStyle(group) === "radio") return false;
+    return countIn(build.picks, group.id) < groupMax(group);
+  };
   const setOpen = (id: string, open: boolean) => setOpened((current) => (Boolean(current[id]) === open ? current : { ...current, [id]: open }));
 
   /* ------------------------------- o foco ------------------------------- */
@@ -354,7 +374,14 @@ export function Montagem() {
     const active = document.activeElement as HTMLElement | null;
     const strip = active?.closest<HTMLElement>(".npm-opts");
     if (strip) {
-      strip.querySelectorAll<HTMLButtonElement>(".npm-o")[n - 1]?.click();
+      // Pelo modelo (o N-esimo do grupo), nunca pelo que esta a vista: no
+      // grupo recolhido so a escolhida aparece e o 2 nao achava nada.
+      const id = strip.getAttribute("aria-labelledby")?.replace(/^npm-x-/, "");
+      const group = others.find((item) => item.id === id);
+      const option = group ? activeOptions(group)[n - 1] : null;
+      if (!group || !option) return;
+      if (isSizeGroup(group)) pickSize(option.id);
+      else chooseOption(group, option, 1, `#npm-o-${option.id}`);
       return;
     }
     if (boardGroup) {
@@ -751,6 +778,7 @@ export function Montagem() {
       />
       <span className="npm-count">
         {t(halves ? "novoPedido.catalog.flavors" : "novoPedido.catalog.choices", { count: boardOptions.length })}
+        {boardRule ? ` · ${boardRule}` : null}
       </span>
       {query ? (
         <button
@@ -930,12 +958,16 @@ export function Montagem() {
           aria-labelledby={`npm-x-${group.id}`}
           onKeyDown={(event) => {
             if (event.key.startsWith("Arrow")) {
-              setOpen(group.id, true);
+              // Recolhido: abre ja (as vizinhas entram na tela) e a mesma
+              // seta anda; antes a 1a seta so abria.
+              if (!open) flushSync(() => setOpen(group.id, true));
               arrowMove(event);
             }
           }}
         >
-          {visible.map((option, i) => {
+          {visible.map((option) => {
+            // O numero da tecla e o do grupo inteiro (o 1-9 escolhe pelo modelo).
+            const i = options.indexOf(option);
             const on = chosen.includes(option.id);
             const tab = (chosen.length ? chosen[0] === option.id : i === 0) ? 0 : -1;
             const rest = pre ? option.name.slice(pre.length).trim() || option.name : option.name;
@@ -976,10 +1008,12 @@ export function Montagem() {
               className="npm-more"
               aria-label={t("novoPedido.quadro.changeAria", { group: group.name })}
               aria-expanded={false}
-              onClick={(event) => {
+              onClick={() => {
                 setOpen(group.id, true);
+                // O foco vai a escolhida tambem no clique do mouse: no body, o
+                // Enter seguinte confirmaria a montagem sem o operador querer.
                 const id = chosen[0] ?? options[0]?.id;
-                if (id && event.detail === 0) np.act.focus(`#npm-o-${id}`);
+                if (id) np.act.focus(`#npm-o-${id}`);
               }}
             >
               {t("novoPedido.quadro.change", { count: Math.max(0, options.length - 1) })}
