@@ -3,6 +3,8 @@ import { ExitPresence } from "../../ui/exit-presence";
 import { useTranslation } from "react-i18next";
 import type { Order } from "../../lib/api";
 import { OrderCard } from "./OrderCard";
+import { TicketRow } from "./TicketRow";
+import type { QueueRow } from "./orders-queue-tickets";
 import type { OrderGroupKey } from "./orders-next-action";
 import { GROUP_ORDER } from "./orders-queue";
 import { getOrderScheduledStart } from "./orders.utils";
@@ -44,13 +46,41 @@ export type OrdersListGroup = {
   total: number;
   /** Prazo mais curto do grupo (ISO), quando ha algum correndo. */
   deadline?: string | null;
+  /**
+   * As linhas do grupo com os PEDIDOS DO LINK que ainda esperam aceite (Onda
+   * 2), na ordem do grupo (`withTicketRows`). Ausente = so os pedidos.
+   */
+  rows?: QueueRow[];
 };
 
+/** As linhas do grupo: pedidos e tickets, ou so os pedidos. */
+function groupRows(group: OrdersListGroup): QueueRow[] {
+  return (
+    group.rows ??
+    group.orders.map((order) => ({ kind: "order" as const, id: order.id, order }))
+  );
+}
+
+/*
+ * O FLIP e a saida contam linha por id e status. O ticket nao tem status de
+ * pedido: ele espera decisao, como o rascunho, e nunca muda de status enquanto
+ * e ticket (no aceite ele SAI e o pedido ENTRA, com outro id).
+ */
+function motionRow(row: QueueRow) {
+  return row.kind === "order"
+    ? row.order
+    : { id: row.id, status: "DRAFT" as const };
+}
+
 const ORDER_PRESENCE_ATTRIBUTES = ["data-flip-id"];
+
+function noop() {}
 
 export function OrdersList({
   groups,
   selectedOrderId,
+  selectedTicketId = null,
+  ticketFailures,
   now,
   loading,
   scheduledByOrderId,
@@ -64,9 +94,14 @@ export function OrdersList({
   settled = true,
   onToggleDone,
   onSelect,
+  onSelectTicket,
 }: {
   groups: OrdersListGroup[];
   selectedOrderId: string | null;
+  /** O ticket do link aberto na coluna da acao (id do TICKET). */
+  selectedTicketId?: string | null;
+  /** A decisao que falhou, por id do TICKET (fica na linha dele). */
+  ticketFailures?: ReadonlyMap<string, string>;
   now: number;
   loading: boolean;
   /**
@@ -109,6 +144,8 @@ export function OrdersList({
   /** A porta do grupo recolhido. Ausente = sem porta (a aba ja e o grupo). */
   onToggleDone?: () => void;
   onSelect: (orderId: string) => void;
+  /** Abre o ticket do link na coluna da acao. */
+  onSelectTicket?: (ticketId: string) => void;
 }) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement>(null);
@@ -120,11 +157,11 @@ export function OrdersList({
 
   /** O que cada grupo REALMENTE monta: recolhido nao monta linha. */
   const rowsOf = (group: OrdersListGroup) =>
-    group.key === "concluidos" && !doneExpanded ? [] : group.orders;
+    group.key === "concluidos" && !doneExpanded ? [] : groupRows(group);
 
   const motionGroups = visible
     .filter((group) => group.total > 0)
-    .map((group) => ({ key: group.key, rows: rowsOf(group) }));
+    .map((group) => ({ key: group.key, rows: rowsOf(group).map(motionRow) }));
   useOrdersRowFlip(listRef, {
     groups: motionGroups,
     layoutKey: `${layoutKey}|${doneExpanded ? "open" : "closed"}`,
@@ -154,8 +191,9 @@ export function OrdersList({
      * Grupo sem linha carregada (o total veio do servidor, as linhas estao
      * na pagina 2 dele) fica na PRIMEIRA pagina da coluna, onde sempre esteve.
      */
-    const firstLoaded = visible.find((group) => rowsOf(group).length > 0)
-      ?.orders[0]?.id;
+    const firstLoaded = visible
+      .map((group) => rowsOf(group))
+      .find((rows) => rows.length > 0)?.[0]?.id;
     const onFirstPage =
       !visibleIds || firstLoaded === undefined || visibleIds.has(firstLoaded);
 
@@ -167,7 +205,7 @@ export function OrdersList({
           const collapsed = done && !doneExpanded;
           const rows = rowsOf(group);
           const shown = visibleIds
-            ? rows.filter((order) => visibleIds.has(order.id))
+            ? rows.filter((row) => visibleIds.has(row.id))
             : rows;
           if (visibleIds && shown.length === 0 && (rows.length > 0 || !onFirstPage)) {
             return null;
@@ -216,7 +254,21 @@ export function OrdersList({
 
               {shown.length > 0 && (
                 <div className="orders-group-rows">
-                  {shown.map((order) => (
+                  {shown.map((row) => {
+                    if (row.kind === "ticket") {
+                      return (
+                        <TicketRow
+                          key={row.id}
+                          entry={row.entry}
+                          selected={selectedTicketId === row.entry.ticket.id}
+                          now={now}
+                          failure={ticketFailures?.get(row.entry.ticket.id) ?? null}
+                          onSelect={onSelectTicket ?? noop}
+                        />
+                      );
+                    }
+                    const order = row.order;
+                    return (
                     <OrderCard
                       key={order.id}
                       order={order}
@@ -231,7 +283,8 @@ export function OrdersList({
                       disputeDeadlineByOrderId={disputeDeadlineByOrderId}
                       onSelect={onSelect}
                     />
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

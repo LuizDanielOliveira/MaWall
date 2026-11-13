@@ -11,6 +11,7 @@ import {
 import { formatPhone } from "../model/phone";
 import { Pager } from "./bits";
 import { Falta, LineRow, PayStatus, Primary, Removed } from "./Sacola";
+import { HeldRow, HeldUndo } from "./Montando";
 import { payText, feeLabel } from "./pay-text";
 import { markPriceBelow, type PriceBelowCache } from "./price-below";
 import { addressOf, composeAddress, quoteReady } from "../model/entrega";
@@ -191,6 +192,29 @@ export function Conferir() {
     rows.push(
       <div data-pg="" key={`rm${ui.removed.line.key}`}>
         <Removed id="np-undo-full" />
+      </div>,
+    );
+  }
+  // Quadro: as montagens guardadas aparecem aqui tambem, com Retomar e o X
+  // (o pedido nao sai com elas; o Conferir nunca vira beco sem saida).
+  (draft.held ?? []).forEach((held, index) => {
+    if (ui.heldUndo && ui.heldUndo.index === index) {
+      rows.push(
+        <div data-pg="" key={`hu${ui.heldUndo.at}`}>
+          <HeldUndo />
+        </div>,
+      );
+    }
+    rows.push(
+      <div data-pg="" key={`h${held.key}`}>
+        <HeldRow held={held} />
+      </div>,
+    );
+  });
+  if (ui.heldUndo && ui.heldUndo.index >= (draft.held ?? []).length) {
+    rows.push(
+      <div data-pg="" key={`hu${ui.heldUndo.at}`}>
+        <HeldUndo />
       </div>,
     );
   }

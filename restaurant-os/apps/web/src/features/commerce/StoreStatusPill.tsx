@@ -4,7 +4,10 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../auth/use-auth";
-import { sectionAllowsAction } from "../../lib/section-access.js";
+import {
+  sectionAllowsAction,
+  sectionAllowsQuery,
+} from "../../lib/section-access.js";
 import { formatTime } from "../../ui/formatters";
 import { OrdersDisclosure } from "../../components/orders/OrdersDisclosure";
 import { adminOpenState } from "../../lib/storefront-availability";
@@ -70,6 +73,33 @@ export function StoreStatusPill({ token, canReview }: Props) {
   const pausedUntil = storeHours.data?.pause?.until ?? null;
   const pausedReason = storeHours.data?.pause?.reason ?? null;
 
+  /*
+   * SEM GRADE, QUEM ABRE A LOJA E O TURNO (Onda 2, 4d). O servidor so aceita
+   * pedido de filial sem horario cadastrado com um turno ABERTO
+   * (`decideStoreOpen`); a pilula dizia "Recebendo pedidos" com o turno
+   * fechado. Le o turno pela MESMA chave do chip do cabecalho
+   * (`["shift-current"]`, invalidada pelo realtime): com o chip montado, nenhuma
+   * requisicao a mais. Sem `shift.view`, nao consulta e nao afirma.
+   */
+  const hours = storeHours.data;
+  const scheduleCashier =
+    Boolean(hours) &&
+    !pausedUntil &&
+    (!Array.isArray(hours?.windows) ||
+      adminOpenState(hours!, new Date()).kind === "cashier");
+  const canViewShift = sectionAllowsQuery("orders", "shift-current", {
+    permissions: user?.permissions ?? [],
+  });
+  const shift = useQuery({
+    queryKey: ["shift-current"],
+    queryFn: () => api.shiftCurrent(token as string),
+    enabled: Boolean(token) && canReview && canPause && canViewShift && scheduleCashier,
+    // Sem refetchInterval, como o chip: o realtime ja invalida a chave.
+    retry: false,
+  });
+  const shiftOpen =
+    canViewShift && shift.data?.shift?.status === "OPEN";
+
   const pause = useMutation({
     mutationFn: (minutes: number) => {
       // A autoridade e reconferida no instante da chamada, e nao so quando a
@@ -102,13 +132,16 @@ export function StoreStatusPill({ token, canReview }: Props) {
    * O catalogo nucleo nao tem frase de "fechada", entao a pilula nao afirma
    * estado: oferece a pausa, como no erro de leitura, com o ponto neutro.
    */
-  const hours = storeHours.data;
   const closedBySchedule =
     Boolean(hours) &&
     !pausedUntil &&
     Array.isArray(hours?.windows) &&
     adminOpenState(hours!, new Date()).kind === "closed";
-  const known = Boolean(storeHours.data) && !closedBySchedule;
+  // Sem grade e sem turno aberto (ou sem poder ver o turno, ou lendo ainda):
+  // o mesmo estado neutro do fechado por horario.
+  const closedByShift = scheduleCashier && !shiftOpen;
+  const known =
+    Boolean(storeHours.data) && !closedBySchedule && !closedByShift;
   const label = !known
     ? t("orders.storefrontInbox.pauseAction")
     : pausedUntil

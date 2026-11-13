@@ -26,8 +26,9 @@ const FILES = [
   "../components/inventory/GuidedRecipeDialog.tsx",
   "../features/commerce/StorefrontAlert.tsx",
   "../components/menu/StationsCenter.tsx",
-  "../features/commerce/StorefrontInbox.tsx",
   "../features/commerce/StoreStatusPill.tsx",
+  "../components/orders/TicketRow.tsx",
+  "../components/orders/StorefrontTicketSheet.tsx",
   "../app/settings-context.tsx",
 ];
 

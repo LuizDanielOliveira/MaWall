@@ -1,6 +1,56 @@
 // Route-only copy. Shared payment and notification labels remain in core.
 const billing = {
   billing: {
+    // The bill discount with the manager (11/11/2026): messages of up to 2 lines.
+    discountFlow: {
+      reasons: {
+        courtesy: "Courtesy",
+        houseError: "House error",
+        regular: "Regular customer",
+        other: "Other",
+      },
+      noteAria: "Discount note",
+      noteOptional: "Note (optional)",
+      noteRequired: "What is the reason? (required)",
+      alone: "On your own up to {{amount}}. Above, with the manager.",
+      alonePct: "On your own up to {{amount}} ({{pct}}% of the items). Above, with the manager.",
+      off: "The store turned discounts off (Settings › Financial).",
+      askManager: "Ask the manager · {{amount}}",
+      what: "Discount of {{amount}} · {{why}}",
+      loadingManager: "Opening the manager confirmation…",
+      amountRequired: "Type the discount amount.",
+      applied: "Discount of {{amount}} applied · {{why}}.",
+      appliedBy: "Discount of {{amount}} applied · {{why}} · approved by {{name}}.",
+      removed: "Discount removed.",
+      approvalExpired: "The manager approval expired. They confirm again.",
+      managerOnly: "This discount needs the manager, on their device.",
+      stepUp: "You still need to confirm with your app code.",
+      noPerm: "Your user cannot give discounts: call the cashier or the manager.",
+      why: {
+        limit: "Over {{pct}}% of the items.",
+        high: "{{cap}} or more.",
+        deny: "No discount permission.",
+        force: "The server asked for the manager.",
+      },
+      problem: {
+        reason: "Pick the discount reason.",
+        noteShort: "With Other, write the reason (3 to 60 letters).",
+        noteLong: "The note goes up to 60 letters.",
+      },
+      refused: {
+        percentMismatch: "The discount % did not match the bill. Check the amount.",
+        overItems: "The discount is above the items total.",
+        surchargeReserved: "That name belongs to the delivery fee.",
+        feeInvalid: "Delivery fee out of range.",
+        servicePercent: "Service goes from 0 to 20%.",
+        serviceTableOnly: "Service only changes on a table bill.",
+        discount: "The discount did not match the bill. Check the amount.",
+        disabled: "The store turned discounts off.",
+        surcharge: "The surcharge was refused.",
+        reason: "The discount reason is missing.",
+        fee: "The delivery fee was refused.",
+      },
+    },
     receiptReview: {
       title: "Reported receipts",
       description:

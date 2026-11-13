@@ -35,6 +35,8 @@ import { OPTION_GRID, optionLayout, type OptionText } from "../model/option-layo
 import { Money, Pager } from "./bits";
 import { sheetFont, tabular, textWidth } from "./text-measure";
 import { roveKeys } from "./rove";
+import { MAX_LINES } from "../model/draft";
+import { eventTime } from "../hooks/gesture-time";
 
 /*
  * A MONTAGEM DO ITEM, no lugar do cardapio (nunca modal sobre modal).
@@ -83,7 +85,8 @@ let paintedAt = Number.POSITIVE_INFINITY;
  */
 function guardEarly(event: MouseEvent<HTMLElement>) {
   if (event.detail === 0) return;
-  if (performance.now() - paintedAt >= OPEN_GUARD_MS) return;
+  // Hora do EVENTO contra a da pintura (ver gesture-time).
+  if (eventTime(event.nativeEvent) - paintedAt >= OPEN_GUARD_MS) return;
   const button = (event.target as HTMLElement).closest("button");
   if (!button || !event.currentTarget.contains(button)) return;
   event.preventDefault();
@@ -97,6 +100,12 @@ const gapOf = (element: Element, fallback: number) =>
 export function Builder() {
   const np = useNp();
   const { t, ui, setUi } = np;
+  // O pedaco chegou pela rede (1a abertura, ou o "Tentar de novo" da barreira):
+  // o foco que esperava por ele e cumprido agora (C3b), nunca cai no body.
+  const { flushFocus } = np.act;
+  useLayoutEffect(() => {
+    flushFocus();
+  }, [flushFocus]);
   const build = ui.build as BuildState;
   const listed = np.productById.get(build.productId);
   const detailQuery = useQuery({
@@ -130,6 +139,9 @@ export function Builder() {
     if (!groups.length && !build.editKey) {
       // Produto com grupos todos inativos: nao ha o que escolher.
       setUi({ build: { ...build, seeded: true } });
+      // Produto so com grupos INATIVOS: entra direto, como o ladrilho simples.
+      // Decisao (12/11, C12): o duplo clique no ladrilho poe 2 unidades, igual
+      // ao ladrilho simples na producao (cada toque poe um).
       np.act.confirmBuild([], detail, null);
       return;
     }
@@ -313,16 +325,23 @@ function BuildFoot({
           : { text: t("novoPedido.build.next", { group: lack.group.name }), back: false, page: target };
     }
   }
+  // Sacola cheia (R4): o Adicionar nao fecha; o motivo aparece AQUI, junto
+  // dele, em qualquer produto (no retrato a sacola esta em outra aba).
+  // So o aviso da sacola cheia, e so enquanto ela estiver cheia (C6): nada de
+  // resposta da busca do Quadro grudando aqui depois de encolher a tela.
+  const full = !lack && build.hint?.kind === "full" && np.draft.lines.length >= MAX_LINES ? t("novoPedido.catalog.warnFull") : "";
   return (
     <div className="np-build-foot">
-      <p className="np-falta" role="status" data-ok={lack ? undefined : ""}>
-        {lack ? <AlertTriangle size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
+      <p className="np-falta" role="status" data-ok={lack || full ? undefined : ""} id="np-build-falta">
+        {lack || full ? <AlertTriangle size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
         <span className="np-one">
-          {lack
-            ? t("novoPedido.build.missing", { what: lackText })
-            : build.editKey
-              ? t("novoPedido.build.readyEdit")
-              : t("novoPedido.build.ready")}
+          {full
+            ? full
+            : lack
+              ? t("novoPedido.build.missing", { what: lackText })
+              : build.editKey
+                ? t("novoPedido.build.readyEdit")
+                : t("novoPedido.build.ready")}
         </span>
       </p>
       <span className="np-step" role="group" aria-label={t("novoPedido.build.qty")}>
@@ -752,7 +771,8 @@ function PizzaBody({
   });
 
   const flavorHint =
-    build.hint && build.hint.kind !== "max"
+    // A dica de texto (sacola cheia) mora no rodape, junto do Adicionar.
+    build.hint && build.hint.kind !== "max" && build.hint.kind !== "text" && build.hint.kind !== "full"
       ? build.hint.kind === "max2"
         ? t("novoPedido.build.hintMax2")
         : build.hint.kind === "same"

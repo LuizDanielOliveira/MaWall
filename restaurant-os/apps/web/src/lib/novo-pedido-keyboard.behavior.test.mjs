@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, builder, button, clearHeld, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O TECLADO DO "NOVO PEDIDO" (W1, 08/11/2026).
@@ -125,9 +125,9 @@ test("B1: Enter na busca abre a montagem com o foco nela, nunca no body", async 
   search.focus();
   await input(search, "smash");
   await key(search, { key: "Enter" });
-  await waitFor(() => $(".np-build"), "a montagem nao abriu");
+  await waitFor(builder, "a montagem nao abriu");
   await waitFor(
-    () => document.activeElement !== document.body && $(".np-build")?.contains(document.activeElement),
+    () => document.activeElement !== document.body && builder()?.contains(document.activeElement),
     "o foco ficou fora da montagem",
   );
   assert.notEqual(document.activeElement?.id, "np-build-back", "o foco parou no Voltar com as escolhas na tela");

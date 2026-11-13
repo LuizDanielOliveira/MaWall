@@ -11,6 +11,8 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
+  // +1 em `total` e `explicitSkip`: `POST /webhooks/providers/99food`, o
+  // webhook assinado da 99Food (SIGNED_CALLBACK, como os do iFood).
   // +3 em `total`, +2 em `required`: editar e cancelar o pedido ja feito
   // (`POST /orders/:id/amend` e `/void`, 06/11/2026) e a previa da edicao,
   // `READ_ONLY_POST` explicito.
@@ -565,7 +567,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Juncao de 11/11/2026 (main com o "Criar produto e vincular"): 442 + 1 =
   // 443 em `total`, 348 + 1 = 349 em `required`, 94 em `explicitSkip`; sha
   // repinado na juncao.
-  total: 443,
+  // Juncao de 13/11/2026 (main com o webhook da 99Food): 443 + 1 = 444 em
+  // `total`, 349 em `required`, 94 + 1 = 95 em `explicitSkip`; sha repinado
+  // na juncao.
+  total: 444,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -627,10 +632,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
   required: 349,
-  explicitSkip: 94,
+  explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '0f69705799664d95a646370f0c99bc28b04e819005030760817aa2c2f81f085c',
+  sha256: '5478670494ebb14fdf5888a53006ec59a227a4e0f3f4e2386fd70f041068533c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -816,6 +821,9 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /v1/storefront/accounts/:id/reset-access': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
+  // Webhook da 99Food: mesma classe do iFood — corpo cru autenticado por
+  // assinatura do parceiro e dedupe pelo recibo de ingestao.
+  'POST /webhooks/providers/99food': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood/:publicId': 'SIGNED_CALLBACK',
 } as const;

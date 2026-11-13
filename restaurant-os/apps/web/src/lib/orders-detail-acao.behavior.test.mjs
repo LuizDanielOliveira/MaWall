@@ -326,7 +326,10 @@ test("atrasado + disputa + cancelamento do cliente: um lider (o prazo mais proxi
   assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0);
   const atraso = findRecorded(temClasse("order-action-late"));
   assert.ok(atraso, "o atraso sumiu da coluna");
-  assert.match(String(atraso.props.children), new RegExp(i18n.t("orders.card.late")));
+  assert.ok(
+    textOf(markup).includes(`${i18n.t("orders.card.late")} · `),
+    "a linha do atraso nao diz 'Atrasado · ha N min'",
+  );
 });
 
 test("sem permissao para a disputa: nota de bloqueio e o proximo passo lidera", async () => {
@@ -382,7 +385,7 @@ test("aguardando aceite: Aceitar e o unico lider", async () => {
   assert.ok(JSON.stringify(unicos[0].props.children).includes(i18n.t("orders.review.accept")));
 });
 
-test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em' (A3)", async () => {
+test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em'; o numero grande e o do proximo passo (A3, 4b)", async () => {
   const markup = await painel(
     pedido({ sentAt: ago(9), createdAt: ago(10) }),
     logistica({ dispute: disputaAberta({ expiresAt: ago(1) }) }),
@@ -390,7 +393,10 @@ test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em' (A3)", as
   const text = textOf(markup);
   assert.ok(!text.includes(i18n.t("orders.detail.lead.acceptIn")), "o prazo da disputa saiu como prazo de aceite");
   assert.ok(!text.includes(i18n.t("orders.row.overdue")));
-  assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0);
+  // 4b: a disputa vencida nao pede mais decisao; o relogio da fila volta.
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "a disputa venceu e o numero grande continuou sumido");
+  assert.ok(text.includes(i18n.t("orders.detail.lead.readySince")), "o numero grande nao e o 'Pronto ha' do proximo passo");
 });
 
 test("pronto e atrasado: o numero grande tem o tom de perigo da fila (A4)", async () => {
@@ -520,4 +526,438 @@ test("R2: aguardando aceite nao oferece conferir coleta nem confirmar entrega; a
   );
   assert.ok(textOf(aceito).includes(i18n.t("orders.channelLogistics.checkPickup")));
   assert.ok(textOf(aceito).includes(i18n.t("orders.channelLogistics.confirmDelivery")));
+});
+
+/*
+ * 4a (D4): A PRACA POR ITEM no papel so quando o pedido passa por mais de uma.
+ * A regra antiga (B8) escondia o selo inteiro com os itens na mesma situacao,
+ * e a praca ia junto. Le-se o texto do bloco dos itens no markup.
+ */
+const itensDoPapel = (markup) => {
+  const de = markup.indexOf('class="order-detail-items"');
+  assert.ok(de >= 0, "o papel nao tem a lista de itens");
+  return textOf(markup.slice(de, markup.indexOf("</section>", de)));
+};
+const itemNa = (id, station, status = "SENT") => ({
+  ...item(id),
+  status,
+  product: { name: `Produto ${id}`, kitchenStation: { name: station } },
+});
+const ticketDa = (id, name, type) => ({
+  id, status: "IN_PREPARATION", createdAt: ago(9), kitchenStation: { name, type },
+});
+
+test("4a: duas pracas e todos os itens enviados: cada item diz a praca, nenhum diz 'Enviado'", async () => {
+  const markup = await painel(
+    pedido({
+      status: "IN_PREPARATION",
+      items: [itemNa("a", "Cozinha"), itemNa("b", "Bar")],
+      kitchenTickets: [ticketDa("k1", "Cozinha", "KITCHEN"), ticketDa("k2", "Bar", "BAR")],
+    }),
+    logistica(),
+  );
+  const itens = itensDoPapel(markup);
+  assert.ok(itens.includes("Produto a Cozinha"), "o item da cozinha perdeu a praca");
+  assert.ok(itens.includes("Produto b Bar"), "o item do bar perdeu a praca");
+  assert.ok(!itens.includes(i18n.t("orders.itemStatus.sent")), "a situacao repetida voltou ao papel");
+  // E nenhuma regra da folha esconde o selo por item (a B8 levava a praca).
+  const { readFileSync } = await import("node:fs");
+  const folha = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  assert.ok(!folha.includes("data-uniform-status"), "a folha ainda esconde o selo por item");
+});
+
+test("4a: uma praca so: nenhum selo por item", async () => {
+  const markup = await painel(
+    pedido({
+      status: "IN_PREPARATION",
+      items: [itemNa("a", "Cozinha"), itemNa("b", "Cozinha")],
+      kitchenTickets: [ticketDa("k1", "Cozinha", "KITCHEN")],
+    }),
+    logistica(),
+  );
+  const itens = itensDoPapel(markup);
+  assert.ok(!itens.includes("Cozinha"), "com uma praca so, a praca repete em cada item");
+  assert.ok(!itens.includes(i18n.t("orders.itemStatus.sent")));
+});
+
+test("4a: situacoes diferentes em duas pracas: 'Pronto · Bar' e 'Em preparo · Cozinha'", async () => {
+  const markup = await painel(
+    pedido({
+      status: "IN_PREPARATION",
+      items: [itemNa("a", "Cozinha", "IN_PREPARATION"), itemNa("b", "Bar", "READY")],
+      kitchenTickets: [ticketDa("k1", "Cozinha", "KITCHEN"), ticketDa("k2", "Bar", "BAR")],
+    }),
+    logistica(),
+  );
+  const itens = itensDoPapel(markup);
+  assert.ok(itens.includes(`${i18n.t("orders.itemStatus.ready")} · Bar`));
+  assert.ok(itens.includes(`${i18n.t("orders.itemStatus.inPreparation")} · Cozinha`));
+});
+
+/*
+ * ITEM 1a: o rotulo do cancelamento na coluna da acao tem o tom do prototipo
+ * por estado, nunca o azul de informacao. O chip leva o estado cru.
+ */
+test("1a: o chip do cancelamento leva o estado, e a coluna pinta alerta ou perigo, sem azul", async () => {
+  const { readFileSync } = await import("node:fs");
+  await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({
+      cancellation: {
+        state: "REQUESTED", requestedAt: ago(2), requestedByName: "Luiz",
+        reason: "Item indisponivel", cancellationCode: "501", partnerReason: null, canReopen: false,
+      },
+    }),
+  );
+  const chip = findRecorded(temClasse("channel-cancellation-chip"));
+  assert.ok(chip, "o chip nao montou");
+  assert.equal(chip.props["data-state"], "REQUESTED");
+
+  const folha = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  )
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const regras = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, seletor, corpo]) => ({
+    seletor: seletor.trim(),
+    corpo,
+  }));
+  const daColuna = regras.filter(
+    ({ seletor }) => seletor.includes(".order-action") && seletor.includes(".channel-cancellation-chip"),
+  );
+  for (const { seletor, corpo } of daColuna) {
+    assert.ok(!/--ros-info/.test(corpo), `${seletor} pinta o rotulo de azul`);
+  }
+  const tomDe = (estado) =>
+    daColuna.find(({ seletor }) => seletor.includes(`[data-state="${estado}"]`))?.corpo ?? "";
+  for (const estado of ["REQUESTED", "UNCONFIRMED_BY_PARTNER", "NOT_DELIVERED_TO_PARTNER"]) {
+    assert.match(tomDe(estado), /color:\s*var\(--ros-warning-strong\)/, `${estado} sem o tom de alerta`);
+  }
+  for (const estado of ["REFUSED_BY_PARTNER", "CANCELLED_BY_PARTNER"]) {
+    assert.match(tomDe(estado), /color:\s*var\(--ros-danger-strong\)/, `${estado} sem o tom de perigo`);
+  }
+});
+
+/*
+ * ITEM 1b: o estado do cancelamento e dito UMA vez na coluna (o rotulo); a
+ * hora vai na linha de quem pediu; "Reabrir pedido" lidera em tinta.
+ */
+const colunaDaAcao = (markup) => {
+  const de = markup.indexOf('class="order-action"');
+  assert.ok(de >= 0, "a coluna da acao nao montou");
+  return textOf(markup.slice(de));
+};
+const vezes = (texto, trecho) => texto.split(trecho).length - 1;
+const cancelamento = (extra = {}) => ({
+  state: "REQUESTED", requestedAt: ago(2), requestedByName: "Luiz",
+  reason: "Item indisponivel", cancellationCode: "501", partnerReason: null, canReopen: false,
+  ...extra,
+});
+
+test("1b: cancelamento pedido ao iFood e dito uma vez; 'Pedido por Luiz · HH:MM' e o motivo ficam", async () => {
+  const { formatOrderTime } = await import("../components/orders/orders.utils.ts");
+  const requestedAt = ago(2);
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({ cancellation: cancelamento({ requestedAt }) }),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.equal(vezes(coluna, i18n.t("orders.channelCancel.chip.requested")), 1, "o estado do cancelamento repetido na coluna");
+  assert.ok(
+    coluna.includes(`${i18n.t("orders.channelCancel.requestedBy", { name: "Luiz" })} · ${formatOrderTime(requestedAt)}`),
+    "quem pediu perdeu a hora",
+  );
+  assert.ok(coluna.includes(i18n.t("orders.channelCancel.requestedReason", { reason: "Item indisponivel" })));
+  assert.ok(coluna.includes(i18n.t("orders.detail.path.cancelRequested")), "o caminho perdeu o passo de agora");
+});
+
+/*
+ * A3 (Onda 3): o caminho do detalhe diz QUEM cancelou. iFood nem avisado:
+ * "Cancelado só aqui"; o iFood cancelou: "Cancelado no iFood". Os textos vem
+ * da parte da rota (`parts/*.ordersQueue.ts`), registrada pelo painel.
+ */
+const caminhoDe = (markup) => {
+  const de = markup.indexOf('<ol class="order-path"');
+  assert.ok(de >= 0, "o caminho do pedido nao montou");
+  return textOf(markup.slice(de, markup.indexOf("</ol>", de)));
+};
+
+test("A3: iFood nem avisado, o caminho diz 'Cancelado só aqui' e nao 'Cancelamento pedido'", async () => {
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({ cancellation: cancelamento({ state: "NOT_DELIVERED_TO_PARTNER" }) }),
+  );
+  const caminho = caminhoDe(markup);
+  assert.ok(caminho.includes("Cancelado só aqui"), `o caminho nao diz 'Cancelado só aqui': ${caminho}`);
+  assert.ok(!caminho.includes(i18n.t("orders.detail.path.cancelRequested")), "o caminho diz que o cancelamento foi pedido ao iFood");
+});
+
+test("A3: o iFood cancelou, o caminho diz 'Cancelado no iFood' e nao so 'Cancelado'", async () => {
+  const markup = await painel(
+    pedido({
+      status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [],
+      channelLink: { orderTiming: "IMMEDIATE", deliveredBy: null, cancellation: "CANCELLED_BY_PARTNER", externalStatus: "CAN" },
+    }),
+    logistica({ cancellation: cancelamento({ state: "CANCELLED_BY_PARTNER" }) }),
+  );
+  const caminho = caminhoDe(markup);
+  assert.ok(caminho.includes("Cancelado no iFood"), `o caminho nao diz 'Cancelado no iFood': ${caminho}`);
+  assert.ok(!caminho.includes("orders."), "o caminho mostra a chave crua");
+});
+
+test("1b: negado com rotulo: a recusa e dita uma vez e 'Reabrir pedido' e o unico lider", async () => {
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({ cancellation: cancelamento({ state: "REFUSED_BY_PARTNER", canReopen: true }) }),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.equal(
+    vezes(coluna, i18n.t("orders.channelCancel.chip.refused")) +
+      vezes(coluna, i18n.t("orders.channelCancel.refusedTitle")),
+    1,
+    "a recusa repetida na coluna",
+  );
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.ok([unicos[0].props.children].flat().includes(i18n.t("orders.channelCancel.reopen")));
+});
+
+test("1b: a recusa vinda so da linha do tempo, sem estado, continua com o titulo", async () => {
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [], channelLink: { orderTiming: "IMMEDIATE", deliveredBy: null, cancellation: null } }),
+    logistica({ timeline: [{ fullCode: "CANCELLATION_REQUEST_FAILED", at: ago(1) }] }),
+  );
+  assert.ok(colunaDaAcao(markup).includes(i18n.t("orders.channelCancel.refusedTitle")));
+});
+
+test("1b: 'Reabrir pedido' lider em tinta, como o confirmar destrutivo", async () => {
+  const { readFileSync } = await import("node:fs");
+  const folha = readFileSync(
+    new URL("../components/orders/orders-v3.css", import.meta.url),
+    "utf8",
+  )
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const tinta = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+    ([, seletor, corpo]) =>
+      seletor.includes(".channel-cancel-reopen .ds-btn-primary[data-lead-action]") &&
+      !seletor.includes(":disabled") &&
+      /background:\s*var\(--ros-text\)/.test(corpo),
+  );
+  assert.ok(tinta, "o Reabrir lider ficou na cor de destaque");
+  assert.match(tinta[2], /color:\s*var\(--ros-canvas\)/);
+  // E ocupa a linha, como todo lider da coluna: a moldura antiga da secao
+  // (`justify-self: start`) o deixava encostado a esquerda, estreito.
+  const largo = [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
+    ([, seletor, corpo]) =>
+      seletor.includes(".channel-cancel-reopen .ds-btn-primary[data-lead-action]") &&
+      /justify-self:\s*stretch/.test(corpo),
+  );
+  assert.ok(largo, "o Reabrir lider continua estreito, encostado a esquerda");
+});
+
+test("1b: a recusa pela linha do tempo com o rotulo de OUTRO estado continua com o titulo", async () => {
+  // O rotulo diz "sem resposta" e a secao da recusa abre pelo evento: sem o
+  // titulo, "A recusa vale aqui..." ficava sem o fato que a explica.
+  const markup = await painel(
+    pedido({ status: "CANCELLED", cancelledAt: ago(2), kitchenTickets: [] }),
+    logistica({
+      cancellation: cancelamento({ state: "UNCONFIRMED_BY_PARTNER" }),
+      timeline: [{ fullCode: "CANCELLATION_REQUEST_FAILED", at: ago(1) }],
+    }),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.ok(coluna.includes(i18n.t("orders.channelCancel.refusedBody")), "a secao da recusa nao abriu: o caso nao prova nada");
+  assert.ok(coluna.includes(i18n.t("orders.channelCancel.refusedTitle")), "a recusa ficou sem o titulo");
+});
+
+/*
+ * ITEM 2a: no prazo da decisao da FRENTE, rotulo e numero separados (o
+ * numero sozinho, grande). A decisao de tras continua com a frase pequena.
+ * O rotulo e chave propria da parte da rota (D7), nunca recorte de frase.
+ */
+const PRAZO_GRANDE =
+  /<span class="channel-dispute-deadline"><span class="channel-dispute-eyebrow">([^<]+)<\/span><strong class="channel-dispute-countdown" role="timer">([^<]+)<\/strong><\/span>/g;
+const prazosGrandes = (markup) => [...markup.matchAll(PRAZO_GRANDE)].map(([, rotulo, numero]) => ({ rotulo, numero }));
+const secao = (markup, classe) => {
+  const de = markup.indexOf(`order-detail-section ${classe}`);
+  assert.ok(de >= 0, `sem a secao ${classe}`);
+  return markup.slice(de, markup.indexOf("</section>", de));
+};
+
+test("2a: a disputa na frente tem 'Responda em' em cima e so o mm:ss grande embaixo", async () => {
+  const markup = await painel(pedido(), logistica({ dispute: disputaAberta() }));
+  const grandes = prazosGrandes(markup);
+  assert.equal(grandes.length, 1, "o prazo da frente nao saiu separado em rotulo e numero");
+  assert.equal(grandes[0].rotulo, i18n.t("orders.detailAction.replyIn"));
+  assert.equal(grandes[0].rotulo, "Responda em");
+  assert.match(grandes[0].numero, /^\d{2}:\d{2}$/, "o numero grande carrega mais que o mm:ss");
+  assert.ok(secao(markup, "channel-dispute").includes("channel-dispute-deadline"));
+});
+
+test("2a: cliente vence antes da disputa: o grande e o do cliente; a disputa fica na frase pequena", async () => {
+  const markup = await painel(
+    pedido(),
+    logistica({ dispute: disputaAberta({ expiresAt: ahead(6) }), consumerCancellation: clientePedindo({ expiresAt: ahead(3) }) }),
+  );
+  const grandes = prazosGrandes(markup);
+  assert.equal(grandes.length, 1, "dois prazos grandes na coluna");
+  assert.ok(secao(markup, "channel-consumer-cancel").includes("channel-dispute-deadline"), "o grande nao e o do cliente");
+  const disputa = textOf(secao(markup, "channel-dispute"));
+  assert.match(disputa, /Responda em \d{2}:\d{2}/, "a disputa de tras perdeu a frase pequena");
+});
+
+test("2a: sem permissao, o prazo continua grande (e o fato mais urgente da coluna)", async () => {
+  const markup = await painel(pedido(), logistica({ dispute: disputaAberta() }), { canCancel: false });
+  assert.equal(prazosGrandes(markup).length, 1);
+});
+
+test("2a: o rotulo 'Responda em' mora na parte da rota, nos dois idiomas, e nao no nucleo", async () => {
+  const pt = (await import("../i18n/locales/parts/pt-BR.ordersQueue.ts")).default;
+  const en = (await import("../i18n/locales/parts/en-US.ordersQueue.ts")).default;
+  assert.equal(pt.orders.detailAction.replyIn, "Responda em");
+  assert.equal(en.orders.detailAction.replyIn, "Reply within");
+  const { readFileSync } = await import("node:fs");
+  const nucleo = readFileSync(new URL("../i18n/locales/pt-BR.ts", import.meta.url), "utf8");
+  assert.ok(!nucleo.includes("detailAction"), "a chave nova entrou no catalogo nucleo");
+});
+
+/*
+ * ITEM 3a: a loja online no detalhe com o que ja existe. Esperando despacho:
+ * linha de alerta "Aguardando despacho", "Pronto ha" grande, nenhum lider e o
+ * atalho para a Central. Sem corrida: o aviso, a nota, "Entendi" lider e
+ * "Na cozinha ha" grande (a linha da fila diz "Sem corrida").
+ */
+const loja = (extra = {}) =>
+  pedido({
+    origin: "PUBLIC_LINK",
+    originRef: null,
+    channel: "DELIVERY",
+    fulfillmentNote: null,
+    channelLink: null,
+    customerName: "Marina Couto",
+    ...extra,
+  });
+
+test("3a: loja pronta com corrida e sem despacho: 'Falta despachar', 'Pronto ha', zero lideres e o atalho da Central", async () => {
+  const markup = await painel(
+    loja({ status: "READY", delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
+    logistica(),
+    { onGoToDelivery: () => {} },
+  );
+  const linhas = findRecorded(temClasse("order-action-lines"));
+  assert.ok(linhas, "sem linha de alerta");
+  const texto = textOf(markup);
+  // A palavra e a da tabela, a mesma da linha da fila ("Falta despachar").
+  assert.ok(texto.includes(i18n.t("orders.queueRow.awaitDispatch")), "a coluna nao diz o que falta");
+  assert.equal(i18n.t("orders.queueRow.awaitDispatch"), "Falta despachar");
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "sem numero grande");
+  assert.ok(texto.includes(i18n.t("orders.detail.lead.readySince")), "o numero grande nao e o 'Pronto ha'");
+  assert.equal(lideres().length, 0, "esperar o despacho nao tem lider aqui: a saida e na Central");
+  assert.ok(texto.includes(i18n.t("nav.delivery.label")), "sem o atalho da Central de Rotas");
+
+  // Sem a secao alcancavel, sem atalho.
+  const semAtalho = await painel(
+    loja({ status: "READY", delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
+    logistica(),
+  );
+  assert.ok(!textOf(semAtalho).includes(i18n.t("nav.delivery.label")));
+});
+
+test("3a: loja sem corrida: o aviso, a nota com o nome, 'Entendi' unico lider e 'Na cozinha ha' grande", async () => {
+  const markup = await painel(
+    loja({ status: "IN_PREPARATION", delivery: null, kitchenTickets: [] }),
+    logistica(),
+    { onGoToDelivery: () => {} },
+  );
+  const texto = textOf(markup);
+  assert.ok(texto.includes(i18n.t("orders.storefrontInbox.noRunTitle")), "sem o aviso de sem corrida");
+  assert.ok(texto.includes(i18n.t("orders.storefrontInbox.noRunBody", { name: "Marina Couto" })), "sem a nota");
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.ok([unicos[0].props.children].flat().includes(i18n.t("orders.storefrontInbox.noRunDismiss")));
+  assert.ok(findRecorded(temClasse("order-action-lead")), "sem numero grande");
+  assert.ok(texto.includes(i18n.t("orders.detail.lead.inKitchenSince")), "o numero grande nao e o 'Na cozinha ha'");
+  assert.ok(texto.includes(i18n.t("nav.delivery.label")));
+});
+
+test("3a: o iFood de frota propria pronto nao ganha a linha 'Falta despachar' (so a loja)", async () => {
+  const markup = await painel(
+    pedido({ channel: "DELIVERY", channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
+    logistica({ deliveredBy: "MERCHANT" }),
+    { onGoToDelivery: () => {} },
+  );
+  assert.ok(!textOf(markup).includes(i18n.t("orders.queueRow.awaitDispatch")));
+  assert.ok(!findRecorded(temClasse("order-storefront-run")), "o iFood ganhou o bloco da loja");
+  assert.ok(!textOf(markup).includes(i18n.t("nav.delivery.label")));
+});
+
+test("3b: loja em rota: o numero grande diz 'Saiu ha' com a hora em que a corrida saiu, a mesma da linha", async () => {
+  const emRota = (dispatchedAt) =>
+    loja({
+      status: "READY",
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "DISPATCHED", dispatchedAt, deliveryFeeCents: 700, courierId: "c1" },
+    });
+  const text = textOf(await painel(emRota(ago(8)), logistica()));
+  assert.ok(text.includes(i18n.t("orders.detail.lead.dispatchedSince")), "a loja em rota ficou sem 'Saiu ha'");
+  assert.ok(text.includes(i18n.t("orders.detail.lead.minutes", { count: 8 })), "o numero nao e o da saida da corrida");
+  // Sem a hora da saida, sem relogio inventado.
+  const semHora = textOf(await painel(emRota(null), logistica()));
+  assert.ok(!semHora.includes(i18n.t("orders.detail.lead.dispatchedSince")), "'Saiu ha' sem hora de saida");
+});
+
+test("3b: em rota e com mais de 20 min de pedido, 'Saiu ha' nao fica em tom de perigo nem ganha a linha 'Atrasado'", async () => {
+  // Na fila a linha em rota diz "saiu ha", nao "Atrasado": a coluna fala igual.
+  const emRota = (extra = {}) =>
+    loja({
+      status: "READY",
+      createdAt: ago(29),
+      sentAt: ago(28),
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "DISPATCHED", dispatchedAt: ago(8), deliveryFeeCents: 700, courierId: "c1" },
+      ...extra,
+    });
+  const markup = await painel(emRota(), logistica());
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "sem numero grande");
+  assert.equal(lead.props["data-tone"], "plain", "'Saiu ha' em tom de perigo");
+  assert.ok(!colunaDaAcao(markup).includes(i18n.t("orders.card.late")), "a coluna diz 'Atrasado' de um pedido que ja saiu");
+
+  // O mesmo pedido ainda na loja (pronto, corrida sem despacho) continua em perigo.
+  await painel(
+    emRota({ delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
+    logistica(),
+  );
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger", "o atraso sumiu de quem ainda esta na loja");
+});
+
+test("3b: no iFood, a coleta registrada pelo parceiro continua valendo antes da hora da corrida local", async () => {
+  const markup = await painel(
+    pedido({
+      channel: "DELIVERY",
+      channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "IFOOD", externalStatus: "DSP", cancellation: null },
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "DISPATCHED", dispatchedAt: ago(3), deliveryFeeCents: 0, courierId: null },
+    }),
+    logistica({ deliveredBy: "IFOOD", timeline: [{ fullCode: "COLLECTED", at: ago(7) }] }),
+  );
+  const text = textOf(markup);
+  assert.ok(text.includes(i18n.t("orders.detail.lead.minutes", { count: 7 })), "a coleta do iFood perdeu para a corrida local");
+});
+
+test("2a (D8): o prazo da frente tem 68 px; o numero grande dos outros relogios continua 46 px", async () => {
+  const { readFileSync } = await import("node:fs");
+  const folha = readFileSync(new URL("../components/orders/orders-v3.css", import.meta.url), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const regra = (seletor) =>
+    [...folha.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, s]) => s.trim() === seletor)?.[2] ?? "";
+  assert.match(
+    regra(".orders-center .order-action .order-detail-body > .order-detail-section > header > .channel-dispute-deadline > .channel-dispute-countdown"),
+    /font-size:\s*4\.25rem/,
+  );
+  assert.match(regra(".orders-center .order-action-big"), /font-size:\s*2\.875rem/);
 });

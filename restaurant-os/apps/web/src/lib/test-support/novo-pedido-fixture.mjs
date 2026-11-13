@@ -39,8 +39,14 @@ globalThis.ResizeObserver ??= class {
   observe() {}
   disconnect() {}
 };
-globalThis.innerWidth = 1366;
-window.innerWidth = 1366;
+// A largura da janela do teste: 1366 (o desenho novo, >= 1280 px) por
+// padrao; `NOVO_PEDIDO_LARGURA=1024` roda a mesma suite no modo largo abaixo
+// de 1280, onde o modal e a producao de 11/11/2026 (a expectativa da main).
+export const LARGURA = Number(process.env.NOVO_PEDIDO_LARGURA || 1366);
+/** O desenho novo (Quadro do cardapio) vale nesta largura. */
+export const DESENHO_NOVO = LARGURA >= 1280;
+globalThis.innerWidth = LARGURA;
+window.innerWidth = LARGURA;
 
 export const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
 
@@ -106,7 +112,7 @@ export async function unmountAll() {
 }
 
 export function setupNovoPedido(options = {}) {
-  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [], bills: [] };
+  const calls = { direct: [], payments: [], confirms: [], delivery: [], quotes: [], searches: [], pins: [], bills: [], approvals: [], stepUps: [] };
   const deliveryQueue = [...(options.deliveryResults ?? [])];
   const queue = [...(options.directResults ?? [])];
   const payQueue = [...(options.paymentResults ?? [])];
@@ -121,7 +127,7 @@ export function setupNovoPedido(options = {}) {
     // Mesa (W4): o salao de mentira do teste responde as rotas da mesa.
     // `GET /orders/:id` (o rascunho de pedido de uma sessao que fechou) tambem;
     // as rotas fixas do modal (`direct`, `intake-context`, sugestoes) nao.
-    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/(?!direct$|intake-context$|customer-suggestions)[^/]+|orders\/[^/]+\/(items|send)|bills\/[^/]+\/resume|orders\/session\/.+)$/.test(path)) {
+    if (options.tableServer && /^\/(table-sessions\/open|table-sessions\/[^/]+\/bill|bills\/session\/[^/]+|orders|orders\/(?!direct$|intake-context$|customer-suggestions)[^/]+|orders\/[^/]+\/(items|send)|bills\/[^/]+\/(?:resume|service|discount)|orders\/session\/.+)$/.test(path)) {
       return options.tableServer(path, init);
     }
     if (path === "/orders/direct") {
@@ -147,6 +153,27 @@ export function setupNovoPedido(options = {}) {
       error.status = 404;
       throw error;
     }
+    // Ajustes: quem aprova e o gerente confirmar com o codigo do app (contrato 1, 7.2).
+    if (path.startsWith("/auth/step-up/approvers")) {
+      if (options.approvers === "down") throw Object.assign(new Error("fora"), { status: 503 });
+      // `approvers` pode ser uma funcao da acao (quem aprova a taxa nao e quem aprova o desconto).
+      if (typeof options.approvers === "function") return options.approvers(new URLSearchParams(path.split("?")[1] ?? "").get("action"));
+      return options.approvers ?? [{ id: "g1", name: "Marcos", role: "Gerente" }];
+    }
+    if (path === "/auth/step-up/approve") {
+      calls.approvals.push(structuredClone(init.body));
+      if (options.approve) return options.approve(init.body, calls.approvals.length);
+      if (init.body.code !== "482913") {
+        throw Object.assign(new Error("Codigo invalido"), { status: 401, payload: { code: "MFA_FACTOR_INVALID" } });
+      }
+      return {
+        approvalToken: `tk-${calls.approvals.length}`,
+        action: init.body.action,
+        maxAmountCents: init.body.amountCents,
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        approver: { id: init.body.approverUserId, name: "Marcos" },
+      };
+    }
     if (path === "/orders/customer-suggestions") {
       const search = init.query?.search ?? "";
       return (options.customers ?? []).filter(
@@ -171,9 +198,18 @@ export function setupNovoPedido(options = {}) {
     throw new Error(`rota inesperada ${path}`);
   };
   const api = {
+    // O segundo fator do proprio logado (o mesmo do estorno): `POST /auth/mfa/step-up`.
+    mfaStepUp: async (type, code) => {
+      calls.stepUps.push({ type, code });
+      if (options.stepUp) return options.stepUp(code, calls.stepUps.length);
+      if (code !== "482913") throw Object.assign(new Error("Codigo invalido"), { status: 401, payload: { code: "MFA_FACTOR_INVALID" } });
+      return { success: true, verifiedAt: Date.now() };
+    },
     tables: async () => (options.tableServer ? options.tableServer("GET /tables", {}) : []),
     products: async () => options.products ?? CATALOG,
-    product: async (_token, id) => (options.products ?? CATALOG).find((item) => item.id === id),
+    // `productDetail`: o detalhe do produto chega quando o teste quiser (carregando, erro).
+    product: async (_token, id) =>
+      options.productDetail ? options.productDetail(id) : (options.products ?? CATALOG).find((item) => item.id === id),
     cashRegisterCurrent: async () => options.cashRegister ?? { cashRegister: { status: "OPEN" } },
     // As flags operacionais (como o Vender): abertas a quem opera.
     operationalFlags: async () => {
@@ -182,6 +218,8 @@ export function setupNovoPedido(options = {}) {
       return {
         allowOverpayment: options.allowOverpayment ?? false,
         allowNewOrdersAfterBillRequested: options.allowAfterRequest ?? false,
+        ...(options.allowDiscounts === undefined ? {} : { allowDiscounts: options.allowDiscounts }),
+        ...(options.discountLimitPct === undefined ? {} : { defaultDiscountLimitPercent: options.discountLimitPct }),
       };
     },
     registerBillPayment: async (_token, billId, body) => {
@@ -252,7 +290,10 @@ export function setupNovoPedido(options = {}) {
     }
     return portal;
   };
-  const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", {
+  // `modules`: stubs a mais, com os getters preservados (o pedaco preguicoso
+  // da montagem que falha e volta: o getter e lido a cada import).
+  const withModules = (stubs) => Object.defineProperties(stubs, Object.getOwnPropertyDescriptors(options.modules ?? {}));
+  const module = loadComponent("features/novo-pedido/NovoPedidoModal.tsx", withModules({
     "../../lib/api": { api, apiFetch, ApiError },
     "../../lib/section-portals": { useSectionPortalTarget: root },
     "../../i18n": { default: { t: (key) => key, language: "pt-BR" } },
@@ -265,6 +306,8 @@ export function setupNovoPedido(options = {}) {
       parseMoneyInput: realFormatting.parseMoneyInput,
     },
     "../../ui/fly-to": { flyTo() {} },
+    // O texto da caixa do gerente chega com os Ajustes (o tradutor do teste devolve a chave).
+    "../../components/manager-approval/manager-approval-locale": { ensureManagerApprovalLocale: async () => {} },
     // O tempo real do painel: sem provedor nos testes; `realtime` simula o
     // socket (`{ connected: false }` = caido, a mesa le de novo sozinha).
     "../../realtime/use-realtime": { RealtimeConnectionContext: React.createContext(options.realtime ?? null) },
@@ -300,7 +343,7 @@ export function setupNovoPedido(options = {}) {
         },
       }),
     },
-  });
+  }));
   const abilities = {
     open: true,
     delivery: options.delivery ?? false,
@@ -313,6 +356,7 @@ export function setupNovoPedido(options = {}) {
     outOfRange: options.outOfRange ?? false,
     outOfRangeServer: options.outOfRangeServer ?? false,
     customerSuggest: Boolean(options.customers),
+    adjust: { discount: true, discountHigh: false, fee: false, service: false, ...(options.adjustPerms ?? {}) },
   };
   const store = loadComponent("features/novo-pedido/model/draft-store.ts");
   async function open(props = {}, waitTiles = true) {
@@ -351,6 +395,11 @@ export const $$ = (selector) => [...document.querySelectorAll(selector)];
 export function tile(name) {
   return $$(".np-tile").find((element) => element.getAttribute("title") === name);
 }
+
+/** A montagem aberta: o Builder (retrato, celular) ou o Quadro (modo largo, 11/11/2026). */
+export const builder = () => document.querySelector(".np-build, .npq");
+/** Uma opcao tocavel da montagem: chip do Builder, linha do quadro ou opcao da faixa. */
+export const choice = () => document.querySelector(".np-build .np-chip, .npq [data-flv], .npq [data-opt]");
 
 export function button(text, root = document) {
   return [...root.querySelectorAll("button")].find((element) => element.textContent.includes(text));

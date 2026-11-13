@@ -1,6 +1,8 @@
 import "./novo-pedido.css";
+import "./novo-pedido-quadro.css";
 import {
   Suspense,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -8,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -29,13 +32,14 @@ import {
   X,
 } from "lucide-react";
 import { useSectionPortalTarget } from "../../lib/section-portals";
+import { AjustesBoundary } from "./ui/AjustesBoundary";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { applyPressOrigin } from "../../ui/press-origin";
 import { formatCurrency } from "../../ui/formatters";
 import { useNovoPedido, type NovoPedidoProps } from "./hooks/use-novo-pedido";
 import { useModalKeys, type KeyBridge } from "./hooks/use-modal-keys";
-import { NpContext, useNp } from "./np-context";
+import { BUILD_FOCUS, NpContext, useNp } from "./np-context";
 import { CHANNELS, type Draft, type Owner } from "./model/draft";
 import { mesaStarted } from "./model/mesa";
 import { releaseTableKeys } from "./api/novo-pedido-client";
@@ -49,12 +53,14 @@ import {
 import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
-import { Builder } from "./ui/Builder";
+import { swallowed } from "./ui/nudge";
+import { CatalogBar } from "./ui/CatalogBar";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
 import { Money, PopFrame } from "./ui/bits";
 import { roveKeys } from "./ui/rove";
+import { ensureManagerApprovalLocale } from "../../components/manager-approval/manager-approval-locale";
 
 /*
  * O MODAL "NOVO PEDIDO" (W1/W2 do plano). Chunk sob demanda, aberto pela porta
@@ -79,8 +85,26 @@ export type { NovoPedidoOutcome, NovoPedidoProps } from "./hooks/use-novo-pedido
  */
 const ClienteEntrega = retryableLazyComponent(() => import("./entrega/ClienteEntrega"));
 
+/**
+ * A montagem chega sob demanda (Quadro do cardapio, 11/11/2026): o Quadro no
+ * modo largo, o Builder paginado no retrato e no celular. O modal pede o da
+ * vez assim que abre (o primeiro toque num produto nao espera a rede).
+ */
+const loadQuadro = () => import("./ui/Quadro").then((module) => ({ default: module.Quadro }));
+const Quadro = retryableLazyComponent(loadQuadro);
+const loadBuilder = () => import("./ui/Builder").then((module) => ({ default: module.Builder }));
+const Builder = retryableLazyComponent(loadBuilder);
+
 /** O passo 1 da mesa (a grade e a conta da escolhida): so com o canal Mesa. */
 const MesaPanel = retryableLazyComponent(() => import("./mesa/MesaPanel"));
+
+/**
+ * Os Ajustes (desconto, taxa, servico, acrescimo): so quando o operador abre,
+ * com o texto da caixa do gerente (compartilhada com a Conta).
+ */
+const Ajustes = retryableLazyComponent(() =>
+  Promise.all([import("./ui/Ajustes"), ensureManagerApprovalLocale()]).then(([module]) => module),
+);
 
 const CHANNEL_ICON = { balcao: Store, retirada: ShoppingBag, entrega: Bike, mesa: UtensilsCrossed } as const;
 const IS_MAC =
@@ -127,8 +151,18 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       setUi({ tab: "menu" });
       return;
     }
+    // Quadro: a sacola em gaveta fecha antes de sair da montagem (so existe
+    // no desenho novo: abaixo de 1280 px nao ha gaveta para fechar).
+    if (ui.view === "build" && ui.drawer && np.desenhoNovo) {
+      act.setDrawer(false);
+      return;
+    }
     if (ui.view === "build") {
       act.cancelBuild();
+      return;
+    }
+    if (ui.view === "ajustes") {
+      act.closeAdjust();
       return;
     }
     // O Conferir fecha primeiro e o operador volta a aba de onde veio (L2-7).
@@ -147,6 +181,10 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   useLayoutEffect(() => {
     if (dialogRef.current) applyPressOrigin(dialogRef.current);
   }, []);
+  // A montagem da vez ja vem a caminho enquanto o operador olha o cardapio.
+  useEffect(() => {
+    void (np.desenhoNovo ? loadQuadro() : loadBuilder()).catch(() => undefined);
+  }, [np.desenhoNovo]);
 
   useModalKeys({
     dialogRef,
@@ -163,7 +201,14 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       act.focus("#np-search", true);
     },
     onChannel: (channel) => np.act.setChannel(channel),
-    onSubmit: () => np.act.submit(),
+    // Ctrl+Enter logo depois do Ctrl+Enter que fechou a montagem (R5): a mesma
+    // janela do botao principal; o envio nao vem junto.
+    onSubmit: (stamp) => {
+      if (!np.act.justLeftBuild(stamp)) np.act.submit();
+      // Engolido: o mesmo sinal da montagem no botao principal (B4).
+      else swallowed(document.querySelector(".np-modal .np-primary"));
+    },
+    addGuard: () => np.act.addGuard(),
   });
 
   if (!portalTarget) return null;
@@ -172,6 +217,20 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   // Retirada tem passo 1 so no modo largo, como no prototipo ("Para quem").
   const onPickup = draft.channel === "retirada" && mode === "wide";
   const onClient = (draft.channel === "entrega" || onMesa || onPickup) && ui.tab === "client";
+  const adjustPanel = (
+    <Suspense
+      fallback={
+        <div className="np-empty" role="status">
+          <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
+          <span>{t("novoPedido.adjust.loading")}</span>
+        </div>
+      }
+    >
+      <AjustesBoundary t={t} onBack={np.act.closeAdjust}>
+        <Ajustes />
+      </AjustesBoundary>
+    </Suspense>
+  );
   const step1 = (
     <Suspense
       fallback={
@@ -185,7 +244,33 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     </Suspense>
   );
   let body;
-  if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
+  // Quadro (modo largo): a montagem ocupa o modal inteiro, com a barra dela no
+  // topo; a sacola vira o botao que abre a gaveta.
+  const quadro = np.desenhoNovo && ui.view === "build" && Boolean(ui.build);
+  const building = (
+    <div className="np-empty" role="status">
+      <Loader2 size={18} className="ndl-spin" aria-hidden="true" />
+      <span>{t("novoPedido.quadro.opening")}</span>
+    </div>
+  );
+  // A montagem e preguicosa (Quadro e Builder): o pedaco que nao chega (rede
+  // caida, aba velha depois de uma publicacao) mostra a barreira local com
+  // "Tentar de novo" e "Voltar ao cardapio"; o modal segue vivo.
+  const buildBarrier = (child: ReactNode) => (
+    <AjustesBoundary
+      t={t}
+      onBack={np.act.cancelBuild}
+      onRetry={() => np.act.focus(BUILD_FOCUS)}
+      idPrefix="npb-fail"
+      // "Voltar" (nunca "Voltar ao cardapio": a montagem aberta pelo Conferir volta ao Conferir).
+      texts={{ failed: "novoPedido.quadro.loadError", back: "novoPedido.conferir.back", retry: "novoPedido.quadro.retry" }}
+    >
+      <Suspense fallback={building}>{child}</Suspense>
+    </AjustesBoundary>
+  );
+  if (quadro) {
+    body = buildBarrier(<Quadro />);
+  } else if (mode === "wide" && ui.view === "conferir" && draft.lines.length) {
     body = (
       <div className="np-body np-body-full">
         <Conferir />
@@ -198,9 +283,17 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           <Progress />
           <div
             className="np-workin"
-            key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : "m"}
+            key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : ui.view === "ajustes" ? "aj" : "m"}
           >
-            {onClient ? step1 : ui.view === "build" && ui.build ? <Builder /> : <Catalog />}
+            {onClient ? (
+              step1
+            ) : ui.view === "build" && ui.build ? (
+              buildBarrier(<Builder />)
+            ) : ui.view === "ajustes" ? (
+              adjustPanel
+            ) : (
+              <Catalog />
+            )}
           </div>
         </section>
         <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
@@ -228,7 +321,9 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
                   <Sacola noFoot />
                 </div>
               ) : ui.view === "build" && ui.build ? (
-                <Builder />
+                buildBarrier(<Builder />)
+              ) : ui.view === "ajustes" ? (
+                adjustPanel
               ) : ui.view === "conferir" && draft.lines.length ? (
                 <Conferir />
               ) : (
@@ -258,14 +353,29 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           data-mode={mode}
           data-channel={draft.channel}
           data-view={ui.view}
+          data-quadro={quadro ? "" : undefined}
+          data-novo={np.desenhoNovo ? "" : undefined}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={descriptionId}
           tabIndex={-1}
         >
-          <Head titleId={titleId} descriptionId={descriptionId} />
+          {quadro ? (
+            <>
+              <h2 className="np-sr" id={titleId}>
+                {t("novoPedido.quadro.title", { name: np.productById.get(ui.build?.productId ?? "")?.name ?? "" })}
+              </h2>
+              <p id={descriptionId} className="np-sr">
+                {t("novoPedido.description")}
+              </p>
+            </>
+          ) : (
+            <Head titleId={titleId} descriptionId={descriptionId} />
+          )}
           {body}
+          {/* C7: o motivo do gesto engolido pelas travas, so para o leitor de tela (ver ui/nudge). */}
+          <p className="np-sr" id="np-guard-live" aria-live="polite" data-msg={t("novoPedido.quadro.swallowed")} />
         </div>
       </NpContext.Provider>
     </div>,
@@ -316,13 +426,16 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
     </p>
   );
   const brand = np.brands.length >= 2 ? <BrandChip /> : null;
+  // Quadro do cardapio (11/11/2026): no cardapio da tela larga a
+  // barra de cima leva a marca e a busca (`CatalogBar`).
+  const catalogBar = np.desenhoNovo && np.ui.view === "menu" && np.ui.tab !== "client";
   let head;
   if (mode === "wide") {
     head = (
       <header className="np-head">
         {title}
         <ChannelSwitch />
-        {brand}
+        {catalogBar ? <CatalogBar /> : brand}
         <span className="np-sp" />
         {held}
         {close}
@@ -720,6 +833,9 @@ function Progress() {
   if (ui.tab !== "client" && ui.view === "build") return null;
   const onClient = ui.tab === "client";
   const mesa = draft.channel === "mesa";
+  // Quadro (prototipo v4): na Mesa, nos itens, a barra de passos sai; a mesa e o
+  // "Trocar" ficam no cartao do topo da sacola (o cardapio ganha a altura).
+  if (mesa && !onClient && np.desenhoNovo) return null;
   const pickup = draft.channel === "retirada";
   const step = mesa ? mesaStep(np) : null;
   const done = step ? step.done : pickup ? pickupWhoDone(draft) : clientDone(draft);

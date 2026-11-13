@@ -1,0 +1,114 @@
+{
+ "medidoEm": "2026-11-11T02:49:40.326Z",
+ "nota": "caixa do quadro com a faixa de massa e borda no tamanho escolhido; modal = tela − 32 (sem a chave)",
+ "telas": [
+  {
+   "tela": "1280x720",
+   "modal": [
+    1246,
+    686
+   ],
+   "caixa": {
+    "w": 1214,
+    "h": 446.5
+   },
+   "escolhido": "15px · 7 col · nível 0"
+  },
+  {
+   "tela": "1366x649",
+   "modal": [
+    1332,
+    615
+   ],
+   "caixa": {
+    "w": 1300,
+    "h": 375.5
+   },
+   "escolhido": "16px · 7 col · nível 0"
+  },
+  {
+   "tela": "1366x700",
+   "modal": [
+    1332,
+    666
+   ],
+   "caixa": {
+    "w": 1300,
+    "h": 424.5
+   },
+   "escolhido": "17px · 7 col · nível 0"
+  },
+  {
+   "tela": "1366x720",
+   "modal": [
+    1332,
+    686
+   ],
+   "caixa": {
+    "w": 1300,
+    "h": 444.5
+   },
+   "escolhido": "17px · 7 col · nível 0"
+  },
+  {
+   "tela": "1366x768",
+   "modal": [
+    1332,
+    734
+   ],
+   "caixa": {
+    "w": 1300,
+    "h": 492.5
+   },
+   "escolhido": "17px · 7 col · nível 0"
+  },
+  {
+   "tela": "1512x867",
+   "modal": [
+    1478,
+    833
+   ],
+   "caixa": {
+    "w": 1446,
+    "h": 585.5
+   },
+   "escolhido": "20px · 6 col · nível 0"
+  },
+  {
+   "tela": "1512x982",
+   "modal": [
+    1478,
+    948
+   ],
+   "caixa": {
+    "w": 1446,
+    "h": 700.5
+   },
+   "escolhido": "20px · 5 col · nível 0"
+  },
+  {
+   "tela": "1920x961",
+   "modal": [
+    1886,
+    927
+   ],
+   "caixa": {
+    "w": 1854,
+    "h": 679.5
+   },
+   "escolhido": "20px · 5 col · nível 0"
+  },
+  {
+   "tela": "1920x1080",
+   "modal": [
+    1886,
+    1046
+   ],
+   "caixa": {
+    "w": 1854,
+    "h": 798.5
+   },
+   "escolhido": "20px · 5 col · nível 0"
+  }
+ ]
+}

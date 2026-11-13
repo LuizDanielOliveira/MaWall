@@ -70,6 +70,8 @@ function isAuthFlowPath(path: string) {
     // 401 aqui e veredito sobre o FATOR, nao access token vencido: repetir
     // depois do refresh nao ajuda e gasta o contador do bloqueio da conta.
     path.startsWith("/auth/mfa/step-up") ||
+    // O codigo do gerente no aparelho do caixa: o 401 e do codigo dele.
+    path.startsWith("/auth/step-up/approve") ||
     path.startsWith("/auth/mfa/enrollment/confirm") ||
     path.startsWith("/auth/refresh") ||
     path.startsWith("/auth/logout") ||
@@ -4348,6 +4350,26 @@ export type OrderChannelSchedule = {
    * e de "o iFood recusou" sem uma chamada de logistica por pedido).
    */
   cancellation?: ChannelCancellationState | null;
+  /**
+   * Cancelamento pedido pelo CLIENTE, como a LISTA o traz (`GET /orders`).
+   * `null` = nunca houve; ausente = API antiga ou o detalhe (que le a
+   * logistica). `pending` e o `canDecide` da logistica.
+   */
+  consumerCancellation?: OrderListConsumerCancellation | null;
+};
+
+export type OrderListConsumerCancellation = {
+  state:
+    | "PENDING"
+    | "DECISION_SENT"
+    | "DECISION_REFUSED"
+    | "ACCEPTED"
+    | "DENIED"
+    | "EXPIRED";
+  pending: boolean;
+  requestedAt: string;
+  /** Prazo para decidir, so se o parceiro o publicou. */
+  expiresAt: string | null;
 };
 
 export type DeliveryOrderSummary = {
@@ -4357,6 +4379,8 @@ export type DeliveryOrderSummary = {
   status: "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
   deliveryFeeCents: number | null;
   courierId: string | null;
+  /** Quando a corrida saiu da loja ("saiu ha N min"). Ja vem na lista. */
+  dispatchedAt?: string | null;
 };
 
 export type OrdersPage = {
@@ -5152,13 +5176,18 @@ export type OrdersQuery = {
   limit?: number;
   sort?: "recent" | "oldest" | "late" | "table" | "status";
   lateOnly?: boolean;
+  /**
+   * O recorte da fila no servidor: `open` = Agora e Agendados, `done` =
+   * Concluidos. So na paginacao por pagina, e sempre com `from`.
+   */
+  view?: "open" | "done";
   pagination?: "cursor" | "offset";
   cursor?: string;
 };
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly"
+  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
 >;
 
 export type BillItem = {
@@ -8286,6 +8315,8 @@ export type PendingBill = {
   tableCode: string | null;
   orderCode: string | null;
   channel: string | null;
+  /** Entrega cancelada: pagamento comum e recusado; o caixa decide explicitamente. */
+  deliveryCancelled?: boolean;
 };
 
 export type PendingBillsSummary = {
@@ -11917,12 +11948,16 @@ export const api = {
     body: {
       discountCents: number;
       note?: string;
+      reason?: "CORTESIA" | "ERRO_DA_CASA" | "CLIENTE_FREQUENTE" | "OUTRO";
+      approvalToken?: string;
     },
+    idempotencyKey?: string,
   ) {
     return apiFetch<Bill>(`/bills/${billId}/discount`, {
       method: "PATCH",
       token,
       body,
+      idempotencyKey,
     });
   },
 
@@ -11963,6 +11998,8 @@ export const api = {
        * carteira por este motivo." So surte efeito sem caixa aberto.
        */
       walletReason?: string;
+      /** "Receber mesmo assim" a conta de uma entrega cancelada. */
+      acknowledgeCancelledDelivery?: boolean;
     },
   ) {
     const intent = { billId, ...body };
@@ -12045,6 +12082,7 @@ export const api = {
       billSplitId?: string;
       /** Faz parte da identidade do intent; sem ele a chave limpa e outra. */
       walletReason?: string;
+      acknowledgeCancelledDelivery?: boolean;
     },
     idempotencyKey: string,
   ) {
@@ -12058,6 +12096,8 @@ export const api = {
     body?: {
       note?: string;
       force?: boolean;
+      /** "Fechar sem receber": conta de entrega cancelada, sem pagamento. */
+      voidCancelledDelivery?: boolean;
     },
   ) {
     return apiFetch<Bill>(`/bills/${billId}/close`, {
@@ -12065,7 +12105,8 @@ export const api = {
       token,
       body: body ?? {},
     }).then((bill) => {
-      announceBillClosed(bill.id);
+      // "Fechar sem receber" devolve a conta CANCELADA: sem nota fiscal a vigiar.
+      if (bill.status === "CLOSED") announceBillClosed(bill.id);
       return bill;
     });
   },
@@ -14852,6 +14893,8 @@ export type PublicOrderPrecisionSource =
  */
 export type PublicOrderTicket = {
   id: string;
+  /** A marca do ticket (o servidor ja a manda): a lente de marca da fila. */
+  brandId?: string | null;
   brandName?: string | null;
   /** O endereco da loja da marca: o link de acompanhar precisa ser o dela. */
   brandSlug?: string | null;
@@ -14868,6 +14911,11 @@ export type PublicOrderTicket = {
   channel?: OrderChannel;
   /** Para quando o cliente pediu. Ausente ou `null` significa "para agora". */
   scheduledFor?: string | null;
+  /**
+   * Quando o agendado entra na fila de agora (`scheduledFor` menos o preparo
+   * maximo da filial). `null` sem `scheduledFor`; ausente na API antiga.
+   */
+  promotesAt?: string | null;
   addressLabel?: string | null;
   /** "Portao verde ao lado da farmacia" — o que salva a entrega no fim. */
   addressReference?: string | null;

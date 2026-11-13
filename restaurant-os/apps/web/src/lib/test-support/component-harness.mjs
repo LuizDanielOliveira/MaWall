@@ -46,6 +46,13 @@ const { createRoot } = require("react-dom/client");
 const ts = require("typescript");
 
 /** Execute the source component with real React; replace only explicit imports. */
+/**
+ * Um stub que devolve isto carrega o modulo de verdade (no mesmo grafo): um
+ * getter que lanca enquanto "a rede esta fora" e depois devolve PASSTHROUGH
+ * modela o pedaco preguicoso que falha e volta.
+ */
+export const PASSTHROUGH = Symbol("passthrough");
+
 export function loadComponent(file, stubs = {}) {
   const entry = isAbsolute(file) ? file : resolve(srcRoot, file);
   const cache = new Map();
@@ -101,7 +108,13 @@ export function loadComponent(file, stubs = {}) {
           JSON.stringify(pathToFileURL(filename).href),
         );
       function localRequire(id) {
-        if (Object.hasOwn(stubs, id)) return loadStub(id);
+        if (Object.hasOwn(stubs, id)) {
+          const stub = loadStub(id);
+          if (stub !== PASSTHROUGH) return stub;
+          const real = resolveLocalModule(filename, id);
+          if (!real) throw new Error(`Cannot resolve ${id} from ${filename}`);
+          return load(real);
+        }
         if (id.endsWith(".css")) return {};
         if (!id.startsWith(".")) return require(id);
         const base = resolve(dirname(filename), id);

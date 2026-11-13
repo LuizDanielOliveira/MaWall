@@ -130,10 +130,10 @@ test("5: o que entra na conta e o rascunho inteiro como o servidor o tem mais o 
 
 test("77: a projecao subtrai o desconto, trava a taxa na conta pedida e nunca fica abaixo de zero", () => {
   const open = { status: "OPEN", subtotalCents: 3890, serviceFeeCents: 389, discountCents: 500 };
-  assert.deepEqual(mesa.projectBill({ bill: open, free: false, percent: 10, reopening: false, addCents: 2890 }), { totalCents: 6780 + 678 - 500, serviceCents: 678 });
+  assert.deepEqual(mesa.projectBill({ bill: open, free: false, percent: 10, reopening: false, addCents: 2890 }), { totalCents: 6780 + 678 - 500, serviceCents: 678, subtotalCents: 6780, discountCents: 500 });
   const requested = { ...open, status: "PAYMENT_REQUESTED" };
-  assert.deepEqual(mesa.projectBill({ bill: requested, free: false, percent: 10, reopening: false, addCents: 2890 }), { totalCents: 6780 + 389 - 500, serviceCents: 389 });
-  assert.deepEqual(mesa.projectBill({ bill: requested, free: false, percent: 10, reopening: true, addCents: 2890 }), { totalCents: 6780 + 678 - 500, serviceCents: 678 });
+  assert.deepEqual(mesa.projectBill({ bill: requested, free: false, percent: 10, reopening: false, addCents: 2890 }), { totalCents: 6780 + 389 - 500, serviceCents: 389, subtotalCents: 6780, discountCents: 500 });
+  assert.deepEqual(mesa.projectBill({ bill: requested, free: false, percent: 10, reopening: true, addCents: 2890 }), { totalCents: 6780 + 678 - 500, serviceCents: 678, subtotalCents: 6780, discountCents: 500 });
   const big = { ...open, discountCents: 99_999 };
   assert.equal(mesa.projectBill({ bill: big, free: false, percent: 10, reopening: false, addCents: 100 }).totalCents, 0);
   assert.equal(mesa.projectBill({ bill: open, free: false, percent: null, reopening: false, addCents: 100 }), null);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, choice, clearHeld, key, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O MODAL "NOVO PEDIDO" MONTADO DE VERDADE (W1, 08/11/2026).
@@ -42,7 +42,7 @@ test("produto com grupo abre a montagem no lugar do cardapio; Esc volta ao carda
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
+  await waitFor(choice, "a montagem nao abriu");
   assert.equal($(".np-catalog"), null, "nunca modal sobre modal: o cardapio sai");
   assert.equal($("#np-build-add").getAttribute("aria-disabled"), "true");
   await click(button("Ao ponto"));
@@ -51,7 +51,7 @@ test("produto com grupo abre a montagem no lugar do cardapio; Esc volta ao carda
   assert.ok($(".np-catalog"), "Esc fecha a montagem e volta ao cardapio");
   assert.equal(np.outcomes.length, 0, "Esc na montagem nao fecha o modal");
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".np-build .np-chip"));
+  await waitFor(choice);
   await click(button("Mal passado"));
   await click($("#np-build-add"));
   const line = $(".np-lines .np-line");

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Order } from "../../lib/api";
+import { channelConclusionOf } from "./channel-conclusion";
 import type { OrderGroupKey } from "./orders-next-action";
 import { paginateQueue } from "./orders-queue";
 
@@ -36,10 +37,24 @@ const ESTIMATED_PAGER = 50;
 /** "A ultima pagina", seja qual for a conta quando a lista chegar. */
 const LAST_PAGE = Number.MAX_SAFE_INTEGER;
 
-type QueueGroup = { key: OrderGroupKey; orders: Order[] };
+/**
+ * A linha da fila: um pedido, ou o pedido do link que ainda espera aceite
+ * (Onda 2), que entra so com o id da linha (`ticket:<id>`).
+ */
+type QueueEntry = Order | { id: string };
+type QueueGroup = { key: OrderGroupKey; orders: ReadonlyArray<QueueEntry> };
 
-function estimateRow(order: Order) {
-  return order.status === "CANCELLED" ? ESTIMATED_ROW_WITH_CHIPS : ESTIMATED_ROW;
+/*
+ * O cancelado deixou de abrir a terceira faixa (Onda 2: o estado do
+ * cancelamento e dito pela tabela, a direita). O selo mais comum que sobrou e
+ * o "Concluido" do parceiro; a medida real corrige o resto.
+ */
+function estimateRow(entry: QueueEntry) {
+  // O ticket tem as duas faixas da linha e nenhum selo.
+  if (!("status" in entry)) return ESTIMATED_ROW;
+  return channelConclusionOf(entry) !== null
+    ? ESTIMATED_ROW_WITH_CHIPS
+    : ESTIMATED_ROW;
 }
 
 function px(value: string) {
@@ -184,7 +199,7 @@ export function useOrdersQueuePages({
 
   const pages = useMemo(() => {
     if (height <= 0) return paginateQueue({ groups, rowHeight: () => 0, headHeight: 0, available: 0 });
-    const rowHeight = (order: Order) =>
+    const rowHeight = (order: QueueEntry) =>
       (metrics.rows.get(order.id) ?? estimateRow(order)) + metrics.gap;
     const plan = (available: number) =>
       paginateQueue({

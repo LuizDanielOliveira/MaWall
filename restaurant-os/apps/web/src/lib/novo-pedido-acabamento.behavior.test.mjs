@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, loadComponent, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * ACABAMENTO DO NOVO PEDIDO (revisao W0-W3, achados 12, 15/17, 20/30, 27, 38,
@@ -228,13 +228,25 @@ test("38: a pizza meio a meio diz na linha que cobra o sabor mais caro", async (
   const np = setupNovoPedido({ products: [pizza] });
   const view = await np.open();
   await click(tile("Pizza salgada"));
-  await waitFor(() => $(".np-build"), "a montagem nao abriu");
-  const half = $$(".np-build button").find((element) => /novoPedido\.build\.half/.test(element.textContent) && !/Short/.test(element.textContent));
-  if (half) await click(half);
-  for (const name of ["Calabresa", "Quatro queijos"]) {
-    const chip = await waitFor(() => $$(".np-build button").find((element) => element.textContent.includes(name)), `o sabor ${name} nao apareceu`);
-    void chip;
-    await click($$(".np-build button").find((element) => element.textContent.includes(name)));
+  if (DESENHO_NOVO) {
+    // >= 1280 px: a montagem e o Quadro (11/11/2026); "Meio a meio" e as linhas do quadro.
+    await waitFor(() => $("#npq-hf-meio"), "a montagem nao abriu");
+    await click($("#npq-hf-meio"));
+    for (const name of ["Calabresa", "Quatro queijos"]) {
+      const row = () => $$(".npq [data-flv]").find((element) => element.textContent.includes(name));
+      await waitFor(row, `o sabor ${name} nao apareceu`);
+      await click(row());
+    }
+  } else {
+    // Abaixo de 1280 px: o Builder da main (7848e4af), a expectativa de la.
+    await waitFor(() => $(".np-build"), "a montagem nao abriu");
+    const half = $$(".np-build button").find((element) => /novoPedido\.build\.half/.test(element.textContent) && !/Short/.test(element.textContent));
+    if (half) await click(half);
+    for (const name of ["Calabresa", "Quatro queijos"]) {
+      const chip = await waitFor(() => $$(".np-build button").find((element) => element.textContent.includes(name)), `o sabor ${name} nao apareceu`);
+      void chip;
+      await click($$(".np-build button").find((element) => element.textContent.includes(name)));
+    }
   }
   await click($("#np-build-add"));
   await waitFor(() => $(".np-lines .np-line"), "a pizza nao entrou");

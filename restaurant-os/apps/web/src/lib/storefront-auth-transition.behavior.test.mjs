@@ -298,7 +298,8 @@ test("an MFA status error loaded after actor change is discarded and never retri
         return () => {};
       },
     },
-    "../ui/components": {
+    // Provider e dialogo importam dos arquivos, fora do barril.
+    "../ui/components/Modal": {
       Modal: ({ children, onClose }) =>
         React.createElement(
           "section",
@@ -310,6 +311,8 @@ test("an MFA status error loaded after actor change is discarded and never retri
             "Close",
           ),
         ),
+    },
+    "../ui/components/Button": {
       Button: ({ children, onClick }) =>
         React.createElement("button", { onClick }, children),
     },

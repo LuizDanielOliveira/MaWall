@@ -1,0 +1,43 @@
+/*
+ * Part "ordersQueue" of the en-US catalog: what the Orders queue ROW says on
+ * the right (Wave 2, 2026-11-11). Same shape as `pt-BR.ordersQueue.ts`; it
+ * travels inside the Orders route chunk (`components/orders/
+ * orders-queue-locale.ts`).
+ */
+const enUSOrdersQueue = {
+  orders: {
+    queueRow: {
+      cancelRefused: "iFood refused",
+      cancelUnconfirmed: "No answer",
+      cancelNotDelivered: "iFood not notified",
+      cancelPending: "Waiting for iFood",
+      noRun: "No delivery run",
+      awaitDispatch: "Needs dispatch",
+      negotiation: "Negotiation",
+      situationClock: "{{situation}} · {{clock}}",
+      opensAt: "opens at {{time}}",
+      opensAtWhen: "opens {{when}}",
+      scheduledFor: "for {{when}}",
+    },
+    detailAction: {
+      replyIn: "Reply within",
+      path: {
+        cancelledHere: "Cancelled here only",
+        cancelledByPartner: "Cancelled on iFood",
+      },
+    },
+    ticketSheet: {
+      waiting: "Waiting for",
+      scheduledFor: "Scheduled for",
+      stampPaid: "PAID VIA LINK",
+      stampCollect: "COLLECT {{amount}}",
+      rejectTitle: "Reject {{name}}'s order?",
+      rejectNote:
+        "The customer sees the rejection on the order tracking page. The reason is recorded.",
+      acceptFailed: "Could not accept the order. Try again.",
+      rejectFailed: "Could not reject the order. Try again.",
+    },
+  },
+} as const;
+
+export default enUSOrdersQueue;
