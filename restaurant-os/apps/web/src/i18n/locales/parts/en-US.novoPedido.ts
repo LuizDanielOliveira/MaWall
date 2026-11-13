@@ -760,6 +760,8 @@ const enUSNovoPedido = {
       buttonAriaCount: "Adjustments: discount, fee and surcharge ({{count}})",
       aloneShort: "alone up to {{amount}}",
       aloneNote: "Alone: up to {{pct}}% ({{amount}}) and under {{cap}}. Above, with the manager.",
+      aloneShortEmpty: "alone up to {{pct}}% and under {{cap}}",
+      aloneNoteEmpty: "Alone: up to {{pct}}% and under {{cap}}. Above, with the manager.",
       aloneNoteMoney: "Alone: under {{cap}}. Above, with the manager.",
       calcOverLimit: "Over {{pct}}%: the manager confirms.",
       badForce: "The server asked for the manager on this discount: confirm.",

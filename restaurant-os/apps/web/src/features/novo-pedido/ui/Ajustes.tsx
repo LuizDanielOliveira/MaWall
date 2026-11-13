@@ -328,9 +328,14 @@ function DiscountSection({ open, onToggle, feedback, onDone }: SectionProps) {
   const perms = np.adjust.perms;
   const alone = perms.discount;
   // O teto do caixa sozinho a vista antes de errar ("sozinho ate R$ 14,36").
-  let value = alone
-    ? t("novoPedido.adjust.aloneShort", { amount: np.money(aloneMaxCents(np.adjust.discountBase, np.adjust.policy)) })
-    : t("novoPedido.adjust.onlyManager");
+  // Com a comanda vazia (base zero) o teto em % daria "R$ 0,00": vale a regra
+  // em % e o teto em R$.
+  const limitPct = np.adjust.policy.limitPct;
+  let value = !alone
+    ? t("novoPedido.adjust.onlyManager")
+    : limitPct !== null && np.adjust.discountBase <= 0
+      ? t("novoPedido.adjust.aloneShortEmpty", { pct: limitText(limitPct), cap: np.money(np.adjust.policy.approvalCents) })
+      : t("novoPedido.adjust.aloneShort", { amount: np.money(aloneMaxCents(np.adjust.discountBase, np.adjust.policy)) });
   let tone: Tone = alone ? undefined : "muted";
   let bad = "";
   if (state && current) {
@@ -438,9 +443,11 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   const blockedHigh = !problem && needs && !kept && !canAsk && ed.tried;
   const asks = !problem && needs && !kept && canAsk;
   const aloneText =
-    policy.limitPct !== null
-      ? t("novoPedido.adjust.aloneNote", { pct: limitText(policy.limitPct), amount: np.money(limitCents(base, policy.limitPct)), cap: np.money(policy.approvalCents) })
-      : t("novoPedido.adjust.aloneNoteMoney", { cap: np.money(policy.approvalCents) });
+    policy.limitPct !== null && base <= 0
+      ? t("novoPedido.adjust.aloneNoteEmpty", { pct: limitText(policy.limitPct), cap: np.money(policy.approvalCents) })
+      : policy.limitPct !== null
+        ? t("novoPedido.adjust.aloneNote", { pct: limitText(policy.limitPct), amount: np.money(limitCents(base, policy.limitPct)), cap: np.money(policy.approvalCents) })
+        : t("novoPedido.adjust.aloneNoteMoney", { cap: np.money(policy.approvalCents) });
   return (
     <>
       <div className="aj-fld">

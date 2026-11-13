@@ -240,3 +240,25 @@ test("allowDiscounts=false esconde o desconto; um desconto guardado aparece so c
   assert.ok(!off.calls.direct.length);
   await again.unmount();
 });
+
+test("comanda vazia: o limite diz so a regra em % e o teto em R$ (nunca 'ate R$ 0,00'), no cabecalho e no editor", async () => {
+  const np = setupNovoPedido({
+    products: [product("smash", "Smash Duplo", 5280)],
+    intake: { features: ["order-discount", "manager-approval"] },
+    discountLimitPct: 20,
+  });
+  const view = await np.open();
+  await settle(60);
+  await waitFor(() => $("#np-adj-btn"), "o botao Ajustes nao apareceu com a comanda vazia");
+  await click($("#np-adj-btn"));
+  await waitFor(() => $("#aj-row-disc"));
+  const row = $("#aj-row-disc").textContent;
+  assert.match(row, /novoPedido\.adjust\.aloneShortEmpty 20 R\$ 50,00/);
+  assert.ok(!/R\$ 0,00/.test(row), "o cabecalho do desconto disse R$ 0,00");
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-disc-in"));
+  const calc = $(".aj-calc").textContent;
+  assert.match(calc, /novoPedido\.adjust\.aloneNoteEmpty 20 R\$ 50,00/);
+  assert.ok(!/R\$ 0,00/.test(calc), "a linha de apoio disse R$ 0,00");
+  await view.unmount();
+});

@@ -765,6 +765,8 @@ const ptBRNovoPedido = {
       buttonAriaCount: "Ajustes: desconto, taxa e acréscimo ({{count}})",
       aloneShort: "sozinho até {{amount}}",
       aloneNote: "Sozinho: até {{pct}}% ({{amount}}) e menos de {{cap}}. Acima, com o gerente.",
+      aloneShortEmpty: "sozinho até {{pct}}% e menos de {{cap}}",
+      aloneNoteEmpty: "Sozinho: até {{pct}}% e menos de {{cap}}. Acima, com o gerente.",
       aloneNoteMoney: "Sozinho: menos de {{cap}}. Acima, com o gerente.",
       calcOverLimit: "Passa de {{pct}}%: o gerente confirma.",
       badForce: "O servidor pediu o gerente para este desconto: confirmar.",
