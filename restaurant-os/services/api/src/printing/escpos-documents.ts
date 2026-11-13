@@ -18,6 +18,10 @@ import {
   renderCourierSlip,
   renderMawallSignature,
 } from './escpos-courier-slip';
+import {
+  isPartnerDelivery,
+  partnerDeliveryLabel,
+} from '../orders/channel-origin';
 
 /**
  * M4 — renderiza os envelopes da camada de documentos (thermal-80mm) em
@@ -676,6 +680,7 @@ function originLabel(origin: NonNullable<TicketData['origin']>): string {
     INTERNAL: 'Equipe da loja',
     PUBLIC_LINK: 'Cardápio digital',
     IFOOD: 'iFood',
+    NINETYNINE_FOOD: '99Food',
   }[origin];
 }
 
@@ -781,7 +786,9 @@ function renderTicketChannel(
   if (channel.deliveredBy) {
     builder.row(
       'Quem entrega',
-      channel.deliveredBy === 'IFOOD' ? 'Entregador iFood' : 'Entrega propria',
+      isPartnerDelivery(channel.deliveredBy)
+        ? `Entregador ${partnerDeliveryLabel(channel.deliveredBy)}`
+        : 'Entrega propria',
     );
   }
 

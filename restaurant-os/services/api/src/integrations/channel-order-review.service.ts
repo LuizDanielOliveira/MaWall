@@ -106,6 +106,10 @@ import {
   type AuthorityPolicyInput,
 } from './integration-authority';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
+import {
+  isPartnerDelivery,
+  partnerDeliveryLabel,
+} from '../orders/channel-origin';
 
 export const CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS = 8 * 60;
 
@@ -2544,7 +2548,7 @@ export class ChannelOrderReviewService {
     // Entrega do PARCEIRO: quem despacha e ele. `null` conta como entrega
     // propria — a mesma regra do aceite e do reporte reverso, porque o payload
     // nem sempre traz o campo.
-    if (order.channelLink.deliveredBy === 'IFOOD') {
+    if (isPartnerDelivery(order.channelLink.deliveredBy)) {
       throw new ConflictException({
         code: 'CHANNEL_DISPATCH_PARTNER_LOGISTICS',
         message: 'A entrega e do parceiro: quem despacha e ele, nao a loja.',
@@ -3237,9 +3241,9 @@ export class ChannelOrderReviewService {
     // quem conclui e o parceiro, e confirmar daqui concluiria a entrega de
     // uma operacao que nao e nossa. `deliveredBy` ausente conta como entrega
     // propria — mesma regra do aceite (resolveDeliveryRoute).
-    if (link.deliveredBy === 'IFOOD') {
+    if (isPartnerDelivery(link.deliveredBy)) {
       throw new BadRequestException(
-        'A entrega deste pedido e do iFood; a conclusao e do parceiro.',
+        `A entrega deste pedido e do ${partnerDeliveryLabel(link.deliveredBy)}; a conclusao e do parceiro.`,
       );
     }
     const partner = await this.partnerAdapter(
@@ -3738,7 +3742,7 @@ export class ChannelOrderReviewService {
     // nenhuma concorrente roteia entregador alheio. `deliveredBy` ausente
     // conta como entrega propria — pular por falta de campo perderia a rota em
     // silencio, que e o caso ruim; uma rota a mais o operador ve e ignora.
-    if (delivery.deliveredBy === 'IFOOD') {
+    if (isPartnerDelivery(delivery.deliveredBy)) {
       return { kind: 'SKIP', reason: 'PARTNER_LOGISTICS' };
     }
     if (!delivery.addressLine) {

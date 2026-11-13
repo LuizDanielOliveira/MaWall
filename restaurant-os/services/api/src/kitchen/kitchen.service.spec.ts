@@ -149,7 +149,15 @@ describe('KitchenService ticket filters', () => {
                 },
               },
               {
-                origin: { in: [OrderOrigin.IFOOD, OrderOrigin.PUBLIC_LINK] },
+                // Pedido de CANAL: os marketplaces (iFood e, desde 13/11/2026,
+                // 99Food) e o link publico.
+                origin: {
+                  in: [
+                    OrderOrigin.IFOOD,
+                    OrderOrigin.NINETYNINE_FOOD,
+                    OrderOrigin.PUBLIC_LINK,
+                  ],
+                },
                 delivery: {
                   is: {
                     status: {

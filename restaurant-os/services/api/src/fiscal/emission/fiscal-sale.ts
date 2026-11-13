@@ -362,6 +362,13 @@ export function decideFiscalSale(
       fiscalLines(facts.items, facts.catalog),
     );
   }
+  if (origin === 'NINETYNINE_FOOD') {
+    // A 99Food ainda nao tem contrato fiscal aqui. O fiscal do marketplace e
+    // intermediado pelo CNPJ do parceiro, e so o do iFood esta implementado:
+    // emitir uma nota comum para esta venda declararia ao Fisco uma operacao
+    // direta que nao aconteceu. Fora de escopo, em voz alta.
+    return { kind: 'OUT_OF_SCOPE', reason: 'MARKETPLACE' };
+  }
   if (facts.payments.some((payment) => payment.method === 'CHANNEL_PREPAID')) {
     return { kind: 'OUT_OF_SCOPE', reason: 'MARKETPLACE' };
   }

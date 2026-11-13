@@ -321,17 +321,103 @@ describe('IntegrationAuthorityPolicyService.save', () => {
     expect(view.effects.decisionReason).toBe(AUTHORITY_REASONS.SOR);
   });
 
-  it('recusa a venda completa para a 99Food, e nao grava nada', async () => {
-    const h = buildHarness({ current: null, provider: 'ninetynine-food' });
+  it('recusa a venda da 99Food sem a chave do ambiente, e nao grava nada', async () => {
+    const semFiscal = { ...grantAll, ownsFiscal: false };
+    for (const environment of [
+      undefined,
+      { NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'false' },
+    ]) {
+      const h = buildHarness({
+        current: null,
+        provider: 'ninetynine-food',
+        environment,
+      });
+      await expect(
+        h.service.save(USER as never, 'pub-1', semFiscal),
+      ).rejects.toMatchObject({
+        response: { code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE' },
+      });
+      expect(h.creates).toHaveLength(0);
+      expect(h.updates).toHaveLength(0);
+      expect(h.audits).toHaveLength(0);
+    }
+  });
 
+  it('em producao a venda da 99Food fica fechada mesmo com a chave ligada', async () => {
+    // Duas paredes, e qualquer uma basta: a rota da matriz so abre em
+    // producao para o iFood (404), e a propria trava da 99Food recusa.
+    for (const extra of [{}, { INTEGRATION_WRITES_ENABLED: 'true' }]) {
+      const h = buildHarness({
+        current: null,
+        provider: 'ninetynine-food',
+        environment: {
+          NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'true',
+          NODE_ENV: 'production',
+          ...extra,
+        },
+      });
+      await expect(
+        h.service.save(USER as never, 'pub-1', {
+          ...grantAll,
+          ownsFiscal: false,
+        }),
+      ).rejects.toBeDefined();
+      expect(h.creates).toHaveLength(0);
+      expect(h.updates).toHaveLength(0);
+    }
+  });
+
+  it('aceita a venda da 99Food com a chave ligada fora de producao', async () => {
+    const h = buildHarness({
+      current: null,
+      provider: 'ninetynine-food',
+      environment: {
+        NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'true',
+        NODE_ENV: 'development',
+      },
+    });
+    await h.service.save(USER as never, 'pub-1', {
+      ...grantAll,
+      ownsFiscal: false,
+    });
+    expect(h.creates).toHaveLength(1);
+    expect(h.creates[0]).toMatchObject({
+      authorityMode: 'RESTAURANT_OS_SOR',
+      ownsOrderLifecycle: true,
+      ownsFiscal: false,
+    });
+  });
+
+  it('nunca aceita fiscal para a 99Food, nem com a venda ligada', async () => {
+    const h = buildHarness({
+      current: null,
+      provider: 'ninetynine-food',
+      environment: {
+        NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'true',
+        NODE_ENV: 'development',
+      },
+    });
     await expect(
       h.service.save(USER as never, 'pub-1', grantAll),
     ).rejects.toMatchObject({
-      response: { code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE' },
+      response: { code: 'NINETYNINE_FOOD_FISCAL_UNAVAILABLE' },
     });
     expect(h.creates).toHaveLength(0);
-    expect(h.updates).toHaveLength(0);
-    expect(h.audits).toHaveLength(0);
+  });
+
+  it('a chave da 99Food nao muda nada para o iFood', async () => {
+    for (const environment of [
+      undefined,
+      { NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'true', NODE_ENV: 'development' },
+    ]) {
+      const h = buildHarness({ current: null, environment });
+      await h.service.save(USER as never, 'pub-1', grantAll);
+      expect(h.creates).toHaveLength(1);
+      expect(h.creates[0]).toMatchObject({
+        authorityMode: 'RESTAURANT_OS_SOR',
+        ownsFiscal: true,
+      });
+    }
   });
 
   it('a 99Food aceita espelho e comando assistido', async () => {

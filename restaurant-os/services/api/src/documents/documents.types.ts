@@ -155,7 +155,7 @@ export interface TicketDocumentData {
   orderCode: string;
   attendant: string | null;
   /** Operational provenance; optional for older cached document envelopes. */
-  origin?: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD';
+  origin?: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD' | 'NINETYNINE_FOOD';
   channelType?: 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
   billCode?: string | null;
   customerName?: string | null;
@@ -258,7 +258,7 @@ export interface OrderReceiptDocumentData {
   billCode: string | null;
   table: string | null;
   registeredBy: string | null;
-  origin: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD';
+  origin: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD' | 'NINETYNINE_FOOD';
   channelType: 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
   customerName: string | null;
   orderNotes: string | null;

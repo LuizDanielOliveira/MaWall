@@ -32,6 +32,7 @@ import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { caixaEsperadoCents } from './caixa-esperado';
 import { readPaymentReversals } from '../payments/payment-reversal-report';
 import { BrandReportQueryDto, ReportQueryDto } from './dto/report-query.dto';
+import { CHANNEL_ORDER_ORIGINS } from '../orders/channel-origin';
 
 type Range = {
   start: Date;
@@ -2368,11 +2369,11 @@ export class ReportsService {
     return {
       OR: [
         {
-          origin: { not: OrderOrigin.IFOOD },
+          origin: { notIn: [...CHANNEL_ORDER_ORIGINS] },
           ...this.billedOrderWhere(range),
         },
         {
-          origin: OrderOrigin.IFOOD,
+          origin: { in: [...CHANNEL_ORDER_ORIGINS] },
           createdAt: this.between(range),
           status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
         },

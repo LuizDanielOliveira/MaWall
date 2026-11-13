@@ -1,6 +1,5 @@
 import {
   OrderChannel,
-  OrderOrigin,
   OrderStatus,
   Prisma,
   ProviderCommandStatus,
@@ -11,6 +10,7 @@ import {
   loadLatestCancellationCommands,
   type ChannelCancellationCommandRow,
 } from '../integrations/channel-cancellation-state';
+import { CHANNEL_ORDER_ORIGINS } from './channel-origin';
 
 /**
  * O RECORTE DA FILA NO SERVIDOR: `view=open|done` em `GET /orders` e em
@@ -132,7 +132,7 @@ export function openQueueWhere(input: {
     },
     {
       status: OrderStatus.DELIVERED,
-      origin: OrderOrigin.IFOOD,
+      origin: { in: [...CHANNEL_ORDER_ORIGINS] },
       channel: OrderChannel.DELIVERY,
       NOT: closedByPartner(scope, PARTNER_CLOSED_EXTERNAL_STATUSES),
     },

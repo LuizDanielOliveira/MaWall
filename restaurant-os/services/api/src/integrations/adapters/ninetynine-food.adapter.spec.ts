@@ -10,8 +10,13 @@ import {
   type ScriptEntry,
 } from '../../../test/provider-harness';
 import {
+  planChannelOrderMaterialization,
+  type ChannelOrderPayload,
+} from '../channel-order-materializer';
+import {
   NinetyNineFoodAdapter,
   jsonBody,
+  orderRecord,
   readCredentials,
 } from './ninetynine-food.adapter';
 import { parseNinetyNineFoodJson } from './ninetynine-food.protocol';
@@ -58,7 +63,7 @@ function harness(script: Record<string, ScriptEntry[]>) {
 const urls = (transport: ScriptedTransport) =>
   transport.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`);
 
-const ORDER_NEW_RAW = `{"app_id":5764607720542439624,"app_shop_id":"mawall-teste-001","timestamp":1615432308,"type":"orderNew","data":{"order_id":${ORDER_ID},"order_info":{"order_id":${ORDER_ID},"status":100,"order_index":2,"remark":"sem cebola","pay_type":1,"delivery_type":2,"create_time":1602832474,"pickup_code":"3316","price":{"order_price":2000,"real_price":2500,"delivery_price":500,"real_pay_price":2500},"receive_address":{"name":"Maria","phone":"00016004812","poi_address":"R. Congonhas, 405","poi_lat":-19.9440597,"poi_lng":-43.9392454},"order_items":[{"app_item_id":"110003_2_1","app_external_id":"SKU-7","name":"Hamburguer","total_price":2000,"sku_price":1000,"amount":2,"remark":"","sub_item_list":[{"app_item_id":"110001","app_external_id":"","name":"Queijo extra","sku_price":0,"amount":1,"sub_item_list":[{"app_item_id":"x1","name":"Cheddar","sku_price":0,"amount":1,"sub_item_list":[]}]}]}]}}}`;
+const ORDER_NEW_RAW = `{"app_id":5764607720542439624,"app_shop_id":"mawall-teste-001","timestamp":1615432308,"type":"orderNew","data":{"order_id":${ORDER_ID},"order_info":{"order_id":${ORDER_ID},"status":100,"order_index":2,"remark":"sem cebola","pay_type":2,"pay_method":2,"pay_channel":153,"change_for":5000,"delivery_type":2,"fulfillment_mode":0,"handover_code":"5000","create_time":1602832474,"pickup_code":"3316","price":{"order_price":2000,"real_price":2500,"delivery_price":500,"real_pay_price":2500,"items_discount":0,"delivery_discount":0,"customer_need_paying_money":2500,"others_fees":{"small_order_price":0,"service_price":0,"total_tip_money":0,"coupon_discount":0}},"receive_address":{"name":"Maria","phone":"00016004812","cpf":1234567890,"locator":"56244631","postal_code":"74160-010","poi_address":"R. Congonhas, 405","poi_lat":-19.9440597,"poi_lng":-43.9392454},"order_items":[{"app_item_id":"110003_2_1","app_external_id":"SKU-7","name":"Hamburguer","total_price":2000,"sku_price":1000,"amount":2,"remark":"","sub_item_list":[{"app_item_id":"110001","app_external_id":"","name":"Queijo extra","sku_price":0,"amount":1,"sub_item_list":[{"app_item_id":"x1","name":"Cheddar","sku_price":0,"amount":1,"sub_item_list":[]}]}]}]}}}`;
 
 describe('NinetyNineFoodAdapter', () => {
   describe('manifesto', () => {
@@ -126,9 +131,20 @@ describe('NinetyNineFoodAdapter', () => {
         deliveryFeeCents: 500,
         itemCount: 1,
         customerName: 'Maria',
-        pickupCode: '3316',
+        pickupCode: '5000',
         orderObservations: 'sem cebola',
         createdAt: '2020-10-16T07:14:34.000Z',
+        // Vocabulario que o materializador do kernel le.
+        orderType: 'DELIVERY',
+        deliveredBy: 'MERCHANT',
+        pendingCents: 2500,
+        benefitsCents: 0,
+        additionalFeesCents: 0,
+        customerDocument: '01234567890',
+        customerPhoneLocalizer: '56244631',
+        paymentMethodsDetail: [
+          { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
+        ],
       });
       const payload = record.payload as {
         items: Array<Record<string, unknown>>;
@@ -143,11 +159,14 @@ describe('NinetyNineFoodAdapter', () => {
       // Codigos sem documentacao seguem crus, sem interpretacao.
       expect(payload.providerFields).toMatchObject({
         status: 100,
-        payType: 1,
+        payType: 2,
+        payMethod: 2,
+        payChannel: 153,
         deliveryType: 2,
       });
       expect(payload.items[0]).toMatchObject({
-        externalRef: 'SKU-7',
+        // O ID do item no NOSSO sistema vem antes do campo livre.
+        externalRef: '110003_2_1',
         name: 'Hamburguer',
         quantity: 2,
         unitPriceCents: 1000,
@@ -163,6 +182,124 @@ describe('NinetyNineFoodAdapter', () => {
         }),
         expect.objectContaining({ externalRef: 'x1', name: 'Cheddar' }),
       ]);
+    });
+
+    it('o pedido passa pelo planejador de venda do kernel', async () => {
+      const { adapter } = harness({});
+      const { records } = await adapter.handleWebhook(context, {
+        providerEventId: 'plan',
+        headers: {},
+        body: parseNinetyNineFoodJson(ORDER_NEW_RAW),
+      });
+      const payload = records[0].payload as ChannelOrderPayload;
+
+      // Sem vinculo de produto o kernel pede o mapeamento, com o codigo certo.
+      expect(planChannelOrderMaterialization(payload, new Map())).toEqual({
+        kind: 'MAPPING_REQUIRED',
+        missing: [
+          expect.objectContaining({
+            externalRef: '110003_2_1',
+            name: 'Hamburguer',
+            quantity: 2,
+          }),
+        ],
+      });
+
+      // Com o vinculo, vira um plano de venda aguardando aceite.
+      const outcome = planChannelOrderMaterialization(
+        payload,
+        new Map([['110003_2_1', 'produto-local-1']]),
+      );
+      expect(outcome).toMatchObject({
+        kind: 'PLANNED',
+        plan: {
+          awaitingAcceptance: true,
+          order: {
+            channel: 'DELIVERY',
+            code: '2',
+            customerName: 'Maria',
+            status: 'DRAFT',
+            subtotalCents: 2000,
+            totalCents: 2500,
+          },
+          items: [{ productId: 'produto-local-1', quantity: 2 }],
+          // 2500 total - 2000 itens - 500 entrega: nada sobra sem explicacao.
+          totalDivergenceCents: 0,
+        },
+      });
+    });
+
+    it('le retirada, entrega da 99Food e pagamento online pelos codigos da doc', () => {
+      const base = {
+        orderId: '1',
+        status: 'PLACED',
+        eventType: 'orderNew',
+        eventTimestamp: null,
+      };
+      const pickup = orderRecord({
+        ...base,
+        info: {
+          delivery_type: 0,
+          fulfillment_mode: 1,
+          pay_method: 1,
+          pay_channel: 150,
+          takeaway_code: '3756',
+          price: { order_price: 1000, real_price: 1000 },
+          receive_address: { name: 'Luccas' },
+          order_items: [
+            {
+              app_item_id: '',
+              name: 'defaultItemWhenShopCreated',
+              sku_price: 500,
+              amount: 2,
+              total_price: 1000,
+              sub_item_list: [],
+            },
+          ],
+        },
+      }).payload;
+      expect(pickup).toMatchObject({
+        orderType: 'TAKEOUT',
+        deliveredBy: null,
+        deliveryAddress: null,
+        pendingCents: 0,
+        pickupCode: '3756',
+      });
+      expect((pickup.paymentMethodsDetail as unknown[])[0]).toMatchObject({
+        method: 'CARD',
+        prepaid: true,
+      });
+      // Item sem codigo: externalRef nulo, e o kernel casa pelo nome.
+      expect(
+        (pickup.items as Array<{ externalRef: unknown }>)[0].externalRef,
+      ).toBeNull();
+
+      const platform = orderRecord({
+        ...base,
+        info: {
+          delivery_type: 1,
+          fulfillment_mode: 0,
+          pay_method: 2,
+          pay_channel: 153,
+          handover_code: '4000',
+          price: {
+            order_price: 4590,
+            items_discount: 100,
+            delivery_discount: 0,
+          },
+          order_items: [],
+        },
+      }).payload;
+      expect(platform).toMatchObject({
+        orderType: 'DELIVERY',
+        deliveredBy: '99FOOD',
+        // Dinheiro com entrega da 99Food: o valor so existe depois de alocado
+        // o entregador. Ausente e "nao sei", nunca zero.
+        pendingCents: null,
+        totalCents: 4590,
+        benefitsCents: 100,
+        pickupCode: '4000',
+      });
     });
 
     it('rele o detalhe nos eventos de status e usa o status do evento', async () => {
