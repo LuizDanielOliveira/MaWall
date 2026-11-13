@@ -136,6 +136,28 @@ test("entrega: Esc fecha a folha sem perder o digitado; o F2 a reabre com tudo",
   await view.unmount();
 });
 
+test("entrega: o F2 com a montagem aberta guarda a montagem como 'Montando' (nada de montagem fantasma)", { ...novo, timeout: 20_000 }, async () => {
+  const { np, view } = await openDelivery();
+  await click($("#np-skip"));
+  await waitFor(() => tile("Smash Duplo"), "o 'Itens primeiro' nao levou ao cardapio");
+  await click(tile("Smash Duplo"));
+  await waitFor(() => $(".npm [data-flv], .npm [data-opt]"), "a montagem nao abriu");
+  await click($(".npm [data-flv], .npm [data-opt]"));
+  await key(document.activeElement ?? document.body, { key: "F2" });
+  await waitFor(() => $("#np-phone"), "o F2 nao abriu a folha");
+  assert.ok(!$(".npm"), "a montagem ficou aberta atras da folha");
+  assert.equal($$("[data-hold]").length, 1, "a montagem nao virou 'Montando'");
+  assert.match($("#np-falta").textContent, /novoPedido\.missing\.finishHeld/);
+  await key($("#np-phone"), { key: "Escape" });
+  await waitFor(() => tile("Smash Duplo"), "o Esc nao fechou a folha");
+  // O "Falta: terminar montagem" tem para onde levar: o Retomar esta na comanda.
+  assert.ok($("[data-hold] .np-held-resume"), "o Retomar da montagem guardada nao esta na comanda");
+  await click($("[data-hold] .np-held-resume"));
+  await waitFor(() => $(".npm"), "o Retomar nao reabriu a montagem");
+  assert.deepEqual(np.outcomes, []);
+  await view.unmount();
+});
+
 test("entrega: fora da area na faixa: 'Virar retirada' sempre; 'Entregar mesmo assim' so com a permissao, e o motivo sobe ao formulario", { ...novo, timeout: 20_000 }, async () => {
   const out = (label, point) => ({ lat: point.lat, lng: point.lng, label, distanceKm: 12.4, feeCents: 1200, outOfRange: true, originConfigured: true, estimated: false, etaMinutes: 35, geometry: null, zoneIndex: -1, maxKm: 10, courierPay: null });
   for (const outOfRange of [false, true]) {
