@@ -2321,6 +2321,28 @@
   white-space: nowrap;
 }
 
+/* A COMANDA EM TELA BAIXA (PR 3.4, decisao A4 do dono, 13/11/2026). Ate 819
+   px de altura (1366x768 e a area util dele no navegador, 1280x800, 1280x720),
+   com 1280 px ou mais de largura: o codigo do pedido um pouco menor (28 -> 24 px) e os respiros do
+   papel menores. Os textos dos itens, da conta e da acao nao mudam de corpo.
+   Com 820 px ou mais, nada muda. Media query de janela, nao container query
+   de altura (exigiria `container-type: size` nas colunas). */
+@media (min-width: 1280px) and (max-height: 819px) {
+  .orders-center .order-paper {
+    gap: 0.375rem;
+    padding: 0.75rem 1.5rem 1rem;
+  }
+  .orders-center .order-paper > .order-detail-section {
+    padding-block-start: 0.375rem;
+  }
+  .orders-center .order-paper .order-detail-header .order-detail-code {
+    font-size: 1.5rem;
+  }
+  .orders-center .order-paper .order-detail-origin {
+    padding-block-start: 1rem;
+  }
+}
+
 /* Observacoes do cliente: em cima dos itens, em caixa de fio forte (A9). */
 .orders-center .order-paper > .channel-delivery-observations {
   display: block;
