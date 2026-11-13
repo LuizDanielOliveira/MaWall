@@ -34,7 +34,9 @@ const [
   read("../documents.print.css"),
   read("../features/novo-pedido/novo-pedido.css"),
   read("../features/novo-pedido/ui/Catalog.tsx"),
-  read("../features/novo-pedido/ui/Sacola.tsx"),
+  // A Sacola e as linhas dela (`SacolaLinha.tsx`, separadas em 68c3d23b1): um
+  // texto so, para a varredura nao encolher quando um pedaco muda de arquivo.
+  Promise.all([read("../features/novo-pedido/ui/Sacola.tsx"), read("../features/novo-pedido/ui/SacolaLinha.tsx")]).then((parts) => parts.join("\n")),
 ]);
 
 /*
