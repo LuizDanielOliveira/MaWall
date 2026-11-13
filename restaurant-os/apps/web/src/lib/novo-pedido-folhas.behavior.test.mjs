@@ -192,13 +192,31 @@ test("mesa: conta pedida trava o 'Lancar'; reabrir (so a intencao) troca o botao
   await waitFor(() => $("#np-reopen"), "a conta pedida nao ofereceu reabrir");
   assert.equal($("#np-go-menu").getAttribute("aria-disabled"), "true");
   assert.equal($("#np-go-menu").getAttribute("aria-describedby"), "np-bill-lock");
-  // O Esc com a mesa travada nao anda para os itens.
+  // O clique no "Lancar" travado nao anda para os itens nem chama o servidor.
+  await click($("#np-go-menu"));
+  await settle(60);
+  assert.ok(tile("Batata Trufada") === undefined, "o 'Lancar' travado abriu o cardapio");
+  assert.ok($(".npf #np-reopen"), "o 'Lancar' travado fechou a folha");
+  assert.equal(sal.log.length, 0, "o 'Lancar' travado chamou o servidor");
   await click($("#np-reopen"));
   await waitFor(() => /novoPedido\.mesa\.reopenHere/.test($("#np-go-menu")?.textContent ?? ""), "o botao nao disse que reabre");
   assert.equal($("#np-go-menu").getAttribute("aria-disabled"), null);
   assert.equal(sal.log.length, 0, "reabrir saiu antes de lancar");
   await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"), "nao seguiu aos itens");
+  await view.unmount();
+});
+
+test("mesa: com a conta pedida o Esc nao anda para os itens (segue para o fim) e nada vai ao servidor", novo, async () => {
+  const sal = salao(occupied({ billStatus: "PAYMENT_REQUESTED", tableStatus: "WAITING_PAYMENT" }));
+  const { np, view } = await openMesa(sal, { tableReopen: true });
+  await click(tableTile("03"));
+  await waitFor(() => $("#np-reopen"), "a conta pedida nao ofereceu reabrir");
+  await key($("#np-reopen"), { key: "Escape" });
+  await settle(60);
+  assert.ok(tile("Batata Trufada") === undefined, "o Esc com a mesa travada abriu o cardapio");
+  assert.equal(np.outcomes.length, 1, "o Esc com a mesa travada nao seguiu para o fim");
+  assert.equal(sal.log.length, 0, "o Esc com a mesa travada chamou o servidor");
   await view.unmount();
 });
 
