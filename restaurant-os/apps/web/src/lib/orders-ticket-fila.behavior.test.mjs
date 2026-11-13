@@ -493,19 +493,44 @@ test("a linha do ticket: sem codigo, o nome abre, 'ha N min' na marca, e o toque
     // Com `promotesAt` do servidor (D5), o agendado diz quando entra na fila
     // de agora ("abre as 20:55"), no lugar da hora combinada; sem ele, a hora
     // combinada (acima).
-    const promotesAt = new Date(NOW + 80 * 60_000).toISOString();
+    // O "hoje" desta prova e o meio-dia do relogio da linha (`now`), nao a
+    // hora em que o teste roda: com o relogio de verdade, das 22:40 a
+    // meia-noite "daqui a 80 min" ja e amanha, a linha (certa) dizia o dia e
+    // a prova caia.
+    const meioDia = new Date(NOW).setHours(12, 0, 0, 0);
+    const promotesAt = new Date(meioDia + 80 * 60_000).toISOString();
     const comPromocao = withTicketRows([], queueTicketsOf({
       now: [],
-      scheduled: [ticket("t5", 1, { scheduledFor: new Date(NOW + 7_200_000).toISOString(), promotesAt })],
+      scheduled: [ticket("t5", 1, { scheduledFor: new Date(meioDia + 7_200_000).toISOString(), promotesAt })],
       scope: { origin: "ALL", search: "", chip: null },
     }), { hasDeadline: () => false, arrivalOf: () => 0, scheduledAtOf: () => null });
-    await view.render({ ...props, groups: comPromocao });
+    await view.render({ ...props, now: meioDia, groups: comPromocao });
     const abre = view.element.querySelector('.order-row[data-flip-id="ticket:t5"] .order-row-right > .order-row-clock');
     assert.ok(abre, "o agendado com promotesAt nao disse quando abre");
     assert.equal(abre.textContent, `orders.queueRow.opensAt:${JSON.stringify({ time: promotesAt })}`);
     assert.ok(
       !view.element.querySelector('.order-row[data-flip-id="ticket:t5"] .order-next-chip'),
       "o agendado com promotesAt repetiu a hora combinada",
+    );
+    // Em OUTRO dia a linha diz o dia ("abre amanha as 19:50").
+    const abreAmanha = new Date(meioDia + 14 * 3_600_000).toISOString();
+    const emOutroDia = withTicketRows([], queueTicketsOf({
+      now: [],
+      scheduled: [
+        ticket("t6", 1, { scheduledFor: new Date(meioDia + 15 * 3_600_000).toISOString(), promotesAt: abreAmanha }),
+      ],
+      scope: { origin: "ALL", search: "", chip: null },
+    }), { hasDeadline: () => false, arrivalOf: () => 0, scheduledAtOf: () => null });
+    await view.render({ ...props, now: meioDia, groups: emOutroDia });
+    const abreNoOutroDia = view.element.querySelector(
+      '.order-row[data-flip-id="ticket:t6"] .order-row-right > .order-row-clock',
+    );
+    assert.ok(abreNoOutroDia, "o agendado de amanha nao disse quando abre");
+    assert.equal(
+      abreNoOutroDia.textContent,
+      `orders.queueRow.opensAtWhen:${JSON.stringify({
+        when: `orders.channelSchedule.whenTomorrow:${JSON.stringify({ time: abreAmanha })}`,
+      })}`,
     );
     await view.render(props);
     // O agendado ja promovido para a fila de agora: a hora marcada, nunca o
