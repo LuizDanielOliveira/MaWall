@@ -25,7 +25,9 @@ export function useRailChips() {
   const np = useNp();
   const { t, ui, draft } = np;
   const shown = Boolean(ui.pausedShown);
-  const byBrand = draft.channel === "mesa" && np.brands.length >= 2;
+  // Por marca na Mesa e tambem quando nenhuma marca foi escolhida ("Pelo 1o
+  // item"): duas marcas podem ter categorias com o mesmo nome.
+  const byBrand = (draft.channel === "mesa" || !draft.brandId) && np.brands.length >= 2;
   return useMemo(() => {
     const entries = np.entries.filter((entry) => !entry.otherBrand);
     const selling = new Map<string, number>();

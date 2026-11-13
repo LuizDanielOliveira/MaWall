@@ -889,10 +889,13 @@ export function useNovoPedido(
       keepInPlace: keepInPlace.current,
       // O pausado no lugar e do quadro (>= 1280 px); abaixo, o fim (a main).
       pausedInPlace: desenhoNovo,
+      // Com varias marcas, a categoria que nao vende em loja nenhuma nao entra
+      // (so na Comanda viva; abaixo de 1280 px o cardapio e o da main).
+      orphansOut: desenhoNovo && brandOptions.length > 0,
     });
     if (!keepInPlace.current && products.length) keepInPlace.current = sellableIds(list);
     return list;
-  }, [desenhoNovo, effBrand, products, streetSale]);
+  }, [brandOptions.length, desenhoNovo, effBrand, products, streetSale]);
   // Comanda viva: o trilho esconde os pausados, menos os que vendiam na abertura (B5).
   const soldAtOpen = useMemo(() => {
     void entries;
