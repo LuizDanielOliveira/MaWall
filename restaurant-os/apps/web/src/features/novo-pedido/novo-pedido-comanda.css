@@ -309,7 +309,7 @@
   height: 54px;
   border: 1.5px dashed var(--ros-border-strong);
   border-radius: 50%;
-  animation: npk-breath 2.4s var(--ros-ease-standard) infinite;
+  animation: npk-breath 2.4s var(--ros-ease-standard) 3;
 }
 
 @keyframes npk-breath {
