@@ -17,7 +17,6 @@ import {
   CashChips,
   Falta,
   LaterMethod,
-  METHODS,
   NoteBox,
   PayCompact,
   PayStatus,
@@ -28,9 +27,8 @@ import {
   WalletAsk,
   WalletHint,
   Who,
-  cartRows,
-  noteState,
 } from "./Sacola";
+import { cartRows, METHODS, noteState } from "./sacola-parts";
 
 /*
  * A COMANDA VIVA (prototipo aprovado em 13/11/2026; so de 1280 px para cima):

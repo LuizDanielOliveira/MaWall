@@ -29,7 +29,7 @@ import {
 } from "../model/catalog-board";
 import { glue } from "../model/board-layout";
 import { Pager, PopFrame } from "./bits";
-import { categoryOf, useRailChips } from "./CategoryRail";
+import { categoryOf, useRailChips } from "./category-rail-model";
 import { sheetFont, tabular, textWidth } from "./text-measure";
 import "../novo-pedido-cardapio.css";
 

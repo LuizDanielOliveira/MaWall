@@ -54,6 +54,9 @@ const NEW_SOURCES = [
   // Comanda viva (13/11/2026): as pecas do desenho novo entram na catraca.
   "../features/novo-pedido/ui/CatalogBar.tsx",
   "../features/novo-pedido/ui/CategoryRail.tsx",
+  // As pecas que nao sao componentes (react-refresh) moram ao lado deles.
+  "../features/novo-pedido/ui/category-rail-model.ts",
+  "../features/novo-pedido/ui/sacola-parts.tsx",
   "../features/novo-pedido/ui/Montando.tsx",
   "../features/novo-pedido/ui/Montagem.tsx",
   "../features/novo-pedido/model/held-build.ts",
