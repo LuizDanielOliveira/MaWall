@@ -65,7 +65,6 @@ function reasonText(np: Pick<Np, "t">, reason: Reason): string {
   return np.t(REASON_KEY[reason.code]).toLocaleLowerCase();
 }
 
-/** O limite da filial no idioma da tela (pode ter casas: 12,5). */
 /**
  * O valor do desconto para o texto: com a base zero (comanda vazia) o % ainda
  * vale R$ 0,00, entao mostra o percentual ("10%"), que acompanha os itens.
@@ -74,6 +73,7 @@ function discountAmount(money: (cents: number) => string, cents: number, mode: "
   return baseCents <= 0 && mode === "pct" ? pctLabel(value) : money(-cents);
 }
 
+/** O limite da filial no idioma da tela (pode ter casas: 12,5). */
 function limitText(pct: number): string {
   return formatNumber(pct, { maximumFractionDigits: 2 });
 }
