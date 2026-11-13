@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, loadComponent, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, DESENHO_NOVO, key, product, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * ACABAMENTO DO NOVO PEDIDO (revisao W0-W3, achados 12, 15/17, 20/30, 27, 38,
@@ -271,6 +271,32 @@ test("65: esvaziar a sacola diz 'tirados da sacola', nao 'na troca de marca'", a
   await waitFor(() => /novoPedido\.cart\.emptied 2/.test($(".np-removed")?.textContent ?? ""), "o desfazer nao disse 'tirados da sacola'");
   assert.doesNotMatch($(".np-removed").textContent, /novoPedido\.brand\.removed/);
   await view.unmount();
+});
+
+test("R3 (#546): o rascunho retomado com um produto que virou sobra (fora da grade) nao volta marcado 'acabou'", async () => {
+  // A categoria da loja virou sobra (escondida da principal, sem marca) depois
+  // que o rascunho foi para a espera: a grade de varias marcas tira o orfao,
+  // mas ele existe, esta ativo e o servidor aceita. A reconferencia nao mente.
+  const intake = { features: [], store: null, prepMinutes: null, brands: [{ id: "burger", name: "Burger" }, { id: "pizza", name: "Pizzaria" }] };
+  const loja = { id: "c-pz", name: "Pizzas", sortOrder: 1, isActive: true, mainStoreHidden: false, brands: [{ brandId: "pizza" }] };
+  const sobra = { ...loja, mainStoreHidden: true, brands: [] };
+  const bebidas = { id: "c-beb", name: "Bebidas", sortOrder: 2, isActive: true, brands: [{ brandId: "burger" }, { brandId: "pizza" }] };
+  const menu = (cat) => [product("calab", "Calabresa", 4700, { category: cat }), product("coca", "Coca Lata", 800, { category: bebidas })];
+  const first = setupNovoPedido({ products: menu(loja), intake });
+  const view = await first.open();
+  await click(tile("Calabresa"));
+  await settle(60);
+  await click($("#np-close"));
+  await view.unmount();
+  const [held] = first.store.readHeld({ tenantId: "t1", branchId: "b1", userId: "u1" });
+  assert.ok(held?.lines?.length === 1, "o rascunho nao foi para a espera com a Calabresa");
+  const again = setupNovoPedido({ products: menu(sobra), intake });
+  const back = await again.open({ resumeKey: held.key });
+  await settle(120);
+  const text = document.body.textContent;
+  assert.ok(!/novoPedido\.cart\.recheckGone/.test(text), "a reconferencia disse que o orfao acabou");
+  assert.ok(!/novoPedido\.cart\.soldout/.test(text), "a linha do orfao ficou marcada 'acabou'");
+  await back.unmount();
 });
 
 test("61: o endereco recente guarda o numero conferido e nao pede conferir de novo", () => {
