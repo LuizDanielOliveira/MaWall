@@ -88,6 +88,7 @@ const visualCssFiles = [
   // viva (13/11/2026), que reescreve as duas.
   "apps/web/src/features/novo-pedido/novo-pedido-cardapio.css",
   "apps/web/src/features/novo-pedido/novo-pedido-quadro.css",
+  "apps/web/src/features/novo-pedido/novo-pedido-casca.css",
   // Folha da conciliacao D+1 (lazy, na aba Recebimento de Configuracoes).
   // Entra na lista no mesmo PR em que nasce: a lista e FIXA e uma folha nova
   // ficaria fora da proibicao de gradiente ate alguem lembrar dela.

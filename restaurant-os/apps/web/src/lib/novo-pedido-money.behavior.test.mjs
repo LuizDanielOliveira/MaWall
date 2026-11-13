@@ -151,10 +151,15 @@ test("item fora da loja principal e de duas marcas: pede a marca e nunca sai sem
   await click($(".np-primary"));
   assert.equal(np.calls.direct.length, 0, "saiu sem marca um item que a principal nao vende");
   assert.match($("#np-falta").textContent, /novoPedido\.missing\.pickBrand/);
-  await click($("#np-brand"));
-  const sabor = await waitFor(() => $$(".np-pop button").find((element) => /Sabor/.test(element.textContent)), "a escolha da marca nao abriu");
-  void sabor;
-  await click($$(".np-pop button").find((element) => /Sabor/.test(element.textContent)));
+  if ($(".npc-brands")) {
+    // >= 1280 px (Comanda viva): as marcas sao botoes no cabecalho.
+    await click($$(".npc-brands button").find((element) => /Sabor/.test(element.textContent)));
+  } else {
+    await click($("#np-brand"));
+    const sabor = await waitFor(() => $$(".np-pop button").find((element) => /Sabor/.test(element.textContent)), "a escolha da marca nao abriu");
+    void sabor;
+    await click($$(".np-pop button").find((element) => /Sabor/.test(element.textContent)));
+  }
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.equal(np.calls.direct[0].body.brandId, "b-sabor");

@@ -1,5 +1,6 @@
 import "./novo-pedido.css";
 import "./novo-pedido-quadro.css";
+import "./novo-pedido-casca.css";
 import {
   Suspense,
   useEffect,
@@ -54,7 +55,7 @@ import { clientDone } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
 import { swallowed } from "./ui/nudge";
-import { CatalogBar } from "./ui/CatalogBar";
+import { BrandButtons, BrandSwitchBar, CatalogSearch } from "./ui/CatalogBar";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
 import { payText } from "./ui/pay-text";
@@ -71,7 +72,11 @@ import { ensureManagerApprovalLocale } from "../../components/manager-approval/m
  *   cabecalho sem poluir o nome acessivel do dialogo.
  * - Um tamanho so que acompanha a tela; a sacola fica fixa a direita (>= 464 px
  *   a partir de 1024). Tablet em pe e celular: passos Cardapio · Sacola com a
- *   barra do total embaixo. Nada rola por dentro: tudo pagina.
+ *   barra do total embaixo. Nada rola por dentro: tudo pagina (fora a lista
+ *   branca da Comanda viva, `test-support/novo-pedido-rolagem.mjs`).
+ * - De 1280 px para cima (Comanda viva, 13/11/2026): tres trilhos, categorias
+ *   | cardapio | comanda; no cabecalho as marcas em botoes, a busca e a
+ *   pilula da loja online.
  * - Fechar (X, Esc, veu) poe em espera; nada se perde.
  *
  * Comentario sem acento (catraca de i18n).
@@ -278,9 +283,11 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     );
   } else if (mode === "wide") {
     body = (
-      <div className="np-body">
+      <div className={np.desenhoNovo ? "np-body npc" : "np-body"}>
         <section className="np-col np-work" aria-label={t("novoPedido.title")}>
           <Progress />
+          {/* Comanda viva: a troca de marca que tira itens confirma aqui, no topo do cardapio. */}
+          {np.desenhoNovo ? <BrandSwitchBar /> : null}
           <div
             className="np-workin"
             key={onClient ? `client-${draft.channel}` : ui.view === "build" ? `b${ui.build?.productId}${ui.build?.editKey ?? ""}` : ui.view === "ajustes" ? "aj" : "m"}
@@ -427,15 +434,31 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
   );
   const brand = np.brands.length >= 2 ? <BrandChip /> : null;
   // Quadro do cardapio (11/11/2026): no cardapio da tela larga a
-  // barra de cima leva a marca e a busca (`CatalogBar`).
+  // barra de cima leva a busca (`CatalogSearch`).
   const catalogBar = np.desenhoNovo && np.ui.view === "menu" && np.ui.tab !== "client";
+  // Comanda viva (>= 1280 px): a loja online fechada vira a pilula do cabecalho.
+  const storePill = np.desenhoNovo && mode === "wide";
   let head;
-  if (mode === "wide") {
+  if (mode === "wide" && np.desenhoNovo) {
+    // Comanda viva (13/11/2026): titulo, canal, marcas em botoes, a busca no
+    // espaco que sobra, a pilula da loja, "Em espera" e o X.
+    head = (
+      <header className="np-head npc-head">
+        {title}
+        <ChannelSwitch />
+        {np.brands.length >= 2 ? <BrandButtons /> : null}
+        {catalogBar ? <CatalogSearch /> : <span className="np-sp" />}
+        {np.storeBanner ? <StorePill text={np.storeBanner} /> : null}
+        {held}
+        {close}
+      </header>
+    );
+  } else if (mode === "wide") {
     head = (
       <header className="np-head">
         {title}
         <ChannelSwitch />
-        {catalogBar ? <CatalogBar /> : brand}
+        {brand}
         <span className="np-sp" />
         {held}
         {close}
@@ -477,7 +500,7 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
     <div className="np-top">
       {head}
       {description}
-      {np.storeBanner || np.ui.holdFailed || np.ui.notice || np.intakeState === "error" ? (
+      {(np.storeBanner && !storePill) || np.ui.holdFailed || np.ui.notice || np.intakeState === "error" ? (
         <div className="np-banners">
           {np.intakeState === "error" ? (
             <p className="np-banner" data-tone="warn" role="status" id="np-intake-down">
@@ -500,7 +523,7 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
               {t(`novoPedido.notice.${np.ui.notice}`)}
             </p>
           ) : null}
-          {np.storeBanner ? (
+          {np.storeBanner && !storePill ? (
             <p className="np-banner" data-tone="warn">
               <AlertTriangle size={16} aria-hidden="true" />
               {np.storeBanner}
@@ -510,6 +533,25 @@ function Head({ titleId, descriptionId }: { titleId: string; descriptionId: stri
       ) : null}
       {np.ui.pop?.id === "held" ? <HeldMenu /> : null}
     </div>
+  );
+}
+
+/**
+ * A loja online fechada ou pausada (Comanda viva, >= 1280 px): uma pilula no
+ * cabecalho em vez da faixa. O texto inteiro fica no titulo e no leitor de
+ * tela; a etiqueta curta some em tela estreita (so o icone).
+ */
+function StorePill({ text }: { text: string }) {
+  const { t } = useNp();
+  const closed = text === t("novoPedido.banner.closed");
+  return (
+    <p className="npc-store" id="np-store" title={text}>
+      <AlertTriangle size={16} aria-hidden="true" />
+      <span className="npc-store-tx" aria-hidden="true">
+        {closed ? t("novoPedido.banner.pillClosed") : t("novoPedido.banner.pillPaused")}
+      </span>
+      <span className="np-sr">{text}</span>
+    </p>
   );
 }
 

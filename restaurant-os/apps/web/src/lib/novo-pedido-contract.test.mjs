@@ -53,6 +53,7 @@ const NEW_SOURCES = [
   "../features/novo-pedido/ui/Catalog.tsx",
   // Comanda viva (13/11/2026): as pecas do desenho novo entram na catraca.
   "../features/novo-pedido/ui/CatalogBar.tsx",
+  "../features/novo-pedido/ui/CategoryRail.tsx",
   "../features/novo-pedido/ui/Montando.tsx",
   "../features/novo-pedido/model/held-build.ts",
   "../features/novo-pedido/model/catalog-board.ts",

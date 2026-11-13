@@ -20,6 +20,7 @@ const SHEETS = {
   // Quadro (`novo-pedido-quadro.css`) fica de fora: sai inteira na Onda 3 e
   // a folha da montagem que a substitui entra aqui no commit em que nasce.
   cardapio: read("../features/novo-pedido/novo-pedido-cardapio.css"),
+  casca: read("../features/novo-pedido/novo-pedido-casca.css"),
 };
 const css = SHEETS.modal;
 

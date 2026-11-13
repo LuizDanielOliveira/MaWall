@@ -1,23 +1,23 @@
-import { useMemo, type KeyboardEvent } from "react";
-import { Check, ChevronDown, Search, Store, X } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { AlertTriangle, Search, X } from "lucide-react";
 import { useNp } from "../np-context";
 import { clamp } from "../hooks/use-box";
-import { ALL, inBrand, qtyForProduct, visibleEntries } from "../model/catalog-model";
+import { ALL, inBrand, qtyForProduct, shelfEntries, visibleEntries } from "../model/catalog-model";
 import { searchHighlight, stepHighlight } from "../model/catalog-board";
-import { PopFrame } from "./bits";
 
 /*
- * A BARRA DE CIMA DO CARDAPIO (prototipo v4 aprovado em 11/11/2026): a marca
- * do pedido e a busca. A casca do modal a desenha no modo cardapio da tela
- * larga; o quadro (`Catalog`) mostra o resultado com o encaixe congelado.
+ * A BARRA DE CIMA DO CARDAPIO (so de 1280 px para cima): as marcas e a busca.
+ * A casca do modal desenha os dois no cabecalho (Comanda viva, 13/11/2026); o
+ * quadro (`Catalog`) mostra o resultado com o encaixe congelado.
  *
  * - "2 coca" soma 2 (`parseQuery` do real); Enter poe o destacado (que pula
  *   o pausado) e seleciona o texto (o proximo nome substitui); setas trocam
  *   o destacado; Esc limpa a busca antes de qualquer outra coisa.
  * - A legenda dentro do campo: quantos produtos, "Enter poe 2x" e "precos
  *   em R$" (o quadro mostra o preco curto).
- * - A marca: o seletor do real (`#np-brand`), com a confirmacao de troca. Na
- *   Mesa nao ha marca.
+ * - As marcas em botoes (`BrandButtons`): trocar com itens que saem pede a
+ *   confirmacao de hoje (fica o que as duas vendem) na faixa do topo do
+ *   cardapio (`BrandSwitchBar`). Na Mesa, um botao parado: todas as marcas.
  *
  * Comentario sem acento (catraca de i18n).
  */
@@ -25,17 +25,6 @@ import { PopFrame } from "./bits";
 /** A moeda do "precos em R$", tirada do formato da casa. */
 const currencyOf = (money: (cents: number) => string) =>
   money(0).replace(/[\d\s.,\u00a0\u202f-]/g, "") || "R$";
-
-export function CatalogBar() {
-  const np = useNp();
-  const showBrand = np.brands.length >= 2 && np.draft.channel !== "mesa";
-  return (
-    <>
-      {showBrand ? <BrandSelector /> : null}
-      <CatalogSearch />
-    </>
-  );
-}
 
 export function CatalogSearch() {
   const np = useNp();
@@ -45,8 +34,12 @@ export function CatalogSearch() {
     [np.entries, ui.category, ui.query],
   );
   const shown = useMemo(
-    () => (result.term ? result.list.length : visibleEntries(np.entries, { category: ui.category || ALL, query: "" }).list.length),
-    [np.entries, result, ui.category],
+    () =>
+      result.term
+        ? result.list.length
+        : visibleEntries(shelfEntries(np.entries, Boolean(ui.pausedShown), np.soldAtOpen), { category: ui.category || ALL, query: "" })
+            .list.length,
+    [np.entries, result, ui.category, ui.pausedShown, np.soldAtOpen],
   );
 
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -134,112 +127,107 @@ export function CatalogSearch() {
   );
 }
 
-/** O seletor da marca do pedido (o `#np-brand` do real) no desenho da barra. */
-export function BrandSelector() {
-  const np = useNp();
-  const { t, draft } = np;
-  const name = draft.brandId ? np.brandName(draft.brandId) : "";
-  return (
-    <span className="np-qbrandw">
-      <button
-        type="button"
-        className="np-brand np-qbrand"
-        id="np-brand"
-        aria-haspopup="menu"
-        aria-expanded={np.ui.pop?.id === "brand"}
-        aria-label={t("novoPedido.brand.label", { name: name || t("novoPedido.brand.all") })}
-        onClick={(event) => np.act.openPop({ id: "brand" }, event.currentTarget)}
-        key={`b${draft.brandId ?? ""}`}
-      >
-        <Store size={16} aria-hidden="true" />
-        <span className="np-qbrand-tx">
-          <small>{draft.brandAuto ? t("novoPedido.brand.pick") : t("novoPedido.brand.menu")}</small>
-          <b>{name || t("novoPedido.brand.all")}</b>
-        </span>
-        <ChevronDown size={16} aria-hidden="true" />
-      </button>
-      {np.ui.pop?.id === "brand" ? <BrandMenu /> : null}
-    </span>
-  );
-}
+/** A cor da marca: a mesma regua do seletor de antes (`--ros-cat-1..6`). */
+const brandColor = (index: number) => ({ ["--mk" as string]: `var(--ros-cat-${(index % 6) + 1})` }) as CSSProperties;
 
-/** O menu da marca do real: trocar com itens que saem pede confirmacao. */
-export function BrandMenu() {
+/** Quantos itens da comanda a marca nao vende (saem na troca). */
+function useOutOf() {
   const np = useNp();
-  const { t, draft, ui } = np;
-  const pop = ui.pop?.id === "brand" ? ui.pop : null;
-  const confirm = pop && "confirm" in pop ? pop.confirm : undefined;
-  const outOf = (brandId: string) =>
-    draft.lines.filter((line) => {
+  return (brandId: string) =>
+    np.draft.lines.filter((line) => {
       const product = np.productById.get(line.productId);
       return product ? !inBrand(product, brandId) : false;
     }).length;
-  if (confirm) {
-    const leave = outOf(confirm);
-    const keep = draft.lines.length - leave;
+}
+
+/**
+ * As marcas do pedido em botoes (Comanda viva, 13/11/2026). A regra e a do
+ * menu de antes: a marca nova que tiraria itens pede a confirmacao (na faixa
+ * do topo do cardapio); sem itens, tocar a marca escolhida de novo volta para
+ * "Pelo 1o item". O `#np-brand` e o botao da marca escolhida (ou o 1o): e
+ * para onde o foco volta depois da troca.
+ */
+export function BrandButtons() {
+  const np = useNp();
+  const { t, draft } = np;
+  const outOf = useOutOf();
+  if (draft.channel === "mesa") {
     return (
-      <PopFrame label={t("novoPedido.brand.menu")} focusKey={`c${confirm}`}>
-        <div className="np-pop-confirm">
-          <p>{t("novoPedido.brand.confirm", { name: np.brandName(confirm) })}</p>
-          <p className="np-pop-hint">
-            {[keep ? t("novoPedido.brand.keep", { count: keep }) : "", leave ? t("novoPedido.brand.leave", { count: leave }) : ""]
-              .filter(Boolean)
-              .join(" ")}
-          </p>
-          <div className="np-acts">
-            <button type="button" className="np-btn" data-v="primary" onClick={() => np.act.setBrand(confirm, true)}>
-              {keep ? t("novoPedido.brand.switchKeep", { count: keep }) : t("novoPedido.brand.switch")}
-            </button>
-            <button type="button" className="np-btn" data-v="ghost" data-autofocus="" onClick={np.act.closePop}>
-              {t("novoPedido.brand.cancel")}
-            </button>
-          </div>
-        </div>
-      </PopFrame>
+      <span className="np-brand np-static npc-brand-all">
+        <i aria-hidden="true" />
+        {t("novoPedido.brand.mesaAll")}
+      </span>
     );
   }
+  const anchorId = draft.brandId && np.brands.some((brand) => brand.id === draft.brandId) ? draft.brandId : np.brands[0]?.id;
+  const empty = !draft.lines.length;
   return (
-    <PopFrame label={t("novoPedido.brand.menu")} focusKey="list">
-      <p className="np-pop-hint">{t("novoPedido.brand.hint")}</p>
-      {np.brands.map((brand, index) => (
-        <button
-          type="button"
-          key={brand.id}
-          className="np-pop-item"
-          role="menuitemradio"
-          aria-checked={draft.brandId === brand.id}
-          data-autofocus={draft.brandId === brand.id || (!draft.brandId && index === 0) ? "" : undefined}
-          onClick={() => {
-            if (draft.brandId && draft.brandId !== brand.id && outOf(brand.id)) {
-              np.setUi({ pop: { id: "brand", confirm: brand.id } });
-            } else {
-              np.act.setBrand(brand.id);
-            }
-          }}
-        >
-          <span className="np-mk" style={{ ["--mk" as string]: `var(--ros-cat-${(index % 6) + 1})` }} aria-hidden="true" />
-          <span className="np-tx">
-            <b>{brand.name}</b>
-            <small>{t("novoPedido.brand.products", { count: brand.count })}</small>
-          </span>
-          {draft.brandId === brand.id ? <Check size={18} aria-hidden="true" /> : null}
-        </button>
-      ))}
-      {!draft.lines.length ? (
-        <button
-          type="button"
-          className="np-pop-item"
-          role="menuitemradio"
-          aria-checked={!draft.brandId}
-          onClick={() => np.act.setBrand(null)}
-        >
-          <span className="np-mk" aria-hidden="true" />
-          <span className="np-tx">
-            <b>{t("novoPedido.brand.byFirst")}</b>
-            <small>{t("novoPedido.brand.byFirstHint")}</small>
-          </span>
-        </button>
-      ) : null}
-    </PopFrame>
+    <div className="npc-brands" role="group" aria-label={t("novoPedido.brand.menu")}>
+      {np.brands.map((brand, index) => {
+        const on = draft.brandId === brand.id;
+        return (
+          <button
+            type="button"
+            key={brand.id}
+            className="np-brand npc-brand"
+            id={brand.id === anchorId ? "np-brand" : undefined}
+            aria-pressed={on}
+            title={on && empty ? t("novoPedido.brand.unpick") : brand.name}
+            style={brandColor(index)}
+            onClick={(event) => {
+              if (on) {
+                // A marca escolhida de novo: sem itens, volta para "Pelo 1o item" (o menu de antes).
+                if (empty) np.act.setBrand(null);
+                return;
+              }
+              if (draft.brandId && outOf(brand.id)) np.act.openPop({ id: "brand", confirm: brand.id }, event.currentTarget);
+              else np.act.setBrand(brand.id);
+            }}
+          >
+            <i aria-hidden="true" />
+            <span className="npc-brand-nm">{brand.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * A confirmacao da troca de marca (a regra de hoje, decisao 4 do dono) no
+ * desenho da faixa do prototipo: "A comanda tem itens da X. Trocar para Y?",
+ * o que fica e o que sai, "Trocar e manter N" e "Cancelar". O foco entra no
+ * "Cancelar"; o Esc e o "Cancelar" devolvem o foco ao botao da marca.
+ */
+export function BrandSwitchBar() {
+  const np = useNp();
+  const { t, draft, ui } = np;
+  const outOf = useOutOf();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const confirm = ui.pop?.id === "brand" && "confirm" in ui.pop ? ui.pop.confirm : undefined;
+  useLayoutEffect(() => {
+    if (confirm) ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+  }, [confirm]);
+  if (!confirm) return null;
+  const leave = outOf(confirm);
+  const keep = draft.lines.length - leave;
+  return (
+    <div className="npc-bar" role="group" aria-label={t("novoPedido.brand.menu")} ref={ref} key={confirm}>
+      <AlertTriangle size={18} aria-hidden="true" />
+      <p className="npc-bar-tx">
+        <b>{t("novoPedido.brand.bar", { from: np.brandName(draft.brandId), to: np.brandName(confirm) })}</b>
+        <span>
+          {[keep ? t("novoPedido.brand.keep", { count: keep }) : "", leave ? t("novoPedido.brand.leave", { count: leave }) : ""]
+            .filter(Boolean)
+            .join(" ")}
+        </span>
+      </p>
+      <button type="button" className="np-btn" data-v="ghost" data-autofocus="" onClick={np.act.closePop}>
+        {t("novoPedido.brand.cancel")}
+      </button>
+      <button type="button" className="np-btn" data-v="primary" onClick={() => np.act.setBrand(confirm, true)}>
+        {keep ? t("novoPedido.brand.switchKeep", { count: keep }) : t("novoPedido.brand.switch")}
+      </button>
+    </div>
   );
 }

@@ -76,11 +76,18 @@ const ptBRNovoPedido = {
       fixOne: "Tirar o item",
       fixMany: "Tirar os {{count}}",
       line: "Fora do cardápio da {{brand}}",
+      // As marcas em botões (Comanda viva, 13/11/2026).
+      mesaAll: "Mesa recebe de todas as marcas",
+      unpick: "Tocar de novo volta para a marca pelo 1º item",
+      bar: "A comanda tem itens da {{from}}. Trocar para {{to}}?",
     },
     banner: {
       paused: "Loja online pausada até {{time}}. O pedido manual entra: avise o tempo.",
       pausedNoTime: "Loja online pausada. O pedido manual entra: avise o tempo.",
       closed: "Loja online fechada agora. O pedido manual entra: avise o tempo.",
+      // A pílula do cabeçalho (o texto inteiro fica no título e no leitor de tela).
+      pillClosed: "Loja online fechada",
+      pillPaused: "Loja online pausada",
       intakeDown: "Sem contato com o servidor: observações, marca, loja online e prazo não conferidos.",
       retry: "Tentar de novo",
     },
@@ -136,6 +143,11 @@ const ptBRNovoPedido = {
       moreCategory: "Mais {{count}} nesta categoria — digite o nome.",
       pausedRow: "Pausado agora: não entra no pedido.",
       otherBrandRow: "Outra marca: é da {{brand}}.",
+      // O trilho de categorias (Comanda viva, 13/11/2026).
+      showPaused: "Mostrar pausados",
+      hidePaused: "Esconder pausados",
+      pausedCount_one: "{{count}} produto pausado",
+      pausedCount_other: "{{count}} produtos pausados",
     },
     build: {
       back: "Voltar ao cardápio",
