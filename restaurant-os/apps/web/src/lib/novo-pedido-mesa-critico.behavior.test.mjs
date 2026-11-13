@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { click, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, clearHeld, key, settle, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, DESENHO_NOVO, key, settle, setupNovoPedido, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 import { freeTable, occupied, offline, openMesa, pickAndItems, refused, salao, tableTile } from "./test-support/salao-fake.mjs";
 
 /*
@@ -382,6 +382,28 @@ test("B4: depois do 'Enviar junto' o Total e o do botao (seus itens + vai junto)
   await waitFor(() => cents($("#np-total")?.textContent)[0] === 3200, `o Total ficou ${$("#np-total")?.textContent}`);
   assert.equal(cents($(".np-primary").textContent).at(-1), 3200, "o botao e o Total dizem valores diferentes");
   assert.match($("#np-table-together")?.textContent ?? "", /novoPedido\.totals\.tableTogether/, "o Total somou sem dizer o que vai junto");
+  await view.unmount();
+});
+
+test("B4 com onCreated: o tiquete do 'Pedido criado' diz o total do botao (seus itens + vai junto)", { skip: DESENHO_NOVO ? false : "so de 1280 px para cima" }, async () => {
+  const sal = salao(occupied({ draftItems: pudins(1) }));
+  const np = setupNovoPedido({ table: true, tableServer: sal.server });
+  const created = [];
+  const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(button("novoPedido.channel.mesa"));
+  await waitFor(() => $(".np-table"), "a grade de mesas nao abriu");
+  await pickAndItems("03", ["Coca-Cola Lata"]);
+  await click($("#np-step1") ?? $("#np-who-sum"));
+  await waitFor(() => $("#np-together"));
+  await click($("#np-together"));
+  await waitFor(() => $(".np-foreign[data-done]"));
+  await waitFor(() => /R\$ 32,00/.test($(".np-primary")?.textContent ?? ""), `o botao ficou ${$(".np-primary")?.textContent}`);
+  await click($(".np-primary"));
+  for (let round = 0; round < 6 && !$(".npd"); round += 1) await settle(400);
+  assert.ok($(".npd"), "a tela 'Pedido criado' da mesa nao apareceu");
+  assert.equal(created.length, 1);
+  // Coca R$ 8,00 + 2x Pudim R$ 24,00 = R$ 32,00 (3 itens), como no botao.
+  assert.match($(".npd-tk").textContent, /novoPedido\.done\.ticketItems 3 R\$ 32,00/, `o tiquete disse ${$(".npd-tk").textContent}`);
   await view.unmount();
 });
 

@@ -1236,7 +1236,7 @@ export function useNovoPedido(
    */
   const landedRef = useRef(false);
   const landCreated = useCallback(
-    (outcome: CreatedOutcome, current: Draft, totalCents: number) => {
+    (outcome: CreatedOutcome, current: Draft, totalCents: number, extraItems = 0) => {
       const host = onCreatedRef.current;
       if (!host || !desenhoNovoRef.current) {
         later(() => finish(outcome), window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650);
@@ -1253,7 +1253,7 @@ export function useNovoPedido(
           channel: current.channel,
           who: mesa ? mesa.code : current.customer.name.trim(),
           brand: mesa ? "" : brandName(current.brandId),
-          count: itemCount(current.lines),
+          count: itemCount(current.lines) + extraItems,
           totalCents,
           note: outcome.feedback,
           tone: outcome.tone,
@@ -2583,6 +2583,10 @@ export function useNovoPedido(
     }
     sendingRef.current = true;
     const tries = start.submit.tries + 1;
+    // O que vai junto (itens de outra pessoa no rascunho da mesa), como o botao
+    // mostrava no toque: entra no total e na contagem do tiquete.
+    const togetherCents = together.reduce((sum, line) => sum + line.cents, 0);
+    const togetherQty = together.reduce((sum, line) => sum + line.qty, 0);
     let mesa: MesaDraft = start.table;
     // A copia gravada no aparelho pode ter ido mais longe (outra aba levou o
     // rascunho, lancou um pedaco e o pos em espera): o que um passo fez no
@@ -2809,7 +2813,8 @@ export function useNovoPedido(
           feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
         },
         { ...now, table: now.table ? { ...now.table, progress } : now.table },
-        totalOf(now),
+        totalOf(now) + togetherCents,
+        togetherQty,
       );
     };
 
