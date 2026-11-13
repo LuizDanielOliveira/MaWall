@@ -54,14 +54,16 @@ test("vale com 'Cobrar agora' (vindo da entrega): o balcao cria e recebe o vale 
   await waitFor(() => button("novoPedido.pay.voucher"), "o vale nao apareceu na entrega");
   await click(button("novoPedido.pay.voucher"));
   await click(button("novoPedido.channel.balcao"));
-  // Comanda viva: a forma fica aberta, com o Vale marcado (sem o resumo).
-  await waitFor(
-    () =>
-      DESENHO_NOVO
-        ? /novoPedido\.pay\.voucher/.test($(".np-pay .np-payopt[aria-checked='true']")?.textContent ?? "")
-        : /novoPedido\.pay\.sumVoucher/.test($(".np-pay")?.textContent ?? ""),
-    "o balcao nao disse que e vale",
-  );
+  if (DESENHO_NOVO) {
+    // Comanda viva (pagamento sempre aberto): o Vale e so da entrega; no
+    // balcao a forma volta a vazia e o Vale nao vira um quinto botao.
+    await waitFor(() => $(".np-pay .np-payopts"), "o pagamento do balcao nao abriu");
+    assert.equal(button("novoPedido.pay.voucher"), undefined, "o Vale apareceu no balcao");
+    assert.equal($(".np-pay .np-payopt[aria-checked='true']"), null, "a forma da entrega ficou marcada no balcao");
+    await view.unmount();
+    return;
+  }
+  await waitFor(() => /novoPedido\.pay\.sumVoucher/.test($(".np-pay")?.textContent ?? ""), "o balcao nao disse que e vale");
   await click($(".np-primary"));
   await waitOutcome(np, 1, "nao terminou de receber o vale");
   assert.equal(np.calls.direct[0].body.payment.paymentIntent, "VOUCHER_ON_DELIVERY");

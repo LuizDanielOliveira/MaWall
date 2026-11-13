@@ -147,6 +147,34 @@ test("o troco do novo pedido fica na linha e no detalhe; abrir e sair do pedido 
   }
 });
 
+test("Comanda viva ('Pedido criado'): o onCreated pousa o pedido na hora, com o modal aberto; o Fechar depois so fecha", async () => {
+  const seen = { list: null, detail: null, modal: null };
+  const { view, client } = await mountOrders(seen, { tenantId: "t1", branchId: "b1", userId: "u1" });
+  try {
+    await waitFor(
+      () => [...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder") && !element.disabled),
+      "o botao Novo pedido nao ficou pronto",
+    );
+    await click([...view.element.querySelectorAll("button")].find((element) => element.textContent.includes("orders.center.newOrder")));
+    await waitFor(() => seen.modal, "o modal nao abriu");
+    assert.equal(typeof seen.modal.onCreated, "function", "Pedidos nao passou o onCreated");
+    const modal = seen.modal;
+    await act(async () => {
+      modal.onCreated({ kind: "created", orderId: "o1", code: "#B-1", channel: "balcao", tone: "ok", feedback: "Troco R$ 21,10" });
+    });
+    await flush();
+    assert.deepEqual(seen.list.landing, { orderId: "o1", tone: "ok", text: "Troco R$ 21,10" }, "o pouso nao chegou com o modal aberto");
+    assert.ok(seen.modal, "o onCreated fechou o modal");
+    // "Fechar" na tela "Pedido criado": `empty` (o pouso ja aconteceu e fica).
+    await act(async () => seen.modal.onClose({ kind: "empty" }));
+    await flush();
+    assert.equal(seen.list.landing?.text, "Troco R$ 21,10", "fechar tirou o pouso");
+  } finally {
+    await view.unmount();
+    client.clear();
+  }
+});
+
 test("43: sem filial ativa, 'Novo pedido' fica desabilitado e diz por que; a tecla N nao abre", async () => {
   const seen = { list: null, detail: null, modal: null };
   const { view, client } = await mountOrders(seen, null);

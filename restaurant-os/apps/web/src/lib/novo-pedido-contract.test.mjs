@@ -354,7 +354,9 @@ test("W3: A1/A2: cada ramo e um elemento so, com chave estavel", () => {
 });
 
 test("W3: M2: o resumo do cliente mora so na sacola", () => {
-  const progress = modal.slice(modal.indexOf("function Progress()"), modal.indexOf("/** Celular e tablet em pe"));
+  // A barra de passos (abaixo de 1280 px). A folha da Comanda viva
+  // (`ClientSheet`) segue o prototipo aprovado: o rodape dela diz "Nome · rua".
+  const progress = modal.slice(modal.indexOf("function Progress()"), modal.indexOf("function ClientSheet("));
   assert.doesNotMatch(progress, /customer\./, "a linha de etapas repete o cliente");
   const sacola = read("../features/novo-pedido/ui/Sacola.tsx");
   // Entrega, mesa e (no largo) retirada: o resumo; o lugar de editar e o passo 1.

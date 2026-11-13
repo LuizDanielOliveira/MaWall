@@ -437,6 +437,13 @@ test("19: Esc com a lista de enderecos aberta fecha so a lista; o texto e o foco
   assert.equal($("#np-addr").value, "rua aguirre");
   assert.equal(document.activeElement?.id, "np-addr");
   await key($("#np-addr"), { key: "Escape" });
+  if (DESENHO_NOVO) {
+    // Comanda viva: o 2o Esc fecha a folha "Cliente e endereco" (volta aos
+    // itens, nada se perde); o 3o guarda.
+    await waitFor(() => !$("#np-addr") && tile("Batata Trufada"), "o segundo Esc nao fechou a folha");
+    assert.deepEqual(np.outcomes, [], "o Esc da folha pos o pedido em espera");
+    await key(document.activeElement ?? document.body, { key: "Escape" });
+  }
   await waitFor(() => np.outcomes.length === 1, "o segundo Esc nao guardou");
   assert.equal(np.outcomes[0].kind, "held");
   await view.unmount();

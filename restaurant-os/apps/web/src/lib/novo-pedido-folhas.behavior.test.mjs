@@ -1,0 +1,348 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { click, input, waitFor } from "./test-support/component-harness.mjs";
+import { $, $$, button, clearHeld, comanda, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { occupied, openMesa, salao, tableTile } from "./test-support/salao-fake.mjs";
+
+/*
+ * AS FOLHAS DA ENTREGA E DA MESA E O "PEDIDO CRIADO" (Comanda viva, prototipo
+ * aprovado pelo dono em 13/11/2026; so de 1280 px para cima):
+ * - o passo 1 da Entrega ("Cliente e endereco") e da Mesa ("Qual mesa?") e uma
+ *   folha sobre o trilho e o cardapio, com a comanda a vista; a barra de
+ *   passos nao existe; "Itens primeiro" e o Esc fecham a folha sem perder nada;
+ * - a faixa sobre o mapa diz o estado (confirmar, a taxa, o fora da area);
+ * - a Mesa: ladrilhos grandes, a contagem, "Lancar nesta mesa" e, com a
+ *   intencao de reabrir, "Reabrir e lancar aqui";
+ * - "Pedido criado" (decisao 6): com `onCreated`, o host recebe o pedido na
+ *   hora, uma vez so, e a tela espera o operador (N = novo pedido no mesmo
+ *   canal; Esc = fecha com `empty`). Sem a prop, fecha sozinho como sempre;
+ * - os acertos: o texto de apoio da forma, o Vale que nao passa da entrega e
+ *   o F2 so na Entrega e na Mesa.
+ * Abaixo de 1280 px fica tudo como hoje (os envelopes de 1024).
+ */
+
+const novo = { skip: DESENHO_NOVO ? false : "so de 1280 px para cima" };
+
+test.beforeEach(() => {
+  clearHeld();
+  document.body.innerHTML = "";
+});
+
+test.afterEach(async () => {
+  await unmountAll();
+});
+
+const AGUIRRE = {
+  id: "aguirre",
+  label: "Rua Dom Aguirre, 1500",
+  fullLabel: "Rua Dom Aguirre, 1500, Centro, Sorocaba, SP",
+  lat: -23.51,
+  lng: -47.46,
+  precisionMeters: 8,
+  street: "Rua Dom Aguirre",
+  houseNumber: "1500",
+  accuracy: "rooftop",
+  numberMatched: true,
+  kind: "address",
+  postalCode: null,
+  city: "Sorocaba",
+  state: "SP",
+  district: "Centro",
+  distanceKm: 2.1,
+  feeCents: 500,
+  outOfRange: false,
+};
+
+async function openDelivery(options = {}, props = {}) {
+  const np = setupNovoPedido({ delivery: true, search: () => [AGUIRRE], ...options });
+  const view = await np.open(props);
+  await click(button("novoPedido.channel.entrega"));
+  await waitFor(() => $("#np-phone"), "a folha da entrega nao abriu");
+  return { np, view };
+}
+
+async function pickAguirre() {
+  await input($("#np-addr"), "rua aguirre");
+  await settle(380);
+  await waitFor(() => $("#np-addrlist .np-pop-item"), "a busca nao listou");
+  await click($("#np-addrlist .np-pop-item"));
+  await waitFor(() => $("#np-confirm"), "o Confirmar endereco nao apareceu");
+}
+
+/* -------------------------------- Entrega -------------------------------- */
+
+test("entrega: o passo 1 e a folha 'Cliente e endereco' sobre o trilho e o cardapio, sem a barra de passos", { ...novo, timeout: 20_000 }, async () => {
+  const { view } = await openDelivery();
+  const sheet = $(".np-col.npf-col .npf");
+  assert.ok(sheet, "o passo 1 nao e uma folha");
+  assert.match($(".npf-t").textContent, /novoPedido\.sheet\.client/);
+  assert.ok($(".npf-h #np-skip"), "o 'Itens primeiro' nao esta no cabecalho");
+  assert.match($("#np-skip").textContent, /novoPedido\.sheet\.itemsFirst/);
+  assert.ok($(".npf-esc"), "a folha nao mostra o Esc");
+  assert.equal($(".np-prog"), null, "a barra de passos voltou");
+  assert.equal($(".npc-rail"), null, "o trilho ficou ao lado da folha");
+  assert.ok(comanda()?.classList.contains("npk"), "a comanda saiu de vista");
+  // Formulario a esquerda e o mapa a direita (com a faixa das zonas por cima).
+  assert.ok($(".npe .np-s1-form #np-phone") && $(".npe .np-s1-side .np-map"), "o formulario e o mapa nao estao lado a lado");
+  assert.ok($(".npe-band .np-zones"), "sem endereco a faixa nao mostrou as faixas de entrega");
+  // Falta algo: o rodape diz o que (o mesmo Falta do pedido) e o botao leva ate o campo.
+  assert.match($(".npf-sum").textContent, /novoPedido\.missing\.label/);
+  const next = $("#np-sheet-next");
+  assert.ok(next?.hasAttribute("data-need"), "o botao do rodape nao disse que falta algo");
+  assert.equal($("#np-go-menu"), null, "'Pronto, escolher itens' apareceu com o cliente incompleto");
+  await click(next);
+  await waitFor(() => ["np-phone", "np-name"].includes(document.activeElement?.id), "o botao do rodape nao levou ao campo");
+  assert.ok($("#np-phone"), "o botao do rodape fechou a folha");
+  await view.unmount();
+});
+
+test("entrega: a faixa sobre o mapa: confirmar, e a taxa com km e previsao; pronto, o rodape leva aos itens", { ...novo, timeout: 20_000 }, async () => {
+  const { view } = await openDelivery({ intake: { features: [], store: null, prepMinutes: { min: 20, max: 30 }, brands: [] } });
+  await input($("#np-phone"), "15996302214");
+  await input($("#np-name"), "Juliana Prado");
+  await pickAguirre();
+  assert.ok($(".npe-band #np-confirm"), "o Confirmar endereco nao esta na faixa");
+  assert.match($(".npe-band").textContent, /novoPedido\.entrega\.confirmBand/);
+  await click($("#np-confirm"));
+  await waitFor(() => /R\$ 5,00/.test($(".npe-band .np-fee")?.textContent ?? ""), "a taxa nao chegou na faixa");
+  const band = $(".npe-band").textContent;
+  assert.match(band, /novoPedido\.entrega\.bandFee/);
+  assert.match(band, /novoPedido\.entrega\.km/);
+  assert.match(band, /novoPedido\.entrega\.bandZone/, "a faixa de entrega nao foi dita");
+  assert.match(band, /novoPedido\.entrega\.bandEta/, "a previsao nao foi dita");
+  assert.equal($(".npe-band").getAttribute("role"), null);
+  assert.equal($(".npe-band .np-fee").getAttribute("role"), "status");
+  // Pronto: "Nome · rua" no rodape e o botao vira o caminho dos itens.
+  await waitFor(() => $("#np-go-menu"), "o rodape nao ofereceu ir aos itens");
+  assert.match($(".npf-sum").textContent, /Juliana Prado · Rua Dom Aguirre, 1500/);
+  assert.match($("#np-go-menu").textContent, /novoPedido\.sheet\.ready/);
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"), "o rodape nao levou aos itens");
+  assert.equal($(".npf"), null);
+  await view.unmount();
+});
+
+test("entrega: Esc fecha a folha sem perder o digitado; o F2 a reabre com tudo", { ...novo, timeout: 20_000 }, async () => {
+  const { np, view } = await openDelivery();
+  await input($("#np-phone"), "15996302214");
+  await input($("#np-name"), "Juliana Prado");
+  await key($("#np-name"), { key: "Escape" });
+  await waitFor(() => tile("Batata Trufada"), "o Esc nao fechou a folha");
+  assert.deepEqual(np.outcomes, [], "o Esc da folha fechou o pedido");
+  await key(document.activeElement ?? document.body, { key: "F2" });
+  await waitFor(() => $("#np-phone"), "o F2 nao reabriu a folha");
+  assert.equal($("#np-name").value, "Juliana Prado", "o nome se perdeu");
+  assert.equal($("#np-phone").value, "(15) 99630-2214", "o telefone se perdeu");
+  await view.unmount();
+});
+
+test("entrega: fora da area na faixa: 'Virar retirada' sempre; 'Entregar mesmo assim' so com a permissao, e o motivo sobe ao formulario", { ...novo, timeout: 20_000 }, async () => {
+  const out = (label, point) => ({ lat: point.lat, lng: point.lng, label, distanceKm: 12.4, feeCents: 1200, outOfRange: true, originConfigured: true, estimated: false, etaMinutes: 35, geometry: null, zoneIndex: -1, maxKm: 10, courierPay: null });
+  for (const outOfRange of [false, true]) {
+    clearHeld();
+    document.body.innerHTML = "";
+    const { view } = await openDelivery({ quote: out, outOfRange });
+    await input($("#np-phone"), "15996302214");
+    await input($("#np-name"), "Juliana Prado");
+    await pickAguirre();
+    await click($("#np-confirm"));
+    await waitFor(() => $(".npe-band #np-out-first"), "o fora da area nao apareceu na faixa");
+    assert.equal($(".npe-band").getAttribute("data-tone"), "out");
+    const force = button("novoPedido.entrega.force", $(".npe-band"));
+    if (!outOfRange) {
+      assert.equal(force, undefined, "liberou sem a permissao");
+      assert.match($(".npe-band").textContent, /novoPedido\.entrega\.managerOnly/);
+    } else {
+      await click(force);
+      await waitFor(() => document.activeElement?.id === "np-reason", "o foco nao foi ao motivo");
+      assert.ok($(".npe .np-s1-form #np-reason"), "o motivo nao esta no formulario");
+      assert.match($(".npe-band").textContent, /novoPedido\.entrega\.farthest/);
+    }
+    await view.unmount();
+  }
+});
+
+/* --------------------------------- Mesa ---------------------------------- */
+
+test("mesa: 'Qual mesa?' em folha com a contagem; ladrilhos grandes; 'Lancar nesta mesa' leva aos itens", novo, async () => {
+  const { view } = await openMesa(salao(occupied()));
+  assert.match($(".npf-t").textContent, /novoPedido\.sheet\.table/);
+  assert.match($(".npf-tag").textContent, /novoPedido\.sheet\.tablesCount 3 2/);
+  assert.ok($(".np-mesa.npt"), "a grade nao e a da folha (ladrilhos grandes)");
+  assert.ok($(".npf-h #np-skip"), "o 'Itens primeiro' nao esta no cabecalho");
+  assert.equal($("#np-go-menu"), null, "'Lancar' apareceu sem mesa escolhida");
+  assert.match($(".npf-sum").textContent, /novoPedido\.missing\.label/);
+  await click(tableTile("01"));
+  await waitFor(() => $("#np-go-menu"), "faltou o 'Lancar nesta mesa'");
+  assert.match($("#np-go-menu").textContent, /novoPedido\.mesa\.useHere/);
+  assert.equal($("#np-go-menu").getAttribute("aria-describedby"), "np-usehere-hint");
+  assert.match($("#np-usehere-hint").textContent, /novoPedido\.mesa\.useHereHint/);
+  // Pessoas de 1 a 20 seguem no lado direito.
+  assert.ok($(".np-mesa-side #np-people-more"), "as pessoas sairam do lado da mesa");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"), "nao seguiu aos itens");
+  assert.equal($(".npf"), null);
+  await view.unmount();
+});
+
+test("mesa: conta pedida trava o 'Lancar'; reabrir (so a intencao) troca o botao por 'Reabrir e lancar aqui'", novo, async () => {
+  const sal = salao(occupied({ billStatus: "PAYMENT_REQUESTED", tableStatus: "WAITING_PAYMENT" }));
+  const { view } = await openMesa(sal, { tableReopen: true });
+  await click(tableTile("03"));
+  await waitFor(() => $("#np-reopen"), "a conta pedida nao ofereceu reabrir");
+  assert.equal($("#np-go-menu").getAttribute("aria-disabled"), "true");
+  assert.equal($("#np-go-menu").getAttribute("aria-describedby"), "np-bill-lock");
+  // O Esc com a mesa travada nao anda para os itens.
+  await click($("#np-reopen"));
+  await waitFor(() => /novoPedido\.mesa\.reopenHere/.test($("#np-go-menu")?.textContent ?? ""), "o botao nao disse que reabre");
+  assert.equal($("#np-go-menu").getAttribute("aria-disabled"), null);
+  assert.equal(sal.log.length, 0, "reabrir saiu antes de lancar");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"), "nao seguiu aos itens");
+  await view.unmount();
+});
+
+/* ----------------------------- Pedido criado ----------------------------- */
+
+test("sem onCreated: o modal fecha sozinho com o pedido, como sempre", novo, async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.later"));
+  await click($(".np-primary"));
+  await waitOutcome(np, 1);
+  assert.equal(np.outcomes[0].kind, "created");
+  assert.equal($(".npd"), null, "a tela 'Pedido criado' apareceu sem o host pedir");
+  await view.unmount();
+});
+
+test("com onCreated: o host recebe na hora (uma vez), a tela espera; N = novo pedido no mesmo canal; Esc fecha com empty", { ...novo, timeout: 20_000 }, async () => {
+  const np = setupNovoPedido();
+  const created = [];
+  const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(button("novoPedido.channel.retirada"));
+  await input($("#np-who-name"), "Ana");
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "a tela 'Pedido criado' nao apareceu");
+  assert.equal(created.length, 1, "o host nao recebeu o pedido na hora");
+  assert.equal(created[0].kind, "created");
+  assert.equal(created[0].code, "#B-4F21A");
+  assert.deepEqual(np.outcomes, [], "o modal fechou sozinho");
+  const ticket = $(".npd-tk").textContent;
+  assert.match(ticket, /#B-4F21A/);
+  assert.match(ticket, /novoPedido\.channel\.retirada · Ana/i);
+  assert.match(ticket, /novoPedido\.done\.ticketItems/);
+  assert.match($(".npd-t").textContent, /novoPedido\.done\.title/);
+  await waitFor(() => document.activeElement?.id === "np-again", "o foco nao foi ao 'Novo pedido'");
+  // Espera: nada fecha sozinho.
+  await settle(900);
+  assert.deepEqual(np.outcomes, []);
+  assert.equal(created.length, 1, "o pouso veio em dobro");
+  // N: a sessao nasce de novo, no mesmo canal, com a comanda vazia.
+  await key(document.activeElement, { key: "n" });
+  await waitFor(() => !$(".npd") && tile("Batata Trufada"), "o N nao abriu um pedido novo");
+  assert.equal($(".np-seg [aria-checked='true']").textContent.includes("novoPedido.channel.retirada"), true, "o canal nao ficou o mesmo");
+  assert.equal($("#np-who-name").value, "", "o pedido novo herdou o nome");
+  assert.equal($$(".np-lines .np-line[data-k]").length, 0, "o pedido novo herdou os itens");
+  assert.deepEqual(np.outcomes, []);
+  // Outro pedido; agora o Esc fecha (o pouso ja aconteceu: `empty`).
+  await input($("#np-who-name"), "Bia");
+  await click(tile("Batata Trufada"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "o 2o 'Pedido criado' nao apareceu");
+  assert.equal(created.length, 2);
+  await key(document.activeElement ?? document.body, { key: "Escape" });
+  await waitOutcome(np, 1, "o Esc nao fechou");
+  assert.deepEqual(np.outcomes, [{ kind: "empty" }]);
+  await view.unmount();
+});
+
+test("com onCreated, entrega: o 'Novo pedido' reabre a folha 'Cliente e endereco'", { ...novo, timeout: 20_000 }, async () => {
+  const created = [];
+  const { np, view } = await openDelivery({}, { onCreated: (outcome) => created.push(outcome) });
+  await input($("#np-phone"), "15996302214");
+  await input($("#np-name"), "Juliana Prado");
+  await pickAguirre();
+  await click($("#np-confirm"));
+  await waitFor(() => $("#np-go-menu"), "a taxa nao chegou");
+  await click($("#np-go-menu"));
+  await waitFor(() => tile("Batata Trufada"));
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.pix"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "a tela 'Pedido criado' nao apareceu");
+  assert.equal(created.length, 1);
+  assert.equal(created[0].channel, "entrega");
+  assert.match($(".npd-tk").textContent, /#D-77A1/);
+  await click($("#np-again"));
+  await waitFor(() => $(".npf #np-phone"), "o pedido novo da entrega nao abriu a folha");
+  assert.equal($("#np-phone").value, "");
+  assert.deepEqual(np.outcomes, []);
+  await view.unmount();
+});
+
+test("com onCreated e cobrar agora: a tela so vem depois do recebimento (com o troco); a falha fica na comanda e o 'Cobrar depois' fecha como hoje", { ...novo, timeout: 20_000 }, async () => {
+  const BILL = { id: "bill-1", totalCents: 2890, paidCents: 0, status: "OPEN" };
+  // Recebido em dinheiro: o tiquete diz o troco e o host recebe uma vez.
+  let np = setupNovoPedido({ directResults: [{ bill: BILL }] });
+  let created = [];
+  let view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(tile("Batata Trufada"));
+  await click($("#np-pay-first"));
+  await waitFor(() => $("#np-cash-first"));
+  await click(button("R$ 50", $(".np-cash")));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "a tela nao veio depois do recebimento");
+  assert.equal(np.calls.payments.length, 1, "a tela veio antes de receber");
+  assert.equal(created.length, 1);
+  assert.ok($(".npd-tk").textContent.includes("novoPedido.landed.change R$ 21,10"), "o tiquete nao disse o troco");
+  await view.unmount();
+  // A maquininha recusou: nada de "Pedido criado"; o "Cobrar depois" fecha
+  // devendo pelo caminho de sempre (o host pousa pelo onClose, uma vez so).
+  clearHeld();
+  document.body.innerHTML = "";
+  const declined = Object.assign(new Error("A maquininha recusou."), { status: 422 });
+  np = setupNovoPedido({ directResults: [{ bill: BILL }], paymentResults: [{ error: declined }] });
+  created = [];
+  view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.card"));
+  await click(button("novoPedido.pay.debit"));
+  await click($(".np-primary"));
+  await waitFor(() => $("#np-retry-pay"), "a falha do pagamento nao apareceu");
+  assert.equal($(".npd"), null, "a falha virou 'Pedido criado'");
+  assert.equal(created.length, 0);
+  await click($("#np-pay-later"));
+  await waitOutcome(np, 1);
+  assert.equal(np.outcomes[0].kind, "created");
+  assert.equal(np.outcomes[0].tone, "warn");
+  assert.equal(created.length, 0, "o pouso veio em dobro");
+  await view.unmount();
+});
+
+/* -------------------------------- Acertos -------------------------------- */
+
+test("o texto de apoio da forma volta numa linha sob os botoes (Pix, Cartao)", novo, async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  assert.equal($("#np-pay-text"), null);
+  await click(button("novoPedido.pay.pix"));
+  await waitFor(() => $("#np-pay-text"), "o texto do Pix nao apareceu");
+  assert.match($("#np-pay-text").textContent, /novoPedido\.pay\.sumPix/);
+  await click(button("novoPedido.pay.card"));
+  await waitFor(() => /novoPedido\.pay\.sumCard/.test($("#np-pay-text")?.textContent ?? ""), "o texto do cartao nao apareceu");
+  assert.ok($(".np-payopts").compareDocumentPosition($("#np-pay-text")) & window.Node.DOCUMENT_POSITION_FOLLOWING, "o texto nao esta sob os botoes");
+  await view.unmount();
+});
+
+test("F2 so e da Entrega e da Mesa: no balcao a tecla segue livre", novo, async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  const event = new window.KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true });
+  $("#np-search").dispatchEvent(event);
+  await settle(20);
+  assert.equal(event.defaultPrevented, false, "o F2 foi capturado no balcao");
+  await view.unmount();
+});
