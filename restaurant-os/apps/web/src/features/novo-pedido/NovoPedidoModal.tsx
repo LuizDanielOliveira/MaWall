@@ -50,7 +50,7 @@ import {
   totalOf,
   pickupWhoDone,
 } from "./model/rules";
-import { clientDone } from "./model/entrega";
+import { addressOf, clientDone, contextLine, streetLine } from "./model/entrega";
 import { inBrand } from "./model/catalog-model";
 import { Catalog } from "./ui/Catalog";
 import { swallowed } from "./ui/nudge";
@@ -59,6 +59,8 @@ import { CategoryRail } from "./ui/CategoryRail";
 import { Conferir } from "./ui/Conferir";
 import { Falta, PayStatus, Primary, Sacola, PickupStep, pointToMissing } from "./ui/Sacola";
 import { Comanda } from "./ui/Comanda";
+import { Folha } from "./ui/Folha";
+import { PedidoCriado } from "./ui/PedidoCriado";
 import { payText } from "./ui/pay-text";
 import { Money, PopFrame } from "./ui/bits";
 import { roveKeys } from "./ui/rove";
@@ -117,6 +119,22 @@ const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 
 export default function NovoPedidoModal(props: NovoPedidoProps) {
+  // "Pedido criado" -> "Novo pedido" (decisao 6): a sessao nasce de novo (o
+  // hook, o rascunho, as chaves e a tela zerados) no mesmo canal; o host nao
+  // fecha nem reabre nada.
+  const [round, setRound] = useState(0);
+  return (
+    <NovoPedidoSession
+      key={round}
+      {...props}
+      resumeKey={round ? null : props.resumeKey}
+      again={round > 0}
+      onAgain={() => setRound((value) => value + 1)}
+    />
+  );
+}
+
+function NovoPedidoSession({ again, onAgain, ...props }: NovoPedidoProps & { again: boolean; onAgain: () => void }) {
   const portalTarget = useSectionPortalTarget();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const keys = useRef<KeyBridge>({});
@@ -129,6 +147,11 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   const escapeLayer = () => {
     const { ui, setUi, act, draft, mode } = np;
     const active = document.activeElement;
+    // "Pedido criado": o Esc fecha (o host ja pousou o pedido).
+    if (ui.done) {
+      act.close();
+      return;
+    }
     if (ui.pop) {
       act.closePop();
       return;
@@ -169,6 +192,13 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     if (ui.view === "conferir") {
       setUi({ view: "menu" });
       act.focus(mode !== "wide" && ui.tab === "cart" ? "#np-cartmenu" : [".np-more", "#np-search"]);
+      return;
+    }
+    // Comanda viva: a folha "Cliente e endereco" (ou "Qual mesa?") fecha e volta
+    // aos itens, sem perder o que foi digitado. A mesa com a conta travada nao
+    // anda (M3): ali o Esc segue para o fim (poe em espera), como hoje.
+    if (np.desenhoNovo && ui.tab === "client" && (draft.channel === "entrega" || (draft.channel === "mesa" && !mesaStep(np).blocked))) {
+      act.toItems();
       return;
     }
     if (mode !== "wide" && ui.tab === "cart") {
@@ -216,10 +246,12 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       if (need) pointToMissing(need);
     },
     addGuard: () => np.act.addGuard(),
-    // Comanda viva: F2 abre o "para quem" da Entrega e da Mesa (o passo 1).
-    onClient: () => {
-      if (np.desenhoNovo && (np.draft.channel === "entrega" || np.draft.channel === "mesa")) np.act.goClient();
-    },
+    // Comanda viva: F2 abre o "para quem" da Entrega e da Mesa (o passo 1); nos
+    // outros canais (e abaixo de 1280 px) a tecla segue livre para o navegador.
+    onClient:
+      np.desenhoNovo && !np.ui.done && (np.draft.channel === "entrega" || np.draft.channel === "mesa")
+        ? () => np.act.goClient()
+        : undefined,
   });
 
   if (!portalTarget) return null;
@@ -282,7 +314,14 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       <Suspense fallback={building}>{child}</Suspense>
     </AjustesBoundary>
   );
-  if (folha) {
+  if (np.desenhoNovo && ui.done) {
+    // "Pedido criado" (decisao 6): cobre o corpo e espera o operador.
+    body = (
+      <div className="np-body np-body-full">
+        <PedidoCriado onAgain={onAgain} />
+      </div>
+    );
+  } else if (folha) {
     body = (
       <div className="np-body npc" data-folha="">
         <section className="np-col npm-col" key={`b${ui.build?.productId}${ui.build?.editKey ?? ""}`}>
@@ -300,6 +339,19 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
       <div className="np-body npc" data-folha="">
         <section className="np-col npf-col" key="aj">
           {adjustPanel}
+        </section>
+        <aside className="np-col np-cart npk" aria-label={t("novoPedido.cart.region")}>
+          {cart}
+        </aside>
+      </div>
+    );
+  } else if (np.desenhoNovo && onClient) {
+    // Comanda viva: o passo 1 da Entrega e da Mesa e uma folha sobre o trilho e
+    // o cardapio (Esc ou "Itens primeiro" fecham), com a comanda a vista.
+    body = (
+      <div className="np-body npc" data-folha="">
+        <section className="np-col npf-col np-work" key={`client-${draft.channel}`} aria-label={t("novoPedido.title")}>
+          <ClientSheet>{step1}</ClientSheet>
         </section>
         <aside className="np-col np-cart npk" aria-label={t("novoPedido.cart.region")}>
           {cart}
@@ -382,6 +434,7 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
   return createPortal(
     <div
       className="ds-modal-backdrop np-scrim"
+      data-again={again ? "" : undefined}
       data-ui-version="2"
       data-ui-scope="portal"
       onMouseDown={(event) => {
@@ -396,11 +449,26 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
           data-channel={draft.channel}
           data-view={ui.view}
           data-novo={np.desenhoNovo ? "" : undefined}
+          data-done={np.desenhoNovo && ui.done ? "" : undefined}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={descriptionId}
           tabIndex={-1}
+          onKeyDown={
+            np.desenhoNovo && ui.done
+              ? (event) => {
+                  // "Pedido criado": N (ou Enter fora de um botao) = novo pedido.
+                  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+                  const onButton = (event.target as HTMLElement).closest("button");
+                  if (event.key === "n" || event.key === "N" || (event.key === "Enter" && !onButton)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onAgain();
+                  }
+                }
+              : undefined
+          }
         >
           <Head titleId={titleId} descriptionId={descriptionId} />
           {body}
@@ -886,24 +954,20 @@ function mesaStep(np: ReturnType<typeof useNp>) {
 }
 
 /**
- * A linha de etapas da entrega (largo): "1 Cliente e endereco - 2 Itens".
- * No passo 2 vira o atalho de volta, com o que falta; o resumo do cliente
- * mora so na sacola (M2). Cada forma tem chave propria (A2: a ordem dos
- * filhos nunca se mistura).
+ * A linha de etapas da entrega (largo, abaixo de 1280 px): "1 Cliente e
+ * endereco - 2 Itens". No passo 2 vira o atalho de volta, com o que falta; o
+ * resumo do cliente mora so na sacola (M2). Cada forma tem chave propria (A2:
+ * a ordem dos filhos nunca se mistura). Na Comanda viva ela nao existe: o
+ * passo 1 e a folha (`ClientSheet`) e, fechada, o resumo da comanda (F2).
  */
 function Progress() {
   const np = useNp();
   const { t, ui, draft, mode } = np;
-  if (mode !== "wide" || draft.channel === "balcao") return null;
+  if (mode !== "wide" || draft.channel === "balcao" || np.desenhoNovo) return null;
   if (ui.tab !== "client" && ui.view === "build") return null;
   const onClient = ui.tab === "client";
   const mesa = draft.channel === "mesa";
-  // Quadro (prototipo v4): na Mesa, nos itens, a barra de passos sai; a mesa e o
-  // "Trocar" ficam no cartao do topo da sacola (o cardapio ganha a altura).
-  if (mesa && !onClient && np.desenhoNovo) return null;
   const pickup = draft.channel === "retirada";
-  // Comanda viva: a retirada nao tem passo 1 (nome e telefone no cartao da comanda).
-  if (pickup && np.desenhoNovo) return null;
   const step = mesa ? mesaStep(np) : null;
   const done = step ? step.done : pickup ? pickupWhoDone(draft) : clientDone(draft);
   const lack = step ? step.lack : pickup ? (done ? null : { code: "nameOrPhone" as const, name: "", count: 0 }) : deliveryClientMissing(draft);
@@ -978,6 +1042,119 @@ function Progress() {
       <span className="np-sp" />
       {act}
     </nav>
+  );
+}
+
+/**
+ * A FOLHA do passo 1 na Comanda viva (>= 1280 px, prototipo aprovado): "Cliente
+ * e endereco" (Entrega) ou "Qual mesa?" (Mesa) sobre o trilho e o cardapio, com
+ * a comanda a vista. No cabecalho, "Itens primeiro" e o Esc (fecham a folha;
+ * nada se perde); no rodape, o que falta (o mesmo "Falta" do pedido) ou o que
+ * ficou escolhido, e a acao que leva aos itens. A barra de passos nao existe.
+ */
+function ClientSheet({ children }: { children: ReactNode }) {
+  const np = useNp();
+  const { t, draft } = np;
+  const skip = (
+    <button type="button" className="np-btn" data-v="ghost" id="np-skip" onClick={np.act.toItems}>
+      {t("novoPedido.sheet.itemsFirst")}
+    </button>
+  );
+  const lackText = (lack: { code: string; name?: string; count?: number }) =>
+    t("novoPedido.missing.label", { what: t(`novoPedido.missing.${lack.code}`, { name: lack.name ?? "", count: lack.count ?? 0 }) });
+  if (draft.channel === "mesa") {
+    const step = mesaStep(np);
+    const blocked = step.blocked;
+    const tables = np.mesa.tables;
+    const count =
+      np.mesa.tablesState === "ready" && tables.length ? (
+        <span className="npf-tag">
+          {t("novoPedido.sheet.tablesCount", { count: tables.length, free: tables.filter((table) => table.tone === "free").length })}
+        </span>
+      ) : null;
+    // A conta pedida com a intencao de reabrir: o mesmo botao diz que reabre.
+    const intent = Boolean(draft.table?.reopen && !draft.table.progress.resumed);
+    const go = draft.table ? (
+      <button
+        type="button"
+        className="np-btn npf-go"
+        data-v="primary"
+        id="np-go-menu"
+        aria-disabled={blocked ? "true" : undefined}
+        aria-describedby={blocked ? (np.mesa.charge ? "np-charge" : "np-bill-lock") : "np-usehere-hint"}
+        title={
+          blocked
+            ? np.mesa.charge
+              ? t("novoPedido.mesa.chargeLive")
+              : np.mesa.canReopen
+                ? t("novoPedido.mesa.reopenFirst")
+                : t("novoPedido.mesa.reopenAsk")
+            : undefined
+        }
+        onClick={() => !blocked && np.act.toItems()}
+      >
+        {intent ? t("novoPedido.mesa.reopenHere") : t("novoPedido.mesa.useHere")}
+        <ArrowRight size={18} aria-hidden="true" />
+      </button>
+    ) : null;
+    return (
+      <Folha
+        className="npf-wide"
+        title={t("novoPedido.sheet.table")}
+        aside={count}
+        actions={skip}
+        summary={
+          <>
+            {step.lack ? <em>{lackText(step.lack)}</em> : null}
+            {/* "Lancar nesta mesa" so escolhe: os itens entram ao lancar. */}
+            <span className="np-sr" id="np-usehere-hint">
+              {t("novoPedido.mesa.useHereHint")}
+            </span>
+          </>
+        }
+        foot={go}
+      >
+        {children}
+      </Folha>
+    );
+  }
+  const lack = deliveryClientMissing(draft);
+  const address = addressOf(draft);
+  const name = draft.customer.name.trim();
+  const where = address.place ? [streetLine(address), contextLine(address.place)].filter(Boolean).join(" \u2014 ") : "";
+  return (
+    <Folha
+      className="npf-wide"
+      title={t("novoPedido.sheet.client")}
+      actions={skip}
+      summary={
+        lack ? (
+          <em id="np-sheet-miss">{lackText(lack)}</em>
+        ) : (
+          <span>
+            <b>{name}</b>
+            {where ? ` · ${where}` : ""}
+          </span>
+        )
+      }
+      foot={
+        // Faltando algo, o botao leva ao campo (o Enter do passo); pronto, aos itens.
+        <button
+          type="button"
+          className="np-btn npf-go"
+          data-v="primary"
+          id={lack ? "np-sheet-next" : "np-go-menu"}
+          data-need={lack ? "" : undefined}
+          aria-describedby={lack ? "np-sheet-miss" : undefined}
+          onClick={lack ? np.act.advanceClient : np.act.toItems}
+        >
+          {t("novoPedido.sheet.ready")}
+          <ArrowRight size={18} aria-hidden="true" />
+        </button>
+      }
+    >
+      {children}
+    </Folha>
   );
 }
 

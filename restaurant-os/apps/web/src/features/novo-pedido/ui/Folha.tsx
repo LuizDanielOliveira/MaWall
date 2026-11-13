@@ -6,9 +6,9 @@ import { useNp } from "../np-context";
  * A FOLHA da Comanda viva (prototipo aprovado em 13/11/2026; so de 1280 px
  * para cima): cobre o trilho e o cardapio, com a comanda a vista ao lado.
  * Cabecalho (voltar, titulo, o que mais couber e o Esc), corpo e, quando ha,
- * o rodape (resumo a esquerda e a acao a direita). Os Ajustes usam hoje; as
- * folhas da Entrega ("Cliente e endereco") e da Mesa ("Qual mesa?") vem na
- * proxima etapa e entram aqui sem mudar a moldura.
+ * o rodape (resumo a esquerda e a acao a direita). Usam a moldura: os Ajustes
+ * e o passo 1 da Entrega ("Cliente e endereco") e da Mesa ("Qual mesa?"), por
+ * `ClientSheet` no modal.
  *
  * As regras visuais moram em `novo-pedido-comanda.css` (vem com o modal; a
  * folha so existe dentro dele). Quem a usa poe a folha dentro de uma coluna

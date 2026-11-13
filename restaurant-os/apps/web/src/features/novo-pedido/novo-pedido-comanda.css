@@ -7,7 +7,8 @@
  * ~28 px e o botao final de 50 px). Cabe a 1280 x 640 sem cortar o botao: as
  * linhas e que cedem (e, em tela baixa, os respiros encolhem).
  * Aqui tambem mora a FOLHA (`ui/Folha.tsx`), que cobre o trilho e o
- * cardapio com a comanda a vista (hoje os Ajustes).
+ * cardapio com a comanda a vista (os Ajustes e o passo 1 da Entrega e da
+ * Mesa), e a tela "Pedido criado" (`ui/PedidoCriado.tsx`).
  * So tokens da casa (tema claro e escuro e a cor da filial de graca), letra
  * em rem, alvos de 44 px. Comentario sem acento (catraca de i18n).
  */
@@ -427,6 +428,16 @@
   width: 5.5rem;
 }
 
+/* O texto de apoio da forma escolhida, numa linha sob os botoes. */
+.npk-paytx {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font: 600 0.8125rem / 1.3 var(--ros-font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* O troco: "devolver R$ x" em negrito na linha do dinheiro (decisao 8). */
 .npk-give {
   display: flex;
@@ -613,10 +624,161 @@
   font: 600 0.8125rem / 1.3 var(--ros-font-ui);
 }
 
+/* A contagem ao lado do titulo ("12 mesas · 9 livres"). */
+.npf-tag {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-soft);
+  font: 650 0.75rem / 1.4 var(--ros-font-ui);
+}
+
+/* O rodape: o que falta em ambar, o escolhido com o nome em destaque. */
+.npf-sum em {
+  color: var(--ros-warning-strong);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.npf-sum b {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.np-btn.npf-go {
+  padding: 0 20px;
+  font-size: 0.9375rem;
+}
+
+/* Faltando algo, o botao diz e leva ate o campo (nunca fica morto). */
+.np-btn.npf-go[data-need] {
+  border: 1.5px dashed var(--ros-warning);
+  background: transparent;
+  color: var(--ros-warning-strong);
+  box-shadow: none;
+}
+
+/* O passo 1 da Entrega e da Mesa: a grade de dentro cuida dos respiros. */
+.npf.npf-wide > .npf-b {
+  padding: 0;
+}
+
 /* Os Ajustes na folha: o corpo de sempre, sem o cabecalho proprio. */
 .np-build.aj.npf-aj {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* ---------------------------- pedido criado ---------------------------- */
+
+/* Cobre o corpo e espera o operador (decisao 6): o tiquete "sai da
+   impressora", o titulo, a frase e os dois botoes. */
+.np-col.npd {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: var(--ros-surface);
+  text-align: center;
+}
+
+.npd-tk {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 15rem;
+  margin-bottom: 10px;
+  padding: 16px 14px 20px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 6px 6px 0 0;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font: 500 0.8125rem / 1.45 var(--ros-font-mono);
+  text-align: left;
+  animation: npd-print 900ms var(--ros-ease-enter) both;
+}
+
+/* O serrilhado do papel: um poligono (nunca gradiente). */
+.npd-tk::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -8px;
+  left: -1px;
+  height: 8px;
+  background: var(--ros-surface-raised);
+  clip-path: polygon(0 0, 3.125% 100%, 6.25% 0, 9.375% 100%, 12.5% 0, 15.625% 100%, 18.75% 0, 21.875% 100%, 25% 0, 28.125% 100%, 31.25% 0, 34.375% 100%, 37.5% 0, 40.625% 100%, 43.75% 0, 46.875% 100%, 50% 0, 53.125% 100%, 56.25% 0, 59.375% 100%, 62.5% 0, 65.625% 100%, 68.75% 0, 71.875% 100%, 75% 0, 78.125% 100%, 81.25% 0, 84.375% 100%, 87.5% 0, 90.625% 100%, 93.75% 0, 96.875% 100%, 100% 0);
+}
+
+@keyframes npd-print {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-26px);
+  }
+
+  to {
+    clip-path: inset(0 0 -12px 0);
+  }
+}
+
+.npd-code {
+  margin-bottom: 6px;
+  color: var(--ros-text);
+  font: 750 1.625rem / 1.1 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.npd-note[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+  font-weight: 700;
+}
+
+.npd-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--ros-text);
+  font: 650 1.25rem / 1.25 var(--ros-font-display);
+}
+
+.npd-t > svg {
+  color: var(--ros-success-strong);
+}
+
+.npd-sub {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font: 600 0.875rem / 1.4 var(--ros-font-ui);
+}
+
+.npd-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.npd-acts .np-btn {
+  padding: 0 20px;
+  font-size: 0.9375rem;
+}
+
+.npd-kbd {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font: 600 0.75rem / 1.2 var(--ros-font-mono);
+  opacity: 0.75;
+}
+
+/* "Novo pedido": a sessao nova nasce sem repetir a entrada do modal. */
+.np-scrim[data-again],
+.np-scrim[data-again] .np-modal {
+  animation: none;
 }
 
 /* ------------------------------ tela baixa ------------------------------ */
@@ -658,7 +820,8 @@
 @media (prefers-reduced-motion: reduce) {
   .np-line.npk-ln,
   .np-line.npk-ln.has-fix,
-  .np-col.npf-col {
+  .np-col.npf-col,
+  .npd-tk {
     animation-name: np-fade !important;
     animation-duration: 140ms !important;
   }
@@ -670,7 +833,8 @@
 
 html[data-ros-power="lite"] .np-line.npk-ln,
 html[data-ros-power="lite"] .np-line.npk-ln.has-fix,
-html[data-ros-power="lite"] .np-col.npf-col {
+html[data-ros-power="lite"] .np-col.npf-col,
+html[data-ros-power="lite"] .npd-tk {
   animation-name: np-fade !important;
   animation-duration: 140ms !important;
 }

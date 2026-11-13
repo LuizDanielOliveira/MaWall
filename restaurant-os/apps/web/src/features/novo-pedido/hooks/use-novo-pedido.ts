@@ -228,7 +228,17 @@ export type NovoPedidoProps = {
   /** Retomar este rascunho em espera (em vez de abrir um novo). */
   resumeKey?: string | null;
   onClose: (outcome: NovoPedidoOutcome) => void;
+  /**
+   * Comanda viva (>= 1280 px, decisao 6 do dono): com ela, o pedido criado
+   * chega ao host NA HORA (uma vez so) e o modal mostra "Pedido criado", que
+   * espera o operador (N ou Enter = novo pedido; Esc ou Fechar = fecha com
+   * `empty`, o pouso ja aconteceu). Sem ela (e abaixo de 1280 px), o modal
+   * fecha sozinho com `created` como sempre.
+   */
+  onCreated?: (outcome: CreatedOutcome) => void;
 };
+
+export type CreatedOutcome = Extract<NovoPedidoOutcome, { kind: "created" }>;
 
 /** O ultimo canal usado nesta aba: o modal abre nele. */
 let lastChannel: Channel = "balcao";
@@ -369,11 +379,15 @@ export function useNovoPedido(
   const ownerRef = useRef(props.owner);
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
+  const onCreatedRef = useRef(props.onCreated);
+  onCreatedRef.current = props.onCreated;
 
   const [mode, setMode] = useState<Mode>(() => modeFor(window.innerWidth));
   const [wideEnough, setWideEnough] = useState(() => desenhoNovoFor(window.innerWidth));
   /** O desenho novo (Quadro do cardapio): modo largo e >= 1280 px. */
   const desenhoNovo = mode === "wide" && wideEnough;
+  const desenhoNovoRef = useRef(desenhoNovo);
+  desenhoNovoRef.current = desenhoNovo;
   useEffect(() => {
     const onResize = () => {
       setMode(modeFor(window.innerWidth));
@@ -1214,6 +1228,45 @@ export function useNovoPedido(
     [],
   );
 
+  /**
+   * O pedido criado (e, cobrando agora, recebido). Sem `onCreated` (ou abaixo
+   * de 1280 px): o "{code} na cozinha" do botao e o modal fecha sozinho com o
+   * pedido (como sempre). Com ele (decisao 6): o host recebe o pedido NA HORA,
+   * uma vez so, e a tela "Pedido criado" espera o operador.
+   */
+  const landedRef = useRef(false);
+  const landCreated = useCallback(
+    (outcome: CreatedOutcome, current: Draft, totalCents: number) => {
+      const host = onCreatedRef.current;
+      if (!host || !desenhoNovoRef.current) {
+        later(() => finish(outcome), window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650);
+        return;
+      }
+      if (landedRef.current || closedRef.current) return;
+      landedRef.current = true;
+      // "Novo pedido" nasce no mesmo canal deste.
+      lastChannel = current.channel;
+      const mesa = current.channel === "mesa" ? current.table : null;
+      setUi({
+        done: {
+          code: outcome.code,
+          channel: current.channel,
+          who: mesa ? mesa.code : current.customer.name.trim(),
+          brand: mesa ? "" : brandName(current.brandId),
+          count: itemCount(current.lines),
+          totalCents,
+          note: outcome.feedback,
+          tone: outcome.tone,
+        },
+        pop: null,
+        popAnchor: null,
+        noteOpen: false,
+      });
+      host(outcome);
+    },
+    [brandName, finish, later, setUi],
+  );
+
   const autoBrand = useCallback(
     (product: Product) => {
       const current = draftRef.current;
@@ -1621,6 +1674,12 @@ export function useNovoPedido(
       if (current.channel === "mesa" && mesaStarted(current.table)) return;
       lastChannel = channel;
       dispatch({ type: "channel", channel });
+      // Comanda viva (pagamento sempre aberto): o Vale e so da Entrega com a
+      // loja que o aceita; no canal que nao o aceita a forma volta a vazia (o
+      // botao nao existe la). Abaixo de 1280 px fica como hoje (o resumo).
+      if (desenhoNovo && current.payment.method === "vale" && !(channel === "entrega" && settings?.publicOrderAcceptsVoucher === true)) {
+        dispatch({ type: "payment", patch: { method: null, cashCents: null, cardKind: null, editing: false } });
+      }
       const toClient = needsStep1({ ...current, channel }, mode, desenhoNovo);
       setUi((u) => ({
         pop: null,
@@ -2015,7 +2074,11 @@ export function useNovoPedido(
     },
     close: () => {
       const current = draftRef.current;
-      if (current.submit.state === "ok") return;
+      if (current.submit.state === "ok") {
+        // "Pedido criado" na tela (decisao 6): o host ja pousou o pedido; so fecha.
+        if (uiRef.current.done) finish({ kind: "empty" });
+        return;
+      }
       // Mesa lancando: o passo em voo e os seguintes acabam aqui, com a tela
       // aberta (o prototipo nao fecha no envio; o botao diz "Lancando...").
       if (current.channel === "mesa" && current.submit.state === "sending") return;
@@ -2257,17 +2320,10 @@ export function useNovoPedido(
       }
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       dropDraft(ownerRef.current, current.key);
-      later(
-        () =>
-          finish({
-            kind: "created",
-            orderId: order.id,
-            code,
-            channel: current.channel,
-            tone: "ok",
-            feedback: t("novoPedido.landed.created"),
-          }),
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      landCreated(
+        { kind: "created", orderId: order.id, code, channel: current.channel, tone: "ok", feedback: t("novoPedido.landed.created") },
+        current,
+        order.bill?.totalCents ?? totalOf(current),
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
@@ -2399,17 +2455,10 @@ export function useNovoPedido(
           : t("novoPedido.landed.feeChanged", { total: formatCurrency(result.totalCents), was: formatCurrency(totalOf(current)) })
         : t("novoPedido.landed.delivery", { amount: formatCurrency(result.totalCents) });
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
-      later(
-        () =>
-          finish({
-            kind: "created",
-            orderId: result.orderId,
-            code,
-            channel: "entrega",
-            tone: recalculated ? "warn" : "ok",
-            feedback: landing,
-          }),
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      landCreated(
+        { kind: "created", orderId: result.orderId, code, channel: "entrega", tone: recalculated ? "warn" : "ok", feedback: landing },
+        current,
+        result.totalCents,
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
@@ -2745,17 +2794,18 @@ export function useNovoPedido(
       if (closedRef.current || unmountedRef.current) return;
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       const reopened = progress.resumed;
-      later(
-        () =>
-          finish({
-            kind: "created",
-            orderId,
-            code,
-            channel: "mesa",
-            tone: "ok",
-            feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
-          }),
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+      const now = draftRef.current;
+      landCreated(
+        {
+          kind: "created",
+          orderId,
+          code,
+          channel: "mesa",
+          tone: "ok",
+          feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
+        },
+        { ...now, table: now.table ? { ...now.table, progress } : now.table },
+        totalOf(now),
       );
     };
 
@@ -3160,21 +3210,21 @@ export function useNovoPedido(
         ? pay.cashCents - created.totalCents
         : 0;
     dispatch({ type: "submit", submit: { state: "ok", tries, msg: created.code } });
-    later(
-      () =>
-        finish({
-          kind: "created",
-          orderId: created.orderId,
-          code: created.code,
-          channel: current.channel,
-          tone: "ok",
-          feedback: !fate.ours
-            ? t("novoPedido.landed.alreadyPaid")
-            : changeCents
-              ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
-              : t("novoPedido.landed.paid"),
-        }),
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
+    landCreated(
+      {
+        kind: "created",
+        orderId: created.orderId,
+        code: created.code,
+        channel: current.channel,
+        tone: "ok",
+        feedback: !fate.ours
+          ? t("novoPedido.landed.alreadyPaid")
+          : changeCents
+            ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
+            : t("novoPedido.landed.paid"),
+      },
+      current,
+      created.totalCents,
     );
   }
 

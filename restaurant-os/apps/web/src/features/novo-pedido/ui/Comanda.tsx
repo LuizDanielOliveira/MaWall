@@ -6,6 +6,7 @@ import type { PayMethod } from "../model/draft";
 import { addressOf, arrivalAt, quoteReady } from "../model/entrega";
 import { formatTime } from "../../../ui/formatters";
 import { Money } from "./bits";
+import { payText } from "./pay-text";
 import { roveKeys } from "./rove";
 import {
   AdjustButton,
@@ -273,17 +274,21 @@ function PayOpen() {
   }
   const later: PayOption = { id: "later", icon: Clock, key: "later" };
   const voucher: PayOption = { id: "vale", icon: Ticket, key: "voucher" };
-  // O vale escolhido na entrega segue a vista (marcado) no balcao e na
-  // retirada: o recebimento e de vale (antes, o resumo dizia).
-  const keepVoucher = pay.method === "vale" ? [voucher] : [];
+  // O Vale e so da entrega (com a loja que o aceita): trocar de canal limpa a
+  // forma que o canal novo nao aceita (`setChannel`). Criado, o recebimento
+  // de um vale que ja estava escolhido segue a vista.
   const options: PayOption[] = entrega
     ? [...METHODS, ...(np.acceptsVoucher ? [voucher] : [])]
     : created
-      ? [...METHODS, ...keepVoucher]
-      : [...METHODS, ...keepVoucher, later];
+      ? [...METHODS, ...(pay.method === "vale" ? [voucher] : [])]
+      : [...METHODS, later];
   const selected =
     entrega || created ? pay.method : channel === "retirada" ? pay.method ?? "later" : pay.mode === "depois" ? "later" : pay.method;
   const active = Math.max(0, options.findIndex((option) => option.id === selected));
+  // O texto de apoio da forma escolhida ("Pix · confirme o pagamento", "Cartao
+  // · credito na maquininha"), numa linha sob os botoes (o da Sacola de hoje).
+  const said = pay.method ? payText(np) : null;
+  const sayLine = said ? [said.main, entrega ? "" : said.sub].filter(Boolean).join(" · ") : "";
   // Recebimento que falhou ou ficou sem resposta: a forma muda so pelo "Outra forma".
   const locked = frozen || state === "payfail" || state === "payunknown";
   const pick = (id: PayOption["id"]) => {
@@ -353,6 +358,11 @@ function PayOpen() {
           );
         })}
       </div>
+      {sayLine ? (
+        <p className="np-help npk-paytx" id="np-pay-text" title={sayLine}>
+          {sayLine}
+        </p>
+      ) : null}
       {entrega && pay.method === "dinheiro" ? <CashChips change /> : null}
       {charging && pay.method === "dinheiro" ? <CashChips /> : null}
       {charging && pay.method === "cartao" ? <CardKind /> : null}

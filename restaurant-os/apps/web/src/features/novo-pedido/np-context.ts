@@ -167,6 +167,25 @@ export type Ui = {
    * "Tudo" (o trilho acompanha a rolagem); `null` no topo.
    */
   spy?: string | null;
+  /**
+   * Comanda viva com `onCreated` (decisao 6): o tiquete da tela "Pedido
+   * criado", que espera o operador (N ou Enter = novo pedido; Esc = fecha).
+   */
+  done?: DoneTicket | null;
+};
+
+/** O que a tela "Pedido criado" mostra: o codigo real e o que saiu. */
+export type DoneTicket = {
+  code: string;
+  channel: Channel;
+  /** O nome do cliente (pode faltar no balcao) ou, na Mesa, o codigo da mesa. */
+  who: string;
+  brand: string;
+  count: number;
+  totalCents: number;
+  /** A frase do pouso (troco, taxa recalculada, "Recebido · na cozinha"). */
+  note: string;
+  tone: "ok" | "warn";
 };
 
 export type BrandOption = { id: string; name: string; count: number };
