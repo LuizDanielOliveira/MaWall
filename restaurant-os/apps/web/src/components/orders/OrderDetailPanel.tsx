@@ -28,6 +28,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -106,6 +107,40 @@ const BillReceivedLine = lazy(
 
 /** Quantos itens a comanda mostra antes do "+N itens". */
 const ITEMS_ON_PAPER = 4;
+
+/*
+ * TELA BAIXA (PR 3.4, decisao A4 do dono, 13/11/2026): ate 819 px de
+ * altura, com 1280 px ou mais de largura, o papel mostra 3 itens e anuncia o
+ * resto, quando o resto e de 2 itens ou mais ("+1 item" mede o mesmo que a
+ * linha que ele esconde). A mesma consulta das folhas (orders-v3.css e
+ * orders-workbench.css; o contrato da faixa unica compara as tres).
+ */
+const SHORT_SCREEN_QUERY = "(min-width: 1280px) and (max-height: 819px)";
+const ITEMS_ON_SHORT_PAPER = 3;
+/** Um `MediaQueryList` por janela: o detalhe re-renderiza a cada segundo. */
+let shortScreenList: { win: Window; list: MediaQueryList } | null = null;
+function shortScreenQuery(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+    return null;
+  if (shortScreenList?.win !== window)
+    shortScreenList = { win: window, list: window.matchMedia(SHORT_SCREEN_QUERY) };
+  return shortScreenList.list;
+}
+function subscribeShortScreen(onChange: () => void) {
+  const query = shortScreenQuery();
+  if (!query) return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+function readShortScreen() {
+  return shortScreenQuery()?.matches ?? false;
+}
+/** Quantos itens o papel mostra fechado. */
+function itemsOnPaper(total: number, shortScreen: boolean): number {
+  if (!shortScreen) return ITEMS_ON_PAPER;
+  return total - ITEMS_ON_SHORT_PAPER >= 2 ? ITEMS_ON_SHORT_PAPER : ITEMS_ON_PAPER;
+}
+const readShortScreenOnServer = () => false;
 
 /** Conta de balcao e retirada que ainda espera pagamento (#21). */
 const RECEIVABLE_BILL = new Set(["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID"]);
@@ -640,6 +675,11 @@ export function OrderDetailPanel({
   // A comanda mostra quatro itens e ANUNCIA o resto ("+N itens"); aberta,
   // a coluna da comanda rola. Por pedido: trocar de pedido fecha a lista.
   const [itemsExpanded, setItemsExpanded] = useState(false);
+  const shortScreen = useSyncExternalStore(
+    subscribeShortScreen,
+    readShortScreen,
+    readShortScreenOnServer,
+  );
 
   const orderId = order?.id ?? null;
   useEffect(() => {
@@ -1680,7 +1720,9 @@ export function OrderDetailPanel({
 
   // OS ITENS DA COMANDA: quatro linhas e o resto anunciado, nunca cortado.
   const allItems = order.items ?? [];
-  const itemsShown = itemsExpanded ? allItems : allItems.slice(0, ITEMS_ON_PAPER);
+  const itemsShown = itemsExpanded
+    ? allItems
+    : allItems.slice(0, itemsOnPaper(allItems.length, shortScreen));
   const itemsHidden = allItems.length - itemsShown.length;
   // Todos os itens na mesma situacao: o selo por item ("Enviado") repetiria
   // o caminho do pedido em cada linha. So quando divergem ele diz algo.
