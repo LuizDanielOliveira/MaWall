@@ -62,6 +62,7 @@ const NEW_SOURCES = [
   "../features/novo-pedido/ui/Sacola.tsx",
   "../features/novo-pedido/ui/Comanda.tsx",
   "../features/novo-pedido/ui/Folha.tsx",
+  "../features/novo-pedido/ui/PedidoCriado.tsx",
   "../features/novo-pedido/ui/Conferir.tsx",
   "../features/novo-pedido/ui/bits.tsx",
   "../features/novo-pedido/ui/rove.ts",
@@ -527,4 +528,17 @@ test("revisao 25/28: as duas telas pousam o novo pedido sem relogio (o comportam
   assert.ok(created.startsWith("onCreated={"), "a Tela de Tudo nao passou o onCreated");
   assert.match(created, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\)/);
   assert.doesNotMatch(created, /setNovoPedido\(null\)/, "o onCreated da Tela de Tudo fecha o modal");
+});
+
+/* ------------- revisao da Comanda viva: alvo e movimento da comanda ------------- */
+
+test("Comanda viva: o -/+ da linha tem 44 px de alvo; o acender do Falta e as transicoes tem par de movimento reduzido e lite", () => {
+  const comandaCss = read("../features/novo-pedido/novo-pedido-comanda.css");
+  assert.match(rule(comandaCss, ".npk-sb"), /height: 44px/, "o -/+ da linha abaixo de 44 px");
+  assert.match(rule(comandaCss, ".npk-st"), /height: 46px/, "a moldura do -/+ espreme o botao (44 + a borda)");
+  const reduced = comandaCss.slice(comandaCss.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(reduced, /\.npk-flash \{\s*animation: none;/, "o acender do Falta sem par de movimento reduzido");
+  assert.match(comandaCss, /html\[data-ros-power="lite"\] \.npk-flash \{\s*animation: none;/, "o acender do Falta sem par lite");
+  assert.match(reduced, /\.npk \.np-payopt \{\s*transition: none;/);
+  assert.match(comandaCss, /html\[data-ros-power="lite"\] \.npk \.np-payopt \{\s*transition: none;/);
 });

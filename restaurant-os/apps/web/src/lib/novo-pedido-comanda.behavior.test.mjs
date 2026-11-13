@@ -106,6 +106,7 @@ test("o botao final nunca fica morto: diz o que falta (o Falta de hoje), balanca
   await act(async () => $("#np-note-btn").focus());
   await key($("#np-note-btn"), { key: "Enter", ctrlKey: true });
   await waitFor(() => document.activeElement?.id === "np-search", "o Ctrl+Enter nao levou ao que falta");
+  assert.equal(np.calls.direct.length, 0, "o Ctrl+Enter com algo faltando enviou");
   // Com o item, o botao volta a ser o de sempre (cheio, com o total).
   await click(tile("Batata Trufada"));
   await waitFor(() => !primary().hasAttribute("data-need"), "o botao seguiu pedindo o que ja tem");
@@ -198,5 +199,22 @@ test("Ajustes em folha sobre o trilho e o cardapio, com a comanda a vista; Volta
   await waitFor(() => $(".npf"));
   await key($("#aj-back"), { key: "Escape" });
   await waitFor(() => !$(".npf"), "o Esc nao fechou a folha");
+  await view.unmount();
+});
+
+test("muitas linhas (10 itens): so as linhas rolam; o total e o botao final ficam fora da regiao que rola", novo, async () => {
+  const many = Array.from({ length: 10 }, (_, i) => product(`l${i}`, `Lanche ${String(i).padStart(2, "0")}`, 1000 + i));
+  const np = setupNovoPedido({ products: many });
+  const view = await np.open();
+  for (const item of many) await click(tile(item.name));
+  const lines = $(".npk-lines");
+  await waitFor(() => lines.querySelectorAll(".np-line[data-k]").length === 10, "as 10 linhas nao entraram");
+  assert.ok(!lines.querySelector("#np-total") && !lines.querySelector(".np-primary"), "o total ou o botao entraram na regiao que rola");
+  const dock = $(".npk-dock");
+  assert.ok(dock.contains($("#np-total")) && dock.contains($(".np-primary")), "o total e o botao sairam da doca");
+  assert.ok(!lines.contains(dock) && !dock.contains(lines), "a doca e as linhas se misturaram");
+  // Sem o "N acima" nem paginas: a lista inteira esta no DOM (rola).
+  assert.ok($(".np-more") === null, "a comanda voltou a paginar as linhas");
+  void np;
   await view.unmount();
 });

@@ -752,6 +752,11 @@
   font: 600 0.75rem / 1.2 var(--ros-font-ui);
 }
 
+/* O prefixo comum das opcoes ("Massa Tradicional +") desce para o titulo. */
+.npm-xh small.npm-xpre {
+  overflow-wrap: anywhere;
+}
+
 .npm-xh small.npm-req {
   color: var(--ros-text-soft);
   font-weight: 700;

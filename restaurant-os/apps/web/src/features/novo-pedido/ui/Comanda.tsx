@@ -175,7 +175,7 @@ function Mini({ montando }: { montando: number }) {
       {!draft.created && allowed ? (
         <button
           type="button"
-          className="np-xbtn npk-mb"
+          className="np-xbtn"
           id="np-note-btn"
           aria-expanded={ui.noteOpen}
           data-on={draft.note ? "" : undefined}

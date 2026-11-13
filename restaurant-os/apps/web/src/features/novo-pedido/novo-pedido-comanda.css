@@ -192,12 +192,13 @@
   gap: 4px;
 }
 
-/* O "- qtd +" sempre a vista: 44 px de alvo em cada ponta. */
+/* O "- qtd +" sempre a vista: 44 px de alvo em cada ponta (a moldura tem
+   46 px: 44 de botao + 1 de borda em cima e embaixo). */
 .npk-st {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 44px;
+  height: 46px;
   border: 1px solid var(--ros-border-strong);
   border-radius: var(--ros-radius-pill);
   background: var(--ros-surface-raised);
@@ -218,7 +219,7 @@
   flex: none;
   place-items: center;
   width: 44px;
-  height: 42px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-radius: var(--ros-radius-pill);
@@ -826,8 +827,14 @@
     animation-duration: 140ms !important;
   }
 
-  .npk-ring {
+  .npk-ring,
+  .npk-flash {
     animation: none;
+  }
+
+  .npk-sb,
+  .npk .np-payopt {
+    transition: none;
   }
 }
 
@@ -839,6 +846,12 @@ html[data-ros-power="lite"] .npd-tk {
   animation-duration: 140ms !important;
 }
 
-html[data-ros-power="lite"] .npk-ring {
+html[data-ros-power="lite"] .npk-ring,
+html[data-ros-power="lite"] .npk-flash {
   animation: none;
+}
+
+html[data-ros-power="lite"] .npk-sb,
+html[data-ros-power="lite"] .npk .np-payopt {
+  transition: none;
 }
