@@ -1030,6 +1030,7 @@
   color: var(--ros-warning-strong);
   box-shadow: none;
   cursor: pointer;
+  opacity: 1;
 }
 
 /* ------------------------------ alturas ------------------------------ */

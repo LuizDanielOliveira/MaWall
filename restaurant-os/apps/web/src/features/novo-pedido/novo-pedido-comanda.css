@@ -566,12 +566,16 @@
   white-space: normal;
 }
 
+/* O botao com falta e `aria-disabled` (o toque chega e leva ate o que falta):
+   sem o esmaecido de 0.56 da base, o "Falta: X" ficava sem contraste (2,5:1
+   no tema claro, medido na bancada). */
 .npk .np-primary[data-need] {
   border: 1.5px dashed var(--ros-warning);
   background: transparent;
   color: var(--ros-warning-strong);
   box-shadow: none;
   cursor: pointer;
+  opacity: 1;
 }
 
 .npk .np-primary[data-need]:hover {
@@ -843,7 +847,6 @@
   border: 1px solid currentColor;
   border-radius: 6px;
   font: 600 0.75rem / 1.2 var(--ros-font-mono);
-  opacity: 0.75;
 }
 
 /* "Novo pedido": a sessao nova nasce sem repetir a entrada do modal. */
