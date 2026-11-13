@@ -2,7 +2,10 @@ import { KeyRound, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { MfaFactorType } from "../lib/api";
-import { Button, Modal } from "../ui/components";
+// Dos arquivos, nao do barril: o dialogo abre em qualquer tela (login, garcom)
+// e pelo barril baixaria o shell-ui-kit inteiro.
+import { Button } from "../ui/components/Button";
+import { Modal } from "../ui/components/Modal";
 
 /** Presentation loads only when the registered step-up handler opens it. */
 export default function MfaStepUpDialog({ availability, factorType, code, error, submitting, onClose, onSubmit, onSwitchFactor, onChangeCode }: {

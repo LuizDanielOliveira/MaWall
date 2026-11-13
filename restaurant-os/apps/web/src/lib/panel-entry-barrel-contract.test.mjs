@@ -62,6 +62,17 @@ function resolverLocal(origem, especificador) {
   return null;
 }
 
+/**
+ * Tira comentarios sem engolir texto: um literal como "dist/assets/*.js" abre um
+ * falso inicio de bloco que, por regex simples, comeria codigo ate o proximo
+ * fim de bloco. Strings e templates passam intactos; so comentario sai.
+ */
+const semComentarios = (fonte) =>
+  fonte.replace(
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (achado, texto) => texto ?? "",
+  );
+
 const cacheArestas = new Map();
 /**
  * Arestas de valor de um modulo local: { alvo, nomes, originais, tudo,
@@ -70,10 +81,7 @@ const cacheArestas = new Map();
  */
 function arestas(arquivo) {
   if (cacheArestas.has(arquivo)) return cacheArestas.get(arquivo);
-  const fonte = readFileSync(arquivo, "utf8")
-    .replace(/\r\n/g, "\n")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1")
+  const fonte = semComentarios(readFileSync(arquivo, "utf8").replace(/\r\n/g, "\n"))
     .replace(/\bimport\s*\(/g, "IMPORT_DINAMICO(");
   const saida = [];
   const padrao =
@@ -102,8 +110,19 @@ function arestas(arquivo) {
           ? partes.map(([original, apelido]) => apelido ?? original)
           : originais;
     }
-    const tudo = !chaves && /^\*/.test(limpa);
-    saida.push({ alvo, nomes, originais, tudo, reexporta: verbo === "export" });
+    // `export * as ns from`: o barril empresta UM nome, e quem o pede leva tudo.
+    const comoNome =
+      verbo === "export" ? limpa.match(/^\*\s+as\s+([\w$]+)$/) : null;
+    if (comoNome) nomes = [comoNome[1]];
+    const tudo = (!chaves && /^\*/.test(limpa)) || Boolean(comoNome);
+    saida.push({
+      alvo,
+      nomes,
+      originais,
+      tudo,
+      comoNome: Boolean(comoNome),
+      reexporta: verbo === "export",
+    });
   }
   cacheArestas.set(arquivo, saida);
   return saida;
@@ -117,11 +136,15 @@ function ehBarril(arquivo) {
 }
 
 function nomesExportados(arquivo) {
-  const fonte = readFileSync(arquivo, "utf8");
+  const fonte = semComentarios(readFileSync(arquivo, "utf8"));
   const nomes = new Set();
   for (const [, nome] of fonte.matchAll(
-    /export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+([\w$]+)/g,
+    /export\s+(?:declare\s+)?(?:async\s+)?(?:function\s*\*?|const\s+enum|const|let|var|abstract\s+class|class|enum)\s+([\w$]+)/g,
   )) {
+    nomes.add(nome);
+  }
+  if (/export\s+default\b/.test(fonte)) nomes.add("default");
+  for (const [, nome] of fonte.matchAll(/export\s+\*\s+as\s+([\w$]+)\s+from/g)) {
     nomes.add(nome);
   }
   for (const [, lista] of fonte.matchAll(/export\s*\{([^}]*)\}(?!\s*from)/g)) {
@@ -177,9 +200,13 @@ function fecho(entrada, porNome) {
           if (servidos.length === 0) continue;
           // Barril que re-exporta barril: o pedido segue pelo nome original.
           if (ehBarril(aresta.alvo)) {
-            const originais = aresta.originais
-              ? servidos.map((nome) => aresta.originais[aresta.nomes.indexOf(nome)])
-              : servidos;
+            const originais = aresta.comoNome
+              ? ["*"]
+              : aresta.originais
+                ? servidos.map(
+                    (nome) => aresta.originais[aresta.nomes.indexOf(nome)],
+                  )
+                : servidos;
             if (pedir(aresta.alvo, originais) > 0) mudou = true;
           }
         } else if (porNome && ehBarril(aresta.alvo)) {
@@ -253,7 +280,7 @@ export function presosPorBarril(entrada = join(src, "main.tsx"), raiz = src) {
       `${rel(modulo)} (usado por ${usuarios.length}, ex.: ${rel(usuarios[0])})`,
     );
   }
-  return { presos: presos.sort(), modulos: porNome.size };
+  return { presos: presos.sort(), modulos: porNome.size, fechoPorNome: porNome };
 }
 
 test("a regra ve um modulo preso na entrada so pelo barril (fixture)", (t) => {
@@ -316,5 +343,90 @@ test("nenhum modulo fica preso na entrada do painel so por barril", () => {
     "modulo usado por rota que so entra no pacote de entrada porque um modulo do shell importa do barril.\n" +
       "Importe do arquivo direto no shell (ex.: `../ui/components/Toast`), nao do barril:\n" +
       presos.join("\n"),
+  );
+});
+
+test("a regra le export enum, export default, export * as e texto com /* sem engolir codigo (fixture)", (t) => {
+  const raiz = mkdtempSync(join(tmpdir(), "contrato-entry-barril-borda-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  mkdirSync(join(raiz, "ui"));
+  const escrever = (nome, texto) => writeFileSync(join(raiz, nome), texto);
+  escrever(
+    "ui/index.ts",
+    'export { Aviso } from "./Aviso";\nexport * from "./cores";\nexport * from "./padrao";\nexport * as formas from "./formas";\n',
+  );
+  escrever("ui/Aviso.tsx", "export const Aviso = () => null;\n");
+  escrever("ui/cores.ts", "export enum Cor { Brasa }\n");
+  escrever("ui/padrao.tsx", "export default function Padrao() { return null; }\n");
+  escrever("ui/formas.ts", "export const quadrado = 1;\n");
+  const presos = () =>
+    presosPorBarril(join(raiz, "entrada.tsx"), raiz).presos.map(
+      (p) => p.split(" (")[0],
+    );
+
+  // A entrada pede `Cor`, `default` e `formas` ao barril; a rota usa os tres
+  // modulos DIRETO. Se o nome nao for reconhecido, o modulo some do fecho por
+  // nome e vira falso "preso".
+  escrever(
+    "entrada.tsx",
+    'import { Cor, default as Padrao, formas } from "./ui";\nexport const e = [Cor, Padrao, formas];\n',
+  );
+  escrever(
+    "rota.tsx",
+    'import { Aviso } from "./ui";\nimport { Cor } from "./ui/cores";\nimport Padrao from "./ui/padrao";\nimport { quadrado } from "./ui/formas";\nexport const r = [Aviso, Cor, Padrao, quadrado];\n',
+  );
+  assert.deepEqual(
+    presos(),
+    ["ui/Aviso.tsx"],
+    "enum, default e `export * as` tem de ser lidos como nomes exportados, senao viram falso positivo",
+  );
+
+  // Um texto com "/*" antes do import nao pode esconder a aresta para o barril.
+  escrever(
+    "entrada.tsx",
+    'const glob = "dist/assets/*.js";\nimport { Cor, default as Padrao, formas } from "./ui";\nexport const e = [glob, Cor, Padrao, formas];\n/* fim */\n',
+  );
+  assert.deepEqual(
+    presos(),
+    ["ui/Aviso.tsx"],
+    "o texto `dist/assets/*.js` abriu um falso comentario e escondeu o import do barril",
+  );
+});
+
+/**
+ * O CAMINHO MAIS PROVAVEL DE VOLTA: um modulo do shell importar um arquivo do
+ * kit DIRETO (ex.: `../ui/components/Skeleton`). Sem barril nenhum, a regra
+ * acima nao ve nada; mas o grupo `SHELL_UI_KIT_CHUNK` do vite.config.ts junta
+ * o kit inteiro num chunk so, e esse chunk passaria a descer na entrada. A
+ * regex e lida do proprio vite.config.ts, para nunca divergir do build.
+ */
+function regexDoKit() {
+  const vite = readFileSync(join(src, "..", "vite.config.ts"), "utf8");
+  const bloco = vite.match(/const SHELL_UI_KIT_CHUNK = \{([\s\S]*?)\n\};/);
+  assert.ok(bloco, "vite.config.ts nao declara mais `const SHELL_UI_KIT_CHUNK = {`");
+  // Regex literal: escape, classe `[...]` (onde `/` nao fecha) ou caractere comum.
+  const literal = bloco[1].match(
+    /\btest:\s*\/((?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+)\/([a-z]*),/,
+  );
+  assert.ok(literal, "o `test` de SHELL_UI_KIT_CHUNK deixou de ser uma regex literal");
+  return new RegExp(literal[1], literal[2]);
+}
+
+test("nenhum modulo do fecho estatico da entrada cai no chunk shell-ui-kit", () => {
+  const kit = regexDoKit();
+  // A regex le o que pretende ler: os dois extremos da lista casam.
+  assert.ok(kit.test(join(src, "ui", "components", "Badge.tsx")));
+  assert.ok(kit.test(join(src, "pages", "operational-shared.ts")));
+  const { fechoPorNome } = presosPorBarril();
+  const dentro = [...fechoPorNome]
+    .filter((modulo) => kit.test(modulo))
+    .map((modulo) => relative(src, modulo).replaceAll("\\", "/"))
+    .sort();
+  assert.deepEqual(
+    dentro,
+    [],
+    "modulo do grupo SHELL_UI_KIT_CHUNK (vite.config.ts) no fecho estatico da entrada: o chunk inteiro do kit (~4,4 KiB gz) passa a descer em toda tela, inclusive no login.\n" +
+      "Tire o import estatico do shell (carregue sob demanda, ou use outro componente), ou, se o modulo virou do shell de verdade, tire-o da regex do grupo:\n" +
+      dentro.join("\n"),
   );
 });
