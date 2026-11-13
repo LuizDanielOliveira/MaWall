@@ -1050,12 +1050,56 @@
   }
 }
 
-/* Tela baixa: o topo e o rodape da folha apertam o respiro (a pizza ganha). */
+/* Tela baixa (1280 x 720): o topo e o rodape da folha apertam o respiro, o
+   recheio das metades e dos sabores fica em 1 linha (o nome inteiro segue) e
+   o respiro entre os blocos encolhe. Medido na bancada: a pizza do meio a meio
+   passa de 150 px e, com "Massa e borda" aberta, cabem 2 fileiras inteiras de
+   sabores. */
 @media (max-height: 759.98px) {
   .npm-h,
   .npm-f {
     padding-top: 0.625rem;
     padding-bottom: 0.625rem;
+  }
+
+  .npm-l,
+  .npm-r {
+    gap: 0.5rem;
+  }
+
+  .npm-slot-tx small,
+  .npm-fc .npm-fd {
+    -webkit-line-clamp: 1;
+  }
+
+  .npm-slot-b {
+    padding-top: 0.3125rem;
+    padding-bottom: 0.3125rem;
+  }
+
+  .npm-note {
+    gap: 2px;
+  }
+
+  .npm-flav {
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .npm-fc {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    min-height: 3.5rem;
+    padding-top: 0.4375rem;
+    padding-bottom: 0.4375rem;
+  }
+
+  .npm-fc > .npm-ph {
+    width: 40px;
+    height: 40px;
+  }
+
+  .npm-xtra {
+    padding: 0.5rem 0;
   }
 }
 
@@ -1065,12 +1109,6 @@
   .npm-pz,
   .npm-photo {
     display: none;
-  }
-}
-
-@media (max-height: 699.98px) {
-  .npm-slot-tx small {
-    -webkit-line-clamp: 1;
   }
 }
 
