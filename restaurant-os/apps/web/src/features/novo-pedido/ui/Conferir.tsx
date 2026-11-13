@@ -10,7 +10,8 @@ import {
 } from "../model/rules";
 import { formatPhone } from "../model/phone";
 import { Pager } from "./bits";
-import { Falta, LineRow, PayStatus, Primary, Removed } from "./Sacola";
+import { Falta, PayStatus, Primary } from "./Sacola";
+import { LineRow, Removed } from "./SacolaLinha";
 import { HeldRow, HeldUndo } from "./Montando";
 import { payText, feeLabel } from "./pay-text";
 import { markPriceBelow, type PriceBelowCache } from "./price-below";

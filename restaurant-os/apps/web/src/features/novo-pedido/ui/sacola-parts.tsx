@@ -4,7 +4,7 @@ import type { Np } from "../np-context";
 import type { PayMethod } from "../model/draft";
 import { nudge } from "./nudge";
 import { HeldRow, HeldUndo } from "./Montando";
-import { LineRow, Removed } from "./Sacola";
+import { LineRow, Removed } from "./SacolaLinha";
 
 /*
  * AS PECAS DA SACOLA QUE NAO SAO COMPONENTES: a ordem das linhas, o estado da

@@ -269,7 +269,7 @@ test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
   // A frase das escolhas aparece na linha da sacola (a previa da comanda).
   // (O nome longo leva o valor para o comeco dessa linha, A4.)
   assert.match(
-    read("../features/novo-pedido/ui/Sacola.tsx"),
+    read("../features/novo-pedido/ui/SacolaLinha.tsx"),
     /\{line\.summary \? \(\s*<span className="np-ch">\s*<span className="np-pr np-pr-ch">\{total\}<\/span>\s*\{line\.summary\}\s*<\/span>\s*\) : null\}/,
   );
 });
