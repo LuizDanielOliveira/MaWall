@@ -32,7 +32,7 @@ const FILTROS = {
   search: "",
 };
 
-async function mount(t, search = "") {
+async function mount(t, search = "", extra = {}) {
   const dom = new JSDOM('<div id="root"></div><button id="fora">Pedido</button>', {
     url: "https://mawall.test/app/orders",
     pretendToBeVisual: true,
@@ -61,6 +61,7 @@ async function mount(t, search = "") {
       refreshing: false,
       onChange: (next) => setFilters((current) => ({ ...current, ...next })),
       onRefresh() {},
+      ...extra,
     });
   }
   await React.act(async () => root.render(React.createElement(Central)));
@@ -85,6 +86,12 @@ async function mount(t, search = "") {
     input: () => d.querySelector(".orders-search input"),
     click: async (el) => {
       await React.act(async () => el.click());
+    },
+    pointer: async (el, tipo) => {
+      await React.act(async () => el.dispatchEvent(new dom.window.MouseEvent(tipo, { bubbles: true })));
+    },
+    blur: async (el) => {
+      await React.act(async () => el.blur());
     },
     esc: async (el) => {
       await React.act(async () =>
@@ -198,4 +205,66 @@ test("fora da faixa (botao escondido pela folha): focar nao abre e Esc nao tira 
   assert.equal(h.toolbar().getAttribute("data-search"), null, "focar fora da faixa abriu a busca");
   await h.esc(h.input());
   assert.ok(h.document.activeElement === h.input(), "o Esc levou o foco a um botao escondido");
+});
+
+test("limpar a busca pelo chip fecha o campo (o blur com texto ja tirou o 'aberto')", async (t) => {
+  const h = await mount(t);
+  await h.click(h.toggle());
+  await h.type(h.input(), "Pizza");
+  const chip = h.document.querySelector('[aria-label="Remover filtro: Pizza"]');
+  assert.ok(chip, "a busca com texto nao virou chip");
+  // O foco vai para o chip (blur do campo ainda com texto) e o clique limpa.
+  await h.focus(chip);
+  assert.equal(h.toolbar().getAttribute("data-search"), "open", "com texto a busca ativa some");
+  await h.click(chip);
+  assert.equal(h.input().value, "");
+  assert.equal(h.toolbar().getAttribute("data-search"), null, "o campo ficou aberto, vazio e sem foco");
+  assert.equal(h.toggle().getAttribute("aria-expanded"), "false");
+});
+
+test("Safari: o blur sem relatedTarget antes do clique nao reabre a busca; Chromium fecha uma vez", async (t) => {
+  const h = await mount(t);
+  // Safari: o botao nao recebe foco. pointerdown -> blur (relatedTarget nulo) -> pointerup -> click.
+  await h.click(h.toggle());
+  assert.ok(h.document.activeElement === h.input());
+  await h.pointer(h.toggle(), "pointerdown");
+  await h.blur(h.input());
+  assert.equal(h.toolbar().getAttribute("data-search"), "open", "o blur fechou antes do clique decidir");
+  await h.pointer(h.toggle(), "pointerup");
+  await h.click(h.toggle());
+  assert.equal(h.toolbar().getAttribute("data-search"), null, "a busca piscou e ficou aberta");
+  assert.equal(h.toggle().getAttribute("aria-expanded"), "false");
+  // Depois do clique, um blur comum volta a fechar (a marca do aperto nao fica presa).
+  await h.click(h.toggle());
+  await h.focus(h.fora());
+  assert.equal(h.toolbar().getAttribute("data-search"), null);
+
+  // Chromium: o botao recebe o foco no aperto (relatedTarget = botao).
+  await h.click(h.toggle());
+  assert.equal(h.toolbar().getAttribute("data-search"), "open");
+  await h.pointer(h.toggle(), "pointerdown");
+  await h.focus(h.toggle());
+  await h.pointer(h.toggle(), "pointerup");
+  await h.click(h.toggle());
+  assert.equal(h.toolbar().getAttribute("data-search"), null);
+  assert.ok(h.document.activeElement !== h.input(), "fechar devolveu o foco ao campo");
+});
+
+test("a ordem do DOM e a do Tab na faixa unica: abas, busca, origem, icones, acoes", async (t) => {
+  const h = await mount(t, "", {
+    tabs: { label: "Quais pedidos", active: "agora", items: [{ key: "agora", label: "Agora", count: 3 }], onSelect() {} },
+    tools: React.createElement("button", { type: "button" }, "..."),
+    actions: React.createElement("button", { type: "button", className: "orders-new-delivery" }, "Novo pedido"),
+  });
+  const ordem = [...h.toolbar().children].map((filho) => filho.className.split(" ")[0]);
+  assert.deepEqual(ordem, [
+    "orders-tabs",
+    "orders-search-toggle",
+    "orders-search",
+    "orders-origin-seg",
+    "orders-filters",
+    "orders-refresh-button",
+    "orders-toolbar-tools",
+    "orders-toolbar-actions",
+  ]);
 });

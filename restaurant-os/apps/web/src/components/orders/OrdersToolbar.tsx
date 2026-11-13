@@ -138,6 +138,7 @@ export function OrdersToolbar({
   const searchInput = useRef<HTMLInputElement>(null);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const focusSearchOnOpen = useRef(false);
+  const pressingToggle = useRef(false);
   const toggleShown = () => {
     const toggle = searchToggle.current;
     return Boolean(
@@ -288,7 +289,24 @@ export function OrdersToolbar({
         title={t("orders.toolbar.searchPlaceholder")}
         aria-expanded={searchShown}
         aria-controls={searchId}
+        // No Safari o clique num botao nao lhe da foco: o blur do campo chega
+        // com `relatedTarget` nulo ANTES do clique. Enquanto o botao esta sendo
+        // apertado, o blur nao fecha; quem decide e o clique.
+        onPointerDown={() => {
+          pressingToggle.current = true;
+        }}
+        onPointerUp={() => {
+          pressingToggle.current = false;
+        }}
+        onPointerCancel={() => {
+          pressingToggle.current = false;
+        }}
+        // Apertou, arrastou para fora e soltou: o `pointerup` nao chega aqui.
+        onPointerLeave={() => {
+          pressingToggle.current = false;
+        }}
         onClick={() => {
+          pressingToggle.current = false;
           // Aberto e vazio: fecha. Com texto: so leva ao campo (nao esconde).
           if (searchShown && filters.search === "") {
             setSearchOpen(false);
@@ -319,10 +337,12 @@ export function OrdersToolbar({
           onFocus={() => {
             if (toggleShown()) setSearchOpen(true);
           }}
-          // Aberta e vazia, fecha quando o foco vai para outro lugar (um
-          // pedido da fila, por exemplo). Para o botao, quem decide e ele.
+          // O foco saiu para outro lugar (um pedido da fila, um chip): a busca
+          // deixa de estar "aberta". Com texto ela continua a vista por
+          // `searchShown`; quando o texto for limpo (pelo chip, por exemplo),
+          // o campo fecha sozinho. Para o botao, quem decide e o clique dele.
           onBlur={(event) => {
-            if (event.currentTarget.value !== "") return;
+            if (pressingToggle.current) return;
             if (event.relatedTarget === searchToggle.current) return;
             setSearchOpen(false);
           }}
