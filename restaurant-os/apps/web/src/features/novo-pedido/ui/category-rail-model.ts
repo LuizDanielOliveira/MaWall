@@ -18,7 +18,8 @@ export const categoryOf = (entry: CatalogEntry) => entry.product.category?.id ??
 /**
  * As categorias do trilho na ordem em que o cardapio desenha as secoes (na
  * Mesa, por marca), so as que tem algo na prateleira; o total que vende e
- * quantos estao pausados.
+ * quantos estao pausados. Com "Mostrar pausados" ligado a contagem soma os
+ * pausados (o numero e o de cartoes que a secao mostra).
  */
 export function useRailChips() {
   const np = useNp();
@@ -31,7 +32,7 @@ export function useRailChips() {
     let pausedCount = 0;
     for (const entry of entries) {
       if (entry.unavailable) pausedCount += 1;
-      else selling.set(categoryOf(entry), (selling.get(categoryOf(entry)) ?? 0) + 1);
+      if (!entry.unavailable || shown) selling.set(categoryOf(entry), (selling.get(categoryOf(entry)) ?? 0) + 1);
     }
     // Na Mesa, a marca de cada categoria e a 1a (na ordem das marcas) que vende algo dela.
     const ownerOf = (id: string) => {

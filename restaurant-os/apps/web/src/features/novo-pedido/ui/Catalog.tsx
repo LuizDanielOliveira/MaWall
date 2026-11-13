@@ -765,7 +765,9 @@ function CatalogCards() {
   };
 
   // O trilho acompanha a rolagem em "Tudo" sem busca: a secao cujo cabecalho
-  // passou do topo (como o prototipo); no topo, nenhuma (o "Tudo").
+  // passou do topo (como o prototipo); no topo, a primeira; no fim da regiao,
+  // a ultima (as secoes curtas do fim nunca passam do topo: Calzones e
+  // Bebidas ficavam sem marca, e a 1920 o trilho parava na 1a).
   const spyOn = !searching && category === ALL;
   useEffect(() => {
     setUi((current) => (current.spy ? { spy: null } : {}));
@@ -773,11 +775,20 @@ function CatalogCards() {
     let frame = 0;
     const read = () => {
       frame = 0;
-      let current: string | null = null;
-      if (workEl.scrollTop >= 8) {
+      const all = [...workEl.querySelectorAll<HTMLElement>("[data-sec]")];
+      let current: string | null = all[0]?.dataset.sec ?? null;
+      const end = workEl.scrollHeight - workEl.clientHeight;
+      if (end > 0 && workEl.scrollTop >= end - 2) {
+        current = all[all.length - 1]?.dataset.sec ?? current;
+      } else if (workEl.scrollTop >= 8) {
+        // Na ultima tela de rolagem a linha que marca desce do topo ate o pe:
+        // as secoes do fim tambem ganham a vez antes da ultima.
+        const view = workEl.clientHeight;
+        const tail = view > 0 ? Math.min(1, Math.max(0, (workEl.scrollTop - (end - view)) / view)) : 0;
+        const line = 60 + Math.max(0, view - 100) * tail;
         const top = workEl.getBoundingClientRect().top;
-        for (const section of workEl.querySelectorAll<HTMLElement>("[data-sec]")) {
-          if (section.getBoundingClientRect().top - top < 60) current = section.dataset.sec ?? null;
+        for (const section of all) {
+          if (section.getBoundingClientRect().top - top < line) current = section.dataset.sec ?? null;
         }
       }
       setUi((state) => ((state.spy ?? null) === current ? {} : { spy: current }));
@@ -786,6 +797,8 @@ function CatalogCards() {
       if (!frame) frame = requestAnimationFrame(read);
     };
     workEl.addEventListener("scroll", onScroll, { passive: true });
+    // Ao abrir (e ao voltar para "Tudo") a marca ja nasce na 1a secao.
+    frame = requestAnimationFrame(read);
     return () => {
       workEl.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);

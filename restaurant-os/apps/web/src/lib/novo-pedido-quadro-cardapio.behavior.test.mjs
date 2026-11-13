@@ -105,6 +105,9 @@ test("abre em Tudo: secoes por categoria na ordem do trilho, cabecalho em cada u
   await click(foot);
   // A ordem da vitrine: o Fish Burger (pausado) fica entre os lanches, onde o caixa decorou.
   assert.deepEqual(ids(), ["trufada", "fish", "smash", "coca", "cocaz", "kuat"]);
+  // Com os pausados a vista, o numero da categoria e o de cartoes que ela mostra (bancada 13/11).
+  const shownChips = $$(".npc-rail [data-chip]").map((element) => [element.getAttribute("data-chip"), element.querySelector(".npc-rail-ct").textContent]);
+  assert.deepEqual(shownChips, [["__all", "6"], ["lanches", "3"], ["bebidas", "3"]]);
   assert.equal(card("fish").getAttribute("aria-disabled"), "true");
   assert.match(card("fish").querySelector(".npc-pr").textContent, /novoPedido\.catalog\.pausedTag/);
   assert.ok(!card("fish").querySelector(".npc-act"), "o pausado com a acao de por");
@@ -129,14 +132,14 @@ test("o trilho filtra: tocar numa categoria mostra so ela; Tudo esta sempre la e
   assert.equal(ids().length, SELLING.length);
   await click($("#npc-paused"));
   assert.ok(rail("doce"), "a categoria so de pausados nao voltou com eles");
-  assert.equal(rail("doce").querySelector(".npc-rail-ct").textContent, "0");
+  assert.equal(rail("doce").querySelector(".npc-rail-ct").textContent, "1", "a categoria so de pausados nao conta o pausado a vista");
   const stops = $$(".npc-rail [role='radio']").filter((element) => element.tabIndex === 0);
   assert.equal(stops.length, 1);
   assert.equal(stops[0].getAttribute("data-chip"), "__all");
   await view.unmount();
 });
 
-test("o trilho acompanha a rolagem em Tudo: a secao que passou do topo ganha a marca; no topo, nenhuma; tocar filtra e zera", async () => {
+test("o trilho acompanha a rolagem em Tudo: a secao que passou do topo ganha a marca; no topo, a primeira; no fim, a ultima; tocar filtra e zera", async () => {
   const np = setupNovoPedido({ products: MENU });
   const view = await np.open();
   const region = work();
@@ -159,7 +162,16 @@ test("o trilho acompanha a rolagem em Tudo: a secao que passou do topo ganha a m
   assert.equal(rail("__all").getAttribute("aria-checked"), "true");
   assert.equal(rail("bebidas").getAttribute("aria-checked"), "false");
   await scroll(0);
-  assert.ok(!$(".npc-rail [data-spy]"), "no topo a marca ficou numa secao");
+  assert.ok(rail("lanches").hasAttribute("data-spy"), "no topo a primeira secao ficou sem a marca");
+  assert.ok(!rail("bebidas").hasAttribute("data-spy"));
+  // No fim da regiao a ultima secao ganha a marca, mesmo sem o cabecalho passar do topo.
+  sections[1].getBoundingClientRect = () => ({ top: 300, bottom: 520, left: 0, right: 300, width: 300, height: 220 });
+  Object.defineProperty(region, "scrollHeight", { configurable: true, value: 820 });
+  Object.defineProperty(region, "clientHeight", { configurable: true, value: 420 });
+  await scroll(50);
+  assert.ok(rail("lanches").hasAttribute("data-spy"), "no meio a marca saiu da secao do topo");
+  await scroll(400);
+  assert.ok(rail("bebidas").hasAttribute("data-spy"), "no fim da regiao a ultima secao ficou sem a marca");
   await scroll(400);
   await click(rail("lanches"));
   assert.ok(!$(".npc-rail [data-spy]"), "a marca da rolagem ficou depois do filtro");
