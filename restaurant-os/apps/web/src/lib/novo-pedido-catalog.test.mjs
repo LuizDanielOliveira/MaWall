@@ -261,3 +261,24 @@ test("setas pelo vizinho mais perto: em secoes lado a lado a seta vai ao mais pe
   assert.equal(rove.nearestIndex(rects, 2, [0, 1]), -1, "sem ninguem a frente");
   assert.equal(rove.nearestIndex(rects, 4, [0, -1]), 3);
 });
+
+test("varias marcas: a categoria que nao vende em loja nenhuma fica fora do cardapio (antes: cada categoria aparecia duas vezes)", async () => {
+  const model = catalog;
+  const produto = (id, category) => ({ id, name: id, isActive: true, isAvailable: true, priceCents: 100, sortOrder: 0, modifierGroups: [], category });
+  const daLoja = { id: "c-loja", name: "Pizzas Tradicionais", isActive: true, sortOrder: 1, mainStoreHidden: false, brands: [{ brandId: "dom" }] };
+  const sobra = { id: "c-sobra", name: "Pizzas Tradicionais", isActive: true, sortOrder: 1, mainStoreHidden: true, brands: [] };
+  const daMarca = { id: "c-marca", name: "Hot Dogs", isActive: true, sortOrder: 2, mainStoreHidden: true, brands: [{ brandId: "sabor" }] };
+  const lista = [produto("grande", daLoja), produto("grande-sobra", sobra), produto("dog", daMarca), produto("solto", null)];
+  assert.ok(model.soldInSomeStore(lista[0]) === true);
+  assert.ok(model.soldInSomeStore(lista[1]) === false);
+  assert.ok(model.soldInSomeStore(lista[2]) === true);
+  assert.ok(model.soldInSomeStore(lista[3]) === true);
+  const com = model.catalogEntries(lista, { brandId: null, orphansOut: true }).map((entry) => entry.product.id).sort();
+  assert.deepEqual(com, ["dog", "grande", "solto"]);
+  // Sem a opcao (uma marca so, ou abaixo de 1280 px) nada muda.
+  const sem = model.catalogEntries(lista, { brandId: null }).map((entry) => entry.product.id).sort();
+  assert.deepEqual(sem, ["dog", "grande", "grande-sobra", "solto"]);
+  // As categorias do trilho deixam de repetir o nome.
+  const nomes = model.categoryChips(model.catalogEntries(lista, { brandId: null, orphansOut: true })).map((chip) => chip.name);
+  assert.ok(nomes.filter((nome) => nome === "Pizzas Tradicionais").length === 1);
+});
