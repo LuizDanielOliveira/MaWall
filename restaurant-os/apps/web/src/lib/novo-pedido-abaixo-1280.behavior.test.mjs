@@ -411,3 +411,39 @@ test("C3 (1024) o pedaco do Builder que nao chega: barreira com o foco no 'Tenta
     console.error = quiet;
   }
 });
+
+test("PgUp/PgDn com o foco numa linha da Sacola paginam o cardapio, como na producao (so as linhas da Comanda viva rolam)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await waitFor(() => $(".np-lines .np-line button"), "a linha nao entrou na sacola");
+  const line = $(".np-lines .np-line button");
+  line.focus();
+  const event = new window.KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true });
+  await act(async () => {
+    line.dispatchEvent(event);
+  });
+  assert.equal(event.defaultPrevented, true, "abaixo de 1280 o PgDn na Sacola deixou de paginar o cardapio");
+  void np;
+  await view.unmount();
+});
+
+test("'Pedido criado' na tela e a janela reduzida abaixo de 1280: a tela segue (sem 'Em espera'), o N abre outro pedido", async () => {
+  setWidth(1366);
+  const np = setupNovoPedido();
+  const created = [];
+  const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.later"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "a tela 'Pedido criado' nao apareceu");
+  await resize(1100);
+  await settle(30);
+  assert.ok($(".npd"), "a 1100 px a tela 'Pedido criado' sumiu (voltou a sacola)");
+  assert.ok(!$("#np-espera") && !$(".np-head .np-seg"), "a 1100 px o cabecalho voltou com a espera ou o canal");
+  await key($("#np-again"), { key: "n" });
+  await waitFor(() => !$(".npd"), "a 1100 px o N nao abriu um pedido novo");
+  assert.deepEqual(np.outcomes, []);
+  assert.equal(created.length, 1, "o pouso veio em dobro");
+  await view.unmount();
+});

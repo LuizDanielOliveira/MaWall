@@ -2,17 +2,20 @@
  * ONDE O "NOVO PEDIDO" PODE ROLAR (Comanda viva, decisao 1 do dono, 13/11/2026).
  *
  * Antes: nada rolava por dentro do modal (tudo paginava). O prototipo
- * aprovado da Comanda viva rola SO em quatro regioes, e so na vertical:
+ * aprovado da Comanda viva rola SO nestas regioes, e so na vertical:
  * - `.npc-work`: o cardapio (PgUp/PgDn rolam a regiao);
  * - `.npc-rail`: o trilho de categorias;
  * - `.npm-flav`: a lista de sabores da montagem;
- * - `.np-lines`: as linhas da comanda quando nao couberem.
+ * - `.npm-xtra`: os grupos menores da montagem, so quando passam de 55% da
+ *   coluna (3 ou mais abertos a 1280 x 720 cortavam as opcoes de baixo);
+ * - `.npk-lines`: as linhas da Comanda viva quando nao couberem (a classe
+ *   so dela; a Sacola abaixo de 1280 px tambem e `.np-lines` e nao rola).
  * Todo o resto continua sem rolar. A lista e FIXA: uma regiao nova que role
  * entra aqui, com o motivo, no mesmo PR em que nasce.
  *
  * Comentario sem acento (catraca de i18n).
  */
-export const ROLAGEM_LIVRE = Object.freeze([".npc-work", ".npc-rail", ".npm-flav", ".np-lines"]);
+export const ROLAGEM_LIVRE = Object.freeze([".npc-work", ".npc-rail", ".npm-flav", ".npm-xtra", ".npk-lines"]);
 
 /** O ultimo pedaco composto do seletor (".a .b > .c:hover" -> ".c:hover"). */
 const lastCompound = (selector) => selector.trim().split(/\s*[>+~]\s*|\s+/).pop() ?? "";

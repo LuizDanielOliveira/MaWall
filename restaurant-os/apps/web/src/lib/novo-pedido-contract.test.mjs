@@ -195,8 +195,9 @@ test("A4: a sacola tem de 400 a 470 px (Quadro, 11/11/2026: 400 ate 1366, cresce
 });
 
 test("nada rola por dentro do modal, fora da lista branca da Comanda viva (so na vertical)", () => {
-  // Decisao 1 do dono (13/11/2026): rolam so o cardapio, o trilho, os sabores e as linhas da comanda.
-  assert.deepEqual([...ROLAGEM_LIVRE], [".npc-work", ".npc-rail", ".npm-flav", ".np-lines"]);
+  // Decisao 1 do dono (13/11/2026): rolam so o cardapio, o trilho, os sabores e as linhas da comanda;
+  // a revisao da Comanda viva juntou os grupos menores da montagem (3 ou mais abertos cortavam).
+  assert.deepEqual([...ROLAGEM_LIVRE], [".npc-work", ".npc-rail", ".npm-flav", ".npm-xtra", ".npk-lines"]);
   const root = new URL("../features/novo-pedido/", import.meta.url);
   const sheets = readdirSync(root, { recursive: true }).filter((name) => String(name).endsWith(".css"));
   assert.ok(sheets.length >= 5, `as folhas do modal: ${sheets.join(", ")}`);
@@ -212,6 +213,15 @@ test("nada rola por dentro do modal, fora da lista branca da Comanda viva (so na
   assert.equal(rolagensProibidas(".npc-work-x { overflow-y: auto; }").length, 1);
   assert.equal(rolagensProibidas(".npc-work .np-tile { overflow-y: auto; }").length, 1);
   assert.equal(rolagensProibidas(".npc-work { overflow-y: scroll; }").length, 1);
+  // A Sacola abaixo de 1280 px tambem e `.np-lines`: so a classe da Comanda viva rola.
+  assert.equal(rolagensProibidas(".np-lines { overflow-y: auto; }").length, 1, "a Sacola abaixo de 1280 px rolaria");
+  // Os grupos menores so rolam depois de 55% da coluna (os sabores ficam com o resto).
+  const xtra = rule(read("../features/novo-pedido/novo-pedido-montagem.css"), ".npm-xtra");
+  assert.match(xtra, /max-height: 55%/);
+  assert.match(xtra, /min-height: 0/);
+  assert.match(xtra, /overflow-y: auto/);
+  assert.doesNotMatch(xtra, /flex: none/, "os grupos menores voltaram a nao encolher (cortam as opcoes)");
+  assert.equal(rolagensProibidas(".np-cart .np-lines.npk-lines { overflow-y: auto; }").length, 0);
   assert.equal(rolagensProibidas("@media (min-width: 1280px) { .np-modal[data-novo] .npc-rail { overflow-y: auto; } }").length, 0);
 });
 

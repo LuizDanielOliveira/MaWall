@@ -710,11 +710,21 @@
 
 /* ------------------- os grupos menores (recolhidos) ------------------- */
 
+/* Os grupos menores: com 3 ou mais abertos a 1280 x 720 eles passavam da
+   altura e as opcoes de baixo ficavam cortadas. Ate 55% da coluna (os sabores
+   ficam com o resto); o que passar disso rola so aqui (lista branca). */
 .npm-xtra {
   display: grid;
-  flex: none;
+  flex: 0 1 auto;
+  align-content: start;
   gap: 0.625rem;
+  min-height: 0;
+  max-height: 55%;
   padding: 0.875rem 0 1rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border-top: 1px solid var(--ros-border);
 }
 
