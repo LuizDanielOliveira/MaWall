@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { loadComponent } from "./test-support/component-harness.mjs";
 
 /*
- * A MONTAGEM GUARDADA (Quadro do cardapio, prototipo v4 aprovado em 11/11/2026).
+ * A MONTAGEM GUARDADA (Quadro de 11/11/2026; segue igual na folha da Comanda viva, 13/11/2026).
  *
  * Sair da montagem com algo feito (sabor, opcao, observacao ou quantidade) nao
  * perde a pizza: ela fica no rascunho como "Montando". O pedido nao sai com
@@ -12,7 +13,8 @@ import { loadComponent } from "./test-support/component-harness.mjs";
 const held = loadComponent("features/novo-pedido/model/held-build.ts");
 const rules = loadComponent("features/novo-pedido/model/rules.ts");
 const { newDraft, reduceDraft } = loadComponent("features/novo-pedido/model/draft.ts");
-const { floorFor } = loadComponent("features/novo-pedido/model/board-layout.ts");
+const B = loadComponent("features/novo-pedido/model/board-layout.ts");
+const MENUS = JSON.parse(readFileSync(new URL("./test-support/quadro/cardapios.json", import.meta.url), "utf8"));
 
 const OWNER = { tenantId: "t1", branchId: "b1", userId: "u1" };
 const base = () => newDraft({ owner: OWNER, channel: "balcao", brandId: null, now: 1_000, key: "k1" });
@@ -98,19 +100,8 @@ test("com montagem guardada o pedido nao sai: 'terminar ou descartar'; e o rascu
   assert.deepEqual(rules.missing(withHeld, { canReceive: true, building: "Pizza" }), { code: "finishBuild", name: "Pizza", focus: "build" });
 });
 
-test("o piso de letra do quadro pela janela (o dono, 11/11)", () => {
-  assert.equal(floorFor(1280, 720), 15);
-  assert.equal(floorFor(1366, 649), 15);
-  assert.equal(floorFor(1366, 700), 16);
-  assert.equal(floorFor(1366, 768), 16);
-  assert.equal(floorFor(1439, 900), 16);
-  assert.equal(floorFor(1440, 600), 17);
-  assert.equal(floorFor(1512, 867), 17);
-  assert.equal(floorFor(1920, 1080), 17);
-});
-
 test("(3).11 a busca do sabor: o nome que COMECA com o termo vem antes, mesmo depois no cadastro; descricao e mais fraca", () => {
-  const { searchBoard } = loadComponent("features/novo-pedido/model/board-layout.ts");
+  const { searchBoard } = B;
   const opts = [
     { id: "brocolis", name: "Brocolis com bacon", desc: "brocolis e alho", available: true },
     { id: "lombo", name: "Lombo", desc: "lombo e bacon", available: true },
@@ -146,7 +137,7 @@ test("a barra de cima do desenho novo (>= 1280 px) tem 72 px, como o #np-head do
   assert.match(css.slice(at, css.indexOf("}", at)), /min-height: 72px[^}]*padding-top: 10px[^}]*padding-bottom: 10px/);
 });
 
-test("o que o encaixe mede no canvas e desenhado SEM letter-spacing (o button do painel re-declara -0,01em)", async () => {
+test("nem o cardapio nem a montagem medem texto no canvas (o button do painel re-declara -0,01em)", async () => {
   const { readFile } = await import("node:fs/promises");
   const sheet = async (path) => (await readFile(new URL(path, import.meta.url), "utf8")).replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const styles = await sheet("../styles.css");
@@ -212,4 +203,42 @@ test("A5 a montagem preguicosa (folha e Builder) tem barreira local com 'Tentar 
   assert.equal((modal.match(/buildBarrier\(<Montagem \/>\)/g) ?? []).length, 1, "a folha fora da barreira");
   assert.ok(!/<Suspense fallback=\{building\}>\s*<(?:Builder|Montagem|Quadro) \/>/.test(modal), "sobrou montagem sem barreira");
   assert.match(modal, /void \(np\.desenhoNovo \? loadMontagem\(\) : loadBuilder\(\)\)/, "o pre-carregamento saiu");
+});
+
+// Migrados de novo-pedido-quadro-encaixe.test.mjs (o encaixe por canvas saiu com a folha,
+// 13/11/2026): o texto e a busca do sabor seguem vivos em model/board-layout.ts.
+test("preco curto, prefixo comum e hifen inquebravel", () => {
+  assert.equal(B.shortPrice(4700), "47");
+  assert.equal(B.shortPrice(2999), "29,99");
+  assert.equal(B.shortPrice(650), "6,50");
+  assert.equal(B.shortPrice(123400), "1.234");
+  assert.equal(B.commonPrefix(MENUS.bordas.map((o) => o.name)), "Massa Tradicional + Borda");
+  assert.equal(B.commonPrefix(["Grande"]), "");
+  assert.equal(B.glue("Camarão com Alho-poró"), "Camarão com Alho‑poró");
+  assert.equal(B.glue("Coca-Cola 2 litros"), "Coca‑Cola 2 litros");
+});
+
+test("a busca do sabor nos 56 sabores reais: nome forte, descricao fraca, pula o pausado", () => {
+  const sabores = MENUS.sabores;
+  const s = B.searchBoard(sabores, "bacon", false);
+  const nm = (id) => sabores.find((o) => o.id === id).name;
+  assert.equal(nm(s.best), "Bacon");
+  assert.deepEqual(s.name.map(nm), ["Bacon", "Brócolis com bacon"]);
+  assert.ok(s.desc.length >= 10, "a descricao acha os outros");
+  assert.equal(nm(B.searchBoard(sabores, "calab", false).best), "Calabresa 1");
+  const p = B.searchBoard(sabores, "beringela", false);
+  assert.equal(p.best, null);
+  assert.equal(nm(p.bestPaused), "Beringela");
+  assert.equal(B.searchBoard(sabores, "xyz", false).best, null);
+  assert.equal(B.searchBoard(sabores, "  ", false).best, null);
+  // sem acento e sem caixa
+  assert.equal(nm(B.searchBoard(sabores, "BROCOLIS", false).best), "Brócolis com bacon");
+});
+
+test("J: numero final nunca orfao; travessao fica no fim da linha", () => {
+  assert.equal(B.glue("Calabresa 1"), "Calabresa 1");
+  assert.equal(B.glue("Batatinha cozida 1,2,3"), "Batatinha cozida 1,2,3");
+  assert.equal(B.wordsOf(B.glue("Portuguesa 3")).length, 1, "uma palavra so");
+  assert.ok(B.glue("Pizza Doce Grande (8 pedaços) - 1 ou 2 sabores").includes(" - "));
+  assert.ok(B.glue("Pizza Doce Grande (8 pedaços) - 1 ou 2 sabores").includes("8 pedaços"));
 });
