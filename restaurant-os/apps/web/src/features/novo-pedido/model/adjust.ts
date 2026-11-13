@@ -173,6 +173,16 @@ export function aloneMaxCents(baseCents: number, policy: DiscountPolicy): number
   return policy.limitPct === null ? byMoney : Math.min(byMoney, limitCents(baseCents, policy.limitPct));
 }
 
+/**
+ * Comanda vazia (base zero): o % passa do limite da filial? Sem base nao da
+ * para pedir o gerente agora (o comprovante seria de R$ 0,00 e venceria no
+ * primeiro item); o editor so avisa, e o "Falta" trava o envio depois.
+ * `tenths` em decimos de %; o limite com ate 2 casas, comparado em centesimos.
+ */
+export function emptyPctOverLimit(tenths: number, policy: DiscountPolicy): boolean {
+  return policy.limitPct !== null && tenths * 10 > Math.round(policy.limitPct * 100);
+}
+
 export { overBranchLimit };
 
 export type DiscountState = {
@@ -235,6 +245,7 @@ export type EditProblem = {
     | "pctMax"
     | "positive"
     | "emptyCart"
+    | "emptyMesa"
     | "overItems"
     | "overLimit"
     | "pickReason"
@@ -262,13 +273,18 @@ export function discountProblem(input: {
   raw: string;
   baseCents: number;
   reason: Reason;
+  /** Na Mesa o desconto vale sobre a conta, que so entra na base com item na comanda. */
+  mesa?: boolean;
 }): EditProblem | null {
   if (!String(input.raw ?? "").trim()) return { key: input.mode === "pct" ? "sayPct" : "sayValue", soft: true };
   if (input.mode === "pct" && parsePct(input.raw) > 1000) return { key: "pctMax" };
-  // Comanda vazia: o desconto em % ja pode ser posto (ele acompanha os itens
-  // que entrarem); o em R$ precisa de item, porque vale sobre os itens.
+  // Comanda vazia: no Balcao, na Retirada e na Entrega o desconto em % ja pode
+  // ser posto (ele acompanha os itens que entrarem); o em R$ precisa de item.
+  // Na Mesa, sem item a conta nao entra na base (daria 0 e passaria sem o
+  // gerente mesmo com a conta cheia): pede um item antes, em R$ ou em %.
   const empty = input.baseCents <= 0;
   if (input.mode === "pct" ? parsePct(input.raw) <= 0 : input.cents <= 0) return { key: "positive" };
+  if (empty && input.mesa) return { key: "emptyMesa" };
   if (empty) return input.mode === "pct" ? reasonProblem(input.reason) : { key: "emptyCart" };
   if (input.cents <= 0) return { key: "positive" };
   if (input.cents > input.baseCents) return { key: "overItems", cents: input.baseCents };

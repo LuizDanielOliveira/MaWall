@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
 import { $, button, clearHeld, product, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
-import { cents, occupied, offline, openMesa, pickAndItems, salao, writes } from "./test-support/salao-fake.mjs";
+import { cents, occupied, offline, openMesa, pickAndItems, salao, tableTile, writes } from "./test-support/salao-fake.mjs";
 
 /*
  * AJUSTES DO PEDIDO: O DESCONTO DA CONTA DA MESA E O LIMITE DA FILIAL (11/11/2026).
@@ -260,5 +260,79 @@ test("comanda vazia: o limite diz so a regra em % e o teto em R$ (nunca 'ate R$ 
   const calc = $(".aj-calc").textContent;
   assert.match(calc, /novoPedido\.adjust\.aloneNoteEmpty 20 R\$ 50,00/);
   assert.ok(!/R\$ 0,00/.test(calc), "a linha de apoio disse R$ 0,00");
+  await view.unmount();
+});
+
+async function emptyCounterDiscount(raw) {
+  const np = setupNovoPedido({
+    products: [product("smash", "Smash Duplo", 5280)],
+    intake: { features: ["order-discount", "manager-approval"] },
+    discountLimitPct: 20,
+  });
+  const view = await np.open();
+  await settle(60);
+  await waitFor(() => $("#np-adj-btn"), "o botao Ajustes nao apareceu com a comanda vazia");
+  await click($("#np-adj-btn"));
+  await waitFor(() => $("#aj-row-disc"));
+  await click($("#aj-row-disc"));
+  await waitFor(() => $("#aj-disc-in"));
+  await click(button("novoPedido.adjust.inPct", $("#aj-ed")));
+  await input($("#aj-disc-in"), raw);
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await settle(30);
+  return { np, view };
+}
+
+test("comanda vazia: 10% aplicado diz '10%' no retorno, no resumo e na comanda (nunca R$ 0,00)", async () => {
+  const { view } = await emptyCounterDiscount("10");
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o 10% no vazio nao aplicou");
+  const fb = $(".aj-fb")?.textContent ?? "";
+  assert.match(fb, /novoPedido\.adjust\.applied/);
+  assert.ok(fb.includes("10%") && !/R\$ 0,00/.test(fb), `o retorno disse R$ 0,00: ${fb}`);
+  const row = $("#aj-row-disc").textContent;
+  assert.ok(row.includes("10%") && !/R\$ 0,00/.test(row), `o resumo disse R$ 0,00: ${row}`);
+  const paper = $(".aj-paper").textContent;
+  assert.match(paper, /DESCONTO \(CORTESIA\)10%/);
+  assert.ok(!/DESCONTO \(CORTESIA\)-?0,00/.test(paper), `a comanda disse 0,00: ${paper}`);
+  await view.unmount();
+});
+
+test("comanda vazia: 50% com limite de 20% ja avisa no editor que vai pedir o gerente, e o Falta trava depois", async () => {
+  const { view } = await emptyCounterDiscount("50");
+  assert.match($(".aj-calc").textContent, /novoPedido\.adjust\.calcOverLimitEmpty 20/);
+  // Dentro do limite, nenhum aviso.
+  await input($("#aj-disc-in"), "20");
+  await settle(30);
+  assert.ok(!/calcOverLimitEmpty/.test($(".aj-calc").textContent), "20% (no limite) avisou o gerente");
+  await input($("#aj-disc-in"), "50");
+  await settle(30);
+  await click($("#aj-apply"));
+  await waitFor(() => $("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone === "ok", "o 50% no vazio nao aplicou");
+  await click($("#aj-back"));
+  await click(tile("Smash Duplo"));
+  await waitFor(() => /approveDiscount/.test($("#np-falta")?.textContent ?? ""), "o Falta nao pediu o gerente com o item");
+  await view.unmount();
+});
+
+test("Mesa com a comanda vazia: o desconto em % e recusado no editor (na mesa ele vale sobre a conta)", async () => {
+  const sal = salao(occupied());
+  const { view } = await openMesa(sal, { intake: ON, approve, discountLimitPct: 20 });
+  await click(tableTile("03"));
+  await waitFor(() => tableTile("03")?.getAttribute("aria-checked") === "true", "a mesa 03 nao ficou escolhida");
+  await waitFor(() => $("#np-go-menu, #np-skip"), "faltou o caminho para os itens");
+  await click($("#np-go-menu") ?? $("#np-skip"));
+  await waitFor(() => tile("Batata Trufada"), "o cardapio nao abriu");
+  await settle(60);
+  await openDiscount();
+  await click(button("novoPedido.adjust.inPct", $("#aj-ed")));
+  await input($("#aj-disc-in"), "100");
+  await click(button("novoPedido.adjust.reasonCourtesy", $("#aj-ed")));
+  await settle(30);
+  assert.ok($("#aj-apply").getAttribute("aria-disabled") === "true", "a mesa vazia deixou aplicar o %");
+  assert.ok(!/calcOverLimitEmpty/.test($(".aj-calc").textContent), "a mesa vazia avisou o gerente em vez de recusar");
+  await click($("#aj-apply"));
+  await waitFor(() => /problem\.emptyMesa/.test($(".aj-msg")?.textContent ?? ""), "a mesa vazia nao disse para por um item antes");
+  assert.ok($("#aj-row-disc")?.closest(".aj-sec")?.dataset.tone !== "ok", "a mesa vazia aplicou o desconto");
   await view.unmount();
 });
