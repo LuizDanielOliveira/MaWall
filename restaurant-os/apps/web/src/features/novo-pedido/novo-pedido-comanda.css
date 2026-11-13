@@ -151,6 +151,8 @@
   padding: 6px 12px;
   overflow-x: hidden;
   overflow-y: auto;
+  /* Sem a ancora do navegador: quem segura o fim da lista e a Comanda. */
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
