@@ -125,7 +125,8 @@ test("(3).11 a busca do sabor: o nome que COMECA com o termo vem antes, mesmo de
 
 test("a linha 'Montando' tem a altura das outras (2 linhas, nunca encolhe) para a sacola guardar 4 linhas a vista", async () => {
   const { readFile } = await import("node:fs/promises");
-  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8");
+  // Mora na casca (o modal sempre a carrega): a guardada acima de 1280 aparece tambem abaixo.
+  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-casca.css", import.meta.url), "utf8");
   const rule = (selector) => {
     const at = css.indexOf(`${selector} {`);
     assert.ok(at >= 0, `sem a regra ${selector}`);
@@ -139,7 +140,7 @@ test("a linha 'Montando' tem a altura das outras (2 linhas, nunca encolhe) para 
 
 test("a barra de cima do desenho novo (>= 1280 px) tem 72 px, como o #np-head do prototipo", async () => {
   const { readFile } = await import("node:fs/promises");
-  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-quadro.css", import.meta.url), "utf8");
+  const css = await readFile(new URL("../features/novo-pedido/novo-pedido-casca.css", import.meta.url), "utf8");
   const at = css.indexOf(".np-modal.ds-modal[data-novo] .np-head {");
   assert.ok(at >= 0, "sem a regra da barra de cima");
   assert.match(css.slice(at, css.indexOf("}", at)), /min-height: 72px[^}]*padding-top: 10px[^}]*padding-bottom: 10px/);
@@ -158,10 +159,11 @@ test("o que o encaixe mede no canvas e desenhado SEM letter-spacing (o button do
       .map(([, , body]) => body)
       .join("\n");
   };
-  const quadro = await sheet("../features/novo-pedido/novo-pedido-quadro.css");
-  for (const selector of [".npq-r", ".npq-o", ".npq-ft", ".npq-nm", ".npq-tx", ".npq-st", ".npq-t"]) {
-    assert.match(ruleOf(quadro, selector), /letter-spacing: 0;/, `${selector} sem letter-spacing 0`);
-  }
+  void ruleOf;
+  // A folha da montagem (Comanda viva, 13/11/2026) nao mede texto no canvas:
+  // o nome quebra pela folha. O Quadro, que media, saiu inteiro.
+  const montagem = await readFile(new URL("../features/novo-pedido/ui/Montagem.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(montagem, /text-measure|textWidth|boardCandidates|faixaLayout/, "a folha voltou a medir texto no canvas");
   // O cardapio em cartoes (Comanda viva, 13/11/2026) nao mede texto no canvas: o
   // nome quebra pela folha (2 linhas). As regras do encaixe do cardapio sairam.
   const cardapio = await sheet("../features/novo-pedido/novo-pedido-cardapio.css");
@@ -181,7 +183,8 @@ test("D2 a quantidade que veio da busca ('2 x-burger') nao e conteudo; mudar a q
 test("abaixo de 1280 px a casca e a da producao; a barra de 72 px e so do desenho novo (sem quebra morta)", async () => {
   const { readFile } = await import("node:fs/promises");
   const read = async (name) => (await readFile(new URL(`../features/novo-pedido/${name}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  const quadro = await read("novo-pedido-quadro.css");
+  const casca = await read("novo-pedido-casca.css");
+  const montagem = await read("novo-pedido-montagem.css");
   const base = await read("novo-pedido.css");
   const block = (css, head) => {
     const at = css.indexOf(`${head} {`);
@@ -194,19 +197,19 @@ test("abaixo de 1280 px a casca e a da producao; a barra de 72 px e so do desenh
   assert.match(old, /width: calc\(100vw - 32px\);/);
   assert.match(old, /height: min\(680px, calc\(100dvh - 32px\)\);/);
   // Nenhum segundo corte: nada de @media de largura no lugar do sinal.
-  assert.doesNotMatch(base + quadro, /@media \((?:max|min)-width: 12[78]\dpx\)/);
+  assert.doesNotMatch(base + casca + montagem, /@media \((?:max|min)-width: 12[78]\dpx\)/);
   // A barra de 72 px so com o sinal; a quebra em 2 linhas (900-1250) saiu.
-  assert.match(block(quadro, ".np-modal.ds-modal[data-novo] .np-head"), /min-height: 72px/);
-  assert.doesNotMatch(quadro, /\[data-mode="wide"\] \.np-head/);
-  assert.doesNotMatch(block(quadro, "\n.npq-top"), /flex-wrap/);
+  assert.match(block(casca, ".np-modal.ds-modal[data-novo] .np-head"), /min-height: 72px/);
+  assert.doesNotMatch(casca + montagem, /\[data-mode="wide"\] \.np-head/);
+  assert.doesNotMatch(block(montagem, "\n.npm-h"), /flex-wrap/);
 });
 
-test("A5 a montagem preguicosa (Quadro e Builder) tem barreira local com 'Tentar de novo' e 'Voltar'; o pre-carregamento fica", async () => {
+test("A5 a montagem preguicosa (folha e Builder) tem barreira local com 'Tentar de novo' e 'Voltar'; o pre-carregamento fica", async () => {
   const { readFile } = await import("node:fs/promises");
   const modal = (await readFile(new URL("../features/novo-pedido/NovoPedidoModal.tsx", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
   assert.match(modal, /const buildBarrier = \(child: ReactNode\) => \(\s*<AjustesBoundary[\s\S]*?onBack=\{np\.act\.cancelBuild\}[\s\S]*?retry: "novoPedido\.quadro\.retry"[\s\S]*?<Suspense fallback=\{building\}>\{child\}<\/Suspense>/);
   assert.equal((modal.match(/buildBarrier\(<Builder \/>\)/g) ?? []).length, 2, "o Builder fora da barreira");
-  assert.equal((modal.match(/buildBarrier\(<Quadro \/>\)/g) ?? []).length, 1, "o Quadro fora da barreira");
-  assert.ok(!/<Suspense fallback=\{building\}>\s*<(?:Builder|Quadro) \/>/.test(modal), "sobrou montagem sem barreira");
-  assert.match(modal, /void \(np\.desenhoNovo \? loadQuadro\(\) : loadBuilder\(\)\)/, "o pre-carregamento saiu");
+  assert.equal((modal.match(/buildBarrier\(<Montagem \/>\)/g) ?? []).length, 1, "a folha fora da barreira");
+  assert.ok(!/<Suspense fallback=\{building\}>\s*<(?:Builder|Montagem|Quadro) \/>/.test(modal), "sobrou montagem sem barreira");
+  assert.match(modal, /void \(np\.desenhoNovo \? loadMontagem\(\) : loadBuilder\(\)\)/, "o pre-carregamento saiu");
 });

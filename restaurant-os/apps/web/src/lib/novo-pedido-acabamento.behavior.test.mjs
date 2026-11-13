@@ -229,11 +229,11 @@ test("38: a pizza meio a meio diz na linha que cobra o sabor mais caro", async (
   const view = await np.open();
   await click(tile("Pizza salgada"));
   if (DESENHO_NOVO) {
-    // >= 1280 px: a montagem e o Quadro (11/11/2026); "Meio a meio" e as linhas do quadro.
-    await waitFor(() => $("#npq-hf-meio"), "a montagem nao abriu");
-    await click($("#npq-hf-meio"));
+    // >= 1280 px: a montagem e a folha (Comanda viva, 13/11/2026); "Meio a meio" e os cartoes dos sabores.
+    await waitFor(() => $("#npm-hf-meio"), "a montagem nao abriu");
+    await click($("#npm-hf-meio"));
     for (const name of ["Calabresa", "Quatro queijos"]) {
-      const row = () => $$(".npq [data-flv]").find((element) => element.textContent.includes(name));
+      const row = () => $$(".npm [data-flv]").find((element) => element.textContent.includes(name));
       await waitFor(row, `o sabor ${name} nao apareceu`);
       await click(row());
     }
