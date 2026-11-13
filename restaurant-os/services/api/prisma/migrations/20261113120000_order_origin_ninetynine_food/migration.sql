@@ -1,0 +1,15 @@
+-- Origem 99Food para pedido de marketplace.
+--
+-- POR QUE. Ate aqui `OrderOrigin` so conhecia um marketplace (`IFOOD`), e a
+-- materializacao de pedido de canal gravava esse valor fixo. Um pedido da
+-- 99Food que virasse venda nasceria marcado como iFood: errado na fila de
+-- pedidos, no relatorio por canal e — o pior — no fiscal, que trata `IFOOD`
+-- como venda intermediada pelo CNPJ do iFood.
+--
+-- O QUE FAZ. Acrescenta UM valor ao enum. Nenhuma linha e reescrita, nenhum
+-- default muda, e nenhum pedido existente passa a ter esta origem: ela so e
+-- gravada por uma conexao 99Food com a venda liberada, que nasce desligada.
+--
+-- `ADD VALUE IF NOT EXISTS` porque o valor de enum nao pode ser usado na mesma
+-- transacao em que e criado, e reexecutar a migracao precisa ser inofensivo.
+ALTER TYPE "OrderOrigin" ADD VALUE IF NOT EXISTS 'NINETYNINE_FOOD';

@@ -38,6 +38,7 @@ import {
   passMayConclude,
   passReleaseVerdict,
 } from './pass-release-policy';
+import { CHANNEL_ORDER_ORIGINS } from '../orders/channel-origin';
 
 type TicketScope = 'kitchen' | 'bar';
 
@@ -187,7 +188,7 @@ export class KitchenService {
         {
           // Corrida em rota ou entregue so tira do passe pedido de CANAL: a
           // entrega interna continua sendo concluida pelo passe, como sempre.
-          origin: { in: [OrderOrigin.IFOOD, OrderOrigin.PUBLIC_LINK] },
+          origin: { in: [...CHANNEL_ORDER_ORIGINS, OrderOrigin.PUBLIC_LINK] },
           delivery: {
             is: {
               status: {

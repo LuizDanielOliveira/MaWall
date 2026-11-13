@@ -19,6 +19,7 @@ import type {
   CourierStopPayment,
   CourierStopPaymentMethod,
 } from './courier-stop-payment';
+import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /**
  * O PAGAMENTO NA PORTA — contrato PURO (Entregas V3, incremento 4, passo 4.0).
@@ -344,7 +345,7 @@ export function doorPaymentPolicy(
   channel: DoorPaymentChannel | null | undefined,
   release: DoorPaymentRelease | null = null,
 ): DoorPaymentPolicy {
-  if (origin === 'IFOOD') {
+  if (isChannelOrderOrigin(origin)) {
     const channelPrepaid = channel?.prepaid === true;
     const storeReceives = channel?.hasLocalBill === true && !channelPrepaid;
     return {

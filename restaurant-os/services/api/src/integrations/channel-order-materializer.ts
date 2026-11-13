@@ -1,4 +1,5 @@
 import { OrderChannel, OrderItemStatus, OrderStatus } from '@prisma/client';
+import { isPartnerDelivery } from '../orders/channel-origin';
 
 /**
  * Traduz um pedido de canal externo em um plano de escrita canonica.
@@ -1015,7 +1016,7 @@ export function computeChannelFinance(
 
   const prepaid = channelOrderPrepaid(pendingCents);
 
-  const partnerDelivery = delivery.deliveredBy === 'IFOOD';
+  const partnerDelivery = isPartnerDelivery(delivery.deliveredBy);
   // Guarda dupla: mesmo que um chamador pule readChannelFinanceRates, lixo
   // nao pode virar taxa.
   const bps = usableBps(

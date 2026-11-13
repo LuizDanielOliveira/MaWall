@@ -255,7 +255,14 @@ export class IntegrationAuthorityPolicyService {
       };
 
       assertAuthorityCoherent(next);
-      assertProviderMaySellOrders(connection.provider, next);
+      assertProviderMaySellOrders(connection.provider, next, {
+        production:
+          (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+          'production',
+        ninetyNineFoodSaleEnabled:
+          (this.config?.get<string>('NINETYNINE_FOOD_ORDER_SALE_ENABLED') ??
+            process.env.NINETYNINE_FOOD_ORDER_SALE_ENABLED) === 'true',
+      });
 
       const decidedAt = new Date();
       const saved = current
@@ -503,28 +510,40 @@ function auditSnapshot(
 }
 
 /**
- * A 99Food ainda NAO pode virar venda (etapa 3 da integracao).
+ * A venda do pedido da 99Food nasce DESLIGADA e nunca emite nota.
  *
  * `RESTAURANT_OS_SOR` manda o kernel materializar o pedido do canal — comanda,
- * estoque, conta, nota. Esse caminho grava origem iFood fixa e le campos do
- * iFood; ligado para a 99Food ele criaria uma venda marcada como iFood a
- * partir de um pedido que nao sabe ler por inteiro. Ate a etapa 3 a conexao
- * 99Food fica em espelho (`CONTROL_PLANE_READ`) ou em comando sem efeito
- * local (`ASSISTED_WRITE`), e a recusa e dita em voz alta aqui, na UNICA
- * escrita da matriz, em vez de virar um pedido torto na cozinha.
+ * estoque, conta. Para a 99Food isso so e aceito quando o ambiente liga
+ * `NINETYNINE_FOOD_ORDER_SALE_ENABLED` e NAO e producao: o caminho foi escrito
+ * contra a documentacao e precisa ser provado no sandbox antes de receber
+ * pedido de cliente de verdade. Sem a chave a conexao 99Food fica em espelho
+ * (`CONTROL_PLANE_READ`) ou em comando sem efeito local (`ASSISTED_WRITE`).
  *
- * So olha o provider da 99Food: para qualquer outro (iFood incluido) esta
- * funcao retorna sem fazer nada.
+ * `ownsFiscal` e recusado SEMPRE para a 99Food: o fiscal de marketplace e
+ * intermediado pelo CNPJ do parceiro e so o do iFood esta implementado.
+ *
+ * A recusa mora aqui, na UNICA escrita da matriz, em vez de virar um pedido
+ * torto na cozinha. So olha o provider da 99Food: para qualquer outro (iFood
+ * incluido) esta funcao retorna sem fazer nada.
  */
-function assertProviderMaySellOrders(
+export function assertProviderMaySellOrders(
   provider: string,
   next: AuthorityPolicyInput,
+  environment: { production: boolean; ninetyNineFoodSaleEnabled: boolean },
 ) {
   if (provider !== NINETYNINE_FOOD_PROVIDER) return;
+  if (next.ownsFiscal) {
+    throw new ConflictException({
+      code: 'NINETYNINE_FOOD_FISCAL_UNAVAILABLE',
+      message:
+        'A nota fiscal do pedido da 99Food ainda nao e emitida pelo MaWall. Deixe "Fiscal" desligado nesta conexao.',
+    });
+  }
   if (next.authorityMode !== IntegrationAuthorityMode.RESTAURANT_OS_SOR) return;
+  if (environment.ninetyNineFoodSaleEnabled && !environment.production) return;
   throw new ConflictException({
     code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE',
     message:
-      'O pedido da 99Food ainda nao vira venda no MaWall. A conexao aceita espelho ou comando assistido; a venda completa chega na proxima etapa da integracao.',
+      'O pedido da 99Food ainda nao vira venda neste ambiente. A conexao aceita espelho ou comando assistido.',
   });
 }

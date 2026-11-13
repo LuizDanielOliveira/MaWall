@@ -33,6 +33,7 @@ import {
   declarationOfAttempt,
   LATEST_DOOR_DECLARATION,
 } from './door-payment-read';
+import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /**
  * O RESUMO DO RECOLHIMENTO — modulo PURO (26/09/2026).
@@ -1617,7 +1618,7 @@ export function toRunStopInput(
     // no aplicativo, sem conta aqui. Com conta, quem prova e a conta.
     partnerPrepaid:
       bill === null &&
-      row.order?.origin === 'IFOOD' &&
+      isChannelOrderOrigin(row.order?.origin) &&
       row.order?.channelLink?.prepaid === true,
   };
 }

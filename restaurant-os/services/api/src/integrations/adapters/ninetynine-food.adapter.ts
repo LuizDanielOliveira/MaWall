@@ -29,6 +29,7 @@ import {
   ninetyNineFoodWebhookSignatureMatches,
   normalizeNinetyNineFoodEvent,
 } from './ninetynine-food.protocol';
+import { NINETYNINE_FOOD_DELIVERED_BY } from '../../orders/channel-origin';
 
 /**
  * Adapter da 99Food (plataforma aberta DiDi Food) — ETAPA 2 de 4.
@@ -729,13 +730,20 @@ function orderInfoOf(data: unknown): Record<string, unknown> | null {
 
 /**
  * Pedido da 99Food -> registro canonico, no vocabulario de payload que o
- * kernel ja le do iFood (`totalCents`, `items[].externalRef`, `customerName`,
- * `deliveryAddress`...). Valores ja vem em CENTAVOS do lado deles.
+ * materializador do kernel le (`ChannelOrderPayload`): e o MESMO contrato do
+ * iFood, entao a venda (comanda, estoque, conta) sai pelo mesmo caminho.
+ * Valores ja vem em CENTAVOS do lado deles.
  *
- * Campos cujo significado nao esta documentado (`pay_type`, `pay_method`,
- * `delivery_type`, `status` numerico) seguem crus em `providerFields`, sem
- * interpretacao: chutar "pago online" a partir de um codigo desconhecido e o
- * tipo de erro que so aparece no fechamento do caixa.
+ * Os codigos abaixo vem da pagina "Get Order Details" do portal (lida em
+ * 13/11/2026):
+ * - `delivery_type`: 0 = cliente retira, 1 = entrega da 99Food, 2 = entrega
+ *   da loja; `fulfillment_mode`: 1 = retirada;
+ * - `pay_method`: 1 = pago online, 2 = pago na entrega;
+ * - `pay_channel`: 153 dinheiro, 212/280 PIX, 150 cartao, 154 e 262-264
+ *   maquininha, 257-260 vale-refeicao.
+ *
+ * O que continua cru em `providerFields`: tudo o que nao tem lugar no
+ * contrato do kernel. Nada ali e interpretado.
  */
 export function orderRecord(input: {
   orderId: string;
@@ -746,12 +754,45 @@ export function orderRecord(input: {
 }): CanonicalRecord {
   const { info } = input;
   const price = asRecord(info.price) ?? {};
+  const otherFees = asRecord(price.others_fees) ?? {};
   const address = asRecord(info.receive_address) ?? {};
   const items = Array.isArray(info.order_items) ? info.order_items : [];
   const orderIndex = scalar(info.order_index);
   const displayId =
     orderIndex === null ? null : String(orderIndex).slice(0, 60) || null;
   const createdAt = isoFromEpoch(info.create_time);
+
+  const deliveryType = scalar(info.delivery_type);
+  const selfPickup = info.fulfillment_mode === 1 || deliveryType === 0;
+  const partnerDelivers = !selfPickup && deliveryType === 1;
+  const paidOnline = info.pay_method === 1;
+
+  // Quanto a LOJA ainda tem a receber na porta. Pago online = nada. Pago na
+  // entrega: com entrega da loja e `customer_need_paying_money`; com entrega
+  // da 99Food e `shop_paid_money` (o que o entregador deixa na loja), que so
+  // aparece depois de alocado o entregador — ausente fica `null`, que o
+  // kernel le como "nao sei", nunca como zero.
+  const pendingCents = paidOnline
+    ? 0
+    : info.pay_method === 2
+      ? (cents(price.customer_need_paying_money) ??
+        cents(price.shop_paid_money))
+      : null;
+
+  const itemsDiscountCents = cents(price.items_discount);
+  const deliveryDiscountCents = cents(price.delivery_discount);
+  const benefitsCents =
+    itemsDiscountCents === null && deliveryDiscountCents === null
+      ? null
+      : (itemsDiscountCents ?? 0) + (deliveryDiscountCents ?? 0);
+  const feeParts = [
+    cents(otherFees.small_order_price),
+    cents(otherFees.service_price) ?? cents(price.service_price),
+    cents(otherFees.meal_top_up_price) ?? cents(price.meal_top_up_price),
+  ];
+  const additionalFeesCents = feeParts.every((part) => part === null)
+    ? null
+    : feeParts.reduce<number>((total, part) => total + (part ?? 0), 0);
 
   return {
     entityType: 'ORDER',
@@ -767,10 +808,21 @@ export function orderRecord(input: {
       status: input.status,
       displayId,
       createdAt,
+      // `real_price` (o que a loja recebe, com entrega) so existe no modelo de
+      // preco da entrega da loja. Na entrega da 99Food sobra a soma dos itens.
       totalCents: cents(price.real_price) ?? cents(price.order_price),
       subTotalCents: cents(price.order_price),
       deliveryFeeCents: cents(price.delivery_price),
+      additionalFeesCents,
+      benefitsCents,
+      pendingCents,
       itemCount: items.length,
+      orderType: selfPickup ? 'TAKEOUT' : 'DELIVERY',
+      deliveredBy: selfPickup
+        ? null
+        : partnerDelivers
+          ? NINETYNINE_FOOD_DELIVERED_BY
+          : 'MERCHANT',
       customerName:
         text(address.name) ??
         text(
@@ -779,44 +831,70 @@ export function orderRecord(input: {
             .join(' '),
         ),
       customerPhone: text(address.virtual_phone_number) ?? text(address.phone),
-      pickupCode: text(info.pickup_code),
+      // Ramal que acompanha o telefone intermediado.
+      customerPhoneLocalizer: text(address.locator),
+      customerDocument: cpfText(address.cpf),
+      // Codigo que a loja confere na entrega do pedido a quem vem buscar:
+      // o cliente na retirada, o entregador da 99Food na entrega dela.
+      pickupCode: selfPickup
+        ? text(info.takeaway_code)
+        : (text(info.handover_code) ?? text(info.pickup_code)),
       orderObservations: text(info.remark),
-      deliveryAddress: {
-        formatted: text(address.poi_address),
-        street: text(address.street_name),
-        number: text(address.street_number) ?? text(address.house_number),
-        complement: text(address.complement),
-        neighborhood: text(address.district),
-        city: text(address.city),
-        state: text(address.state),
-        postalCode: text(address.postalCode),
-        reference: text(address.reference),
-        latitude: coordinate(address.poi_lat, 90),
-        longitude: coordinate(address.poi_lng, 180),
-      },
+      deliveryAddress: selfPickup
+        ? null
+        : {
+            formatted:
+              text(address.formatted_address) ?? text(address.poi_address),
+            street: text(address.street_name),
+            number: text(address.street_number) ?? text(address.house_number),
+            complement: text(address.complement),
+            neighborhood: text(address.district),
+            city: text(address.city),
+            state: text(address.state),
+            postalCode: text(address.postal_code) ?? text(address.postalCode),
+            reference: text(address.reference),
+            latitude: coordinate(address.poi_lat, 90),
+            longitude: coordinate(address.poi_lng, 180),
+          },
+      paymentMethodsDetail: [
+        {
+          method: paymentMethodName(info.pay_channel),
+          brand: null,
+          prepaid:
+            info.pay_method === 1 ? true : info.pay_method === 2 ? false : null,
+          changeForCents: cents(info.change_for),
+        },
+      ],
       providerFields: {
         status: scalar(info.status),
         payType: scalar(info.pay_type),
         payMethod: scalar(info.pay_method),
         payChannel: scalar(info.pay_channel),
-        changeForCents: cents(info.change_for),
-        deliveryType: scalar(info.delivery_type),
+        deliveryType,
         fulfillmentMode: scalar(info.fulfillment_mode),
         needCutlery: info.need_cutlery === true,
         realPayCents: cents(price.real_pay_price),
         customerNeedPayingCents: cents(price.customer_need_paying_money),
-        itemsDiscountCents: cents(price.items_discount),
-        deliveryDiscountCents: cents(price.delivery_discount),
+        shopPaidCents: cents(price.shop_paid_money),
+        logisticsCostCents: cents(info.logistics_cost),
+        tipCents: cents(otherFees.total_tip_money),
+        couponDiscountCents: cents(otherFees.coupon_discount),
+        expectedCookEta: scalar(info.expected_cook_eta),
+        expectedArrivedEta: scalar(info.expected_arrived_eta),
       },
       items: items.slice(0, MAX_ITEMS).map((entry) => {
         const item = asRecord(entry) ?? {};
         return {
-          // O codigo que o restaurante controla vem primeiro, como no iFood:
-          // e por ele que o item casa com o produto local.
-          externalRef: text(item.app_external_id) ?? text(item.app_item_id),
+          // `app_item_id` e "o ID do item no sistema da loja/integrador": o
+          // codigo que NOS enviamos no cardapio, e por ele que o item casa
+          // com o produto local. `app_external_id` e um campo livre (a doc
+          // mostra JSON dentro dele) e so entra quando o primeiro falta.
+          externalRef: text(item.app_item_id) ?? text(item.app_external_id),
           name: text(item.name) ?? 'Item',
           quantity: positiveInteger(item.amount) ?? 1,
           unitPriceCents: cents(item.sku_price),
+          // A 99Food nao declara a soma dos complementos; o kernel soma as
+          // opcoes e usa `totalPriceCents` como arbitro.
           optionsPriceCents: null,
           totalPriceCents: cents(item.total_price),
           observations: text(item.remark),
@@ -825,6 +903,36 @@ export function orderRecord(input: {
       }),
     },
   };
+}
+
+/**
+ * `pay_channel` -> nome do meio de pagamento. So os codigos documentados e
+ * sem ambiguidade ganham nome; o resto segue como `99FOOD_<codigo>` para a
+ * comanda nao afirmar um meio que ninguem confirmou.
+ */
+function paymentMethodName(channel: unknown): string | null {
+  if (typeof channel !== 'number' || !Number.isSafeInteger(channel)) {
+    return null;
+  }
+  if (channel === 153) return 'CASH';
+  if (channel === 212 || channel === 280) return 'PIX';
+  if (channel === 150) return 'CARD';
+  if (channel === 154 || (channel >= 262 && channel <= 264)) return 'POS';
+  if (channel >= 257 && channel <= 260) return 'MEAL_VOUCHER';
+  return `99FOOD_${channel}`;
+}
+
+/** CPF como texto de 11 digitos (a 99Food manda numero, sem zeros a esquerda). */
+function cpfText(value: unknown): string | null {
+  const digits =
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+      ? String(value)
+      : typeof value === 'string'
+        ? value.replace(/\D/g, '')
+        : '';
+  return digits.length >= 1 && digits.length <= 11
+    ? digits.padStart(11, '0')
+    : null;
 }
 
 function flattenOptions(list: unknown) {
