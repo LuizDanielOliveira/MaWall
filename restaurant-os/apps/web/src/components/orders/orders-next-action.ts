@@ -9,6 +9,7 @@ import {
   channelOrderClosedByPartner,
   channelOrderDispatched,
 } from "./channel-dispatch-gate";
+import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
 
 /**
  * A TABELA UNICA DO PROXIMO PASSO — grupo da lista, rotulo, tom e relogio.
@@ -349,7 +350,7 @@ function isUndispatchedChannelDelivery(
   order: OrderNextActionInput["order"],
 ): boolean {
   return (
-    order.origin === "IFOOD" &&
+    isMarketplaceOrigin(order.origin) &&
     order.channel === "DELIVERY" &&
     !channelOrderDispatched(order) &&
     !channelOrderClosedByPartner(order)
@@ -385,7 +386,7 @@ export function orderGroup(input: OrderNextActionInput): OrderGroupKey {
     // O passe legado encerrou so a producao local. DSP ainda espera a
     // entrega/conclusao no parceiro, portanto continua na fila visivel.
     if (
-      order.origin === "IFOOD" && order.channel === "DELIVERY" &&
+      isMarketplaceOrigin(order.origin) && order.channel === "DELIVERY" &&
       !channelOrderClosedByPartner(order) && channelOrderDispatched(order)
     ) return "rota";
     return "concluidos";
@@ -454,7 +455,7 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
    * passar a viajar na lista, este ramo se apaga sozinho.
    */
   if (
-    order.origin === "IFOOD" &&
+    isMarketplaceOrigin(order.origin) &&
     order.channel === "DELIVERY" &&
     (input.deliveredBy === undefined || input.deliveredBy === null)
   ) {
@@ -720,7 +721,7 @@ export function orderNextAction(
     // Rascunho da CASA nao tem parceiro para aceitar: ele so precisa ser
     // concluido no balcao/mesa. "Aceitar" ali mandaria procurar um botao que
     // nao existe.
-    if (order.origin !== "IFOOD" && order.origin !== "PUBLIC_LINK") {
+    if (!isMarketplaceOrigin(order.origin) && order.origin !== "PUBLIC_LINK") {
       return {
         group,
         kind: "draft",

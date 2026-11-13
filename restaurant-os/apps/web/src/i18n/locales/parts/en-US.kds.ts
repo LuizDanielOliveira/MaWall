@@ -348,6 +348,7 @@ const kds: KdsResource = {
       source: {
         publicLink: "Store link",
         ifood: "iFood",
+        ninetyNineFood: "99Food",
       },
       sourceTitle: "Order source",
     },

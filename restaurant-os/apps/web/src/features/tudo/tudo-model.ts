@@ -13,6 +13,7 @@ import type {
 } from "../../lib/api";
 import { getActiveFormatting } from "../../ui/formatters";
 import { tudoCollectCta, type TudoCollectCta } from "./tudo-collect";
+import { isMarketplaceOrigin, isPartnerDelivery } from "../../lib/channel-origin.js";
 
 /*
  * TELA DE TUDO: AS DECISOES, SEM REACT E SEM REDE (07/11/2026).
@@ -35,7 +36,7 @@ import { tudoCollectCta, type TudoCollectCta } from "./tudo-collect";
  */
 
 export type TudoKind = "delivery" | "takeaway" | "counter" | "table";
-export type TudoSource = "ifood" | "link" | "house";
+export type TudoSource = "ifood" | "ninetynine" | "link" | "house";
 export type TudoStage = "new" | "prep" | "ready" | "courier";
 
 /** O botao do cartao. `null` = o cartao so informa. */
@@ -209,9 +210,9 @@ export function passReleaseFor(input: {
   deliveryStatus?: DeliveryDto["status"] | null;
   deliveredBy?: string | null;
 }): PassRelease {
-  if (input.origin === "IFOOD") {
+  if (isMarketplaceOrigin(input.origin)) {
     if (input.channel !== "DELIVERY") return "awaitPartner";
-    return input.deliveredBy === "IFOOD" ? "awaitCourier" : "awaitDispatch";
+    return isPartnerDelivery(input.deliveredBy) ? "awaitCourier" : "awaitDispatch";
   }
   if (input.origin !== "PUBLIC_LINK") return "floor";
   if (input.channel === "TAKEAWAY") return "customerPickup";
@@ -228,9 +229,9 @@ export function readySignalFor(input: {
   status?: Order["status"] | null;
   deliveredBy?: string | null;
 }): boolean {
-  if (input.origin !== "IFOOD") return false;
+  if (!isMarketplaceOrigin(input.origin)) return false;
   if (input.status === "DRAFT" || input.status === "CANCELLED") return false;
-  if (input.channel === "DELIVERY") return input.deliveredBy === "IFOOD";
+  if (input.channel === "DELIVERY") return isPartnerDelivery(input.deliveredBy);
   return input.channel === "TAKEAWAY" || input.channel === "DINE_IN";
 }
 const COURIER_DELIVERY_STATUSES = new Set(["ASSIGNED", "DISPATCHED", "DELIVERED"]);
@@ -272,6 +273,7 @@ export function kindOfChannel(
 
 export function sourceOf(origin: Order["origin"] | null | undefined): TudoSource {
   if (origin === "IFOOD") return "ifood";
+  if (origin === "NINETYNINE_FOOD") return "ninetynine";
   if (origin === "PUBLIC_LINK") return "link";
   return "house";
 }
@@ -356,10 +358,10 @@ function nextOfReady(order: Order): TudoNext {
    * de entrega lancado na casa, porque o KDS nao despacha -- mas aqui a
    * entrega existe e o proximo passo e escolher quem leva.
    */
-  if (order.delivery && order.delivery.status === "PENDING" && deliveredBy !== "IFOOD") {
+  if (order.delivery && order.delivery.status === "PENDING" && !isPartnerDelivery(deliveredBy)) {
     return "dispatch";
   }
-  if (order.origin === "IFOOD" && order.channel === "DELIVERY" && !deliveredBy) {
+  if (isMarketplaceOrigin(order.origin) && order.channel === "DELIVERY" && !deliveredBy) {
     return "awaitCustomer";
   }
   const release = passReleaseFor({

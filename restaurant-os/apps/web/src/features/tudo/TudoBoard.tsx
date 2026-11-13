@@ -70,6 +70,9 @@ function OriginTag({ card }: { card: TudoCard }) {
   if (card.source === "ifood") {
     return <span className="tudo-src" data-origin="ifood">{t("tudo.card.ifood")}</span>;
   }
+  if (card.source === "ninetynine") {
+    return <span className="tudo-src" data-origin="ninetynine">{t("tudo.card.ninetyNineFood")}</span>;
+  }
   if (card.source === "link") {
     return <span className="tudo-src" data-origin="link">{t("tudo.card.link")}</span>;
   }

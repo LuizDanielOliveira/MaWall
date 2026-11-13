@@ -658,7 +658,9 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
   // jeito, mas oferecer o botao e convidar ao erro)...
   assert.match(
     detailPanel,
-    /order\.status === "DRAFT" &&\s*!isIfoodOrder &&\s*canCancel &&/,
+    // `isMarketplaceOrder` cobre o iFood (e, desde 13/11/2026, a 99Food): o
+    // cancelamento generico continua proibido para os dois.
+    /order\.status === "DRAFT" &&\s*!isMarketplaceOrder &&\s*canCancel &&/,
   );
   // ...o MESMO formulario de motivos dinamicos (um so bloco, usado duas
   // vezes), e o envio com o codigo exato do parceiro.
@@ -841,7 +843,7 @@ test("the acceptance SLA is a LIVE countdown with 'expiring' (< 2 min) and 'over
   // Card da lista: so iFood em DRAFT, com o mesmo relogio do card.
   assert.match(
     orderCard,
-    /order\.origin === "IFOOD" && order\.status === "DRAFT"/,
+    /isMarketplaceOrigin\(order\.origin\) && order\.status === "DRAFT"/,
   );
   assert.match(
     orderCard,

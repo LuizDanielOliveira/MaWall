@@ -1343,6 +1343,11 @@
   color: #fff;
 }
 
+.rep-origin-badge.is-ninetynine-food {
+  background: var(--ros-origin-ninetynine-bg);
+  color: var(--ros-origin-ninetynine-ink);
+}
+
 /* Aviso acionavel: ha pedido sem comissao configurada, entao o liquido do
    canal esta incompleto — e o texto aponta o caminho (a conexao). */
 .rep-channels-warning {

@@ -1520,6 +1520,7 @@ function RefundsPanel({ refunds }: { refunds?: RefundReport }) {
 
 function channelOriginLabel(t: Translator, origin: string): string {
   if (origin === "IFOOD") return t("orders.origin.ifood");
+  if (origin === "NINETYNINE_FOOD") return t("orders.origin.ninetyNineFood");
   if (origin === "PUBLIC_LINK") return t("orders.origin.publicLink");
   return t("orders.origin.internal");
 }

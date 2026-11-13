@@ -161,6 +161,10 @@
   background: var(--ros-origin-ifood-dot);
 }
 
+.orders-center .orders-origin-option[data-origin="ninetynine"] .orders-origin-dot {
+  background: var(--ros-origin-ninetynine-dot);
+}
+
 .orders-center .orders-origin-option[data-origin="link"] .orders-origin-dot {
   background: var(--ros-origin-link-ink);
 }
@@ -718,6 +722,10 @@
 
 .orders-center .order-origin-badge[data-origin="ifood"] .order-origin-dot {
   background: var(--ros-origin-ifood-dot);
+}
+
+.orders-center .order-origin-badge[data-origin="ninetynine"] .order-origin-dot {
+  background: var(--ros-origin-ninetynine-dot);
 }
 
 .orders-center .order-origin-badge[data-origin="link"] .order-origin-dot {

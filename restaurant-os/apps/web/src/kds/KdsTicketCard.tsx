@@ -129,6 +129,7 @@ const ORIGIN_ICON: Record<KdsOrigin, typeof Store> = {
 const SOURCE_LABEL = {
   publicLink: "kds.card.source.publicLink",
   ifood: "kds.card.source.ifood",
+  ninetyNineFood: "kds.card.source.ninetyNineFood",
 } as const;
 
 /**

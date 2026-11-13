@@ -192,6 +192,11 @@
     --ros-origin-ifood-bg: #fde8ea;
     --ros-origin-ifood-ink: #b3121f;
     --ros-origin-ifood-dot: #ea1d2c;
+    /* 99Food: o amarelo da marca. Mesmo desenho do iFood — fundo claro +
+     * tinta escura para o texto (8,6:1), e o amarelo solido so no ponto. */
+    --ros-origin-ninetynine-bg: #fff3b0;
+    --ros-origin-ninetynine-ink: #5c4500;
+    --ros-origin-ninetynine-dot: #f5c400;
     --ros-origin-link-bg: #d9efec;
     --ros-origin-link-ink: #0b5d57;
     --ros-origin-link-dot: #0f766e;
@@ -641,6 +646,8 @@
        */
       --ros-origin-ifood-bg: rgba(234, 29, 44, 0.16);
       --ros-origin-ifood-ink: #ff8a93;
+      --ros-origin-ninetynine-bg: rgba(245, 196, 0, 0.16);
+      --ros-origin-ninetynine-ink: #ffd94d;
       --ros-origin-link-bg: rgba(45, 212, 191, 0.14);
       --ros-origin-link-ink: #5eead4;
       --ros-origin-house-bg: #3d3d44;

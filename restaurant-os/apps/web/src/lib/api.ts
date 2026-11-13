@@ -4378,7 +4378,11 @@ export type OrdersPage = {
   limit: number;
 };
 
-export type OrderOrigin = "INTERNAL" | "PUBLIC_LINK" | "IFOOD";
+export type OrderOrigin =
+  | "INTERNAL"
+  | "PUBLIC_LINK"
+  | "IFOOD"
+  | "NINETYNINE_FOOD";
 
 export type OrdersSummary = {
   asOf: string;

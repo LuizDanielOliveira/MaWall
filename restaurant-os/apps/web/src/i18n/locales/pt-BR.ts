@@ -1450,6 +1450,7 @@ const ptBR = {
       /** Nome do selo na linha e no KDS — as duas telas falam igual. */
       storefront: "Loja online",
       ifood: "iFood",
+      ninetyNineFood: "99Food",
       // Selo da linha: as duas telas falam a mesma lingua (iFood, Loja online,
       // Casa). "Casa" e mesa, balcao e retirada interna — o pedido que nasceu
       // aqui dentro.
@@ -1533,6 +1534,8 @@ const ptBR = {
       title: "Pedido aguardando sua decisão",
       subtitleIfood:
         "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda.",
+      subtitleNinetyNineFood:
+        "Chegou da 99Food. Aceitar confirma no aplicativo e abre a comanda. A 99Food cancela sozinha em 5 minutos sem aceite.",
       subtitleLink:
         "Chegou pelo link publico. Aceitar abre a comanda na cozinha.",
       accept: "Aceitar pedido",
@@ -4051,6 +4054,7 @@ const ptBR = {
       originInternal: "Equipe da loja",
       originPublicLink: "Cardápio digital",
       originIfood: "iFood",
+      originNinetyNineFood: "99Food",
       service: "Atendimento",
       serviceDelivery: "Entrega",
       serviceTakeaway: "Retirada",

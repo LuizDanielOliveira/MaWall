@@ -1,4 +1,5 @@
 import type { Order } from "../../lib/api";
+import { isMarketplaceOrigin, isPartnerDelivery } from "../../lib/channel-origin.js";
 
 /**
  * "SAIU PARA ENTREGA" (A-03) — quando o detalhe oferece o despacho do pedido no
@@ -103,9 +104,9 @@ export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolea
   return (
     input.authorityKnown &&
     input.canDispatch &&
-    order.origin === "IFOOD" &&
+    isMarketplaceOrigin(order.origin) &&
     order.channel === "DELIVERY" &&
-    input.deliveredBy !== "IFOOD" &&
+    !isPartnerDelivery(input.deliveredBy) &&
     order.status !== "DRAFT" &&
     order.status !== "CANCELLED" &&
     !channelOrderDispatched(order) &&

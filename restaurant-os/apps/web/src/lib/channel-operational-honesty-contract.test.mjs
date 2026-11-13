@@ -168,7 +168,15 @@ test("recusar e responder disputa pedem a permissao que o backend cobra", () => 
     ),
     "a lista de motivos nao pode ser pedida por quem levaria 403",
   );
-  assert.ok(has(orderPanel, "{canCancel && ("));
+  // A recusa da 99Food pede um motivo da lista DELA, que o painel ainda nao
+  // oferece: o botao some para ela, e continua igual para o iFood.
+  assert.ok(has(orderPanel, "{canCancel && !partnerRejectUnsupported && ("));
+  assert.ok(
+    has(
+      orderPanel,
+      'const partnerRejectUnsupported = order?.origin === "NINETYNINE_FOOD";',
+    ),
+  );
   assert.ok(has(orderPanel, "{!canCancel ? ("));
   assert.ok(has(orderPanel, 't("orders.channelDispute.locked")'));
 });
