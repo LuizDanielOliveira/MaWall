@@ -346,10 +346,6 @@
   background: var(--ros-surface-raised);
 }
 
-.npk-dock > :not(.npk-pay) {
-  flex: none;
-}
-
 /* Com o complemento do pagamento aberto (notas do dinheiro, credito ou
    debito, o motivo da carteira) a doca aperta os respiros e os botoes da
    forma ficam numa linha so: as linhas da comanda seguem a vista. */
@@ -422,7 +418,10 @@
    Rola por dentro so no ultimo caso (doca maior que a coluna com as duas
    linhas); os 3 px de folga guardam o anel de foco dos botoes da borda. */
 .npk-pay {
-  flex: 0 1 auto;
+  display: grid;
+  flex: 0 99999 auto;
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 6px;
   min-height: 0;
   margin: -3px;
@@ -431,10 +430,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-}
-
-.npk-pay > * {
-  flex: none;
 }
 
 .npk-payh {
