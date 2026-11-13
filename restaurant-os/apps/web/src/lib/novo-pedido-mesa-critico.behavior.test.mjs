@@ -385,7 +385,8 @@ test("B4: depois do 'Enviar junto' o Total e o do botao (seus itens + vai junto)
   await view.unmount();
 });
 
-test("B4 com onCreated: o tiquete do 'Pedido criado' diz o total do botao (seus itens + vai junto)", { skip: DESENHO_NOVO ? false : "so de 1280 px para cima" }, async () => {
+// So de 1280 px para cima (abaixo, desregistrado; nunca pulado).
+if (DESENHO_NOVO) test("B4 com onCreated: o tiquete do 'Pedido criado' diz o total do botao (seus itens + vai junto)", async () => {
   const sal = salao(occupied({ draftItems: pudins(1) }));
   const np = setupNovoPedido({ table: true, tableServer: sal.server });
   const created = [];

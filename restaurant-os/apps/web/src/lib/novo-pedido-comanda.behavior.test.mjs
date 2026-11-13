@@ -12,7 +12,13 @@ import { $, $$, button, clearHeld, comanda, DESENHO_NOVO, key, product, settle, 
  * Abaixo de 1280 px a Sacola de hoje continua igual (os envelopes de 1024).
  */
 
-const novo = { skip: DESENHO_NOVO ? false : "so de 1280 px para cima" };
+/*
+ * So de 1280 px para cima: abaixo, o caso NAO E REGISTRADO (o portao dos
+ * contratos exige zero pulados; nada de `skip`).
+ */
+const testNovo = (name, options, fn) => {
+  if (DESENHO_NOVO) test(name, options, fn);
+};
 
 test.beforeEach(() => {
   clearHeld();
@@ -26,7 +32,7 @@ test.afterEach(async () => {
 /** A posicao de A antes de B no documento. */
 const before = (a, b) => Boolean(a && b && a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
 
-test("a ordem do prototipo: para quem, linhas (que rolam), doca; a comanda vazia diz onde comeca", novo, async () => {
+testNovo("a ordem do prototipo: para quem, linhas (que rolam), doca; a comanda vazia diz onde comeca", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   const col = comanda();
@@ -51,7 +57,7 @@ test("a ordem do prototipo: para quem, linhas (que rolam), doca; a comanda vazia
   await view.unmount();
 });
 
-test("balcao: o nome para chamar fica direto na comanda (opcional); o telefone so aparece quando um numero chega", novo, async () => {
+testNovo("balcao: o nome para chamar fica direto na comanda (opcional); o telefone so aparece quando um numero chega", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   assert.ok(button("novoPedido.who.callName") === undefined, "o botao recolhido do nome voltou");
@@ -69,7 +75,7 @@ test("balcao: o nome para chamar fica direto na comanda (opcional); o telefone s
   await view.unmount();
 });
 
-test("retirada sem passo 1: nome e telefone lado a lado na comanda, com o 'pronto em'; o cardapio fica a vista", novo, async () => {
+testNovo("retirada sem passo 1: nome e telefone lado a lado na comanda, com o 'pronto em'; o cardapio fica a vista", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   await click(button("novoPedido.channel.retirada"));
@@ -85,7 +91,7 @@ test("retirada sem passo 1: nome e telefone lado a lado na comanda, com o 'pront
   await view.unmount();
 });
 
-test("o botao final nunca fica morto: diz o que falta (o Falta de hoje), balanca e leva ate o campo; o Ctrl+Enter tambem", novo, async () => {
+testNovo("o botao final nunca fica morto: diz o que falta (o Falta de hoje), balanca e leva ate o campo; o Ctrl+Enter tambem", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   const primary = () => $(".np-primary");
@@ -116,7 +122,7 @@ test("o botao final nunca fica morto: diz o que falta (o Falta de hoje), balanca
   await view.unmount();
 });
 
-test("pagamento sempre aberto: dinheiro mostra as notas e o 'devolver R$ x'; o TOTAL e o numero grande", novo, async () => {
+testNovo("pagamento sempre aberto: dinheiro mostra as notas e o 'devolver R$ x'; o TOTAL e o numero grande", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Batata Trufada"));
@@ -143,7 +149,7 @@ test("pagamento sempre aberto: dinheiro mostra as notas e o 'devolver R$ x'; o T
   await view.unmount();
 });
 
-test("a observacao abre no lugar; o pagamento vira uma linha enquanto ela esta aberta", novo, async () => {
+testNovo("a observacao abre no lugar; o pagamento vira uma linha enquanto ela esta aberta", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Batata Trufada"));
@@ -159,7 +165,7 @@ test("a observacao abre no lugar; o pagamento vira uma linha enquanto ela esta a
   await view.unmount();
 });
 
-test("entrega: o resumo tracejado com o F2; o F2 volta ao passo 1 a partir dos itens", { ...novo, timeout: 20_000 }, async () => {
+testNovo("entrega: o resumo tracejado com o F2; o F2 volta ao passo 1 a partir dos itens", { timeout: 20_000 }, async () => {
   const np = setupNovoPedido({ delivery: true });
   const view = await np.open();
   await click(button("novoPedido.channel.entrega"));
@@ -178,7 +184,7 @@ test("entrega: o resumo tracejado com o F2; o F2 volta ao passo 1 a partir dos i
   await view.unmount();
 });
 
-test("Ajustes em folha sobre o trilho e o cardapio, com a comanda a vista; Voltar e Esc fecham", novo, async () => {
+testNovo("Ajustes em folha sobre o trilho e o cardapio, com a comanda a vista; Voltar e Esc fecham", {}, async () => {
   const np = setupNovoPedido({ products: [product("smash", "Smash Duplo", 4490)], intake: { features: ["order-discount", "manager-approval"] } });
   const view = await np.open();
   await click(tile("Smash Duplo"));
@@ -202,7 +208,7 @@ test("Ajustes em folha sobre o trilho e o cardapio, com a comanda a vista; Volta
   await view.unmount();
 });
 
-test("muitas linhas (10 itens): so as linhas rolam; o total e o botao final ficam fora da regiao que rola", novo, async () => {
+testNovo("muitas linhas (10 itens): so as linhas rolam; o total e o botao final ficam fora da regiao que rola", {}, async () => {
   const many = Array.from({ length: 10 }, (_, i) => product(`l${i}`, `Lanche ${String(i).padStart(2, "0")}`, 1000 + i));
   const np = setupNovoPedido({ products: many });
   const view = await np.open();

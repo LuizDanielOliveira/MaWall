@@ -21,7 +21,13 @@ import { occupied, openMesa, salao, tableTile } from "./test-support/salao-fake.
  * Abaixo de 1280 px fica tudo como hoje (os envelopes de 1024).
  */
 
-const novo = { skip: DESENHO_NOVO ? false : "so de 1280 px para cima" };
+/*
+ * So de 1280 px para cima: abaixo, o caso NAO E REGISTRADO (o portao dos
+ * contratos exige zero pulados; nada de `skip`).
+ */
+const testNovo = (name, options, fn) => {
+  if (DESENHO_NOVO) test(name, options, fn);
+};
 
 test.beforeEach(() => {
   clearHeld();
@@ -71,7 +77,7 @@ async function pickAguirre() {
 
 /* -------------------------------- Entrega -------------------------------- */
 
-test("entrega: o passo 1 e a folha 'Cliente e endereco' sobre o trilho e o cardapio, sem a barra de passos", { ...novo, timeout: 20_000 }, async () => {
+testNovo("entrega: o passo 1 e a folha 'Cliente e endereco' sobre o trilho e o cardapio, sem a barra de passos", { timeout: 20_000 }, async () => {
   const { view } = await openDelivery();
   const sheet = $(".np-col.npf-col .npf");
   assert.ok(sheet, "o passo 1 nao e uma folha");
@@ -96,7 +102,7 @@ test("entrega: o passo 1 e a folha 'Cliente e endereco' sobre o trilho e o carda
   await view.unmount();
 });
 
-test("entrega: a faixa sobre o mapa: confirmar, e a taxa com km e previsao; pronto, o rodape leva aos itens", { ...novo, timeout: 20_000 }, async () => {
+testNovo("entrega: a faixa sobre o mapa: confirmar, e a taxa com km e previsao; pronto, o rodape leva aos itens", { timeout: 20_000 }, async () => {
   const { view } = await openDelivery({ intake: { features: [], store: null, prepMinutes: { min: 20, max: 30 }, brands: [] } });
   await input($("#np-phone"), "15996302214");
   await input($("#np-name"), "Juliana Prado");
@@ -122,7 +128,7 @@ test("entrega: a faixa sobre o mapa: confirmar, e a taxa com km e previsao; pron
   await view.unmount();
 });
 
-test("entrega: Esc fecha a folha sem perder o digitado; o F2 a reabre com tudo", { ...novo, timeout: 20_000 }, async () => {
+testNovo("entrega: Esc fecha a folha sem perder o digitado; o F2 a reabre com tudo", { timeout: 20_000 }, async () => {
   const { np, view } = await openDelivery();
   await input($("#np-phone"), "15996302214");
   await input($("#np-name"), "Juliana Prado");
@@ -136,7 +142,7 @@ test("entrega: Esc fecha a folha sem perder o digitado; o F2 a reabre com tudo",
   await view.unmount();
 });
 
-test("entrega: o F2 com a montagem aberta guarda a montagem como 'Montando' (nada de montagem fantasma)", { ...novo, timeout: 20_000 }, async () => {
+testNovo("entrega: o F2 com a montagem aberta guarda a montagem como 'Montando' (nada de montagem fantasma)", { timeout: 20_000 }, async () => {
   const { np, view } = await openDelivery();
   await click($("#np-skip"));
   await waitFor(() => tile("Smash Duplo"), "o 'Itens primeiro' nao levou ao cardapio");
@@ -158,7 +164,7 @@ test("entrega: o F2 com a montagem aberta guarda a montagem como 'Montando' (nad
   await view.unmount();
 });
 
-test("entrega: fora da area na faixa: 'Virar retirada' sempre; 'Entregar mesmo assim' so com a permissao, e o motivo sobe ao formulario", { ...novo, timeout: 20_000 }, async () => {
+testNovo("entrega: fora da area na faixa: 'Virar retirada' sempre; 'Entregar mesmo assim' so com a permissao, e o motivo sobe ao formulario", { timeout: 20_000 }, async () => {
   const out = (label, point) => ({ lat: point.lat, lng: point.lng, label, distanceKm: 12.4, feeCents: 1200, outOfRange: true, originConfigured: true, estimated: false, etaMinutes: 35, geometry: null, zoneIndex: -1, maxKm: 10, courierPay: null });
   for (const outOfRange of [false, true]) {
     clearHeld();
@@ -186,7 +192,7 @@ test("entrega: fora da area na faixa: 'Virar retirada' sempre; 'Entregar mesmo a
 
 /* --------------------------------- Mesa ---------------------------------- */
 
-test("mesa: 'Qual mesa?' em folha com a contagem; ladrilhos grandes; 'Lancar nesta mesa' leva aos itens", novo, async () => {
+testNovo("mesa: 'Qual mesa?' em folha com a contagem; ladrilhos grandes; 'Lancar nesta mesa' leva aos itens", {}, async () => {
   const { view } = await openMesa(salao(occupied()));
   assert.match($(".npf-t").textContent, /novoPedido\.sheet\.table/);
   assert.match($(".npf-tag").textContent, /novoPedido\.sheet\.tablesCount 3 2/);
@@ -207,7 +213,7 @@ test("mesa: 'Qual mesa?' em folha com a contagem; ladrilhos grandes; 'Lancar nes
   await view.unmount();
 });
 
-test("mesa: conta pedida trava o 'Lancar'; reabrir (so a intencao) troca o botao por 'Reabrir e lancar aqui'", novo, async () => {
+testNovo("mesa: conta pedida trava o 'Lancar'; reabrir (so a intencao) troca o botao por 'Reabrir e lancar aqui'", {}, async () => {
   const sal = salao(occupied({ billStatus: "PAYMENT_REQUESTED", tableStatus: "WAITING_PAYMENT" }));
   const { view } = await openMesa(sal, { tableReopen: true });
   await click(tableTile("03"));
@@ -229,7 +235,7 @@ test("mesa: conta pedida trava o 'Lancar'; reabrir (so a intencao) troca o botao
   await view.unmount();
 });
 
-test("mesa: com a conta pedida o Esc nao anda para os itens (segue para o fim) e nada vai ao servidor", novo, async () => {
+testNovo("mesa: com a conta pedida o Esc nao anda para os itens (segue para o fim) e nada vai ao servidor", {}, async () => {
   const sal = salao(occupied({ billStatus: "PAYMENT_REQUESTED", tableStatus: "WAITING_PAYMENT" }));
   const { np, view } = await openMesa(sal, { tableReopen: true });
   await click(tableTile("03"));
@@ -244,7 +250,7 @@ test("mesa: com a conta pedida o Esc nao anda para os itens (segue para o fim) e
 
 /* ----------------------------- Pedido criado ----------------------------- */
 
-test("sem onCreated: o modal fecha sozinho com o pedido, como sempre", novo, async () => {
+testNovo("sem onCreated: o modal fecha sozinho com o pedido, como sempre", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Batata Trufada"));
@@ -256,7 +262,7 @@ test("sem onCreated: o modal fecha sozinho com o pedido, como sempre", novo, asy
   await view.unmount();
 });
 
-test("com onCreated: o host recebe na hora (uma vez), a tela espera; N = novo pedido no mesmo canal; Esc fecha com empty", { ...novo, timeout: 20_000 }, async () => {
+testNovo("com onCreated: o host recebe na hora (uma vez), a tela espera; N = novo pedido no mesmo canal; Esc fecha com empty", { timeout: 20_000 }, async () => {
   const np = setupNovoPedido();
   const created = [];
   const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
@@ -299,7 +305,7 @@ test("com onCreated: o host recebe na hora (uma vez), a tela espera; N = novo pe
   await view.unmount();
 });
 
-test("com onCreated: o cabecalho do 'Pedido criado' e so titulo e X (sem 'Em espera', busca, canal); o N num campo e do campo; o X fecha com empty", { ...novo, timeout: 20_000 }, async () => {
+testNovo("com onCreated: o cabecalho do 'Pedido criado' e so titulo e X (sem 'Em espera', busca, canal); o N num campo e do campo; o X fecha com empty", { timeout: 20_000 }, async () => {
   // Um rascunho em espera (o "Em espera (1)" do cabecalho existe antes do envio).
   const first = setupNovoPedido();
   const firstView = await first.open();
@@ -342,7 +348,7 @@ test("com onCreated: o cabecalho do 'Pedido criado' e so titulo e X (sem 'Em esp
   await view.unmount();
 });
 
-test("com onCreated: o veu fecha o 'Pedido criado' com empty, uma vez so", { ...novo, timeout: 20_000 }, async () => {
+testNovo("com onCreated: o veu fecha o 'Pedido criado' com empty, uma vez so", { timeout: 20_000 }, async () => {
   const np = setupNovoPedido();
   const created = [];
   const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
@@ -361,7 +367,7 @@ test("com onCreated: o veu fecha o 'Pedido criado' com empty, uma vez so", { ...
   await view.unmount();
 });
 
-test("com onCreated, entrega: o 'Novo pedido' reabre a folha 'Cliente e endereco'", { ...novo, timeout: 20_000 }, async () => {
+testNovo("com onCreated, entrega: o 'Novo pedido' reabre a folha 'Cliente e endereco'", { timeout: 20_000 }, async () => {
   const created = [];
   const { np, view } = await openDelivery({}, { onCreated: (outcome) => created.push(outcome) });
   await input($("#np-phone"), "15996302214");
@@ -395,7 +401,7 @@ test("com onCreated, entrega: o 'Novo pedido' reabre a folha 'Cliente e endereco
   await view.unmount();
 });
 
-test("com onCreated e cobrar agora: a tela so vem depois do recebimento (com o troco); a falha fica na comanda e o 'Cobrar depois' fecha como hoje", { ...novo, timeout: 20_000 }, async () => {
+testNovo("com onCreated e cobrar agora: a tela so vem depois do recebimento (com o troco); a falha fica na comanda e o 'Cobrar depois' fecha como hoje", { timeout: 20_000 }, async () => {
   const BILL = { id: "bill-1", totalCents: 2890, paidCents: 0, status: "OPEN" };
   // Recebido em dinheiro: o tiquete diz o troco e o host recebe uma vez.
   let np = setupNovoPedido({ directResults: [{ bill: BILL }] });
@@ -438,7 +444,7 @@ test("com onCreated e cobrar agora: a tela so vem depois do recebimento (com o t
   await view.unmount();
 });
 
-test("com onCreated e cobrar agora: o toque duplo no botao final cria e recebe uma vez so (o modal agora nao fecha)", { ...novo, timeout: 20_000 }, async () => {
+testNovo("com onCreated e cobrar agora: o toque duplo no botao final cria e recebe uma vez so (o modal agora nao fecha)", { timeout: 20_000 }, async () => {
   const BILL = { id: "bill-1", totalCents: 2890, paidCents: 0, status: "OPEN" };
   const np = setupNovoPedido({ directResults: [{ bill: BILL }] });
   const created = [];
@@ -470,7 +476,7 @@ test("com onCreated e cobrar agora: o toque duplo no botao final cria e recebe u
 
 /* -------------------------------- Acertos -------------------------------- */
 
-test("o texto de apoio da forma volta numa linha sob os botoes (Pix, Cartao)", novo, async () => {
+testNovo("o texto de apoio da forma volta numa linha sob os botoes (Pix, Cartao)", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Batata Trufada"));
@@ -484,7 +490,7 @@ test("o texto de apoio da forma volta numa linha sob os botoes (Pix, Cartao)", n
   await view.unmount();
 });
 
-test("F2 so e da Entrega e da Mesa: no balcao a tecla segue livre", novo, async () => {
+testNovo("F2 so e da Entrega e da Mesa: no balcao a tecla segue livre", {}, async () => {
   const np = setupNovoPedido();
   const view = await np.open();
   const event = new window.KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true });

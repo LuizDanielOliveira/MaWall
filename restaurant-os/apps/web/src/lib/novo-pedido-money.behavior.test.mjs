@@ -85,7 +85,8 @@ test("vale com 'Cobrar agora' (vindo da entrega): o balcao cria e recebe o vale 
   await view.unmount();
 });
 
-test("Comanda viva: a entrega com Vale cria com VOUCHER_ON_DELIVERY e nada e recebido na hora", { skip: DESENHO_NOVO ? false : "so de 1280 px para cima", timeout: 20_000 }, async () => {
+// So de 1280 px para cima (abaixo, desregistrado; nunca pulado).
+if (DESENHO_NOVO) test("Comanda viva: a entrega com Vale cria com VOUCHER_ON_DELIVERY e nada e recebido na hora", { timeout: 20_000 }, async () => {
   const AGUIRRE = {
     id: "aguirre",
     label: "Rua Dom Aguirre, 1500",

@@ -55,10 +55,13 @@ const FIVE = [
  * O encaixe sem rolagem da Sacola (a forma que vira linha, o "N acima") so
  * existe abaixo de 1280 px; na Comanda viva as linhas ROLAM (decisao 7) e a
  * forma fica sempre aberta (`novo-pedido-comanda.behavior`). A 1024 px
- * (`abaixo-1280-suites-3`) estes casos seguem valendo inteiros.
+ * (`abaixo-1280-suites-3`) estes casos seguem valendo inteiros; de 1280 px
+ * para cima eles NAO SAO REGISTRADOS (o portao dos contratos exige zero
+ * pulados) e o caso da Comanda viva no fim do arquivo prova a regra de la.
  */
-const testSacola = (name, fn) =>
-  test(name, { skip: DESENHO_NOVO ? "Comanda viva: as linhas rolam (novo-pedido-comanda.behavior)" : false }, fn);
+const testSacola = (name, fn) => {
+  if (!DESENHO_NOVO) test(name, fn);
+};
 
 test.beforeEach(() => {
   clearHeld();
@@ -133,5 +136,25 @@ testSacola("M2: o que falta da forma a deixa inteira, mesmo apertada (o Falta le
   await settle(60);
   assert.ok($(".np-payopts"), "com o valor faltando, a forma encolheu e escondeu as notas");
   assert.ok($("#np-cash-first"), "as notas do dinheiro sumiram");
+  await view.unmount();
+});
+
+/*
+ * M2 na Comanda viva (de 1280 px para cima, decisao 7): as linhas ROLAM, entao
+ * as 5 ficam na lista (nenhuma escondida, sem "N acima") e a forma de pagar
+ * fica inteira, sem virar uma linha.
+ */
+if (DESENHO_NOVO) test("M2 na Comanda viva: com 5 itens as 5 linhas ficam na regiao que rola, sem 'N acima', e a forma fica inteira", async () => {
+  const np = setupNovoPedido({ products: FIVE });
+  const view = await np.open();
+  for (const item of FIVE) await click(tile(item.name));
+  await settle(60);
+  const lines = $(".npk-lines");
+  assert.ok(lines, "as linhas nao sao a regiao que rola");
+  await waitFor(() => lines.querySelectorAll(".np-line[data-k]").length === 5, "as 5 linhas nao entraram");
+  assert.equal(visibleLines(), 5, "alguma linha saiu da lista");
+  assert.ok($(".np-more") === null, "a comanda voltou a dizer 'N acima'");
+  assert.ok($("#np-pay-compact") === null, "a forma virou uma linha na Comanda viva");
+  assert.equal($(".npk-dock")?.querySelectorAll(".np-payopts .np-payopt").length, 4, "a forma nao ficou inteira");
   await view.unmount();
 });

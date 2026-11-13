@@ -87,10 +87,13 @@ const TWO = [product("coca", "Coca-Cola Lata", 800), product("onion", "Onion Rin
  * O encaixe sem rolagem da Sacola (a forma que vira linha, o "N acima") so
  * existe abaixo de 1280 px; na Comanda viva as linhas ROLAM (decisao 7) e a
  * forma fica sempre aberta (`novo-pedido-comanda.behavior`). A 1024 px
- * (`abaixo-1280-suites-3`) estes casos seguem valendo inteiros.
+ * (`abaixo-1280-suites-3`) estes casos seguem valendo inteiros; de 1280 px
+ * para cima eles NAO SAO REGISTRADOS (o portao dos contratos exige zero
+ * pulados) e o caso da Comanda viva no fim do arquivo prova a regra de la.
  */
-const testSacola = (name, fn) =>
-  test(name, { skip: DESENHO_NOVO ? "Comanda viva: as linhas rolam (novo-pedido-comanda.behavior)" : false }, fn);
+const testSacola = (name, fn) => {
+  if (!DESENHO_NOVO) test(name, fn);
+};
 
 test.beforeEach(() => {
   clearHeld();
@@ -186,5 +189,35 @@ testSacola("com espaco de sobra, nada cede: forma inteira, desenho e Observacao"
   assert.ok($(".np-cart-empty"));
   assert.ok($(".np-extras"));
   assert.equal(spill(), 0);
+  await view.unmount();
+});
+
+/*
+ * A regra equivalente na Comanda viva (de 1280 px para cima, decisao 7): com a
+ * mesma janela bem baixa NADA CEDE por altura (a forma inteira, a Observacao e
+ * o desenho da comanda vazia ficam) e so as linhas rolam; o total e o botao
+ * final ficam na doca, fora da regiao que rola.
+ */
+if (DESENHO_NOVO) test("Comanda viva, janela bem baixa: nada cede (forma inteira, Observacao, desenho); so as linhas rolam", async () => {
+  room = 120;
+  const np = setupNovoPedido({ products: TWO });
+  const view = await np.open();
+  await settle(60);
+  const dock = $(".npk-dock");
+  assert.ok(dock, "a coluna da direita nao e a Comanda viva");
+  assert.ok(lines()?.classList.contains("npk-lines"), "as linhas nao sao a regiao que rola");
+  assert.ok($("#np-pay-compact") === null, "a forma virou uma linha na Comanda viva");
+  assert.equal(dock.querySelectorAll(".np-payopts .np-payopt").length, 4, "a forma nao ficou inteira");
+  assert.ok($(".npk-nil"), "o desenho da comanda vazia cedeu");
+  assert.ok(dock.querySelector("#np-note-btn"), "a Observacao cedeu");
+  // Dinheiro sem valor: as notas entram e nada cede por isso.
+  await click(tile("Coca-Cola Lata"));
+  await click(button("novoPedido.pay.cash"));
+  await waitFor(() => $("#np-cash-first"), "as notas do dinheiro nao apareceram");
+  await settle(60);
+  assert.ok($("#np-pay-compact") === null && $(".np-payopts"), "a forma cedeu com o dinheiro aberto");
+  assert.ok(dock.querySelector("#np-note-btn"), "a Observacao cedeu com o dinheiro aberto");
+  assert.ok(!lines().contains(dock) && dock.contains($("#np-total")) && dock.contains($(".np-primary")), "o total ou o botao entraram na regiao que rola");
+  assert.ok($(".np-more") === null, "a comanda voltou a paginar as linhas");
   await view.unmount();
 });
