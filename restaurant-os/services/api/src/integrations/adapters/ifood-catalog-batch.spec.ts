@@ -193,7 +193,9 @@ describe('iFood catalog real bulk contract', () => {
           : { ...context, executionRevision: 2 };
       await h.adapter.sendCatalogBatch(changedContext, commands());
       const patches = h.calls.filter((call) => call.method === 'PATCH');
-      expect(patches.slice(2).map((call) => JSON.parse(call.body!))).toEqual([
+      expect(
+        patches.slice(2).map((call) => JSON.parse(call.body!) as unknown),
+      ).toEqual([
         { itemId: 'new-item-0', price: { value: 26.5 } },
         { itemId: 'new-item-1', price: { value: 26.5 } },
       ]);
@@ -217,7 +219,9 @@ describe('iFood catalog real bulk contract', () => {
     await h.adapter.sendCatalogBatch(context, successor);
     const patches = h.calls.filter((call) => call.method === 'PATCH');
     expect(patches).toHaveLength(4);
-    expect(patches.slice(2).map((call) => JSON.parse(call.body!))).toEqual([
+    expect(
+      patches.slice(2).map((call) => JSON.parse(call.body!) as unknown),
+    ).toEqual([
       { itemId: 'item-a', price: { value: 10 } },
       { itemId: 'item-b', price: { value: 10 } },
     ]);
@@ -489,7 +493,7 @@ describe('iFood catalog real bulk contract', () => {
         call.url.endsWith('/merchants/merchant/items/price'),
       ),
     ).toBe(true);
-    expect(patches.map((call) => JSON.parse(call.body!))).toEqual([
+    expect(patches.map((call) => JSON.parse(call.body!) as unknown)).toEqual([
       { itemId: 'item-a', price: { value: 26.5 } },
       { itemId: 'item-b', price: { value: 26.5 } },
     ]);
@@ -518,7 +522,7 @@ describe('iFood catalog real bulk contract', () => {
       expect(patches.every((call) => call.url.endsWith('/items/status'))).toBe(
         true,
       );
-      expect(patches.map((call) => JSON.parse(call.body!))).toEqual(
+      expect(patches.map((call) => JSON.parse(call.body!) as unknown)).toEqual(
         ['a', 'b'].map((id) => ({
           itemId: `item-${id}`,
           status: type === 'PAUSE_CATALOG_ITEM' ? 'UNAVAILABLE' : 'AVAILABLE',
@@ -551,7 +555,9 @@ describe('iFood catalog real bulk contract', () => {
     ]);
     await h.adapter.sendCatalogBatch(context, commands());
     const patches = h.calls.filter((call) => call.method === 'PATCH');
-    expect(patches.slice(2).map((call) => JSON.parse(call.body!))).toEqual([
+    expect(
+      patches.slice(2).map((call) => JSON.parse(call.body!) as unknown),
+    ).toEqual([
       { itemId: 'item-a', price: { value: 26.5 } },
       { itemId: 'item-b', price: { value: 26.5 } },
     ]);
