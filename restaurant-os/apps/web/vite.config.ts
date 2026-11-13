@@ -404,8 +404,12 @@ const ENTRY_UI_CHUNK = {
  *
  * Medido em 13/11/2026 contra a main 93e36db1: entrada -3,09 KiB; cada rota
  * `/app` -0,31 a -0,38 KiB e duas respostas a menos; login, cadastro e garcom
- * -2,6 KiB; quiosque do KDS e contas da plataforma +1,8 KiB (usam o kit, que
- * antes vinha de graca na entrada).
+ * -2,6 KiB; quiosque do KDS e contas da plataforma +1,8 KiB. As contas da
+ * plataforma usam o kit pelo barril, que antes vinha de graca na entrada. O
+ * quiosque so usa `operational-motion` (por `exit-presence` e `use-flip`) e
+ * baixa o kit inteiro por ele: custo aceito, porque fora do grupo esse modulo
+ * desce num chunk proprio (como na tentativa sem o grupo), uma resposta a mais
+ * em toda rota `/app`.
  * Sem recursao: as dependencias (react, i18n, o Modal e o Button da entrada)
  * ficam onde estao.
  */

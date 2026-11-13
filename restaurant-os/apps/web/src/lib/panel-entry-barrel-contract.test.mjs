@@ -430,3 +430,28 @@ test("nenhum modulo do fecho estatico da entrada cai no chunk shell-ui-kit", () 
       dentro.join("\n"),
   );
 });
+
+/**
+ * DOIS MODULOS QUE ABREM FORA DE `/app` E SO USAM Button/Modal: o dialogo de
+ * MFA (abre em qualquer tela, inclusive no login) e a folha de opcoes do
+ * garcom. Sao chunks sob demanda, fora do fecho da entrada, e o teto de bytes
+ * nao mede o fecho deles: se voltarem a importar do barril, baixam o
+ * shell-ui-kit inteiro (o barril mora nele) e nenhuma outra regra reprova.
+ */
+const SO_BOTAO_E_MODAL = ["auth/MfaStepUpDialog.tsx", "waiter/components/ModifierSheet.tsx"];
+
+test("o dialogo de MFA e a folha de opcoes do garcom nao importam nada do shell-ui-kit", () => {
+  const kit = regexDoKit();
+  for (const relativo of SO_BOTAO_E_MODAL) {
+    const doKit = arestas(join(src, ...relativo.split("/")))
+      .filter((aresta) => kit.test(aresta.alvo))
+      .map((aresta) => relative(src, aresta.alvo).replaceAll("\\", "/"));
+    assert.deepEqual(
+      doKit,
+      [],
+      `${relativo} importa modulo do grupo SHELL_UI_KIT_CHUNK e passa a baixar o kit inteiro fora de /app.\n` +
+        "Importe Button e Modal dos arquivos (ui/components/Button, ui/components/Modal), nao do barril:\n" +
+        doKit.join("\n"),
+    );
+  }
+});
