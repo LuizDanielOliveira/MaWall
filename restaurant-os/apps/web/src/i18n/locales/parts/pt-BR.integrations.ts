@@ -138,6 +138,8 @@ const ptBRIntegrations = {
         fiscalBody:
           "Consulte a conexão fiscal e os recursos disponíveis para sua loja.",
         csvBody: "Importe dados do seu sistema por arquivo.",
+        ninetyNineFoodBody:
+          "Receba os pedidos da 99Food no MaWall. Em homologação: os pedidos chegam e ficam registrados, mas ainda não viram venda.",
         configure: "Configurar iFood",
         open: "Abrir integração",
         paymentAction: "Configurar recebimento",
@@ -1472,6 +1474,12 @@ const ptBRIntegrations = {
         sourceRefLabel: "sourceRef gerenciado pelo servidor",
         sourceRefHint:
           "Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o teste falhará fechado.",
+        ninetyNineFood: {
+          appShopId: "AppShopID",
+          appShopIdHint: "O ID da loja que você cadastrou no portal da 99Food.",
+          appId: "APP ID",
+          appSecret: "Secret do aplicativo",
+        },
         sandboxSecret: "Credencial do sandbox",
         secretHint:
           "A credencial é protegida no servidor e não será exibida novamente.",

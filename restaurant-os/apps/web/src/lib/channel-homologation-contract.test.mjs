@@ -581,7 +581,16 @@ test("a selecao nunca e roubada do operador — nem por guard, nem sozinha", () 
     "a selecao automatica voltou: ela troca o pedido sob as maos do operador",
   );
   // E o selo da disputa abre a do prazo que ELE EXIBE, nao a primeira da API.
-  assert.match(ordersCenter, /item\.expiresAt === nearestDisputeDeadline/);
+  // A escolha saiu para uma funcao pura (Onda 3, A6), avaliada de verdade em
+  // `orders-dispute-strip.behavior.test.mjs`; aqui fica a ligacao.
+  assert.match(ordersCenter, /setSelectedOrderId\(target\)/);
+  // Entre as disputas que o selo conta (as fora de vista, Onda 3).
+  assert.match(ordersCenter, /const target = disputeToOpen\(unseenDisputes\);/);
+  const queueSource = readFileSync(
+    new URL("../components/orders/orders-queue.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(queueSource, /dispute\.orderId && dispute\.expiresAt === nearest/);
 });
 
 /*

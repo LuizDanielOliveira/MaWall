@@ -216,6 +216,10 @@ import type {
   UpdateCourierDto,
   WaiveDeliveryCodeDto,
 } from './delivery.dto';
+import {
+  channelOriginLabel,
+  isChannelOrderOrigin,
+} from '../orders/channel-origin';
 
 const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
 
@@ -5125,7 +5129,7 @@ export class DeliveryService {
       // registrar dinheiro" e a verdade. Cobrar na porta sem conta e
       // recusado — o recebimento precisa de onde entrar.
       if (
-        preflight.order?.origin === OrderOrigin.IFOOD &&
+        isChannelOrderOrigin(preflight.order?.origin) &&
         preflight.order?.channelLink?.prepaid === true
       ) {
         return this.settlePartnerPaidDelivery(
@@ -5138,10 +5142,9 @@ export class DeliveryService {
       }
       throw new BadRequestException({
         code: 'DELIVERY_BILL_REQUIRED',
-        message:
-          preflight.order?.origin === OrderOrigin.IFOOD
-            ? 'Este pedido do iFood nao abriu conta aqui (a matriz de autoridade da conexao deixa a conta com o parceiro) e nao esta pago no aplicativo: nao ha onde registrar o recebimento. Ative "Conta" em Integracoes > iFood > Autoridade para os proximos pedidos.'
-            : 'A entrega não possui uma conta vinculada',
+        message: isChannelOrderOrigin(preflight.order?.origin)
+          ? `Este pedido do ${channelOriginLabel(preflight.order?.origin)} nao abriu conta aqui (a matriz de autoridade da conexao deixa a conta com o parceiro) e nao esta pago no aplicativo: nao ha onde registrar o recebimento. Ative "Conta" em Integracoes > ${channelOriginLabel(preflight.order?.origin)} > Autoridade para os proximos pedidos.`
+          : 'A entrega não possui uma conta vinculada',
       });
     }
 

@@ -11,6 +11,8 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
+  // +1 em `total` e `explicitSkip`: `POST /webhooks/providers/99food`, o
+  // webhook assinado da 99Food (SIGNED_CALLBACK, como os do iFood).
   // +3 em `total`, +2 em `required`: editar e cancelar o pedido ja feito
   // (`POST /orders/:id/amend` e `/void`, 06/11/2026) e a previa da edicao,
   // `READ_ONLY_POST` explicito.
@@ -555,7 +557,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `ONE_TIME_SECRET` (a resposta e o comprovante de uso unico do gerente; um
   // recibo o guardaria em claro). Medido: 440 + 2 = 442, 347 + 1 = 348,
   // 93 + 1 = 94; sha repinado.
-  total: 442,
+  total: 443,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -617,10 +619,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
   required: 348,
-  explicitSkip: 94,
+  explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'b77a667ce6bda91be28f30e0d0577265f197042e316e2d3628fc4bf1adbd76c6',
+  sha256: '582184895f0f6ed8d6a63b3152c036e25773ec0450d74d7735fb44e407e17d19',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -806,6 +808,9 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /v1/storefront/accounts/:id/reset-access': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
+  // Webhook da 99Food: mesma classe do iFood — corpo cru autenticado por
+  // assinatura do parceiro e dedupe pelo recibo de ingestao.
+  'POST /webhooks/providers/99food': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood/:publicId': 'SIGNED_CALLBACK',
 } as const;

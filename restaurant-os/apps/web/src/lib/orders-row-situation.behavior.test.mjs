@@ -32,6 +32,23 @@ const { OrderCard } = await import("../components/orders/OrderCard.tsx");
 const { buildOrdersGroups } = await import(
   "../components/orders/orders-summary-scope.ts"
 );
+const { isOrderLate } = await import("../components/orders/orders.utils.ts");
+
+/**
+ * A cor da linha: o estado (`data-state`) e o contorno de atraso. A prova de
+ * que o CASO esta atrasado e `isOrderLate` (a regra de quem esta atrasado),
+ * nunca a propria tinta. A TINTA segue o pedido atrasado, diga a linha o que
+ * disser (D1 do coordenador, Onda 3): o chip "Atrasados N" conta por ela.
+ */
+function cor(html) {
+  const state = /data-state="([a-z]+)"/.exec(html)?.[1] ?? null;
+  const cls = /<button class="([^"]*)"/.exec(html)?.[1] ?? "";
+  return { state, late: /\bis-late\b/.test(cls), critical: /\bis-critical\b/.test(cls) };
+}
+const COM_TINTA_DE_ATRASO = (html, quem) => {
+  const c = cor(html);
+  assert.ok(c.state === "late" && c.late, `${quem}: atrasado sem a tinta de atrasado (${JSON.stringify(c)})`);
+};
 
 const AGORA = Date.parse("2026-09-12T19:18:30.000Z");
 const ha = (min) => new Date(AGORA - min * 60_000).toISOString();
@@ -87,7 +104,15 @@ function situacao(html) {
   return match ? { tone: match[1], text: match[2] } : null;
 }
 
-const semTags = (html) => html.replace(/<[^>]+>/g, " ");
+/** O texto VISIVEL: sem tags e sem o que e so para leitor de tela (`sr-only`). */
+const semTags = (html) =>
+  html.replace(/<span class="sr-only">[^<]*<\/span>/g, " ").replace(/<[^>]+>/g, " ");
+
+/** O relogio da direita ("pronto ha 03:00") e o tom dele, ou null. */
+function relogio(html) {
+  const match = /class="order-row-clock" data-tone="([a-z]+)">([^<]*)</.exec(html);
+  return match ? { tone: match[1], text: match[2] } : null;
+}
 
 test("L1: em rota, a linha diz ha quanto tempo a corrida saiu", async () => {
   const emRota = (delivery) =>
@@ -108,15 +133,20 @@ test("L1: em rota e com mais de 20 min de pedido, a linha continua dizendo 'saiu
   for (const minutos of [28, 50]) {
     const emRota = (delivery) =>
       pedido({ origin: "PUBLIC_LINK", status: "READY", createdAt: ha(minutos), sentAt: ha(minutos), delivery });
-    const html = await linha(emRota({ status: "DISPATCHED", dispatchedAt: ha(8) }));
-    assert.ok(/class="[^"]*\bis-late\b/.test(html), `${minutos} min: o caso nao ficou atrasado`);
+    const caso = emRota({ status: "DISPATCHED", dispatchedAt: ha(8) });
+    assert.ok(isOrderLate(caso, AGORA), `${minutos} min: o caso nao ficou atrasado`);
+    const html = await linha(caso);
     const texto = semTags(html);
     assert.ok(texto.includes("saiu há 8 min"), texto);
     assert.ok(!texto.includes("Atrasado") && !texto.includes("Crítico"), `${minutos} min: ${texto}`);
-    // Sem a hora da saida, "Em rota" com a idade ao lado -- ainda sem "Atrasado".
+    // A tinta diz que esta atrasado; o texto diz a situacao (D1).
+    COM_TINTA_DE_ATRASO(html, `${minutos} min`);
+    // Sem a hora da saida, "Em rota" sozinho -- sem "Atrasado" e sem a idade.
     const semHora = await linha(emRota({ status: "DISPATCHED" }));
     assert.equal(situacao(semHora)?.text, "Em rota", `${minutos} min`);
     assert.ok(!semTags(semHora).includes("Atrasado") && !semTags(semHora).includes("Crítico"), `${minutos} min, sem hora`);
+    assert.doesNotMatch(semHora, /order-row-age/, `${minutos} min, sem hora: a idade voltou`);
+    COM_TINTA_DE_ATRASO(semHora, `${minutos} min, sem hora`);
   }
 });
 
@@ -137,13 +167,16 @@ test("L2: disputa e cancelamento do cliente dizem a situacao com o prazo, em per
   });
   assert.equal(situacao(atrasado)?.text, "Negociação · 02:00");
   assert.doesNotMatch(atrasado, /class="order-delay/, "o atraso tomou o lugar da disputa");
+  // A linha diz "Negociacao"; a tinta continua dizendo que esta atrasado (D1).
+  COM_TINTA_DE_ATRASO(atrasado, "disputa atrasada");
 
-  // Disputa sem prazo publicado: so a situacao, com a idade ao lado.
+  // Disputa sem prazo publicado: so a situacao, como no prototipo -- sem a
+  // idade ao lado (Onda 3, A7).
   const semPrazo = await linha(pedido({ status: "READY" }), {
     disputeDeadlineByOrderId: new Map([["ord-8208", null]]),
   });
   assert.deepEqual(situacao(semPrazo), { tone: "danger", text: "Negociação" });
-  assert.match(semPrazo, /order-row-age/);
+  assert.doesNotMatch(semPrazo, /order-row-age/);
 });
 
 test("L3: o cancelamento de canal e dito pela tabela, sem selo e sem terceira faixa", async () => {
@@ -161,17 +194,20 @@ test("L3: o cancelamento de canal e dito pela tabela, sem selo e sem terceira fa
     assert.deepEqual(situacao(html), esperado, state);
     assert.doesNotMatch(html, /channel-cancellation-chip/, `${state}: o selo voltou para a linha`);
     assert.doesNotMatch(html, /order-row-chips/, `${state}: a terceira faixa voltou`);
+    // A situacao fala sozinha, como no prototipo: sem a idade (Onda 3, A7).
+    assert.doesNotMatch(html, /order-row-age/, `${state}: a idade voltou ao lado da situacao`);
   }
   // Cancelado sem passar pelo parceiro: o de sempre.
   assert.deepEqual(situacao(await linha(cancelado(null))), { tone: "neutral", text: "Cancelado" });
 });
 
-test("L4: entrega da loja online sem corrida diz 'Sem corrida', com a idade ao lado", async () => {
+test("L4: entrega da loja online sem corrida diz 'Sem corrida', sozinho (sem a idade, Onda 3)", async () => {
   const html = await linha(
     pedido({ origin: "PUBLIC_LINK", channel: "DELIVERY", status: "IN_PREPARATION", delivery: null }),
   );
   assert.deepEqual(situacao(html), { tone: "danger", text: "Sem corrida" });
-  assert.ok(semTags(html).includes("há 5 min"), semTags(html));
+  assert.ok(!semTags(html).includes("há 5 min"), semTags(html));
+  assert.doesNotMatch(html, /order-row-age/);
   // Com corrida viva, o relogio da cozinha de sempre.
   const comCorrida = await linha(
     pedido({ origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: { status: "ASSIGNED" } }),
@@ -224,28 +260,28 @@ test("L6 (D6): loja online pronta com corrida e sem despacho diz 'Falta despacha
  */
 test("L7: loja sem corrida E atrasada (ou critica) diz 'Sem corrida', nunca so 'Atrasado'", async () => {
   for (const minutos of [25, 70]) {
-    const html = await linha(
-      pedido({
-        origin: "PUBLIC_LINK",
-        channel: "DELIVERY",
-        status: "IN_PREPARATION",
-        createdAt: ha(minutos),
-        sentAt: ha(minutos),
-        delivery: null,
-      }),
-    );
-    // O pedido esta mesmo atrasado: a linha leva a tinta do atraso.
-    assert.ok(/class="[^"]*\bis-late\b/.test(html), `${minutos} min: o caso nao ficou atrasado`);
+    const caso = pedido({
+      origin: "PUBLIC_LINK",
+      channel: "DELIVERY",
+      status: "IN_PREPARATION",
+      createdAt: ha(minutos),
+      sentAt: ha(minutos),
+      delivery: null,
+    });
+    // O pedido esta mesmo atrasado (a regra de quem esta atrasado nao mudou).
+    assert.ok(isOrderLate(caso, AGORA), `${minutos} min: o caso nao ficou atrasado`);
+    const html = await linha(caso);
     assert.deepEqual(situacao(html), { tone: "danger", text: "Sem corrida" }, `${minutos} min`);
     const texto = semTags(html);
     assert.ok(!texto.includes("Atrasado"), `${minutos} min: 'Atrasado' por cima de 'Sem corrida'`);
     assert.ok(!texto.includes("Crítico"), `${minutos} min: 'Critico' por cima de 'Sem corrida'`);
-    // A idade continua ao lado da situacao.
-    assert.ok(texto.includes(`há ${minutos} min`) || /há \d+ ?h/.test(texto), texto);
+    // Onda 3 (A7): a situacao sozinha, sem a idade; a tinta diz o atraso (D1).
+    assert.doesNotMatch(html, /order-row-age/, `${minutos} min: a idade ao lado da situacao`);
+    COM_TINTA_DE_ATRASO(html, `${minutos} min`);
   }
 });
 
-test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de frota propria continua 'Atrasado'", async () => {
+test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de frota propria diz 'pronto ha', nunca 'Atrasado'", async () => {
   const pronto = (extra) =>
     pedido({
       status: "READY",
@@ -254,16 +290,203 @@ test("L7: loja pronta sem despacho E atrasada diz 'Falta despachar'; o iFood de 
       kitchenTickets: [{ id: "k1", status: "READY", readyAt: ha(3), createdAt: ha(30), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
       ...extra,
     });
-  const loja = await linha(pronto({ origin: "PUBLIC_LINK", delivery: { id: "d1", status: "PENDING" } }));
-  assert.ok(/class="[^"]*\bis-late\b/.test(loja), "o caso da loja nao ficou atrasado");
+  const casoDaLoja = pronto({ origin: "PUBLIC_LINK", delivery: { id: "d1", status: "PENDING" } });
+  assert.ok(isOrderLate(casoDaLoja, AGORA), "o caso da loja nao ficou atrasado");
+  const loja = await linha(casoDaLoja);
   assert.deepEqual(situacao(loja), { tone: "warning", text: "Falta despachar" });
   assert.ok(!semTags(loja).includes("Atrasado"), "'Atrasado' por cima de 'Falta despachar'");
+  assert.doesNotMatch(loja, /order-row-age/, "a idade ao lado de 'Falta despachar'");
+  COM_TINTA_DE_ATRASO(loja, "loja");
 
   const ifood = await linha(
     pronto({ channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
   );
-  assert.ok(semTags(ifood).includes("Atrasado"), "o atraso do iFood sumiu da linha");
+  // Onda 3 (A5): pronto com o relogio de "pronto ha" diz ha quanto tempo esta
+  // no balcao, a palavra do prototipo; "Atrasado" escondia isso.
+  assert.ok(semTags(ifood).includes("pronto há 03:00"), semTags(ifood));
+  assert.ok(!semTags(ifood).includes("Atrasado"), "'Atrasado' por cima de 'pronto ha'");
+  // ... em tom de ALERTA: o atraso nao perde o sinal ao perder a palavra.
+  assert.deepEqual(relogio(ifood), { tone: "warning", text: "pronto há 03:00" });
   assert.ok(situacao(ifood) === null, "o iFood ganhou a situacao da loja");
+
+  // Pronto SEM a hora do pronto nao tem "pronto ha" para dizer: o atraso fala.
+  const semHora = await linha(
+    pronto({ kitchenTickets: [], channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null } }),
+  );
+  assert.ok(semTags(semHora).includes("Atrasado"), semTags(semHora));
+  assert.ok(!/pronto há/.test(semTags(semHora)), semTags(semHora));
+});
+
+/*
+ * L10 (Onda 3, A5): PRONTO E ATRASADO DIZ "pronto ha", a palavra do
+ * prototipo, em tom de alerta; NA COZINHA e atrasado continua "Atrasado" (e
+ * "Critico") com a idade. Quem esta atrasado nao muda: so a palavra e o tom.
+ */
+test("L10: pronto e atrasado diz 'pronto ha' em alerta; na cozinha e atrasado continua 'Atrasado'", async () => {
+  const pronto = (minutos, prontoHa) =>
+    pedido({
+      origin: "INTERNAL",
+      channel: "TAKEAWAY",
+      status: "READY",
+      createdAt: ha(minutos),
+      sentAt: ha(minutos),
+      kitchenTickets: [{ id: "k1", status: "READY", readyAt: ha(prontoHa), createdAt: ha(minutos), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+    });
+  // Atrasado (25 min), pronto ha 4 min: o relogio fala, em alerta.
+  const atrasado = await linha(pronto(25, 4));
+  assert.deepEqual(relogio(atrasado), { tone: "warning", text: "pronto há 04:00" });
+  assert.ok(!/Atrasado|Crítico/.test(semTags(atrasado)), semTags(atrasado));
+  // A tinta diz o atraso (D1), e sem a idade (Onda 3, A7).
+  COM_TINTA_DE_ATRASO(atrasado, "pronto atrasado");
+  assert.doesNotMatch(atrasado, /order-row-age/);
+  // Critico (40 min): a mesma coisa -- e o relogio que ja passou de 10 min no
+  // balcao continua no perigo dele, nunca rebaixado para alerta.
+  const critico40 = await linha(pronto(40, 4));
+  assert.deepEqual(relogio(critico40), { tone: "warning", text: "pronto há 04:00" });
+  assert.deepEqual(cor(critico40), { state: "late", late: true, critical: true });
+  assert.deepEqual(relogio(await linha(pronto(40, 12))), { tone: "danger", text: "pronto há 12:00" });
+  // Sem atraso (15 min): o tom calmo de sempre.
+  assert.deepEqual(relogio(await linha(pronto(15, 4))), { tone: "plain", text: "pronto há 04:00" });
+
+  // Na cozinha e atrasado: a palavra, e a idade ao lado.
+  const cozinha = (minutos) =>
+    pedido({ origin: "INTERNAL", channel: "TAKEAWAY", status: "IN_PREPARATION", createdAt: ha(minutos), sentAt: ha(minutos) });
+  const late = await linha(cozinha(25));
+  assert.match(late, /class="order-delay">Atrasado</);
+  assert.match(late, /class="order-row-age">há 25 min</);
+  assert.ok(relogio(late) === null, "o relogio da cozinha apareceu no lugar de 'Atrasado'");
+  // Dizendo "Atrasado", a linha se pinta de atrasada.
+  assert.deepEqual(cor(late), { state: "late", late: true, critical: false });
+  const critico = await linha(cozinha(40));
+  assert.match(critico, /class="order-delay critical">Crítico</);
+  assert.match(critico, /class="order-row-age">há 40 min</);
+  assert.deepEqual(cor(critico), { state: "late", late: true, critical: true });
+  // Na cozinha sem atraso: o relogio da cozinha, sem idade repetida.
+  const emDia = await linha(cozinha(5));
+  assert.deepEqual(relogio(emDia), { tone: "plain", text: "há 5 min" });
+  assert.doesNotMatch(emDia, /order-row-age/);
+  assert.equal(cor(emDia).state, "prep");
+});
+
+/*
+ * L11 (D2 do coordenador, Onda 3): ATRASO NUNCA SO POR COR. Atrasado e a
+ * linha diz a situacao no lugar de "Atrasado": a palavra vai so para o leitor
+ * de tela (`sr-only`), uma vez. Quem ja escreve "Atrasado", e quem nao esta
+ * atrasado, nao ganha nada.
+ */
+test("L11: atrasado sem a palavra na linha ganha 'Atrasado' so para o leitor de tela", async () => {
+  const soLeitor = (html) => [...html.matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1]);
+  const pronto = (extra = {}) =>
+    pedido({
+      origin: "INTERNAL",
+      channel: "TAKEAWAY",
+      status: "READY",
+      createdAt: ha(30),
+      sentAt: ha(30),
+      kitchenTickets: [{ id: "k1", status: "READY", readyAt: ha(3), createdAt: ha(30), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+      ...extra,
+    });
+  const CASOS = [
+    ["pronto ha", pronto()],
+    ["em rota", pronto({ origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: { status: "DISPATCHED", dispatchedAt: ha(8) } })],
+    ["falta despachar", pronto({ origin: "PUBLIC_LINK", channel: "DELIVERY", delivery: { id: "d1", status: "PENDING" } })],
+    ["sem corrida", pedido({ origin: "PUBLIC_LINK", status: "IN_PREPARATION", createdAt: ha(30), sentAt: ha(30), delivery: null })],
+  ];
+  for (const [caso, order] of CASOS) {
+    assert.ok(isOrderLate(order, AGORA), `${caso}: o caso nao esta atrasado`);
+    const html = await linha(order);
+    assert.ok(!semTags(html).includes("Atrasado"), `${caso}: 'Atrasado' visivel`);
+    assert.deepEqual(soLeitor(html), ["Atrasado"], caso);
+    // Critico (35 min ou mais): o leitor de tela ouve "Critico", como o
+    // contorno `is-critical` diz a quem ve.
+    const critico = await linha({ ...order, createdAt: ha(40), sentAt: ha(40) });
+    assert.ok(cor(critico).critical, `${caso}: o caso critico nao ficou critico`);
+    assert.ok(!/Crítico|Atrasado/.test(semTags(critico)), `${caso}: palavra visivel no critico`);
+    assert.deepEqual(soLeitor(critico), ["Crítico"], `${caso} critico`);
+  }
+  // Disputa com 90 min: critica.
+  const disputa = await linha(pedido({ createdAt: ha(90), sentAt: ha(90) }), {
+    disputeDeadlineByOrderId: new Map([["ord-8208", daqui(2 * 60_000)]]),
+  });
+  assert.deepEqual(soLeitor(disputa), ["Crítico"], "disputa critica");
+  const disputaAtrasada = await linha(pedido({ createdAt: ha(25), sentAt: ha(25) }), {
+    disputeDeadlineByOrderId: new Map([["ord-8208", daqui(2 * 60_000)]]),
+  });
+  assert.deepEqual(soLeitor(disputaAtrasada), ["Atrasado"], "disputa atrasada");
+
+  // Ja escreve "Atrasado": nada a mais. Sem atraso: nada.
+  const naCozinha = await linha(pedido({ createdAt: ha(25), sentAt: ha(25) }));
+  assert.match(naCozinha, /class="order-delay">Atrasado</);
+  assert.deepEqual(soLeitor(naCozinha), []);
+  assert.deepEqual(soLeitor(await linha(pronto({ createdAt: ha(9), sentAt: ha(9) }))), []);
+  // Nenhuma regiao viva nova na linha.
+  assert.doesNotMatch(disputa, /aria-live/);
+});
+
+/*
+ * L12 (D3 do coordenador): QUEM PEDE DECISAO DIZ A SITUACAO. iFood cancelado
+ * la (CAN) com a comanda daqui pronta, enviado ha 30 min: a linha dizia
+ * "Atrasado ha 30 min"; o prototipo (`pc-partner`) diz sempre "Cancelado no
+ * iFood".
+ */
+test("L12: cancelado no iFood e atrasado diz 'Cancelado no iFood', nunca 'Atrasado'", async () => {
+  for (const externalStatus of ["CAN", "CANCELLED"]) {
+    const caso = pedido({ status: "READY", createdAt: ha(30), sentAt: ha(30), channelLink: { externalStatus } });
+    assert.ok(isOrderLate(caso, AGORA), `${externalStatus}: o caso nao esta atrasado`);
+    const html = await linha(caso);
+    assert.deepEqual(situacao(html), { tone: "danger", text: "Cancelado no iFood" }, externalStatus);
+    assert.ok(!/Atrasado|Crítico/.test(semTags(html)), `${externalStatus}: ${semTags(html)}`);
+    assert.doesNotMatch(html, /order-row-age/, `${externalStatus}: a idade ao lado da situacao`);
+    // A tinta diz o atraso (D1), e o leitor de tela ouve a palavra (D2).
+    COM_TINTA_DE_ATRASO(html, externalStatus);
+    assert.match(html, /<span class="sr-only">Atrasado<\/span>/);
+  }
+});
+
+/*
+ * L13 (D6 do coordenador): CONCLUIDO MOSTRA A HORA, como o prototipo
+ * (`rowInfo`): "15:48" no tom apagado; o do iFood, "Concluido · 15:48". A hora
+ * e a da ultima comanda entregue; sem ela, so "Concluido". Cancelado continua
+ * "Cancelado", sem hora.
+ */
+test("L13: concluido mostra a hora da conclusao; o do iFood, 'Concluido · HH:MM'; cancelado sem hora", async () => {
+  const comanda = (deliveredAt) => ({
+    id: "k1", status: "DELIVERED", readyAt: ha(40), deliveredAt, createdAt: ha(60),
+    kitchenStation: { name: "Cozinha", type: "KITCHEN" },
+  });
+  // AGORA = 16:18 em Sao Paulo: entregue ha 30 min = 15:48; a ultima comanda vence.
+  const daCasa = pedido({
+    origin: "INTERNAL",
+    channel: "TAKEAWAY",
+    status: "DELIVERED",
+    kitchenTickets: [comanda(ha(50)), { ...comanda(ha(30)), id: "k2" }],
+  });
+  assert.deepEqual(situacao(await linha(daCasa)), { tone: "neutral", text: "15:48" });
+  const doIfood = pedido({
+    status: "DELIVERED",
+    channelLink: { externalStatus: "CON" },
+    kitchenTickets: [comanda(ha(30))],
+  });
+  assert.deepEqual(situacao(await linha(doIfood)), { tone: "neutral", text: "Concluído · 15:48" });
+  // Com comanda ainda nao entregue: so "Concluido", sem hora inventada.
+  assert.deepEqual(
+    situacao(await linha({ ...daCasa, kitchenTickets: [comanda(null)] })),
+    { tone: "neutral", text: "Concluído" },
+  );
+  // SEM PRODUCAO (nenhuma comanda): nasce concluido no envio, e a hora e o
+  // `sentAt` (enviado ha 12 min = 16:06). Sem nem ele: so "Concluido".
+  assert.deepEqual(
+    situacao(await linha({ ...daCasa, kitchenTickets: [], sentAt: ha(12) })),
+    { tone: "neutral", text: "16:06" },
+  );
+  assert.deepEqual(
+    situacao(await linha({ ...daCasa, kitchenTickets: [], sentAt: null })),
+    { tone: "neutral", text: "Concluído" },
+  );
+  // Cancelado: "Cancelado", sem hora, mesmo com comanda entregue.
+  const cancelado = await linha({ ...daCasa, status: "CANCELLED" });
+  assert.deepEqual(situacao(cancelado), { tone: "neutral", text: "Cancelado" });
+  assert.doesNotMatch(semTags(cancelado), /\d{2}:\d{2}/);
 });
 
 test("L8 (D5): o pedido do link agendado diz 'abre às HH:MM' com o promotesAt; sem ele, a hora combinada", async () => {

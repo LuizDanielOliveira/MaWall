@@ -28,6 +28,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -62,18 +63,26 @@ import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { useComandaPrint } from "./comanda-print-motion";
+import { orderLinkPaymentStamp, orderLinkStampText } from "./link-payment";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderTimeline } from "./OrderTimeline";
 import { orderIsCancellable, orderIsEditable } from "./order-edit";
 import {
   leadClockParts,
+  leadToneOf,
+  situationClockOf,
   orderReadyAt,
   sinceText,
   type ClockParts,
 } from "./order-clock";
 import { orderPath } from "./order-path";
-import { orderDisputeOf, orderGroup, orderNextAction } from "./orders-next-action";
+import {
+  delaySpeechOf,
+  orderDisputeOf,
+  orderGroup,
+  orderNextAction,
+} from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
 // O texto novo da coluna da acao ("Responda em") mora na parte da rota.
 import "./orders-queue-locale";
@@ -99,6 +108,40 @@ const BillReceivedLine = lazy(
 /** Quantos itens a comanda mostra antes do "+N itens". */
 const ITEMS_ON_PAPER = 4;
 
+/*
+ * TELA BAIXA (PR 3.4, decisao A4 do dono, 13/11/2026): ate 819 px de
+ * altura, com 1280 px ou mais de largura, o papel mostra 3 itens e anuncia o
+ * resto, quando o resto e de 2 itens ou mais ("+1 item" mede o mesmo que a
+ * linha que ele esconde). A mesma consulta das folhas (orders-v3.css e
+ * orders-workbench.css; o contrato da faixa unica compara as tres).
+ */
+const SHORT_SCREEN_QUERY = "(min-width: 1280px) and (max-height: 819px)";
+const ITEMS_ON_SHORT_PAPER = 3;
+/** Um `MediaQueryList` por janela: o detalhe re-renderiza a cada segundo. */
+let shortScreenList: { win: Window; list: MediaQueryList } | null = null;
+function shortScreenQuery(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+    return null;
+  if (shortScreenList?.win !== window)
+    shortScreenList = { win: window, list: window.matchMedia(SHORT_SCREEN_QUERY) };
+  return shortScreenList.list;
+}
+function subscribeShortScreen(onChange: () => void) {
+  const query = shortScreenQuery();
+  if (!query) return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+function readShortScreen() {
+  return shortScreenQuery()?.matches ?? false;
+}
+/** Quantos itens o papel mostra fechado. */
+function itemsOnPaper(total: number, shortScreen: boolean): number {
+  if (!shortScreen) return ITEMS_ON_PAPER;
+  return total - ITEMS_ON_SHORT_PAPER >= 2 ? ITEMS_ON_SHORT_PAPER : ITEMS_ON_PAPER;
+}
+const readShortScreenOnServer = () => false;
+
 /** Conta de balcao e retirada que ainda espera pagamento (#21). */
 const RECEIVABLE_BILL = new Set(["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID"]);
 import {
@@ -112,6 +155,7 @@ import {
   getOrderScheduledStart,
   getOrderTableLabel,
   getOrderTotalCents,
+  isOrderCritical,
   isOrderLate,
   orderChannelLabel,
   orderStatusLabel,
@@ -631,6 +675,11 @@ export function OrderDetailPanel({
   // A comanda mostra quatro itens e ANUNCIA o resto ("+N itens"); aberta,
   // a coluna da comanda rola. Por pedido: trocar de pedido fecha a lista.
   const [itemsExpanded, setItemsExpanded] = useState(false);
+  const shortScreen = useSyncExternalStore(
+    subscribeShortScreen,
+    readShortScreen,
+    readShortScreenOnServer,
+  );
 
   const orderId = order?.id ?? null;
   useEffect(() => {
@@ -1252,11 +1301,25 @@ export function OrderDetailPanel({
       ticket.kitchenStation?.type === "BAR" &&
       LIVE_TICKET_STATUSES.has(ticket.status),
   );
+  // Pedido da LOJA ONLINE: como foi pago, lido do ticket (PR S2). `null` = o
+  // carimbo de hoje (situacao da conta ou CANCELADO). A regra e o texto moram
+  // em `link-payment.ts`, a mesma do ticket antes do aceite.
+  const linkStamp = orderLinkPaymentStamp({
+    linkPayment: order.linkPayment,
+    bill,
+    cancelled: order.status === "CANCELLED",
+    channel: order.channel,
+  });
+  const linkStampText = linkStamp
+    ? orderLinkStampText(linkStamp, t, formatOrderMoney)
+    : null;
   // Balcao e retirada que ficaram a receber ("Cobrar depois", recebimento
   // que falhou): o "Receber" leva a conta em Contas (#21). Mesa paga na mesa;
-  // entrega, na porta.
+  // entrega, na porta. Pago no link e a conta ainda sem o registro: nada de
+  // "Receber" ao lado do "conferir no caixa" (seria cobrar duas vezes).
   const receivable =
     onOpenBill &&
+    linkStamp?.kind !== "PAID_UNSETTLED" &&
     !table &&
     order.bill &&
     order.channel !== "DELIVERY" &&
@@ -1657,7 +1720,9 @@ export function OrderDetailPanel({
 
   // OS ITENS DA COMANDA: quatro linhas e o resto anunciado, nunca cortado.
   const allItems = order.items ?? [];
-  const itemsShown = itemsExpanded ? allItems : allItems.slice(0, ITEMS_ON_PAPER);
+  const itemsShown = itemsExpanded
+    ? allItems
+    : allItems.slice(0, itemsOnPaper(allItems.length, shortScreen));
   const itemsHidden = allItems.length - itemsShown.length;
   // Todos os itens na mesma situacao: o selo por item ("Enviado") repetiria
   // o caminho do pedido em cada linha. So quando divergem ele diz algo.
@@ -1794,12 +1859,7 @@ export function OrderDetailPanel({
     order.origin === "PUBLIC_LINK" && order.channel === "DELIVERY";
   const awaitingStorefrontDispatch =
     storefrontDelivery && nextAction.kind === "awaitDispatch";
-  const situationClock =
-    nextAction.kind === "noRun" && nextActionInput.arrivedAt
-      ? { kind: "since" as const, at: nextActionInput.arrivedAt }
-      : awaitingStorefrontDispatch && !nextAction.clock && nextActionInput.readyAt
-        ? { kind: "readySince" as const, at: nextActionInput.readyAt }
-        : null;
+  const situationClock = situationClockOf(nextAction, nextActionInput);
   const noRunNotice =
     nextAction.kind === "noRun" && noRunDismissedFor !== order.id;
   // O atalho da Central de Rotas: a loja online sem corrida ou esperando o
@@ -1818,10 +1878,11 @@ export function OrderDetailPanel({
     consumerCancellation: null,
   });
   const readyToLeave = groupWithoutDecision === "prontos";
-  // EM ROTA o pedido ja saiu da loja: o atraso deixa de falar, na coluna como
-  // na linha (`situationOutranksDelay`). "Saiu ha 8 min" em vermelho, ou a
-  // linha "Atrasado", apontavam um problema que a loja ja nao resolve.
-  const lateSpeaks = orderLate && groupWithoutDecision !== "rota";
+  // "ATRASADO" PELA MESMA REGRA DA LINHA DA FILA (`delaySpeechOf`). Em rota o
+  // atraso cala; "Sem corrida", "Falta despachar" e o "Pronto ha" falam no
+  // lugar da palavra. Duas regras deixavam a linha e a coluna discordarem.
+  const delaySpeech = delaySpeechOf(nextActionInput);
+  const lateSpeaks = delaySpeech === "word";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
   const nextClock = leadClockParts(
@@ -1840,8 +1901,13 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && lateSpeaks
-          ? { ...nextClock, tone: "danger" }
+        : nextClock
+          ? {
+              ...nextClock,
+              // O MESMO tom da linha da fila (`leadToneOf`): o do relogio,
+              // subido pelo atraso.
+              tone: leadToneOf(nextAction, nextActionInput, clockNow),
+            }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
   // da coluna: vira linha de alerta, com o texto da fila. So a PALAVRA e
@@ -2218,6 +2284,10 @@ export function OrderDetailPanel({
                     <span className="order-stamp" data-tone="danger">
                       {orderStatusLabel(t, "CANCELLED")}
                     </span>
+                  ) : linkStampText?.stamp ? (
+                    <span className="order-stamp" data-tone={linkStampText.tone}>
+                      {linkStampText.stamp}
+                    </span>
                   ) : bill ? (
                     <span
                       className="order-stamp"
@@ -2242,6 +2312,13 @@ export function OrderDetailPanel({
                         agreed={receivedPayments.length > 0}
                       />
                     </Suspense>
+                  )}
+                  {/* O pedido do link: a forma, o troco ou a ressalva, no
+                      lugar da linha da forma do pedido do painel. */}
+                  {linkStampText && (
+                    <span className="order-comanda-pay-note" data-link-pay={linkStamp?.kind}>
+                      {linkStampText.note}
+                    </span>
                   )}
                   {bill && (
                     <span className="order-comanda-pay-note">
@@ -2654,6 +2731,17 @@ export function OrderDetailPanel({
               <div className="order-action-lead" data-tone={leadClock.tone}>
                 <span className="order-action-eyebrow">{t(leadClock.eyebrowKey)}</span>
                 <strong className="order-action-big">{leadClock.value}</strong>
+                {/* O tom veio do atraso: a palavra tambem, para o leitor de
+                    tela. Nunca o atraso so por cor (nada de regiao viva). */}
+                {delaySpeech !== "silent" ? (
+                  <span className="sr-only">
+                    {t(
+                      isOrderCritical(order, clockNow)
+                        ? "orders.card.critical"
+                        : "orders.card.late",
+                    )}
+                  </span>
+                ) : null}
               </div>
             )}
             {/* LOJA ONLINE SEM CORRIDA (3a): o aviso pede o "Entendi". O

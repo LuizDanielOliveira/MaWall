@@ -31,11 +31,30 @@ const enUSOrdersQueue = {
       scheduledFor: "Scheduled for",
       stampPaid: "PAID VIA LINK",
       stampCollect: "COLLECT {{amount}}",
+      stampPending: "PAYMENT PENDING",
+      pendingNote: "{{method}} via link: the payment has not come in yet.",
       rejectTitle: "Reject {{name}}'s order?",
       rejectNote:
         "The customer sees the rejection on the order tracking page. The reason is recorded.",
       acceptFailed: "Could not accept the order. Try again.",
       rejectFailed: "Could not reject the order. Try again.",
+    },
+    linkPay: {
+      method: {
+        cash: "Cash",
+        card: "Card",
+        pix: "Pix",
+        voucher: "Voucher",
+      },
+      where: {
+        delivery: "on delivery",
+        pickup: "at pickup",
+      },
+      paidNote: "{{method}} — already paid via link",
+      paidUnsettledNote: "Already paid via link. Do not charge again.",
+      pendingNote: "{{method}} via link: the payment has not come in yet.",
+      collectNote: "{{method}} {{where}}.",
+      collectNoteChange: "{{method}} {{where}}. Change for {{tendered}} — bring {{change}}.",
     },
   },
 } as const;

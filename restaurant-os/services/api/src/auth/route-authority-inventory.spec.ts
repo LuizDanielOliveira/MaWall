@@ -1222,6 +1222,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /webhook-endpoints | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
   'POST /webhook-endpoints/:id/signing-secret/rotate | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
   'POST /webhook-endpoints/deliveries/:id/replay | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
+  'POST /webhooks/providers/99food | PUBLIC',
   'POST /webhooks/providers/ifood | PUBLIC',
   'POST /webhooks/providers/ifood/:publicId | PUBLIC',
   'PUT /bills/:id/splits | bill.payment.register',

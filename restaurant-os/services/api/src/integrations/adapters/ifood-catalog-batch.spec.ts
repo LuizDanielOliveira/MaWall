@@ -32,6 +32,8 @@ function harness(
   input: {
     items?: Array<Record<string, unknown>>;
     accepted?: HttpResponse;
+    /** The partner applies the PATCH to what later reads return. */
+    applyPatches?: boolean;
     settled?: HttpResponse;
     patchError?: Error;
     pollError?: Error;
@@ -55,6 +57,18 @@ function harness(
       return { status: 200, body: { accessToken: 'token', expiresIn: 3600 } };
     if (req.method === 'PATCH') {
       if (input.patchError) throw input.patchError;
+      if (input.applyPatches) {
+        const body = JSON.parse(req.body ?? '{}') as {
+          itemId: string;
+          status?: string;
+          price?: { value: number };
+        };
+        for (const item of items)
+          if (item.id === body.itemId) {
+            if (body.status) item.status = body.status;
+            if (body.price) item.price = body.price;
+          }
+      }
       return (
         input.accepted ?? { status: 202, body: { batchId: 'partner-batch' } }
       );
@@ -109,7 +123,7 @@ describe('iFood catalog real bulk contract', () => {
     const h = harness();
     await h.adapter.sendCatalogBatch(context, commands());
     h.items[0].externalCode = 'imported-local-code';
-    h.items[0].productId = 'new-product-id';
+    h.items[0].id = 'new-item-id';
     await h.adapter.sendCatalogBatch(context, [
       {
         ...commands()[0],
@@ -122,9 +136,10 @@ describe('iFood catalog real bulk contract', () => {
       },
     ]);
     const patches = h.calls.filter((call) => call.method === 'PATCH');
-    expect(patches).toHaveLength(2);
-    expect(JSON.parse(patches[1].body!)).toEqual({
-      prices: [{ productId: 'new-product-id', price: 26.5 }],
+    expect(patches).toHaveLength(3);
+    expect(JSON.parse(patches[2].body!)).toEqual({
+      itemId: 'new-item-id',
+      price: { value: 26.5 },
     });
     expect(
       h.calls.filter((call) => call.url.endsWith('/catalogs')),
@@ -155,8 +170,8 @@ describe('iFood catalog real bulk contract', () => {
       payload: { priceCents: 1500, publicationCommandId: 'parent-put' },
     });
     const patches = h.calls.filter((call) => call.method === 'PATCH');
-    expect(patches).toHaveLength(2);
-    expect(JSON.parse(patches[1].body!)).toEqual({
+    expect(patches).toHaveLength(3);
+    expect(JSON.parse(patches[2].body!)).toEqual({
       optionId: 'new-option',
       price: { value: 15 },
     });
@@ -170,7 +185,7 @@ describe('iFood catalog real bulk contract', () => {
       const h = harness();
       await h.adapter.sendCatalogBatch(context, commands());
       h.items.forEach((item, i) => {
-        item.productId = `new-product-${i}`;
+        item.id = `new-item-${i}`;
       });
       const changedContext =
         change === 'merchant'
@@ -178,14 +193,14 @@ describe('iFood catalog real bulk contract', () => {
           : { ...context, executionRevision: 2 };
       await h.adapter.sendCatalogBatch(changedContext, commands());
       const patches = h.calls.filter((call) => call.method === 'PATCH');
-      expect(JSON.parse(patches[1].body!)).toEqual({
-        prices: [
-          { productId: 'new-product-0', price: 26.5 },
-          { productId: 'new-product-1', price: 26.5 },
-        ],
-      });
+      expect(
+        patches.slice(2).map((call) => JSON.parse(call.body!) as unknown),
+      ).toEqual([
+        { itemId: 'new-item-0', price: { value: 26.5 } },
+        { itemId: 'new-item-1', price: { value: 26.5 } },
+      ]);
       if (change === 'merchant')
-        expect(patches[1].url).toContain('/merchants/new-merchant/');
+        expect(patches[2].url).toContain('/merchants/new-merchant/');
       expect(
         h.calls.filter((call) => call.url.endsWith('/catalogs')),
       ).toHaveLength(2);
@@ -203,13 +218,13 @@ describe('iFood catalog real bulk contract', () => {
     }));
     await h.adapter.sendCatalogBatch(context, successor);
     const patches = h.calls.filter((call) => call.method === 'PATCH');
-    expect(patches).toHaveLength(2);
-    expect(JSON.parse(patches[1].body!)).toEqual({
-      prices: [
-        { productId: 'product-a', price: 10 },
-        { productId: 'product-b', price: 10 },
-      ],
-    });
+    expect(patches).toHaveLength(4);
+    expect(
+      patches.slice(2).map((call) => JSON.parse(call.body!) as unknown),
+    ).toEqual([
+      { itemId: 'item-a', price: { value: 10 } },
+      { itemId: 'item-b', price: { value: 10 } },
+    ]);
   });
 
   it('sends resume after an externally resolved pause despite the old option cache', async () => {
@@ -295,6 +310,16 @@ describe('iFood catalog real bulk contract', () => {
           receipt: {
             batchId: 'partner-batch',
             resourceId: 'option-a',
+            expectedValue:
+              type === 'UPDATE_CATALOG_OPTION_PRICE'
+                ? { target: 'OPTION', priceCents: 2650 }
+                : {
+                    target: 'OPTION',
+                    status:
+                      type === 'PAUSE_CATALOG_OPTION'
+                        ? 'UNAVAILABLE'
+                        : 'AVAILABLE',
+                  },
           },
         },
       ]);
@@ -351,20 +376,29 @@ describe('iFood catalog real bulk contract', () => {
   });
   it('persists accepted handles before GET, including a lost confirmation response', async () => {
     const h = harness({ pollError: new Error('lost response') });
-    const onAccepted = jest.fn((receipts) => {
-      expect(h.calls.some((call) => call.url.includes('/batch/'))).toBe(false);
-      expect(receipts).toEqual(
-        ['a', 'b'].map((id) => ({
-          idempotencyKey: `command-${id}`,
-          receipt: { batchId: 'partner-batch', resourceId: `product-${id}` },
-        })),
-      );
+    const polls = () =>
+      h.calls.filter((call) => call.url.includes('/batch/')).length;
+    const seen: unknown[] = [];
+    const onAccepted = jest.fn((receipts: unknown[]) => {
+      // Each receipt is durable before ITS confirmation read.
+      expect(polls()).toBe(seen.length);
+      seen.push(...receipts);
       return Promise.resolve();
     });
     const results = await h.adapter.sendCatalogBatch(context, commands(), {
       onAccepted,
     });
-    expect(onAccepted).toHaveBeenCalledTimes(1);
+    expect(onAccepted).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual(
+      ['a', 'b'].map((id) => ({
+        idempotencyKey: `command-${id}`,
+        receipt: {
+          batchId: 'partner-batch',
+          resourceId: `item-${id}`,
+          expectedValue: { target: 'ITEM', priceCents: 2650 },
+        },
+      })),
+    );
     expect(
       results.every(
         (entry) =>
@@ -447,33 +481,35 @@ describe('iFood catalog real bulk contract', () => {
       1,
     );
   });
-  it('sends two actual productIds in one price PATCH and polls the accepted batch once', async () => {
+  it('sends one price PATCH per item with the partner itemId (measured 12/11/2026) and polls each accepted batch', async () => {
+    // The list body of the public guide answers 400 "PatchItemPriceDto.itemId
+    // itemId must be a UUID" on the real API.
     const h = harness();
     const result = await h.adapter.sendCatalogBatch(context, commands());
     const patches = h.calls.filter((call) => call.method === 'PATCH');
-    expect(patches).toHaveLength(1);
-    expect(patches[0].url.endsWith('/merchants/merchant/items/price')).toBe(
-      true,
-    );
-    expect(JSON.parse(patches[0].body!)).toEqual({
-      prices: [
-        { productId: 'product-a', price: 26.5 },
-        { productId: 'product-b', price: 26.5 },
-      ],
-    });
+    expect(patches).toHaveLength(2);
+    expect(
+      patches.every((call) =>
+        call.url.endsWith('/merchants/merchant/items/price'),
+      ),
+    ).toBe(true);
+    expect(patches.map((call) => JSON.parse(call.body!) as unknown)).toEqual([
+      { itemId: 'item-a', price: { value: 26.5 } },
+      { itemId: 'item-b', price: { value: 26.5 } },
+    ]);
     expect(h.calls.filter((call) => call.url.includes('/batch/'))).toHaveLength(
-      1,
+      2,
     );
     expect(result.map((entry) => entry.outcome.kind)).toEqual([
       'SUCCESS',
       'SUCCESS',
     ]);
     await h.adapter.sendCatalogBatch(context, commands());
-    expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
+    expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(4);
   });
 
   it.each(['PAUSE_CATALOG_ITEM', 'RESUME_CATALOG_ITEM'] as const)(
-    'uses item IDs in one %s PATCH',
+    'uses the partner itemId in each %s PATCH',
     async (type) => {
       const h = harness();
       if (type === 'RESUME_CATALOG_ITEM')
@@ -482,14 +518,16 @@ describe('iFood catalog real bulk contract', () => {
         });
       await h.adapter.sendCatalogBatch(context, commands(type));
       const patches = h.calls.filter((call) => call.method === 'PATCH');
-      expect(patches).toHaveLength(1);
-      expect(patches[0].url.endsWith('/items/status')).toBe(true);
-      expect(JSON.parse(patches[0].body!)).toEqual({
-        items: ['a', 'b'].map((id) => ({
-          id: `item-${id}`,
+      expect(patches).toHaveLength(2);
+      expect(patches.every((call) => call.url.endsWith('/items/status'))).toBe(
+        true,
+      );
+      expect(patches.map((call) => JSON.parse(call.body!) as unknown)).toEqual(
+        ['a', 'b'].map((id) => ({
+          itemId: `item-${id}`,
           status: type === 'PAUSE_CATALOG_ITEM' ? 'UNAVAILABLE' : 'AVAILABLE',
         })),
-      });
+      );
     },
   );
 
@@ -500,9 +538,9 @@ describe('iFood catalog real bulk contract', () => {
         body: {
           batchStatus: 'COMPLETED',
           results: [
-            { resourceId: 'product-a', result: 'SUCCESS' },
+            { resourceId: 'item-a', result: 'SUCCESS' },
             {
-              resourceId: 'product-b',
+              resourceId: 'item-b',
               result: 'ERROR',
               message: 'invalid price',
             },
@@ -517,25 +555,25 @@ describe('iFood catalog real bulk contract', () => {
     ]);
     await h.adapter.sendCatalogBatch(context, commands());
     const patches = h.calls.filter((call) => call.method === 'PATCH');
-    expect(JSON.parse(patches[1].body!)).toEqual({
-      prices: [
-        { productId: 'product-a', price: 26.5 },
-        { productId: 'product-b', price: 26.5 },
-      ],
-    });
+    expect(
+      patches.slice(2).map((call) => JSON.parse(call.body!) as unknown),
+    ).toEqual([
+      { itemId: 'item-a', price: { value: 26.5 } },
+      { itemId: 'item-b', price: { value: 26.5 } },
+    ]);
   });
 
   it.each(
     [
       [],
-      [{ resourceId: 'product-a', result: 'SUCCESS' }],
-      [
-        { resourceId: 'product-a', result: 'SUCCESS' },
-        { resourceId: 'product-a', result: 'SUCCESS' },
-      ],
+      [{ resourceId: 'item-a', result: 'SUCCESS' }],
       [
         { resourceId: 'item-a', result: 'SUCCESS' },
-        { resourceId: 'item-b', result: 'SUCCESS' },
+        { resourceId: 'item-a', result: 'SUCCESS' },
+      ],
+      [
+        { resourceId: 'product-a', result: 'SUCCESS' },
+        { resourceId: 'product-b', result: 'SUCCESS' },
       ],
     ].map((results) => ({ results })),
   )(
@@ -560,10 +598,10 @@ describe('iFood catalog real bulk contract', () => {
     },
   );
 
-  it('never invents productId from itemId or local externalCode', async () => {
+  it('never invents the partner itemId from productId or local externalCode', async () => {
     const h = harness();
     h.items.forEach((item) => {
-      delete item.productId;
+      delete item.id;
     });
     const result = await h.adapter.sendCatalogBatch(context, commands());
     expect(result.every((entry) => entry.outcome.kind === 'PERMANENT')).toBe(
@@ -574,7 +612,7 @@ describe('iFood catalog real bulk contract', () => {
 
   it('rejects ambiguous partner identities before writing them', async () => {
     const h = harness();
-    h.items[1].productId = h.items[0].productId;
+    h.items[1].id = h.items[0].id;
     const result = await h.adapter.sendCatalogBatch(context, commands());
     expect(result.every((entry) => entry.outcome.kind === 'PERMANENT')).toBe(
       true,
@@ -583,30 +621,78 @@ describe('iFood catalog real bulk contract', () => {
   });
 
   it.each([204, 200])(
-    'treats HTTP %s without batch identity as unknown, without endpoint fallback',
+    'HTTP %s without batch identity stays unknown while a fresh read does not show the value, without endpoint fallback',
     async (status) => {
       const h = harness({ accepted: { status, body: null } });
       const result = await h.adapter.sendCatalogBatch(context, commands());
       expect(result.every((entry) => entry.outcome.kind === 'UNKNOWN')).toBe(
         true,
       );
-      expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+      const patches = h.calls.filter((call) => call.method === 'PATCH');
+      expect(patches).toHaveLength(2);
+      expect(patches.every((call) => call.url.endsWith('/items/price'))).toBe(
+        true,
+      );
+      expect(h.calls.some((call) => call.url.includes('/batch/'))).toBe(false);
+    },
+  );
+
+  it.each(['UPDATE_CATALOG_ITEM_PRICE', 'PAUSE_CATALOG_ITEM'] as const)(
+    'a %s answered without batch is confirmed only by a fresh catalog read (measured 12/11/2026)',
+    async (type) => {
+      const h = harness({
+        accepted: { status: 200, body: null },
+        applyPatches: true,
+      });
+      // The real listing always carries optionGroups; without it the read
+      // is incomplete evidence and proves nothing.
+      for (const item of h.items) item.optionGroups = [];
+      const accepted: unknown[] = [];
+      const result = await h.adapter.sendCatalogBatch(context, commands(type), {
+        onAccepted: (receipts) => {
+          accepted.push(...receipts);
+          return Promise.resolve();
+        },
+      });
+      expect(result.map((entry) => entry.outcome)).toEqual(
+        ['a', 'b'].map((id) => ({
+          kind: 'SUCCESS',
+          providerRef: `IFOOD_PATCH_ITEM_SYNC:item-${id}`,
+        })),
+      );
+      expect(accepted).toHaveLength(2);
+      // The stored receipt alone lets recovery prove it later, GET-only.
+      const before = h.calls.length;
+      const again = await h.adapter.reconcileCatalogBatch(context, [
+        accepted[0] as Parameters<
+          IfoodAdapter['reconcileCatalogBatch']
+        >[1][number],
+      ]);
+      expect(again[0].outcome.kind).toBe('SUCCESS');
+      expect(
+        h.calls.slice(before).every((call) => call.method !== 'PATCH'),
+      ).toBe(true);
     },
   );
 
   it.each([
-    [429, 'TRANSIENT'],
-    [503, 'UNKNOWN'],
-    [400, 'PERMANENT'],
+    [429, 'TRANSIENT', 'TRANSIENT', 1],
+    // The first item reached the partner and is uncertain; the second was
+    // never sent, so it can simply be retried.
+    [503, 'UNKNOWN', 'TRANSIENT', 1],
+    [400, 'PERMANENT', 'PERMANENT', 2],
   ] as const)(
-    'preserves retry classification of HTTP %s',
-    async (status, expected) => {
+    'preserves retry classification of HTTP %s per resource',
+    async (status, first, second, sent) => {
       const h = harness({ accepted: { status, body: {} } });
       const result = await h.adapter.sendCatalogBatch(context, commands());
       expect(result.map((entry) => entry.outcome.kind)).toEqual([
-        expected,
-        expected,
+        first,
+        second,
       ]);
+      expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(
+        sent,
+      );
     },
   );
 
@@ -631,7 +717,7 @@ describe('iFood catalog real bulk contract', () => {
       'UNKNOWN',
       'UNKNOWN',
     ]);
-    expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+    expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
   });
 
   it('rechecks production authorization on the PATCH even after catalog reads were permitted', async () => {

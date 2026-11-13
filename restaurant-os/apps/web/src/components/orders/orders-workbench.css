@@ -16,7 +16,10 @@
    duas faixas dela logo embaixo, sem respiro. Faixa 1: as abas a esquerda; a
    pilula da loja, Retomar e o Novo pedido a direita. Faixa 2: a busca, a
    origem e os icones (filtros, atualizar, mais). Um fio, e as tres colunas.
-   A partir de 1680 px as duas viram uma so. A ordem do DOM e a da leitura. */
+   A partir de 1680 px as duas viram uma so; de 1366 a 1679 px tambem, com a
+   busca como icone (PR 3.4, abaixo). A ordem do DOM (abas, busca, origem,
+   icones, acoes) e a da leitura na faixa unica; nas duas faixas a grade poe
+   as acoes no alto, entao ali o Tab passa pela faixa 2 antes delas. */
 
 /* O respiro do conteudo e da casa (34 px em 1366); nesta tela a altura e das
    colunas. Em cima ele sai (a faixa 1 encosta na barra do sistema) e embaixo
@@ -121,11 +124,20 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text-muted);
+  /* PR 3.4: tres algarismos reservados, com ou sem numero (a caixa existe
+     vazia enquanto a contagem carrega): a aba nao muda de largura com o
+     dado, e a faixa unica nao pula entre uma e duas linhas. */
+  min-inline-size: 3ch;
 }
 
 /* O QUE PEDE VOCE, visto de qualquer aba: so um ponto no tom de perigo (a
-   soma de aceite, disputa e atraso podia contar um pedido duas vezes). */
+   soma de aceite, disputa e atraso podia contar um pedido duas vezes). PR
+   3.4: o ponto e um selo no canto da aba, fora do fluxo, para ela nao
+   alargar quando ele acende. */
 .orders-workbench .orders-tab-attention {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-end: 3px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -353,8 +365,14 @@
 .orders-workbench .orders-tools-popover .orders-live {
   justify-self: start;
 }
+/* PR 3.4: o numero do Filtros e um selo no canto do botao, fora do fluxo: o
+   "1" nao empurra a origem 4 px para o lado. */
 .orders-workbench .orders-filter-count {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
   font: 650 0.6875rem var(--op-mono);
+  line-height: 1;
 }
 .orders-workbench .orders-active-filters {
   grid-column: 1 / -1;
@@ -763,6 +781,146 @@
   max-inline-size: 42ch;
   font-size: 0.875rem;
   line-height: 1.45;
+}
+
+/* A BUSCA COMO ICONE (PR 3.4, decisao A1 do dono, 13/11/2026): o botao so
+   existe na faixa unica de 1366 a 1679 px (abaixo). Fora dela o campo esta
+   sempre aberto, como sempre esteve. */
+.orders-workbench .orders-search-toggle {
+  display: none;
+}
+.orders-workbench .orders-search-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* A FAIXA UNICA DE 1366 A 1679 px (PR 3.4, decisao A1 do dono, 13/11/2026).
+   A barra do sistema mais as duas faixas da rota custavam 44 px de altura que
+   faltavam nas telas baixas. Para tudo caber numa linha so: a busca vira um
+   icone que abre o campo, a origem perde os numeros a vista, e os respiros
+   das abas, da origem, da pilula e do Novo pedido apertam. Todos os rotulos
+   continuam a vista.
+
+   POR QUE DE 1366 E NAO DE 1280: medido no estado normal da loja
+   ("Recebendo pedidos", ponto de atencao, contagens de 3 algarismos), a
+   faixa nao cabe em 1280-1365. Ali a barra fica em duas faixas POR DESENHO
+   (a grade de sempre), estavel, em vez de uma faixa que quebra conforme o
+   dado.
+
+   A PILULA LONGA E O "RETOMAR" ("Loja pausada ate 20:30", "Retomar (2)"):
+   a barra vai a duas linhas de proposito, na ordem de antes: abas e acoes em
+   cima, a lupa, a origem e os icones embaixo, a esquerda (`::after` e a quebra;
+   `--orders-cluster-order` leva o grupo para depois dela).
+
+   O campo aberto ganha a linha dele, ate 30rem, a esquerda; os chips do
+   recorte sentam ao lado dele. Com texto, o campo nao se esconde (o toolbar
+   publica `data-search="open"`). O `wrap` fica como rede: nada estoura a
+   janela. */
+@media (min-width: 1366px) and (max-width: 1679.98px) {
+  .orders-workbench .orders-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
+  }
+  .orders-workbench .orders-toolbar:has(.orders-resume-held),
+  .orders-workbench .orders-toolbar:has(.orders-store-dot[data-state="paused"]) {
+    --orders-cluster-order: 4;
+    --orders-band-break: block;
+  }
+  .orders-workbench .orders-toolbar::after {
+    content: "";
+    display: var(--orders-band-break, none);
+    flex: 0 0 100%;
+    order: 3;
+  }
+  .orders-workbench .orders-toolbar > .orders-tabs {
+    flex: 1 0 auto;
+  }
+  .orders-workbench .orders-tab {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .orders-workbench .orders-tab::before {
+    inset-inline: 10px;
+  }
+  .orders-workbench .orders-toolbar > .orders-search-toggle,
+  .orders-workbench .orders-toolbar > .orders-origin-seg,
+  .orders-workbench .orders-toolbar > .orders-filters,
+  .orders-workbench .orders-toolbar > .orders-refresh-button,
+  .orders-workbench .orders-toolbar > .orders-toolbar-tools {
+    order: var(--orders-cluster-order, 0);
+  }
+  .orders-workbench .orders-search-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ros-text-soft);
+    cursor: pointer;
+  }
+  .orders-workbench .orders-search-toggle:hover,
+  .orders-workbench .orders-search-toggle[aria-expanded="true"] {
+    color: var(--ros-text);
+  }
+  .orders-workbench .orders-search-toggle[aria-expanded="true"] {
+    border-color: var(--ros-border);
+    background: var(--orders-soft, var(--ros-surface));
+  }
+  .orders-workbench .orders-toolbar:not([data-search="open"]) > .orders-search {
+    display: none;
+  }
+  .orders-workbench .orders-toolbar > .orders-search {
+    order: 5;
+    flex: 0 1 30rem;
+    margin: 0 12px 0 0;
+  }
+  .orders-workbench .orders-toolbar-actions {
+    order: 1;
+    margin-inline-start: auto;
+    padding-inline-start: 8px;
+  }
+  .orders-workbench .orders-active-filters {
+    order: 6;
+  }
+  .orders-workbench .orders-toolbar[data-search="open"] > .orders-active-filters {
+    flex: 1 1 0;
+    padding-block-end: 0;
+  }
+  .orders-workbench .orders-origin-option {
+    padding-inline: 8px;
+  }
+  .orders-workbench .orders-store > summary {
+    padding-inline: 12px;
+  }
+  .orders-workbench .orders-new-delivery {
+    padding-inline: 14px;
+  }
+  /* Sem os numeros a vista: so o olho perde. O numero continua no nome do
+     botao para o leitor de tela (o mesmo recorte do B7 do papel), entao o
+     que ele le continua verdade. O ponto da origem fica. */
+  .orders-workbench .orders-origin-count {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* A COMANDA EM TELA BAIXA (PR 3.4, decisao A4 do dono, 13/11/2026): ate 819
+   px de altura o pe da coluna da comanda encolhe junto com o papel
+   (orders-v3.css, mesmo intervalo). Com 820 px ou mais, nada muda. */
+@media (min-width: 1280px) and (max-height: 819px) {
+  .orders-workbench .order-comanda {
+    padding-block-end: 0.75rem;
+  }
 }
 
 /* Tela larga: as duas faixas do cabecalho viram uma so (cabe a partir de
