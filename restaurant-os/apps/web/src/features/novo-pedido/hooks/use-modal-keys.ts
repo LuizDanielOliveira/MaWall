@@ -45,6 +45,8 @@ export function useModalKeys(input: {
   onSubmit: (stamp: number) => void;
   /** O "Adicionar" recem-tocado: onde estava e quando (o 2o toque nao vale). */
   addGuard?: () => AddGuard | null;
+  /** Comanda viva: F2 abre o "para quem" (o passo 1 da Entrega e da Mesa). */
+  onClient?: () => void;
 }) {
   const latest = useRef(input);
   latest.current = input;
@@ -106,7 +108,13 @@ export function useModalKeys(input: {
         current.onSearch();
         return;
       }
-      if (!typing && (event.key === "PageDown" || event.key === "PageUp")) {
+      if (event.key === "F2" && !mod && !event.altKey && current.onClient) {
+        stop();
+        current.onClient();
+        return;
+      }
+      // As linhas da comanda rolam sozinhas (Comanda viva): ali o PgUp/PgDn e delas.
+      if (!typing && (event.key === "PageDown" || event.key === "PageUp") && !target?.closest(".np-lines")) {
         stop();
         current.bridge.current?.page?.(event.key === "PageDown" ? 1 : -1);
         return;

@@ -60,6 +60,8 @@ const NEW_SOURCES = [
   "../features/novo-pedido/model/catalog-board.ts",
   "../features/novo-pedido/ui/Builder.tsx",
   "../features/novo-pedido/ui/Sacola.tsx",
+  "../features/novo-pedido/ui/Comanda.tsx",
+  "../features/novo-pedido/ui/Folha.tsx",
   "../features/novo-pedido/ui/Conferir.tsx",
   "../features/novo-pedido/ui/bits.tsx",
   "../features/novo-pedido/ui/rove.ts",

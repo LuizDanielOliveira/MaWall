@@ -57,7 +57,8 @@ import { swallowed } from "./ui/nudge";
 import { BrandButtons, BrandSwitchBar, CatalogSearch } from "./ui/CatalogBar";
 import { CategoryRail } from "./ui/CategoryRail";
 import { Conferir } from "./ui/Conferir";
-import { Falta, PayStatus, Primary, Sacola, PickupStep } from "./ui/Sacola";
+import { Falta, PayStatus, Primary, Sacola, PickupStep, pointToMissing } from "./ui/Sacola";
+import { Comanda } from "./ui/Comanda";
 import { payText } from "./ui/pay-text";
 import { Money, PopFrame } from "./ui/bits";
 import { roveKeys } from "./ui/rove";
@@ -203,18 +204,32 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
     // Ctrl+Enter logo depois do Ctrl+Enter que fechou a montagem (R5): a mesma
     // janela do botao principal; o envio nao vem junto.
     onSubmit: (stamp) => {
-      if (!np.act.justLeftBuild(stamp)) np.act.submit();
       // Engolido: o mesmo sinal da montagem no botao principal (B4).
-      else swallowed(document.querySelector(".np-modal .np-primary"));
+      if (np.act.justLeftBuild(stamp)) {
+        swallowed(document.querySelector(".np-modal .np-primary"));
+        return;
+      }
+      // Comanda viva: o Ctrl+Enter com algo faltando faz o mesmo que o toque
+      // no botao (balanca e acende o campo).
+      const need = np.desenhoNovo ? document.querySelector(".np-modal .np-primary[data-need]") : null;
+      np.act.submit();
+      if (need) pointToMissing(need);
     },
     addGuard: () => np.act.addGuard(),
+    // Comanda viva: F2 abre o "para quem" da Entrega e da Mesa (o passo 1).
+    onClient: () => {
+      if (np.desenhoNovo && (np.draft.channel === "entrega" || np.draft.channel === "mesa")) np.act.goClient();
+    },
   });
 
   if (!portalTarget) return null;
   const { mode, ui, draft, t } = np;
   const onMesa = draft.channel === "mesa";
-  // Retirada tem passo 1 so no modo largo, como no prototipo ("Para quem").
-  const onPickup = draft.channel === "retirada" && mode === "wide";
+  // Retirada tem passo 1 so no modo largo abaixo de 1280 px ("Para quem"); na
+  // Comanda viva o nome e o telefone moram no cartao da comanda.
+  const onPickup = draft.channel === "retirada" && mode === "wide" && !np.desenhoNovo;
+  // A comanda da direita: a Comanda viva de 1280 px para cima, a Sacola abaixo.
+  const cart = np.desenhoNovo ? <Comanda /> : <Sacola />;
   const onClient = (draft.channel === "entrega" || onMesa || onPickup) && ui.tab === "client";
   const adjustPanel = (
     <Suspense
@@ -273,8 +288,21 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
         <section className="np-col npm-col" key={`b${ui.build?.productId}${ui.build?.editKey ?? ""}`}>
           {buildBarrier(<Montagem />)}
         </section>
-        <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
-          <Sacola />
+        <aside className="np-col np-cart npk" aria-label={t("novoPedido.cart.region")}>
+          {cart}
+        </aside>
+      </div>
+    );
+  } else if (np.desenhoNovo && ui.view === "ajustes") {
+    // Comanda viva: os Ajustes sao uma folha sobre o trilho e o cardapio, com
+    // a comanda a vista ao lado (o pedaco dos Ajustes segue sob demanda).
+    body = (
+      <div className="np-body npc" data-folha="">
+        <section className="np-col npf-col" key="aj">
+          {adjustPanel}
+        </section>
+        <aside className="np-col np-cart npk" aria-label={t("novoPedido.cart.region")}>
+          {cart}
         </aside>
       </div>
     );
@@ -310,8 +338,8 @@ export default function NovoPedidoModal(props: NovoPedidoProps) {
             )}
           </div>
         </section>
-        <aside className="np-col np-cart" aria-label={t("novoPedido.cart.region")}>
-          <Sacola />
+        <aside className={np.desenhoNovo ? "np-col np-cart npk" : "np-col np-cart"} aria-label={t("novoPedido.cart.region")}>
+          {cart}
         </aside>
       </div>
     );
@@ -874,6 +902,8 @@ function Progress() {
   // "Trocar" ficam no cartao do topo da sacola (o cardapio ganha a altura).
   if (mesa && !onClient && np.desenhoNovo) return null;
   const pickup = draft.channel === "retirada";
+  // Comanda viva: a retirada nao tem passo 1 (nome e telefone no cartao da comanda).
+  if (pickup && np.desenhoNovo) return null;
   const step = mesa ? mesaStep(np) : null;
   const done = step ? step.done : pickup ? pickupWhoDone(draft) : clientDone(draft);
   const lack = step ? step.lack : pickup ? (done ? null : { code: "nameOrPhone" as const, name: "", count: 0 }) : deliveryClientMissing(draft);

@@ -1,0 +1,680 @@
+/*
+ * A COMANDA VIVA (prototipo aprovado em 13/11/2026; so de 1280 px para cima,
+ * `ui/Comanda.tsx`): a coluna da direita do Novo pedido. De cima para baixo:
+ * o cartao "para quem" (16/18 px de respiro), as linhas (que ROLAM quando nao
+ * cabem: `.np-lines`, lista branca da decisao 7) e a doca (Observacao,
+ * Ajustes e o "...", o pagamento sempre aberto, os totais com o TOTAL de
+ * ~28 px e o botao final de 50 px). Cabe a 1280 x 640 sem cortar o botao: as
+ * linhas e que cedem (e, em tela baixa, os respiros encolhem).
+ * Aqui tambem mora a FOLHA (`ui/Folha.tsx`), que cobre o trilho e o
+ * cardapio com a comanda a vista (hoje os Ajustes).
+ * So tokens da casa (tema claro e escuro e a cor da filial de graca), letra
+ * em rem, alvos de 44 px. Comentario sem acento (catraca de i18n).
+ */
+
+/* ------------------------------ a coluna ------------------------------ */
+
+.np-col.np-cart.npk {
+  gap: 0;
+  padding: 0;
+}
+
+/* Os avisos (sacola cheia, preco que mudou, Desfazer da marca, outra marca). */
+.npk > .np-box,
+.npk > .np-removed,
+.npk > .np-msg {
+  flex: none;
+  margin: 8px 12px 0;
+}
+
+/* ------------------------------ para quem ------------------------------ */
+
+.npk-who {
+  display: grid;
+  flex: none;
+  gap: 10px;
+  padding: 16px 18px;
+  border-bottom: 1px dashed var(--ros-border-strong);
+}
+
+.npk-wt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font: 700 0.75rem / 1.2 var(--ros-font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.npk-wt > svg {
+  flex: none;
+}
+
+.npk-wt b {
+  margin-left: auto;
+  color: var(--ros-text-soft);
+  font: 600 0.75rem / 1.2 var(--ros-font-ui);
+  letter-spacing: 0;
+  text-align: right;
+  text-transform: none;
+}
+
+/* Balcao: so o nome (o telefone aparece quando um numero chega); retirada:
+   nome e telefone lado a lado. */
+.np-who.npk-whof {
+  gap: 8px;
+}
+
+.npk-whof .np-row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+/* Entrega e Mesa: o resumo que abre o passo 1 (F2). */
+.npk .np-who-sum {
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-color: var(--ros-border-strong);
+  border-radius: var(--ros-radius-md);
+  box-shadow: none;
+}
+
+.npk .np-who-sum:hover:not([aria-disabled="true"]) {
+  border-color: var(--ros-brand);
+}
+
+.npk .np-who-sum b {
+  font-size: 0.9375rem;
+}
+
+.npk .np-who-sum small {
+  font-size: 0.8125rem;
+}
+
+/* Vazio: tracejado na cor da filial, com o F2. */
+.npk .np-who-sum[data-missing] {
+  border-style: dashed;
+  border-color: var(--ros-brand);
+}
+
+.npk .np-who-sum[data-missing]::before {
+  content: none;
+}
+
+.npk-code {
+  flex: none;
+  min-width: 2.5rem;
+  color: var(--ros-text);
+  font: 750 1.375rem / 1 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.np-who-sum[data-warn] .npk-code {
+  color: var(--ros-warning-strong);
+}
+
+.npk-kbd,
+.npf-esc {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 6px;
+  background: var(--np-sunk);
+  color: var(--ros-text-muted);
+  font: 600 0.75rem / 1.2 var(--ros-font-mono);
+}
+
+.npk-kbd {
+  margin-left: auto;
+}
+
+/* ------------------------------ as linhas ------------------------------ */
+
+/* Rolam quando nao cabem (decisao 7); o resto da coluna nunca rola. */
+.np-cart .np-lines.npk-lines {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 12px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Mesa: o que ja esta na conta, uma vez so (os totais nao repetem). */
+.npk-had {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-soft);
+  font: 650 0.8125rem / 1.3 var(--ros-font-ui);
+}
+
+.npk-had b {
+  flex: none;
+  color: var(--ros-text);
+  font-weight: 750;
+}
+
+/* A linha: - qtd + | nome, escolhas e o Alterar | valor. */
+.np-line.npk-ln,
+.np-line.npk-ln.has-fix {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: start;
+  padding: 8px 2px;
+  animation: npk-lnin 420ms var(--ros-ease-spring) both;
+}
+
+@keyframes npk-lnin {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+.npk-ln .np-fixacts {
+  grid-column: 2 / -1;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* O "- qtd +" sempre a vista: 44 px de alvo em cada ponta. */
+.npk-st {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+}
+
+.npk-st[data-ro] {
+  justify-content: center;
+  min-width: 3rem;
+  padding: 0 12px;
+  border-style: dashed;
+  background: transparent;
+  font: 750 0.875rem / 1 var(--ros-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.npk-sb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+  transition: background-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.npk-sb:hover {
+  background: var(--np-sunk);
+  color: var(--ros-text);
+}
+
+.npk-sb:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.npk-sb[data-v="danger"] {
+  color: var(--ros-danger-strong);
+}
+
+.npk-q {
+  min-width: 1.5rem;
+  color: var(--ros-text);
+  font: 750 0.875rem / 1 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.npk-q > span {
+  display: inline-block;
+}
+
+.np-line-main.npk-main {
+  min-height: 44px;
+  padding: 12px 0 4px;
+}
+
+.npk-main .np-nm {
+  display: block;
+  line-height: 1.25;
+}
+
+.npk-ed {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--ros-brand-strong);
+  font: 700 0.75rem / 1.2 var(--ros-font-ui);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.npk-v {
+  padding-top: 12px;
+  color: var(--ros-text);
+  font: 700 0.875rem / 1.25 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A comanda vazia: o desenho no meio da lista. */
+.npk-nil {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 100%;
+  padding: 16px;
+  color: var(--ros-text-muted);
+  font: 600 0.8125rem / 1.35 var(--ros-font-ui);
+  text-align: center;
+}
+
+.npk-nil b {
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.npk-ring {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 1.5px dashed var(--ros-border-strong);
+  border-radius: 50%;
+  animation: npk-breath 2.4s var(--ros-ease-standard) infinite;
+}
+
+@keyframes npk-breath {
+  50% {
+    opacity: 0.7;
+    transform: scale(1.06);
+  }
+}
+
+/* ------------------------------ a doca ------------------------------ */
+
+.npk-dock {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px 18px;
+  border-top: 1px dashed var(--ros-border-strong);
+  border-radius: 0 0 var(--ros-radius-md) var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+}
+
+/* Observacao, Ajustes e o "...": pilulas pequenas numa linha. */
+.npk-mini {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.npk-mini .np-xbtn {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 13rem;
+  padding: 0 12px;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+
+.npk-mini .np-xbtn:hover,
+.npk-mini .np-xbtn[aria-expanded="true"] {
+  border-color: var(--ros-border-strong);
+  color: var(--ros-text);
+}
+
+.npk-mini .np-xbtn > svg {
+  flex: none;
+}
+
+.npk-mtx,
+.npk-mini .np-one {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.npk-sp {
+  flex: 1 1 auto;
+}
+
+/* O pagamento sempre aberto: o titulo pequeno, os botoes e o complemento. */
+.npk-pay {
+  gap: 8px;
+}
+
+.npk-payh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font: 600 0.75rem / 1.3 var(--ros-font-ui);
+}
+
+.npk-payh b {
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.npk-payh .np-req {
+  color: var(--ros-warning-strong);
+  font-weight: 750;
+}
+
+.npk .np-payopts {
+  gap: 6px;
+}
+
+.npk .np-payopt {
+  gap: 6px;
+  min-height: 64px;
+  padding: 11px 2px;
+  font-size: 0.8125rem;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.npk .np-cash {
+  gap: 6px;
+}
+
+.npk .np-cash .np-chip {
+  padding: 0 12px;
+  font-size: 0.8125rem;
+}
+
+.npk .np-cash .np-input {
+  flex: 1 1 5.5rem;
+  width: 5.5rem;
+}
+
+/* O troco: "devolver R$ x" em negrito na linha do dinheiro (decisao 8). */
+.npk-give {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font: 650 0.8125rem / 1.3 var(--ros-font-ui);
+}
+
+.npk-give b {
+  color: var(--ros-text);
+  font: 750 1rem / 1.2 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Os totais: as linhas pequenas e o TOTAL grande. */
+.npk .np-totals {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.npk .np-det {
+  gap: 2px;
+}
+
+.npk .np-tot {
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.npk .np-tlab {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.npk .np-tot b {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.npk-foot {
+  gap: 8px;
+}
+
+/* O botao final: 50 px; faltando algo, tracejado ambar com o "Falta: X". */
+.npk .np-primary {
+  --np-btn-h: 50px;
+  border-radius: var(--ros-radius-md);
+  font: 700 0.9375rem / 1.2 var(--ros-font-ui);
+  white-space: normal;
+}
+
+.npk .np-primary[data-need] {
+  border: 1.5px dashed var(--ros-warning);
+  background: transparent;
+  color: var(--ros-warning-strong);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.npk .np-primary[data-need]:hover {
+  background: var(--ros-warning-soft);
+}
+
+.npk-need {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.npk-need > svg {
+  flex: none;
+}
+
+.npk-need-tx {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.875rem;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* O campo que o "Falta" pede acende quando o foco chega (so a cor). */
+.npk-flash {
+  animation: npk-flash 1.1s var(--ros-ease-standard);
+}
+
+@keyframes npk-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px var(--ros-warning);
+  }
+}
+
+/* ------------------------------ a folha ------------------------------ */
+
+.np-col.npf-col {
+  gap: 0;
+  padding: 0;
+  animation: npf-in var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+@keyframes npf-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+.npf {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.npf-h {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem 1.375rem;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.np-btn.npf-back {
+  flex: none;
+  gap: 4px;
+  padding: 0 14px 0 8px;
+}
+
+.npf-t {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ros-text);
+  font: 650 1.1875rem / 1.2 var(--ros-font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.npf-h .aj-total {
+  flex: none;
+  color: var(--ros-text-soft);
+  font: 650 0.8125rem / 1.2 var(--ros-font-ui);
+}
+
+.npf-sp {
+  flex: 1 1 auto;
+}
+
+.npf-b {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 1rem 1.375rem;
+}
+
+.npf-f {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 0.875rem 1.375rem;
+  border-top: 1px solid var(--ros-border);
+}
+
+.npf-sum {
+  flex: 1 1 11rem;
+  min-width: 0;
+  color: var(--ros-text-soft);
+  font: 600 0.8125rem / 1.3 var(--ros-font-ui);
+}
+
+/* Os Ajustes na folha: o corpo de sempre, sem o cabecalho proprio. */
+.np-build.aj.npf-aj {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ------------------------------ tela baixa ------------------------------ */
+
+/* A 1280 x 640 (e ate ~760 px de altura) os respiros encolhem para o botao
+   final nunca sair cortado; as linhas seguem rolando. */
+@media (max-height: 760px) {
+  .npk-who {
+    gap: 8px;
+    padding: 10px 16px;
+  }
+
+  .npk-dock {
+    gap: 8px;
+    padding: 10px 16px 12px;
+  }
+
+  .npk .np-payopt {
+    flex-direction: row;
+    min-height: 48px;
+    padding: 4px 2px;
+  }
+
+  .npk .np-tot b {
+    font-size: 1.5rem;
+  }
+
+  .npf-h {
+    padding: 0.75rem 1.125rem;
+  }
+
+  .npf-b {
+    padding: 0.75rem 1.125rem;
+  }
+}
+
+/* ------------------------------ movimento ------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .np-line.npk-ln,
+  .np-line.npk-ln.has-fix,
+  .np-col.npf-col {
+    animation-name: np-fade !important;
+    animation-duration: 140ms !important;
+  }
+
+  .npk-ring {
+    animation: none;
+  }
+}
+
+html[data-ros-power="lite"] .np-line.npk-ln,
+html[data-ros-power="lite"] .np-line.npk-ln.has-fix,
+html[data-ros-power="lite"] .np-col.npf-col {
+  animation-name: np-fade !important;
+  animation-duration: 140ms !important;
+}
+
+html[data-ros-power="lite"] .npk-ring {
+  animation: none;
+}

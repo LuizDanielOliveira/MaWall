@@ -716,7 +716,6 @@ const ptBRNovoPedido = {
       whoAriaSeen: "Mesa: {{who}}. Ver mesa",
       seeTable: "Ver mesa",
       forTag: "a conta fecha na mesa",
-      sumOpen: "Conta aberta em {{amount}} · os itens entram nela",
       alreadyOnBill: "Já na conta da mesa {{code}}",
       useHere: "Lançar nesta mesa",
       reopenHere: "Reabrir e lançar aqui",

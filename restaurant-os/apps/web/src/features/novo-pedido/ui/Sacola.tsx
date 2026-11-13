@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Banknote,
   Check,
   ChevronUp,
@@ -22,7 +23,7 @@ import {
   Ticket,
   UtensilsCrossed,
 } from "lucide-react";
-import { useNp } from "../np-context";
+import { useNp, type Np } from "../np-context";
 import { useBox } from "../hooks/use-box";
 import { payText, feeLabel } from "./pay-text";
 import { markPriceBelow, type PriceBelowCache } from "./price-below";
@@ -50,7 +51,7 @@ import { useCustomerSuggestions } from "../../../components/orders/use-customer-
 import { FitStreet, Money, PopFrame } from "./bits";
 import { phoneBackspace } from "./phone-keys";
 import { roveKeys } from "./rove";
-import { swallowed } from "./nudge";
+import { nudge, swallowed } from "./nudge";
 import { eventTime } from "../hooks/gesture-time";
 import { HeldRow, HeldUndo } from "./Montando";
 
@@ -167,29 +168,8 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
     // aberto) ou a altura da lista.
   }, [hidden, draft, ui, box.w, box.h, np.otherBrandKeys, np.mode, payTight, payFocus, emptyOff, extrasOff]);
 
-  // A montagem em curso, mesmo com a aba Sacola por cima (L2-4).
-  const building = ui.build && !ui.build.editKey ? ui.build : null;
   const count = itemCount(draft.lines);
-  const rows: ReactNode[] = [];
-  draft.lines.forEach((line, index) => {
-    if (ui.removed && ui.removed.index === index) rows.push(<Removed key={`rm${ui.removed.line.key}`} id="np-undo-line" />);
-    rows.push(<LineRow key={line.key} line={line} />);
-  });
-  if (ui.removed && ui.removed.index >= draft.lines.length) {
-    rows.push(<Removed key={`rm${ui.removed.line.key}`} id="np-undo-line" />);
-  }
-  // Quadro: as montagens guardadas ("Montando") vem depois das linhas.
-  // A guardada que esta aberta agora (retomada) fica no rascunho ate virar
-  // linha, mas aparece so como a montagem aberta (nunca duas vezes).
-  const held = draft.held ?? [];
-  const openKey = building?.holdKey;
-  held.forEach((item, index) => {
-    if (ui.heldUndo && ui.heldUndo.index === index) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
-    if (item.key !== openKey) rows.push(<HeldRow key={`h${item.key}`} held={item} />);
-  });
-  if (ui.heldUndo && ui.heldUndo.index >= held.length) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
-  // Itens em montagem (a quantidade de cada uma, como o "montando" de hoje).
-  const montando = (building ? building.qty : 0) + held.reduce((sum, item) => sum + (item.key === openKey ? 0 : item.qty), 0);
+  const { rows, held, openKey, building, montando } = cartRows(np);
   // O "+N acima" e o "...".
   const tools = (
     <>
@@ -222,9 +202,6 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       {ui.pop?.id === "cart" ? <CartMenu /> : null}
     </>
   );
-  const conflict = np.otherBrandKeys.size;
-  const brand = np.brandName(draft.brandId);
-
   return (
     <>
       {draft.channel === "entrega" ? (
@@ -236,12 +213,7 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
       ) : (
         <Who />
       )}
-      {ui.cartFull ? (
-        <p className="np-msg" data-tone="warn" role="status" id="np-cartfull" key={`full${ui.cartFull}`}>
-          <AlertTriangle size={16} aria-hidden="true" />
-          <span>{t("novoPedido.catalog.warnFull")}</span>
-        </p>
-      ) : null}
+      {ui.cartFull ? <CartFull key={`full${ui.cartFull}`} /> : null}
       <div className="np-carthead">
         <h3 className="np-sec-h">
           {t("novoPedido.cart.items")}
@@ -254,6 +226,101 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
         </h3>
         {tools}
       </div>
+      <CartNotices />
+      <div className="np-lines" ref={ref} data-bare={emptyOff ? "" : undefined}>
+        {rows}
+        {!draft.lines.length && !held.some((item) => item.key !== openKey) && !ui.removed && !ui.heldUndo && !emptyOff ? (
+          <div className="np-cart-empty">
+            <ShoppingBag size={28} aria-hidden="true" />
+            {building ? t("novoPedido.cart.emptyBuild") : t("novoPedido.cart.emptyStart")}
+          </div>
+        ) : null}
+      </div>
+      {/* A observacao aberta (o Falta da nota leva ate ela) nunca some. */}
+      {extrasOff && !ui.noteOpen ? null : <Extras />}
+      {/* `display: contents`: so para saber quando o operador esta mexendo na
+          forma (ela fica inteira); a linha compacta nao conta (M2). */}
+      <div
+        className="np-paywrap"
+        onFocus={(event) => {
+          if (!(event.target as Element).closest("#np-pay-compact")) setPayFocus(true);
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPayFocus(false);
+        }}
+      >
+        <Pay tight={payTight && !payFocus} onExpand={() => setPayFocus(true)} />
+      </div>
+      <Totals />
+      {noFoot ? null : (
+        <div className="np-foot">
+          <PayStatus />
+          {draft.submit.state === "payfail" || draft.submit.state === "payunknown" ? null : (
+            <>
+              <Falta />
+              <Primary />
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * As linhas da comanda em ordem: cada linha (com o Desfazer da que saiu no
+ * lugar dela) e, depois, as montagens guardadas ("Montando"). A guardada que
+ * esta aberta agora (retomada) fica no rascunho ate virar linha, mas aparece
+ * so como a montagem aberta (nunca duas vezes). Vale para a Sacola e para a
+ * Comanda viva.
+ */
+export function cartRows(np: Np) {
+  const { ui, draft } = np;
+  // A montagem em curso, mesmo com a aba Sacola por cima (L2-4).
+  const building = ui.build && !ui.build.editKey ? ui.build : null;
+  const rows: ReactNode[] = [];
+  draft.lines.forEach((line, index) => {
+    if (ui.removed && ui.removed.index === index) rows.push(<Removed key={`rm${ui.removed.line.key}`} id="np-undo-line" />);
+    rows.push(<LineRow key={line.key} line={line} />);
+  });
+  if (ui.removed && ui.removed.index >= draft.lines.length) {
+    rows.push(<Removed key={`rm${ui.removed.line.key}`} id="np-undo-line" />);
+  }
+  const held = draft.held ?? [];
+  const openKey = building?.holdKey;
+  held.forEach((item, index) => {
+    if (ui.heldUndo && ui.heldUndo.index === index) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
+    if (item.key !== openKey) rows.push(<HeldRow key={`h${item.key}`} held={item} />);
+  });
+  if (ui.heldUndo && ui.heldUndo.index >= held.length) rows.push(<HeldUndo key={`hu${ui.heldUndo.at}`} />);
+  // Itens em montagem (a quantidade de cada uma, como o "montando" de hoje).
+  const montando = (building ? building.qty : 0) + held.reduce((sum, item) => sum + (item.key === openKey ? 0 : item.qty), 0);
+  return { rows, held, openKey, building, montando };
+}
+
+/** A 51a linha nao entrou (o servidor recusa acima de 50). */
+export function CartFull() {
+  const np = useNp();
+  return (
+    <p className="np-msg" data-tone="warn" role="status" id="np-cartfull">
+      <AlertTriangle size={16} aria-hidden="true" />
+      <span>{np.t("novoPedido.catalog.warnFull")}</span>
+    </p>
+  );
+}
+
+/**
+ * Os avisos no topo das linhas: preco que mudou ou item que acabou desde que
+ * o rascunho foi guardado, o Desfazer da troca de marca (ou do esvaziar) e
+ * os itens de outra marca.
+ */
+export function CartNotices() {
+  const np = useNp();
+  const { t, ui, draft } = np;
+  const conflict = np.otherBrandKeys.size;
+  const brand = np.brandName(draft.brandId);
+  return (
+    <>
       {ui.recheck ? (
         <div className="np-box" data-tone="warn">
           <p className="np-msg">
@@ -299,42 +366,6 @@ export function Sacola({ noFoot = false }: { noFoot?: boolean }) {
           </button>
         </div>
       ) : null}
-      <div className="np-lines" ref={ref} data-bare={emptyOff ? "" : undefined}>
-        {rows}
-        {!draft.lines.length && !held.some((item) => item.key !== openKey) && !ui.removed && !ui.heldUndo && !emptyOff ? (
-          <div className="np-cart-empty">
-            <ShoppingBag size={28} aria-hidden="true" />
-            {building ? t("novoPedido.cart.emptyBuild") : t("novoPedido.cart.emptyStart")}
-          </div>
-        ) : null}
-      </div>
-      {/* A observacao aberta (o Falta da nota leva ate ela) nunca some. */}
-      {extrasOff && !ui.noteOpen ? null : <Extras />}
-      {/* `display: contents`: so para saber quando o operador esta mexendo na
-          forma (ela fica inteira); a linha compacta nao conta (M2). */}
-      <div
-        className="np-paywrap"
-        onFocus={(event) => {
-          if (!(event.target as Element).closest("#np-pay-compact")) setPayFocus(true);
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPayFocus(false);
-        }}
-      >
-        <Pay tight={payTight && !payFocus} onExpand={() => setPayFocus(true)} />
-      </div>
-      <Totals />
-      {noFoot ? null : (
-        <div className="np-foot">
-          <PayStatus />
-          {draft.submit.state === "payfail" || draft.submit.state === "payunknown" ? null : (
-            <>
-              <Falta />
-              <Primary />
-            </>
-          )}
-        </div>
-      )}
     </>
   );
 }
@@ -403,6 +434,123 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
     }
   };
   const fresh = ui.fresh?.key === line.key ? ui.fresh.n : 0;
+  const details = (
+    <>
+      {line.rule ? <span className="np-ch np-rule">{t("novoPedido.cart.pizzaRule")}</span> : null}
+      {line.note ? (
+        np.itemNotes || draft.channel === "mesa" ? (
+          <span className="np-ch">{t("novoPedido.cart.itemNote", { note: line.note })}</span>
+        ) : (
+          <span className="np-ch np-bad">{t("novoPedido.cart.itemNoteNotSent", { note: line.note })}</span>
+        )
+      ) : null}
+      {launched ? (
+        <span className="np-ch np-sentline" data-done="">
+          <Check size={14} aria-hidden="true" />
+          {t("novoPedido.mesa.lineLaunched")}
+        </span>
+      ) : sent ? (
+        // No rascunho da mesa, ainda NAO foi para a cozinha nem para a conta
+        // (isso so acontece no envio): tom neutro, sem o "pronto". Com o
+        // envio sem resposta (pode ja estar na cozinha) ou a mesa virada (o
+        // rascunho velho pode ter ido ou caido), a linha nao afirma onde esta
+        // (B7): "a confirmar".
+        <span className="np-ch np-sentline" data-unsure={unsure ? "" : undefined}>
+          <Clock size={14} aria-hidden="true" />
+          {t(unsure ? "novoPedido.mesa.lineUnsure" : "novoPedido.mesa.lineSent")}
+        </span>
+      ) : null}
+      {outBrand ? <span className="np-ch np-bad">{t("novoPedido.brand.line", { brand: np.brandName(draft.brandId) })}</span> : null}
+      {bad ? (
+        <span className="np-ch np-why">
+          <AlertTriangle size={14} aria-hidden="true" />
+          {bad.kind === "price"
+            ? t("novoPedido.cart.priceChanged", { from: np.money(line.unitCents), to: np.money(bad.toCents ?? line.unitCents) })
+            : bad.kind === "soldout"
+              ? t("novoPedido.cart.soldout")
+              : t("novoPedido.cart.refused")}
+        </span>
+      ) : null}
+    </>
+  );
+  const fixes = bad ? (
+    <span className="np-fixacts" role="group" aria-label={t("novoPedido.cart.fixGroup")}>
+      {bad.kind === "price" ? (
+        <button type="button" className="np-link np-fix" onClick={() => np.act.acceptPrice(line.key)}>
+          {t("novoPedido.cart.fixAccept")}
+        </button>
+      ) : (
+        <>
+          <button type="button" className="np-link np-fix" onClick={() => np.act.removeLine(line.key)}>
+            {t("novoPedido.cart.fixRemove")}
+          </button>
+          <button type="button" className="np-link" onClick={() => np.act.swapLine(line.key)}>
+            {t("novoPedido.cart.fixSwap")}
+          </button>
+        </>
+      )}
+    </span>
+  ) : null;
+  const editLabel = [t("novoPedido.cart.edit", { name: `${line.qty}× ${line.name}` }), line.summary, total].filter(Boolean).join(", ");
+  if (np.desenhoNovo) {
+    // Comanda viva (>= 1280 px, prototipo aprovado): o "- qtd +" SEMPRE a
+    // vista (no 1 o - vira a lixeira), o nome, as escolhas e o "Alterar"; o
+    // valor na coluna da direita. Travada (na mesa, congelada) ou com
+    // problema: so o "2x", sem o -/+.
+    const editable = !locked && Boolean(line.summary || line.note);
+    return (
+      <div
+        className={`np-line npk-ln${bad ? " has-fix" : ""}`}
+        data-line=""
+        data-k={line.key}
+        data-bad={bad || outBrand ? "" : undefined}
+        data-ch={line.summary ? "" : undefined}
+        onKeyDown={onKey}
+      >
+        {fresh ? <i className="np-glow" key={`g${fresh}`} aria-hidden="true" /> : null}
+        {locked || bad ? (
+          <span className="npk-st" data-ro="">
+            <span className="np-qty" aria-hidden="true">
+              {line.qty}
+              <i className="np-mul">×</i>
+            </span>
+          </span>
+        ) : (
+          <span className="npk-st" role="group" aria-label={t("novoPedido.cart.qtyGroup", { name: line.name, count: line.qty })}>
+            <button
+              type="button"
+              className="np-qm npk-sb"
+              data-v={line.qty === 1 ? "danger" : undefined}
+              aria-label={line.qty === 1 ? t("novoPedido.cart.remove", { name: line.name }) : t("novoPedido.cart.less", { name: line.name })}
+              onClick={() => np.act.incLine(line.key, -1)}
+            >
+              {line.qty === 1 ? <Trash2 size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
+            </button>
+            <b className="np-qty npk-q" aria-hidden="true">
+              <span className={tick ? `np-${tick.dir}` : undefined} key={`n${line.qty}`}>
+                {line.qty}
+              </span>
+            </b>
+            <button type="button" className="np-qp npk-sb" aria-label={t("novoPedido.cart.more", { name: line.name })} onClick={() => np.act.incLine(line.key, 1)}>
+              <Plus size={16} aria-hidden="true" />
+            </button>
+          </span>
+        )}
+        <button type="button" className="np-line-main npk-main" aria-label={editLabel} onClick={() => !locked && np.act.editLine(line.key, conferir)}>
+          <span className="np-nm">{line.name}</span>
+          {line.summary ? <span className="np-ch">{line.summary}</span> : null}
+          {details}
+          {editable ? (
+            <span className="npk-ed" aria-hidden="true">
+              {t("novoPedido.cart.alter")}
+            </span>
+          ) : null}
+        </button>
+        <span className="npk-v">{total}</span>
+        {fixes}
+      </div>
+    );
+  }
   return (
     <div
       className={`np-line${bad ? " has-fix" : ""}`}
@@ -460,12 +608,7 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
           </>
         )}
       </span>
-      <button
-        type="button"
-        className="np-line-main"
-        aria-label={[t("novoPedido.cart.edit", { name: `${line.qty}× ${line.name}` }), line.summary, total].filter(Boolean).join(", ")}
-        onClick={() => !locked && np.act.editLine(line.key, conferir)}
-      >
+      <button type="button" className="np-line-main" aria-label={editLabel} onClick={() => !locked && np.act.editLine(line.key, conferir)}>
         <span className="np-r1">
           <span className="np-pr">{total}</span>
           <span className="np-nm">{line.name}</span>
@@ -476,65 +619,14 @@ export function LineRow({ line, conferir = false }: { line: Line; conferir?: boo
             {line.summary}
           </span>
         ) : null}
-        {line.rule ? <span className="np-ch np-rule">{t("novoPedido.cart.pizzaRule")}</span> : null}
-        {line.note ? (
-          np.itemNotes || draft.channel === "mesa" ? (
-            <span className="np-ch">{t("novoPedido.cart.itemNote", { note: line.note })}</span>
-          ) : (
-            <span className="np-ch np-bad">{t("novoPedido.cart.itemNoteNotSent", { note: line.note })}</span>
-          )
-        ) : null}
-        {launched ? (
-          <span className="np-ch np-sentline" data-done="">
-            <Check size={14} aria-hidden="true" />
-            {t("novoPedido.mesa.lineLaunched")}
-          </span>
-        ) : sent ? (
-          // No rascunho da mesa, ainda NAO foi para a cozinha nem para a conta
-          // (isso so acontece no envio): tom neutro, sem o "pronto". Com o
-          // envio sem resposta (pode ja estar na cozinha) ou a mesa virada (o
-          // rascunho velho pode ter ido ou caido), a linha nao afirma onde esta
-          // (B7): "a confirmar".
-          <span className="np-ch np-sentline" data-unsure={unsure ? "" : undefined}>
-            <Clock size={14} aria-hidden="true" />
-            {t(unsure ? "novoPedido.mesa.lineUnsure" : "novoPedido.mesa.lineSent")}
-          </span>
-        ) : null}
-        {outBrand ? <span className="np-ch np-bad">{t("novoPedido.brand.line", { brand: np.brandName(draft.brandId) })}</span> : null}
-        {bad ? (
-          <span className="np-ch np-why">
-            <AlertTriangle size={14} aria-hidden="true" />
-            {bad.kind === "price"
-              ? t("novoPedido.cart.priceChanged", { from: np.money(line.unitCents), to: np.money(bad.toCents ?? line.unitCents) })
-              : bad.kind === "soldout"
-                ? t("novoPedido.cart.soldout")
-                : t("novoPedido.cart.refused")}
-          </span>
-        ) : null}
+        {details}
       </button>
-      {bad ? (
-        <span className="np-fixacts" role="group" aria-label={t("novoPedido.cart.fixGroup")}>
-          {bad.kind === "price" ? (
-            <button type="button" className="np-link np-fix" onClick={() => np.act.acceptPrice(line.key)}>
-              {t("novoPedido.cart.fixAccept")}
-            </button>
-          ) : (
-            <>
-              <button type="button" className="np-link np-fix" onClick={() => np.act.removeLine(line.key)}>
-                {t("novoPedido.cart.fixRemove")}
-              </button>
-              <button type="button" className="np-link" onClick={() => np.act.swapLine(line.key)}>
-                {t("novoPedido.cart.fixSwap")}
-              </button>
-            </>
-          )}
-        </span>
-      ) : null}
+      {fixes}
     </div>
   );
 }
 
-function CartMenu() {
+export function CartMenu() {
   const np = useNp();
   const { t, ui, draft } = np;
   const pop = ui.pop?.id === "cart" ? ui.pop : null;
@@ -653,7 +745,7 @@ function CartMenu() {
  * "Ana Beatriz Campos · (15) 99734-1208" / "Estr. do Ipatinga, 4200 · 12,4 km
  * · R$ 12,00": a rua encolhe sem perder o numero (R5).
  */
-function QuemPede() {
+export function QuemPede() {
   const np = useNp();
   const { t, draft } = np;
   const address = addressOf(draft);
@@ -662,7 +754,9 @@ function QuemPede() {
   const name = draft.customer.name.trim();
   const phone = onlyDigits(draft.customer.phone).length >= PHONE_MIN_SEND ? formatPhone(draft.customer.phone) : "";
   const done = clientDone(draft);
-  const title = name ? (phone ? `${name} · ${phone}` : name) : phone || t("novoPedido.entrega.whoTitle");
+  // Comanda viva: vazio, "Cliente e endereco" (o nome da folha que o F2 abre).
+  const empty = np.desenhoNovo ? t("novoPedido.sheet.client") : t("novoPedido.entrega.whoTitle");
+  const title = name ? (phone ? `${name} · ${phone}` : name) : phone || empty;
   let street = "";
   let tail = "";
   if (place) {
@@ -701,10 +795,20 @@ function QuemPede() {
           <small>{name ? t("novoPedido.entrega.whoNoAddress") : t("novoPedido.entrega.whoHint")}</small>
         )}
       </span>
+      {np.desenhoNovo ? (
+        name || place ? (
+          <span className="np-lnk np-who-trocar" aria-hidden="true">
+            {t("novoPedido.entrega.change")}
+          </span>
+        ) : (
+          <kbd className="npk-kbd" aria-hidden="true">
+            {t("novoPedido.sheet.f2")}
+          </kbd>
+        )
+      ) : null}
     </button>
   );
 }
-
 
 /**
  * Mesa: a escolhida e o estado dela, so na sacola (M2). Toque volta ao passo 1.
@@ -713,7 +817,7 @@ function QuemPede() {
  * contradiz o cartao: trava, rascunho alheio, mesa que mudou, cobranca viva e
  * mesa fora da lista tem texto e icone proprios.
  */
-function QuemMesa() {
+export function QuemMesa() {
   const np = useNp();
   const { t, draft, mesa } = np;
   const chosen = draft.table;
@@ -728,7 +832,7 @@ function QuemMesa() {
   const bill = Boolean(chosen && view?.requested && !chosen.progress.resumed);
   const title = !chosen
     ? t("novoPedido.mesa.pick")
-    : view
+    : view && !np.desenhoNovo
       ? t("novoPedido.mesa.head", { code: chosen.code, status: t(`novoPedido.mesa.tone.${view.tone}`) })
       : t("novoPedido.mesa.code", { code: chosen.code });
   let sub: string;
@@ -757,7 +861,11 @@ function QuemMesa() {
         who: [title, sub].filter(Boolean).join(", "),
       })}
     >
-      {blocked || mesa.charge ? (
+      {np.desenhoNovo && chosen ? (
+        <b className="npk-code" aria-hidden="true">
+          {chosen.code}
+        </b>
+      ) : blocked || mesa.charge ? (
         <Lock size={18} aria-hidden="true" />
       ) : chosen && warn ? (
         <AlertTriangle size={18} aria-hidden="true" />
@@ -775,6 +883,10 @@ function QuemMesa() {
         <span className="np-lnk np-who-trocar" aria-hidden="true">
           {mesa.started ? t("novoPedido.mesa.seeTable") : t("novoPedido.entrega.change")}
         </span>
+      ) : np.desenhoNovo ? (
+        <kbd className="npk-kbd" aria-hidden="true">
+          {t("novoPedido.sheet.f2")}
+        </kbd>
       ) : null}
     </button>
   );
@@ -826,7 +938,7 @@ function QuemRetira() {
   );
 }
 
-function Who({ step = false }: { step?: boolean }) {
+export function Who({ step = false, novo = false }: { step?: boolean; novo?: boolean }) {
   const np = useNp();
   const { t, draft, ui, setUi } = np;
   const channel = draft.channel;
@@ -839,7 +951,7 @@ function Who({ step = false }: { step?: boolean }) {
   const showList = suggestions.length > 0 && term && dismissed !== term && !isFrozen(draft);
   const frozen = isFrozen(draft);
 
-  if (channel === "balcao" && !ui.whoOpen && !name && onlyDigits(phone).length <= 2) {
+  if (channel === "balcao" && !novo && !ui.whoOpen && !name && onlyDigits(phone).length <= 2) {
     return (
       <button
         type="button"
@@ -903,9 +1015,9 @@ function Who({ step = false }: { step?: boolean }) {
   };
   const done = channel === "retirada" && pickupWhoDone(draft);
   return (
-    <section className={`np-who${step ? " np-who-step" : ""}`} aria-label={t("novoPedido.who.forWhom")}>
-      {/* No passo 1 o rotulo e o proprio passo, logo acima (B8). */}
-      {step ? null : (
+    <section className={`np-who${step ? " np-who-step" : ""}${novo ? " npk-whof" : ""}`} aria-label={t("novoPedido.who.forWhom")}>
+      {/* No passo 1 o rotulo e o proprio passo, logo acima (B8); na Comanda viva, o cartao. */}
+      {step || novo ? null : (
         <span className="np-lbl">
           {channel === "retirada" ? t("novoPedido.who.forWhomPickup") : t("novoPedido.who.forWhom")}
           {done ? <Check size={14} aria-hidden="true" className="np-ok" /> : null}
@@ -955,6 +1067,9 @@ function Who({ step = false }: { step?: boolean }) {
             }
           }}
         />
+        {/* Comanda viva: o telefone do balcao fica fora da vista (prototipo) e
+            aparece quando um numero chega (colado no Nome). */}
+        {novo && channel === "balcao" && !onlyDigits(phone) ? null : (
         <input
           id="np-who-phone"
           data-autofocus={step ? "" : undefined}
@@ -1011,6 +1126,7 @@ function Who({ step = false }: { step?: boolean }) {
             }
           }}
         />
+        )}
       </div>
       {ui.phoneSwap ? (
         <p className="np-help" data-tone="warn" id="np-phone-swap" role="status">
@@ -1039,9 +1155,9 @@ function Who({ step = false }: { step?: boolean }) {
             </button>
           ))}
         </div>
-      ) : step ? (
-        // No passo 1 da retirada, a dica fica no lugar da lista (prototipo),
-        // uma vez so (B8).
+      ) : step || (novo && channel === "retirada") ? (
+        // No passo 1 da retirada (e no cartao da Comanda viva), a dica fica no
+        // lugar da lista (prototipo), uma vez so (B8).
         <p className="np-help">{t("novoPedido.who.pickupHelp")}</p>
       ) : null}
     </section>
@@ -1050,59 +1166,75 @@ function Who({ step = false }: { step?: boolean }) {
 
 /* ----------------------------- observacao -------------------------------- */
 
-function Extras() {
+/** A observacao aberta no lugar (contador perto do teto, sem maxLength). */
+export function NoteBox() {
+  const np = useNp();
+  const { t, draft, setUi } = np;
+  // Como o servidor conta (uma linha, ponto de codigo) e o que cabe.
+  const noteUsed = noteSize(draft.note);
+  const noteRoom = noteLimit(draft);
+  return (
+    <div className="np-note">
+      <div className="np-row">
+        <label className="np-lbl" htmlFor="np-note">
+          {t("novoPedido.extras.noteLabel")}
+        </label>
+        <button
+          type="button"
+          className="np-link"
+          onClick={() => {
+            setUi({ noteOpen: false });
+            np.act.focus("#np-note-btn");
+          }}
+        >
+          {t("novoPedido.extras.noteDone")}
+        </button>
+      </div>
+      {/* Sem maxLength: o navegador cortaria a colagem calado. O contador
+          diz o espaco que sobra de verdade (na entrega, o que o endereco e
+          o motivo deixam na nota da comanda) e o Falta barra acima (A3). */}
+      <textarea
+        id="np-note"
+        aria-describedby={noteUsed > noteRoom - 30 ? "np-note-count" : undefined}
+        aria-invalid={noteUsed > noteRoom ? "true" : undefined}
+        disabled={isFrozen(draft)}
+        placeholder={
+          draft.channel === "retirada"
+            ? t("novoPedido.extras.noteRetirada")
+            : draft.channel === "entrega"
+              ? t("novoPedido.extras.noteEntrega")
+              : draft.channel === "mesa"
+                ? t("novoPedido.extras.noteMesa")
+                : t("novoPedido.extras.noteBalcao")
+        }
+        value={draft.note}
+        onChange={(event) => np.dispatch({ type: "note", note: event.target.value })}
+      />
+      {noteUsed > noteRoom - 30 ? (
+        <span className="np-notecount" id="np-note-count" data-over={noteUsed > noteRoom ? "" : undefined}>
+          {t("novoPedido.extras.noteCount", { used: noteUsed, max: noteRoom })}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A observacao da entrega so existe com o servidor que a guarda
+ * ("delivery-note"); texto ja escrito nunca some (o botao fica e avisa).
+ */
+export function noteState(np: Np) {
+  const { draft } = np;
+  const dropped = draft.channel === "entrega" && !np.deliveryNote && Boolean(draft.note.trim());
+  const allowed = draft.channel !== "entrega" || np.deliveryNote || dropped;
+  return { dropped, allowed };
+}
+
+export function Extras() {
   const np = useNp();
   const { t, draft, ui, setUi } = np;
   if (draft.created) return null;
-  if (ui.noteOpen) {
-    // Como o servidor conta (uma linha, ponto de codigo) e o que cabe.
-    const noteUsed = noteSize(draft.note);
-    const noteRoom = noteLimit(draft);
-    return (
-      <div className="np-note">
-        <div className="np-row">
-          <label className="np-lbl" htmlFor="np-note">
-            {t("novoPedido.extras.noteLabel")}
-          </label>
-          <button
-            type="button"
-            className="np-link"
-            onClick={() => {
-              setUi({ noteOpen: false });
-              np.act.focus("#np-note-btn");
-            }}
-          >
-            {t("novoPedido.extras.noteDone")}
-          </button>
-        </div>
-        {/* Sem maxLength: o navegador cortaria a colagem calado. O contador
-            diz o espaco que sobra de verdade (na entrega, o que o endereco e
-            o motivo deixam na nota da comanda) e o Falta barra acima (A3). */}
-        <textarea
-          id="np-note"
-          aria-describedby={noteUsed > noteRoom - 30 ? "np-note-count" : undefined}
-          aria-invalid={noteUsed > noteRoom ? "true" : undefined}
-          disabled={isFrozen(draft)}
-          placeholder={
-            draft.channel === "retirada"
-              ? t("novoPedido.extras.noteRetirada")
-              : draft.channel === "entrega"
-                ? t("novoPedido.extras.noteEntrega")
-                : draft.channel === "mesa"
-                  ? t("novoPedido.extras.noteMesa")
-                  : t("novoPedido.extras.noteBalcao")
-          }
-          value={draft.note}
-          onChange={(event) => np.dispatch({ type: "note", note: event.target.value })}
-        />
-        {noteUsed > noteRoom - 30 ? (
-          <span className="np-notecount" id="np-note-count" data-over={noteUsed > noteRoom ? "" : undefined}>
-            {t("novoPedido.extras.noteCount", { used: noteUsed, max: noteRoom })}
-          </span>
-        ) : null}
-      </div>
-    );
-  }
+  if (ui.noteOpen) return <NoteBox />;
   if (draft.payment.editing && draft.payment.method === "dinheiro" && np.mode !== "wide") return null;
   const quote = draft.channel === "entrega" ? quoteReady(addressOf(draft)) : null;
   const arrival = quote && !quote.out ? arrivalAt(Date.now(), np.prepMinutes, quote.etaMinutes) : null;
@@ -1119,8 +1251,7 @@ function Extras() {
   // Entrega: a observacao livre so existe com o servidor que a guarda
   // ("delivery-note"); antes dele o endereco ocupava a nota inteira. Texto ja
   // escrito nunca some: o botao fica e diz que a observacao nao sai.
-  const dropped = draft.channel === "entrega" && !np.deliveryNote && Boolean(draft.note.trim());
-  const noteAllowed = draft.channel !== "entrega" || np.deliveryNote || dropped;
+  const { dropped, allowed: noteAllowed } = noteState(np);
   return (
     <div className="np-extras">
       {noteAllowed ? (
@@ -1161,7 +1292,7 @@ function Extras() {
  * menos uma secao anunciada pelo servidor neste canal. Com um desconto que
  * trava o envio (maior que os itens, falta o gerente), fica em alerta.
  */
-function AdjustButton() {
+export function AdjustButton() {
   const np = useNp();
   const { t, draft } = np;
   const count = adjustCount(draft.adjust, draft.channel);
@@ -1195,7 +1326,7 @@ function AdjustButton() {
 }
 
 /** As linhas dos ajustes nos totais (a mesma fonte da comanda). */
-function AdjustLines() {
+export function AdjustLines() {
   const np = useNp();
   const { t, draft } = np;
   const extra = draft.channel !== "mesa" && np.adjust.totals.surchargeCents ? draft.adjust?.surcharge ?? null : null;
@@ -1289,7 +1420,7 @@ function reasonOf(np: { t: (key: string) => string }, reason: { code: string | n
 
 /* ------------------------------- pagamento ------------------------------- */
 
-const METHODS: Array<{ id: PayMethod; icon: typeof Banknote; key: string }> = [
+export const METHODS: Array<{ id: PayMethod; icon: typeof Banknote; key: string }> = [
   { id: "dinheiro", icon: Banknote, key: "cash" },
   { id: "cartao", icon: CreditCard, key: "card" },
   { id: "pix", icon: QrCode, key: "pix" },
@@ -1474,7 +1605,7 @@ function Pay({ tight = false, onExpand }: { tight?: boolean; onExpand?: () => vo
  * disse que vai pagar, opcional. Vai na comanda (#78); o "troco para" so com
  * o teto do balcao (a loja que nao registra troco imprime valor exato).
  */
-function LaterMethod({ frozen }: { frozen: boolean }) {
+export function LaterMethod({ frozen }: { frozen: boolean }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
@@ -1586,7 +1717,7 @@ function PayEntrega() {
  * resumo do pagamento: a forma escolhida (ou o que falta escolher) e o
  * "Trocar", que fecha a observacao (o texto fica) e volta as opcoes.
  */
-function PayCompact({ frozen, onExpand }: { frozen: boolean; onExpand?: () => void }) {
+export function PayCompact({ frozen, onExpand }: { frozen: boolean; onExpand?: () => void }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
@@ -1669,7 +1800,7 @@ function cashOf(text: string): number | null {
   return parsed.ok && parsed.cents > 0 ? parsed.cents : null;
 }
 
-function CashChips({ change = false, limit }: { change?: boolean; limit?: number }) {
+export function CashChips({ change = false, limit }: { change?: boolean; limit?: number }) {
   const np = useNp();
   const { t, draft } = np;
   const pay = draft.payment;
@@ -1790,7 +1921,7 @@ function CashChips({ change = false, limit }: { change?: boolean; limit?: number
   );
 }
 
-function CardKind() {
+export function CardKind() {
   const np = useNp();
   const { t, draft } = np;
   const kind = draft.payment.cardKind;
@@ -1819,7 +1950,7 @@ function CardKind() {
   );
 }
 
-function WalletHint() {
+export function WalletHint() {
   const np = useNp();
   if (np.ui.walletAsk) return null;
   return (
@@ -1830,7 +1961,7 @@ function WalletHint() {
   );
 }
 
-function WalletAsk() {
+export function WalletAsk() {
   const np = useNp();
   const { t, ui, setUi } = np;
   return (
@@ -1861,7 +1992,7 @@ function WalletAsk() {
 
 /* --------------------------------- totais -------------------------------- */
 
-export function Totals() {
+export function Totals({ novo = false }: { novo?: boolean }) {
   const np = useNp();
   const { t, draft } = np;
   const items = itemsTotal(draft.lines);
@@ -1869,7 +2000,8 @@ export function Totals() {
   // A taxa que vale (a do gerente, ou a cotada): a mesma do total e do corpo.
   const fee = delivery ? (deliveryFee(draft) === null ? null : np.adjust.totals.feeCents) : null;
   const feeText = feeLabel(np);
-  if (np.change) {
+  // Comanda viva (decisao 8): o grande e o TOTAL; o troco vai na linha do dinheiro.
+  if (np.change && !novo) {
     return (
       <div className="np-totals np-has-change" aria-live="polite">
         <div className="np-det">
@@ -1897,7 +2029,8 @@ export function Totals() {
   // conta agora. O valor da conta mora num lugar so por tela (M2): no passo 1
   // do largo o cartao da mesa ja o mostra, entao aqui nao se repete.
   const mesa = np.mesa;
-  const cardShown = np.mode === "wide" && np.ui.tab === "client";
+  // Comanda viva: o que ja esta na conta mora na faixa do topo das linhas.
+  const cardShown = (np.mode === "wide" && np.ui.tab === "client") || novo;
   const serviceKnown = mesa.servicePercent != null ? mesa.servicePercent > 0 : Boolean(mesa.bill?.serviceFeeCents);
   const otherCents = (lines: { cents: number }[]) => lines.reduce((sum, line) => sum + line.cents, 0);
   const mesaRows =
@@ -1966,7 +2099,30 @@ export function Totals() {
 
 /* ------------------------- botao, falta e cobranca ------------------------ */
 
-export function Falta() {
+/** "Falta: X." do que falta agora (os codigos de `rules.ts`, sem inventar nenhum). */
+export function missingText(np: Np): string {
+  const { t, missing } = np;
+  if (!missing) return "";
+  const what =
+    missing.code === "finishBuild"
+      ? t("novoPedido.missing.finishBuild", { name: (missing.name ?? "").slice(0, 24) })
+      : missing.count !== undefined
+        ? t(`novoPedido.missing.${missing.code}`, { count: missing.count })
+        : t(`novoPedido.missing.${missing.code}`, {
+            total: missing.total != null ? np.money(missing.total) : "",
+            max: missing.max != null ? np.money(missing.max) : "",
+            name: missing.name ?? "",
+          });
+  return t("novoPedido.missing.label", { what });
+}
+
+/** O envio parou por um motivo que nao e "falta" (outra aba, canal, incerto, recusa). */
+export function submitError(np: Np): boolean {
+  const state = np.draft.submit.state;
+  return state === "elsewhere" || state === "unknown" || state === "refused" || np.missing?.code === "channelOff";
+}
+
+export function Falta({ novo = false }: { novo?: boolean }) {
   const np = useNp();
   const { t, draft, missing } = np;
   const state = draft.submit.state;
@@ -2008,25 +2164,17 @@ export function Falta() {
       </p>
     );
   }
+  // Comanda viva: o texto aparece DENTRO do botao (tracejado ambar); aqui
+  // fica a mesma frase so para o leitor de tela (a descricao do botao).
   if (missing && (state === "idle" || state === "created")) {
-    const what =
-      missing.code === "finishBuild"
-        ? t("novoPedido.missing.finishBuild", { name: (missing.name ?? "").slice(0, 24) })
-        : missing.count !== undefined
-          ? t(`novoPedido.missing.${missing.code}`, { count: missing.count })
-          : t(`novoPedido.missing.${missing.code}`, {
-              total: missing.total != null ? np.money(missing.total) : "",
-              max: missing.max != null ? np.money(missing.max) : "",
-              name: missing.name ?? "",
-            });
     return (
-      <p className="np-falta" id="np-falta" role="status">
-        <AlertTriangle size={16} aria-hidden="true" />
-        <span className="np-one">{t("novoPedido.missing.label", { what })}</span>
+      <p className={novo ? "np-falta np-sr" : "np-falta"} id="np-falta" role="status">
+        {novo ? null : <AlertTriangle size={16} aria-hidden="true" />}
+        <span className="np-one">{missingText(np)}</span>
       </p>
     );
   }
-  return <p className="np-falta" id="np-falta" role="status" />;
+  return <p className={novo ? "np-falta np-sr" : "np-falta"} id="np-falta" role="status" />;
 }
 
 /** O maior intervalo de duplo clique do sistema (Windows: 500 ms por padrao). */
@@ -2044,6 +2192,10 @@ export function Primary() {
   // mandados junto, o botao diz o valor que vai para a cozinha (38).
   const together = draft.channel === "mesa" ? np.mesa.together.reduce((sum, line) => sum + line.cents, 0) : 0;
   const total = np.money(np.total + together);
+  // Comanda viva: faltando algo, o botao mostra o "Falta: X" em tracejado
+  // ambar e o toque leva ate o campo (o rotulo de sempre fica para o leitor
+  // de tela; a frase da falta e a descricao, `#np-falta`).
+  const need = np.desenhoNovo && blocked && Boolean(np.missing) && (state === "idle" || state === "created");
   let content;
   if (state === "sending") {
     content = (
@@ -2091,12 +2243,25 @@ export function Primary() {
       </>
     );
   }
+  if (need) {
+    content = (
+      <>
+        <span className="np-sr">{content}</span>
+        <span className="npk-need" aria-hidden="true">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <span className="npk-need-tx">{missingText(np)}</span>
+          <ArrowRight size={18} aria-hidden="true" />
+        </span>
+      </>
+    );
+  }
   return (
     <button
       type="button"
       className="np-btn np-primary"
       data-v="primary"
       data-state={state}
+      data-need={need ? "" : undefined}
       aria-disabled={blocked ? "true" : undefined}
       aria-busy={state === "sending" ? "true" : undefined}
       aria-describedby="np-falta"
@@ -2117,12 +2282,30 @@ export function Primary() {
         // O 2o clique de um duplo clique cujo 1o NAO nasceu aqui (o duplo
         // clique do Windows vale ate 500 ms, alem da janela de 400 ms): R5.
         if (event.detail >= 2 && now - ownClick.current > DOUBLE_CLICK_MS) return swallowed(event.currentTarget);
+        // Comanda viva: faltando algo, o botao balanca e o campo acende.
+        if (need) pointToMissing(event.currentTarget);
         np.act.submit();
       }}
     >
       {content}
     </button>
   );
+}
+
+/**
+ * O botao que falta algo (Comanda viva): ele balanca no lugar (o sinal da
+ * casa) e o campo que o "Falta" pede acende depois que o foco chega nele.
+ */
+export function pointToMissing(button: Element | null) {
+  nudge(button);
+  window.setTimeout(() => {
+    const target = document.activeElement;
+    if (!(target instanceof HTMLElement) || !target.closest(".np-modal") || target.matches(".np-primary")) return;
+    target.classList.remove("npk-flash");
+    void target.offsetWidth;
+    target.classList.add("npk-flash");
+    window.setTimeout(() => target.classList.remove("npk-flash"), 1_100);
+  }, 120);
 }
 
 /** Depois de criado (balcao com "Cobrar agora"): o pedido ja esta na cozinha. */

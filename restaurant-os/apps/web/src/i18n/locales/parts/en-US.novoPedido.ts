@@ -711,7 +711,6 @@ const enUSNovoPedido = {
       whoAriaSeen: "Table: {{who}}. See table",
       seeTable: "See table",
       forTag: "the bill closes at the table",
-      sumOpen: "Bill open at {{amount}} · the items go on it",
       alreadyOnBill: "Already on table {{code}} bill",
       useHere: "Use this table",
       reopenHere: "Reopen and send here",

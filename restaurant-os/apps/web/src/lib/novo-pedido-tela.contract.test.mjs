@@ -21,6 +21,8 @@ const SHEETS = {
   cardapio: read("../features/novo-pedido/novo-pedido-cardapio.css"),
   casca: read("../features/novo-pedido/novo-pedido-casca.css"),
   montagem: read("../features/novo-pedido/novo-pedido-montagem.css"),
+  // A comanda da direita e a moldura das folhas (Comanda viva, 13/11/2026).
+  comanda: read("../features/novo-pedido/novo-pedido-comanda.css"),
 };
 const css = SHEETS.modal;
 
