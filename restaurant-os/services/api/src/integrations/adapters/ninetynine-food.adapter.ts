@@ -88,6 +88,9 @@ const ERRNO_AUTH_TOKEN_INVALID = 10100;
 /** Renova antes de vencer: um token que vence no meio do confirm perde o pedido. */
 const TOKEN_REFRESH_MARGIN_MS = 10 * 60_000;
 
+/** A 99Food permite 1 leitura por minuto da ficha da loja. */
+const SHOP_DETAIL_TTL_MS = 60_000;
+
 /**
  * Evento -> status canonico. O vocabulario e o MESMO que o adapter do iFood
  * emite (`PLACED`, `CONFIRMED`, `READY`, `CONCLUDED`, `CANCELLED`), porque e
@@ -201,6 +204,19 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   };
 
   private readonly tokens = new Map<string, CachedToken>();
+  /**
+   * Ficha da loja por conexao. A 99Food permite UMA leitura por minuto
+   * (`/v1/shop/shop/detail`, tabela "API Rate Limit"); o painel pede estado,
+   * ficha e pausas juntos. Leitura compartilhada, em voo unica.
+   */
+  private readonly shops = new Map<
+    string,
+    {
+      at: number;
+      shop?: Record<string, unknown>;
+      pending?: Promise<Record<string, unknown>>;
+    }
+  >();
 
   constructor(
     @Optional()
@@ -508,6 +524,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
       biz_status: 2,
       auto_switch: 1,
     });
+    this.patchShop(context, false);
     return { id: NINETYNINE_FOOD_CLOSED_ID };
   }
 
@@ -521,6 +538,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
       biz_status: 1,
       auto_switch: 1,
     });
+    this.patchShop(context, true);
     return { removed: true };
   }
 
@@ -541,6 +559,54 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   }
 
   private async shopDetail(
+    context: AdapterContext,
+  ): Promise<Record<string, unknown>> {
+    const key = context.connectionId;
+    const entry = this.shops.get(key);
+    if (entry?.shop && this.now() - entry.at < SHOP_DETAIL_TTL_MS) {
+      return entry.shop;
+    }
+    if (entry?.pending) return entry.pending;
+    const pending = this.readShopDetail(context).then(
+      (shop) => {
+        this.shops.set(key, { at: this.now(), shop });
+        return shop;
+      },
+      (error: unknown) => {
+        // Limite da 99Food (errno 10005) com leitura anterior guardada: a
+        // ultima ficha vale mais que nenhuma.
+        const stale = this.shops.get(key)?.shop;
+        if (
+          stale &&
+          error instanceof IntegrationAdapterError &&
+          error.code.endsWith('ERRNO_10005')
+        ) {
+          this.shops.set(key, { at: entry?.at ?? 0, shop: stale });
+          return stale;
+        }
+        this.shops.set(key, { at: entry?.at ?? 0, shop: stale });
+        throw error;
+      },
+    );
+    this.shops.set(key, { at: entry?.at ?? 0, shop: entry?.shop, pending });
+    return pending;
+  }
+
+  /** Depois de fechar/reabrir: a ficha guardada passa a dizer o novo estado. */
+  private patchShop(context: AdapterContext, open: boolean) {
+    const entry = this.shops.get(context.connectionId);
+    if (!entry?.shop) return;
+    this.shops.set(context.connectionId, {
+      at: entry.at,
+      shop: {
+        ...entry.shop,
+        biz_status: open ? 1 : 2,
+        sub_biz_status: open ? 1 : 3,
+      },
+    });
+  }
+
+  private async readShopDetail(
     context: AdapterContext,
   ): Promise<Record<string, unknown>> {
     let result = await this.authedCall(
