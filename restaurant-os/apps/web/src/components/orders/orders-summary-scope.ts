@@ -14,10 +14,16 @@ import {
   type OrderGroupKey,
 } from "./orders-next-action";
 import {
+  CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
   channelAcceptanceDeadlineMs,
   getOrderScheduledStart,
   isOrderLate,
 } from "./orders.utils";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+  originQueryOf,
+} from "../../lib/channel-origin.js";
 
 /**
  * O NUMERO DO CABECALHO DESCREVE O QUE O OPERADOR ESTA VENDO — ou nao existe.
@@ -55,6 +61,8 @@ export type OrdersScope = {
   lateOnly: boolean;
   /** Chip de acao ativo (recorte feito NA TELA, sem ida ao servidor). */
   chip: string | null;
+  /** O segmento "iFood" e o grupo de apps (iFood e 99Food). */
+  marketplaceGrouped?: boolean;
 };
 
 export type OrdersSummaryScope = {
@@ -65,7 +73,7 @@ export type OrdersSummaryScope = {
    * `lateOnly`). `search` e `tableId` nao existem la — e por isso eles
    * derrubam `coversList` em vez de serem ignorados em silencio.
    */
-  query: Pick<OrdersSummaryQuery, "status" | "origin" | "lateOnly">;
+  query: Pick<OrdersSummaryQuery, "status" | "origin" | "originGroup" | "lateOnly">;
   /**
    * O agregado desse `query` descreve EXATAMENTE a lista que o operador ve?
    *
@@ -78,7 +86,9 @@ export type OrdersSummaryScope = {
 export function summaryScopeOf(scope: OrdersScope): OrdersSummaryScope {
   const query: OrdersSummaryScope["query"] = {};
   if (scope.status !== "ALL") query.status = scope.status;
-  if (scope.origin !== "ALL") query.origin = scope.origin;
+  if (scope.origin !== "ALL") {
+    Object.assign(query, originQueryOf(scope.origin, scope.marketplaceGrouped === true));
+  }
   if (scope.lateOnly) query.lateOnly = true;
 
   const coversList =
@@ -142,11 +152,14 @@ export function orderRunningDeadline(
   const consumer = orderConsumerCancellationOf(order).consumerCancellation;
   const consumerAt = consumer?.pending ? msOf(consumer.expiresAt) : null;
   if (consumerAt !== null) running.push(consumerAt);
-  if (order.origin === "IFOOD" && order.status === "DRAFT") {
-    const at = channelAcceptanceDeadlineMs({
-      createdAt: order.createdAt,
-      partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-    });
+  if (isMarketplaceOrigin(order.origin) && order.status === "DRAFT") {
+    const at = channelAcceptanceDeadlineMs(
+      {
+        createdAt: order.createdAt,
+        partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+      },
+      acceptanceSlaSecondsOf(order.origin, CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS),
+    );
     if (at !== null) running.push(at);
   }
   return running.length > 0 ? Math.min(...running) : null;

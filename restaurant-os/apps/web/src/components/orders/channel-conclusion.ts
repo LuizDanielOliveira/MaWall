@@ -1,4 +1,5 @@
 import type { Order } from "../../lib/api";
+import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
 
 /**
  * O DESFECHO do pedido no parceiro, como tabela pura.
@@ -31,7 +32,7 @@ const CONCLUSION_BY_EXTERNAL_STATUS: Record<string, ChannelConclusion> = {
 export function channelConclusionOf(
   order: Pick<Order, "origin" | "status" | "channelLink">,
 ): ChannelConclusion | null {
-  if (order.origin !== "IFOOD") return null;
+  if (!isMarketplaceOrigin(order.origin)) return null;
   // Pedido cancelado tem dono: o selo de cancelamento. Dois selos no mesmo
   // cartao se contradizem.
   if (order.status === "CANCELLED") return null;

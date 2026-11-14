@@ -4314,6 +4314,19 @@ describe('piso do polling medido no GET (P1-5)', () => {
       connectionId: 'conn-1',
       trigger: 'schedule:channel-poll',
     });
+
+    // Adapter so de webhook (99Food): mesmo vencido, nada de polling vazio.
+    const webhookOnly = harness(new Date(now.getTime() - 60_000));
+    (webhookOnly as { registry: unknown }).registry = {
+      get: () => ({ streams: ['orders'], webhookOnly: true }),
+    };
+    const before = creates.length;
+    await expect(webhookOnly.enqueueDueConnections(now)).resolves.toEqual({
+      enqueued: 0,
+      connections: 1,
+      quiesced: 0,
+    });
+    expect(creates).toHaveLength(before);
   });
 });
 

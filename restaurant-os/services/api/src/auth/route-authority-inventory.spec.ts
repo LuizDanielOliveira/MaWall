@@ -1247,6 +1247,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',
+  'PUT /integrations/connections/:publicId/merchant/customer-requests | settings.manage | ReleaseCapabilityGuard',
   'PUT /integrations/connections/:publicId/merchant/opening-hours | settings.manage | ReleaseCapabilityGuard',
   'PUT /integrations/connections/:publicId/product-links | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
   'PUT /payments/accounts/pagbank/identity | settings.manage',

@@ -5,7 +5,9 @@
  * Sem gradiente (contrato de desenho). `tudo.css` so carrega com a Tela de
  * Tudo; os primitivos usados aqui (botao, chip, cartao de raio 12 com barra
  * de 3 px, pilula) sao copiados com os MESMOS valores, e um contrato confere
- * os dois para nao se afastarem. Nada rola por dentro: tudo pagina.
+ * os dois para nao se afastarem. Nada rola por dentro: tudo pagina (fora a
+ * lista branca da Comanda viva, de 1280 px para cima: o cardapio, o trilho, os
+ * sabores e as linhas da comanda; `test-support/novo-pedido-rolagem.mjs`).
  */
 
 .np-scrim.ds-modal-backdrop {
@@ -1130,6 +1132,11 @@
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+}
+
+/* Esperando o detalhe, o foco mora na montagem inteira: sem anel nela. */
+.np-build[data-wait]:focus {
+  outline: none;
 }
 
 .np-build-head {

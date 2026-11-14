@@ -58,7 +58,14 @@ export function activeByOriginFromSummary(
 ): Record<OrderOrigin, number> | undefined {
   const counts = data?.activeByOrigin;
   if (!counts || typeof counts !== "object" || Array.isArray(counts)) return undefined;
-  const values = [counts.IFOOD, counts.PUBLIC_LINK, counts.INTERNAL];
+  // `NINETYNINE_FOOD` e opcional: servidor antigo nao manda a chave, e a
+  // ausencia conta como zero — a soma continua fechando com o total.
+  const values = [
+    counts.IFOOD,
+    counts.PUBLIC_LINK,
+    counts.INTERNAL,
+    counts.NINETYNINE_FOOD ?? 0,
+  ];
   if (!values.every((value) => Number.isSafeInteger(value) && value >= 0)) return undefined;
   if (values.reduce((sum, value) => sum + value, 0) !== activeFromSummary(data)) return undefined;
   return counts;
@@ -134,7 +141,13 @@ export function buildOriginCounts(input: {
   const totalActive = trusted(input.total)
     ? activeFromSummary(input.total.data)
     : undefined;
-  const parts = [IFOOD, PUBLIC_LINK, INTERNAL];
+  // A 99Food ainda nao tem botao proprio no filtro: os pedidos dela entram
+  // em "Todos". Sem consulta legada por origem, so o agregado compartilhado
+  // sabe conta-los; ausente, vale zero.
+  const NINETYNINE_FOOD = incompleteOrigins.has("NINETYNINE_FOOD")
+    ? undefined
+    : (shared?.NINETYNINE_FOOD ?? 0);
+  const parts = [IFOOD, PUBLIC_LINK, INTERNAL, NINETYNINE_FOOD];
   const sum = parts.every((part) => part !== undefined)
     ? parts.reduce<number>((acc, part) => acc + (part ?? 0), 0)
     : undefined;

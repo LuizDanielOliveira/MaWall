@@ -207,6 +207,12 @@ export interface IntegrationAdapter {
   readonly contractVersion: number;
   readonly mode: 'SHADOW_READ_ONLY' | 'READ_ONLY';
   readonly streams: readonly string[];
+  /**
+   * `true` = os eventos so chegam por webhook e nao ha o que buscar: o
+   * agendador nao cria execucao de polling (ela sairia vazia a cada ciclo).
+   * O stream continua declarado porque o registro exige ao menos um.
+   */
+  readonly webhookOnly?: boolean;
   readonly baselineStreams: readonly string[];
   readonly streamContracts: readonly {
     stream: string;

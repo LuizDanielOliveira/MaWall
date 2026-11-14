@@ -12,6 +12,7 @@ import {
   type DoorPaymentRelease,
   type DoorPaymentSettings,
 } from './door-payment';
+import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /**
  * O QUE A PORTA PRECISA LER DO BANCO (Entregas V3 4.2) — as consultas, em
@@ -117,7 +118,7 @@ export function policyForStop(input: {
   return doorPaymentPolicy(
     input.order?.origin ?? null,
     input.settings,
-    input.order?.origin === 'IFOOD'
+    input.order && isChannelOrderOrigin(input.order.origin)
       ? { hasLocalBill: input.hasBill, prepaid: input.order.channelPrepaid }
       : null,
     input.release,

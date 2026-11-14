@@ -332,6 +332,18 @@ test("atrasado + disputa + cancelamento do cliente: um lider (o prazo mais proxi
   );
 });
 
+test("pronto e atrasado com a decisao na frente: a coluna nao diz 'Atrasado', como a linha (a regra unica, Onda 3)", async () => {
+  // O pedido padrao esta pronto ha 2 min e chegou ha 29: atrasado, com o
+  // relogio de "pronto ha". A linha da fila diz "pronto ha"; a coluna diz igual.
+  const markup = await painel(
+    pedido(),
+    logistica({ consumerCancellation: clientePedindo() }),
+  );
+  assert.equal(filterRecorded(temClasse("order-action-lead")).length, 0, "a decisao nao tomou o numero grande");
+  assert.ok(!findRecorded(temClasse("order-action-late")), "a coluna ganhou a linha 'Atrasado' de um pedido pronto");
+  assert.ok(!textOf(markup).includes(`${i18n.t("orders.card.late")} · `));
+});
+
 test("sem permissao para a disputa: nota de bloqueio e o proximo passo lidera", async () => {
   const markup = await painel(pedido(), logistica({ dispute: disputaAberta() }), {
     canCancel: false,
@@ -399,16 +411,123 @@ test("disputa vencida num pedido aceito: nada de prazo sob 'Aceite em'; o numero
   assert.ok(text.includes(i18n.t("orders.detail.lead.readySince")), "o numero grande nao e o 'Pronto ha' do proximo passo");
 });
 
-test("pronto e atrasado: o numero grande tem o tom de perigo da fila (A4)", async () => {
+test("pronto e atrasado: o 'Pronto ha' grande fica em ALERTA, o mesmo tom do 'pronto ha' da fila (A4; Onda 3, A5)", async () => {
   await painel(
     pedido({ sentAt: ago(25), createdAt: ago(26) }),
     logistica(),
   );
   const lead = findRecorded(temClasse("order-action-lead"));
-  assert.equal(lead.props["data-tone"], "danger");
+  assert.equal(lead.props["data-tone"], "warning");
+  // Pronto ha mais de 10 min no balcao: o perigo do proprio relogio fica.
+  await painel(
+    pedido({
+      sentAt: ago(25),
+      createdAt: ago(26),
+      kitchenTickets: [{ id: "kt1", status: "READY", readyAt: ago(12), createdAt: ago(25), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+    }),
+    logistica(),
+  );
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger");
+  // Na cozinha e atrasado: perigo, como o "Atrasado" da fila.
+  await painel(pedido({ status: "IN_PREPARATION", sentAt: ago(25), createdAt: ago(26), kitchenTickets: [] }), logistica());
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger");
   // Pronto sem atraso continua neutro.
   await painel(pedido({ sentAt: ago(9), createdAt: ago(10) }), logistica());
   assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "plain");
+});
+
+test("'Falta despachar': a linha da fila e o numero grande do detalhe no MESMO tom, com o mesmo pedido", async () => {
+  const { OrderCard } = await import("../components/orders/OrderCard.tsx");
+  const lojaPronta = (enviadoHa, prontoHa) =>
+    pedido({
+      origin: "PUBLIC_LINK",
+      originRef: null,
+      channel: "DELIVERY",
+      status: "READY",
+      fulfillmentNote: null,
+      channelLink: null,
+      sentAt: ago(enviadoHa),
+      createdAt: ago(enviadoHa + 1),
+      delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null },
+      kitchenTickets: [{ id: "kt1", status: "READY", readyAt: ago(prontoHa), createdAt: ago(enviadoHa), kitchenStation: { name: "Cozinha", type: "KITCHEN" } }],
+    });
+  const tomDaLinha = async (order) => {
+    const html = await staticMarkup(createElement(OrderCard, { order, selected: false, now: NOW, onSelect: () => {} }));
+    const chip = /class="order-next-chip" data-tone="([a-z]+)">([^<]*)</.exec(html);
+    assert.ok(chip && chip[2] === i18n.t("orders.queueRow.awaitDispatch"), `a linha nao diz 'Falta despachar': ${html}`);
+    return chip[1];
+  };
+  const tomDoDetalhe = async (order) => {
+    await painel(order, logistica());
+    return findRecorded(temClasse("order-action-lead")).props["data-tone"];
+  };
+  // Pronto ha 12 min no balcao: perigo nos dois (vale o mais grave), atrasado
+  // ou nao.
+  for (const enviadoHa of [15, 25]) {
+    const order = lojaPronta(enviadoHa, 12);
+    assert.equal(await tomDaLinha(order), "danger", `linha, enviado ha ${enviadoHa}`);
+    assert.equal(await tomDoDetalhe(order), "danger", `detalhe, enviado ha ${enviadoHa}`);
+  }
+  // Pronto ha 4 min e atrasado: alerta nos dois.
+  const quatro = lojaPronta(25, 4);
+  assert.equal(await tomDaLinha(quatro), "warning", "linha, pronto ha 4 min");
+  assert.equal(await tomDoDetalhe(quatro), "warning", "detalhe, pronto ha 4 min");
+});
+
+test("D7: 'Sem corrida' atrasado: o numero grande fica em PERIGO, o mesmo tom do 'Sem corrida' da fila", async () => {
+  await painel(
+    pedido({
+      origin: "PUBLIC_LINK",
+      originRef: null,
+      channel: "DELIVERY",
+      status: "IN_PREPARATION",
+      fulfillmentNote: null,
+      channelLink: null,
+      delivery: null,
+      kitchenTickets: [],
+      sentAt: ago(25),
+      createdAt: ago(26),
+    }),
+    logistica(),
+  );
+  const lead = findRecorded(temClasse("order-action-lead"));
+  assert.ok(lead, "sem numero grande");
+  assert.equal(lead.props["data-tone"], "danger", "o detalhe rebaixou o 'Sem corrida' atrasado");
+});
+
+test("D3: cancelado no iFood (CAN) e atrasado: a coluna nao diz 'Atrasado · ha N min'", async () => {
+  // A comanda daqui esta pronta, enviada ha 29 min (o pedido padrao): atrasado.
+  const markup = await painel(
+    pedido({ channel: "DELIVERY", channelLink: { orderTiming: "IMMEDIATE", deliveredBy: null, cancellation: null, externalStatus: "CAN" } }),
+    logistica(),
+  );
+  const coluna = colunaDaAcao(markup);
+  assert.ok(!coluna.includes(`${i18n.t("orders.card.late")} · `), "a coluna diz 'Atrasado · ha N min' do cancelado no iFood");
+  assert.ok(!findRecorded(temClasse("order-action-late")), "a linha de atraso voltou");
+});
+
+test("D2: o numero grande com o tom do atraso diz 'Atrasado' ao leitor de tela, sem regiao viva", async () => {
+  const lead = (markup) => /class="order-action-lead"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? null;
+  const soLeitor = (trecho) => [...(trecho ?? "").matchAll(/<span class="sr-only">([^<]*)<\/span>/g)].map((m) => m[1]);
+  // Pronto e atrasado ("Pronto ha" em alerta) e na cozinha atrasado (perigo).
+  for (const [caso, order] of [
+    ["pronto", pedido({ sentAt: ago(25), createdAt: ago(26) })],
+    ["cozinha", pedido({ status: "IN_PREPARATION", sentAt: ago(25), createdAt: ago(26), kitchenTickets: [] })],
+  ]) {
+    const trecho = lead(await painel(order, logistica()));
+    assert.ok(trecho, `${caso}: sem numero grande`);
+    assert.deepEqual(soLeitor(trecho), [i18n.t("orders.card.late")], caso);
+    assert.doesNotMatch(trecho, /aria-live|role=/, `${caso}: regiao viva no numero grande`);
+  }
+  // Critico (35 min ou mais): "Critico", nos dois casos.
+  for (const [caso, order] of [
+    ["pronto", pedido({ sentAt: ago(40), createdAt: ago(41) })],
+    ["cozinha", pedido({ status: "IN_PREPARATION", sentAt: ago(40), createdAt: ago(41), kitchenTickets: [] })],
+  ]) {
+    assert.deepEqual(soLeitor(lead(await painel(order, logistica()))), [i18n.t("orders.card.critical")], `${caso} critico`);
+  }
+  // Sem atraso, nada.
+  assert.deepEqual(soLeitor(lead(await painel(pedido({ sentAt: ago(9), createdAt: ago(10) }), logistica()))), []);
 });
 
 test("na folha, so o botao marcado como lider e alto: nenhuma outra regra da acao da 56 px", async () => {
@@ -927,12 +1046,15 @@ test("3b: em rota e com mais de 20 min de pedido, 'Saiu ha' nao fica em tom de p
   assert.equal(lead.props["data-tone"], "plain", "'Saiu ha' em tom de perigo");
   assert.ok(!colunaDaAcao(markup).includes(i18n.t("orders.card.late")), "a coluna diz 'Atrasado' de um pedido que ja saiu");
 
-  // O mesmo pedido ainda na loja (pronto, corrida sem despacho) continua em perigo.
-  await painel(
+  // O mesmo pedido ainda na loja (pronto, corrida sem despacho) continua com o
+  // sinal do atraso: "Pronto ha" em ALERTA, como o "Falta despachar" da fila
+  // (Onda 3, A5: a situacao fala no lugar de "Atrasado", sem perder o tom).
+  const naLoja = await painel(
     emRota({ delivery: { id: "d1", code: "D1", addressLine: "R. A, 1", status: "PENDING", deliveryFeeCents: 700, courierId: null } }),
     logistica(),
   );
-  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "danger", "o atraso sumiu de quem ainda esta na loja");
+  assert.equal(findRecorded(temClasse("order-action-lead")).props["data-tone"], "warning", "o atraso sumiu de quem ainda esta na loja");
+  assert.ok(!colunaDaAcao(naLoja).includes(`${i18n.t("orders.card.late")} · `), "'Atrasado' por cima de 'Falta despachar'");
 });
 
 test("3b: no iFood, a coleta registrada pelo parceiro continua valendo antes da hora da corrida local", async () => {

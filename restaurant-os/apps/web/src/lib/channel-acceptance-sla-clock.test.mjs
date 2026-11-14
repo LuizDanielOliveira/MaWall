@@ -245,9 +245,16 @@ test("o card da lista da UM chip so: o de aceite ganha a vaga do de atraso", () 
     "o rodape do card precisa continuar excludente entre aceite e atraso",
   );
   // O critico e o atrasado da palavra sao os do pedido, menos quando a
-  // situacao diz o que falta ("Sem corrida", "Falta despachar"): ai ela fala.
-  assert.match(card, /const showCritical = critical && !situationFirst;/);
-  assert.match(card, /const showLate = late && !situationFirst;/);
+  // situacao diz o que falta ("Sem corrida", "Falta despachar", "pronto ha")
+  // ou ja saiu: ai ela fala. Desde a Onda 3 quem decide e a regra unica da
+  // linha (`rowSaysLate`, sobre `delaySpeechOf`), a mesma da cor da linha.
+  assert.match(card, /const showLate = rowSaysLate\(nextInput\);/);
+  assert.match(card, /const showCritical = critical && showLate;/);
   // E o cronometro de aceite so existe enquanto o pedido esta em DRAFT.
-  assert.match(card, /order\.origin === "IFOOD" && order\.status === "DRAFT"/);
+  // Desde 13/11/2026 a pergunta e "e de marketplace?" (iFood ou 99Food); que
+  // o iFood continua dentro dela esta AVALIADO em `channel-origin.test.mjs`.
+  assert.match(
+    card,
+    /isMarketplaceOrigin\(order\.origin\) && order\.status === "DRAFT"/,
+  );
 });

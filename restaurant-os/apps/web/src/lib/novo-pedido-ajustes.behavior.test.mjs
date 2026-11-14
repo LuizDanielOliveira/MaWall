@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, clearHeld, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, DESENHO_NOVO, button, clearHeld, product, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * AJUSTES DO PEDIDO NA TELA: O DESCONTO (10/11/2026).
@@ -209,7 +209,8 @@ test("tirar item depois de R$ 30: maior que os itens trava o envio (Falta: ajust
   await waitFor(() => $(".np-line"));
   // Tira o Smash (R$ 44,90): sobram R$ 19,00 de itens, menos que os R$ 30.
   const smash = [...document.querySelectorAll(".np-line")].find((line) => line.textContent.includes("Smash Duplo"));
-  await click(smash.querySelector(".np-qbtn"));
+  // Abaixo de 1280 px o chip abre o -/+; na Comanda viva ele ja esta a vista.
+  if (!DESENHO_NOVO) await click(smash.querySelector(".np-qbtn"));
   await waitFor(() => smash.querySelector(".np-qm"), "o menos nao apareceu");
   await click(smash.querySelector(".np-qm"));
   await waitFor(() => $("#np-falta")?.textContent.includes("novoPedido.missing.adjustDiscount"), "o Falta nao pediu ajustar o desconto");

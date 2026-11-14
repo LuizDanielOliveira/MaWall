@@ -18,6 +18,10 @@ import {
   renderCourierSlip,
   renderMawallSignature,
 } from './escpos-courier-slip';
+import {
+  isPartnerDelivery,
+  partnerDeliveryLabel,
+} from '../orders/channel-origin';
 
 /**
  * M4 — renderiza os envelopes da camada de documentos (thermal-80mm) em
@@ -676,11 +680,15 @@ function originLabel(origin: NonNullable<TicketData['origin']>): string {
     INTERNAL: 'Equipe da loja',
     PUBLIC_LINK: 'Cardápio digital',
     IFOOD: 'iFood',
+    NINETYNINE_FOOD: '99Food',
   }[origin];
 }
 
 function providerLabel(provider: string): string {
-  return provider === 'IFOOD' ? 'IFOOD' : provider.toUpperCase();
+  if (provider === 'IFOOD') return 'IFOOD';
+  // O nome do enum (`NINETYNINE_FOOD`) nao e o que o operador le no papel.
+  if (provider === 'NINETYNINE_FOOD') return '99FOOD';
+  return provider.toUpperCase();
 }
 
 function paymentMethodLabel(method: string | null): string {
@@ -754,6 +762,11 @@ function renderTicketChannel(
   if (channel.displayId) {
     builder.row(`${providerLabel(channel.provider)} #`, channel.displayId);
   }
+  // Numero longo do pedido no parceiro (hoje so a 99Food o envia): e por ele
+  // que o suporte dela localiza o pedido, e ela exige que saia no recibo.
+  if (channel.partnerOrderId) {
+    builder.row('Pedido no.', printableText(channel.partnerOrderId));
+  }
   // Texto de quem pediu (nome, endereco, observacoes) passa por
   // `printableText` antes do papel (S-26): o encoder nao filtra bytes de
   // controle, e este bloco imprime o que o cliente digitou no app do parceiro.
@@ -781,7 +794,9 @@ function renderTicketChannel(
   if (channel.deliveredBy) {
     builder.row(
       'Quem entrega',
-      channel.deliveredBy === 'IFOOD' ? 'Entregador iFood' : 'Entrega propria',
+      isPartnerDelivery(channel.deliveredBy)
+        ? `Entregador ${partnerDeliveryLabel(channel.deliveredBy)}`
+        : 'Entrega propria',
     );
   }
 

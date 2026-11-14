@@ -90,6 +90,7 @@ import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import { OrderAmendService } from '../orders/order-amend.service';
 import { BillEventType } from './bill-events';
+import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /**
  * DEVOLUCAO EM CURSO (12/11/2026, revisao do #523). A entrega cancelada com
@@ -141,7 +142,7 @@ function voidOrderMode(order: {
 }): 'CANCELLED' | 'DELIVERED' | 'CHANNEL' | 'CANCEL' {
   if (order.status === OrderStatus.CANCELLED) return 'CANCELLED';
   if (order.status === OrderStatus.DELIVERED) return 'DELIVERED';
-  if (order.origin === 'IFOOD') return 'CHANNEL';
+  if (isChannelOrderOrigin(order.origin)) return 'CHANNEL';
   if (
     order.items.some(
       (item) => item.kitchenStationId !== null && item.status === 'DELIVERED',

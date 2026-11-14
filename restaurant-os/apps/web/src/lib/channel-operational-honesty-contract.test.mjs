@@ -164,11 +164,21 @@ test("recusar e responder disputa pedem a permissao que o backend cobra", () => 
   assert.ok(
     has(
       orderPanel,
-      "Boolean(token && orderId) && isIfoodOrder && showReject && canCancel,",
+      "Boolean(token && orderId) && usesPartnerReasons && showReject && canCancel,",
     ),
     "a lista de motivos nao pode ser pedida por quem levaria 403",
   );
+  // A recusa existe para todo marketplace: a 99Food tambem tem lista de
+  // motivos (fixa no adapter, porque ela nao expoe uma por API). Na 99Food,
+  // "Outro motivo" (1080) so segue com texto.
   assert.ok(has(orderPanel, "{canCancel && ("));
+  assert.ok(!has(orderPanel, "partnerRejectUnsupported"));
+  assert.ok(
+    has(
+      orderPanel,
+      'order?.origin === "NINETYNINE_FOOD" && rejectCode === "1080";',
+    ),
+  );
   assert.ok(has(orderPanel, "{!canCancel ? ("));
   assert.ok(has(orderPanel, 't("orders.channelDispute.locked")'));
 });
@@ -203,7 +213,11 @@ test("o sinal de PRONTO tem permissao propria, e o passe do KDS o dispara", () =
   // a Central escreviam versoes diferentes da mesma regra.
   assert.ok(has(kdsModel, "channelReadySignalApplies({"));
   assert.ok(has(kdsPass, "{order.channelReady && canSignalReady && ("));
-  assert.ok(has(kdsPass, 't("kds.pass.channelReady")'));
+  // O texto sai pelo tradutor da fonte: na 99Food diz "99Food", no iFood e o
+  // proprio `t` (channel-origin.test.mjs).
+  assert.ok(
+    has(kdsPass, 'kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")'),
+  );
 });
 
 test("falha ao ler as pausas NAO vira 'Nenhuma pausa ativa.'", () => {

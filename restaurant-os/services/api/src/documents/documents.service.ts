@@ -49,6 +49,7 @@ import type {
   TicketDocumentData,
 } from './documents.types';
 import { adjustmentReasonText, asciiUpper } from '../orders/order-adjustments';
+import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /** Texto util ou nada — string vazia nao e dado. */
 function textOrNull(value: unknown): string | null {
@@ -269,14 +270,13 @@ export class DocumentsService {
       billCode: billId ? this.code('B', billId) : null,
       customerName: textOrNull(ticket.order.customerName),
       // O iFood traz o telefone intermediado no bloco ENTREGA.
-      ...(ticket.order.origin !== OrderOrigin.IFOOD &&
+      ...(!isChannelOrderOrigin(ticket.order.origin) &&
       textOrNull(ticket.order.customerPhone)
         ? { customerPhone: textOrNull(ticket.order.customerPhone) }
         : {}),
-      orderNotes:
-        ticket.order.origin === OrderOrigin.IFOOD
-          ? null
-          : textOrNull(ticket.order.fulfillmentNote),
+      orderNotes: isChannelOrderOrigin(ticket.order.origin)
+        ? null
+        : textOrNull(ticket.order.fulfillmentNote),
       sentAt: (ticket.order.sentAt ?? ticket.createdAt).toISOString(),
       // `promisedAt` so existe no agendado; no pedido para agora vale o prazo.
       scheduledFor: promise.promisedAt?.toISOString() ?? null,
@@ -302,7 +302,7 @@ export class DocumentsService {
 
     // Bloco ENTREGA so para pedido de canal: a comanda da casa nao ganha a
     // chave (nem `channel: undefined`); sua origem vem dos campos operacionais.
-    if (ticket.order.origin === OrderOrigin.IFOOD) {
+    if (isChannelOrderOrigin(ticket.order.origin)) {
       data.channel = await this.ticketChannelInfo(user, ticket.order);
     }
     // ALTERACAO DO PEDIDO: o total mudou, e a primeira comanda (com o bloco
@@ -572,6 +572,11 @@ export class DocumentsService {
       // `code` e o displayId do parceiro (o numero que o cliente ve no app);
       // `originRef` e o UUID longo — serve de ultimo recurso, nunca de rotulo.
       displayId: textOrNull(order.code) ?? textOrNull(order.originRef),
+      // So a 99Food leva o numero longo; a chave nem existe na comanda do iFood,
+      // que continua identica a de antes.
+      ...(order.origin === OrderOrigin.NINETYNINE_FOOD
+        ? { partnerOrderId: textOrNull(order.originRef) }
+        : {}),
       customerName:
         textOrNull(order.customerName) ?? textOrNull(payload?.customerName),
       customerPhone:

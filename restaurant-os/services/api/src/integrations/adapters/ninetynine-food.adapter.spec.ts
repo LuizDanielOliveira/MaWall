@@ -10,8 +10,14 @@ import {
   type ScriptEntry,
 } from '../../../test/provider-harness';
 import {
+  merchantSponsoredBenefitsCents,
+  planChannelOrderMaterialization,
+  type ChannelOrderPayload,
+} from '../channel-order-materializer';
+import {
   NinetyNineFoodAdapter,
   jsonBody,
+  orderRecord,
   readCredentials,
 } from './ninetynine-food.adapter';
 import { parseNinetyNineFoodJson } from './ninetynine-food.protocol';
@@ -58,7 +64,7 @@ function harness(script: Record<string, ScriptEntry[]>) {
 const urls = (transport: ScriptedTransport) =>
   transport.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`);
 
-const ORDER_NEW_RAW = `{"app_id":5764607720542439624,"app_shop_id":"mawall-teste-001","timestamp":1615432308,"type":"orderNew","data":{"order_id":${ORDER_ID},"order_info":{"order_id":${ORDER_ID},"status":100,"order_index":2,"remark":"sem cebola","pay_type":1,"delivery_type":2,"create_time":1602832474,"pickup_code":"3316","price":{"order_price":2000,"real_price":2500,"delivery_price":500,"real_pay_price":2500},"receive_address":{"name":"Maria","phone":"00016004812","poi_address":"R. Congonhas, 405","poi_lat":-19.9440597,"poi_lng":-43.9392454},"order_items":[{"app_item_id":"110003_2_1","app_external_id":"SKU-7","name":"Hamburguer","total_price":2000,"sku_price":1000,"amount":2,"remark":"","sub_item_list":[{"app_item_id":"110001","app_external_id":"","name":"Queijo extra","sku_price":0,"amount":1,"sub_item_list":[{"app_item_id":"x1","name":"Cheddar","sku_price":0,"amount":1,"sub_item_list":[]}]}]}]}}}`;
+const ORDER_NEW_RAW = `{"app_id":5764607720542439624,"app_shop_id":"mawall-teste-001","timestamp":1615432308,"type":"orderNew","data":{"order_id":${ORDER_ID},"order_info":{"order_id":${ORDER_ID},"status":100,"order_index":2,"remark":"sem cebola","pay_type":2,"pay_method":2,"pay_channel":153,"change_for":5000,"delivery_type":2,"fulfillment_mode":0,"handover_code":"5000","create_time":1602832474,"pickup_code":"3316","price":{"order_price":2000,"real_price":2500,"delivery_price":500,"real_pay_price":2500,"items_discount":0,"delivery_discount":0,"customer_need_paying_money":2500,"others_fees":{"small_order_price":0,"service_price":0,"total_tip_money":0,"coupon_discount":0}},"receive_address":{"name":"Maria","phone":"00016004812","cpf":1234567890,"locator":"56244631","postal_code":"74160-010","poi_address":"R. Congonhas, 405","poi_lat":-19.9440597,"poi_lng":-43.9392454},"order_items":[{"app_item_id":"110003_2_1","app_external_id":"SKU-7","name":"Hamburguer","total_price":2000,"sku_price":1000,"amount":2,"remark":"","sub_item_list":[{"app_item_id":"110001","app_external_id":"","name":"Queijo extra","sku_price":0,"amount":1,"sub_item_list":[{"app_item_id":"x1","name":"Cheddar","sku_price":0,"amount":1,"sub_item_list":[]}]}]}]}}}`;
 
 describe('NinetyNineFoodAdapter', () => {
   describe('manifesto', () => {
@@ -82,7 +88,7 @@ describe('NinetyNineFoodAdapter', () => {
         expect.objectContaining({
           provider: 'ninetynine-food',
           displayName: '99Food',
-          capabilities: ['orders', 'activity', 'health', 'settings'],
+          capabilities: ['orders', 'store', 'activity', 'health', 'settings'],
           streams: ['orders'],
           baselineStreams: [],
         }),
@@ -126,9 +132,20 @@ describe('NinetyNineFoodAdapter', () => {
         deliveryFeeCents: 500,
         itemCount: 1,
         customerName: 'Maria',
-        pickupCode: '3316',
+        pickupCode: '5000',
         orderObservations: 'sem cebola',
         createdAt: '2020-10-16T07:14:34.000Z',
+        // Vocabulario que o materializador do kernel le.
+        orderType: 'DELIVERY',
+        deliveredBy: 'MERCHANT',
+        pendingCents: 2500,
+        benefitsCents: 0,
+        additionalFeesCents: 0,
+        customerDocument: '01234567890',
+        customerPhoneLocalizer: '56244631',
+        paymentMethodsDetail: [
+          { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
+        ],
       });
       const payload = record.payload as {
         items: Array<Record<string, unknown>>;
@@ -143,11 +160,14 @@ describe('NinetyNineFoodAdapter', () => {
       // Codigos sem documentacao seguem crus, sem interpretacao.
       expect(payload.providerFields).toMatchObject({
         status: 100,
-        payType: 1,
+        payType: 2,
+        payMethod: 2,
+        payChannel: 153,
         deliveryType: 2,
       });
       expect(payload.items[0]).toMatchObject({
-        externalRef: 'SKU-7',
+        // O ID do item no NOSSO sistema vem antes do campo livre.
+        externalRef: '110003_2_1',
         name: 'Hamburguer',
         quantity: 2,
         unitPriceCents: 1000,
@@ -163,6 +183,186 @@ describe('NinetyNineFoodAdapter', () => {
         }),
         expect.objectContaining({ externalRef: 'x1', name: 'Cheddar' }),
       ]);
+    });
+
+    it('o pedido passa pelo planejador de venda do kernel', async () => {
+      const { adapter } = harness({});
+      const { records } = await adapter.handleWebhook(context, {
+        providerEventId: 'plan',
+        headers: {},
+        body: parseNinetyNineFoodJson(ORDER_NEW_RAW),
+      });
+      const payload = records[0].payload as ChannelOrderPayload;
+
+      // Sem vinculo de produto o kernel pede o mapeamento, com o codigo certo.
+      expect(planChannelOrderMaterialization(payload, new Map())).toEqual({
+        kind: 'MAPPING_REQUIRED',
+        missing: [
+          expect.objectContaining({
+            externalRef: '110003_2_1',
+            name: 'Hamburguer',
+            quantity: 2,
+          }),
+        ],
+      });
+
+      // Com o vinculo, vira um plano de venda aguardando aceite.
+      const outcome = planChannelOrderMaterialization(
+        payload,
+        new Map([['110003_2_1', 'produto-local-1']]),
+      );
+      expect(outcome).toMatchObject({
+        kind: 'PLANNED',
+        plan: {
+          awaitingAcceptance: true,
+          order: {
+            channel: 'DELIVERY',
+            code: '2',
+            customerName: 'Maria',
+            status: 'DRAFT',
+            subtotalCents: 2000,
+            totalCents: 2500,
+          },
+          items: [{ productId: 'produto-local-1', quantity: 2 }],
+          // 2500 total - 2000 itens - 500 entrega: nada sobra sem explicacao.
+          totalDivergenceCents: 0,
+        },
+      });
+    });
+
+    it('le as promocoes uma a uma e separa o que a loja banca do que a 99Food banca', () => {
+      const payload = orderRecord({
+        orderId: '1',
+        status: 'PLACED',
+        eventType: 'orderNew',
+        eventTimestamp: null,
+        info: {
+          delivery_type: 2,
+          pay_method: 1,
+          price: { order_price: 5000, real_price: 4000, items_discount: 1000 },
+          order_items: [],
+          promotions: [
+            // Toda da loja.
+            { promo_type: 2, promo_discount: 300, shop_subside_price: 300 },
+            // Dividida.
+            { promo_type: 4, promo_discount: 500, shop_subside_price: 200 },
+            // Toda da 99Food.
+            { promo_type: 11, promo_discount: 200, shop_subside_price: 0 },
+            // Sem desconto e lixo: ignorados.
+            { promo_type: 9, promo_discount: 0, shop_subside_price: 0 },
+            'lixo',
+          ],
+        },
+      }).payload as ChannelOrderPayload;
+
+      expect(payload.benefits).toEqual([
+        {
+          valueCents: 300,
+          sponsor: 'MERCHANT',
+          description: 'Promocao 99Food (tipo 2)',
+        },
+        {
+          valueCents: 200,
+          sponsor: 'MERCHANT',
+          description: 'Promocao 99Food (tipo 4)',
+        },
+        {
+          valueCents: 300,
+          sponsor: '99FOOD',
+          description: 'Promocao 99Food (tipo 4)',
+        },
+        {
+          valueCents: 200,
+          sponsor: '99FOOD',
+          description: 'Promocao 99Food (tipo 11)',
+        },
+      ]);
+      // O kernel soma so a parte da LOJA como custo dela.
+      expect(merchantSponsoredBenefitsCents(payload)).toBe(500);
+    });
+
+    it('pedido sem promocoes sai com a lista vazia', () => {
+      const payload = orderRecord({
+        orderId: '1',
+        status: 'PLACED',
+        eventType: 'orderNew',
+        eventTimestamp: null,
+        info: { order_items: [] },
+      }).payload as ChannelOrderPayload;
+      expect(payload.benefits).toEqual([]);
+    });
+
+    it('le retirada, entrega da 99Food e pagamento online pelos codigos da doc', () => {
+      const base = {
+        orderId: '1',
+        status: 'PLACED',
+        eventType: 'orderNew',
+        eventTimestamp: null,
+      };
+      const pickup = orderRecord({
+        ...base,
+        info: {
+          delivery_type: 0,
+          fulfillment_mode: 1,
+          pay_method: 1,
+          pay_channel: 150,
+          takeaway_code: '3756',
+          price: { order_price: 1000, real_price: 1000 },
+          receive_address: { name: 'Luccas' },
+          order_items: [
+            {
+              app_item_id: '',
+              name: 'defaultItemWhenShopCreated',
+              sku_price: 500,
+              amount: 2,
+              total_price: 1000,
+              sub_item_list: [],
+            },
+          ],
+        },
+      }).payload;
+      expect(pickup).toMatchObject({
+        orderType: 'TAKEOUT',
+        deliveredBy: null,
+        deliveryAddress: null,
+        pendingCents: 0,
+        pickupCode: '3756',
+      });
+      expect((pickup.paymentMethodsDetail as unknown[])[0]).toMatchObject({
+        method: 'CARD',
+        prepaid: true,
+      });
+      // Item sem codigo: externalRef nulo, e o kernel casa pelo nome.
+      expect(
+        (pickup.items as Array<{ externalRef: unknown }>)[0].externalRef,
+      ).toBeNull();
+
+      const platform = orderRecord({
+        ...base,
+        info: {
+          delivery_type: 1,
+          fulfillment_mode: 0,
+          pay_method: 2,
+          pay_channel: 153,
+          handover_code: '4000',
+          price: {
+            order_price: 4590,
+            items_discount: 100,
+            delivery_discount: 0,
+          },
+          order_items: [],
+        },
+      }).payload;
+      expect(platform).toMatchObject({
+        orderType: 'DELIVERY',
+        deliveredBy: '99FOOD',
+        // Dinheiro com entrega da 99Food: o valor so existe depois de alocado
+        // o entregador. Ausente e "nao sei", nunca zero.
+        pendingCents: null,
+        totalCents: 4590,
+        benefitsCents: 100,
+        pickupCode: '4000',
+      });
     });
 
     it('rele o detalhe nos eventos de status e usa o status do evento', async () => {
@@ -213,10 +413,11 @@ describe('NinetyNineFoodAdapter', () => {
 
     it('nao inventa registro para tipos que nao interpreta', async () => {
       const { adapter, transport } = harness({});
+      // Pedido do cliente SEM apply_id nao tem a que responder; os demais
+      // tipos ainda nao tem leitura (`deliveryStatus` nao esta documentado).
       for (const type of [
         'orderCancelApply',
         'orderRefundApply',
-        'orderPartialCancel',
         'deliveryStatus',
         'tipoNovoQualquer',
       ]) {
@@ -245,6 +446,236 @@ describe('NinetyNineFoodAdapter', () => {
       ).rejects.toMatchObject({
         code: 'NINETYNINE_FOOD_ORDER_DETAIL_UNAVAILABLE',
         retryable: true,
+      });
+    });
+  });
+
+  describe('pedidos do cliente', () => {
+    const APPLY_ID = '1152921654813328100';
+
+    it('orderCancelApply vira CONSUMER_CANCELLATION_REQUESTED com o apply_id, sem rede', async () => {
+      const { adapter, transport } = harness({});
+      await expect(
+        adapter.handleWebhook(context, {
+          providerEventId: 'c1',
+          headers: {},
+          body: {
+            type: 'orderCancelApply',
+            timestamp: 1_800_000_000,
+            data: {
+              order_id: ORDER_ID,
+              apply_id: APPLY_ID,
+              apply_reason: 'do not want',
+              reason_list: [{ reason: 'preparing' }],
+            },
+          },
+        }),
+      ).resolves.toEqual({
+        records: [],
+        channelEvents: [
+          {
+            orderId: ORDER_ID,
+            fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+            at: new Date(1_800_000_000_000).toISOString(),
+            metadata: { CANCEL_CODE: APPLY_ID, CANCEL_REASON: 'do not want' },
+          },
+        ],
+      });
+      expect(transport.calls).toHaveLength(0);
+    });
+
+    it('aceita e nega o cancelamento do cliente com o apply_id cru', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/apply/cancel': [ok(), ok()],
+      });
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('ACCEPT_CONSUMER_CANCELLATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'a1',
+          payload: { decision: 'ACCEPT', consumerCode: APPLY_ID },
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":true}`,
+      );
+      await adapter.sendCommand(context, {
+        type: commandType('DENY_CONSUMER_CANCELLATION'),
+        externalId: ORDER_ID,
+        idempotencyKey: 'a2',
+        payload: { decision: 'DENY', consumerCode: APPLY_ID },
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":false,"reason":"preparing"}`,
+      );
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('ACCEPT_CONSUMER_CANCELLATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'a3',
+          payload: {},
+        }),
+      ).resolves.toMatchObject({ kind: 'PERMANENT' });
+    });
+
+    it('orderRefundApply vira disputa `pedido:apply_id`, e a resposta vai ao /apply/refund', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/apply/refund': [ok(), ok()],
+      });
+      const result = await adapter.handleWebhook(context, {
+        providerEventId: 'r1',
+        headers: {},
+        body: {
+          type: 'orderRefundApply',
+          timestamp: 1_800_000_000,
+          data: {
+            order_id: ORDER_ID,
+            apply_id: APPLY_ID,
+            apply_reason: 'faltou item',
+            images: ['https://img/1.jpg', 7],
+          },
+        },
+      });
+      expect(result.records).toEqual([]);
+      expect(result.channelEvents).toEqual([
+        {
+          orderId: ORDER_ID,
+          fullCode: 'HANDSHAKE_DISPUTE',
+          createdAt: new Date(1_800_000_000_000).toISOString(),
+          metadata: {
+            disputeId: `${ORDER_ID}:${APPLY_ID}`,
+            action: 'REFUND',
+            scenario: 'REFUND',
+            message: 'faltou item',
+            images: ['https://img/1.jpg'],
+          },
+        },
+      ]);
+
+      await expect(
+        adapter.respondDispute(context, `${ORDER_ID}:${APPLY_ID}`, {
+          kind: 'ACCEPT',
+        }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":true}`,
+      );
+      await adapter.respondDispute(context, `${ORDER_ID}:${APPLY_ID}`, {
+        kind: 'REJECT',
+        body: { reason: 'entregue completo' },
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":false,"base_reason_id":"430008","base_reason":"Other","custom_reason":"entregue completo"}`,
+      );
+      await expect(
+        adapter.respondDispute(context, 'torto', { kind: 'ACCEPT' }),
+      ).rejects.toMatchObject({ code: 'NINETYNINE_FOOD_REFUND_ID_INVALID' });
+    });
+
+    it('orderPartialCancel entra na linha do tempo', async () => {
+      const { adapter } = harness({});
+      const result = await adapter.handleWebhook(context, {
+        providerEventId: 'p1',
+        headers: {},
+        body: {
+          type: 'orderPartialCancel',
+          timestamp: 1_800_000_000,
+          data: { order_id: ORDER_ID },
+        },
+      });
+      expect(result).toEqual({
+        records: [],
+        channelEvents: [
+          {
+            orderId: ORDER_ID,
+            fullCode: 'ORDER_PARTIALLY_CANCELLED',
+            at: new Date(1_800_000_000_000).toISOString(),
+          },
+        ],
+      });
+    });
+  });
+
+  describe('loja', () => {
+    const shop = (biz: number, sub: number) =>
+      ok({
+        shop_id: '5764619512030167840',
+        app_shop_id: 'mawall-teste-001',
+        name: 'Loja',
+        biz_status: biz,
+        sub_biz_status: sub,
+      });
+
+    it('le o estado: no ar e aberta = disponivel; fechada vira pausa sem fim', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/detail': [shop(1, 1), shop(2, 3), shop(2, 3)],
+      });
+      await expect(adapter.fetchMerchantStatus(context)).resolves.toEqual([
+        {
+          operation: 'DELIVERY',
+          state: 'OK',
+          available: true,
+          validations: [
+            { id: 'sub_biz_status', state: 'OK', message: 'Loja aberta' },
+          ],
+        },
+      ]);
+      await expect(adapter.fetchMerchantStatus(context)).resolves.toMatchObject(
+        [{ state: 'CLOSED', available: false }],
+      );
+      await expect(adapter.listInterruptions(context)).resolves.toEqual([
+        {
+          id: '99food-loja-fechada',
+          description: 'Loja fechada na 99Food ate reabrir',
+          start: null,
+          end: null,
+        },
+      ]);
+    });
+
+    it('fecha, reabre e liga os pedidos do cliente', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/setStatus': [ok(), ok()],
+        '/shop/apply/set': [ok()],
+      });
+      await expect(adapter.createInterruption(context)).resolves.toEqual({
+        id: '99food-loja-fechada',
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        '{"auth_token":"tok-1","biz_status":2,"auto_switch":1}',
+      );
+      await expect(
+        adapter.deleteInterruption(context, '99food-loja-fechada'),
+      ).resolves.toEqual({ removed: true });
+      expect(transport.calls.at(-1)!.body).toBe(
+        '{"auth_token":"tok-1","biz_status":1,"auto_switch":1}',
+      );
+      await expect(
+        adapter.deleteInterruption(context, 'outra'),
+      ).resolves.toEqual({
+        removed: false,
+      });
+      await adapter.setCustomerRequests(context, {
+        cancel: true,
+        refund: false,
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        '{"auth_token":"tok-1","receive_cancel_apply":1,"receive_refund_apply":0}',
+      );
+    });
+
+    it('recusa da 99Food ao fechar vira erro, nunca sucesso', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/setStatus': [errno(40001, 'nao pode')],
+      });
+      await expect(adapter.createInterruption(context)).rejects.toMatchObject({
+        code: 'NINETYNINE_FOOD_SHOP_WRITE_FAILED',
+        retryable: false,
       });
     });
   });
@@ -288,6 +719,94 @@ describe('NinetyNineFoodAdapter', () => {
     });
   });
 
+  describe('entrega propria e motivos de cancelamento', () => {
+    it('codigo certo conclui na 99Food; codigo errado e resposta, nao falha', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/selfdelivery/verifyDeliveryCode': [
+          ok({}),
+          errno(30001, 'code error'),
+        ],
+      });
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, ' 0173 '),
+      ).resolves.toEqual({ valid: true });
+      const call = transport.calls.at(-1)!;
+      expect(`${call.method} ${new URL(call.url).pathname}`).toBe(
+        'POST /v1/order/selfdelivery/verifyDeliveryCode',
+      );
+      // order_id sai como inteiro cru, sem perder digitos.
+      expect(call.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"delivery_code":173}`,
+      );
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, '9999'),
+      ).resolves.toEqual({ valid: false });
+    });
+
+    it('codigo vazio ou com letra nem sai para a rede', async () => {
+      const { adapter, transport } = harness({});
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, ''),
+      ).resolves.toEqual({ valid: false });
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, '01a3'),
+      ).resolves.toEqual({ valid: false });
+      expect(transport.calls).toHaveLength(0);
+    });
+
+    it('porta fora do ar LANCA (a tela pede para tentar de novo)', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/selfdelivery/verifyDeliveryCode': [{ status: 503, body: '' }],
+      });
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, '0173'),
+      ).rejects.toMatchObject({
+        code: 'NINETYNINE_FOOD_DELIVERY_CODE_UNAVAILABLE',
+      });
+    });
+
+    it('lista os 12 motivos do portal, sem rede, e o texto do operador vai junto', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/cancel': [ok()],
+      });
+      const reasons = await adapter.fetchCancellationReasons(context, ORDER_ID);
+      expect(reasons.map((r) => r.code)).toEqual([
+        '1010',
+        '1020',
+        '1030',
+        '1040',
+        '1050',
+        '1060',
+        '1070',
+        '1071',
+        '1072',
+        '1073',
+        '1074',
+        '1080',
+      ]);
+      expect(reasons.find((r) => r.code === '1060')!.description).toContain(
+        'so entrega propria',
+      );
+      expect(transport.calls).toHaveLength(0);
+
+      // O servico de revisao enfileira `{ code, description }`.
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('REQUEST_CANCELLATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'c-1073',
+          payload: { code: '1073', description: 'cliente nao existe' },
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"reason_id":1073,"reason":"cliente nao existe"}`,
+      );
+    });
+  });
+
   describe('token por loja', () => {
     it('reaproveita o token em cache entre chamadas', async () => {
       const { adapter, transport } = harness({
@@ -303,8 +822,8 @@ describe('NinetyNineFoodAdapter', () => {
       await adapter.sendCommand(context, ready);
       expect(urls(transport)).toEqual([
         'GET /v1/auth/authtoken/get',
-        'GET /v1/order/order/ready',
-        'GET /v1/order/order/ready',
+        'POST /v1/order/order/ready',
+        'POST /v1/order/order/ready',
       ]);
     });
 
@@ -372,6 +891,61 @@ describe('NinetyNineFoodAdapter', () => {
       const call = transport.calls.at(-1)!;
       expect(call.method).toBe('POST');
       expect(call.body).toBe(`{"auth_token":"tok-1","order_id":${ORDER_ID}}`);
+    });
+
+    it('guarda o requestId da 99Food no diario, no sucesso e na recusa', async () => {
+      const sucesso = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/confirm': [
+          {
+            status: 200,
+            body: { errno: 0, errmsg: 'ok', requestId: '1f48959a53c09f2d' },
+          },
+        ],
+      });
+      await expect(
+        sucesso.adapter.sendCommand(context, accept),
+      ).resolves.toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'requestId:1f48959a53c09f2d',
+      });
+
+      const recusa = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/confirm': [
+          {
+            status: 200,
+            body: {
+              errno: 20301,
+              errmsg: 'order status error',
+              requestId: 'abc-123',
+            },
+          },
+        ],
+      });
+      await expect(
+        recusa.adapter.sendCommand(context, accept),
+      ).resolves.toEqual({
+        kind: 'PERMANENT',
+        error:
+          'NINETYNINE_FOOD_ERRNO_20301: order status error (requestId abc-123)',
+      });
+
+      // requestId torto nao entra em log nem em diario.
+      const torto = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/confirm': [
+          {
+            status: 200,
+            body: { errno: 0, errmsg: 'ok', requestId: 'x y\n<z>' },
+          },
+        ],
+      });
+      await expect(torto.adapter.sendCommand(context, accept)).resolves.toEqual(
+        {
+          kind: 'SUCCESS',
+        },
+      );
     });
 
     it('trata 200 com errno diferente de zero como recusa definitiva', async () => {
@@ -449,7 +1023,55 @@ describe('NinetyNineFoodAdapter', () => {
       );
     });
 
-    it('marca entregue por GET e recusa comando fora da lista e ID torto', async () => {
+    it('comeco do preparo e sucesso sem rede; saiu para entrega usa o Order Ready', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/ready': [ok()],
+      });
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('START_PREPARATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'p1',
+        }),
+      ).resolves.toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'sem-chamada:99food-nao-tem-inicio-de-preparo',
+      });
+      expect(transport.calls).toHaveLength(0);
+
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('DISPATCH_ORDER'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'p2',
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(urls(transport).at(-1)).toBe('POST /v1/order/order/ready');
+      expect(adapter.supportedCommands).toEqual(
+        expect.arrayContaining(['START_PREPARATION', 'DISPATCH_ORDER']),
+      );
+    });
+
+    it('se a porta recusa o POST (405), tenta UMA vez por GET', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/ready': [{ status: 405, body: '' }, ok()],
+      });
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('READY_TO_PICKUP'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'p3',
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(urls(transport).slice(-2)).toEqual([
+        'POST /v1/order/order/ready',
+        'GET /v1/order/order/ready',
+      ]);
+    });
+
+    it('marca entregue por POST e recusa comando fora da lista e ID torto', async () => {
       const { adapter, transport } = harness({
         '/authtoken/get': [TOKEN()],
         '/order/order/delivered': [ok()],
@@ -461,12 +1083,12 @@ describe('NinetyNineFoodAdapter', () => {
           idempotencyKey: 'k3',
         }),
       ).resolves.toEqual({ kind: 'SUCCESS' });
-      expect(urls(transport).at(-1)).toBe('GET /v1/order/order/delivered');
+      expect(urls(transport).at(-1)).toBe('POST /v1/order/order/delivered');
 
       const before = transport.calls.length;
       await expect(
         adapter.sendCommand(context, {
-          type: commandType('DISPATCH_ORDER'),
+          type: commandType('REPORT_ARRIVED_AT_ORIGIN'),
           externalId: ORDER_ID,
           idempotencyKey: 'k4',
         }),

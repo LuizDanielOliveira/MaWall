@@ -71,6 +71,8 @@ import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
 import {
   attentionInHand,
+  disputesOutOfSight,
+  disputeToOpen,
   exactQueueCounts,
   isViewUnsupported,
   queueGroupsOf,
@@ -83,6 +85,7 @@ import {
 } from "./orders-queue";
 import { useOrdersQueuePages } from "./use-orders-queue-pages";
 import {
+  activeByOriginFromSummary,
   activeFromSummary,
   buildOriginCounts,
 } from "./orders-origin-counts";
@@ -136,6 +139,7 @@ import {
   isRemoteAuthorityKnown,
   oldestRemoteUpdate,
 } from "../../lib/remote-data-state";
+import { isMarketplaceOrigin, originQueryOf } from "../../lib/channel-origin.js";
 
 /**
  * Quantos pedidos PRONTOS a consulta propria do grupo baixa por batida.
@@ -816,6 +820,16 @@ export function OrdersCenter({
   } | null>(null);
   const viewSupported =
     viewRejectedIn === null || viewRejectedIn.visit !== activationKey;
+  /*
+   * O SEGMENTO "iFood" VIRA "Apps" (iFood e 99Food) so depois que a tela VE um
+   * pedido da 99Food nesta visita — no agregado do servidor ou na lista. So um
+   * servidor que conhece `originGroup` produz pedido da 99Food, e o servidor
+   * recusa parametro desconhecido: ligar antes derrubaria a fila contra uma
+   * API antiga. Loja so com iFood nunca liga, e manda a consulta de sempre.
+   * Uma vez ligado, fica ligado ate a tela desmontar (sem piscar o rotulo).
+   */
+  const [marketplaceGrouped, setMarketplaceGrouped] = useState(false);
+  const originParams = originQueryOf(filters.origin, marketplaceGrouped);
   const rejectingOldApi = useCallback(
     (error: unknown): never => {
       if (isViewUnsupported(error)) setViewRejectedIn({ visit: activationKey });
@@ -830,7 +844,7 @@ export function OrdersCenter({
       ...periodRange,
       status:
         chipStatus ?? (filters.status === "ALL" ? undefined : filters.status),
-      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      ...originParams,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
@@ -839,7 +853,7 @@ export function OrdersCenter({
       page,
       limit: 30,
     }),
-    [chipStatus, deferredSearch, filters, listSort, page, periodRange, queueView],
+    [chipStatus, deferredSearch, filters, listSort, marketplaceGrouped, page, periodRange, queueView],
   );
 
   const listQuery = useQuery({
@@ -891,12 +905,14 @@ export function OrdersCenter({
         search: deferredSearch,
         lateOnly: filters.lateOnly,
         chip,
+        marketplaceGrouped,
       }),
     [
       chip,
       deferredSearch,
       filters.lateOnly,
       filters.origin,
+      marketplaceGrouped,
       filters.status,
       filters.tableId,
     ],
@@ -993,7 +1009,7 @@ export function OrdersCenter({
     () => ({
       ...periodRange,
       status: "READY",
-      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      ...originParams,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
@@ -1003,6 +1019,7 @@ export function OrdersCenter({
       deferredSearch,
       filters.lateOnly,
       filters.origin,
+      marketplaceGrouped,
       filters.tableId,
       periodRange,
     ],
@@ -1038,7 +1055,7 @@ export function OrdersCenter({
     () => ({
       ...periodRange,
       status: "DRAFT",
-      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      ...originParams,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
@@ -1049,6 +1066,7 @@ export function OrdersCenter({
       deferredSearch,
       filters.lateOnly,
       filters.origin,
+      marketplaceGrouped,
       filters.tableId,
       periodRange,
     ],
@@ -1821,8 +1839,31 @@ export function OrdersCenter({
     count === undefined || ticketOriginCount === null
       ? undefined
       : count + ticketOriginCount;
+  // Pedido da 99Food visto nesta visita: no agregado ou na lista.
+  // So o agregado unico (servidor novo) sabe contar a 99Food.
+  const ninetyNineFoodActive = activeByOriginFromSummary(
+    summaryQuery.data,
+  )?.NINETYNINE_FOOD;
+  const seenNinetyNineFood =
+    (ninetyNineFoodActive ?? 0) > 0 ||
+    groups.some((group) =>
+      group.orders.some((order) => order.origin === "NINETYNINE_FOOD"),
+    );
+  useEffect(() => {
+    if (seenNinetyNineFood) setMarketplaceGrouped(true);
+  }, [seenNinetyNineFood]);
+  // Com o grupo ligado, o segmento "Apps" conta iFood e 99Food juntos.
+  const appsCount =
+    marketplaceGrouped &&
+    baseOriginCounts.IFOOD !== undefined &&
+    ninetyNineFoodActive !== undefined
+      ? baseOriginCounts.IFOOD + ninetyNineFoodActive
+      : marketplaceGrouped
+        ? undefined
+        : baseOriginCounts.IFOOD;
   const originCounts = {
     ...baseOriginCounts,
+    IFOOD: appsCount,
     ALL: addTickets(baseOriginCounts.ALL),
     PUBLIC_LINK: addTickets(baseOriginCounts.PUBLIC_LINK),
   };
@@ -1888,13 +1929,44 @@ export function OrdersCenter({
    * no fim do lote, para a proxima pagina do servidor (30 por vez). A selecao
    * nao e tocada: o detalhe carrega por id.
    */
+  /*
+   * A faixa de disputas e irma do corpo da fila: com disputa aberta, a
+   * paginacao reserva a altura dela SEMPRE (mostrada ou nao), e mostrar ou
+   * esconder a faixa nao muda as paginas (sem pisca-pisca).
+   */
+  const disputeRailRef = useRef<HTMLDivElement | null>(null);
   const queue = useOrdersQueuePages({
     groups: pagingGroups,
     scopeKey: `${listScopeKey}|${searching ? "*" : tab}`,
     serverPage: page,
     totalPages,
     setServerPage: setPage,
+    rail: { ref: disputeRailRef, reserve: openDisputes.length > 0 },
   });
+  /** A aba Concluidos ja e o grupo aberto; a busca tambem o abre. */
+  const queueDoneExpanded = tab === "concluidos" || searching;
+  /*
+   * A FAIXA DE DISPUTAS FALA DAS DISPUTAS FORA DE VISTA (Onda 3, A6). Com a
+   * linha "Negociacao · 12:30" na coluna, a faixa repetia a mesma coisa e
+   * tomava o lugar de uma linha. Agora ela aparece so com disputa que a coluna
+   * nao mostra, e a contagem, o prazo e o clique sao so dessas.
+   */
+  const unseenDisputes = disputesOutOfSight({
+    disputes: openDisputes,
+    groups: tabGroups,
+    doneExpanded: queueDoneExpanded,
+    visibleIds: queue.visibleIds,
+  });
+  const unseenElsewhere = activeBrandId
+    ? unseenDisputes.filter(
+        (dispute) => (dispute.brandId ?? MAIN_STORE_ID) !== activeBrandId,
+      ).length
+    : 0;
+  const unseenDeadline =
+    unseenDisputes
+      .map((dispute) => dispute.expiresAt)
+      .filter((value): value is string => Boolean(value))
+      .sort()[0] ?? null;
   /** Recorte em vigor: o vazio entao diz "nenhum encontrado", nao "nenhum aguardando". */
   const filtered =
     Boolean(chip) ||
@@ -1988,7 +2060,7 @@ export function OrdersCenter({
     if (detailQuery.data?.status === "READY") return true;
     return orders.some(
       (order) =>
-        (order.origin === "IFOOD" && order.status === "DRAFT") ||
+        (isMarketplaceOrigin(order.origin) && order.status === "DRAFT") ||
         order.status === "READY",
     );
   }, [awaitingQuery.data, detailQuery.data, nearestDisputeDeadline, orders]);
@@ -2097,6 +2169,19 @@ export function OrdersCenter({
     filters.sort,
     deferredSearch,
   ]);
+
+  /**
+   * O pedido criado pousa na lista com o selo NOVO por 120 s: no fechar do
+   * modal ou, com a tela "Pedido criado" da Comanda viva, na hora (`onCreated`).
+   */
+  function landNovo(outcome: { orderId: string; tone: string; feedback: string }) {
+    setLanding({ orderId: outcome.orderId, tone: outcome.tone === "warn" ? "warn" : "ok", text: outcome.feedback });
+    const until = Date.now() + 120_000;
+    setNewUntil((current) => new Map(current).set(outcome.orderId, until));
+    // Visto: a proxima leitura nao o marca de novo (um selo so).
+    seenOrderIdsRef.current?.add(outcome.orderId);
+    void refresh();
+  }
 
   async function refresh() {
     await Promise.all([
@@ -2418,6 +2503,7 @@ export function OrdersCenter({
           tables={tables}
           refreshing={listQuery.isFetching}
           originCounts={originCounts}
+          marketplaceGrouped={marketplaceGrouped}
           onChange={(next) =>
             setFilters((current) => ({ ...current, ...next }))
           }
@@ -2477,15 +2563,9 @@ export function OrdersCenter({
                 document.querySelector<HTMLElement>(".orders-resume-held")?.focus({ preventScroll: true }),
               );
             }
-            if (outcome.kind === "created") {
-              setLanding({ orderId: outcome.orderId, tone: outcome.tone === "warn" ? "warn" : "ok", text: outcome.feedback });
-              const until = Date.now() + 120_000;
-              setNewUntil((current) => new Map(current).set(outcome.orderId, until));
-              // Visto: a proxima leitura nao o marca de novo (um selo so).
-              seenOrderIdsRef.current?.add(outcome.orderId);
-              void refresh();
-            }
+            if (outcome.kind === "created") landNovo(outcome);
           }}
+          onCreated={landNovo}
         />
       )}</DialogPresence>
       </Suspense>
@@ -2513,12 +2593,13 @@ export function OrdersCenter({
               </button>
             </p>
           ) : null}
-          {openDisputes.length > 0 && (
-            <div className="orders-priority-rail">
+          {unseenDisputes.length > 0 && (
+            <div className="orders-priority-rail" ref={disputeRailRef}>
               {/* Badge de disputa: cor do iFood de proposito — e uma pendencia DO
-                  parceiro, com prazo do parceiro. Clicar abre o pedido em disputa
-                  com o prazo mais curto. */}
-              {openDisputes.length > 0 && (
+                  parceiro, com prazo do parceiro. So aparece com disputa FORA
+                  DE VISTA (outra marca, pagina, filtro, aba ou a busca), e fala
+                  so delas. Clicar abre, entre elas, a do prazo mais curto. */}
+              {unseenDisputes.length > 0 && (
                 <button
                   className="orders-dispute-badge"
                   onClick={() => {
@@ -2528,31 +2609,29 @@ export function OrdersCenter({
                      * o vencimento mais curto, e clicar nele abria outro pedido —
                      * o operador corria para salvar a disputa errada.
                      */
-                    const target =
-                      openDisputes.find(
-                        (item) =>
-                          item.orderId && item.expiresAt === nearestDisputeDeadline,
-                      ) ??
-                      openDisputes.find((item) => item.orderId) ??
-                      null;
-                    if (target?.orderId) {
-                      setSelectedOrderId(target.orderId);
+                    const target = disputeToOpen(unseenDisputes);
+                    if (target) {
+                      setSelectedOrderId(target);
+                      // Com a linha nesta coluna (mesma aba e filtro, outra
+                      // pagina), a coluna vai ate ela: a linha selecionada
+                      // fica a vista. Fora da lista, so o detalhe abre.
+                      queue.revealRow(target);
                     }
                   }}
                 >
                   <Handshake size={14} />
-                  {t("orders.center.disputes", { count: openDisputes.length })}
-                  {openDisputes.length > disputesOfBrand.length ? (
+                  {t("orders.center.disputes", { count: unseenDisputes.length })}
+                  {unseenElsewhere > 0 ? (
                     <small>
                       {t("shell.brand.disputesElsewhere", {
-                        count: openDisputes.length - disputesOfBrand.length,
+                        count: unseenElsewhere,
                       })}
                     </small>
                   ) : null}
-                  {nearestDisputeDeadline && (
+                  {unseenDeadline && (
                     <span>
                       {t("orders.center.disputeDeadline", {
-                        time: formatOrderTime(nearestDisputeDeadline),
+                        time: formatOrderTime(unseenDeadline),
                       })}
                     </span>
                   )}
@@ -2630,7 +2709,7 @@ export function OrdersCenter({
                         }
                 }
                 /* A aba Concluidos ja e o grupo aberto: sem "Recolher". */
-                doneExpanded={tab === "concluidos" || searching}
+                doneExpanded={queueDoneExpanded}
                 layoutKey={`${listLayoutKey}|${searching ? "*" : tab}|${queue.page}`}
                 settled={listSettled}
                 onSelect={selectOrder}

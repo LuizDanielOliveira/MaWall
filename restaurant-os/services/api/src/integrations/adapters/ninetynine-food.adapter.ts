@@ -24,11 +24,13 @@ import type { CommandOutcome } from '../provider-command-journal';
 import { FetchHttpTransport } from './fetch-http.transport';
 import {
   NINETYNINE_FOOD_CANCEL_REASON_IDS,
+  NINETYNINE_FOOD_CANCEL_REASONS,
   NINETYNINE_FOOD_PROVIDER,
   NINETYNINE_FOOD_SIGNATURE_HEADER,
   ninetyNineFoodWebhookSignatureMatches,
   normalizeNinetyNineFoodEvent,
 } from './ninetynine-food.protocol';
+import { NINETYNINE_FOOD_DELIVERED_BY } from '../../orders/channel-origin';
 
 /**
  * Adapter da 99Food (plataforma aberta DiDi Food) — ETAPA 2 de 4.
@@ -54,6 +56,10 @@ import {
 
 const NINETYNINE_FOOD_BASE_URL = 'https://openapi.didi-food.com';
 
+/** `providerRef` do comando que a 99Food nao tem: nenhuma chamada saiu. */
+const NO_CALL_START_PREPARATION =
+  'sem-chamada:99food-nao-tem-inicio-de-preparo';
+
 const PATH = {
   tokenGet: '/v1/auth/authtoken/get',
   tokenRefresh: '/v1/auth/authtoken/refresh',
@@ -62,6 +68,12 @@ const PATH = {
   orderCancel: '/v1/order/order/cancel',
   orderReady: '/v1/order/order/ready',
   orderDelivered: '/v1/order/order/delivered',
+  applyCancel: '/v1/order/apply/cancel',
+  applyRefund: '/v1/order/apply/refund',
+  shopDetail: '/v1/shop/shop/detail',
+  shopSetStatus: '/v1/shop/shop/setStatus',
+  shopApplySet: '/v1/shop/apply/set',
+  verifyDeliveryCode: '/v1/order/selfdelivery/verifyDeliveryCode',
 } as const;
 
 /**
@@ -100,8 +112,13 @@ type Credentials = { appId: string; appSecret: string; appShopId: string };
 type CachedToken = { token: string; expiresAtMs: number };
 
 type ApiResult =
-  | { kind: 'OK'; data: unknown }
-  | { kind: 'API_ERROR'; errno: number; errmsg: string }
+  | { kind: 'OK'; data: unknown; requestId: string | null }
+  | {
+      kind: 'API_ERROR';
+      errno: number;
+      errmsg: string;
+      requestId: string | null;
+    }
   | { kind: 'HTTP_ERROR'; status: number }
   | { kind: 'UNREADABLE'; status: number };
 
@@ -120,6 +137,8 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
    * pagina vazia nunca vira "a fonte esvaziou".
    */
   readonly streams = ['orders'] as const;
+  /** A 99Food nao tem listagem de pedidos: nada de polling vazio a cada 30 s. */
+  readonly webhookOnly = true;
   readonly baselineStreams = [] as const;
   readonly streamContracts = [
     { stream: 'orders', mode: 'DELTA', entityTypes: ['ORDER'] },
@@ -128,15 +147,24 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   readonly supportedCommands = [
     commandType('ACCEPT_ORDER'),
     commandType('REQUEST_CANCELLATION'),
+    // Resposta ao "cliente pediu para cancelar" (orderCancelApply): a 99Food
+    // da 5 minutos e, sem resposta, RECUSA por padrao.
+    commandType('ACCEPT_CONSUMER_CANCELLATION'),
+    commandType('DENY_CONSUMER_CANCELLATION'),
+    // O andamento do pedido (`channel-order-progress`) enfileira estes dois
+    // para todo pedido de canal. Fora da lista eles ficavam PENDING para
+    // sempre no diario — foi o que o primeiro pedido de teste mostrou.
+    commandType('START_PREPARATION'),
+    commandType('DISPATCH_ORDER'),
     commandType('READY_TO_PICKUP'),
     commandType('CONCLUDE_ORDER'),
   ] as const;
 
   readonly manifest: IntegrationProviderManifest = {
     displayName: '99Food',
-    // So o que existe de verdade nesta etapa. `store` e `catalog` entram
-    // quando abrir/fechar loja e envio de cardapio forem escritos.
-    capabilities: ['orders', 'activity', 'health', 'settings'],
+    // `store`: estado da loja, fechar e reabrir (Set Store Status). `catalog`
+    // entra quando o envio de cardapio for escrito.
+    capabilities: ['orders', 'store', 'activity', 'health', 'settings'],
     setupSchema: {
       version: 1,
       fields: [
@@ -182,6 +210,284 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     @Optional()
     private readonly now: () => number = () => Date.now(),
   ) {}
+
+  /**
+   * Motivos de cancelamento para o modal de recusa/cancelamento.
+   *
+   * Lista fixa porque a 99Food nao expoe uma por API (ver
+   * `NINETYNINE_FOOD_CANCEL_REASONS`). Nenhuma chamada de rede.
+   */
+  fetchCancellationReasons(): Promise<
+    Array<{ code: string; description: string }>
+  > {
+    return Promise.resolve(
+      NINETYNINE_FOOD_CANCEL_REASONS.map((reason) => ({
+        code: String(reason.id),
+        description: reason.selfDeliveryOnly
+          ? `${reason.description} (so entrega propria)`
+          : reason.description,
+      })),
+    );
+  }
+
+  /**
+   * Codigo de ENTREGA ditado pelo cliente (entrega propria). Com o codigo
+   * certo a 99Food conclui o pedido (status 600) — quem chama nao manda
+   * "entregue" em cima.
+   *
+   * Codigo errado volta como `errno` diferente de zero: e resposta, nao falha
+   * (`valid: false`). Rede, porta ou corpo ilegivel LANCAM: inventar `false`
+   * negaria uma entrega legitima na porta, e a rota ja transforma o erro em
+   * "tente de novo".
+   */
+  async verifyDeliveryCode(
+    context: AdapterContext,
+    externalId: string,
+    code: string,
+  ): Promise<{ valid: boolean }> {
+    const informed = typeof code === 'string' ? code.trim() : '';
+    if (!/^[0-9]{1,32}$/.test(externalId) || !/^[0-9]{1,9}$/.test(informed)) {
+      return { valid: false };
+    }
+    const params = {
+      order_id: rawInteger(externalId),
+      delivery_code: Number(informed),
+    };
+    let result = await this.authedCall(
+      context,
+      'POST',
+      PATH.verifyDeliveryCode,
+      params,
+      false,
+    );
+    if (isTokenRejected(result)) {
+      result = await this.authedCall(
+        context,
+        'POST',
+        PATH.verifyDeliveryCode,
+        params,
+        true,
+      );
+    }
+    if (result.kind === 'OK') return { valid: true };
+    if (result.kind === 'API_ERROR') return { valid: false };
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_DELIVERY_CODE_UNAVAILABLE',
+      `Codigo de entrega do pedido ${externalId} nao conferido (${describeResult(result)}).`,
+      true,
+    );
+  }
+
+  /**
+   * Resposta ao pedido de REEMBOLSO do cliente (orderRefundApply), que chega
+   * como disputa (`channelEventsOf`). O `disputeId` e `pedido:apply_id`: a
+   * rota de resposta so entrega o id da disputa, e a 99Food precisa dos dois.
+   *
+   * A 99Food reembolsa sozinha se a loja nao responder. Recusar exige motivo:
+   * vai o "Other" da lista dela com o texto do operador.
+   */
+  async respondDispute(
+    context: AdapterContext,
+    disputeId: string,
+    response:
+      | { kind: 'ACCEPT' }
+      | { kind: 'REJECT'; body?: Record<string, unknown> }
+      | { kind: 'ALTERNATIVE'; body: Record<string, unknown> },
+  ): Promise<{ ok: boolean; raw?: unknown }> {
+    const match = /^([0-9]{1,32}):([0-9]{1,32})$/.exec(disputeId);
+    if (!match) {
+      throw new IntegrationAdapterError(
+        'NINETYNINE_FOOD_REFUND_ID_INVALID',
+        'Disputa sem pedido e apply_id da 99Food.',
+        false,
+      );
+    }
+    if (response.kind === 'ALTERNATIVE') {
+      throw new IntegrationAdapterError(
+        'NINETYNINE_FOOD_REFUND_NO_ALTERNATIVE',
+        'A 99Food so aceita ou recusa o reembolso.',
+        false,
+      );
+    }
+    const agree = response.kind === 'ACCEPT';
+    const custom =
+      !agree && typeof response.body?.reason === 'string'
+        ? response.body.reason.trim().slice(0, 255)
+        : '';
+    const outcome = await this.orderCommand(context, 'POST', PATH.applyRefund, {
+      order_id: rawInteger(match[1]),
+      apply_id: rawInteger(match[2]),
+      agree: agree,
+      ...(agree
+        ? {}
+        : {
+            base_reason_id: REFUND_DENY_BASE_REASON_ID,
+            base_reason: 'Other',
+            custom_reason: custom || null,
+          }),
+    });
+    if (outcome.kind === 'SUCCESS')
+      return { ok: true, raw: outcome.providerRef };
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_REFUND_RESPONSE_FAILED',
+      outcome.error ?? 'A 99Food nao confirmou a resposta do reembolso.',
+      outcome.kind === 'TRANSIENT' || outcome.kind === 'UNKNOWN',
+    );
+  }
+
+  // ===== loja (painel "Loja" da integracao) =====
+
+  /** Ficha da loja na 99Food. */
+  async fetchMerchantDetails(context: AdapterContext): Promise<{
+    id: string;
+    name?: string | null;
+    status?: string | null;
+    address?: Record<string, unknown> | null;
+  }> {
+    const shop = await this.shopDetail(context);
+    return {
+      id: idText(shop.shop_id) ?? idText(shop.app_shop_id) ?? '',
+      name: text(shop.name),
+      status: shop.biz_status === 1 ? 'AVAILABLE' : 'UNAVAILABLE',
+      address: text(shop.addr) ? { formattedAddress: text(shop.addr) } : null,
+    };
+  }
+
+  /**
+   * "A loja aceita pedido agora?" — uma operacao so (a 99Food nao separa
+   * entrega de retirada). `biz_status` 1 = no ar; `sub_biz_status` diz o
+   * detalhe (pausada, fechada no dia, bloqueada, sem entregador...).
+   */
+  async fetchMerchantStatus(context: AdapterContext): Promise<
+    Array<{
+      operation: string;
+      state: string;
+      available?: boolean | null;
+      validations: Array<{ id: string; state: string; message?: string }>;
+    }>
+  > {
+    const shop = await this.shopDetail(context);
+    const online = shop.biz_status === 1;
+    const sub =
+      typeof shop.sub_biz_status === 'number' ? shop.sub_biz_status : null;
+    const subLabel = sub === null ? null : (SUB_BIZ_STATUS_LABEL[sub] ?? null);
+    const available = online && (sub === null || sub === 0 || sub === 1);
+    return [
+      {
+        operation: 'DELIVERY',
+        state: available ? 'OK' : 'CLOSED',
+        available,
+        validations: subLabel
+          ? [
+              {
+                id: 'sub_biz_status',
+                state: available ? 'OK' : 'CLOSED',
+                message: subLabel,
+              },
+            ]
+          : [],
+      },
+    ];
+  }
+
+  /**
+   * A 99Food nao tem pausa com hora para acabar: a loja fechada por aqui
+   * (`biz_status` 2) fica fechada ate alguem reabrir. A "pausa" listada e
+   * esse estado, sem inicio nem fim.
+   */
+  async listInterruptions(context: AdapterContext): Promise<
+    Array<{
+      id: string;
+      description: string | null;
+      start: string | null;
+      end: string | null;
+    }>
+  > {
+    const shop = await this.shopDetail(context);
+    if (shop.biz_status !== 2) return [];
+    return [
+      {
+        id: NINETYNINE_FOOD_CLOSED_ID,
+        description: 'Loja fechada na 99Food ate reabrir',
+        start: null,
+        end: null,
+      },
+    ];
+  }
+
+  /** Fecha a loja na 99Food AGORA. O fim pedido nao vale: ela nao reabre sozinha. */
+  async createInterruption(context: AdapterContext): Promise<{ id: string }> {
+    await this.shopWrite(context, PATH.shopSetStatus, {
+      biz_status: 2,
+      auto_switch: 1,
+    });
+    return { id: NINETYNINE_FOOD_CLOSED_ID };
+  }
+
+  /** Reabre a loja: no ar, com a abertura automatica pelo horario ligada. */
+  async deleteInterruption(
+    context: AdapterContext,
+    id: string,
+  ): Promise<{ removed: boolean }> {
+    if (id !== NINETYNINE_FOOD_CLOSED_ID) return { removed: false };
+    await this.shopWrite(context, PATH.shopSetStatus, {
+      biz_status: 1,
+      auto_switch: 1,
+    });
+    return { removed: true };
+  }
+
+  /**
+   * Liga ou desliga o recebimento dos pedidos de CANCELAMENTO e REEMBOLSO do
+   * cliente (`/v1/shop/apply/set`). Desligado (padrao da 99Food), quem
+   * decide e o atendimento dela; ligado, chegam como orderCancelApply e
+   * orderRefundApply e a loja responde pelo painel.
+   */
+  async setCustomerRequests(
+    context: AdapterContext,
+    input: { cancel: boolean; refund: boolean },
+  ): Promise<void> {
+    await this.shopWrite(context, PATH.shopApplySet, {
+      receive_cancel_apply: input.cancel ? 1 : 0,
+      receive_refund_apply: input.refund ? 1 : 0,
+    });
+  }
+
+  private async shopDetail(
+    context: AdapterContext,
+  ): Promise<Record<string, unknown>> {
+    let result = await this.authedCall(
+      context,
+      'GET',
+      PATH.shopDetail,
+      {},
+      false,
+    );
+    if (isTokenRejected(result)) {
+      result = await this.authedCall(context, 'GET', PATH.shopDetail, {}, true);
+    }
+    const shop = result.kind === 'OK' ? asRecord(result.data) : null;
+    if (shop) return shop;
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_SHOP_UNAVAILABLE',
+      `Ficha da loja indisponivel (${describeResult(result)}).`,
+      result.kind !== 'API_ERROR',
+    );
+  }
+
+  private async shopWrite(
+    context: AdapterContext,
+    path: string,
+    params: Record<string, RawInteger | string | number | boolean | null>,
+  ): Promise<void> {
+    const outcome = await this.orderCommand(context, 'POST', path, params);
+    if (outcome.kind === 'SUCCESS') return;
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_SHOP_WRITE_FAILED',
+      outcome.error ?? 'A 99Food nao confirmou a mudanca da loja.',
+      outcome.kind === 'TRANSIENT' || outcome.kind === 'UNKNOWN',
+    );
+  }
 
   async testConnection(context: AdapterContext): Promise<AdapterHealth> {
     try {
@@ -229,6 +535,11 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     request: AdapterWebhookRequest,
   ): Promise<AdapterWebhookResult> {
     const event = normalizeNinetyNineFoodEvent(request.body);
+    // Pedidos do CLIENTE e mudancas parciais nao sao estado de pedido: entram
+    // como eventos de canal (linha do tempo, disputa), a mesma ponte que o
+    // polling do iFood usa.
+    const channelEvents = channelEventsOf(event);
+    if (channelEvents) return { records: [], channelEvents };
     const status = event.type ? STATUS_BY_EVENT[event.type] : undefined;
     if (!status || !event.orderId) return { records: [] };
 
@@ -317,15 +628,46 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
             reason: cancelReasonText(command.payload),
           });
         }
+        case 'ACCEPT_CONSUMER_CANCELLATION':
+        case 'DENY_CONSUMER_CANCELLATION': {
+          // `consumerCode` e o `apply_id` do orderCancelApply, guardado como
+          // CANCEL_CODE na linha do tempo (`channelEventsOf`).
+          const applyId = idText(command.payload?.consumerCode);
+          if (!applyId || !/^[0-9]{1,32}$/.test(applyId)) {
+            return {
+              kind: 'PERMANENT',
+              error:
+                'NINETYNINE_FOOD_APPLY_ID_MISSING: pedido de cancelamento sem apply_id.',
+            };
+          }
+          const agree = type === 'ACCEPT_CONSUMER_CANCELLATION';
+          return await this.orderCommand(context, 'POST', PATH.applyCancel, {
+            order_id: rawInteger(command.externalId),
+            apply_id: rawInteger(applyId),
+            agree: agree,
+            // A doc pede um motivo da `reason_list` do proprio evento; o
+            // generico "preparing" e o que vale em qualquer estagio da loja.
+            reason: agree ? null : CONSUMER_CANCEL_DENY_REASON,
+          });
+        }
+        case 'START_PREPARATION':
+          // A 99Food nao tem chamada de "comecou o preparo": o pedido
+          // confirmado ja conta como em preparo do lado dela. Sucesso SEM
+          // rede, e o diario diz isso em vez de fingir uma chamada.
+          return { kind: 'SUCCESS', providerRef: NO_CALL_START_PREPARATION };
         case 'READY_TO_PICKUP':
-          return await this.orderCommand(context, 'GET', PATH.orderReady, {
+        case 'DISPATCH_ORDER':
+          // "Order Ready" e a unica chamada da 99Food entre confirmar e
+          // entregar ("ready for pickup/delivery"): serve ao pronto da
+          // retirada e ao "saiu para entrega" da entrega propria.
+          return await this.statusCommand(context, PATH.orderReady, {
             order_id: rawInteger(command.externalId),
           });
         case 'CONCLUDE_ORDER':
           // So vale para pedido com entrega da loja ("Only used for
           // self-delivery orders"); com entrega da plataforma a 99Food recusa
           // e a recusa volta como PERMANENT, com o motivo dela.
-          return await this.orderCommand(context, 'GET', PATH.orderDelivered, {
+          return await this.statusCommand(context, PATH.orderDelivered, {
             order_id: rawInteger(command.externalId),
           });
         default:
@@ -355,7 +697,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     method: 'GET' | 'POST',
     path: string,
-    params: Record<string, RawInteger | string | number | null>,
+    params: Record<string, RawInteger | string | number | boolean | null>,
   ): Promise<CommandOutcome> {
     let result = await this.authedCall(context, method, path, params, false);
     if (isTokenRejected(result)) {
@@ -363,11 +705,13 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     }
     switch (result.kind) {
       case 'OK':
-        return { kind: 'SUCCESS' };
+        return result.requestId
+          ? { kind: 'SUCCESS', providerRef: `requestId:${result.requestId}` }
+          : { kind: 'SUCCESS' };
       case 'API_ERROR':
         return {
           kind: 'PERMANENT',
-          error: `NINETYNINE_FOOD_ERRNO_${result.errno}: ${result.errmsg}`,
+          error: `NINETYNINE_FOOD_ERRNO_${result.errno}: ${result.errmsg}${result.requestId ? ` (requestId ${result.requestId})` : ''}`,
         };
       case 'HTTP_ERROR':
         // 5xx e 429 sao recusa na porta. 4xx e recusa definitiva.
@@ -387,6 +731,29 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
           error: 'NINETYNINE_FOOD_RESPONSE_UNREADABLE',
         };
     }
+  }
+
+  /**
+   * Pronto e entregue: POST, com UMA tentativa por GET se a porta recusar o
+   * metodo.
+   *
+   * As duas fontes da 99Food discordam: a pagina do portal diz POST e o
+   * arquivo de especificacao diz GET. 404 e 405 sao recusa na porta — nada foi
+   * processado —, entao repetir com o outro metodo nao duplica efeito.
+   */
+  private async statusCommand(
+    context: AdapterContext,
+    path: string,
+    params: Record<string, RawInteger | string | number | boolean | null>,
+  ): Promise<CommandOutcome> {
+    const posted = await this.orderCommand(context, 'POST', path, params);
+    if (
+      posted.kind === 'PERMANENT' &&
+      /NINETYNINE_FOOD_HTTP_40[45]$/.test(posted.error ?? '')
+    ) {
+      return this.orderCommand(context, 'GET', path, params);
+    }
+    return posted;
   }
 
   private async fetchOrderInfo(
@@ -427,7 +794,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     method: 'GET' | 'POST',
     path: string,
-    params: Record<string, RawInteger | string | number | null>,
+    params: Record<string, RawInteger | string | number | boolean | null>,
     forceRefresh: boolean,
   ): Promise<ApiResult> {
     const authToken = await this.authToken(context, { forceRefresh });
@@ -582,7 +949,7 @@ function isRawInteger(value: unknown): value is RawInteger {
 
 /** Corpo JSON de um objeto raso, com `RawInteger` escrito como numero. */
 export function jsonBody(
-  params: Record<string, RawInteger | string | number | null>,
+  params: Record<string, RawInteger | string | number | boolean | null>,
 ): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(params)) {
@@ -595,7 +962,7 @@ export function jsonBody(
 }
 
 function queryString(
-  params: Record<string, RawInteger | string | number | null>,
+  params: Record<string, RawInteger | string | number | boolean | null>,
 ): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -629,6 +996,10 @@ function readApiResult(response: HttpResponse): ApiResult {
   if (typeof errno !== 'number' || !Number.isInteger(errno)) {
     return { kind: 'UNREADABLE', status: response.status };
   }
+  // `requestId` de cada resposta: e o que a 99Food pede ao abrir chamado
+  // ("keep these request ids saved at least for some days"). Vai para o
+  // diario de comandos, no sucesso e na recusa.
+  const requestId = requestIdText(body?.requestId);
   if (errno !== 0) {
     return {
       kind: 'API_ERROR',
@@ -636,9 +1007,17 @@ function readApiResult(response: HttpResponse): ApiResult {
       // So o texto curto deles; nunca o corpo, que pode ecoar o token.
       errmsg:
         typeof body?.errmsg === 'string' ? body.errmsg.slice(0, 200) : 'erro',
+      requestId,
     };
   }
-  return { kind: 'OK', data: body?.data ?? null };
+  return { kind: 'OK', data: body?.data ?? null, requestId };
+}
+
+/** `requestId` como texto curto e inofensivo (so letras, digitos e hifen). */
+function requestIdText(value: unknown): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = String(value).trim();
+  return /^[A-Za-z0-9_-]{1,80}$/.test(text) ? text : null;
 }
 
 function isTokenRejected(result: ApiResult): boolean {
@@ -713,7 +1092,12 @@ function cancelReasonId(payload?: Record<string, unknown>): number | null {
 }
 
 function cancelReasonText(payload?: Record<string, unknown>): string | null {
-  const value = text(payload?.reason) ?? text(payload?.details);
+  // `description` e o texto que o operador escreveu na recusa/cancelamento
+  // (`channel-order-review`: `{ code, description }`).
+  const value =
+    text(payload?.reason) ??
+    text(payload?.description) ??
+    text(payload?.details);
   return value ? value.slice(0, 255) : null;
 }
 
@@ -729,13 +1113,20 @@ function orderInfoOf(data: unknown): Record<string, unknown> | null {
 
 /**
  * Pedido da 99Food -> registro canonico, no vocabulario de payload que o
- * kernel ja le do iFood (`totalCents`, `items[].externalRef`, `customerName`,
- * `deliveryAddress`...). Valores ja vem em CENTAVOS do lado deles.
+ * materializador do kernel le (`ChannelOrderPayload`): e o MESMO contrato do
+ * iFood, entao a venda (comanda, estoque, conta) sai pelo mesmo caminho.
+ * Valores ja vem em CENTAVOS do lado deles.
  *
- * Campos cujo significado nao esta documentado (`pay_type`, `pay_method`,
- * `delivery_type`, `status` numerico) seguem crus em `providerFields`, sem
- * interpretacao: chutar "pago online" a partir de um codigo desconhecido e o
- * tipo de erro que so aparece no fechamento do caixa.
+ * Os codigos abaixo vem da pagina "Get Order Details" do portal (lida em
+ * 13/11/2026):
+ * - `delivery_type`: 0 = cliente retira, 1 = entrega da 99Food, 2 = entrega
+ *   da loja; `fulfillment_mode`: 1 = retirada;
+ * - `pay_method`: 1 = pago online, 2 = pago na entrega;
+ * - `pay_channel`: 153 dinheiro, 212/280 PIX, 150 cartao, 154 e 262-264
+ *   maquininha, 257-260 vale-refeicao.
+ *
+ * O que continua cru em `providerFields`: tudo o que nao tem lugar no
+ * contrato do kernel. Nada ali e interpretado.
  */
 export function orderRecord(input: {
   orderId: string;
@@ -746,12 +1137,45 @@ export function orderRecord(input: {
 }): CanonicalRecord {
   const { info } = input;
   const price = asRecord(info.price) ?? {};
+  const otherFees = asRecord(price.others_fees) ?? {};
   const address = asRecord(info.receive_address) ?? {};
   const items = Array.isArray(info.order_items) ? info.order_items : [];
   const orderIndex = scalar(info.order_index);
   const displayId =
     orderIndex === null ? null : String(orderIndex).slice(0, 60) || null;
   const createdAt = isoFromEpoch(info.create_time);
+
+  const deliveryType = scalar(info.delivery_type);
+  const selfPickup = info.fulfillment_mode === 1 || deliveryType === 0;
+  const partnerDelivers = !selfPickup && deliveryType === 1;
+  const paidOnline = info.pay_method === 1;
+
+  // Quanto a LOJA ainda tem a receber na porta. Pago online = nada. Pago na
+  // entrega: com entrega da loja e `customer_need_paying_money`; com entrega
+  // da 99Food e `shop_paid_money` (o que o entregador deixa na loja), que so
+  // aparece depois de alocado o entregador — ausente fica `null`, que o
+  // kernel le como "nao sei", nunca como zero.
+  const pendingCents = paidOnline
+    ? 0
+    : info.pay_method === 2
+      ? (cents(price.customer_need_paying_money) ??
+        cents(price.shop_paid_money))
+      : null;
+
+  const itemsDiscountCents = cents(price.items_discount);
+  const deliveryDiscountCents = cents(price.delivery_discount);
+  const benefitsCents =
+    itemsDiscountCents === null && deliveryDiscountCents === null
+      ? null
+      : (itemsDiscountCents ?? 0) + (deliveryDiscountCents ?? 0);
+  const feeParts = [
+    cents(otherFees.small_order_price),
+    cents(otherFees.service_price) ?? cents(price.service_price),
+    cents(otherFees.meal_top_up_price) ?? cents(price.meal_top_up_price),
+  ];
+  const additionalFeesCents = feeParts.every((part) => part === null)
+    ? null
+    : feeParts.reduce<number>((total, part) => total + (part ?? 0), 0);
 
   return {
     entityType: 'ORDER',
@@ -767,10 +1191,22 @@ export function orderRecord(input: {
       status: input.status,
       displayId,
       createdAt,
+      // `real_price` (o que a loja recebe, com entrega) so existe no modelo de
+      // preco da entrega da loja. Na entrega da 99Food sobra a soma dos itens.
       totalCents: cents(price.real_price) ?? cents(price.order_price),
       subTotalCents: cents(price.order_price),
       deliveryFeeCents: cents(price.delivery_price),
+      additionalFeesCents,
+      benefitsCents,
+      benefits: promotionBenefits(info.promotions),
+      pendingCents,
       itemCount: items.length,
+      orderType: selfPickup ? 'TAKEOUT' : 'DELIVERY',
+      deliveredBy: selfPickup
+        ? null
+        : partnerDelivers
+          ? NINETYNINE_FOOD_DELIVERED_BY
+          : 'MERCHANT',
       customerName:
         text(address.name) ??
         text(
@@ -779,44 +1215,70 @@ export function orderRecord(input: {
             .join(' '),
         ),
       customerPhone: text(address.virtual_phone_number) ?? text(address.phone),
-      pickupCode: text(info.pickup_code),
+      // Ramal que acompanha o telefone intermediado.
+      customerPhoneLocalizer: text(address.locator),
+      customerDocument: cpfText(address.cpf),
+      // Codigo que a loja confere na entrega do pedido a quem vem buscar:
+      // o cliente na retirada, o entregador da 99Food na entrega dela.
+      pickupCode: selfPickup
+        ? text(info.takeaway_code)
+        : (text(info.handover_code) ?? text(info.pickup_code)),
       orderObservations: text(info.remark),
-      deliveryAddress: {
-        formatted: text(address.poi_address),
-        street: text(address.street_name),
-        number: text(address.street_number) ?? text(address.house_number),
-        complement: text(address.complement),
-        neighborhood: text(address.district),
-        city: text(address.city),
-        state: text(address.state),
-        postalCode: text(address.postalCode),
-        reference: text(address.reference),
-        latitude: coordinate(address.poi_lat, 90),
-        longitude: coordinate(address.poi_lng, 180),
-      },
+      deliveryAddress: selfPickup
+        ? null
+        : {
+            formatted:
+              text(address.formatted_address) ?? text(address.poi_address),
+            street: text(address.street_name),
+            number: text(address.street_number) ?? text(address.house_number),
+            complement: text(address.complement),
+            neighborhood: text(address.district),
+            city: text(address.city),
+            state: text(address.state),
+            postalCode: text(address.postal_code) ?? text(address.postalCode),
+            reference: text(address.reference),
+            latitude: coordinate(address.poi_lat, 90),
+            longitude: coordinate(address.poi_lng, 180),
+          },
+      paymentMethodsDetail: [
+        {
+          method: paymentMethodName(info.pay_channel),
+          brand: null,
+          prepaid:
+            info.pay_method === 1 ? true : info.pay_method === 2 ? false : null,
+          changeForCents: cents(info.change_for),
+        },
+      ],
       providerFields: {
         status: scalar(info.status),
         payType: scalar(info.pay_type),
         payMethod: scalar(info.pay_method),
         payChannel: scalar(info.pay_channel),
-        changeForCents: cents(info.change_for),
-        deliveryType: scalar(info.delivery_type),
+        deliveryType,
         fulfillmentMode: scalar(info.fulfillment_mode),
         needCutlery: info.need_cutlery === true,
         realPayCents: cents(price.real_pay_price),
         customerNeedPayingCents: cents(price.customer_need_paying_money),
-        itemsDiscountCents: cents(price.items_discount),
-        deliveryDiscountCents: cents(price.delivery_discount),
+        shopPaidCents: cents(price.shop_paid_money),
+        logisticsCostCents: cents(info.logistics_cost),
+        tipCents: cents(otherFees.total_tip_money),
+        couponDiscountCents: cents(otherFees.coupon_discount),
+        expectedCookEta: scalar(info.expected_cook_eta),
+        expectedArrivedEta: scalar(info.expected_arrived_eta),
       },
       items: items.slice(0, MAX_ITEMS).map((entry) => {
         const item = asRecord(entry) ?? {};
         return {
-          // O codigo que o restaurante controla vem primeiro, como no iFood:
-          // e por ele que o item casa com o produto local.
-          externalRef: text(item.app_external_id) ?? text(item.app_item_id),
+          // `app_item_id` e "o ID do item no sistema da loja/integrador": o
+          // codigo que NOS enviamos no cardapio, e por ele que o item casa
+          // com o produto local. `app_external_id` e um campo livre (a doc
+          // mostra JSON dentro dele) e so entra quando o primeiro falta.
+          externalRef: text(item.app_item_id) ?? text(item.app_external_id),
           name: text(item.name) ?? 'Item',
           quantity: positiveInteger(item.amount) ?? 1,
           unitPriceCents: cents(item.sku_price),
+          // A 99Food nao declara a soma dos complementos; o kernel soma as
+          // opcoes e usa `totalPriceCents` como arbitro.
           optionsPriceCents: null,
           totalPriceCents: cents(item.total_price),
           observations: text(item.remark),
@@ -825,6 +1287,86 @@ export function orderRecord(input: {
       }),
     },
   };
+}
+
+/**
+ * Promocoes do pedido -> lista de beneficios com PATROCINADOR.
+ *
+ * Cada promocao traz o desconto que o cliente viu (`promo_discount`) e a
+ * parte que a LOJA banca (`shop_subside_price`). O resto e da 99Food. A
+ * divisao importa: so o que a loja banca sai do liquido dela, e o kernel
+ * separa isso pelo `sponsor` (`MERCHANT` x outro nome).
+ *
+ * O `promo_type` segue no texto, sem interpretacao: a tabela de tipos nao
+ * esta na documentacao lida, e "cupom" ou "frete gratis" chutado na comanda
+ * seria uma afirmacao sobre dinheiro que ninguem confirmou.
+ */
+function promotionBenefits(promotions: unknown) {
+  if (!Array.isArray(promotions)) return [];
+  const benefits: Array<{
+    valueCents: number;
+    sponsor: string;
+    description: string;
+  }> = [];
+  for (const entry of promotions.slice(0, 40)) {
+    const promo = asRecord(entry);
+    if (!promo) continue;
+    const discount = cents(promo.promo_discount);
+    if (discount === null || discount === 0) continue;
+    const merchantPart = Math.min(
+      cents(promo.shop_subside_price) ?? 0,
+      discount,
+    );
+    const partnerPart = discount - merchantPart;
+    const type = scalar(promo.promo_type);
+    const description =
+      type === null ? 'Promocao 99Food' : `Promocao 99Food (tipo ${type})`;
+    if (merchantPart > 0) {
+      benefits.push({
+        valueCents: merchantPart,
+        sponsor: 'MERCHANT',
+        description,
+      });
+    }
+    if (partnerPart > 0) {
+      benefits.push({
+        valueCents: partnerPart,
+        sponsor: NINETYNINE_FOOD_DELIVERED_BY,
+        description,
+      });
+    }
+  }
+  return benefits;
+}
+
+/**
+ * `pay_channel` -> nome do meio de pagamento. So os codigos documentados e
+ * sem ambiguidade ganham nome; o resto segue como `99FOOD_<codigo>` para a
+ * comanda nao afirmar um meio que ninguem confirmou.
+ */
+function paymentMethodName(channel: unknown): string | null {
+  if (typeof channel !== 'number' || !Number.isSafeInteger(channel)) {
+    return null;
+  }
+  if (channel === 153) return 'CASH';
+  if (channel === 212 || channel === 280) return 'PIX';
+  if (channel === 150) return 'CARD';
+  if (channel === 154 || (channel >= 262 && channel <= 264)) return 'POS';
+  if (channel >= 257 && channel <= 260) return 'MEAL_VOUCHER';
+  return `99FOOD_${channel}`;
+}
+
+/** CPF como texto de 11 digitos (a 99Food manda numero, sem zeros a esquerda). */
+function cpfText(value: unknown): string | null {
+  const digits =
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+      ? String(value)
+      : typeof value === 'string'
+        ? value.replace(/\D/g, '')
+        : '';
+  return digits.length >= 1 && digits.length <= 11
+    ? digits.padStart(11, '0')
+    : null;
 }
 
 function flattenOptions(list: unknown) {
@@ -907,3 +1449,97 @@ function isoFromEpoch(value: unknown): string | null {
   const date = new Date(value < 1e12 ? value * 1000 : value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
+
+/** Motivo da recusa ao cancelamento pedido pelo cliente (`reason_list`). */
+const CONSUMER_CANCEL_DENY_REASON = 'preparing';
+
+/** "Other" da `base_reason_list` do orderRefundApply. */
+const REFUND_DENY_BASE_REASON_ID = '430008';
+
+/**
+ * Eventos da 99Food que nao sao estado de pedido, no formato que o kernel ja
+ * entende (`groupLogisticsEventsByOrder`, `extractChannelDisputeEvents`):
+ *
+ * - orderCancelApply -> CONSUMER_CANCELLATION_REQUESTED, com o `apply_id` em
+ *   CANCEL_CODE. E o que liga o painel ("cliente pediu cancelamento", Aceitar
+ *   e Negar) a resposta. Sem prazo: a 99Food reenvia o evento a cada 2
+ *   minutos e o corpo nao diz quando o pedido nasceu — prazo inventado seria
+ *   pior que nenhum.
+ * - orderRefundApply -> HANDSHAKE_DISPUTE (a "disputa" do painel), com o id
+ *   `pedido:apply_id`.
+ * - orderPartialCancel -> ORDER_PARTIALLY_CANCELLED na linha do tempo.
+ *
+ * `null` = nao e um desses; o webhook segue o caminho de pedido.
+ */
+function channelEventsOf(event: {
+  type: string | null;
+  orderId: string | null;
+  applyId: string | null;
+  timestamp: number | null;
+  data: unknown;
+}): Array<Record<string, unknown>> | null {
+  if (!event.orderId) return null;
+  const at = isoFromEpoch(event.timestamp) ?? new Date().toISOString();
+  const data = asRecord(event.data) ?? {};
+  switch (event.type) {
+    case 'orderCancelApply':
+      if (!event.applyId) return null;
+      return [
+        {
+          orderId: event.orderId,
+          fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+          at,
+          metadata: {
+            CANCEL_CODE: event.applyId,
+            ...(text(data.apply_reason)
+              ? { CANCEL_REASON: text(data.apply_reason) }
+              : {}),
+          },
+        },
+      ];
+    case 'orderRefundApply':
+      if (!event.applyId) return null;
+      return [
+        {
+          orderId: event.orderId,
+          fullCode: 'HANDSHAKE_DISPUTE',
+          createdAt: at,
+          metadata: {
+            disputeId: `${event.orderId}:${event.applyId}`,
+            action: 'REFUND',
+            scenario: 'REFUND',
+            message: text(data.apply_reason),
+            images: Array.isArray(data.images)
+              ? data.images
+                  .filter((url) => typeof url === 'string')
+                  .slice(0, 10)
+              : [],
+          },
+        },
+      ];
+    case 'orderPartialCancel':
+      return [
+        {
+          orderId: event.orderId,
+          fullCode: 'ORDER_PARTIALLY_CANCELLED',
+          at,
+        },
+      ];
+    default:
+      return null;
+  }
+}
+
+/** Id da "pausa" que representa a loja fechada na 99Food. */
+const NINETYNINE_FOOD_CLOSED_ID = '99food-loja-fechada';
+
+/** `sub_biz_status` da ficha da loja (Get Store Details / ShopModel). */
+const SUB_BIZ_STATUS_LABEL: Readonly<Record<number, string>> = {
+  1: 'Loja aberta',
+  2: 'Vendas pausadas',
+  3: 'Loja fechada',
+  4: 'Loja desconectada',
+  5: 'Loja fechada hoje',
+  6: 'Loja bloqueada pela 99Food',
+  7: 'Fechada pela 99Food (sem entregador)',
+};

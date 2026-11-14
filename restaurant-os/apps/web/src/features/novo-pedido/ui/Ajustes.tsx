@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertTriangle, Banknote, Bike, Check, ChevronDown, ChevronLeft, ChevronUp, Lock, Plus, Trash2, Undo2, Users } from "lucide-react";
 import { useNp, type Np } from "../np-context";
+import { Folha } from "./Folha";
 import {
   aloneMaxCents,
   approvalLive,
@@ -9,6 +10,7 @@ import {
   DISCOUNT_APPROVAL_CENTS,
   discountNeedsApproval,
   discountProblem,
+  emptyPctOverLimit,
   overBranchLimit,
   feeProblem,
   halfFee,
@@ -61,6 +63,14 @@ function reasonText(np: Pick<Np, "t">, reason: Reason): string {
   if (!reason.code) return "";
   if (reason.code === "other") return reason.other.trim();
   return np.t(REASON_KEY[reason.code]).toLocaleLowerCase();
+}
+
+/**
+ * O valor do desconto para o texto: com a base zero (comanda vazia) o % ainda
+ * vale R$ 0,00, entao mostra o percentual ("10%"), que acompanha os itens.
+ */
+function discountAmount(money: (cents: number) => string, cents: number, mode: "brl" | "pct", value: number, baseCents: number): string {
+  return baseCents <= 0 && mode === "pct" ? pctLabel(value) : money(-cents);
 }
 
 /** O limite da filial no idioma da tela (pode ter casas: 12,5). */
@@ -169,18 +179,11 @@ export default function Ajustes() {
     },
   });
 
-  return (
-    <div className="np-build aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={openNow ? "" : undefined}>
-      <div className="np-build-head">
-        <button type="button" className="np-link np-back" id="aj-back" onClick={np.act.closeAdjust}>
-          <ChevronLeft size={18} aria-hidden="true" />
-          {t("novoPedido.adjust.back")}
-        </button>
-        <h3>{t("novoPedido.adjust.title")}</h3>
-        {total === null ? null : (
-          <small className="aj-total">{t(mesa ? "novoPedido.adjust.service.total" : "novoPedido.adjust.total", { amount: np.money(total) })}</small>
-        )}
-      </div>
+  const totalTag =
+    total === null ? null : (
+      <small className="aj-total">{t(mesa ? "novoPedido.adjust.service.total" : "novoPedido.adjust.total", { amount: np.money(total) })}</small>
+    );
+  const body = (
       <div className="aj-body">
         <div className="aj-list">
           {discountOn ? <DiscountSection {...props("discount")} /> : null}
@@ -198,6 +201,29 @@ export default function Ajustes() {
         </div>
         <Comanda />
       </div>
+  );
+  // Comanda viva (>= 1280 px): os Ajustes sao uma folha sobre o trilho e o
+  // cardapio (o Voltar e o Esc no cabecalho), com a comanda a vista ao lado.
+  if (np.desenhoNovo) {
+    return (
+      <Folha title={t("novoPedido.adjust.title")} back={{ id: "aj-back", label: t("novoPedido.adjust.back"), onClick: np.act.closeAdjust }} aside={totalTag}>
+        <div className="np-build aj npf-aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={openNow ? "" : undefined}>
+          {body}
+        </div>
+      </Folha>
+    );
+  }
+  return (
+    <div className="np-build aj" role="region" aria-label={t("novoPedido.adjust.region")} data-open={openNow ? "" : undefined}>
+      <div className="np-build-head">
+        <button type="button" className="np-link np-back" id="aj-back" onClick={np.act.closeAdjust}>
+          <ChevronLeft size={18} aria-hidden="true" />
+          {t("novoPedido.adjust.back")}
+        </button>
+        <h3>{t("novoPedido.adjust.title")}</h3>
+        {totalTag}
+      </div>
+      {body}
     </div>
   );
 }
@@ -311,13 +337,21 @@ function DiscountSection({ open, onToggle, feedback, onDone }: SectionProps) {
   const perms = np.adjust.perms;
   const alone = perms.discount;
   // O teto do caixa sozinho a vista antes de errar ("sozinho ate R$ 14,36").
-  let value = alone
-    ? t("novoPedido.adjust.aloneShort", { amount: np.money(aloneMaxCents(np.adjust.discountBase, np.adjust.policy)) })
-    : t("novoPedido.adjust.onlyManager");
+  // Com a comanda vazia (base zero) o teto em % daria "R$ 0,00": vale a regra
+  // em % e o teto em R$.
+  const limitPct = np.adjust.policy.limitPct;
+  let value = !alone
+    ? t("novoPedido.adjust.onlyManager")
+    : limitPct !== null && np.adjust.discountBase <= 0
+      ? t("novoPedido.adjust.aloneShortEmpty", { pct: limitText(limitPct), cap: np.money(np.adjust.policy.approvalCents) })
+      : t("novoPedido.adjust.aloneShort", { amount: np.money(aloneMaxCents(np.adjust.discountBase, np.adjust.policy)) });
   let tone: Tone = alone ? undefined : "muted";
   let bad = "";
   if (state && current) {
-    value = t("novoPedido.adjust.summary", { amount: np.money(-state.cents), why: reasonText(np, current.reason) });
+    value = t("novoPedido.adjust.summary", {
+      amount: discountAmount(np.money, state.cents, current.mode, current.value, state.baseCents),
+      why: reasonText(np, current.reason),
+    });
     tone = state.ok ? "ok" : "danger";
     bad = state.over
       ? t("novoPedido.adjust.badOver", { amount: np.money(state.baseCents) })
@@ -363,7 +397,7 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   const policy = np.adjust.policy;
   const base = np.adjust.discountBase;
   const cents = ed.mode === "pct" ? pctOf(base, parsePct(ed.raw)) : moneyOf(ed.raw) ?? 0;
-  const problem = discountProblem({ mode: ed.mode, cents, raw: ed.raw, baseCents: base, reason: ed.reason });
+  const problem = discountProblem({ mode: ed.mode, cents, raw: ed.raw, baseCents: base, reason: ed.reason, mesa: draft.channel === "mesa" });
   // A regra unica (`discountNeedsApproval`), mais o "o servidor pediu o gerente".
   const needs = Boolean(saved?.force) || discountNeedsApproval(cents, base, perms, policy);
   // O aprovado e TETO: reabrir e baixar o valor (ou trocar o motivo) reaproveita.
@@ -372,6 +406,10 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   const after = np.adjust.discountAfter(cents) ?? np.total;
   const patch = (next: Partial<Editor>) => setEd((current) => ({ ...current, ...next }));
   const overLimit = policy.limitPct !== null && overBranchLimit(cents, base, policy.limitPct);
+  // Comanda vazia fora da Mesa: o % acima do limite da filial ainda vale R$ 0,00
+  // (nao da para pedir o gerente agora); o aviso diz que ele confirma depois.
+  const tenths = ed.mode === "pct" ? parsePct(ed.raw) : 0;
+  const overEmpty = perms.discount && base <= 0 && draft.channel !== "mesa" && tenths <= 1000 && emptyPctOverLimit(tenths, policy);
 
   const apply = (fresh: Approval | null) => {
     if (problem) {
@@ -387,10 +425,11 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
     const value = ed.mode === "pct" ? parsePct(ed.raw) : cents;
     np.act.setAdjust({ discount: { mode: ed.mode, value, reason: { code: ed.reason.code, other: ed.reason.other.trim() }, approval } });
     const why = reasonText(np, ed.reason);
+    const amount = discountAmount(np.money, cents, ed.mode, value, base);
     onDone(
       approval
-        ? t("novoPedido.adjust.appliedBy", { amount: np.money(-cents), why, name: approval.byName })
-        : t("novoPedido.adjust.applied", { amount: np.money(-cents), why }),
+        ? t("novoPedido.adjust.appliedBy", { amount, why, name: approval.byName })
+        : t("novoPedido.adjust.applied", { amount, why }),
     );
   };
 
@@ -421,9 +460,11 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
   const blockedHigh = !problem && needs && !kept && !canAsk && ed.tried;
   const asks = !problem && needs && !kept && canAsk;
   const aloneText =
-    policy.limitPct !== null
-      ? t("novoPedido.adjust.aloneNote", { pct: limitText(policy.limitPct), amount: np.money(limitCents(base, policy.limitPct)), cap: np.money(policy.approvalCents) })
-      : t("novoPedido.adjust.aloneNoteMoney", { cap: np.money(policy.approvalCents) });
+    policy.limitPct !== null && base <= 0
+      ? t("novoPedido.adjust.aloneNoteEmpty", { pct: limitText(policy.limitPct), cap: np.money(policy.approvalCents) })
+      : policy.limitPct !== null
+        ? t("novoPedido.adjust.aloneNote", { pct: limitText(policy.limitPct), amount: np.money(limitCents(base, policy.limitPct)), cap: np.money(policy.approvalCents) })
+        : t("novoPedido.adjust.aloneNoteMoney", { cap: np.money(policy.approvalCents) });
   return (
     <>
       <div className="aj-fld">
@@ -483,6 +524,8 @@ function DiscountEditor({ onDone }: { onDone: (text: string) => void }) {
                 : t("novoPedido.adjust.calcReais", { items: np.money(base), after: np.money(after) })}
               {asks && overLimit ? ` · ${t("novoPedido.adjust.calcOverLimit", { pct: limitText(policy.limitPct ?? 0) })}` : null}
             </>
+          ) : overEmpty ? (
+            t("novoPedido.adjust.calcOverLimitEmpty", { pct: limitText(policy.limitPct ?? 0) })
           ) : perms.discount ? (
             aloneText
           ) : (
@@ -1143,7 +1186,7 @@ function comandaRows(np: Pick<Np, "t" | "draft" | "adjust" | "total" | "money" |
     const discount = np.adjust.discount;
     const kept = np.draft.adjust?.discount;
     if (discount && kept && !discount.over) {
-      rows.push({ label: `${PAPER.discount} (${paperReason(kept.reason)})`, value: money(-discount.cents) });
+      rows.push({ label: `${PAPER.discount} (${paperReason(kept.reason)})`, value: discountAmount(money, discount.cents, kept.mode, kept.value, discount.baseCents) });
     }
     rows.push({ label: PAPER.total, value: after ? np.money(after.totalCents) : "--", big: true });
     return rows;
@@ -1153,7 +1196,7 @@ function comandaRows(np: Pick<Np, "t" | "draft" | "adjust" | "total" | "money" |
   const discount = np.adjust.discount;
   const saved = np.draft.adjust?.discount;
   if (discount && saved && !discount.over) {
-    rows.push({ label: `${PAPER.discount} (${paperReason(saved.reason)})`, value: money(-discount.cents) });
+    rows.push({ label: `${PAPER.discount} (${paperReason(saved.reason)})`, value: discountAmount(money, discount.cents, saved.mode, saved.value, discount.baseCents) });
   }
   const surcharge = np.draft.adjust?.surcharge;
   if (surcharge && np.adjust.totals.surchargeCents) {

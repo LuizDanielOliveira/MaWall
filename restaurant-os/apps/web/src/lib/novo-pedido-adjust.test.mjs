@@ -57,6 +57,45 @@ test("desconto aplicado: R$ 10 sobre os itens; o total cai R$ 10 e a taxa nao en
   assert.equal(pct.totalCents, 6390 - 639 + 700);
 });
 
+test("comanda vazia: o desconto em % ja pode ser aplicado; o em R$ pede um item antes", () => {
+  // Antes: 10% com a comanda vazia dava R$ 0,00 e o editor recusava com "maior que zero".
+  assert.ok(adj.discountProblem({ mode: "pct", cents: 0, raw: "10", baseCents: 0, reason: motivo() }) === null);
+  assert.equal(adj.discountProblem({ mode: "pct", cents: 0, raw: "0", baseCents: 0, reason: motivo() })?.key, "positive");
+  assert.equal(adj.discountProblem({ mode: "pct", cents: 0, raw: "10", baseCents: 0, reason: motivo(null) })?.key, "pickReason");
+  assert.equal(adj.discountProblem({ mode: "brl", cents: 1000, raw: "10", baseCents: 0, reason: motivo() })?.key, "emptyCart");
+  // Com itens, um % que arredonda para zero continua recusado.
+  assert.equal(adj.discountProblem({ mode: "pct", cents: 0, raw: "0,1", baseCents: 100, reason: motivo() })?.key, "positive");
+  // O desconto em % guardado com a comanda vazia vale zero agora e acompanha os itens depois.
+  assert.equal(adj.discountCentsOf({ mode: "pct", value: 100 }, 0), 0);
+  assert.equal(adj.discountCentsOf({ mode: "pct", value: 100 }, 6390), 639);
+});
+
+test("comanda vazia na Mesa: o desconto, em % ou em R$, pede um item antes (a conta da mesa e a base)", () => {
+  // Sem item a projecao da conta e nula e a base vira 0: 100% passaria sem o
+  // gerente mesmo com R$ 300 na conta. Na Mesa a liberacao do % no vazio nao vale.
+  assert.equal(adj.discountProblem({ mode: "pct", cents: 0, raw: "10", baseCents: 0, reason: motivo(), mesa: true })?.key, "emptyMesa");
+  assert.equal(adj.discountProblem({ mode: "pct", cents: 0, raw: "100", baseCents: 0, reason: motivo(), mesa: true })?.key, "emptyMesa");
+  assert.equal(adj.discountProblem({ mode: "brl", cents: 1000, raw: "10", baseCents: 0, reason: motivo(), mesa: true })?.key, "emptyMesa");
+  // Zero continua sendo "maior que zero"; com base, a Mesa segue a regra de sempre.
+  assert.equal(adj.discountProblem({ mode: "pct", cents: 0, raw: "0", baseCents: 0, reason: motivo(), mesa: true })?.key, "positive");
+  assert.ok(adj.discountProblem({ mode: "pct", cents: 3000, raw: "10", baseCents: 30000, reason: motivo(), mesa: true }) === null);
+  // Fora da Mesa nada muda.
+  assert.ok(adj.discountProblem({ mode: "pct", cents: 0, raw: "10", baseCents: 0, reason: motivo(), mesa: false }) === null);
+});
+
+test("comanda vazia: o % acima do limite da filial ja e reconhecido (o editor avisa que vai pedir o gerente)", () => {
+  const policy = { approvalCents: 5000, limitPct: 20 };
+  assert.equal(adj.emptyPctOverLimit(adj.parsePct("50"), policy), true);
+  assert.equal(adj.emptyPctOverLimit(adj.parsePct("20,1"), policy), true);
+  assert.equal(adj.emptyPctOverLimit(adj.parsePct("20"), policy), false);
+  assert.equal(adj.emptyPctOverLimit(adj.parsePct("10"), policy), false);
+  // Limite com fracao: 12,25% deixa 12,2% e barra 12,3%.
+  assert.equal(adj.emptyPctOverLimit(122, { approvalCents: 5000, limitPct: 12.25 }), false);
+  assert.equal(adj.emptyPctOverLimit(123, { approvalCents: 5000, limitPct: 12.25 }), true);
+  // Sem limite em % na filial, nada a avisar.
+  assert.equal(adj.emptyPctOverLimit(1000, { approvalCents: 5000, limitPct: null }), false);
+});
+
 test("desconto maior que os itens: o editor recusa e diz a base", () => {
   const problem = adj.discountProblem({ mode: "brl", cents: 7000, raw: "70", baseCents: 6390, reason: motivo() });
   assert.equal(problem?.key, "overItems");

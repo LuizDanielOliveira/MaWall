@@ -1398,6 +1398,8 @@ const enUS: TranslationResource = {
       publicLink: "Public link",
       storefront: "Online store",
       ifood: "iFood",
+      ninetyNineFood: "99Food",
+      apps: "Apps",
       house: "House",
     },
     storefrontInbox: {
@@ -1467,6 +1469,8 @@ const enUS: TranslationResource = {
       title: "Order waiting for your decision",
       subtitleIfood:
         "Came from iFood. Accepting confirms it in the app and opens the ticket.",
+      subtitleNinetyNineFood:
+        "Came from 99Food. Accepting confirms it in the app and opens the ticket. 99Food cancels on its own after 5 minutes without acceptance.",
       subtitleLink:
         "Came from the public link. Accepting opens the kitchen ticket.",
       accept: "Accept order",
@@ -1695,6 +1699,7 @@ const enUS: TranslationResource = {
       /** Shown only where the detail becomes a sheet over the list. */
       backToList: "Back to list",
       createdAt: "Created at {{time}}",
+      partnerOrderId: "Order no. {{id}}",
       channel: "Channel",
       channelOrders: "Orders",
       channelAvgTicket: "Average ticket",
@@ -1841,6 +1846,8 @@ const enUS: TranslationResource = {
           "iFood delivery requested the cancellation",
         consumerCancellationAccepted: "Customer cancellation accepted",
         consumerCancellationDenied: "Customer cancellation denied",
+        orderPartiallyCancelled:
+          "Part of the order was cancelled in the app. Check the items in the app.",
         cancelled: "Order cancelled on iFood",
       },
       checkPickup: "Check the pickup code",
@@ -1893,6 +1900,8 @@ const enUS: TranslationResource = {
           "The customer contested part of the order after delivery.",
         preparationTime: "iFood asked to review the preparation time.",
         delay: "The order is late and the customer wants an answer.",
+        refund:
+          "The customer asked for a refund. Without an answer, the app refunds it.",
         unknown: "iFood opened a negotiation for this order.",
       },
       deadline: "Reply within {{time}}",
@@ -3870,6 +3879,7 @@ const enUS: TranslationResource = {
       originInternal: "Store staff",
       originPublicLink: "Digital menu",
       originIfood: "iFood",
+      originNinetyNineFood: "99Food",
       service: "Service",
       serviceDelivery: "Delivery",
       serviceTakeaway: "Pickup",
@@ -3931,6 +3941,7 @@ const enUS: TranslationResource = {
       itemCount: "Total items: {{count}}",
       channel: {
         provider: "{{provider}}",
+        partnerOrderId: "Order no. {{id}}",
         title: "Delivery",
         customer: "Customer",
         phone: "Phone",

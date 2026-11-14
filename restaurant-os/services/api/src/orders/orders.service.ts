@@ -99,6 +99,11 @@ import {
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { resolveModifiers } from './modifier-selection';
+import {
+  channelOriginLabel,
+  isChannelOrderOrigin,
+  orderOriginWhere,
+} from './channel-origin';
 
 type OrderReadFilters = {
   status?: OrderStatus;
@@ -411,7 +416,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
-      ...(query.origin ? { origin: query.origin } : {}),
+      ...orderOriginWhere(query),
       ...(query.brandId
         ? { brandId: query.brandId === 'none' ? null : query.brandId }
         : {}),
@@ -990,6 +995,7 @@ export class OrdersService {
       INTERNAL: 0,
       PUBLIC_LINK: 0,
       IFOOD: 0,
+      NINETYNINE_FOOD: 0,
     };
     const activeStatuses = new Set<OrderStatus>([
       OrderStatus.DRAFT,
@@ -3240,11 +3246,12 @@ export class OrdersService {
       }
       // O vinculo exige cancelamento pelo parceiro. O CAN tem seu proprio
       // caminho transacional; esta operacao nao pode cancela-lo so localmente.
-      if (order.origin === OrderOrigin.IFOOD && order.channelLink) {
+      if (isChannelOrderOrigin(order.origin) && order.channelLink) {
+        const partner = channelOriginLabel(order.origin);
         throw new ConflictException({
           code: 'CHANNEL_ORDER_USE_PARTNER_CANCELLATION',
           message:
-            'Pedido do iFood: cancele pelo iFood, com um motivo do catálogo do ' +
+            `Pedido do ${partner}: cancele pelo ${partner}, com um motivo do catálogo do ` +
             'parceiro, para o cancelamento chegar ao cliente.',
         });
       }
@@ -3848,7 +3855,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
-      ...(query.origin ? { origin: query.origin } : {}),
+      ...orderOriginWhere(query),
       ...(query.brandId
         ? { brandId: query.brandId === 'none' ? null : query.brandId }
         : {}),

@@ -4239,6 +4239,12 @@ export type Order = {
   paymentIntent?: PublicOrderPaymentIntent | null;
   /** Dinheiro: com quanto o cliente vai pagar; nulo = leva contado. */
   cashTenderedCents?: number | null;
+  /**
+   * Como o pedido da LOJA ONLINE foi pago, lido do ticket do link (PR S2).
+   * `null` fora do link, na mesa do link ou sem ticket; AUSENTE na API
+   * antiga (tratar como `null`). Ver `components/orders/link-payment.ts`.
+   */
+  linkPayment?: OrderLinkPayment | null;
   status: OrderStatus;
   createdBy?: string;
   sentAt: string | null;
@@ -4390,7 +4396,11 @@ export type OrdersPage = {
   limit: number;
 };
 
-export type OrderOrigin = "INTERNAL" | "PUBLIC_LINK" | "IFOOD";
+export type OrderOrigin =
+  | "INTERNAL"
+  | "PUBLIC_LINK"
+  | "IFOOD"
+  | "NINETYNINE_FOOD";
 
 export type OrdersSummary = {
   asOf: string;
@@ -5164,6 +5174,11 @@ export type IntegrationReadiness = {
 export type OrdersQuery = {
   status?: OrderStatus;
   origin?: OrderOrigin;
+  /**
+   * `MARKETPLACE` = iFood e 99Food juntos. So vai ao servidor por
+   * `originQueryOf` (lib/channel-origin.js), que sabe quando e seguro mandar.
+   */
+  originGroup?: "MARKETPLACE";
   brandId?: string;
   /** Public ID only; tenant/branch remain server-authoritative. */
   connectionPublicId?: string;
@@ -5187,7 +5202,7 @@ export type OrdersQuery = {
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
+  "status" | "origin" | "originGroup" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
 >;
 
 export type BillItem = {
@@ -8985,6 +9000,11 @@ export type TicketChannelInfo = {
   provider: string;
   /** Numero curto do pedido no app do parceiro (displayId). */
   displayId: string | null;
+  /**
+   * Numero LONGO do pedido no parceiro. So a 99Food manda: ela exige o longo
+   * junto do curto na tela e no papel. Ausente no iFood.
+   */
+  partnerOrderId?: string | null;
   customerName: string | null;
   customerPhone: string | null;
   /** Localizador que o ENTREGADOR digita no 0800 do parceiro. */
@@ -13010,6 +13030,20 @@ export const api = {
    * obrigatorio. O SERVIDOR monta start/end — relogio do navegador nao entra
    * na janela da pausa. 409 = ja existe pausa sobreposta.
    */
+  /**
+   * Pedidos de cancelamento/reembolso do CLIENTE: a loja decide (ligado) ou o
+   * atendimento do parceiro decide (desligado). Hoje so a 99Food.
+   */
+  setMerchantCustomerRequests(
+    token: string,
+    publicId: string,
+    body: { cancel: boolean; refund: boolean },
+  ) {
+    return apiFetch<{ cancel: boolean; refund: boolean }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/customer-requests`,
+      { method: "PUT", token, body },
+    );
+  },
   createMerchantInterruption(
     token: string,
     publicId: string,
@@ -14865,6 +14899,19 @@ export type PublicOrderPaymentIntent =
   | "PIX_ONLINE"
   | "CARD_ONLINE";
 
+/** O pagamento do pedido do link, como `GET /orders` o manda. */
+export type OrderLinkPayment = {
+  paymentIntent: PublicOrderPaymentIntent;
+  /** "Paga com", so em dinheiro; `null` = leva contado ou outra forma. */
+  cashTenderedCents: number | null;
+  /**
+   * `true`: o provedor confirmou o dinheiro do link (NAO quer dizer conta
+   * quitada); `false`: forma online sem dinheiro confirmado; `null`: forma
+   * da porta.
+   */
+  onlinePaid: boolean | null;
+};
+
 /** As formas que o painel escolhe: so as da porta, nunca online. */
 export type PanelPaymentIntent = Exclude<
   PublicOrderPaymentIntent,
@@ -14932,6 +14979,11 @@ export type PublicOrderTicket = {
   /** Troco COMBINADO, congelado pelo servidor no instante do pedido. */
   cashChangeCents?: number | null;
   paymentIntentNote?: string | null;
+  /**
+   * O dinheiro da forma online foi confirmado pelo provedor (PR S2). `null`
+   * nas formas da porta; AUSENTE na API antiga (o carimbo fica como era).
+   */
+  onlinePaid?: boolean | null;
   /** Pedidos do mesmo remetente na ultima hora, este incluso. Marca, nao barra. */
   repeatFromSender?: number;
   /** O mesmo, pelo telefone informado — pega quem troca de rede. */

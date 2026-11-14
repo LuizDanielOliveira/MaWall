@@ -1353,6 +1353,19 @@ const CONTROLES = [
   },
   {
     tela: "Pedidos",
+    nome: "botao da busca (faixa unica)",
+    caminho: [
+      "header.orders-center-header",
+      "div.orders-toolbar",
+      "button.orders-search-toggle",
+    ],
+    prova: [
+      "components/orders/OrdersToolbar.tsx",
+      /className="orders-search-toggle"/,
+    ],
+  },
+  {
+    tela: "Pedidos",
     nome: "Novo pedido",
     caminho: [
       "header.orders-center-header",

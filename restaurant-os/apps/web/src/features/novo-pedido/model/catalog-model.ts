@@ -34,6 +34,20 @@ export function inBrand(
   return productInBrand(product, lensBrandId);
 }
 
+/**
+ * O produto vende em ALGUMA loja? Categoria tirada da loja principal
+ * (`mainStoreHidden`) e sem marca ligada nao vende em lugar nenhum: e a
+ * sobra de quando a marca ganhou a copia dela. Com varias marcas e nenhuma
+ * escolhida ("Pelo 1o item", e a Mesa), essas sobras apareciam ao lado das
+ * copias e o cardapio mostrava cada categoria duas vezes (Caserita,
+ * 13/11/2026). Produto sem categoria e da loja principal.
+ */
+export function soldInSomeStore(product: Pick<Product, "category">): boolean {
+  const category = product.category;
+  if (!category) return true;
+  return category.mainStoreHidden !== true || (category.brands?.length ?? 0) > 0;
+}
+
 export type CatalogEntry = {
   product: Product;
   /** Por que nao vende agora; `null` = vende. */
@@ -118,10 +132,12 @@ export function catalogEntries(
     keepInPlace?: ReadonlySet<string> | null;
     /** O quadro (desenho novo): todo pausado fica no lugar. */
     pausedInPlace?: boolean;
+    /** Varias marcas: o que nao vende em loja nenhuma fica de fora (`soldInSomeStore`). */
+    orphansOut?: boolean;
   },
 ): CatalogEntry[] {
   const entries = products
-    .filter((product) => product.isActive)
+    .filter((product) => product.isActive && (!options.orphansOut || soldInSomeStore(product)))
     .map((product) => ({
       product,
       unavailable: unavailableOf(product, Boolean(options.streetSale)),
@@ -163,6 +179,21 @@ export function categoryChips(entries: readonly CatalogEntry[]): CategoryChip[] 
 
 export const ALL = "__all";
 export const PAUSED = "__paused";
+
+/**
+ * A prateleira da Comanda viva (>= 1280 px, decisao 3 do dono, 13/11/2026):
+ * fora da busca, o pausado so aparece com o "Mostrar pausados" do trilho. O
+ * que vendia quando o modal abriu e acabou depois (`soldAtOpen`, B5) fica no
+ * lugar, riscado: o caixa ve que acabou onde decorou.
+ */
+export function shelfEntries(
+  entries: readonly CatalogEntry[],
+  pausedShown: boolean,
+  soldAtOpen: ReadonlySet<string> | null,
+): readonly CatalogEntry[] {
+  if (pausedShown) return entries;
+  return entries.filter((entry) => !entry.unavailable || Boolean(soldAtOpen?.has(entry.product.id)));
+}
 
 /** O que a grade mostra: categoria escolhida ou resultado da busca. */
 export function visibleEntries(

@@ -45,6 +45,8 @@ export function useModalKeys(input: {
   onSubmit: (stamp: number) => void;
   /** O "Adicionar" recem-tocado: onde estava e quando (o 2o toque nao vale). */
   addGuard?: () => AddGuard | null;
+  /** Comanda viva: F2 abre o "para quem" (o passo 1 da Entrega e da Mesa). */
+  onClient?: () => void;
 }) {
   const latest = useRef(input);
   latest.current = input;
@@ -106,12 +108,22 @@ export function useModalKeys(input: {
         current.onSearch();
         return;
       }
-      if (!typing && (event.key === "PageDown" || event.key === "PageUp")) {
+      if (event.key === "F2" && !mod && !event.altKey && current.onClient) {
+        stop();
+        current.onClient();
+        return;
+      }
+      // Comanda viva: com o foco na comanda (`.npk`) a montagem aberta ao lado
+      // nao recebe os digitos nem o PgUp/PgDn (a gaveta antiga era inerte).
+      const onComanda = Boolean(current.building && target?.closest(".npk"));
+      // As linhas da Comanda viva (`.npk-lines`) rolam sozinhas: ali o PgUp/PgDn
+      // e delas. Abaixo de 1280 px (Sacola) fica como sempre: pagina o cardapio.
+      if (!typing && (event.key === "PageDown" || event.key === "PageUp") && !target?.closest(".npk-lines") && !onComanda) {
         stop();
         current.bridge.current?.page?.(event.key === "PageDown" ? 1 : -1);
         return;
       }
-      if (current.building && !typing && !mod && !event.altKey && /^[1-9]$/.test(event.key)) {
+      if (current.building && !onComanda && !typing && !mod && !event.altKey && /^[1-9]$/.test(event.key)) {
         stop();
         current.bridge.current?.digit?.(Number(event.key));
         return;

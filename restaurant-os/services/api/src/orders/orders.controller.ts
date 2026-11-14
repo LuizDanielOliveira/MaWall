@@ -291,6 +291,7 @@ export class OrdersController {
       filters: {
         status: query.status ?? null,
         origin: query.origin ?? null,
+        originGroup: query.originGroup ?? null,
         connectionPublicId: query.connectionPublicId ?? null,
         brandId: query.brandId ?? null,
         tableId: query.tableId ?? null,

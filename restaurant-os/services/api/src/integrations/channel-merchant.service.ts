@@ -90,6 +90,14 @@ type IfoodMerchantCapable = {
     context: AdapterContext,
     id: string,
   ) => Promise<void | { removed?: boolean }>;
+  /**
+   * Pedidos de cancelamento/reembolso do CLIENTE chegam para a loja decidir
+   * (ligado) ou ficam com o atendimento do parceiro (desligado). 99Food.
+   */
+  setCustomerRequests?: (
+    context: AdapterContext,
+    input: { cancel: boolean; refund: boolean },
+  ) => Promise<void>;
   fetchOpeningHours?: (context: AdapterContext) => Promise<{
     storeId?: string;
     shifts: Array<{ dayOfWeek: string; start: string; duration: number }>;
@@ -681,6 +689,53 @@ export class ChannelMerchantService {
       metadata: { provider: connection.provider, publicId },
     });
     return { id };
+  }
+
+  /**
+   * Liga/desliga o recebimento dos pedidos de cancelamento e reembolso do
+   * cliente no parceiro. E comando no provedor: mesma trava da pausa.
+   */
+  async setCustomerRequests(
+    user: JwtPayload,
+    publicId: string,
+    input: { cancel: boolean; refund: boolean },
+  ): Promise<{ cancel: boolean; refund: boolean }> {
+    const { branchId, connection, partner } = await this.partner(
+      user,
+      publicId,
+    );
+    if (!partner || typeof partner.adapter.setCustomerRequests !== 'function') {
+      throw merchantUnavailableError();
+    }
+    await this.killSwitch.assert(
+      { tenantId: user.tenantId, connectionId: connection.id },
+      'COMMAND_PROVIDER',
+    );
+    const value = {
+      cancel: input.cancel === true,
+      refund: input.refund === true,
+    };
+    try {
+      await partner.adapter.setCustomerRequests(partner.context, value);
+    } catch (error) {
+      throw new BadRequestException({
+        code: 'CHANNEL_MERCHANT_CUSTOMER_REQUESTS_FAILED',
+        message:
+          'O parceiro nao confirmou a mudanca. Confira no portal antes de tentar de novo.',
+        detail: reasonOf(error),
+      });
+    }
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_merchant.customer_requests_set',
+      entity: 'IntegrationConnection',
+      entityId: connection.id,
+      after: value,
+      metadata: { provider: connection.provider, publicId },
+    });
+    return value;
   }
 
   /**

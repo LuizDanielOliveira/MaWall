@@ -28,6 +28,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -62,18 +63,26 @@ import { useOnlineStatus } from "../remote-data/use-online-status";
 import { channelReadySignalApplies } from "../../kds/kds-pass-release";
 import { ChannelCancellationChip } from "./ChannelCancellationChip";
 import { useComandaPrint } from "./comanda-print-motion";
+import { orderLinkPaymentStamp, orderLinkStampText } from "./link-payment";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderTimeline } from "./OrderTimeline";
 import { orderIsCancellable, orderIsEditable } from "./order-edit";
 import {
   leadClockParts,
+  leadToneOf,
+  situationClockOf,
   orderReadyAt,
   sinceText,
   type ClockParts,
 } from "./order-clock";
 import { orderPath } from "./order-path";
-import { orderDisputeOf, orderGroup, orderNextAction } from "./orders-next-action";
+import {
+  delaySpeechOf,
+  orderDisputeOf,
+  orderGroup,
+  orderNextAction,
+} from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
 // O texto novo da coluna da acao ("Responda em") mora na parte da rota.
 import "./orders-queue-locale";
@@ -99,10 +108,45 @@ const BillReceivedLine = lazy(
 /** Quantos itens a comanda mostra antes do "+N itens". */
 const ITEMS_ON_PAPER = 4;
 
+/*
+ * TELA BAIXA (PR 3.4, decisao A4 do dono, 13/11/2026): ate 819 px de
+ * altura, com 1280 px ou mais de largura, o papel mostra 3 itens e anuncia o
+ * resto, quando o resto e de 2 itens ou mais ("+1 item" mede o mesmo que a
+ * linha que ele esconde). A mesma consulta das folhas (orders-v3.css e
+ * orders-workbench.css; o contrato da faixa unica compara as tres).
+ */
+const SHORT_SCREEN_QUERY = "(min-width: 1280px) and (max-height: 819px)";
+const ITEMS_ON_SHORT_PAPER = 3;
+/** Um `MediaQueryList` por janela: o detalhe re-renderiza a cada segundo. */
+let shortScreenList: { win: Window; list: MediaQueryList } | null = null;
+function shortScreenQuery(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+    return null;
+  if (shortScreenList?.win !== window)
+    shortScreenList = { win: window, list: window.matchMedia(SHORT_SCREEN_QUERY) };
+  return shortScreenList.list;
+}
+function subscribeShortScreen(onChange: () => void) {
+  const query = shortScreenQuery();
+  if (!query) return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+function readShortScreen() {
+  return shortScreenQuery()?.matches ?? false;
+}
+/** Quantos itens o papel mostra fechado. */
+function itemsOnPaper(total: number, shortScreen: boolean): number {
+  if (!shortScreen) return ITEMS_ON_PAPER;
+  return total - ITEMS_ON_SHORT_PAPER >= 2 ? ITEMS_ON_SHORT_PAPER : ITEMS_ON_PAPER;
+}
+const readShortScreenOnServer = () => false;
+
 /** Conta de balcao e retirada que ainda espera pagamento (#21). */
 const RECEIVABLE_BILL = new Set(["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID"]);
 import {
   activeOrderStatuses,
+  CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
   channelAcceptanceDeadlineMs,
   formatOrderMoney,
   formatOrderTime,
@@ -112,6 +156,7 @@ import {
   getOrderScheduledStart,
   getOrderTableLabel,
   getOrderTotalCents,
+  isOrderCritical,
   isOrderLate,
   orderChannelLabel,
   orderStatusLabel,
@@ -120,6 +165,12 @@ import {
   readChannelNoteFacts,
   shortOrderId,
 } from "./orders.utils";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+  isPartnerDelivery,
+  partnerTranslator,
+} from "../../lib/channel-origin.js";
 
 const billStatusKey: Record<string, string> = {
   OPEN: "orders.detail.billStatus.open",
@@ -186,6 +237,9 @@ const logisticsEventKeys: Record<string, string> = {
     "orders.channelLogistics.events.consumerCancellationAccepted",
   CONSUMER_CANCELLATION_DENIED:
     "orders.channelLogistics.events.consumerCancellationDenied",
+  // 99Food (orderPartialCancel): o evento nao diz quais itens.
+  ORDER_PARTIALLY_CANCELLED:
+    "orders.channelLogistics.events.orderPartiallyCancelled",
   // O CAN do parceiro tambem entra na linha do tempo do vinculo
   // (ORDER_TIMELINE_FULLCODES no backend). Sem rotulo, o ultimo evento de todo
   // pedido cancelado pelo iFood era o enum cru em caixa alta.
@@ -256,6 +310,8 @@ const disputeScenarioKeys: Record<string, string> = {
     "orders.channelDispute.scenario.afterDeliveryPartially",
   PREPARATION_TIME: "orders.channelDispute.scenario.preparationTime",
   DELAY: "orders.channelDispute.scenario.delay",
+  // 99Food (orderRefundApply): o cliente pediu reembolso depois de concluido.
+  REFUND: "orders.channelDispute.scenario.refund",
 };
 
 function disputeScenarioLabel(t: Translator, scenario: string | null) {
@@ -530,7 +586,10 @@ export function OrderDetailPanel({
    */
   now?: number;
 }) {
-  const { t } = useTranslation();
+  const { t: plainT } = useTranslation();
+  // Pedido da 99Food: os textos de canal saem com o nome dela. Fora dela `t`
+  // e o proprio `plainT`.
+  const t = partnerTranslator(plainT, order?.origin);
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   // Ref atualizada em todo render: callbacks antigos nao podem conservar a
@@ -631,6 +690,11 @@ export function OrderDetailPanel({
   // A comanda mostra quatro itens e ANUNCIA o resto ("+N itens"); aberta,
   // a coluna da comanda rola. Por pedido: trocar de pedido fecha a lista.
   const [itemsExpanded, setItemsExpanded] = useState(false);
+  const shortScreen = useSyncExternalStore(
+    subscribeShortScreen,
+    readShortScreen,
+    readShortScreenOnServer,
+  );
 
   const orderId = order?.id ?? null;
   useEffect(() => {
@@ -644,7 +708,15 @@ export function OrderDetailPanel({
   }, [orderId]);
   // A comanda imprime a cada pedido ESCOLHIDO (Onda 3, decisao A10).
   const sheetRef = useComandaPrint<HTMLDivElement>(orderId);
-  const isIfoodOrder = order?.origin === "IFOOD";
+  // Marketplace (iFood ou 99Food): o parceiro e dono do ciclo do pedido.
+  const isMarketplaceOrder = isMarketplaceOrigin(order?.origin);
+  // Recusa e cancelamento NO PARCEIRO exigem um motivo da lista dele, para
+  // todo marketplace (iFood e 99Food). Para o iFood e o mesmo que
+  // `isIfoodOrder`. Na 99Food o motivo 1080 ("Outro motivo") exige texto: o
+  // portal dela pede que nunca va em branco.
+  const usesPartnerReasons = isMarketplaceOrder;
+  const partnerReasonNeedsDetail =
+    order?.origin === "NINETYNINE_FOOD" && rejectCode === "1080";
   // "Canal" aqui significa marketplace COM vinculo (ChannelOrderLink) — hoje,
   // so o iFood. PUBLIC_LINK e a loja propria: por desenho nao existe vinculo e
   // o GET /channel-orders/:id/logistics responde 404 — consultar pintaria um
@@ -741,7 +813,7 @@ export function OrderDetailPanel({
     // isto a tela pedia a lista, recebia 403 e mostrava "nao foi possivel
     // carregar os motivos" com um "Tentar de novo" que nunca funcionaria.
     enabled:
-      Boolean(token && orderId) && isIfoodOrder && showReject && canCancel,
+      Boolean(token && orderId) && usesPartnerReasons && showReject && canCancel,
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
@@ -1252,11 +1324,25 @@ export function OrderDetailPanel({
       ticket.kitchenStation?.type === "BAR" &&
       LIVE_TICKET_STATUSES.has(ticket.status),
   );
+  // Pedido da LOJA ONLINE: como foi pago, lido do ticket (PR S2). `null` = o
+  // carimbo de hoje (situacao da conta ou CANCELADO). A regra e o texto moram
+  // em `link-payment.ts`, a mesma do ticket antes do aceite.
+  const linkStamp = orderLinkPaymentStamp({
+    linkPayment: order.linkPayment,
+    bill,
+    cancelled: order.status === "CANCELLED",
+    channel: order.channel,
+  });
+  const linkStampText = linkStamp
+    ? orderLinkStampText(linkStamp, t, formatOrderMoney)
+    : null;
   // Balcao e retirada que ficaram a receber ("Cobrar depois", recebimento
   // que falhou): o "Receber" leva a conta em Contas (#21). Mesa paga na mesa;
-  // entrega, na porta.
+  // entrega, na porta. Pago no link e a conta ainda sem o registro: nada de
+  // "Receber" ao lado do "conferir no caixa" (seria cobrar duas vezes).
   const receivable =
     onOpenBill &&
+    linkStamp?.kind !== "PAID_UNSETTLED" &&
     !table &&
     order.bill &&
     order.channel !== "DELIVERY" &&
@@ -1285,7 +1371,7 @@ export function OrderDetailPanel({
   const orderIsLive =
     !channelOrderClosedByPartner(order) &&
     (activeOrderStatuses.has(order.status) ||
-      (isIfoodOrder && order.channel === "DELIVERY" && order.status === "DELIVERED"));
+      (isMarketplaceOrder && order.channel === "DELIVERY" && order.status === "DELIVERED"));
 
   // Quem aparece na linha de baixo do cabecalho. O iFood mascara o nome
   // ("****"): ausencia de nome nao e um nome.
@@ -1318,7 +1404,7 @@ export function OrderDetailPanel({
     (noteFacts.partnerLogistics ? "IFOOD" : null);
   const fulfillmentMode =
     order.channel === "DELIVERY"
-      ? deliveredBy === "IFOOD"
+      ? isPartnerDelivery(deliveredBy)
         ? "ifood"
         : "merchant"
       : order.channel === "DINE_IN"
@@ -1384,7 +1470,7 @@ export function OrderDetailPanel({
     orderIsLive &&
     order.status !== "DRAFT" &&
     (logistics.pickupCode !== null ||
-      logistics.deliveredBy === "IFOOD" ||
+      isPartnerDelivery(logistics.deliveredBy) ||
       (logistics.deliveredBy === "MERCHANT" &&
         canConfirmDelivery &&
         channelCommandAuthorityKnown));
@@ -1447,7 +1533,7 @@ export function OrderDetailPanel({
   const canCancelOnPartner =
     channelCommandAuthorityKnown &&
     canCancel &&
-    isIfoodOrder &&
+    usesPartnerReasons &&
     CHANNEL_CANCELLABLE_STATUSES.has(order.status);
 
   // O cancelamento GENERICO nunca aparece para pedido do iFood: ele cancela so
@@ -1456,7 +1542,7 @@ export function OrderDetailPanel({
   // PARCEIRO (botao da barra).
   const canCancelDraft =
     order.status === "DRAFT" &&
-    !isIfoodOrder &&
+    !isMarketplaceOrder &&
     canCancel &&
     channelCommandAuthorityKnown;
   // O pedido sem mesa JA ENVIADO (06/11/2026) tambem edita e cancela daqui:
@@ -1491,6 +1577,7 @@ export function OrderDetailPanel({
     const chosen = cancellationReasons.find((item) => item.code === rejectCode);
     if (!chosen) return;
     const detail = rejectDetail.trim();
+    if (partnerReasonNeedsDetail && detail.length < 3) return;
     const reasonText = (detail.length >= 3 ? detail : chosen.description).slice(
       0,
       200,
@@ -1507,12 +1594,13 @@ export function OrderDetailPanel({
     // Recusa de pedido do iFood EXIGE um codigo da lista dinamica do parceiro
     // (recusar la e requestCancellation); o texto livre e detalhe opcional.
     // Sem vinculo com codigos (link publico), o motivo livre continua bastando.
-    if (isIfoodOrder) {
+    if (usesPartnerReasons) {
       const chosen = cancellationReasons.find(
         (item) => item.code === rejectCode,
       );
       if (!chosen) return;
       const detail = rejectDetail.trim();
+      if (partnerReasonNeedsDetail && detail.length < 3) return;
       const reasonText = (
         detail.length >= 3 ? detail : chosen.description
       ).slice(0, 200);
@@ -1657,7 +1745,9 @@ export function OrderDetailPanel({
 
   // OS ITENS DA COMANDA: quatro linhas e o resto anunciado, nunca cortado.
   const allItems = order.items ?? [];
-  const itemsShown = itemsExpanded ? allItems : allItems.slice(0, ITEMS_ON_PAPER);
+  const itemsShown = itemsExpanded
+    ? allItems
+    : allItems.slice(0, itemsOnPaper(allItems.length, shortScreen));
   const itemsHidden = allItems.length - itemsShown.length;
   // Todos os itens na mesma situacao: o selo por item ("Enviado") repetiria
   // o caminho do pedido em cada linha. So quando divergem ele diz algo.
@@ -1760,11 +1850,17 @@ export function OrderDetailPanel({
         }
       : null,
     acceptanceDeadlineMs:
-      order.origin === "IFOOD" && order.status === "DRAFT"
-        ? channelAcceptanceDeadlineMs({
-            createdAt: order.createdAt,
-            partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-          })
+      isMarketplaceOrder && order.status === "DRAFT"
+        ? channelAcceptanceDeadlineMs(
+            {
+              createdAt: order.createdAt,
+              partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+            },
+            acceptanceSlaSecondsOf(
+              order.origin,
+              CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
+            ),
+          )
         : null,
     late: orderLate,
     scheduledAheadAt:
@@ -1794,12 +1890,7 @@ export function OrderDetailPanel({
     order.origin === "PUBLIC_LINK" && order.channel === "DELIVERY";
   const awaitingStorefrontDispatch =
     storefrontDelivery && nextAction.kind === "awaitDispatch";
-  const situationClock =
-    nextAction.kind === "noRun" && nextActionInput.arrivedAt
-      ? { kind: "since" as const, at: nextActionInput.arrivedAt }
-      : awaitingStorefrontDispatch && !nextAction.clock && nextActionInput.readyAt
-        ? { kind: "readySince" as const, at: nextActionInput.readyAt }
-        : null;
+  const situationClock = situationClockOf(nextAction, nextActionInput);
   const noRunNotice =
     nextAction.kind === "noRun" && noRunDismissedFor !== order.id;
   // O atalho da Central de Rotas: a loja online sem corrida ou esperando o
@@ -1818,10 +1909,11 @@ export function OrderDetailPanel({
     consumerCancellation: null,
   });
   const readyToLeave = groupWithoutDecision === "prontos";
-  // EM ROTA o pedido ja saiu da loja: o atraso deixa de falar, na coluna como
-  // na linha (`situationOutranksDelay`). "Saiu ha 8 min" em vermelho, ou a
-  // linha "Atrasado", apontavam um problema que a loja ja nao resolve.
-  const lateSpeaks = orderLate && groupWithoutDecision !== "rota";
+  // "ATRASADO" PELA MESMA REGRA DA LINHA DA FILA (`delaySpeechOf`). Em rota o
+  // atraso cala; "Sem corrida", "Falta despachar" e o "Pronto ha" falam no
+  // lugar da palavra. Duas regras deixavam a linha e a coluna discordarem.
+  const delaySpeech = delaySpeechOf(nextActionInput);
+  const lateSpeaks = delaySpeech === "word";
   // A disputa e o cancelamento do cliente ja trazem o prazo grande na
   // propria secao: o numero grande nao repete.
   const nextClock = leadClockParts(
@@ -1840,8 +1932,13 @@ export function OrderDetailPanel({
               tone: "plain",
             }
           : null
-        : nextClock && lateSpeaks
-          ? { ...nextClock, tone: "danger" }
+        : nextClock
+          ? {
+              ...nextClock,
+              // O MESMO tom da linha da fila (`leadToneOf`): o do relogio,
+              // subido pelo atraso.
+              tone: leadToneOf(nextAction, nextActionInput, clockNow),
+            }
           : nextClock;
   // Sem o numero grande (uma decisao do iFood na frente), o atraso nao some
   // da coluna: vira linha de alerta, com o texto da fila. So a PALAVRA e
@@ -2000,6 +2097,11 @@ export function OrderDetailPanel({
                     time: formatOrderTime(order.createdAt),
                   })}
                 </span>
+                {order.origin === "NINETYNINE_FOOD" && order.originRef && (
+                  <span className="order-detail-times order-detail-partner-order">
+                    {t("orders.detail.partnerOrderId", { id: order.originRef })}
+                  </span>
+                )}
               </div>
             </header>
 
@@ -2218,6 +2320,10 @@ export function OrderDetailPanel({
                     <span className="order-stamp" data-tone="danger">
                       {orderStatusLabel(t, "CANCELLED")}
                     </span>
+                  ) : linkStampText?.stamp ? (
+                    <span className="order-stamp" data-tone={linkStampText.tone}>
+                      {linkStampText.stamp}
+                    </span>
                   ) : bill ? (
                     <span
                       className="order-stamp"
@@ -2242,6 +2348,13 @@ export function OrderDetailPanel({
                         agreed={receivedPayments.length > 0}
                       />
                     </Suspense>
+                  )}
+                  {/* O pedido do link: a forma, o troco ou a ressalva, no
+                      lugar da linha da forma do pedido do painel. */}
+                  {linkStampText && (
+                    <span className="order-comanda-pay-note" data-link-pay={linkStamp?.kind}>
+                      {linkStampText.note}
+                    </span>
                   )}
                   {bill && (
                     <span className="order-comanda-pay-note">
@@ -2592,7 +2705,13 @@ export function OrderDetailPanel({
                     onClick={() => void confirmChannelCancellation()}
                     // Sem codigo da lista nao ha cancelamento valido no parceiro
                     // (o backend responderia 400 CHANNEL_CANCELLATION_CODE_REQUIRED).
-                    disabled={!canCancel || cancelling || rejectCode === null}
+                    disabled={
+                      !canCancel ||
+                      cancelling ||
+                      rejectCode === null ||
+                      (partnerReasonNeedsDetail &&
+                        rejectDetail.trim().length < 3)
+                    }
                   >
                     {cancelling
                       ? t("orders.review.cancelOnPartnerSending")
@@ -2654,6 +2773,17 @@ export function OrderDetailPanel({
               <div className="order-action-lead" data-tone={leadClock.tone}>
                 <span className="order-action-eyebrow">{t(leadClock.eyebrowKey)}</span>
                 <strong className="order-action-big">{leadClock.value}</strong>
+                {/* O tom veio do atraso: a palavra tambem, para o leitor de
+                    tela. Nunca o atraso so por cor (nada de regiao viva). */}
+                {delaySpeech !== "silent" ? (
+                  <span className="sr-only">
+                    {t(
+                      isOrderCritical(order, clockNow)
+                        ? "orders.card.critical"
+                        : "orders.card.late",
+                    )}
+                  </span>
+                ) : null}
               </div>
             )}
             {/* LOJA ONLINE SEM CORRIDA (3a): o aviso pede o "Entendi". O
@@ -3432,13 +3562,15 @@ export function OrderDetailPanel({
                   <span>
                     {order.origin === "IFOOD"
                       ? t("orders.review.subtitleIfood")
-                      : t("orders.review.subtitleLink")}
+                      : order.origin === "NINETYNINE_FOOD"
+                        ? t("orders.review.subtitleNinetyNineFood")
+                        : t("orders.review.subtitleLink")}
                   </span>
                 </div>
 
                 {showReject && canCancel ? (
                   <div className="order-review-reject">
-                    {isIfoodOrder ? (
+                    {usesPartnerReasons ? (
                       ifoodReasonPicker
                     ) : (
                       <>
@@ -3467,8 +3599,10 @@ export function OrderDetailPanel({
                         disabled={
                           !canCancel ||
                           reviewing ||
-                          (isIfoodOrder
-                            ? rejectCode === null
+                          (usesPartnerReasons
+                            ? rejectCode === null ||
+                              (partnerReasonNeedsDetail &&
+                                rejectDetail.trim().length < 3)
                             : rejectReason.trim().length < 3)
                         }
                       >

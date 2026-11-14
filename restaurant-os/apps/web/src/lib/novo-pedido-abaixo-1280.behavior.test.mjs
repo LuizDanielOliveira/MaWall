@@ -6,13 +6,13 @@ import { occupied, openMesa, pickAndItems, refused, salao } from "./test-support
 
 /*
  * ABAIXO DE 1280 px O MODAL E A PRODUCAO DE 11/11/2026 (decisao do
- * coordenador, 11/11 22:44): o prototipo aprovado do Quadro do cardapio so
- * existe a partir de 1280 px. Um sinal so (`desenhoNovo` = modo largo e
- * largura >= 1280) liga a casca, o cardapio em quadro, a barra com busca e
- * marca, o Quadro da montagem e a sacola em gaveta.
+ * coordenador, 11/11 22:44): o prototipo aprovado da Comanda viva so existe
+ * a partir de 1280 px. Um sinal so (`desenhoNovo` = modo largo e largura
+ * >= 1280) liga a casca de tres trilhos, o cardapio em cartoes, a busca e as
+ * marcas no cabecalho e a montagem em folha (com a comanda a vista).
  *
  * Aqui: o sinal (1279 antigo, 1280 novo, redimensionar com a montagem aberta
- * nao a perde) e os casos da tela larga da main (7848e4af) que o Quadro tinha
+ * nao a perde) e os casos da tela larga da main (7848e4af) que o desenho novo tinha
  * trocado, copiados SEM mudar a expectativa, rodando a 1024 px. Os outros
  * casos da main na tela larga rodam a 1024 em `novo-pedido-cardapio` e
  * `novo-pedido-montagem` (cada um a 768 e a 1024).
@@ -49,10 +49,10 @@ test("o sinal: 1279 px e a producao (cardapio paginado, Builder, sacola do lado)
   assert.equal(modal.dataset.mode, "wide");
   assert.equal(modal.hasAttribute("data-novo"), false, "1279 px ligou o desenho novo");
   assert.ok($(".np-catalog .np-grid"), "1279 px sem o cardapio paginado");
-  assert.ok(!$("#np-qboard"), "1279 px com o cardapio em quadro");
+  assert.ok(!$("#np-cards") && !$(".npc-rail"), "1279 px com o cardapio em cartoes");
   await click(tile("Smash Duplo"));
   await waitFor(() => $(".np-build"), "1279 px nao abriu o Builder");
-  assert.ok(!$(".npq"), "1279 px abriu o Quadro");
+  assert.ok(!$(".npm"), "1279 px abriu a folha da montagem");
   assert.ok($(".np-cart .np-primary"), "1279 px sem a sacola do lado");
   await v1.unmount();
   document.body.innerHTML = "";
@@ -61,9 +61,9 @@ test("o sinal: 1279 px e a producao (cardapio paginado, Builder, sacola do lado)
   const novo = setupNovoPedido();
   const v2 = await novo.open();
   assert.ok($(".np-modal").hasAttribute("data-novo"), "1280 px sem o desenho novo");
-  assert.ok($("#np-qboard"), "1280 px sem o cardapio em quadro");
+  assert.ok($("#np-cards .npc-card") && $(".npc-rail"), "1280 px sem o cardapio em cartoes");
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".npq"), "1280 px nao abriu o Quadro");
+  await waitFor(() => $(".npm"), "1280 px nao abriu a folha da montagem");
   assert.ok(!$(".np-build"), "1280 px abriu o Builder");
   await v2.unmount();
 });
@@ -73,13 +73,13 @@ test("o sinal: redimensionar com a montagem aberta (1366 -> 1024 -> 1366) nao pe
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".npq"), "o Quadro nao abriu");
+  await waitFor(() => $(".npm"), "a folha nao abriu");
   await click(button("Ao ponto"));
   await resize(1024);
   await waitFor(() => $(".np-build"), "a 1024 a montagem nao virou o Builder");
   assert.equal($(".np-build .np-chip[aria-pressed='true'], .np-build .np-chip[aria-checked='true']")?.textContent.includes("Ao ponto"), true, "a escolha se perdeu ao estreitar");
   await resize(1366);
-  await waitFor(() => $(".npq"), "a 1366 a montagem nao voltou ao Quadro");
+  await waitFor(() => $(".npm"), "a 1366 a montagem nao voltou a folha");
   await click($("#np-build-add"));
   await waitFor(() => $(".np-lines .np-line"), "a montagem nao entrou depois de ir e voltar");
   assert.match($(".np-lines .np-line").textContent, /Ao ponto/);
@@ -277,25 +277,24 @@ test("A2 (main) produto de preco 0 com grupo obrigatorio (nao pizza) mostra o pr
   await view.unmount();
 });
 
-test("A3 atravessar o corte (1366 com a gaveta aberta -> 1024): a gaveta fecha e o 1o Esc sai da montagem", async () => {
+test("A3 atravessar o corte com a folha aberta (1366 -> 1024 -> 1366 -> 1024): o 1o Esc a 1024 sai da montagem", async () => {
+  // A gaveta da sacola saiu com a folha da Comanda viva (13/11/2026): a 1366
+  // a comanda fica a vista; o que segue valendo e o Esc a 1024 sair de primeira.
   setWidth(1366);
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Smash Duplo"));
-  await waitFor(() => $("#np-pill"), "o Quadro nao abriu");
+  await waitFor(() => $(".npm"), "a folha nao abriu");
+  assert.ok(!$("#np-pill") && !$("#npq-drawer"), "a gaveta da sacola voltou");
   await settle(400);
-  await click($("#np-pill"));
-  await waitFor(() => $("#npq-drawer[data-open]"), "a gaveta nao abriu");
   await resize(1024);
   await waitFor(() => $(".np-build"), "a 1024 a montagem nao virou o Builder");
-  // A gaveta fechou ao atravessar o corte: voltando a 1366 ela nao reaparece.
   await resize(1366);
-  await waitFor(() => $(".npq"), "a 1366 o Quadro nao voltou");
-  assert.ok(!$("#npq-drawer[data-open]"), "a gaveta ficou aberta atras do corte");
+  await waitFor(() => $(".npm"), "a 1366 a folha nao voltou");
   await resize(1024);
   await waitFor(() => $(".np-build"), "a 1024 a montagem nao virou o Builder de novo");
   await key(document.activeElement ?? document.body, { key: "Escape" });
-  await waitFor(() => !$(".np-build"), "o 1o Esc 'fechou' uma gaveta invisivel em vez de sair da montagem");
+  await waitFor(() => !$(".np-build"), "o 1o Esc nao saiu da montagem");
   assert.ok($(".np-catalog"), "o Esc nao voltou ao cardapio");
   void np;
   await view.unmount();
@@ -306,7 +305,7 @@ test("A4/C1 guardada ACIMA de 1280 e a tela encolheu: continua na sacola, o Reto
   const np = setupNovoPedido();
   const view = await np.open();
   await click(tile("Smash Duplo"));
-  await waitFor(() => $(".npq"), "o Quadro nao abriu");
+  await waitFor(() => $(".npm"), "a folha nao abriu");
   await settle(400);
   await click(button("Ao ponto"));
   await click($("#np-build-back"));
@@ -411,4 +410,40 @@ test("C3 (1024) o pedaco do Builder que nao chega: barreira com o foco no 'Tenta
   } finally {
     console.error = quiet;
   }
+});
+
+test("PgUp/PgDn com o foco numa linha da Sacola paginam o cardapio, como na producao (so as linhas da Comanda viva rolam)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Batata Trufada"));
+  await waitFor(() => $(".np-lines .np-line button"), "a linha nao entrou na sacola");
+  const line = $(".np-lines .np-line button");
+  line.focus();
+  const event = new window.KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true });
+  await act(async () => {
+    line.dispatchEvent(event);
+  });
+  assert.equal(event.defaultPrevented, true, "abaixo de 1280 o PgDn na Sacola deixou de paginar o cardapio");
+  void np;
+  await view.unmount();
+});
+
+test("'Pedido criado' na tela e a janela reduzida abaixo de 1280: a tela segue (sem 'Em espera'), o N abre outro pedido", async () => {
+  setWidth(1366);
+  const np = setupNovoPedido();
+  const created = [];
+  const view = await np.open({ onCreated: (outcome) => created.push(outcome) });
+  await click(tile("Batata Trufada"));
+  await click(button("novoPedido.pay.later"));
+  await click($(".np-primary"));
+  await waitFor(() => $(".npd"), "a tela 'Pedido criado' nao apareceu");
+  await resize(1100);
+  await settle(30);
+  assert.ok($(".npd"), "a 1100 px a tela 'Pedido criado' sumiu (voltou a sacola)");
+  assert.ok(!$("#np-espera") && !$(".np-head .np-seg"), "a 1100 px o cabecalho voltou com a espera ou o canal");
+  await key($("#np-again"), { key: "n" });
+  await waitFor(() => !$(".npd"), "a 1100 px o N nao abriu um pedido novo");
+  assert.deepEqual(np.outcomes, []);
+  assert.equal(created.length, 1, "o pouso veio em dobro");
+  await view.unmount();
 });

@@ -19,10 +19,11 @@ const SUITES = [
 ];
 
 /**
- * O total medido a 1024 px em 12/11/2026. SOBE quando entrar teste ou suite
- * nova nesta lista (o piso pega a suite que sumiu ou esvaziou, nunca desce).
+ * O total medido a 1024 px em 13/11/2026 (o `keyboard` ganhou 2). SOBE quando
+ * entrar teste ou suite nova nesta lista (o piso pega a suite que sumiu ou
+ * esvaziou, nunca desce).
  */
-const MIN_TESTS = 106;
+const MIN_TESTS = 108;
 
 test("abaixo de 1280 = producao (2/3): as suites de modo largo da main passam a 1024 px", { timeout: CHILD_TIMEOUT_MS + 60_000 }, () => {
   runAt1024(SUITES, MIN_TESTS);

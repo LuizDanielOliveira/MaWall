@@ -138,6 +138,8 @@ const ptBRIntegrations = {
         fiscalBody:
           "Consulte a conexão fiscal e os recursos disponíveis para sua loja.",
         csvBody: "Importe dados do seu sistema por arquivo.",
+        ninetyNineFoodBody:
+          "Receba os pedidos da 99Food no MaWall. Em homologação: os pedidos chegam e ficam registrados, mas ainda não viram venda.",
         configure: "Configurar iFood",
         open: "Abrir integração",
         paymentAction: "Configurar recebimento",
@@ -1293,7 +1295,18 @@ const ptBRIntegrations = {
           saturday: "Sábado",
           sunday: "Domingo",
         },
+        customerRequests: {
+          title: "Pedidos do cliente pelo app",
+          hint: "Desligado (padrão da 99Food), o atendimento dela decide sozinho. Ligado, os pedidos de cancelamento e de reembolso do cliente chegam em Pedidos para a loja aceitar ou negar. Sem resposta, o cancelamento é negado em 5 minutos e o reembolso é aceito.",
+          cancel: "Receber pedidos de cancelamento",
+          refund: "Receber pedidos de reembolso",
+          save: "Salvar na 99Food",
+          saving: "Salvando…",
+          saved: "Preferência salva na 99Food.",
+        },
         pause: {
+          untilReopened:
+            "Na 99Food a loja fica fechada até você reabrir aqui (ela não reabre sozinha).",
           notReopenable:
             "Pausa aplicada pelo iFood — só o Portal do Parceiro reabre.",
           activeNow: "Loja pausada agora, até {{end}}.",
@@ -1499,6 +1512,12 @@ const ptBRIntegrations = {
         sourceRefLabel: "sourceRef gerenciado pelo servidor",
         sourceRefHint:
           "Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o teste falhará fechado.",
+        ninetyNineFood: {
+          appShopId: "AppShopID",
+          appShopIdHint: "O ID da loja que você cadastrou no portal da 99Food.",
+          appId: "APP ID",
+          appSecret: "Secret do aplicativo",
+        },
         sandboxSecret: "Credencial do sandbox",
         secretHint:
           "A credencial é protegida no servidor e não será exibida novamente.",

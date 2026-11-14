@@ -25,9 +25,9 @@ export const modeFor = (width: number): Mode =>
   width >= 900 ? "wide" : width > 520 ? "portrait" : "phone";
 
 /**
- * O desenho novo do modo largo (Quadro do cardapio: casca na janela inteira,
- * cardapio em quadro, barra com busca e marca, Quadro da montagem, sacola em
- * gaveta) so vale a partir de 1280 px, onde o prototipo aprovado existe.
+ * O desenho novo do modo largo (Comanda viva: casca de tres trilhos na janela
+ * inteira, cardapio em cartoes, busca e marcas no cabecalho, montagem em folha
+ * com a comanda a vista) so vale a partir de 1280 px, onde o prototipo aprovado existe.
  * Abaixo disso o modal fica como a producao de 11/11/2026 (decisao de 11/11,
  * 22:44). E O UNICO corte: toda peca do desenho novo pergunta a `desenhoNovo`.
  */
@@ -155,10 +155,37 @@ export type Ui = {
   tablePage: number | null;
   /** O gesto da mesa que virou nao conseguiu conferir a conta antiga: o cartao diz (B2). */
   adoptFailed: boolean;
-  /** Quadro: a sacola aberta como gaveta por cima da montagem. */
-  drawer: boolean;
   /** Quadro: a montagem guardada que saiu pelo X (o Desfazer volta no lugar). */
   heldUndo: { build: HeldBuild; index: number; at: number } | null;
+  /**
+   * Comanda viva (>= 1280 px): o "Mostrar pausados" do pe do trilho. Escondido
+   * (o padrao), o pausado so aparece na busca, riscado.
+   */
+  pausedShown?: boolean;
+  /**
+   * Comanda viva: a categoria cuja secao esta no topo do cardapio rolado em
+   * "Tudo" (o trilho acompanha a rolagem); `null` no topo.
+   */
+  spy?: string | null;
+  /**
+   * Comanda viva com `onCreated` (decisao 6): o tiquete da tela "Pedido
+   * criado", que espera o operador (N ou Enter = novo pedido; Esc = fecha).
+   */
+  done?: DoneTicket | null;
+};
+
+/** O que a tela "Pedido criado" mostra: o codigo real e o que saiu. */
+export type DoneTicket = {
+  code: string;
+  channel: Channel;
+  /** O nome do cliente (pode faltar no balcao) ou, na Mesa, o codigo da mesa. */
+  who: string;
+  brand: string;
+  count: number;
+  totalCents: number;
+  /** A frase do pouso (troco, taxa recalculada, "Recebido · na cozinha"). */
+  note: string;
+  tone: "ok" | "warn";
 };
 
 export type BrandOption = { id: string; name: string; count: number };
@@ -237,6 +264,11 @@ export type Np = {
   productsState: "loading" | "error" | "ready";
   retryProducts: () => void;
   entries: CatalogEntry[];
+  /**
+   * Os que vendiam quando o modal abriu (B5): se acabarem agora, ficam no
+   * lugar, riscados, mesmo com os pausados escondidos no trilho.
+   */
+  soldAtOpen: ReadonlySet<string> | null;
   productById: Map<string, Product>;
   /** Marca */
   brands: BrandOption[];
@@ -285,15 +317,22 @@ export type FocusTarget = string | readonly string[];
 
 /**
  * A primeira escolha da montagem (B1): a opcao marcada (ou a primeira) do
- * primeiro grupo visivel; sem grupos, o "Adicionar"; carregando, o "Voltar".
+ * primeiro grupo visivel; sem grupos, o "Adicionar"; esperando o detalhe, a
+ * propria montagem (`[data-wait]`, `tabIndex=-1`); com o detalhe que falhou,
+ * o "Voltar" (a folha leva ao "Tentar de novo" por conta propria).
  */
 export const BUILD_FOCUS: FocusTarget = [
-  // Quadro (modo largo): o campo do sabor, como o prototipo; sem quadro, a faixa.
-  ".npq #np-flv-q",
-  ".npq [data-opt][tabindex='0']",
+  // A folha da montagem (>= 1280 px): o campo do sabor, como o prototipo; sem
+  // ele, a 1a opcao dos grupos menores.
+  ".npm #np-flv-q",
+  ".npm [data-opt][tabindex='0']",
   ".np-group:not([hidden]) [data-rv][tabindex='0']",
   ".np-group:not([hidden]) button",
   "#np-build-add",
+  // A montagem esperando o detalhe (nada para escolher ainda): o foco fica
+  // nela, nunca no "Voltar".
+  ".npm[data-wait]",
+  ".np-build[data-wait]",
   "#np-build-back",
 ];
 
@@ -381,8 +420,6 @@ export type Actions = {
   /** Quadro: descarta a montagem guardada, com Desfazer no lugar. */
   discardBuild: (key: string) => void;
   undoDiscardBuild: () => void;
-  /** Quadro: abre ou fecha a sacola em gaveta durante a montagem. */
-  setDrawer: (open: boolean) => void;
   /**
    * Foco no proximo quadro. Uma lista (array) e uma ordem de preferencia: o
    * primeiro que existe, nao esta desabilitado e recebe foco (63). Uma string

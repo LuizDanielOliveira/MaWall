@@ -84,15 +84,18 @@ test("pedido cancelado inteiro conta o que foi pedido; zero le '0 itens'", async
 });
 
 test("acima de 60 min o tempo vira horas; abaixo continua em minutos", async () => {
-  const antigo = semTags(
-    await linha(pedido({ createdAt: new Date(AGORA - 128 * 60_000).toISOString() })),
-  );
+  // Onda 3 (A7): a idade so aparece ao lado de "Atrasado"/"Critico"; a
+  // situacao fala sozinha. O pedido na cozinha ha 128 min e o caso com idade.
+  const naCozinha = (minutos) => {
+    const at = new Date(AGORA - minutos * 60_000).toISOString();
+    return pedido({ status: "IN_PREPARATION", createdAt: at, sentAt: at });
+  };
+  const antigo = semTags(await linha(naCozinha(128)));
   assert.ok(antigo.includes(i18n.t("orders.row.sinceElapsed", { elapsed: "2h08" })), antigo);
   assert.doesNotMatch(antigo, /h[aá] \d{2,} min/);
 
-  const recente = semTags(
-    await linha(pedido({ createdAt: new Date(AGORA - 12 * 60_000).toISOString() })),
-  );
+  // Abaixo de uma hora (o relogio da cozinha, sem atraso): minutos.
+  const recente = semTags(await linha(naCozinha(12)));
   assert.ok(recente.includes(i18n.t("orders.row.since", { count: 12 })), recente);
 });
 

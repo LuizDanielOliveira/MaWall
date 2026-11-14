@@ -1450,6 +1450,8 @@ const ptBR = {
       /** Nome do selo na linha e no KDS — as duas telas falam igual. */
       storefront: "Loja online",
       ifood: "iFood",
+      ninetyNineFood: "99Food",
+      apps: "Apps",
       // Selo da linha: as duas telas falam a mesma lingua (iFood, Loja online,
       // Casa). "Casa" e mesa, balcao e retirada interna — o pedido que nasceu
       // aqui dentro.
@@ -1533,6 +1535,8 @@ const ptBR = {
       title: "Pedido aguardando sua decisão",
       subtitleIfood:
         "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda.",
+      subtitleNinetyNineFood:
+        "Chegou da 99Food. Aceitar confirma no aplicativo e abre a comanda. A 99Food cancela sozinha em 5 minutos sem aceite.",
       subtitleLink:
         "Chegou pelo link publico. Aceitar abre a comanda na cozinha.",
       accept: "Aceitar pedido",
@@ -1791,6 +1795,7 @@ const ptBR = {
        */
       backToList: "Voltar à lista",
       createdAt: "Criado às {{time}}",
+      partnerOrderId: "Pedido nº {{id}}",
       channel: "Canal",
       channelOrders: "Pedidos",
       channelAvgTicket: "Ticket medio",
@@ -1936,6 +1941,8 @@ const ptBR = {
         deliveryCancellationRequested: "Entrega do iFood pediu o cancelamento",
         consumerCancellationAccepted: "Cancelamento do cliente aceito",
         consumerCancellationDenied: "Cancelamento do cliente negado",
+        orderPartiallyCancelled:
+          "Parte do pedido foi cancelada no app. Confira os itens no aplicativo.",
         cancelled: "Pedido cancelado no iFood",
       },
       checkPickup: "Conferir código da coleta",
@@ -1990,6 +1997,8 @@ const ptBR = {
           "O cliente contestou parte do pedido após a entrega.",
         preparationTime: "O iFood pediu revisão do tempo de preparo.",
         delay: "O pedido está atrasado e o cliente quer uma resposta.",
+        refund:
+          "O cliente pediu reembolso. Sem resposta, o aplicativo reembolsa sozinho.",
         unknown: "O iFood abriu uma negociação para este pedido.",
       },
       deadline: "Responda em {{time}}",
@@ -4051,6 +4060,7 @@ const ptBR = {
       originInternal: "Equipe da loja",
       originPublicLink: "Cardápio digital",
       originIfood: "iFood",
+      originNinetyNineFood: "99Food",
       service: "Atendimento",
       serviceDelivery: "Entrega",
       serviceTakeaway: "Retirada",
@@ -4112,6 +4122,7 @@ const ptBR = {
       itemCount: "Total de itens: {{count}}",
       channel: {
         provider: "{{provider}}",
+        partnerOrderId: "Pedido nº {{id}}",
         title: "Entrega",
         customer: "Cliente",
         phone: "Telefone",

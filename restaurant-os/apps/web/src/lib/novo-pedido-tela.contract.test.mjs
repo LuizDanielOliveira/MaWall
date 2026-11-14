@@ -16,6 +16,13 @@ const SHEETS = {
   modal: read("../features/novo-pedido/novo-pedido.css"),
   entrega: read("../features/novo-pedido/entrega/novo-pedido-entrega.css"),
   mesa: read("../features/novo-pedido/mesa/novo-pedido-mesa.css"),
+  // As folhas do desenho novo (>= 1280 px, Comanda viva, 13/11/2026): o
+  // cardapio, a casca e a montagem em folha (que substituiu o Quadro).
+  cardapio: read("../features/novo-pedido/novo-pedido-cardapio.css"),
+  casca: read("../features/novo-pedido/novo-pedido-casca.css"),
+  montagem: read("../features/novo-pedido/novo-pedido-montagem.css"),
+  // A comanda da direita e a moldura das folhas (Comanda viva, 13/11/2026).
+  comanda: read("../features/novo-pedido/novo-pedido-comanda.css"),
 };
 const css = SHEETS.modal;
 
@@ -129,7 +136,9 @@ test("M4 (critico): todo `small` do modal tem tamanho proprio; o 'smaller' do na
   for (const sheet of Object.values(SHEETS)) {
     for (const { selectors, body } of rulesOf(sheet).rules) {
       for (const selector of selectors) {
-        if (/(^|[\s>])small$/.test(selector)) smalls.push({ selector, sized: /font-size:/.test(body) });
+        // O atalho `font: 650 0.75rem/1 ...` tambem da o tamanho (as folhas do desenho novo usam ele).
+        const sized = /font-size:/.test(body) || /(?:^|[;\s])font:\s*[^;]*\d(?:\.\d+)?(?:rem|px|em)\b/.test(body);
+        if (/(^|[\s>])small$/.test(selector)) smalls.push({ selector, sized });
       }
     }
   }

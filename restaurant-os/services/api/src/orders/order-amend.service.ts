@@ -38,6 +38,7 @@ import {
 } from './order-amend-plan';
 import { OrdersService } from './orders.service';
 import { assertDiscountWithinItems } from '../bills/bill-discount-floor';
+import { channelOriginLabel, isChannelOrderOrigin } from './channel-origin';
 
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO, PELA TELA DE PEDIDOS (06/11/2026).
@@ -818,10 +819,11 @@ export class OrderAmendService {
     intent: 'amend' | 'cancel' = 'amend',
     rules: { skipPrepaid?: boolean } = {},
   ) {
-    if (order.origin === OrderOrigin.IFOOD) {
+    if (isChannelOrderOrigin(order.origin)) {
+      const partner = channelOriginLabel(order.origin);
       throw new ConflictException({
         code: 'ORDER_EDIT_CHANNEL',
-        message: 'Pedido do iFood: altere ou cancele pelo iFood.',
+        message: `Pedido do ${partner}: altere ou cancele pelo ${partner}.`,
       });
     }
     if (order.tableSessionId || order.channel === OrderChannel.DINE_IN) {

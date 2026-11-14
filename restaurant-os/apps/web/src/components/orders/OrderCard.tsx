@@ -6,7 +6,13 @@ import { useOperationalChangeMotion } from "../../ui/use-operational-change-moti
 import { channelConclusionOf } from "./channel-conclusion";
 import { ChannelConclusionChip } from "./ChannelConclusionChip";
 import { OrderOriginBadge } from "./OrderOriginBadge";
-import { clockText, orderReadyAt, sinceText } from "./order-clock";
+import {
+  clockText,
+  leadToneOf,
+  orderDoneAt,
+  orderReadyAt,
+  sinceText,
+} from "./order-clock";
 // O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
 import "./orders-queue-locale";
 import {
@@ -14,13 +20,15 @@ import {
   orderDisputeOf,
   orderNextAction,
   orderRowState,
-  situationOutranksDelay,
+  rowSaysLate,
   type OrderNextActionInput,
 } from "./orders-next-action";
 import {
+  CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
   channelAcceptanceDeadlineMs,
   describeChannelAcceptanceSla,
   formatOrderMoney,
+  formatOrderTime,
   formatScheduleWhen,
   getOrderElapsedMinutes,
   getOrderRowItemsCount,
@@ -34,6 +42,10 @@ import {
   shortOrderId,
   type Translator,
 } from "./orders.utils";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+} from "../../lib/channel-origin.js";
 
 /**
  * A LINHA DO PEDIDO — codigo primeiro, nada cortado.
@@ -172,13 +184,20 @@ export const OrderCard = memo(function OrderCard({
   // SLA de ACEITE do iFood (8 min): so enquanto o pedido esta em DRAFT — o
   // unico periodo em que o parceiro cancela sozinho.
   const acceptanceDeadline =
-    order.origin === "IFOOD" && order.status === "DRAFT"
-      ? channelAcceptanceDeadlineMs({
-          createdAt: order.createdAt,
-          // Relogio do PARCEIRO: o iFood conta os 8 min de quando o cliente
-          // fechou o pedido, nao de quando o polling o trouxe.
-          partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-        })
+    isMarketplaceOrigin(order.origin) && order.status === "DRAFT"
+      ? channelAcceptanceDeadlineMs(
+          {
+            createdAt: order.createdAt,
+            // Relogio do PARCEIRO: o iFood conta os 8 min de quando o cliente
+            // fechou o pedido, nao de quando o polling o trouxe.
+            partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+          },
+          // O prazo e do parceiro: 8 min no iFood (o padrao), 5 na 99Food.
+          acceptanceSlaSecondsOf(
+            order.origin,
+            CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
+          ),
+        )
       : null;
   const acceptanceSla =
     acceptanceDeadline !== null
@@ -231,27 +250,41 @@ export const OrderCard = memo(function OrderCard({
         : t(next.labelKey)
       : null;
   /*
-   * "SEM CORRIDA", "FALTA DESPACHAR" E O PEDIDO EM ROTA VENCEM O ATRASO
-   * (prototipo aprovado). A linha atrasada dizia so "Atrasado": escondia que
-   * ninguem vai levar o pedido e, em rota, escondia o "saiu ha". A tinta de
-   * atraso da linha continua; o que muda e a palavra.
+   * "ATRASADO" SO QUANDO A REGRA UNICA DEIXA (`delaySpeechOf`, a mesma do
+   * detalhe, lida por `rowSaysLate` e pelo tom `leadToneOf`). "Sem corrida",
+   * "Falta despachar", o "pronto ha", quem pede decisao e o pedido em rota
+   * falam no lugar da palavra: dizem o que falta, ou que ja saiu.
+   *
+   * A PALAVRA E A IDADE perguntam `rowSaysLate`. A COR (o contorno `is-late`
+   * e `data-state`) segue o pedido atrasado (`isOrderLate`), como o chip
+   * "Atrasados N" e o filtro que contam por ela: a tinta diz que esta
+   * atrasado, o texto diz a situacao.
    */
-  const situationFirst = situationOutranksDelay(next, order);
-  const showCritical = critical && !situationFirst;
-  const showLate = late && !situationFirst;
+  const showLate = rowSaysLate(nextInput);
+  const showCritical = critical && showLate;
   const chips = moneyChips(order);
   const conclusion = channelConclusionOf(order);
   /*
-   * A IDADE SO NAO SE REPETE. Quando a direita ja mostra o tempo (o prazo do
-   * aceite ou o relogio do proximo passo), nao ha idade. Quando ela mostra a
-   * SITUACAO (atrasado, critico, o proximo passo sem relogio), a idade vai
-   * junto, na direita da primeira faixa, num tom mais calmo.
+   * A IDADE SO AO LADO DE "ATRASADO" E "CRITICO" (Onda 3, A7, prototipo
+   * `rowInfo`). A situacao ("Negociacao", "Falta despachar", "Sem corrida",
+   * "iFood nao avisado") fala sozinha: a idade ao lado cortava o nome, e ela
+   * continua no detalhe. O relogio do proximo passo ja e tempo.
    */
-  const timeOnRight =
-    Boolean(acceptanceSla) ||
-    (moneyDecision !== null
-      ? clock !== null
-      : !showLate && !showCritical && clock !== null);
+  const showAge = showLate;
+  /*
+   * CONCLUIDO MOSTRA A HORA (prototipo `rowInfo`): "19:42" no tom apagado; o
+   * do iFood, "Concluido · 19:42". A hora e a da ultima comanda entregue
+   * (`orderDoneAt`); sem ela, so "Concluido". Cancelado continua sem hora.
+   */
+  const doneAt = next.kind === "done" ? orderDoneAt(order) : null;
+  const situationText = doneAt
+    ? isMarketplaceOrigin(order.origin)
+      ? t("orders.queueRow.situationClock", {
+          situation: t(next.labelKey),
+          clock: formatOrderTime(doneAt),
+        })
+      : formatOrderTime(doneAt)
+    : t(next.labelKey);
   /*
    * O CANCELAMENTO DE CANAL SAIU DOS SELOS (Onda 2). Ele abria uma terceira
    * faixa em todo cancelado do iFood, com um selo azul; agora o estado e o
@@ -333,23 +366,44 @@ export const OrderCard = memo(function OrderCard({
           ) : showLate ? (
             <strong className="order-delay">{t("orders.card.late")}</strong>
           ) : null}
+          {/* Atrasado com a situacao falando ("pronto ha"): o tom de alerta
+              guarda o sinal do atraso sem a palavra. O tom e o do numero
+              grande do detalhe (`leadToneOf`). */}
           {!acceptanceSla && !moneyDecision && !showCritical && !showLate && clock && (
-            <span className="order-row-clock" data-tone={clock.tone}>
+            <span
+              className="order-row-clock"
+              data-tone={leadToneOf(next, nextInput, now)}
+            >
               {clock.text}
             </span>
           )}
           {/* Sem relogio, a situacao fala no lugar do tempo ("Despachar",
-              "Rascunho"): o proximo passo da MESMA tabela do detalhe. */}
+              "Rascunho"): o proximo passo da MESMA tabela do detalhe. Quando
+              o numero grande do detalhe e perigo ("Falta despachar" pronto ha
+              10 min ou mais), a linha tambem: vale o mais grave. */}
           {!acceptanceSla && !moneyDecision && !showCritical && !showLate && !clock && (
-            <span className="order-next-chip" data-tone={next.tone}>
-              {t(next.labelKey)}
+            <span
+              className="order-next-chip"
+              data-tone={
+                leadToneOf(next, nextInput, now) === "danger" ? "danger" : next.tone
+              }
+            >
+              {situationText}
             </span>
           )}
-          {timeOnRight ? null : (
+          {showAge ? (
             <span className="order-row-age">
               {sinceText(t, getOrderElapsedMinutes(order, now), "since")}
             </span>
-          )}
+          ) : null}
+          {/* ATRASO NUNCA SO POR COR: atrasado e a linha diz a situacao
+              ("pronto ha", "saiu ha", "Sem corrida", a disputa), a tinta
+              fala para quem ve e esta palavra para o leitor de tela. */}
+          {late && !showLate ? (
+            <span className="sr-only">
+              {t(critical ? "orders.card.critical" : "orders.card.late")}
+            </span>
+          ) : null}
         </span>
       </span>
 

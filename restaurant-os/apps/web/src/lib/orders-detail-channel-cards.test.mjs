@@ -644,8 +644,8 @@ test("PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem mar
   }
   // No papel, a conta mora na coluna da direita e o resto na da esquerda:
   // a soma fica ao lado do carimbo, nunca empurrada para baixo dele. Desde o
-  // passe de acabamento (B9) a esquerda tem duas trilhas (a nota do
-  // pagamento e a forma dividem uma linha): a soma e a TERCEIRA, a ultima.
+  // passe de acabamento (B9) a esquerda tem duas trilhas (desde 12/11 toda
+  // peca dela ocupa as duas, 1 / 3): a soma e a TERCEIRA, a ultima.
   const grade = regraDaLista(".orders-center .order-paper > .channel-payment {");
   const trilhas = /grid-template-columns:\s*([^;]+);/.exec(grade)?.[1] ?? "";
   const quantas = trilhas.trim().split(/\s+(?![^(]*\))/).length;
@@ -683,6 +683,66 @@ test("PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem mar
     )
     .replace(/[\s)}]/g, "");
   assert.equal(entreMeiosEConta, "", "algo novo entrou entre os meios e a conta");
+});
+
+test("a conta do papel: a esquerda nunca mora numa trilha estreita e a forma quebra em vez de vazar na soma", () => {
+  // 12/11/2026, medido em 1280 px: a dica ("Nao cobrar na entrega") morava so
+  // na trilha 1 (max-content, ~129 px) e a lista das formas ficava com a sobra
+  // da 2 (18 px); "Visa · Credito", sem quebra, vazava 16 px por cima da soma
+  // (e "Mastercard · Credito" vazava 8 px ate em 1366). Toda peca da esquerda
+  // ocupa 1 / 3; a soma e a unica na ultima trilha.
+  const daEsquerda = [...ordersSheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, seletores]) =>
+    seletores
+      .split(",")
+      .some((s) => /\.order-paper > \.channel-payment > /.test(s) && !/channel-payment-sum/.test(s)),
+  );
+  assert.ok(daEsquerda.length >= 4, `leitura vazia: ${daEsquerda.length} regras`);
+  let comColuna = 0;
+  for (const [, seletores, corpo] of daEsquerda) {
+    const coluna = /grid-column:\s*([^;]+);/.exec(corpo)?.[1]?.trim();
+    if (coluna === undefined) continue;
+    comColuna += 1;
+    assert.equal(coluna, "1 / 3", `${seletores.trim()} pos uma peca da esquerda numa trilha so`);
+  }
+  assert.ok(comColuna >= 3, `so ${comColuna} regras com grid-column`);
+  assert.match(
+    regra(
+      '.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > span',
+    ),
+    /grid-column:\s*1 \/ 3;/,
+    "a dica voltou a dividir a linha com a lista das formas",
+  );
+
+  // A forma quebra por item e, se uma so for maior que a esquerda, por dentro.
+  const forma = regra(".orders-center .order-paper .channel-payment-methods .channel-payment-method");
+  assert.doesNotMatch(forma, /white-space:\s*nowrap/, "a forma voltou a nao quebrar (vaza na soma)");
+  assert.match(forma, /overflow-wrap:\s*anywhere;/);
+  assert.match(forma, /min-inline-size:\s*0;/);
+
+  // O CANCELADO nao estica na largura da esquerda (a ponta girada subia na regua).
+  assert.match(
+    regra(".orders-center .order-paper > .channel-payment > .order-stamp"),
+    /justify-self:\s*start;/,
+  );
+
+  // O giro (-4 graus, eixo a esquerda) levanta a ponta direita em largura x
+  // sen 4 (< 7%): cada carimbo da CONTA do canal reserva, em % da largura da
+  // area, a folga acima dele, para a ponta nunca cruzar a regua tracejada
+  // (medido em 12/11: 3 a 10 px por cima dela).
+  const giro = regraDaLista(".orders-center .order-paper .order-stamp {");
+  assert.match(giro, /transform:\s*rotate\(-4deg\);/, "o giro mudou: refazer a conta da folga");
+  assert.match(giro, /transform-origin:\s*left center;/, "o eixo mudou: refazer a conta da folga");
+  for (const [seletor, respiro] of [
+    ['.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > strong', "0\\.375rem"],
+    [".orders-center .order-paper > .channel-payment > .order-stamp", "0\\.375rem"],
+    ['.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="warning"] > .channel-payment-callout-text > strong', "0\\.625rem"],
+  ]) {
+    assert.match(
+      regra(seletor),
+      new RegExp(`margin-block-start:\\s*max\\(0px, calc\\(7% - ${respiro}\\)\\);`),
+      `${seletor} perdeu a folga do giro`,
+    );
+  }
 });
 
 test("a folha divide comanda e acao pela grade da bancada; cobrar vira carimbo de perigo", async () => {

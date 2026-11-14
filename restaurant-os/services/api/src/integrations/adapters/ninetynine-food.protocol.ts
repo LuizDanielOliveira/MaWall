@@ -60,10 +60,72 @@ export const NINETYNINE_FOOD_ORDER_EVENT_TYPES = [
 export type NinetyNineFoodOrderEventType =
   (typeof NINETYNINE_FOOD_ORDER_EVENT_TYPES)[number];
 
-/** `reason_id` aceitos por `/v1/order/order/cancel` (enum do swagger). */
-export const NINETYNINE_FOOD_CANCEL_REASON_IDS = [
-  1010, 1020, 1030, 1040, 1050, 1060, 1080,
+/**
+ * Motivos aceitos por `/v1/order/order/cancel`, com o texto da loja.
+ *
+ * A 99Food NAO tem endpoint de motivos (o iFood tem): a lista e a da pagina
+ * "Cancel Order" do portal, lida em 14/11/2026 — o swagger antigo trazia so
+ * sete. `selfDeliveryOnly`: o motivo so vale quando a entrega e da loja.
+ * 1080 ("Outro motivo") exige texto: o portal pede que nunca va em branco.
+ */
+export const NINETYNINE_FOOD_CANCEL_REASONS = [
+  { id: 1010, description: 'Item esgotado', selfDeliveryOnly: false },
+  { id: 1020, description: 'Loja fechada hoje', selfDeliveryOnly: false },
+  {
+    id: 1030,
+    description: 'Loja sem condicao de preparar agora',
+    selfDeliveryOnly: false,
+  },
+  {
+    id: 1040,
+    description: 'Acidente ou falta de energia/agua',
+    selfDeliveryOnly: false,
+  },
+  {
+    id: 1050,
+    description: 'Cancelado por problema com o cliente',
+    selfDeliveryOnly: false,
+  },
+  {
+    id: 1060,
+    description: 'Sem entregador disponivel',
+    selfDeliveryOnly: true,
+  },
+  {
+    id: 1070,
+    description: 'Cardapio precisa ser atualizado',
+    selfDeliveryOnly: false,
+  },
+  {
+    id: 1071,
+    description: 'Endereco fora da area de entrega',
+    selfDeliveryOnly: true,
+  },
+  {
+    id: 1072,
+    description: 'Endereco em area de risco',
+    selfDeliveryOnly: true,
+  },
+  {
+    id: 1073,
+    description: 'Suspeita de fraude ou trote',
+    selfDeliveryOnly: false,
+  },
+  {
+    id: 1074,
+    description: 'Duvida sobre taxas ou promocoes',
+    selfDeliveryOnly: false,
+  },
+  {
+    id: 1080,
+    description: 'Outro motivo (descreva)',
+    selfDeliveryOnly: false,
+  },
 ] as const;
+
+/** `reason_id` aceitos por `/v1/order/order/cancel`. */
+export const NINETYNINE_FOOD_CANCEL_REASON_IDS =
+  NINETYNINE_FOOD_CANCEL_REASONS.map((reason) => reason.id);
 
 /**
  * A partir de quantos digitos um inteiro deixa de ser lido como `number`.

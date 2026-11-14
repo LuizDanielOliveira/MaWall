@@ -190,6 +190,11 @@ import {
   stableStringify,
 } from './fiscal-projection';
 import { INTEGRATION_RECORD_WINNER_ORDER_SQL } from './integration-record-winner';
+import {
+  channelOriginForProvider,
+  isPartnerDelivery,
+  partnerDeliveryLabel,
+} from '../orders/channel-origin';
 
 export { stableStringify };
 
@@ -640,6 +645,8 @@ export class IntegrationSyncService {
       // gerar execucao vazia a cada ciclo.
       const stream = adapter.streams[0];
       if (!stream) continue;
+      // So webhook (99Food): o polling sairia vazio a cada ciclo.
+      if (adapter.webhookOnly === true) continue;
 
       const block = channelPollingBlock(
         lifecycleByTenant.get(connection.tenantId),
@@ -5547,7 +5554,7 @@ export async function linkChannelOrders(
     }),
     tx.integrationConnection.findUnique({
       where: { id: connection.id, tenantId: connection.tenantId },
-      select: { config: true, status: true },
+      select: { config: true, status: true, provider: true },
     }),
   ]);
   // A decisao de efeito passa pelo kill switch, nao pela matriz crua: alem da
@@ -5564,6 +5571,10 @@ export async function linkChannelOrders(
   // identificador em cada pedido, e e ele que torna o `externalId` unico.
   const config = (scope?.config ?? {}) as Record<string, unknown>;
   const merchantRef = merchantRefFromConfig(config, connection.id);
+  // A origem da venda vem do PROVIDER da conexao. Para o iFood (e para
+  // qualquer provider que `channelOriginForProvider` nao conheca) o valor e o
+  // `IFOOD` que este arquivo sempre gravou; so a conexao 99Food muda.
+  const orderOrigin = channelOriginForProvider(scope?.provider);
 
   // Taxas configuradas da conexao, lidas UMA vez por ciclo. Sao ESTIMATIVAS
   // (a comissao real so existe via Financial v3, que exige homologacao
@@ -5769,6 +5780,7 @@ export async function linkChannelOrders(
             externalId: record.externalId,
             merchantRef,
             executionRevision,
+            origin: orderOrigin,
             // Agendado que chega ja confirmado NAO abre cozinha antes da
             // hora: quem abre e o tick do scheduler quando o relogio chegar.
             // Valor RESOLVIDO (com fallback para a janela de entrega), nunca
@@ -6011,7 +6023,14 @@ export async function linkChannelOrders(
     materialized += await materializePendingLinks(
       tx,
       connection,
-      { merchantRef, decision, productMappings, rates, executionRevision },
+      {
+        merchantRef,
+        decision,
+        productMappings,
+        rates,
+        executionRevision,
+        origin: orderOrigin,
+      },
       materializedSink,
       partnerConfirmedSink,
     );
@@ -6043,6 +6062,8 @@ async function materializePendingLinks(
     rates: ChannelFinanceRates;
     /** Revisao de execucao do run — a chave da pendencia de reconciliacao. */
     executionRevision: number;
+    /** Origem da venda (do provider da conexao). Ausente = `IFOOD`. */
+    origin?: OrderOrigin;
   },
   materializedSink?: string[],
   // Mesmo coletor do caminho principal, pelo mesmo motivo — e aqui ele importa
@@ -6111,6 +6132,7 @@ async function materializePendingLinks(
       externalId: link.externalId,
       merchantRef: input.merchantRef,
       executionRevision: input.executionRevision,
+      origin: input.origin,
       // Mesmo gate do caminho principal: agendado nao abre cozinha cedo.
       preparationStartAt: resolvedPreparationStart,
     });
@@ -6206,9 +6228,11 @@ export function buildChannelFulfillmentNote(
   if (plan.orderObservations) {
     linhas.push(`Obs. do pedido: ${plan.orderObservations}`);
   }
-  if (delivery.deliveredBy === 'IFOOD') {
+  if (isPartnerDelivery(delivery.deliveredBy)) {
     // Distincao operacional: nao adianta despachar entregador proprio.
-    linhas.push('Logistica do parceiro — entregador do iFood.');
+    linhas.push(
+      `Logistica do parceiro — entregador do ${partnerDeliveryLabel(delivery.deliveredBy)}.`,
+    );
   }
   if (delivery.feeCents !== null) {
     linhas.push(
@@ -7234,6 +7258,8 @@ async function writeChannelOrder(
     merchantRef: string;
     /** Revisao de execucao do run — a chave da pendencia de reconciliacao. */
     executionRevision: number;
+    /** Origem da venda. Ausente = `IFOOD`, o valor historico. */
+    origin?: OrderOrigin;
     /**
      * Momento de COMECAR o preparo (pedido agendado). No futuro => a comanda
      * NAO abre agora: o tick de channel-scheduled-orders abre na hora certa.
@@ -7327,7 +7353,7 @@ async function writeChannelOrder(
       // Origem COMERCIAL, separada da forma de atendimento. `originRef` guarda
       // o identificador do parceiro: e por ele que se casa este pedido com o
       // painel do iFood quando houver divergencia.
-      origin: OrderOrigin.IFOOD,
+      origin: input.origin ?? OrderOrigin.IFOOD,
       originRef: input.externalId,
       code: plan.order.code,
       customerName: plan.order.customerName,
