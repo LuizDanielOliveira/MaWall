@@ -14,12 +14,16 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -79,6 +83,34 @@ export class SaveProductLinksDto {
   issueId?: string;
 }
 
+/**
+ * "Criar produto e vincular" um item retido. O nome e o codigo do item NAO
+ * vem do cliente: o servidor le da pendencia, para o vinculo cobrir
+ * exatamente o item que reteve o pedido.
+ */
+export class CreateProductFromHeldDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(191)
+  issueId!: string;
+
+  /** Categoria da marca da conexao, da lista `categories` da tela. */
+  @IsString()
+  @MinLength(1)
+  @MaxLength(191)
+  categoryId!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  priceCents!: number;
+
+  @IsString()
+  @MinLength(PRODUCT_LINK_REASON_MIN)
+  @MaxLength(PRODUCT_LINK_REASON_MAX)
+  reason!: string;
+}
+
 export class UnlinkProductDto {
   @IsString()
   @MinLength(PRODUCT_LINK_REASON_MIN)
@@ -127,6 +159,30 @@ export class IntegrationProductLinksController {
       links: body.links,
       reason: body.reason,
       issueId: body.issueId,
+    });
+  }
+
+  /**
+   * Item retido sem produto aqui (promocao, bebida que so existe no iFood):
+   * cria o produto com o nome exato do iFood na categoria da marca e ja
+   * vincula. Cadastrar produto pede `product.manage` alem de `settings.manage`
+   * (o guard exige TODAS). O recibo `http` da classe faz do produto e do
+   * vinculo uma transacao so: se o vinculo falhar, o produto nao fica.
+   */
+  @Post('connections/:publicId/product-links/create-from-held')
+  @HttpCode(200)
+  @UseGuards(StepUpGuard)
+  @RequirePermissions('settings.manage', 'product.manage')
+  createFromHeld(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() body: CreateProductFromHeldDto,
+  ) {
+    return this.links.createFromHeld(user, publicId, {
+      issueId: body.issueId,
+      categoryId: body.categoryId,
+      priceCents: body.priceCents,
+      reason: body.reason,
     });
   }
 

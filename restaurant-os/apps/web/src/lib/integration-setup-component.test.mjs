@@ -1012,6 +1012,10 @@ const linksFixture = () => ({
     },
   ],
   summary: { linked: 1, held: 1 },
+  categories: [
+    { id: "cat-lanches", name: "Lanches" },
+    { id: "cat-bebidas", name: "Bebidas" },
+  ],
 });
 const defaultAuthority = {
   entityType: "ORDER",
@@ -1279,6 +1283,201 @@ test("an iFood item that belongs to another product names that product", async (
     );
   } finally {
     await view.cleanup();
+  }
+});
+
+// "Criar produto e vincular" (07/11/2026): item retido que nao existe aqui
+// vira produto na categoria da marca, com o nome do iFood, e ja sai vinculado.
+const createOpen = (view) =>
+  [...view.element.querySelectorAll(".ifood-prepare-held button")].find(
+    (node) => node.textContent.includes(prefix + "prepare.create.open"),
+  );
+const createPanel = (view) =>
+  view.element.querySelector(".ifood-prepare-held .ifood-prepare-create");
+const createSubmit = (view) =>
+  [...createPanel(view).querySelectorAll("button")].find((node) =>
+    node.textContent.includes(prefix + "prepare.create.submit"),
+  );
+
+test("creating a product from a held item sends category, price in cents and the reason, then reloads", async () => {
+  const creates = [];
+  let reads = 0;
+  const { view, saves } = await preparationSetup({
+    handlers: {
+      integrationProductLinks: () => {
+        reads += 1;
+        return creates.length > 0
+          ? { ...linksFixture(), held: [], summary: { linked: 2, held: 0 } }
+          : linksFixture();
+      },
+      createIntegrationProductFromHeld: (_token, publicId, body) => {
+        creates.push({ publicId, body });
+        return {
+          productId: "p-novo",
+          productName: "Coca Lata 350",
+          saved: 1,
+          unchanged: 0,
+          archived: 0,
+          resolvedIssues: 1,
+        };
+      },
+    },
+  });
+  try {
+    assert.equal(createPanel(view), null, "o painel so abre no clique");
+    await click(createOpen(view));
+    const panel = createPanel(view);
+    assert.ok(panel, "abre dentro do proprio item, sem modal");
+    assert.equal(panel.getAttribute("role"), "group");
+    assert.ok(panel.textContent.includes(prefix + "prepare.create.lead"));
+    // Sem categoria escolhida, nada sai.
+    assert.equal(createSubmit(view).disabled, true);
+    await input(panel.querySelector("select"), "cat-bebidas");
+    await input(panel.querySelector(".ifood-prepare-price input"), "25,90");
+    assert.equal(createSubmit(view).disabled, false);
+    const readsBefore = reads;
+    await click(createSubmit(view));
+    await waitFor(() => creates.length === 1);
+    assert.deepEqual(creates[0], {
+      publicId: "connection-fixture",
+      body: {
+        issueId: "issue-1",
+        categoryId: "cat-bebidas",
+        priceCents: 2590,
+        reason: prefix + "prepare.reason.default",
+      },
+    });
+    // O nome nunca sai do cliente: o servidor le da pendencia.
+    assert.equal("partnerName" in creates[0].body, false);
+    assert.equal(saves.length, 0, "criar nao passa pelo PUT de vinculos");
+    await waitFor(() =>
+      view.element.textContent.includes(prefix + "prepare.create.done"),
+    );
+    await waitFor(() => reads > readsBefore);
+    await waitFor(() => view.element.querySelector(".ifood-prepare-held") === null);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("an invalid price stays in the held item and sends nothing", async () => {
+  const creates = [];
+  const { view } = await preparationSetup({
+    handlers: {
+      createIntegrationProductFromHeld: (_token, _publicId, body) => {
+        creates.push(body);
+        return {};
+      },
+    },
+  });
+  try {
+    await click(createOpen(view));
+    await input(createPanel(view).querySelector("select"), "cat-lanches");
+    await input(
+      createPanel(view).querySelector(".ifood-prepare-price input"),
+      "dez reais",
+    );
+    await click(createSubmit(view));
+    const error = createPanel(view).querySelector(
+      ".ifood-prepare-create-error",
+    );
+    assert.equal(error?.getAttribute("role"), "alert");
+    assert.equal(error.textContent, "common.moneyInput.format");
+    assert.equal(
+      view.element.querySelector(".ifood-prepare > .ifood-prepare-error"),
+      null,
+      "o erro do criar fica no item, nao no topo",
+    );
+    assert.equal(creates.length, 0);
+    // Cancelar fecha o painel e devolve o botao.
+    await click(
+      [...createPanel(view).querySelectorAll("button")].find((node) =>
+        node.textContent.includes(prefix + "prepare.create.cancel"),
+      ),
+    );
+    assert.equal(createPanel(view), null);
+    assert.ok(createOpen(view));
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("a product with the same name answers inside the held item with the way out", async () => {
+  class FakeApiError extends Error {
+    constructor(message, status, payload) {
+      super(message);
+      this.status = status;
+      this.payload = payload;
+      this.kind = "http";
+    }
+  }
+  const { view } = await preparationSetup({
+    stubs: { "../../lib/api-error": { ApiError: FakeApiError } },
+    handlers: {
+      createIntegrationProductFromHeld: () => {
+        throw new FakeApiError("conflict", 409, {
+          message: "Já existe um produto com esse nome",
+        });
+      },
+    },
+  });
+  try {
+    await click(createOpen(view));
+    await input(createPanel(view).querySelector("select"), "cat-bebidas");
+    await input(
+      createPanel(view).querySelector(".ifood-prepare-price input"),
+      "7,00",
+    );
+    await click(createSubmit(view));
+    await waitFor(() =>
+      createPanel(view)?.querySelector(".ifood-prepare-create-error"),
+    );
+    assert.equal(
+      createPanel(view).querySelector(".ifood-prepare-create-error")
+        .textContent,
+      prefix + "prepare.create.nameTaken",
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("without product.manage, or without a brand category, the held item offers no product creation", async () => {
+  const noManage = await preparationSetup({
+    stubs: {
+      "../../auth/permissions": {
+        usePermissions: () => ({
+          can: (permission) => permission !== "product.manage",
+        }),
+      },
+    },
+  });
+  try {
+    assert.equal(createOpen(noManage.view), undefined);
+    // O vincular a produto existente continua.
+    assert.ok(
+      noManage.view.element.querySelector(
+        ".ifood-prepare-held button.cust-primary",
+      ),
+    );
+  } finally {
+    await noManage.view.cleanup();
+  }
+
+  const noCategories = await preparationSetup({
+    handlers: {
+      integrationProductLinks: () => ({ ...linksFixture(), categories: [] }),
+    },
+  });
+  try {
+    assert.equal(createOpen(noCategories.view).disabled, true);
+    assert.ok(
+      noCategories.view.element.textContent.includes(
+        prefix + "prepare.create.noCategories",
+      ),
+    );
+  } finally {
+    await noCategories.view.cleanup();
   }
 });
 

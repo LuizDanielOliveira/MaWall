@@ -31,6 +31,7 @@ import { IntegrationReconciliationService } from './integration-reconciliation.s
 import { IntegrationSyncService } from './integration-sync.service';
 import { DeliveryModule } from '../delivery/delivery.module';
 import { InventoryModule } from '../inventory/inventory.module';
+import { ProductsModule } from '../products/products.module';
 import { BackgroundJobLeaseService } from '../background-jobs/background-job-lease.service';
 import { BackgroundJobWatermarkService } from '../background-jobs/background-job-watermark.service';
 import { CatalogImportController } from './catalog-import.controller';
@@ -77,6 +78,11 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     CommercialModule,
     InventoryModule,
     DeliveryModule,
+    // "Criar produto e vincular" nos itens retidos do iFood (07/11/2026): o
+    // produto nasce pelo `ProductsService.create`, com as mesmas regras do
+    // cardapio. Sem ciclo: `ProductsModule` so importa `AuthModule` e registra
+    // o `ChannelAvailabilityService` como classe, sem importar este modulo.
+    ProductsModule,
     // Gravador de uso indevido da API do iFood: alimentado pelo adapter
     // (token IFOOD_MISUSE_METRICS) e lido pela rota, pela sonda de metricas e
     // pelo motor de alertas. Modulo proprio porque o motor de alertas nao

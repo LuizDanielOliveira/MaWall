@@ -557,7 +557,26 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `ONE_TIME_SECRET` (a resposta e o comprovante de uso unico do gerente; um
   // recibo o guardaria em claro). Medido: 440 + 2 = 442, 347 + 1 = 348,
   // 93 + 1 = 94; sha repinado.
-  total: 445,
+  // +1 em `total` e `required` (07/11/2026): "Criar produto e vincular" o item
+  // retido do iFood, `POST /integrations/connections/:publicId/product-links/
+  // create-from-held`, `execution: 'http'` herdado do
+  // `@RequireTransactionalMutations('integration-product-links')` da classe: o
+  // produto (pelo `ProductsService.create`) e o vinculo (pelo `save`) caem na
+  // MESMA transacao, e o duplo clique nao cria dois produtos. Medido:
+  // 440 + 1 = 441, 347 + 1 = 348; sha repinado.
+  // Juncao de 11/11/2026 (main com o "Criar produto e vincular"): 442 + 1 =
+  // 443 em `total`, 348 + 1 = 349 em `required`, 94 em `explicitSkip`; sha
+  // repinado na juncao.
+  // Juncao de 13/11/2026 (main com o webhook da 99Food): 443 + 1 = 444 em
+  // `total`, 349 em `required`, 94 + 1 = 95 em `explicitSkip`; sha repinado
+  // na juncao.
+  // Juncao de 14/11/2026 (main com os pedidos do cliente da 99Food): 444 + 1 =
+  // 445 em `total`, 349 + 1 = 350 em `required`, 95 em `explicitSkip`; sha
+  // repinado na juncao.
+  // Juncao de 14/11/2026 (main com o envio do cardapio da 99Food): 445 + 1 =
+  // 446 em `total`, 350 + 1 = 351 em `required`, 95 em `explicitSkip`; sha
+  // repinado na juncao.
+  total: 446,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -622,11 +641,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PUT merchant/customer-requests); 443 + 1 = 444 em `total`; sha repinado.
   // 99Food (14/11/2026): +1 required (envio do cardapio, POST
   // merchant/menu-upload); 444 + 1 = 445 em `total`; sha repinado.
-  required: 350,
+  required: 351,
   explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '79c20e2cd3c6a5a4c2b76c4d78e96710d630ad830068a64c9475dd7473234f47',
+  sha256: '426d3175f1a9f645f9ea861ba681e9348c6b21ca03ef3bbfca8fec2420665003',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -1194,6 +1213,11 @@ describe('HTTP idempotency route inventory', () => {
         'POST /integrations/connections/:publicId/product-links/:productId/unlink',
         'unlink',
         'integration-product-links.unlink',
+      ],
+      [
+        'POST /integrations/connections/:publicId/product-links/create-from-held',
+        'createFromHeld',
+        'integration-product-links.create-from-held',
       ],
     ] as const) {
       const route = unsafe.find((entry) => entry.route === path);

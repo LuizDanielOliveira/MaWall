@@ -3,7 +3,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
   IntegrationConnectionStatus,
   IntegrationEntityType,
@@ -12,7 +14,9 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import { ProductsService } from '../products/products.service';
 import { productNameKey } from './channel-order-materializer';
+import { connectionCategoryScope } from './connection-brand';
 import { IntegrationConnectionsService } from './integration-connections.service';
 
 /**
@@ -111,6 +115,11 @@ export type ProductLinksView = {
     lastSeenAt: string;
   }>;
   summary: { linked: number; held: number };
+  /**
+   * Categorias da marca desta conexao: onde "Criar produto e vincular" pode
+   * cadastrar o produto novo sem ele sumir do cardapio da marca.
+   */
+  categories: Array<{ id: string; name: string }>;
 };
 
 type LiveLink = {
@@ -135,6 +144,9 @@ export class IntegrationProductLinksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly connections: IntegrationConnectionsService,
+    // OPCIONAL e no FIM: os specs constroem o servico com dois argumentos.
+    // Sem ele, so "Criar produto e vincular" fica indisponivel.
+    @Optional() private readonly products?: ProductsService,
   ) {}
 
   async list(
@@ -186,6 +198,17 @@ export class IntegrationProductLinksService {
       take: PRODUCT_LINK_HELD_MAX,
     });
 
+    const categories = await this.prisma.category.findMany({
+      where: {
+        tenantId,
+        branchId,
+        isActive: true,
+        ...connectionCategoryScope(connection.brandId),
+      },
+      select: { id: true, name: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+    });
+
     const truncated = products.length > PRODUCT_LINK_LIST_MAX;
     const shown = products.slice(0, PRODUCT_LINK_LIST_MAX);
     const byProduct = new Map<string, LiveLink>();
@@ -235,7 +258,118 @@ export class IntegrationProductLinksService {
         };
       }),
       summary: { linked: links.length, held: issues.length },
+      categories,
     };
+  }
+
+  /**
+   * "Criar produto e vincular" (07/11/2026): o item retido do iFood que nao
+   * tem produto aqui vira produto NA CATEGORIA DA MARCA, com o nome exato do
+   * iFood, e ja sai vinculado — o pedido entra na fila na proxima leitura.
+   *
+   * O nome e o codigo vem da PENDENCIA gravada pelo servidor, nunca do
+   * cliente: o vinculo cobre exatamente o item que reteve o pedido. O produto
+   * nasce pelo `ProductsService.create` (mesmas regras do cardapio: nome
+   * repetido, categoria, publicacao fiscal) e o vinculo pelo `save` (mesma
+   * trava, auditoria e resolucao da pendencia). A rota e transacional: se o
+   * vinculo falhar, o produto tambem nao fica.
+   */
+  async createFromHeld(
+    user: JwtPayload,
+    publicId: string,
+    input: {
+      issueId: string;
+      categoryId: string;
+      priceCents: number;
+      reason: string;
+    },
+  ) {
+    if (!this.products) {
+      throw new BadRequestException('Cadastro de produto indisponivel.');
+    }
+    const reason = normalizeReason(input.reason);
+    const issueId =
+      typeof input.issueId === 'string' ? input.issueId.trim() : '';
+    const categoryId =
+      typeof input.categoryId === 'string' ? input.categoryId.trim() : '';
+    if (!issueId || issueId.length > 191 || !categoryId) {
+      throw new BadRequestException('Item retido e categoria obrigatorios.');
+    }
+    const priceCents = input.priceCents;
+    if (
+      !Number.isSafeInteger(priceCents) ||
+      priceCents < 0 ||
+      priceCents > MAX_MONEY_INPUT_CENTS
+    ) {
+      throw new BadRequestException({
+        code: 'INTEGRATION_PRODUCT_LINK_PRICE_INVALID',
+        message: 'Informe o preco do produto em centavos.',
+      });
+    }
+    const { tenantId, branchId, connection } = await this.scope(user, publicId);
+
+    const issue = await this.prisma.integrationReconciliationIssue.findFirst({
+      where: {
+        ...heldIssuesWhere(tenantId, branchId, connection),
+        id: issueId,
+      },
+      select: { externalId: true, expected: true },
+    });
+    if (!issue) {
+      throw new NotFoundException({
+        code: 'INTEGRATION_PRODUCT_LINK_ISSUE_NOT_FOUND',
+        message: 'Este item nao esta mais retido. Recarregue a lista.',
+      });
+    }
+    const expected = jsonObject(issue.expected);
+    const partnerName =
+      typeof expected.productName === 'string'
+        ? expected.productName.replace(/\s+/g, ' ').trim()
+        : '';
+    if (partnerName.length < 2 || partnerName.length > PRODUCT_LINK_NAME_MAX) {
+      throw new BadRequestException({
+        code: 'INTEGRATION_PRODUCT_LINK_NAME_REQUIRED',
+        message:
+          'O iFood nao mandou um nome utilizavel para este item. Vincule a um produto existente.',
+      });
+    }
+
+    const category = await this.prisma.category.findFirst({
+      where: {
+        id: categoryId,
+        tenantId,
+        branchId,
+        // A mesma regra da lista: categoria inativa some do cardapio, e o
+        // produto novo sumiria com ela.
+        isActive: true,
+        ...connectionCategoryScope(connection.brandId),
+      },
+      select: { id: true },
+    });
+    if (!category) {
+      throw new BadRequestException({
+        code: 'INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID',
+        message: 'Escolha uma categoria do cardapio desta marca.',
+      });
+    }
+
+    const product = await this.products.create(user, {
+      name: partnerName,
+      categoryId: category.id,
+      priceCents,
+    });
+    const saved = await this.save(user, publicId, {
+      links: [
+        {
+          productId: product.id,
+          partnerName,
+          partnerCode: partnerCodeFromExternalId(issue.externalId),
+        },
+      ],
+      reason,
+      issueId,
+    });
+    return { productId: product.id, productName: product.name, ...saved };
   }
 
   /**
