@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { React, click, loadComponent, mount } from "./test-support/component-harness.mjs";
 
@@ -346,11 +347,11 @@ test("14/11: a folha do pago no link nao oferece 'Receber' nem avisa saldo ao en
 });
 
 test("14/11: o bloco do motoboy le o mesmo dinheiro do link que Prontos", () => {
-  const { stopLabel } = loadComponent("features/tudo/TudoSide.tsx", {
-    ...stubs,
-    "./tudo-view": { ...stubs["./tudo-view"], firstName: (name) => name, initialOf: (name) => name.slice(0, 1) },
-    "./tudo-model": { cardMatches: () => true, tableTone: () => undefined, tablesSummary: () => ({}) },
-  });
+  const { stopLabel } = loadComponent("features/tudo/tudo-stop-label.ts", { "./tudo-view": stubs["./tudo-view"] });
+  // O bloco usa este rotulo (e nao outro).
+  const side = readFileSync(new URL("../features/tudo/TudoSide.tsx", import.meta.url), "utf8");
+  assert.match(side, /import \{ stopLabel \} from "\.\/tudo-stop-label";/);
+  assert.match(side, /stopLabel\(stop, t\)/);
   const tt = (key, values) => (values?.amount ? `${key}:${values.amount}` : key);
   // Saiu com o motoboy: a entrega nasce "PENDING" e a conta ainda deve.
   const delivery = { paymentStatus: "PENDING", paymentMethod: null, amountReceivedCents: null, totalCents: 5690, bill: { remainingCents: 5690, paidCents: 0 } };
