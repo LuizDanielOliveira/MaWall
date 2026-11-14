@@ -79,6 +79,7 @@ const ptBRTudo = {
       acceptNow: "aceite agora",
       scheduled: "agendado {{time}}",
       paid: "já pago",
+      payPending: "pagamento pendente",
       payOnDelivery: "cobrar na entrega",
       payOnPickup: "paga na retirada",
       toReceive: "falta {{amount}}",

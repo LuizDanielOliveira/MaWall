@@ -78,6 +78,7 @@ const enUSTudo = {
       acceptNow: "accept now",
       scheduled: "scheduled {{time}}",
       paid: "already paid",
+      payPending: "payment pending",
       payOnDelivery: "collect on delivery",
       payOnPickup: "pays at pickup",
       toReceive: "{{amount}} due",

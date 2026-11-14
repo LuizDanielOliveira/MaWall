@@ -264,3 +264,65 @@ test("21: a folha do pedido a receber oferece 'Receber', que abre a conta", asyn
   assert.equal(document.querySelector("#tudo-detail-receive"), null);
   await plain.unmount();
 });
+
+/* ---------------- 14/11: o dinheiro do link no cartao e na folha ---------------- */
+
+test("14/11: pago no link nunca diz 'cobrar'; o Pix sem o dinheiro diz 'pagamento pendente' em alerta", async () => {
+  // Pago no link com a conta sem o registro: o modelo marca `prepaid` (T18).
+  const paid = props({
+    card: card({ source: "link", stage: "ready", next: "dispatch", prepaid: true, remainingCents: 5690, deadlineAt: null, cancel: { kind: "void" } }),
+  });
+  let view = await mount(TudoCardView, paid.props);
+  assert.match(view.element.textContent, /tudo\.card\.paid/);
+  assert.doesNotMatch(view.element.textContent, /tudo\.card\.payOnDelivery|tudo\.card\.toReceive/);
+  await view.unmount();
+  const stages = {
+    new: { next: "accept", cancel: { kind: "linkReject" } },
+    prep: { next: null, deadlineAt: null, cancel: { kind: "void" } },
+    ready: { next: "dispatch", deadlineAt: null, cancel: { kind: "void" } },
+  };
+  for (const [stage, extra] of Object.entries(stages)) {
+    for (const kind of ["delivery", "takeaway"]) {
+      const pending = props({
+        card: card({ source: "link", kind, stage, payPending: true, remainingCents: stage === "new" ? null : 5690, ...extra }),
+      });
+      view = await mount(TudoCardView, pending.props);
+      const tone = [...view.element.querySelectorAll(".tudo-tone")].find((element) =>
+        element.textContent.includes("tudo.card.payPending"),
+      );
+      assert.ok(tone, `${stage}/${kind}: o Pix sem o dinheiro nao disse 'pagamento pendente'`);
+      assert.equal(tone.getAttribute("data-tone"), "warn");
+      assert.doesNotMatch(view.element.textContent, /tudo\.card\.paid|tudo\.card\.payOnDelivery|tudo\.card\.payOnPickup/);
+      await view.unmount();
+    }
+  }
+});
+
+test("14/11: a folha do pago no link nao oferece 'Receber' nem avisa saldo ao entregar", async () => {
+  const sheetStubs = {
+    "react-i18next": { useTranslation: () => ({ t: (key, options) => (options?.amount ? `${key}:${options.amount}` : key) }) },
+    "./tudo-view": { money: (cents) => `R$ ${(cents / 100).toFixed(2)}`, clock: () => "20:00" },
+    "./tudo-model": { ticketLane: () => "kitchen" },
+    "../../ui/dialog-lifecycle": { useDialogLifecycle() {} },
+    "../../ui/press-origin": { applyPressOrigin() {} },
+    "../../lib/section-portals": { useSectionPortalTarget: () => document.body },
+  };
+  const { TudoDetailSheet, TudoHandOffSheet } = loadComponent("features/tudo/TudoSheet.tsx", sheetStubs);
+  const abilities = { accept: false, reject: false, dispatch: false, handOff: true, cancel: false, kitchenReady: false, barReady: false };
+  const actions = { busy: new Set(), feedback: new Map(), handOff: async () => true };
+  const base = { courierName: null, abilities, actions, onClose() {}, onAccept() {}, onReject() {}, onDispatch() {}, onHandOff() {}, onCancel() {}, onOpenOrders() {}, onOpenTable: null };
+  const paidLink = owing({ source: "link", kind: "takeaway", stage: "ready", next: "handOff", prepaid: true });
+  let view = await mount(TudoDetailSheet, { ...base, card: paidLink, onOpenBill: () => {} });
+  assert.equal(document.querySelector("#tudo-detail-receive"), null, "a folha ofereceu Receber num pedido pago no link");
+  assert.match(document.body.textContent, /tudo\.card\.paid/);
+  await view.unmount();
+  view = await mount(TudoHandOffSheet, { card: paidLink, actions, onClose() {}, onOpenBilling() {} });
+  assert.doesNotMatch(document.body.textContent, /tudo\.sheet\.handOff\.owes/, "a entrega avisou saldo de um pedido pago no link");
+  await view.unmount();
+  // O pendente: a folha diz, e o saldo continua recebivel no caixa.
+  const pendingLink = owing({ source: "link", kind: "takeaway", stage: "ready", next: "handOff", payPending: true });
+  view = await mount(TudoDetailSheet, { ...base, card: pendingLink, onOpenBill: () => {} });
+  assert.match(document.body.textContent, /tudo\.card\.payPending/);
+  assert.ok(document.querySelector("#tudo-detail-receive"), "o pendente perdeu o Receber");
+  await view.unmount();
+});

@@ -284,6 +284,8 @@ export function TudoDetailSheet({
             </small>
           ) : card.prepaid ? (
             <small className="tudo-muted"> {t("tudo.card.paid")}</small>
+          ) : card.payPending ? (
+            <small className="tudo-tone" data-tone="warn"> {t("tudo.card.payPending")}</small>
           ) : null}
         </SheetFact>
       </dl>
@@ -440,7 +442,8 @@ export function TudoHandOffSheet({
   const { t } = useTranslation();
   const busy = actions.busy.has(card.key);
   const feedback = actions.feedback.get(card.key);
-  const owes = card.remainingCents !== null && card.remainingCents > 0;
+  // Pago no link (mesmo com a conta sem o registro) nao deve nada na entrega.
+  const owes = !card.prepaid && card.remainingCents !== null && card.remainingCents > 0;
   return (
     <TudoSheetFrame
       title={card.next === "serve" ? t("tudo.card.serve", { code: card.tableCode ?? "" }) : t("tudo.sheet.handOff.title")}

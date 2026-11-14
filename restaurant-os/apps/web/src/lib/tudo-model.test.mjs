@@ -22,6 +22,9 @@ const {
   cardOfAwaiting,
   cardOfOrder,
   cardOfTicket,
+  counterOwes,
+  linkMoneyOfOrder,
+  linkMoneyOfTicket,
   selectionActions,
   settleStartMethod,
   tablesSummary,
@@ -568,4 +571,163 @@ test("8/43: a Tela de Tudo passa o pouso ao quadro e, no retrato, vai a Preparan
   assert.match(screen, /queryKey: \["orders", "tudo", "landed", landedOrderId\],/);
   assert.match(screen, /enabled: ordersOn && landedMissing,/);
   assert.match(screen, /const orders = useMemo\(\(\) => \(landedOrder \? \[\.\.\.listed, landedOrder\] : listed\), \[landedOrder, listed\]\);/);
+});
+
+/*
+ * T17-T19 (14/11/2026): O DINHEIRO DO LINK. Antes a Tela de Tudo chamava de
+ * "ja pago" o Pix do link pela forma escolhida, sem o dinheiro, e mandava
+ * cobrar na porta ("cobrar na entrega", "falta", "Receber") o pedido ja pago no
+ * link cuja conta ainda nao tinha registrado o pagamento: cobranca em dobro.
+ */
+const linkTicket = (overrides = {}) => ({
+  id: "tk9",
+  status: "PENDING_REVIEW",
+  customerName: "Bia",
+  customerPhone: null,
+  customerNote: null,
+  itemsSnapshot: [{ productId: "p", name: "Pizza", quantity: 1, unitPriceCents: 5000, note: null }],
+  subtotalCents: 5000,
+  totalCents: 5000,
+  createdAt: minutesAgo(2),
+  expiresAt: new Date(NOW + 60 * 60_000).toISOString(),
+  channel: "DELIVERY",
+  ...overrides,
+});
+
+test("T17 ticket do link: Pix sem o dinheiro e pendente, nunca 'ja pago'", () => {
+  const pending = cardOfTicket(linkTicket({ paymentIntent: "PIX_ONLINE", onlinePaid: false }), NOW);
+  assert.equal(pending.prepaid, false, "Pix sem o dinheiro virou 'ja pago'");
+  assert.equal(pending.payPending, true);
+  assert.equal(pending.paidCents, 0);
+
+  const paid = cardOfTicket(linkTicket({ paymentIntent: "CARD_ONLINE", onlinePaid: true }), NOW);
+  assert.equal(paid.prepaid, true);
+  assert.equal(paid.payPending, false);
+  assert.equal(paid.paidCents, 5000);
+
+  const oldApi = cardOfTicket(linkTicket({ paymentIntent: "PIX_ONLINE" }), NOW);
+  assert.equal(oldApi.prepaid, true, "API antiga (sem o campo) fica como era");
+  assert.equal(oldApi.payPending, false);
+
+  const door = cardOfTicket(linkTicket({ paymentIntent: "CASH_ON_DELIVERY", onlinePaid: null }), NOW);
+  assert.equal(door.prepaid, false);
+  assert.equal(door.payPending, false);
+});
+
+const pix = (onlinePaid) => ({ paymentIntent: "PIX_ONLINE", cashTenderedCents: null, onlinePaid });
+const linkOrder = (linkPayment, bill, extra = {}) =>
+  order({ origin: "PUBLIC_LINK", channel: "DELIVERY", status: "READY", linkPayment, bill, delivery: delivery("PENDING"), ...extra });
+const billOf = (status, paidCents, totalCents = 4190) => ({ id: "bill", status, totalCents, paidCents });
+
+test("T18 pedido do link aceito: pago no link nunca e cobrado; Pix sem o dinheiro fica pendente", () => {
+  // Pago no link, conta ainda sem o registro: pago, sem "falta" nem "Receber".
+  for (const channel of ["DELIVERY", "TAKEAWAY"]) {
+    const unsettled = cardOfOrder(linkOrder(pix(true), billOf("OPEN", 0), { channel }), NOW);
+    assert.equal(unsettled.prepaid, true, `${channel}: pago no link virou 'cobrar'`);
+    assert.equal(unsettled.payPending, false);
+    assert.equal(counterOwes(unsettled), false, `${channel}: pago no link ficou devendo`);
+    assert.equal(unsettled.remainingCents, 4190, "a conta nao e reescrita, so lida");
+  }
+  const settled = cardOfOrder(linkOrder(pix(true), billOf("PAID", 4190)), NOW);
+  assert.equal(settled.prepaid, true);
+
+  // Pix sem o dinheiro e a conta devendo: pendente, nunca "pago".
+  const pending = cardOfOrder(linkOrder(pix(false), billOf("OPEN", 0)), NOW);
+  assert.equal(pending.prepaid, false);
+  assert.equal(pending.payPending, true);
+  // Pagaram no caixa: a conta quitada manda.
+  const paidAtCounter = cardOfOrder(linkOrder(pix(false), billOf("OPEN", 4190)), NOW);
+  assert.equal(paidAtCounter.prepaid, true);
+  assert.equal(paidAtCounter.payPending, false);
+
+  // Como antes: conta encerrada com saldo, conta perdoada, mesa, forma da
+  // porta, API antiga e pedido da casa.
+  const closed = cardOfOrder(linkOrder(pix(true), billOf("CLOSED", 0)), NOW);
+  assert.equal(closed.prepaid, false);
+  assert.equal(closed.payPending, false);
+  const forgiven = cardOfOrder(linkOrder(pix(false), billOf("CANCELLED", 0)), NOW);
+  assert.equal(forgiven.prepaid, false);
+  assert.equal(forgiven.payPending, false);
+  const table = cardOfOrder(linkOrder(pix(true), billOf("OPEN", 0), { channel: "DINE_IN", delivery: null }), NOW);
+  assert.equal(table.prepaid, false);
+  assert.equal(table.payPending, false);
+  const door = cardOfOrder(
+    linkOrder({ paymentIntent: "CASH_ON_DELIVERY", cashTenderedCents: 5000, onlinePaid: null }, billOf("OPEN", 0)),
+    NOW,
+  );
+  assert.equal(door.prepaid, false);
+  assert.equal(door.payPending, false);
+  const oldApi = cardOfOrder(linkOrder(undefined, billOf("OPEN", 0)), NOW);
+  assert.equal(oldApi.prepaid, false);
+  assert.equal(oldApi.payPending, false);
+  const house = cardOfOrder(order(), NOW);
+  assert.equal(house.prepaid, false);
+  assert.equal(house.payPending, false);
+});
+
+test("T19 a copia do dinheiro do link responde igual a regra do carimbo de Pedidos", async () => {
+  const { orderLinkPaymentStamp, ticketLinkPaymentStamp } = await import("../components/orders/link-payment.ts");
+  const asMoney = (stamp) =>
+    !stamp
+      ? null
+      : stamp.kind === "PAID_LINK" || stamp.kind === "PAID_UNSETTLED"
+        ? "paid"
+        : stamp.kind === "ONLINE_PENDING"
+          ? "pending"
+          : null;
+  const intents = ["PIX_ONLINE", "CARD_ONLINE", "CASH_ON_DELIVERY", "CARD_ON_DELIVERY", "PIX_ON_DELIVERY", "VOUCHER_ON_DELIVERY"];
+  const flags = [true, false, null, undefined];
+  const bills = [
+    null,
+    billOf("OPEN", 0),
+    billOf("OPEN", 1000),
+    billOf("OPEN", 4190),
+    billOf("OPEN", -50),
+    billOf("OPEN", 0, 0),
+    billOf("PAYMENT_REQUESTED", 0),
+    billOf("PAID", 4190),
+    billOf("CLOSED", 0),
+    billOf("CLOSED", 4190),
+    billOf("CANCELLED", 0),
+    billOf("CANCELLED", 4190),
+    { totalCents: 4190, paidCents: 0 },
+  ];
+  const channels = ["DELIVERY", "TAKEAWAY", "DINE_IN", "COUNTER", null];
+  let cases = 0;
+  const kinds = new Set();
+  for (const intent of intents) {
+    for (const onlinePaid of flags) {
+      for (const b of bills) {
+        for (const channel of channels) {
+          const linkPayment = { paymentIntent: intent, cashTenderedCents: intent === "CASH_ON_DELIVERY" ? 5000 : null, onlinePaid };
+          const expected = asMoney(orderLinkPaymentStamp({ linkPayment, bill: b, cancelled: false, channel }));
+          const got = linkMoneyOfOrder({ linkPayment, channel }, b);
+          assert.equal(got, expected, JSON.stringify({ intent, onlinePaid, bill: b, channel }));
+          kinds.add(String(expected));
+          cases += 1;
+        }
+      }
+    }
+  }
+  for (const linkPayment of [null, undefined]) {
+    const expected = asMoney(orderLinkPaymentStamp({ linkPayment, bill: billOf("OPEN", 0), cancelled: false, channel: "DELIVERY" }));
+    assert.equal(linkMoneyOfOrder({ linkPayment, channel: "DELIVERY" }, billOf("OPEN", 0)), expected);
+  }
+  for (const paymentIntent of [...intents, null, undefined]) {
+    for (const onlinePaid of flags) {
+      const expected = asMoney(ticketLinkPaymentStamp({ paymentIntent, onlinePaid }));
+      assert.equal(linkMoneyOfTicket({ paymentIntent, onlinePaid }), expected, JSON.stringify({ paymentIntent, onlinePaid }));
+      cases += 1;
+    }
+  }
+  assert.ok(cases > 1000, "a matriz encolheu");
+  assert.deepEqual([...kinds].sort(), ["null", "paid", "pending"], "a matriz nao passa pelos tres estados");
+});
+
+test("T20 entregar ao cliente: o pago no link vai direto, sem a folha que avisa saldo", () => {
+  const screen = readFileSync(new URL("../features/tudo/TudoScreen.tsx", import.meta.url), "utf8");
+  const routes =
+    screen.match(/card\.kind !== "table" && !card\.prepaid && card\.remainingCents !== null && card\.remainingCents > 0/g) ?? [];
+  assert.equal(routes.length, 2, "os dois caminhos do Entregar (cartao e folha) tem de olhar o pago");
+  assert.doesNotMatch(screen, /card\.kind !== "table" && card\.remainingCents !== null/);
 });
