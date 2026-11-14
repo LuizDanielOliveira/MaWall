@@ -8,7 +8,10 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from './adapter-registry.service';
-import type { AdapterContext } from './contracts/integration-adapter';
+import {
+  IntegrationAdapterError,
+  type AdapterContext,
+} from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationKillSwitchService } from './integration-kill-switch.service';
 import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
@@ -267,10 +270,15 @@ export class NinetyNineFoodMenuService {
         message: 'Nenhum produto pode subir agora (veja os motivos na previa).',
       });
     }
-    const { taskId } = await adapter.uploadMenu(
-      this.connections.context(connection),
-      { menus: menu.menus, categories: menu.categories, items: menu.items },
-    );
+    let taskId: string | null;
+    try {
+      ({ taskId } = await adapter.uploadMenu(
+        this.connections.context(connection),
+        { menus: menu.menus, categories: menu.categories, items: menu.items },
+      ));
+    } catch (error) {
+      throw partnerError(error, 'NINETYNINE_FOOD_MENU_UPLOAD_FAILED');
+    }
     const linked = await this.linkProducts(
       user,
       branchId,
@@ -308,10 +316,15 @@ export class NinetyNineFoodMenuService {
     if (typeof adapter.menuTask !== 'function') {
       throw new NotFoundException('Esta conexao nao envia cardapio.');
     }
-    const result = await adapter.menuTask(
-      this.connections.context(connection),
-      taskId,
-    );
+    let result: { status: number | null; message: string | null };
+    try {
+      result = await adapter.menuTask(
+        this.connections.context(connection),
+        taskId,
+      );
+    } catch (error) {
+      throw partnerError(error, 'NINETYNINE_FOOD_MENU_TASK_UNAVAILABLE');
+    }
     return { taskId, status: result.status, message: result.message };
   }
 
@@ -488,4 +501,18 @@ function summary(menu: NinetyNineFoodMenu) {
     categories: menu.categories.length,
     skipped: menu.skipped,
   };
+}
+
+/**
+ * Recusa ou falha da 99Food -> 400 com o codigo e a mensagem dela. Sem isto o
+ * erro do adapter subia como 500 e a tela dizia "servico indisponivel".
+ */
+function partnerError(error: unknown, fallbackCode: string) {
+  const code =
+    error instanceof IntegrationAdapterError ? error.code : fallbackCode;
+  const message =
+    error instanceof Error && error.message
+      ? error.message.slice(0, 300)
+      : 'A 99Food nao respondeu.';
+  return new BadRequestException({ code, message });
 }
