@@ -1335,3 +1335,88 @@ function requireRecord(value: unknown, label: string): Record<string, unknown> {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+describe('99Food gerenciada pelo MaWall', () => {
+  const build = (
+    env: Record<string, string>,
+  ): IntegrationConnectionsService => {
+    const service = Object.create(
+      IntegrationConnectionsService.prototype,
+    ) as IntegrationConnectionsService;
+    (service as unknown as { configService: unknown }).configService = {
+      get: (key: string) => env[key],
+    };
+    return service;
+  };
+
+  it('so anuncia o aplicativo com APP ID numerico e secret, e nunca devolve o secret', () => {
+    expect(build({}).ninetyNineFoodOnboarding()).toEqual({
+      managedCredentialsAvailable: false,
+      appId: null,
+    });
+    expect(
+      build({
+        NINETYNINE_FOOD_APP_ID: 'abc',
+        NINETYNINE_FOOD_APP_SECRET: 's',
+      }).ninetyNineFoodOnboarding(),
+    ).toEqual({ managedCredentialsAvailable: false, appId: null });
+    const ready = build({
+      NINETYNINE_FOOD_APP_ID: '5764607599738095481',
+      NINETYNINE_FOOD_APP_SECRET: 'segredo',
+    }).ninetyNineFoodOnboarding();
+    expect(ready).toEqual({
+      managedCredentialsAvailable: true,
+      appId: '5764607599738095481',
+    });
+    expect(JSON.stringify(ready)).not.toContain('segredo');
+  });
+
+  it('sem o aplicativo configurado, conectar recusa com 409 explicando', async () => {
+    await expect(
+      build({}).createManagedNinetyNineFoodConnection({
+        tenantId: 't',
+        branchId: 'b',
+        actorId: 'u',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('cria com AppShopID gerado da marca (ou filial) e o secret da plataforma', async () => {
+    const service = build({
+      NINETYNINE_FOOD_APP_ID: '5764607599738095481',
+      NINETYNINE_FOOD_APP_SECRET: 'segredo',
+    });
+    const calls: unknown[][] = [];
+    (service as unknown as { createConnection: unknown }).createConnection = (
+      ...args: unknown[]
+    ) => {
+      calls.push(args);
+      return Promise.resolve({ publicId: 'p' });
+    };
+    await service.createManagedNinetyNineFoodConnection({
+      tenantId: 't',
+      branchId: 'filial-1',
+      actorId: 'u',
+    });
+    expect(calls[0][0]).toMatchObject({
+      provider: 'ninetynine-food',
+      displayName: '99Food',
+      config: {
+        merchantId: 'mw-filial-1',
+        appId: '5764607599738095481',
+        onboardingMode: 'MAWALL',
+      },
+    });
+    expect(calls[0][1]).toEqual({
+      merchantId: 'mw-filial-1',
+      secret: 'segredo',
+    });
+    await service.createManagedNinetyNineFoodConnection({
+      tenantId: 't',
+      branchId: 'filial-1',
+      actorId: 'u',
+      brandId: 'marca-9',
+    });
+    expect(calls[1][1]).toMatchObject({ merchantId: 'mw-marca-9' });
+  });
+});

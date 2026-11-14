@@ -576,7 +576,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Juncao de 14/11/2026 (main com o envio do cardapio da 99Food): 445 + 1 =
   // 446 em `total`, 350 + 1 = 351 em `required`, 95 em `explicitSkip`; sha
   // repinado na juncao.
-  total: 446,
+  total: 447,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -641,11 +641,13 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PUT merchant/customer-requests); 443 + 1 = 444 em `total`; sha repinado.
   // 99Food (14/11/2026): +1 required (envio do cardapio, POST
   // merchant/menu-upload); 444 + 1 = 445 em `total`; sha repinado.
-  required: 351,
+  // 99Food (14/11/2026): +1 required (POST integrations/ninetynine-food/
+  // connections, conexao gerenciada); 446 + 1 = 447 em `total`; sha repinado.
+  required: 352,
   explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '426d3175f1a9f645f9ea861ba681e9348c6b21ca03ef3bbfca8fec2420665003',
+  sha256: '269f5b3b7c3ab0c3cb6c8f18009d3ed2d4f6df6ce33424947a2b245c376b952e',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

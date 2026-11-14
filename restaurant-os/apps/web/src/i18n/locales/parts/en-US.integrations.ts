@@ -1501,6 +1501,8 @@ const enUSIntegrations: IntegrationsResource = {
         sourceRefHint:
           "There is no browser upload. Without CSV_SOURCE_LOADER on the backend, the test will fail closed.",
         ninetyNineFood: {
+          managed:
+            "The 99Food app is already set up in MaWall: nothing to type. After connecting, generate on the Store tab the link for the store admin to authorize.",
           appShopId: "AppShopID",
           appShopIdHint: "The store ID you registered in the 99Food portal.",
           appId: "APP ID",

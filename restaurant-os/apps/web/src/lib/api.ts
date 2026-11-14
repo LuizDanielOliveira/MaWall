@@ -12666,6 +12666,23 @@ export const api = {
       { method: "POST", token, body },
     );
   },
+  /** O servidor ja tem o aplicativo da 99Food (APP ID e secret)? */
+  ninetyNineFoodOnboarding(token: string) {
+    return apiFetch<{
+      managedCredentialsAvailable: boolean;
+      appId: string | null;
+    }>("/integrations/ninetynine-food/onboarding", { token });
+  },
+  /** "Conectar 99Food": conexao com as credenciais da plataforma. */
+  createManagedNinetyNineFoodConnection(
+    token: string,
+    body: { displayName?: string; brandId?: string | null },
+  ) {
+    return apiFetch<IntegrationConnectionProvisioned>(
+      "/integrations/ninetynine-food/connections",
+      { method: "POST", token, body },
+    );
+  },
   integrationConnections(token: string) {
     return apiFetch<IntegrationConnection[]>("/integrations/connections", {
       token,

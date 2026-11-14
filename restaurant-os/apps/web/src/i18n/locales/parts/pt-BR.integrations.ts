@@ -1536,6 +1536,8 @@ const ptBRIntegrations = {
         sourceRefHint:
           "Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o teste falhará fechado.",
         ninetyNineFood: {
+          managed:
+            "O aplicativo da 99Food já está no MaWall: não precisa digitar nada. Depois de conectar, gere na aba Loja o link para o administrador da loja autorizar.",
           appShopId: "AppShopID",
           appShopIdHint: "O ID da loja que você cadastrou no portal da 99Food.",
           appId: "APP ID",
