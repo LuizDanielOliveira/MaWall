@@ -48,6 +48,7 @@ import { ChannelFinanceService } from './channel-finance.service';
 import { ChannelMerchantController } from './channel-merchant.controller';
 import { ChannelMerchantService } from './channel-merchant.service';
 import { NinetyNineFoodMenuService } from './ninetynine-food-menu.service';
+import { ninetyNineFoodProductionOpen } from './ninetynine-food-production';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
 import { IntegrationAuthorityController } from './integration-authority.controller';
 import { IntegrationAuthorityPolicyService } from './integration-authority-policy.service';
@@ -191,6 +192,9 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
           config.get<string>('NINETYNINE_FOOD_ENABLED', 'false') === 'true'
             ? ninetyNineFood
             : undefined,
+          // Em producao a 99Food so entra com a chave de producao PROPRIA
+          // (`NINETYNINE_FOOD_PRODUCTION_ENABLED`), alem da de cima.
+          ninetyNineFoodProductionOpen((key) => config.get<string>(key)),
         ),
     },
     AdapterRegistryService,
@@ -285,16 +289,26 @@ export function selectIntegrationAdapters(
   nuvemFiscal: NuvemFiscalAdapter,
   ifood: IfoodAdapter,
   /**
-   * Opcional e so fora de producao: o sync e o webhook do kernel recusam em
-   * producao todo provider que nao seja o iFood, entao anunciar a 99Food la
-   * criaria uma conexao que nunca roda. Ausente = lista identica a de antes.
+   * Opcional. Ausente = lista identica a de antes, em todo ambiente.
    */
   ninetyNineFood?: NinetyNineFoodAdapter,
+  /**
+   * Producao aberta para a 99Food (`NINETYNINE_FOOD_PRODUCTION_ENABLED`). So
+   * com ela o adaptador entra na lista de producao: o kernel abre os pontos
+   * de producao para a 99Food com a mesma chave (`ninetynine-food-production`).
+   */
+  ninetyNineFoodInProduction = false,
 ) {
   // Fixture data must never be capable of satisfying a production baseline.
   // CSV remains unadvertised until a production-safe source loader is bound.
   return nodeEnv === 'production'
-    ? [nuvemFiscal, ifood]
+    ? [
+        nuvemFiscal,
+        ifood,
+        ...(ninetyNineFood && ninetyNineFoodInProduction
+          ? [ninetyNineFood]
+          : []),
+      ]
     : [
         fixture,
         nuvemFiscal,

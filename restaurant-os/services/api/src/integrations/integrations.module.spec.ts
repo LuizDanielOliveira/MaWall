@@ -19,7 +19,7 @@ describe('integration adapter exposure', () => {
       nuvemFiscal,
     ]);
   });
-  it('so anuncia a 99Food fora de producao, e so quando ela e passada', () => {
+  it('so anuncia a 99Food quando ela e passada; em producao, so com a chave de producao', () => {
     const ifood = { provider: 'ifood' } as never;
     const ninetyNineFood = new NinetyNineFoodAdapter();
     expect(
@@ -40,6 +40,28 @@ describe('integration adapter exposure', () => {
         ninetyNineFood,
       ),
     ).toEqual([fixture, nuvemFiscal, ifood, ninetyNineFood]);
+    // Em producao, so com a chave de producao propria ligada.
+    expect(
+      selectIntegrationAdapters(
+        'production',
+        fixture,
+        nuvemFiscal,
+        ifood,
+        ninetyNineFood,
+        true,
+      ),
+    ).toEqual([nuvemFiscal, ifood, ninetyNineFood]);
+    // Chave de producao ligada mas 99Food desligada: nada muda.
+    expect(
+      selectIntegrationAdapters(
+        'production',
+        fixture,
+        nuvemFiscal,
+        ifood,
+        undefined,
+        true,
+      ),
+    ).toEqual([nuvemFiscal, ifood]);
     // Sem a 99Food (flag desligada), a lista e exatamente a de antes.
     expect(
       selectIntegrationAdapters('test', fixture, nuvemFiscal, ifood, undefined),
