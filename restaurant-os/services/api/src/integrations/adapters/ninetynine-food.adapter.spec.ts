@@ -488,6 +488,94 @@ describe('NinetyNineFoodAdapter', () => {
     });
   });
 
+  describe('entrega propria e motivos de cancelamento', () => {
+    it('codigo certo conclui na 99Food; codigo errado e resposta, nao falha', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/selfdelivery/verifyDeliveryCode': [
+          ok({}),
+          errno(30001, 'code error'),
+        ],
+      });
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, ' 0173 '),
+      ).resolves.toEqual({ valid: true });
+      const call = transport.calls.at(-1)!;
+      expect(`${call.method} ${new URL(call.url).pathname}`).toBe(
+        'POST /v1/order/selfdelivery/verifyDeliveryCode',
+      );
+      // order_id sai como inteiro cru, sem perder digitos.
+      expect(call.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"delivery_code":173}`,
+      );
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, '9999'),
+      ).resolves.toEqual({ valid: false });
+    });
+
+    it('codigo vazio ou com letra nem sai para a rede', async () => {
+      const { adapter, transport } = harness({});
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, ''),
+      ).resolves.toEqual({ valid: false });
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, '01a3'),
+      ).resolves.toEqual({ valid: false });
+      expect(transport.calls).toHaveLength(0);
+    });
+
+    it('porta fora do ar LANCA (a tela pede para tentar de novo)', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/selfdelivery/verifyDeliveryCode': [{ status: 503, body: '' }],
+      });
+      await expect(
+        adapter.verifyDeliveryCode(context, ORDER_ID, '0173'),
+      ).rejects.toMatchObject({
+        code: 'NINETYNINE_FOOD_DELIVERY_CODE_UNAVAILABLE',
+      });
+    });
+
+    it('lista os 12 motivos do portal, sem rede, e o texto do operador vai junto', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/cancel': [ok()],
+      });
+      const reasons = await adapter.fetchCancellationReasons(context, ORDER_ID);
+      expect(reasons.map((r) => r.code)).toEqual([
+        '1010',
+        '1020',
+        '1030',
+        '1040',
+        '1050',
+        '1060',
+        '1070',
+        '1071',
+        '1072',
+        '1073',
+        '1074',
+        '1080',
+      ]);
+      expect(reasons.find((r) => r.code === '1060')!.description).toContain(
+        'so entrega propria',
+      );
+      expect(transport.calls).toHaveLength(0);
+
+      // O servico de revisao enfileira `{ code, description }`.
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('REQUEST_CANCELLATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'c-1073',
+          payload: { code: '1073', description: 'cliente nao existe' },
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"reason_id":1073,"reason":"cliente nao existe"}`,
+      );
+    });
+  });
+
   describe('token por loja', () => {
     it('reaproveita o token em cache entre chamadas', async () => {
       const { adapter, transport } = harness({
