@@ -397,7 +397,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     }
     throw new IntegrationAdapterError(
       'NINETYNINE_FOOD_MENU_UPLOAD_FAILED',
-      `A 99Food nao aceitou o cardapio (${describeResult(result)}).`,
+      `A 99Food nao aceitou o cardapio (${describeResult(result)}${result.kind === 'API_ERROR' ? `: ${result.errmsg}` : ''}).`,
       result.kind !== 'API_ERROR',
     );
   }
