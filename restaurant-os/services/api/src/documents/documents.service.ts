@@ -572,6 +572,11 @@ export class DocumentsService {
       // `code` e o displayId do parceiro (o numero que o cliente ve no app);
       // `originRef` e o UUID longo — serve de ultimo recurso, nunca de rotulo.
       displayId: textOrNull(order.code) ?? textOrNull(order.originRef),
+      // So a 99Food leva o numero longo; a chave nem existe na comanda do iFood,
+      // que continua identica a de antes.
+      ...(order.origin === OrderOrigin.NINETYNINE_FOOD
+        ? { partnerOrderId: textOrNull(order.originRef) }
+        : {}),
       customerName:
         textOrNull(order.customerName) ?? textOrNull(payload?.customerName),
       customerPhone:

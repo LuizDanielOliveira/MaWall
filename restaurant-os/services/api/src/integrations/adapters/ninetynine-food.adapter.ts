@@ -101,8 +101,13 @@ type Credentials = { appId: string; appSecret: string; appShopId: string };
 type CachedToken = { token: string; expiresAtMs: number };
 
 type ApiResult =
-  | { kind: 'OK'; data: unknown }
-  | { kind: 'API_ERROR'; errno: number; errmsg: string }
+  | { kind: 'OK'; data: unknown; requestId: string | null }
+  | {
+      kind: 'API_ERROR';
+      errno: number;
+      errmsg: string;
+      requestId: string | null;
+    }
   | { kind: 'HTTP_ERROR'; status: number }
   | { kind: 'UNREADABLE'; status: number };
 
@@ -364,11 +369,13 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     }
     switch (result.kind) {
       case 'OK':
-        return { kind: 'SUCCESS' };
+        return result.requestId
+          ? { kind: 'SUCCESS', providerRef: `requestId:${result.requestId}` }
+          : { kind: 'SUCCESS' };
       case 'API_ERROR':
         return {
           kind: 'PERMANENT',
-          error: `NINETYNINE_FOOD_ERRNO_${result.errno}: ${result.errmsg}`,
+          error: `NINETYNINE_FOOD_ERRNO_${result.errno}: ${result.errmsg}${result.requestId ? ` (requestId ${result.requestId})` : ''}`,
         };
       case 'HTTP_ERROR':
         // 5xx e 429 sao recusa na porta. 4xx e recusa definitiva.
@@ -630,6 +637,10 @@ function readApiResult(response: HttpResponse): ApiResult {
   if (typeof errno !== 'number' || !Number.isInteger(errno)) {
     return { kind: 'UNREADABLE', status: response.status };
   }
+  // `requestId` de cada resposta: e o que a 99Food pede ao abrir chamado
+  // ("keep these request ids saved at least for some days"). Vai para o
+  // diario de comandos, no sucesso e na recusa.
+  const requestId = requestIdText(body?.requestId);
   if (errno !== 0) {
     return {
       kind: 'API_ERROR',
@@ -637,9 +648,17 @@ function readApiResult(response: HttpResponse): ApiResult {
       // So o texto curto deles; nunca o corpo, que pode ecoar o token.
       errmsg:
         typeof body?.errmsg === 'string' ? body.errmsg.slice(0, 200) : 'erro',
+      requestId,
     };
   }
-  return { kind: 'OK', data: body?.data ?? null };
+  return { kind: 'OK', data: body?.data ?? null, requestId };
+}
+
+/** `requestId` como texto curto e inofensivo (so letras, digitos e hifen). */
+function requestIdText(value: unknown): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = String(value).trim();
+  return /^[A-Za-z0-9_-]{1,80}$/.test(text) ? text : null;
 }
 
 function isTokenRejected(result: ApiResult): boolean {
@@ -815,6 +834,7 @@ export function orderRecord(input: {
       deliveryFeeCents: cents(price.delivery_price),
       additionalFeesCents,
       benefitsCents,
+      benefits: promotionBenefits(info.promotions),
       pendingCents,
       itemCount: items.length,
       orderType: selfPickup ? 'TAKEOUT' : 'DELIVERY',
@@ -903,6 +923,56 @@ export function orderRecord(input: {
       }),
     },
   };
+}
+
+/**
+ * Promocoes do pedido -> lista de beneficios com PATROCINADOR.
+ *
+ * Cada promocao traz o desconto que o cliente viu (`promo_discount`) e a
+ * parte que a LOJA banca (`shop_subside_price`). O resto e da 99Food. A
+ * divisao importa: so o que a loja banca sai do liquido dela, e o kernel
+ * separa isso pelo `sponsor` (`MERCHANT` x outro nome).
+ *
+ * O `promo_type` segue no texto, sem interpretacao: a tabela de tipos nao
+ * esta na documentacao lida, e "cupom" ou "frete gratis" chutado na comanda
+ * seria uma afirmacao sobre dinheiro que ninguem confirmou.
+ */
+function promotionBenefits(promotions: unknown) {
+  if (!Array.isArray(promotions)) return [];
+  const benefits: Array<{
+    valueCents: number;
+    sponsor: string;
+    description: string;
+  }> = [];
+  for (const entry of promotions.slice(0, 40)) {
+    const promo = asRecord(entry);
+    if (!promo) continue;
+    const discount = cents(promo.promo_discount);
+    if (discount === null || discount === 0) continue;
+    const merchantPart = Math.min(
+      cents(promo.shop_subside_price) ?? 0,
+      discount,
+    );
+    const partnerPart = discount - merchantPart;
+    const type = scalar(promo.promo_type);
+    const description =
+      type === null ? 'Promocao 99Food' : `Promocao 99Food (tipo ${type})`;
+    if (merchantPart > 0) {
+      benefits.push({
+        valueCents: merchantPart,
+        sponsor: 'MERCHANT',
+        description,
+      });
+    }
+    if (partnerPart > 0) {
+      benefits.push({
+        valueCents: partnerPart,
+        sponsor: NINETYNINE_FOOD_DELIVERED_BY,
+        description,
+      });
+    }
+  }
+  return benefits;
 }
 
 /**

@@ -831,3 +831,84 @@ describe('comanda de alteracao do pedido', () => {
     },
   );
 });
+
+describe('comanda de canal da 99Food', () => {
+  const branch = {
+    name: 'Loja',
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+    locale: 'pt-BR',
+  };
+  const envelope = (channel: Record<string, unknown>): DocumentEnvelope =>
+    ({
+      type: 'KITCHEN_TICKET',
+      title: 'Comanda Cozinha',
+      issuedAt: '2026-11-13T15:00:00.000Z',
+      layout: 'thermal-80mm',
+      branch,
+      footer: [],
+      data: {
+        ticketCode: 'K-99',
+        station: 'Chapa',
+        table: '2',
+        orderCode: '2',
+        attendant: null,
+        sentAt: '2026-11-13T14:58:00.000Z',
+        itemCount: 1,
+        items: [{ quantity: 1, name: 'X-Burger', notes: null, modifiers: [] }],
+        channel: {
+          displayId: '2',
+          customerName: 'Maria',
+          customerPhone: null,
+          localizer: null,
+          pickupCode: null,
+          deliveredBy: 'MERCHANT',
+          address: {
+            line: 'Rua TESTE, 999',
+            complement: null,
+            neighborhood: null,
+            reference: null,
+          },
+          payment: [],
+          benefits: [],
+          customerDocument: null,
+          schedule: null,
+          deliveryObservations: null,
+          orderObservations: null,
+          ...channel,
+        },
+      },
+    }) as unknown as DocumentEnvelope;
+  const print = (channel: Record<string, unknown>) =>
+    Buffer.from(renderEnvelopeToEscPos(envelope(channel))).toString('latin1');
+
+  it('imprime o numero curto E o numero longo do pedido, com o nome 99FOOD', () => {
+    // Requisito "Before Going Live" da 99Food: order_id e order_index no
+    // recibo. O curto se repete todo dia; o longo e o que o suporte usa.
+    const text = print({
+      provider: 'NINETYNINE_FOOD',
+      partnerOrderId: '5764700298434121080',
+    });
+    expect(text).toContain('99FOOD #2');
+    expect(text).not.toContain('NINETYNINE_FOOD');
+    expect(text).toContain('Pedido no.');
+    expect(text).toContain('5764700298434121080');
+    expect(text).toContain('Entrega propria');
+  });
+
+  it('diz que o entregador e da 99Food quando a entrega e dela', () => {
+    const text = print({
+      provider: 'NINETYNINE_FOOD',
+      partnerOrderId: '5764700298434121080',
+      deliveredBy: '99FOOD',
+    });
+    expect(text).toContain('Entregador 99Food');
+  });
+
+  it('a comanda do iFood nao ganha a linha do numero longo', () => {
+    const text = print({ provider: 'IFOOD', deliveredBy: 'IFOOD' });
+    expect(text).toContain('IFOOD #2');
+    expect(text).toContain('Entregador iFood');
+    expect(text).not.toContain('Pedido no.');
+  });
+});

@@ -46,6 +46,14 @@ export interface TicketChannelInfo {
   provider: string;
   /** Numero curto do pedido no app do parceiro — o que o cliente ve. */
   displayId: string | null;
+  /**
+   * Numero LONGO do pedido no parceiro, quando ele exige que apareca junto do
+   * curto. A 99Food cobra os dois (`order_id` e `order_index`) "no sistema e
+   * no recibo" antes de liberar producao: o curto se repete todo dia em cada
+   * loja, e e pelo longo que o suporte dela acha o pedido. Ausente ou `null`
+   * para o iFood, cuja comanda nao muda.
+   */
+  partnerOrderId?: string | null;
   customerName: string | null;
   customerPhone: string | null;
   /** Localizador de 8 digitos que o ENTREGADOR digita no 0800 do parceiro. */

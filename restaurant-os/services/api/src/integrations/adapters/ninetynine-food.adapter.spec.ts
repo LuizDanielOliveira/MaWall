@@ -10,6 +10,7 @@ import {
   type ScriptEntry,
 } from '../../../test/provider-harness';
 import {
+  merchantSponsoredBenefitsCents,
   planChannelOrderMaterialization,
   type ChannelOrderPayload,
 } from '../channel-order-materializer';
@@ -227,6 +228,68 @@ describe('NinetyNineFoodAdapter', () => {
           totalDivergenceCents: 0,
         },
       });
+    });
+
+    it('le as promocoes uma a uma e separa o que a loja banca do que a 99Food banca', () => {
+      const payload = orderRecord({
+        orderId: '1',
+        status: 'PLACED',
+        eventType: 'orderNew',
+        eventTimestamp: null,
+        info: {
+          delivery_type: 2,
+          pay_method: 1,
+          price: { order_price: 5000, real_price: 4000, items_discount: 1000 },
+          order_items: [],
+          promotions: [
+            // Toda da loja.
+            { promo_type: 2, promo_discount: 300, shop_subside_price: 300 },
+            // Dividida.
+            { promo_type: 4, promo_discount: 500, shop_subside_price: 200 },
+            // Toda da 99Food.
+            { promo_type: 11, promo_discount: 200, shop_subside_price: 0 },
+            // Sem desconto e lixo: ignorados.
+            { promo_type: 9, promo_discount: 0, shop_subside_price: 0 },
+            'lixo',
+          ],
+        },
+      }).payload as ChannelOrderPayload;
+
+      expect(payload.benefits).toEqual([
+        {
+          valueCents: 300,
+          sponsor: 'MERCHANT',
+          description: 'Promocao 99Food (tipo 2)',
+        },
+        {
+          valueCents: 200,
+          sponsor: 'MERCHANT',
+          description: 'Promocao 99Food (tipo 4)',
+        },
+        {
+          valueCents: 300,
+          sponsor: '99FOOD',
+          description: 'Promocao 99Food (tipo 4)',
+        },
+        {
+          valueCents: 200,
+          sponsor: '99FOOD',
+          description: 'Promocao 99Food (tipo 11)',
+        },
+      ]);
+      // O kernel soma so a parte da LOJA como custo dela.
+      expect(merchantSponsoredBenefitsCents(payload)).toBe(500);
+    });
+
+    it('pedido sem promocoes sai com a lista vazia', () => {
+      const payload = orderRecord({
+        orderId: '1',
+        status: 'PLACED',
+        eventType: 'orderNew',
+        eventTimestamp: null,
+        info: { order_items: [] },
+      }).payload as ChannelOrderPayload;
+      expect(payload.benefits).toEqual([]);
     });
 
     it('le retirada, entrega da 99Food e pagamento online pelos codigos da doc', () => {
@@ -509,6 +572,61 @@ describe('NinetyNineFoodAdapter', () => {
       const call = transport.calls.at(-1)!;
       expect(call.method).toBe('POST');
       expect(call.body).toBe(`{"auth_token":"tok-1","order_id":${ORDER_ID}}`);
+    });
+
+    it('guarda o requestId da 99Food no diario, no sucesso e na recusa', async () => {
+      const sucesso = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/confirm': [
+          {
+            status: 200,
+            body: { errno: 0, errmsg: 'ok', requestId: '1f48959a53c09f2d' },
+          },
+        ],
+      });
+      await expect(
+        sucesso.adapter.sendCommand(context, accept),
+      ).resolves.toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'requestId:1f48959a53c09f2d',
+      });
+
+      const recusa = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/confirm': [
+          {
+            status: 200,
+            body: {
+              errno: 20301,
+              errmsg: 'order status error',
+              requestId: 'abc-123',
+            },
+          },
+        ],
+      });
+      await expect(
+        recusa.adapter.sendCommand(context, accept),
+      ).resolves.toEqual({
+        kind: 'PERMANENT',
+        error:
+          'NINETYNINE_FOOD_ERRNO_20301: order status error (requestId abc-123)',
+      });
+
+      // requestId torto nao entra em log nem em diario.
+      const torto = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/confirm': [
+          {
+            status: 200,
+            body: { errno: 0, errmsg: 'ok', requestId: 'x y\n<z>' },
+          },
+        ],
+      });
+      await expect(torto.adapter.sendCommand(context, accept)).resolves.toEqual(
+        {
+          kind: 'SUCCESS',
+        },
+      );
     });
 
     it('trata 200 com errno diferente de zero como recusa definitiva', async () => {
