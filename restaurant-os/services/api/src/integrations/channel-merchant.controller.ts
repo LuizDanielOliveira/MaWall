@@ -14,6 +14,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -80,6 +81,16 @@ export class MerchantProfileQueryDto {
   @Min(1)
   @Max(MERCHANT_LIST_MAX_SIZE)
   size?: number;
+}
+
+export class SetMerchantCustomerRequestsDto {
+  /** Receber os pedidos de CANCELAMENTO do cliente para a loja decidir. */
+  @IsBoolean()
+  cancel!: boolean;
+
+  /** Receber os pedidos de REEMBOLSO do cliente para a loja decidir. */
+  @IsBoolean()
+  refund!: boolean;
 }
 
 export class CreateMerchantInterruptionDto {
@@ -247,6 +258,28 @@ export class ChannelMerchantController {
     @Param('interruptionId') interruptionId: string,
   ) {
     return this.merchant.deleteInterruption(user, publicId, interruptionId);
+  }
+
+  /**
+   * Pedidos de cancelamento/reembolso do CLIENTE: a loja decide (ligado) ou o
+   * atendimento do parceiro decide (desligado). Hoje so a 99Food.
+   */
+  @Put('connections/:publicId/merchant/customer-requests')
+  @HttpCode(200)
+  @RequireIdempotency({
+    scope: 'channel-merchant.customer-requests',
+    execution: 'domain',
+  })
+  @RequirePermissions('settings.manage')
+  setCustomerRequests(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() body: SetMerchantCustomerRequestsDto,
+  ) {
+    return this.merchant.setCustomerRequests(user, publicId, {
+      cancel: body.cancel,
+      refund: body.refund,
+    });
   }
 
   @Get('connections/:publicId/merchant/opening-hours')

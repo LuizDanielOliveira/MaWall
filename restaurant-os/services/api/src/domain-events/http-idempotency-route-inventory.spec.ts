@@ -557,7 +557,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `ONE_TIME_SECRET` (a resposta e o comprovante de uso unico do gerente; um
   // recibo o guardaria em claro). Medido: 440 + 2 = 442, 347 + 1 = 348,
   // 93 + 1 = 94; sha repinado.
-  total: 443,
+  total: 444,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -618,11 +618,13 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 348,
+  // 99Food (14/11/2026): +1 required (pedidos do cliente na loja,
+  // PUT merchant/customer-requests); 443 + 1 = 444 em `total`; sha repinado.
+  required: 349,
   explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '582184895f0f6ed8d6a63b3152c036e25773ec0450d74d7735fb44e407e17d19',
+  sha256: 'c159c908fbdc1ebf447f94284ff708423e17e6ec072a4653fb94a46d09100418',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -999,6 +1001,8 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /channel-shipping/requests': 'channel-shipping.request',
   'POST /integrations/connections/:publicId/merchant/interruptions':
     'channel-merchant.create-interruption',
+  'PUT /integrations/connections/:publicId/merchant/customer-requests':
+    'channel-merchant.customer-requests',
   'PUT /integrations/connections/:publicId/merchant/opening-hours':
     'channel-merchant.save-opening-hours',
   // Fechar e reabrir o iFood de uma marca (05/11/2026): a mesma pausa de cima,
