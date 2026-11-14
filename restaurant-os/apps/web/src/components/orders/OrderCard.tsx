@@ -24,6 +24,7 @@ import {
   type OrderNextActionInput,
 } from "./orders-next-action";
 import {
+  CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
   channelAcceptanceDeadlineMs,
   describeChannelAcceptanceSla,
   formatOrderMoney,
@@ -41,6 +42,10 @@ import {
   shortOrderId,
   type Translator,
 } from "./orders.utils";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+} from "../../lib/channel-origin.js";
 
 /**
  * A LINHA DO PEDIDO — codigo primeiro, nada cortado.
@@ -179,13 +184,20 @@ export const OrderCard = memo(function OrderCard({
   // SLA de ACEITE do iFood (8 min): so enquanto o pedido esta em DRAFT — o
   // unico periodo em que o parceiro cancela sozinho.
   const acceptanceDeadline =
-    order.origin === "IFOOD" && order.status === "DRAFT"
-      ? channelAcceptanceDeadlineMs({
-          createdAt: order.createdAt,
-          // Relogio do PARCEIRO: o iFood conta os 8 min de quando o cliente
-          // fechou o pedido, nao de quando o polling o trouxe.
-          partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-        })
+    isMarketplaceOrigin(order.origin) && order.status === "DRAFT"
+      ? channelAcceptanceDeadlineMs(
+          {
+            createdAt: order.createdAt,
+            // Relogio do PARCEIRO: o iFood conta os 8 min de quando o cliente
+            // fechou o pedido, nao de quando o polling o trouxe.
+            partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+          },
+          // O prazo e do parceiro: 8 min no iFood (o padrao), 5 na 99Food.
+          acceptanceSlaSecondsOf(
+            order.origin,
+            CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
+          ),
+        )
       : null;
   const acceptanceSla =
     acceptanceDeadline !== null
@@ -266,7 +278,7 @@ export const OrderCard = memo(function OrderCard({
    */
   const doneAt = next.kind === "done" ? orderDoneAt(order) : null;
   const situationText = doneAt
-    ? order.origin === "IFOOD"
+    ? isMarketplaceOrigin(order.origin)
       ? t("orders.queueRow.situationClock", {
           situation: t(next.labelKey),
           clock: formatOrderTime(doneAt),

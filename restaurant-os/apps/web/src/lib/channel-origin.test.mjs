@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+  isPartnerDelivery,
+  NINETYNINE_FOOD_ACCEPTANCE_SLA_SECONDS,
+} from "./channel-origin.js";
+
+/*
+ * Este arquivo e AVALIADO, nao lido: e ele que sustenta os contratos de texto
+ * que passaram a dizer `isMarketplaceOrigin(order.origin)` onde diziam
+ * `order.origin === "IFOOD"`. Se alguem tirar o iFood daqui, o botao de
+ * despacho, o prazo de aceite e a proibicao de cancelar localmente somem para
+ * o iFood — e e este teste que precisa cair primeiro.
+ */
+
+test("para o iFood, 'e de marketplace?' responde o que `origin === \"IFOOD\"` respondia", () => {
+  assert.equal(isMarketplaceOrigin("IFOOD"), true);
+  for (const origin of ["INTERNAL", "PUBLIC_LINK", null, undefined, "", "ifood"]) {
+    assert.equal(isMarketplaceOrigin(origin), false, String(origin));
+  }
+});
+
+test("a 99Food entra como marketplace", () => {
+  assert.equal(isMarketplaceOrigin("NINETYNINE_FOOD"), true);
+});
+
+test("para o iFood, 'a entrega e do parceiro?' responde o que `deliveredBy === \"IFOOD\"` respondia", () => {
+  assert.equal(isPartnerDelivery("IFOOD"), true);
+  // Ausente e frota da loja continuam sendo entrega PROPRIA.
+  for (const deliveredBy of ["MERCHANT", null, undefined, "", "ifood"]) {
+    assert.equal(isPartnerDelivery(deliveredBy), false, String(deliveredBy));
+  }
+  assert.equal(isPartnerDelivery("99FOOD"), true);
+});
+
+test("o prazo de aceite do iFood continua o que quem chama passa; so a 99Food troca", () => {
+  const ifoodSla = 8 * 60;
+  for (const origin of ["IFOOD", "PUBLIC_LINK", "INTERNAL", null, undefined]) {
+    assert.equal(acceptanceSlaSecondsOf(origin, ifoodSla), ifoodSla, String(origin));
+  }
+  // O backend pode mandar outro prazo para o iFood: ele e respeitado.
+  assert.equal(acceptanceSlaSecondsOf("IFOOD", 600), 600);
+  assert.equal(NINETYNINE_FOOD_ACCEPTANCE_SLA_SECONDS, 5 * 60);
+  assert.equal(acceptanceSlaSecondsOf("NINETYNINE_FOOD", ifoodSla), 300);
+});

@@ -67,6 +67,7 @@ const enUSTudo = {
     },
     card: {
       ifood: "iFood",
+      ninetyNineFood: "99Food",
       link: "Online store",
       counter: "Counter",
       takeaway: "Pickup",

@@ -2610,6 +2610,14 @@
   border-color: var(--ros-danger-soft);
 }
 
+/* 99Food: mesma consequencia do iFood (prazo do parceiro e sinal de PRONTO),
+   entao o mesmo par de perigo; quem diz qual e o parceiro e o texto. */
+.kds-ticket-source.is-ninetyNineFood {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  border-color: var(--ros-danger-soft);
+}
+
 /* ---- Dica de saida da Sinapse (26/09/2026) ----------------------------------
  *
  * Selo DISCRETO no cartao do ticket de entrega: a hora em que a moto sai e ate

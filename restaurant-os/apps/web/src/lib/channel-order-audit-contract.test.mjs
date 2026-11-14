@@ -52,9 +52,11 @@ test("A-03: o botao so existe para iFood + ENTREGA + frota propria + aceito + na
     dispatchGate.indexOf("export function canOfferChannelDispatch"),
   );
   assert.match(gate, /input\.canDispatch &&/);
-  assert.match(gate, /order\.origin === "IFOOD" &&/);
+  // "E de marketplace?" — iFood ou, desde 13/11/2026, 99Food. Que o iFood
+  // continua dentro esta AVALIADO em `channel-origin.test.mjs`.
+  assert.match(gate, /isMarketplaceOrigin\(order\.origin\) &&/);
   assert.match(gate, /order\.channel === "DELIVERY"/);
-  assert.match(gate, /input\.deliveredBy !== "IFOOD"/);
+  assert.match(gate, /!isPartnerDelivery\(input\.deliveredBy\)/);
   assert.match(gate, /order\.status !== "DRAFT"/);
   assert.match(gate, /order\.status !== "CANCELLED"/);
   // Homologacao do iFood, 11/09/2026: o DELIVERED local escondia o despacho

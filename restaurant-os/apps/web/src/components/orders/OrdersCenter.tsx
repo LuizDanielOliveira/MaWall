@@ -138,6 +138,7 @@ import {
   isRemoteAuthorityKnown,
   oldestRemoteUpdate,
 } from "../../lib/remote-data-state";
+import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
 
 /**
  * Quantos pedidos PRONTOS a consulta propria do grupo baixa por batida.
@@ -2021,7 +2022,7 @@ export function OrdersCenter({
     if (detailQuery.data?.status === "READY") return true;
     return orders.some(
       (order) =>
-        (order.origin === "IFOOD" && order.status === "DRAFT") ||
+        (isMarketplaceOrigin(order.origin) && order.status === "DRAFT") ||
         order.status === "READY",
     );
   }, [awaitingQuery.data, detailQuery.data, nearestDisputeDeadline, orders]);

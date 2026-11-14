@@ -181,7 +181,13 @@ export function TudoDetailSheet({
     ? t("tudo.sheet.detail.title", { code: card.code })
     : card.name || t("tudo.sheet.detail.titleNoCode");
   const origin =
-    card.source === "ifood" ? t("tudo.card.ifood") : card.source === "link" ? t("tudo.card.link") : null;
+    card.source === "ifood"
+      ? t("tudo.card.ifood")
+      : card.source === "ninetynine"
+        ? t("tudo.card.ninetyNineFood")
+        : card.source === "link"
+          ? t("tudo.card.link")
+          : null;
   const kind =
     card.kind === "table" && card.tableCode
       ? t("tudo.card.table", { code: card.tableCode })

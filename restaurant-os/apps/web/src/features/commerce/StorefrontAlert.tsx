@@ -31,6 +31,7 @@ import {
 import "./storefront-alert.css";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import { useBrandLens } from "../../lib/brand-lens";
+import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
 
 type Props = {
   token: string | null;
@@ -182,7 +183,9 @@ function fromChannelOrder(
   order: AwaitingChannelOrder,
   slaSeconds: number,
 ): IncomingCall {
-  const isIfood = order.origin === "IFOOD";
+  // Marketplace (iFood ou 99Food) chama pelo mesmo caminho: e pedido com
+  // prazo de aceite do parceiro. O rotulo de quem e vem do selo do pedido.
+  const isIfood = isMarketplaceOrigin(order.origin);
   return {
     id: `canal:${order.id}`,
     source: isIfood ? "IFOOD" : "PUBLIC_LINK",

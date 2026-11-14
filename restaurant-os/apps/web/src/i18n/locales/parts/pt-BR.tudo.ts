@@ -68,6 +68,7 @@ const ptBRTudo = {
     },
     card: {
       ifood: "iFood",
+      ninetyNineFood: "99Food",
       link: "Loja online",
       counter: "Balcão",
       takeaway: "Retirada",

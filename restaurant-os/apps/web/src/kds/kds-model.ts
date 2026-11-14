@@ -42,7 +42,7 @@ export type KdsOrigin = "hall" | "counter" | "delivery" | "takeaway";
  * `kitchen.service.ts` faz `order: { include: ... }` sem `select`, entao todo
  * escalar de `Order` atravessa) e morria no view-model.
  */
-export type KdsSource = "internal" | "publicLink" | "ifood";
+export type KdsSource = "internal" | "publicLink" | "ifood" | "ninetyNineFood";
 export type KdsFlagFilter = "priority" | "allergy" | "late" | "changed";
 export type KdsPressureLevel = "low" | "medium" | "high" | "critical";
 export type KdsTimerTone = "normal" | "attention" | "late" | "done";
@@ -244,6 +244,8 @@ export function ticketSource(ticket: KitchenTicket): KdsSource {
   switch (ticket.order?.origin) {
     case "IFOOD":
       return "ifood";
+    case "NINETYNINE_FOOD":
+      return "ninetyNineFood";
     case "PUBLIC_LINK":
       return "publicLink";
     default:

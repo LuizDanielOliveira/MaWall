@@ -146,6 +146,7 @@ const readShortScreenOnServer = () => false;
 const RECEIVABLE_BILL = new Set(["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID"]);
 import {
   activeOrderStatuses,
+  CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
   channelAcceptanceDeadlineMs,
   formatOrderMoney,
   formatOrderTime,
@@ -164,6 +165,11 @@ import {
   readChannelNoteFacts,
   shortOrderId,
 } from "./orders.utils";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+  isPartnerDelivery,
+} from "../../lib/channel-origin.js";
 
 const billStatusKey: Record<string, string> = {
   OPEN: "orders.detail.billStatus.open",
@@ -694,6 +700,14 @@ export function OrderDetailPanel({
   // A comanda imprime a cada pedido ESCOLHIDO (Onda 3, decisao A10).
   const sheetRef = useComandaPrint<HTMLDivElement>(orderId);
   const isIfoodOrder = order?.origin === "IFOOD";
+  // Marketplace (iFood ou 99Food): o parceiro e dono do ciclo do pedido.
+  // `isIfoodOrder` continua so para o que e do iFood de verdade (lista de
+  // motivos de recusa, cancelamento no parceiro, rastreio do entregador).
+  const isMarketplaceOrder = isMarketplaceOrigin(order?.origin);
+  // A recusa e o cancelamento da 99Food pedem um motivo da lista DELA, que o
+  // painel ainda nao oferece. Sem isso o botao levaria a um erro com o prazo
+  // de aceite correndo; ate la o pedido da 99Food so se aceita daqui.
+  const partnerRejectUnsupported = order?.origin === "NINETYNINE_FOOD";
   // "Canal" aqui significa marketplace COM vinculo (ChannelOrderLink) — hoje,
   // so o iFood. PUBLIC_LINK e a loja propria: por desenho nao existe vinculo e
   // o GET /channel-orders/:id/logistics responde 404 — consultar pintaria um
@@ -1348,7 +1362,7 @@ export function OrderDetailPanel({
   const orderIsLive =
     !channelOrderClosedByPartner(order) &&
     (activeOrderStatuses.has(order.status) ||
-      (isIfoodOrder && order.channel === "DELIVERY" && order.status === "DELIVERED"));
+      (isMarketplaceOrder && order.channel === "DELIVERY" && order.status === "DELIVERED"));
 
   // Quem aparece na linha de baixo do cabecalho. O iFood mascara o nome
   // ("****"): ausencia de nome nao e um nome.
@@ -1381,7 +1395,7 @@ export function OrderDetailPanel({
     (noteFacts.partnerLogistics ? "IFOOD" : null);
   const fulfillmentMode =
     order.channel === "DELIVERY"
-      ? deliveredBy === "IFOOD"
+      ? isPartnerDelivery(deliveredBy)
         ? "ifood"
         : "merchant"
       : order.channel === "DINE_IN"
@@ -1447,7 +1461,7 @@ export function OrderDetailPanel({
     orderIsLive &&
     order.status !== "DRAFT" &&
     (logistics.pickupCode !== null ||
-      logistics.deliveredBy === "IFOOD" ||
+      isPartnerDelivery(logistics.deliveredBy) ||
       (logistics.deliveredBy === "MERCHANT" &&
         canConfirmDelivery &&
         channelCommandAuthorityKnown));
@@ -1519,7 +1533,7 @@ export function OrderDetailPanel({
   // PARCEIRO (botao da barra).
   const canCancelDraft =
     order.status === "DRAFT" &&
-    !isIfoodOrder &&
+    !isMarketplaceOrder &&
     canCancel &&
     channelCommandAuthorityKnown;
   // O pedido sem mesa JA ENVIADO (06/11/2026) tambem edita e cancela daqui:
@@ -1825,11 +1839,17 @@ export function OrderDetailPanel({
         }
       : null,
     acceptanceDeadlineMs:
-      order.origin === "IFOOD" && order.status === "DRAFT"
-        ? channelAcceptanceDeadlineMs({
-            createdAt: order.createdAt,
-            partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-          })
+      isMarketplaceOrder && order.status === "DRAFT"
+        ? channelAcceptanceDeadlineMs(
+            {
+              createdAt: order.createdAt,
+              partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+            },
+            acceptanceSlaSecondsOf(
+              order.origin,
+              CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
+            ),
+          )
         : null,
     late: orderLate,
     scheduledAheadAt:
@@ -2066,6 +2086,11 @@ export function OrderDetailPanel({
                     time: formatOrderTime(order.createdAt),
                   })}
                 </span>
+                {order.origin === "NINETYNINE_FOOD" && order.originRef && (
+                  <span className="order-detail-times order-detail-partner-order">
+                    {t("orders.detail.partnerOrderId", { id: order.originRef })}
+                  </span>
+                )}
               </div>
             </header>
 
@@ -3520,7 +3545,9 @@ export function OrderDetailPanel({
                   <span>
                     {order.origin === "IFOOD"
                       ? t("orders.review.subtitleIfood")
-                      : t("orders.review.subtitleLink")}
+                      : order.origin === "NINETYNINE_FOOD"
+                        ? t("orders.review.subtitleNinetyNineFood")
+                        : t("orders.review.subtitleLink")}
                   </span>
                 </div>
 
@@ -3600,7 +3627,7 @@ export function OrderDetailPanel({
                     {/* Recusar exige `order.item.cancel` no backend (a rota E a
                         lista de motivos). Sem a permissao o botao simplesmente nao
                         existe — oferece-lo levava a um 403 com o SLA correndo. */}
-                    {canCancel && (
+                    {canCancel && !partnerRejectUnsupported && (
                       <button
                         className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
                         data-focus-return="reject"

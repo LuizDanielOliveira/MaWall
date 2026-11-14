@@ -5,6 +5,7 @@ import type {
   OrderOrigin,
   OrderStatus,
 } from "../lib/api";
+import { isMarketplaceOrigin, isPartnerDelivery } from "../lib/channel-origin.js";
 
 /**
  * ATE ONDE O PASSE LEVA UM PEDIDO — espelho, na tela, de
@@ -49,10 +50,10 @@ export type KdsPassReleaseInput = {
 };
 
 export function passReleaseOf(input: KdsPassReleaseInput): KdsPassRelease {
-  if (input.origin === "IFOOD") {
+  if (isMarketplaceOrigin(input.origin)) {
     if (input.channel !== "DELIVERY") return "awaitPartner";
     // Ausente conta como entrega propria, a mesma regra do servidor.
-    return input.deliveredBy === "IFOOD" ? "awaitCourier" : "awaitDispatch";
+    return isPartnerDelivery(input.deliveredBy) ? "awaitCourier" : "awaitDispatch";
   }
   if (input.origin !== "PUBLIC_LINK") return "floor";
   if (input.channel === "TAKEAWAY") return "customerPickup";
@@ -106,10 +107,10 @@ export type ChannelReadySignalInput = {
 export function channelReadySignalApplies(
   input: ChannelReadySignalInput,
 ): boolean {
-  if (input.origin !== "IFOOD") return false;
+  if (!isMarketplaceOrigin(input.origin)) return false;
   // Em rascunho ninguem aceitou: avisar "pronto" seria mentira ao cliente.
   if (input.status === "DRAFT" || input.status === "CANCELLED") return false;
-  if (input.channel === "DELIVERY") return input.deliveredBy === "IFOOD";
+  if (input.channel === "DELIVERY") return isPartnerDelivery(input.deliveredBy);
   return input.channel === "TAKEAWAY" || input.channel === "DINE_IN";
 }
 

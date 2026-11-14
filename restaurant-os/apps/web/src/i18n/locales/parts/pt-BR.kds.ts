@@ -377,6 +377,7 @@ const kds = {
       source: {
         publicLink: "Link da loja",
         ifood: "iFood",
+        ninetyNineFood: "99Food",
       },
       sourceTitle: "Origem do pedido",
     },

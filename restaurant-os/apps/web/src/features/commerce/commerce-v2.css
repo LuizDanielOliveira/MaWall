@@ -2029,6 +2029,11 @@
   color: var(--ros-origin-ifood-ink);
 }
 
+.commerce-v2 .order-origin-badge.is-ninetynine-food {
+  background: var(--ros-origin-ninetynine-bg);
+  color: var(--ros-origin-ninetynine-ink);
+}
+
 .commerce-v2 .order-origin-badge.is-public-link {
   background: var(--ros-origin-link-bg);
   color: var(--ros-origin-link-ink);

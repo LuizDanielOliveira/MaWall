@@ -655,6 +655,11 @@
   color: var(--ros-origin-ifood-ink);
 }
 
+.tudo-src[data-origin="ninetynine"] {
+  background: var(--ros-origin-ninetynine-bg);
+  color: var(--ros-origin-ninetynine-ink);
+}
+
 .tudo-src[data-origin="link"] {
   background: var(--ros-origin-link-bg);
   color: var(--ros-origin-link-ink);

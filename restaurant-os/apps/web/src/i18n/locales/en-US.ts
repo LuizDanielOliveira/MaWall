@@ -1398,6 +1398,7 @@ const enUS: TranslationResource = {
       publicLink: "Public link",
       storefront: "Online store",
       ifood: "iFood",
+      ninetyNineFood: "99Food",
       house: "House",
     },
     storefrontInbox: {
@@ -1467,6 +1468,8 @@ const enUS: TranslationResource = {
       title: "Order waiting for your decision",
       subtitleIfood:
         "Came from iFood. Accepting confirms it in the app and opens the ticket.",
+      subtitleNinetyNineFood:
+        "Came from 99Food. Accepting confirms it in the app and opens the ticket. 99Food cancels on its own after 5 minutes without acceptance.",
       subtitleLink:
         "Came from the public link. Accepting opens the kitchen ticket.",
       accept: "Accept order",
@@ -1695,6 +1698,7 @@ const enUS: TranslationResource = {
       /** Shown only where the detail becomes a sheet over the list. */
       backToList: "Back to list",
       createdAt: "Created at {{time}}",
+      partnerOrderId: "Order no. {{id}}",
       channel: "Channel",
       channelOrders: "Orders",
       channelAvgTicket: "Average ticket",
@@ -3870,6 +3874,7 @@ const enUS: TranslationResource = {
       originInternal: "Store staff",
       originPublicLink: "Digital menu",
       originIfood: "iFood",
+      originNinetyNineFood: "99Food",
       service: "Service",
       serviceDelivery: "Delivery",
       serviceTakeaway: "Pickup",
@@ -3931,6 +3936,7 @@ const enUS: TranslationResource = {
       itemCount: "Total items: {{count}}",
       channel: {
         provider: "{{provider}}",
+        partnerOrderId: "Order no. {{id}}",
         title: "Delivery",
         customer: "Customer",
         phone: "Phone",

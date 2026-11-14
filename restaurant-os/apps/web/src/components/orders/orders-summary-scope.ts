@@ -14,10 +14,15 @@ import {
   type OrderGroupKey,
 } from "./orders-next-action";
 import {
+  CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
   channelAcceptanceDeadlineMs,
   getOrderScheduledStart,
   isOrderLate,
 } from "./orders.utils";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+} from "../../lib/channel-origin.js";
 
 /**
  * O NUMERO DO CABECALHO DESCREVE O QUE O OPERADOR ESTA VENDO — ou nao existe.
@@ -142,11 +147,14 @@ export function orderRunningDeadline(
   const consumer = orderConsumerCancellationOf(order).consumerCancellation;
   const consumerAt = consumer?.pending ? msOf(consumer.expiresAt) : null;
   if (consumerAt !== null) running.push(consumerAt);
-  if (order.origin === "IFOOD" && order.status === "DRAFT") {
-    const at = channelAcceptanceDeadlineMs({
-      createdAt: order.createdAt,
-      partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
-    });
+  if (isMarketplaceOrigin(order.origin) && order.status === "DRAFT") {
+    const at = channelAcceptanceDeadlineMs(
+      {
+        createdAt: order.createdAt,
+        partnerCreatedAt: order.channelLink?.partnerCreatedAt ?? null,
+      },
+      acceptanceSlaSecondsOf(order.origin, CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS),
+    );
     if (at !== null) running.push(at);
   }
   return running.length > 0 ? Math.min(...running) : null;
