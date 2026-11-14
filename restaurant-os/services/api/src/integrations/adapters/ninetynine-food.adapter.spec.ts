@@ -503,8 +503,8 @@ describe('NinetyNineFoodAdapter', () => {
       await adapter.sendCommand(context, ready);
       expect(urls(transport)).toEqual([
         'GET /v1/auth/authtoken/get',
-        'GET /v1/order/order/ready',
-        'GET /v1/order/order/ready',
+        'POST /v1/order/order/ready',
+        'POST /v1/order/order/ready',
       ]);
     });
 
@@ -704,7 +704,55 @@ describe('NinetyNineFoodAdapter', () => {
       );
     });
 
-    it('marca entregue por GET e recusa comando fora da lista e ID torto', async () => {
+    it('comeco do preparo e sucesso sem rede; saiu para entrega usa o Order Ready', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/ready': [ok()],
+      });
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('START_PREPARATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'p1',
+        }),
+      ).resolves.toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'sem-chamada:99food-nao-tem-inicio-de-preparo',
+      });
+      expect(transport.calls).toHaveLength(0);
+
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('DISPATCH_ORDER'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'p2',
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(urls(transport).at(-1)).toBe('POST /v1/order/order/ready');
+      expect(adapter.supportedCommands).toEqual(
+        expect.arrayContaining(['START_PREPARATION', 'DISPATCH_ORDER']),
+      );
+    });
+
+    it('se a porta recusa o POST (405), tenta UMA vez por GET', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/order/ready': [{ status: 405, body: '' }, ok()],
+      });
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('READY_TO_PICKUP'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'p3',
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(urls(transport).slice(-2)).toEqual([
+        'POST /v1/order/order/ready',
+        'GET /v1/order/order/ready',
+      ]);
+    });
+
+    it('marca entregue por POST e recusa comando fora da lista e ID torto', async () => {
       const { adapter, transport } = harness({
         '/authtoken/get': [TOKEN()],
         '/order/order/delivered': [ok()],
@@ -716,12 +764,12 @@ describe('NinetyNineFoodAdapter', () => {
           idempotencyKey: 'k3',
         }),
       ).resolves.toEqual({ kind: 'SUCCESS' });
-      expect(urls(transport).at(-1)).toBe('GET /v1/order/order/delivered');
+      expect(urls(transport).at(-1)).toBe('POST /v1/order/order/delivered');
 
       const before = transport.calls.length;
       await expect(
         adapter.sendCommand(context, {
-          type: commandType('DISPATCH_ORDER'),
+          type: commandType('REPORT_ARRIVED_AT_ORIGIN'),
           externalId: ORDER_ID,
           idempotencyKey: 'k4',
         }),
