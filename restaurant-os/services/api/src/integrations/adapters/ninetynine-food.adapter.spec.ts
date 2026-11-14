@@ -413,10 +413,11 @@ describe('NinetyNineFoodAdapter', () => {
 
     it('nao inventa registro para tipos que nao interpreta', async () => {
       const { adapter, transport } = harness({});
+      // Pedido do cliente SEM apply_id nao tem a que responder; os demais
+      // tipos ainda nao tem leitura (`deliveryStatus` nao esta documentado).
       for (const type of [
         'orderCancelApply',
         'orderRefundApply',
-        'orderPartialCancel',
         'deliveryStatus',
         'tipoNovoQualquer',
       ]) {
@@ -445,6 +446,154 @@ describe('NinetyNineFoodAdapter', () => {
       ).rejects.toMatchObject({
         code: 'NINETYNINE_FOOD_ORDER_DETAIL_UNAVAILABLE',
         retryable: true,
+      });
+    });
+  });
+
+  describe('pedidos do cliente', () => {
+    const APPLY_ID = '1152921654813328100';
+
+    it('orderCancelApply vira CONSUMER_CANCELLATION_REQUESTED com o apply_id, sem rede', async () => {
+      const { adapter, transport } = harness({});
+      await expect(
+        adapter.handleWebhook(context, {
+          providerEventId: 'c1',
+          headers: {},
+          body: {
+            type: 'orderCancelApply',
+            timestamp: 1_800_000_000,
+            data: {
+              order_id: ORDER_ID,
+              apply_id: APPLY_ID,
+              apply_reason: 'do not want',
+              reason_list: [{ reason: 'preparing' }],
+            },
+          },
+        }),
+      ).resolves.toEqual({
+        records: [],
+        channelEvents: [
+          {
+            orderId: ORDER_ID,
+            fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+            at: new Date(1_800_000_000_000).toISOString(),
+            metadata: { CANCEL_CODE: APPLY_ID, CANCEL_REASON: 'do not want' },
+          },
+        ],
+      });
+      expect(transport.calls).toHaveLength(0);
+    });
+
+    it('aceita e nega o cancelamento do cliente com o apply_id cru', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/apply/cancel': [ok(), ok()],
+      });
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('ACCEPT_CONSUMER_CANCELLATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'a1',
+          payload: { decision: 'ACCEPT', consumerCode: APPLY_ID },
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":true}`,
+      );
+      await adapter.sendCommand(context, {
+        type: commandType('DENY_CONSUMER_CANCELLATION'),
+        externalId: ORDER_ID,
+        idempotencyKey: 'a2',
+        payload: { decision: 'DENY', consumerCode: APPLY_ID },
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":false,"reason":"preparing"}`,
+      );
+      await expect(
+        adapter.sendCommand(context, {
+          type: commandType('ACCEPT_CONSUMER_CANCELLATION'),
+          externalId: ORDER_ID,
+          idempotencyKey: 'a3',
+          payload: {},
+        }),
+      ).resolves.toMatchObject({ kind: 'PERMANENT' });
+    });
+
+    it('orderRefundApply vira disputa `pedido:apply_id`, e a resposta vai ao /apply/refund', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/order/apply/refund': [ok(), ok()],
+      });
+      const result = await adapter.handleWebhook(context, {
+        providerEventId: 'r1',
+        headers: {},
+        body: {
+          type: 'orderRefundApply',
+          timestamp: 1_800_000_000,
+          data: {
+            order_id: ORDER_ID,
+            apply_id: APPLY_ID,
+            apply_reason: 'faltou item',
+            images: ['https://img/1.jpg', 7],
+          },
+        },
+      });
+      expect(result.records).toEqual([]);
+      expect(result.channelEvents).toEqual([
+        {
+          orderId: ORDER_ID,
+          fullCode: 'HANDSHAKE_DISPUTE',
+          createdAt: new Date(1_800_000_000_000).toISOString(),
+          metadata: {
+            disputeId: `${ORDER_ID}:${APPLY_ID}`,
+            action: 'REFUND',
+            scenario: 'REFUND',
+            message: 'faltou item',
+            images: ['https://img/1.jpg'],
+          },
+        },
+      ]);
+
+      await expect(
+        adapter.respondDispute(context, `${ORDER_ID}:${APPLY_ID}`, {
+          kind: 'ACCEPT',
+        }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":true}`,
+      );
+      await adapter.respondDispute(context, `${ORDER_ID}:${APPLY_ID}`, {
+        kind: 'REJECT',
+        body: { reason: 'entregue completo' },
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        `{"auth_token":"tok-1","order_id":${ORDER_ID},"apply_id":${APPLY_ID},"agree":false,"base_reason_id":"430008","base_reason":"Other","custom_reason":"entregue completo"}`,
+      );
+      await expect(
+        adapter.respondDispute(context, 'torto', { kind: 'ACCEPT' }),
+      ).rejects.toMatchObject({ code: 'NINETYNINE_FOOD_REFUND_ID_INVALID' });
+    });
+
+    it('orderPartialCancel entra na linha do tempo', async () => {
+      const { adapter } = harness({});
+      const result = await adapter.handleWebhook(context, {
+        providerEventId: 'p1',
+        headers: {},
+        body: {
+          type: 'orderPartialCancel',
+          timestamp: 1_800_000_000,
+          data: { order_id: ORDER_ID },
+        },
+      });
+      expect(result).toEqual({
+        records: [],
+        channelEvents: [
+          {
+            orderId: ORDER_ID,
+            fullCode: 'ORDER_PARTIALLY_CANCELLED',
+            at: new Date(1_800_000_000_000).toISOString(),
+          },
+        ],
       });
     });
   });

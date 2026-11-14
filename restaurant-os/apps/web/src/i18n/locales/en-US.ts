@@ -1846,6 +1846,8 @@ const enUS: TranslationResource = {
           "iFood delivery requested the cancellation",
         consumerCancellationAccepted: "Customer cancellation accepted",
         consumerCancellationDenied: "Customer cancellation denied",
+        orderPartiallyCancelled:
+          "Part of the order was cancelled in the app. Check the items in the app.",
         cancelled: "Order cancelled on iFood",
       },
       checkPickup: "Check the pickup code",
@@ -1898,6 +1900,8 @@ const enUS: TranslationResource = {
           "The customer contested part of the order after delivery.",
         preparationTime: "iFood asked to review the preparation time.",
         delay: "The order is late and the customer wants an answer.",
+        refund:
+          "The customer asked for a refund. Without an answer, the app refunds it.",
         unknown: "iFood opened a negotiation for this order.",
       },
       deadline: "Reply within {{time}}",
