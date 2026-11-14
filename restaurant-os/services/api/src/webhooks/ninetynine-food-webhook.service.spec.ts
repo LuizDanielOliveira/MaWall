@@ -112,10 +112,11 @@ describe('NinetyNineFoodWebhookService', () => {
     expect(calls[0][0].providerEventId).toBe(calls[1][0].providerEventId);
   });
 
-  it('responde 404 com a flag desligada e sempre em producao', async () => {
+  it('responde 404 com a flag desligada e em producao sem a chave propria', async () => {
     for (const env of [
       { NINETYNINE_FOOD_WEBHOOK_ENABLED: 'false' },
       { NODE_ENV: 'production' },
+      { NODE_ENV: 'production', NINETYNINE_FOOD_PRODUCTION_ENABLED: 'false' },
     ]) {
       const { service, resolveConnectionsForMerchant } = build({ env });
       await expect(service.receive(input())).rejects.toMatchObject({
@@ -123,6 +124,17 @@ describe('NinetyNineFoodWebhookService', () => {
       });
       expect(resolveConnectionsForMerchant).not.toHaveBeenCalled();
     }
+  });
+
+  it('em producao com NINETYNINE_FOOD_PRODUCTION_ENABLED a rota recebe', async () => {
+    const { service, receiveWebhook } = build({
+      env: {
+        NODE_ENV: 'production',
+        NINETYNINE_FOOD_PRODUCTION_ENABLED: 'true',
+      },
+    });
+    await service.receive(input());
+    expect(receiveWebhook).toHaveBeenCalledTimes(1);
   });
 
   it('recusa com 401 assinatura errada, ausente ou adapter sem verificador', async () => {

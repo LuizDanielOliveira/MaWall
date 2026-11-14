@@ -262,6 +262,9 @@ export class IntegrationAuthorityPolicyService {
         ninetyNineFoodSaleEnabled:
           (this.config?.get<string>('NINETYNINE_FOOD_ORDER_SALE_ENABLED') ??
             process.env.NINETYNINE_FOOD_ORDER_SALE_ENABLED) === 'true',
+        ninetyNineFoodProductionEnabled:
+          (this.config?.get<string>('NINETYNINE_FOOD_PRODUCTION_ENABLED') ??
+            process.env.NINETYNINE_FOOD_PRODUCTION_ENABLED) === 'true',
       });
 
       const decidedAt = new Date();
@@ -514,7 +517,8 @@ function auditSnapshot(
  *
  * `RESTAURANT_OS_SOR` manda o kernel materializar o pedido do canal — comanda,
  * estoque, conta. Para a 99Food isso so e aceito quando o ambiente liga
- * `NINETYNINE_FOOD_ORDER_SALE_ENABLED` e NAO e producao: o caminho foi escrito
+ * `NINETYNINE_FOOD_ORDER_SALE_ENABLED` e NAO e producao (ou a producao foi aberta para ela com
+ * `NINETYNINE_FOOD_PRODUCTION_ENABLED`, depois de provada na homologacao): o caminho foi escrito
  * contra a documentacao e precisa ser provado no sandbox antes de receber
  * pedido de cliente de verdade. Sem a chave a conexao 99Food fica em espelho
  * (`CONTROL_PLANE_READ`) ou em comando sem efeito local (`ASSISTED_WRITE`).
@@ -529,7 +533,12 @@ function auditSnapshot(
 export function assertProviderMaySellOrders(
   provider: string,
   next: AuthorityPolicyInput,
-  environment: { production: boolean; ninetyNineFoodSaleEnabled: boolean },
+  environment: {
+    production: boolean;
+    ninetyNineFoodSaleEnabled: boolean;
+    /** `NINETYNINE_FOOD_PRODUCTION_ENABLED`: a producao aberta para ela. */
+    ninetyNineFoodProductionEnabled?: boolean;
+  },
 ) {
   if (provider !== NINETYNINE_FOOD_PROVIDER) return;
   if (next.ownsFiscal) {
@@ -540,7 +549,12 @@ export function assertProviderMaySellOrders(
     });
   }
   if (next.authorityMode !== IntegrationAuthorityMode.RESTAURANT_OS_SOR) return;
-  if (environment.ninetyNineFoodSaleEnabled && !environment.production) return;
+  if (
+    environment.ninetyNineFoodSaleEnabled &&
+    (!environment.production ||
+      environment.ninetyNineFoodProductionEnabled === true)
+  )
+    return;
   throw new ConflictException({
     code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE',
     message:
