@@ -3452,6 +3452,8 @@ export function ChannelMerchantPanel({
       {/* Checklist Merchant do iFood, item 1: GET /merchants (lista) e GET
           /merchants/{id} (detalhe) demonstrados pela UI. Shapes da doc
           publica, ainda NAO confirmados por sonda: so o que veio aparece. */}
+      {/* 99Food: o cadastro e a lista de lojas sao do iFood. */}
+      {!ninetyNineFood && (
       <div
         className="integration-merchant-profile"
         aria-label={t("integrations.center.merchant.profile.aria")}
@@ -3780,6 +3782,7 @@ export function ChannelMerchantPanel({
           </button>
         </nav>
       </div>
+      )}
 
       {/* ------------------------------------------------------ status */}
       <div
@@ -4203,6 +4206,8 @@ export function ChannelMerchantPanel({
       </div>
 
       {/* ----------------------------------------------------- horarios */}
+      {/* 99Food: sem horario por esta API (fica no portal dela). */}
+      {!ninetyNineFood && (
       <div className="integration-merchant-hours">
         <div className="integration-merchant-blockhead">
           <Clock size={14} aria-hidden="true" />
@@ -4356,6 +4361,7 @@ export function ChannelMerchantPanel({
           </>
         ) : null}
       </div>
+      )}
 
       {/* ------------------------------------------------- aceite auto */}
       <div className="integration-merchant-autoaccept">
