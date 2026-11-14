@@ -130,6 +130,7 @@ import "./integration-workspace.css";
 
 import type { IntegrationCenterProps as Props } from "./IntegrationCenter";
 import { partnerTranslator } from "../../lib/channel-origin.js";
+import { ninetyNineFoodApi } from "../../lib/ninetynine-food-api";
 type ActivityView = "summary" | "receipts" | "commands" | "webhooks";
 type WizardDraft = {
   provider: string;
@@ -2971,7 +2972,7 @@ export function ChannelMerchantPanel({
   });
   const saveCustomerRequests = useMutation({
     mutationFn: () =>
-      api.setMerchantCustomerRequests(
+      ninetyNineFoodApi.setCustomerRequests(
         token,
         connection.publicId,
         customerRequests,
@@ -2982,17 +2983,17 @@ export function ChannelMerchantPanel({
   });
   const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
   const authorizationLink = useMutation({
-    mutationFn: () => api.merchantAuthorizationUrl(token, connection.publicId),
+    mutationFn: () => ninetyNineFoodApi.authorizationUrl(token, connection.publicId),
     onError,
   });
   const menuPreview = useQuery({
     queryKey: ["integrations", connection.publicId, "99food-menu-preview"],
-    queryFn: () => api.ninetyNineFoodMenuPreview(token, connection.publicId),
+    queryFn: () => ninetyNineFoodApi.menuPreview(token, connection.publicId),
     enabled: ninetyNineFood,
     staleTime: 30_000,
   });
   const uploadMenu = useMutation({
-    mutationFn: () => api.uploadNinetyNineFoodMenu(token, connection.publicId),
+    mutationFn: () => ninetyNineFoodApi.uploadMenu(token, connection.publicId),
     onSuccess: (result) => {
       onNotice(t("integrations.center.merchant.menuUpload.sent"));
       setMenuTaskId(result.taskId);
@@ -3002,7 +3003,7 @@ export function ChannelMerchantPanel({
   const menuTask = useQuery({
     queryKey: ["integrations", connection.publicId, "99food-menu-task", menuTaskId],
     queryFn: () =>
-      api.ninetyNineFoodMenuTask(token, connection.publicId, menuTaskId as string),
+      ninetyNineFoodApi.menuTask(token, connection.publicId, menuTaskId as string),
     enabled: ninetyNineFood && menuTaskId !== null,
     // Ate a 99Food dizer publicado (1) ou recusado (2).
     refetchInterval: (query) =>
