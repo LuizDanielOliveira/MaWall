@@ -50,7 +50,7 @@ describe('buildNinetyNineFoodMenu', () => {
       app_item_id: 'p1',
       item_name: 'Pizza Calabresa',
       item_type: 0,
-      price: '6500',
+      price: 6500,
     });
   });
 
@@ -116,7 +116,7 @@ describe('buildNinetyNineFoodMenu', () => {
             sub_item_name: 'Catupiry',
             item_type: 1,
             status: 1,
-            price: '1000',
+            price: 1000,
           },
         ],
       },
