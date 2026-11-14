@@ -31,7 +31,10 @@ import {
 import "./storefront-alert.css";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
 import { useBrandLens } from "../../lib/brand-lens";
-import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+} from "../../lib/channel-origin.js";
 
 type Props = {
   token: string | null;
@@ -96,6 +99,8 @@ type IncomingCall = {
   id: string;
   brandName?: string | null;
   source: "PUBLIC_LINK" | "IFOOD";
+  /** Nome do marketplace na chamada ("iFood", "99Food"); null no link. */
+  partnerLabel: string | null;
   customerName: string;
   totalCents: number;
   createdAt: string;
@@ -144,6 +149,7 @@ function fromTicket(ticket: PublicOrderTicket): IncomingCall {
   return {
     id: `link:${ticket.id}`,
     source: "PUBLIC_LINK",
+    partnerLabel: null,
     brandName: ticket.brandName ?? null,
     customerName: ticket.customerName,
     totalCents: ticket.totalCents,
@@ -189,6 +195,11 @@ function fromChannelOrder(
   return {
     id: `canal:${order.id}`,
     source: isIfood ? "IFOOD" : "PUBLIC_LINK",
+    partnerLabel: !isIfood
+      ? null
+      : order.origin === "NINETYNINE_FOOD"
+        ? "99Food"
+        : "iFood",
     brandName: order.brand?.name ?? null,
     // O marketplace nem sempre manda nome; o codigo do pedido identifica tao
     // bem quanto para chamar na cozinha.
@@ -210,8 +221,12 @@ function fromChannelOrder(
     // (`overdueAfterSeconds`) para bater com o que o backend conta. O helper
     // le apenas `createdAt`/`partnerCreatedAt` — o agendamento do pedido nao
     // adia o aceite (29/08/2026, criterio de homologacao do iFood).
+    // O prazo e o DO PARCEIRO: 8 min no iFood, 5 min na 99Food.
     acceptanceDeadlineMs: isIfood
-      ? channelAcceptanceDeadlineMs(order, slaSeconds)
+      ? channelAcceptanceDeadlineMs(
+          order,
+          acceptanceSlaSecondsOf(order.origin, slaSeconds),
+        )
       : null,
     lines: order.items.map((item) => ({
       key: item.id,
@@ -712,7 +727,7 @@ export function StorefrontAlert({
                 aviso que sobra. */}
             {sound.blocked ? (
               <VolumeX size={30} />
-            ) : isIfood ? (
+            ) : isIfood && current.partnerLabel === "iFood" ? (
               <IfoodMark />
             ) : (
               <ShoppingBag size={30} />
@@ -721,7 +736,9 @@ export function StorefrontAlert({
         </div>
 
         <p className="sfr__kicker" id="sfr-title">
-          {isIfood ? "Pedido novo do iFood" : "Pedido novo pelo link"}
+          {isIfood
+            ? `Pedido novo do ${current.partnerLabel ?? "iFood"}`
+            : "Pedido novo pelo link"}
           {current.brandName ? ` · ${current.brandName}` : ""}
         </p>
         <h2 className="sfr__who">{callerName(current.customerName)}</h2>
@@ -732,11 +749,14 @@ export function StorefrontAlert({
           <p className="sfr__ids">
             {current.displayId ? (
               <span>
-                iFood <code className="sfr__code">#{current.displayId}</code>
+                {current.partnerLabel ?? "iFood"}{" "}
+                <code className="sfr__code">#{current.displayId}</code>
               </span>
             ) : null}
             {current.localizer ? (
-              <span title="O entregador digita este número no 0800 do iFood para falar com o cliente">
+              <span
+                title={`O entregador digita este número no 0800 do ${current.partnerLabel ?? "iFood"} para falar com o cliente`}
+              >
                 Localizador{" "}
                 <code className="sfr__code">{current.localizer}</code>
               </span>
@@ -831,7 +851,9 @@ export function StorefrontAlert({
                 ? "Vencendo: aceite em "
                 : "Aceitar em "}
             <strong>{sla.clock}</strong>
-            {sla.state === "overdue" ? " — o iFood pode cancelar" : null}
+            {sla.state === "overdue"
+              ? ` — o ${current.partnerLabel ?? "iFood"} pode cancelar`
+              : null}
           </p>
         ) : null}
 
