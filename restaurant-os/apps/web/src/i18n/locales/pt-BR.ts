@@ -1451,6 +1451,7 @@ const ptBR = {
       storefront: "Loja online",
       ifood: "iFood",
       ninetyNineFood: "99Food",
+      apps: "Apps",
       // Selo da linha: as duas telas falam a mesma lingua (iFood, Loja online,
       // Casa). "Casa" e mesa, balcao e retirada interna — o pedido que nasceu
       // aqui dentro.

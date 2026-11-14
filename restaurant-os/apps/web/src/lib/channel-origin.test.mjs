@@ -5,6 +5,8 @@ import {
   isMarketplaceOrigin,
   isPartnerDelivery,
   NINETYNINE_FOOD_ACCEPTANCE_SLA_SECONDS,
+  kdsPartnerTranslator,
+  originQueryOf,
   partnerTranslator,
 } from "./channel-origin.js";
 
@@ -56,4 +58,23 @@ test("fora da 99Food o tradutor e o PROPRIO `t`; na 99Food o texto troca so o no
   const ninety = partnerTranslator(t, "NINETYNINE_FOOD");
   assert.equal(ninety("x", { n: 2 }), "99Food avisado — x2. Taxas do 99Food");
   assert.deepEqual(ninety("obj"), { a: 1 });
+});
+
+test("o filtro de origem so manda o grupo de apps quando ligado; sem ele, a consulta de sempre", () => {
+  assert.deepEqual(originQueryOf("ALL", true), {});
+  assert.deepEqual(originQueryOf("IFOOD", false), { origin: "IFOOD" });
+  assert.deepEqual(originQueryOf("PUBLIC_LINK", true), { origin: "PUBLIC_LINK" });
+  assert.deepEqual(originQueryOf("INTERNAL", true), { origin: "INTERNAL" });
+  assert.deepEqual(originQueryOf("IFOOD", true), {
+    origin: "IFOOD",
+    originGroup: "MARKETPLACE",
+  });
+});
+
+test("na cozinha, so a fonte 99Food troca o nome do parceiro", () => {
+  const t = (key) => `iFood ${key}`;
+  for (const source of ["ifood", "internal", "publicLink", undefined]) {
+    assert.equal(kdsPartnerTranslator(t, source), t, String(source));
+  }
+  assert.equal(kdsPartnerTranslator(t, "ninetyNineFood")("x"), "99Food x");
 });

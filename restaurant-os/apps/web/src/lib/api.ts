@@ -5156,6 +5156,11 @@ export type IntegrationReadiness = {
 export type OrdersQuery = {
   status?: OrderStatus;
   origin?: OrderOrigin;
+  /**
+   * `MARKETPLACE` = iFood e 99Food juntos. So vai ao servidor por
+   * `originQueryOf` (lib/channel-origin.js), que sabe quando e seguro mandar.
+   */
+  originGroup?: "MARKETPLACE";
   brandId?: string;
   /** Public ID only; tenant/branch remain server-authoritative. */
   connectionPublicId?: string;
@@ -5179,7 +5184,7 @@ export type OrdersQuery = {
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
+  "status" | "origin" | "originGroup" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
 >;
 
 export type BillItem = {

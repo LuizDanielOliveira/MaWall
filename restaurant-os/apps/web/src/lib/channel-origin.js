@@ -57,3 +57,29 @@ export function partnerTranslator(t, origin) {
     return typeof text === "string" ? text.replaceAll("iFood", "99Food") : text;
   };
 }
+
+/**
+ * Os parametros de origem da fila para o segmento escolhido.
+ *
+ * O segmento "iFood" vira "Apps" (iFood e 99Food juntos) so quando
+ * `marketplaceGrouped` e verdadeiro — o painel liga isso depois de VER um
+ * pedido da 99Food, coisa que so um servidor que conhece `originGroup`
+ * produz. O servidor recusa parametro desconhecido: mandar `originGroup` a
+ * uma API antiga derrubaria a fila. `origin` vai junto para que o recorte
+ * continue certo mesmo que o grupo fosse ignorado.
+ */
+export function originQueryOf(origin, marketplaceGrouped) {
+  if (origin === "ALL" || origin == null) return {};
+  if (origin === "IFOOD" && marketplaceGrouped) {
+    return { origin: "IFOOD", originGroup: "MARKETPLACE" };
+  }
+  return { origin };
+}
+
+/**
+ * O mesmo `partnerTranslator`, pela fonte do quadro da cozinha (`KdsSource`).
+ * Fora da 99Food devolve o proprio `t`.
+ */
+export function kdsPartnerTranslator(t, source) {
+  return partnerTranslator(t, source === "ninetyNineFood" ? "NINETYNINE_FOOD" : null);
+}

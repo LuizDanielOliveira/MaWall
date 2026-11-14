@@ -99,7 +99,11 @@ import {
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { resolveModifiers } from './modifier-selection';
-import { channelOriginLabel, isChannelOrderOrigin } from './channel-origin';
+import {
+  channelOriginLabel,
+  isChannelOrderOrigin,
+  orderOriginWhere,
+} from './channel-origin';
 
 type OrderReadFilters = {
   status?: OrderStatus;
@@ -412,7 +416,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
-      ...(query.origin ? { origin: query.origin } : {}),
+      ...orderOriginWhere(query),
       ...(query.brandId
         ? { brandId: query.brandId === 'none' ? null : query.brandId }
         : {}),
@@ -3851,7 +3855,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
-      ...(query.origin ? { origin: query.origin } : {}),
+      ...orderOriginWhere(query),
       ...(query.brandId
         ? { brandId: query.brandId === 'none' ? null : query.brandId }
         : {}),

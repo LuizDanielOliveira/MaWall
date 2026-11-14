@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { memo, useContext, useEffect, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { kdsPartnerTranslator } from "../lib/channel-origin.js";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { PrintButton } from "../components/documents/PrintButton";
 import { api } from "../lib/api";
@@ -304,7 +305,7 @@ function KdsTicketCardView({
         : vm.status === "READY" && passConcludes
           ? ({
               id: "deliver",
-              label: t(passReleaseLabelKey(release)),
+              label: kdsPartnerTranslator(t, vm.source)(passReleaseLabelKey(release)),
               allowed: permissions.canDeliver,
               Icon: PackageCheck,
             } as const)
@@ -614,7 +615,7 @@ function KdsTicketCardView({
          */
         <p className="kds-ticket-awaiting" role="status">
           <CheckCircle2 size={14} aria-hidden="true" />
-          {t(passReleaseLabelKey(release))}
+          {kdsPartnerTranslator(t, vm.source)(passReleaseLabelKey(release))}
         </p>
       ) : action && !action.allowed ? (
         /*

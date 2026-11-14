@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { kdsPartnerTranslator } from "../lib/channel-origin.js";
 import type { KdsMode, KdsPassOrder } from "./kds-model";
 import type { KdsPendingAction } from "./KdsTicketCard";
 import { kdsOrderFlipId } from "./kds-motion";
@@ -206,10 +207,10 @@ export function KdsPassView({
                       >
                         <BellRing size={18} aria-hidden="true" />
                         {signalledOrderIds.has(order.orderId)
-                          ? t("kds.pass.channelReadyDone")
+                          ? kdsPartnerTranslator(t, order.source)("kds.pass.channelReadyDone")
                           : signallingOrderId === order.orderId
-                            ? t("kds.pass.channelReadySending")
-                            : t("kds.pass.channelReady")}
+                            ? kdsPartnerTranslator(t, order.source)("kds.pass.channelReadySending")
+                            : kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")}
                       </button>
                     )}
                     {passReleaseConcludes(release) ? (
@@ -221,12 +222,12 @@ export function KdsPassView({
                         onClick={() => onRelease(order)}
                       >
                         <Send size={18} aria-hidden="true" />
-                        {t(passReleaseLabelKey(release, "pass"))}
+                        {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "pass"))}
                       </button>
                     ) : (
                       <span className="kds-pass-awaiting" role="status">
                         <CheckCircle2 size={16} aria-hidden="true" />
-                        {t(passReleaseLabelKey(release, "pass"))}
+                        {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "pass"))}
                       </span>
                     )}
                   </>

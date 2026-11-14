@@ -22,3 +22,12 @@ export function partnerTranslator<T>(
   t: T,
   origin: OrderOrigin | string | null | undefined,
 ): T;
+
+/** Parametros de origem da fila; "IFOOD" vira o grupo de apps quando ligado. */
+export function originQueryOf(
+  origin: OrderOrigin | "ALL" | null | undefined,
+  marketplaceGrouped: boolean,
+): { origin?: OrderOrigin; originGroup?: "MARKETPLACE" };
+
+/** `partnerTranslator` pela fonte do quadro da cozinha. */
+export function kdsPartnerTranslator<T>(t: T, source: string | null | undefined): T;

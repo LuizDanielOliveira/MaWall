@@ -213,7 +213,11 @@ test("o sinal de PRONTO tem permissao propria, e o passe do KDS o dispara", () =
   // a Central escreviam versoes diferentes da mesma regra.
   assert.ok(has(kdsModel, "channelReadySignalApplies({"));
   assert.ok(has(kdsPass, "{order.channelReady && canSignalReady && ("));
-  assert.ok(has(kdsPass, 't("kds.pass.channelReady")'));
+  // O texto sai pelo tradutor da fonte: na 99Food diz "99Food", no iFood e o
+  // proprio `t` (channel-origin.test.mjs).
+  assert.ok(
+    has(kdsPass, 'kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")'),
+  );
 });
 
 test("falha ao ler as pausas NAO vira 'Nenhuma pausa ativa.'", () => {

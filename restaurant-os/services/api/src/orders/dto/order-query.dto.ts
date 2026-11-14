@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { OrderOrigin, OrderStatus } from '@prisma/client';
 import { ORDER_QUEUE_VIEWS, type OrderQueueView } from '../order-queue-view';
+import { ORDER_ORIGIN_GROUPS, type OrderOriginGroup } from '../channel-origin';
 
 const BRAND_FILTER =
   /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -42,6 +43,17 @@ export class OrderQueryDto {
   @IsOptional()
   @IsEnum(OrderOrigin)
   origin?: OrderOrigin;
+  /**
+   * Recorte AGRUPADO de origem: `MARKETPLACE` = iFood e 99Food juntos (o
+   * filtro "Apps" da fila). Quando presente, vence `origin`.
+   *
+   * Servidor antigo recusa este campo (`forbidNonWhitelisted`): por isso o
+   * painel so o envia depois de ver um pedido da 99Food, coisa que so um
+   * servidor que ja conhece o campo produz.
+   */
+  @IsOptional()
+  @IsIn(ORDER_ORIGIN_GROUPS)
+  originGroup?: OrderOriginGroup;
 
   /** Public ID only; tenant and branch always come from the authenticated user. */
   @IsOptional()
@@ -123,6 +135,11 @@ export class OrderSummaryQueryDto {
   @IsOptional()
   @IsEnum(OrderOrigin)
   origin?: OrderOrigin;
+
+  /** Ver `OrderQueryDto.originGroup`. */
+  @IsOptional()
+  @IsIn(ORDER_ORIGIN_GROUPS)
+  originGroup?: OrderOriginGroup;
 
   @IsOptional()
   @IsUUID()
