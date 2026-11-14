@@ -609,11 +609,11 @@ describe('NinetyNineFoodAdapter', () => {
       });
 
     it('le o estado: no ar e aberta = disponivel; fechada vira pausa sem fim', async () => {
-      const { adapter } = harness({
+      const open = harness({
         '/authtoken/get': [TOKEN()],
-        '/shop/shop/detail': [shop(1, 1), shop(2, 3), shop(2, 3)],
+        '/shop/shop/detail': [shop(1, 1)],
       });
-      await expect(adapter.fetchMerchantStatus(context)).resolves.toEqual([
+      await expect(open.adapter.fetchMerchantStatus(context)).resolves.toEqual([
         {
           operation: 'DELIVERY',
           state: 'OK',
@@ -623,10 +623,14 @@ describe('NinetyNineFoodAdapter', () => {
           ],
         },
       ]);
-      await expect(adapter.fetchMerchantStatus(context)).resolves.toMatchObject(
-        [{ state: 'CLOSED', available: false }],
-      );
-      await expect(adapter.listInterruptions(context)).resolves.toEqual([
+      const closed = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/detail': [shop(2, 3)],
+      });
+      await expect(
+        closed.adapter.fetchMerchantStatus(context),
+      ).resolves.toMatchObject([{ state: 'CLOSED', available: false }]);
+      await expect(closed.adapter.listInterruptions(context)).resolves.toEqual([
         {
           id: '99food-loja-fechada',
           description: 'Loja fechada na 99Food ate reabrir',
@@ -634,6 +638,34 @@ describe('NinetyNineFoodAdapter', () => {
           end: null,
         },
       ]);
+    });
+
+    it('le a ficha uma vez por minuto, compartilhada, e fechar atualiza o estado guardado', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/detail': [shop(1, 1)],
+        '/shop/shop/setStatus': [ok()],
+      });
+      await Promise.all([
+        adapter.fetchMerchantStatus(context),
+        adapter.fetchMerchantDetails(context),
+        adapter.listInterruptions(context),
+      ]);
+      expect(
+        transport.calls.filter((call) =>
+          call.url.includes('/shop/shop/detail'),
+        ),
+      ).toHaveLength(1);
+      await adapter.createInterruption(context);
+      await expect(adapter.listInterruptions(context)).resolves.toHaveLength(1);
+      await expect(adapter.fetchMerchantStatus(context)).resolves.toMatchObject(
+        [{ state: 'CLOSED', available: false }],
+      );
+      expect(
+        transport.calls.filter((call) =>
+          call.url.includes('/shop/shop/detail'),
+        ),
+      ).toHaveLength(1);
     });
 
     it('fecha, reabre e liga os pedidos do cliente', async () => {
