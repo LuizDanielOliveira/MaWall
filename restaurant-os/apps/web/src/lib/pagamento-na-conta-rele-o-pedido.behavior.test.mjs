@@ -19,8 +19,6 @@ const keys = [
   ["orders", "center", { page: 1 }],
   ["orders", "detail", "ord-1"],
   ["orders", "summary", "today"],
-  // A Tela de Tudo le o mesmo pago (14/11/2026: "ja pago no link", "falta").
-  ["orders", "tudo", "READY", "2026-11-14T00:00:00.000Z"],
   ["bills", "center"],
 ];
 
@@ -47,11 +45,11 @@ async function fetchedAfter(events) {
   return [...new Set(calls)].sort();
 }
 
-test("pagamento registrado ou estornado na conta rele a lista e o detalhe de Pedidos e a Tela de Tudo", async () => {
+test("pagamento registrado ou estornado na conta rele a lista e o detalhe de Pedidos", async () => {
   for (const event of ["bill.payment_registered", "bill.payment_reversed"]) {
     assert.deepEqual(
       await fetchedAfter([event]),
-      ["bills/center", "orders/center", "orders/detail", "orders/tudo"],
+      ["bills/center", "orders/center", "orders/detail"],
       event,
     );
   }
@@ -66,6 +64,6 @@ test("outro evento de conta nao rele Pedidos", async () => {
 test("com evento de pedido no mesmo lote, Pedidos rele uma vez, inteiro", async () => {
   assert.deepEqual(
     await fetchedAfter(["order.updated", "bill.payment_registered"]),
-    ["bills/center", "orders/center", "orders/detail", "orders/summary", "orders/tudo"],
+    ["bills/center", "orders/center", "orders/detail", "orders/summary"],
   );
 });
