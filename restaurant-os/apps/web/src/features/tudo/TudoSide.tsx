@@ -22,6 +22,7 @@ import {
 } from "./tudo-model";
 import { clock, firstName, initialOf, money, useOverflowCount } from "./tudo-view";
 import { TudoMenu, type TudoMenuItem } from "./TudoMenu";
+import { stopLabel } from "./tudo-stop-label";
 
 /*
  * O PAINEL DA DIREITA: os motoboys (cada um com a fila e a saida dele) e as
@@ -54,22 +55,6 @@ export type CourierAbilities = {
   collect: boolean;
   cancel: boolean;
 };
-
-function stopLabel(
-  stop: CourierStop,
-  t: (key: string, values?: Record<string, unknown>) => string,
-): string {
-  const delivery = stop.delivery;
-  if (stop.done) {
-    return delivery.paymentMethod === "CASH" && delivery.amountReceivedCents
-      ? t("tudo.couriers.stopDeliveredCash", { amount: money(delivery.amountReceivedCents) })
-      : t("tudo.couriers.stopDelivered");
-  }
-  const due = delivery.bill?.remainingCents ?? delivery.totalCents;
-  return delivery.paymentStatus === "PREPAID" || due <= 0
-    ? t("tudo.couriers.stopPaid", { amount: money(delivery.totalCents) })
-    : t("tudo.couriers.stopCharge", { amount: money(due) });
-}
 
 function StopRow({
   stop,

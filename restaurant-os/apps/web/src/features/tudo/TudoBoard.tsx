@@ -97,7 +97,10 @@ function kindLine(card: TudoCard, t: (key: string, values?: Record<string, unkno
 }
 
 function payText(card: TudoCard, t: (key: string, values?: Record<string, unknown>) => string) {
-  if (card.prepaid) return t("tudo.card.paid");
+  // Pago no link com a conta ainda sem o registro: pago, mas diz de onde.
+  if (card.prepaid) return card.paidUnsettled ? t("tudo.card.paidLink") : t("tudo.card.paid");
+  // Pix ou cartao do link sem o dinheiro: nem "ja pago" nem "cobrar".
+  if (card.payPending) return t("tudo.card.payPending");
   if (card.remainingCents !== null && card.remainingCents > 0 && (card.paidCents > 0 || counterOwes(card))) {
     return t("tudo.card.toReceive", { amount: money(card.remainingCents) });
   }
@@ -188,7 +191,10 @@ export function TudoCardView({
         <span className="tudo-ellipsis">{kindLine(card, t)}</span>
       </>,
       <>
-        <span className="tudo-ellipsis tudo-tone" data-tone={card.prepaid ? "ok" : counterOwes(card) ? "warn" : undefined}>
+        <span
+          className="tudo-ellipsis tudo-tone"
+          data-tone={card.prepaid ? (card.paidUnsettled ? "warn" : "ok") : counterOwes(card) || card.payPending ? "warn" : undefined}
+        >
           {payText(card, t)}
         </span>
         <span className="tudo-line-sep" aria-hidden="true">·</span>
@@ -257,8 +263,15 @@ export function TudoCardView({
         <span>{t("tudo.card.items", { count: card.itemsCount })}</span>
       </>,
     ];
-    // Balcao e retirada que ficaram a receber: o cartao diz enquanto deve (#21).
-    if (counterOwes(card)) {
+    // Pix ou cartao do link sem o dinheiro: o cartao diz, em vez de "falta".
+    if (card.payPending) {
+      lines.push(
+        <span className="tudo-tone" data-tone="warn">
+          {t("tudo.card.payPending")}
+        </span>,
+      );
+    } else if (counterOwes(card)) {
+      // Balcao e retirada que ficaram a receber: o cartao diz enquanto deve (#21).
       lines.push(
         <span className="tudo-tone" data-tone="warn">
           {t("tudo.card.toReceive", { amount: money(card.remainingCents ?? 0) })}
@@ -307,7 +320,14 @@ export function TudoCardView({
         <>
           <b className="tudo-amount">{money(card.totalCents)}</b>
           <span className="tudo-line-sep" aria-hidden="true">·</span>
-          <span className="tudo-tone" data-tone={!card.prepaid && (card.paidCents > 0 || counterOwes(card)) ? "warn" : undefined}>
+          <span
+            className="tudo-tone"
+            data-tone={
+              card.paidUnsettled || (!card.prepaid && (card.paidCents > 0 || counterOwes(card) || card.payPending))
+                ? "warn"
+                : undefined
+            }
+          >
             {payText(card, t)}
           </span>
         </>,

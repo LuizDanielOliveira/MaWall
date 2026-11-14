@@ -563,8 +563,9 @@ export function TudoScreen({
         setSheet({ kind: "dispatch", deliveryIds: card.deliveryId ? [card.deliveryId] : [], courierId: null }),
       handOff: (card) => {
         // Mesa paga no fim (a conta segue aberta por natureza): servir nao
-        // pergunta nada. Balcao e retirada com saldo avisam antes.
-        if (card.kind !== "table" && card.remainingCents !== null && card.remainingCents > 0) {
+        // pergunta nada. Balcao e retirada com saldo avisam antes; pago no
+        // link (mesmo com a conta sem o registro) nao deve nada.
+        if (card.kind !== "table" && !card.prepaid && card.remainingCents !== null && card.remainingCents > 0) {
           setSheet({ kind: "handOff", key: card.key });
         } else {
           void actions.handOff(card);
@@ -729,7 +730,7 @@ export function TudoScreen({
               setSheet({ kind: "dispatch", deliveryIds: card.deliveryId ? [card.deliveryId] : [], courierId: null })
             }
             onHandOff={() => {
-              if (card.kind !== "table" && card.remainingCents !== null && card.remainingCents > 0) {
+              if (card.kind !== "table" && !card.prepaid && card.remainingCents !== null && card.remainingCents > 0) {
                 setSheet({ kind: "handOff", key: card.key });
               } else {
                 void actions.handOff(card).then((done) => done && closeSheet());

@@ -277,13 +277,17 @@ export function TudoDetailSheet({
         {courierName ? <SheetFact label={t("tudo.sheet.detail.courier")}>{courierName}</SheetFact> : null}
         <SheetFact label={t("tudo.sheet.detail.total")}>
           <b>{money(card.totalCents)}</b>
-          {card.paidCents > 0 && !card.prepaid ? (
+          {card.prepaid && card.paidUnsettled ? (
+            <small className="tudo-tone" data-tone="warn"> {t("tudo.card.paidLink")}</small>
+          ) : card.prepaid ? (
+            <small className="tudo-muted"> {t("tudo.card.paid")}</small>
+          ) : card.payPending ? (
+            <small className="tudo-tone" data-tone="warn"> {t("tudo.card.payPending")}</small>
+          ) : card.paidCents > 0 ? (
             <small className="tudo-muted">
               {" "}
               {t("tudo.sheet.detail.paidOf", { paid: money(card.paidCents), total: money(card.totalCents) })}
             </small>
-          ) : card.prepaid ? (
-            <small className="tudo-muted"> {t("tudo.card.paid")}</small>
           ) : null}
         </SheetFact>
       </dl>
@@ -440,7 +444,8 @@ export function TudoHandOffSheet({
   const { t } = useTranslation();
   const busy = actions.busy.has(card.key);
   const feedback = actions.feedback.get(card.key);
-  const owes = card.remainingCents !== null && card.remainingCents > 0;
+  // Pago no link (mesmo com a conta sem o registro) nao deve nada na entrega.
+  const owes = !card.prepaid && card.remainingCents !== null && card.remainingCents > 0;
   return (
     <TudoSheetFrame
       title={card.next === "serve" ? t("tudo.card.serve", { code: card.tableCode ?? "" }) : t("tudo.sheet.handOff.title")}

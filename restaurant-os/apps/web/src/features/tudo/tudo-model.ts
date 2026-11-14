@@ -97,6 +97,17 @@ export type TudoCard = {
   remainingCents: number | null;
   /** O cliente ja pagou tudo (online ou no canal). */
   prepaid: boolean;
+  /**
+   * Pix ou cartao do link cujo dinheiro ainda nao caiu: o cartao nao diz
+   * "ja pago" nem "cobrar na entrega"; diz que o pagamento esta pendente.
+   */
+  payPending: boolean;
+  /**
+   * Pago no link com a conta ainda sem o registro: e pago (nunca cobrar), mas
+   * em alerta, como o carimbo de Pedidos -- a conta fica aberta com saldo ate
+   * alguem conferir no caixa.
+   */
+  paidUnsettled: boolean;
   tableCode: string | null;
   tableId: string | null;
   place: string | null;
@@ -236,6 +247,54 @@ export function readySignalFor(input: {
 }
 const COURIER_DELIVERY_STATUSES = new Set(["ASSIGNED", "DISPATCHED", "DELIVERED"]);
 const PAID_INTENTS = new Set(["PIX_ONLINE", "CARD_ONLINE"]);
+
+/*
+ * O DINHEIRO DO LINK, COPIADO DE PROPOSITO (14/11/2026).
+ *
+ * A regra original e `orderLinkPaymentStamp` / `ticketLinkPaymentStamp`
+ * (components/orders/link-payment.ts), a que carimba a comanda em Pedidos.
+ * Importa-la daqui obrigaria o empacotador a criar um pedaco compartilhado
+ * entre as duas rotas (ver "AS REGRAS DE COLUNA E DE PASSE", acima). A copia
+ * responde so o que a Tela de Tudo precisa: o dinheiro do link esta
+ * confirmado ("paid") ou ainda nao caiu ("pending"); o resto e como antes.
+ * `lib/tudo-model.test.mjs` compara as duas respostas, caso a caso: divergiu,
+ * reprova.
+ *
+ * Antes desta regra a Tela de Tudo chamava de "ja pago" qualquer Pix ou cartao
+ * do link, mesmo sem o dinheiro (o ticket olhava so a forma escolhida), e
+ * mandava cobrar o pedido ja pago no link cuja conta ainda nao registrou o
+ * pagamento ("cobrar na entrega", "falta R$ X" e "Receber"): cobranca em dobro.
+ */
+export type LinkMoney = "paid" | "pending" | null;
+
+/** As contas que nao recebem mais (`BILL_DONE` de link-payment.ts). */
+const LINK_BILL_DONE: ReadonlySet<string> = new Set(["CANCELLED", "CLOSED"]);
+
+export function linkMoneyOfOrder(
+  order: Pick<Order, "linkPayment" | "channel">,
+  bill: { totalCents: number; paidCents: number; status?: string | null } | null | undefined,
+): LinkMoney {
+  const link = order.linkPayment;
+  // Sem o dado (API antiga), mesa, conta nao lida ou cancelada: como antes.
+  if (!link || order.channel === "DINE_IN" || !bill || bill.status === "CANCELLED") return null;
+  if (!PAID_INTENTS.has(link.paymentIntent)) return null;
+  const due = Math.max(0, bill.totalCents - Math.max(0, bill.paidCents));
+  const done = typeof bill.status === "string" && LINK_BILL_DONE.has(bill.status);
+  // Confirmado: pago, com ou sem a conta registrada; conta encerrada com
+  // saldo fica como antes.
+  if (link.onlinePaid === true) return due === 0 || !done ? "paid" : null;
+  // Sem o dinheiro: pendente enquanto a conta deve.
+  if (link.onlinePaid === false) return due > 0 && !done ? "pending" : null;
+  return null;
+}
+
+export function linkMoneyOfTicket(
+  ticket: Pick<PublicOrderTicket, "paymentIntent" | "onlinePaid">,
+): LinkMoney {
+  if (!ticket.paymentIntent || !PAID_INTENTS.has(ticket.paymentIntent)) return null;
+  // Ausente (API antiga) fica como era: "ja pago".
+  return ticket.onlinePaid === false ? "pending" : "paid";
+}
 
 function parse(value: string | null | undefined): number | null {
   if (!value) return null;
@@ -435,6 +494,7 @@ export function cardOfOrder(order: Order, now: number): TudoCard | null {
   const total = bill?.totalCents ?? order.totalCents ?? 0;
   const paid = bill?.paidCents ?? 0;
   const remaining = bill ? Math.max(0, bill.totalCents - bill.paidCents) : null;
+  const linkMoney = linkMoneyOfOrder(order, bill);
   const table = order.session?.table ?? null;
   const readyAt = readyAtOf(order);
   const at =
@@ -464,7 +524,11 @@ export function cardOfOrder(order: Order, now: number): TudoCard | null {
     totalCents: total,
     paidCents: paid,
     remainingCents: remaining,
-    prepaid: remaining === 0 && total > 0,
+    // Pago no link com a conta ainda sem o registro tambem e pago: o dinheiro
+    // ja esta no provedor, e cobrar seria cobrar duas vezes.
+    prepaid: (remaining === 0 && total > 0) || linkMoney === "paid",
+    payPending: linkMoney === "pending",
+    paidUnsettled: linkMoney === "paid" && remaining !== null && remaining > 0,
     tableCode: table?.code ?? null,
     tableId: table?.id ?? null,
     place: delivery?.addressLine ?? null,
@@ -517,6 +581,8 @@ export function cardOfAwaiting(order: AwaitingChannelOrder, now: number): TudoCa
     paidCents: prepaid ? order.totalCents : 0,
     remainingCents: null,
     prepaid,
+    payPending: false,
+    paidUnsettled: false,
     tableCode: null,
     tableId: null,
     place: null,
@@ -557,7 +623,10 @@ function isChannelPrepaid(payment: ChannelPayment): boolean {
  */
 export function cardOfTicket(ticket: PublicOrderTicket, now: number): TudoCard {
   const created = parse(ticket.createdAt) ?? now;
-  const prepaid = PAID_INTENTS.has(ticket.paymentIntent ?? "");
+  // A forma escolhida nao basta: Pix ou cartao do link so e pago quando o
+  // dinheiro foi confirmado (`onlinePaid`).
+  const linkMoney = linkMoneyOfTicket(ticket);
+  const prepaid = linkMoney === "paid";
   const qty = ticket.itemsSnapshot.reduce((sum, line) => sum + Math.max(0, line.quantity), 0);
   return {
     key: `ticket:${ticket.id}`,
@@ -578,6 +647,8 @@ export function cardOfTicket(ticket: PublicOrderTicket, now: number): TudoCard {
     paidCents: prepaid ? ticket.totalCents : 0,
     remainingCents: null,
     prepaid,
+    payPending: linkMoney === "pending",
+    paidUnsettled: false,
     tableCode: null,
     tableId: null,
     place: ticket.addressLabel ?? null,
