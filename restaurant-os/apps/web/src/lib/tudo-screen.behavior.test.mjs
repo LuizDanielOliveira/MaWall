@@ -149,7 +149,7 @@ test("Selecionar: caixa de marcar real, o cartao inteiro marca, acoes somem", as
   const box = view.element.querySelector('input[type="checkbox"]');
   assert.ok(box, "caixa de marcar existe");
   assert.equal(box.getAttribute("aria-label"), "tudo.card.pick:Ana Souza");
-  assert.equal(view.element.querySelector(".tudo-card-actions"), null, "sem Aceitar/Recusar no modo selecao");
+  assert.ok(view.element.querySelector(".tudo-card-actions") === null, "sem Aceitar/Recusar no modo selecao");
   await click(view.element.querySelector(".tudo-card-line"));
   assert.deepEqual(calls, [["toggle", "order:o1"]]);
   await view.unmount();
@@ -159,7 +159,7 @@ test("cancelado pelo iFood: aviso no cartao e nenhum botao de acao", async () =>
   const gone = card({ stage: "prep", next: null, cancelledByPartner: true, deadlineAt: null });
   const view = await mount(TudoCardView, props({ card: gone }).props);
   assert.match(view.element.textContent, /tudo\.card\.cancelledByPartner/);
-  assert.equal(view.element.querySelector(".tudo-card-actions"), null);
+  assert.ok(view.element.querySelector(".tudo-card-actions") === null, "o cartao do cancelado pelo iFood ganhou acao");
   await view.unmount();
 });
 
@@ -261,7 +261,7 @@ test("21: a folha do pedido a receber oferece 'Receber', que abre a conta", asyn
   await view.unmount();
   // Sem a permissao (a tela nao passa a acao), nada de Receber.
   const plain = await mount(TudoDetailSheet, { ...base, card: owing() });
-  assert.equal(document.querySelector("#tudo-detail-receive"), null);
+  assert.ok(document.querySelector("#tudo-detail-receive") === null, "sem a permissao, a folha ofereceu Receber");
   await plain.unmount();
 });
 
@@ -276,6 +276,17 @@ test("14/11: pago no link nunca diz 'cobrar'; o Pix sem o dinheiro diz 'pagament
   assert.match(view.element.textContent, /tudo\.card\.paid/);
   assert.doesNotMatch(view.element.textContent, /tudo\.card\.payOnDelivery|tudo\.card\.toReceive/);
   await view.unmount();
+  // Com a conta sem o registro: "ja pago no link", em alerta, em cada etapa.
+  for (const stage of ["new", "ready"]) {
+    const extra = stage === "new" ? { next: "accept", cancel: { kind: "linkReject" } } : { next: "dispatch", deadlineAt: null, cancel: { kind: "void" } };
+    const unsettled = props({ card: card({ source: "link", stage, prepaid: true, paidUnsettled: true, remainingCents: 5690, ...extra }) });
+    view = await mount(TudoCardView, unsettled.props);
+    const tone = [...view.element.querySelectorAll(".tudo-tone")].find((element) => element.textContent.includes("tudo.card.paidLink"));
+    assert.ok(tone, `${stage}: o pago sem registro nao disse 'ja pago no link'`);
+    assert.ok(tone.getAttribute("data-tone") === "warn", `${stage}: o pago sem registro nao ficou em alerta`);
+    assert.doesNotMatch(view.element.textContent, /tudo\.card\.payOnDelivery|tudo\.card\.toReceive/);
+    await view.unmount();
+  }
   const stages = {
     new: { next: "accept", cancel: { kind: "linkReject" } },
     prep: { next: null, deadlineAt: null, cancel: { kind: "void" } },
@@ -313,8 +324,15 @@ test("14/11: a folha do pago no link nao oferece 'Receber' nem avisa saldo ao en
   const base = { courierName: null, abilities, actions, onClose() {}, onAccept() {}, onReject() {}, onDispatch() {}, onHandOff() {}, onCancel() {}, onOpenOrders() {}, onOpenTable: null };
   const paidLink = owing({ source: "link", kind: "takeaway", stage: "ready", next: "handOff", prepaid: true });
   let view = await mount(TudoDetailSheet, { ...base, card: paidLink, onOpenBill: () => {} });
-  assert.equal(document.querySelector("#tudo-detail-receive"), null, "a folha ofereceu Receber num pedido pago no link");
+  assert.ok(document.querySelector("#tudo-detail-receive") === null, "a folha ofereceu Receber num pedido pago no link");
   assert.match(document.body.textContent, /tudo\.card\.paid/);
+  await view.unmount();
+  // Com a conta sem o registro: "ja pago no link", em alerta.
+  view = await mount(TudoDetailSheet, { ...base, card: { ...paidLink, paidUnsettled: true }, onOpenBill: () => {} });
+  const unsettledNote = [...document.querySelectorAll(".tudo-tone")].find((element) => element.textContent.includes("tudo.card.paidLink"));
+  assert.ok(unsettledNote, "a folha do pago sem registro nao disse 'ja pago no link'");
+  assert.ok(unsettledNote.getAttribute("data-tone") === "warn", "o pago sem registro nao ficou em alerta");
+  assert.ok(document.querySelector("#tudo-detail-receive") === null, "a folha ofereceu Receber num pago sem registro");
   await view.unmount();
   view = await mount(TudoHandOffSheet, { card: paidLink, actions, onClose() {}, onOpenBilling() {} });
   assert.doesNotMatch(document.body.textContent, /tudo\.sheet\.handOff\.owes/, "a entrega avisou saldo de um pedido pago no link");
@@ -325,4 +343,25 @@ test("14/11: a folha do pago no link nao oferece 'Receber' nem avisa saldo ao en
   assert.match(document.body.textContent, /tudo\.card\.payPending/);
   assert.ok(document.querySelector("#tudo-detail-receive"), "o pendente perdeu o Receber");
   await view.unmount();
+});
+
+test("14/11: o bloco do motoboy le o mesmo dinheiro do link que Prontos", () => {
+  const { stopLabel } = loadComponent("features/tudo/TudoSide.tsx", {
+    ...stubs,
+    "./tudo-view": { ...stubs["./tudo-view"], firstName: (name) => name, initialOf: (name) => name.slice(0, 1) },
+    "./tudo-model": { cardMatches: () => true, tableTone: () => undefined, tablesSummary: () => ({}) },
+  });
+  const tt = (key, values) => (values?.amount ? `${key}:${values.amount}` : key);
+  // Saiu com o motoboy: a entrega nasce "PENDING" e a conta ainda deve.
+  const delivery = { paymentStatus: "PENDING", paymentMethod: null, amountReceivedCents: null, totalCents: 5690, bill: { remainingCents: 5690, paidCents: 0 } };
+  const stop = (stopCard) => ({ delivery, card: stopCard, done: false });
+  assert.equal(stopLabel(stop(card({ source: "link", prepaid: true, paidUnsettled: true })), tt), "tudo.couriers.stopPaid:R$ 56.90");
+  assert.equal(stopLabel(stop(card({ source: "link", payPending: true })), tt), "tudo.couriers.stopPending:R$ 56.90");
+  // Como antes: forma da porta (o cartao nao e pago nem pendente) e sem cartao.
+  assert.equal(stopLabel(stop(card({ source: "link" })), tt), "tudo.couriers.stopCharge:R$ 56.90");
+  assert.equal(stopLabel(stop(null), tt), "tudo.couriers.stopCharge:R$ 56.90");
+  assert.equal(
+    stopLabel({ delivery: { ...delivery, paymentStatus: "PREPAID" }, card: null, done: false }, tt),
+    "tudo.couriers.stopPaid:R$ 56.90",
+  );
 });

@@ -55,7 +55,7 @@ export type CourierAbilities = {
   cancel: boolean;
 };
 
-function stopLabel(
+export function stopLabel(
   stop: CourierStop,
   t: (key: string, values?: Record<string, unknown>) => string,
 ): string {
@@ -66,7 +66,11 @@ function stopLabel(
       : t("tudo.couriers.stopDelivered");
   }
   const due = delivery.bill?.remainingCents ?? delivery.totalCents;
-  return delivery.paymentStatus === "PREPAID" || due <= 0
+  // O dinheiro do link vem do cartao do pedido (a mesma regra de Prontos):
+  // pago no link com a conta ainda sem o registro nao e "cobrar", e o Pix sem
+  // o dinheiro nao e "pago" nem "cobrar".
+  if (stop.card?.payPending) return t("tudo.couriers.stopPending", { amount: money(due) });
+  return delivery.paymentStatus === "PREPAID" || due <= 0 || stop.card?.prepaid
     ? t("tudo.couriers.stopPaid", { amount: money(delivery.totalCents) })
     : t("tudo.couriers.stopCharge", { amount: money(due) });
 }

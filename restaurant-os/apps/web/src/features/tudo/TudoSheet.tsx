@@ -277,15 +277,17 @@ export function TudoDetailSheet({
         {courierName ? <SheetFact label={t("tudo.sheet.detail.courier")}>{courierName}</SheetFact> : null}
         <SheetFact label={t("tudo.sheet.detail.total")}>
           <b>{money(card.totalCents)}</b>
-          {card.paidCents > 0 && !card.prepaid ? (
-            <small className="tudo-muted">
-              {" "}
-              {t("tudo.sheet.detail.paidOf", { paid: money(card.paidCents), total: money(card.totalCents) })}
-            </small>
+          {card.prepaid && card.paidUnsettled ? (
+            <small className="tudo-tone" data-tone="warn"> {t("tudo.card.paidLink")}</small>
           ) : card.prepaid ? (
             <small className="tudo-muted"> {t("tudo.card.paid")}</small>
           ) : card.payPending ? (
             <small className="tudo-tone" data-tone="warn"> {t("tudo.card.payPending")}</small>
+          ) : card.paidCents > 0 ? (
+            <small className="tudo-muted">
+              {" "}
+              {t("tudo.sheet.detail.paidOf", { paid: money(card.paidCents), total: money(card.totalCents) })}
+            </small>
           ) : null}
         </SheetFact>
       </dl>

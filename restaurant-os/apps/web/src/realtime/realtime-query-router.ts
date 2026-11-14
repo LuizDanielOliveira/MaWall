@@ -386,6 +386,8 @@ export function invalidateOperationalQueries(
   if (billPaidChanged && !keys.has("orders")) {
     void invalidateOperationalQuery(queryClient, { queryKey: ["orders", "center"] });
     void invalidateOperationalQuery(queryClient, { queryKey: ["orders", "detail"] });
+    // A Tela de Tudo le o mesmo pago ("ja pago no link", "falta").
+    void invalidateOperationalQuery(queryClient, { queryKey: ["orders", "tudo"] });
   }
   if (capabilitiesChanged) {
     void invalidateOperationalQuery(queryClient, {

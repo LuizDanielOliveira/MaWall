@@ -219,6 +219,8 @@ test("T5 novos: iFood conta 8 min do relogio do parceiro; link conta a espera", 
   assert.equal(ifood.stage, "new");
   assert.equal(ifood.deadlineAt, NOW - 3 * 60_000 + 8 * 60_000);
   assert.equal(ifood.prepaid, true);
+  assert.equal(ifood.payPending, false, "pedido de marketplace nunca e 'pendente' do link");
+  assert.equal(ifood.paidUnsettled, false);
   assert.deepEqual(ifood.cancel, { kind: "ifoodReject" });
   assert.equal(ifood.itemsCount, 2);
 
@@ -227,6 +229,8 @@ test("T5 novos: iFood conta 8 min do relogio do parceiro; link conta a espera", 
     NOW,
   );
   assert.equal(unknownPayment.prepaid, false, "sem a marca de pago, cobra na entrega");
+  // Pedido de marketplace nao tem dinheiro do link: nunca "pagamento pendente".
+  assert.equal(unknownPayment.payPending, false, "marketplace a cobrar virou 'pendente' do link");
 
   const link = cardOfTicket(
     {
@@ -627,14 +631,19 @@ test("T18 pedido do link aceito: pago no link nunca e cobrado; Pix sem o dinheir
     assert.equal(unsettled.payPending, false);
     assert.equal(counterOwes(unsettled), false, `${channel}: pago no link ficou devendo`);
     assert.equal(unsettled.remainingCents, 4190, "a conta nao e reescrita, so lida");
+    assert.equal(unsettled.paidUnsettled, true, `${channel}: pago sem registro sem o alerta`);
   }
   const settled = cardOfOrder(linkOrder(pix(true), billOf("PAID", 4190)), NOW);
   assert.equal(settled.prepaid, true);
+  assert.equal(settled.paidUnsettled, false, "conta quitada nao e 'conferir'");
 
   // Pix sem o dinheiro e a conta devendo: pendente, nunca "pago".
-  const pending = cardOfOrder(linkOrder(pix(false), billOf("OPEN", 0)), NOW);
-  assert.equal(pending.prepaid, false);
-  assert.equal(pending.payPending, true);
+  for (const channel of ["DELIVERY", "TAKEAWAY"]) {
+    const pending = cardOfOrder(linkOrder(pix(false), billOf("OPEN", 0), { channel }), NOW);
+    assert.equal(pending.prepaid, false, `${channel}: Pix sem o dinheiro virou 'pago'`);
+    assert.equal(pending.payPending, true, `${channel}: Pix sem o dinheiro nao ficou pendente`);
+    assert.equal(pending.paidUnsettled, false);
+  }
   // Pagaram no caixa: a conta quitada manda.
   const paidAtCounter = cardOfOrder(linkOrder(pix(false), billOf("OPEN", 4190)), NOW);
   assert.equal(paidAtCounter.prepaid, true);

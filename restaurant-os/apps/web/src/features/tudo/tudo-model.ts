@@ -102,6 +102,12 @@ export type TudoCard = {
    * "ja pago" nem "cobrar na entrega"; diz que o pagamento esta pendente.
    */
   payPending: boolean;
+  /**
+   * Pago no link com a conta ainda sem o registro: e pago (nunca cobrar), mas
+   * em alerta, como o carimbo de Pedidos -- a conta fica aberta com saldo ate
+   * alguem conferir no caixa.
+   */
+  paidUnsettled: boolean;
   tableCode: string | null;
   tableId: string | null;
   place: string | null;
@@ -522,6 +528,7 @@ export function cardOfOrder(order: Order, now: number): TudoCard | null {
     // ja esta no provedor, e cobrar seria cobrar duas vezes.
     prepaid: (remaining === 0 && total > 0) || linkMoney === "paid",
     payPending: linkMoney === "pending",
+    paidUnsettled: linkMoney === "paid" && remaining !== null && remaining > 0,
     tableCode: table?.code ?? null,
     tableId: table?.id ?? null,
     place: delivery?.addressLine ?? null,
@@ -575,6 +582,7 @@ export function cardOfAwaiting(order: AwaitingChannelOrder, now: number): TudoCa
     remainingCents: null,
     prepaid,
     payPending: false,
+    paidUnsettled: false,
     tableCode: null,
     tableId: null,
     place: null,
@@ -640,6 +648,7 @@ export function cardOfTicket(ticket: PublicOrderTicket, now: number): TudoCard {
     remainingCents: null,
     prepaid,
     payPending: linkMoney === "pending",
+    paidUnsettled: false,
     tableCode: null,
     tableId: null,
     place: ticket.addressLabel ?? null,
