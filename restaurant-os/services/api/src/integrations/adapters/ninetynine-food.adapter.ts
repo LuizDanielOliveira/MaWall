@@ -55,6 +55,10 @@ import { NINETYNINE_FOOD_DELIVERED_BY } from '../../orders/channel-origin';
 
 const NINETYNINE_FOOD_BASE_URL = 'https://openapi.didi-food.com';
 
+/** `providerRef` do comando que a 99Food nao tem: nenhuma chamada saiu. */
+const NO_CALL_START_PREPARATION =
+  'sem-chamada:99food-nao-tem-inicio-de-preparo';
+
 const PATH = {
   tokenGet: '/v1/auth/authtoken/get',
   tokenRefresh: '/v1/auth/authtoken/refresh',
@@ -134,6 +138,11 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   readonly supportedCommands = [
     commandType('ACCEPT_ORDER'),
     commandType('REQUEST_CANCELLATION'),
+    // O andamento do pedido (`channel-order-progress`) enfileira estes dois
+    // para todo pedido de canal. Fora da lista eles ficavam PENDING para
+    // sempre no diario — foi o que o primeiro pedido de teste mostrou.
+    commandType('START_PREPARATION'),
+    commandType('DISPATCH_ORDER'),
     commandType('READY_TO_PICKUP'),
     commandType('CONCLUDE_ORDER'),
   ] as const;
@@ -323,15 +332,24 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
             reason: cancelReasonText(command.payload),
           });
         }
+        case 'START_PREPARATION':
+          // A 99Food nao tem chamada de "comecou o preparo": o pedido
+          // confirmado ja conta como em preparo do lado dela. Sucesso SEM
+          // rede, e o diario diz isso em vez de fingir uma chamada.
+          return { kind: 'SUCCESS', providerRef: NO_CALL_START_PREPARATION };
         case 'READY_TO_PICKUP':
-          return await this.orderCommand(context, 'GET', PATH.orderReady, {
+        case 'DISPATCH_ORDER':
+          // "Order Ready" e a unica chamada da 99Food entre confirmar e
+          // entregar ("ready for pickup/delivery"): serve ao pronto da
+          // retirada e ao "saiu para entrega" da entrega propria.
+          return await this.statusCommand(context, PATH.orderReady, {
             order_id: rawInteger(command.externalId),
           });
         case 'CONCLUDE_ORDER':
           // So vale para pedido com entrega da loja ("Only used for
           // self-delivery orders"); com entrega da plataforma a 99Food recusa
           // e a recusa volta como PERMANENT, com o motivo dela.
-          return await this.orderCommand(context, 'GET', PATH.orderDelivered, {
+          return await this.statusCommand(context, PATH.orderDelivered, {
             order_id: rawInteger(command.externalId),
           });
         default:
@@ -395,6 +413,29 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
           error: 'NINETYNINE_FOOD_RESPONSE_UNREADABLE',
         };
     }
+  }
+
+  /**
+   * Pronto e entregue: POST, com UMA tentativa por GET se a porta recusar o
+   * metodo.
+   *
+   * As duas fontes da 99Food discordam: a pagina do portal diz POST e o
+   * arquivo de especificacao diz GET. 404 e 405 sao recusa na porta — nada foi
+   * processado —, entao repetir com o outro metodo nao duplica efeito.
+   */
+  private async statusCommand(
+    context: AdapterContext,
+    path: string,
+    params: Record<string, RawInteger | string | number | null>,
+  ): Promise<CommandOutcome> {
+    const posted = await this.orderCommand(context, 'POST', path, params);
+    if (
+      posted.kind === 'PERMANENT' &&
+      /NINETYNINE_FOOD_HTTP_40[45]$/.test(posted.error ?? '')
+    ) {
+      return this.orderCommand(context, 'GET', path, params);
+    }
+    return posted;
   }
 
   private async fetchOrderInfo(
