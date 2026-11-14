@@ -573,7 +573,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Juncao de 14/11/2026 (main com os pedidos do cliente da 99Food): 444 + 1 =
   // 445 em `total`, 349 + 1 = 350 em `required`, 95 em `explicitSkip`; sha
   // repinado na juncao.
-  total: 445,
+  // Juncao de 14/11/2026 (main com o envio do cardapio da 99Food): 445 + 1 =
+  // 446 em `total`, 350 + 1 = 351 em `required`, 95 em `explicitSkip`; sha
+  // repinado na juncao.
+  total: 446,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -636,11 +639,13 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
   // 99Food (14/11/2026): +1 required (pedidos do cliente na loja,
   // PUT merchant/customer-requests); 443 + 1 = 444 em `total`; sha repinado.
-  required: 350,
+  // 99Food (14/11/2026): +1 required (envio do cardapio, POST
+  // merchant/menu-upload); 444 + 1 = 445 em `total`; sha repinado.
+  required: 351,
   explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '1ae406181829ecf7343a03f57667ba896c1ee9ac98257ca59991da5c2aeac62a',
+  sha256: '426d3175f1a9f645f9ea861ba681e9348c6b21ca03ef3bbfca8fec2420665003',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -1017,6 +1022,8 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /channel-shipping/requests': 'channel-shipping.request',
   'POST /integrations/connections/:publicId/merchant/interruptions':
     'channel-merchant.create-interruption',
+  'POST /integrations/connections/:publicId/merchant/menu-upload':
+    'channel-merchant.menu-upload',
   'PUT /integrations/connections/:publicId/merchant/customer-requests':
     'channel-merchant.customer-requests',
   'PUT /integrations/connections/:publicId/merchant/opening-hours':

@@ -42,6 +42,7 @@ import {
   MERCHANT_LIST_MAX_SIZE,
   WEEK_DAYS,
 } from './channel-merchant.service';
+import { NinetyNineFoodMenuService } from './ninetynine-food-menu.service';
 
 /**
  * Query do cadastro: releitura forcada + PAGINACAO (29/08/2026).
@@ -164,7 +165,46 @@ export class SaveOpeningHoursDto {
 @Controller('integrations')
 @RequireTransactionalMutations('channel-merchant')
 export class ChannelMerchantController {
-  constructor(private readonly merchant: ChannelMerchantService) {}
+  constructor(
+    private readonly merchant: ChannelMerchantService,
+    private readonly ninetyNineFoodMenu: NinetyNineFoodMenuService,
+  ) {}
+
+  /** Previa do cardapio que subiria para a 99Food (sem rede). */
+  @Get('connections/:publicId/merchant/menu-upload')
+  @RequirePermissions('settings.view')
+  menuUploadPreview(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    return this.ninetyNineFoodMenu.preview(user, publicId);
+  }
+
+  /** Envia o cardapio INTEIRO a 99Food e grava o vinculo produto <-> item. */
+  @Post('connections/:publicId/merchant/menu-upload')
+  @HttpCode(202)
+  @RequireIdempotency({
+    scope: 'channel-merchant.menu-upload',
+    execution: 'domain',
+  })
+  @RequirePermissions('settings.manage')
+  menuUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    return this.ninetyNineFoodMenu.upload(user, publicId);
+  }
+
+  /** Andamento da tarefa de envio do cardapio. */
+  @Get('connections/:publicId/merchant/menu-upload/:taskId')
+  @RequirePermissions('settings.view')
+  menuUploadTask(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Param('taskId') taskId: string,
+  ) {
+    return this.ninetyNineFoodMenu.task(user, publicId, taskId);
+  }
 
   /**
    * Status por operacao (cache 30s no servico) com validations explicaveis.
