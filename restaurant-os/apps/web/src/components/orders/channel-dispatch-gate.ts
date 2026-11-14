@@ -107,8 +107,10 @@ export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolea
     isMarketplaceOrigin(order.origin) &&
     order.channel === "DELIVERY" &&
     !isPartnerDelivery(input.deliveredBy) &&
-    order.status !== "DRAFT" &&
-    order.status !== "CANCELLED" &&
+    // So sai o que esta PRONTO (14/11/2026), a mesma regra do servidor
+    // (`isOrderReadyToLeave`): o pedido 6124 do iFood foi despachado ainda em
+    // preparo, a comanda sumiu do passe e a Central recusou a saida.
+    (order.status === "READY" || order.status === "DELIVERED") &&
     !channelOrderDispatched(order) &&
     !channelOrderClosedByPartner(order) &&
     !input.preparationNotDue

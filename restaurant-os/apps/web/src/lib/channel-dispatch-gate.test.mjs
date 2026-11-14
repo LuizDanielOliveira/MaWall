@@ -141,10 +141,20 @@ test("as regras de antes continuam: iFood, entrega, frota propria, aceito, vivo,
   for (const input of negados) {
     assert.equal(canOfferChannelDispatch(input), false, JSON.stringify(input));
   }
-  for (const status of ["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"]) {
+  for (const status of ["READY", "DELIVERED"]) {
     assert.equal(
       canOfferChannelDispatch({ ...permitido, order: pedido({ status }) }),
       true,
+      status,
+    );
+  }
+});
+
+test("o pedido 6124: ainda na cozinha, o iFood nao oferece 'Saiu para entrega'", () => {
+  for (const status of ["SENT", "IN_PREPARATION", "PARTIALLY_READY"]) {
+    assert.equal(
+      canOfferChannelDispatch({ ...permitido, order: pedido({ status }) }),
+      false,
       status,
     );
   }
