@@ -703,15 +703,15 @@ export function OrderDetailPanel({
   }, [orderId]);
   // A comanda imprime a cada pedido ESCOLHIDO (Onda 3, decisao A10).
   const sheetRef = useComandaPrint<HTMLDivElement>(orderId);
-  const isIfoodOrder = order?.origin === "IFOOD";
   // Marketplace (iFood ou 99Food): o parceiro e dono do ciclo do pedido.
-  // `isIfoodOrder` continua so para o que e do iFood de verdade (lista de
-  // motivos de recusa, cancelamento no parceiro, rastreio do entregador).
   const isMarketplaceOrder = isMarketplaceOrigin(order?.origin);
-  // A recusa e o cancelamento da 99Food pedem um motivo da lista DELA, que o
-  // painel ainda nao oferece. Sem isso o botao levaria a um erro com o prazo
-  // de aceite correndo; ate la o pedido da 99Food so se aceita daqui.
-  const partnerRejectUnsupported = order?.origin === "NINETYNINE_FOOD";
+  // Recusa e cancelamento NO PARCEIRO exigem um motivo da lista dele, para
+  // todo marketplace (iFood e 99Food). Para o iFood e o mesmo que
+  // `isIfoodOrder`. Na 99Food o motivo 1080 ("Outro motivo") exige texto: o
+  // portal dela pede que nunca va em branco.
+  const usesPartnerReasons = isMarketplaceOrder;
+  const partnerReasonNeedsDetail =
+    order?.origin === "NINETYNINE_FOOD" && rejectCode === "1080";
   // "Canal" aqui significa marketplace COM vinculo (ChannelOrderLink) — hoje,
   // so o iFood. PUBLIC_LINK e a loja propria: por desenho nao existe vinculo e
   // o GET /channel-orders/:id/logistics responde 404 — consultar pintaria um
@@ -808,7 +808,7 @@ export function OrderDetailPanel({
     // isto a tela pedia a lista, recebia 403 e mostrava "nao foi possivel
     // carregar os motivos" com um "Tentar de novo" que nunca funcionaria.
     enabled:
-      Boolean(token && orderId) && isIfoodOrder && showReject && canCancel,
+      Boolean(token && orderId) && usesPartnerReasons && showReject && canCancel,
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
@@ -1528,7 +1528,7 @@ export function OrderDetailPanel({
   const canCancelOnPartner =
     channelCommandAuthorityKnown &&
     canCancel &&
-    isIfoodOrder &&
+    usesPartnerReasons &&
     CHANNEL_CANCELLABLE_STATUSES.has(order.status);
 
   // O cancelamento GENERICO nunca aparece para pedido do iFood: ele cancela so
@@ -1572,6 +1572,7 @@ export function OrderDetailPanel({
     const chosen = cancellationReasons.find((item) => item.code === rejectCode);
     if (!chosen) return;
     const detail = rejectDetail.trim();
+    if (partnerReasonNeedsDetail && detail.length < 3) return;
     const reasonText = (detail.length >= 3 ? detail : chosen.description).slice(
       0,
       200,
@@ -1588,12 +1589,13 @@ export function OrderDetailPanel({
     // Recusa de pedido do iFood EXIGE um codigo da lista dinamica do parceiro
     // (recusar la e requestCancellation); o texto livre e detalhe opcional.
     // Sem vinculo com codigos (link publico), o motivo livre continua bastando.
-    if (isIfoodOrder) {
+    if (usesPartnerReasons) {
       const chosen = cancellationReasons.find(
         (item) => item.code === rejectCode,
       );
       if (!chosen) return;
       const detail = rejectDetail.trim();
+      if (partnerReasonNeedsDetail && detail.length < 3) return;
       const reasonText = (
         detail.length >= 3 ? detail : chosen.description
       ).slice(0, 200);
@@ -2698,7 +2700,13 @@ export function OrderDetailPanel({
                     onClick={() => void confirmChannelCancellation()}
                     // Sem codigo da lista nao ha cancelamento valido no parceiro
                     // (o backend responderia 400 CHANNEL_CANCELLATION_CODE_REQUIRED).
-                    disabled={!canCancel || cancelling || rejectCode === null}
+                    disabled={
+                      !canCancel ||
+                      cancelling ||
+                      rejectCode === null ||
+                      (partnerReasonNeedsDetail &&
+                        rejectDetail.trim().length < 3)
+                    }
                   >
                     {cancelling
                       ? t("orders.review.cancelOnPartnerSending")
@@ -3557,7 +3565,7 @@ export function OrderDetailPanel({
 
                 {showReject && canCancel ? (
                   <div className="order-review-reject">
-                    {isIfoodOrder ? (
+                    {usesPartnerReasons ? (
                       ifoodReasonPicker
                     ) : (
                       <>
@@ -3586,8 +3594,10 @@ export function OrderDetailPanel({
                         disabled={
                           !canCancel ||
                           reviewing ||
-                          (isIfoodOrder
-                            ? rejectCode === null
+                          (usesPartnerReasons
+                            ? rejectCode === null ||
+                              (partnerReasonNeedsDetail &&
+                                rejectDetail.trim().length < 3)
                             : rejectReason.trim().length < 3)
                         }
                       >
@@ -3631,7 +3641,7 @@ export function OrderDetailPanel({
                     {/* Recusar exige `order.item.cancel` no backend (a rota E a
                         lista de motivos). Sem a permissao o botao simplesmente nao
                         existe — oferece-lo levava a um 403 com o SLA correndo. */}
-                    {canCancel && !partnerRejectUnsupported && (
+                    {canCancel && (
                       <button
                         className="ros-button is-ghost ds-btn ds-btn-secondary ds-btn-md"
                         data-focus-return="reject"

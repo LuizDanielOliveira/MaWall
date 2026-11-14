@@ -164,17 +164,19 @@ test("recusar e responder disputa pedem a permissao que o backend cobra", () => 
   assert.ok(
     has(
       orderPanel,
-      "Boolean(token && orderId) && isIfoodOrder && showReject && canCancel,",
+      "Boolean(token && orderId) && usesPartnerReasons && showReject && canCancel,",
     ),
     "a lista de motivos nao pode ser pedida por quem levaria 403",
   );
-  // A recusa da 99Food pede um motivo da lista DELA, que o painel ainda nao
-  // oferece: o botao some para ela, e continua igual para o iFood.
-  assert.ok(has(orderPanel, "{canCancel && !partnerRejectUnsupported && ("));
+  // A recusa existe para todo marketplace: a 99Food tambem tem lista de
+  // motivos (fixa no adapter, porque ela nao expoe uma por API). Na 99Food,
+  // "Outro motivo" (1080) so segue com texto.
+  assert.ok(has(orderPanel, "{canCancel && ("));
+  assert.ok(!has(orderPanel, "partnerRejectUnsupported"));
   assert.ok(
     has(
       orderPanel,
-      'const partnerRejectUnsupported = order?.origin === "NINETYNINE_FOOD";',
+      'order?.origin === "NINETYNINE_FOOD" && rejectCode === "1080";',
     ),
   );
   assert.ok(has(orderPanel, "{!canCancel ? ("));

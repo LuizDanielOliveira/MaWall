@@ -24,6 +24,7 @@ import type { CommandOutcome } from '../provider-command-journal';
 import { FetchHttpTransport } from './fetch-http.transport';
 import {
   NINETYNINE_FOOD_CANCEL_REASON_IDS,
+  NINETYNINE_FOOD_CANCEL_REASONS,
   NINETYNINE_FOOD_PROVIDER,
   NINETYNINE_FOOD_SIGNATURE_HEADER,
   ninetyNineFoodWebhookSignatureMatches,
@@ -67,6 +68,7 @@ const PATH = {
   orderCancel: '/v1/order/order/cancel',
   orderReady: '/v1/order/order/ready',
   orderDelivered: '/v1/order/order/delivered',
+  verifyDeliveryCode: '/v1/order/selfdelivery/verifyDeliveryCode',
 } as const;
 
 /**
@@ -197,6 +199,73 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     @Optional()
     private readonly now: () => number = () => Date.now(),
   ) {}
+
+  /**
+   * Motivos de cancelamento para o modal de recusa/cancelamento.
+   *
+   * Lista fixa porque a 99Food nao expoe uma por API (ver
+   * `NINETYNINE_FOOD_CANCEL_REASONS`). Nenhuma chamada de rede.
+   */
+  fetchCancellationReasons(): Promise<
+    Array<{ code: string; description: string }>
+  > {
+    return Promise.resolve(
+      NINETYNINE_FOOD_CANCEL_REASONS.map((reason) => ({
+        code: String(reason.id),
+        description: reason.selfDeliveryOnly
+          ? `${reason.description} (so entrega propria)`
+          : reason.description,
+      })),
+    );
+  }
+
+  /**
+   * Codigo de ENTREGA ditado pelo cliente (entrega propria). Com o codigo
+   * certo a 99Food conclui o pedido (status 600) — quem chama nao manda
+   * "entregue" em cima.
+   *
+   * Codigo errado volta como `errno` diferente de zero: e resposta, nao falha
+   * (`valid: false`). Rede, porta ou corpo ilegivel LANCAM: inventar `false`
+   * negaria uma entrega legitima na porta, e a rota ja transforma o erro em
+   * "tente de novo".
+   */
+  async verifyDeliveryCode(
+    context: AdapterContext,
+    externalId: string,
+    code: string,
+  ): Promise<{ valid: boolean }> {
+    const informed = typeof code === 'string' ? code.trim() : '';
+    if (!/^[0-9]{1,32}$/.test(externalId) || !/^[0-9]{1,9}$/.test(informed)) {
+      return { valid: false };
+    }
+    const params = {
+      order_id: rawInteger(externalId),
+      delivery_code: Number(informed),
+    };
+    let result = await this.authedCall(
+      context,
+      'POST',
+      PATH.verifyDeliveryCode,
+      params,
+      false,
+    );
+    if (isTokenRejected(result)) {
+      result = await this.authedCall(
+        context,
+        'POST',
+        PATH.verifyDeliveryCode,
+        params,
+        true,
+      );
+    }
+    if (result.kind === 'OK') return { valid: true };
+    if (result.kind === 'API_ERROR') return { valid: false };
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_DELIVERY_CODE_UNAVAILABLE',
+      `Codigo de entrega do pedido ${externalId} nao conferido (${describeResult(result)}).`,
+      true,
+    );
+  }
 
   async testConnection(context: AdapterContext): Promise<AdapterHealth> {
     try {
@@ -774,7 +843,12 @@ function cancelReasonId(payload?: Record<string, unknown>): number | null {
 }
 
 function cancelReasonText(payload?: Record<string, unknown>): string | null {
-  const value = text(payload?.reason) ?? text(payload?.details);
+  // `description` e o texto que o operador escreveu na recusa/cancelamento
+  // (`channel-order-review`: `{ code, description }`).
+  const value =
+    text(payload?.reason) ??
+    text(payload?.description) ??
+    text(payload?.details);
   return value ? value.slice(0, 255) : null;
 }
 

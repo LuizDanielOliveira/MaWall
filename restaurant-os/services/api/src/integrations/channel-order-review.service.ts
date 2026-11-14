@@ -107,6 +107,7 @@ import {
 } from './integration-authority';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
 import {
+  isChannelOrderOrigin,
   isPartnerDelivery,
   partnerDeliveryLabel,
 } from '../orders/channel-origin';
@@ -1492,13 +1493,14 @@ export class ChannelOrderReviewService {
       },
     });
     if (!order) throw new NotFoundException('Pedido nao encontrado.');
-    // So o pedido do iFood COM vinculo tem para quem pedir o cancelamento. O
-    // link publico e o pedido interno continuam no cancelamento generico.
-    if (order.origin !== OrderOrigin.IFOOD || !order.channelLink) {
+    // So o pedido de marketplace (iFood, 99Food) COM vinculo tem para quem
+    // pedir o cancelamento. O link publico e o pedido interno continuam no
+    // cancelamento generico.
+    if (!isChannelOrderOrigin(order.origin) || !order.channelLink) {
       throw new BadRequestException({
         code: 'CHANNEL_CANCEL_NOT_PARTNER_ORDER',
         message:
-          'Este pedido nao tem vinculo com o iFood; use o cancelamento normal.',
+          'Este pedido nao tem vinculo com um aplicativo de entrega; use o cancelamento normal.',
       });
     }
     // Rascunho e decisao, nao cancelamento: a recusa e o caminho — e ela que

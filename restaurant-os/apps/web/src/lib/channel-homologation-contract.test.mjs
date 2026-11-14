@@ -231,11 +231,14 @@ test("dispute ACCEPT reasons are the partner's list too — never a table in the
 });
 
 test("an iFood rejection requires a partner code; the public link keeps free text", () => {
-  // O botao trava sem codigo escolhido (iFood) ou sem motivo >= 3 (link).
+  // O botao trava sem codigo escolhido (marketplace: iFood e 99Food) ou sem
+  // motivo >= 3 (link). `usesPartnerReasons` e `isMarketplaceOrder`, que para
+  // o iFood responde o mesmo que `origin === "IFOOD"` (channel-origin.test).
   assert.match(
     detailPanel,
-    /\(isIfoodOrder\s*\?\s*rejectCode === null\s*:\s*rejectReason\.trim\(\)\.length < 3\)/,
+    /\(usesPartnerReasons\s*\?\s*rejectCode === null \|\|[\s\S]{0,400}?:\s*rejectReason\.trim\(\)\.length < 3\)/,
   );
+  assert.match(detailPanel, /const usesPartnerReasons = isMarketplaceOrder;/);
   // E o que sobe carrega o code exato que o parceiro devolveu.
   assert.match(detailPanel, /onReject\(reasonText, chosen\.code\)/);
   assert.match(
@@ -675,7 +678,7 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
   // Sem codigo escolhido o botao trava.
   assert.match(
     detailPanel,
-    /disabled=\{!canCancel \|\| cancelling \|\| rejectCode === null\}/,
+    /disabled=\{\s*!canCancel \|\|\s*cancelling \|\|\s*rejectCode === null \|\|\s*\(partnerReasonNeedsDetail &&\s*rejectDetail\.trim\(\)\.length < 3\)\s*\}/,
   );
   // A lista e consultada a cada abertura: os motivos validos para o pedido
   // aceito nao sao os do rascunho.
