@@ -531,21 +531,23 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
       const orderScope = capturedWhere.order as {
         OR: [
           {
-            origin: { not: string };
+            origin: { notIn: string[] };
             OR: [
               { session: { bill: Record<string, unknown> } },
               { bill: Record<string, unknown> },
             ];
           },
-          { origin: string; createdAt: unknown },
+          { origin: { in: string[] }; createdAt: unknown },
         ];
       };
-      const [comConta, ifood] = orderScope.OR;
+      // Marketplace (iFood e 99Food) corta pela criacao: os dois nao fecham
+      // conta aqui. O resto continua pela conta fechada.
+      const [comConta, marketplace] = orderScope.OR;
       expect(comConta.OR[0].session.bill.closedAt).toBeDefined();
       expect(comConta.OR[1].bill.closedAt).toBeDefined();
-      expect(comConta.origin.not).toBe('IFOOD');
-      expect(ifood.origin).toBe('IFOOD');
-      expect(ifood.createdAt).toBeDefined();
+      expect(comConta.origin.notIn).toEqual(['IFOOD', 'NINETYNINE_FOOD']);
+      expect(marketplace.origin.in).toEqual(['IFOOD', 'NINETYNINE_FOOD']);
+      expect(marketplace.createdAt).toBeDefined();
     });
 
     it('(2) prato sem receita entra em products() e em NADA no razão do estoque', async () => {
