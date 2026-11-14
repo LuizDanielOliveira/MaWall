@@ -319,7 +319,7 @@ export type FocusTarget = string | readonly string[];
  * A primeira escolha da montagem (B1): a opcao marcada (ou a primeira) do
  * primeiro grupo visivel; sem grupos, o "Adicionar"; esperando o detalhe, a
  * propria montagem (`[data-wait]`, `tabIndex=-1`); com o detalhe que falhou,
- * o "Voltar".
+ * o "Voltar" (a folha leva ao "Tentar de novo" por conta propria).
  */
 export const BUILD_FOCUS: FocusTarget = [
   // A folha da montagem (>= 1280 px): o campo do sabor, como o prototipo; sem

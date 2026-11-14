@@ -176,8 +176,8 @@ export function Builder() {
     if (!active || active === document.body || active.id === "np-build-back" || active.matches(".np-build")) focus(BUILD_FOCUS);
   }, [shown, focus]);
   // O detalhe falhou: a montagem deixa de ser focavel (sem `data-wait`) e o
-  // foco que esperava nela (ou caiu no body) iria se perder. Vai ao "Voltar",
-  // como na folha da Comanda viva; o "Tentar de novo" fica ao lado.
+  // foco que esperava nela (ou caiu no body) iria se perder. Vai ao "Voltar";
+  // o "Tentar de novo" fica ao lado (a folha da Comanda viva vai a ele).
   const failed = !detail && detailQuery.isError;
   useEffect(() => {
     if (!failed) return;

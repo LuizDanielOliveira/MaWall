@@ -174,7 +174,7 @@ test("B1: detalhe atrasado: o foco espera na montagem (nunca no Voltar) e vai a 
   await view.unmount();
 });
 
-test("B1: detalhe que falha: o foco que esperava na montagem vai ao Voltar (nunca fica perdido nem no body)", async () => {
+test("B1: detalhe que falha: o foco que esperava na montagem vai ao Tentar de novo (folha) ou ao Voltar (montagem antiga), nunca ao body", async () => {
   const np = setupNovoPedido({
     products: SO_REFERENCIA,
     productDetail: async () => {
@@ -188,7 +188,10 @@ test("B1: detalhe que falha: o foco que esperava na montagem vai ao Voltar (nunc
   await settle(60);
   assert.ok(focused() === builder(), "esperando o detalhe, o foco nao ficou na propria montagem");
   await waitFor(() => !builder()?.hasAttribute("data-wait"), "a montagem continuou esperando depois da falha");
-  await waitFor(() => focused()?.id === "np-build-back", "com o detalhe que falhou o foco nao foi ao Voltar");
+  // A folha (>= 1280) leva ao "Tentar de novo", como a barreira do pedaco preguicoso;
+  // a montagem antiga, ao Voltar (o "Tentar de novo" ao lado).
+  const alvo = DESENHO_NOVO ? "npm-retry" : "np-build-back";
+  await waitFor(() => focused()?.id === alvo, `com o detalhe que falhou o foco nao foi a ${alvo}`);
   assert.ok(focused() !== document.body);
   // A montagem antiga diz o erro e oferece o "Tentar de novo" ao lado.
   if (!DESENHO_NOVO) assert.match(builder().textContent, /novoPedido\.build\.error[\s\S]*novoPedido\.build\.retry/);

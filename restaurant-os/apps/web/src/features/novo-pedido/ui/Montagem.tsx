@@ -186,6 +186,9 @@ export function Montagem() {
   // (`tabIndex=-1`, o "Voltar" nunca e o alvo) e vai a primeira escolha assim
   // que ela existe. Quem andou com o Tab nesse meio fica onde esta.
   const waiting = !detail && !boardGroup && !detailQuery.isError;
+  // O detalhe falhou (com ou sem o grupo da lista): a folha diz o erro com
+  // "Tentar de novo" e "Voltar"; nada se escolhe nem se adiciona.
+  const failed = !detail && detailQuery.isError;
   const { focus: focusTo } = np.act;
   const waited = useRef(false);
   useEffect(() => {
@@ -195,9 +198,27 @@ export function Montagem() {
     }
     if (!waited.current) return;
     waited.current = false;
+    // A espera acabou em erro: o efeito abaixo leva o foco ao "Tentar de novo".
+    if (failed) return;
     const active = document.activeElement;
     if (!active || active === document.body || active.matches(".npm")) focusTo(BUILD_FOCUS);
-  }, [waiting, focusTo]);
+  }, [waiting, failed, focusTo]);
+  // O foco que esperava na folha (ou caiu no body) vai ao "Tentar de novo",
+  // como na barreira do pedaco preguicoso; quando o detalhe chega depois dele,
+  // a primeira escolha. Quem andou com o Tab fica onde esta.
+  const wasFailed = useRef(false);
+  useEffect(() => {
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active.matches(".npm");
+    if (failed) {
+      wasFailed.current = true;
+      if (lost) focusTo("#npm-retry");
+      return;
+    }
+    if (!wasFailed.current) return;
+    wasFailed.current = false;
+    if (lost) focusTo(BUILD_FOCUS);
+  }, [failed, focusTo]);
   const others = groups.filter((group) => group !== boardGroup);
   const style = boardGroup && !halves ? groupStyle(boardGroup) : "radio";
   // A regra do grupo principal ao lado da contagem ("obrigatorio · escolha 1",
@@ -456,7 +477,11 @@ export function Montagem() {
             ? t("novoPedido.build.missFlavor")
             : t("novoPedido.build.missHalf", { n: item.half + 1 })
           : groupLabel(item.group.name);
-    if (hint) {
+    if (failed) {
+      // O detalhe falhou: nunca "pronto" (o Adicionar nao adiciona).
+      l1 = t("novoPedido.quadro.loadError");
+      tone = "erro";
+    } else if (hint) {
       l1 =
         hint.kind === "text"
           ? hint.text
@@ -905,6 +930,22 @@ export function Montagem() {
     );
   };
 
+  // O erro do detalhe: na lista do grupo principal ou, com o grupo so como
+  // referencia (sem lista), no lugar dela. Os textos da barreira da montagem.
+  const failBox = failed ? (
+    <div className="npm-err" role="alert">
+      <AlertTriangle size={20} aria-hidden="true" />
+      <span>{t("novoPedido.quadro.loadError")}</span>
+      <button type="button" className="np-btn" data-v="ghost" id="npm-fail-back" onClick={np.act.cancelBuild}>
+        <ChevronLeft size={16} aria-hidden="true" />
+        {t("novoPedido.conferir.back")}
+      </button>
+      <button type="button" className="np-btn" data-v="ghost" id="npm-retry" onClick={() => void detailQuery.refetch()}>
+        <RotateCcw size={16} aria-hidden="true" />
+        {t("novoPedido.quadro.retry")}
+      </button>
+    </div>
+  ) : null;
   const shownOptions = hits ? boardOptions.filter((option) => hits.has(option.id)) : boardOptions;
   const list = boardGroup ? (
     <div
@@ -918,16 +959,7 @@ export function Montagem() {
         if (event.key.startsWith("Arrow")) arrowMove(event);
       }}
     >
-      {detailQuery.isError && !detail ? (
-        <div className="npm-err" role="alert">
-          <AlertTriangle size={20} aria-hidden="true" />
-          <span>{t("novoPedido.quadro.loadError")}</span>
-          <button type="button" className="np-btn" data-v="ghost" id="npm-retry" onClick={() => void detailQuery.refetch()}>
-            <RotateCcw size={16} aria-hidden="true" />
-            {t("novoPedido.quadro.retry")}
-          </button>
-        </div>
-      ) : loading ? (
+      {failBox ?? (loading ? (
         boardOptions.map((option) => (
           <div className="npm-fc npm-skel" key={option.id} aria-hidden="true">
             <span className="npm-ph" />
@@ -941,9 +973,11 @@ export function Montagem() {
         shownOptions.map(card)
       ) : (
         <p className="npm-none">{t("novoPedido.quadro.noneFound", { q: query.trim() })}</p>
-      )}
+      ))}
     </div>
-  ) : null;
+  ) : (
+    failBox
+  );
 
   const xtras = others.map((group) => {
     const isSize = Boolean(pizza?.size && group.id === pizza.size.id);
