@@ -5200,13 +5200,6 @@ export type OrdersQuery = {
   cursor?: string;
 };
 
-/** Previa/resultado do envio do cardapio a 99Food. */
-export type NinetyNineFoodMenuSummary = {
-  items: number;
-  categories: number;
-  skipped: Array<{ productId: string; name: string; reason: string }>;
-};
-
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
   "status" | "origin" | "originGroup" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
@@ -13037,48 +13030,6 @@ export const api = {
    * obrigatorio. O SERVIDOR monta start/end — relogio do navegador nao entra
    * na janela da pausa. 409 = ja existe pausa sobreposta.
    */
-  /**
-   * Pedidos de cancelamento/reembolso do CLIENTE: a loja decide (ligado) ou o
-   * atendimento do parceiro decide (desligado). Hoje so a 99Food.
-   */
-  /** Link para a loja autorizar o MaWall na 99Food (autoatendimento). */
-  merchantAuthorizationUrl(token: string, publicId: string) {
-    return apiFetch<{ url: string }>(
-      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/authorization-url`,
-      { token },
-    );
-  },
-  /** Previa do cardapio que subiria para a 99Food (sem rede). */
-  ninetyNineFoodMenuPreview(token: string, publicId: string) {
-    return apiFetch<NinetyNineFoodMenuSummary>(
-      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/menu-upload`,
-      { token },
-    );
-  },
-  /** Envia o cardapio inteiro; a 99Food processa em segundo plano. */
-  uploadNinetyNineFoodMenu(token: string, publicId: string) {
-    return apiFetch<NinetyNineFoodMenuSummary & { taskId: string | null; linked: number }>(
-      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/menu-upload`,
-      { method: "POST", token },
-    );
-  },
-  /** Andamento: 0 esperando, 1 ok, 2 falhou, 3 vai repetir, 4 rodando. */
-  ninetyNineFoodMenuTask(token: string, publicId: string, taskId: string) {
-    return apiFetch<{ taskId: string; status: number | null; message: string | null }>(
-      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/menu-upload/${encodeURIComponent(taskId)}`,
-      { token },
-    );
-  },
-  setMerchantCustomerRequests(
-    token: string,
-    publicId: string,
-    body: { cancel: boolean; refund: boolean },
-  ) {
-    return apiFetch<{ cancel: boolean; refund: boolean }>(
-      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/customer-requests`,
-      { method: "PUT", token, body },
-    );
-  },
   createMerchantInterruption(
     token: string,
     publicId: string,
