@@ -1245,6 +1245,15 @@ const enUSIntegrations: IntegrationsResource = {
           saturday: "Saturday",
           sunday: "Sunday",
         },
+        storeAuthorization: {
+          title: "Authorize the store on 99Food",
+          hint: "For 99Food to send a real store's orders here, the store's 99Food admin must authorize MaWall. Generate the link, open it with the store admin login and pick the right store (picking the wrong one links the wrong store's orders).",
+          generate: "Generate authorization link",
+          generating: "Generating…",
+          open: "Open link",
+          copy: "Copy link",
+          copied: "Link copied.",
+        },
         menuUpload: {
           title: "Menu on 99Food",
           hint: "Sends this branch's whole menu. Each item carries this product's code, so orders match products by themselves. Photos are not sent (99Food only accepts images uploaded through it).",

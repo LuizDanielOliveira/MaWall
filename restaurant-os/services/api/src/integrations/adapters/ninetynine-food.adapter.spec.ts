@@ -17,6 +17,7 @@ import {
 import {
   NinetyNineFoodAdapter,
   jsonBody,
+  menuTaskIdOf,
   orderRecord,
   readCredentials,
 } from './ninetynine-food.adapter';
@@ -733,6 +734,40 @@ describe('NinetyNineFoodAdapter', () => {
         status: 1,
         message: 'success',
       });
+    });
+  });
+
+  describe('autorizacao da loja e tarefa do cardapio', () => {
+    it('pede o link com app_id cru e o AppShopID, sem token', async () => {
+      const { adapter, transport } = harness({
+        '/auth/authorizationpage/getUrl': [
+          ok({ url: 'https://merchant.99app.com/pt-BR/manager/app-authorize' }),
+        ],
+      });
+      await expect(adapter.authorizationUrl(context)).resolves.toEqual({
+        url: 'https://merchant.99app.com/pt-BR/manager/app-authorize',
+      });
+      expect(transport.calls).toHaveLength(1);
+      expect(transport.calls[0].body).toBe(
+        '{"app_id":5764607720542439624,"app_shop_id":"mawall-teste-001"}',
+      );
+    });
+
+    it('recusa da 99Food no link vira erro com o motivo', async () => {
+      const { adapter } = harness({
+        '/auth/authorizationpage/getUrl': [errno(110006, 'Get app error')],
+      });
+      await expect(adapter.authorizationUrl(context)).rejects.toMatchObject({
+        code: 'NINETYNINE_FOOD_AUTHORIZATION_URL_ERRNO_110006',
+      });
+    });
+
+    it('acha o numero da tarefa em objeto, lista ou embrulhado', () => {
+      expect(menuTaskIdOf({ taskID: 'T-1' })).toBe('T-1');
+      expect(menuTaskIdOf([{ taskId: '42' }])).toBe('42');
+      expect(menuTaskIdOf({ taskInfo: { task_id: 'X9' } })).toBe('X9');
+      expect(menuTaskIdOf({ outra: 1 })).toBeNull();
+      expect(menuTaskIdOf(null)).toBeNull();
     });
   });
 

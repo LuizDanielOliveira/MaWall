@@ -2981,6 +2981,10 @@ export function ChannelMerchantPanel({
     onError,
   });
   const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
+  const authorizationLink = useMutation({
+    mutationFn: () => api.merchantAuthorizationUrl(token, connection.publicId),
+    onError,
+  });
   const menuPreview = useQuery({
     queryKey: ["integrations", connection.publicId, "99food-menu-preview"],
     queryFn: () => api.ninetyNineFoodMenuPreview(token, connection.publicId),
@@ -3868,6 +3872,58 @@ export function ChannelMerchantPanel({
           </ul>
         )}
       </div>
+
+      {/* ----------------------- autorizacao da loja (99Food) */}
+      {ninetyNineFood && (
+        <div className="integration-merchant-pause">
+          <div className="integration-merchant-blockhead">
+            <strong>
+              {t("integrations.center.merchant.storeAuthorization.title")}
+            </strong>
+          </div>
+          <p className="integration-merchant-nopause">
+            {t("integrations.center.merchant.storeAuthorization.hint")}
+          </p>
+          {authorizationLink.data?.url && (
+            <p>
+              <a
+                href={authorizationLink.data.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("integrations.center.merchant.storeAuthorization.open")}
+              </a>{" "}
+              <button
+                type="button"
+                className="cust-ghost"
+                onClick={() => {
+                  void navigator.clipboard
+                    ?.writeText(authorizationLink.data?.url ?? "")
+                    .then(() =>
+                      onNotice(
+                        t("integrations.center.merchant.storeAuthorization.copied"),
+                      ),
+                    );
+                }}
+              >
+                {t("integrations.center.merchant.storeAuthorization.copy")}
+              </button>
+            </p>
+          )}
+          <div className="integration-merchant-pause-actions">
+            <button
+              type="button"
+              className="cust-primary"
+              onClick={() => authorizationLink.mutate()}
+              disabled={authorizationLink.isPending}
+            >
+              {authorizationLink.isPending
+                ? t("integrations.center.merchant.storeAuthorization.generating")
+                : t("integrations.center.merchant.storeAuthorization.generate")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ------------------------------------ cardapio (99Food) */}
       {ninetyNineFood && (

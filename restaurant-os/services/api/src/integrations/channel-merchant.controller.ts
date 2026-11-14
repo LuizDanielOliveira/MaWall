@@ -170,6 +170,19 @@ export class ChannelMerchantController {
     private readonly ninetyNineFoodMenu: NinetyNineFoodMenuService,
   ) {}
 
+  /**
+   * Link de autoatendimento para a loja autorizar o MaWall no parceiro.
+   * `settings.manage`: e o passo que liga uma loja real a esta conexao.
+   */
+  @Get('connections/:publicId/merchant/authorization-url')
+  @RequirePermissions('settings.manage')
+  authorizationUrl(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ) {
+    return this.merchant.authorizationUrl(user, publicId);
+  }
+
   /** Previa do cardapio que subiria para a 99Food (sem rede). */
   @Get('connections/:publicId/merchant/menu-upload')
   @RequirePermissions('settings.view')
