@@ -73,6 +73,8 @@ const PATH = {
   shopDetail: '/v1/shop/shop/detail',
   shopSetStatus: '/v1/shop/shop/setStatus',
   shopApplySet: '/v1/shop/apply/set',
+  menuUpload: '/v1/item/item/uploadV2',
+  menuTask: '/v1/item/item/getMenuTaskInfo',
   verifyDeliveryCode: '/v1/order/selfdelivery/verifyDeliveryCode',
 } as const;
 
@@ -162,8 +164,9 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
 
   readonly manifest: IntegrationProviderManifest = {
     displayName: '99Food',
-    // `store`: estado da loja, fechar e reabrir (Set Store Status). `catalog`
-    // entra quando o envio de cardapio for escrito.
+    // `store`: estado da loja, fechar e reabrir (Set Store Status). O envio
+    // do cardapio mora no painel da loja (envio inteiro, sem o fluxo de
+    // publicacao do iFood), por isso nao declara `catalog`.
     capabilities: ['orders', 'store', 'activity', 'health', 'settings'],
     setupSchema: {
       version: 1,
@@ -335,6 +338,90 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     );
   }
 
+  // ===== cardapio =====
+
+  /**
+   * Envia o cardapio INTEIRO (uploadV2): a 99Food responde na hora com uma
+   * tarefa e processa em segundo plano. O resultado se le em `menuTask`.
+   */
+  async uploadMenu(
+    context: AdapterContext,
+    menu: { menus: unknown[]; categories: unknown[]; items: unknown[] },
+  ): Promise<{ taskId: string | null }> {
+    const params = {
+      menus: rawJson(menu.menus),
+      categories: rawJson(menu.categories),
+      items: rawJson(menu.items),
+    };
+    let result = await this.authedCall(
+      context,
+      'POST',
+      PATH.menuUpload,
+      params,
+      false,
+    );
+    if (isTokenRejected(result)) {
+      result = await this.authedCall(
+        context,
+        'POST',
+        PATH.menuUpload,
+        params,
+        true,
+      );
+    }
+    if (result.kind === 'OK') {
+      const data = asRecord(result.data);
+      return {
+        taskId:
+          idText(data?.taskID) ??
+          idText(data?.task_id) ??
+          text(data?.taskID) ??
+          text(data?.task_id),
+      };
+    }
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_MENU_UPLOAD_FAILED',
+      `A 99Food nao aceitou o cardapio (${describeResult(result)}).`,
+      result.kind !== 'API_ERROR',
+    );
+  }
+
+  /** Andamento da tarefa de envio: 0 esperando, 1 ok, 2 falhou, 3 vai repetir, 4 rodando. */
+  async menuTask(
+    context: AdapterContext,
+    taskId: string,
+  ): Promise<{ status: number | null; message: string | null; raw: unknown }> {
+    let result = await this.authedCall(
+      context,
+      'GET',
+      PATH.menuTask,
+      { task_id: taskId },
+      false,
+    );
+    if (isTokenRejected(result)) {
+      result = await this.authedCall(
+        context,
+        'GET',
+        PATH.menuTask,
+        { task_id: taskId },
+        true,
+      );
+    }
+    if (result.kind === 'OK') {
+      const data = asRecord(result.data) ?? {};
+      return {
+        status: typeof data.status === 'number' ? data.status : null,
+        message: text(data.message),
+        raw: data,
+      };
+    }
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_MENU_TASK_UNAVAILABLE',
+      `Andamento do cardapio indisponivel (${describeResult(result)}).`,
+      result.kind !== 'API_ERROR',
+    );
+  }
+
   // ===== loja (painel "Loja" da integracao) =====
 
   /** Ficha da loja na 99Food. */
@@ -468,8 +555,10 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     }
     const shop = result.kind === 'OK' ? asRecord(result.data) : null;
     if (shop) return shop;
+    // O codigo leva o motivo (errno, status HTTP, formato): e ele que o painel
+    // mostra, e "indisponivel" sozinho nao deixa ninguem resolver.
     throw new IntegrationAdapterError(
-      'NINETYNINE_FOOD_SHOP_UNAVAILABLE',
+      `NINETYNINE_FOOD_SHOP_UNAVAILABLE_${failureTag(result)}`,
       `Ficha da loja indisponivel (${describeResult(result)}).`,
       result.kind !== 'API_ERROR',
     );
@@ -478,7 +567,10 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   private async shopWrite(
     context: AdapterContext,
     path: string,
-    params: Record<string, RawInteger | string | number | boolean | null>,
+    params: Record<
+      string,
+      RawInteger | RawJson | string | number | boolean | null
+    >,
   ): Promise<void> {
     const outcome = await this.orderCommand(context, 'POST', path, params);
     if (outcome.kind === 'SUCCESS') return;
@@ -697,7 +789,10 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     method: 'GET' | 'POST',
     path: string,
-    params: Record<string, RawInteger | string | number | boolean | null>,
+    params: Record<
+      string,
+      RawInteger | RawJson | string | number | boolean | null
+    >,
   ): Promise<CommandOutcome> {
     let result = await this.authedCall(context, method, path, params, false);
     if (isTokenRejected(result)) {
@@ -744,7 +839,10 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   private async statusCommand(
     context: AdapterContext,
     path: string,
-    params: Record<string, RawInteger | string | number | boolean | null>,
+    params: Record<
+      string,
+      RawInteger | RawJson | string | number | boolean | null
+    >,
   ): Promise<CommandOutcome> {
     const posted = await this.orderCommand(context, 'POST', path, params);
     if (
@@ -794,7 +892,10 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     method: 'GET' | 'POST',
     path: string,
-    params: Record<string, RawInteger | string | number | boolean | null>,
+    params: Record<
+      string,
+      RawInteger | RawJson | string | number | boolean | null
+    >,
     forceRefresh: boolean,
   ): Promise<ApiResult> {
     const authToken = await this.authToken(context, { forceRefresh });
@@ -938,6 +1039,25 @@ function rawInteger(digits: string): RawInteger {
   return { rawInteger: digits };
 }
 
+/**
+ * JSON ja serializado (listas aninhadas do cardapio), escrito como esta no
+ * corpo. So para valores sem inteiro de 64 bits: os ids do cardapio sao os
+ * uuids do MaWall, texto.
+ */
+type RawJson = { readonly rawJson: string };
+
+function rawJson(value: unknown): RawJson {
+  return { rawJson: JSON.stringify(value) };
+}
+
+function isRawJson(value: unknown): value is RawJson {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    typeof (value as RawJson).rawJson === 'string'
+  );
+}
+
 function isRawInteger(value: unknown): value is RawInteger {
   return (
     !!value &&
@@ -949,25 +1069,38 @@ function isRawInteger(value: unknown): value is RawInteger {
 
 /** Corpo JSON de um objeto raso, com `RawInteger` escrito como numero. */
 export function jsonBody(
-  params: Record<string, RawInteger | string | number | boolean | null>,
+  params: Record<
+    string,
+    RawInteger | RawJson | string | number | boolean | null
+  >,
 ): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(params)) {
     if (value === null || value === undefined) continue;
     parts.push(
-      `${JSON.stringify(key)}:${isRawInteger(value) ? value.rawInteger : JSON.stringify(value)}`,
+      `${JSON.stringify(key)}:${isRawInteger(value) ? value.rawInteger : isRawJson(value) ? value.rawJson : JSON.stringify(value)}`,
     );
   }
   return `{${parts.join(',')}}`;
 }
 
 function queryString(
-  params: Record<string, RawInteger | string | number | boolean | null>,
+  params: Record<
+    string,
+    RawInteger | RawJson | string | number | boolean | null
+  >,
 ): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === null || value === undefined) continue;
-    query.set(key, isRawInteger(value) ? value.rawInteger : String(value));
+    query.set(
+      key,
+      isRawInteger(value)
+        ? value.rawInteger
+        : isRawJson(value)
+          ? value.rawJson
+          : String(value),
+    );
   }
   return query.toString();
 }
@@ -1543,3 +1676,17 @@ const SUB_BIZ_STATUS_LABEL: Readonly<Record<number, string>> = {
   6: 'Loja bloqueada pela 99Food',
   7: 'Fechada pela 99Food (sem entregador)',
 };
+
+/** Motivo curto de uma chamada que nao deu certo, para codigo de erro. */
+function failureTag(result: ApiResult): string {
+  switch (result.kind) {
+    case 'OK':
+      return 'FORMATO';
+    case 'API_ERROR':
+      return `ERRNO_${result.errno}`;
+    case 'HTTP_ERROR':
+      return `HTTP_${result.status}`;
+    case 'UNREADABLE':
+      return 'ILEGIVEL';
+  }
+}

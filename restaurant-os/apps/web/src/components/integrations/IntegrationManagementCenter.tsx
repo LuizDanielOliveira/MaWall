@@ -2980,6 +2980,32 @@ export function ChannelMerchantPanel({
       onNotice(t("integrations.center.merchant.customerRequests.saved")),
     onError,
   });
+  const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
+  const menuPreview = useQuery({
+    queryKey: ["integrations", connection.publicId, "99food-menu-preview"],
+    queryFn: () => api.ninetyNineFoodMenuPreview(token, connection.publicId),
+    enabled: ninetyNineFood,
+    staleTime: 30_000,
+  });
+  const uploadMenu = useMutation({
+    mutationFn: () => api.uploadNinetyNineFoodMenu(token, connection.publicId),
+    onSuccess: (result) => {
+      onNotice(t("integrations.center.merchant.menuUpload.sent"));
+      setMenuTaskId(result.taskId);
+    },
+    onError,
+  });
+  const menuTask = useQuery({
+    queryKey: ["integrations", connection.publicId, "99food-menu-task", menuTaskId],
+    queryFn: () =>
+      api.ninetyNineFoodMenuTask(token, connection.publicId, menuTaskId as string),
+    enabled: ninetyNineFood && menuTaskId !== null,
+    // Ate a 99Food dizer publicado (1) ou recusado (2).
+    refetchInterval: (query) =>
+      query.state.data?.status === 1 || query.state.data?.status === 2
+        ? false
+        : 5_000,
+  });
   const queryClient = useQueryClient();
   const [pauseDraft, setPauseDraft] = useState<{
     minutes: number;
@@ -3839,6 +3865,70 @@ export function ChannelMerchantPanel({
           </ul>
         )}
       </div>
+
+      {/* ------------------------------------ cardapio (99Food) */}
+      {ninetyNineFood && (
+        <div className="integration-merchant-pause">
+          <div className="integration-merchant-blockhead">
+            <strong>{t("integrations.center.merchant.menuUpload.title")}</strong>
+          </div>
+          <p className="integration-merchant-nopause">
+            {t("integrations.center.merchant.menuUpload.hint")}
+          </p>
+          {menuPreview.data && (
+            <>
+              <p>
+                {t("integrations.center.merchant.menuUpload.preview", {
+                  items: menuPreview.data.items,
+                  categories: menuPreview.data.categories,
+                })}
+              </p>
+              {menuPreview.data.skipped.length > 0 && (
+                <>
+                  <p>
+                    {t("integrations.center.merchant.menuUpload.skipped", {
+                      count: menuPreview.data.skipped.length,
+                    })}
+                  </p>
+                  <ul className="integration-merchant-validations">
+                    {menuPreview.data.skipped.slice(0, 20).map((entry) => (
+                      <li key={entry.productId} className="is-off">
+                        <span>
+                          {entry.name} — {entry.reason}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+          {menuTask.data && (
+            <p role="status">
+              {t(
+                `integrations.center.merchant.menuUpload.status${menuTask.data.status ?? 0}`,
+                { message: menuTask.data.message ?? "" },
+              )}
+            </p>
+          )}
+          <div className="integration-merchant-pause-actions">
+            <button
+              type="button"
+              className="cust-primary"
+              onClick={() => uploadMenu.mutate()}
+              disabled={
+                uploadMenu.isPending ||
+                !menuPreview.data ||
+                menuPreview.data.items === 0
+              }
+            >
+              {uploadMenu.isPending
+                ? t("integrations.center.merchant.menuUpload.sending")
+                : t("integrations.center.merchant.menuUpload.send")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* --------------------------- pedidos do cliente (99Food) */}
       {ninetyNineFood && (

@@ -46,6 +46,7 @@ import { ChannelFinanceController } from './channel-finance.controller';
 import { ChannelFinanceService } from './channel-finance.service';
 import { ChannelMerchantController } from './channel-merchant.controller';
 import { ChannelMerchantService } from './channel-merchant.service';
+import { NinetyNineFoodMenuService } from './ninetynine-food-menu.service';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
 import { IntegrationAuthorityController } from './integration-authority.controller';
 import { IntegrationAuthorityPolicyService } from './integration-authority-policy.service';
@@ -134,6 +135,7 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     // para "indisponivel".
     ChannelFinanceService,
     ChannelMerchantService,
+    NinetyNineFoodMenuService,
     // Registrada como CLASSE aqui, nao importada de `BackgroundJobsModule`:
     // aquele modulo importa ESTE, e o import de volta seria ciclo. O estado da
     // lease vive no Postgres, entao uma segunda instancia e inofensiva — a
