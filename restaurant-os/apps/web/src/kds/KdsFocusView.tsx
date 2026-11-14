@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { kdsPartnerTranslator } from "../lib/channel-origin.js";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsStatusRing } from "./KdsFocusBits";
@@ -752,10 +753,10 @@ function FocusPassOrder({
               >
                 <BellRing size={16} aria-hidden="true" />
                 {signalled
-                  ? t("kds.pass.channelReadyDone")
+                  ? kdsPartnerTranslator(t, order.source)("kds.pass.channelReadyDone")
                   : signalling
-                    ? t("kds.pass.channelReadySending")
-                    : t("kds.pass.channelReady")}
+                    ? kdsPartnerTranslator(t, order.source)("kds.pass.channelReadySending")
+                    : kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")}
               </button>
             )}
             {/* Homologacao do iFood, 11/09/2026: o pedido 6374 chegou aqui com
@@ -772,12 +773,12 @@ function FocusPassOrder({
                 onClick={() => onRelease(order)}
               >
                 <PackageCheck size={16} aria-hidden="true" />
-                {t(passReleaseLabelKey(release))}
+                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release))}
               </button>
             ) : (
               <span className="kds-pass-awaiting" role="status">
                 <CheckCircle2 size={14} aria-hidden="true" />
-                {t(passReleaseLabelKey(release))}
+                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release))}
               </span>
             )}
           </>

@@ -81,3 +81,22 @@ export function partnerDeliveryLabel(
 ): string {
   return deliveredBy === NINETYNINE_FOOD_DELIVERED_BY ? '99Food' : 'iFood';
 }
+
+/** Recortes agrupados de origem aceitos pela fila (`originGroup`). */
+export const ORDER_ORIGIN_GROUPS = ['MARKETPLACE'] as const;
+export type OrderOriginGroup = (typeof ORDER_ORIGIN_GROUPS)[number];
+
+/**
+ * O `where` de origem da fila. `originGroup` vence `origin`; sem nenhum dos
+ * dois, nao ha recorte. Para quem so manda `origin` (o painel de sempre) o
+ * resultado e o mesmo de antes.
+ */
+export function orderOriginWhere(query: {
+  origin?: OrderOrigin | null;
+  originGroup?: OrderOriginGroup | null;
+}): { origin?: OrderOrigin | { in: OrderOrigin[] } } {
+  if (query.originGroup === 'MARKETPLACE') {
+    return { origin: { in: [...CHANNEL_ORDER_ORIGINS] } };
+  }
+  return query.origin ? { origin: query.origin } : {};
+}

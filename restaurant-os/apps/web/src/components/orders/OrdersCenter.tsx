@@ -85,6 +85,7 @@ import {
 } from "./orders-queue";
 import { useOrdersQueuePages } from "./use-orders-queue-pages";
 import {
+  activeByOriginFromSummary,
   activeFromSummary,
   buildOriginCounts,
 } from "./orders-origin-counts";
@@ -138,7 +139,7 @@ import {
   isRemoteAuthorityKnown,
   oldestRemoteUpdate,
 } from "../../lib/remote-data-state";
-import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
+import { isMarketplaceOrigin, originQueryOf } from "../../lib/channel-origin.js";
 
 /**
  * Quantos pedidos PRONTOS a consulta propria do grupo baixa por batida.
@@ -819,6 +820,16 @@ export function OrdersCenter({
   } | null>(null);
   const viewSupported =
     viewRejectedIn === null || viewRejectedIn.visit !== activationKey;
+  /*
+   * O SEGMENTO "iFood" VIRA "Apps" (iFood e 99Food) so depois que a tela VE um
+   * pedido da 99Food nesta visita — no agregado do servidor ou na lista. So um
+   * servidor que conhece `originGroup` produz pedido da 99Food, e o servidor
+   * recusa parametro desconhecido: ligar antes derrubaria a fila contra uma
+   * API antiga. Loja so com iFood nunca liga, e manda a consulta de sempre.
+   * Uma vez ligado, fica ligado ate a tela desmontar (sem piscar o rotulo).
+   */
+  const [marketplaceGrouped, setMarketplaceGrouped] = useState(false);
+  const originParams = originQueryOf(filters.origin, marketplaceGrouped);
   const rejectingOldApi = useCallback(
     (error: unknown): never => {
       if (isViewUnsupported(error)) setViewRejectedIn({ visit: activationKey });
@@ -833,7 +844,7 @@ export function OrdersCenter({
       ...periodRange,
       status:
         chipStatus ?? (filters.status === "ALL" ? undefined : filters.status),
-      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      ...originParams,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
@@ -842,7 +853,7 @@ export function OrdersCenter({
       page,
       limit: 30,
     }),
-    [chipStatus, deferredSearch, filters, listSort, page, periodRange, queueView],
+    [chipStatus, deferredSearch, filters, listSort, marketplaceGrouped, page, periodRange, queueView],
   );
 
   const listQuery = useQuery({
@@ -894,12 +905,14 @@ export function OrdersCenter({
         search: deferredSearch,
         lateOnly: filters.lateOnly,
         chip,
+        marketplaceGrouped,
       }),
     [
       chip,
       deferredSearch,
       filters.lateOnly,
       filters.origin,
+      marketplaceGrouped,
       filters.status,
       filters.tableId,
     ],
@@ -996,7 +1009,7 @@ export function OrdersCenter({
     () => ({
       ...periodRange,
       status: "READY",
-      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      ...originParams,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
@@ -1006,6 +1019,7 @@ export function OrdersCenter({
       deferredSearch,
       filters.lateOnly,
       filters.origin,
+      marketplaceGrouped,
       filters.tableId,
       periodRange,
     ],
@@ -1041,7 +1055,7 @@ export function OrdersCenter({
     () => ({
       ...periodRange,
       status: "DRAFT",
-      origin: filters.origin === "ALL" ? undefined : filters.origin,
+      ...originParams,
       tableId: filters.tableId === "ALL" ? undefined : filters.tableId,
       search: deferredSearch || undefined,
       lateOnly: filters.lateOnly || undefined,
@@ -1052,6 +1066,7 @@ export function OrdersCenter({
       deferredSearch,
       filters.lateOnly,
       filters.origin,
+      marketplaceGrouped,
       filters.tableId,
       periodRange,
     ],
@@ -1824,8 +1839,31 @@ export function OrdersCenter({
     count === undefined || ticketOriginCount === null
       ? undefined
       : count + ticketOriginCount;
+  // Pedido da 99Food visto nesta visita: no agregado ou na lista.
+  // So o agregado unico (servidor novo) sabe contar a 99Food.
+  const ninetyNineFoodActive = activeByOriginFromSummary(
+    summaryQuery.data,
+  )?.NINETYNINE_FOOD;
+  const seenNinetyNineFood =
+    (ninetyNineFoodActive ?? 0) > 0 ||
+    groups.some((group) =>
+      group.orders.some((order) => order.origin === "NINETYNINE_FOOD"),
+    );
+  useEffect(() => {
+    if (seenNinetyNineFood) setMarketplaceGrouped(true);
+  }, [seenNinetyNineFood]);
+  // Com o grupo ligado, o segmento "Apps" conta iFood e 99Food juntos.
+  const appsCount =
+    marketplaceGrouped &&
+    baseOriginCounts.IFOOD !== undefined &&
+    ninetyNineFoodActive !== undefined
+      ? baseOriginCounts.IFOOD + ninetyNineFoodActive
+      : marketplaceGrouped
+        ? undefined
+        : baseOriginCounts.IFOOD;
   const originCounts = {
     ...baseOriginCounts,
+    IFOOD: appsCount,
     ALL: addTickets(baseOriginCounts.ALL),
     PUBLIC_LINK: addTickets(baseOriginCounts.PUBLIC_LINK),
   };
@@ -2465,6 +2503,7 @@ export function OrdersCenter({
           tables={tables}
           refreshing={listQuery.isFetching}
           originCounts={originCounts}
+          marketplaceGrouped={marketplaceGrouped}
           onChange={(next) =>
             setFilters((current) => ({ ...current, ...next }))
           }

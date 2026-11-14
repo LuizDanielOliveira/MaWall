@@ -50,6 +50,16 @@ const ORIGINS: Array<{ value: "ALL" | OrderOrigin; key: string; tone?: string }>
     { value: "INTERNAL", key: "orders.origin.house", tone: "house" },
   ];
 
+/** "iFood" vira "Apps" quando o segmento recorta iFood e 99Food juntos. */
+function originLabelKey(
+  origin: { value: string; key: string },
+  marketplaceGrouped: boolean,
+): string {
+  return marketplaceGrouped && origin.value === "IFOOD"
+    ? "orders.origin.apps"
+    : origin.key;
+}
+
 /**
  * AS ABAS DA FILA (Onda 1, 11/11/2026): Agora, Agendados e Concluidos. Elas
  * so escolhem quais grupos a fila mostra; nenhuma consulta muda. A contagem
@@ -82,6 +92,7 @@ export function OrdersToolbar({
   tools,
   shortcuts,
   actionFilter,
+  marketplaceGrouped = false,
   onChange,
   onRefresh,
 }: {
@@ -96,6 +107,11 @@ export function OrdersToolbar({
   /** Os atalhos de contagem (Aceitar, Disputa, Prontos, Atrasados), no fim de Filtros. */
   shortcuts?: ReactNode;
   actionFilter?: { label: string; onClear: () => void } | null;
+  /**
+   * O segmento "iFood" recorta iFood E 99Food: o rotulo vira "Apps". Desligado
+   * (loja so com iFood), tudo como sempre foi.
+   */
+  marketplaceGrouped?: boolean;
   onChange: (next: Partial<OrdersFilters>) => void;
   onRefresh: () => void;
 }) {
@@ -181,7 +197,12 @@ export function OrdersToolbar({
     [];
   if (filters.origin !== "ALL")
     activeFilters.push({
-      label: t(ORIGINS.find((origin) => origin.value === filters.origin)!.key),
+      label: t(
+        originLabelKey(
+          ORIGINS.find((origin) => origin.value === filters.origin)!,
+          marketplaceGrouped,
+        ),
+      ),
       reset: { origin: "ALL" },
     });
   if (filters.search.trim())
@@ -381,7 +402,7 @@ export function OrdersToolbar({
               {origin.tone && (
                 <i className="orders-origin-dot" aria-hidden="true" />
               )}
-              {t(origin.key)}
+              {t(originLabelKey(origin, marketplaceGrouped))}
               {/* Sem numero medido, nenhum numero: zero seria uma afirmacao. */}
               {typeof count === "number" && (
                 <span className="orders-origin-count">{count}</span>

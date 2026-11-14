@@ -1,5 +1,6 @@
 import { OrderOrigin } from '@prisma/client';
 import {
+  orderOriginWhere,
   CHANNEL_ORDER_ORIGINS,
   channelOriginForProvider,
   channelOriginLabel,
@@ -56,5 +57,28 @@ describe('origem de pedido de marketplace', () => {
     }
     expect(isPartnerDelivery('99FOOD')).toBe(true);
     expect(partnerDeliveryLabel('99FOOD')).toBe('99Food');
+  });
+});
+
+describe('orderOriginWhere', () => {
+  it('so com `origin` responde o mesmo de sempre', () => {
+    expect(orderOriginWhere({ origin: OrderOrigin.IFOOD })).toEqual({
+      origin: OrderOrigin.IFOOD,
+    });
+    expect(orderOriginWhere({})).toEqual({});
+    expect(orderOriginWhere({ origin: null, originGroup: null })).toEqual({});
+  });
+
+  it('MARKETPLACE junta iFood e 99Food e vence `origin`', () => {
+    const where = {
+      origin: { in: [OrderOrigin.IFOOD, OrderOrigin.NINETYNINE_FOOD] },
+    };
+    expect(orderOriginWhere({ originGroup: 'MARKETPLACE' })).toEqual(where);
+    expect(
+      orderOriginWhere({
+        origin: OrderOrigin.IFOOD,
+        originGroup: 'MARKETPLACE',
+      }),
+    ).toEqual(where);
   });
 });

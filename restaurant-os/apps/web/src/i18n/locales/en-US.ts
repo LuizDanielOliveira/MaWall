@@ -1399,6 +1399,7 @@ const enUS: TranslationResource = {
       storefront: "Online store",
       ifood: "iFood",
       ninetyNineFood: "99Food",
+      apps: "Apps",
       house: "House",
     },
     storefrontInbox: {
