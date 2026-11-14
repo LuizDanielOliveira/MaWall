@@ -129,6 +129,7 @@ import "./ifood-onboarding.css";
 import "./integration-workspace.css";
 
 import type { IntegrationCenterProps as Props } from "./IntegrationCenter";
+import { partnerTranslator } from "../../lib/channel-origin.js";
 type ActivityView = "summary" | "receipts" | "commands" | "webhooks";
 type WizardDraft = {
   provider: string;
@@ -2956,7 +2957,29 @@ export function ChannelMerchantPanel({
   onNotice: (message: string) => void;
   onError: (value: unknown) => void;
 }) {
-  const { t } = useTranslation();
+  const { t: plainT } = useTranslation();
+  // 99Food: os textos da loja saem com o nome dela; no iFood `t` e o proprio
+  // `plainT`. A 99Food nao tem pausa com hora para acabar.
+  const ninetyNineFood = connection.provider === "ninetynine-food";
+  const t = partnerTranslator(
+    plainT,
+    ninetyNineFood ? "NINETYNINE_FOOD" : null,
+  );
+  const [customerRequests, setCustomerRequests] = useState({
+    cancel: false,
+    refund: false,
+  });
+  const saveCustomerRequests = useMutation({
+    mutationFn: () =>
+      api.setMerchantCustomerRequests(
+        token,
+        connection.publicId,
+        customerRequests,
+      ),
+    onSuccess: () =>
+      onNotice(t("integrations.center.merchant.customerRequests.saved")),
+    onError,
+  });
   const queryClient = useQueryClient();
   const [pauseDraft, setPauseDraft] = useState<{
     minutes: number;
@@ -3817,6 +3840,47 @@ export function ChannelMerchantPanel({
         )}
       </div>
 
+      {/* --------------------------- pedidos do cliente (99Food) */}
+      {ninetyNineFood && (
+        <div className="integration-merchant-pause">
+          <div className="integration-merchant-blockhead">
+            <strong>
+              {t("integrations.center.merchant.customerRequests.title")}
+            </strong>
+          </div>
+          <p className="integration-merchant-nopause">
+            {t("integrations.center.merchant.customerRequests.hint")}
+          </p>
+          {(["cancel", "refund"] as const).map((kind) => (
+            <label key={kind}>
+              <input
+                type="checkbox"
+                checked={customerRequests[kind]}
+                onChange={(event) =>
+                  setCustomerRequests({
+                    ...customerRequests,
+                    [kind]: event.target.checked,
+                  })
+                }
+              />{" "}
+              {t(`integrations.center.merchant.customerRequests.${kind}`)}
+            </label>
+          ))}
+          <div className="integration-merchant-pause-actions">
+            <button
+              type="button"
+              className="cust-primary"
+              onClick={() => saveCustomerRequests.mutate()}
+              disabled={saveCustomerRequests.isPending}
+            >
+              {saveCustomerRequests.isPending
+                ? t("integrations.center.merchant.customerRequests.saving")
+                : t("integrations.center.merchant.customerRequests.save")}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ------------------------------------------------------- pausa */}
       <div className="integration-merchant-pause">
         <div className="integration-merchant-blockhead">
@@ -3834,6 +3898,12 @@ export function ChannelMerchantPanel({
 
         {pauseDraft && (
           <div className="integration-merchant-pause-form">
+            {ninetyNineFood ? (
+              <p className="integration-merchant-nopause">
+                {t("integrations.center.merchant.pause.untilReopened")}
+              </p>
+            ) : (
+              <>
             <span>{t("integrations.center.merchant.pause.presetLabel")}</span>
             <div
               className="integration-merchant-presets"
@@ -3854,6 +3924,8 @@ export function ChannelMerchantPanel({
                 </button>
               ))}
             </div>
+              </>
+            )}
             <label htmlFor="integration-merchant-pause-reason">
               {t("integrations.center.merchant.pause.reasonLabel")}
               <input

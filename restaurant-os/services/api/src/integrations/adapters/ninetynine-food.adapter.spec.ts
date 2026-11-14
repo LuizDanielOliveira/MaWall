@@ -88,7 +88,7 @@ describe('NinetyNineFoodAdapter', () => {
         expect.objectContaining({
           provider: 'ninetynine-food',
           displayName: '99Food',
-          capabilities: ['orders', 'activity', 'health', 'settings'],
+          capabilities: ['orders', 'store', 'activity', 'health', 'settings'],
           streams: ['orders'],
           baselineStreams: [],
         }),
@@ -594,6 +594,88 @@ describe('NinetyNineFoodAdapter', () => {
             at: new Date(1_800_000_000_000).toISOString(),
           },
         ],
+      });
+    });
+  });
+
+  describe('loja', () => {
+    const shop = (biz: number, sub: number) =>
+      ok({
+        shop_id: '5764619512030167840',
+        app_shop_id: 'mawall-teste-001',
+        name: 'Loja',
+        biz_status: biz,
+        sub_biz_status: sub,
+      });
+
+    it('le o estado: no ar e aberta = disponivel; fechada vira pausa sem fim', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/detail': [shop(1, 1), shop(2, 3), shop(2, 3)],
+      });
+      await expect(adapter.fetchMerchantStatus(context)).resolves.toEqual([
+        {
+          operation: 'DELIVERY',
+          state: 'OK',
+          available: true,
+          validations: [
+            { id: 'sub_biz_status', state: 'OK', message: 'Loja aberta' },
+          ],
+        },
+      ]);
+      await expect(adapter.fetchMerchantStatus(context)).resolves.toMatchObject(
+        [{ state: 'CLOSED', available: false }],
+      );
+      await expect(adapter.listInterruptions(context)).resolves.toEqual([
+        {
+          id: '99food-loja-fechada',
+          description: 'Loja fechada na 99Food ate reabrir',
+          start: null,
+          end: null,
+        },
+      ]);
+    });
+
+    it('fecha, reabre e liga os pedidos do cliente', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/setStatus': [ok(), ok()],
+        '/shop/apply/set': [ok()],
+      });
+      await expect(adapter.createInterruption(context)).resolves.toEqual({
+        id: '99food-loja-fechada',
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        '{"auth_token":"tok-1","biz_status":2,"auto_switch":1}',
+      );
+      await expect(
+        adapter.deleteInterruption(context, '99food-loja-fechada'),
+      ).resolves.toEqual({ removed: true });
+      expect(transport.calls.at(-1)!.body).toBe(
+        '{"auth_token":"tok-1","biz_status":1,"auto_switch":1}',
+      );
+      await expect(
+        adapter.deleteInterruption(context, 'outra'),
+      ).resolves.toEqual({
+        removed: false,
+      });
+      await adapter.setCustomerRequests(context, {
+        cancel: true,
+        refund: false,
+      });
+      expect(transport.calls.at(-1)!.body).toBe(
+        '{"auth_token":"tok-1","receive_cancel_apply":1,"receive_refund_apply":0}',
+      );
+    });
+
+    it('recusa da 99Food ao fechar vira erro, nunca sucesso', async () => {
+      const { adapter } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/shop/shop/setStatus': [errno(40001, 'nao pode')],
+      });
+      await expect(adapter.createInterruption(context)).rejects.toMatchObject({
+        code: 'NINETYNINE_FOOD_SHOP_WRITE_FAILED',
+        retryable: false,
       });
     });
   });

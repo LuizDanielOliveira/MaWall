@@ -1245,7 +1245,18 @@ const enUSIntegrations: IntegrationsResource = {
           saturday: "Saturday",
           sunday: "Sunday",
         },
+        customerRequests: {
+          title: "Customer requests from the app",
+          hint: "Off (99Food's default), their support decides alone. On, customer cancellation and refund requests arrive in Orders for the store to accept or deny. Without an answer, the cancellation is denied in 5 minutes and the refund is accepted.",
+          cancel: "Receive cancellation requests",
+          refund: "Receive refund requests",
+          save: "Save on 99Food",
+          saving: "Saving…",
+          saved: "Preference saved on 99Food.",
+        },
         pause: {
+          untilReopened:
+            "On 99Food the store stays closed until you reopen it here (it does not reopen by itself).",
           notReopenable:
             "Pause applied by iFood — only the partner portal can reopen it.",
           activeNow: "Store paused right now, until {{end}}.",

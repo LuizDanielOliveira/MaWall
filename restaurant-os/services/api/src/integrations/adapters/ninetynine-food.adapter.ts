@@ -70,6 +70,9 @@ const PATH = {
   orderDelivered: '/v1/order/order/delivered',
   applyCancel: '/v1/order/apply/cancel',
   applyRefund: '/v1/order/apply/refund',
+  shopDetail: '/v1/shop/shop/detail',
+  shopSetStatus: '/v1/shop/shop/setStatus',
+  shopApplySet: '/v1/shop/apply/set',
   verifyDeliveryCode: '/v1/order/selfdelivery/verifyDeliveryCode',
 } as const;
 
@@ -159,9 +162,9 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
 
   readonly manifest: IntegrationProviderManifest = {
     displayName: '99Food',
-    // So o que existe de verdade nesta etapa. `store` e `catalog` entram
-    // quando abrir/fechar loja e envio de cardapio forem escritos.
-    capabilities: ['orders', 'activity', 'health', 'settings'],
+    // `store`: estado da loja, fechar e reabrir (Set Store Status). `catalog`
+    // entra quando o envio de cardapio for escrito.
+    capabilities: ['orders', 'store', 'activity', 'health', 'settings'],
     setupSchema: {
       version: 1,
       fields: [
@@ -328,6 +331,160 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     throw new IntegrationAdapterError(
       'NINETYNINE_FOOD_REFUND_RESPONSE_FAILED',
       outcome.error ?? 'A 99Food nao confirmou a resposta do reembolso.',
+      outcome.kind === 'TRANSIENT' || outcome.kind === 'UNKNOWN',
+    );
+  }
+
+  // ===== loja (painel "Loja" da integracao) =====
+
+  /** Ficha da loja na 99Food. */
+  async fetchMerchantDetails(context: AdapterContext): Promise<{
+    id: string;
+    name?: string | null;
+    status?: string | null;
+    address?: Record<string, unknown> | null;
+  }> {
+    const shop = await this.shopDetail(context);
+    return {
+      id: idText(shop.shop_id) ?? idText(shop.app_shop_id) ?? '',
+      name: text(shop.name),
+      status: shop.biz_status === 1 ? 'AVAILABLE' : 'UNAVAILABLE',
+      address: text(shop.addr) ? { formattedAddress: text(shop.addr) } : null,
+    };
+  }
+
+  /**
+   * "A loja aceita pedido agora?" — uma operacao so (a 99Food nao separa
+   * entrega de retirada). `biz_status` 1 = no ar; `sub_biz_status` diz o
+   * detalhe (pausada, fechada no dia, bloqueada, sem entregador...).
+   */
+  async fetchMerchantStatus(context: AdapterContext): Promise<
+    Array<{
+      operation: string;
+      state: string;
+      available?: boolean | null;
+      validations: Array<{ id: string; state: string; message?: string }>;
+    }>
+  > {
+    const shop = await this.shopDetail(context);
+    const online = shop.biz_status === 1;
+    const sub =
+      typeof shop.sub_biz_status === 'number' ? shop.sub_biz_status : null;
+    const subLabel = sub === null ? null : (SUB_BIZ_STATUS_LABEL[sub] ?? null);
+    const available = online && (sub === null || sub === 0 || sub === 1);
+    return [
+      {
+        operation: 'DELIVERY',
+        state: available ? 'OK' : 'CLOSED',
+        available,
+        validations: subLabel
+          ? [
+              {
+                id: 'sub_biz_status',
+                state: available ? 'OK' : 'CLOSED',
+                message: subLabel,
+              },
+            ]
+          : [],
+      },
+    ];
+  }
+
+  /**
+   * A 99Food nao tem pausa com hora para acabar: a loja fechada por aqui
+   * (`biz_status` 2) fica fechada ate alguem reabrir. A "pausa" listada e
+   * esse estado, sem inicio nem fim.
+   */
+  async listInterruptions(context: AdapterContext): Promise<
+    Array<{
+      id: string;
+      description: string | null;
+      start: string | null;
+      end: string | null;
+    }>
+  > {
+    const shop = await this.shopDetail(context);
+    if (shop.biz_status !== 2) return [];
+    return [
+      {
+        id: NINETYNINE_FOOD_CLOSED_ID,
+        description: 'Loja fechada na 99Food ate reabrir',
+        start: null,
+        end: null,
+      },
+    ];
+  }
+
+  /** Fecha a loja na 99Food AGORA. O fim pedido nao vale: ela nao reabre sozinha. */
+  async createInterruption(context: AdapterContext): Promise<{ id: string }> {
+    await this.shopWrite(context, PATH.shopSetStatus, {
+      biz_status: 2,
+      auto_switch: 1,
+    });
+    return { id: NINETYNINE_FOOD_CLOSED_ID };
+  }
+
+  /** Reabre a loja: no ar, com a abertura automatica pelo horario ligada. */
+  async deleteInterruption(
+    context: AdapterContext,
+    id: string,
+  ): Promise<{ removed: boolean }> {
+    if (id !== NINETYNINE_FOOD_CLOSED_ID) return { removed: false };
+    await this.shopWrite(context, PATH.shopSetStatus, {
+      biz_status: 1,
+      auto_switch: 1,
+    });
+    return { removed: true };
+  }
+
+  /**
+   * Liga ou desliga o recebimento dos pedidos de CANCELAMENTO e REEMBOLSO do
+   * cliente (`/v1/shop/apply/set`). Desligado (padrao da 99Food), quem
+   * decide e o atendimento dela; ligado, chegam como orderCancelApply e
+   * orderRefundApply e a loja responde pelo painel.
+   */
+  async setCustomerRequests(
+    context: AdapterContext,
+    input: { cancel: boolean; refund: boolean },
+  ): Promise<void> {
+    await this.shopWrite(context, PATH.shopApplySet, {
+      receive_cancel_apply: input.cancel ? 1 : 0,
+      receive_refund_apply: input.refund ? 1 : 0,
+    });
+  }
+
+  private async shopDetail(
+    context: AdapterContext,
+  ): Promise<Record<string, unknown>> {
+    let result = await this.authedCall(
+      context,
+      'GET',
+      PATH.shopDetail,
+      {},
+      false,
+    );
+    if (isTokenRejected(result)) {
+      result = await this.authedCall(context, 'GET', PATH.shopDetail, {}, true);
+    }
+    const shop = result.kind === 'OK' ? asRecord(result.data) : null;
+    if (shop) return shop;
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_SHOP_UNAVAILABLE',
+      `Ficha da loja indisponivel (${describeResult(result)}).`,
+      result.kind !== 'API_ERROR',
+    );
+  }
+
+  private async shopWrite(
+    context: AdapterContext,
+    path: string,
+    params: Record<string, RawInteger | string | number | boolean | null>,
+  ): Promise<void> {
+    const outcome = await this.orderCommand(context, 'POST', path, params);
+    if (outcome.kind === 'SUCCESS') return;
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_SHOP_WRITE_FAILED',
+      outcome.error ?? 'A 99Food nao confirmou a mudanca da loja.',
       outcome.kind === 'TRANSIENT' || outcome.kind === 'UNKNOWN',
     );
   }
@@ -1372,3 +1529,17 @@ function channelEventsOf(event: {
       return null;
   }
 }
+
+/** Id da "pausa" que representa a loja fechada na 99Food. */
+const NINETYNINE_FOOD_CLOSED_ID = '99food-loja-fechada';
+
+/** `sub_biz_status` da ficha da loja (Get Store Details / ShopModel). */
+const SUB_BIZ_STATUS_LABEL: Readonly<Record<number, string>> = {
+  1: 'Loja aberta',
+  2: 'Vendas pausadas',
+  3: 'Loja fechada',
+  4: 'Loja desconectada',
+  5: 'Loja fechada hoje',
+  6: 'Loja bloqueada pela 99Food',
+  7: 'Fechada pela 99Food (sem entregador)',
+};
