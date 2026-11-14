@@ -12,6 +12,53 @@ import {
 } from '@prisma/client';
 import { KitchenService } from './kitchen.service';
 
+const OPEN_ORDER = {
+  status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+};
+
+const OPEN_OR_IN_PREPARATION_VISIBLE = {
+  status: {
+    in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+  },
+  order: OPEN_ORDER,
+};
+
+const READY_LEAVES_WITH_CHANNEL = {
+  status: KitchenTicketStatus.READY,
+  order: {
+    ...OPEN_ORDER,
+    NOT: [
+      {
+        channelLink: {
+          is: {
+            externalStatus: {
+              in: ['DISPATCHED', 'DSP', 'CONCLUDED', 'CON', 'CANCELLED', 'CAN'],
+            },
+          },
+        },
+      },
+      {
+        // Pedido de CANAL: os marketplaces (iFood e, desde 13/11/2026,
+        // 99Food) e o link publico.
+        origin: {
+          in: [
+            OrderOrigin.IFOOD,
+            OrderOrigin.NINETYNINE_FOOD,
+            OrderOrigin.PUBLIC_LINK,
+          ],
+        },
+        delivery: {
+          is: {
+            status: {
+              in: [DeliveryStatus.DISPATCHED, DeliveryStatus.DELIVERED],
+            },
+          },
+        },
+      },
+    ],
+  },
+};
+
 describe('KitchenService ticket filters', () => {
   const user = {
     sub: 'user-1',
@@ -129,47 +176,44 @@ describe('KitchenService ticket filters', () => {
     expect(prisma.kitchenTicket.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          order: {
-            status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
-            NOT: [
-              {
-                channelLink: {
-                  is: {
-                    externalStatus: {
-                      in: [
-                        'DISPATCHED',
-                        'DSP',
-                        'CONCLUDED',
-                        'CON',
-                        'CANCELLED',
-                        'CAN',
-                      ],
-                    },
-                  },
-                },
-              },
-              {
-                // Pedido de CANAL: os marketplaces (iFood e, desde 13/11/2026,
-                // 99Food) e o link publico.
-                origin: {
-                  in: [
-                    OrderOrigin.IFOOD,
-                    OrderOrigin.NINETYNINE_FOOD,
-                    OrderOrigin.PUBLIC_LINK,
-                  ],
-                },
-                delivery: {
-                  is: {
-                    status: {
-                      in: [DeliveryStatus.DISPATCHED, DeliveryStatus.DELIVERED],
-                    },
-                  },
-                },
-              },
-            ],
-          },
+          order: OPEN_ORDER,
+          OR: [OPEN_OR_IN_PREPARATION_VISIBLE, READY_LEAVES_WITH_CHANNEL],
         }) as unknown,
       }),
+    );
+  });
+
+  /**
+   * O PEDIDO 6124 DO IFOOD (Caserita, 14/11/2026). "Despachar no iFood" com a
+   * comida EM PREPARO virou o vinculo para DISPATCHED, e o filtro do passe
+   * escondia QUALQUER comanda ativa daquele pedido: ninguem conseguia marcar
+   * pronto, e sem pronto a Central recusava a saida. Comanda ABERTA ou EM
+   * PREPARO nunca leva o filtro do canal; so a PRONTA sai do passe.
+   */
+  it('comanda aberta ou em preparo NUNCA some do passe pelo status do canal', async () => {
+    const { prisma, service } = createService();
+
+    await service.findTickets(user as never, 'kitchen');
+
+    const [args] = prisma.kitchenTicket.findMany.mock.calls[0] as [
+      {
+        where: {
+          OR: Array<{ status: unknown; order: Record<string, unknown> }>;
+        };
+      },
+    ];
+    const naoProntas = args.where.OR.filter(
+      (branch) =>
+        JSON.stringify(branch.status).includes(KitchenTicketStatus.OPEN) ||
+        JSON.stringify(branch.status).includes(
+          KitchenTicketStatus.IN_PREPARATION,
+        ),
+    );
+    expect(naoProntas).toHaveLength(1);
+    expect(naoProntas[0].order).toEqual(OPEN_ORDER);
+    expect(naoProntas[0].order).not.toHaveProperty('NOT');
+    expect(JSON.stringify(naoProntas[0].status)).not.toContain(
+      KitchenTicketStatus.READY,
     );
   });
 
@@ -220,20 +264,8 @@ describe('KitchenService ticket filters', () => {
             kitchenStation: { type: StationType.BAR, id: 'station-1' },
             order: { id: 'order-1', session: { tableId: 'table-1' } },
             OR: [
-              expect.objectContaining({
-                status: {
-                  in: [
-                    KitchenTicketStatus.OPEN,
-                    KitchenTicketStatus.IN_PREPARATION,
-                    KitchenTicketStatus.READY,
-                  ],
-                },
-                order: expect.objectContaining({
-                  status: {
-                    notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
-                  },
-                }) as unknown,
-              }),
+              OPEN_OR_IN_PREPARATION_VISIBLE,
+              READY_LEAVES_WITH_CHANNEL,
               {
                 status: KitchenTicketStatus.DELIVERED,
                 deliveredAt: {

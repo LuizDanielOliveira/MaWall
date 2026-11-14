@@ -38,6 +38,7 @@ import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
  * contra o ETA do proprio despacho — a mesma trapaca que a frente fecha nos
  * outros dois.
  */
+import { isOrderReadyToLeave } from '../delivery/delivery-kitchen-schedule';
 import { computeDeliveryPromise } from '../delivery/delivery-promise';
 import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -2563,6 +2564,20 @@ export class ChannelOrderReviewService {
     }
     if (order.status === OrderStatus.CANCELLED) {
       throw new ConflictException('Este pedido foi cancelado.');
+    }
+    // SO SAI O QUE ESTA PRONTO (14/11/2026) — a MESMA regra do despacho da
+    // Central (`isOrderReadyToLeave`: READY ou DELIVERED). O pedido 6124 do
+    // iFood foi despachado no parceiro ainda EM PREPARO: o vinculo virou
+    // DISPATCHED, a comanda sumiu do passe e a Central recusou a saida por
+    // "nao esta pronto". Avisar o parceiro que saiu comida que a cozinha nao
+    // terminou e mentira para o cliente; a ordem e pronto, depois despacho.
+    if (!isOrderReadyToLeave(order.status)) {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPATCH_NOT_READY',
+        message:
+          'Marque o pedido como pronto na cozinha antes de avisar que saiu ' +
+          'para entrega.',
+      });
     }
     // DELIVERED AQUI NAO E RECUSA — e isso e de proposito. Os pedidos 6374,
     // 6230 e 7936 da homologacao (11/09/2026) viraram DELIVERED pelo "Entregue

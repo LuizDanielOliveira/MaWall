@@ -98,18 +98,16 @@ export class KitchenService {
               },
             }
           : {}),
-        ...(onlyActive ? this.activePassOrderWhere() : {}),
+        ...(onlyActive ? this.openOrderWhere() : {}),
       },
+      ...(onlyActive ? { OR: this.passVisibleWhere() } : {}),
       // O painel precisa da fila viva e das entregas das ultimas duas horas,
       // nunca de todos os meses do restaurante. Tickets ainda ativos nao
       // recebem corte de idade; o filtro do passe acompanha o proprio KDS.
       ...(dashboard
         ? {
             OR: [
-              {
-                status: { in: activeStatuses },
-                order: this.activePassOrderWhere(),
-              },
+              ...this.passVisibleWhere(),
               {
                 status: KitchenTicketStatus.DELIVERED,
                 deliveredAt: {
@@ -175,10 +173,41 @@ export class KitchenService {
    *
    * So LEITURA. Em pedido de salao nada vivo some: o pedido so vira DELIVERED
    * quando todas as comandas dele foram entregues.
+   *
+   * SO A COMANDA PRONTA SAI DO PASSE (14/11/2026). Antes o filtro valia para
+   * qualquer comanda ativa, e o pedido 6124 do iFood (Caserita, marca Sabor
+   * que Vicia) sumiu da cozinha EM PREPARO: "Despachar no iFood" mandou o DSP,
+   * o vinculo virou DISPATCHED, a comanda deixou de aparecer e ninguem
+   * conseguia marcar pronto — e sem pronto a Central recusa o despacho
+   * ("O pedido precisa estar pronto antes de sair para entrega"). Comanda
+   * ABERTA ou EM PREPARO aparece SEMPRE, diga o parceiro o que disser: so
+   * quem pode tira-la da tela e a propria cozinha, marcando pronto.
    */
-  private activePassOrderWhere() {
+  private passVisibleWhere(): Prisma.KitchenTicketWhereInput[] {
+    return [
+      {
+        status: {
+          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+        },
+        order: this.openOrderWhere(),
+      },
+      {
+        status: KitchenTicketStatus.READY,
+        order: this.activePassOrderWhere(),
+      },
+    ];
+  }
+
+  /** Pedido encerrado (entregue ou cancelado) nao tem comanda viva no passe. */
+  private openOrderWhere() {
     return {
       status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+    } satisfies Prisma.OrderWhereInput;
+  }
+
+  private activePassOrderWhere() {
+    return {
+      ...this.openOrderWhere(),
       NOT: [
         {
           channelLink: {

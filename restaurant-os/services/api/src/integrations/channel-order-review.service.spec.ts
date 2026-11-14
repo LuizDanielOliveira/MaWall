@@ -3501,9 +3501,9 @@ describe('cancelamento pedido pelo CLIENTE (decideConsumerCancellation)', () => 
 });
 
 describe('dispatch (saiu para entrega, frota propria)', () => {
-  it('pedido de entrega aceito enfileira DISPATCH_ORDER com {deliveredBy: MERCHANT}', async () => {
+  it('pedido de entrega PRONTO enfileira DISPATCH_ORDER com {deliveredBy: MERCHANT}', async () => {
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+      channelOrder({ status: OrderStatus.READY, channel: 'DELIVERY' }),
     );
 
     await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
@@ -3515,10 +3515,34 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
     expect(h.audits[0].action).toBe('channel_order.dispatched');
   });
 
+  /**
+   * O PEDIDO 6124 (Caserita, 14/11/2026): despachado no iFood ainda EM
+   * PREPARO. O vinculo virou DISPATCHED, a comanda sumiu do passe e a Central
+   * recusou a saida. A ordem e pronto, depois despacho — em todo status de
+   * cozinha antes de PRONTO.
+   */
+  it.each([
+    OrderStatus.SENT,
+    OrderStatus.IN_PREPARATION,
+    OrderStatus.PARTIALLY_READY,
+  ])(
+    'pedido %s (ainda na cozinha): 409 CHANNEL_DISPATCH_NOT_READY e nada enfileirado',
+    async (status) => {
+      const h = buildHarness(channelOrder({ status, channel: 'DELIVERY' }));
+      await expect(
+        h.service.notifyDispatched(USER, 'order-1'),
+      ).rejects.toMatchObject({
+        response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
+      });
+      expect(h.commands).toHaveLength(0);
+      expect(h.audits).toHaveLength(0);
+    },
+  );
+
   it('entrega do PARCEIRO: 409 — quem despacha e ele', async () => {
     const h = buildHarness(
       channelOrder({
-        status: OrderStatus.SENT,
+        status: OrderStatus.READY,
         channel: 'DELIVERY',
         channelLink: { ...LINK, deliveredBy: 'IFOOD' },
       }),
@@ -3531,7 +3555,7 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
 
   it('deliveredBy ausente conta como frota propria (o payload nem sempre traz)', async () => {
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+      channelOrder({ status: OrderStatus.READY, channel: 'DELIVERY' }),
     );
     await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
       enqueued: true,
@@ -3566,7 +3590,7 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
   it('agendado com preparo FUTURO: 409 e nada enfileirado', async () => {
     const h = buildHarness(
       channelOrder({
-        status: OrderStatus.SENT,
+        status: OrderStatus.READY,
         channel: 'DELIVERY',
         channelLink: {
           ...LINK,
