@@ -3221,7 +3221,10 @@ export function ChannelMerchantPanel({
                   id: created.id,
                   description: draft.reason.trim(),
                   start: new Date(startedAt).toISOString(),
-                  end: new Date(
+                  // 99Food: a loja fica fechada ate reabrir, sem hora para acabar.
+                  end: ninetyNineFood
+                    ? null
+                    : new Date(
                     startedAt + draft.minutes * 60_000,
                   ).toISOString(),
                 },

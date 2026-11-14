@@ -640,6 +640,17 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   ): Promise<void> {
     const outcome = await this.orderCommand(context, 'POST', path, params);
     if (outcome.kind === 'SUCCESS') return;
+    // errno 10005 = limite da 99Food (1 mudanca da loja por minuto).
+    if (
+      outcome.kind === 'PERMANENT' &&
+      /ERRNO_10005/.test(outcome.error ?? '')
+    ) {
+      throw new IntegrationAdapterError(
+        'NINETYNINE_FOOD_RATE_LIMIT',
+        'A 99Food permite uma mudanca da loja por minuto.',
+        true,
+      );
+    }
     throw new IntegrationAdapterError(
       'NINETYNINE_FOOD_SHOP_WRITE_FAILED',
       outcome.error ?? 'A 99Food nao confirmou a mudanca da loja.',

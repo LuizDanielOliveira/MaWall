@@ -1134,6 +1134,13 @@ function merchantWriteError(error: unknown) {
         'Ja existe uma pausa cobrindo este periodo no iFood; reabra a pausa atual antes de criar outra.',
     });
   }
+  if (code === 'NINETYNINE_FOOD_RATE_LIMIT') {
+    return new BadRequestException({
+      code,
+      message:
+        'A 99Food permite uma mudanca da loja por minuto. Tente de novo em 1 minuto.',
+    });
+  }
   return new BadRequestException({
     code: 'CHANNEL_MERCHANT_WRITE_FAILED',
     message:
