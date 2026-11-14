@@ -6,6 +6,7 @@ import {
   Injectable,
   Optional,
 } from '@nestjs/common';
+import { ninetyNineFoodProductionOpenFor } from './ninetynine-food-production';
 import {
   IntegrationConnectionStatus,
   IntegrationMode,
@@ -93,6 +94,10 @@ export class IntegrationConnectionsService {
       (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
         'production' &&
       connection.provider !== 'ifood' &&
+      !ninetyNineFoodProductionOpenFor(
+        connection.provider,
+        (key) => this.configService?.get<string>(key) ?? process.env[key],
+      ) &&
       !resolveReleaseCapabilitiesFrom(
         (key) => this.configService?.get(key) ?? process.env[key],
       ).INTEGRATION_WRITES_ENABLED

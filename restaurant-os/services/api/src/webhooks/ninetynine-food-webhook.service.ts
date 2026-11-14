@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ninetyNineFoodProductionOpen } from '../integrations/ninetynine-food-production';
 import type { AdapterContext } from '../integrations/contracts/integration-adapter';
 import { AdapterRegistryService } from '../integrations/adapter-registry.service';
 import { IntegrationConnectionsService } from '../integrations/integration-connections.service';
@@ -249,8 +250,13 @@ export class NinetyNineFoodWebhookService {
     const production =
       (this.config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
       'production';
+    // Producao so abre com a chave propria da 99Food
+    // (`ninetyNineFoodProductionOpen`); sem ela, como sempre: fechada.
+    const productionOpen = ninetyNineFoodProductionOpen(
+      (key) => this.config.get<string>(key) ?? process.env[key],
+    );
     if (
-      production ||
+      (production && !productionOpen) ||
       this.config.get<string>('NINETYNINE_FOOD_WEBHOOK_ENABLED', 'false') !==
         'true'
     ) {

@@ -40,6 +40,12 @@ import {
   WEBHOOK_HEALTH_WINDOW_MS,
 } from './channel-polling-cadence';
 import {
+  envReader,
+  ninetyNineFoodProductionOpen,
+  ninetyNineFoodProductionOpenFor,
+} from './ninetynine-food-production';
+import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
+import {
   IFOOD_ORDERS_COMMANDS,
   IFOOD_MANAGEMENT_COMMANDS,
   type IfoodProductionModule,
@@ -1211,7 +1217,11 @@ export class IntegrationSyncService {
     nowValue: Date,
   ) {
     const productionModules: IfoodProductionModule[] = [];
-    if (this.isProduction()) {
+    const ninetyNineOpen = ninetyNineFoodProductionOpenFor(
+      connection.provider,
+      this.envGet,
+    );
+    if (this.isProduction() && !ninetyNineOpen) {
       if (connection.provider !== 'ifood') return;
       const release = resolveReleaseCapabilitiesFrom(
         (key) => this.config?.get(key) ?? process.env[key],
@@ -1247,7 +1257,8 @@ export class IntegrationSyncService {
     if (
       this.isProduction() &&
       !this.productionEnabled() &&
-      !this.managementEnabled()
+      !this.managementEnabled() &&
+      !ninetyNineFoodProductionOpen(this.envGet)
     )
       return [];
     const take = Math.min(50, Math.max(1, limit));
@@ -1270,7 +1281,8 @@ export class IntegrationSyncService {
       // PRIMEIRO, e em todo tick: recibos de webhook que ja responderam 202 e
       // esperam parser + persistencia (P1-4). E o caminho do pedido chegando
       // em tempo real — nada acima dele pode atrasa-lo.
-      if (!this.isProduction()) await this.processWebhookReceipts();
+      if (!this.isProduction() || ninetyNineFoodProductionOpen(this.envGet))
+        await this.processWebhookReceipts();
     } catch {
       /* o proximo tick reencontra os recibos pelo lease vencido */
     }
@@ -2100,15 +2112,20 @@ export class IntegrationSyncService {
      */
     defer?: boolean;
   }) {
-    if (this.isProduction())
-      throw new ForbiddenException(
-        'Webhook indisponivel neste piloto de Orders/Events.',
-      );
     const connection = await this.connections.findScoped(
       input.tenantId,
       input.branchId,
       input.publicId,
     );
+    // Em producao o webhook so vale para a 99Food com a chave propria; o
+    // iFood de producao segue no polling, como sempre.
+    if (
+      this.isProduction() &&
+      !ninetyNineFoodProductionOpenFor(connection.provider, this.envGet)
+    )
+      throw new ForbiddenException(
+        'Webhook indisponivel neste piloto de Orders/Events.',
+      );
     this.connections.assertConnectionSecretScope(connection);
     this.connections.assertConnectionExecutionPolicy(connection);
     if (
@@ -2307,13 +2324,19 @@ export class IntegrationSyncService {
    * integracao (ver `processPending`), dentro do escopo de sistema do job.
    */
   async processWebhookReceipts(limit = WEBHOOK_RECEIPT_BATCH_SIZE) {
-    if (this.isProduction()) return { processed: 0 };
+    // Producao: so recibos de conexao da 99Food, e so com a chave propria.
+    const production = this.isProduction();
+    if (production && !ninetyNineFoodProductionOpen(this.envGet))
+      return { processed: 0 };
     const now = new Date();
     const due = await this.prisma.integrationWebhookReceipt.findMany({
       where: {
         status: 'PROCESSING',
         payload: { not: Prisma.DbNull },
         leaseUntil: { lte: now },
+        ...(production
+          ? { connection: { provider: NINETYNINE_FOOD_PROVIDER } }
+          : {}),
       },
       orderBy: { receivedAt: 'asc' },
       take: Math.min(50, Math.max(1, limit)),
@@ -2552,6 +2575,10 @@ export class IntegrationSyncService {
       },
     });
   }
+
+  /** Leitor de configuracao para as chaves de producao por provedor. */
+  private readonly envGet = (key: string): string | undefined =>
+    this.config?.get<string>(key) ?? process.env[key];
 
   private isProduction() {
     return (
@@ -4054,9 +4081,16 @@ export async function drainProviderCommands(
   )
     return;
   if (!adapter.sendCommand) return;
+  // 99Food em producao com a chave propria: todos os comandos dela saem, sem
+  // as regras de modulo do iFood (que nao se aplicam a ela).
+  const ninetyNineOpen = ninetyNineFoodProductionOpenFor(
+    adapter.provider,
+    envReader,
+  );
   const productionExecution =
-    process.env.NODE_ENV === 'production' ||
-    context.ifoodProductionExecution === true;
+    !ninetyNineOpen &&
+    (process.env.NODE_ENV === 'production' ||
+      context.ifoodProductionExecution === true);
   if (productionExecution && adapter.provider !== 'ifood') return;
   if (productionExecution && !Number.isSafeInteger(context.executionRevision))
     return;
