@@ -599,8 +599,23 @@ export function IntegrationManagementCenter({
     staleTime: 15_000,
   });
 
+  // Aplicativo da 99Food guardado no servidor: a loja so conecta e autoriza.
+  const ninetyNineFoodOnboarding = useQuery({
+    queryKey: ["integrations", "ninetynine-food", "onboarding"],
+    queryFn: () => ninetyNineFoodApi.onboarding(token as string),
+    enabled: Boolean(token) && wizardOpen,
+    staleTime: 60_000,
+  });
+  const ninetyNineFoodManaged =
+    ninetyNineFoodOnboarding.data?.managedCredentialsAvailable === true;
   const create = useMutation({
     mutationFn: async () => {
+      if (draft.provider === "ninetynine-food" && ninetyNineFoodManaged) {
+        return ninetyNineFoodApi.createManagedConnection(token as string, {
+          displayName: draft.displayName.trim() || "99Food",
+          brandId: realBrandId(lens.activeBrandId),
+        });
+      }
       try {
         const scopedSecret = integrationRequiresSealedSecret(draft.provider)
           ? await api.registerIntegrationSecret(
@@ -1046,6 +1061,7 @@ export function IntegrationManagementCenter({
           step={wizardStep}
           draft={draft}
           pending={create.isPending}
+          ninetyNineFoodManaged={ninetyNineFoodManaged}
           onDraft={setDraft}
           onStep={setWizardStep}
           onClose={() => {
@@ -1999,6 +2015,7 @@ function ConnectionWizard({
   editing = false,
   configurationOnly = false,
   storedSecret = false,
+  ninetyNineFoodManaged = false,
   onDraft,
   onStep,
   onClose,
@@ -2011,6 +2028,8 @@ function ConnectionWizard({
   editing?: boolean;
   configurationOnly?: boolean;
   storedSecret?: boolean;
+  /** A 99Food usa o aplicativo do MaWall: nada a preencher. */
+  ninetyNineFoodManaged?: boolean;
   onDraft: (draft: WizardDraft) => void;
   onStep: (step: number) => void;
   onClose: () => void;
@@ -2027,9 +2046,13 @@ function ConnectionWizard({
   const catalogued = providers.find(
     (entry) => entry.provider === draft.provider,
   );
-  const configReady = isIntegrationConfigReady(
-    storedSecret && !draft.secret ? { ...draft, secret: "stored" } : draft,
-  );
+  const ninetyNineManagedHere =
+    ninetyNineFoodManaged && draft.provider === "ninetynine-food" && !editing;
+  const configReady =
+    ninetyNineManagedHere ||
+    isIntegrationConfigReady(
+      storedSecret && !draft.secret ? { ...draft, secret: "stored" } : draft,
+    );
   const secretRequired = integrationRequiresSealedSecret(draft.provider);
   const ready = Boolean(draft.displayName.trim()) && configReady;
   const canContinue =
@@ -2231,7 +2254,12 @@ function ConnectionWizard({
               </label>
             </>
           )}
-          {draft.provider === "ninetynine-food" && (
+          {ninetyNineManagedHere && (
+            <p className="integration-merchant-nopause">
+              {t("integrations.center.wizard.ninetyNineFood.managed")}
+            </p>
+          )}
+          {draft.provider === "ninetynine-food" && !ninetyNineManagedHere && (
             <>
               <label>
                 {t("integrations.center.wizard.ninetyNineFood.appShopId")}

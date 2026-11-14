@@ -90,6 +90,29 @@ export class IntegrationsController {
     });
   }
 
+  @Get('ninetynine-food/onboarding')
+  ninetyNineFoodOnboarding() {
+    return this.connections.ninetyNineFoodOnboarding();
+  }
+
+  /** "Conectar 99Food": conexao com as credenciais da plataforma. */
+  @Post('ninetynine-food/connections')
+  @UseGuards(StepUpGuard)
+  createManagedNinetyNineFoodConnection(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: { displayName?: string; brandId?: string | null },
+  ) {
+    return this.connections.createManagedNinetyNineFoodConnection({
+      tenantId: user.tenantId,
+      branchId: branch(user),
+      actorId: user.sub,
+      ...(typeof body?.displayName === 'string'
+        ? { displayName: body.displayName }
+        : {}),
+      ...(body?.brandId ? { brandId: body.brandId } : {}),
+    });
+  }
+
   @Get('connections')
   list(@CurrentUser() user: JwtPayload) {
     return this.connections.list(user.tenantId, branch(user));

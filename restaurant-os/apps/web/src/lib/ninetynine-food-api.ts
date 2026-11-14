@@ -1,4 +1,4 @@
-import { apiFetch } from "./api";
+import { apiFetch, type IntegrationConnectionProvisioned } from "./api";
 
 /**
  * Chamadas da 99Food que so a tela de Integracoes usa.
@@ -19,6 +19,23 @@ const merchantPath = (publicId: string, rest: string) =>
   `/integrations/connections/${encodeURIComponent(publicId)}/merchant/${rest}`;
 
 export const ninetyNineFoodApi = {
+  /** O servidor ja tem o aplicativo da 99Food (APP ID e secret)? */
+  onboarding(token: string) {
+    return apiFetch<{ managedCredentialsAvailable: boolean; appId: string | null }>(
+      "/integrations/ninetynine-food/onboarding",
+      { token },
+    );
+  },
+  /** "Conectar 99Food": conexao com as credenciais da plataforma. */
+  createManagedConnection(
+    token: string,
+    body: { displayName?: string; brandId?: string | null },
+  ) {
+    return apiFetch<IntegrationConnectionProvisioned>(
+      "/integrations/ninetynine-food/connections",
+      { method: "POST", token, body },
+    );
+  },
   /** Link para a loja autorizar o MaWall na 99Food (autoatendimento). */
   authorizationUrl(token: string, publicId: string) {
     return apiFetch<{ url: string }>(merchantPath(publicId, "authorization-url"), {
