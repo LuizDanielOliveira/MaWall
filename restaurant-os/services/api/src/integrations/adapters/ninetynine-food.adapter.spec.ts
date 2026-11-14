@@ -680,6 +680,30 @@ describe('NinetyNineFoodAdapter', () => {
     });
   });
 
+  describe('cardapio', () => {
+    it('envia o cardapio aninhado no corpo e devolve a tarefa', async () => {
+      const { adapter, transport } = harness({
+        '/authtoken/get': [TOKEN()],
+        '/item/item/uploadV2': [ok({ taskID: 'T-1' })],
+        '/item/item/getMenuTaskInfo': [ok({ status: 1, message: 'success' })],
+      });
+      await expect(
+        adapter.uploadMenu(context, {
+          menus: [{ app_menu_id: 'mawall' }],
+          categories: [],
+          items: [{ app_item_id: 'p1', price: '100' }],
+        }),
+      ).resolves.toEqual({ taskId: 'T-1' });
+      expect(transport.calls.at(-1)!.body).toBe(
+        '{"auth_token":"tok-1","menus":[{"app_menu_id":"mawall"}],"categories":[],"items":[{"app_item_id":"p1","price":"100"}]}',
+      );
+      await expect(adapter.menuTask(context, 'T-1')).resolves.toMatchObject({
+        status: 1,
+        message: 'success',
+      });
+    });
+  });
+
   describe('verifyWebhookSignature', () => {
     const body = Buffer.from(ORDER_NEW_RAW);
     const signature = createHash('md5')
