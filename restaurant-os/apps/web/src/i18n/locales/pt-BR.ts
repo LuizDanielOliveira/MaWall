@@ -1941,6 +1941,8 @@ const ptBR = {
         deliveryCancellationRequested: "Entrega do iFood pediu o cancelamento",
         consumerCancellationAccepted: "Cancelamento do cliente aceito",
         consumerCancellationDenied: "Cancelamento do cliente negado",
+        orderPartiallyCancelled:
+          "Parte do pedido foi cancelada no app. Confira os itens no aplicativo.",
         cancelled: "Pedido cancelado no iFood",
       },
       checkPickup: "Conferir código da coleta",
@@ -1995,6 +1997,8 @@ const ptBR = {
           "O cliente contestou parte do pedido após a entrega.",
         preparationTime: "O iFood pediu revisão do tempo de preparo.",
         delay: "O pedido está atrasado e o cliente quer uma resposta.",
+        refund:
+          "O cliente pediu reembolso. Sem resposta, o aplicativo reembolsa sozinho.",
         unknown: "O iFood abriu uma negociação para este pedido.",
       },
       deadline: "Responda em {{time}}",

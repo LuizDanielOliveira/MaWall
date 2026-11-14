@@ -645,6 +645,8 @@ export class IntegrationSyncService {
       // gerar execucao vazia a cada ciclo.
       const stream = adapter.streams[0];
       if (!stream) continue;
+      // So webhook (99Food): o polling sairia vazio a cada ciclo.
+      if (adapter.webhookOnly === true) continue;
 
       const block = channelPollingBlock(
         lifecycleByTenant.get(connection.tenantId),

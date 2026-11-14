@@ -237,6 +237,9 @@ const logisticsEventKeys: Record<string, string> = {
     "orders.channelLogistics.events.consumerCancellationAccepted",
   CONSUMER_CANCELLATION_DENIED:
     "orders.channelLogistics.events.consumerCancellationDenied",
+  // 99Food (orderPartialCancel): o evento nao diz quais itens.
+  ORDER_PARTIALLY_CANCELLED:
+    "orders.channelLogistics.events.orderPartiallyCancelled",
   // O CAN do parceiro tambem entra na linha do tempo do vinculo
   // (ORDER_TIMELINE_FULLCODES no backend). Sem rotulo, o ultimo evento de todo
   // pedido cancelado pelo iFood era o enum cru em caixa alta.
@@ -307,6 +310,8 @@ const disputeScenarioKeys: Record<string, string> = {
     "orders.channelDispute.scenario.afterDeliveryPartially",
   PREPARATION_TIME: "orders.channelDispute.scenario.preparationTime",
   DELAY: "orders.channelDispute.scenario.delay",
+  // 99Food (orderRefundApply): o cliente pediu reembolso depois de concluido.
+  REFUND: "orders.channelDispute.scenario.refund",
 };
 
 function disputeScenarioLabel(t: Translator, scenario: string | null) {

@@ -68,6 +68,8 @@ const PATH = {
   orderCancel: '/v1/order/order/cancel',
   orderReady: '/v1/order/order/ready',
   orderDelivered: '/v1/order/order/delivered',
+  applyCancel: '/v1/order/apply/cancel',
+  applyRefund: '/v1/order/apply/refund',
   verifyDeliveryCode: '/v1/order/selfdelivery/verifyDeliveryCode',
 } as const;
 
@@ -132,6 +134,8 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
    * pagina vazia nunca vira "a fonte esvaziou".
    */
   readonly streams = ['orders'] as const;
+  /** A 99Food nao tem listagem de pedidos: nada de polling vazio a cada 30 s. */
+  readonly webhookOnly = true;
   readonly baselineStreams = [] as const;
   readonly streamContracts = [
     { stream: 'orders', mode: 'DELTA', entityTypes: ['ORDER'] },
@@ -140,6 +144,10 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   readonly supportedCommands = [
     commandType('ACCEPT_ORDER'),
     commandType('REQUEST_CANCELLATION'),
+    // Resposta ao "cliente pediu para cancelar" (orderCancelApply): a 99Food
+    // da 5 minutos e, sem resposta, RECUSA por padrao.
+    commandType('ACCEPT_CONSUMER_CANCELLATION'),
+    commandType('DENY_CONSUMER_CANCELLATION'),
     // O andamento do pedido (`channel-order-progress`) enfileira estes dois
     // para todo pedido de canal. Fora da lista eles ficavam PENDING para
     // sempre no diario — foi o que o primeiro pedido de teste mostrou.
@@ -267,6 +275,63 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     );
   }
 
+  /**
+   * Resposta ao pedido de REEMBOLSO do cliente (orderRefundApply), que chega
+   * como disputa (`channelEventsOf`). O `disputeId` e `pedido:apply_id`: a
+   * rota de resposta so entrega o id da disputa, e a 99Food precisa dos dois.
+   *
+   * A 99Food reembolsa sozinha se a loja nao responder. Recusar exige motivo:
+   * vai o "Other" da lista dela com o texto do operador.
+   */
+  async respondDispute(
+    context: AdapterContext,
+    disputeId: string,
+    response:
+      | { kind: 'ACCEPT' }
+      | { kind: 'REJECT'; body?: Record<string, unknown> }
+      | { kind: 'ALTERNATIVE'; body: Record<string, unknown> },
+  ): Promise<{ ok: boolean; raw?: unknown }> {
+    const match = /^([0-9]{1,32}):([0-9]{1,32})$/.exec(disputeId);
+    if (!match) {
+      throw new IntegrationAdapterError(
+        'NINETYNINE_FOOD_REFUND_ID_INVALID',
+        'Disputa sem pedido e apply_id da 99Food.',
+        false,
+      );
+    }
+    if (response.kind === 'ALTERNATIVE') {
+      throw new IntegrationAdapterError(
+        'NINETYNINE_FOOD_REFUND_NO_ALTERNATIVE',
+        'A 99Food so aceita ou recusa o reembolso.',
+        false,
+      );
+    }
+    const agree = response.kind === 'ACCEPT';
+    const custom =
+      !agree && typeof response.body?.reason === 'string'
+        ? response.body.reason.trim().slice(0, 255)
+        : '';
+    const outcome = await this.orderCommand(context, 'POST', PATH.applyRefund, {
+      order_id: rawInteger(match[1]),
+      apply_id: rawInteger(match[2]),
+      agree: agree,
+      ...(agree
+        ? {}
+        : {
+            base_reason_id: REFUND_DENY_BASE_REASON_ID,
+            base_reason: 'Other',
+            custom_reason: custom || null,
+          }),
+    });
+    if (outcome.kind === 'SUCCESS')
+      return { ok: true, raw: outcome.providerRef };
+    throw new IntegrationAdapterError(
+      'NINETYNINE_FOOD_REFUND_RESPONSE_FAILED',
+      outcome.error ?? 'A 99Food nao confirmou a resposta do reembolso.',
+      outcome.kind === 'TRANSIENT' || outcome.kind === 'UNKNOWN',
+    );
+  }
+
   async testConnection(context: AdapterContext): Promise<AdapterHealth> {
     try {
       await this.authToken(context, { forceRefresh: false });
@@ -313,6 +378,11 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     request: AdapterWebhookRequest,
   ): Promise<AdapterWebhookResult> {
     const event = normalizeNinetyNineFoodEvent(request.body);
+    // Pedidos do CLIENTE e mudancas parciais nao sao estado de pedido: entram
+    // como eventos de canal (linha do tempo, disputa), a mesma ponte que o
+    // polling do iFood usa.
+    const channelEvents = channelEventsOf(event);
+    if (channelEvents) return { records: [], channelEvents };
     const status = event.type ? STATUS_BY_EVENT[event.type] : undefined;
     if (!status || !event.orderId) return { records: [] };
 
@@ -401,6 +471,28 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
             reason: cancelReasonText(command.payload),
           });
         }
+        case 'ACCEPT_CONSUMER_CANCELLATION':
+        case 'DENY_CONSUMER_CANCELLATION': {
+          // `consumerCode` e o `apply_id` do orderCancelApply, guardado como
+          // CANCEL_CODE na linha do tempo (`channelEventsOf`).
+          const applyId = idText(command.payload?.consumerCode);
+          if (!applyId || !/^[0-9]{1,32}$/.test(applyId)) {
+            return {
+              kind: 'PERMANENT',
+              error:
+                'NINETYNINE_FOOD_APPLY_ID_MISSING: pedido de cancelamento sem apply_id.',
+            };
+          }
+          const agree = type === 'ACCEPT_CONSUMER_CANCELLATION';
+          return await this.orderCommand(context, 'POST', PATH.applyCancel, {
+            order_id: rawInteger(command.externalId),
+            apply_id: rawInteger(applyId),
+            agree: agree,
+            // A doc pede um motivo da `reason_list` do proprio evento; o
+            // generico "preparing" e o que vale em qualquer estagio da loja.
+            reason: agree ? null : CONSUMER_CANCEL_DENY_REASON,
+          });
+        }
         case 'START_PREPARATION':
           // A 99Food nao tem chamada de "comecou o preparo": o pedido
           // confirmado ja conta como em preparo do lado dela. Sucesso SEM
@@ -448,7 +540,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     method: 'GET' | 'POST',
     path: string,
-    params: Record<string, RawInteger | string | number | null>,
+    params: Record<string, RawInteger | string | number | boolean | null>,
   ): Promise<CommandOutcome> {
     let result = await this.authedCall(context, method, path, params, false);
     if (isTokenRejected(result)) {
@@ -495,7 +587,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
   private async statusCommand(
     context: AdapterContext,
     path: string,
-    params: Record<string, RawInteger | string | number | null>,
+    params: Record<string, RawInteger | string | number | boolean | null>,
   ): Promise<CommandOutcome> {
     const posted = await this.orderCommand(context, 'POST', path, params);
     if (
@@ -545,7 +637,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     context: AdapterContext,
     method: 'GET' | 'POST',
     path: string,
-    params: Record<string, RawInteger | string | number | null>,
+    params: Record<string, RawInteger | string | number | boolean | null>,
     forceRefresh: boolean,
   ): Promise<ApiResult> {
     const authToken = await this.authToken(context, { forceRefresh });
@@ -700,7 +792,7 @@ function isRawInteger(value: unknown): value is RawInteger {
 
 /** Corpo JSON de um objeto raso, com `RawInteger` escrito como numero. */
 export function jsonBody(
-  params: Record<string, RawInteger | string | number | null>,
+  params: Record<string, RawInteger | string | number | boolean | null>,
 ): string {
   const parts: string[] = [];
   for (const [key, value] of Object.entries(params)) {
@@ -713,7 +805,7 @@ export function jsonBody(
 }
 
 function queryString(
-  params: Record<string, RawInteger | string | number | null>,
+  params: Record<string, RawInteger | string | number | boolean | null>,
 ): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -1199,4 +1291,84 @@ function isoFromEpoch(value: unknown): string | null {
   }
   const date = new Date(value < 1e12 ? value * 1000 : value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Motivo da recusa ao cancelamento pedido pelo cliente (`reason_list`). */
+const CONSUMER_CANCEL_DENY_REASON = 'preparing';
+
+/** "Other" da `base_reason_list` do orderRefundApply. */
+const REFUND_DENY_BASE_REASON_ID = '430008';
+
+/**
+ * Eventos da 99Food que nao sao estado de pedido, no formato que o kernel ja
+ * entende (`groupLogisticsEventsByOrder`, `extractChannelDisputeEvents`):
+ *
+ * - orderCancelApply -> CONSUMER_CANCELLATION_REQUESTED, com o `apply_id` em
+ *   CANCEL_CODE. E o que liga o painel ("cliente pediu cancelamento", Aceitar
+ *   e Negar) a resposta. Sem prazo: a 99Food reenvia o evento a cada 2
+ *   minutos e o corpo nao diz quando o pedido nasceu — prazo inventado seria
+ *   pior que nenhum.
+ * - orderRefundApply -> HANDSHAKE_DISPUTE (a "disputa" do painel), com o id
+ *   `pedido:apply_id`.
+ * - orderPartialCancel -> ORDER_PARTIALLY_CANCELLED na linha do tempo.
+ *
+ * `null` = nao e um desses; o webhook segue o caminho de pedido.
+ */
+function channelEventsOf(event: {
+  type: string | null;
+  orderId: string | null;
+  applyId: string | null;
+  timestamp: number | null;
+  data: unknown;
+}): Array<Record<string, unknown>> | null {
+  if (!event.orderId) return null;
+  const at = isoFromEpoch(event.timestamp) ?? new Date().toISOString();
+  const data = asRecord(event.data) ?? {};
+  switch (event.type) {
+    case 'orderCancelApply':
+      if (!event.applyId) return null;
+      return [
+        {
+          orderId: event.orderId,
+          fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+          at,
+          metadata: {
+            CANCEL_CODE: event.applyId,
+            ...(text(data.apply_reason)
+              ? { CANCEL_REASON: text(data.apply_reason) }
+              : {}),
+          },
+        },
+      ];
+    case 'orderRefundApply':
+      if (!event.applyId) return null;
+      return [
+        {
+          orderId: event.orderId,
+          fullCode: 'HANDSHAKE_DISPUTE',
+          createdAt: at,
+          metadata: {
+            disputeId: `${event.orderId}:${event.applyId}`,
+            action: 'REFUND',
+            scenario: 'REFUND',
+            message: text(data.apply_reason),
+            images: Array.isArray(data.images)
+              ? data.images
+                  .filter((url) => typeof url === 'string')
+                  .slice(0, 10)
+              : [],
+          },
+        },
+      ];
+    case 'orderPartialCancel':
+      return [
+        {
+          orderId: event.orderId,
+          fullCode: 'ORDER_PARTIALLY_CANCELLED',
+          at,
+        },
+      ];
+    default:
+      return null;
+  }
 }
