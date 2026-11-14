@@ -256,7 +256,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.npc-rail-b[aria-checked="true"] .npc-rail-ct {
+/* No fundo da marca (a categoria marcada ou a do topo ao rolar) o numero sobe
+   para o tom suave: o apagado dava 4,4:1 no tema claro. */
+.npc-rail-b[aria-checked="true"] .npc-rail-ct,
+.npc-rail-b[data-spy] .npc-rail-ct {
   color: var(--ros-text-soft);
 }
 

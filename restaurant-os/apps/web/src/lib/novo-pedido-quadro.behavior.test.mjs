@@ -357,6 +357,75 @@ test("(3).8 carregando: a folha sai do produto da lista (o lugar de cada cartao 
   await view.unmount();
 });
 
+/*
+ * O detalhe que falha com o grupo SO COMO REFERENCIA na lista (13/11/2026):
+ * sem a lista do grupo principal, o erro morava so dentro dela e a folha
+ * ficava muda, com o rodape dizendo "pronto". Agora o aviso fica na folha.
+ */
+const PONTO_REF = group("ponto", "Ponto da carne", [option("mal", "Mal passado", 0), option("bem", "Bem passado", 0)], { isRequired: true, minSelected: 1 });
+const BURGER_REF = product("burger", "Burger da casa", 3890, { modifierGroups: [{ modifierGroupId: "ponto" }] });
+const BURGER_FULL = product("burger", "Burger da casa", 3890, { modifierGroups: [PONTO_REF] });
+
+test("detalhe que falha com o grupo so como referencia: aviso com Tentar de novo e Voltar, foco no Tentar de novo, rodape sem 'pronto' e nada entra na comanda", async () => {
+  let fail = true;
+  const np = setupNovoPedido({
+    products: [BURGER_REF, COCA],
+    productDetail: async (id) => {
+      if (fail) throw Object.assign(new Error("rede"), { status: 0 });
+      return [BURGER_FULL, COCA].find((item) => item.id === id);
+    },
+  });
+  const view = await np.open();
+  await click(tile("Burger da casa"));
+  await waitFor(() => $(".npm #npm-retry"), "a folha nao mostrou o 'Tentar de novo' do detalhe que falhou");
+  const alert = $("#npm-retry").closest("[role='alert']");
+  assert.ok(alert !== null && $(".npm").contains(alert), "o aviso do erro nao esta na folha");
+  assert.match(alert.textContent, /novoPedido\.quadro\.loadError/);
+  assert.match(alert.textContent, /novoPedido\.quadro\.retry/);
+  const back = alert.querySelector("#npm-fail-back");
+  assert.ok(back !== null, "o aviso nao oferece o Voltar");
+  assert.match(back.textContent, /novoPedido\.conferir\.back/);
+  await waitFor(() => document.activeElement?.id === "npm-retry", "o foco nao foi ao 'Tentar de novo'");
+  // O rodape diz o erro, nunca "pronto".
+  const status = $("#npm-st1");
+  assert.ok(!/novoPedido\.quadro\.ready/.test(status.textContent), `o rodape disse pronto: ${status.textContent}`);
+  assert.match(status.textContent, /novoPedido\.quadro\.loadError/);
+  assert.ok(status.getAttribute("data-tone") === "erro", "o rodape nao ficou em erro");
+  assert.ok($("#np-build-add").getAttribute("aria-disabled") === "true", "o Adicionar ficou ativo sem o detalhe");
+  // O Adicionar nao adiciona: toque depois da trava, teclado e Ctrl+Enter.
+  await settle(400);
+  await tapN($("#np-build-add"), 1);
+  await click($("#np-build-add"));
+  await key(document.body, { key: "Enter", ctrlKey: true });
+  await settle(60);
+  assert.ok($$(".np-lines .np-line").length === 0, "o Adicionar pos um item com o detalhe em erro");
+  assert.ok(np.calls.direct.length === 0, "saiu pedido com o detalhe em erro");
+  assert.ok($(".npm") !== null, "a folha fechou sozinha");
+  // "Tentar de novo" traz a folha e o foco vai a 1a escolha.
+  fail = false;
+  await click($("#npm-retry"));
+  await waitFor(() => row("Mal passado"), "o 'Tentar de novo' nao trouxe as opcoes");
+  assert.ok(!$("#npm-retry") && !$("#npm-fail-back"), "o aviso ficou depois do detalhe");
+  await waitFor(() => $(".npm").contains(document.activeElement) && document.activeElement !== $(".npm"), "o foco nao voltou a folha depois do 'Tentar de novo'");
+  await view.unmount();
+});
+
+test("detalhe que falha com o grupo so como referencia: o Voltar do aviso sai da folha", async () => {
+  const np = setupNovoPedido({
+    products: [BURGER_REF, COCA],
+    productDetail: async () => {
+      throw Object.assign(new Error("rede"), { status: 0 });
+    },
+  });
+  const view = await np.open();
+  await click(tile("Burger da casa"));
+  await waitFor(() => $("#npm-fail-back"), "o aviso nao ofereceu o Voltar");
+  await click($("#npm-fail-back"));
+  await waitFor(() => !$(".npm"), "o Voltar do aviso nao saiu da folha");
+  assert.ok($$(".np-lines .np-line:not([data-hold])").length === 0, "o Voltar pos um item na comanda");
+  await view.unmount();
+});
+
 test("(5).2 o dialogo segue 'Novo pedido'; a folha e uma regiao com o nome do produto", async () => {
   const { view } = await openPizza();
   const dialog = $(".np-modal");

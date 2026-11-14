@@ -948,10 +948,14 @@ export function useNovoPedido(
     // Linha que ja esta no servidor (rascunho da mesa) tem o preco e a vez que
     // o servidor gravou: nao se reconfere (nada a aceitar, nada a tirar daqui).
     const onServer = sentKeys({ table: draft.table });
+    // Confere pela lista INTEIRA (ativo + disponivel), nunca pela grade: com
+    // varias marcas a grade tira o orfao (`orphansOut`), que existe, esta ativo
+    // e o servidor aceita; marca-lo "acabou" mentiria. A marca e do "Falta".
+    const whole = catalogEntries(products, { brandId: null, streetSale, pausedInPlace: true });
     for (const line of draft.lines) {
       if (onServer.has(line.key)) continue;
       const product = productById.get(line.productId);
-      const entry = entries.find((item) => item.product.id === line.productId);
+      const entry = whole.find((item) => item.product.id === line.productId);
       if (!product || !entry || entry.unavailable) {
         problems[line.key] = { kind: "soldout" };
         gone += 1;
@@ -964,7 +968,7 @@ export function useNovoPedido(
       dispatch({ type: "mark", problems });
       setUi({ recheck: { price, gone } });
     }
-  }, [draft.created, draft.lines, draft.submit.state, draft.table, entries, productById, productsQuery.isSuccess, setUi]);
+  }, [draft.created, draft.lines, draft.submit.state, draft.table, productById, products, productsQuery.isSuccess, setUi, streetSale]);
 
   /* --------------------------------- regras -------------------------------- */
 

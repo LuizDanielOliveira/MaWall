@@ -204,12 +204,13 @@
 }
 
 /* O "- qtd +" sempre a vista: 44 px de alvo em cada ponta (a moldura tem
-   46 px: 44 de botao + 1 de borda em cima e embaixo). */
+   46 px: 44 de botao + 1 de borda em cima e embaixo). Altura minima: o
+   numero em rem cresce com a fonte do sistema e a moldura acompanha. */
 .npk-st {
   display: inline-flex;
   flex: none;
   align-items: center;
-  height: 46px;
+  min-height: 46px;
   border: 1px solid var(--ros-border-strong);
   border-radius: var(--ros-radius-pill);
   background: var(--ros-surface-raised);
@@ -416,10 +417,13 @@
 
 /* O pagamento sempre aberto: o titulo pequeno, os botoes e o complemento.
    Rola por dentro so no ultimo caso (doca maior que a coluna com as duas
-   linhas); os 3 px de folga guardam o anel de foco dos botoes da borda. */
+   linhas); os 3 px de folga guardam o anel de foco dos botoes da borda. A
+   coluna nunca passa da largura: a linha do caixa fechado (sem quebra) fazia
+   a coluna crescer 109 px e o 4o botao e o fim das frases sumiam (bancada). */
 .npk-pay {
   display: grid;
   flex: 0 99999 auto;
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
   align-content: start;
   gap: 6px;
@@ -566,12 +570,16 @@
   white-space: normal;
 }
 
+/* O botao com falta e `aria-disabled` (o toque chega e leva ate o que falta):
+   sem o esmaecido de 0.56 da base, o "Falta: X" ficava sem contraste (2,5:1
+   no tema claro, medido na bancada). */
 .npk .np-primary[data-need] {
   border: 1.5px dashed var(--ros-warning);
   background: transparent;
   color: var(--ros-warning-strong);
   box-shadow: none;
   cursor: pointer;
+  opacity: 1;
 }
 
 .npk .np-primary[data-need]:hover {
@@ -843,7 +851,6 @@
   border: 1px solid currentColor;
   border-radius: 6px;
   font: 600 0.75rem / 1.2 var(--ros-font-mono);
-  opacity: 0.75;
 }
 
 /* "Novo pedido": a sessao nova nasce sem repetir a entrada do modal. */
