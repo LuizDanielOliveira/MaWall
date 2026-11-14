@@ -5,6 +5,7 @@ import {
   isMarketplaceOrigin,
   isPartnerDelivery,
   NINETYNINE_FOOD_ACCEPTANCE_SLA_SECONDS,
+  partnerTranslator,
 } from "./channel-origin.js";
 
 /*
@@ -44,4 +45,15 @@ test("o prazo de aceite do iFood continua o que quem chama passa; so a 99Food tr
   assert.equal(acceptanceSlaSecondsOf("IFOOD", 600), 600);
   assert.equal(NINETYNINE_FOOD_ACCEPTANCE_SLA_SECONDS, 5 * 60);
   assert.equal(acceptanceSlaSecondsOf("NINETYNINE_FOOD", ifoodSla), 300);
+});
+
+test("fora da 99Food o tradutor e o PROPRIO `t`; na 99Food o texto troca so o nome do parceiro", () => {
+  const t = (key, options) =>
+    key === "obj" ? { a: 1 } : `iFood avisado — ${key}${options?.n ?? ""}. Taxas do iFood`;
+  for (const origin of ["IFOOD", "INTERNAL", "PUBLIC_LINK", null, undefined]) {
+    assert.equal(partnerTranslator(t, origin), t, String(origin));
+  }
+  const ninety = partnerTranslator(t, "NINETYNINE_FOOD");
+  assert.equal(ninety("x", { n: 2 }), "99Food avisado — x2. Taxas do 99Food");
+  assert.deepEqual(ninety("obj"), { a: 1 });
 });

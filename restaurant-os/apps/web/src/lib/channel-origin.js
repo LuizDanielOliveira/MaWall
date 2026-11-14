@@ -43,3 +43,17 @@ export function acceptanceSlaSecondsOf(origin, ifoodSlaSeconds) {
     ? NINETYNINE_FOOD_ACCEPTANCE_SLA_SECONDS
     : ifoodSlaSeconds;
 }
+
+/**
+ * Os textos das telas de pedido de canal nasceram dizendo "iFood" ("Taxas do
+ * iFood", "iFood avisado"). Num pedido da 99Food o mesmo texto sai com o nome
+ * dela. Para qualquer outra origem devolve o PROPRIO `t`, intocado: o pedido do
+ * iFood le exatamente as frases de sempre.
+ */
+export function partnerTranslator(t, origin) {
+  if (origin !== "NINETYNINE_FOOD") return t;
+  return (...args) => {
+    const text = t(...args);
+    return typeof text === "string" ? text.replaceAll("iFood", "99Food") : text;
+  };
+}

@@ -169,6 +169,7 @@ import {
   acceptanceSlaSecondsOf,
   isMarketplaceOrigin,
   isPartnerDelivery,
+  partnerTranslator,
 } from "../../lib/channel-origin.js";
 
 const billStatusKey: Record<string, string> = {
@@ -580,7 +581,10 @@ export function OrderDetailPanel({
    */
   now?: number;
 }) {
-  const { t } = useTranslation();
+  const { t: plainT } = useTranslation();
+  // Pedido da 99Food: os textos de canal saem com o nome dela. Fora dela `t`
+  // e o proprio `plainT`.
+  const t = partnerTranslator(plainT, order?.origin);
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   // Ref atualizada em todo render: callbacks antigos nao podem conservar a

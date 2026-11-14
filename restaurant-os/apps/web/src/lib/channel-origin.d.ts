@@ -16,3 +16,9 @@ export function acceptanceSlaSecondsOf(
   origin: OrderOrigin | string | null | undefined,
   ifoodSlaSeconds: number,
 ): number;
+
+/** Devolve o proprio `t` fora da 99Food; nela, troca "iFood" por "99Food". */
+export function partnerTranslator<T>(
+  t: T,
+  origin: OrderOrigin | string | null | undefined,
+): T;
