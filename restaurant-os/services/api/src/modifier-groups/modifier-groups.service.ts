@@ -130,7 +130,6 @@ export class ModifierGroupsService {
       dto.isRequired ?? false,
       dto.pricingMode ?? 'ADDITIVE',
     );
-    await this.ensureUniqueGroupName(user.tenantId, branchId, name);
     const builderProblem = builderGroupProblem({
       ...dto,
       pricingMode: dto.pricingMode ?? 'ADDITIVE',
@@ -193,10 +192,6 @@ export class ModifierGroupsService {
       isRequired,
       pricingMode,
     );
-
-    if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
-      await this.ensureUniqueGroupName(user.tenantId, branchId, name, id);
-    }
 
     const data: Prisma.ModifierGroupUncheckedUpdateInput = {};
     if (name !== undefined) data.name = name;
@@ -565,33 +560,15 @@ export class ModifierGroupsService {
     }
   }
 
-  private async ensureUniqueGroupName(
-    tenantId: string,
-    branchId: string,
-    name: string,
-    ignoreId?: string,
-  ) {
-    const duplicate = await this.prisma.modifierGroup.findFirst({
-      where: {
-        tenantId,
-        branchId,
-        name: {
-          equals: name,
-          mode: 'insensitive',
-        },
-        ...(ignoreId ? { NOT: { id: ignoreId } } : {}),
-      },
-      select: { id: true },
-    });
-
-    if (duplicate) {
-      // O nome e unico na filial inteira; dentro de uma marca separada o
-      // homonimo pode estar na outra loja, fora da lente.
-      throw new ConflictException(
-        'Já existe um grupo de modificadores com esse nome (pode ser de outra loja)',
-      );
-    }
-  }
+  /*
+   * NOME DE GRUPO NAO E UNICO (14/11/2026). O cardapio do parceiro repete o
+   * mesmo titulo em varios combos ("Deseja Adicionar Borda?" em cada pizza de
+   * cada combo), e o dono quer a vitrine e a comanda IGUAIS ao que o cliente ja
+   * conhece. A trava obrigava a inventar sufixos que vazavam para a comanda
+   * ("Borda - Combo Casal..." num pedido de outro combo). Nada casa grupo por
+   * nome: a importacao casa produto (`productNameKey`) e a separacao de marca
+   * ja copiava grupos com o mesmo nome. O nome da OPCAO segue unico no grupo.
+   */
 
   private async ensureUniqueModifierName(
     tenantId: string,
