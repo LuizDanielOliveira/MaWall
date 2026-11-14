@@ -602,7 +602,7 @@ export function IntegrationManagementCenter({
   // Aplicativo da 99Food guardado no servidor: a loja so conecta e autoriza.
   const ninetyNineFoodOnboarding = useQuery({
     queryKey: ["integrations", "ninetynine-food", "onboarding"],
-    queryFn: () => api.ninetyNineFoodOnboarding(token as string),
+    queryFn: () => ninetyNineFoodApi.onboarding(token as string),
     enabled: Boolean(token) && wizardOpen,
     staleTime: 60_000,
   });
@@ -611,7 +611,7 @@ export function IntegrationManagementCenter({
   const create = useMutation({
     mutationFn: async () => {
       if (draft.provider === "ninetynine-food" && ninetyNineFoodManaged) {
-        return api.createManagedNinetyNineFoodConnection(token as string, {
+        return ninetyNineFoodApi.createManagedConnection(token as string, {
           displayName: draft.displayName.trim() || "99Food",
           brandId: realBrandId(lens.activeBrandId),
         });
