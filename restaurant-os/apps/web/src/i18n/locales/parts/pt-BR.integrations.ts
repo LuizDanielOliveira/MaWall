@@ -1268,6 +1268,15 @@ const ptBRIntegrations = {
           saturday: "Sábado",
           sunday: "Domingo",
         },
+        storeAuthorization: {
+          title: "Autorizar a loja na 99Food",
+          hint: "Para a 99Food mandar os pedidos de uma loja real para cá, o administrador da loja na 99Food precisa autorizar o MaWall. Gere o link, abra com o login de administrador da loja e escolha a loja certa (escolher a errada liga os pedidos da loja errada).",
+          generate: "Gerar link de autorização",
+          generating: "Gerando…",
+          open: "Abrir o link",
+          copy: "Copiar link",
+          copied: "Link copiado.",
+        },
         menuUpload: {
           title: "Cardápio na 99Food",
           hint: "Envia o cardápio inteiro desta filial. Cada item vai com o código do produto daqui, e os pedidos passam a casar sozinhos com os produtos. Foto não vai (a 99Food só aceita imagem enviada por ela).",

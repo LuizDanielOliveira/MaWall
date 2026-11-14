@@ -94,6 +94,8 @@ type IfoodMerchantCapable = {
    * Pedidos de cancelamento/reembolso do CLIENTE chegam para a loja decidir
    * (ligado) ou ficam com o atendimento do parceiro (desligado). 99Food.
    */
+  /** Link para a loja autorizar o aplicativo no parceiro (99Food). */
+  authorizationUrl?: (context: AdapterContext) => Promise<{ url: string }>;
   setCustomerRequests?: (
     context: AdapterContext,
     input: { cancel: boolean; refund: boolean },
@@ -689,6 +691,31 @@ export class ChannelMerchantService {
       metadata: { provider: connection.provider, publicId },
     });
     return { id };
+  }
+
+  /**
+   * Link de autorizacao da loja no parceiro. Leitura: nao muda nada no
+   * parceiro ate o dono da loja autorizar la.
+   */
+  async authorizationUrl(
+    user: JwtPayload,
+    publicId: string,
+  ): Promise<{ url: string }> {
+    const { partner } = await this.partner(user, publicId);
+    if (!partner || typeof partner.adapter.authorizationUrl !== 'function') {
+      throw merchantUnavailableError();
+    }
+    try {
+      return await partner.adapter.authorizationUrl(partner.context);
+    } catch (error) {
+      throw new BadRequestException({
+        code: reasonOf(error),
+        message:
+          error instanceof Error && error.message
+            ? error.message.slice(0, 300)
+            : 'O parceiro nao devolveu o link agora.',
+      });
+    }
   }
 
   /**

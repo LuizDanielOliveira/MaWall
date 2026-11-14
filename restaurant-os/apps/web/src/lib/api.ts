@@ -13023,6 +13023,13 @@ export const api = {
    * Pedidos de cancelamento/reembolso do CLIENTE: a loja decide (ligado) ou o
    * atendimento do parceiro decide (desligado). Hoje so a 99Food.
    */
+  /** Link para a loja autorizar o MaWall na 99Food (autoatendimento). */
+  merchantAuthorizationUrl(token: string, publicId: string) {
+    return apiFetch<{ url: string }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/authorization-url`,
+      { token },
+    );
+  },
   /** Previa do cardapio que subiria para a 99Food (sem rede). */
   ninetyNineFoodMenuPreview(token: string, publicId: string) {
     return apiFetch<NinetyNineFoodMenuSummary>(

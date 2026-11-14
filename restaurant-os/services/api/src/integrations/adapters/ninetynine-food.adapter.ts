@@ -74,6 +74,7 @@ const PATH = {
   shopSetStatus: '/v1/shop/shop/setStatus',
   shopApplySet: '/v1/shop/apply/set',
   menuUpload: '/v1/item/item/uploadV2',
+  authorizationPage: '/v1/auth/authorizationpage/getUrl',
   menuTask: '/v1/item/item/getMenuTaskInfo',
   verifyDeliveryCode: '/v1/order/selfdelivery/verifyDeliveryCode',
 } as const;
@@ -354,6 +355,41 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
     );
   }
 
+  // ===== autorizacao da loja =====
+
+  /**
+   * Link de AUTOATENDIMENTO para a loja autorizar este aplicativo
+   * (`/v1/auth/authorizationpage/getUrl`): o super-administrador da loja na
+   * 99Food entra, escolhe a loja e autoriza. E o caminho que a 99Food
+   * recomenda para sistema de loja; o vinculo em lote e restrito e so existe
+   * em producao. Vai o AppShopID desta conexao, para a loja autorizada ja
+   * nascer ligada a ela.
+   */
+  async authorizationUrl(context: AdapterContext): Promise<{ url: string }> {
+    const { appId, appShopId } = await this.resolveCredentials(context);
+    const result = readApiResult(
+      await this.http().request({
+        method: 'POST',
+        url: `${NINETYNINE_FOOD_BASE_URL}${PATH.authorizationPage}`,
+        headers: { 'Content-Type': 'application/json' },
+        body: jsonBody({
+          app_id: rawInteger(appId),
+          app_shop_id: appShopId,
+        }),
+      }),
+    );
+    if (result.kind === 'OK') {
+      const data = result.data;
+      const url = typeof data === 'string' ? data : text(asRecord(data)?.url);
+      if (url && /^https:\/\//.test(url)) return { url };
+    }
+    throw new IntegrationAdapterError(
+      `NINETYNINE_FOOD_AUTHORIZATION_URL_${failureTag(result)}`,
+      `A 99Food nao devolveu o link de autorizacao (${describeResult(result)}${result.kind === 'API_ERROR' ? `: ${result.errmsg}` : ''}).`,
+      result.kind !== 'API_ERROR',
+    );
+  }
+
   // ===== cardapio =====
 
   /**
@@ -386,14 +422,7 @@ export class NinetyNineFoodAdapter implements IntegrationAdapter {
       );
     }
     if (result.kind === 'OK') {
-      const data = asRecord(result.data);
-      return {
-        taskId:
-          idText(data?.taskID) ??
-          idText(data?.task_id) ??
-          text(data?.taskID) ??
-          text(data?.task_id),
-      };
+      return { taskId: menuTaskIdOf(result.data) };
     }
     throw new IntegrationAdapterError(
       'NINETYNINE_FOOD_MENU_UPLOAD_FAILED',
@@ -1766,4 +1795,28 @@ function failureTag(result: ApiResult): string {
     case 'UNREADABLE':
       return 'ILEGIVEL';
   }
+}
+
+/**
+ * Numero da tarefa do envio do cardapio. A especificacao mostra `data` como
+ * TaskInfo, mas declara "items": pode vir objeto, lista, ou embrulhado. Le
+ * os formatos plausiveis; nenhum = `null` (o envio valeu, so nao da para
+ * acompanhar).
+ */
+export function menuTaskIdOf(data: unknown): string | null {
+  const candidates: unknown[] = Array.isArray(data) ? data : [data];
+  for (const candidate of candidates) {
+    const record = asRecord(candidate);
+    if (!record) continue;
+    for (const key of ['taskID', 'taskId', 'task_id', 'TaskID']) {
+      const value = idText(record[key]) ?? text(record[key]);
+      if (value) return value;
+    }
+    const nested = asRecord(record.taskInfo) ?? asRecord(record.task_info);
+    if (nested) {
+      const value = menuTaskIdOf(nested);
+      if (value) return value;
+    }
+  }
+  return null;
 }

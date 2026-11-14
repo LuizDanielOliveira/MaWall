@@ -133,6 +133,7 @@ const AUTHENTICATED_ONLY: Readonly<Record<string, string>> = {
     'Regenera os proprios codigos de recuperacao. O portao aqui e o StepUpGuard (segundo fator agora), nao uma permissao de cargo.',
   'DELETE /auth/mfa':
     'Desliga o proprio segundo fator, e por isso exige StepUpGuard: so quem ACABOU de provar o fator pode remove-lo.',
+  'GET /integrations/connections/:publicId/merchant/authorization-url | settings.manage | ReleaseCapabilityGuard',
   'GET /settings/regionalization':
     'Contexto minimo e nao sensivel da filial (moeda, fuso, formato). Toda tela autenticada precisa dele antes de saber quem e o usuario.',
   'GET /feature-flags/effective':
