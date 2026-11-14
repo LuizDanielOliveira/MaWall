@@ -143,14 +143,14 @@ export function buildNinetyNineFoodMenu(
               : {}),
             item_type: 1,
             status: 1,
-            price: String(Math.max(0, modifier.priceCents)),
+            price: Math.max(0, modifier.priceCents),
           })),
       }))
       .filter((group) => group.sub_item_list.length > 0);
 
     const price = product.channelPriceCents ?? product.priceCents;
     const hasPaidOption = groups.some((group) =>
-      group.sub_item_list.some((option) => Number(option.price) > 0),
+      group.sub_item_list.some((option) => option.price > 0),
     );
     if (price <= 0 && !hasPaidOption) {
       skipped.push(skip(product, 'Sem preco'));
@@ -164,7 +164,9 @@ export function buildNinetyNineFoodMenu(
         ? { short_desc: clip(product.description, ITEM_DESC_MAX) }
         : {}),
       item_type: 0,
-      price: String(Math.max(0, price)),
+      // A especificacao diz texto, mas a API real recusa: `price` e int64
+      // ("cannot unmarshal string into ... price of type int64").
+      price: Math.max(0, price),
       ...(groups.length > 0 ? { content_with_sub_item: groups } : {}),
     });
     const categoryId =
