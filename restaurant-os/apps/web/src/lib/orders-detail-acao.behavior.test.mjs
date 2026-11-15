@@ -600,7 +600,14 @@ test("D: em rota, o numero grande diz 'Saiu ha' com a hora da coleta registrada"
   assert.ok(text.includes(i18n.t("orders.detail.lead.minutes", { count: 7 })));
 });
 
-test("R1: na cozinha nao ha lider; 'Saiu para entrega' fica no lugar, fantasma e clicavel; pronto, ele lidera", async () => {
+/**
+ * O PEDIDO 6124 DO IFOOD (Caserita, 14/11/2026): "Saiu para entrega" clicado
+ * com a comida EM PREPARO. O vinculo virou DISPATCHED, a comanda sumiu do
+ * passe e a Central recusou a saida. Desde entao o botao nem existe na
+ * cozinha; ele so aparece pronto, ou sem etapa de preparo aqui (o servidor
+ * diz em `dispatchReady`).
+ */
+test("R1: na cozinha nao ha lider nem 'Saiu para entrega'; pronto, ele lidera; sem etapa de preparo, ele aparece", async () => {
   const entregaPropria = (status, tickets) =>
     pedido({
       channel: "DELIVERY",
@@ -610,25 +617,35 @@ test("R1: na cozinha nao ha lider; 'Saiu para entrega' fica no lugar, fantasma e
       channelLink: { orderTiming: "IMMEDIATE", deliveredBy: "MERCHANT", cancellation: null },
       kitchenTickets: tickets,
     });
+  const saiuParaEntrega = () =>
+    findRecorded(
+      (props) => temClasse("ds-btn-primary")(props) && [props.children].flat().includes(i18n.t("orders.channelDispatch.button")),
+    );
   const merchant = logistica({ deliveredBy: "MERCHANT" });
-  await painel(
-    entregaPropria("IN_PREPARATION", [
-      { id: "kt1", status: "IN_PREPARATION", startedAt: ago(8), createdAt: ago(9), kitchenStation: { name: "Cozinha", type: "KITCHEN" } },
-    ]),
-    merchant,
-  );
-  assert.equal(lideres().length, 0, "a cozinha ainda trabalha e a coluna ja tem cor de destaque");
-  const saiu = findRecorded(
-    (props) => temClasse("ds-btn-primary")(props) && [props.children].flat().includes(i18n.t("orders.channelDispatch.button")),
-  );
-  assert.ok(saiu, "o proximo passo sumiu na cozinha");
-  assert.equal(saiu.props.disabled, false);
-  assert.equal(typeof saiu.props.onClick, "function");
+  for (const status of ["SENT", "IN_PREPARATION", "PARTIALLY_READY"]) {
+    await painel(
+      entregaPropria(status, [
+        { id: "kt1", status: "IN_PREPARATION", startedAt: ago(8), createdAt: ago(9), kitchenStation: { name: "Cozinha", type: "KITCHEN" } },
+      ]),
+      merchant,
+    );
+    assert.equal(lideres().length, 0, `${status}: a cozinha ainda trabalha e a coluna ja tem cor de destaque`);
+    // `assert.ok(a === b)`, nunca `assert.equal` com no React: a falha
+    // serializaria a arvore inteira e come gigabytes.
+    assert.ok(saiuParaEntrega() === undefined, `${status}: 'Saiu para entrega' com a comida ainda na cozinha`);
+  }
 
   await painel(entregaPropria("READY", []), merchant);
   const unicos = lideres();
   assert.equal(unicos.length, 1);
   assert.ok([unicos[0].props.children].flat().includes(i18n.t("orders.channelDispatch.button")));
+
+  // Sem etapa de preparo aqui (cozinha no PDV externo): o servidor libera.
+  await painel(entregaPropria("SENT", []), logistica({ deliveredBy: "MERCHANT", dispatchReady: true }));
+  const semCozinha = saiuParaEntrega();
+  assert.ok(semCozinha, "pedido sem etapa de preparo perdeu o unico caminho para avisar o parceiro");
+  assert.equal(semCozinha.props.disabled, false);
+  assert.equal(typeof semCozinha.props.onClick, "function");
 });
 
 test("R2: aguardando aceite nao oferece conferir coleta nem confirmar entrega; aceito, oferece", async () => {

@@ -4541,6 +4541,14 @@ export type ChannelOrderLogistics = {
   pickupCode: string | null;
   customerPhoneLocalizer: string | null;
   deliveredBy: string | null;
+  /**
+   * O pedido pode "Sair para entrega" no parceiro: pronto (READY/DELIVERED) ou
+   * sem etapa de preparo aqui. Calculado no servidor pela MESMA regra com que
+   * `notifyDispatched` recusa (`channelDispatchReady`). Ausente na API antiga.
+   * Fica DEPOIS dos tres primeiros campos: `channel-logistics-contract` fixa
+   * que o tipo comeca por eles.
+   */
+  dispatchReady?: boolean;
   courier: {
     name: string | null;
     vehicleType: string | null;

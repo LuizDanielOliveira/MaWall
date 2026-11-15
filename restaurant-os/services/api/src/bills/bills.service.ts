@@ -51,6 +51,11 @@ import {
 import { RealtimeService } from '../realtime/realtime.service';
 import { billRealtimeRef } from '../realtime/realtime-refs';
 import { ORDER_ITEM_OMIT, ORDER_PRODUCT_OMIT } from '../orders/order-read-omit';
+import {
+  entriesInMenuOrder,
+  MENU_ORDER_MODIFIERS,
+  MENU_ORDER_PRODUCT_INCLUDE,
+} from '../orders/order-item-modifiers-menu-order';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
 import { CashWalletService } from '../cash-registers/cash-wallet.service';
@@ -581,9 +586,11 @@ export class BillsService {
         .map((bill) => bill.id);
       const records = await this.prisma.bill.findMany({
         where: { id: { in: pageIds } },
-        include: this.billInclude(),
+        include: this.billReadInclude(),
       });
-      const recordById = new Map(records.map((bill) => [bill.id, bill]));
+      const recordById = new Map(
+        records.map((bill) => [bill.id, entriesInMenuOrder(bill)]),
+      );
 
       return {
         data: pageIds
@@ -615,13 +622,15 @@ export class BillsService {
         orderBy,
         skip: (page - 1) * limit,
         take: limit,
-        include: this.billInclude(),
+        include: this.billReadInclude(),
       }),
       this.prisma.bill.count({ where }),
     ]);
 
     return {
-      data: data.map(withReceivedSplitState),
+      data: data.map((bill) =>
+        withReceivedSplitState(entriesInMenuOrder(bill)),
+      ),
       total,
       page,
       limit,
@@ -637,14 +646,14 @@ export class BillsService {
         tenantId: user.tenantId,
         branchId,
       },
-      include: this.billInclude(),
+      include: this.billReadInclude(),
     });
 
     if (!bill) {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    return withReceivedSplitState(bill);
+    return withReceivedSplitState(entriesInMenuOrder(bill));
   }
 
   async findOne(user: JwtPayload, billId: string) {
@@ -656,14 +665,14 @@ export class BillsService {
         tenantId: user.tenantId,
         branchId,
       },
-      include: this.billInclude(),
+      include: this.billReadInclude(),
     });
 
     if (!bill) {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    return withReceivedSplitState(bill);
+    return withReceivedSplitState(entriesInMenuOrder(bill));
   }
 
   async recalculateBySession(user: JwtPayload, tableSessionId: string) {
@@ -4460,6 +4469,42 @@ export class BillsService {
               outcome: true,
               providerConfirmedAt: true,
               providerRefundedCents: true,
+            },
+          },
+        },
+      },
+    } satisfies Prisma.BillInclude;
+  }
+
+  /**
+   * A CONTA COMO AS TELAS A LEEM (14/11/2026): a de `billInclude`, mais o que
+   * por as opcoes de cada item na ordem do cardapio precisa — os passos do
+   * produto e o grupo e a posicao de cada opcao. `entriesInMenuOrder`
+   * ordena e tira esses campos, e a resposta fica igual a de antes, so que em
+   * ordem.
+   *
+   * So as leituras (`findAll`, `findBySession`, `findOne`) usam esta: a conta
+   * das acoes (`getBillForAction`) nao mostra opcao nenhuma e nao paga as duas
+   * consultas a mais (nem engorda o `before` da auditoria).
+   */
+  private billReadInclude() {
+    const include = this.billInclude();
+    const orderItem = include.items.include.orderItem;
+    return {
+      ...include,
+      items: {
+        ...include.items,
+        include: {
+          ...include.items.include,
+          orderItem: {
+            ...orderItem,
+            include: {
+              ...orderItem.include,
+              product: {
+                ...orderItem.include.product,
+                include: MENU_ORDER_PRODUCT_INCLUDE,
+              },
+              modifiers: MENU_ORDER_MODIFIERS,
             },
           },
         },

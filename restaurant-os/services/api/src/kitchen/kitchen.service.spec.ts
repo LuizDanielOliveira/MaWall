@@ -7,10 +7,59 @@ import {
   OrderItemStatus,
   OrderOrigin,
   OrderStatus,
+  ProductType,
   StationType,
   TableStatus,
 } from '@prisma/client';
+import { MENU_ORDER_PRODUCT_INCLUDE } from '../orders/order-item-modifiers-menu-order';
 import { KitchenService } from './kitchen.service';
+
+const OPEN_ORDER = {
+  status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+};
+
+const OPEN_OR_IN_PREPARATION_VISIBLE = {
+  status: {
+    in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+  },
+  order: OPEN_ORDER,
+};
+
+const READY_LEAVES_WITH_CHANNEL = {
+  status: KitchenTicketStatus.READY,
+  order: {
+    ...OPEN_ORDER,
+    NOT: [
+      {
+        channelLink: {
+          is: {
+            externalStatus: {
+              in: ['DISPATCHED', 'DSP', 'CONCLUDED', 'CON', 'CANCELLED', 'CAN'],
+            },
+          },
+        },
+      },
+      {
+        // Pedido de CANAL: os marketplaces (iFood e, desde 13/11/2026,
+        // 99Food) e o link publico.
+        origin: {
+          in: [
+            OrderOrigin.IFOOD,
+            OrderOrigin.NINETYNINE_FOOD,
+            OrderOrigin.PUBLIC_LINK,
+          ],
+        },
+        delivery: {
+          is: {
+            status: {
+              in: [DeliveryStatus.DISPATCHED, DeliveryStatus.DELIVERED],
+            },
+          },
+        },
+      },
+    ],
+  },
+};
 
 describe('KitchenService ticket filters', () => {
   const user = {
@@ -129,47 +178,44 @@ describe('KitchenService ticket filters', () => {
     expect(prisma.kitchenTicket.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          order: {
-            status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
-            NOT: [
-              {
-                channelLink: {
-                  is: {
-                    externalStatus: {
-                      in: [
-                        'DISPATCHED',
-                        'DSP',
-                        'CONCLUDED',
-                        'CON',
-                        'CANCELLED',
-                        'CAN',
-                      ],
-                    },
-                  },
-                },
-              },
-              {
-                // Pedido de CANAL: os marketplaces (iFood e, desde 13/11/2026,
-                // 99Food) e o link publico.
-                origin: {
-                  in: [
-                    OrderOrigin.IFOOD,
-                    OrderOrigin.NINETYNINE_FOOD,
-                    OrderOrigin.PUBLIC_LINK,
-                  ],
-                },
-                delivery: {
-                  is: {
-                    status: {
-                      in: [DeliveryStatus.DISPATCHED, DeliveryStatus.DELIVERED],
-                    },
-                  },
-                },
-              },
-            ],
-          },
+          order: OPEN_ORDER,
+          OR: [OPEN_OR_IN_PREPARATION_VISIBLE, READY_LEAVES_WITH_CHANNEL],
         }) as unknown,
       }),
+    );
+  });
+
+  /**
+   * O PEDIDO 6124 DO IFOOD (Caserita, 14/11/2026). "Despachar no iFood" com a
+   * comida EM PREPARO virou o vinculo para DISPATCHED, e o filtro do passe
+   * escondia QUALQUER comanda ativa daquele pedido: ninguem conseguia marcar
+   * pronto, e sem pronto a Central recusava a saida. Comanda ABERTA ou EM
+   * PREPARO nunca leva o filtro do canal; so a PRONTA sai do passe.
+   */
+  it('comanda aberta ou em preparo NUNCA some do passe pelo status do canal', async () => {
+    const { prisma, service } = createService();
+
+    await service.findTickets(user as never, 'kitchen');
+
+    const [args] = prisma.kitchenTicket.findMany.mock.calls[0] as [
+      {
+        where: {
+          OR: Array<{ status: unknown; order: Record<string, unknown> }>;
+        };
+      },
+    ];
+    const naoProntas = args.where.OR.filter(
+      (branch) =>
+        JSON.stringify(branch.status).includes(KitchenTicketStatus.OPEN) ||
+        JSON.stringify(branch.status).includes(
+          KitchenTicketStatus.IN_PREPARATION,
+        ),
+    );
+    expect(naoProntas).toHaveLength(1);
+    expect(naoProntas[0].order).toEqual(OPEN_ORDER);
+    expect(naoProntas[0].order).not.toHaveProperty('NOT');
+    expect(JSON.stringify(naoProntas[0].status)).not.toContain(
+      KitchenTicketStatus.READY,
     );
   });
 
@@ -220,20 +266,8 @@ describe('KitchenService ticket filters', () => {
             kitchenStation: { type: StationType.BAR, id: 'station-1' },
             order: { id: 'order-1', session: { tableId: 'table-1' } },
             OR: [
-              expect.objectContaining({
-                status: {
-                  in: [
-                    KitchenTicketStatus.OPEN,
-                    KitchenTicketStatus.IN_PREPARATION,
-                    KitchenTicketStatus.READY,
-                  ],
-                },
-                order: expect.objectContaining({
-                  status: {
-                    notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
-                  },
-                }) as unknown,
-              }),
+              OPEN_OR_IN_PREPARATION_VISIBLE,
+              READY_LEAVES_WITH_CHANNEL,
               {
                 status: KitchenTicketStatus.DELIVERED,
                 deliveredAt: {
@@ -1431,4 +1465,417 @@ describe('KitchenService: o passe nao conclui pedido de canal', () => {
       );
     },
   );
+});
+
+/**
+ * O ITEM QUE NUNCA PASSA PELA COZINHA NAO SEGURA O PRONTO (15/11/2026).
+ *
+ * Pedido de canal com uma pizza na praca e um item de produto SERVICE sem
+ * praca: todo item de canal nasce SENT, e nenhuma comanda alcanca o servico.
+ * Ate aqui o recalculo exigia TODO item ativo pronto, o pedido ficava
+ * PARTIALLY_READY para sempre, a Central recusava a saida e o "Saiu para
+ * entrega" sumia. O pedido interno nao muda: la o servico sem praca ja nasce
+ * DELIVERED no envio.
+ */
+describe('KitchenService: o pronto do pedido nao espera quem nao passa pela cozinha', () => {
+  type ItemLido = {
+    status: OrderItemStatus;
+    kitchenStationId: string | null;
+    product: { type: ProductType };
+  };
+
+  const pizza = (status: OrderItemStatus): ItemLido => ({
+    status,
+    kitchenStationId: 'station-cozinha',
+    product: { type: ProductType.SIMPLE },
+  });
+  const servicoSemPraca = (status: OrderItemStatus): ItemLido => ({
+    status,
+    kitchenStationId: null,
+    product: { type: ProductType.SERVICE },
+  });
+  /** Sem praca so porque a filial estava sem nenhuma ativa (UNROUTED). */
+  const semPracaQueNaoEServico = (status: OrderItemStatus): ItemLido => ({
+    status,
+    kitchenStationId: null,
+    product: { type: ProductType.SIMPLE },
+  });
+
+  function recalcular(status: OrderStatus, items: ItemLido[]) {
+    const tx = {
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          tableSessionId: null,
+          status,
+          items,
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'order-1' }),
+      },
+    };
+    const service = new KitchenService(
+      {} as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn() } as never,
+      {} as never,
+      { appendWithin: jest.fn() } as never,
+    );
+    const privado = service as unknown as {
+      recalculateOrderStatus: (
+        client: typeof tx,
+        orderId: string,
+      ) => Promise<unknown>;
+    };
+    return { tx, run: () => privado.recalculateOrderStatus(tx, 'order-1') };
+  }
+
+  /** O status que o recalculo gravou no pedido, ou `null` se nao gravou. */
+  async function statusGravado(status: OrderStatus, items: ItemLido[]) {
+    const { tx, run } = recalcular(status, items);
+    await run();
+    const calls = tx.order.update.mock.calls as Array<
+      [{ data: { status: OrderStatus } }]
+    >;
+    return calls.length === 0 ? null : calls[0][0].data.status;
+  }
+
+  /** A regra de ANTES, copiada para a prova: todo item ativo contava. */
+  function regraDeAntes(atual: OrderStatus, items: ItemLido[]) {
+    const ativos = items.filter(
+      (item) => item.status !== OrderItemStatus.CANCELLED,
+    );
+    if (ativos.length === 0) return null;
+    const pronto = (status: OrderItemStatus) =>
+      status === OrderItemStatus.READY || status === OrderItemStatus.DELIVERED;
+    let proximo = atual;
+    if (ativos.every((item) => item.status === OrderItemStatus.DELIVERED)) {
+      proximo = OrderStatus.DELIVERED;
+    } else if (ativos.every((item) => pronto(item.status))) {
+      proximo = OrderStatus.READY;
+    } else if (ativos.some((item) => pronto(item.status))) {
+      proximo = OrderStatus.PARTIALLY_READY;
+    } else if (
+      ativos.some((item) => item.status === OrderItemStatus.IN_PREPARATION)
+    ) {
+      proximo = OrderStatus.IN_PREPARATION;
+    }
+    return proximo === atual ? null : proximo;
+  }
+
+  it('le a praca e o tipo do produto de cada item', async () => {
+    const { tx, run } = recalcular(OrderStatus.SENT, [
+      pizza(OrderItemStatus.SENT),
+    ]);
+    await run();
+    expect(tx.order.findUnique).toHaveBeenCalledWith({
+      where: { id: 'order-1' },
+      select: expect.objectContaining({
+        items: {
+          select: {
+            status: true,
+            kitchenStationId: true,
+            product: { select: { type: true } },
+          },
+        },
+      }) as unknown,
+    });
+  });
+
+  it.each([OrderStatus.IN_PREPARATION, OrderStatus.PARTIALLY_READY])(
+    'pedido de canal %s: pizza pronta e servico sem praca ainda SENT, o pedido fica PRONTO',
+    async (atual) => {
+      await expect(
+        statusGravado(atual, [
+          pizza(OrderItemStatus.READY),
+          servicoSemPraca(OrderItemStatus.SENT),
+        ]),
+      ).resolves.toBe(OrderStatus.READY);
+    },
+  );
+
+  it('item sem praca que nao e SERVICE (pedido encalhado) segura o pedido: PARTIALLY_READY', async () => {
+    await expect(
+      statusGravado(OrderStatus.IN_PREPARATION, [
+        pizza(OrderItemStatus.READY),
+        semPracaQueNaoEServico(OrderItemStatus.SENT),
+      ]),
+    ).resolves.toBe(OrderStatus.PARTIALLY_READY);
+  });
+
+  it('servico COM praca passa pela cozinha e segura o pedido', async () => {
+    await expect(
+      statusGravado(OrderStatus.IN_PREPARATION, [
+        pizza(OrderItemStatus.READY),
+        {
+          status: OrderItemStatus.SENT,
+          kitchenStationId: 'station-bar',
+          product: { type: ProductType.SERVICE },
+        },
+      ]),
+    ).resolves.toBe(OrderStatus.PARTIALLY_READY);
+  });
+
+  it('so servico sem praca: nada da cozinha ficou pronto, o pedido nao vira PRONTO', async () => {
+    await expect(
+      statusGravado(OrderStatus.SENT, [servicoSemPraca(OrderItemStatus.SENT)]),
+    ).resolves.toBeNull();
+  });
+
+  it('ENTREGUE continua exigindo todo item entregue: o servico SENT segura so o DELIVERED', async () => {
+    await expect(
+      statusGravado(OrderStatus.READY, [
+        pizza(OrderItemStatus.DELIVERED),
+        servicoSemPraca(OrderItemStatus.SENT),
+      ]),
+    ).resolves.toBeNull();
+  });
+
+  it('pedido interno (o servico sem praca nasce DELIVERED): o mesmo status de antes em toda combinacao', async () => {
+    const statuses = [
+      OrderItemStatus.SENT,
+      OrderItemStatus.IN_PREPARATION,
+      OrderItemStatus.READY,
+      OrderItemStatus.DELIVERED,
+      OrderItemStatus.CANCELLED,
+    ];
+    const atuais = [
+      OrderStatus.SENT,
+      OrderStatus.IN_PREPARATION,
+      OrderStatus.PARTIALLY_READY,
+      OrderStatus.READY,
+    ];
+    let casos = 0;
+    for (const primeira of statuses) {
+      for (const segunda of statuses) {
+        for (const servico of [
+          OrderItemStatus.DELIVERED,
+          OrderItemStatus.CANCELLED,
+        ]) {
+          for (const atual of atuais) {
+            const items = [pizza(primeira), pizza(segunda)];
+            items.push(servicoSemPraca(servico));
+            const caso = { atual, primeira, segunda, servico };
+            expect({
+              ...caso,
+              status: await statusGravado(atual, items),
+            }).toEqual({ ...caso, status: regraDeAntes(atual, items) });
+            casos += 1;
+          }
+        }
+      }
+    }
+    expect(casos).toBe(200);
+  });
+});
+
+/**
+ * AS OPCOES DA COMANDA NA ORDEM DO CARDAPIO, SEM OS CAMPOS DE APOIO
+ * (15/11/2026).
+ *
+ * O banco devolve as opcoes na ordem do uuid (nascem com o mesmo
+ * `createdAt`), e a tela da cozinha mostrava a 2a pizza antes da 1a. A
+ * leitura pede os passos do produto e a posicao de cada opcao so para
+ * ordenar, e os TIRA da resposta: o contrato e `KitchenTicketOrderItem`
+ * (apps/web/src/lib/api.ts), sem `product.modifierGroups` e sem `modifier`
+ * nem `createdAt` nas opcoes. Dentro do passo da 2a pizza a Marguerita
+ * (posicao 6) vem antes da Mucarela (posicao 4) no banco: quem decide e o
+ * `sortOrder`, nem o uuid nem o nome.
+ */
+describe('KitchenService: opcoes da comanda na ordem do cardapio', () => {
+  const user = { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' };
+  const MESMA_HORA = new Date('2026-11-14T23:34:00.000Z');
+  const grupoDe: Record<string, string> = {
+    'primeira-sabores': '1a pizza classica - sabores',
+    'primeira-borda': '1a pizza classica - borda',
+    'segunda-sabores': '2a pizza classica - sabores',
+  };
+
+  /** A opcao como `ticketInclude` a le: o contrato mais a posicao e a data. */
+  function opcao(id: string, nome: string, grupo: string, posicao: number) {
+    return {
+      id,
+      modifierId: `mod-${id}`,
+      groupNameSnapshot: grupoDe[grupo],
+      nameSnapshot: nome,
+      priceCents: 0,
+      quantity: 1,
+      createdAt: MESMA_HORA,
+      modifier: { modifierGroupId: grupo, sortOrder: posicao },
+    };
+  }
+
+  /** A comanda como o banco a devolve: opcoes na ordem do uuid. */
+  function comandaDoBanco() {
+    return {
+      id: 'ticket-1',
+      orderId: 'order-1',
+      kitchenStationId: 'station-1',
+      status: KitchenTicketStatus.IN_PREPARATION,
+      priority: 0,
+      order: { id: 'order-1', session: null },
+      items: [
+        {
+          id: 'linha-1',
+          kitchenTicketId: 'ticket-1',
+          orderItemId: 'item-pizza',
+          orderItem: {
+            id: 'item-pizza',
+            orderId: 'order-1',
+            productId: 'pizza-2',
+            quantity: 1,
+            status: OrderItemStatus.IN_PREPARATION,
+            product: {
+              id: 'pizza-2',
+              name: '2 Pizzas Classicas',
+              preparationTimeMinutes: 20,
+              modifierGroups: [
+                {
+                  id: 'passo-3',
+                  modifierGroupId: 'segunda-sabores',
+                  sortOrder: 2,
+                  createdAt: MESMA_HORA,
+                },
+                {
+                  id: 'passo-1',
+                  modifierGroupId: 'primeira-sabores',
+                  sortOrder: 0,
+                  createdAt: MESMA_HORA,
+                },
+                {
+                  id: 'passo-2',
+                  modifierGroupId: 'primeira-borda',
+                  sortOrder: 1,
+                  createdAt: MESMA_HORA,
+                },
+              ],
+            },
+            modifiers: [
+              opcao('0a', 'Marguerita', 'segunda-sabores', 6),
+              opcao('1b', 'Sem borda', 'primeira-borda', 2),
+              opcao('2c', 'Cala Catu', 'primeira-sabores', 2),
+              opcao('3d', 'Muçarela', 'segunda-sabores', 4),
+            ],
+          },
+        },
+      ],
+    };
+  }
+
+  const ORDEM_DO_CARDAPIO = [
+    'Cala Catu',
+    'Sem borda',
+    'Muçarela',
+    'Marguerita',
+  ];
+
+  function createService() {
+    const prisma = {
+      kitchenTicket: {
+        findMany: jest.fn(() => Promise.resolve([comandaDoBanco()])),
+        findFirst: jest.fn(() => Promise.resolve(comandaDoBanco())),
+      },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new KitchenService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {} as never,
+    );
+    return { prisma, service };
+  }
+
+  type PrismaFalso = ReturnType<typeof createService>['prisma'];
+  type ItemDaTela = {
+    product: Record<string, unknown>;
+    modifiers: Array<Record<string, unknown>>;
+  };
+  /** Um no do argumento de uma chamada, navegavel sem `any`. */
+  type No = { [chave: string]: No };
+
+  const leituras: Array<
+    [
+      string,
+      (service: KitchenService) => Promise<unknown>,
+      (prisma: PrismaFalso) => jest.Mock,
+    ]
+  > = [
+    [
+      'findTickets (fila do KDS)',
+      async (service) =>
+        (await service.findTickets(user as never, 'kitchen'))[0],
+      (prisma) => prisma.kitchenTicket.findMany,
+    ],
+    [
+      'findTickets com historico (lotes)',
+      async (service) =>
+        (
+          await service.findTickets(user as never, 'kitchen', {
+            includeFinished: true,
+          })
+        )[0],
+      (prisma) => prisma.kitchenTicket.findMany,
+    ],
+    [
+      'findOne (resposta das acoes do KDS)',
+      (service) => service.findOne(user as never, 'kitchen', 'ticket-1'),
+      (prisma) => prisma.kitchenTicket.findFirst,
+    ],
+  ];
+
+  async function ler(
+    leitura: (service: KitchenService) => Promise<unknown>,
+  ): Promise<{ prisma: PrismaFalso; item: ItemDaTela }> {
+    const { prisma, service } = createService();
+    const ticket = (await leitura(service)) as {
+      items: Array<{ orderItem: ItemDaTela }>;
+    };
+    return { prisma, item: ticket.items[0].orderItem };
+  }
+
+  describe.each(leituras)('%s', (_nome, leitura, consulta) => {
+    it('devolve as opcoes na ordem do cardapio, nao na do uuid', async () => {
+      const { item } = await ler(leitura);
+      expect(item.modifiers.map((option) => option.nameSnapshot)).toEqual(
+        ORDEM_DO_CARDAPIO,
+      );
+    });
+
+    it('nao devolve os campos lidos so para ordenar', async () => {
+      const { item } = await ler(leitura);
+      expect(Object.keys(item.product).sort()).toEqual([
+        'id',
+        'name',
+        'preparationTimeMinutes',
+      ]);
+      for (const option of item.modifiers) {
+        expect(Object.keys(option).sort()).toEqual([
+          'groupNameSnapshot',
+          'id',
+          'modifierId',
+          'nameSnapshot',
+          'priceCents',
+          'quantity',
+        ]);
+      }
+    });
+
+    it('pede ao banco os passos do produto e a posicao e a data de cada opcao', async () => {
+      const { prisma } = await ler(leitura);
+      const calls = consulta(prisma).mock.calls as unknown as Array<[No]>;
+      const orderItem = calls[calls.length - 1][0].include.items.include
+        .orderItem.select as unknown as Record<string, No>;
+      expect(orderItem.product.select).toEqual(
+        expect.objectContaining(MENU_ORDER_PRODUCT_INCLUDE),
+      );
+      expect(orderItem.modifiers.select).toEqual(
+        expect.objectContaining({
+          createdAt: true,
+          modifier: { select: { modifierGroupId: true, sortOrder: true } },
+        }),
+      );
+    });
+  });
 });

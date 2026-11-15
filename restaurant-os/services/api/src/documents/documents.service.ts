@@ -35,6 +35,8 @@ import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { readChannelFulfillmentNote } from './channel-fulfillment-note-reader';
 import { PrintLogDto } from './dto/print-log.dto';
 import { ticketItemLayout } from './ticket-item-layout';
+import { sortModifiersByMenu } from '../orders/modifier-menu-order';
+import { MENU_ORDER_PRODUCT_INCLUDE } from '../orders/order-item-modifiers-menu-order';
 import { buildOrderReceipt } from './order-receipt';
 import { loadCourierSlip } from './courier-slip';
 import { SINGLE_COPIES, type PrintCopies } from '../printing/escpos-documents';
@@ -157,13 +159,19 @@ export class DocumentsService {
           include: {
             orderItem: {
               include: {
-                product: true,
+                // Os passos do produto na ordem do cardapio: e nessa ordem que
+                // as opcoes saem impressas (`modifier-menu-order.ts`). Os
+                // mesmos campos do recibo e da cozinha (data e id do vinculo
+                // inclusive): no empate de passos, todo papel sai igual.
+                product: { include: MENU_ORDER_PRODUCT_INCLUDE },
                 // O papel do grupo diz quais opcoes sao os SABORES da pizza
                 // do montador (`ticket-item-layout.ts`).
                 modifiers: {
                   include: {
                     modifier: {
                       select: {
+                        modifierGroupId: true,
+                        sortOrder: true,
                         modifierGroup: {
                           select: { builderRole: true, pricingMode: true },
                         },
@@ -225,7 +233,10 @@ export class DocumentsService {
         const orderItem = entry.orderItem;
         const layout = ticketItemLayout(
           orderItem.product,
-          orderItem.modifiers.map((modifier) => ({
+          sortModifiersByMenu(
+            orderItem.modifiers,
+            orderItem.product.modifierGroups,
+          ).map((modifier) => ({
             groupNameSnapshot: modifier.groupNameSnapshot,
             nameSnapshot: modifier.nameSnapshot,
             quantity: modifier.quantity,

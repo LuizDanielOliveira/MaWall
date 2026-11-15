@@ -36,6 +36,12 @@ import {
   ORDER_ITEM_OMIT,
   ORDER_PRODUCT_OMIT,
 } from '../orders/order-read-omit';
+import {
+  entriesInMenuOrder,
+  MENU_ORDER_MODIFIERS,
+  MENU_ORDER_PRODUCT_INCLUDE,
+  sessionOrdersInMenuOrder,
+} from '../orders/order-item-modifiers-menu-order';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
@@ -143,12 +149,18 @@ export class TableSessionsService {
           orderBy: {
             createdAt: 'asc',
           },
+          // As opcoes saem na ordem do cardapio: os passos do produto e o
+          // grupo e a posicao de cada opcao entram SO para ordenar e saem da
+          // resposta (`order-item-modifiers-menu-order.ts`).
           include: {
             items: {
               omit: ORDER_ITEM_OMIT,
               include: {
-                product: { omit: ORDER_PRODUCT_OMIT },
-                modifiers: true,
+                product: {
+                  omit: ORDER_PRODUCT_OMIT,
+                  include: MENU_ORDER_PRODUCT_INCLUDE,
+                },
+                modifiers: MENU_ORDER_MODIFIERS,
               },
             },
             kitchenTickets: {
@@ -162,8 +174,11 @@ export class TableSessionsService {
                     orderItem: {
                       omit: ORDER_ITEM_OMIT,
                       include: {
-                        product: { omit: ORDER_PRODUCT_OMIT },
-                        modifiers: true,
+                        product: {
+                          omit: ORDER_PRODUCT_OMIT,
+                          include: MENU_ORDER_PRODUCT_INCLUDE,
+                        },
+                        modifiers: MENU_ORDER_MODIFIERS,
                       },
                     },
                   },
@@ -184,7 +199,7 @@ export class TableSessionsService {
       throw new NotFoundException('Sessão de mesa não encontrada');
     }
 
-    return session;
+    return sessionOrdersInMenuOrder(session);
   }
 
   /**
@@ -257,8 +272,12 @@ export class TableSessionsService {
             orderItem: {
               omit: ORDER_ITEM_OMIT,
               include: {
-                product: { omit: ORDER_PRODUCT_OMIT },
-                modifiers: true,
+                // So para ordenar as opcoes; saem da resposta.
+                product: {
+                  omit: ORDER_PRODUCT_OMIT,
+                  include: MENU_ORDER_PRODUCT_INCLUDE,
+                },
+                modifiers: MENU_ORDER_MODIFIERS,
                 order: {
                   select: {
                     id: true,
@@ -285,7 +304,7 @@ export class TableSessionsService {
       throw new NotFoundException('Conta nÃ£o encontrada');
     }
 
-    return bill;
+    return entriesInMenuOrder(bill);
   }
 
   async open(user: JwtPayload, dto: OpenTableSessionDto) {

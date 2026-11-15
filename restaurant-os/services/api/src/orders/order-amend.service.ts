@@ -39,6 +39,15 @@ import {
 import { OrdersService } from './orders.service';
 import { assertDiscountWithinItems } from '../bills/bill-discount-floor';
 import { channelOriginLabel, isChannelOrderOrigin } from './channel-origin';
+import {
+  sortModifiersByMenu,
+  type MenuGroupPosition,
+} from './modifier-menu-order';
+import {
+  chosenModifiersInMenuOrder,
+  MENU_ORDER_MODIFIERS,
+  MENU_ORDER_PRODUCT_INCLUDE,
+} from './order-item-modifiers-menu-order';
 
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO, PELA TELA DE PEDIDOS (06/11/2026).
@@ -208,8 +217,11 @@ function orderInclude() {
   return {
     items: {
       include: {
-        product: { select: { name: true } },
-        modifiers: true,
+        // Os passos do produto e o grupo e a posicao de cada opcao: a previa
+        // descreve o papel, e o papel impresso sai com as opcoes na ordem do
+        // cardapio (`modifier-menu-order.ts`). Ordenadas em `load`.
+        product: { select: { name: true, ...MENU_ORDER_PRODUCT_INCLUDE } },
+        modifiers: MENU_ORDER_MODIFIERS,
       },
     },
     kitchenTickets: {
@@ -238,6 +250,27 @@ type EditableOrder = Prisma.OrderGetPayload<{
   include: ReturnType<typeof orderInclude>;
 }>;
 type EditableItem = EditableOrder['items'][number];
+
+/**
+ * AS OPCOES NA ORDEM DO CARDAPIO (14/11/2026). Opcoes gravadas juntas, no
+ * mesmo `createdAt`, voltam do banco na ordem do uuid: a 2a pizza antes da 1a
+ * e a borda de uma no meio dos sabores da outra. Tudo o que le o pedido
+ * carregado (a linha que fica, a que sai e a unidade devolvida na reducao)
+ * passa a ve-las na ordem da comanda impressa. A assinatura
+ * (`amendSignature`) ordena por conta propria e nao muda.
+ */
+function inMenuOrder(order: EditableOrder): EditableOrder {
+  return {
+    ...order,
+    items: order.items.map((item) => ({
+      ...item,
+      modifiers: sortModifiersByMenu(
+        item.modifiers,
+        item.product.modifierGroups,
+      ),
+    })),
+  };
+}
 
 function money(cents: number): string {
   return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
@@ -808,7 +841,7 @@ export class OrderAmendService {
       include: orderInclude(),
     });
     if (!order) throw new NotFoundException('Pedido não encontrado');
-    return order;
+    return inMenuOrder(order);
   }
 
   private async assertEditable(
@@ -1016,6 +1049,10 @@ export class OrderAmendService {
         { index, quantity: addition.quantity },
       ]),
     );
+    // As escolhas da venda nova voltam da resolucao na ordem da requisicao;
+    // a previa e o papel as mostram na ordem do cardapio. Uma consulta so, e
+    // so quando entra item com escolha.
+    const positionOf = await this.optionPositions(user, branchId, prepared);
 
     const fromStored = (
       item: EditableItem,
@@ -1069,7 +1106,11 @@ export class OrderAmendService {
           quantity: item.quantity,
           stationId,
           unitPriceCents: product.priceCents + (chosen?.extraCents ?? 0),
-          modifiers: chosen?.modifiers ?? [],
+          modifiers: chosenModifiersInMenuOrder(
+            chosen?.modifiers ?? [],
+            product.modifierGroups,
+            positionOf,
+          ),
           signature: amendSignature(
             product.id,
             (chosen?.modifiers ?? []).map((modifier) => ({
@@ -1973,6 +2014,37 @@ export class OrderAmendService {
       });
     }
     return order;
+  }
+
+  /** O grupo e a posicao de cada opcao escolhida nas linhas que entram. */
+  private async optionPositions(
+    user: JwtPayload,
+    branchId: string,
+    prepared: {
+      resolvedByLine: ReadonlyMap<
+        number,
+        { modifiers: ReadonlyArray<{ modifierId: string }> }
+      >;
+    } | null,
+  ): Promise<Map<string, MenuGroupPosition>> {
+    const ids = [
+      ...new Set(
+        [...(prepared?.resolvedByLine.values() ?? [])].flatMap((resolution) =>
+          resolution.modifiers.map((modifier) => modifier.modifierId),
+        ),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.modifier.findMany({
+      where: { id: { in: ids }, tenantId: user.tenantId, branchId },
+      select: { id: true, modifierGroupId: true, sortOrder: true },
+    });
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        { modifierGroupId: row.modifierGroupId, sortOrder: row.sortOrder },
+      ]),
+    );
   }
 
   private async stationNames(

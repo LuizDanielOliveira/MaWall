@@ -44,7 +44,7 @@ test("A-03: 'Saiu para entrega' chama POST /channel-orders/:id/dispatch com o ti
   assert.match(apiSource, /options = \{ \.\.\.options, idempotencyKey: randomRequestKey\(\) \};/);
 });
 
-test("A-03: o botao so existe para iFood + ENTREGA + frota propria + aceito + nao despachado", () => {
+test("A-03: o botao so existe para iFood + ENTREGA + frota propria + PRONTO + nao despachado", () => {
   // O portao mora num modulo puro desde 11/09/2026, e la ele e AVALIADO de
   // verdade (`channel-dispatch-gate.test.mjs`). Aqui fica o contrato do texto e
   // a prova de que o painel usa o portao, com a logistica e a autoridade reais.
@@ -57,8 +57,15 @@ test("A-03: o botao so existe para iFood + ENTREGA + frota propria + aceito + na
   assert.match(gate, /isMarketplaceOrigin\(order\.origin\) &&/);
   assert.match(gate, /order\.channel === "DELIVERY"/);
   assert.match(gate, /!isPartnerDelivery\(input\.deliveredBy\)/);
+  // Pedido 6124 do iFood, 14/11/2026: despachado ainda em preparo, a comanda
+  // sumiu do passe. So sai o que esta PRONTO (READY), ja entregue aqui
+  // (DELIVERED, o caso 6374 abaixo) ou sem etapa de preparo (o servidor manda
+  // `dispatchReady`) — DRAFT, CANCELLED e a cozinha ficam fora.
   assert.match(gate, /order\.status !== "DRAFT"/);
   assert.match(gate, /order\.status !== "CANCELLED"/);
+  assert.match(gate, /order\.status === "READY" \|\|/);
+  assert.match(gate, /order\.status === "DELIVERED" \|\|/);
+  assert.match(gate, /input\.dispatchReady === true/);
   // Homologacao do iFood, 11/09/2026: o DELIVERED local escondia o despacho
   // dos pedidos 6374, 6230 e 7936, que tinham levado "Entregue ao salão" no
   // passe sem despacho nenhum. Quem diz "ja saiu" e a corrida ou o parceiro.

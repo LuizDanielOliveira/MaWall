@@ -42,6 +42,19 @@ import {
   ORDER_LIST_TABLE_OMIT,
   ORDER_PRODUCT_OMIT,
 } from './order-read-omit';
+import {
+  MENU_ORDER_MODIFIERS,
+  MENU_ORDER_PRODUCT_INCLUDE,
+  orderDetailInMenuOrder,
+  orderItemsInMenuOrder,
+  orderItemsInMenuOrderKeepingModifier,
+  resolvedModifiersInMenuOrder,
+} from './order-item-modifiers-menu-order';
+import {
+  sortModifiersByMenu,
+  type MenuGroupPosition,
+  type MenuOrderedModifier,
+} from './modifier-menu-order';
 import { SettingsService } from '../settings/settings.service';
 import {
   type DefaultStation,
@@ -538,7 +551,7 @@ export class OrdersService {
               ? [{ status: 'asc' }, { createdAt: 'desc' }]
               : [{ createdAt: 'desc' }];
 
-    const [rows, total] = await this.prisma.$transaction([
+    const [found, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
         orderBy,
@@ -548,6 +561,9 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
+    // As opcoes na ordem do cardapio, sem os campos de apoio
+    // (`order-item-modifiers-menu-order.ts`).
+    const rows = found.map((order) => orderItemsInMenuOrder(order));
     const data = await this.withLinkPayment(
       user,
       branchId,
@@ -649,7 +665,7 @@ export class OrdersService {
     }
     const branchId = this.getBranchId(user);
     const where = this.orderCursorWhere(user, branchId, query, request.asOf);
-    const rows = await this.prisma.order.findMany({
+    const found = await this.prisma.order.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -662,6 +678,7 @@ export class OrdersService {
       take: request.limit + 1,
       include: this.orderListInclude(),
     });
+    const rows = found.map((order) => orderItemsInMenuOrder(order));
     return this.withLinkPayment(
       user,
       branchId,
@@ -1037,7 +1054,7 @@ export class OrdersService {
 
     await this.ensureSessionOpen(user.tenantId, branchId, tableSessionId);
 
-    return this.prisma.order.findMany({
+    const orders = await this.prisma.order.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -1050,7 +1067,11 @@ export class OrdersService {
         items: {
           omit: ORDER_ITEM_OMIT,
           include: {
-            product: { omit: ORDER_PRODUCT_OMIT },
+            // Os passos so para ordenar as opcoes; saem da resposta.
+            product: {
+              omit: ORDER_PRODUCT_OMIT,
+              include: MENU_ORDER_PRODUCT_INCLUDE,
+            },
             modifiers: {
               include: {
                 modifier: true,
@@ -1075,6 +1096,8 @@ export class OrdersService {
         },
       },
     });
+    // As opcoes na ordem do cardapio; o `modifier` inteiro ja era contrato.
+    return orders.map((order) => orderItemsInMenuOrderKeepingModifier(order));
   }
 
   async findOne(user: JwtPayload, id: string) {
@@ -1126,7 +1149,11 @@ export class OrdersService {
         items: {
           omit: ORDER_ITEM_OMIT,
           include: {
-            product: { omit: ORDER_PRODUCT_OMIT },
+            // Os passos so para ordenar as opcoes; saem da resposta.
+            product: {
+              omit: ORDER_PRODUCT_OMIT,
+              include: MENU_ORDER_PRODUCT_INCLUDE,
+            },
             modifiers: {
               include: {
                 modifier: true,
@@ -1151,8 +1178,11 @@ export class OrdersService {
                 orderItem: {
                   omit: ORDER_ITEM_OMIT,
                   include: {
-                    product: { omit: ORDER_PRODUCT_OMIT },
-                    modifiers: true,
+                    product: {
+                      omit: ORDER_PRODUCT_OMIT,
+                      include: MENU_ORDER_PRODUCT_INCLUDE,
+                    },
+                    modifiers: MENU_ORDER_MODIFIERS,
                   },
                 },
               },
@@ -1166,10 +1196,14 @@ export class OrdersService {
       throw new NotFoundException('Pedido não encontrado');
     }
 
+    // As opcoes na ordem do cardapio (`order-item-modifiers-menu-order.ts`):
+    // nos itens o `modifier` inteiro ja era contrato e fica; nas comandas a
+    // posicao foi lida so para ordenar e sai.
+    const ordered = orderDetailInMenuOrder(order);
     const [annotated] = await this.withLinkPayment(
       user,
       branchId,
-      await this.withChannelCancellation(user, branchId, [order]),
+      await this.withChannelCancellation(user, branchId, [ordered]),
     );
     return reverterEventosDaSessao(annotated);
   }
@@ -1533,7 +1567,12 @@ export class OrdersService {
       return {
         product,
         requested,
-        modifiers: resolution.modifiers,
+        // Na ordem do cardapio, e nao na da requisicao (a Comanda viva manda
+        // as escolhas ordenadas por id): e a ordem do rotulo da conta.
+        modifiers: resolvedModifiersInMenuOrder(
+          resolution.modifiers,
+          product.modifierGroups,
+        ),
         unitPriceCents,
         stationId: itemStationId(product, defaultStation),
       };
@@ -2647,8 +2686,10 @@ export class OrdersService {
               status: OrderItemStatus.DRAFT,
             },
             include: {
-              product: true,
-              modifiers: true,
+              // Os passos e as posicoes das opcoes: o rotulo da linha da
+              // conta sai na ordem do cardapio (`createBillItemFromOrderItem`).
+              product: { include: MENU_ORDER_PRODUCT_INCLUDE },
+              modifiers: MENU_ORDER_MODIFIERS,
               kitchenStation: { select: { isActive: true } },
             },
           },
@@ -3934,11 +3975,17 @@ export class OrdersService {
           bill: true,
         },
       },
+      // As opcoes saem na ordem do cardapio: os passos do produto e o grupo e
+      // a posicao de cada opcao entram SO para ordenar e saem da resposta
+      // (`order-item-modifiers-menu-order.ts`), que fica do tamanho de antes.
       items: {
         omit: ORDER_ITEM_OMIT,
         include: {
-          product: { omit: ORDER_LIST_PRODUCT_OMIT },
-          modifiers: true,
+          product: {
+            omit: ORDER_LIST_PRODUCT_OMIT,
+            include: MENU_ORDER_PRODUCT_INCLUDE,
+          },
+          modifiers: MENU_ORDER_MODIFIERS,
         },
       },
       kitchenTickets: {
@@ -4082,14 +4129,16 @@ export class OrdersService {
     billId: string,
     item: {
       id: string;
-      product: { name: string };
+      product: { name: string; modifierGroups?: MenuGroupPosition[] };
       quantity: number;
       unitPriceCents: number;
-      modifiers: Array<{
-        nameSnapshot: string;
-        priceCents: number;
-        quantity: number;
-      }>;
+      modifiers: Array<
+        MenuOrderedModifier & {
+          nameSnapshot: string;
+          priceCents: number;
+          quantity: number;
+        }
+      >;
     },
   ) {
     const existingBillItem = await tx.billItem.findFirst({
@@ -4105,9 +4154,17 @@ export class OrdersService {
 
     const totalCents = item.unitPriceCents * item.quantity;
 
+    // O rotulo congelado na linha da conta leva as opcoes na ordem do
+    // cardapio, como a comanda: e ele que a divisao da conta, o pagamento, o
+    // checkout do garcom e a nota fiscal mostram. Sem as posicoes (quem ja
+    // manda a lista em ordem), a ordem recebida fica (`modifier-menu-order.ts`).
+    const modifiers = sortModifiersByMenu(
+      item.modifiers,
+      item.product.modifierGroups,
+    );
     const modifierLabel =
-      item.modifiers.length > 0
-        ? ` (${item.modifiers.map((modifier) => modifier.nameSnapshot).join(', ')})`
+      modifiers.length > 0
+        ? ` (${modifiers.map((modifier) => modifier.nameSnapshot).join(', ')})`
         : '';
 
     return tx.billItem.create({

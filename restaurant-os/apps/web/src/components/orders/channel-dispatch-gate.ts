@@ -29,6 +29,15 @@ export type ChannelDispatchGateInput = {
   deliveredBy: string | null | undefined;
   /** Agendado antes do inicio de preparo combinado. */
   preparationNotDue: boolean;
+  /**
+   * `dispatchReady` da logistica: o servidor diz que a cozinha daqui nao tem
+   * mais nada a fazer no pedido (`channelDispatchReady`), e ele pode sair
+   * mesmo sem estar PRONTO: a cozinha roda no PDV externo, ou nada que falta
+   * passa pela cozinha (o servico sem praca). O pedido encalhado, sem praca so
+   * porque a filial esta sem nenhuma ativa, NAO sai: espera a praca voltar e
+   * a cozinha marcar pronto. Ausente = so o status decide.
+   */
+  dispatchReady?: boolean;
 };
 
 /**
@@ -107,8 +116,16 @@ export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolea
     isMarketplaceOrigin(order.origin) &&
     order.channel === "DELIVERY" &&
     !isPartnerDelivery(input.deliveredBy) &&
+    // So sai o que esta PRONTO (14/11/2026), a mesma regra do servidor
+    // (`channelDispatchReady`): o pedido 6124 do iFood foi despachado ainda em
+    // preparo, a comanda sumiu do passe e a Central recusou a saida. Fora do
+    // PRONTO, quem libera e o servidor (`dispatchReady`), so quando a cozinha
+    // nao tem mais nada a fazer no pedido.
     order.status !== "DRAFT" &&
     order.status !== "CANCELLED" &&
+    (order.status === "READY" ||
+      order.status === "DELIVERED" ||
+      input.dispatchReady === true) &&
     !channelOrderDispatched(order) &&
     !channelOrderClosedByPartner(order) &&
     !input.preparationNotDue
