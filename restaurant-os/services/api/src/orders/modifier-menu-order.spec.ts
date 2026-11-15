@@ -102,4 +102,137 @@ describe('sortModifiersByMenu', () => {
     sortModifiersByMenu(lista, grupos);
     expect(lista).toEqual(copia);
   });
+
+  /**
+   * O fim da fila comparava o `Modifier.sortOrder` de grupos diferentes: o
+   * grupo desligado A (opcoes 0 e 2) e o grupo desligado B (opcao 1) saiam
+   * A0, B1, A2 — a opcao de B no meio do bloco de A.
+   */
+  describe('fim da fila: um bloco por grupo, nunca misturado', () => {
+    const nomes = (lista: { nome: string }[]) => lista.map((o) => o.nome);
+
+    it('A chegou primeiro: A0, A2, B1', () => {
+      const ordem = sortModifiersByMenu(
+        [
+          opcao('1', 'A2', 'desligado-a', 2),
+          opcao('2', 'B1', 'desligado-b', 1),
+          opcao('3', 'Coca', 'coca', 0),
+          opcao('4', 'A0', 'desligado-a', 0),
+        ],
+        grupos,
+      );
+      expect(nomes(ordem)).toEqual(['Coca', 'A0', 'A2', 'B1']);
+    });
+
+    it('B chegou primeiro: B1, A0, A2', () => {
+      const ordem = sortModifiersByMenu(
+        [
+          opcao('1', 'B1', 'desligado-b', 1),
+          opcao('2', 'A2', 'desligado-a', 2),
+          opcao('3', 'A0', 'desligado-a', 0),
+          opcao('4', 'Coca', 'coca', 0),
+        ],
+        grupos,
+      );
+      expect(nomes(ordem)).toEqual(['Coca', 'B1', 'A0', 'A2']);
+    });
+
+    it('quem chegou primeiro e decidido pelo createdAt antes da posicao', () => {
+      const cedo = new Date('2026-11-14T23:30:00.000Z');
+      const ordem = sortModifiersByMenu(
+        [
+          opcao('1', 'A2', 'desligado-a', 2),
+          opcao('2', 'A0', 'desligado-a', 0),
+          { ...opcao('3', 'B1', 'desligado-b', 1), createdAt: cedo },
+        ],
+        grupos,
+      );
+      expect(nomes(ordem)).toEqual(['B1', 'A0', 'A2']);
+    });
+
+    it('opcao sem grupo vai por ultimo, na ordem antiga, sem entrar em bloco nenhum', () => {
+      const ordem = sortModifiersByMenu(
+        [
+          opcao('1', 'A5', 'desligado-a', 5),
+          {
+            id: '2',
+            nome: 'sem grupo 1',
+            createdAt: MESMA_HORA,
+            modifier: null,
+          },
+          opcao('3', 'A1', 'desligado-a', 1),
+          {
+            id: '4',
+            nome: 'sem grupo 2',
+            createdAt: MESMA_HORA,
+            // O sortOrder 0 nao pode puxar a opcao para a frente de A1.
+            modifier: { modifierGroupId: null, sortOrder: 0 },
+          },
+          opcao('5', 'B3', 'desligado-b', 3),
+          opcao('6', 'Coca', 'coca', 0),
+        ],
+        grupos,
+      );
+      expect(nomes(ordem)).toEqual([
+        'Coca',
+        'A1',
+        'A5',
+        'B3',
+        'sem grupo 1',
+        'sem grupo 2',
+      ]);
+    });
+  });
+
+  /**
+   * `ProductModifierGroup.sortOrder` nasce 0 por padrao: dois passos empatados
+   * existem de verdade. O desempate dependia da ordem em que o banco devolveu
+   * a lista `groups`, que nao e garantida.
+   */
+  describe('dois passos com o mesmo sortOrder', () => {
+    const passos = [
+      { modifierGroupId: 'passo-z', sortOrder: 0 },
+      { modifierGroupId: 'passo-x', sortOrder: 1 },
+      { modifierGroupId: 'passo-y', sortOrder: 1 },
+      { modifierGroupId: 'passo-w', sortOrder: 2 },
+    ];
+    const todasAsOrdens = <T>(lista: T[]): T[][] =>
+      lista.length <= 1
+        ? [lista]
+        : lista.flatMap((primeiro, i) =>
+            todasAsOrdens([...lista.slice(0, i), ...lista.slice(i + 1)]).map(
+              (resto) => [primeiro, ...resto],
+            ),
+          );
+    // Na ordem antiga, Y aparece antes de X; W aparece primeiro de todos, mas
+    // o sortOrder 2 dele manda (quem nao empata sai como antes).
+    const doBanco = [
+      opcao('1', 'W', 'passo-w', 0),
+      opcao('2', 'Y segunda', 'passo-y', 1),
+      opcao('3', 'X', 'passo-x', 0),
+      opcao('4', 'Y primeira', 'passo-y', 0),
+      opcao('5', 'Z', 'passo-z', 0),
+    ];
+
+    it('o empate sai pela primeira aparicao do grupo na ordem antiga', () => {
+      expect(sortModifiersByMenu(doBanco, passos).map((o) => o.nome)).toEqual([
+        'Z',
+        'Y primeira',
+        'Y segunda',
+        'X',
+        'W',
+      ]);
+    });
+
+    it('qualquer ordem da lista groups da o MESMO resultado', () => {
+      const resultados = new Set(
+        todasAsOrdens(passos).map((ordemDosPassos) =>
+          sortModifiersByMenu(doBanco, ordemDosPassos)
+            .map((o) => o.nome)
+            .join(' | '),
+        ),
+      );
+      expect([...resultados]).toEqual(['Z | Y primeira | Y segunda | X | W']);
+    });
+  });
 });
