@@ -107,8 +107,13 @@ import {
   resolveAuthority,
   type AuthorityPolicyInput,
 } from './integration-authority';
-import { deriveCommandIdempotencyKey } from './provider-command-journal';
 import {
+  enqueueProviderCommandWithin,
+  loadReadySignalFacts,
+  planManualReadySignal,
+} from './provider-command-enqueue';
+import {
+  channelOriginArticle,
   isChannelOrderOrigin,
   isPartnerDelivery,
   partnerDeliveryLabel,
@@ -2416,6 +2421,22 @@ export class ChannelOrderReviewService {
    * que notifica o cliente para buscar — e permitido em DELIVERY como aviso
    * de coleta ao entregador do parceiro. Enfileira no diario (202 assincrono,
    * resultado como evento RTP no polling).
+   *
+   * O BURACO DO AVISO MANUAL (S7 do pronto pelo tempo, 15/11/2026). Ate aqui
+   * o botao aceitava pedido EM PREPARO: o parceiro chamava o cliente (ou o
+   * entregador) para uma comida que a cozinha nao tinha terminado, a mesma
+   * familia do 6124. Quatro regras novas, depois das guardas de sempre:
+   *
+   * - (a) so com a cozinha pronta (`channelDispatchReady`, a MESMA regra do
+   *   "Saiu para entrega" e da tela): 409 `CHANNEL_READY_NOT_READY`, com as
+   *   pracas que faltam;
+   * - (b) entrega com motoboy da loja nao avisa daqui: o parceiro sabe na
+   *   saida (409 `CHANNEL_READY_OWN_FLEET`);
+   * - (c) com cancelamento aberto (do cliente ou nosso), nada avisa o
+   *   parceiro (409 `CHANNEL_READY_CANCEL_PENDING`);
+   * - (d) o reenvio e de verdade: a ultima linha recusada ganha uma linha
+   *   nova com `attemptEpoch`. Antes o upsert achava a linha recusada e o
+   *   botao respondia sucesso sem avisar ninguem.
    */
   async notifyReady(user: JwtPayload, orderId: string) {
     const branchId = this.requireBranch(user);
@@ -2432,6 +2453,7 @@ export class ChannelOrderReviewService {
             merchantRef: true,
             externalId: true,
             preparationStartAt: true,
+            deliveredBy: true,
           },
         },
       },
@@ -2475,13 +2497,68 @@ export class ChannelOrderReviewService {
           'preparo combinado.',
       });
     }
+    const partner = channelOriginArticle(order.origin);
+    // (a) A cozinha ainda tem algo a fazer: o parceiro nao e avisado. Passam
+    // o pedido PRONTO, o do PDV externo sem comanda e o so de servico.
+    if (
+      !(await this.channelDispatchReady(
+        { tenantId: user.tenantId, branchId },
+        order.id,
+        order.status,
+        order.channelLink.connectionId,
+      ))
+    ) {
+      const stations = await this.liveStationNames(
+        { tenantId: user.tenantId, branchId },
+        order.id,
+      );
+      throw new ConflictException({
+        code: 'CHANNEL_READY_NOT_READY',
+        message: readyNotReadyMessage(stations, partner),
+        details: { stations },
+      });
+    }
+    // (b) Entrega com motoboy da loja: quem avisa o parceiro e a saida
+    // (Despachar), nunca o pronto. `null` conta como entrega propria.
+    if (
+      order.channel === OrderChannel.DELIVERY &&
+      !isPartnerDelivery(order.channelLink.deliveredBy)
+    ) {
+      throw new ConflictException({
+        code: 'CHANNEL_READY_OWN_FLEET',
+        message: 'Entrega própria: o aviso sai quando a corrida sai.',
+      });
+    }
 
-    await this.prisma.$transaction(async (tx) => {
+    const scope = { tenantId: user.tenantId, branchId };
+    const resent = await this.prisma.$transaction(async (tx) => {
+      // Os fatos na transacao: o cancelamento aberto e a ultima linha do
+      // diario sao lidos na mesma leitura que decide escrever.
+      const facts = await loadReadySignalFacts(tx, scope, order.id);
+      if (!facts) {
+        throw new NotFoundException(
+          'Este pedido nao veio de um canal externo.',
+        );
+      }
+      const step = planManualReadySignal(facts);
+      // (c) Cancelamento aberto: responder antes de avisar.
+      if (step.kind === 'REFUSE') {
+        throw new ConflictException({
+          code: step.code,
+          message: 'Há pedido de cancelamento: responda antes de avisar.',
+        });
+      }
+      // (d) Ja na fila, ja valeu, ou o parceiro ja passou do pronto: nada.
+      if (step.kind === 'NOTHING') return false;
       await this.enqueueProviderCommand(
         tx,
         order,
         ProviderCommandType.READY_TO_PICKUP,
+        undefined,
+        undefined,
+        step.attemptEpoch,
       );
+      return step.attemptEpoch > 0;
     });
     await this.audit.create({
       tenantId: user.tenantId,
@@ -2491,8 +2568,38 @@ export class ChannelOrderReviewService {
       entity: 'Order',
       entityId: order.id,
       after: { externalId: order.channelLink.externalId },
+      ...(resent ? { metadata: { resent: true } } : {}),
     });
-    return { enqueued: true };
+    return { enqueued: true, resent };
+  }
+
+  /**
+   * Os nomes das pracas com comanda ainda na cozinha (ABERTA ou EM PREPARO),
+   * sem repetir, na ordem em que as comandas nasceram. E o que o 409 do
+   * aviso de pronto diz que falta.
+   */
+  private async liveStationNames(
+    scope: { tenantId: string; branchId: string },
+    orderId: string,
+  ): Promise<string[]> {
+    const tickets = await this.prisma.kitchenTicket.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        orderId,
+        status: {
+          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+        },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { kitchenStation: { select: { name: true } } },
+    });
+    const names: string[] = [];
+    for (const ticket of tickets) {
+      const name = ticket.kitchenStation.name.trim();
+      if (name && !names.includes(name)) names.push(name);
+    }
+    return names;
   }
 
   /**
@@ -2830,8 +2937,17 @@ export class ChannelOrderReviewService {
       where: { id: orderId, tenantId: user.tenantId, branchId },
       select: { status: true, channel: true },
     });
-    const dispatchReady =
-      orderState?.channel === OrderChannel.DELIVERY
+    // O "Avisar o iFood" manual (S7, 15/11/2026) recusa pela MESMA regra:
+    // `readySignalReady` e a regra (a) de `notifyReady`, para o botao nunca
+    // aparecer onde o servidor responderia 409. Uma leitura so serve as duas
+    // respostas; so os canais com aviso de pronto no parceiro a pagam.
+    const partnerReadyChannels: OrderChannel[] = [
+      OrderChannel.DELIVERY,
+      OrderChannel.TAKEAWAY,
+      OrderChannel.DINE_IN,
+    ];
+    const kitchenDone =
+      orderState && partnerReadyChannels.includes(orderState.channel)
         ? await this.channelDispatchReady(
             { tenantId: user.tenantId, branchId },
             orderId,
@@ -2839,8 +2955,11 @@ export class ChannelOrderReviewService {
             link.connectionId,
           )
         : false;
+    const dispatchReady =
+      orderState?.channel === OrderChannel.DELIVERY ? kitchenDone : false;
     return {
       dispatchReady,
+      readySignalReady: kitchenDone,
       pickupCode: link.pickupCode,
       customerPhoneLocalizer: link.customerPhoneLocalizer,
       deliveredBy: link.deliveredBy,
@@ -3965,6 +4084,12 @@ export class ChannelOrderReviewService {
     }
   }
 
+  /**
+   * A escrita no diario mora em `enqueueProviderCommandWithin`
+   * (`provider-command-enqueue.ts`, 15/11/2026): o confirmar do pronto, na
+   * cozinha, precisa da MESMA escrita sem importar este servico. Esta porta
+   * so adapta a assinatura de sempre; o comportamento e o mesmo.
+   */
   private async enqueueProviderCommand(
     tx: Prisma.TransactionClient,
     order: {
@@ -3990,71 +4115,10 @@ export class ChannelOrderReviewService {
      */
     attemptEpoch?: number,
   ) {
-    const link = order.channelLink;
-    // Pedido de canal sem vinculo nao tem para quem mandar comando. Acontece
-    // com pedido reclassificado a mao; seguir sem enfileirar e correto.
-    if (!link) return;
-
-    const scope = await tx.integrationConnection.findUniqueOrThrow({
-      where: { id: link.connectionId },
-      select: {
-        tenantId: true,
-        branchId: true,
-        executionRevision: true,
-        provider: true,
-      },
-    });
-    const source =
-      scope.provider === 'ifood'
-        ? await tx.integrationExternalRecord.findFirst({
-            where: {
-              tenantId: scope.tenantId,
-              branchId: scope.branchId,
-              connectionId: link.connectionId,
-              entityType: 'ORDER',
-              externalId: link.externalId,
-              executionRevision: scope.executionRevision,
-              committedAt: { not: null },
-            },
-            orderBy: { ingestedAt: 'desc' },
-            select: { executionRevision: true },
-          })
-        : null;
-    const idempotencyKey = deriveCommandIdempotencyKey({
-      connectionId: link.connectionId,
-      merchantRef: link.merchantRef,
-      externalId: link.externalId,
-      type,
-      ...(attemptEpoch ? { attemptEpoch } : {}),
-    });
-    await tx.providerCommandJournal.upsert({
-      where: {
-        connectionId_idempotencyKey: {
-          connectionId: link.connectionId,
-          idempotencyKey,
-        },
-      },
-      create: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        connectionId: link.connectionId,
-        merchantRef: link.merchantRef,
-        externalId: link.externalId,
-        type,
-        idempotencyKey,
-        payload: payload as Prisma.InputJsonValue,
-        requestedBy: 'revisao-de-canal',
-        executionRevision: source?.executionRevision,
-        ...(disposition
-          ? {
-              status: ProviderCommandStatus.ABANDONED,
-              abandonReason: disposition.abandonReason,
-            }
-          : {}),
-      },
-      // Ja existe: nao reabre. Reenfileirar confirmaria de novo um pedido que o
-      // parceiro ja aceitou.
-      update: {},
+    await enqueueProviderCommandWithin(tx, order.channelLink, type, {
+      payload,
+      disposition,
+      attemptEpoch,
     });
   }
 
@@ -4274,6 +4338,25 @@ export class ChannelOrderReviewService {
     }
     return user.branchId;
   }
+}
+
+/** O teto da frase do 409 do aviso de pronto: duas linhas a 360 px. */
+export const READY_NOT_READY_MESSAGE_MAX = 80;
+
+/**
+ * A frase do 409 `CHANNEL_READY_NOT_READY` (S7): "Falta Cozinha marcar pronto
+ * antes de avisar o iFood.", com as pracas juntadas por " e " e o artigo do
+ * parceiro ("a 99Food"). Sem praca conhecida (item sem praca, comanda que
+ * ainda nao nasceu) ou acima do teto, a frase generica, que cabe sempre.
+ */
+export function readyNotReadyMessage(
+  stations: readonly string[],
+  partner: string,
+): string {
+  const generic = `Falta uma praça marcar pronto antes de avisar ${partner}.`;
+  if (stations.length === 0) return generic;
+  const named = `Falta ${stations.join(' e ')} marcar pronto antes de avisar ${partner}.`;
+  return named.length > READY_NOT_READY_MESSAGE_MAX ? generic : named;
 }
 
 /**

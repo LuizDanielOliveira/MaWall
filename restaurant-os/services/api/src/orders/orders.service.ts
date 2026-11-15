@@ -37,6 +37,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { billRealtimeRef, orderRealtimeRef } from '../realtime/realtime-refs';
 import {
   KITCHEN_STATION_OMIT,
+  KITCHEN_TICKET_READ_OMIT,
   ORDER_ITEM_OMIT,
   ORDER_LIST_PRODUCT_OMIT,
   ORDER_LIST_TABLE_OMIT,
@@ -72,6 +73,12 @@ import {
   resolveChannelCancellation,
   type ChannelCancellationState,
 } from '../integrations/channel-cancellation-state';
+import {
+  loadLatestReadyNotices,
+  readyNoticeTargetKey,
+  wantsReadyNotice,
+  type ChannelReadyNotice,
+} from '../integrations/channel-ready-notice-state';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -220,8 +227,21 @@ type ChannelLinkProjection = {
   /** Relogio do PARCEIRO (A-06): o SLA de aceite do cartao conta daqui. */
   partnerCreatedAt: Date | null;
   externalStatus: string;
+  /**
+   * Quem leva a entrega: 'MERCHANT' (frota propria), 'IFOOD' ou '99FOOD'
+   * (entregador do parceiro, `isPartnerDelivery`). O cartao decide por ele o
+   * fluxo depois do pronto (Despachar ou "o entregador coleta"); ate 15/11 a
+   * lista nao o trazia e a tela lia sempre `undefined`.
+   */
+  deliveredBy: string | null;
   connectionId: string;
   externalId: string;
+  /**
+   * O aviso de pronto ao parceiro (`channel-ready-notice-state.ts`), anotado
+   * por `withReadyNotice` em toda linha com vinculo: nulo antes do pronto e
+   * quando o diario nao tem linha `READY_TO_PICKUP`.
+   */
+  readyNotice?: ChannelReadyNotice | null;
 };
 
 type ChannelLinkView = Omit<
@@ -237,9 +257,54 @@ const CHANNEL_LINK_SELECT = {
   preparationStartAt: true,
   partnerCreatedAt: true,
   externalStatus: true,
+  deliveredBy: true,
   connectionId: true,
   externalId: true,
 } as const;
+
+/*
+ * A comanda de TOPO da lista e do detalhe (pronto pelo tempo, 15/11/2026): o
+ * mesmo recorte de `KITCHEN_TICKET_READ_OMIT`, MENOS `readyById`, que
+ * `withReadyByNames` le para achar o nome de quem deu o pronto e tira da
+ * resposta antes de devolver. O tipo amarra as chaves: um campo novo no
+ * recorte comum que nao entrar aqui nao compila.
+ */
+const KITCHEN_TICKET_AUTHOR_READ_OMIT: Omit<
+  typeof KITCHEN_TICKET_READ_OMIT,
+  'readyById'
+> = {
+  readySnoozedAt: true,
+  readySnoozedFromAt: true,
+};
+
+/** So a comanda que ja saiu da praca tem autor do pronto para mostrar. */
+const READY_AUTHOR_TICKET_STATUSES: ReadonlySet<KitchenTicketStatus> =
+  new Set<KitchenTicketStatus>([
+    KitchenTicketStatus.READY,
+    KitchenTicketStatus.DELIVERED,
+  ]);
+
+/** O minimo que `withReadyByNames` le de cada comanda. */
+type ReadyAuthorTicket = {
+  status: KitchenTicketStatus;
+  readyById: string | null;
+};
+
+/**
+ * A comanda como a tela a recebe: sem `readyById`, com `readyByName` (nulo
+ * na comanda viva, e no autor que nao e mais da conta, como o suporte na
+ * impersonacao).
+ */
+type WithReadyByNames<T extends { kitchenTickets: ReadyAuthorTicket[] }> = Omit<
+  T,
+  'kitchenTickets'
+> & {
+  kitchenTickets: Array<
+    Omit<T['kitchenTickets'][number], 'readyById'> & {
+      readyByName: string | null;
+    }
+  >;
+};
 
 /**
  * UM PEDIDO INTEIRO, JA ENVIADO, PARA UMA MESA ABERTA (Loja App v5, D5).
@@ -564,13 +629,20 @@ export class OrdersService {
     // As opcoes na ordem do cardapio, sem os campos de apoio
     // (`order-item-modifiers-menu-order.ts`).
     const rows = found.map((order) => orderItemsInMenuOrder(order));
+    // O aviso de pronto le os ids do vinculo: entra ANTES de
+    // `withChannelCancellation`, que os tira da resposta.
+    const noticed = await this.withReadyNotice(
+      user,
+      branchId,
+      await this.withReadyByNames(user, rows),
+    );
     const data = await this.withLinkPayment(
       user,
       branchId,
       await this.withConsumerCancellation(
         user,
         branchId,
-        await this.withChannelCancellation(user, branchId, rows),
+        await this.withChannelCancellation(user, branchId, noticed),
       ),
     );
 
@@ -579,6 +651,10 @@ export class OrdersService {
       total,
       page,
       limit,
+      // A hora do SERVIDOR na resposta (pronto pelo tempo): a Tela de Tudo
+      // conta o "deve estar pronta" de cada comanda contra este relogio, e
+      // nao contra o do aparelho, que pode estar minutos fora.
+      serverNow: new Date().toISOString(),
     };
   }
 
@@ -679,15 +755,116 @@ export class OrdersService {
       include: this.orderListInclude(),
     });
     const rows = found.map((order) => orderItemsInMenuOrder(order));
+    // As mesmas anotacoes da pagina, na mesma ordem (ver `findAll`).
+    const noticed = await this.withReadyNotice(
+      user,
+      branchId,
+      await this.withReadyByNames(user, rows),
+    );
     return this.withLinkPayment(
       user,
       branchId,
       await this.withConsumerCancellation(
         user,
         branchId,
-        await this.withChannelCancellation(user, branchId, rows),
+        await this.withChannelCancellation(user, branchId, noticed),
       ),
     );
+  }
+
+  /**
+   * Anota em `channelLink.readyNotice` o aviso de pronto ao parceiro (ver
+   * `channel-ready-notice-state.ts`): UMA consulta ao diario para a pagina
+   * inteira, e nenhuma quando nao ha pedido PRONTO (ou entregue) com vinculo.
+   * Toda linha com vinculo ganha o campo (nulo antes do pronto); pedido sem
+   * vinculo segue como veio.
+   *
+   * Roda ANTES de `withChannelCancellation`: e ele quem tira os ids internos
+   * do vinculo, e o diario so e achado por eles.
+   */
+  private async withReadyNotice<
+    T extends {
+      status: OrderStatus;
+      channelLink: ChannelLinkProjection | null;
+    },
+  >(user: JwtPayload, branchId: string, rows: T[]): Promise<T[]> {
+    const targets = rows.flatMap((row) =>
+      row.channelLink && wantsReadyNotice(row)
+        ? [
+            {
+              connectionId: row.channelLink.connectionId,
+              externalId: row.channelLink.externalId,
+            },
+          ]
+        : [],
+    );
+    const notices = await loadLatestReadyNotices(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      targets,
+    );
+    return rows.map((row) => {
+      const link = row.channelLink;
+      if (!link) return row;
+      const readyNotice = wantsReadyNotice(row)
+        ? (notices.get(readyNoticeTargetKey(link)) ?? null)
+        : null;
+      return { ...row, channelLink: { ...link, readyNotice } };
+    });
+  }
+
+  /**
+   * Troca o `readyById` de cada comanda pelo NOME de quem deu o pronto
+   * (`readyByName`): UMA consulta a `User` para a pagina inteira, escopada
+   * pela conta, e nenhuma quando nenhuma comanda pronta (ou entregue) tem
+   * autor. O id nunca sai na resposta.
+   *
+   * O nome e lido na hora, e nao copiado na comanda: a anonimizacao do
+   * funcionario (`data-retention`) continua valendo para o historico. Autor
+   * que nao e da conta (o suporte na impersonacao grava o proprio id, que e
+   * o ator efetivo) sai com o nome nulo.
+   */
+  private async withReadyByNames<
+    T extends { kitchenTickets: ReadyAuthorTicket[] },
+  >(user: JwtPayload, rows: T[]): Promise<Array<WithReadyByNames<T>>> {
+    const authorIds = new Set<string>();
+    for (const row of rows) {
+      // Fakes de teste sem comandas passam como vieram (o cuidado de
+      // `mapEach` em `order-item-modifiers-menu-order.ts`).
+      const tickets: ReadyAuthorTicket[] | undefined = row.kitchenTickets;
+      if (!tickets) continue;
+      for (const ticket of tickets) {
+        if (ticket.readyById && READY_AUTHOR_TICKET_STATUSES.has(ticket.status))
+          authorIds.add(ticket.readyById);
+      }
+    }
+    const nameById = new Map<string, string>();
+    if (authorIds.size > 0) {
+      const authors = await this.prisma.user.findMany({
+        where: { id: { in: [...authorIds] }, tenantId: user.tenantId },
+        select: { id: true, name: true },
+      });
+      for (const author of authors) nameById.set(author.id, author.name);
+    }
+    return rows.map((row) => {
+      const tickets: ReadyAuthorTicket[] | undefined = row.kitchenTickets;
+      if (!tickets) return row as unknown as WithReadyByNames<T>;
+      return {
+        ...row,
+        // A copia rasa leva TODOS os campos da comanda (praca, itens, relogio);
+        // o tipo de saida e o de `WithReadyByNames`.
+        kitchenTickets: tickets.map((ticket) => {
+          const { readyById, ...visible } = ticket;
+          return {
+            ...visible,
+            readyByName:
+              readyById && READY_AUTHOR_TICKET_STATUSES.has(ticket.status)
+                ? (nameById.get(readyById) ?? null)
+                : null,
+          };
+        }),
+      } as unknown as WithReadyByNames<T>;
+    });
   }
 
   /**
@@ -1080,6 +1257,7 @@ export class OrdersService {
             kitchenTicketItems: {
               include: {
                 kitchenTicket: {
+                  omit: KITCHEN_TICKET_READ_OMIT,
                   include: {
                     kitchenStation: { omit: KITCHEN_STATION_OMIT },
                   },
@@ -1088,7 +1266,10 @@ export class OrdersService {
             },
           },
         },
+        // A mesa le o relogio da comanda (nulo: a mesa nasce fora dele, D6)
+        // e nunca o autor nem a memoria do +5 (`order-read-omit.ts`).
         kitchenTickets: {
+          omit: KITCHEN_TICKET_READ_OMIT,
           include: {
             kitchenStation: { omit: KITCHEN_STATION_OMIT },
             items: true,
@@ -1162,6 +1343,7 @@ export class OrdersService {
             kitchenTicketItems: {
               include: {
                 kitchenTicket: {
+                  omit: KITCHEN_TICKET_READ_OMIT,
                   include: {
                     kitchenStation: { omit: KITCHEN_STATION_OMIT },
                   },
@@ -1170,7 +1352,10 @@ export class OrdersService {
             },
           },
         },
+        // O relogio da comanda vai a tela; o autor do pronto sai como nome
+        // (`withReadyByNames`), e a memoria do +5 fica so no servidor.
         kitchenTickets: {
+          omit: KITCHEN_TICKET_AUTHOR_READ_OMIT,
           include: {
             kitchenStation: { omit: KITCHEN_STATION_OMIT },
             items: {
@@ -1200,10 +1385,17 @@ export class OrdersService {
     // nos itens o `modifier` inteiro ja era contrato e fica; nas comandas a
     // posicao foi lida so para ordenar e sai.
     const ordered = orderDetailInMenuOrder(order);
+    // O nome de quem deu o pronto e o aviso ao parceiro, como na lista; o
+    // aviso le os ids do vinculo, entao vem antes do cancelamento de canal.
+    const noticed = await this.withReadyNotice(
+      user,
+      branchId,
+      await this.withReadyByNames(user, [ordered]),
+    );
     const [annotated] = await this.withLinkPayment(
       user,
       branchId,
-      await this.withChannelCancellation(user, branchId, [ordered]),
+      await this.withChannelCancellation(user, branchId, noticed),
     );
     return reverterEventosDaSessao(annotated);
   }
@@ -1744,6 +1936,11 @@ export class OrdersService {
       }
 
       for (const [kitchenStationId, orderItemIds] of byStation) {
+        // D6 (pronto pelo tempo, 15/11/2026): a comanda da MESA nasce FORA do
+        // relogio, sem `readyDueAt`/`readyDeadlineAt`, de proposito. Mesa nao
+        // tem prazo de loja nem parceiro esperando o pronto: o salao segue o
+        // anel do KDS e o "Pedido atrasado apos" da filial, como antes
+        // (`kitchen/ready-clock.ts`, regra 1 de `planReadyClock`).
         const ticket = await tx.kitchenTicket.create({
           data: {
             tenantId: user.tenantId,
@@ -2773,6 +2970,11 @@ export class OrdersService {
       for (const [stationId, stationItems] of groupedByStation.entries()) {
         // Auto-inicia o preparo no envio: o ticket já nasce IN_PREPARATION com
         // startedAt, para o timer (tempo de preparo do cardápio) começar a contar.
+        //
+        // D6 (pronto pelo tempo, 15/11/2026): e so isso. A comanda da MESA
+        // nasce FORA do relogio do pronto, sem `readyDueAt`/`readyDeadlineAt`,
+        // de proposito: mesa nao tem prazo de loja nem parceiro esperando (ver
+        // `createSentForSession` e `kitchen/ready-clock.ts`, regra 1).
         const ticket = await tx.kitchenTicket.create({
           data: {
             tenantId: user.tenantId,
@@ -3988,7 +4190,11 @@ export class OrdersService {
           modifiers: MENU_ORDER_MODIFIERS,
         },
       },
+      // O relogio da comanda (`readyDueAt`, `readyDeadlineAt`, `readyHow`) vai
+      // ao cartao; `readyById` e lido so para virar `readyByName`
+      // (`withReadyByNames`), e a memoria do +5 nao sai do servidor.
       kitchenTickets: {
+        omit: KITCHEN_TICKET_AUTHOR_READ_OMIT,
         include: {
           kitchenStation: { omit: KITCHEN_STATION_OMIT },
         },

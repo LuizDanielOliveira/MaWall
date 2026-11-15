@@ -1,5 +1,8 @@
+import { gzipSync } from 'node:zlib';
 import {
   BillStatus,
+  KitchenTicketStatus,
+  OrderChannel,
   OrderItemStatus,
   OrderOrigin,
   OrderStatus,
@@ -9,6 +12,7 @@ import {
   TableStatus,
 } from '@prisma/client';
 import { OrdersService } from './orders.service';
+import { KITCHEN_TICKET_READ_OMIT } from './order-read-omit';
 import {
   emptyDeliveryIncidentDelegate,
   emptyDeliveryIncidentEntryDelegate,
@@ -126,6 +130,9 @@ describe('OrdersService workflow guards', () => {
       total: 1,
       page: 2,
       limit: 10,
+      // A hora do servidor (pronto pelo tempo): o formato e provado no bloco
+      // "o que a lista e o detalhe leem", no fim deste arquivo.
+      serverNow: expect.any(String) as unknown,
     });
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -474,6 +481,9 @@ describe('OrdersService workflow guards', () => {
         // os ids que acham a linha do diario (estes dois ficam de fora da
         // resposta — ver `withChannelCancellation`).
         externalStatus: true,
+        // Quem leva a entrega (pronto pelo tempo): o cartao de Prontos
+        // escolhe o fluxo por ele, e a lista nao o trazia.
+        deliveredBy: true,
         connectionId: true,
         externalId: true,
       },
@@ -491,6 +501,7 @@ describe('OrdersService workflow guards', () => {
           preparationStartAt: null,
           partnerCreatedAt: null,
           externalStatus: 'CONFIRMED',
+          deliveredBy: 'IFOOD',
           connectionId: 'conn-1',
           externalId: 'ext-1',
         },
@@ -549,6 +560,10 @@ describe('OrdersService workflow guards', () => {
       preparationStartAt: null,
       partnerCreatedAt: null,
       externalStatus: 'CONFIRMED',
+      deliveredBy: 'IFOOD',
+      // Pedido cancelado nao tem aviso de pronto: o campo vem, nulo, e o
+      // diario nao e consultado por ele (a unica consulta e a do cancelamento).
+      readyNotice: null,
       cancellation: 'REFUSED_BY_PARTNER',
       consumerCancellation: null,
     });
@@ -2031,5 +2046,533 @@ describe('OrdersService.createSentForSession: subtotal do pedido de mesa', () =>
         totalCents: expected,
       }),
     );
+  });
+});
+
+/*
+ * PRONTO PELO TEMPO (15/11/2026): O QUE A LISTA E O DETALHE LEEM.
+ *
+ * A Tela de Tudo conta o "deve estar pronta" contra a hora do SERVIDOR, mostra
+ * quem deu o pronto e o que aconteceu com o aviso ao parceiro ("Avisando o
+ * iFood...", "Esperando o cliente", o "Avisar" de volta), e escolhe o fluxo
+ * depois do pronto por quem leva a entrega. Tudo isso chega na MESMA leitura
+ * da lista, sem chamada por pedido: uma consulta ao diario e uma a `User` por
+ * pagina, e nenhuma quando a pagina nao tem pedido pronto de canal nem comanda
+ * pronta com autor. O id de quem deu o pronto e a memoria do +5 nunca saem do
+ * servidor.
+ */
+describe('OrdersService: o que a lista e o detalhe leem do pronto pelo tempo', () => {
+  const user = { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' };
+  const ACEITE = new Date('2026-11-15T15:00:00.000Z');
+  const PRONTO = new Date('2026-11-15T15:30:00.000Z');
+  const AVISO_RECUSADO = new Date('2026-11-15T15:30:30.000Z');
+  const AVISO_CONFIRMADO = new Date('2026-11-15T15:31:00.000Z');
+  // Pessoas da equipe de teste (nomes genericos, nenhuma conta real).
+  const AUTORES = [
+    { id: 'autor-cozinha-1', name: 'Operadora da cozinha' },
+    { id: 'autor-cozinha-2', name: 'Operador do turno' },
+  ];
+
+  /** Um no do argumento de uma chamada, navegavel sem `any`. */
+  type No = { [chave: string]: No };
+  function argsOf(mock: jest.Mock, call = 0): No {
+    return (mock.mock.calls as unknown as Array<[No]>)[call][0];
+  }
+
+  type ConsultaAoDiario = {
+    where: {
+      tenantId: string;
+      branchId: string;
+      type: string;
+      OR: Array<{ connectionId: string; externalId: string }>;
+    };
+    select: Record<string, boolean>;
+  };
+  /** So as consultas do aviso de pronto (o diario tambem serve o cancelamento). */
+  function consultasDoAviso(mock: jest.Mock): ConsultaAoDiario[] {
+    return (mock.mock.calls as unknown as Array<[ConsultaAoDiario]>)
+      .map(([args]) => args)
+      .filter((args) => args.where.type === 'READY_TO_PICKUP');
+  }
+
+  type ComandaLida = Record<string, unknown> & { readyByName?: unknown };
+  type PedidoLido = {
+    id: string;
+    kitchenTickets: ComandaLida[];
+    channelLink: Record<string, unknown> | null;
+  };
+
+  function vinculo(externalId: string, deliveredBy: string | null = 'IFOOD') {
+    return {
+      orderTiming: 'IMMEDIATE',
+      scheduledTo: null,
+      preparationStartAt: null,
+      partnerCreatedAt: null,
+      externalStatus: 'CFM',
+      deliveredBy,
+      connectionId: 'conn-1',
+      externalId,
+    };
+  }
+
+  /**
+   * A comanda como o banco a devolve com o recorte da lista e do detalhe:
+   * com o relogio e o `readyById`, sem a memoria do +5 (o `omit` do Prisma).
+   */
+  function comanda(
+    id: string,
+    status: KitchenTicketStatus,
+    readyById: string | null,
+  ) {
+    const pronta =
+      status === KitchenTicketStatus.READY ||
+      status === KitchenTicketStatus.DELIVERED;
+    return {
+      id,
+      status,
+      kitchenStationId: 'cozinha',
+      kitchenStation: { id: 'cozinha', name: 'Cozinha', type: 'KITCHEN' },
+      changeKind: null,
+      startedAt: ACEITE,
+      readyAt: pronta ? PRONTO : null,
+      readyDueAt: new Date('2026-11-15T15:40:00.000Z'),
+      readyDeadlineAt: new Date('2026-11-15T16:00:00.000Z'),
+      readyHow: pronta ? 'TIME_CONFIRMED' : null,
+      readyById,
+    };
+  }
+
+  function pedido(
+    id: string,
+    status: OrderStatus,
+    extra: Record<string, unknown> = {},
+  ) {
+    return {
+      id,
+      code: id.toUpperCase(),
+      status,
+      origin: OrderOrigin.IFOOD,
+      channel: OrderChannel.DELIVERY,
+      items: [],
+      kitchenTickets: [],
+      channelLink: null,
+      ...extra,
+    };
+  }
+
+  function linhaDoDiario(externalId: string, status: string, createdAt: Date) {
+    return { connectionId: 'conn-1', externalId, status, createdAt };
+  }
+
+  function servicoDeLeitura(
+    rows: unknown[],
+    opts: { diario?: unknown[]; autores?: unknown[] } = {},
+  ) {
+    const journalFindMany = jest.fn().mockResolvedValue(opts.diario ?? []);
+    const userFindMany = jest.fn().mockResolvedValue(opts.autores ?? []);
+    const orderFindMany = jest.fn().mockResolvedValue(rows);
+    const orderFindFirst = jest.fn().mockResolvedValue(rows[0] ?? null);
+    const prisma = {
+      order: {
+        findMany: orderFindMany,
+        findFirst: orderFindFirst,
+        count: jest.fn().mockResolvedValue(rows.length),
+      },
+      providerCommandJournal: { findMany: journalFindMany },
+      user: { findMany: userFindMany },
+      // O cancelamento pedido pelo cliente (S4) procura nos vinculos da
+      // pagina; nenhum aqui.
+      channelOrderLink: { findMany: jest.fn().mockResolvedValue([]) },
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'session-1' }),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation((ops: Array<Promise<unknown>>) => Promise.all(ops)),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    return {
+      service,
+      journalFindMany,
+      userFindMany,
+      orderFindMany,
+      orderFindFirst,
+    };
+  }
+
+  /** A pagina do meio de servico: pronto, entregue, em preparo e da casa. */
+  function paginaMista() {
+    return [
+      pedido('pedido-a', OrderStatus.READY, {
+        channelLink: vinculo('ext-a'),
+        kitchenTickets: [
+          comanda('t-a1', KitchenTicketStatus.READY, 'autor-cozinha-1'),
+          comanda('t-a2', KitchenTicketStatus.READY, 'autor-cozinha-2'),
+        ],
+      }),
+      pedido('pedido-b', OrderStatus.DELIVERED, {
+        channelLink: vinculo('ext-b', 'MERCHANT'),
+        kitchenTickets: [
+          comanda('t-b1', KitchenTicketStatus.DELIVERED, 'autor-cozinha-1'),
+        ],
+      }),
+      pedido('pedido-c', OrderStatus.IN_PREPARATION, {
+        channelLink: vinculo('ext-c'),
+        kitchenTickets: [
+          comanda('t-c1', KitchenTicketStatus.IN_PREPARATION, null),
+        ],
+      }),
+      pedido('pedido-d', OrderStatus.READY, {
+        origin: OrderOrigin.INTERNAL,
+        kitchenTickets: [
+          comanda('t-d1', KitchenTicketStatus.READY, 'autor-cozinha-1'),
+        ],
+      }),
+    ];
+  }
+
+  // O diario como o banco o devolve: mais novo primeiro (`createdAt desc`).
+  const DIARIO_DA_PAGINA = [
+    linhaDoDiario('ext-a', 'SUCCEEDED', AVISO_CONFIRMADO),
+    linhaDoDiario('ext-a', 'REJECTED', AVISO_RECUSADO),
+  ];
+
+  it('a lista seleciona quem leva a entrega e le o autor so para virar nome', async () => {
+    const { service, orderFindMany } = servicoDeLeitura([]);
+
+    await service.findAll(user as never, {} as never);
+
+    const include = argsOf(orderFindMany).include;
+    expect(include.channelLink.select).toMatchObject({ deliveredBy: true });
+    // A comanda de topo le o `readyById` (para o nome) e nunca a memoria do
+    // +5; o relogio (`readyDueAt`, `readyDeadlineAt`, `readyHow`) vem inteiro.
+    expect(include.kitchenTickets.omit).toEqual({
+      readySnoozedAt: true,
+      readySnoozedFromAt: true,
+    });
+  });
+
+  it('o detalhe e a mesa omitem os tres campos onde nao ha nome a resolver', async () => {
+    const detalhe = servicoDeLeitura([pedido('pedido-a', OrderStatus.READY)]);
+    await detalhe.service.findOne(user as never, 'pedido-a');
+    const doDetalhe = argsOf(detalhe.orderFindFirst).include;
+    expect(doDetalhe.kitchenTickets.omit).toEqual({
+      readySnoozedAt: true,
+      readySnoozedFromAt: true,
+    });
+    // A comanda pendurada no item nao passa por `withReadyByNames`: sai sem
+    // os tres.
+    expect(
+      doDetalhe.items.include.kitchenTicketItems.include.kitchenTicket.omit,
+    ).toEqual(KITCHEN_TICKET_READ_OMIT);
+
+    const mesa = servicoDeLeitura([]);
+    await mesa.service.findBySession(user as never, 'session-1');
+    const daMesa = argsOf(mesa.orderFindMany).include;
+    expect(daMesa.kitchenTickets.omit).toEqual(KITCHEN_TICKET_READ_OMIT);
+    expect(
+      daMesa.items.include.kitchenTicketItems.include.kitchenTicket.omit,
+    ).toEqual(KITCHEN_TICKET_READ_OMIT);
+    expect(KITCHEN_TICKET_READ_OMIT).toEqual({
+      readyById: true,
+      readySnoozedAt: true,
+      readySnoozedFromAt: true,
+    });
+  });
+
+  it('a pagina traz a hora do servidor em ISO', async () => {
+    const { service } = servicoDeLeitura([]);
+    const antes = Date.now();
+
+    const result = await service.findAll(user as never, {} as never);
+
+    const depois = Date.now();
+    expect(typeof result.serverNow).toBe('string');
+    expect(new Date(result.serverNow).toISOString()).toBe(result.serverNow);
+    const instante = new Date(result.serverNow).getTime();
+    expect(instante).toBeGreaterThanOrEqual(antes);
+    expect(instante).toBeLessThanOrEqual(depois);
+  });
+
+  it('uma consulta ao diario e uma a User por pagina, escopadas, e o id do autor nunca sai', async () => {
+    const { service, journalFindMany, userFindMany } = servicoDeLeitura(
+      paginaMista(),
+      { diario: DIARIO_DA_PAGINA, autores: AUTORES },
+    );
+
+    const result = await service.findAll(user as never, {} as never);
+
+    // O diario: so os pedidos PRONTOS (ou entregues) COM vinculo.
+    const avisos = consultasDoAviso(journalFindMany);
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0].where).toEqual({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      type: 'READY_TO_PICKUP',
+      OR: [
+        { connectionId: 'conn-1', externalId: 'ext-a' },
+        { connectionId: 'conn-1', externalId: 'ext-b' },
+      ],
+    });
+    // `sequence` e bigint: ordena, mas nunca vai ao `select`.
+    expect(avisos[0].select).toEqual({
+      connectionId: true,
+      externalId: true,
+      status: true,
+      createdAt: true,
+    });
+
+    // `User`: uma consulta, pela conta, com os autores distintos das
+    // comandas prontas.
+    expect(userFindMany).toHaveBeenCalledTimes(1);
+    const porAutor = argsOf(userFindMany).where as unknown as {
+      id: { in: string[] };
+      tenantId: string;
+    };
+    expect(porAutor.tenantId).toBe('tenant-1');
+    expect([...porAutor.id.in].sort()).toEqual([
+      'autor-cozinha-1',
+      'autor-cozinha-2',
+    ]);
+
+    const [a, b, c, d] = result.data as unknown as PedidoLido[];
+    // A linha mais nova do diario vence: o reenvio confirmado depois da
+    // recusa.
+    expect(a.channelLink?.readyNotice).toEqual({
+      status: 'SUCCEEDED',
+      at: AVISO_CONFIRMADO.toISOString(),
+    });
+    expect(a.channelLink?.deliveredBy).toBe('IFOOD');
+    expect(a.kitchenTickets.map((t) => t.readyByName)).toEqual([
+      'Operadora da cozinha',
+      'Operador do turno',
+    ]);
+    // O relogio da comanda chega inteiro ao cartao.
+    expect(a.kitchenTickets[0]).toMatchObject({
+      readyDueAt: new Date('2026-11-15T15:40:00.000Z'),
+      readyDeadlineAt: new Date('2026-11-15T16:00:00.000Z'),
+      readyHow: 'TIME_CONFIRMED',
+      kitchenStation: { type: 'KITCHEN' },
+    });
+    // Entregue, sem linha no diario: o campo vem, nulo.
+    expect(b.channelLink?.readyNotice).toBeNull();
+    expect(b.channelLink?.deliveredBy).toBe('MERCHANT');
+    expect(b.kitchenTickets[0].readyByName).toBe('Operadora da cozinha');
+    // Em preparo: nem aviso nem autor.
+    expect(c.channelLink?.readyNotice).toBeNull();
+    expect(c.kitchenTickets[0].readyByName).toBeNull();
+    // Pedido da casa: sem vinculo, o nome do autor vem igual.
+    expect(d.channelLink).toBeNull();
+    expect(d.kitchenTickets[0].readyByName).toBe('Operadora da cozinha');
+
+    // Nada de id interno na resposta.
+    const corpo = JSON.stringify(result);
+    expect(corpo).not.toContain('readyById');
+    expect(corpo).not.toContain('readySnoozed');
+    expect(corpo).not.toContain('connectionId');
+    expect(corpo).not.toContain('autor-cozinha-');
+    for (const row of result.data as unknown as PedidoLido[]) {
+      for (const ticket of row.kitchenTickets) {
+        expect(ticket).not.toHaveProperty('readyById');
+        expect(ticket).toHaveProperty('readyByName');
+      }
+    }
+  });
+
+  it('autor de fora da conta (o suporte na impersonacao) sai com o nome nulo', async () => {
+    const { service, userFindMany } = servicoDeLeitura(
+      [
+        pedido('pedido-a', OrderStatus.READY, {
+          kitchenTickets: [
+            comanda('t-a1', KitchenTicketStatus.READY, 'autor-cozinha-1'),
+            comanda('t-a2', KitchenTicketStatus.READY, 'suporte-da-plataforma'),
+          ],
+        }),
+      ],
+      // A consulta e pela conta: o suporte, que e de outra, nao volta.
+      { autores: [AUTORES[0]] },
+    );
+
+    const result = await service.findAll(user as never, {} as never);
+
+    expect(userFindMany).toHaveBeenCalledTimes(1);
+    expect(argsOf(userFindMany).where).toMatchObject({ tenantId: 'tenant-1' });
+    const [a] = result.data as unknown as PedidoLido[];
+    expect(a.kitchenTickets.map((t) => t.readyByName)).toEqual([
+      'Operadora da cozinha',
+      null,
+    ]);
+    expect(JSON.stringify(result)).not.toContain('suporte-da-plataforma');
+  });
+
+  it('nenhuma consulta sem pedido pronto de canal nem comanda pronta com autor', async () => {
+    const { service, journalFindMany, userFindMany } = servicoDeLeitura(
+      [
+        // De canal, ainda em preparo.
+        pedido('pedido-c', OrderStatus.IN_PREPARATION, {
+          channelLink: vinculo('ext-c'),
+          kitchenTickets: [
+            comanda('t-c1', KitchenTicketStatus.IN_PREPARATION, null),
+          ],
+        }),
+        // Pronto da casa com a comanda de antes da coluna (sem autor).
+        pedido('pedido-d', OrderStatus.READY, {
+          origin: OrderOrigin.INTERNAL,
+          kitchenTickets: [comanda('t-d1', KitchenTicketStatus.READY, null)],
+        }),
+        pedido('pedido-e', OrderStatus.SENT),
+      ],
+      { diario: DIARIO_DA_PAGINA, autores: AUTORES },
+    );
+
+    const result = await service.findAll(user as never, {} as never);
+
+    expect(consultasDoAviso(journalFindMany)).toHaveLength(0);
+    expect(userFindMany).not.toHaveBeenCalled();
+    const [c, d] = result.data as unknown as PedidoLido[];
+    expect(c.channelLink?.readyNotice).toBeNull();
+    expect(c.kitchenTickets[0].readyByName).toBeNull();
+    expect(d.kitchenTickets[0].readyByName).toBeNull();
+  });
+
+  it('o detalhe le o mesmo aviso e o mesmo nome, numa consulta cada', async () => {
+    const [pronto] = paginaMista();
+    const { service, journalFindMany, userFindMany } = servicoDeLeitura(
+      [pronto],
+      { diario: DIARIO_DA_PAGINA, autores: AUTORES },
+    );
+
+    const detail = await service.findOne(user as never, 'pedido-a');
+
+    expect(consultasDoAviso(journalFindMany)).toHaveLength(1);
+    expect(userFindMany).toHaveBeenCalledTimes(1);
+    const lido = detail as unknown as PedidoLido;
+    expect(lido.channelLink).toMatchObject({
+      deliveredBy: 'IFOOD',
+      readyNotice: {
+        status: 'SUCCEEDED',
+        at: AVISO_CONFIRMADO.toISOString(),
+      },
+    });
+    expect(lido.channelLink).not.toHaveProperty('connectionId');
+    expect(lido.channelLink).not.toHaveProperty('externalId');
+    expect(lido.kitchenTickets.map((t) => t.readyByName)).toEqual([
+      'Operadora da cozinha',
+      'Operador do turno',
+    ]);
+    expect(JSON.stringify(detail)).not.toContain('readyById');
+  });
+
+  it('a lista por cursor faz as mesmas anotacoes, numa consulta cada', async () => {
+    const { service, journalFindMany, userFindMany } = servicoDeLeitura(
+      paginaMista(),
+      { diario: DIARIO_DA_PAGINA, autores: AUTORES },
+    );
+    const asOf = new Date('2026-11-15T16:00:00.000Z');
+
+    const rows = await service.findCursorPage(
+      user as never,
+      { pagination: 'cursor', limit: 25 } as never,
+      {
+        limit: 25,
+        asOf,
+        after: null,
+        scope: 'a'.repeat(64),
+        expiresAt: asOf.getTime() + 60_000,
+      },
+    );
+
+    expect(consultasDoAviso(journalFindMany)).toHaveLength(1);
+    expect(userFindMany).toHaveBeenCalledTimes(1);
+    const [a] = rows as unknown as PedidoLido[];
+    expect(a.channelLink?.readyNotice).toEqual({
+      status: 'SUCCEEDED',
+      at: AVISO_CONFIRMADO.toISOString(),
+    });
+    expect(a.kitchenTickets[0].readyByName).toBe('Operadora da cozinha');
+    expect(JSON.stringify(rows)).not.toContain('readyById');
+  });
+
+  /*
+   * MEDIDA DE BYTES, ANTES E DEPOIS: 60 pedidos prontos do iFood, cada um com
+   * duas comandas prontas e aviso confirmado (o pior caso da lista). "Antes" e
+   * a mesma resposta sem o que esta onda acrescentou.
+   *
+   * A conta, por pedido: `deliveredBy` 22 B, `readyNotice` 69 B e, por
+   * comanda, `readyDueAt` 40 B, `readyDeadlineAt` 45 B, `readyHow` 28 B e
+   * `readyByName` 34-37 B; mais `serverNow` (39 B) uma vez por pagina. Da
+   * cerca de 389 B por pedido sem compressao; o teto de 420 B deixa folga para
+   * o nome e reprova se alguem devolver o autor inteiro ou o id junto.
+   */
+  it('medida de bytes da lista com 60 pedidos, antes e depois', async () => {
+    const rows = Array.from({ length: 60 }, (_, index) =>
+      pedido(`pedido-${index}`, OrderStatus.READY, {
+        channelLink: vinculo(`ext-${index}`),
+        kitchenTickets: [
+          comanda(`t-${index}-1`, KitchenTicketStatus.READY, 'autor-cozinha-1'),
+          comanda(`t-${index}-2`, KitchenTicketStatus.READY, 'autor-cozinha-2'),
+        ],
+      }),
+    );
+    const diario = rows.map((_, index) =>
+      linhaDoDiario(`ext-${index}`, 'SUCCEEDED', AVISO_CONFIRMADO),
+    );
+    const { service, journalFindMany, userFindMany } = servicoDeLeitura(rows, {
+      diario,
+      autores: AUTORES,
+    });
+
+    const depois = await service.findAll(user as never, { limit: 60 } as never);
+
+    // Uma consulta de cada para os 60, e nao 60.
+    expect(consultasDoAviso(journalFindMany)).toHaveLength(1);
+    expect(userFindMany).toHaveBeenCalledTimes(1);
+
+    type Medido = {
+      serverNow?: unknown;
+      data: Array<{
+        channelLink: { deliveredBy?: unknown; readyNotice?: unknown } | null;
+        kitchenTickets: Array<{
+          readyDueAt?: unknown;
+          readyDeadlineAt?: unknown;
+          readyHow?: unknown;
+          readyByName?: unknown;
+        }>;
+      }>;
+    };
+    const corpoDepois = JSON.stringify(depois);
+    const antes = JSON.parse(corpoDepois) as Medido;
+    delete antes.serverNow;
+    for (const row of antes.data) {
+      if (row.channelLink) {
+        delete row.channelLink.deliveredBy;
+        delete row.channelLink.readyNotice;
+      }
+      for (const ticket of row.kitchenTickets) {
+        delete ticket.readyDueAt;
+        delete ticket.readyDeadlineAt;
+        delete ticket.readyHow;
+        delete ticket.readyByName;
+      }
+    }
+    const corpoAntes = JSON.stringify(antes);
+
+    const cresceu =
+      Buffer.byteLength(corpoDepois) - Buffer.byteLength(corpoAntes);
+    const porPedido = cresceu / 60;
+    expect(porPedido).toBeGreaterThan(300);
+    expect(porPedido).toBeLessThanOrEqual(420);
+    // Comprimida, a lista cresce bem menos: as chaves se repetem em todo
+    // pedido.
+    const cresceuComprimida =
+      gzipSync(Buffer.from(corpoDepois)).length -
+      gzipSync(Buffer.from(corpoAntes)).length;
+    expect(cresceuComprimida).toBeLessThan(cresceu);
   });
 });

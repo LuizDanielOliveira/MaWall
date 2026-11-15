@@ -1,5 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import {
+  AlertSeverity,
+  AlertStatus,
   BillStatus,
   DeliveryStatus,
   KitchenTicketStatus,
@@ -11,8 +13,22 @@ import {
   StationType,
   TableStatus,
 } from '@prisma/client';
+import {
+  ORDER_READY_OVERDUE,
+  readyOverdueMessage,
+  readyOverdueOpensAt,
+  readyOverdueSeverity,
+  readyOverdueTarget,
+} from '../operational-alerts/ready-overdue-alert';
 import { MENU_ORDER_PRODUCT_INCLUDE } from '../orders/order-item-modifiers-menu-order';
-import { KitchenService } from './kitchen.service';
+import { KITCHEN_TICKET_READ_OMIT } from '../orders/order-read-omit';
+import {
+  KitchenService,
+  READY_CORE_CONCURRENT,
+  type ReadyCoreTicket,
+  ticketScopeOfStation,
+} from './kitchen.service';
+import { readyHowAt } from './ready-clock';
 
 const OPEN_ORDER = {
   status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
@@ -713,7 +729,7 @@ describe('KitchenService: trava e guarda do passe', () => {
       },
       orderItem: { updateMany: jest.fn(), findMany: jest.fn() },
     };
-    const { service, realtime } = build(tx, {
+    const { service, realtime, auditLog } = build(tx, {
       id: 'ticket-1',
       status: KitchenTicketStatus.CANCELLED,
     });
@@ -724,6 +740,8 @@ describe('KitchenService: trava e guarda do passe', () => {
     // A recontagem nem roda: era ela que escrevia o READY.
     expect(tx.orderItem.findMany).not.toHaveBeenCalled();
     expect(realtime.emitToBranch).not.toHaveBeenCalled();
+    // Pronto pelo tempo: o `item_ready` so existe quando algo mudou.
+    expect(auditLog.create).not.toHaveBeenCalled();
   });
 
   /**
@@ -877,7 +895,7 @@ describe('KitchenService: trava e guarda do passe', () => {
       },
       orderItem: { findMany: jest.fn(), updateMany: jest.fn() },
     };
-    const { service, realtime } = build(tx, ticket);
+    const { service, realtime, auditLog } = build(tx, ticket);
 
     await expect(
       service.readyItem(user as never, 'kitchen', 'ticket-1', 'item-1'),
@@ -887,6 +905,8 @@ describe('KitchenService: trava e guarda do passe', () => {
     expect(tx.orderItem.findMany).not.toHaveBeenCalled();
     expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
     expect(realtime.emitToBranch).not.toHaveBeenCalled();
+    // O replay nao deixa trilha: `${scope}.item_ready` e so para o que mudou.
+    expect(auditLog.create).not.toHaveBeenCalled();
   });
 });
 
@@ -1877,5 +1897,884 @@ describe('KitchenService: opcoes da comanda na ordem do cardapio', () => {
         }),
       );
     });
+  });
+});
+
+/**
+ * O NUCLEO DO PRONTO (pronto pelo tempo, 15/11/2026).
+ *
+ * `readyTicketsWithin` e o unico lugar que leva comanda viva a PRONTA: o KDS
+ * (`readyTicket`) e o confirmar da Tela de Tudo passam por ele. Estes testes
+ * travam o que ele grava (COMO o pronto foi dado e POR QUEM, sempre o ator
+ * efetivo), o escopo da escrita (conta, filial, pedido e status vivo, nunca o
+ * id solto), a recusa quando a comanda deixou de estar viva e o fechamento do
+ * aviso de atraso na mesma transacao. E o `readyItem`: o ultimo item grava
+ * `KITCHEN` e o autor, e a trilha `item_ready` so nasce quando algo mudou.
+ */
+describe('KitchenService: o nucleo do pronto grava como e por quem', () => {
+  const cozinheiro = {
+    sub: 'cozinheiro-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+  };
+  /** Sessao de suporte dentro da conta: quem toca de verdade e o suporte. */
+  const suporte = { ...cozinheiro, act: { sub: 'suporte-1' } };
+  const ENTRADA = new Date('2026-11-15T19:00:00.000Z');
+  const DEVE = new Date('2026-11-15T19:40:00.000Z');
+  const PRAZO = new Date('2026-11-15T20:00:00.000Z');
+  const VIVAS = {
+    in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+  };
+
+  type Registro = Record<string, unknown>;
+  type Escrita = { where: Registro; data: Registro };
+
+  /** A comanda como o KDS a le depois da trava (`ticketActionInclude`). */
+  function comandaTravada(extra: Registro = {}) {
+    return {
+      id: 'ticket-1',
+      orderId: 'order-1',
+      kitchenStationId: 'station-1',
+      status: KitchenTicketStatus.IN_PREPARATION,
+      startedAt: ENTRADA,
+      readyDueAt: null,
+      readyDeadlineAt: null,
+      kitchenStation: { name: 'Cozinha' },
+      order: {
+        tableSessionId: null,
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.TAKEAWAY,
+        delivery: null,
+      },
+      items: [
+        {
+          orderItemId: 'item-1',
+          orderItem: { status: OrderItemStatus.IN_PREPARATION },
+        },
+      ],
+      ...extra,
+    };
+  }
+
+  /** Uma comanda no formato do nucleo (o que o confirmar entrega a ele). */
+  function comandaDoNucleo(
+    extra: Pick<ReadyCoreTicket, 'id' | 'scope' | 'readyDueAt'> &
+      Partial<ReadyCoreTicket>,
+  ): ReadyCoreTicket {
+    return {
+      orderId: 'order-1',
+      kitchenStationId: `station-${extra.scope}`,
+      status: KitchenTicketStatus.IN_PREPARATION,
+      startedAt: ENTRADA,
+      readyDeadlineAt: PRAZO,
+      stationName: extra.scope === 'bar' ? 'Bar' : 'Cozinha',
+      tableSessionId: null,
+      orderItemIds: [`item-${extra.id}`],
+      ...extra,
+    };
+  }
+
+  /*
+   * Os dubles REGISTRAM cada chamada em listas tipadas em vez de as
+   * assercoes lerem `.mock.calls` (que devolve `any` e conta no orcamento de
+   * lint), como no resto deste arquivo.
+   */
+  function montar(
+    opcoes: {
+      travada?: Registro;
+      claimed?: number;
+      vivasRestantes?: number;
+      avisosAbertos?: number;
+      itensDepois?: OrderItemStatus[];
+    } = {},
+  ) {
+    const comandas: Escrita[] = [];
+    const comandasPorId: Escrita[] = [];
+    const itens: Escrita[] = [];
+    const contagens: Registro[] = [];
+    const avisos: Escrita[] = [];
+    const trilha: Registro[] = [];
+    const trilhaNaTransacao: Registro[] = [];
+    const eventos: Registro[] = [];
+    const estoque: Array<{ ids: string[]; momento: string }> = [];
+    const tempoReal: Array<{ evento: string; dados: unknown }> = [];
+    const recontados: string[] = [];
+    const travada = comandaTravada(opcoes.travada);
+    let escrito: Registro = {};
+
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        // Com `include` e a releitura travada do KDS; sem, e a linha como
+        // ficou, lida pelo nucleo para o `after` da trilha.
+        findFirst: jest.fn(
+          (args: { include?: unknown; where?: { id?: string } }) =>
+            Promise.resolve(
+              args.include
+                ? travada
+                : { id: args.where?.id, orderId: 'order-1', ...escrito },
+            ),
+        ),
+        updateMany: jest.fn((args: Escrita) => {
+          comandas.push(args);
+          escrito = args.data;
+          return Promise.resolve({ count: opcoes.claimed ?? 1 });
+        }),
+        update: jest.fn((args: Escrita) => {
+          comandasPorId.push(args);
+          return Promise.resolve({ id: 'ticket-1' });
+        }),
+        count: jest.fn((args: Registro) => {
+          contagens.push(args);
+          return Promise.resolve(opcoes.vivasRestantes ?? 0);
+        }),
+      },
+      orderItem: {
+        updateMany: jest.fn((args: Escrita) => {
+          itens.push(args);
+          return Promise.resolve({ count: 1 });
+        }),
+        findMany: jest.fn(() =>
+          Promise.resolve(
+            (opcoes.itensDepois ?? [OrderItemStatus.READY]).map((status) => ({
+              status,
+            })),
+          ),
+        ),
+      },
+      operationalAlert: {
+        updateMany: jest.fn((args: Escrita) => {
+          avisos.push(args);
+          return Promise.resolve({ count: opcoes.avisosAbertos ?? 1 });
+        }),
+      },
+      branchSettings: { findUnique: jest.fn() },
+    };
+    const prisma = {
+      $transaction: jest.fn(
+        (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      ),
+    };
+    const auditLog = {
+      create: jest.fn((entrada: Registro) => {
+        trilha.push(entrada);
+        return Promise.resolve();
+      }),
+      createWithin: jest.fn((_client: unknown, entrada: Registro) => {
+        trilhaNaTransacao.push(entrada);
+        return Promise.resolve();
+      }),
+    };
+    const realtime = {
+      emitToBranch: jest.fn(
+        (_tenant: string, _branch: string, evento: string, dados: unknown) => {
+          tempoReal.push({ evento, dados });
+        },
+      ),
+    };
+    const stock = {
+      consumeOrderItemsAtTiming: jest.fn(
+        (_client: unknown, _user: unknown, ids: string[], momento: string) => {
+          estoque.push({ ids, momento });
+          return Promise.resolve([]);
+        },
+      ),
+      auditConsumption: jest.fn(),
+    };
+    const events = {
+      appendWithin: jest.fn((_client: unknown, evento: Registro) => {
+        eventos.push(evento);
+        return Promise.resolve(null);
+      }),
+    };
+    const service = new KitchenService(
+      prisma as never,
+      auditLog as never,
+      realtime as never,
+      stock as never,
+      events as never,
+    );
+    // A recontagem do pedido tem prova propria (bloco "o pronto do pedido nao
+    // espera..."); aqui ela so registra QUEM foi recontado.
+    jest
+      .spyOn(
+        service as unknown as {
+          recalculateOrderStatus: (
+            client: unknown,
+            orderId: string,
+          ) => Promise<{ status: OrderStatus }>;
+        },
+        'recalculateOrderStatus',
+      )
+      .mockImplementation((_client, orderId) => {
+        recontados.push(orderId);
+        return Promise.resolve({ status: OrderStatus.READY });
+      });
+    jest.spyOn(service, 'findOne').mockImplementation((_user, _scope, id) =>
+      Promise.resolve({
+        id,
+        orderId: 'order-1',
+        kitchenStationId: 'station-1',
+        status: KitchenTicketStatus.READY,
+        priority: 0,
+      } as never),
+    );
+    return {
+      service,
+      tx,
+      comandas,
+      comandasPorId,
+      itens,
+      contagens,
+      avisos,
+      trilha,
+      trilhaNaTransacao,
+      eventos,
+      estoque,
+      tempoReal,
+      recontados,
+    };
+  }
+
+  it('o pronto do KDS grava KITCHEN e o autor, preso a conta, filial, pedido e status vivo', async () => {
+    const m = montar();
+
+    await m.service.readyTicket(cozinheiro as never, 'kitchen', 'ticket-1', {});
+
+    expect(m.comandas).toEqual([
+      {
+        where: {
+          id: 'ticket-1',
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          orderId: 'order-1',
+          status: VIVAS,
+        },
+        data: {
+          status: KitchenTicketStatus.READY,
+          readyAt: expect.any(Date) as unknown,
+          startedAt: ENTRADA,
+          readyHow: 'KITCHEN',
+          readyById: 'cozinheiro-1',
+        },
+      },
+    ]);
+    // A escrita por id solto (sem conta nem filial) saiu do pronto.
+    expect(m.comandasPorId).toEqual([]);
+    expect(m.itens).toEqual([
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { in: ['item-1'] },
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+        }) as unknown,
+      }),
+    ]);
+    expect(m.eventos).toEqual([
+      expect.objectContaining({
+        eventType: 'order.item.ready',
+        payload: {
+          orderId: 'order-1',
+          orderItemIds: ['item-1'],
+          status: OrderItemStatus.READY,
+          readyHow: 'KITCHEN',
+        },
+      }),
+    ]);
+    expect(m.estoque).toEqual([{ ids: ['item-1'], momento: 'ON_ITEM_READY' }]);
+    expect(m.recontados).toEqual(['order-1']);
+    // No KDS a trilha continua saindo DEPOIS do commit, agora com o como e
+    // o quem no `after`.
+    expect(m.trilhaNaTransacao).toEqual([]);
+    expect(m.trilha).toEqual([
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        userId: 'cozinheiro-1',
+        action: 'kitchen.ticket_ready',
+        entity: 'KitchenTicket',
+        entityId: 'ticket-1',
+        before: { status: KitchenTicketStatus.IN_PREPARATION },
+        after: expect.objectContaining({
+          status: KitchenTicketStatus.READY,
+          readyHow: 'KITCHEN',
+          readyById: 'cozinheiro-1',
+        }) as unknown,
+        metadata: { readyHow: 'KITCHEN' },
+      }),
+    ]);
+    // Comanda fora do relogio: nem a contagem das vivas nem o aviso.
+    expect(m.contagens).toEqual([]);
+    expect(m.avisos).toEqual([]);
+    expect(m.tempoReal.map((item) => item.evento)).toEqual([
+      'kitchen.ticket.ready',
+    ]);
+  });
+
+  it('na impersonacao grava o ATOR (o suporte), e a trilha guarda quem era o sujeito', async () => {
+    const m = montar();
+
+    await m.service.readyTicket(suporte as never, 'bar', 'ticket-1', {});
+
+    expect(m.comandas[0].data).toMatchObject({
+      readyHow: 'KITCHEN',
+      readyById: 'suporte-1',
+    });
+    expect(m.trilha).toEqual([
+      expect.objectContaining({
+        userId: 'suporte-1',
+        action: 'bar.ticket_ready',
+        after: expect.objectContaining({ readyById: 'suporte-1' }) as unknown,
+        metadata: { readyHow: 'KITCHEN', subjectUserId: 'cozinheiro-1' },
+      }),
+    ]);
+  });
+
+  it('count diferente de 1 lanca 409 ORDER_READY_CONCURRENT e nao escreve mais nada', async () => {
+    expect(READY_CORE_CONCURRENT).toBe('ORDER_READY_CONCURRENT');
+    const m = montar({ claimed: 0 });
+
+    const tentativa = m.service.readyTicket(
+      cozinheiro as never,
+      'kitchen',
+      'ticket-1',
+      {},
+    );
+
+    await expect(tentativa).rejects.toBeInstanceOf(ConflictException);
+    await expect(tentativa).rejects.toMatchObject({
+      response: { code: READY_CORE_CONCURRENT },
+    });
+    expect(m.comandas).toHaveLength(1);
+    expect(m.itens).toEqual([]);
+    expect(m.eventos).toEqual([]);
+    expect(m.estoque).toEqual([]);
+    expect(m.recontados).toEqual([]);
+    expect(m.avisos).toEqual([]);
+    expect(m.trilha).toEqual([]);
+    expect(m.trilhaNaTransacao).toEqual([]);
+    expect(m.tempoReal).toEqual([]);
+  });
+
+  it('o nucleo fecha o aviso de atraso do pedido que ficou sem comanda viva, na transacao', async () => {
+    const m = montar({
+      travada: { readyDueAt: DEVE, readyDeadlineAt: PRAZO },
+    });
+
+    await m.service.readyTicket(cozinheiro as never, 'kitchen', 'ticket-1', {});
+
+    expect(m.contagens).toEqual([
+      {
+        where: {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          orderId: 'order-1',
+          status: VIVAS,
+        },
+      },
+    ]);
+    expect(m.avisos).toEqual([
+      {
+        where: {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          type: ORDER_READY_OVERDUE,
+          entity: 'Order',
+          entityId: 'order-1',
+          status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+        },
+        data: {
+          status: AlertStatus.RESOLVED,
+          resolvedAt: expect.any(Date) as unknown,
+          autoResolved: true,
+          resolvedReason: 'O pedido ficou pronto.',
+        },
+      },
+    ]);
+    // A Central fica sabendo depois do commit, pelo mesmo par de eventos de
+    // `OperationalAlertsService.resolveByReference`.
+    expect(m.tempoReal).toEqual([
+      { evento: 'kitchen.ticket.ready', dados: expect.anything() as unknown },
+      {
+        evento: 'operational_alert.resolved',
+        dados: { entity: 'Order', entityId: 'order-1' },
+      },
+      { evento: 'operational_alert.summary_updated', dados: {} },
+    ]);
+  });
+
+  it('com outra comanda viva o aviso fica: quem decide se ele ainda vale e o vigia', async () => {
+    const m = montar({
+      travada: { readyDueAt: DEVE, readyDeadlineAt: PRAZO },
+      vivasRestantes: 1,
+    });
+
+    await m.service.readyTicket(cozinheiro as never, 'kitchen', 'ticket-1', {});
+
+    expect(m.contagens).toHaveLength(1);
+    expect(m.avisos).toEqual([]);
+    expect(m.tempoReal.map((item) => item.evento)).toEqual([
+      'kitchen.ticket.ready',
+    ]);
+  });
+
+  it('sem aviso aberto nada e anunciado a Central', async () => {
+    const m = montar({
+      travada: { readyDueAt: DEVE, readyDeadlineAt: PRAZO },
+      avisosAbertos: 0,
+    });
+
+    await m.service.readyTicket(cozinheiro as never, 'kitchen', 'ticket-1', {});
+
+    expect(m.avisos).toHaveLength(1);
+    expect(m.tempoReal.map((item) => item.evento)).toEqual([
+      'kitchen.ticket.ready',
+    ]);
+  });
+
+  it('o confirmar: varias comandas, o relogio do servidor decide o readyHow e a trilha fica na transacao', async () => {
+    const m = montar();
+    const agora = DEVE;
+
+    const resultado = await m.service.readyTicketsWithin(
+      m.tx as never,
+      cozinheiro as never,
+      {
+        tickets: [
+          comandaDoNucleo({
+            id: 'ticket-1',
+            scope: 'kitchen',
+            readyDueAt: DEVE,
+          }),
+          comandaDoNucleo({
+            id: 'ticket-2',
+            scope: 'bar',
+            readyDueAt: new Date('2026-11-15T19:45:00.000Z'),
+            orderItemIds: ['item-ticket-2', 'item-ticket-2'],
+          }),
+          // A mesma comanda duas vezes: o nucleo grava uma so.
+          comandaDoNucleo({
+            id: 'ticket-1',
+            scope: 'kitchen',
+            readyDueAt: DEVE,
+          }),
+        ],
+        howOf: (ticket) => readyHowAt(ticket, agora),
+        now: agora,
+      },
+    );
+
+    // Na fronteira (19:40 com "deve" 19:40) ja e no tempo; o bar, antes.
+    expect(m.comandas.map((escrita) => escrita.data.readyHow)).toEqual([
+      'TIME_CONFIRMED',
+      'EARLY',
+    ]);
+    expect(m.trilha).toEqual([]);
+    expect(m.trilhaNaTransacao).toEqual([
+      expect.objectContaining({
+        action: 'kitchen.ticket_ready',
+        entityId: 'ticket-1',
+        metadata: { readyHow: 'TIME_CONFIRMED' },
+      }),
+      expect.objectContaining({
+        action: 'bar.ticket_ready',
+        entityId: 'ticket-2',
+        metadata: { readyHow: 'EARLY' },
+      }),
+    ]);
+    // Uma baixa de estoque e uma recontagem para o pedido inteiro.
+    expect(m.estoque).toEqual([
+      { ids: ['item-ticket-1', 'item-ticket-2'], momento: 'ON_ITEM_READY' },
+    ]);
+    expect(m.recontados).toEqual(['order-1']);
+    expect(resultado).toEqual({
+      readyById: 'cozinheiro-1',
+      tickets: [
+        {
+          id: 'ticket-1',
+          orderId: 'order-1',
+          scope: 'kitchen',
+          statusBefore: KitchenTicketStatus.IN_PREPARATION,
+          readyHow: 'TIME_CONFIRMED',
+          readyAt: agora,
+        },
+        {
+          id: 'ticket-2',
+          orderId: 'order-1',
+          scope: 'bar',
+          statusBefore: KitchenTicketStatus.IN_PREPARATION,
+          readyHow: 'EARLY',
+          readyAt: agora,
+        },
+      ],
+      orders: [{ orderId: 'order-1', status: OrderStatus.READY }],
+      resolvedOverdueOrderIds: ['order-1'],
+      pendingAudits: [],
+    });
+    // O nucleo nunca anuncia nada: o tempo real e depois do commit.
+    expect(m.tempoReal).toEqual([]);
+  });
+
+  it('o ultimo item pronto grava KITCHEN e o autor na comanda, audita item_ready e fecha o aviso', async () => {
+    const m = montar({
+      travada: { readyDueAt: DEVE, readyDeadlineAt: PRAZO },
+    });
+
+    await m.service.readyItem(
+      cozinheiro as never,
+      'kitchen',
+      'ticket-1',
+      'item-1',
+    );
+
+    expect(m.comandasPorId).toEqual([
+      {
+        where: { id: 'ticket-1' },
+        data: {
+          status: KitchenTicketStatus.READY,
+          readyAt: expect.any(Date) as unknown,
+          startedAt: ENTRADA,
+          readyHow: 'KITCHEN',
+          readyById: 'cozinheiro-1',
+        },
+      },
+    ]);
+    expect(m.eventos).toEqual([
+      expect.objectContaining({
+        payload: {
+          orderId: 'order-1',
+          orderItemIds: ['item-1'],
+          status: OrderItemStatus.READY,
+          readyHow: 'KITCHEN',
+        },
+      }),
+    ]);
+    expect(m.trilha).toEqual([
+      {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        userId: 'cozinheiro-1',
+        action: 'kitchen.item_ready',
+        entity: 'KitchenTicket',
+        entityId: 'ticket-1',
+        before: {
+          status: KitchenTicketStatus.IN_PREPARATION,
+          itemStatus: OrderItemStatus.IN_PREPARATION,
+        },
+        after: {
+          status: KitchenTicketStatus.READY,
+          itemStatus: OrderItemStatus.READY,
+          readyAt: expect.any(String) as unknown,
+          readyHow: 'KITCHEN',
+          readyById: 'cozinheiro-1',
+        },
+        metadata: { orderItemId: 'item-1' },
+      },
+    ]);
+    expect(m.avisos).toHaveLength(1);
+    expect(m.tempoReal.map((item) => item.evento)).toEqual([
+      'kitchen.ticket.updated',
+      'operational_alert.resolved',
+      'operational_alert.summary_updated',
+    ]);
+  });
+
+  it('item pronto que nao fecha a comanda audita so o item, sem readyHow nem aviso', async () => {
+    const m = montar({
+      travada: {
+        readyDueAt: DEVE,
+        readyDeadlineAt: PRAZO,
+        items: [
+          {
+            orderItemId: 'item-1',
+            orderItem: { status: OrderItemStatus.IN_PREPARATION },
+          },
+          {
+            orderItemId: 'item-2',
+            orderItem: { status: OrderItemStatus.IN_PREPARATION },
+          },
+        ],
+      },
+      itensDepois: [OrderItemStatus.READY, OrderItemStatus.IN_PREPARATION],
+    });
+
+    await m.service.readyItem(
+      cozinheiro as never,
+      'kitchen',
+      'ticket-1',
+      'item-1',
+    );
+
+    expect(m.comandasPorId).toEqual([]);
+    expect(m.trilha).toEqual([
+      expect.objectContaining({
+        action: 'kitchen.item_ready',
+        after: {
+          status: KitchenTicketStatus.IN_PREPARATION,
+          itemStatus: OrderItemStatus.READY,
+        },
+      }),
+    ]);
+    expect(m.contagens).toEqual([]);
+    expect(m.avisos).toEqual([]);
+  });
+
+  it('toque repetido num item ja pronto que nao fecha a comanda nao deixa trilha', async () => {
+    const m = montar({
+      travada: {
+        items: [
+          {
+            orderItemId: 'item-1',
+            orderItem: { status: OrderItemStatus.READY },
+          },
+          {
+            orderItemId: 'item-2',
+            orderItem: { status: OrderItemStatus.IN_PREPARATION },
+          },
+        ],
+      },
+      itensDepois: [OrderItemStatus.READY, OrderItemStatus.IN_PREPARATION],
+    });
+
+    await m.service.readyItem(
+      cozinheiro as never,
+      'kitchen',
+      'ticket-1',
+      'item-1',
+    );
+
+    expect(m.itens).toEqual([]);
+    expect(m.eventos).toEqual([]);
+    expect(m.comandasPorId).toEqual([]);
+    expect(m.trilha).toEqual([]);
+  });
+
+  it('a fila, o historico e o detalhe nunca devolvem o autor nem a memoria do +5', async () => {
+    const consultas: Array<{ omit?: unknown; select?: unknown }> = [];
+    const prisma = {
+      kitchenTicket: {
+        findMany: jest.fn((args: { omit?: unknown; select?: unknown }) => {
+          consultas.push(args);
+          return Promise.resolve(args.select ? [{ id: 'ticket-1' }] : []);
+        }),
+        findFirst: jest.fn((args: { omit?: unknown }) => {
+          consultas.push(args);
+          return Promise.resolve({ id: 'ticket-1', order: { session: null } });
+        }),
+      },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new KitchenService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {} as never,
+    );
+
+    await service.findTickets(cozinheiro as never, 'kitchen');
+    await service.findTickets(cozinheiro as never, 'kitchen', {
+      includeFinished: true,
+    });
+    await service.findOne(cozinheiro as never, 'kitchen', 'ticket-1');
+
+    expect(KITCHEN_TICKET_READ_OMIT).toEqual({
+      readyById: true,
+      readySnoozedAt: true,
+      readySnoozedFromAt: true,
+    });
+    // Fila ativa, ids do historico (so `id`), lote do historico e detalhe.
+    expect(consultas.map((consulta) => consulta.omit)).toEqual([
+      KITCHEN_TICKET_READ_OMIT,
+      undefined,
+      KITCHEN_TICKET_READ_OMIT,
+      KITCHEN_TICKET_READ_OMIT,
+    ]);
+  });
+
+  it('le as comandas vivas do pedido no formato do nucleo, com o escopo de cada praca', async () => {
+    const lidas: Registro[] = [];
+    const tx = {
+      kitchenTicket: {
+        findMany: jest.fn((args: Registro) => {
+          lidas.push(args);
+          return Promise.resolve([
+            {
+              id: 'ticket-1',
+              orderId: 'order-1',
+              kitchenStationId: 'station-bar',
+              status: KitchenTicketStatus.OPEN,
+              startedAt: null,
+              readyDueAt: DEVE,
+              readyDeadlineAt: DEVE,
+              kitchenStation: { name: 'Bar', type: StationType.BAR },
+              order: { tableSessionId: null },
+              items: [{ orderItemId: 'item-1' }],
+            },
+            {
+              id: 'ticket-2',
+              orderId: 'order-1',
+              kitchenStationId: 'station-grill',
+              status: KitchenTicketStatus.IN_PREPARATION,
+              startedAt: ENTRADA,
+              readyDueAt: DEVE,
+              readyDeadlineAt: PRAZO,
+              kitchenStation: { name: 'Grelha', type: StationType.GRILL },
+              order: { tableSessionId: null },
+              items: [{ orderItemId: 'item-2' }, { orderItemId: 'item-3' }],
+            },
+          ]);
+        }),
+      },
+    };
+    const service = new KitchenService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const vivas = await service.liveReadyTicketsWithin(
+      tx as never,
+      cozinheiro as never,
+      'order-1',
+    );
+
+    expect(lidas[0]).toMatchObject({
+      where: {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        orderId: 'order-1',
+        status: VIVAS,
+      },
+    });
+    expect(
+      vivas.map((ticket) => [ticket.id, ticket.scope, ticket.stationType]),
+    ).toEqual([
+      ['ticket-1', 'bar', StationType.BAR],
+      ['ticket-2', 'kitchen', StationType.GRILL],
+    ]);
+    expect(vivas[1]).toMatchObject({
+      stationName: 'Grelha',
+      tableSessionId: null,
+      readyDeadlineAt: PRAZO,
+      orderItemIds: ['item-2', 'item-3'],
+    });
+    expect(ticketScopeOfStation(StationType.KITCHEN)).toBe('kitchen');
+    expect(ticketScopeOfStation(StationType.BAR)).toBe('bar');
+  });
+});
+
+/**
+ * O AVISO QUE O NUCLEO FECHA (`operational-alerts/ready-overdue-alert.ts`,
+ * puro). Quem abre e o vigia; aqui ficam travados os numeros e os textos que
+ * os dois lados leem do mesmo lugar.
+ */
+describe('ready-overdue-alert: o aviso de atraso do pronto (puro)', () => {
+  const PRAZO = new Date('2026-11-15T20:00:00.000Z');
+
+  it('nasce no prazo mais a folga escolhida; "Nao avisar" nunca nasce', () => {
+    expect(readyOverdueOpensAt(PRAZO, 'AT_DEADLINE')).toEqual(PRAZO);
+    expect(readyOverdueOpensAt(PRAZO, 'AFTER_5')).toEqual(
+      new Date('2026-11-15T20:05:00.000Z'),
+    );
+    expect(readyOverdueOpensAt(PRAZO, 'AFTER_10')).toEqual(
+      new Date('2026-11-15T20:10:00.000Z'),
+    );
+    expect(readyOverdueOpensAt(PRAZO, 'OFF')).toBeNull();
+  });
+
+  it('WARNING ao nascer e CRITICAL depois do intervalo entre atrasado e critico', () => {
+    const base = {
+      deadlineAt: PRAZO,
+      alert: 'AFTER_5' as const,
+      lateAfterMinutes: 20,
+      criticalAfterMinutes: 35,
+    };
+    const em = (iso: string) =>
+      readyOverdueSeverity({ ...base, now: new Date(iso) });
+
+    expect(em('2026-11-15T20:04:59.999Z')).toBeNull();
+    expect(em('2026-11-15T20:05:00.000Z')).toBe(AlertSeverity.WARNING);
+    expect(em('2026-11-15T20:19:59.999Z')).toBe(AlertSeverity.WARNING);
+    expect(em('2026-11-15T20:20:00.000Z')).toBe(AlertSeverity.CRITICAL);
+    expect(
+      readyOverdueSeverity({
+        ...base,
+        alert: 'OFF',
+        now: new Date('2026-11-15T23:00:00.000Z'),
+      }),
+    ).toBeNull();
+    // Critico configurado abaixo do atrasado: intervalo zero, critico ao nascer.
+    expect(
+      readyOverdueSeverity({
+        ...base,
+        criticalAfterMinutes: 10,
+        now: new Date('2026-11-15T20:05:00.000Z'),
+      }),
+    ).toBe(AlertSeverity.CRITICAL);
+  });
+
+  it('leva a Tela de Tudo nas ultimas 24 h e a cozinha depois disso', () => {
+    const now = new Date('2026-11-15T20:00:00.000Z');
+
+    expect(
+      readyOverdueTarget({
+        orderId: 'order-1',
+        orderCreatedAt: new Date('2026-11-14T20:00:00.000Z'),
+        now,
+      }),
+    ).toEqual({
+      section: 'tudo',
+      entity: 'order',
+      entityId: 'order-1',
+      label: 'Confirmar o pronto na Tela de Tudo',
+    });
+    expect(
+      readyOverdueTarget({
+        orderId: 'order-1',
+        orderCreatedAt: new Date('2026-11-14T19:59:59.999Z'),
+        now,
+      }),
+    ).toEqual({
+      section: 'kitchen',
+      entity: 'order',
+      entityId: 'order-1',
+      label: 'Confirmar o pronto na cozinha',
+    });
+  });
+
+  it('a mensagem e estavel e diz o canal e a forma de atendimento', () => {
+    expect(
+      readyOverdueMessage({
+        name: 'Cliente Teste',
+        origin: OrderOrigin.NINETYNINE_FOOD,
+        channel: OrderChannel.DELIVERY,
+        deadlineClock: '20:00',
+      }),
+    ).toBe('Cliente Teste · 99Food Entrega · prazo era 20:00');
+    expect(
+      readyOverdueMessage({
+        name: 'Cliente Teste',
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.TAKEAWAY,
+        deadlineClock: '19:30',
+      }),
+    ).toBe('Cliente Teste · Loja online Retirada · prazo era 19:30');
+    expect(
+      readyOverdueMessage({
+        name: '  ',
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.COUNTER,
+        deadlineClock: '19:30',
+      }),
+    ).toBe('Pedido · Painel Balcão · prazo era 19:30');
+    expect(
+      readyOverdueMessage({
+        name: 'Cliente Teste',
+        origin: OrderOrigin.IFOOD,
+        channel: null,
+        deadlineClock: '19:30',
+      }),
+    ).toBe('Cliente Teste · iFood · prazo era 19:30');
   });
 });

@@ -22,8 +22,11 @@ import type { AdapterRegistryService } from './adapter-registry.service';
 import {
   autoAcceptEnabled,
   ChannelOrderReviewService,
+  READY_NOT_READY_MESSAGE_MAX,
+  readyNotReadyMessage,
 } from './channel-order-review.service';
 import type { IntegrationConnectionsService } from './integration-connections.service';
+import { deriveCommandIdempotencyKey } from './provider-command-journal';
 import {
   emptyDeliveryIncidentDelegate,
   emptyDeliveryIncidentEntryDelegate,
@@ -310,6 +313,21 @@ const LINK: TestChannelLink = {
 /** Uma comanda do pedido, como `channelDispatchReady` a conta. */
 interface DispatchTicketRow {
   status: KitchenTicketStatus;
+  /**
+   * A praca da comanda, como o 409 do aviso de pronto a nomeia
+   * (`liveStationNames`). Default: "Cozinha".
+   */
+  stationName?: string;
+}
+
+/** Uma linha do diario como o aviso de pronto a le (`loadReadySignalFacts`). */
+interface ReadySignalJournalRow {
+  id: string;
+  type: ProviderCommandType;
+  status: ProviderCommandStatus;
+  createdAt: Date;
+  lastError: string | null;
+  abandonReason: string | null;
 }
 
 /** Um item do pedido, com o que `channelDispatchReady` filtra. */
@@ -364,7 +382,7 @@ function assertDispatchScope(model: string, where: Record<string, unknown>) {
   }
 }
 
-function countDispatchTickets(
+function filterDispatchTickets(
   rows: DispatchTicketRow[],
   where: Record<string, unknown>,
 ) {
@@ -377,7 +395,14 @@ function countDispatchTickets(
   return rows.filter(
     (row) =>
       where.status === undefined || matchesField(where.status, row.status),
-  ).length;
+  );
+}
+
+function countDispatchTickets(
+  rows: DispatchTicketRow[],
+  where: Record<string, unknown>,
+) {
+  return filterDispatchTickets(rows, where).length;
 }
 
 function dispatchItemMatches(
@@ -491,6 +516,12 @@ function buildHarness(
       /** Linha ORDER da matriz da conexao do pedido. */
       policy: TestPolicy | null;
     };
+    /**
+     * O diario do vinculo que o aviso de pronto le NA transacao
+     * (`loadReadySignalFacts`, 15/11/2026): readyToPickup anteriores, o
+     * aceite e os cancelamentos. A mais nova primeiro, como o `orderBy`.
+     */
+    readySignalJournal?: ReadySignalJournalRow[];
   } = {},
 ) {
   const dispatchFacts = options.dispatchFacts ?? {
@@ -534,6 +565,21 @@ function buildHarness(
 
   const tx = {
     order: {
+      // O aviso de pronto le o pedido, o vinculo e a matriz NA transacao
+      // (`loadReadySignalFacts`), sempre na conta e filial de USER.
+      findFirst: jest.fn((args: { where: Record<string, unknown> }) => {
+        if (
+          args.where.tenantId !== 'tenant-1' ||
+          args.where.branchId !== 'branch-1'
+        ) {
+          throw new Error(
+            `aviso de pronto leu o pedido fora do escopo: ${JSON.stringify(args.where)}`,
+          );
+        }
+        return Promise.resolve(
+          order ? { ...order, status: currentStatus } : null,
+        );
+      }),
       updateMany: jest.fn(({ where, data }: OrderUpdateManyArgs) => {
         if (!statusMatches(where.status)) {
           return Promise.resolve({ count: 0 });
@@ -658,6 +704,34 @@ function buildHarness(
         journalUpdates.push(args);
         return Promise.resolve({ count: 1 });
       }),
+      // O diario do vinculo para o aviso de pronto: so as linhas dos tipos
+      // pedidos (`type.in`), e so com a conta, a filial e o alvo do vinculo.
+      findMany: jest.fn(
+        (args: {
+          where: Record<string, unknown> & {
+            type?: { in?: ProviderCommandType[] };
+          };
+        }) => {
+          for (const [key, value] of Object.entries({
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            connectionId: 'conn-1',
+            externalId: 'ext-1',
+          })) {
+            if (args.where[key] !== value) {
+              throw new Error(
+                `diario lido fora do vinculo (${key}): ${JSON.stringify(args.where)}`,
+              );
+            }
+          }
+          const types = args.where.type?.in ?? [];
+          return Promise.resolve(
+            (options.readySignalJournal ?? []).filter((row) =>
+              types.includes(row.type),
+            ),
+          );
+        },
+      ),
     },
     orderItem: {
       updateMany: jest.fn((args: ItemUpdateManyArgs) => {
@@ -729,6 +803,15 @@ function buildHarness(
     kitchenTicket: {
       count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
         Promise.resolve(countDispatchTickets(dispatchFacts.tickets, where)),
+      ),
+      // As pracas que faltam, para o 409 do aviso de pronto (S7): as MESMAS
+      // linhas, pelo mesmo filtro.
+      findMany: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+        Promise.resolve(
+          filterDispatchTickets(dispatchFacts.tickets, where).map((row) => ({
+            kitchenStation: { name: row.stationName ?? 'Cozinha' },
+          })),
+        ),
       ),
     },
     orderItem: {
@@ -3450,18 +3533,384 @@ describe('disputas (Plataforma de Negociacao)', () => {
 });
 
 describe('readyToPickup (avisar que esta pronto)', () => {
-  it('pedido aceito enfileira READY_TO_PICKUP no diario', async () => {
+  /** Uma linha do diario do vinculo, para o aviso de pronto ler. */
+  const journalRow = (
+    status: ProviderCommandStatus,
+    minute: number,
+    type: ProviderCommandType = ProviderCommandType.READY_TO_PICKUP,
+  ): ReadySignalJournalRow => ({
+    id: `cmd-${type}-${minute}`,
+    type,
+    status,
+    createdAt: new Date(Date.UTC(2026, 10, 15, 14, minute)),
+    lastError: null,
+    abandonReason: null,
+  });
+  /** Entrega com entregador do iFood: o aviso de coleta que o botao manda. */
+  const courierLink: TestChannelLink = { ...LINK, deliveredBy: 'IFOOD' };
+  const readyKey = (attemptEpoch?: number) =>
+    deriveCommandIdempotencyKey({
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      externalId: 'ext-1',
+      type: ProviderCommandType.READY_TO_PICKUP,
+      ...(attemptEpoch ? { attemptEpoch } : {}),
+    });
+
+  it('entrega PRONTA com entregador do iFood enfileira READY_TO_PICKUP no diario', async () => {
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+      channelOrder({
+        status: OrderStatus.READY,
+        channel: 'DELIVERY',
+        channelLink: courierLink,
+      }),
     );
 
     await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
       enqueued: true,
+      resent: false,
     });
     expect(h.commands).toHaveLength(1);
     expect(h.commands[0].create.type).toBe(ProviderCommandType.READY_TO_PICKUP);
+    // A chave de sempre: a varredura e o confirmar do pronto calculam a
+    // mesma, e os tres nunca mandam dois.
+    expect(h.commands[0].create.idempotencyKey).toBe(readyKey());
+    expect(h.commands[0].create.requestedBy).toBe('revisao-de-canal');
     expect(h.audits[0].action).toBe('channel_order.ready_to_pickup');
+    expect(h.audits[0]).not.toHaveProperty('metadata');
   });
+
+  it('retirada PRONTA enfileira', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+      resent: false,
+    });
+    expect(h.commands).toHaveLength(1);
+  });
+
+  it('PDV externo sem comanda aqui: a cozinha nao passa por este sistema, e o aviso sai', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'TAKEAWAY' }),
+      {
+        dispatchFacts: {
+          tickets: [],
+          items: [
+            {
+              status: OrderItemStatus.SENT,
+              kitchenStationId: 'station-kitchen',
+              productType: ProductType.SIMPLE,
+            },
+          ],
+          policy: { ...SOR_POLICY, ownsKitchenTickets: false },
+        },
+      },
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+      resent: false,
+    });
+    expect(h.commands).toHaveLength(1);
+  });
+
+  /**
+   * O BURACO DO AVISO MANUAL (S7): ate 15/11/2026 o botao aceitava pedido em
+   * preparo, e o parceiro chamava o cliente para uma comida que a cozinha nao
+   * tinha terminado. Em todo status de cozinha antes de PRONTO, nada sai, e a
+   * frase diz quais pracas faltam (so as que ainda tem comanda viva).
+   */
+  it.each([
+    OrderStatus.SENT,
+    OrderStatus.IN_PREPARATION,
+    OrderStatus.PARTIALLY_READY,
+  ])(
+    'pedido %s com comanda viva: 409 CHANNEL_READY_NOT_READY com as pracas, nada enfileirado',
+    async (status) => {
+      const h = buildHarness(channelOrder({ status, channel: 'TAKEAWAY' }), {
+        dispatchFacts: {
+          tickets: [
+            {
+              status: KitchenTicketStatus.IN_PREPARATION,
+              stationName: 'Cozinha',
+            },
+            { status: KitchenTicketStatus.OPEN, stationName: 'Bar' },
+            {
+              status: KitchenTicketStatus.IN_PREPARATION,
+              stationName: 'Cozinha',
+            },
+            { status: KitchenTicketStatus.READY, stationName: 'Sobremesa' },
+          ],
+          items: [
+            {
+              status: OrderItemStatus.IN_PREPARATION,
+              kitchenStationId: 'station-kitchen',
+              productType: ProductType.SIMPLE,
+            },
+          ],
+          policy: SOR_POLICY,
+        },
+      });
+      await expect(
+        h.service.notifyReady(USER, 'order-1'),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'CHANNEL_READY_NOT_READY',
+          message: 'Falta Cozinha e Bar marcar pronto antes de avisar o iFood.',
+          details: { stations: ['Cozinha', 'Bar'] },
+        },
+      });
+      expect(h.commands).toHaveLength(0);
+      expect(h.audits).toHaveLength(0);
+    },
+  );
+
+  it('99Food em preparo: a frase diz "a 99Food"', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.IN_PREPARATION,
+        channel: 'TAKEAWAY',
+        origin: OrderOrigin.NINETYNINE_FOOD,
+      }),
+      {
+        dispatchFacts: {
+          tickets: [
+            { status: KitchenTicketStatus.IN_PREPARATION, stationName: 'Bar' },
+          ],
+          items: [],
+          policy: SOR_POLICY,
+        },
+      },
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
+      response: {
+        code: 'CHANNEL_READY_NOT_READY',
+        message: 'Falta Bar marcar pronto antes de avisar a 99Food.',
+        details: { stations: ['Bar'] },
+      },
+    });
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('em preparo sem comanda viva (a comanda ainda nao nasceu): a frase generica', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'TAKEAWAY' }),
+      {
+        dispatchFacts: {
+          tickets: [],
+          items: [
+            {
+              status: OrderItemStatus.SENT,
+              kitchenStationId: 'station-kitchen',
+              productType: ProductType.SIMPLE,
+            },
+          ],
+          policy: SOR_POLICY,
+        },
+      },
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
+      response: {
+        code: 'CHANNEL_READY_NOT_READY',
+        message: 'Falta uma praça marcar pronto antes de avisar o iFood.',
+        details: { stations: [] },
+      },
+    });
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it.each(['MERCHANT', null])(
+    'entrega com motoboy da loja (deliveredBy %s): 409 CHANNEL_READY_OWN_FLEET, nada enfileirado',
+    async (deliveredBy) => {
+      const h = buildHarness(
+        channelOrder({
+          status: OrderStatus.READY,
+          channel: 'DELIVERY',
+          channelLink: { ...LINK, deliveredBy },
+        }),
+      );
+      await expect(
+        h.service.notifyReady(USER, 'order-1'),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'CHANNEL_READY_OWN_FLEET',
+          message: 'Entrega própria: o aviso sai quando a corrida sai.',
+        },
+      });
+      expect(h.commands).toHaveLength(0);
+      expect(h.audits).toHaveLength(0);
+    },
+  );
+
+  it('99Food com entregador dela: o botao avisa (o confirmar nunca avisa sozinho)', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.READY,
+        channel: 'DELIVERY',
+        origin: OrderOrigin.NINETYNINE_FOOD,
+        channelLink: { ...LINK, deliveredBy: '99FOOD' },
+      }),
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+      resent: false,
+    });
+    expect(h.commands).toHaveLength(1);
+  });
+
+  const consumerRequested = {
+    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+    at: '2026-11-15T14:00:00.000Z',
+  };
+
+  it('o cliente pediu cancelamento: 409 CHANNEL_READY_CANCEL_PENDING, nada enfileirado', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.READY,
+        channel: 'TAKEAWAY',
+        channelLink: {
+          ...LINK,
+          externalStatus: 'CONFIRMED',
+          logisticsEvents: [consumerRequested],
+        },
+      }),
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
+      response: {
+        code: 'CHANNEL_READY_CANCEL_PENDING',
+        message: 'Há pedido de cancelamento: responda antes de avisar.',
+      },
+    });
+    expect(h.commands).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it.each([ProviderCommandStatus.PENDING, ProviderCommandStatus.IN_FLIGHT])(
+    'nosso REQUEST_CANCELLATION %s: 409 CHANNEL_READY_CANCEL_PENDING',
+    async (status) => {
+      const h = buildHarness(
+        channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
+        {
+          readySignalJournal: [
+            journalRow(status, 10, ProviderCommandType.REQUEST_CANCELLATION),
+          ],
+        },
+      );
+      await expect(
+        h.service.notifyReady(USER, 'order-1'),
+      ).rejects.toMatchObject({
+        response: { code: 'CHANNEL_READY_CANCEL_PENDING' },
+      });
+      expect(h.commands).toHaveLength(0);
+    },
+  );
+
+  it('o pedido do cliente NEGADO pelo parceiro solta o aviso', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.READY,
+        channel: 'TAKEAWAY',
+        channelLink: {
+          ...LINK,
+          externalStatus: 'CONFIRMED',
+          logisticsEvents: [
+            consumerRequested,
+            {
+              fullCode: 'CONSUMER_CANCELLATION_DENIED',
+              at: '2026-11-15T14:05:00.000Z',
+            },
+          ],
+        },
+      }),
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+      resent: false,
+    });
+    expect(h.commands).toHaveLength(1);
+  });
+
+  /**
+   * O FALSO SUCESSO DO REENVIO: com a linha recusada no diario, o upsert de
+   * `update: {}` achava a linha velha e nao escrevia nada, e o botao dizia
+   * "avisado". Agora a recusa definitiva ganha uma linha NOVA, com o epoch da
+   * contagem, e a auditoria diz que foi reenvio.
+   */
+  it.each([
+    ProviderCommandStatus.REJECTED,
+    ProviderCommandStatus.FAILED,
+    ProviderCommandStatus.ABANDONED,
+  ])(
+    'a ultima linha %s: linha NOVA com epoch e auditoria do reenvio',
+    async (status) => {
+      const h = buildHarness(
+        channelOrder({
+          status: OrderStatus.READY,
+          channel: 'DELIVERY',
+          channelLink: courierLink,
+        }),
+        {
+          readySignalJournal: [
+            journalRow(status, 30),
+            journalRow(ProviderCommandStatus.REJECTED, 10),
+          ],
+        },
+      );
+      await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+        enqueued: true,
+        resent: true,
+      });
+      expect(h.commands).toHaveLength(1);
+      expect(h.commands[0].create.idempotencyKey).toBe(readyKey(2));
+      expect(h.commands[0].create.idempotencyKey).not.toBe(readyKey());
+      expect(h.audits[0].metadata).toEqual({ resent: true });
+    },
+  );
+
+  it.each([
+    ProviderCommandStatus.PENDING,
+    ProviderCommandStatus.IN_FLIGHT,
+    ProviderCommandStatus.SUCCEEDED,
+  ])(
+    'a ultima linha %s: nenhuma linha nova (ja na fila ou ja valeu)',
+    async (status) => {
+      const h = buildHarness(
+        channelOrder({
+          status: OrderStatus.READY,
+          channel: 'DELIVERY',
+          channelLink: courierLink,
+        }),
+        { readySignalJournal: [journalRow(status, 30)] },
+      );
+      await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+        enqueued: true,
+        resent: false,
+      });
+      expect(h.commands).toHaveLength(0);
+    },
+  );
+
+  it.each(['RTP', 'READY_TO_PICKUP', 'READY'])(
+    'o parceiro ja publicou %s: nada (sem linha e sem reenvio)',
+    async (externalStatus) => {
+      const h = buildHarness(
+        channelOrder({
+          status: OrderStatus.READY,
+          channel: 'TAKEAWAY',
+          channelLink: { ...LINK, externalStatus },
+        }),
+        {
+          readySignalJournal: [journalRow(ProviderCommandStatus.REJECTED, 30)],
+        },
+      );
+      await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+        enqueued: true,
+        resent: false,
+      });
+      expect(h.commands).toHaveLength(0);
+    },
+  );
 
   it('canal sem readyToPickup no parceiro (ex.: COUNTER): 409, nada enfileirado', async () => {
     const h = buildHarness(
@@ -3504,16 +3953,16 @@ describe('readyToPickup (avisar que esta pronto)', () => {
         },
       }),
     );
-    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toBeInstanceOf(
-      ConflictException,
-    );
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
+      response: { code: 'CHANNEL_READY_BEFORE_PREPARATION' },
+    });
     expect(h.commands).toHaveLength(0);
   });
 
-  it('agendado cuja hora JA chegou avisa normalmente', async () => {
+  it('agendado cuja hora JA chegou, com a cozinha pronta, avisa normalmente', async () => {
     const h = buildHarness(
       channelOrder({
-        status: OrderStatus.SENT,
+        status: OrderStatus.READY,
         channel: 'TAKEAWAY',
         channelLink: {
           ...LINK,
@@ -3523,7 +3972,61 @@ describe('readyToPickup (avisar que esta pronto)', () => {
     );
     await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
       enqueued: true,
+      resent: false,
     });
+  });
+});
+
+describe('readyNotReadyMessage (a frase do 409 do aviso de pronto)', () => {
+  it('uma praca, duas pracas e o artigo do parceiro', () => {
+    expect(readyNotReadyMessage(['Cozinha'], 'o iFood')).toBe(
+      'Falta Cozinha marcar pronto antes de avisar o iFood.',
+    );
+    expect(readyNotReadyMessage(['Cozinha', 'Bar'], 'a 99Food')).toBe(
+      'Falta Cozinha e Bar marcar pronto antes de avisar a 99Food.',
+    );
+  });
+
+  it('sem praca conhecida, a frase generica', () => {
+    expect(readyNotReadyMessage([], 'o iFood')).toBe(
+      'Falta uma praça marcar pronto antes de avisar o iFood.',
+    );
+  });
+
+  it('acima do teto de 80 caracteres, a frase generica (cabe sempre)', () => {
+    const long = readyNotReadyMessage(
+      ['Cozinha quente', 'Bar de drinques', 'Confeitaria'],
+      'a 99Food',
+    );
+    expect(long).toBe(
+      'Falta uma praça marcar pronto antes de avisar a 99Food.',
+    );
+    expect(long.length).toBeLessThanOrEqual(READY_NOT_READY_MESSAGE_MAX);
+  });
+});
+
+/**
+ * `readySignalReady` (S7): a regra (a) do aviso de pronto, entregue a tela
+ * pela logistica, para o "Avisar" nunca aparecer onde o servidor recusaria.
+ */
+describe('logistica: readySignalReady', () => {
+  it.each<[string, OrderStatus, boolean]>([
+    ['TAKEAWAY', OrderStatus.IN_PREPARATION, false],
+    ['TAKEAWAY', OrderStatus.READY, true],
+    ['DINE_IN', OrderStatus.READY, true],
+    ['DELIVERY', OrderStatus.IN_PREPARATION, false],
+    ['DELIVERY', OrderStatus.READY, true],
+    ['COUNTER', OrderStatus.READY, false],
+  ])('%s %s: %s', async (channel, status, ready) => {
+    const h = buildHarness(channelOrder({ status, channel }));
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.readySignalReady).toBe(ready);
+    // Na entrega e a mesma resposta do "Saiu para entrega".
+    if (channel === 'DELIVERY') {
+      expect(logistics.dispatchReady).toBe(ready);
+    } else {
+      expect(logistics.dispatchReady).toBe(false);
+    }
   });
 });
 

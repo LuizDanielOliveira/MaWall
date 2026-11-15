@@ -1701,6 +1701,11 @@ export class PublicOrderInboxService
         // origem, o relatorio conta a venda do link como venda da casa e a
         // comparacao entre canais perde o sentido.
         origin: OrderOrigin.PUBLIC_LINK,
+        // PRONTO PELO TEMPO: no agendado, `scheduledFor` ja e a hora da comida
+        // pronta (a fila promove o ticket em `scheduledFor - preparo`, e a
+        // promessa da corrida soma a rota DEPOIS dela). O relogio da comanda
+        // conta do aceite ate ela. Nulo = pedido para agora.
+        scheduledDeadlineAt: ticket.scheduledFor ?? null,
         customerName: ticket.customerName,
         customerPhone: ticket.customerPhone,
         // Endereco E anotacao do cliente seguem juntos para a comanda. O `??`

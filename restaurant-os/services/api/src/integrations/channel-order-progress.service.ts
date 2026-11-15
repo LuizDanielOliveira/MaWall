@@ -2,6 +2,12 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { Prisma, ProviderCommandType } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import {
+  loadConsumerCancellationCommands,
+  resolveConsumerCancellation,
+  storedLogisticsTimeline,
+} from './channel-consumer-cancellation';
+import { consumerCancellationHoldsReady } from './provider-command-enqueue';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
 
 /**
@@ -110,7 +116,12 @@ type DueLink = {
   orderId: string;
 };
 
-type EnqueueOutcome = 'enqueued' | 'already' | 'refused';
+/**
+ * `held`: o vinculo foi segurado antes de escrever (o pedido de cancelamento
+ * do cliente ainda aberto, so na varredura do pronto). Nao enfileira e nao
+ * recua.
+ */
+type EnqueueOutcome = 'enqueued' | 'already' | 'refused' | 'held';
 
 type Backoff = { retryAtMs: number; failures: number };
 
@@ -236,6 +247,24 @@ export class ChannelOrderProgressService {
    *
    * DELIVERY fica de fora de proposito: ali o readyToPickup e so um aviso de
    * coleta opcional, e a Central de Rotas e quem fala com o parceiro.
+   *
+   * NADA AVISA O PARCEIRO COM CANCELAMENTO ABERTO (pronto pelo tempo,
+   * 15/11/2026). Tres clausulas so restringem a eleicao, e os portoes de antes
+   * ficam como estao:
+   *
+   * - o parceiro ja publicou o pronto (RTP, READY_TO_PICKUP, ou o READY da
+   *   99Food): um segundo aviso e comando sem sentido;
+   * - REQUEST_CANCELLATION nosso em PENDING ou IN_FLIGHT;
+   * - o pedido de cancelamento do CLIENTE ainda aberto. Este mora na linha do
+   *   tempo (Json) e na decisao da loja, e a regra e a funcao da lista
+   *   (`resolveConsumerCancellation` via `consumerCancellationHoldsReady`):
+   *   por isso e conferido por vinculo eleito, antes de escrever
+   *   (`consumerCancellationHolds`), e nao reescrito em SQL.
+   *
+   * E A JANELA CONTA DO PREPARO. O agendado criado ha mais de 24 h (o cliente
+   * pediu ontem para hoje) ficava fora da eleicao pelo `createdAt` do vinculo
+   * e nunca era avisado: a retirada agendada ficava "em preparo" no parceiro.
+   * A idade agora e a do inicio do preparo, quando ha um.
    */
   async notifyReadyForPickupOrders(now = new Date()): Promise<ProgressSweep> {
     const type = ProviderCommandType.READY_TO_PICKUP;
@@ -256,7 +285,9 @@ export class ChannelOrderProgressService {
        AND pedido."tenantId" = link."tenantId"
        AND pedido."branchId" = link."branchId"
       WHERE link."orderId" IS NOT NULL
-        AND link."createdAt" >= ${since}
+        AND COALESCE(link."preparationStartAt", link."createdAt") >= ${since}
+        -- O parceiro ja sabe que esta pronto: nada a avisar.
+        AND link."externalStatus" NOT IN ('RTP', 'READY_TO_PICKUP', 'READY')
         AND pedido."channel" IN ('TAKEAWAY'::"OrderChannel", 'DINE_IN'::"OrderChannel")
         -- Pronto ou ja entregue no balcao: o que importa e que a producao
         -- terminou. PARTIALLY_READY nao conta — metade do pedido nao chama
@@ -282,9 +313,69 @@ export class ChannelOrderProgressService {
             AND aceite."type" = 'ACCEPT_ORDER'::"ProviderCommandType"
             AND aceite."status" <> 'SUCCEEDED'::"ProviderCommandStatus"
         )
+        -- Nosso pedido de cancelamento ainda sem desfecho: nada avisa.
+        AND NOT EXISTS (
+          SELECT 1 FROM "ProviderCommandJournal" AS cancelamento
+          WHERE cancelamento."connectionId" = link."connectionId"
+            AND cancelamento."merchantRef" = link."merchantRef"
+            AND cancelamento."externalId" = link."externalId"
+            AND cancelamento."type" = 'REQUEST_CANCELLATION'::"ProviderCommandType"
+            AND cancelamento."status" IN ('PENDING'::"ProviderCommandStatus", 'IN_FLIGHT'::"ProviderCommandStatus")
+        )
         ${this.notBackedOff(type, now)}
     `);
-    return this.enqueueAll(due, type, undefined, 'producao-concluida', now);
+    return this.enqueueAll(due, type, undefined, 'producao-concluida', now, {
+      hold: (link) => this.consumerCancellationHolds(link, now),
+    });
+  }
+
+  /**
+   * O pedido de cancelamento do CLIENTE ainda aberto segura o aviso deste
+   * vinculo? A MESMA regra do confirmar do pronto e do "Avisar" manual
+   * (`consumerCancellationHoldsReady` sobre `resolveConsumerCancellation`).
+   *
+   * Barato no caso comum: uma leitura do vinculo pela chave, com o filtro do
+   * Json (`array_contains`) feito no banco. So o vinculo que TEM um pedido do
+   * cliente na linha do tempo le as decisoes da loja no diario.
+   *
+   * Segurado nao recua: a rodada seguinte confere de novo, porque a negativa
+   * do parceiro pode chegar a qualquer momento e o cliente esperando no
+   * balcao nao pode esperar o recuo.
+   */
+  private async consumerCancellationHolds(
+    link: DueLink,
+    now: Date,
+  ): Promise<boolean> {
+    const scope = { tenantId: link.tenantId, branchId: link.branchId };
+    const asked = await this.prisma.channelOrderLink.findFirst({
+      where: {
+        id: link.linkId,
+        tenantId: link.tenantId,
+        branchId: link.branchId,
+        logisticsEvents: {
+          array_contains: [{ fullCode: 'CONSUMER_CANCELLATION_REQUESTED' }],
+        },
+      },
+      select: {
+        connectionId: true,
+        externalId: true,
+        externalStatus: true,
+        logisticsEvents: true,
+      },
+    });
+    if (!asked) return false;
+    return consumerCancellationHoldsReady(
+      resolveConsumerCancellation({
+        timeline: storedLogisticsTimeline(asked.logisticsEvents),
+        commands: await loadConsumerCancellationCommands(
+          this.prisma,
+          scope,
+          asked,
+        ),
+        externalStatus: asked.externalStatus,
+        now,
+      }),
+    );
   }
 
   /**
@@ -439,6 +530,11 @@ export class ChannelOrderProgressService {
    * O laco da rodada, com o erro contido POR ITEM: um vinculo que lanca nao
    * leva os outros junto. Recusado ou com erro, recua; enfileirado, esquece o
    * recuo que tivesse.
+   *
+   * `hold` (so a do pronto usa): o vinculo que ela segura nao escreve nada
+   * nesta rodada, nao conta como enfileirado nem como recuo, e volta a ser
+   * conferido na seguinte. A conferencia que lanca e erro do vinculo, como o
+   * upsert que lanca.
    */
   private async enqueueAll(
     due: DueLink[],
@@ -446,6 +542,7 @@ export class ChannelOrderProgressService {
     payload: Record<string, unknown> | undefined,
     requestedBy: string,
     now: Date,
+    options: { hold?: (link: DueLink) => Promise<boolean> } = {},
   ): Promise<ProgressSweep> {
     let enqueued = 0;
     let deferred = 0;
@@ -453,7 +550,10 @@ export class ChannelOrderProgressService {
       const key = `${type}:${link.linkId}`;
       let outcome: EnqueueOutcome;
       try {
-        outcome = await this.enqueue(link, type, payload, requestedBy);
+        outcome =
+          options.hold && (await options.hold(link))
+            ? 'held'
+            : await this.enqueue(link, type, payload, requestedBy);
       } catch (error) {
         const entry = this.backOff(key, now);
         deferred += 1;

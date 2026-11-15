@@ -38,7 +38,16 @@ import {
 } from './order-amend-plan';
 import { OrdersService } from './orders.service';
 import { assertDiscountWithinItems } from '../bills/bill-discount-floor';
-import { channelOriginLabel, isChannelOrderOrigin } from './channel-origin';
+import { channelOriginArticle, isChannelOrderOrigin } from './channel-origin';
+import {
+  inheritClock,
+  type ReadyClockPlan,
+  type TicketClock,
+} from '../kitchen/ready-clock';
+import {
+  readyClockColumns,
+  readyClockForNewTickets,
+} from '../kitchen/ready-clock-context';
 import {
   sortModifiersByMenu,
   type MenuGroupPosition,
@@ -853,10 +862,11 @@ export class OrderAmendService {
     rules: { skipPrepaid?: boolean } = {},
   ) {
     if (isChannelOrderOrigin(order.origin)) {
-      const partner = channelOriginLabel(order.origin);
+      // Com o artigo do parceiro: "Pedido do iFood ... pelo iFood", mas
+      // "Pedido da 99Food ... pela 99Food".
       throw new ConflictException({
         code: 'ORDER_EDIT_CHANNEL',
-        message: `Pedido do ${partner}: altere ou cancele pelo ${partner}.`,
+        message: `Pedido ${channelOriginArticle(order.origin, 'do')}: altere ou cancele ${channelOriginArticle(order.origin, 'pelo')}.`,
       });
     }
     if (order.tableSessionId || order.channel === OrderChannel.DINE_IN) {
@@ -1485,6 +1495,12 @@ export class OrderAmendService {
       quantity: number;
       unitPriceCents: number;
       stationId: string | null;
+      /**
+       * A unidade que FICA quando a quantidade diminui (`source: 'stored'`):
+       * nao e trabalho novo da cozinha, e a comanda dela herda o relogio de
+       * quem seguia o item (pronto pelo tempo, `writeTickets`).
+       */
+      remainder: boolean;
     }> = [];
     for (const [additionIndex, addition] of plan.additions.entries()) {
       const line = requested[addition.lineIndex];
@@ -1542,6 +1558,7 @@ export class OrderAmendService {
         quantity: addition.quantity,
         unitPriceCents: line.unitPriceCents,
         stationId: line.stationId,
+        remainder: line.source === 'stored',
       });
     }
     return created;
@@ -1553,9 +1570,18 @@ export class OrderAmendService {
     branchId: string,
     order: EditableOrder,
     plan: AmendPlan,
-    added: Array<{ id: string; additionIndex: number }>,
+    added: Array<{ id: string; additionIndex: number; remainder?: boolean }>,
     now: Date,
   ) {
+    const clocks = await this.amendClocks(
+      tx,
+      user,
+      branchId,
+      order,
+      plan,
+      added,
+      now,
+    );
     const relink = async (ticketId: string, orderItemIds: string[]) => {
       if (orderItemIds.length === 0) return;
       await tx.kitchenTicketItem.deleteMany({
@@ -1588,6 +1614,9 @@ export class OrderAmendService {
             : KitchenTicketStatus.IN_PREPARATION,
           startedAt: notice ? null : now,
           cancelledAt: notice ? now : null,
+          // O relogio do pronto: o aviso nunca tem (nao e trabalho da
+          // cozinha); o acrescimo e a substituicao, o de `amendClocks`.
+          ...readyClockColumns(notice ? null : clocks.get(stationId)),
           // O MESMO instante para todo o lote: e por ele que a comanda acha o
           // primeiro papel da alteracao, o que leva valores e via do
           // entregador atualizados (`DocumentsService.isChangeBatchLead`).
@@ -1647,6 +1676,152 @@ export class OrderAmendService {
         data: { status: KitchenTicketStatus.CANCELLED, cancelledAt: now },
       });
     }
+  }
+
+  /**
+   * O RELOGIO DO PRONTO DAS COMANDAS VIVAS QUE A ALTERACAO ABRE (pronto pelo
+   * tempo, 15/11/2026), por praca. Cada praca abre no maximo uma comanda
+   * viva: a SUBSTITUICAO ou o ACRESCIMO. O aviso de remocao e de
+   * cancelamento nasce cancelado e nunca tem relogio.
+   *
+   * - ACRESCIMO de item novo: o plano de agora (`readyClockForNewTickets`),
+   *   que governa o pedido se vencer por ultimo.
+   * - SUBSTITUICAO: herda o relogio das comandas VIVAS que seguravam os itens
+   *   da praca (os mantidos e os que sairam), lidas ANTES de a alteracao
+   *   mover os itens. O pedido nao "ganha tempo" so porque um item saiu ou a
+   *   quantidade diminuiu; com item novo, vale o maior entre o herdado e o
+   *   plano de agora (`inheritClock`). Comanda anterior fora do relogio deixa
+   *   a nova fora tambem.
+   * - A SOBRA da quantidade que diminuiu (`remainder`) nao e trabalho novo:
+   *   o acrescimo que a leva herda, pela mesma regra, o relogio de quem
+   *   seguia o item que saiu.
+   * - Sem comanda viva antes (as anteriores ja estavam prontas, como na
+   *   alteracao de pedido PRONTO), tudo o que entra conta como novo: o plano
+   *   de agora sobre todos os itens da comanda.
+   */
+  private async amendClocks(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    order: EditableOrder,
+    plan: AmendPlan,
+    added: Array<{ id: string; additionIndex: number; remainder?: boolean }>,
+    now: Date,
+  ): Promise<Map<string, ReadyClockPlan | null>> {
+    const papers = plan.stations.flatMap((station) => {
+      const here = added.filter((item) =>
+        station.additionRefs.includes(item.additionIndex),
+      );
+      if (station.paper.kind === 'REPLACEMENT') {
+        return [
+          {
+            stationId: station.stationId,
+            here,
+            predecessorItemIds: [
+              ...station.keptItemIds,
+              ...station.removedItemIds,
+            ],
+          },
+        ];
+      }
+      if (!station.paper.addition || here.length === 0) return [];
+      return [
+        {
+          stationId: station.stationId,
+          here,
+          predecessorItemIds: here.some((item) => item.remainder)
+            ? station.removedItemIds
+            : [],
+        },
+      ];
+    });
+    const clocks = new Map<string, ReadyClockPlan | null>();
+    if (papers.length === 0) return clocks;
+
+    const previous = await this.liveClocksOfItems(
+      tx,
+      user,
+      branchId,
+      papers.flatMap((paper) => paper.predecessorItemIds),
+    );
+    const decided = papers.map((paper) => {
+      const tickets = new Map<string, TicketClock>();
+      for (const itemId of paper.predecessorItemIds) {
+        for (const live of previous.get(itemId) ?? []) {
+          tickets.set(live.id, live);
+        }
+      }
+      const prevLive = [...tickets.values()];
+      return {
+        ...paper,
+        prevLive,
+        // Com antecessora viva, so o item NOVO conta para o plano de agora;
+        // sem ela, tudo o que a comanda leva e trabalho de agora.
+        planItemIds: (prevLive.length > 0
+          ? paper.here.filter((item) => !item.remainder)
+          : paper.here
+        ).map((item) => item.id),
+      };
+    });
+    const planned = await readyClockForNewTickets(
+      tx,
+      { tenantId: user.tenantId, branchId },
+      order.id,
+      decided
+        .filter((paper) => paper.planItemIds.length > 0)
+        .map((paper) => ({
+          kitchenStationId: paper.stationId,
+          orderItemIds: paper.planItemIds,
+        })),
+      now,
+    );
+    for (const paper of decided) {
+      const fresh = planned.get(paper.stationId) ?? null;
+      clocks.set(
+        paper.stationId,
+        paper.prevLive.length > 0 ? inheritClock(paper.prevLive, fresh) : fresh,
+      );
+    }
+    return clocks;
+  }
+
+  /**
+   * O relogio das comandas VIVAS (`OPEN`/`IN_PREPARATION`) que seguram estes
+   * itens, por item. Lido pelo item da comanda com a comanda filtrada pela
+   * conta e filial.
+   */
+  private async liveClocksOfItems(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    orderItemIds: readonly string[],
+  ): Promise<Map<string, Array<TicketClock & { id: string }>>> {
+    const byItem = new Map<string, Array<TicketClock & { id: string }>>();
+    if (orderItemIds.length === 0) return byItem;
+    const rows = await tx.kitchenTicketItem.findMany({
+      where: {
+        orderItemId: { in: [...new Set(orderItemIds)] },
+        kitchenTicket: {
+          tenantId: user.tenantId,
+          branchId,
+          status: {
+            in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+          },
+        },
+      },
+      select: {
+        orderItemId: true,
+        kitchenTicket: {
+          select: { id: true, readyDueAt: true, readyDeadlineAt: true },
+        },
+      },
+    });
+    for (const row of rows) {
+      const list = byItem.get(row.orderItemId) ?? [];
+      list.push(row.kitchenTicket);
+      byItem.set(row.orderItemId, list);
+    }
+    return byItem;
   }
 
   private async settle(

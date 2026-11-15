@@ -2,6 +2,7 @@ import { OrderOrigin } from '@prisma/client';
 import {
   orderOriginWhere,
   CHANNEL_ORDER_ORIGINS,
+  channelOriginArticle,
   channelOriginForProvider,
   channelOriginLabel,
   isChannelOrderOrigin,
@@ -57,6 +58,53 @@ describe('origem de pedido de marketplace', () => {
     }
     expect(isPartnerDelivery('99FOOD')).toBe(true);
     expect(partnerDeliveryLabel('99FOOD')).toBe('99Food');
+  });
+});
+
+/*
+ * O ARTIGO DO PARCEIRO NAS MENSAGENS (pronto pelo tempo, 15/11/2026): "o
+ * iFood", mas "a 99Food". Sem isto a mensagem da 99Food saia "Avisar o
+ * 99Food" e "cancele pelo 99Food".
+ */
+describe('channelOriginArticle', () => {
+  it('o iFood nas tres formas, igual ao que se escrevia a mao', () => {
+    expect(channelOriginArticle(OrderOrigin.IFOOD, 'o')).toBe('o iFood');
+    expect(channelOriginArticle(OrderOrigin.IFOOD, 'do')).toBe('do iFood');
+    expect(channelOriginArticle(OrderOrigin.IFOOD, 'pelo')).toBe('pelo iFood');
+  });
+
+  it('a 99Food nas tres formas, no feminino', () => {
+    expect(channelOriginArticle(OrderOrigin.NINETYNINE_FOOD, 'o')).toBe(
+      'a 99Food',
+    );
+    expect(channelOriginArticle(OrderOrigin.NINETYNINE_FOOD, 'do')).toBe(
+      'da 99Food',
+    );
+    expect(channelOriginArticle(OrderOrigin.NINETYNINE_FOOD, 'pelo')).toBe(
+      'pela 99Food',
+    );
+  });
+
+  it("sem forma, vale a forma 'o'", () => {
+    expect(channelOriginArticle(OrderOrigin.IFOOD)).toBe('o iFood');
+    expect(channelOriginArticle(OrderOrigin.NINETYNINE_FOOD)).toBe('a 99Food');
+  });
+
+  it('origem desconhecida responde como o iFood, a mesma regra de channelOriginLabel', () => {
+    for (const origin of [
+      OrderOrigin.INTERNAL,
+      OrderOrigin.PUBLIC_LINK,
+      null,
+      undefined,
+      '',
+      'ninetynine_food',
+    ]) {
+      expect(channelOriginArticle(origin, 'o')).toBe('o iFood');
+      expect(channelOriginArticle(origin, 'do')).toBe('do iFood');
+      expect(channelOriginArticle(origin, 'pelo')).toBe('pelo iFood');
+      // O nome e o artigo nunca discordam.
+      expect(channelOriginLabel(origin)).toBe('iFood');
+    }
   });
 });
 

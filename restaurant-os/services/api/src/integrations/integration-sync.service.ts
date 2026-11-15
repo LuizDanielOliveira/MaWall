@@ -201,6 +201,11 @@ import {
   isPartnerDelivery,
   partnerDeliveryLabel,
 } from '../orders/channel-origin';
+import {
+  type ChannelScheduleFacts,
+  readyClockColumns,
+  readyClockForNewTickets,
+} from '../kitchen/ready-clock-context';
 
 export { stableStringify };
 
@@ -5820,6 +5825,9 @@ export async function linkChannelOrders(
             // Valor RESOLVIDO (com fallback para a janela de entrega), nunca
             // o campo cru do parceiro.
             preparationStartAt: resolvedPreparationStart,
+            // O prazo do agendado na comanda que nascer aqui (pronto pelo
+            // tempo): o vinculo so ganha o `orderId` depois.
+            schedule,
           });
           materializedAt = now;
           materializedNow = true;
@@ -6169,6 +6177,8 @@ async function materializePendingLinks(
       origin: input.origin,
       // Mesmo gate do caminho principal: agendado nao abre cozinha cedo.
       preparationStartAt: resolvedPreparationStart,
+      // E o mesmo prazo do agendado na comanda (pronto pelo tempo).
+      schedule,
     });
     await tx.channelOrderLink.update({
       where: {
@@ -7300,6 +7310,13 @@ async function writeChannelOrder(
      * Null/passado => comportamento imediato de sempre.
      */
     preparationStartAt?: Date | null;
+    /**
+     * Agendamento do payload (`extractChannelSchedule`). O vinculo so recebe
+     * o `orderId` DEPOIS desta funcao, entao a comanda que nasce aqui le o
+     * agendado daqui, pela mesma regra do vinculo
+     * (`kitchen/ready-clock-context.ts#channelScheduledDeadlineAt`).
+     */
+    schedule?: ChannelScheduleFacts | null;
   },
 ) {
   const { plan, decision } = input;
@@ -7543,6 +7560,22 @@ async function writeChannelOrder(
       byStation.set(item.kitchenStationId, list);
     }
 
+    // PRONTO PELO TEMPO: um instante so para o lote, e o relogio congelado
+    // em cada comanda. O agendado vem do payload (`input.schedule`), porque
+    // o vinculo ainda nao aponta para este pedido nesta transacao.
+    const startedAt = new Date();
+    const clocks = await readyClockForNewTickets(
+      tx,
+      { tenantId: connection.tenantId, branchId: connection.branchId },
+      order.id,
+      [...byStation].map(([kitchenStationId, orderItemIds]) => ({
+        kitchenStationId,
+        orderItemIds,
+      })),
+      startedAt,
+      { channelSchedule: input.schedule ?? null },
+    );
+
     for (const [kitchenStationId, orderItemIds] of byStation) {
       const ticket = await tx.kitchenTicket.create({
         data: {
@@ -7554,7 +7587,8 @@ async function writeChannelOrder(
           // entao nascer OPEN faria a cozinha ver um item "novo" que na verdade
           // ja esta rodando contra o prazo do marketplace.
           status: KitchenTicketStatus.IN_PREPARATION,
-          startedAt: new Date(),
+          startedAt,
+          ...readyClockColumns(clocks.get(kitchenStationId)),
         },
         select: { id: true },
       });

@@ -494,6 +494,11 @@ function channelTx(
       findFirst: jest.fn(() => Promise.resolve(null)),
     },
     order: {
+      // O relogio do pronto (`kitchen/ready-clock-context.ts`) le o pedido na
+      // mesma transacao que abre a comanda. Aqui o pedido nao e achado, e a
+      // comanda nasce fora do relogio, com o `data` de sempre; o relogio de
+      // verdade e provado no banco (`ready-clock-birth.integration.spec.ts`).
+      findFirst: jest.fn(() => Promise.resolve(null)),
       updateMany: jest.fn((args: UpdateArgs) => {
         orderUpdates.push(args);
         // Pedido ja cancelado aqui: o CAS `status notIn [CANCELLED]` perde.

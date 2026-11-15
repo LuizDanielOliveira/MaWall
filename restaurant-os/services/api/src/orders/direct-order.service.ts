@@ -24,6 +24,11 @@ import {
   resolvePaymentIntent,
 } from '../public-store/payment-intent';
 import { SettingsService } from '../settings/settings.service';
+import {
+  readyClockColumns,
+  readyClockForNewTickets,
+  readyClockPrepMinutes,
+} from '../kitchen/ready-clock-context';
 
 import {
   brandMenuRefusal,
@@ -98,6 +103,13 @@ export type DirectOrderInput = {
    * na fila, e o operador liga uma praca e aceita.
    */
   alreadyPaid?: boolean;
+  /**
+   * PRONTO PELO TEMPO (15/11/2026): a hora em que a comida precisa estar
+   * pronta, no pedido AGENDADO. A Loja online passa o `scheduledFor` do
+   * ticket. Ausente ou nulo = pedido para agora. O relogio da comanda conta da
+   * entrada na cozinha ate esta hora (`kitchen/ready-clock.ts`, regra 6).
+   */
+  scheduledDeadlineAt?: Date | null;
   /**
    * COMO O CLIENTE VAI PAGAR o pedido feito no painel (balcao, retirada,
    * entrega). Intencao, nao pagamento: nada entra no caixa por causa dela. So
@@ -549,7 +561,30 @@ export class DirectOrderService {
         }
       }
 
+      // O RELOGIO DO PRONTO, congelado na comanda que nasce (pronto pelo
+      // tempo): "deve estar pronta" e o prazo da loja contados da entrada na
+      // cozinha (`sentAt`, o mesmo `startedAt` das comandas). Trocar a faixa
+      // depois muda so as comandas novas.
+      const clocks = await readyClockForNewTickets(
+        tx,
+        { tenantId: user.tenantId, branchId },
+        order.id,
+        [...byStation].map(([kitchenStationId, orderItemIds]) => ({
+          kitchenStationId,
+          orderItemIds,
+        })),
+        sentAt,
+        { scheduledDeadlineAt: input.scheduledDeadlineAt ?? null },
+      );
+      const prepMinutesOfItem = new Map<string, number>();
       for (const [kitchenStationId, orderItemIds] of byStation) {
+        const clock = clocks.get(kitchenStationId) ?? null;
+        if (clock) {
+          const prepMinutes = readyClockPrepMinutes(clock, sentAt);
+          for (const orderItemId of orderItemIds) {
+            prepMinutesOfItem.set(orderItemId, prepMinutes);
+          }
+        }
         const ticket = await tx.kitchenTicket.create({
           data: {
             tenantId: user.tenantId,
@@ -558,6 +593,7 @@ export class DirectOrderService {
             kitchenStationId,
             status: KitchenTicketStatus.IN_PREPARATION,
             startedAt: sentAt,
+            ...readyClockColumns(clock),
           },
         });
         await tx.kitchenTicketItem.createMany({
@@ -767,13 +803,21 @@ export class DirectOrderService {
             : OrderStatus.DELIVERED,
           itemsCount: lines.length,
           hasProductionItems: hasProduction,
-          items: lines.map((line) => ({
-            orderItemId: line.orderItemId,
-            productId: line.productId,
-            status: line.kitchenStationId
-              ? OrderItemStatus.IN_PREPARATION
-              : OrderItemStatus.DELIVERED,
-          })),
+          items: lines.map((line) => {
+            // Item numa comanda com relogio: o prazo da projecao de prazos e
+            // o prazo da loja congelado na comanda (`OrderSentItem.readyClock`).
+            const prepMinutes = prepMinutesOfItem.get(line.orderItemId);
+            return {
+              orderItemId: line.orderItemId,
+              productId: line.productId,
+              status: line.kitchenStationId
+                ? OrderItemStatus.IN_PREPARATION
+                : OrderItemStatus.DELIVERED,
+              ...(prepMinutes !== undefined
+                ? { prepMinutes, readyClock: true as const }
+                : {}),
+            };
+          }),
         }),
         metadata: this.json({ source: 'DirectOrderService.create' }),
         createdBy: user.sub,
