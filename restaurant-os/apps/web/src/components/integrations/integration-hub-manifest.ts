@@ -85,7 +85,13 @@ export function resolveIntegrationProviderManifest(
   );
   if (managementOnly) {
     const allowed = new Set<IntegrationCapability>(
-      provider === "ifood" ? ["store", "catalog", "reviews", "settings"] : [],
+      provider === "ifood"
+        ? ["store", "catalog", "reviews", "settings"]
+        : // 99Food: loja (autorizacao, cardapio, pedidos do cliente) e
+          // configuracoes. Os pedidos dela correm na central de pedidos.
+          provider === "ninetynine-food"
+          ? ["store", "settings"]
+          : [],
     );
     for (const capability of capabilities) {
       if (!allowed.has(capability)) capabilities.delete(capability);

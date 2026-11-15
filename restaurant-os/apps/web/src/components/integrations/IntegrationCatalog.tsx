@@ -56,12 +56,16 @@ export function IntegrationCatalog({
       body: "ifood",
       action: "configure",
     },
-    ...(canManage && !ifoodManagementOnly
+    // No modo so-iFood da producao, a 99Food ainda aparece quando o servidor
+    // a anuncia: ela tem chave de producao propria e conecta pelo app do
+    // MaWall, sem a escrita generica de integracoes.
+    ...(canManage
       ? (providers.data ?? [])
           .filter((provider) =>
-            ["csv-br-pos", "nuvem-fiscal", "ninetynine-food"].includes(
-              provider.provider,
-            ),
+            (ifoodManagementOnly
+              ? ["ninetynine-food"]
+              : ["csv-br-pos", "nuvem-fiscal", "ninetynine-food"]
+            ).includes(provider.provider),
           )
           .map((provider) => ({
             id: provider.provider,
