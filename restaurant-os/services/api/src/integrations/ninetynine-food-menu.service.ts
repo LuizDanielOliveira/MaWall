@@ -1,4 +1,8 @@
 import {
+  connectionCategoryScope,
+  connectionProductScope,
+} from './connection-brand';
+import {
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -247,7 +251,12 @@ export class NinetyNineFoodMenuService {
   async preview(user: JwtPayload, publicId: string) {
     const { branchId, connection } = await this.scope(user, publicId);
     const menu = buildNinetyNineFoodMenu(
-      await this.loadSource(user.tenantId, branchId, connection.id),
+      await this.loadSource(
+        user.tenantId,
+        branchId,
+        connection.id,
+        connection.brandId,
+      ),
     );
     return summary(menu);
   }
@@ -264,7 +273,12 @@ export class NinetyNineFoodMenuService {
       'COMMAND_PROVIDER',
     );
     const menu = buildNinetyNineFoodMenu(
-      await this.loadSource(user.tenantId, branchId, connection.id),
+      await this.loadSource(
+        user.tenantId,
+        branchId,
+        connection.id,
+        connection.brandId,
+      ),
     );
     if (menu.items.length === 0) {
       throw new BadRequestException({
@@ -351,18 +365,29 @@ export class NinetyNineFoodMenuService {
     return { branchId, connection, adapter };
   }
 
+  /**
+   * So o cardapio DESTA loja: com marca, as categorias da marca; sem marca, a
+   * loja principal. O mesmo recorte do iFood — uma filial com 3 marcas tem 3
+   * lojas na 99Food e nenhuma recebe produto da outra.
+   */
   private async loadSource(
     tenantId: string,
     branchId: string,
     connectionId: string,
+    brandId: string | null | undefined,
   ): Promise<NinetyNineFoodMenuSource> {
     const [categories, products] = await Promise.all([
       this.prisma.category.findMany({
-        where: { tenantId, branchId },
+        where: { tenantId, branchId, ...connectionCategoryScope(brandId) },
         select: { id: true, name: true, sortOrder: true, isActive: true },
       }),
       this.prisma.product.findMany({
-        where: { tenantId, branchId, isActive: true },
+        where: {
+          tenantId,
+          branchId,
+          isActive: true,
+          ...connectionProductScope(brandId),
+        },
         select: {
           id: true,
           name: true,

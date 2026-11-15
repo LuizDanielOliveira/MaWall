@@ -1297,6 +1297,8 @@ const ptBRIntegrations = {
         },
         storeAuthorization: {
           title: "Autorizar a loja na 99Food",
+          appShopId:
+            "Código desta loja no MaWall (AppShopID): {{id}}. Se o link não ligar a loja, vincule pelo portal da 99Food com este código.",
           hint: "Para a 99Food mandar os pedidos de uma loja real para cá, o administrador da loja na 99Food precisa autorizar o MaWall. Gere o link, abra com o login de administrador da loja e escolha a loja certa (escolher a errada liga os pedidos da loja errada).",
           generate: "Gerar link de autorização",
           generating: "Gerando…",
@@ -1541,6 +1543,8 @@ const ptBRIntegrations = {
         ninetyNineFood: {
           managed:
             "O aplicativo da 99Food já está no MaWall: não precisa digitar nada. Depois de conectar, gere na aba Loja o link para o administrador da loja autorizar.",
+          store:
+            "Loja que será conectada: {{name}}. Cada marca tem a sua loja na 99Food — para outra marca, troque a marca no topo antes de conectar.",
           appShopId: "AppShopID",
           appShopIdHint: "O ID da loja que você cadastrou no portal da 99Food.",
           appId: "APP ID",

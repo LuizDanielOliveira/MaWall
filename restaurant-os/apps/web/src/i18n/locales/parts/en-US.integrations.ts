@@ -1271,6 +1271,8 @@ const enUSIntegrations: IntegrationsResource = {
         },
         storeAuthorization: {
           title: "Authorize the store on 99Food",
+          appShopId:
+            "This store's code in MaWall (AppShopID): {{id}}. If the link does not bind the store, bind it on the 99Food portal with this code.",
           hint: "For 99Food to send a real store's orders here, the store's 99Food admin must authorize MaWall. Generate the link, open it with the store admin login and pick the right store (picking the wrong one links the wrong store's orders).",
           generate: "Generate authorization link",
           generating: "Generating…",
@@ -1506,6 +1508,8 @@ const enUSIntegrations: IntegrationsResource = {
         ninetyNineFood: {
           managed:
             "The 99Food app is already set up in MaWall: nothing to type. After connecting, generate on the Store tab the link for the store admin to authorize.",
+          store:
+            "Store being connected: {{name}}. Each brand has its own 99Food store — for another brand, switch the brand at the top before connecting.",
           appShopId: "AppShopID",
           appShopIdHint: "The store ID you registered in the 99Food portal.",
           appId: "APP ID",

@@ -1,5 +1,6 @@
 import {
   buildNinetyNineFoodMenu,
+  NinetyNineFoodMenuService,
   type NinetyNineFoodMenuSource,
 } from './ninetynine-food-menu.service';
 
@@ -146,6 +147,82 @@ describe('buildNinetyNineFoodMenu', () => {
         app_category_id: 'mawall-sem-categoria',
         category_name: 'Outros',
         app_item_ids: ['e'],
+      },
+    ]);
+  });
+});
+
+describe('cardapio da 99Food por marca', () => {
+  function serviceFor(brandId: string | null) {
+    const categoryWhere: unknown[] = [];
+    const productWhere: unknown[] = [];
+    const prisma = {
+      category: {
+        findMany: jest.fn(async (args: { where: unknown }) => {
+          categoryWhere.push(args.where);
+          return [];
+        }),
+      },
+      product: {
+        findMany: jest.fn(async (args: { where: unknown }) => {
+          productWhere.push(args.where);
+          return [];
+        }),
+      },
+    };
+    const connections = {
+      findScoped: jest.fn(async () => ({
+        id: 'conn-1',
+        provider: 'ninetynine-food',
+        adapterVersion: '1',
+        brandId,
+      })),
+      assertManagementScope: jest.fn(),
+    };
+    const registry = { get: jest.fn(() => ({})) };
+    const service = new NinetyNineFoodMenuService(
+      prisma as never,
+      connections as never,
+      registry as never,
+      {} as never,
+      {} as never,
+    );
+    return { service, categoryWhere, productWhere };
+  }
+  const user = { tenantId: 't1', branchId: 'b1', sub: 'u1' } as never;
+
+  it('loja de uma marca so le as categorias e produtos daquela marca', async () => {
+    const { service, categoryWhere, productWhere } = serviceFor('marca-a');
+    await service.preview(user, 'pub-1');
+    expect(categoryWhere).toEqual([
+      {
+        tenantId: 't1',
+        branchId: 'b1',
+        brands: { some: { brandId: 'marca-a' } },
+      },
+    ]);
+    expect(productWhere).toEqual([
+      {
+        tenantId: 't1',
+        branchId: 'b1',
+        isActive: true,
+        category: { brands: { some: { brandId: 'marca-a' } } },
+      },
+    ]);
+  });
+
+  it('loja principal (sem marca) deixa de fora o que e escondido da principal', async () => {
+    const { service, categoryWhere, productWhere } = serviceFor(null);
+    await service.preview(user, 'pub-1');
+    expect(categoryWhere).toEqual([
+      { tenantId: 't1', branchId: 'b1', mainStoreHidden: false },
+    ]);
+    expect(productWhere).toEqual([
+      {
+        tenantId: 't1',
+        branchId: 'b1',
+        isActive: true,
+        OR: [{ categoryId: null }, { category: { mainStoreHidden: false } }],
       },
     ]);
   });
