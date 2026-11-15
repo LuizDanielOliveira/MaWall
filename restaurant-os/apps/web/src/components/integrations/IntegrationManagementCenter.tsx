@@ -222,7 +222,9 @@ export function IntegrationManagementCenter({
   const queryClient = useQueryClient();
   const lens = useBrandLens();
   const storeOf = (connection: { provider: string; brandId?: string | null }) =>
-    connection.provider === "ifood" && lens.brands.length > 0
+    (connection.provider === "ifood" ||
+      connection.provider === "ninetynine-food") &&
+    lens.brands.length > 0
       ? lens.brands.find(
           (brand) => brand.id === (connection.brandId ?? MAIN_STORE_ID),
         )?.name
@@ -296,8 +298,9 @@ export function IntegrationManagementCenter({
       rows.filter(
         (row) =>
           providerVisible(row.provider) &&
-          // So o iFood e por loja; fiscal e os demais servem a filial inteira.
-          (row.provider !== "ifood" ||
+          // iFood e 99Food sao por loja (cada marca tem a sua); fiscal e os
+          // demais servem a filial inteira.
+          (!(row.provider === "ifood" || row.provider === "ninetynine-food") ||
             !lens.activeBrandId ||
             (row.brandId ?? MAIN_STORE_ID) === lens.activeBrandId),
       ),
@@ -618,9 +621,15 @@ export function IntegrationManagementCenter({
   const create = useMutation({
     mutationFn: async () => {
       if (draft.provider === "ninetynine-food" && ninetyNineFoodManaged) {
+        const brandId = realBrandId(lens.activeBrandId);
+        const name = draft.displayName.trim() || "99Food";
         return ninetyNineFoodApi.createManagedConnection(token as string, {
-          displayName: draft.displayName.trim() || "99Food",
-          brandId: realBrandId(lens.activeBrandId),
+          // Cada marca tem a sua loja na 99Food: o nome diz qual.
+          displayName:
+            brandId && lens.activeBrand && name === "99Food"
+              ? `99Food · ${lens.activeBrand.name}`
+              : name,
+          brandId,
         });
       }
       try {
@@ -1072,6 +1081,13 @@ export function IntegrationManagementCenter({
           draft={draft}
           pending={create.isPending}
           ninetyNineFoodManaged={ninetyNineFoodManaged}
+          ninetyNineFoodStore={
+            lens.brands.length === 0
+              ? null
+              : realBrandId(lens.activeBrandId) && lens.activeBrand
+                ? lens.activeBrand.name
+                : t("integrations.center.wizard.brandNone")
+          }
           onDraft={setDraft}
           onStep={setWizardStep}
           onClose={() => {
@@ -2037,6 +2053,7 @@ function ConnectionWizard({
   configurationOnly = false,
   storedSecret = false,
   ninetyNineFoodManaged = false,
+  ninetyNineFoodStore = null,
   onDraft,
   onStep,
   onClose,
@@ -2051,6 +2068,8 @@ function ConnectionWizard({
   storedSecret?: boolean;
   /** A 99Food usa o aplicativo do MaWall: nada a preencher. */
   ninetyNineFoodManaged?: boolean;
+  /** Com marcas: a loja (marca) que esta conexao vai servir. */
+  ninetyNineFoodStore?: string | null;
   onDraft: (draft: WizardDraft) => void;
   onStep: (step: number) => void;
   onClose: () => void;
@@ -2281,6 +2300,13 @@ function ConnectionWizard({
           {ninetyNineManagedHere && (
             <p className="integration-merchant-nopause">
               {t("integrations.center.wizard.ninetyNineFood.managed")}
+            </p>
+          )}
+          {ninetyNineManagedHere && ninetyNineFoodStore && (
+            <p className="integration-merchant-nopause">
+              {t("integrations.center.wizard.ninetyNineFood.store", {
+                name: ninetyNineFoodStore,
+              })}
             </p>
           )}
           {draft.provider === "ninetynine-food" && !ninetyNineManagedHere && (
@@ -3940,6 +3966,15 @@ export function ChannelMerchantPanel({
           <p className="integration-merchant-nopause">
             {t("integrations.center.merchant.storeAuthorization.hint")}
           </p>
+          {/* O codigo desta loja no MaWall (AppShopID). Se a autorizacao pelo
+              link nao ligar a loja, ele vincula pelo portal da 99Food. */}
+          {connection.config?.merchantId && (
+            <p className="integration-merchant-nopause">
+              {t("integrations.center.merchant.storeAuthorization.appShopId", {
+                id: connection.config.merchantId,
+              })}
+            </p>
+          )}
           {authorizationLink.data?.url && (
             <p>
               <a
