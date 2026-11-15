@@ -348,9 +348,9 @@ function matchesField(filter: unknown, value: string | null): boolean {
 }
 
 /**
- * O `where` de uma contagem do despacho, lido sobre as linhas do dublê como o
+ * O `where` de uma contagem do despacho, lido sobre as linhas do duble como o
  * Postgres o leria. Exige o escopo do pedido (tenant, filial e pedido) e
- * RECUSA a chave que nao conhece: o dublê que devolvia um numero fixo,
+ * RECUSA a chave que nao conhece: o duble que devolvia um numero fixo,
  * ignorando o `where`, deixava tirar o `orderId` da consulta sem nenhum teste
  * notar.
  */
@@ -479,7 +479,7 @@ function buildHarness(
     /**
      * O que `channelDispatchReady` le para o pedido que ainda nao esta PRONTO
      * (15/11/2026): as comandas e os itens do pedido, como LINHAS que os
-     * `count` do dublê filtram pelo `where` (`countDispatchTickets`,
+     * `count` do duble filtram pelo `where` (`countDispatchTickets`,
      * `countDispatchItems`), e a linha ORDER da matriz. Default: o pedido TEM
      * comanda em preparo — o caso do 6124.
      */
@@ -830,7 +830,7 @@ function buildHarness(
     // valendo; os de bloqueio sobrescrevem por opcao. Com `dispatchFacts`, a
     // linha e a que o teste do "Saiu para entrega" declarou: `channelDispatchReady`
     // le a MESMA linha (conexao + ORDER) para saber se a cozinha abre comanda,
-    // e o dublê confere que a leitura e da conexao do pedido, no tenant.
+    // e o duble confere que a leitura e da conexao do pedido, no tenant.
     integrationAuthorityPolicy: {
       findUnique: jest.fn((args?: { where?: Record<string, unknown> }) =>
         Promise.resolve(
@@ -3848,6 +3848,35 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
       facts: {
         tickets: [],
         items: [pizzaNaPraca(OrderItemStatus.SENT)],
+        policy: SOR_POLICY,
+      },
+      ready: false,
+    },
+    // As duas clausulas que so decidem sozinhas (revisao de 15/11/2026):
+    // sem estes casos, tirar a trava da comanda em preparo ou o ramo da praca
+    // passava em todos os testes.
+    {
+      caso: 'comanda ainda em preparo com os itens ja prontos (dado legado)',
+      status: OrderStatus.IN_PREPARATION,
+      facts: {
+        tickets: [{ status: KitchenTicketStatus.IN_PREPARATION }],
+        items: [pizzaNaPraca(OrderItemStatus.READY)],
+        policy: SOR_POLICY,
+      },
+      ready: false,
+    },
+    {
+      caso: 'servico COM praca por fazer, comanda ainda nao nasceu',
+      status: OrderStatus.SENT,
+      facts: {
+        tickets: [],
+        items: [
+          {
+            status: OrderItemStatus.SENT,
+            kitchenStationId: 'station-kitchen',
+            productType: ProductType.SERVICE,
+          },
+        ],
         policy: SOR_POLICY,
       },
       ready: false,
