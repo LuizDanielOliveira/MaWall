@@ -139,7 +139,7 @@ const ptBRIntegrations = {
           "Consulte a conexão fiscal e os recursos disponíveis para sua loja.",
         csvBody: "Importe dados do seu sistema por arquivo.",
         ninetyNineFoodBody:
-          "Receba os pedidos da 99Food no MaWall. Em homologação: os pedidos chegam e ficam registrados, mas ainda não viram venda.",
+          "Receba, aceite e despache os pedidos da 99Food no MaWall. A conexão usa o aplicativo do MaWall: a loja só autoriza.",
         configure: "Configurar iFood",
         open: "Abrir integração",
         paymentAction: "Configurar recebimento",
@@ -1464,6 +1464,9 @@ const ptBRIntegrations = {
         title: "Nenhuma conexão configurada",
         body: "Comece pela fixture para validar o fluxo sem atribuir capacidade produtiva.",
         cta: "Configurar primeira conexão",
+        ninetyNineFoodBody:
+          "Conecte a 99Food em um clique. Depois, gere na aba Loja o link para o administrador da loja autorizar.",
+        ninetyNineFoodCta: "Conectar 99Food",
       },
       detail: {
         shadowReadOnly: "sombra, somente leitura",
@@ -1610,6 +1613,14 @@ const ptBRIntegrations = {
             "Espelho dos pedidos do marketplace pela Merchant API. Não aceita, não despacha e não cancela pedido no iFood.",
           readiness:
             "Use as credenciais do aplicativo autorizado nesta loja. O cadastro prepara o vínculo; a operação depende da liberação indicada no diagnóstico.",
+        },
+        ninetyNineFood: {
+          title: "99Food",
+          badge: "Pedidos",
+          description:
+            "Pedidos da 99Food no MaWall: aceitar, despachar, cancelar e fechar a loja pelo painel.",
+          readiness:
+            "Usa o aplicativo do MaWall. Depois de conectar, o administrador da loja autoriza pelo link da aba Loja.",
         },
       },
       health: {
