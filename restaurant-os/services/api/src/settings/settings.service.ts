@@ -18,6 +18,20 @@ type EffectiveBranchSettings = BranchSettings & {
   locale: string;
 };
 
+/**
+ * Os campos desta tela que o relogio do pronto le (`GET /kitchen/ready-clock`).
+ * Quando um deles MUDA, sai tambem `kitchen.ready_clock.updated`: o
+ * `settings.updated` so chega a quem tem `settings.view`, e a Cozinha e o Bar
+ * nao tem. O `kitchen.*` vai para a sala da filial inteira e nao leva dado
+ * pessoal (so os nomes dos campos).
+ */
+const READY_CLOCK_SETTING_FIELDS = [
+  'readyAuthority',
+  'readyClockCounter',
+  'readyOverdueAlert',
+  'lateOrderThresholdMinutes',
+] as const;
+
 @Injectable()
 export class SettingsService {
   constructor(
@@ -200,16 +214,29 @@ export class SettingsService {
         after: this.toJson(this.subset(composite, changedFields)),
         metadata: this.toJson({ changedFields }),
       });
-      return composite;
+      const readyClockChanged = READY_CLOCK_SETTING_FIELDS.filter(
+        (field) =>
+          changedFields.includes(field) && current[field] !== composite[field],
+      );
+      return { composite, readyClockChanged };
     });
 
+    // Depois do commit: quem recebe e rele nunca le o valor antigo.
     this.realtimeService.emitToBranch(
       user.tenantId,
       branchId,
       'settings.updated',
       { changedFields },
     );
-    return updated;
+    if (updated.readyClockChanged.length > 0) {
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'kitchen.ready_clock.updated',
+        { changedFields: updated.readyClockChanged },
+      );
+    }
+    return updated.composite;
   }
 
   private validateSettings(

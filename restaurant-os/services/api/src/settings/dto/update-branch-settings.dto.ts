@@ -14,6 +14,12 @@ import {
   SUPPORTED_LOCALES,
   SUPPORTED_TIME_ZONES,
 } from '@restaurant-os/money-core';
+import {
+  READY_AUTHORITIES,
+  READY_OVERDUE_ALERTS,
+  type ReadyAuthority,
+  type ReadyOverdueAlert,
+} from '../../kitchen/ready-clock';
 
 export class UpdateBranchSettingsDto {
   // Regionalização
@@ -92,6 +98,13 @@ export class UpdateBranchSettingsDto {
   criticalOrderThresholdMinutes?: number;
   @IsOptional() @IsBoolean() allowDirectReadyFromOpen?: boolean;
   @IsOptional() @IsBoolean() showDeliveredTicketsInKds?: boolean;
+  // Pronto pelo tempo: quem diz que ficou pronto, "Balcao tambem" e quando
+  // avisar o gerente. O vocabulario e o mesmo das CHECKs da migracao.
+  @IsOptional() @IsIn(READY_AUTHORITIES) readyAuthority?: ReadyAuthority;
+  @IsOptional() @IsBoolean() readyClockCounter?: boolean;
+  @IsOptional()
+  @IsIn(READY_OVERDUE_ALERTS)
+  readyOverdueAlert?: ReadyOverdueAlert;
 
   // Mesa
   @IsOptional() @IsInt() @Min(0) @Max(1440) dirtyTableAlertMinutes?: number;

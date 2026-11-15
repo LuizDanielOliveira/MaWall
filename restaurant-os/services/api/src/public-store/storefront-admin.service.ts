@@ -21,7 +21,9 @@ import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
+import { READY_CLOCK_DEFAULTS } from '../kitchen/ready-clock';
 import { ClientIpTrustObserver } from '../observability/client-ip-trust.observer';
+import { RealtimeService } from '../realtime/realtime.service';
 import { CustomerRegistrationCapService } from './customer/customer-registration-cap';
 import {
   accountRequirementOf,
@@ -257,6 +259,14 @@ export class StorefrontAdminService {
      */
     @Optional()
     private readonly registrationCap?: CustomerRegistrationCapService,
+    /*
+     * O TEMPO REAL, para avisar a cozinha quando a faixa de preparo ou a folga
+     * da rua mudam (pronto pelo tempo, 15/11/2026): sao numeros do relogio do
+     * pronto. Por ULTIMO e opcional pela regra acima (o harness de jornada e
+     * os specs montam este servico por posicao); sem ele, nada e avisado e a
+     * tela da cozinha rele a faixa na proxima consulta.
+     */
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async get(user: JwtPayload): Promise<StorefrontConfig> {
@@ -1452,6 +1462,36 @@ export class StorefrontAdminService {
         : {}),
     };
 
+    /*
+     * PRONTO PELO TEMPO (15/11/2026): a faixa de preparo e a folga da rua sao
+     * numeros do relogio do pronto (`GET /kitchen/ready-clock`). O valor de
+     * antes so e lido quando um deles vem no corpo e ha quem avisar; filial sem
+     * linha le os padroes do schema, que e o que o relogio usava.
+     */
+    const readyClockNext = {
+      publicStorePrepMinutesMin: input.prepMinutesMin,
+      publicStorePrepMinutesMax: input.prepMinutesMax,
+      publicDeliveryExtraMinutes: input.deliveryExtraMinutes,
+    };
+    const readyClockSent = (
+      Object.keys(readyClockNext) as Array<keyof typeof readyClockNext>
+    ).filter((field) => readyClockNext[field] !== undefined);
+    const readyClockBefore =
+      this.realtime && readyClockSent.length > 0
+        ? ((await this.prisma.branchSettings.findFirst({
+            where: { tenantId: user.tenantId, branchId },
+            select: {
+              publicStorePrepMinutesMin: true,
+              publicStorePrepMinutesMax: true,
+              publicDeliveryExtraMinutes: true,
+            },
+          })) ?? {
+            publicStorePrepMinutesMin: READY_CLOCK_DEFAULTS.prepMin,
+            publicStorePrepMinutesMax: READY_CLOCK_DEFAULTS.prepMax,
+            publicDeliveryExtraMinutes: READY_CLOCK_DEFAULTS.deliveryExtra,
+          })
+        : null;
+
     if (Object.keys(settingsPatch).length > 0) {
       // `upsert` e não `updateMany`: a linha de configuração da filial nasce
       // sob demanda (`SettingsService.ensureBranchSettings`), então uma filial
@@ -1464,6 +1504,22 @@ export class StorefrontAdminService {
         create: { tenantId: user.tenantId, branchId, ...settingsPatch },
         update: settingsPatch,
       });
+    }
+
+    // Depois da gravacao (o upsert ja esta no banco): `kitchen.*` vai para a
+    // sala da filial, e a Cozinha e o Bar releem a faixa sem F5.
+    if (this.realtime && readyClockBefore) {
+      const changedFields = readyClockSent.filter(
+        (field) => readyClockBefore[field] !== readyClockNext[field],
+      );
+      if (changedFields.length > 0) {
+        this.realtime.emitToBranch(
+          user.tenantId,
+          branchId,
+          'kitchen.ready_clock.updated',
+          { changedFields },
+        );
+      }
     }
 
     await this.audit.create({
