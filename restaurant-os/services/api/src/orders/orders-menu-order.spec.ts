@@ -76,13 +76,17 @@ function opcao(
   };
 }
 
-/** Na ordem do uuid, contraria a do cardapio. */
+/**
+ * Na ordem do uuid, contraria a do cardapio: entre os passos e DENTRO do passo
+ * da 2a pizza, onde a Muçarela (posicao 6) vem antes da Marguerita (posicao
+ * 4). Quem decide a ordem dentro do passo e o `sortOrder`, nunca o uuid.
+ */
 function opcoesDoBanco(completo = false) {
   return [
-    opcao('0a', 'Marguerita', 'segunda-sabores', 4, completo),
+    opcao('0a', 'Muçarela', 'segunda-sabores', 6, completo),
     opcao('1b', 'Sem borda', 'primeira-borda', 2, completo),
     opcao('2c', 'Cala Catu', 'primeira-sabores', 2, completo),
-    opcao('3d', 'Muçarela', 'segunda-sabores', 6, completo),
+    opcao('3d', 'Marguerita', 'segunda-sabores', 4, completo),
   ];
 }
 
@@ -426,14 +430,15 @@ describe('OrdersService: o rotulo da linha da conta da mesa sai na ordem do card
       kitchenStationId: 'cozinha',
       kitchenStation: { id: 'cozinha', isActive: true },
       recipe: null,
-      // Embaralhados: a posicao vem do `sortOrder`.
+      // Embaralhados: a posicao vem do `sortOrder`. O id da Muçarela vem
+      // antes do da Marguerita: dentro do passo, quem decide e a posicao.
       modifierGroups: [
         grupo('segunda-sabores', 2, [
-          ['marguerita', 'Marguerita', 4],
-          ['mucarela', 'Muçarela', 6],
+          ['mod-0a', 'Muçarela', 6],
+          ['mod-3d', 'Marguerita', 4],
         ]),
-        grupo('primeira-sabores', 0, [['cala-catu', 'Cala Catu', 2]]),
-        grupo('primeira-borda', 1, [['sem-borda', 'Sem borda', 2]]),
+        grupo('primeira-sabores', 0, [['mod-2c', 'Cala Catu', 2]]),
+        grupo('primeira-borda', 1, [['mod-1b', 'Sem borda', 2]]),
       ],
     };
     const tx = {
@@ -494,10 +499,10 @@ describe('OrdersService: o rotulo da linha da conta da mesa sai na ordem do card
             quantity: 1,
             // Como a Comanda viva manda: ordenado por id.
             modifiers: [
-              { modifierId: 'cala-catu', quantity: 1 },
-              { modifierId: 'marguerita', quantity: 1 },
-              { modifierId: 'mucarela', quantity: 1 },
-              { modifierId: 'sem-borda', quantity: 1 },
+              { modifierId: 'mod-0a', quantity: 1 },
+              { modifierId: 'mod-1b', quantity: 1 },
+              { modifierId: 'mod-2c', quantity: 1 },
+              { modifierId: 'mod-3d', quantity: 1 },
             ],
           },
         ],

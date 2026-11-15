@@ -50,12 +50,16 @@ function opcao(id: string, nome: string, grupo: string, posicao: number) {
   };
 }
 
-/** Na ordem do uuid, contraria a do cardapio. */
+/**
+ * Na ordem do uuid, contraria a do cardapio: entre os passos e DENTRO do passo
+ * da 2a pizza, onde a Muçarela (posicao 6) vem antes da Marguerita (posicao
+ * 4). Quem decide a ordem dentro do passo e o `sortOrder`, nunca o uuid.
+ */
 const opcoesDoBanco = () => [
-  opcao('0a', 'Marguerita', 'segunda-sabores', 4),
+  opcao('0a', 'Muçarela', 'segunda-sabores', 6),
   opcao('1b', 'Sem borda', 'primeira-borda', 2),
   opcao('2c', 'Cala Catu', 'primeira-sabores', 2),
-  opcao('3d', 'Muçarela', 'segunda-sabores', 6),
+  opcao('3d', 'Marguerita', 'segunda-sabores', 4),
 ];
 const EM_ORDEM = 'Cala Catu · Sem borda · Marguerita · Muçarela';
 
@@ -130,7 +134,9 @@ function servico(
     paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
     publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
     kitchenStation: {
-      findMany: jest.fn().mockResolvedValue([{ id: 'cozinha', name: 'Cozinha' }]),
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 'cozinha', name: 'Cozinha' }]),
     },
     modifier: {
       findMany: jest.fn().mockResolvedValue(venda?.posicoes ?? []),
@@ -143,7 +149,9 @@ function servico(
         venda ? [[venda.product.id as string, venda.product]] : [],
       ),
       resolvedByLine: new Map(
-        venda ? [[0, { ok: true, modifiers: venda.resolvidas, extraCents: 0 }]] : [],
+        venda
+          ? [[0, { ok: true, modifiers: venda.resolvidas, extraCents: 0 }]]
+          : [],
       ),
       stationIdOf: () => 'cozinha',
     }),
@@ -270,7 +278,12 @@ describe('previa do Editar pedido: opcoes na ordem do cardapio', () => {
   it('sem escolha na venda nova, nenhuma consulta a mais', async () => {
     const order = pedido([item('item-coca', 'Coca', 1, [])]);
     const { service, prisma } = servico(order, {
-      product: { id: 'agua', name: 'Agua', priceCents: 500, modifierGroups: [] },
+      product: {
+        id: 'agua',
+        name: 'Agua',
+        priceCents: 500,
+        modifierGroups: [],
+      },
       resolvidas: [],
       posicoes: [],
     });

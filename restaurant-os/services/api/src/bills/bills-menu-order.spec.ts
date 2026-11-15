@@ -45,7 +45,11 @@ function opcao(id: string, nome: string, grupo: string, posicao: number) {
   };
 }
 
-/** Na ordem do uuid, contraria a do cardapio. */
+/**
+ * Na ordem do uuid, contraria a do cardapio: entre os passos e DENTRO do passo
+ * da 2a pizza, onde a Muçarela (posicao 6) vem antes da Marguerita (posicao
+ * 4). Quem decide a ordem dentro do passo e o `sortOrder`, nunca o uuid.
+ */
 function itemDoBanco() {
   return {
     id: 'item-pizza',
@@ -56,10 +60,10 @@ function itemDoBanco() {
       modifierGroups: passos,
     },
     modifiers: [
-      opcao('0a', 'Marguerita', 'segunda-sabores', 4),
+      opcao('0a', 'Muçarela', 'segunda-sabores', 6),
       opcao('1b', 'Sem borda', 'primeira-borda', 2),
       opcao('2c', 'Cala Catu', 'primeira-sabores', 2),
-      opcao('3d', 'Muçarela', 'segunda-sabores', 6),
+      opcao('3d', 'Marguerita', 'segunda-sabores', 4),
     ],
     order: { id: 'pedido-1' },
   };
@@ -77,7 +81,7 @@ function contaDoBanco(id = 'conta-1') {
     splits: [],
     items: [
       { id: 'linha-pizza', orderItem: itemDoBanco() },
-      { id: 'linha-manual', orderItem: null, nameSnapshot: 'Rolha' },
+      { id: 'linha-manual', orderItem: null, nameSnapshot: 'Rodada unica' },
     ],
   };
 }
@@ -108,7 +112,7 @@ function esperaContaEmOrdem(bill: { items: unknown[] }) {
   expect(manual).toEqual({
     id: 'linha-manual',
     orderItem: null,
-    nameSnapshot: 'Rolha',
+    nameSnapshot: 'Rodada unica',
   });
 }
 
