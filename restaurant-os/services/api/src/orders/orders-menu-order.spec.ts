@@ -78,19 +78,20 @@ function opcao(
 
 /**
  * Na ordem do uuid, contraria a do cardapio: entre os passos e DENTRO do passo
- * da 2a pizza, onde a Muçarela (posicao 6) vem antes da Marguerita (posicao
- * 4). Quem decide a ordem dentro do passo e o `sortOrder`, nunca o uuid.
+ * da 2a pizza, onde a Marguerita (posicao 6) vem antes da Mucarela (posicao
+ * 4). Quem decide a ordem dentro do passo e o `sortOrder`: nem o uuid nem o
+ * nome (pelo alfabeto a Marguerita tambem viria antes).
  */
 function opcoesDoBanco(completo = false) {
   return [
-    opcao('0a', 'Muçarela', 'segunda-sabores', 6, completo),
+    opcao('0a', 'Marguerita', 'segunda-sabores', 6, completo),
     opcao('1b', 'Sem borda', 'primeira-borda', 2, completo),
     opcao('2c', 'Cala Catu', 'primeira-sabores', 2, completo),
-    opcao('3d', 'Marguerita', 'segunda-sabores', 4, completo),
+    opcao('3d', 'Muçarela', 'segunda-sabores', 4, completo),
   ];
 }
 
-const ORDEM_DO_CARDAPIO = ['Cala Catu', 'Sem borda', 'Marguerita', 'Muçarela'];
+const ORDEM_DO_CARDAPIO = ['Cala Catu', 'Sem borda', 'Muçarela', 'Marguerita'];
 
 function itemDoBanco(completo = false) {
   return {
@@ -288,7 +289,7 @@ describe('OrdersService: opcoes na ordem do cardapio nas leituras', () => {
  */
 describe('OrdersService: o rotulo da linha da conta da mesa sai na ordem do cardapio', () => {
   const ROTULO =
-    '2 Pizzas Classicas (Cala Catu, Sem borda, Marguerita, Muçarela)';
+    '2 Pizzas Classicas (Cala Catu, Sem borda, Muçarela, Marguerita)';
   const session = {
     id: 'session-1',
     status: TableSessionStatus.OPEN,
@@ -430,12 +431,13 @@ describe('OrdersService: o rotulo da linha da conta da mesa sai na ordem do card
       kitchenStationId: 'cozinha',
       kitchenStation: { id: 'cozinha', isActive: true },
       recipe: null,
-      // Embaralhados: a posicao vem do `sortOrder`. O id da Muçarela vem
-      // antes do da Marguerita: dentro do passo, quem decide e a posicao.
+      // Embaralhados: a posicao vem do `sortOrder`. A Marguerita vem antes
+      // da Mucarela no id, na lista do grupo e no alfabeto: dentro do passo,
+      // quem decide e a posicao.
       modifierGroups: [
         grupo('segunda-sabores', 2, [
-          ['mod-0a', 'Muçarela', 6],
-          ['mod-3d', 'Marguerita', 4],
+          ['mod-0a', 'Marguerita', 6],
+          ['mod-3d', 'Muçarela', 4],
         ]),
         grupo('primeira-sabores', 0, [['mod-2c', 'Cala Catu', 2]]),
         grupo('primeira-borda', 1, [['mod-1b', 'Sem borda', 2]]),

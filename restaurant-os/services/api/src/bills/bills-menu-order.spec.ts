@@ -47,8 +47,9 @@ function opcao(id: string, nome: string, grupo: string, posicao: number) {
 
 /**
  * Na ordem do uuid, contraria a do cardapio: entre os passos e DENTRO do passo
- * da 2a pizza, onde a Muçarela (posicao 6) vem antes da Marguerita (posicao
- * 4). Quem decide a ordem dentro do passo e o `sortOrder`, nunca o uuid.
+ * da 2a pizza, onde a Marguerita (posicao 6) vem antes da Mucarela (posicao
+ * 4). Quem decide a ordem dentro do passo e o `sortOrder`: nem o uuid nem o
+ * nome (pelo alfabeto a Marguerita tambem viria antes).
  */
 function itemDoBanco() {
   return {
@@ -60,16 +61,16 @@ function itemDoBanco() {
       modifierGroups: passos,
     },
     modifiers: [
-      opcao('0a', 'Muçarela', 'segunda-sabores', 6),
+      opcao('0a', 'Marguerita', 'segunda-sabores', 6),
       opcao('1b', 'Sem borda', 'primeira-borda', 2),
       opcao('2c', 'Cala Catu', 'primeira-sabores', 2),
-      opcao('3d', 'Marguerita', 'segunda-sabores', 4),
+      opcao('3d', 'Muçarela', 'segunda-sabores', 4),
     ],
     order: { id: 'pedido-1' },
   };
 }
 
-const ORDEM_DO_CARDAPIO = ['Cala Catu', 'Sem borda', 'Marguerita', 'Muçarela'];
+const ORDEM_DO_CARDAPIO = ['Cala Catu', 'Sem borda', 'Muçarela', 'Marguerita'];
 
 function contaDoBanco(id = 'conta-1') {
   return {

@@ -4,7 +4,7 @@ import {
 } from './modifier-menu-order';
 
 /**
- * A comanda do pedido de "2 Pizzas Clássicas + Coca-Cola" da Dom Vitorio
+ * A comanda do pedido de "2 Pizzas Classicas + Coca-Cola" da Dom Vitorio
  * (14/11/2026) saiu com a 2a pizza antes da 1a e a borda de uma no meio dos
  * sabores da outra: as opcoes nascem com o mesmo `createdAt` e o desempate era
  * o uuid.
@@ -31,21 +31,23 @@ describe('sortModifiersByMenu', () => {
   });
 
   it('segue os passos do produto e, dentro de cada passo, a ordem do grupo', () => {
-    // A ordem em que o banco devolveu (uuid): a da comanda ilegivel.
+    // A ordem em que o banco devolveu (uuid): a da comanda ilegivel. Dentro
+    // do passo da 2a pizza, o uuid e o alfabeto poem a Marguerita antes da
+    // Mucarela; so o `sortOrder` do grupo (4 contra 6) diz o contrario.
     const doBanco = [
       opcao('0a', 'Primeira borda: Sem borda', 'primeira-borda', 2),
-      opcao('1b', 'Segunda: Marguerita', 'segunda-sabores', 4),
+      opcao('1b', 'Segunda: Marguerita', 'segunda-sabores', 6),
       opcao('2c', 'Primeira: Cala Catu', 'primeira-sabores', 2),
       opcao('3d', 'Coca-Cola tradicional', 'coca', 0),
-      opcao('4e', 'Segunda: Muçarela', 'segunda-sabores', 6),
+      opcao('4e', 'Segunda: Muçarela', 'segunda-sabores', 4),
       opcao('5f', 'Segunda borda: Sem borda', 'segunda-borda', 2),
     ];
 
     expect(sortModifiersByMenu(doBanco, grupos).map((o) => o.nome)).toEqual([
       'Primeira: Cala Catu',
       'Primeira borda: Sem borda',
-      'Segunda: Marguerita',
       'Segunda: Muçarela',
+      'Segunda: Marguerita',
       'Segunda borda: Sem borda',
       'Coca-Cola tradicional',
     ]);

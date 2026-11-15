@@ -27,10 +27,17 @@
  *    desempate era a primeira aparicao do grupo na ordem antiga: no empate o
  *    recibo saia com os passos numa ordem e a comanda impressa e a cozinha em
  *    outra, e com todos os passos empatados o recibo voltava a ordem do uuid
- *    das opcoes. O id do vinculo nao e escolha do dono, mas e fixo: todo
- *    pedido do produto sai igual em toda tela e em todo papel (para escolher,
- *    o dono numera os passos). Quem nao empata sai exatamente como antes, e a
- *    ordem em que o banco devolveu `groups` nao muda nada.
+ *    das opcoes. A data e o id do vinculo nao sao escolha do dono, e nao sao
+ *    fixos: o cadastro do produto apaga e recria os vinculos a cada gravacao
+ *    (`products.service`: uuid novo e a mesma data para todos) e a separacao
+ *    de marca os copia sem a data. O que se garante e que, no mesmo instante,
+ *    todo consumidor (toda tela e todo papel) le os mesmos vinculos e
+ *    desempata igual; depois de regravar o produto, ou na copia da outra
+ *    marca, dois passos empatados podem trocar de lugar. Para escolher a
+ *    ordem, o dono numera os passos (o painel ja grava posicoes distintas, o
+ *    empate vem de dado antigo, da API chamada direto ou da importacao). Quem
+ *    nao empata sai exatamente como antes, e a ordem em que o banco devolveu
+ *    `groups` nao muda nada.
  * 2. Fim da fila (grupo que saiu dos passos depois do pedido): depois de todos
  *    os passos, um bloco por grupo, na ordem da primeira aparicao do grupo na
  *    ordem antiga. O `Modifier.sortOrder` so vale DENTRO do bloco: comparar o
