@@ -11,6 +11,7 @@ import type {
   DocumentEnvelope,
   OrderReceiptDocumentData,
 } from './documents.types';
+import { sortModifiersByMenu } from '../orders/modifier-menu-order';
 
 const code = (prefix: string, id: string) =>
   `${prefix}-${id.slice(0, 6).toUpperCase()}`;
@@ -70,7 +71,14 @@ export async function buildOrderReceipt(
         select: {
           quantity: true,
           notes: true,
-          product: { select: { name: true } },
+          product: {
+            select: {
+              name: true,
+              modifierGroups: {
+                select: { modifierGroupId: true, sortOrder: true },
+              },
+            },
+          },
           modifiers: {
             where: { tenantId: user.tenantId, branchId },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -78,6 +86,8 @@ export async function buildOrderReceipt(
               groupNameSnapshot: true,
               nameSnapshot: true,
               quantity: true,
+              createdAt: true,
+              modifier: { select: { modifierGroupId: true, sortOrder: true } },
             },
           },
         },
@@ -112,7 +122,11 @@ export async function buildOrderReceipt(
     quantity: item.quantity,
     name: item.product.name,
     notes: textOrNull(item.notes),
-    modifiers: item.modifiers.map((modifier) => ({
+    // Na ordem do cardapio, nao na do uuid (`modifier-menu-order.ts`).
+    modifiers: sortModifiersByMenu(
+      item.modifiers,
+      item.product.modifierGroups,
+    ).map((modifier) => ({
       group: modifier.groupNameSnapshot,
       name:
         modifier.quantity > 1

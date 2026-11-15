@@ -26,6 +26,11 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ticketRealtimeRef } from '../realtime/realtime-refs';
 import { CHANNEL_LEFT_KITCHEN_STATUSES } from '../integrations/channel-left-kitchen';
+import {
+  type MenuGroupPosition,
+  type MenuOrderedModifier,
+  sortModifiersByMenu,
+} from '../orders/modifier-menu-order';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -230,10 +235,42 @@ export class KitchenService {
     } satisfies Prisma.OrderWhereInput;
   }
 
+  /**
+   * As opcoes de cada item na ordem do cardapio, nao na do uuid: elas nascem
+   * com o mesmo `createdAt` e a tela mostrava a 2a pizza antes da 1a
+   * (`modifier-menu-order.ts`).
+   */
+  private withMenuOrderedModifiers<T>(ticket: T): T {
+    const items = (ticket as { items?: unknown }).items;
+    if (!Array.isArray(items)) return ticket;
+    return {
+      ...ticket,
+      items: items.map((entry: unknown) => {
+        const orderItem = (entry as { orderItem?: Record<string, unknown> })
+          .orderItem;
+        const modifiers = orderItem?.modifiers;
+        if (!orderItem || !Array.isArray(modifiers)) return entry;
+        const product = orderItem.product as
+          { modifierGroups?: MenuGroupPosition[] } | null | undefined;
+        return {
+          ...(entry as object),
+          orderItem: {
+            ...orderItem,
+            modifiers: sortModifiersByMenu(
+              modifiers as MenuOrderedModifier[],
+              product?.modifierGroups,
+            ),
+          },
+        };
+      }),
+    };
+  }
+
   /** Anexa o nome do garçom (waiterId -> User.name) sem precisar de relação. */
   private async attachWaiterNames<
     T extends { order: { session: { waiterId: string | null } | null } | null },
   >(tenantId: string, tickets: T[]): Promise<T[]> {
+    tickets = tickets.map((ticket) => this.withMenuOrderedModifiers(ticket));
     const waiterIds = Array.from(
       new Set(
         tickets
@@ -1663,7 +1700,15 @@ export class KitchenService {
               createdAt: true,
               updatedAt: true,
               product: {
-                select: { id: true, name: true, preparationTimeMinutes: true },
+                select: {
+                  id: true,
+                  name: true,
+                  preparationTimeMinutes: true,
+                  // Os passos na ordem do cardapio (`modifier-menu-order.ts`).
+                  modifierGroups: {
+                    select: { modifierGroupId: true, sortOrder: true },
+                  },
+                },
               },
               modifiers: {
                 select: {
@@ -1673,6 +1718,10 @@ export class KitchenService {
                   nameSnapshot: true,
                   priceCents: true,
                   quantity: true,
+                  createdAt: true,
+                  modifier: {
+                    select: { modifierGroupId: true, sortOrder: true },
+                  },
                 },
               },
             },
