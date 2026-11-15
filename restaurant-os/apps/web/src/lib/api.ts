@@ -4538,6 +4538,12 @@ export type AwaitingChannelOrder = {
  * (evento ASSIGN_DRIVER) — a API do parceiro NAO expoe telefone nem placa.
  */
 export type ChannelOrderLogistics = {
+  /**
+   * O pedido pode "Sair para entrega" no parceiro: pronto (READY/DELIVERED) ou
+   * sem etapa de preparo aqui. Calculado no servidor pela MESMA regra com que
+   * `notifyDispatched` recusa (`channelDispatchReady`). Ausente na API antiga.
+   */
+  dispatchReady?: boolean;
   pickupCode: string | null;
   customerPhoneLocalizer: string | null;
   deliveredBy: string | null;

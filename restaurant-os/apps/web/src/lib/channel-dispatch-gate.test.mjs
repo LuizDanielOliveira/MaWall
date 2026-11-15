@@ -157,5 +157,31 @@ test("o pedido 6124: ainda na cozinha, o iFood nao oferece 'Saiu para entrega'",
       false,
       status,
     );
+    // A logistica antiga (sem o campo) e a que diz "tem cozinha" tambem negam.
+    for (const dispatchReady of [undefined, false]) {
+      assert.equal(
+        canOfferChannelDispatch({ ...permitido, dispatchReady, order: pedido({ status }) }),
+        false,
+        `${status} com dispatchReady=${dispatchReady}`,
+      );
+    }
+  }
+});
+
+test("sem etapa de preparo aqui (o servidor manda dispatchReady), o pedido pode sair sem passar por PRONTO", () => {
+  for (const status of ["SENT", "IN_PREPARATION"]) {
+    assert.equal(
+      canOfferChannelDispatch({ ...permitido, dispatchReady: true, order: pedido({ status }) }),
+      true,
+      status,
+    );
+  }
+  // Mas nunca rascunho nem cancelado, diga o servidor o que disser.
+  for (const status of ["DRAFT", "CANCELLED"]) {
+    assert.equal(
+      canOfferChannelDispatch({ ...permitido, dispatchReady: true, order: pedido({ status }) }),
+      false,
+      status,
+    );
   }
 });

@@ -1524,6 +1524,7 @@ export function OrderDetailPanel({
     order,
     deliveredBy: logistics?.deliveredBy,
     preparationNotDue,
+    dispatchReady: logistics?.dispatchReady,
   });
 
   // Cancelar NO PARCEIRO so existe para o pedido do iFood que JA foi aceito e
@@ -2022,8 +2023,10 @@ export function OrderDetailPanel({
               : null) ??
             // O proximo passo do canal so LIDERA com o pedido pronto, pelo
             // mesmo criterio que o poe em "Pronto para sair" na fila
-            // (`orderGroup`, em `readyToLeave`). Na cozinha ele fica no
-            // mesmo lugar como fantasma: mesmo handler, mesma nota (R1).
+            // (`orderGroup`, em `readyToLeave`). Desde 14/11/2026 o "Saiu
+            // para entrega" nem existe na cozinha (pedido 6124: despachado
+            // em preparo, a comanda sumiu do passe): `canDispatchOrder` so e
+            // verdadeiro com o pedido pronto ou sem etapa de preparo (R1).
             (readyToLeave &&
             canNotifyReady &&
             !readyNotify.isSuccess

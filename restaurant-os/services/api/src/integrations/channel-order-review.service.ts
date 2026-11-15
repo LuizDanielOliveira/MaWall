@@ -2565,13 +2565,20 @@ export class ChannelOrderReviewService {
     if (order.status === OrderStatus.CANCELLED) {
       throw new ConflictException('Este pedido foi cancelado.');
     }
-    // SO SAI O QUE ESTA PRONTO (14/11/2026) — a MESMA regra do despacho da
-    // Central (`isOrderReadyToLeave`: READY ou DELIVERED). O pedido 6124 do
-    // iFood foi despachado no parceiro ainda EM PREPARO: o vinculo virou
-    // DISPATCHED, a comanda sumiu do passe e a Central recusou a saida por
-    // "nao esta pronto". Avisar o parceiro que saiu comida que a cozinha nao
-    // terminou e mentira para o cliente; a ordem e pronto, depois despacho.
-    if (!isOrderReadyToLeave(order.status)) {
+    // SO SAI O QUE ESTA PRONTO (14/11/2026). O pedido 6124 do iFood foi
+    // despachado no parceiro ainda EM PREPARO: o vinculo virou DISPATCHED, a
+    // comanda sumiu do passe e a Central recusou a saida por "nao esta
+    // pronto". Avisar o parceiro que saiu comida que a cozinha nao terminou e
+    // mentira para o cliente; a ordem e pronto, depois despacho. A regra e
+    // `channelDispatchReady` — a MESMA que a tela le em `logistics`.
+    if (
+      !(await this.channelDispatchReady(
+        { tenantId: user.tenantId, branchId },
+        order.id,
+        order.status,
+        order.channelLink.connectionId,
+      ))
+    ) {
       throw new ConflictException({
         code: 'CHANNEL_DISPATCH_NOT_READY',
         message:
@@ -2815,7 +2822,23 @@ export class ChannelOrderReviewService {
       ),
       externalStatus: link.externalStatus,
     });
+    // "Saiu para entrega" so com o pedido pronto (ou sem etapa de preparo): a
+    // tela le daqui a MESMA resposta que `notifyDispatched` usa para recusar.
+    const orderState = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: user.tenantId, branchId },
+      select: { status: true, channel: true },
+    });
+    const dispatchReady =
+      orderState?.channel === OrderChannel.DELIVERY
+        ? await this.channelDispatchReady(
+            { tenantId: user.tenantId, branchId },
+            orderId,
+            orderState.status,
+            link.connectionId,
+          )
+        : false;
     return {
+      dispatchReady,
       pickupCode: link.pickupCode,
       customerPhoneLocalizer: link.customerPhoneLocalizer,
       deliveredBy: link.deliveredBy,
@@ -4056,6 +4079,59 @@ export class ChannelOrderReviewService {
     const policy =
       order.channelLink?.connection?.authorityPolicies?.[0] ?? null;
     return resolveAuthority(policy).mayApplyStockEffects;
+  }
+
+  /**
+   * O PEDIDO PODE SAIR PARA ENTREGA? (14/11/2026) — a UNICA regra do
+   * "Saiu para entrega" do canal: `notifyDispatched` recusa com ela e
+   * `logistics` a entrega pronta para a tela (`dispatchReady`), entao o botao
+   * e o servidor nunca discordam.
+   *
+   * Pronto e READY ou DELIVERED (`isOrderReadyToLeave`, a mesma da Central).
+   * A excecao e o pedido SEM ETAPA DE PREPARO aqui — nenhuma comanda existe
+   * e nenhuma vai nascer, porque a conexao nao abre comanda neste sistema
+   * (cozinha no PDV externo) ou porque nenhum item ativo tem praca. Esse
+   * pedido nunca vira READY, e sem a excecao perderia o unico caminho para
+   * avisar o parceiro. E o mesmo criterio do START_PREPARATION em
+   * `channel-order-progress.service.ts`. Pedido com comanda (qualquer status)
+   * so sai PRONTO: foi o caso do 6124.
+   */
+  private async channelDispatchReady(
+    scope: { tenantId: string; branchId: string },
+    orderId: string,
+    status: OrderStatus,
+    connectionId: string,
+  ): Promise<boolean> {
+    if (isOrderReadyToLeave(status)) return true;
+    if (status === OrderStatus.DRAFT || status === OrderStatus.CANCELLED) {
+      return false;
+    }
+    const tickets = await this.prisma.kitchenTicket.count({
+      where: { tenantId: scope.tenantId, branchId: scope.branchId, orderId },
+    });
+    if (tickets > 0) return false;
+    // A mesma leitura da matriz que a varredura de agendados faz para decidir
+    // se esta cozinha abre comanda (`channel-scheduled-orders.service.ts`).
+    const policy = await this.prisma.integrationAuthorityPolicy.findUnique({
+      where: {
+        connectionId_entityType: {
+          connectionId,
+          entityType: IntegrationEntityType.ORDER,
+        },
+        tenantId: scope.tenantId,
+      },
+    });
+    if (!resolveAuthority(policy).mayCreateKitchenTickets) return true;
+    const itemsWithStation = await this.prisma.orderItem.count({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        orderId,
+        kitchenStationId: { not: null },
+        status: { not: OrderItemStatus.CANCELLED },
+      },
+    });
+    return itemsWithStation === 0;
   }
 
   /**

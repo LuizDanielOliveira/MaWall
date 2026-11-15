@@ -345,8 +345,25 @@ function buildHarness(
      * Default: filial sem ponto marcado (o caso que continua SKIP).
      */
     branchCoordinates?: { latitude: number; longitude: number } | null;
+    /**
+     * O que `channelDispatchReady` le para o pedido que ainda nao esta PRONTO
+     * (14/11/2026). Default: o pedido TEM comanda — o caso do 6124.
+     */
+    dispatchFacts?: {
+      /** Comandas do pedido (qualquer status). */
+      tickets: number;
+      /** Itens ativos com praca. */
+      itemsWithStation: number;
+      /** Linha ORDER da matriz da conexao do pedido. */
+      policy: TestPolicy | null;
+    };
   } = {},
 ) {
+  const dispatchFacts = options.dispatchFacts ?? {
+    tickets: 1,
+    itemsWithStation: 1,
+    policy: null,
+  };
   const kitchenTickets: KitchenTicketRow[] = [];
   const journalUpdates: JournalUpdateManyArgs[] = [];
   const itemUpdates: ItemUpdateManyArgs[] = [];
@@ -565,6 +582,15 @@ function buildHarness(
         Promise.resolve(null),
       ),
     },
+    // O que `channelDispatchReady` le FORA da transacao para o pedido que
+    // ainda nao esta PRONTO (14/11/2026): comandas do pedido e itens ativos
+    // com praca. A `logistics` tambem le, porque devolve `dispatchReady`.
+    kitchenTicket: {
+      count: jest.fn(() => Promise.resolve(dispatchFacts.tickets)),
+    },
+    orderItem: {
+      count: jest.fn(() => Promise.resolve(dispatchFacts.itemsWithStation)),
+    },
     /*
      * O PREPARO MAXIMO DA FILIAL, lido pela promessa congelada (§A3/F5).
      *
@@ -656,11 +682,15 @@ function buildHarness(
     },
     // Linha ORDER da matriz para o kill switch. Default: ASSISTED_WRITE, que
     // concede COMMAND_PROVIDER — os testes de disputa existentes seguem
-    // valendo; os de bloqueio sobrescrevem por opcao.
+    // valendo; os de bloqueio sobrescrevem por opcao. Com `dispatchFacts`, a
+    // linha e a que o teste do "Saiu para entrega" declarou: `channelDispatchReady`
+    // le a MESMA linha (conexao + ORDER) para saber se a cozinha abre comanda.
     integrationAuthorityPolicy: {
       findUnique: jest.fn(() =>
         Promise.resolve(
-          options.killSwitchPolicy === undefined
+          options.dispatchFacts
+            ? options.dispatchFacts.policy
+            : options.killSwitchPolicy === undefined
             ? {
                 authorityMode: 'ASSISTED_WRITE',
                 ownsOrderLifecycle: false,
@@ -3563,12 +3593,66 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
   });
 
   it('TAKEOUT nao despacha: usa o aviso de pronto', async () => {
+    // PRONTO de proposito: com o pedido na cozinha, a recusa de "nao esta
+    // pronto" encobriria a guarda de retirada e o teste passaria sem ela.
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'TAKEAWAY' }),
+      channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
     );
     await expect(
       h.service.notifyDispatched(USER, 'order-1'),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_DISPATCH_NOT_DELIVERY' },
+    });
+    expect(h.commands).toHaveLength(0);
+  });
+
+  /**
+   * SEM ETAPA DE PREPARO AQUI (revisao de 14/11/2026). O pedido que nunca tem
+   * comanda neste sistema nunca vira PRONTO; sem a excecao, a trava do 6124
+   * tirava dele o unico caminho para avisar o parceiro.
+   */
+  it('cozinha no PDV externo (conexao nao abre comanda): sem comanda, despacha', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+      {
+        dispatchFacts: {
+          tickets: 0,
+          itemsWithStation: 2,
+          policy: { ...SOR_POLICY, ownsKitchenTickets: false },
+        },
+      },
+    );
+    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.DISPATCH_ORDER);
+  });
+
+  it('nenhum item com praca (nada para a cozinha fazer): sem comanda, despacha', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+      {
+        dispatchFacts: { tickets: 0, itemsWithStation: 0, policy: SOR_POLICY },
+      },
+    );
+    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+  });
+
+  it('item com praca e conexao que abre comanda, comanda ainda nao nasceu: 409, nada enfileirado', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+      {
+        dispatchFacts: { tickets: 0, itemsWithStation: 1, policy: SOR_POLICY },
+      },
+    );
+    await expect(
+      h.service.notifyDispatched(USER, 'order-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
+    });
     expect(h.commands).toHaveLength(0);
   });
 

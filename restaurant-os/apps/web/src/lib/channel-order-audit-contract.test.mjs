@@ -58,12 +58,14 @@ test("A-03: o botao so existe para iFood + ENTREGA + frota propria + PRONTO + na
   assert.match(gate, /order\.channel === "DELIVERY"/);
   assert.match(gate, /!isPartnerDelivery\(input\.deliveredBy\)/);
   // Pedido 6124 do iFood, 14/11/2026: despachado ainda em preparo, a comanda
-  // sumiu do passe. So sai o que esta PRONTO (READY) ou ja entregue aqui
-  // (DELIVERED, o caso 6374 abaixo) — DRAFT, CANCELLED e a cozinha ficam fora.
-  assert.match(
-    gate,
-    /\(order\.status === "READY" \|\| order\.status === "DELIVERED"\) &&/,
-  );
+  // sumiu do passe. So sai o que esta PRONTO (READY), ja entregue aqui
+  // (DELIVERED, o caso 6374 abaixo) ou sem etapa de preparo (o servidor manda
+  // `dispatchReady`) — DRAFT, CANCELLED e a cozinha ficam fora.
+  assert.match(gate, /order\.status !== "DRAFT"/);
+  assert.match(gate, /order\.status !== "CANCELLED"/);
+  assert.match(gate, /order\.status === "READY" \|\|/);
+  assert.match(gate, /order\.status === "DELIVERED" \|\|/);
+  assert.match(gate, /input\.dispatchReady === true/);
   // Homologacao do iFood, 11/09/2026: o DELIVERED local escondia o despacho
   // dos pedidos 6374, 6230 e 7936, que tinham levado "Entregue ao salão" no
   // passe sem despacho nenhum. Quem diz "ja saiu" e a corrida ou o parceiro.
