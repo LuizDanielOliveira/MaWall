@@ -94,52 +94,6 @@ describe('ModifierGroupsService', () => {
     ).rejects.toThrow('máximo de escolhas');
   });
 
-  /**
-   * O cardapio do anota.ai da Dom Vitorio (14/11/2026) repete "Deseja
-   * Adicionar Borda?" em cada pizza de cada combo. A trava de nome unico
-   * obrigava a inventar sufixos que vazaram para a comanda de outro combo.
-   */
-  it('aceita dois grupos com o mesmo nome, como no cardapio do parceiro', async () => {
-    const created = {
-      id: 'group-2',
-      tenantId: user.tenantId,
-      branchId: user.branchId,
-      name: 'Deseja Adicionar Borda?',
-      description: null,
-      minSelected: 1,
-      maxSelected: 1,
-      isRequired: true,
-      isActive: true,
-      sortOrder: 0,
-    };
-    const prisma = {
-      modifierGroup: {
-        findFirst: jest.fn().mockResolvedValueOnce({
-          ...created,
-          modifiers: [],
-          products: [],
-          _count: { modifiers: 0, products: 0 },
-        }),
-        create: jest.fn().mockResolvedValue(created),
-      },
-    };
-    const service = createService(prisma);
-
-    const result = await service.create(user as never, {
-      name: 'Deseja Adicionar Borda?',
-      minSelected: 1,
-      maxSelected: 1,
-      isRequired: true,
-    });
-
-    expect(result.name).toBe('Deseja Adicionar Borda?');
-    expect(prisma.modifierGroup.findFirst).toHaveBeenCalledTimes(1);
-    const [[lookup]] = prisma.modifierGroup.findFirst.mock.calls as Array<
-      [{ where: Record<string, unknown> }]
-    >;
-    expect(lookup.where).not.toHaveProperty('name');
-  });
-
   it('creates an active modifier group with audit metadata', async () => {
     const created = {
       id: 'group-1',
@@ -155,12 +109,15 @@ describe('ModifierGroupsService', () => {
     };
     const prisma = {
       modifierGroup: {
-        findFirst: jest.fn().mockResolvedValueOnce({
-          ...created,
-          modifiers: [],
-          products: [],
-          _count: { modifiers: 0, products: 0 },
-        }),
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({
+            ...created,
+            modifiers: [],
+            products: [],
+            _count: { modifiers: 0, products: 0 },
+          }),
         create: jest.fn().mockResolvedValue(created),
       },
     };
