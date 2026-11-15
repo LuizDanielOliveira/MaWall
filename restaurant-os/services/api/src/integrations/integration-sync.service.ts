@@ -3785,6 +3785,22 @@ const ORDER_PROGRESS_COMMAND_TYPES: ProviderCommandType[] = [
 ];
 
 /**
+ * Desfecho definitivo sem sucesso. Uma linha assim deixa de segurar os
+ * sucessores do pedido quando existe uma linha MAIS NOVA do mesmo tipo e do
+ * mesmo pedido que nao passa do comando avaliado: e o reenvio deliberado com
+ * `attemptEpoch` (o "Avisar o iFood" depois de uma recusa). Sem isso o reenvio
+ * ficava preso atras da propria recusa e o parceiro nunca ouvia. A linha nova
+ * herda o lugar da recusa na fila: ela mesma segura quem vem depois enquanto
+ * nao terminar SUCCEEDED, e nada criado entre a recusa e o reenvio passa na
+ * frente dele (segue preso como antes).
+ */
+const SUPERSEDABLE_PROGRESS_STATUSES: ProviderCommandStatus[] = [
+  ProviderCommandStatus.REJECTED,
+  ProviderCommandStatus.FAILED,
+  ProviderCommandStatus.ABANDONED,
+];
+
+/**
  * Serialize the database claim, not the HTTP request. A row-level CAS prevents
  * duplicate sends of one command but does not stop another drainer claiming its
  * successor while the first request is in flight or waiting for retry.
@@ -3792,6 +3808,8 @@ const ORDER_PROGRESS_COMMAND_TYPES: ProviderCommandType[] = [
  * Keep the journal's existing createdAt/sequence order (including legacy rows),
  * and only couple progress commands for the same remote order. Cancellation,
  * acknowledgments, reviews and catalog commands retain their own policies.
+ * A refused predecessor stops holding once a newer row of its own type, no
+ * later than the candidate, exists (`SUPERSEDABLE_PROGRESS_STATUSES`).
  */
 async function claimOrderProgressCommand(
   prisma: PrismaService,
@@ -3855,27 +3873,75 @@ async function claimOrderProgressCommand(
       },
     });
     if (!selected) return false;
-    const predecessor = await tx.providerCommandJournal.findFirst({
-      where: {
-        tenantId,
-        branchId: selected.branchId,
-        connectionId: selected.connectionId,
-        merchantRef: selected.merchantRef,
-        externalId: selected.externalId,
-        id: { not: selected.id },
-        type: { in: ORDER_PROGRESS_COMMAND_TYPES },
-        status: { not: ProviderCommandStatus.SUCCEEDED },
-        OR: [
-          { createdAt: { lt: selected.createdAt } },
-          {
-            createdAt: selected.createdAt,
-            sequence: { lt: selected.sequence },
-          },
-        ],
-      },
-      select: { id: true },
-    });
-    if (predecessor) return false;
+    const sameOrder = {
+      branchId: selected.branchId,
+      connectionId: selected.connectionId,
+      merchantRef: selected.merchantRef,
+      externalId: selected.externalId,
+    };
+    // Recusas ja reenviadas (linha mais nova do mesmo tipo, ate o candidato):
+    // saem da busca e a proxima predecessora e conferida. Cada volta tira uma
+    // linha do pedido, entao o laco termina.
+    const superseded: string[] = [];
+    for (;;) {
+      const predecessor = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId,
+          ...sameOrder,
+          id: { notIn: [selected.id, ...superseded] },
+          type: { in: ORDER_PROGRESS_COMMAND_TYPES },
+          status: { not: ProviderCommandStatus.SUCCEEDED },
+          OR: [
+            { createdAt: { lt: selected.createdAt } },
+            {
+              createdAt: selected.createdAt,
+              sequence: { lt: selected.sequence },
+            },
+          ],
+        },
+        select: {
+          id: true,
+          type: true,
+          status: true,
+          createdAt: true,
+          sequence: true,
+        },
+      });
+      if (!predecessor) break;
+      if (!SUPERSEDABLE_PROGRESS_STATUSES.includes(predecessor.status))
+        return false;
+      const retry = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId,
+          ...sameOrder,
+          id: { not: predecessor.id },
+          type: predecessor.type,
+          AND: [
+            {
+              OR: [
+                { createdAt: { gt: predecessor.createdAt } },
+                {
+                  createdAt: predecessor.createdAt,
+                  sequence: { gt: predecessor.sequence },
+                },
+              ],
+            },
+            {
+              OR: [
+                { createdAt: { lt: selected.createdAt } },
+                {
+                  createdAt: selected.createdAt,
+                  sequence: { lte: selected.sequence },
+                },
+              ],
+            },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!retry) return false;
+      superseded.push(predecessor.id);
+    }
     const claimed = await tx.providerCommandJournal.updateMany({
       where: {
         tenantId,
@@ -4296,6 +4362,18 @@ export async function drainProviderCommands(
                     ? Prisma.sql`AND predecessor."executionRevision" IS NOT DISTINCT FROM ${context.executionRevision}`
                     : Prisma.empty
                 })
+              AND NOT (predecessor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
+                AND EXISTS (
+                  SELECT 1 FROM "ProviderCommandJournal" retry
+                  WHERE retry."tenantId"=predecessor."tenantId"
+                    AND retry."branchId"=predecessor."branchId"
+                    AND retry."connectionId"=predecessor."connectionId"
+                    AND retry."merchantRef"=predecessor."merchantRef"
+                    AND retry."externalId"=predecessor."externalId"
+                    AND retry."type"=predecessor."type"
+                    AND (retry."createdAt", retry."sequence") > (predecessor."createdAt", predecessor."sequence")
+                    AND (retry."createdAt", retry."sequence") <= (cmd."createdAt", cmd."sequence")
+                ))
               AND (predecessor."createdAt", predecessor."sequence") < (cmd."createdAt", cmd."sequence")
           )
         ORDER BY cmd."createdAt" ASC, cmd."sequence" ASC

@@ -1,4 +1,27 @@
-import { AlertSeverity } from '@prisma/client';
+import { AlertSeverity, OrderStatus } from '@prisma/client';
+import {
+  governingClock,
+  overdueOffsetMinutes,
+  type LiveTicketClock,
+  type ReadyOverdueAlert,
+} from '../kitchen/ready-clock';
+import { PARTNER_CLOSED_EXTERNAL_STATUSES } from '../orders/order-queue-view';
+import {
+  ORDER_READY_OVERDUE,
+  readyOverdueOpensAt,
+} from './ready-overdue-alert';
+
+/**
+ * PASSOU DO PRAZO SEM CONFIRMAR O PRONTO (pronto pelo tempo, 15/11/2026).
+ *
+ * O nome mora em `ready-overdue-alert.ts`, junto das funcoes puras do aviso
+ * (gravidade, alvo, mensagem), e e repetido aqui para quem le o mapa de
+ * modulos. Quem ABRE o aviso e o vigia (`kitchen/ready-overdue-watch.service.ts`,
+ * job `kitchen.ready-overdue.scan`); quem o FECHA na hora e o nucleo do pronto
+ * da cozinha. O aviso so avisa: nenhum dos dois lados muda status de pedido,
+ * comanda ou item por causa dele.
+ */
+export { ORDER_READY_OVERDUE };
 
 /**
  * Pedido de ENTREGA do link publico que virou comida e nao virou corrida (A1).
@@ -258,6 +281,11 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   KITCHEN_TICKET_CRITICAL: 'KITCHEN',
   BAR_TICKET_LATE: 'BAR',
   BAR_TICKET_CRITICAL: 'BAR',
+  // O pronto que passou do prazo: quem confirma e quem cuida da producao, e
+  // o pedido e governado pela cozinha (o bar so governa sem cozinha viva).
+  // O alvo e proprio (Tela de Tudo, ou cozinha fora da janela de 24 h), ver
+  // `targetFor`.
+  [ORDER_READY_OVERDUE]: 'KITCHEN',
   TABLE_OCCUPIED_TOO_LONG: 'TABLES',
   TABLE_DIRTY_TOO_LONG: 'TABLES',
   TABLE_WAITING_PAYMENT_TOO_LONG: 'BILLS',
@@ -383,3 +411,95 @@ export const MODULES: AlertModule[] = [
   'WAITLIST',
   'SYSTEM',
 ];
+
+/**
+ * Status do pedido em que a producao ja acabou (ou nunca vai acabar): nada a
+ * avisar. O pedido READY com comanda de substituicao viva tambem fica fora: o
+ * pedido ja foi chamado de pronto, e a comanda nova e outra conversa.
+ */
+export const READY_OVERDUE_FINISHED_ORDER_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.READY,
+  OrderStatus.DELIVERED,
+  OrderStatus.CANCELLED,
+];
+
+/** Por que um pedido NAO esta vencido agora (o aviso, se houver, fecha). */
+export type ReadyOverdueQuietReason =
+  /** A filial desligou os alertas operacionais. */
+  | 'ALERTS_DISABLED'
+  /** "Avisar o gerente" em "Nao avisar". */
+  | 'ALERT_OFF'
+  /** Pedido pronto, entregue ou cancelado. */
+  | 'ORDER_FINISHED'
+  /** O parceiro concluiu ou cancelou o pedido (CON, CAN). */
+  | 'PARTNER_CLOSED'
+  /** Nenhuma comanda viva. */
+  | 'NO_LIVE_TICKET'
+  /** Alguma comanda viva fora do relogio (mesa, balcao, acrescimo sem prazo). */
+  | 'OFF_CLOCK'
+  /** O prazo mais a folga escolhida ainda nao chegou. */
+  | 'NOT_YET';
+
+export type ReadyOverdueVerdict =
+  | { overdue: true; deadlineAt: Date; opensAt: Date }
+  | {
+      overdue: false;
+      reason: ReadyOverdueQuietReason;
+      deadlineAt: Date | null;
+    };
+
+/**
+ * O PEDIDO PASSOU DO PRAZO SEM CONFIRMAR O PRONTO? A regra UNICA dos dois
+ * lados do aviso: o vigia (quem escreve) e o `inspect` da Central (quem diz se
+ * a causa continua ativa). Mora aqui, e nao no vigia, porque o servico de
+ * alertas nao pode importar o vigia (que injeta o servico de alertas) sem
+ * ciclo de modulo; e mora junto do mapa de tipos pela mesma razao das
+ * constantes acima: escritor e leitor nao podem falar de regras diferentes.
+ *
+ * Pura: quem chama le o pedido, as comandas VIVAS (OPEN e IN_PREPARATION) com
+ * a praca e a configuracao da filial, e passa o instante. A eleicao em SQL do
+ * vigia e so uma pre-selecao; o que decide e esta funcao, sobre a releitura.
+ *
+ * Quem governa e `governingClock`: a cozinha; o bar so sem cozinha viva. Uma
+ * comanda viva sem prazo tira o pedido inteiro do relogio.
+ */
+export function readyOverdueVerdict(input: {
+  /** `Order.status` (OrderStatus). */
+  orderStatus: string;
+  /** `ChannelOrderLink.externalStatus`, ou nulo sem vinculo de canal. */
+  partnerStatus: string | null | undefined;
+  live: ReadonlyArray<LiveTicketClock>;
+  alert: ReadyOverdueAlert;
+  alertsEnabled: boolean;
+  now: Date;
+}): ReadyOverdueVerdict {
+  const quiet = (
+    reason: ReadyOverdueQuietReason,
+    deadlineAt: Date | null = null,
+  ): ReadyOverdueVerdict => ({ overdue: false, reason, deadlineAt });
+
+  if (!input.alertsEnabled) return quiet('ALERTS_DISABLED');
+  if (overdueOffsetMinutes(input.alert) === null) return quiet('ALERT_OFF');
+  if (
+    (READY_OVERDUE_FINISHED_ORDER_STATUSES as readonly string[]).includes(
+      input.orderStatus,
+    )
+  ) {
+    return quiet('ORDER_FINISHED');
+  }
+  if (
+    input.partnerStatus &&
+    PARTNER_CLOSED_EXTERNAL_STATUSES.includes(input.partnerStatus)
+  ) {
+    return quiet('PARTNER_CLOSED');
+  }
+  if (input.live.length === 0) return quiet('NO_LIVE_TICKET');
+  const governing = governingClock(input.live);
+  if (!governing) return quiet('OFF_CLOCK');
+  const opensAt = readyOverdueOpensAt(governing.deadlineAt, input.alert);
+  if (!opensAt) return quiet('ALERT_OFF', governing.deadlineAt);
+  if (input.now.getTime() < opensAt.getTime()) {
+    return quiet('NOT_YET', governing.deadlineAt);
+  }
+  return { overdue: true, deadlineAt: governing.deadlineAt, opensAt };
+}

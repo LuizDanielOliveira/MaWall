@@ -284,6 +284,104 @@ describe('PatternService (persistência singleton)', () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
+  it('pronto pelo tempo: o preparo por estacao conta o pronto NULL (legado) e o KITCHEN; o EARLY e o TIME_CONFIRMED ficam fora', async () => {
+    const now = new Date('2026-11-15T21:00:00.000Z');
+    const minutosAntes = (minutos: number) =>
+      new Date(now.getTime() - minutos * 60_000);
+    type Comanda = {
+      createdAt: Date;
+      readyAt: Date;
+      kitchenStation: { type: string };
+      readyHow: string | null;
+    };
+    const comanda = (readyHow: string | null, minutos: number): Comanda => ({
+      createdAt: minutosAntes(120),
+      readyAt: minutosAntes(120 - minutos),
+      kitchenStation: { type: 'KITCHEN' },
+      readyHow,
+    });
+    const comandas = [
+      comanda(null, 12),
+      comanda('KITCHEN', 14),
+      comanda('EARLY', 3),
+      comanda('TIME_CONFIRMED', 40),
+    ];
+    // O banco falso aplica o filtro de `readyHow` como o Postgres: o NULL so
+    // casa `{ readyHow: null }`; `{ not: x }` e `{ in: [...] }` nunca casam o
+    // NULL. Sem o filtro no servico, as quatro comandas entrariam.
+    const casa = (readyHow: string | null, clausula: unknown): boolean => {
+      if (clausula === null) return readyHow === null;
+      if (typeof clausula === 'string') return readyHow === clausula;
+      if (clausula && typeof clausula === 'object') {
+        const filtro = clausula as { not?: unknown; in?: unknown[] };
+        if ('not' in filtro)
+          return readyHow !== null && readyHow !== filtro.not;
+        if (Array.isArray(filtro.in)) {
+          return readyHow !== null && filtro.in.includes(readyHow);
+        }
+      }
+      return true;
+    };
+    const kitchenTicketFindMany = jest.fn(
+      (args: { where: Record<string, unknown> }) => {
+        const where = args.where;
+        const ou = where.OR as Array<Record<string, unknown>> | undefined;
+        return Promise.resolve(
+          comandas.filter(
+            (row) =>
+              (!('readyHow' in where) || casa(row.readyHow, where.readyHow)) &&
+              (!Array.isArray(ou) ||
+                ou.some(
+                  (ramo) =>
+                    !('readyHow' in ramo) || casa(row.readyHow, ramo.readyHow),
+                )),
+          ),
+        );
+      },
+    );
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ locked: true }]),
+      aiInsight: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({ id: 'profile' }),
+      },
+    };
+    const prisma = {
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'branch-a',
+          tenantId: 'tenant-a',
+          timezone: 'UTC',
+          currency: 'BRL',
+          locale: 'pt-BR',
+        }),
+      },
+      shift: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn(
+        (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+      ),
+      tableSession: { findMany: jest.fn().mockResolvedValue([]) },
+      tableStatusHistory: { findMany: jest.fn().mockResolvedValue([]) },
+      kitchenTicket: { findMany: kitchenTicketFindMany },
+      bill: { findMany: jest.fn().mockResolvedValue([]) },
+      aiInsight: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new PatternService(prisma as never);
+
+    const profile = await service.computeAndStore('tenant-a', 'branch-a', now);
+
+    const [consulta] = kitchenTicketFindMany.mock.calls[0];
+    expect(consulta.where).toMatchObject({
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      OR: [{ readyHow: null }, { readyHow: 'KITCHEN' }],
+    });
+    expect(consulta.where).not.toHaveProperty('readyHow');
+    // Mediana de 12 (legado) e 14 (cozinha) = 13, amostra 2. Com o EARLY (3)
+    // e o TIME_CONFIRMED (40) dentro, a amostra seria 4.
+    expect(profile.prepByStation.KITCHEN).toEqual({ medianMin: 13, sample: 2 });
+  });
+
   it('peekProfile reads without recomputing or writing', async () => {
     const persisted = buildProfile({
       timeZone: 'UTC',

@@ -94,6 +94,19 @@ import { PERMISSION_KEYS } from './rbac-catalog';
  *       ReleaseCapabilityGuard`, que cria artefato do lado do parceiro.
  *       Esta linha e o motivo de o inventario existir: um afrouxamento
  *       CORRETO, que agora so acontece por escrito.
+ *   (g) `PATCH /kitchen/orders/:orderId/ready`, `/snooze` e `/snooze/undo |
+ *       order.view | ReadyActionAuthorityGuard` (15/11/2026, pronto pelo
+ *       tempo) — confirmar o pronto do pedido e dar +5 min tem piso de
+ *       LEITURA de proposito, no molde do (c). O `PermissionGuard` exige TODAS
+ *       as chaves da rota, e pedir `kitchen.item.ready` + `bar.item.ready`
+ *       deixaria a Cozinha sem confirmar o pedido so de cozinha. A autoridade
+ *       vem em dois degraus: o `ReadyActionAuthorityGuard` cobra PELO MENOS
+ *       uma das duas chaves de pronto antes do recibo (o Garcom, o "Caixa da
+ *       Tela de Tudo" e o Visualizador param ali), e o servico
+ *       (`kitchen/order-ready.service.ts`) cobra a chave da praca de CADA
+ *       comanda viva (bar pede `bar.item.ready`; o resto, `kitchen.item.ready`).
+ *       O irmao `GET /kitchen/ready-clock | order.view` so le a hora do
+ *       servidor e o modo da filial, sem dado pessoal.
  *
  * NAO houve nenhuma permissao FORA do catalogo RBAC na geracao (o invariante
  * de vocabulario fechado nasceu verde) e nenhuma rota com permissao sem
@@ -479,6 +492,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // (DELIVERY_ENABLED) porque deriva do plano de entregas.
   'GET /kitchen/departure-hints | kitchen.queue.view | ReleaseCapabilityGuard',
   'GET /kitchen/ranking | kitchen.queue.view',
+  // 15/11/2026 — pronto pelo tempo: a hora do servidor e o modo do pronto da
+  // filial, para a Tela de Tudo (ver o achado (g)).
+  'GET /kitchen/ready-clock | order.view',
   'GET /kitchen/tickets | kitchen.queue.view',
   'GET /kitchen/tickets/:id | kitchen.queue.view',
   'GET /marketing/campaigns | branch.manage+product.view',
@@ -706,6 +722,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PATCH /ingredients/:id | inventory.manage',
   'PATCH /integrations/connections/:publicId | settings.manage | StepUpGuard',
   'PATCH /kitchen-stations/:id | product.manage',
+  // 15/11/2026 — pronto pelo tempo: piso `order.view`, a chave de pronto no
+  // guard e a da praca viva no servico (achado (g)).
+  'PATCH /kitchen/orders/:orderId/ready | order.view | ReadyActionAuthorityGuard',
+  'PATCH /kitchen/orders/:orderId/snooze | order.view | ReadyActionAuthorityGuard',
+  'PATCH /kitchen/orders/:orderId/snooze/undo | order.view | ReadyActionAuthorityGuard',
   'PATCH /kitchen/tickets/:id/deliver | kitchen.item.ready',
   'PATCH /kitchen/tickets/:id/items/:itemId/ready | kitchen.item.ready',
   'PATCH /kitchen/tickets/:id/prioritize | kitchen.item.start',

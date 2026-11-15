@@ -1233,9 +1233,22 @@ export class ReportsService {
         startedAt: true,
         readyAt: true,
         deliveredAt: true,
+        readyHow: true,
         kitchenStation: { select: { name: true } },
       },
     });
+
+    // Pronto pelo tempo (15/11/2026): a media de preparo e o tempo de cozinha
+    // medido, entao so conta o pronto que a cozinha deu (`KITCHEN`) e o de
+    // antes da coluna (NULL, legado). O pronto confirmado pelo tempo
+    // (`TIME_CONFIRMED`) e o marcado antes do tempo (`EARLY`) dizem quando
+    // alguem confirmou, nao quando a comida ficou pronta: ficam fora das duas
+    // medias do pronto e aparecem so em `readyHowCounts`. A entrega
+    // (`deliveredAt`) e um toque proprio e segue contando todas.
+    const kitchenTimed = tickets.filter(
+      (ticket) =>
+        (ticket.readyHow ?? null) === null || ticket.readyHow === 'KITCHEN',
+    );
 
     // Creation cohort, observed only through the selected period's end.
     const observedUntil = new Date(
@@ -1262,15 +1275,32 @@ export class ReportsService {
       };
     };
     const prep = timing(
-      tickets.map((ticket) =>
+      kitchenTimed.map((ticket) =>
         diff(eventWithin(ticket.readyAt), ticket.startedAt),
       ),
     );
     const toReady = timing(
-      tickets.map((ticket) =>
+      kitchenTimed.map((ticket) =>
         diff(eventWithin(ticket.readyAt), ticket.createdAt),
       ),
     );
+    // O tamanho de cada amostra do pronto, entre as comandas que ficaram
+    // prontas dentro da janela observada: comanda ainda em preparo tem
+    // `readyHow` NULL e nao e "legado".
+    const readyHowCounts = {
+      kitchen: 0,
+      timeConfirmed: 0,
+      early: 0,
+      legacy: 0,
+    };
+    for (const ticket of tickets) {
+      if (!eventWithin(ticket.readyAt)) continue;
+      if (ticket.readyHow === 'KITCHEN') readyHowCounts.kitchen += 1;
+      else if (ticket.readyHow === 'TIME_CONFIRMED')
+        readyHowCounts.timeConfirmed += 1;
+      else if (ticket.readyHow === 'EARLY') readyHowCounts.early += 1;
+      else if ((ticket.readyHow ?? null) === null) readyHowCounts.legacy += 1;
+    }
     const toDeliver = timing(
       tickets.map((ticket) =>
         diff(eventWithin(ticket.deliveredAt), ticket.createdAt),
@@ -1302,6 +1332,7 @@ export class ReportsService {
         toDeliverSampleCount: toDeliver.sampleCount,
         toDeliverExcludedCount: toDeliver.excludedCount,
       },
+      readyHowCounts,
       stations: [...byStation.entries()].map(([station, values]) => {
         const sample = timing(values);
         return {

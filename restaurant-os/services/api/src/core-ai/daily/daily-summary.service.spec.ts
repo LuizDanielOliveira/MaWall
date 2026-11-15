@@ -119,6 +119,79 @@ describe('DailySummaryService read/refresh contract', () => {
     expect(compute).toHaveBeenCalledWith(tenantId, branchId, now);
   });
 
+  // Pronto pelo tempo (15/11/2026): todo item pronto conta como feito, mas o
+  // preparo medio e tempo de cozinha medido. So entra o item cuja comanda a
+  // cozinha deu pronta (`KITCHEN`), a de antes da coluna (NULL) e o item sem
+  // comanda (legado); o confirmado pelo tempo e o marcado antes ficam fora.
+  it('preparo medio conta o pronto NULL e o KITCHEN; o EARLY e o TIME_CONFIRMED ficam fora, mas contam como feitos', async () => {
+    const minutosAntes = (minutos: number) =>
+      new Date(now.getTime() - minutos * 60_000);
+    const item = (minutos: number, readyHows: Array<string | null>) => ({
+      startedAt: minutosAntes(60),
+      readyAt: minutosAntes(60 - minutos),
+      kitchenTicketItems: readyHows.map((readyHow) => ({
+        kitchenTicket: { readyHow },
+      })),
+    });
+    const orderItemFindMany = jest.fn().mockResolvedValue([
+      item(10, []), // item sem comanda: legado
+      item(14, ['KITCHEN']),
+      item(12, [null]),
+      item(2, ['EARLY']),
+      item(45, ['TIME_CONFIRMED']),
+    ]);
+    const prisma = {
+      branch: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: branchId,
+          tenantId,
+          locale: 'pt-BR',
+          currency: 'BRL',
+          timezone: 'America/Sao_Paulo',
+        }),
+      },
+      tableSession: { findMany: jest.fn().mockResolvedValue([]) },
+      orderItem: { findMany: orderItemFindMany },
+      aiDecisionLog: { count: jest.fn().mockResolvedValue(0) },
+      aiFeedback: { groupBy: jest.fn().mockResolvedValue([]) },
+      aiPromptLog: {
+        aggregate: jest.fn().mockResolvedValue({
+          _sum: { costCents: null },
+          _count: { _all: 0 },
+        }),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      aiInsight: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'daily' }),
+      },
+    };
+    const service = new DailySummaryService(
+      prisma as never,
+      { getProfile: jest.fn().mockResolvedValue(null) } as never,
+      { evaluate: jest.fn().mockResolvedValue(null) } as never,
+      { enabled: false } as never,
+    );
+
+    const result = await service.computeAndStore(tenantId, branchId, now);
+
+    // A consulta continua trazendo todo item pronto do dia, com a comanda.
+    expect(orderItemFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ tenantId, branchId }) as unknown,
+        select: expect.objectContaining({
+          kitchenTicketItems: {
+            select: { kitchenTicket: { select: { readyHow: true } } },
+          },
+        }) as unknown,
+      }),
+    );
+    expect(result.operation.itemsMade).toBe(5);
+    // (10 + 14 + 12) / 3 = 12. Com o EARLY e o TIME_CONFIRMED dentro,
+    // (10 + 14 + 12 + 2 + 45) / 5 = 16,6, ou seja, 17.
+    expect(result.operation.avgPrepMin).toBe(12);
+  });
+
   it('rejects provider prose that introduces an unsupported figure', () => {
     const grounded = summary();
     expect(dailyNarrativeIsGrounded(grounded.narrative, grounded)).toBe(true);

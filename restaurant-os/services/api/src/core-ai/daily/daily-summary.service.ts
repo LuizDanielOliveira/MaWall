@@ -84,7 +84,14 @@ export class DailySummaryService {
           cancelledAt: null,
           readyAt: { gte: dayStart, lte: now },
         },
-        select: { startedAt: true, readyAt: true },
+        select: {
+          startedAt: true,
+          readyAt: true,
+          // Pronto pelo tempo: como a comanda do item ficou pronta.
+          kitchenTicketItems: {
+            select: { kitchenTicket: { select: { readyHow: true } } },
+          },
+        },
       }),
       this.prisma.aiDecisionLog.count({
         where: { tenantId, branchId, createdAt: { gte: dayStart, lte: now } },
@@ -137,10 +144,21 @@ export class DailySummaryService {
       }
     }
 
+    // Pronto pelo tempo (15/11/2026): todo item pronto conta como feito
+    // (`itemsMade`), mas o preparo medio e tempo de cozinha medido, entao so
+    // conta o item cuja comanda a cozinha deu pronta (`KITCHEN`) ou de antes
+    // da coluna (NULL). O confirmado pelo tempo (`TIME_CONFIRMED`) e o
+    // marcado antes (`EARLY`) dizem quando alguem confirmou, nao quando a
+    // comida ficou pronta. Item sem comanda (legado) conta.
     let prepTotal = 0;
     let prepCount = 0;
     for (const it of items) {
-      if (it.startedAt && it.readyAt) {
+      const kitchenTimed = it.kitchenTicketItems.every(
+        (link) =>
+          link.kitchenTicket.readyHow === null ||
+          link.kitchenTicket.readyHow === 'KITCHEN',
+      );
+      if (kitchenTimed && it.startedAt && it.readyAt) {
         prepTotal += (it.readyAt.getTime() - it.startedAt.getTime()) / 60_000;
         prepCount += 1;
       }

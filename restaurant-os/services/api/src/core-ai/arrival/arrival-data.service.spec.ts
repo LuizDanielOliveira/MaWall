@@ -162,12 +162,48 @@ function fakePrisma(seed: Seed) {
           return Promise.resolve(
             statusIn(args.where).includes('OPEN')
               ? (seed.activeTickets ?? [])
-              : (seed.finishedTickets ?? []),
+              : (seed.finishedTickets ?? []).filter((row) =>
+                  passaNoPronto(args.where, row),
+                ),
           );
         }),
       },
     },
   };
+}
+
+/**
+ * Pronto pelo tempo (15/11/2026): o filtro de `readyHow` como o Postgres o
+ * aplica. `{ readyHow: null }` casa so o NULL; o valor literal casa so ele; e
+ * `{ not: x }` / `{ in: [...] }` NUNCA casam o NULL (no SQL, `NULL <> x` nao
+ * e verdadeiro). Linha sem o campo (as sementes de antes) e NULL, o legado.
+ */
+function passaNoPronto(where: Record<string, unknown>, row: unknown): boolean {
+  const readyHow =
+    (row as { readyHow?: string | null } | null)?.readyHow ?? null;
+  const casa = (clausula: unknown): boolean => {
+    if (clausula === null) return readyHow === null;
+    if (typeof clausula === 'string') return readyHow === clausula;
+    if (clausula && typeof clausula === 'object') {
+      const filtro = clausula as { not?: unknown; in?: unknown[] };
+      if ('not' in filtro) {
+        return readyHow !== null && readyHow !== filtro.not;
+      }
+      if (Array.isArray(filtro.in)) {
+        return readyHow !== null && filtro.in.includes(readyHow);
+      }
+    }
+    return true;
+  };
+  if ('readyHow' in where && !casa(where.readyHow)) return false;
+  const ou = where.OR as Array<Record<string, unknown>> | undefined;
+  if (
+    Array.isArray(ou) &&
+    !ou.some((ramo) => !('readyHow' in ramo) || casa(ramo.readyHow))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 /** A semente vira a linha que `readCourierRunStates` le (Entregas V3, 5.1). */
@@ -443,6 +479,72 @@ describe('ArrivalDataService — prontidao da parada', () => {
     });
     // Duas comandas a frente x 8 min medidos / paralelismo 2 = 8 min de fila,
     // depois 10 min de regra: 12:00 (minuto) + 18 = 12:18.
+    expect(snapshot.stops[0].readyAt).toBe('2026-09-26T12:18:00.000Z');
+  });
+
+  it('pronto pelo tempo: a media por estacao conta o pronto NULL (legado) e o KITCHEN; o EARLY e o TIME_CONFIRMED ficam fora', async () => {
+    const pronta = (readyHow: string | null, minutos: number) => ({
+      ...ticket('READY', {
+        stationId: 'st-forno',
+        startedAt: at(-60),
+        readyAt: at(-60 + minutos),
+      }),
+      readyHow,
+      items: [],
+    });
+    const { snapshot, prisma } = await load({
+      stations: [{ id: 'st-forno' }],
+      activeTickets: [
+        {
+          orderId: 'order-x',
+          kitchenStationId: 'st-forno',
+          createdAt: at(-15),
+        },
+        {
+          orderId: 'order-y',
+          kitchenStationId: 'st-forno',
+          createdAt: at(-12),
+        },
+      ],
+      // 8 min medidos pela cozinha (legado e KITCHEN). O EARLY de 1 min e o
+      // TIME_CONFIRMED de 1 min, se entrassem, puxariam a media para 4,5.
+      finishedTickets: [
+        pronta(null, 8),
+        pronta('KITCHEN', 8),
+        pronta(null, 8),
+        pronta('EARLY', 1),
+        pronta('TIME_CONFIRMED', 1),
+        pronta('EARLY', 1),
+      ],
+      stops: [
+        deliveryRow(
+          'a',
+          {},
+          {
+            items: [item('a-i1', { stationId: 'st-forno', prepMinutes: 10 })],
+            kitchenTickets: [
+              ticket('OPEN', { stationId: 'st-forno', createdAt: at(-10) }),
+            ],
+          },
+        ),
+      ],
+    });
+
+    // A consulta da amostra pede o pronto da cozinha e o legado por `OR`,
+    // nunca por `{ not: ... }` (que deixaria o NULL de fora no SQL).
+    const amostra = prisma.kitchenTicket.findMany.mock.calls
+      .map(([args]) => args.where)
+      .find((where) =>
+        ((where.status as { in?: unknown[] } | undefined)?.in ?? []).includes(
+          'READY',
+        ),
+      );
+    expect(amostra?.OR).toEqual([{ readyHow: null }, { readyHow: 'KITCHEN' }]);
+    expect(amostra).not.toHaveProperty('readyHow');
+
+    // Mesma conta da fila com 8 min medidos: 2 x 8 / 2 = 8 de fila + 10 de
+    // regra = 12:18. Com o EARLY e o TIME_CONFIRMED dentro, a media cairia
+    // para 4,5 e a fila encolheria: a hora sairia antes de 12:18.
     expect(snapshot.stops[0].readyAt).toBe('2026-09-26T12:18:00.000Z');
   });
 

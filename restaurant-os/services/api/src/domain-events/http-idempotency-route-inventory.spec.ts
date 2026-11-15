@@ -576,7 +576,18 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Juncao de 14/11/2026 (main com o envio do cardapio da 99Food): 445 + 1 =
   // 446 em `total`, 350 + 1 = 351 em `required`, 95 em `explicitSkip`; sha
   // repinado na juncao.
-  total: 447,
+  // +3 em `total` e `required` (15/11/2026, pronto pelo tempo): as acoes do
+  // pronto na Tela de Tudo, `OrderReadyController`, todas `execution: 'http'`
+  // (o recibo, o pronto, a trilha e o comando ao parceiro commitam juntos):
+  // `PATCH /kitchen/orders/:orderId/ready` (`order-ready.confirm`, lista de
+  // comandas sem ordem), `PATCH /kitchen/orders/:orderId/snooze`
+  // (`order-ready.snooze`) e `PATCH /kitchen/orders/:orderId/snooze/undo`
+  // (`order-ready.undo-snooze`, do `@RequireTransactionalMutations` da
+  // classe). 447 + 3 = 450, 352 + 3 = 355; sha repinado na fronteira da onda,
+  // com o codigo congelado. Medido: tirando so as 3 linhas do
+  // `OrderReadyController` da lista, o sha volta ao anterior (269f5b3b...),
+  // entao a mudanca e exatamente essas 3 rotas.
+  total: 450,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -643,11 +654,13 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // merchant/menu-upload); 444 + 1 = 445 em `total`; sha repinado.
   // 99Food (14/11/2026): +1 required (POST integrations/ninetynine-food/
   // connections, conexao gerenciada); 446 + 1 = 447 em `total`; sha repinado.
-  required: 352,
+  // Pronto pelo tempo (15/11/2026): +3 required (confirmar, +5 e desfazer o
+  // +5 da Tela de Tudo); 352 + 3 = 355; sha repinado.
+  required: 355,
   explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '269f5b3b7c3ab0c3cb6c8f18009d3ed2d4f6df6ce33424947a2b245c376b952e',
+  sha256: 'af6ea29204e1872cd60d6e69ef1162f1ff9f10c47c3402f49e05271ebf18fab9',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -1049,6 +1062,8 @@ const MANDATED_OPERATIONAL_CONTROLLERS = new Set([
   'CashRegistersController',
   'HandoffController',
   'KitchenController',
+  // Pronto pelo tempo (15/11/2026): o confirmar e o +5 da Tela de Tudo.
+  'OrderReadyController',
   'PublicOrderInboxController',
   'PurchaseOrdersController',
   'ShiftsController',
@@ -1225,6 +1240,32 @@ describe('HTTP idempotency route inventory', () => {
       const route = unsafe.find((entry) => entry.route === path);
       expect(route).toMatchObject({
         controller: 'IntegrationProductLinksController',
+        handler,
+        required: { scope, receiptVersion: 1, execution: 'http' },
+      });
+      expect(route?.skip).toBeNull();
+    }
+  });
+
+  it('wraps the ready actions of the Tudo screen in one HTTP receipt each', () => {
+    // Pronto pelo tempo (15/11/2026): o pronto, a trilha e o readyToPickup do
+    // iFood commitam com o recibo; o duplo toque devolve o mesmo resultado.
+    for (const [path, handler, scope] of [
+      [
+        'PATCH /kitchen/orders/:orderId/ready',
+        'confirm',
+        'order-ready.confirm',
+      ],
+      ['PATCH /kitchen/orders/:orderId/snooze', 'snooze', 'order-ready.snooze'],
+      [
+        'PATCH /kitchen/orders/:orderId/snooze/undo',
+        'undoSnooze',
+        'order-ready.undo-snooze',
+      ],
+    ] as const) {
+      const route = unsafe.find((entry) => entry.route === path);
+      expect(route).toMatchObject({
+        controller: 'OrderReadyController',
         handler,
         required: { scope, receiptVersion: 1, execution: 'http' },
       });

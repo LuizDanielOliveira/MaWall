@@ -1313,6 +1313,7 @@ function processEnvironment(databaseUrl, redis) {
     CONSOLIDATION_MONITOR_ENABLED: 'false',
     INITIATIVE_MONITOR_ENABLED: 'false',
     INITIATIVE_ROLLOUT_ENABLED: 'false',
+    READY_OVERDUE_SCAN_ENABLED: 'false',
     KAFKA_ENABLED: 'false',
     AI_MODE: 'off',
     AUTOPILOT_ENABLED: 'false',

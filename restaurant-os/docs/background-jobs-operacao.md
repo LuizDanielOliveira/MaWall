@@ -14,7 +14,11 @@ O registro contém onze definições de job. Dez são executáveis neste corte:
 - `integration.sync`: processa sincronizações PDV/fiscal pendentes;
 - `sinapse.pattern.refresh`: executa o ciclo completo de padrões por filial;
 - `sinapse.outcome.evaluate`: avalia outcomes maduros e recupera ações órfãs;
-- `sinapse.consolidation.run`: consolida memória e hipóteses por filial.
+- `sinapse.consolidation.run`: consolida memória e hipóteses por filial;
+- `kitchen.ready-overdue.scan` (pronto pelo tempo, 15/11/2026): avisa na
+  Central o pedido que passou do prazo sem ninguém confirmar o pronto, e fecha
+  o aviso quando ele fica pronto. Nunca escreve status (ver a seção
+  "Vigia do pronto vencido").
 
 `sinapse.initiative.scan` é a nona definição. Ela está apenas catalogada para
 reservar identidade, prioridade e telemetria: o processor recusa sua execução,
@@ -176,6 +180,8 @@ provada para replay histórico.
 | `LOAD_MONITOR_INTERVAL_MS`                  |         `15000` | intervalo da captura de carga                                       |
 | `ALERTS_ENGINE_ENABLED`                     |          `auto` | kill switch da varredura de alertas                                 |
 | `ALERTS_ENGINE_INTERVAL_MS`                 |         `60000` | intervalo da varredura de alertas                                   |
+| `READY_OVERDUE_SCAN_ENABLED`                |          `auto` | kill switch do vigia do pronto vencido (`false` desliga)            |
+| `READY_OVERDUE_SCAN_INTERVAL_MS`            |         `30000` | intervalo do vigia do pronto vencido (10 s a 5 min)                 |
 | `PATTERN_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`                   |
 | `PATTERN_MONITOR_INTERVAL_MS`               |       `1800000` | intervalo do ciclo de padrões                                       |
 | `OUTCOME_MONITOR_ENABLED`                   |          `auto` | fila: agenda somente quando explicitamente `true`                   |
@@ -418,6 +424,64 @@ pnpm --filter api start:worker:dev
 Sem essa variável e sem `REDIS_URL`, development/test mantêm os timers locais
 para não bloquear o fluxo de trabalho. Esse fallback é recusado em produção.
 
+## Vigia do pronto vencido (`kitchen.ready-overdue.scan`)
+
+Pronto pelo tempo (15/11/2026, S6). Cada comanda de canal, balcão (quando a
+filial liga "Balcão também") ou entrega nasce com o prazo da loja congelado
+(`KitchenTicket.readyDeadlineAt`). O vigia acha o pedido cujo prazo, mais a
+folga escolhida em Configurações > Produção ("Avisar o gerente na Central
+quando ninguém confirmar": no fim do prazo, 5 ou 10 min depois, ou não avisar),
+passou sem ninguém confirmar o pronto, e abre o aviso `ORDER_READY_OVERDUE`
+("Passou do prazo sem confirmar o pronto") na Central, módulo Cozinha.
+
+| Item           | Valor                                                        |
+| -------------- | ------------------------------------------------------------ |
+| Scheduler      | `kitchen-ready-overdue-scan-v1`, lane crítica, prioridade 12 |
+| Intervalo      | `READY_OVERDUE_SCAN_INTERVAL_MS` (30 s; aceita 10 s a 5 min) |
+| Kill switch    | `READY_OVERDUE_SCAN_ENABLED` (`auto` liga; `false` desliga)  |
+| Concorrência   | lease PostgreSQL por nome; sem watermark                     |
+| DLQ            | `SELF_SUPERSEDING`: o tique seguinte relê tudo               |
+| Timer inline   | só development/test sem fila, escopo `ready-overdue-inline`  |
+| Escrita        | só `OperationalAlert`; nunca pedido, comanda ou item         |
+
+**O que um tique faz:**
+
+1. Duas leituras globais em SQL cru (exceção declarada, como as varreduras de
+   canal): a eleição das comandas vivas vencidas (quem governa é a cozinha; o
+   bar só sem cozinha viva; uma comanda viva sem prazo tira o pedido) e os
+   avisos `ORDER_READY_OVERDUE` abertos de qualquer filial. Teto de 500 cada.
+2. Por filial, na união das duas listas, transações curtas (até 20 pedidos),
+   com `lock_timeout` de 500 ms e a lease conferida antes de qualquer efeito.
+3. Cada pedido é travado em `FOR SHARE SKIP LOCKED`. Se estiver travado, o
+   confirmar (ou o KDS) está gravando e o núcleo do pronto fecha o aviso na
+   mesma transação dele: o vigia não cria nem fecha nada ali. Se não, relê o
+   pedido, o vínculo do parceiro e as comandas vivas e decide pela regra única
+   (`readyOverdueVerdict`, a mesma que a Central usa para dizer se a causa
+   continua ativa).
+4. Depois do commit publica só o que mudou: aviso novo ou que subiu de
+   gravidade (WARNING; CRITICAL depois do mesmo intervalo entre "Pedido
+   atrasado após" e o limite crítico), e os avisos fechados.
+
+**O que fecha o aviso:** o pronto confirmado (na mesma transação do núcleo da
+cozinha), pedido pronto, entregue ou cancelado, CON/CAN do parceiro, nenhuma
+comanda viva, comanda viva sem prazo, a folga que ainda não chegou depois de
+uma mudança de configuração, "Não avisar", ou os alertas operacionais da filial
+desligados. Um aviso nunca fecha por ter ficado fora da lista: com o teto
+atingido, o que sobrou entra no tique seguinte.
+
+**O que o vigia nunca faz:** escrever status de pedido, comanda ou item; avisar
+o parceiro; liberar o Despachar. Virar pronto sozinho chamaria o cliente e o
+entregador sem a comida. As provas: o proxy do spec unitário (lança em
+qualquer escrita fora de `operationalAlert`), a foto do banco no spec com banco
+e a canária da prova entre processos (pedido e comanda iguais antes e depois).
+
+**Diagnóstico:** o resultado do job traz `elected`, `openAlerts`, `branches`,
+`raised`, `updated`, `unchanged`, `resolved`, `skippedLocked`,
+`failedBranches`, `limitReached` e `stopped`. Uma filial que falha não derruba
+as outras (`ready_overdue_branch_failed` no log, sem dado); o job só falha
+quando todas falharam ou a lease se perdeu. `skippedLocked` alto e persistente
+indica transação longa segurando pedidos: medir `pg_stat_activity`.
+
 ## Prova automatizada entre processos
 
 O CI executa, depois do build:
@@ -434,6 +498,11 @@ Consolidation e Pattern; neste último, injeta uma lease fantasma, confirma a pr
 coalescência e reentra o mesmo job para provar espera limitada, execução e
 watermark durável. Não há mock de Redis nem consumer no processo coordenador.
 Se consumo, recuperação, watermark ou limpeza não concluírem, o comando falha.
+A prova também enfileira um ciclo de `kitchen.ready-overdue.scan` na lane
+crítica e exige que ele EXECUTE sem cair na DLQ (um assunto fora de
+`BACKGROUND_SYSTEM_SCOPE_SUBJECTS` reprovaria aqui), com uma canária de pedido
+vencido: exatamente um aviso aberto, e o pedido e a comanda iguais antes e
+depois.
 
 O script não inicia Docker. Localmente ele exige PostgreSQL e Redis já
 disponíveis em loopback; no GitHub Actions esses serviços são efêmeros. A limpeza
