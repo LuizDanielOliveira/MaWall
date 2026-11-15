@@ -691,15 +691,15 @@ function buildHarness(
           options.dispatchFacts
             ? options.dispatchFacts.policy
             : options.killSwitchPolicy === undefined
-            ? {
-                authorityMode: 'ASSISTED_WRITE',
-                ownsOrderLifecycle: false,
-                ownsStockEffects: false,
-                ownsKitchenTickets: false,
-                ownsBilling: false,
-                ownsFiscal: false,
-              }
-            : options.killSwitchPolicy,
+              ? {
+                  authorityMode: 'ASSISTED_WRITE',
+                  ownsOrderLifecycle: false,
+                  ownsStockEffects: false,
+                  ownsKitchenTickets: false,
+                  ownsBilling: false,
+                  ownsFiscal: false,
+                }
+              : options.killSwitchPolicy,
         ),
       ),
     },
