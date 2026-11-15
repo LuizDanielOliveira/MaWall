@@ -134,7 +134,7 @@ const enUSIntegrations: IntegrationsResource = {
           "Review the tax integration and features available to your store.",
         csvBody: "Import data from your system using a file.",
         ninetyNineFoodBody:
-          "Receive 99Food orders in MaWall. In homologation: orders arrive and are recorded, but do not become sales yet.",
+          "Receive, accept and dispatch 99Food orders in MaWall. The connection uses the MaWall app: the store only authorizes it.",
         configure: "Set up iFood",
         open: "Open integration",
         paymentAction: "Set up payments",
@@ -1429,6 +1429,9 @@ const enUSIntegrations: IntegrationsResource = {
         title: "No connection configured",
         body: "Start with the fixture to validate the flow without committing productive capacity.",
         cta: "Set up the first connection",
+        ninetyNineFoodBody:
+          "Connect 99Food in one click. Then, in the Store tab, generate the link for the store admin to authorize.",
+        ninetyNineFoodCta: "Connect 99Food",
       },
       detail: {
         shadowReadOnly: "shadow, read only",
@@ -1573,6 +1576,14 @@ const enUSIntegrations: IntegrationsResource = {
             "Mirror of marketplace orders through the Merchant API. It does not accept, dispatch or cancel orders on iFood.",
           readiness:
             "Use the credentials of the application authorized for this store. Saving prepares the connection; operation depends on the readiness checks below.",
+        },
+        ninetyNineFood: {
+          title: "99Food",
+          badge: "Orders",
+          description:
+            "99Food orders in MaWall: accept, dispatch, cancel and close the store from the panel.",
+          readiness:
+            "Uses the MaWall app. After connecting, the store admin authorizes it through the link in the Store tab.",
         },
       },
       health: {

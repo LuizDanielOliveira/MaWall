@@ -198,6 +198,13 @@ const providerPresentationKeys: Record<
     readinessKey: "integrations.center.providers.ifood.readiness",
     icon: Store,
   },
+  "ninetynine-food": {
+    titleKey: "integrations.center.providers.ninetyNineFood.title",
+    badgeKey: "integrations.center.providers.ninetyNineFood.badge",
+    descriptionKey: "integrations.center.providers.ninetyNineFood.description",
+    readinessKey: "integrations.center.providers.ninetyNineFood.readiness",
+    icon: Store,
+  },
 };
 
 export function IntegrationManagementCenter({
@@ -969,12 +976,15 @@ export function IntegrationManagementCenter({
 
       {/* The read-only diagnosis remains useful when the write-gated connection
           list is unavailable. It never offers actions without a selected row. */}
-      {!selected && (!lens.activeBrandId || lensConnection) && (
-        <IntegrationReadinessPanel
-          token={token as string}
-          connectionPublicId={lensConnection?.publicId}
-        />
-      )}
+      {/* A prontidao e do iFood: nao aparece na pagina da 99Food. */}
+      {!selected &&
+        providerFilter !== "ninetynine-food" &&
+        (!lens.activeBrandId || lensConnection) && (
+          <IntegrationReadinessPanel
+            token={token as string}
+            connectionPublicId={lensConnection?.publicId}
+          />
+        )}
 
       <div
         className="integration-head"
@@ -1076,9 +1086,20 @@ export function IntegrationManagementCenter({
         <section className="integration-empty">
           <PlugZap size={32} aria-hidden="true" />
           <h2>{t("integrations.center.empty.title")}</h2>
-          <p>{t("integrations.center.empty.body")}</p>
+          <p>
+            {t(
+              providerFilter === "ninetynine-food"
+                ? "integrations.center.empty.ninetyNineFoodBody"
+                : "integrations.center.empty.body",
+            )}
+          </p>
           <button className="cust-primary" onClick={openWizard}>
-            <Plus size={15} /> {t("integrations.center.empty.cta")}
+            <Plus size={15} />{" "}
+            {t(
+              providerFilter === "ninetynine-food"
+                ? "integrations.center.empty.ninetyNineFoodCta"
+                : "integrations.center.empty.cta",
+            )}
           </button>
         </section>
       ) : (
@@ -2156,18 +2177,21 @@ function ConnectionWizard({
               }
             />
           </label>
-          <label>
-            {t("integrations.center.wizard.externalRef")}
-            <input
-              value={draft.externalAccountRef}
-              onChange={(event) =>
-                onDraft({ ...draft, externalAccountRef: event.target.value })
-              }
-              placeholder={t(
-                "integrations.center.wizard.externalRefPlaceholder",
-              )}
-            />
-          </label>
+          {/* 99Food pelo app do MaWall: nada a digitar. */}
+          {!ninetyNineManagedHere && (
+            <label>
+              {t("integrations.center.wizard.externalRef")}
+              <input
+                value={draft.externalAccountRef}
+                onChange={(event) =>
+                  onDraft({ ...draft, externalAccountRef: event.target.value })
+                }
+                placeholder={t(
+                  "integrations.center.wizard.externalRefPlaceholder",
+                )}
+              />
+            </label>
+          )}
           {draft.provider === "csv-br-pos" && (
             <label>
               {t("integrations.center.wizard.sourceRefLabel")}
