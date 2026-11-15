@@ -4,6 +4,8 @@ import {
   entryInMenuOrder,
   itemInMenuOrder,
   itemInMenuOrderKeepingModifier,
+  MENU_ORDER_MODIFIERS,
+  MENU_ORDER_PRODUCT_INCLUDE,
   orderItemsInMenuOrder,
   resolvedModifiersInMenuOrder,
 } from './order-item-modifiers-menu-order';
@@ -16,11 +18,31 @@ import {
  */
 const MESMA_HORA = new Date('2026-11-14T23:34:00.000Z');
 
-/** Os passos do produto, embaralhados: a posicao vem do `sortOrder`. */
+const VINCULO = new Date('2026-10-01T12:00:00.000Z');
+
+/**
+ * Os passos do produto como `MENU_ORDER_PRODUCT_INCLUDE` os traz, embaralhados:
+ * a posicao vem do `sortOrder`.
+ */
 const passos = [
-  { modifierGroupId: 'segunda-sabores', sortOrder: 2 },
-  { modifierGroupId: 'primeira-sabores', sortOrder: 0 },
-  { modifierGroupId: 'primeira-borda', sortOrder: 1 },
+  {
+    id: 'vinculo-3',
+    modifierGroupId: 'segunda-sabores',
+    sortOrder: 2,
+    createdAt: VINCULO,
+  },
+  {
+    id: 'vinculo-1',
+    modifierGroupId: 'primeira-sabores',
+    sortOrder: 0,
+    createdAt: VINCULO,
+  },
+  {
+    id: 'vinculo-2',
+    modifierGroupId: 'primeira-borda',
+    sortOrder: 1,
+    createdAt: VINCULO,
+  },
 ];
 
 const grupoDe: Record<string, string> = {
@@ -235,5 +257,108 @@ describe('chosenModifiersInMenuOrder', () => {
     expect(
       ordenadas.filter((r) => r.modifierId !== 'apagada').map((r) => r.name),
     ).toEqual(ORDEM_DO_CARDAPIO);
+  });
+});
+
+/**
+ * Dois passos na mesma posicao: o desempate e a data e o id do vinculo do
+ * passo, dados do produto. A lista do painel (que le as opcoes gravadas), a
+ * gravacao da venda (`resolvedModifiersInMenuOrder`) e a edicao do pedido
+ * (`chosenModifiersInMenuOrder`) saem na MESMA ordem, venha a lista de opcoes
+ * na ordem que vier.
+ */
+describe('passos empatados: a mesma ordem em toda leitura', () => {
+  // Todos no sortOrder 0 e vinculados juntos: decide o id do vinculo.
+  const empatados = [
+    {
+      id: 'vinculo-9',
+      modifierGroupId: 'primeira-sabores',
+      sortOrder: 0,
+      createdAt: VINCULO,
+    },
+    {
+      id: 'vinculo-2',
+      modifierGroupId: 'segunda-sabores',
+      sortOrder: 0,
+      createdAt: VINCULO,
+    },
+    {
+      id: 'vinculo-5',
+      modifierGroupId: 'primeira-borda',
+      sortOrder: 0,
+      createdAt: VINCULO,
+    },
+  ];
+  const PELO_VINCULO = ['Marguerita', 'Muçarela', 'Sem borda', 'Cala Catu'];
+
+  it('lista, gravacao e edicao do pedido concordam', () => {
+    const doBanco = itemDoBanco();
+    const item = {
+      ...doBanco,
+      product: { ...doBanco.product, modifierGroups: empatados },
+    };
+    const lido = nomes(itemInMenuOrder(item).modifiers);
+    const lidoAoContrario = nomes(
+      itemInMenuOrder({ ...item, modifiers: [...item.modifiers].reverse() })
+        .modifiers,
+    );
+
+    const posicaoDe = new Map(
+      item.modifiers.map((o) => [o.modifierId, o.modifier]),
+    );
+    const escolhas = item.modifiers.map((o) => ({
+      modifierId: o.modifierId,
+      name: o.nameSnapshot,
+    }));
+    const editado = chosenModifiersInMenuOrder(
+      [...escolhas].reverse(),
+      empatados,
+      posicaoDe,
+    ).map((r) => r.name);
+
+    const produto = empatados.map((passo) => ({
+      ...passo,
+      modifierGroup: {
+        modifiers: item.modifiers
+          .filter((o) => o.modifier.modifierGroupId === passo.modifierGroupId)
+          .map((o) => ({ id: o.modifierId, sortOrder: o.modifier.sortOrder })),
+      },
+    }));
+    const gravado = resolvedModifiersInMenuOrder(escolhas, produto).map(
+      (r) => r.name,
+    );
+
+    expect(lido).toEqual(PELO_VINCULO);
+    expect(lidoAoContrario).toEqual(PELO_VINCULO);
+    expect(editado).toEqual(PELO_VINCULO);
+    expect(gravado).toEqual(PELO_VINCULO);
+  });
+});
+
+/**
+ * Os specs das leituras (lista, mesa, conta) comparam o `include` com a
+ * propria constante: se alguem tirasse um campo daqui, nada falhava. Aqui a
+ * constante e comparada com o objeto LITERAL.
+ */
+describe('o que as leituras pedem ao banco', () => {
+  it('os passos do produto: id e data do vinculo, grupo e posicao', () => {
+    expect(MENU_ORDER_PRODUCT_INCLUDE).toStrictEqual({
+      modifierGroups: {
+        select: {
+          id: true,
+          modifierGroupId: true,
+          sortOrder: true,
+          createdAt: true,
+        },
+      },
+    });
+  });
+
+  it('as opcoes do item: o grupo e a posicao de cada uma', () => {
+    expect(MENU_ORDER_MODIFIERS).toStrictEqual({
+      include: {
+        modifier: { select: { modifierGroupId: true, sortOrder: true } },
+      },
+    });
   });
 });

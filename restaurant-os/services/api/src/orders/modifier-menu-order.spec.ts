@@ -1,4 +1,7 @@
-import { sortModifiersByMenu } from './modifier-menu-order';
+import {
+  sortModifiersByMenu,
+  type MenuGroupPosition,
+} from './modifier-menu-order';
 
 /**
  * A comanda do pedido de "2 Pizzas Clássicas + Coca-Cola" da Dom Vitorio
@@ -185,17 +188,15 @@ describe('sortModifiersByMenu', () => {
   });
 
   /**
-   * `ProductModifierGroup.sortOrder` nasce 0 por padrao: dois passos empatados
-   * existem de verdade. O desempate dependia da ordem em que o banco devolveu
-   * a lista `groups`, que nao e garantida.
+   * `ProductModifierGroup.sortOrder` nasce 0 por padrao, e a importacao de
+   * catalogo pode repetir numero: dois passos empatados existem de verdade. O
+   * desempate era a primeira aparicao do grupo na ordem antiga das opcoes, que
+   * muda de leitura para leitura (o recibo ordena as opcoes por `createdAt,
+   * id`; a comanda impressa e a cozinha nao ordenam): o recibo saia com os
+   * passos numa ordem e a comanda em outra. Agora so o produto decide: a data
+   * do vinculo do passo, depois o id do vinculo, depois o `modifierGroupId`.
    */
   describe('dois passos com o mesmo sortOrder', () => {
-    const passos = [
-      { modifierGroupId: 'passo-z', sortOrder: 0 },
-      { modifierGroupId: 'passo-x', sortOrder: 1 },
-      { modifierGroupId: 'passo-y', sortOrder: 1 },
-      { modifierGroupId: 'passo-w', sortOrder: 2 },
-    ];
     const todasAsOrdens = <T>(lista: T[]): T[][] =>
       lista.length <= 1
         ? [lista]
@@ -204,35 +205,134 @@ describe('sortModifiersByMenu', () => {
               (resto) => [primeiro, ...resto],
             ),
           );
-    // Na ordem antiga, Y aparece antes de X; W aparece primeiro de todos, mas
-    // o sortOrder 2 dele manda (quem nao empata sai como antes).
+    const nomes = (lista: { nome: string }[]) =>
+      lista.map((o) => o.nome).join(' | ');
+    /** Toda ordem da lista `groups` com toda ordem das opcoes do item. */
+    const todosOsResultados = (
+      opcoes: ReturnType<typeof opcao>[],
+      passos: MenuGroupPosition[],
+    ) => {
+      const resultados = new Set<string>();
+      for (const ordemDosPassos of todasAsOrdens(passos)) {
+        for (const ordemDasOpcoes of todasAsOrdens(opcoes)) {
+          resultados.add(
+            nomes(sortModifiersByMenu(ordemDasOpcoes, ordemDosPassos)),
+          );
+        }
+      }
+      return [...resultados];
+    };
+
+    const VINCULO_0 = new Date('2026-09-30T12:00:00.000Z');
+    const VINCULO_1 = new Date('2026-10-01T12:00:00.000Z');
+    const VINCULO_2 = new Date('2026-10-02T12:00:00.000Z');
+    // A, B e X empatam no sortOrder 1. X foi vinculado depois (e o id dele e
+    // o menor: a data vem antes do id). A e B foram vinculados juntos: decide
+    // o id do vinculo, contra a ordem do modifierGroupId. W foi vinculado
+    // primeiro de todos, mas o sortOrder 2 dele manda.
+    const passos = [
+      {
+        modifierGroupId: 'passo-w',
+        sortOrder: 2,
+        createdAt: VINCULO_0,
+        id: 'vinculo-0',
+      },
+      {
+        modifierGroupId: 'passo-x',
+        sortOrder: 1,
+        createdAt: VINCULO_2,
+        id: 'vinculo-1',
+      },
+      {
+        modifierGroupId: 'passo-a',
+        sortOrder: 1,
+        createdAt: VINCULO_1,
+        id: 'vinculo-9',
+      },
+      {
+        modifierGroupId: 'passo-b',
+        sortOrder: 1,
+        createdAt: VINCULO_1,
+        id: 'vinculo-3',
+      },
+    ];
+    // Na ordem antiga, A aparece antes de X e X antes de B: a regra antiga
+    // dava A, X, B.
     const doBanco = [
       opcao('1', 'W', 'passo-w', 0),
-      opcao('2', 'Y segunda', 'passo-y', 1),
+      opcao('2', 'A segunda', 'passo-a', 1),
       opcao('3', 'X', 'passo-x', 0),
-      opcao('4', 'Y primeira', 'passo-y', 0),
-      opcao('5', 'Z', 'passo-z', 0),
+      opcao('4', 'A primeira', 'passo-a', 0),
+      opcao('5', 'B', 'passo-b', 0),
     ];
+    const ESPERADO = 'B | A primeira | A segunda | X | W';
 
-    it('o empate sai pela primeira aparicao do grupo na ordem antiga', () => {
-      expect(sortModifiersByMenu(doBanco, passos).map((o) => o.nome)).toEqual([
-        'Z',
-        'Y primeira',
-        'Y segunda',
-        'X',
-        'W',
-      ]);
+    it('o empate sai pela data do vinculo do passo e depois pelo id do vinculo', () => {
+      expect(nomes(sortModifiersByMenu(doBanco, passos))).toBe(ESPERADO);
     });
 
-    it('qualquer ordem da lista groups da o MESMO resultado', () => {
-      const resultados = new Set(
-        todasAsOrdens(passos).map((ordemDosPassos) =>
-          sortModifiersByMenu(doBanco, ordemDosPassos)
-            .map((o) => o.nome)
-            .join(' | '),
-        ),
-      );
-      expect([...resultados]).toEqual(['Z | Y primeira | Y segunda | X | W']);
+    it('qualquer ordem da lista groups e das opcoes do item da o MESMO resultado', () => {
+      expect(todosOsResultados(doBanco, passos)).toEqual([ESPERADO]);
+    });
+
+    it('nem a hora das opcoes muda a ordem dos passos', () => {
+      // O recibo ordena as opcoes por `createdAt`: B gravada primeiro e A
+      // primeira por ultimo nao podem trocar os passos de lugar.
+      const horas = [
+        '23:34:05',
+        '23:34:04',
+        '23:34:03',
+        '23:34:06',
+        '23:34:01',
+      ];
+      const comHora = doBanco.map((o, i) => ({
+        ...o,
+        createdAt: new Date(`2026-11-14T${horas[i]}.000Z`),
+      }));
+      expect(nomes(sortModifiersByMenu(comHora, passos))).toBe(ESPERADO);
+    });
+
+    it('a data do vinculo como texto da o mesmo resultado que a Date', () => {
+      const comTexto = passos.map((passo) => ({
+        ...passo,
+        createdAt: passo.createdAt.toISOString(),
+      }));
+      expect(nomes(sortModifiersByMenu(doBanco, comTexto))).toBe(ESPERADO);
+    });
+
+    it('sem data e sem id do vinculo, o empate sai pelo modifierGroupId', () => {
+      const semVinculo = [
+        { modifierGroupId: 'passo-c', sortOrder: 0 },
+        { modifierGroupId: 'passo-a', sortOrder: 0 },
+        { modifierGroupId: 'passo-b', sortOrder: 0 },
+      ];
+      const opcoes = [
+        opcao('1', 'C', 'passo-c', 0),
+        opcao('2', 'B', 'passo-b', 0),
+        opcao('3', 'A', 'passo-a', 0),
+      ];
+      expect(todosOsResultados(opcoes, semVinculo)).toEqual(['A | B | C']);
+    });
+
+    it('passo sem data ou sem id vai depois de quem tem, no mesmo degrau', () => {
+      const incompletos = [
+        // Sem data: depois de todos os que tem data.
+        { modifierGroupId: 'passo-a', sortOrder: 0, id: 'vinculo-1' },
+        {
+          modifierGroupId: 'passo-b',
+          sortOrder: 0,
+          createdAt: VINCULO_1,
+          id: 'vinculo-2',
+        },
+        // Mesma data de B, sem id: depois de B.
+        { modifierGroupId: 'passo-c', sortOrder: 0, createdAt: VINCULO_1 },
+      ];
+      const opcoes = [
+        opcao('1', 'A', 'passo-a', 0),
+        opcao('2', 'C', 'passo-c', 0),
+        opcao('3', 'B', 'passo-b', 0),
+      ];
+      expect(todosOsResultados(opcoes, incompletos)).toEqual(['B | C | A']);
     });
   });
 });

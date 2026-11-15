@@ -31,6 +31,7 @@ import {
   type MenuOrderedModifier,
   sortModifiersByMenu,
 } from '../orders/modifier-menu-order';
+import { MENU_ORDER_PRODUCT_INCLUDE } from '../orders/order-item-modifiers-menu-order';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -1704,10 +1705,10 @@ export class KitchenService {
                   id: true,
                   name: true,
                   preparationTimeMinutes: true,
-                  // Os passos na ordem do cardapio (`modifier-menu-order.ts`).
-                  modifierGroups: {
-                    select: { modifierGroupId: true, sortOrder: true },
-                  },
+                  // Os passos na ordem do cardapio (`modifier-menu-order.ts`),
+                  // com a data e o id do vinculo: no empate de passos a tela
+                  // sai igual a comanda impressa e ao recibo.
+                  ...MENU_ORDER_PRODUCT_INCLUDE,
                 },
               },
               modifiers: {

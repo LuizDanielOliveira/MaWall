@@ -9,12 +9,13 @@
  * outra.
  *
  * Estas leituras pedem so o MINIMO que a ordenacao precisa — os passos do
- * produto (`ProductModifierGroup`: grupo e posicao) e o grupo e a posicao de
- * cada opcao (`Modifier`) — e TIRAM esses campos de apoio da resposta depois
- * de ordenar. O contrato e o tamanho do que vai ao painel nao mudam: a lista
- * roda a cada evento de pedido, e um `product.modifierGroups` so com posicoes
- * enganaria quem o lesse como o `ProductModifierGroup` do painel (que traz o
- * `modifierGroup` inteiro).
+ * produto (`ProductModifierGroup`: grupo e posicao, e a data e o id do
+ * vinculo, que desempatam dois passos na mesma posicao do mesmo jeito em toda
+ * leitura) e o grupo e a posicao de cada opcao (`Modifier`) — e TIRAM esses
+ * campos de apoio da resposta depois de ordenar. O contrato e o tamanho do
+ * que vai ao painel nao mudam: a lista roda a cada evento de pedido, e um
+ * `product.modifierGroups` so com posicoes enganaria quem o lesse como o
+ * `ProductModifierGroup` do painel (que traz o `modifierGroup` inteiro).
  *
  * O detalhe e os pedidos da sessao ja devolviam o `modifier` inteiro em cada
  * opcao do item: ali ele FICA (`itemInMenuOrderKeepingModifier`), e sai so o
@@ -30,9 +31,19 @@ import {
   type MenuOrderedModifier,
 } from './modifier-menu-order';
 
-/** Os passos do produto, so com o que a ordenacao le. */
+/**
+ * Os passos do produto, so com o que a ordenacao le. A data e o id do vinculo
+ * desempatam dois passos com o mesmo `sortOrder` (`modifier-menu-order.ts`).
+ */
 export const MENU_ORDER_PRODUCT_INCLUDE = {
-  modifierGroups: { select: { modifierGroupId: true, sortOrder: true } },
+  modifierGroups: {
+    select: {
+      id: true,
+      modifierGroupId: true,
+      sortOrder: true,
+      createdAt: true,
+    },
+  },
 } as const;
 
 /** As opcoes do item com o grupo e a posicao de cada uma no cardapio. */

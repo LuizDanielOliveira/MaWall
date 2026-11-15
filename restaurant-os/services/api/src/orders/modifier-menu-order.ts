@@ -13,14 +13,24 @@
  * sempre juntas, em bloco: nunca se mistura opcao de um grupo com a de outro.
  *
  * "Ordem antiga" aqui e `createdAt` e depois a posicao em que a opcao chegou na
- * lista. As regras, em ordem:
+ * lista. Ela depende de como cada leitura busca as opcoes (o recibo ordena por
+ * `createdAt, id`; a comanda impressa e a tela da cozinha nao ordenam), entao
+ * so decide o que o cardapio nao tem como decidir. As regras, em ordem:
  *
  * 1. Passo do produto (grupo que esta nos `groups`): pela posicao do passo.
- *    Dois passos com o MESMO `sortOrder` (o padrao do banco e 0, entao o empate
- *    existe de verdade) desempatam pela primeira aparicao do grupo na ordem
- *    antiga das opcoes do item e, por fim, pelo `modifierGroupId`. Assim o
- *    resultado nao depende da ordem em que o banco devolveu `groups`, e quem
- *    nao empata sai exatamente como antes.
+ *    Dois passos com o MESMO `sortOrder` (o padrao do banco e 0, e a
+ *    importacao de catalogo pode repetir numero) desempatam SO por dados do
+ *    produto, iguais em toda leitura: quando o passo foi vinculado
+ *    (`ProductModifierGroup.createdAt`), depois o id do vinculo
+ *    (`ProductModifierGroup.id`) e por fim o `modifierGroupId`. Passo sem
+ *    data, ou sem id, vai depois de quem tem, no mesmo degrau. Antes o
+ *    desempate era a primeira aparicao do grupo na ordem antiga: no empate o
+ *    recibo saia com os passos numa ordem e a comanda impressa e a cozinha em
+ *    outra, e com todos os passos empatados o recibo voltava a ordem do uuid
+ *    das opcoes. O id do vinculo nao e escolha do dono, mas e fixo: todo
+ *    pedido do produto sai igual em toda tela e em todo papel (para escolher,
+ *    o dono numera os passos). Quem nao empata sai exatamente como antes, e a
+ *    ordem em que o banco devolveu `groups` nao muda nada.
  * 2. Fim da fila (grupo que saiu dos passos depois do pedido): depois de todos
  *    os passos, um bloco por grupo, na ordem da primeira aparicao do grupo na
  *    ordem antiga. O `Modifier.sortOrder` so vale DENTRO do bloco: comparar o
@@ -41,6 +51,10 @@
 export type MenuGroupPosition = {
   modifierGroupId: string;
   sortOrder: number;
+  /** Quando o passo entrou no produto (`ProductModifierGroup.createdAt`). */
+  createdAt?: Date | string | null;
+  /** O id do vinculo do passo (`ProductModifierGroup.id`). */
+  id?: string | null;
 };
 
 export type MenuOrderedModifier = {
@@ -74,6 +88,38 @@ function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** O lugar de um passo do produto, so com dados do produto. */
+type StepKey = {
+  groupId: string;
+  order: number;
+  linkedAt: number;
+  linkId: string | null;
+};
+
+/** Data do vinculo que nao veio, ou nao e valida, vai para o fim do degrau. */
+function linkedAtOf(value: Date | string | null | undefined): number {
+  if (!value) return LAST;
+  const time = value instanceof Date ? value.getTime() : Date.parse(value);
+  return Number.isFinite(time) ? time : LAST;
+}
+
+/** Id do vinculo que nao veio vai depois do que veio. */
+function compareLinkIds(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return compareIds(a, b);
+}
+
+function compareSteps(a: StepKey, b: StepKey): number {
+  return (
+    compareNumbers(a.order, b.order) ||
+    compareNumbers(a.linkedAt, b.linkedAt) ||
+    compareLinkIds(a.linkId, b.linkId) ||
+    compareIds(a.groupId, b.groupId)
+  );
+}
+
 export function sortModifiersByMenu<T extends MenuOrderedModifier>(
   modifiers: readonly T[],
   groups: readonly MenuGroupPosition[] | null | undefined,
@@ -99,26 +145,26 @@ export function sortModifiersByMenu<T extends MenuOrderedModifier>(
       }
     });
 
-  // Os passos do produto. Grupo repetido na lista fica com o menor sortOrder.
-  const stepOrder = new Map<string, number>();
+  // Os passos do produto, so pelos dados do produto: as opcoes do item nao
+  // entram aqui. Grupo repetido na lista (o banco nao deixa: o vinculo e unico
+  // por produto e grupo) fica com o lugar que vem antes.
+  const steps = new Map<string, StepKey>();
   for (const group of groups ?? []) {
-    const id = group.modifierGroupId;
-    if (!id) continue;
-    const order = rankOf(group.sortOrder);
-    const known = stepOrder.get(id);
-    if (known === undefined || order < known) stepOrder.set(id, order);
+    const groupId = group.modifierGroupId;
+    if (!groupId) continue;
+    const step: StepKey = {
+      groupId,
+      order: rankOf(group.sortOrder),
+      linkedAt: linkedAtOf(group.createdAt),
+      linkId: group.id || null,
+    };
+    const known = steps.get(groupId);
+    if (!known || compareSteps(step, known) < 0) steps.set(groupId, step);
   }
-  const orderOf = (id: string) => stepOrder.get(id) as number;
-  const seenOf = (id: string) => firstSeen.get(id) ?? LAST;
   const position = new Map<string, number>();
-  [...stepOrder.keys()]
-    .sort(
-      (a, b) =>
-        compareNumbers(orderOf(a), orderOf(b)) ||
-        compareNumbers(seenOf(a), seenOf(b)) ||
-        compareIds(a, b),
-    )
-    .forEach((id, index) => position.set(id, index));
+  [...steps.values()]
+    .sort(compareSteps)
+    .forEach((step, index) => position.set(step.groupId, index));
 
   // Um numero por bloco. Os passos: de 0 a P-1. O fim da fila: P mais a
   // primeira aparicao do grupo (menor que P+N). Sem grupo: P+N mais o lugar da
