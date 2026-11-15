@@ -12,6 +12,7 @@ import {
   OrderOrigin,
   OrderStatus,
   Prisma,
+  ProductType,
   StationType,
   TableStatus,
 } from '@prisma/client';
@@ -27,11 +28,10 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { ticketRealtimeRef } from '../realtime/realtime-refs';
 import { CHANNEL_LEFT_KITCHEN_STATUSES } from '../integrations/channel-left-kitchen';
 import {
-  type MenuGroupPosition,
-  type MenuOrderedModifier,
-  sortModifiersByMenu,
-} from '../orders/modifier-menu-order';
-import { MENU_ORDER_PRODUCT_INCLUDE } from '../orders/order-item-modifiers-menu-order';
+  itemInMenuOrder,
+  type ItemWithMenuSupport,
+  MENU_ORDER_PRODUCT_INCLUDE,
+} from '../orders/order-item-modifiers-menu-order';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -47,6 +47,33 @@ import {
 import { CHANNEL_ORDER_ORIGINS } from '../orders/channel-origin';
 
 type TicketScope = 'kitchen' | 'bar';
+
+/*
+ * A comanda como a tela de producao a recebe: `ticketInclude` le os passos do
+ * produto e a posicao e a data de cada opcao so para ordenar, e
+ * `withMenuOrderedModifiers` os tira depois. Tipos condicionais para que a
+ * comanda que nao traz itens (o teste que monta a linha pela metade) passe
+ * como esta.
+ */
+type ScreenModifier<M> = Omit<M, 'modifier' | 'createdAt'>;
+type ScreenProduct<P> = P extends { modifierGroups: unknown }
+  ? Omit<P, 'modifierGroups'>
+  : P;
+type ScreenOrderItem<I> = I extends {
+  modifiers: Array<infer M>;
+  product: infer P;
+}
+  ? Omit<I, 'modifiers' | 'product'> & {
+      modifiers: Array<ScreenModifier<M>>;
+      product: ScreenProduct<P>;
+    }
+  : I;
+type ScreenEntry<E> = E extends { orderItem: infer I }
+  ? Omit<E, 'orderItem'> & { orderItem: ScreenOrderItem<I> }
+  : E;
+type KitchenScreenTicket<T> = T extends { items: Array<infer E> }
+  ? Omit<T, 'items'> & { items: Array<ScreenEntry<E>> }
+  : T;
 
 @Injectable()
 export class KitchenService {
@@ -240,38 +267,47 @@ export class KitchenService {
    * As opcoes de cada item na ordem do cardapio, nao na do uuid: elas nascem
    * com o mesmo `createdAt` e a tela mostrava a 2a pizza antes da 1a
    * (`modifier-menu-order.ts`).
+   *
+   * Depois de ordenar, SAEM os campos lidos so para isso (15/11/2026): os
+   * passos do produto (`product.modifierGroups`) e, em cada opcao, a posicao
+   * (`modifier`) e o `createdAt`. E o mesmo corte de `itemInMenuOrder`
+   * (`order-item-modifiers-menu-order.ts`), mais o `createdAt`, que a lista
+   * de pedidos devolve e a comanda nunca devolveu. A resposta volta ao
+   * contrato de `KitchenTicketOrderItem` (ver `ticketInclude`): esta e a
+   * leitura mais quente da casa, e os passos de cada item quase dobravam o
+   * que o servidor serializava para 400 comandas de pizza.
    */
-  private withMenuOrderedModifiers<T>(ticket: T): T {
+  private withMenuOrderedModifiers<T>(ticket: T): KitchenScreenTicket<T> {
     const items = (ticket as { items?: unknown }).items;
-    if (!Array.isArray(items)) return ticket;
+    if (!Array.isArray(items)) return ticket as KitchenScreenTicket<T>;
     return {
       ...ticket,
       items: items.map((entry: unknown) => {
-        const orderItem = (entry as { orderItem?: Record<string, unknown> })
+        const orderItem = (entry as { orderItem?: ItemWithMenuSupport | null })
           .orderItem;
-        const modifiers = orderItem?.modifiers;
-        if (!orderItem || !Array.isArray(modifiers)) return entry;
-        const product = orderItem.product as
-          { modifierGroups?: MenuGroupPosition[] } | null | undefined;
+        if (!orderItem || !Array.isArray(orderItem.modifiers)) return entry;
+        const { modifiers, ...visible } = itemInMenuOrder(orderItem);
         return {
           ...(entry as object),
           orderItem: {
-            ...orderItem,
-            modifiers: sortModifiersByMenu(
-              modifiers as MenuOrderedModifier[],
-              product?.modifierGroups,
-            ),
+            ...visible,
+            modifiers: modifiers.map(({ createdAt: _createdAt, ...option }) => {
+              void _createdAt;
+              return option;
+            }),
           },
         };
       }),
-    };
+    } as KitchenScreenTicket<T>;
   }
 
-  /** Anexa o nome do garçom (waiterId -> User.name) sem precisar de relação. */
+  /**
+   * Anexa o nome do garçom (waiterId -> User.name) sem precisar de relação, e
+   * devolve cada comanda como a tela a recebe (`withMenuOrderedModifiers`).
+   */
   private async attachWaiterNames<
     T extends { order: { session: { waiterId: string | null } | null } | null },
-  >(tenantId: string, tickets: T[]): Promise<T[]> {
-    tickets = tickets.map((ticket) => this.withMenuOrderedModifiers(ticket));
+  >(tenantId: string, tickets: T[]): Promise<Array<KitchenScreenTicket<T>>> {
     const waiterIds = Array.from(
       new Set(
         tickets
@@ -279,7 +315,6 @@ export class KitchenService {
           .filter((id): id is string => Boolean(id)),
       ),
     );
-    if (waiterIds.length === 0) return tickets;
 
     const nameById = new Map<string, string>();
     for (let offset = 0; offset < waiterIds.length; offset += 250) {
@@ -297,7 +332,9 @@ export class KitchenService {
           nameById.get(session.waiterId) ?? null;
       }
     }
-    return tickets;
+    // A copia rasa de `withMenuOrderedModifiers` mantem o mesmo `order`: o
+    // nome do garcom gravado acima segue junto.
+    return tickets.map((ticket) => this.withMenuOrderedModifiers(ticket));
   }
 
   async findOne(user: JwtPayload, scope: TicketScope, ticketId: string) {
@@ -1371,7 +1408,13 @@ export class KitchenService {
         branchId: true,
         tableSessionId: true,
         status: true,
-        items: { select: { status: true } },
+        items: {
+          select: {
+            status: true,
+            kitchenStationId: true,
+            product: { select: { type: true } },
+          },
+        },
       },
     });
 
@@ -1394,9 +1437,33 @@ export class KitchenService {
     const isReadyOrDelivered = (status: OrderItemStatus) =>
       status === OrderItemStatus.READY || status === OrderItemStatus.DELIVERED;
 
-    const allReadyOrDelivered = activeItems.every((item) =>
-      isReadyOrDelivered(item.status),
+    /*
+     * O ITEM QUE NUNCA PASSA PELA COZINHA NAO SEGURA O PRONTO (15/11/2026).
+     *
+     * Sem praca e de produto SERVICE, ele nao ganha comanda, e nenhum toque da
+     * cozinha o alcanca. No pedido interno e no direto ele ja nasce DELIVERED
+     * no envio (`orders.service.ts`, `direct-order.service.ts`), e o
+     * resultado aqui e o mesmo de antes. No pedido de canal ele nasce SENT e so
+     * o CON do parceiro o leva adiante: com a pizza pronta, o pedido ficava
+     * PARTIALLY_READY para sempre, a Central recusava a saida e o "Saiu para
+     * entrega" sumia. Agora o pedido fica READY quando todo item ativo QUE
+     * PASSA PELA COZINHA (com praca, ou sem praca de produto que nao e
+     * SERVICE — o mesmo criterio de `strandedOrderFilter`) esta pronto ou
+     * entregue, e ha pelo menos um.
+     *
+     * Nenhum status de item muda: marcar o servico DELIVERED aqui mexeria em
+     * estoque e conta. DELIVERED do pedido continua exigindo TODO item
+     * entregue, e o parcial continua contando todos os itens ativos.
+     */
+    const kitchenItems = activeItems.filter(
+      (item) =>
+        item.kitchenStationId !== null ||
+        item.product.type !== ProductType.SERVICE,
     );
+
+    const allReadyOrDelivered =
+      kitchenItems.length > 0 &&
+      kitchenItems.every((item) => isReadyOrDelivered(item.status));
 
     const someReadyOrDelivered = activeItems.some((item) =>
       isReadyOrDelivered(item.status),
@@ -1648,6 +1715,9 @@ export class KitchenService {
    *
    * `session.waiterId` fica porque `attachWaiterNames` le dele; `delivery` e
    * `channelLink.deliveredBy` sao o que o passe usa (`pass-release-policy`).
+   * Os passos do produto e o `modifier` e o `createdAt` de cada opcao sao
+   * lidos so para ordenar as opcoes e SAEM da resposta em
+   * `withMenuOrderedModifiers`: nao fazem parte do contrato.
    */
   private ticketInclude() {
     return {
@@ -1707,7 +1777,8 @@ export class KitchenService {
                   preparationTimeMinutes: true,
                   // Os passos na ordem do cardapio (`modifier-menu-order.ts`),
                   // com a data e o id do vinculo: no empate de passos a tela
-                  // sai igual a comanda impressa e ao recibo.
+                  // sai igual a comanda impressa e ao recibo. So para ordenar:
+                  // saem em `withMenuOrderedModifiers`.
                   ...MENU_ORDER_PRODUCT_INCLUDE,
                 },
               },

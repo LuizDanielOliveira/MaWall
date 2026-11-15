@@ -9,6 +9,7 @@ import {
   IntegrationSyncRunStatus,
   KitchenTicketStatus,
   OrderChannel,
+  OrderItemStatus,
   OrderOrigin,
   OrderStatus,
   ProductType,
@@ -19,6 +20,7 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import { departureEligibility } from '../delivery/delivery-kitchen-schedule';
 import { KitchenService } from '../kitchen/kitchen.service';
 import {
   defineTenantIntegrationTest,
@@ -2181,98 +2183,215 @@ describe('piloto do iFood por polling (banco real)', () => {
     );
 
     /*
-     * "SAIU PARA ENTREGA" SEM ETAPA DE PREPARO AQUI (14/11/2026). A regra
-     * unica do despacho do canal (`channelDispatchReady`) so solta o pedido
-     * PRONTO, com uma excecao: o pedido que nunca vai virar READY porque aqui
-     * nao ha comanda nenhuma, nem vai haver. Sem ela, esse pedido perderia o
-     * unico caminho para avisar o parceiro. A tela (`dispatchReady` da
-     * logistica) e a porta (`notifyDispatched`) leem a mesma regra, e as duas
-     * ficam em prova contra o banco: os dois motivos da excecao e o
-     * contra-caso, o pedido que TEM etapa de preparo e ainda nao abriu a
-     * comanda.
+     * "SAIU PARA ENTREGA": A COZINHA AINDA TEM ALGO A FAZER? (14-15/11/2026).
+     * A regra unica do despacho do canal (`channelDispatchReady`) solta o
+     * pedido PRONTO, o pedido cuja cozinha roda no PDV externo (a conexao nao
+     * abre comanda aqui) e o pedido em que nada passa pela cozinha; e segura
+     * o que a cozinha ainda vai fazer. A tela (`dispatchReady` da logistica)
+     * e a porta (`notifyDispatched`) leem a mesma regra, e as duas ficam em
+     * prova contra o banco: o PDV externo, o pedido encalhado, o pedido misto
+     * e o agendado que ainda nao abriu a comanda.
      */
-    describe('"Saiu para entrega" sem etapa de preparo aqui', () => {
+    describe('"Saiu para entrega": a cozinha ainda tem algo a fazer?', () => {
       /** Quantos itens deste pedido estao numa praca. */
       const itemsWithStation = (orderId: string) =>
         prisma.orderItem.count({
           where: { orderId, kitchenStationId: { not: null } },
         });
 
-      for (const { motivo, montar, itensComPraca } of [
-        {
+      /**
+       * A resposta da Central de Rotas para a saida deste pedido: o predicado
+       * UNICO do despacho (`departureEligibility`), com o status e o vinculo
+       * lidos do banco. `notBefore: null` porque o pedido e imediato.
+       */
+      async function departureOf(orderId: string) {
+        const order = await prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          select: {
+            status: true,
+            channelLink: { select: { deliveredBy: true } },
+          },
+        });
+        return departureEligibility(
+          {
+            orderId,
+            orderStatus: order.status,
+            channelLink: order.channelLink,
+            notBefore: null,
+          },
+          new Date(),
+        );
+      }
+
+      ti(
+        'a conexao nao abre comanda aqui: a tela oferece o botao e o despacho sai uma vez so',
+        async () => {
           // A cozinha deste canal roda no PDV externo: a linha ORDER da
           // matriz nega comanda e o aceite nao abre nenhuma. Os itens seguem
           // com praca, entao quem solta o pedido e a matriz, nao o cadastro.
-          motivo: 'a conexao nao abre comanda aqui',
-          montar: async () => {
-            await prisma.integrationAuthorityPolicy.updateMany({
-              where: {
-                tenantId,
-                branchId,
-                connectionId,
-                entityType: IntegrationEntityType.ORDER,
-              },
-              data: { ownsKitchenTickets: false },
-            });
-          },
-          itensComPraca: 2,
-        },
-        {
-          // Nenhum produto tem praca e nenhuma praca esta ativa (nao ha a
-          // padrao para onde desviar): a conexao abre comanda, mas nenhum
-          // item ativo tem praca onde abrir.
-          motivo: 'nenhum item ativo tem praca',
-          montar: async () => {
-            await prisma.product.updateMany({
-              where: { tenantId, branchId },
-              data: { kitchenStationId: null },
-            });
-            await prisma.kitchenStation.updateMany({
-              where: { tenantId, branchId },
-              data: { isActive: false },
-            });
-          },
-          itensComPraca: 0,
-        },
-      ]) {
-        ti(
-          `${motivo}: a tela oferece o botao e o despacho sai uma vez so`,
-          async () => {
-            await montar();
-            const { pilot, orderId } = await materialize();
-            await pilot.review.accept(user(), orderId);
+          await prisma.integrationAuthorityPolicy.updateMany({
+            where: {
+              tenantId,
+              branchId,
+              connectionId,
+              entityType: IntegrationEntityType.ORDER,
+            },
+            data: { ownsKitchenTickets: false },
+          });
+          const { pilot, orderId } = await materialize();
+          await pilot.review.accept(user(), orderId);
 
-            // Aceito, entrega de frota propria, e sem comanda nenhuma aqui.
-            await expect(orderStatus(orderId)).resolves.toBe(OrderStatus.SENT);
-            await expect(
-              prisma.channelOrderLink.findFirstOrThrow({
-                where: { connectionId, orderId },
-                select: { deliveredBy: true },
-              }),
-            ).resolves.toEqual({ deliveredBy: 'MERCHANT' });
-            expect(await ticketStations(orderId)).toEqual([]);
-            await expect(itemsWithStation(orderId)).resolves.toBe(
-              itensComPraca,
-            );
+          // Aceito, entrega de frota propria, e sem comanda nenhuma aqui.
+          await expect(orderStatus(orderId)).resolves.toBe(OrderStatus.SENT);
+          await expect(
+            prisma.channelOrderLink.findFirstOrThrow({
+              where: { connectionId, orderId },
+              select: { deliveredBy: true },
+            }),
+          ).resolves.toEqual({ deliveredBy: 'MERCHANT' });
+          expect(await ticketStations(orderId)).toEqual([]);
+          await expect(itemsWithStation(orderId)).resolves.toBe(2);
 
-            // O pedido nunca vira READY: sem a excecao ele nao teria como
-            // avisar o parceiro. A tela oferece o botao e a porta aceita.
-            await expect(
-              pilot.review.logistics(user(), orderId),
-            ).resolves.toMatchObject({ dispatchReady: true });
-            await expect(
-              pilot.review.notifyDispatched(user(), orderId),
-            ).resolves.toEqual({ enqueued: true });
-            await expect(dispatchCommandCount()).resolves.toBe(1);
-            // O segundo clique calcula a MESMA chave: nada de segundo comando.
-            await expect(
-              pilot.review.notifyDispatched(user(), orderId),
-            ).resolves.toEqual({ enqueued: true });
-            await expect(dispatchCommandCount()).resolves.toBe(1);
-          },
-          30_000,
-        );
-      }
+          // O pedido nunca vira READY aqui: sem a excecao ele nao teria como
+          // avisar o parceiro. A tela oferece o botao e a porta aceita.
+          await expect(
+            pilot.review.logistics(user(), orderId),
+          ).resolves.toMatchObject({ dispatchReady: true });
+          await expect(
+            pilot.review.notifyDispatched(user(), orderId),
+          ).resolves.toEqual({ enqueued: true });
+          await expect(dispatchCommandCount()).resolves.toBe(1);
+          // O segundo clique calcula a MESMA chave: nada de segundo comando.
+          await expect(
+            pilot.review.notifyDispatched(user(), orderId),
+          ).resolves.toEqual({ enqueued: true });
+          await expect(dispatchCommandCount()).resolves.toBe(1);
+        },
+        30_000,
+      );
+
+      ti(
+        'pedido encalhado (filial sem praca ativa): nao sai, espera a praca voltar e a cozinha marcar pronto',
+        async () => {
+          // Nenhum produto tem praca e nenhuma praca esta ativa: a conexao
+          // abre comanda, mas nao ha praca onde abrir (UNROUTED). Esse
+          // pedido NAO e "sem etapa de preparo": a varredura abre a comanda
+          // quando uma praca volta, e despachado antes a cozinha nunca o
+          // receberia.
+          await prisma.product.updateMany({
+            where: { tenantId, branchId },
+            data: { kitchenStationId: null },
+          });
+          await prisma.kitchenStation.updateMany({
+            where: { tenantId, branchId },
+            data: { isActive: false },
+          });
+          const { pilot, orderId } = await materialize();
+          await pilot.review.accept(user(), orderId);
+
+          await expect(orderStatus(orderId)).resolves.toBe(OrderStatus.SENT);
+          expect(await ticketStations(orderId)).toEqual([]);
+          await expect(itemsWithStation(orderId)).resolves.toBe(0);
+          expect(await openStationIssues()).toContainEqual(
+            expect.objectContaining({
+              issueType: CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+              severity: 'CRITICAL',
+            }),
+          );
+
+          // Sem botao na tela, e a porta recusa: nada vai ao parceiro.
+          await expect(
+            pilot.review.logistics(user(), orderId),
+          ).resolves.toMatchObject({ dispatchReady: false });
+          await expect(
+            pilot.review.notifyDispatched(user(), orderId),
+          ).rejects.toMatchObject({
+            status: 409,
+            response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
+          });
+          await expect(dispatchCommandCount()).resolves.toBe(0);
+
+          // A praca volta e a varredura abre a comanda: o pedido chega a
+          // cozinha e continua sem sair ate o pronto.
+          await turnOn(kitchenStationId);
+          await sweep();
+          expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+          await expect(
+            pilot.review.logistics(user(), orderId),
+          ).resolves.toMatchObject({ dispatchReady: false });
+
+          await readyAtStation(pilot, orderId, kitchenStationId);
+          await expect(orderStatus(orderId)).resolves.toBe(OrderStatus.READY);
+          await expect(
+            pilot.review.logistics(user(), orderId),
+          ).resolves.toMatchObject({ dispatchReady: true });
+          await expect(
+            pilot.review.notifyDispatched(user(), orderId),
+          ).resolves.toEqual({ enqueued: true });
+          await expect(dispatchCommandCount()).resolves.toBe(1);
+        },
+        30_000,
+      );
+
+      ti(
+        'pedido misto (servico sem praca e combo na Cozinha): a cozinha marca pronto, o pedido fica PRONTO e sai',
+        async () => {
+          // O refrigerante vira SERVICO sem praca: nunca tem comanda, e o
+          // item de canal nasce SENT. Ate 15/11/2026 o pedido ficava
+          // PARTIALLY_READY para sempre depois do pronto da Cozinha.
+          await prisma.product.updateMany({
+            where: { tenantId, branchId, id: refriId },
+            data: { kitchenStationId: null, type: ProductType.SERVICE },
+          });
+          const { pilot, orderId } = await materialize();
+          await pilot.review.accept(user(), orderId);
+
+          expect((await itemStations(orderId)).get(refriId)).toBeNull();
+          expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+
+          // Comanda em preparo: nao sai, nem pela porta nem pela Central.
+          await expect(
+            pilot.review.logistics(user(), orderId),
+          ).resolves.toMatchObject({ dispatchReady: false });
+          await expect(
+            pilot.review.notifyDispatched(user(), orderId),
+          ).rejects.toMatchObject({
+            status: 409,
+            response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
+          });
+          await expect(departureOf(orderId)).resolves.toBe('ORDER_NOT_READY');
+
+          // O pronto da cozinha pelo servico REAL do KDS.
+          await readyAtStation(pilot, orderId, kitchenStationId);
+
+          // Nenhum status de item foi inventado: o servico segue SENT. O
+          // pedido fica PRONTO pelo recalculo da propria cozinha.
+          const items = await prisma.orderItem.findMany({
+            where: { orderId },
+            select: { productId: true, status: true },
+          });
+          expect(
+            new Map(items.map((item) => [item.productId, item.status])),
+          ).toEqual(
+            new Map([
+              [comboId, OrderItemStatus.READY],
+              [refriId, OrderItemStatus.SENT],
+            ]),
+          );
+          await expect(orderStatus(orderId)).resolves.toBe(OrderStatus.READY);
+
+          // A Central libera a saida, a tela oferece o botao e a porta aceita.
+          await expect(departureOf(orderId)).resolves.toBeNull();
+          await expect(
+            pilot.review.logistics(user(), orderId),
+          ).resolves.toMatchObject({ dispatchReady: true });
+          await expect(
+            pilot.review.notifyDispatched(user(), orderId),
+          ).resolves.toEqual({ enqueued: true });
+          await expect(dispatchCommandCount()).resolves.toBe(1);
+        },
+        30_000,
+      );
 
       ti(
         'contra-caso: item com praca e conexao que abre comanda, ainda sem comanda, espera a cozinha',

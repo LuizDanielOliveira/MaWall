@@ -15,6 +15,7 @@ import {
   OrderOrigin,
   OrderStatus,
   Prisma,
+  ProductType,
   ProviderCommandStatus,
   ProviderCommandType,
 } from '@prisma/client';
@@ -2822,8 +2823,9 @@ export class ChannelOrderReviewService {
       ),
       externalStatus: link.externalStatus,
     });
-    // "Saiu para entrega" so com o pedido pronto (ou sem etapa de preparo): a
-    // tela le daqui a MESMA resposta que `notifyDispatched` usa para recusar.
+    // "Saiu para entrega" so com o pedido pronto (ou sem nada a fazer na
+    // cozinha daqui): a tela le a MESMA resposta que `notifyDispatched` usa
+    // para recusar (`channelDispatchReady`).
     const orderState = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId: user.tenantId, branchId },
       select: { status: true, channel: true },
@@ -4087,14 +4089,36 @@ export class ChannelOrderReviewService {
    * `logistics` a entrega pronta para a tela (`dispatchReady`), entao o botao
    * e o servidor nunca discordam.
    *
-   * Pronto e READY ou DELIVERED (`isOrderReadyToLeave`, a mesma da Central).
-   * A excecao e o pedido SEM ETAPA DE PREPARO aqui — nenhuma comanda existe
-   * e nenhuma vai nascer, porque a conexao nao abre comanda neste sistema
-   * (cozinha no PDV externo) ou porque nenhum item ativo tem praca. Esse
-   * pedido nunca vira READY, e sem a excecao perderia o unico caminho para
-   * avisar o parceiro. E o mesmo criterio do START_PREPARATION em
-   * `channel-order-progress.service.ts`. Pedido com comanda (qualquer status)
-   * so sai PRONTO: foi o caso do 6124.
+   * A pergunta e "a cozinha ainda tem algo a fazer neste pedido?":
+   *
+   * - READY ou DELIVERED (`isOrderReadyToLeave`, a mesma da Central): sai.
+   *   DRAFT ou CANCELLED: nunca.
+   * - Conexao que NAO abre comanda aqui (cozinha no PDV externo) e nenhuma
+   *   comanda: sai. A producao nao passa por este sistema, o pedido nunca
+   *   vira READY e sem isto perderia o unico caminho para avisar o parceiro.
+   * - Fora isso, sai SO se nenhuma comanda do pedido esta ABERTA ou EM
+   *   PREPARO e nenhum item ativo que passa pela cozinha esta por fazer
+   *   (fora de READY e DELIVERED). Passa pela cozinha o item com praca e o
+   *   item sem praca cujo produto nao e SERVICE: o mesmo criterio de
+   *   `strandedOrderFilter` (`channel-item-station.ts`).
+   *
+   * O SERVICO SEM PRACA NAO SEGURA O PEDIDO: nunca ganha comanda nem pronto
+   * (o item de canal nasce SENT e fica SENT ate o CON do parceiro), e o
+   * recalculo da cozinha (`KitchenService.recalculateOrderStatus`) tambem
+   * deixou de esperar por ele. Antes de 15/11/2026 o pedido com um item
+   * desses e uma pizza com praca ficava PARTIALLY_READY para sempre e o
+   * botao sumia.
+   *
+   * O ITEM SEM PRACA QUE NAO E SERVICE SEGURA. Ele so fica sem praca quando
+   * a filial esta sem nenhuma praca ativa (UNROUTED): o aceite abre a
+   * pendencia CHANNEL_ORDER_WITHOUT_STATION e a varredura de agendados
+   * (`openStrandedPreparations`) abre a comanda assim que uma praca volta.
+   * Despachado antes disso, o vinculo vira DSP, a varredura desiste e a
+   * cozinha nunca recebe o pedido — o cliente avisado de uma comida que
+   * ninguem fez, como no 6124. Esse pedido espera a praca voltar e a cozinha
+   * marcar pronto.
+   *
+   * Pedido com comanda em preparo nunca sai: foi o caso do 6124.
    */
   private async channelDispatchReady(
     scope: { tenantId: string; branchId: string },
@@ -4106,6 +4130,39 @@ export class ChannelOrderReviewService {
     if (status === OrderStatus.DRAFT || status === OrderStatus.CANCELLED) {
       return false;
     }
+    const ticketsInKitchen = await this.prisma.kitchenTicket.count({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        orderId,
+        status: {
+          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
+        },
+      },
+    });
+    if (ticketsInKitchen > 0) return false;
+    const kitchenItemsToDo = await this.prisma.orderItem.count({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        orderId,
+        status: {
+          notIn: [
+            OrderItemStatus.CANCELLED,
+            OrderItemStatus.READY,
+            OrderItemStatus.DELIVERED,
+          ],
+        },
+        OR: [
+          { kitchenStationId: { not: null } },
+          { product: { type: { not: ProductType.SERVICE } } },
+        ],
+      },
+    });
+    if (kitchenItemsToDo === 0) return true;
+    // Ha item por fazer. So a cozinha do PDV externo solta este pedido, e so
+    // sem comanda nenhuma aqui (comanda de qualquer status diz que a
+    // producao passou por este sistema).
     const tickets = await this.prisma.kitchenTicket.count({
       where: { tenantId: scope.tenantId, branchId: scope.branchId, orderId },
     });
@@ -4121,17 +4178,7 @@ export class ChannelOrderReviewService {
         tenantId: scope.tenantId,
       },
     });
-    if (!resolveAuthority(policy).mayCreateKitchenTickets) return true;
-    const itemsWithStation = await this.prisma.orderItem.count({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        orderId,
-        kitchenStationId: { not: null },
-        status: { not: OrderItemStatus.CANCELLED },
-      },
-    });
-    return itemsWithStation === 0;
+    return !resolveAuthority(policy).mayCreateKitchenTickets;
   }
 
   /**

@@ -4,8 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  KitchenTicketStatus,
+  OrderItemStatus,
   OrderOrigin,
   OrderStatus,
+  ProductType,
   ProviderCommandStatus,
   ProviderCommandType,
 } from '@prisma/client';
@@ -304,6 +307,134 @@ const LINK: TestChannelLink = {
   connection: { authorityPolicies: [SOR_POLICY] },
 };
 
+/** Uma comanda do pedido, como `channelDispatchReady` a conta. */
+interface DispatchTicketRow {
+  status: KitchenTicketStatus;
+}
+
+/** Um item do pedido, com o que `channelDispatchReady` filtra. */
+interface DispatchItemRow {
+  status: OrderItemStatus;
+  kitchenStationId: string | null;
+  productType: ProductType;
+}
+
+/** O escopo que toda contagem do despacho tem de levar: USER e 'order-1'. */
+const DISPATCH_SCOPE: Record<string, string> = {
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  orderId: 'order-1',
+};
+
+/** Igualdade, `in`, `notIn` e `not` — o que as contagens do despacho usam. */
+function matchesField(filter: unknown, value: string | null): boolean {
+  if (filter === null || typeof filter === 'string') return filter === value;
+  if (typeof filter !== 'object') {
+    throw new Error(`dublê nao sabe ler o filtro ${JSON.stringify(filter)}`);
+  }
+  const ops = filter as Record<string, unknown>;
+  for (const [op, operand] of Object.entries(ops)) {
+    if (op === 'in' && Array.isArray(operand)) {
+      if (!operand.includes(value)) return false;
+    } else if (op === 'notIn' && Array.isArray(operand)) {
+      if (operand.includes(value)) return false;
+    } else if (op === 'not') {
+      if (operand === value) return false;
+    } else {
+      throw new Error(`dublê nao sabe ler o operador ${op}`);
+    }
+  }
+  return true;
+}
+
+/**
+ * O `where` de uma contagem do despacho, lido sobre as linhas do dublê como o
+ * Postgres o leria. Exige o escopo do pedido (tenant, filial e pedido) e
+ * RECUSA a chave que nao conhece: o dublê que devolvia um numero fixo,
+ * ignorando o `where`, deixava tirar o `orderId` da consulta sem nenhum teste
+ * notar.
+ */
+function assertDispatchScope(model: string, where: Record<string, unknown>) {
+  for (const [key, value] of Object.entries(DISPATCH_SCOPE)) {
+    if (where[key] !== value) {
+      throw new Error(
+        `${model}.count do despacho sem o ${key} do pedido: ${JSON.stringify(where)}`,
+      );
+    }
+  }
+}
+
+function countDispatchTickets(
+  rows: DispatchTicketRow[],
+  where: Record<string, unknown>,
+) {
+  assertDispatchScope('kitchenTicket', where);
+  for (const key of Object.keys(where)) {
+    if (!(key in DISPATCH_SCOPE) && key !== 'status') {
+      throw new Error(`dublê nao sabe ler kitchenTicket.${key}`);
+    }
+  }
+  return rows.filter(
+    (row) =>
+      where.status === undefined || matchesField(where.status, row.status),
+  ).length;
+}
+
+function dispatchItemMatches(
+  row: DispatchItemRow,
+  where: Record<string, unknown>,
+): boolean {
+  for (const [key, filter] of Object.entries(where)) {
+    if (key in DISPATCH_SCOPE) continue;
+    if (key === 'status') {
+      if (!matchesField(filter, row.status)) return false;
+    } else if (key === 'kitchenStationId') {
+      if (!matchesField(filter, row.kitchenStationId)) return false;
+    } else if (key === 'product') {
+      const product = filter as Record<string, unknown>;
+      for (const productKey of Object.keys(product)) {
+        if (productKey !== 'type') {
+          throw new Error(`dublê nao sabe ler orderItem.product.${productKey}`);
+        }
+      }
+      if (!matchesField(product.type, row.productType)) return false;
+    } else if (key === 'OR' && Array.isArray(filter)) {
+      const branches = filter as Array<Record<string, unknown>>;
+      if (!branches.some((branch) => dispatchItemMatches(row, branch))) {
+        return false;
+      }
+    } else {
+      throw new Error(`dublê nao sabe ler orderItem.${key}`);
+    }
+  }
+  return true;
+}
+
+function countDispatchItems(
+  rows: DispatchItemRow[],
+  where: Record<string, unknown>,
+) {
+  assertDispatchScope('orderItem', where);
+  return rows.filter((row) => dispatchItemMatches(row, where)).length;
+}
+
+/** A linha ORDER da matriz, so para a conexao do pedido e no tenant dele. */
+function policyOfOrderConnection(
+  where: Record<string, unknown> | undefined,
+  policy: TestPolicy | null,
+) {
+  const expected = {
+    connectionId_entityType: { connectionId: 'conn-1', entityType: 'ORDER' },
+    tenantId: 'tenant-1',
+  };
+  if (JSON.stringify(where) !== JSON.stringify(expected)) {
+    throw new Error(
+      `matriz lida fora da conexao do pedido: ${JSON.stringify(where)}`,
+    );
+  }
+  return policy;
+}
+
 function buildHarness(
   order: TestOrder | null,
   options: {
@@ -347,21 +478,30 @@ function buildHarness(
     branchCoordinates?: { latitude: number; longitude: number } | null;
     /**
      * O que `channelDispatchReady` le para o pedido que ainda nao esta PRONTO
-     * (14/11/2026). Default: o pedido TEM comanda — o caso do 6124.
+     * (15/11/2026): as comandas e os itens do pedido, como LINHAS que os
+     * `count` do dublê filtram pelo `where` (`countDispatchTickets`,
+     * `countDispatchItems`), e a linha ORDER da matriz. Default: o pedido TEM
+     * comanda em preparo — o caso do 6124.
      */
     dispatchFacts?: {
-      /** Comandas do pedido (qualquer status). */
-      tickets: number;
-      /** Itens ativos com praca. */
-      itemsWithStation: number;
+      /** Comandas do pedido. */
+      tickets: DispatchTicketRow[];
+      /** Itens do pedido. */
+      items: DispatchItemRow[];
       /** Linha ORDER da matriz da conexao do pedido. */
       policy: TestPolicy | null;
     };
   } = {},
 ) {
   const dispatchFacts = options.dispatchFacts ?? {
-    tickets: 1,
-    itemsWithStation: 1,
+    tickets: [{ status: KitchenTicketStatus.IN_PREPARATION }],
+    items: [
+      {
+        status: OrderItemStatus.IN_PREPARATION,
+        kitchenStationId: 'station-kitchen',
+        productType: ProductType.SIMPLE,
+      },
+    ],
     policy: null,
   };
   const kitchenTickets: KitchenTicketRow[] = [];
@@ -583,13 +723,18 @@ function buildHarness(
       ),
     },
     // O que `channelDispatchReady` le FORA da transacao para o pedido que
-    // ainda nao esta PRONTO (14/11/2026): comandas do pedido e itens ativos
-    // com praca. A `logistics` tambem le, porque devolve `dispatchReady`.
+    // ainda nao esta PRONTO (15/11/2026): comandas e itens do pedido,
+    // filtrados pelo `where` como o banco faria. A `logistics` tambem le,
+    // porque devolve `dispatchReady`.
     kitchenTicket: {
-      count: jest.fn(() => Promise.resolve(dispatchFacts.tickets)),
+      count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+        Promise.resolve(countDispatchTickets(dispatchFacts.tickets, where)),
+      ),
     },
     orderItem: {
-      count: jest.fn(() => Promise.resolve(dispatchFacts.itemsWithStation)),
+      count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+        Promise.resolve(countDispatchItems(dispatchFacts.items, where)),
+      ),
     },
     /*
      * O PREPARO MAXIMO DA FILIAL, lido pela promessa congelada (§A3/F5).
@@ -684,12 +829,13 @@ function buildHarness(
     // concede COMMAND_PROVIDER — os testes de disputa existentes seguem
     // valendo; os de bloqueio sobrescrevem por opcao. Com `dispatchFacts`, a
     // linha e a que o teste do "Saiu para entrega" declarou: `channelDispatchReady`
-    // le a MESMA linha (conexao + ORDER) para saber se a cozinha abre comanda.
+    // le a MESMA linha (conexao + ORDER) para saber se a cozinha abre comanda,
+    // e o dublê confere que a leitura e da conexao do pedido, no tenant.
     integrationAuthorityPolicy: {
-      findUnique: jest.fn(() =>
+      findUnique: jest.fn((args?: { where?: Record<string, unknown> }) =>
         Promise.resolve(
           options.dispatchFacts
-            ? options.dispatchFacts.policy
+            ? policyOfOrderConnection(args?.where, options.dispatchFacts.policy)
             : options.killSwitchPolicy === undefined
               ? {
                   authorityMode: 'ASSISTED_WRITE',
@@ -3607,45 +3753,153 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
   });
 
   /**
-   * SEM ETAPA DE PREPARO AQUI (revisao de 14/11/2026). O pedido que nunca tem
-   * comanda neste sistema nunca vira PRONTO; sem a excecao, a trava do 6124
-   * tirava dele o unico caminho para avisar o parceiro.
+   * A COZINHA AINDA TEM ALGO A FAZER NESTE PEDIDO? (revisao de 15/11/2026).
+   * A regra unica (`channelDispatchReady`) contra cada forma de pedido que
+   * ainda nao esta PRONTO, nas duas pontas que a leem: a porta
+   * (`notifyDispatched`) e a tela (`logistics().dispatchReady`).
+   *
+   * - 6124: pizza na praca e comanda EM PREPARO. Nao sai.
+   * - Misto: a pizza ficou pronta e o servico sem praca segue SENT (nunca tem
+   *   comanda). Pedido parado em PARTIALLY_READY pela regra antiga do
+   *   recalculo, como os que ja estao assim no banco. Sai.
+   * - Encalhado: item que nao e SERVICE, sem praca so porque a filial esta sem
+   *   nenhuma ativa, sem comanda. A varredura abre a comanda quando a praca
+   *   volta; despachado antes, a cozinha nunca receberia. Nao sai.
+   * - So servico sem praca: nada passa pela cozinha. Sai.
+   * - Cozinha no PDV externo: a conexao nao abre comanda aqui e nao ha
+   *   comanda. Sai.
+   * - Agendado: item na praca, comanda ainda nao nasceu. Nao sai.
    */
-  it('cozinha no PDV externo (conexao nao abre comanda): sem comanda, despacha', async () => {
+  const pizzaNaPraca = (status: OrderItemStatus): DispatchItemRow => ({
+    status,
+    kitchenStationId: 'station-kitchen',
+    productType: ProductType.SIMPLE,
+  });
+  const servicoSemPraca: DispatchItemRow = {
+    status: OrderItemStatus.SENT,
+    kitchenStationId: null,
+    productType: ProductType.SERVICE,
+  };
+  const dispatchCases: Array<{
+    caso: string;
+    status: OrderStatus;
+    facts: NonNullable<Parameters<typeof buildHarness>[1]>['dispatchFacts'];
+    ready: boolean;
+  }> = [
+    {
+      caso: '6124: pizza na praca com a comanda em preparo',
+      status: OrderStatus.IN_PREPARATION,
+      facts: {
+        tickets: [{ status: KitchenTicketStatus.IN_PREPARATION }],
+        items: [pizzaNaPraca(OrderItemStatus.IN_PREPARATION)],
+        policy: SOR_POLICY,
+      },
+      ready: false,
+    },
+    {
+      caso: 'misto: pizza pronta e servico sem praca ainda SENT',
+      status: OrderStatus.PARTIALLY_READY,
+      facts: {
+        tickets: [{ status: KitchenTicketStatus.READY }],
+        items: [pizzaNaPraca(OrderItemStatus.READY), servicoSemPraca],
+        policy: SOR_POLICY,
+      },
+      ready: true,
+    },
+    {
+      caso: 'encalhado: item que nao e SERVICE sem praca e sem comanda',
+      status: OrderStatus.SENT,
+      facts: {
+        tickets: [],
+        items: [
+          {
+            status: OrderItemStatus.SENT,
+            kitchenStationId: null,
+            productType: ProductType.SIMPLE,
+          },
+          servicoSemPraca,
+        ],
+        policy: SOR_POLICY,
+      },
+      ready: false,
+    },
+    {
+      caso: 'so servico sem praca: nada passa pela cozinha',
+      status: OrderStatus.SENT,
+      facts: { tickets: [], items: [servicoSemPraca], policy: SOR_POLICY },
+      ready: true,
+    },
+    {
+      caso: 'cozinha no PDV externo: a conexao nao abre comanda, nenhuma comanda',
+      status: OrderStatus.SENT,
+      facts: {
+        tickets: [],
+        items: [
+          pizzaNaPraca(OrderItemStatus.SENT),
+          pizzaNaPraca(OrderItemStatus.SENT),
+        ],
+        policy: { ...SOR_POLICY, ownsKitchenTickets: false },
+      },
+      ready: true,
+    },
+    {
+      caso: 'agendado: item na praca e conexao que abre comanda, comanda ainda nao nasceu',
+      status: OrderStatus.SENT,
+      facts: {
+        tickets: [],
+        items: [pizzaNaPraca(OrderItemStatus.SENT)],
+        policy: SOR_POLICY,
+      },
+      ready: false,
+    },
+  ];
+
+  it.each(dispatchCases)(
+    '$caso: a porta responde pela regra unica',
+    async ({ status, facts, ready }) => {
+      const h = buildHarness(channelOrder({ status, channel: 'DELIVERY' }), {
+        dispatchFacts: facts,
+      });
+      if (ready) {
+        await expect(
+          h.service.notifyDispatched(USER, 'order-1'),
+        ).resolves.toEqual({ enqueued: true });
+        expect(h.commands).toHaveLength(1);
+        expect(h.commands[0].create.type).toBe(
+          ProviderCommandType.DISPATCH_ORDER,
+        );
+      } else {
+        await expect(
+          h.service.notifyDispatched(USER, 'order-1'),
+        ).rejects.toMatchObject({
+          response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
+        });
+        expect(h.commands).toHaveLength(0);
+        expect(h.audits).toHaveLength(0);
+      }
+    },
+  );
+
+  it.each(dispatchCases)(
+    '$caso: a tela le a mesma resposta (dispatchReady)',
+    async ({ status, facts, ready }) => {
+      const h = buildHarness(channelOrder({ status, channel: 'DELIVERY' }), {
+        dispatchFacts: facts,
+      });
+      const logistics = await h.service.logistics(USER, 'order-1');
+      expect(logistics.dispatchReady).toBe(ready);
+    },
+  );
+
+  it('toda leitura da regra leva o tenant, a filial e o pedido', async () => {
     const h = buildHarness(
       channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
       {
         dispatchFacts: {
-          tickets: 0,
-          itemsWithStation: 2,
-          policy: { ...SOR_POLICY, ownsKitchenTickets: false },
+          tickets: [],
+          items: [pizzaNaPraca(OrderItemStatus.SENT)],
+          policy: SOR_POLICY,
         },
-      },
-    );
-    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
-      enqueued: true,
-    });
-    expect(h.commands).toHaveLength(1);
-    expect(h.commands[0].create.type).toBe(ProviderCommandType.DISPATCH_ORDER);
-  });
-
-  it('nenhum item com praca (nada para a cozinha fazer): sem comanda, despacha', async () => {
-    const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
-      {
-        dispatchFacts: { tickets: 0, itemsWithStation: 0, policy: SOR_POLICY },
-      },
-    );
-    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
-      enqueued: true,
-    });
-  });
-
-  it('item com praca e conexao que abre comanda, comanda ainda nao nasceu: 409, nada enfileirado', async () => {
-    const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
-      {
-        dispatchFacts: { tickets: 0, itemsWithStation: 1, policy: SOR_POLICY },
       },
     );
     await expect(
@@ -3653,7 +3907,26 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
     ).rejects.toMatchObject({
       response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
     });
-    expect(h.commands).toHaveLength(0);
+    const counts = [
+      ...h.prisma.kitchenTicket.count.mock.calls,
+      ...h.prisma.orderItem.count.mock.calls,
+    ] as unknown as Array<[{ where: Record<string, unknown> }]>;
+    // Comandas em preparo, itens por fazer e comandas de qualquer status.
+    expect(counts).toHaveLength(3);
+    for (const [{ where }] of counts) {
+      expect(where).toMatchObject(DISPATCH_SCOPE);
+    }
+    expect(h.prisma.integrationAuthorityPolicy.findUnique).toHaveBeenCalledWith(
+      {
+        where: {
+          connectionId_entityType: {
+            connectionId: 'conn-1',
+            entityType: 'ORDER',
+          },
+          tenantId: 'tenant-1',
+        },
+      },
+    );
   });
 
   it('pedido ainda DRAFT nao despacha: aceite vem primeiro', async () => {
