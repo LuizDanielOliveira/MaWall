@@ -7,6 +7,7 @@ import {
   IntegrationMode,
   IntegrationReconciliationStatus,
   IntegrationSyncRunStatus,
+  KitchenTicketStatus,
   OrderChannel,
   OrderOrigin,
   OrderStatus,
@@ -18,6 +19,7 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import { KitchenService } from '../kitchen/kitchen.service';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -67,8 +69,9 @@ import {
  * comando que o drain manda ao parceiro.
  *
  * O que e de PRODUCAO aqui: adapter, registro, scheduler, materializador,
- * revisao, progresso e diario, sobre o banco descartavel. O que e DUBLE,
- * dito por inteiro (ver `buildPilot`):
+ * revisao, progresso, diario e o toque de PRONTO da cozinha
+ * (`KitchenService.readyTicket`, o mesmo do KDS), sobre o banco descartavel.
+ * O que e DUBLE, dito por inteiro (ver `buildPilot`):
  * - o FIO: `ScriptedTransport` responde no lugar do iFood com os goldens
  *   versionados (`events-placed.json`, `order-detail.json`, `token-ok.json`);
  * - o servico de conexoes: `findScoped` e `context` leem a linha real do
@@ -76,7 +79,8 @@ import {
  *   `assertConnectionExecutionPolicy` sao no-op — a politica de execucao
  *   (modo, escopo do segredo) NAO esta em prova aqui;
  * - entitlements (sempre habilitado), realtime (`emitToBranch` capturado),
- *   baixa de estoque e geocodificador (ambos vazios);
+ *   baixa de estoque e geocodificador (ambos vazios), e os eventos de
+ *   dominio da cozinha (no-op, o padrao do construtor do `KitchenService`);
  * - somente a eleicao global de `drainDueConnections`: a fixture a troca
  *   pelo `drainConnectionNow` REAL da conexao capturada neste piloto.
  *
@@ -86,7 +90,9 @@ import {
  *   ele e provado NO FIO, pelo POST /events/acknowledgment;
  * - a transicao da Central de Rotas que carimba `dispatchedAt` tem suite
  *   propria (delivery/*); aqui o carimbo e escrito a mao e o que se prova e a
- *   varredura que o le e o comando que sai dele;
+ *   varredura que o le e o comando que sai dele. O carimbo so entra DEPOIS de
+ *   a cozinha marcar o pedido pronto, porque a Central recusa a saida de
+ *   pedido que nao esta pronto (`ORDER_NOT_READY`);
  * - o piso de 30 s entre pollings (P1-5) e provado em integration-sync
  *   .service.spec; aqui a segunda leitura e adiantada a mao para o teste nao
  *   dormir;
@@ -98,8 +104,10 @@ import {
  *   varredura dependeria da ordem de execucao;
  * - a ordem preparo -> despacho (passos 4 e 5) e a do drain de producao:
  *   `createdAt` ascendente com desempate por `sequence` (BIGSERIAL, a ordem
- *   de chegada no banco). Os dois upserts saem de transacoes separadas no
- *   mesmo tick e podem cair no MESMO milissegundo de `createdAt`; ate
+ *   de chegada no banco). No caminho principal o preparo nasce num tick
+ *   anterior ao pronto; quando a cozinha e a Central andam entre dois ticks,
+ *   os dois upserts saem de transacoes separadas no MESMO tick e podem cair
+ *   no MESMO milissegundo de `createdAt`; ate
  *   26/09/2026 a ordem ficava indefinida nesse caso. `commands()` le com a
  *   mesma chave dupla que o drain, e o caso do mesmo milissegundo tem prova
  *   propria abaixo: o par "mesmo milissegundo" (a segunda chave decide) e
@@ -446,12 +454,22 @@ describe('piloto do iFood por polling (banco real)', () => {
       consumeOrderItemsAtTiming: jest.fn(() => Promise.resolve([])),
     };
     const addressSearch = { search: jest.fn(() => Promise.resolve([])) };
+    const audit = new AuditLogService(prisma);
     const review = new ChannelOrderReviewService(
       prisma,
       realtime as never,
-      new AuditLogService(prisma),
+      audit,
       stock as never,
       addressSearch as never,
+    );
+    // A cozinha REAL: e o toque de pronto do KDS (`readyTicket`) que leva o
+    // pedido a READY pelo recalculo do proprio servico. Mesmo realtime, mesma
+    // baixa de estoque dublada e mesma trilha de auditoria da revisao.
+    const kitchen = new KitchenService(
+      prisma,
+      audit,
+      realtime as never,
+      stock as never,
     );
     const productLinks = new IntegrationProductLinksService(
       prisma,
@@ -462,6 +480,7 @@ describe('piloto do iFood por polling (banco real)', () => {
       sync,
       scopedSweep,
       review,
+      kitchen,
       progress,
       productLinks,
       realtime,
@@ -541,6 +560,40 @@ describe('piloto do iFood por polling (banco real)', () => {
       .filter((call) => call.method === 'POST')
       .map((call) => call.url.split('/order/v1.0/orders/order-1/')[1])
       .filter((action): action is string => Boolean(action));
+  }
+
+  /**
+   * A praca marca a sua comanda PRONTA pelo servico real da cozinha — o mesmo
+   * `readyTicket` do toque de pronto no KDS, na tela que a estacao abre (bar
+   * ou cozinha). O status do pedido sai do recalculo do proprio servico;
+   * nada e escrito a mao.
+   */
+  async function readyAtStation(
+    pilot: ReturnType<typeof buildPilot>,
+    orderId: string,
+    stationId: string,
+  ) {
+    const ticket = await prisma.kitchenTicket.findFirstOrThrow({
+      where: { orderId, kitchenStationId: stationId },
+      select: { id: true },
+    });
+    const scope = stationId === barStationId ? 'bar' : 'kitchen';
+    await pilot.kitchen.readyTicket(user(), scope, ticket.id, {});
+  }
+
+  async function orderStatus(orderId: string) {
+    const { status } = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { status: true },
+    });
+    return status;
+  }
+
+  /** Quantos DISPATCH_ORDER esta conexao tem no diario, em qualquer estado. */
+  function dispatchCommandCount() {
+    return prisma.providerCommandJournal.count({
+      where: { connectionId, type: ProviderCommandType.DISPATCH_ORDER },
+    });
   }
 
   ti(
@@ -752,15 +805,12 @@ describe('piloto do iFood por polling (banco real)', () => {
         }),
       ]);
 
-      // ===== 4. Saiu para entrega: os satelites enfileiram os comandos =====
-      // A transicao da Central de Rotas tem suite propria; aqui o carimbo e
-      // escrito a mao e o que esta em prova e a varredura que o le.
-      await prisma.deliveryOrder.update({
-        where: { orderId },
-        data: { status: 'DISPATCHED', dispatchedAt: new Date() },
-      });
-      // Chama os mesmos satelites reais na ordem do scheduler, sem o dreno.
-      // PENDING so e um contrato antes do escoamento: processPending pode
+      // ===== 4. Preparo, pronto e saiu para entrega =====
+      // O tick enfileira o START_PREPARATION assim que ve a comanda. Em
+      // producao ele roda a cada poucos segundos e a cozinha leva minutos: o
+      // preparo e anunciado com o pedido ainda no fogo, bem antes do pronto.
+      // Satelite real, sem o dreno: preparo e despacho escoam juntos no passo
+      // 5. PENDING so e um contrato antes do escoamento: processPending pode
       // drenar no mesmo tick quando a janela de 5 s vencer.
       // As varreduras sao cross-tenant e o banco e partilhado: ate 27/09/2026
       // a eleicao era "os 50 vinculos mais velhos da plataforma", e as 300
@@ -769,6 +819,72 @@ describe('piloto do iFood por polling (banco real)', () => {
       // conexao (`channel-order-progress.service.ts`), o vinculo desta
       // conexao e o primeiro dela e entra na rodada, qualquer que seja o
       // acumulo das outras.
+      await scheduler(() =>
+        pilot.progress.startPreparationForProducingOrders(),
+      );
+      expect(await commands()).toEqual([
+        expect.objectContaining({
+          type: ProviderCommandType.ACCEPT_ORDER,
+          status: ProviderCommandStatus.SUCCEEDED,
+        }),
+        expect.objectContaining({
+          type: ProviderCommandType.START_PREPARATION,
+          status: ProviderCommandStatus.PENDING,
+        }),
+      ]);
+
+      // SO SAI O QUE ESTA PRONTO (14/11/2026). O pedido 6124 do iFood foi
+      // despachado ainda em preparo e a comanda sumiu do passe. Aqui o pedido
+      // esta em producao: aceito (SENT) e com as duas comandas no fogo. A
+      // porta MANUAL ("saiu para entrega" sem a Central) recusa com 409 e
+      // nao escreve nada no diario.
+      await expect(orderStatus(orderId)).resolves.toBe(OrderStatus.SENT);
+      await expect(
+        prisma.kitchenTicket.findMany({
+          where: { orderId },
+          select: { status: true },
+        }),
+      ).resolves.toEqual([
+        { status: KitchenTicketStatus.IN_PREPARATION },
+        { status: KitchenTicketStatus.IN_PREPARATION },
+      ]);
+      await expect(
+        pilot.review.notifyDispatched(user(), orderId),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
+      });
+      await expect(dispatchCommandCount()).resolves.toBe(0);
+
+      // O bar termina primeiro e o pedido vira PARTIALLY_READY. Metade
+      // pronta ainda e pedido em producao: a recusa e a mesma.
+      await readyAtStation(pilot, orderId, barStationId);
+      await expect(orderStatus(orderId)).resolves.toBe(
+        OrderStatus.PARTIALLY_READY,
+      );
+      await expect(
+        pilot.review.notifyDispatched(user(), orderId),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
+      });
+      await expect(dispatchCommandCount()).resolves.toBe(0);
+
+      // A cozinha termina: o recalculo do proprio servico leva o pedido a
+      // READY.
+      await readyAtStation(pilot, orderId, kitchenStationId);
+      await expect(orderStatus(orderId)).resolves.toBe(OrderStatus.READY);
+
+      // A Central de Rotas despacha o pedido PRONTO (o que nao esta ela
+      // recusa: `ORDER_NOT_READY`). A transicao dela tem suite propria; aqui
+      // o carimbo e escrito a mao e o que esta em prova e a varredura que o
+      // le.
+      await prisma.deliveryOrder.update({
+        where: { orderId },
+        data: { status: 'DISPATCHED', dispatchedAt: new Date() },
+      });
+      // O tick inteiro, na ordem do scheduler e sem o dreno: o preparo nao
+      // nasce de novo (o diario e a memoria) e o despacho nasce agora.
       await scheduler(async () => {
         await pilot.progress.startPreparationForProducingOrders();
         await pilot.progress.dispatchDepartedOrders();
@@ -786,16 +902,12 @@ describe('piloto do iFood por polling (banco real)', () => {
         }),
       ]);
 
-      // A porta MANUAL ("saiu para entrega" sem a Central) calcula a MESMA
-      // chave: nao produz um segundo DISPATCH_ORDER.
+      // A porta MANUAL, agora com o pedido pronto, passa pela trava e calcula
+      // a MESMA chave: nao produz um segundo DISPATCH_ORDER.
       await expect(
         pilot.review.notifyDispatched(user(), orderId),
       ).resolves.toEqual({ enqueued: true });
-      await expect(
-        prisma.providerCommandJournal.count({
-          where: { connectionId, type: ProviderCommandType.DISPATCH_ORDER },
-        }),
-      ).resolves.toBe(1);
+      await expect(dispatchCommandCount()).resolves.toBe(1);
 
       // ===== 5. Escoamento: startPreparation e dispatch, nesta ordem =====
       // O ciclo completo pode escoar agora; o dreno explicito cobre tambem
@@ -1088,10 +1200,13 @@ describe('piloto do iFood por polling (banco real)', () => {
 
   /**
    * Passos 1-4 do caminho principal sem as afirmacoes intermediarias (elas ja
-   * tem prova acima) e com a colisao FORCADA: preparo e despacho recebem o
-   * MESMO `createdAt`, ate o milissegundo. Em producao ela acontece por sorte
-   * do relogio, nas duas transacoes do tick; aqui, por decreto, depois que as
-   * linhas nascem — `sequence` ja foi atribuida na insercao e nao muda.
+   * tem prova acima), com o tick rodando UMA vez so, depois do pronto e do
+   * carimbo da Central — e o caso em que preparo e despacho nascem no mesmo
+   * tick em producao: a cozinha e a Central andaram entre dois ticks. E com
+   * a colisao FORCADA: preparo e despacho recebem o MESMO `createdAt`, ate o
+   * milissegundo. Em producao ela acontece por sorte do relogio, nas duas
+   * transacoes do tick; aqui, por decreto, depois que as linhas nascem —
+   * `sequence` ja foi atribuida na insercao e nao muda.
    * Devolve as duas linhas com `sequence`, que e o que os dois casos leem.
    */
   async function enqueueLifecycleAtSameInstant(
@@ -1127,6 +1242,11 @@ describe('piloto do iFood por polling (banco real)', () => {
     await expect(
       scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
     ).resolves.toBe(true);
+    // A Central so despacha pedido PRONTO: o bar e a cozinha marcam pronto
+    // pelo servico real antes do carimbo.
+    await readyAtStation(pilot, link.orderId, barStationId);
+    await readyAtStation(pilot, link.orderId, kitchenStationId);
+    await expect(orderStatus(link.orderId)).resolves.toBe(OrderStatus.READY);
     await prisma.deliveryOrder.update({
       where: { orderId: link.orderId },
       data: { status: 'DISPATCHED', dispatchedAt: new Date() },
