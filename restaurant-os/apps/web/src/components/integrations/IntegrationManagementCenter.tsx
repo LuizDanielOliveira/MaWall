@@ -221,9 +221,13 @@ export function IntegrationManagementCenter({
         )?.name
       : undefined;
   const hubExperience = experience === "hub-v2";
-  const effectiveProviderFilter = ifoodManagementOnly
-    ? "ifood"
-    : providerFilter;
+  // Modo so-iFood: o iFood e a 99Food (que tem chave de producao propria);
+  // nenhum outro provider. Um filtro escolhido no catalogo continua valendo.
+  const providerVisible = (provider: string) =>
+    (!providerFilter || provider === providerFilter) &&
+    (!ifoodManagementOnly ||
+      provider === "ifood" ||
+      provider === "ninetynine-food");
   const [selectedId, setSelectedId] = useState<string | null>(
     initialIntegrationPublicId,
   );
@@ -274,10 +278,7 @@ export function IntegrationManagementCenter({
   const providers = useQuery({
     queryKey: ["integrations", "providers"],
     queryFn: () => api.integrationProviders(token as string),
-    select: (rows) =>
-      effectiveProviderFilter
-        ? rows.filter((row) => row.provider === effectiveProviderFilter)
-        : rows,
+    select: (rows) => rows.filter((row) => providerVisible(row.provider)),
     enabled: Boolean(token && canManage),
     staleTime: 5 * 60_000,
   });
@@ -287,8 +288,7 @@ export function IntegrationManagementCenter({
     select: (rows) =>
       rows.filter(
         (row) =>
-          (!effectiveProviderFilter ||
-            row.provider === effectiveProviderFilter) &&
+          providerVisible(row.provider) &&
           // So o iFood e por loja; fiscal e os demais servem a filial inteira.
           (row.provider !== "ifood" ||
             !lens.activeBrandId ||

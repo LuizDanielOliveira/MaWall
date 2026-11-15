@@ -38,6 +38,28 @@ test("management manifest restricts both server and legacy capabilities without 
   assert.equal(catalog[0].capabilities, allCapabilities);
 });
 
+test("modo so-iFood: a 99Food fica com loja e configuracoes, nada mais", () => {
+  const { resolveIntegrationProviderManifest: resolve } = loadComponent(
+    "components/integrations/integration-hub-manifest.ts",
+  );
+  const catalog = [
+    {
+      provider: "ninetynine-food",
+      capabilities: ["orders", "store", "activity", "health", "settings"],
+    },
+  ];
+  assert.deepEqual(
+    [...resolve("ninetynine-food", catalog, true).capabilities],
+    ["store", "settings"],
+  );
+  assert.deepEqual(resolve("ninetynine-food", catalog, true).tabs, [
+    "overview",
+    "store",
+    "settings",
+  ]);
+  assert.ok(resolve("ninetynine-food", catalog).capabilities.has("orders"));
+});
+
 async function assertManagementWorkspace(
   t,
   permissions,
