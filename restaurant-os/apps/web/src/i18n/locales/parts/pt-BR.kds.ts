@@ -354,6 +354,10 @@ const kds = {
       priority: "Pedido prioritário",
       priorityShort: "Prioridade",
       changed: "Item alterado após envio",
+      // Pronto pelo tempo (15/11/2026), só no modo "Não tenho tela na
+      // cozinha": a comanda passou do "deve estar pronto" e a Tela de Tudo
+      // confirma. A faixa só pede; nada sai da fila sem toque.
+      readyDue: "Já deu o tempo · confirme se saiu",
       cancelledItem: "Cancelado",
       stationsProgress: "{{done}} de {{total}} praças",
       deadlineAt: "Prazo: {{time}}",

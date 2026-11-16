@@ -84,7 +84,18 @@ export type KdsTicketVM = {
   /** Prazo absoluto (epoch ms) e minutos de preparo do cardápio. */
   prepMinutes: number;
   startedAtMs: number;
+  /**
+   * O prazo que o anel le. Comanda no relogio (pronto pelo tempo, 15/11/2026):
+   * o `readyDeadlineAt` gravado quando ela nasceu. Fora do relogio (mesa,
+   * salao, balcao desligado, comanda antiga): o tempo do produto, como antes.
+   */
   deadlineMs: number;
+  /**
+   * Quando a comanda "deve estar pronta" (`readyDueAt`), ou null fora do
+   * relogio. E daqui que o anel passa de normal a atencao, e e daqui que a
+   * faixa "Ja deu o tempo" aparece no modo sem tela na cozinha.
+   */
+  readyDueMs: number | null;
   /** Praças do MESMO pedido presentes na fila (inclui esta). */
   orderStations: KdsStationProgress[];
   itemCount: number;
@@ -280,6 +291,30 @@ export function ticketCode(ticket: KitchenTicket): string {
   return `#${shortProductionId(ticket.orderId)}`;
 }
 
+/** Epoch ms de um instante ISO, ou null quando ausente ou ilegivel. */
+function instantMs(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+export type KdsReadyClockMs = { dueMs: number; deadlineMs: number };
+
+/**
+ * O RELOGIO DA COMANDA (pronto pelo tempo, 15/11/2026): o "deve estar pronto"
+ * e o prazo que o servidor congelou quando a comanda nasceu. Os dois andam
+ * juntos (a CHECK do banco nao deixa um sem o outro); faltando qualquer um, a
+ * comanda esta fora do relogio e o anel segue o tempo do produto, como hoje.
+ * O cliente nunca recalcula o prazo: so le o que veio gravado.
+ */
+export function ticketReadyClock(
+  ticket: KitchenTicket,
+): KdsReadyClockMs | null {
+  const dueMs = instantMs(ticket.readyDueAt);
+  const deadlineMs = instantMs(ticket.readyDeadlineAt);
+  return dueMs === null || deadlineMs === null ? null : { dueMs, deadlineMs };
+}
+
 const ACTIVE_STATUSES = new Set(["OPEN", "IN_PREPARATION", "READY"]);
 
 export function isActiveStatus(status: KitchenTicket["status"]): boolean {
@@ -293,6 +328,7 @@ export function buildTicketVM(
 ): KdsTicketVM {
   const prepMinutes = getTicketPrepMinutes(ticket, fallbackPrepMinutes);
   const startedAtMs = new Date(getTicketStartedAt(ticket)).getTime();
+  const clock = ticketReadyClock(ticket);
   const siblings = siblingsByOrder.get(ticket.orderId) ?? [ticket];
 
   const orderStations: KdsStationProgress[] = siblings.map((sibling) => ({
@@ -321,7 +357,8 @@ export function buildTicketVM(
     changedAfterSend: detectChangedAfterSend(ticket),
     prepMinutes,
     startedAtMs,
-    deadlineMs: startedAtMs + prepMinutes * 60_000,
+    deadlineMs: clock?.deadlineMs ?? startedAtMs + prepMinutes * 60_000,
+    readyDueMs: clock?.dueMs ?? null,
     orderStations,
     itemCount: (ticket.items ?? []).reduce(
       (total, item) => total + (item.orderItem?.quantity ?? 1),
@@ -330,9 +367,18 @@ export function buildTicketVM(
   };
 }
 
+/**
+ * O tom do anel. Comanda no relogio: normal ate "deve estar pronto", atencao
+ * ate o prazo, atrasado depois, nos dois modos da filial. Fora do relogio, a
+ * fracao final do tempo do produto, como sempre foi. `!= null` tambem aceita
+ * o VM montado a mao sem o campo (testes e previas).
+ */
 export function ticketTimerTone(vm: KdsTicketVM, now: number): KdsTimerTone {
   if (vm.status === "READY" || vm.status === "DELIVERED") return "done";
   if (now >= vm.deadlineMs) return "late";
+  if (vm.readyDueMs != null) {
+    return now >= vm.readyDueMs ? "attention" : "normal";
+  }
   const elapsed = now - vm.startedAtMs;
   const total = vm.deadlineMs - vm.startedAtMs;
   if (total > 0 && elapsed / total >= NEAR_LATE_FRACTION) return "attention";

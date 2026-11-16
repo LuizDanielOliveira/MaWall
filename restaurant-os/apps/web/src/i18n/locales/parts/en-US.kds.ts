@@ -330,6 +330,7 @@ const kds: KdsResource = {
       priority: "Priority order",
       priorityShort: "Priority",
       changed: "Item changed after send",
+      readyDue: "Time is up · confirm it went out",
       cancelledItem: "Cancelled",
       stationsProgress: "{{done}} of {{total}} stations",
       deadlineAt: "Due: {{time}}",

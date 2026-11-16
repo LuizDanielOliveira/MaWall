@@ -51,6 +51,9 @@ const clientesExtras = [
   new URL("../features/tudo/tudo-client.ts", import.meta.url),
   // Novo pedido (08/11/2026): as chamadas com chave fixa por rascunho.
   new URL("../features/novo-pedido/api/novo-pedido-client.ts", import.meta.url),
+  // Pronto pelo tempo (15/11/2026): a hora do servidor e o modo da filial que
+  // a tela da cozinha le.
+  new URL("../kds/kds-api.ts", import.meta.url),
 ];
 
 /** Todos os `@Get/@Post/@Patch/@Put/@Delete` de todos os controllers. */
@@ -405,6 +408,27 @@ test("o cadastro fiscal so chama rotas que o servidor declara", async () => {
     assert.ok(rotas.has(rota), `o servidor nao declara ${rota}`);
     assert.ok(chamadas.includes(rota), `o cliente fiscal nao chama ${rota}`);
   }
+});
+
+/*
+ * O MODO DO PRONTO NA TELA DA COZINHA (pronto pelo tempo, 15/11/2026): o KDS
+ * le a hora do servidor e o modo da filial por `kds-api.ts`, fora de `api.ts`.
+ * Nomeada para que sumir a chamada do cliente (e nao so a rota do servidor)
+ * tambem reprove: sem ela, a faixa "Ja deu o tempo" nunca aparece, sem erro.
+ */
+test("a tela da cozinha le o modo do pronto por uma rota que o servidor declara", async () => {
+  const rotas = new Set(
+    (await rotasDoServidor(raizServidor)).map(
+      (rota) => `${rota.verbo} ${esqueleto(rota.caminho)}`,
+    ),
+  );
+  const chamadas = chamadasDoCliente(
+    await readFile(new URL("../kds/kds-api.ts", import.meta.url), "utf8"),
+  ).map(
+    (chamada) => `${chamada.verbo} ${esqueleto(chamada.caminho.split("?")[0])}`,
+  );
+  assert.ok(rotas.has("GET kitchen/ready-clock"), "o servidor nao declara GET kitchen/ready-clock");
+  assert.ok(chamadas.includes("GET kitchen/ready-clock"), "o KDS nao chama GET kitchen/ready-clock");
 });
 
 test("Sinapse streaming, memory and document readers target declared routes", async () => {

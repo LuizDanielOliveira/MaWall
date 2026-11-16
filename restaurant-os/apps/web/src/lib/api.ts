@@ -811,6 +811,11 @@ export type OperationalAlertTarget = {
     | "alerts"
     /** O Cardapio: ligar a praca de um pedido que ficou sem comanda. */
     | "menu"
+    /**
+     * A Tela de Tudo com o pedido em foco: o pronto que passou do prazo sem
+     * confirmacao (ORDER_READY_OVERDUE, pronto pelo tempo, 15/11/2026).
+     */
+    | "tudo"
     /** A ocorrencia da entrega na Central (Entregas V3 4.8). */
     | "delivery";
   entity: string | null;
@@ -3720,8 +3725,124 @@ export type BranchSettings = {
   requireStrongPassword: boolean;
   /** Personalizacao: cor de acao do sistema (hex #rrggbb). null = coral padrao. */
   accentColor: string | null;
+  /**
+   * PRONTO PELO TEMPO (15/11/2026). Quem diz que o pedido ficou pronto:
+   * a tela da cozinha (o padrao, o comportamento de antes) ou o tempo de
+   * preparo da loja, com a confirmacao de uma pessoa na Tela de Tudo.
+   */
+  readyAuthority: ReadyAuthority;
+  /** O balcao tambem entra no relogio (so as comandas que nascerem depois). */
+  readyClockCounter: boolean;
+  /** Quando a Central avisa o gerente do pronto que ninguem confirmou. */
+  readyOverdueAlert: ReadyOverdueAlert;
+  /**
+   * O tempo de preparo da loja, que o relogio le (o "40 a 60"). Mora na
+   * Loja (`PUT v1/storefront/config`); aqui so para ler. Ausente na API antiga.
+   */
+  publicStorePrepMinutesMin?: number;
+  publicStorePrepMinutesMax?: number;
+  /** Os minutos de rua que a loja soma na entrega (a cozinha nao soma). */
+  publicDeliveryExtraMinutes?: number;
   createdAt: string;
   updatedAt: string;
+};
+
+/** Quem diz que o pedido ficou pronto (`BranchSettings.readyAuthority`). */
+export type ReadyAuthority = "KITCHEN_SCREEN" | "TIME_CONFIRM";
+
+/** Quando a Central avisa do pronto sem confirmacao (`readyOverdueAlert`). */
+export type ReadyOverdueAlert = "AT_DEADLINE" | "AFTER_5" | "AFTER_10" | "OFF";
+
+/**
+ * Como a comanda ficou pronta: a cozinha marcou (`KITCHEN`), uma pessoa
+ * confirmou depois do "deve estar pronta" (`TIME_CONFIRMED`) ou antes dele
+ * (`EARLY`). Nulo no pronto de antes da mudanca.
+ */
+export type ReadyHow = "KITCHEN" | "TIME_CONFIRMED" | "EARLY";
+
+/**
+ * GET /kitchen/ready-clock: a hora do servidor e o modo do pronto da filial,
+ * para quem tem `order.view` (Cozinha e Bar nao leem Configuracoes).
+ */
+export type ReadyClock = {
+  serverNow: string;
+  authority: ReadyAuthority;
+  counterOnClock: boolean;
+  overdueAlert: ReadyOverdueAlert;
+  /** "Pedido atrasado apos" da filial: o atraso de quem esta fora do relogio. */
+  lateAfterMinutes: number;
+  prepMinutes: { min: number; max: number };
+  deliveryExtraMinutes: number;
+  snoozeMinutes: number;
+  snoozeUndoWindowMs: number;
+};
+
+/** Para o que serve o toque (so auditoria: o `readyHow` e do servidor). */
+export type ReadyConfirmIntent = "DUE" | "EARLY";
+
+/** De onde veio o toque: cartao, lote do grupo, selecao, folha ou polegar. */
+export type ReadyConfirmVia = "card" | "batch" | "selection" | "sheet" | "thumb";
+
+/** Corpo de PATCH /kitchen/orders/:orderId/ready. */
+export type ReadyConfirmInput = {
+  /** As comandas vivas que a tela via no toque (1 a 20). */
+  ticketIds: string[];
+  intent: ReadyConfirmIntent;
+  via: ReadyConfirmVia;
+};
+
+/**
+ * O que o confirmar diz que aconteceu com o parceiro:
+ * `IFOOD_COURIER_QUEUED` (o entregador do iFood vem buscar), `PARTNER_SWEEP`
+ * (a varredura avisa a retirada), `ON_DISPATCH` (so na saida), `MANUAL`
+ * (nada saiu; "Avisar" depois), `HELD` (ha cancelamento aberto: nada foi
+ * avisado) e `NONE` (nao ha a quem avisar, ou o parceiro ja sabe).
+ */
+export type ReadyChannelNotice =
+  | "IFOOD_COURIER_QUEUED"
+  | "PARTNER_SWEEP"
+  | "ON_DISPATCH"
+  | "MANUAL"
+  | "HELD"
+  | "NONE";
+
+export type ReadyTicketView = {
+  id: string;
+  status: KitchenTicketStatus;
+  readyAt: string | null;
+  readyHow: ReadyHow | null;
+  readyByName: string | null;
+};
+
+/** Resposta de PATCH /kitchen/orders/:orderId/ready. */
+export type ReadyConfirmResult = {
+  orderId: string;
+  /** `ALREADY_READY`: outro aparelho (ou a cozinha) confirmou antes. */
+  outcome: "CONFIRMED" | "ALREADY_READY";
+  orderStatus: OrderStatus;
+  tickets: ReadyTicketView[];
+  channelNotice: ReadyChannelNotice;
+  serverNow: string;
+};
+
+/** Resposta de PATCH /kitchen/orders/:orderId/snooze (o +5 min). */
+export type ReadySnoozeResult = {
+  orderId: string;
+  /** `ALREADY_SNOOZED`: outro aparelho ja deu o +5; `snoozeToken` nulo. */
+  outcome: "SNOOZED" | "ALREADY_SNOOZED";
+  dueAt: string;
+  deadlineAt: string;
+  /** Leva ao desfazer (PATCH .../snooze/undo) por ate 15 s. */
+  snoozeToken: string | null;
+  serverNow: string;
+};
+
+/** Resposta de PATCH /kitchen/orders/:orderId/snooze/undo. */
+export type ReadyUndoResult = {
+  orderId: string;
+  outcome: "UNDONE";
+  dueAt: string | null;
+  serverNow: string;
 };
 
 /** Contexto minimo, nao sensivel e autoritativo da filial autenticada. */
@@ -4362,6 +4483,25 @@ export type OrderChannelSchedule = {
    * logistica). `pending` e o `canDecide` da logistica.
    */
   consumerCancellation?: OrderListConsumerCancellation | null;
+  /**
+   * O aviso de pronto ao parceiro (pronto pelo tempo, 15/11/2026): a ultima
+   * linha `READY_TO_PICKUP` do diario, so em pedido READY/DELIVERED com
+   * vinculo. Nulo antes do pronto e sem linha; ausente na API antiga.
+   */
+  readyNotice?: OrderChannelReadyNotice | null;
+};
+
+/** Estado do aviso de pronto no diario de comandos ao parceiro. */
+export type OrderChannelReadyNotice = {
+  status:
+    | "PENDING"
+    | "IN_FLIGHT"
+    | "SUCCEEDED"
+    | "REJECTED"
+    | "FAILED"
+    | "ABANDONED";
+  /** Quando o aviso foi pedido (ISO). */
+  at: string;
 };
 
 export type OrderListConsumerCancellation = {
@@ -4394,6 +4534,11 @@ export type OrdersPage = {
   total: number;
   page: number;
   limit: number;
+  /**
+   * A hora do SERVIDOR na resposta (pronto pelo tempo): o "deve estar
+   * pronta" de cada comanda conta contra ela. Ausente na API antiga.
+   */
+  serverNow?: string;
 };
 
 export type OrderOrigin =
@@ -4549,6 +4694,12 @@ export type ChannelOrderLogistics = {
    * que o tipo comeca por eles.
    */
   dispatchReady?: boolean;
+  /**
+   * O "Avisar" manual do pronto vale agora: a cozinha terminou (S7, pronto
+   * pelo tempo, 15/11/2026). A MESMA regra com que `notifyReady` recusa com
+   * 409; ausente na API antiga.
+   */
+  readySignalReady?: boolean;
   courier: {
     name: string | null;
     vehicleType: string | null;
@@ -5667,6 +5818,21 @@ export type KitchenTicket = {
   deliveredAt?: string | null;
   createdAt: string;
   updatedAt?: string;
+  /**
+   * PRONTO PELO TEMPO (15/11/2026): congelados quando a comanda nasce. Quando
+   * ela deve estar pronta e o prazo da loja (ISO); nulos fora do relogio
+   * (mesa, balcao desligado, comanda de antes da mudanca). Ausentes na API
+   * antiga.
+   */
+  readyDueAt?: string | null;
+  readyDeadlineAt?: string | null;
+  /** Como ficou pronta; nulo enquanto viva e no pronto de antes da mudanca. */
+  readyHow?: ReadyHow | null;
+  /**
+   * Quem deu o pronto (so na lista e no detalhe do pedido, comanda READY ou
+   * DELIVERED); nulo na viva e no autor que nao e mais da conta.
+   */
+  readyByName?: string | null;
   kitchenStation?: Pick<KitchenStation, "id" | "name" | "type">;
   order?: KitchenTicketOrder;
   items?: KitchenTicketItem[];

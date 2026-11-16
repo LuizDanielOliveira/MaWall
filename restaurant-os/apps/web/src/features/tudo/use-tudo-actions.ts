@@ -588,7 +588,8 @@ export function useTudoActions(input: {
 
   /**
    * Cancela (ou recusa) pelo caminho do canal. `code` e o motivo da lista do
-   * iFood, obrigatorio para recusar e cancelar la.
+   * parceiro (iFood ou 99Food), obrigatorio para recusar e cancelar la: o
+   * servidor exige o codigo dos dois.
    */
   const cancelOne = useCallback(
     async (card: TudoCard, reason: string, code: string | null) => {
@@ -598,7 +599,7 @@ export function useTudoActions(input: {
         case "linkReject":
           if (card.ticketId) await api.storefront.reject(auth, card.ticketId, reason);
           return;
-        case "ifoodReject":
+        case "partnerReject":
         case "channelReject":
           if (card.orderId) {
             await api.rejectChannelOrder(auth, card.orderId, {
@@ -607,7 +608,7 @@ export function useTudoActions(input: {
             });
           }
           return;
-        case "ifoodCancel":
+        case "partnerCancel":
           if (card.orderId) {
             await api.cancelChannelOrder(auth, card.orderId, {
               reason,

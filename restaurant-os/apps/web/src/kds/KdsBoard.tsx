@@ -45,8 +45,15 @@ import {
   kdsPassMutation,
   kdsQueueApi,
   kdsQueueKey,
+  kdsReadyClock,
   type KdsPassAction,
 } from "./kds-api";
+import {
+  KDS_READY_CLOCK_KEY,
+  KdsReadyClockContext,
+  kdsChannelReadyRefusal,
+  kdsReadyModeOf,
+} from "./kds-ready-clock-context";
 import {
   departureHintsExpired,
   indexDepartureHints,
@@ -81,6 +88,7 @@ import {
   isTicketLateVM,
   isTicketNearLateVM,
   sortTicketVMs,
+  ticketReadyClock,
   type KdsExtraFilters,
   type KdsKind,
   type KdsMode,
@@ -370,6 +378,10 @@ export function KdsBoard({
   const fallbackPrep = settings?.lateOrderThresholdMinutes ?? 20;
 
   // ---- Snapshot (agregados em granularidade grossa) ------------------------
+  // A comanda no relogio (pronto pelo tempo, 15/11/2026) entra com os dois
+  // instantes em que o anel muda de tom: o "deve estar pronto" e o prazo. O
+  // relogio grosso acorda neles, e a ordem, os contadores e o som de atencao
+  // mudam no instante certo, nao ate 10 s depois.
   const deadlines = useMemo(
     () =>
       sourceTickets
@@ -377,11 +389,13 @@ export function KdsBoard({
           (ticket) =>
             ticket.status === "OPEN" || ticket.status === "IN_PREPARATION",
         )
-        .map((ticket) => {
+        .flatMap((ticket) => {
           const started = new Date(
             ticket.startedAt ?? ticket.createdAt,
           ).getTime();
-          return started + fallbackPrep * 60_000;
+          const clock = ticketReadyClock(ticket);
+          const product = started + fallbackPrep * 60_000;
+          return clock ? [product, clock.dueMs, clock.deadlineMs] : [product];
         }),
     [sourceTickets, fallbackPrep],
   );
@@ -643,6 +657,23 @@ export function KdsBoard({
         : indexDepartureHints(departureHintsData.hints),
     [departureHintsData, departureHintsGone],
   );
+
+  // ---- Pronto pelo tempo (15/11/2026) ----------------------------------------
+  // O modo da filial decide so a faixa "Ja deu o tempo · confirme se saiu"; o
+  // anel le o prazo da comanda nos dois modos. A chave e a raiz da Tela de
+  // Tudo: o `kitchen.ready_clock.updated` invalida as duas telas juntas, sem
+  // F5. Sem token, na demonstracao, carregando ou com erro: o KDS de hoje.
+  // O modo e uma string, entao o contexto nao fura o memo dos cartoes.
+  const readyClockQuery = useQuery({
+    queryKey: KDS_READY_CLOCK_KEY,
+    queryFn: ({ signal }) => kdsReadyClock(token as string, { signal }),
+    enabled: Boolean(token) && !demo,
+    staleTime: 5 * 60_000,
+    // Sem tempo real o evento nao chega: o monitor pendurado na cozinha
+    // confere o modo de tempos em tempos, no mesmo passo do `staleTime`.
+    refetchInterval: realtime.connected ? false : 5 * 60_000,
+  });
+  const readyMode = kdsReadyModeOf(readyClockQuery.data);
 
   const suggestions = useMemo(
     () =>
@@ -921,7 +952,12 @@ export function KdsBoard({
           return next;
         });
       } catch (error) {
-        setMessage(getProductionErrorMessage(t, error));
+        // O "pedido completo" do passe so conta as pracas DESTA tela. Com o
+        // Bar vivo em outra tela o servidor recusa (409, 15/11/2026) e diz a
+        // praca que falta; o generico "o ticket ja mudou" mentia.
+        setMessage(
+          kdsChannelReadyRefusal(error) ?? getProductionErrorMessage(t, error),
+        );
       } finally {
         setSignallingOrderId(null);
       }
@@ -1341,6 +1377,7 @@ export function KdsBoard({
           settled={isRemoteDataRenderable(boundaryState)}
         >
         <KdsDepartureHintsContext.Provider value={departureHints}>
+        <KdsReadyClockContext.Provider value={readyMode}>
         <section
           ref={boardRef}
           tabIndex={-1}
@@ -1815,6 +1852,7 @@ export function KdsBoard({
 
           <DialogPresence>{helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}</DialogPresence>
         </section>
+        </KdsReadyClockContext.Provider>
         </KdsDepartureHintsContext.Provider>
         </ExitPresence>
       </RemoteDataBoundary>

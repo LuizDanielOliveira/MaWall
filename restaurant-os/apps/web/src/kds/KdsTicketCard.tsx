@@ -25,6 +25,11 @@ import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsDepartureHintsContext } from "./kds-departure-hints-context";
 import { departureHintNote } from "./kds-departure-hints";
+import {
+  KdsReadyClockContext,
+  kdsReadyBandArmed,
+  kdsReadyBandShown,
+} from "./kds-ready-clock-context";
 import { KdsFuse, KdsStatusRing } from "./KdsFocusBits";
 import { kdsTicketFlipId } from "./kds-motion";
 import { kdsItemPresenceId } from "./kds-exit-presence";
@@ -216,6 +221,37 @@ function TicketTimer({ vm }: { vm: KdsTicketVM }) {
   );
 }
 
+/**
+ * "JA DEU O TEMPO · CONFIRME SE SAIU" (pronto pelo tempo, 15/11/2026).
+ *
+ * So no modo "Nao tenho tela na cozinha": quem confirma o pronto e a Tela de
+ * Tudo, e a cozinha ve aqui que a comanda passou do "deve estar pronto". A
+ * faixa so PEDE: o relogio nunca marca pronto, a comanda nunca sai da fila
+ * sem toque, e o Pronto do cartao continua (com os 5 s para desfazer) para o
+ * que sai antes. Sem `role`: uma regiao viva por cartao anunciaria a fila
+ * inteira a cada prazo que vence; o texto e lido no cartao.
+ *
+ * Duas camadas para o cartao de hoje nao pagar nada: fora do modo, fora do
+ * relogio ou com a comanda pronta, nem assina o relogio de 1 s do KDS.
+ */
+function ConfirmBand({ vm }: { vm: KdsTicketVM }) {
+  const mode = useContext(KdsReadyClockContext);
+  if (!kdsReadyBandArmed(vm, mode)) return null;
+  return <ConfirmBandClock vm={vm} />;
+}
+
+function ConfirmBandClock({ vm }: { vm: KdsTicketVM }) {
+  const { t } = useTranslation();
+  const now = useKdsNow();
+  if (!kdsReadyBandShown(vm, "clock", now)) return null;
+  return (
+    <p className="kds-ticket-band is-due">
+      <Clock3 size={14} aria-hidden="true" />
+      <span>{t("kds.card.readyDue")}</span>
+    </p>
+  );
+}
+
 function KdsTicketCardView({
   vm,
   kind,
@@ -403,6 +439,8 @@ function KdsTicketCardView({
         </div>
         <TicketTimer vm={vm} />
       </header>
+
+      <ConfirmBand vm={vm} />
 
       {/* O selo NAO e regiao viva: um `role="status"` por ticket seria uma
           regiao viva por cartao, todas anunciando a cada plano novo. O texto
