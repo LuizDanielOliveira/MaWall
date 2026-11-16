@@ -181,6 +181,54 @@ describe('openChannelBillWithin', () => {
     );
   });
 
+  /*
+   * H-1 (16/11/2026): `Bill_origin_check` aceita conta DINE_IN SO com mesa e
+   * sem pedido. A conta do pedido de canal nunca tem mesa, entao — para TODO
+   * canal de pedido — ela precisa nascer do lado "com pedido, sem mesa" da
+   * CHECK. O pedido de salao do iFood violava isso e derrubava a sincronizacao
+   * da loja inteira.
+   */
+  it.each(Object.values(OrderChannel))(
+    'conta do pedido %s respeita Bill_origin_check: com pedido, sem mesa, nunca DINE_IN',
+    async (channel) => {
+      const h = billTx();
+
+      await openChannelBillWithin(h.tx as never, SCOPE, {
+        orderId: 'order-1',
+        channel,
+        prepaid: true,
+        plan,
+      });
+
+      const conta = h.billCreates[0].data;
+      expect(conta.orderId).toBe('order-1');
+      expect(conta.tableSessionId).toBeNull();
+      expect(conta.channel).not.toBe(OrderChannel.DINE_IN);
+    },
+  );
+
+  it('salao de marketplace grava a conta como BALCAO; os outros canais ficam como estao', async () => {
+    const canais: Array<[OrderChannel, OrderChannel]> = [
+      [OrderChannel.DINE_IN, OrderChannel.COUNTER],
+      [OrderChannel.COUNTER, OrderChannel.COUNTER],
+      [OrderChannel.TAKEAWAY, OrderChannel.TAKEAWAY],
+      [OrderChannel.DELIVERY, OrderChannel.DELIVERY],
+    ];
+    for (const [doPedido, daConta] of canais) {
+      const h = billTx();
+      await openChannelBillWithin(h.tx as never, SCOPE, {
+        orderId: 'order-1',
+        channel: doPedido,
+        prepaid: false,
+        plan,
+      });
+      expect([doPedido, h.billCreates[0].data.channel]).toEqual([
+        doPedido,
+        daConta,
+      ]);
+    }
+  });
+
   it('pagamento NAO informado pelo parceiro nao abre conta nenhuma', async () => {
     // As duas escolhas erram caro sem a informacao: dar por quitada uma conta a
     // receber perde o dinheiro, e abrir a receber uma ja paga cobra de novo na
