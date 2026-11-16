@@ -112,6 +112,12 @@ const ptBROrdersQueue = {
      * origem do pedido é `partnerNoticeTranslator`
      * (`components/orders/orders-queue-locale.ts`); o iFood segue lendo as
      * frases do núcleo, palavra por palavra.
+     *
+     * 16/11/2026: o resto dos textos de canal do detalhe, dos selos e da linha
+     * da fila que citam o iFood ("Concluído pelo iFood", "Taxas do iFood", "O
+     * iFood negou o cancelamento") ganhou a frase da 99Food, sempre com "a
+     * 99Food". Até 80 caracteres: onde a frase do iFood era maior, a da 99Food
+     * diz o essencial.
      */
     ninetyNineFood: {
       channelReady: {
@@ -124,6 +130,10 @@ const ptBROrdersQueue = {
         readyHintCourier: "Avisa a 99Food que o pedido já pode ser coletado pelo entregador.",
         /** ...e o cliente na retirada e no consumo no local. */
         readyHintCustomer: "Avisa o cliente, pela 99Food, que o pedido está pronto.",
+        /** A entrega é do entregador da 99Food. */
+        modeIfood: "Entregador da 99Food",
+        events_one: "{{count}} evento da 99Food",
+        events_other: "{{count}} eventos da 99Food",
       },
       channelDispatch: {
         sending: "Avisando a 99Food…",
@@ -131,6 +141,114 @@ const ptBROrdersQueue = {
         hint: "Entrega própria: avisa a 99Food que o pedido saiu. A Central de Rotas já avisa.",
         error: "Não consegui avisar a 99Food agora. Tente de novo.",
         alreadyConcluded: "A 99Food já encerrou este pedido. Não há mais saída para avisar.",
+      },
+      /** Recusa e cancelamento na 99Food: a lista de motivos e a cota. */
+      review: {
+        reasonsLoading: "Buscando os motivos aceitos pela 99Food…",
+        reasonsError: "Não consegui carregar os motivos da 99Food. A recusa exige um — tente de novo.",
+        reasonsEmpty: "A 99Food não devolveu motivos para este pedido. Tente de novo em instantes.",
+        reasonPick: "Motivo da recusa (lista da 99Food)",
+        quotaWarning: "última tentativa deste motivo nas próximas 12 h — depois dela a 99Food ignora",
+        quotaExhausted: "esgotado: a 99Food ignora novas tentativas com este motivo até {{at}}",
+        quotaExhaustedNoDate: "esgotado: a 99Food ignora novas tentativas com este motivo por ora",
+        quotaAlert: "Atenção: {{count}} motivo(s) no limite da 99Food. Motivo esgotado não chega lá.",
+        cancelOnPartner: "Cancelar na 99Food",
+        cancelOnPartnerTitle: "Cancelar este pedido na 99Food",
+        cancelOnPartnerSubtitle: "Já aceito: pede à 99Food com motivo da lista dela. Cozinha e entrega param já.",
+      },
+      /** O rótulo do próximo passo, na linha da fila. */
+      nextAction: {
+        notifyPartner: "Avisar a 99Food",
+        cancelledByPartner: "Cancelado na 99Food",
+      },
+      channelLogistics: {
+        courierFallback: "Entregador da 99Food",
+        events: {
+          assignDriver: "Entregador alocado pela 99Food",
+          cancellationRequestFailed: "A 99Food negou o cancelamento",
+          cancellationRequested: "Cancelamento solicitado à 99Food",
+          deliveryCancellationRequested: "Entrega da 99Food pediu o cancelamento",
+          cancelled: "Pedido cancelado na 99Food",
+        },
+        sourcePartner: "Confirmado pela 99Food.",
+        dropValid: "Entrega confirmada — a 99Food conclui o pedido automaticamente.",
+        dropUnavailable: "A 99Food não respondeu agora. A entrega NÃO foi confirmada — tente de novo.",
+      },
+      channelSchedule: {
+        dontStartBefore: "Não inicie antes da hora: o cliente a escolheu e o prazo da 99Food conta dela.",
+      },
+      /** A negociação da 99Food (pedido de reembolso do cliente). */
+      channelDispute: {
+        title: "Negociação da 99Food",
+        scenario: {
+          preparationTime: "A 99Food pediu revisão do tempo de preparo.",
+          unknown: "A 99Food abriu uma negociação para este pedido.",
+        },
+        expired: "Prazo esgotado — a partir daqui a 99Food decide sozinha.",
+        acceptReasonLabel: "Motivo do aceite (escolha um dos que a 99Food ofereceu)",
+        timeoutAccept: "Sem resposta no prazo, a 99Food ACEITA o cancelamento e reembolsa o cliente.",
+        timeoutReject: "Se ninguém responder até o prazo, a 99Food REJEITA o cancelamento.",
+        timeoutUnknown: "Se ninguém responder até o prazo, a 99Food decide sozinha ({{action}}).",
+        rejectReasonLabel: "Motivo da rejeição (enviado à 99Food)",
+        responded: "Resposta enviada à 99Food.",
+        respondError: "A 99Food não registrou a resposta agora. Tente de novo antes do prazo.",
+        refundMax: "A 99Food aceita reembolso de até {{amount}}.",
+        refundAllowed: "Valores aceitos pela 99Food:",
+        minutesAllowed: "Tempos aceitos pela 99Food:",
+        unsupportedAlternatives: "A 99Food também ofereceu: {{types}} — responda essa opção no portal dela.",
+      },
+      /** O pedido de cancelamento do cliente. */
+      consumerCancel: {
+        sending: "Enviando à 99Food…",
+        decisionSent: "Decisão enviada à 99Food: {{decision}}. O desfecho chega como evento.",
+        decisionRefused: "A 99Food não registrou a decisão ({{decision}}): já havia decidido ou recusou.",
+        accepted: "Cancelamento aceito: a 99Food cancelou o pedido.",
+        expired: "Prazo esgotado — a 99Food decidiu sozinha.",
+      },
+      channelConclusion: {
+        chip: {
+          concluded: "Concluído pela 99Food",
+        },
+      },
+      channelCancel: {
+        /** O selo do cancelamento, no detalhe. */
+        chip: {
+          requested: "Cancelamento solicitado à 99Food",
+          cancelledByPartner: "Cancelado pela 99Food",
+          refused: "A 99Food recusou o cancelamento",
+          unconfirmed: "A 99Food não confirmou o cancelamento",
+          notDelivered: "A 99Food não foi avisada",
+        },
+        refusedTitle: "A 99Food negou o cancelamento",
+        refusedBody: "A recusa vale aqui, mas o pedido segue ativo na 99Food — trate-o lá.",
+        requestedBody: "O pedido parou aqui; só vira cancelado de verdade quando a 99Food confirmar.",
+        cancelledByPartnerBody: "A 99Food confirmou o cancelamento. Conta e estoque acertados quando possível.",
+        notDeliveredBody: "Esta conexão não avisa a 99Food: cancelado só aqui. Trate-o no portal dela.",
+        partnerReason: "Resposta da 99Food: {{reason}}",
+        reopenHint: "O pedido segue ativo na 99Food: reabra para a cozinha produzir, ou cancele lá.",
+      },
+      channelPayment: {
+        partnerFees: "Taxas da 99Food",
+        divergence: "Diferença de {{amount}} entre o total da 99Food e a soma dos itens",
+      },
+    },
+    /**
+     * A 99Food nas frases que moram SÓ nesta parte (a linha da fila e o
+     * caminho do pedido), no mesmo caminho debaixo de `ninetyNineFoodQueue`
+     * (`orders.queueRow.cancelRefused` →
+     * `orders.ninetyNineFoodQueue.queueRow.cancelRefused`). O ramo
+     * `ninetyNineFood` acima espelha só chaves do núcleo.
+     */
+    ninetyNineFoodQueue: {
+      queueRow: {
+        cancelRefused: "A 99Food negou",
+        cancelNotDelivered: "99Food não avisada",
+        cancelPending: "Aguardando a 99Food",
+      },
+      detailAction: {
+        path: {
+          cancelledByPartner: "Cancelado na 99Food",
+        },
       },
     },
   },

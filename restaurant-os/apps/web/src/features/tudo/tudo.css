@@ -360,7 +360,8 @@
 .tudo-tab:focus-visible,
 .tudo-icon-btn:focus-visible,
 .tudo-menu-item:focus-visible,
-.tudo-link:focus-visible {
+.tudo-link:focus-visible,
+.tudo-crew-link:focus-visible {
   outline: none;
   box-shadow: var(--ros-focus-ring);
 }
@@ -482,6 +483,11 @@
 
 .tudo-hint[data-tone="warn"] {
   color: var(--ros-warning-strong);
+}
+
+/* Prontos: recem-confirmado escondido ("2 acabaram de chegar"). */
+.tudo-hint[data-tone="ok"] {
+  color: var(--ros-success-strong, var(--ros-success));
 }
 
 /* `lista`: o cartao estreito (abaixo de 288 px de lista, a 1366 e a 1440)
@@ -1004,6 +1010,32 @@
   white-space: nowrap;
 }
 
+/* "Na loja · 2 a confirmar": o toque leva a Preparando e acende o contorno.
+   O foco nao pode ser cortado pelo `overflow` da linha. */
+.tudo-crew-sub:has(> .tudo-crew-link) {
+  overflow: visible;
+}
+
+.tudo-crew-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ros-warning-strong);
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .tudo-crew-head > .tudo-btn {
   grid-area: action;
 }
@@ -1184,6 +1216,14 @@
   color: var(--ros-text-muted);
   font-size: var(--ros-text-xs);
   font-weight: 600;
+}
+
+/* Na fila: o estado da cozinha e o dinheiro, em ate 2 linhas (o que cede e o fim). */
+.tudo-stop-name small[data-wrap] {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .tudo-dots {
@@ -2326,6 +2366,14 @@
   color: var(--ros-warning-strong);
 }
 
+/* O "+ N" verde de Prontos: um recem-confirmado ficou escondido ("+ Nome e 2"). */
+.tudo-more[data-tone="ok"] {
+  border-style: solid;
+  border-color: var(--ros-success);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong, var(--ros-success));
+}
+
 /* A folha em sequencia e a linha "Ao confirmar:". */
 .tudo-seq {
   display: flex;
@@ -2942,5 +2990,20 @@
   .tudo-icon-btn[data-size="sm"] {
     width: 44px;
     height: 44px;
+  }
+
+  /* O "+ N" das colunas e dos motoboys, o "Na loja · N a confirmar" e o
+     botao do motoboy: alvo de toque de 44 px, como no prototipo. */
+  .tudo-list > .tudo-more,
+  .tudo-crews > .tudo-more {
+    min-height: 44px;
+  }
+
+  .tudo-crew-link {
+    min-height: 44px;
+  }
+
+  .tudo-crew-head > .tudo-btn {
+    --tudo-btn-h: 44px;
   }
 }

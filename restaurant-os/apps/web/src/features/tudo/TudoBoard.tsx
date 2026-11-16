@@ -828,11 +828,12 @@ export function TudoColumn({
   leadAt = 0,
   dividerAt = null,
   more,
+  fresh,
 }: {
   id: ColumnId;
   title: string;
   hint: string;
-  hintTone?: "warn";
+  hintTone?: "warn" | "ok";
   empty: string;
   cards: readonly TudoCard[];
   revision: string;
@@ -850,6 +851,13 @@ export function TudoColumn({
   dividerAt?: number | null;
   /** O "+ N" proprio da coluna (o ambar de Preparando), no lugar do de sempre. */
   more?: (hidden: ReadonlySet<string>) => ReactNode;
+  /**
+   * Prontos: os recem-confirmados (`readyTop`, na ordem do toque). Se algum
+   * nao coube, a coluna diz quantos acabaram de chegar (verde) e o "+ N" fica
+   * verde com o nome do primeiro escondido: nunca escondido sem aviso (espec.
+   * 3.5, prototipo aprovado).
+   */
+  fresh?: readonly string[];
 }) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -860,6 +868,11 @@ export function TudoColumn({
   const hiddenKeys: ReadonlySet<string> = new Set(
     hidden > 0 ? cards.slice(firstHidden).map((card) => card.key) : [],
   );
+  const freshKeys: ReadonlySet<string> = new Set(fresh ?? []);
+  const freshCount = freshKeys.size > 0 ? cards.filter((card) => freshKeys.has(card.key)).length : 0;
+  const firstFresh =
+    hidden > 0 && freshCount > 0 ? (cards.slice(firstHidden).find((card) => freshKeys.has(card.key)) ?? null) : null;
+  const freshName = firstFresh ? firstFresh.name || t("tudo.card.noName") : "";
   const leadNode = lead ? lead(hiddenKeys) : null;
   const leadIndex = Math.min(Math.max(0, leadAt), cards.length);
   const items: ReactNode[] = [];
@@ -878,8 +891,8 @@ export function TudoColumn({
         <span className="tudo-count" aria-hidden="true">
           {cards.length}
         </span>
-        <span className="tudo-hint" data-tone={hintTone}>
-          {hint}
+        <span className="tudo-hint" data-tone={firstFresh ? "ok" : hintTone}>
+          {firstFresh ? t("tudo.ready.more.freshHint", { count: freshCount }) : hint}
         </span>
       </header>
       <div className="tudo-list" ref={listRef}>
@@ -898,12 +911,19 @@ export function TudoColumn({
           <button
             type="button"
             className="tudo-more"
-            data-tone={id === "novos" ? "alert" : undefined}
+            data-tone={id === "novos" ? "alert" : firstFresh ? "ok" : undefined}
             onClick={onShowAll}
           >
-            {hidden > 0
-              ? t(id === "novos" ? "tudo.columns.moreNew" : "tudo.columns.more", { count: hidden })
-              : partial}
+            {firstFresh
+              ? t("tudo.ready.more.seeAll", {
+                  label:
+                    hidden > 1
+                      ? t("tudo.ready.more.freshMany", { name: freshName, count: hidden - 1 })
+                      : t("tudo.ready.more.fresh", { name: freshName }),
+                })
+              : hidden > 0
+                ? t(id === "novos" ? "tudo.columns.moreNew" : "tudo.columns.more", { count: hidden })
+                : partial}
           </button>
         ) : null}
       </div>

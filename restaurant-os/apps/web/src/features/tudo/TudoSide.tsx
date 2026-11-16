@@ -34,9 +34,11 @@ import { stopLabel } from "./tudo-stop-label";
  * PRONTO PELO TEMPO (15/11/2026): o "deve estar pronto" nunca sai antes do
  * toque. O "Despachar N" da fila conta so o que a cozinha ja deu pronto
  * (`readyQueueCount`); cada parada da fila diz se esta em preparo ou se deve
- * estar pronta (`stopReadinessOf`); e o motoboy livre diz "Na loja · N a
- * confirmar" (ambar) quando ha entrega da loja esperando a confirmacao -- o
- * toque leva a Preparando e acende o contorno desses cartoes.
+ * estar pronta (`stopReadinessOf`), sempre com o dinheiro depois; e o motoboy
+ * livre diz "Na loja · N a confirmar" (ambar) quando ha entrega da loja
+ * esperando a confirmacao -- o toque leva a Preparando e acende o contorno
+ * desses cartoes. Na loja, a fila dele e o "Vai levar", e o "pode sair" so
+ * vale para o que a cozinha ja deu pronto.
  */
 
 /** Ladrilho de mesa: largura minima e altura (as mesmas do CSS). */
@@ -69,6 +71,7 @@ function StopRow({
   stop,
   index,
   queued,
+  leaving = false,
   picking,
   picked,
   dimmed,
@@ -80,6 +83,8 @@ function StopRow({
   stop: CourierStop;
   index: number;
   queued: boolean;
+  /** Na loja, sem saida ("Vai levar"): a marca e a linha dizem se ja pode sair. */
+  leaving?: boolean;
   picking: boolean;
   picked: boolean;
   dimmed: boolean;
@@ -93,8 +98,23 @@ function StopRow({
   const delivery = stop.delivery;
   const name = stop.card?.name || delivery.customerName || t("tudo.card.noName");
   const out = delivery.status === "DISPATCHED";
-  // Na fila (ainda na loja): a cozinha diz se ja deu o tempo; pronto, o valor.
+  /*
+   * Na fila (ainda na loja), o que a cozinha diz vem antes do dinheiro, que
+   * nunca se perde ("em preparo · R$ 42,00 · cobrar"), em ate 2 linhas. O
+   * "deve estar pronto" so do que o modelo ja pos no grupo: com tela na
+   * cozinha, so o que passou do prazo (K3); o resto diz "em preparo". O
+   * "pronto · pode sair" so na loja; na fila de quem esta na rua, o pronto
+   * diz so o dinheiro.
+   */
   const readiness = delivery.status === "ASSIGNED" ? stopReadinessOf(stop) : null;
+  let state: string | null = null;
+  if (readiness === "ready" && leaving) state = t("tudo.ready.couriers.stopReady");
+  else if (readiness === "due" && stop.card?.inGroup) state = t("tudo.ready.couriers.stopDue");
+  else if (readiness === "due" || readiness === "cooking") state = t("tudo.ready.couriers.stopFire");
+  const money = stopLabel(stop, t);
+  // "Cliente · #412" na loja, como no prototipo; na rua, so o nome. Sem nome,
+  // o cartao ja se chama pelo codigo: nao repete.
+  const code = leaving && stop.card?.code && stop.card.code !== name ? stop.card.code : null;
   const items: TudoMenuItem[] = [];
   if (stop.card) {
     items.push({
@@ -163,6 +183,10 @@ function StopRow({
             {picked ? <Check size={12} strokeWidth={3} /> : null}
           </span>
         </label>
+      ) : leaving ? (
+        <span className="tudo-stop-mark" aria-hidden="true">
+          {readiness === "ready" ? <Check size={13} strokeWidth={3} /> : "·"}
+        </span>
       ) : (
         <span className="tudo-stop-mark" aria-hidden="true">
           {queued ? "·" : index + 1}
@@ -176,15 +200,9 @@ function StopRow({
         }
         disabled={!stop.card && !selectable}
       >
-        <b>{name}</b>
-        <small>
-          {feedback
-            ? feedback.text
-            : readiness === "due"
-              ? t("tudo.ready.couriers.stopDue")
-              : readiness === "cooking"
-                ? t("tudo.ready.couriers.stopFire")
-                : stopLabel(stop, t)}
+        <b>{code ? `${name} · ${code}` : name}</b>
+        <small data-wrap={state && !feedback ? "" : undefined}>
+          {feedback ? feedback.text : state ? `${state} · ${money}` : money}
         </small>
       </button>
       {out && abilities.deliver && !picking ? (
@@ -309,11 +327,28 @@ function CourierBlockView({
     } else {
       sub = t("tudo.couriers.stillOut");
     }
-  } else if (phase === "queue") {
+  } else {
+    /*
+     * NA LOJA (livre ou com fila), espec. 2.5 e prototipo aprovado: primeiro a
+     * entrega da loja que espera o pronto ("Na loja · 2 a confirmar", o toque
+     * leva a Preparando), depois o pedido pronto ja com ele ("pode sair"),
+     * depois a entrega pronta sem motoboy ("Na loja"), senao "nada pronto".
+     */
     tag = { tone: "ok", text: t("tudo.couriers.available") };
-    sub = t("tudo.couriers.toTake", { count: queue.length });
     // So sai o que a cozinha ja deu pronto: o "deve estar pronto" espera o toque.
     const readyCount = readyQueueCount(queue);
+    sub =
+      dueCount > 0 && onShowDue ? (
+        <button type="button" className="tudo-crew-link" data-tone="warn" onClick={onShowDue}>
+          {t("tudo.ready.couriers.due", { count: dueCount })}
+        </button>
+      ) : readyCount > 0 ? (
+        t("tudo.ready.couriers.canGo")
+      ) : pendingCount > 0 ? (
+        t("tudo.couriers.readyToGo")
+      ) : (
+        t("tudo.couriers.idle")
+      );
     if (readyCount > 0 && abilities.dispatch) {
       action = {
         label: t("tudo.couriers.dispatchN", { count: readyCount }),
@@ -321,21 +356,6 @@ function CourierBlockView({
         run: () => handlers.dispatchFor(block),
       };
     } else if (pendingCount > 0 && abilities.dispatch && abilities.assign) {
-      action = { label: t("tudo.couriers.choose"), variant: "line", run: () => handlers.dispatchFor(block) };
-    }
-  } else {
-    tag = { tone: "ok", text: t("tudo.couriers.available") };
-    sub =
-      dueCount > 0 && onShowDue ? (
-        <button type="button" className="tudo-link tudo-tone" data-tone="warn" onClick={onShowDue}>
-          {t("tudo.ready.couriers.due", { count: dueCount })}
-        </button>
-      ) : pendingCount > 0 ? (
-        t("tudo.couriers.readyToGo")
-      ) : (
-        t("tudo.couriers.idle")
-      );
-    if (pendingCount > 0 && abilities.dispatch && abilities.assign) {
       action = { label: t("tudo.couriers.choose"), variant: "line", run: () => handlers.dispatchFor(block) };
     }
   }
@@ -407,13 +427,21 @@ function CourierBlockView({
           {stops.map((stop, index) => (
             <StopRow key={stop.delivery.id} stop={stop} index={index} queued={false} {...rowProps(stop)} />
           ))}
-          {queue.length > 0 && run ? (
+          {/* Na rua: o que fica para a volta. Na loja: o que ele vai levar. */}
+          {queue.length > 0 ? (
             <li className="tudo-stops-head" aria-hidden="true">
-              {t("tudo.couriers.queueAfter")}
+              {run ? t("tudo.couriers.queueAfter") : t("tudo.ready.couriers.willTake")}
             </li>
           ) : null}
           {queue.map((stop, index) => (
-            <StopRow key={stop.delivery.id} stop={stop} index={index} queued={Boolean(run)} {...rowProps(stop)} />
+            <StopRow
+              key={stop.delivery.id}
+              stop={stop}
+              index={index}
+              queued={Boolean(run)}
+              leaving={!run}
+              {...rowProps(stop)}
+            />
           ))}
         </ul>
       ) : null}

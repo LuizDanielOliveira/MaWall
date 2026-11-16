@@ -993,6 +993,7 @@ export function TudoScreen({
     leadAt?: number;
     dividerAt?: number | null;
     more?: (hidden: ReadonlySet<string>) => ReactNode;
+    fresh?: readonly string[];
   }> = [
     {
       id: "novos",
@@ -1043,6 +1044,8 @@ export function TudoScreen({
       hint: t("tudo.columns.readyHint"),
       empty: t("tudo.columns.readyEmpty"),
       partial: partial(["READY"]),
+      // Recem-confirmado escondido: "2 acabaram de chegar" e o "+ N" verde com o nome.
+      fresh: hints.readyTop,
     },
   ];
   const matchCount = search
@@ -1479,6 +1482,7 @@ export function TudoScreen({
               leadAt={column.leadAt}
               dividerAt={column.dividerAt}
               more={column.more}
+              fresh={column.fresh}
             />
           ))}
           {sideVisible ? (

@@ -174,6 +174,23 @@ export type OrderNextAction = {
 };
 
 /**
+ * Os rotulos desta tabela que DIZEM O NOME DO PARCEIRO ("Avisar o iFood",
+ * "Cancelado no iFood"). Num pedido da 99Food a linha da fila troca a chave
+ * pela da 99Food, com o artigo dela (`partnerNoticeKey`, em
+ * `orders-queue-locale.ts`, que le esta lista).
+ *
+ * A lista mora AQUI porque so a tabela escreve chave de proximo passo
+ * (`lib/orders-next-action-binding.test.mjs`): quem precisa saber quais
+ * rotulos citam o parceiro le daqui, e nao copia a chave. Rotulo novo que cite
+ * o parceiro sem entrar aqui reprova na varredura de
+ * `lib/aviso-parceiro-artigo.contract.test.mjs`.
+ */
+export const NEXT_ACTION_PARTNER_LABEL_KEYS = [
+  "orders.nextAction.notifyPartner",
+  "orders.nextAction.cancelledByPartner",
+] as const;
+
+/**
  * Status do vinculo em que o parceiro JA FOI AVISADO de que o pedido esta
  * pronto — e qualquer estado posterior.
  *

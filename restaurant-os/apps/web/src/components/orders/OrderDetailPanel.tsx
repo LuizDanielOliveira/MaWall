@@ -2647,7 +2647,10 @@ export function OrderDetailPanel({
               logistica ainda nao respondeu. */}
           {cancelChipState ? (
             <div className="order-action-state">
-              <ChannelCancellationChip state={cancelChipState} />
+              <ChannelCancellationChip
+                state={cancelChipState}
+                origin={order.origin}
+              />
             </div>
           ) : null}
           {/*

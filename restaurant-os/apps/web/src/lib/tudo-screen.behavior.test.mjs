@@ -1885,3 +1885,259 @@ test("E2 tela: Selecionar confirma junto so quem deve estar pronto; o fogo mistu
   assert.ok(bar() === null, "o Selecionar nao terminou depois de confirmar");
   await screen.view.unmount();
 });
+
+/* ============ E3 acabamento: motoboys e Prontos iguais ao prototipo ============ */
+
+/*
+ * O BLOCO DO MOTOBOY E O "+ N" DE PRONTOS COMO NO PROTOTIPO APROVADO
+ * (16/11/2026): o motoboy na loja diz "a confirmar" (o link proprio dele),
+ * "pode sair", "Na loja" ou "nada pronto"; a fila dele na loja e o "Vai
+ * levar", e cada parada diz o estado da cozinha SEM perder o dinheiro; com
+ * tela na cozinha, "deve estar pronto" so do que passou do prazo (K3). Em
+ * Prontos, o recem-confirmado escondido vira "N acabaram de chegar" (verde) e
+ * o "+ N" verde com o nome dele. Nos do DOM so com `assert.ok(a === b)`.
+ */
+
+/** A entrega como a visao geral de Entregas a devolve (a linha do motoboy). */
+function crewRow(id, { status = "ASSIGNED", courierId = "m1", placedMinAgo = 20 } = {}) {
+  return {
+    id,
+    status,
+    courierId,
+    placedAt: new Date(NOW - placedMinAgo * MIN).toISOString(),
+    customerName: "Cliente",
+    neighborhood: "Centro",
+    addressLine: "Rua do Teste, 10",
+    totalCents: 3000,
+    paymentStatus: "PENDING",
+    paymentMethod: null,
+    amountReceivedCents: null,
+    routeSeq: null,
+    runId: null,
+  };
+}
+
+/** A entrega da loja (DELIVERY, INTERNAL) com a corrida `dl-<id>`, com ou sem motoboy. */
+const entrega = (id, { courierId = null, ...rest } = {}) =>
+  pedido(id, {
+    channel: "DELIVERY",
+    origin: "INTERNAL",
+    delivery: {
+      id: `dl-${id}`,
+      status: courierId ? "ASSIGNED" : "PENDING",
+      courierId,
+      addressLine: "Rua do Teste, 10",
+    },
+    ...rest,
+  });
+
+const CREW = [
+  { id: "m1", name: "Alfa Teste", isActive: true, status: "AVAILABLE" },
+  { id: "m2", name: "Beta Teste", isActive: true, status: "AVAILABLE" },
+];
+
+const crewOf = (root, first) =>
+  [...root.querySelectorAll(".tudo-crew")].find(
+    (crew) => crew.querySelector(".tudo-crew-title b")?.textContent === first,
+  ) ?? null;
+const crewSub = (crew) => crew.querySelector(".tudo-crew-sub").textContent;
+const crewButtons = (crew) =>
+  [...crew.querySelectorAll(".tudo-crew-head .tudo-btn")].map((button) => button.textContent);
+const stopNamed = (crew, name) =>
+  [...crew.querySelectorAll(".tudo-stop")].find((row) =>
+    row.querySelector(".tudo-stop-name b")?.textContent.startsWith(name),
+  ) ?? null;
+const stopText = (row) => row.querySelector(".tudo-stop-name small").textContent;
+
+test("E3 acabamento: na loja com pedido pronto, 'pode sair'; 'Vai levar' com o estado e o dinheiro; o livre sem nada, 'nada pronto'", async () => {
+  const screen = await mountScreen({
+    orders: [
+      entrega("p", { courierId: "m1", status: "READY", readyAgo: 3 * MIN }),
+      entrega("q", { courierId: "m1", dueIn: -2 }),
+      entrega("f", { courierId: "m1", dueIn: 15 }),
+    ],
+    overview: {
+      couriers: CREW,
+      deliveries: [
+        crewRow("dl-p", { placedMinAgo: 30 }),
+        crewRow("dl-q", { placedMinAgo: 25 }),
+        crewRow("dl-f", { placedMinAgo: 20 }),
+      ],
+      runs: [],
+    },
+  });
+  const alfa = crewOf(screen.root, "Alfa");
+  assert.ok(alfa, "sem o bloco do motoboy com fila");
+  assert.equal(crewSub(alfa), "tudo.ready.couriers.canGo");
+  // So sai o que a cozinha ja deu pronto: o "deve estar pronto" nao conta.
+  assert.deepEqual(crewButtons(alfa), ["tudo.couriers.dispatchN:1"]);
+  // A fila dele na loja e o "Vai levar" (so visual), nunca o "Na fila · despache na volta".
+  const heads = [...alfa.querySelectorAll(".tudo-stops-head")];
+  assert.deepEqual(
+    heads.map((head) => head.textContent),
+    ["tudo.ready.couriers.willTake"],
+  );
+  assert.equal(heads[0].getAttribute("aria-hidden"), "true");
+  // Cada parada: o estado da cozinha e, depois, o dinheiro que o motoboy cobra.
+  const ready = stopNamed(alfa, "Cliente P");
+  assert.equal(ready.querySelector(".tudo-stop-name b").textContent, "Cliente P · p");
+  assert.equal(stopText(ready), "tudo.ready.couriers.stopReady · tudo.couriers.stopCharge:R$ 30.00");
+  assert.ok(ready.querySelector(".tudo-stop-mark svg") !== null, "o pronto sem a marca de pronto");
+  const due = stopNamed(alfa, "Cliente Q");
+  assert.equal(stopText(due), "tudo.ready.couriers.stopDue · tudo.couriers.stopCharge:R$ 30.00");
+  // Ate 2 linhas: o estado e o dinheiro quebram em vez de cortar seco.
+  assert.equal(due.querySelector(".tudo-stop-name small").getAttribute("data-wrap"), "");
+  const fire = stopNamed(alfa, "Cliente F");
+  assert.equal(stopText(fire), "tudo.ready.couriers.stopFire · tudo.couriers.stopCharge:R$ 30.00");
+  assert.equal(fire.querySelector(".tudo-stop-mark").textContent, "·");
+  // O livre sem nada pronto e sem nada a confirmar.
+  const beta = crewOf(screen.root, "Beta");
+  assert.equal(crewSub(beta), "tudo.couriers.idle");
+  assert.ok(beta.querySelector(".tudo-stops") === null, "o livre sem fila ganhou lista");
+  assert.deepEqual(crewButtons(beta), []);
+  await screen.view.unmount();
+});
+
+test("E3 acabamento: com tela na cozinha a parada so diz 'deve estar pronto' do que passou do prazo (K3); o K2 diz 'em preparo'", async () => {
+  const screen = await mountScreen({
+    authority: "KITCHEN_SCREEN",
+    orders: [entrega("k", { courierId: "m1", dueIn: -2 }), entrega("o", { courierId: "m1", dueIn: -25 })],
+    overview: {
+      couriers: CREW.slice(0, 1),
+      deliveries: [crewRow("dl-k"), crewRow("dl-o", { placedMinAgo: 25 })],
+      runs: [],
+    },
+  });
+  const alfa = crewOf(screen.root, "Alfa");
+  assert.equal(stopText(stopNamed(alfa, "Cliente K")), "tudo.ready.couriers.stopFire · tudo.couriers.stopCharge:R$ 30.00");
+  assert.equal(stopText(stopNamed(alfa, "Cliente O")), "tudo.ready.couriers.stopDue · tudo.couriers.stopCharge:R$ 30.00");
+  // Nada pronto de verdade: nem "pode sair", nem "Despachar".
+  assert.equal(crewSub(alfa), "tudo.couriers.idle");
+  assert.deepEqual(crewButtons(alfa), []);
+  await screen.view.unmount();
+});
+
+test("E3 acabamento: 'Na loja · N a confirmar' e o link do motoboy (leva a Preparando); sem nada a confirmar, a entrega pronta sem motoboy diz 'Na loja'", async () => {
+  const waiting = crewRow("dl-d", { status: "PENDING", courierId: null });
+  const readyRow = crewRow("dl-r", { status: "PENDING", courierId: null, placedMinAgo: 30 });
+  const screen = await mountScreen({
+    orders: [entrega("d", { dueIn: -2 }), entrega("r", { status: "READY", readyAgo: 5 * MIN })],
+    overview: { couriers: CREW.slice(0, 1), deliveries: [waiting, readyRow], runs: [] },
+  });
+  const alfa = crewOf(screen.root, "Alfa");
+  const link = alfa.querySelector(".tudo-crew-sub > .tudo-crew-link");
+  assert.ok(link, "o 'a confirmar' nao e o link do motoboy");
+  assert.equal(link.tagName, "BUTTON");
+  assert.equal(link.textContent, "tudo.ready.couriers.due:1");
+  assert.ok(alfa.querySelector(".tudo-crew-sub .tudo-link") === null, "o motoboy ainda usa o link generico");
+  // O "a confirmar" vem antes do "Na loja" da entrega pronta sem motoboy.
+  assert.deepEqual(crewButtons(alfa), ["tudo.couriers.choose"]);
+  await click(link);
+  assert.equal(tabOf(screen.root, "tudo.columns.prep").getAttribute("aria-pressed"), "true");
+  assert.equal(cardIn(columnOf(screen.root, "prep"), "d").getAttribute("data-outline"), "warn");
+  assert.deepEqual(palco.calls, [], "o link do motoboy confirmou o pronto");
+  await screen.view.unmount();
+  // Sem nada esperando o pronto: so "Na loja", com o "Escolher pedidos".
+  const calm = await mountScreen({
+    orders: [entrega("r", { status: "READY", readyAgo: 5 * MIN })],
+    overview: { couriers: CREW.slice(0, 1), deliveries: [readyRow], runs: [] },
+  });
+  const free = crewOf(calm.root, "Alfa");
+  assert.equal(crewSub(free), "tudo.couriers.readyToGo");
+  assert.ok(free.querySelector(".tudo-crew-link") === null, "o link apareceu sem nada a confirmar");
+  assert.deepEqual(crewButtons(free), ["tudo.couriers.choose"]);
+  await calm.view.unmount();
+});
+
+test("E3 acabamento: Prontos com recem-confirmado escondido diz 'N acabaram de chegar' em verde e o '+ N' verde nomeia o primeiro", async () => {
+  const board = loadComponent("features/tudo/TudoBoard.tsx", {
+    ...stubs,
+    "react-i18next": { useTranslation: () => ({ t: screenT }) },
+    "./tudo-view": { ...stubs["./tudo-view"], useOverflowCount: () => 2 },
+  });
+  const done = (key) =>
+    card({ key, orderId: key, name: `Cliente ${key.toUpperCase()}`, stage: "ready", next: "dispatch" });
+  const base = {
+    id: "ready",
+    title: "Prontos",
+    hint: "tudo.columns.readyHint",
+    empty: "",
+    cards: [done("r1"), done("r2"), done("r3"), done("r4")],
+    revision: "r",
+    partial: null,
+    onShowAll() {},
+    renderCard: (entry) => React.createElement("article", { key: entry.key, "data-key": entry.key }),
+  };
+  // Tres acabaram de chegar e so dois couberam: o terceiro (R3) esta no "+ N".
+  const fresh = await mount(board.TudoColumn, { ...base, fresh: ["r1", "r2", "r3"] });
+  const hint = fresh.element.querySelector(".tudo-hint");
+  assert.equal(hint.textContent, "tudo.ready.more.freshHint:3");
+  assert.equal(hint.getAttribute("data-tone"), "ok");
+  const more = fresh.element.querySelector(".tudo-more");
+  assert.equal(more.getAttribute("data-tone"), "ok");
+  assert.equal(more.textContent, "tudo.ready.more.seeAll:tudo.ready.more.freshMany:Cliente R3/1");
+  await fresh.unmount();
+  // Todos os recem-chegados a vista: a coluna de sempre, sem verde.
+  const calm = await mount(board.TudoColumn, { ...base, fresh: ["r1", "r2"] });
+  const calmHint = calm.element.querySelector(".tudo-hint");
+  assert.equal(calmHint.textContent, "tudo.columns.readyHint");
+  assert.equal(calmHint.getAttribute("data-tone"), null);
+  const plain = calm.element.querySelector(".tudo-more");
+  assert.equal(plain.getAttribute("data-tone"), null);
+  assert.equal(plain.textContent, "tudo.columns.more:2");
+  await calm.unmount();
+});
+
+test("E3 acabamento: a tela passa os recem-confirmados (readyTop) a Prontos: escondido, 'acabaram de chegar' e '+ Nome' verdes", async () => {
+  // Um cartao de cada coluna nao cabe: em Prontos, o ultimo recem-confirmado.
+  const hiddenScreen = loadComponent("features/tudo/TudoScreen.tsx", {
+    ...screenStubs,
+    "./tudo-view": { ...screenStubs["./tudo-view"], useOverflowCount: () => 1 },
+  });
+  const saved = ScreenModule;
+  ScreenModule = hiddenScreen;
+  try {
+    const screen = await mountScreen({
+      orders: [pedido("x", { status: "READY", readyAgo: MIN }), pedido("y", { status: "READY", readyAgo: MIN })],
+      hook: { ...fakeReady(), hints: { readyTop: ["order:y", "order:x"] } },
+    });
+    const column = columnOf(screen.root, "ready");
+    // Na ordem do toque, no topo de Prontos.
+    assert.deepEqual(listOrder(column), ["order:y", "order:x", "tudo-more"]);
+    const hint = column.querySelector(".tudo-hint");
+    assert.equal(hint.textContent, "tudo.ready.more.freshHint:2");
+    assert.equal(hint.getAttribute("data-tone"), "ok");
+    const more = column.querySelector(".tudo-more");
+    assert.equal(more.getAttribute("data-tone"), "ok");
+    assert.equal(more.textContent, "tudo.ready.more.seeAll:tudo.ready.more.fresh:Cliente X");
+    await screen.view.unmount();
+  } finally {
+    ScreenModule = saved;
+  }
+});
+
+test("estatico E3 acabamento: o link do motoboy, o verde de Prontos e os 44 px no celular, so com tokens", () => {
+  const css = readFileSync(new URL("../features/tudo/tudo.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const rule = (selector) => {
+    const at = css.indexOf(`\n${selector} {`);
+    assert.ok(at >= 0, `sem regra para ${selector}`);
+    return css.slice(at, css.indexOf("\n}", at));
+  };
+  const link = rule(".tudo-crew-link");
+  assert.match(link, /color: var\(--ros-warning-strong\);/);
+  assert.match(link, /text-decoration-style: dotted;/);
+  assert.doesNotMatch(link, /#[0-9a-f]{3,8}\b|rgba?\(/i, "o link do motoboy com cor fora dos tokens");
+  // O foco nunca cortado pela linha do motoboy, e com o anel da casa.
+  assert.match(rule(".tudo-crew-sub:has(> .tudo-crew-link)"), /overflow: visible;/);
+  assert.match(css, /\.tudo-crew-link:focus-visible \{\s*outline: none;\s*box-shadow: var\(--ros-focus-ring\);/);
+  assert.match(rule('.tudo-hint[data-tone="ok"]'), /color: var\(--ros-success-strong, var\(--ros-success\)\);/);
+  const more = rule('.tudo-more[data-tone="ok"]');
+  assert.match(more, /border-color: var\(--ros-success\);/);
+  assert.match(more, /background: var\(--ros-success-soft\);/);
+  assert.match(rule('.tudo-stop-name small[data-wrap]'), /-webkit-line-clamp: 2;/);
+  // No celular: o link, o "+ N" e o botao do motoboy com 44 px de alvo.
+  const phone = css.slice(css.lastIndexOf("@media (max-width: 900px)"));
+  assert.match(phone, /\.tudo-crew-link \{\s*min-height: 44px;/);
+  assert.match(phone, /\.tudo-crews > \.tudo-more \{\s*min-height: 44px;/);
+  assert.match(phone, /\.tudo-crew-head > \.tudo-btn \{\s*--tudo-btn-h: 44px;/);
+});
