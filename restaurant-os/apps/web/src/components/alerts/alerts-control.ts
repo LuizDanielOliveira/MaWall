@@ -68,6 +68,9 @@ const HIGH_CONFIDENCE_PREFIXES = [
   "CHANNEL_GRANT_",
   // Loja sem ler pedidos: tempo medido no banco, nao sugestao.
   "CHANNEL_POLLING_",
+  // O pronto que passou do prazo sem confirmacao (ORDER_READY_OVERDUE, pronto
+  // pelo tempo, 15/11/2026): o prazo esta gravado na comanda, nao e palpite.
+  "ORDER_READY_",
 ];
 
 function confidenceOf(alert: OperationalAlert): Confidence {

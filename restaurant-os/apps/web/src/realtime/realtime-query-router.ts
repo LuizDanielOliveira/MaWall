@@ -131,6 +131,7 @@ const operationalResyncKeys = Array.from(
     "customer-history",
     "branch-settings",
     "settings",
+    "ready-clock",
     "delivery",
     "channel-shipping",
     "branch-regionalization",
@@ -170,6 +171,13 @@ export function invalidateOperationalQueries(
   let billPaidChanged = false;
 
   for (const event of eventNames) {
+    // O modo do pronto da filial mudou (pronto pelo tempo, 15/11/2026): so a
+    // hora do servidor e o modo. Antes do ramo `kitchen.*`, que releria os
+    // pedidos e as filas da cozinha e do bar a toa.
+    if (event === "kitchen.ready_clock.updated") {
+      keys.add("ready-clock");
+      continue;
+    }
     const tableEvent =
       event.startsWith("table.") ||
       event.startsWith("table_session.") ||
@@ -357,10 +365,14 @@ export function invalidateOperationalQueries(
       keys.add("delivery");
       // `branch-regionalization` alimenta a formatacao e o idioma de TODAS as
       // telas; sem ela aqui, fuso/moeda/idioma salvos em outro aparelho
-      // ficavam velhos ate o proximo login.
-      ["branch-settings", "settings", "branch-regionalization"].forEach((key) =>
-        keys.add(key),
-      );
+      // ficavam velhos ate o proximo login. `ready-clock`: o modo do pronto
+      // salvo em Configuracoes (quem le Configuracoes tambem recebe isto).
+      [
+        "branch-settings",
+        "settings",
+        "branch-regionalization",
+        "ready-clock",
+      ].forEach((key) => keys.add(key));
     }
 
     if (accessEvent) {

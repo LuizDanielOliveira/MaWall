@@ -16,7 +16,8 @@ import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error"
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
 import { tudoDeliveryApi } from "./tudo-client";
 import { createTudoCollectKeys } from "./tudo-collect";
-import { ticketLane, type TudoCard } from "./tudo-model";
+import { ticketLane, type TudoCard, type TudoPartner } from "./tudo-model";
+import { ensureTudoReadyLocale } from "./tudo-ready-locale";
 
 /*
  * AS ACOES DA TELA DE TUDO (07/11/2026): cada gesto vira as chamadas que as
@@ -91,30 +92,38 @@ export function useTudoActions(input: {
     };
   }, []);
 
-  const say = useCallback((key: string, tone: TudoFeedback["tone"], text: string) => {
-    setFeedback((current) => {
-      const next = new Map(current);
-      next.set(key, { tone, text, at: Date.now() });
-      return next;
-    });
-    const previous = timers.current.get(key);
-    if (previous) window.clearTimeout(previous);
-    timers.current.set(
-      key,
-      window.setTimeout(
-        () => {
-          timers.current.delete(key);
-          setFeedback((current) => {
-            if (!current.has(key)) return current;
-            const next = new Map(current);
-            next.delete(key);
-            return next;
-          });
-        },
-        tone === "ok" ? OK_HOLD_MS : tone === "warn" ? WARN_HOLD_MS : ERROR_HOLD_MS,
-      ),
-    );
-  }, []);
+  /**
+   * A frase no elemento. `holdMs` troca a duracao padrao do tom: o pronto
+   * pelo tempo escreve o +5 por 1,4 s + 2,4 s e o resultado do lote por 8 s.
+   */
+  const say = useCallback(
+    (key: string, tone: TudoFeedback["tone"], text: string, holdMs?: number) => {
+      setFeedback((current) => {
+        const next = new Map(current);
+        next.set(key, { tone, text, at: Date.now() });
+        return next;
+      });
+      const previous = timers.current.get(key);
+      if (previous) window.clearTimeout(previous);
+      timers.current.set(
+        key,
+        window.setTimeout(
+          () => {
+            timers.current.delete(key);
+            setFeedback((current) => {
+              if (!current.has(key)) return current;
+              const next = new Map(current);
+              next.delete(key);
+              return next;
+            });
+          },
+          holdMs ??
+            (tone === "ok" ? OK_HOLD_MS : tone === "warn" ? WARN_HOLD_MS : ERROR_HOLD_MS),
+        ),
+      );
+    },
+    [],
+  );
 
   /*
    * O POUSO DO NOVO PEDIDO (troco, falta receber): fica no cartao e no
@@ -586,10 +595,33 @@ export function useTudoActions(input: {
 
   /* ---------------------------- Cancelar ----------------------------- */
 
+  /*
+   * O PARCEIRO EXIGE O MOTIVO DA LISTA DELE (15/11/2026). Sem o codigo, o
+   * servidor recusa com `CHANNEL_CANCELLATION_CODE_REQUIRED`, e a frase diz de
+   * qual parceiro ("do iFood", "da 99Food"). O texto mora na parte preguicosa
+   * `tudoReady`: a frase espera a parte chegar; se ela nao chega, vale o erro
+   * de sempre (a frase do servidor ou a generica), nunca chave crua.
+   */
+  const partnerRefusal = useCallback(
+    async (error: unknown, partner: TudoPartner): Promise<unknown> => {
+      if (serverErrorCode(error) !== "CHANNEL_CANCELLATION_CODE_REQUIRED") return error;
+      try {
+        await ensureTudoReadyLocale();
+      } catch {
+        return error;
+      }
+      return new TudoStepError(
+        translate(`tudoReady.refuse.CHANNEL_CANCELLATION_CODE_REQUIRED.${partner}`),
+      );
+    },
+    [translate],
+  );
+
   /**
    * Cancela (ou recusa) pelo caminho do canal. `code` e o motivo da lista do
    * parceiro (iFood ou 99Food), obrigatorio para recusar e cancelar la: o
-   * servidor exige o codigo dos dois.
+   * servidor exige o codigo dos dois. Antes a 99Food em Novos recusava sem a
+   * lista e dava 400; e a 99Food aceita caia no `void`, que o servidor recusa.
    */
   const cancelOne = useCallback(
     async (card: TudoCard, reason: string, code: string | null) => {
@@ -600,22 +632,18 @@ export function useTudoActions(input: {
           if (card.ticketId) await api.storefront.reject(auth, card.ticketId, reason);
           return;
         case "partnerReject":
-        case "channelReject":
-          if (card.orderId) {
-            await api.rejectChannelOrder(auth, card.orderId, {
-              reason,
-              ...(code ? { cancellationCode: code } : {}),
-            });
-          }
-          return;
         case "partnerCancel":
-          if (card.orderId) {
-            await api.cancelChannelOrder(auth, card.orderId, {
-              reason,
-              ...(code ? { cancellationCode: code } : {}),
-            });
+        case "channelReject": {
+          if (!card.orderId) return;
+          const body = { reason, ...(code ? { cancellationCode: code } : {}) };
+          try {
+            if (path.kind === "partnerCancel") await api.cancelChannelOrder(auth, card.orderId, body);
+            else await api.rejectChannelOrder(auth, card.orderId, body);
+          } catch (error) {
+            throw path.kind === "channelReject" ? error : await partnerRefusal(error, path.partner);
           }
           return;
+        }
         case "void":
           if (card.orderId) await orderAmendApi.void(auth, card.orderId, { reason });
           return;
@@ -623,7 +651,7 @@ export function useTudoActions(input: {
           throw new Error("cancel_path_blocked");
       }
     },
-    [tokenOrThrow],
+    [partnerRefusal, tokenOrThrow],
   );
 
   const cancel = useCallback(

@@ -1100,3 +1100,319 @@ test("2a (D8): o prazo da frente tem 68 px; o numero grande dos outros relogios 
   );
   assert.match(regra(".orders-center .order-action-big"), /font-size:\s*2\.875rem/);
 });
+
+/*
+ * S7 DO PRONTO PELO TEMPO (15/11/2026): "Avisar que esta pronto" SO com a
+ * cozinha pronta. Ate aqui o botao aceitava o pedido EM PREPARO, e o parceiro
+ * chamava o cliente (ou o entregador) para uma comida por terminar: a mesma
+ * familia do 6124. O servidor recusa com 409 `CHANNEL_READY_NOT_READY`; o
+ * detalhe nem oferece o botao onde ele recusaria. Quem passa sem PRONTO e so
+ * o pedido sem etapa de preparo aqui, pela palavra do servidor
+ * (`readySignalReady` da logistica).
+ */
+const avisar = () => i18n.t("orders.channelReady.button");
+const comandaViva = () => [
+  {
+    id: "kt1",
+    status: "IN_PREPARATION",
+    startedAt: ago(8),
+    createdAt: ago(9),
+    kitchenStation: { name: "Cozinha", type: "KITCHEN" },
+  },
+];
+
+test("S7: em preparo com comanda viva nao ha 'Avisar'; pronto, ele lidera; sem etapa de preparo aqui, o servidor libera", async () => {
+  for (const status of ["SENT", "IN_PREPARATION", "PARTIALLY_READY"]) {
+    // Logistica antiga (sem o campo) e a que diz "tem praca viva": nada.
+    for (const readySignalReady of [undefined, false]) {
+      const markup = await painel(
+        pedido({ status, sentAt: ago(9), createdAt: ago(10), kitchenTickets: comandaViva() }),
+        logistica({ readySignalReady }),
+      );
+      assert.ok(
+        !textOf(markup).includes(avisar()),
+        `${status} (readySignalReady=${readySignalReady}): 'Avisar' com a comida ainda na cozinha`,
+      );
+    }
+  }
+
+  // Pronto: o botao de sempre, lider da coluna.
+  const pronto = await painel(pedido({ sentAt: ago(9), createdAt: ago(10) }), logistica());
+  assert.ok(textOf(pronto).includes(avisar()), "o pedido pronto perdeu o 'Avisar'");
+  const unicos = lideres();
+  assert.equal(unicos.length, 1);
+  assert.ok([unicos[0].props.children].flat().includes(avisar()), "o 'Avisar' do pronto deixou de liderar");
+
+  // Sem etapa de preparo aqui (cozinha no PDV externo, so servico): o
+  // servidor diz que a cozinha nao tem nada a fazer, e o aviso existe.
+  const semCozinha = await painel(
+    pedido({ status: "SENT", sentAt: ago(9), createdAt: ago(10), kitchenTickets: [] }),
+    logistica({ readySignalReady: true }),
+  );
+  assert.ok(textOf(semCozinha).includes(avisar()), "o pedido sem etapa de preparo perdeu o unico caminho de avisar o parceiro");
+
+  // Ja entregue aqui: o servidor recusa ("ja saiu da producao"), sem botao.
+  const entregue = await painel(pedido({ status: "DELIVERED" }), logistica({ readySignalReady: true }));
+  assert.ok(!textOf(entregue).includes(avisar()), "'Avisar' num pedido ja entregue");
+});
+
+/**
+ * Monta o detalhe num DOM de verdade so para o clique do "Avisar": a resposta
+ * do servidor chega pelo `api` duble deste arquivo, e tudo e desfeito no fim,
+ * mesmo com falha (globais, raiz, cache e a gravacao do JSX).
+ */
+async function comDetalheMontado(order, logistics, notify, corpo) {
+  const React = await import("react");
+  const { JSDOM } = await import("jsdom");
+  const { api } = await import("./api.ts");
+  const dom = new JSDOM('<div id="root"></div>', {
+    url: "https://mawall.test/app/orders",
+    pretendToBeVisual: true,
+  });
+  dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  dom.window.HTMLElement.prototype.scrollIntoView = function () {};
+  dom.window.HTMLElement.prototype.scrollTo = function () {};
+  const globals = {
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    HTMLElement: dom.window.HTMLElement,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const originals = new Map(
+    Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]),
+  );
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  }
+  api.fetchChannelOrderLogistics = async () => logistics;
+  api.fetchChannelCancellationReasons = async () => [];
+  api.notifyChannelOrderReady = notify;
+  const { createRoot } = await import("react-dom/client");
+  const root = createRoot(dom.window.document.getElementById("root"));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  client.setQueryData(["channel-orders", "logistics", order.id], logistics);
+  const settle = () => React.act(async () => new Promise((done) => setTimeout(done, 20)));
+  try {
+    await React.act(async () =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(OrderDetailPanel, {
+            token: "t",
+            order,
+            loading: false,
+            canCancel: true,
+            cancelling: false,
+            canReview: true,
+            canSignalReady: true,
+            canConfirmDelivery: true,
+            canDispatch: true,
+            remoteAuthorityKnown: true,
+            reviewing: false,
+            onAccept: async () => true,
+            onReject: async () => true,
+            onCancel: async () => true,
+            onCancelChannel: async () => true,
+            onOpenTable: () => {},
+            onGoToKitchen: () => {},
+            onGoToBar: () => {},
+            onGoToBilling: () => {},
+            onClose: () => {},
+            now: NOW,
+          }),
+        ),
+      ),
+    );
+    await settle();
+    const document = dom.window.document;
+    await corpo({
+      document,
+      button: (text) =>
+        [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === text) ?? null,
+      async click(node) {
+        await React.act(async () => {
+          node.click();
+        });
+        await settle();
+      },
+    });
+  } finally {
+    await React.act(async () => root.unmount());
+    client.clear();
+    dom.window.close();
+    delete api.fetchChannelOrderLogistics;
+    delete api.fetchChannelCancellationReasons;
+    delete api.notifyChannelOrderReady;
+    for (const [key, value] of originals) {
+      if (value) Object.defineProperty(globalThis, key, value);
+      else delete globalThis[key];
+    }
+    resetRecordedElements();
+  }
+}
+
+test("S7: a recusa do servidor aparece na linha do botao com a frase dele; outra falha continua 'Tente de novo'", async () => {
+  // A classe REAL: e com ela que o tradutor de erro reconhece a resposta.
+  const { ApiError } = await import("./api-error.ts");
+  const order = pedido({ sentAt: ago(9), createdAt: ago(10) });
+  const linhaDoBotao = (document) =>
+    document.querySelector(".channel-ready .channel-code-result")?.textContent?.trim() ?? null;
+
+  const bar = "Falta Bar marcar pronto antes de avisar o iFood.";
+  const chamadas = [];
+  await comDetalheMontado(
+    order,
+    logistica(),
+    async (_token, orderId) => {
+      chamadas.push(orderId);
+      throw new ApiError(bar, 409, {
+        code: "CHANNEL_READY_NOT_READY",
+        message: bar,
+        details: { stations: ["Bar"] },
+      });
+    },
+    async (view) => {
+      const botao = view.button(avisar());
+      assert.ok(botao, "sem o 'Avisar' no pedido pronto: o caso nao prova nada");
+      assert.equal(linhaDoBotao(view.document), null, "a linha de erro apareceu antes do clique");
+      await view.click(botao);
+      assert.deepEqual(chamadas, ["ord-1"], "o clique nao chamou o aviso do pedido");
+      assert.equal(linhaDoBotao(view.document), bar, "a recusa virou 'Tente de novo'");
+      // Repetir continua possivel: quando o Bar terminar, o mesmo toque passa.
+      assert.equal(view.button(avisar())?.disabled, false);
+    },
+  );
+
+  for (const [code, message] of [
+    ["CHANNEL_READY_CANCEL_PENDING", "Há pedido de cancelamento: responda antes de avisar."],
+    ["CHANNEL_READY_OWN_FLEET", "Entrega própria: o aviso sai quando a corrida sai."],
+  ]) {
+    await comDetalheMontado(
+      order,
+      logistica(),
+      async () => {
+        throw new ApiError(message, 409, { code, message });
+      },
+      async (view) => {
+        await view.click(view.button(avisar()));
+        assert.equal(linhaDoBotao(view.document), message, code);
+      },
+    );
+  }
+
+  // Falha que tentar de novo pode resolver: o texto de sempre.
+  await comDetalheMontado(
+    order,
+    logistica(),
+    async () => {
+      throw new ApiError("Erro HTTP 503 em /channel-orders/ord-1/ready", 503, null);
+    },
+    async (view) => {
+      await view.click(view.button(avisar()));
+      assert.equal(linhaDoBotao(view.document), i18n.t("orders.channelReady.error"));
+    },
+  );
+});
+
+/*
+ * H11 (declarado: risco 8 da especificacao). "So atrasados" e a contagem dos
+ * atrasados sao do SERVIDOR, com 20 min fixos desde o envio; a cor e a palavra
+ * da linha seguem `isOrderLate`, a mesma regra. O pronto pelo tempo NAO muda
+ * Pedidos neste corte: o prazo gravado na comanda nao entra nessa conta, senao
+ * a mesma tela discordaria dela mesma (o chip sem o pedido no filtro, ou o
+ * contrario).
+ */
+test("H11: o 'Atrasado' de Pedidos continua nos 20 min desde o envio, nao no prazo da comanda", async () => {
+  const { isOrderCritical, isOrderLate } = await import("../components/orders/orders.utils.ts");
+  const { OrderCard } = await import("../components/orders/OrderCard.tsx");
+  const comPrazo = (enviadoHa, readyDueAt, readyDeadlineAt) =>
+    pedido({
+      status: "IN_PREPARATION",
+      sentAt: ago(enviadoHa),
+      createdAt: ago(enviadoHa + 1),
+      kitchenTickets: [
+        {
+          id: "kt1",
+          status: "IN_PREPARATION",
+          startedAt: ago(enviadoHa),
+          createdAt: ago(enviadoHa),
+          readyDueAt,
+          readyDeadlineAt,
+          readyHow: null,
+          kitchenStation: { name: "Cozinha", type: "KITCHEN" },
+        },
+      ],
+    });
+  const linha = async (order) => {
+    resetRecordedElements();
+    await staticMarkup(createElement(OrderCard, { order, selected: false, now: NOW, onSelect: () => {} }));
+    const cartao = findRecorded(temClasse("order-card"));
+    assert.ok(cartao, "a linha nao montou");
+    return {
+      tinta: temClasse("is-late")(cartao.props),
+      palavra: Boolean(findRecorded(temClasse("order-delay"))),
+    };
+  };
+
+  // O relogio da comanda ja venceu (devia estar pronto ha 2 min, prazo ha
+  // 1 min), mas so 12 min desde o envio: Pedidos nao chama de atrasado.
+  const vencidoNoRelogio = comPrazo(12, ago(2), ago(1));
+  assert.equal(isOrderLate(vencidoNoRelogio, NOW), false);
+  assert.deepEqual(await linha(vencidoNoRelogio), { tinta: false, palavra: false });
+
+  // 25 min desde o envio e o prazo da comanda ainda a frente: atrasado, como
+  // o filtro e a contagem do servidor.
+  const noPrazo = comPrazo(25, ahead(5), ahead(15));
+  assert.equal(isOrderLate(noPrazo, NOW), true);
+  assert.deepEqual(await linha(noPrazo), { tinta: true, palavra: true });
+
+  // Critico nos 35 min, diga o prazo o que disser; antes disso, nunca.
+  assert.equal(isOrderCritical(comPrazo(36, ahead(5), ahead(15)), NOW), true);
+  assert.equal(isOrderCritical(comPrazo(30, ago(20), ago(10)), NOW), false);
+});
+
+/*
+ * A CENTRAL E O PRONTO QUE PASSOU DO PRAZO (ORDER_READY_OVERDUE, vigia S6): o
+ * prazo esta gravado na comanda, entao o aviso e regra, nao palpite. O alvo
+ * `tudo` vai pela porta de sempre do painel (`setActiveSection(target.section)`).
+ */
+test("Central: o aviso do pronto vencido tem confianca alta, e o alvo 'tudo' e uma secao do painel", async () => {
+  const { priorityOf } = await import("../components/alerts/alerts-control.ts");
+  const aviso = (type) => ({
+    id: "al-1",
+    severity: "WARNING",
+    status: "OPEN",
+    type,
+    module: "KITCHEN",
+    title: "Passou do prazo sem confirmar o pronto",
+    message: "",
+    entity: "Order",
+    entityId: "ord-1",
+    metadata: {},
+    target: { section: "tudo", entity: "order", entityId: "ord-1", label: "Confirmar o pronto na Tela de Tudo" },
+    createdAt: ago(1),
+    acknowledgedAt: null,
+    acknowledgedBy: null,
+    resolvedAt: null,
+    resolvedBy: null,
+    assignedTo: null,
+    assignedAt: null,
+    snoozedUntil: null,
+    snoozedBy: null,
+    note: null,
+    resolvedReason: null,
+    autoResolved: false,
+  });
+  assert.equal(priorityOf(aviso("ORDER_READY_OVERDUE"), NOW).confidence, "high");
+  // O contraste: o mesmo aviso com um tipo sem regra conhecida fica em media.
+  assert.equal(priorityOf(aviso("ORDER_SOMETHING_ELSE"), NOW).confidence, "medium");
+
+  const { DASHBOARD_SECTION_IDS, dashboardSectionPath, parseDashboardRoute } = await import(
+    "./dashboard-route.js"
+  );
+  assert.ok(DASHBOARD_SECTION_IDS.includes("tudo"), "a Tela de Tudo saiu das secoes do painel");
+  assert.equal(parseDashboardRoute(dashboardSectionPath("tudo"))?.section, "tudo");
+});

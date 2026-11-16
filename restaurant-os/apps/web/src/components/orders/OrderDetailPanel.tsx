@@ -45,6 +45,8 @@ import {
   channelDispatchAlreadyConcluded,
   channelDispatchErrorKey,
   channelOrderClosedByPartner,
+  channelReadyRefusal,
+  readySignalAllowedNow,
 } from "./channel-dispatch-gate";
 import {
   deriveRemoteDataState,
@@ -1511,6 +1513,14 @@ export function OrderDetailPanel({
       channel: order.channel,
       status: order.status,
       deliveredBy: logistics?.deliveredBy,
+    }) &&
+    // QUANDO (S7, pronto pelo tempo, 15/11/2026): so com a cozinha pronta.
+    // Em preparo com comanda viva nao ha "Avisar": o servidor recusaria com
+    // 409 e o parceiro chamaria o cliente para uma comida por terminar. O
+    // pedido sem etapa de preparo aqui passa pelo `readySignalReady`.
+    readySignalAllowedNow({
+      status: order.status,
+      readySignalReady: logistics?.readySignalReady,
     }) &&
     !preparationNotDue;
 
@@ -3697,9 +3707,13 @@ export function OrderDetailPanel({
                       : "orders.channelCard.readyHintCustomer",
                   )}
                 </p>
+                {/* A recusa do servidor (S7) diz o que falta: a praca viva, a
+                    entrega propria ou o cancelamento aberto. "Tente de novo" so
+                    para a falha que tentar de novo pode resolver. */}
                 {readyNotify.isError && (
                   <p className="channel-code-result is-unavailable" role="status">
-                    {t("orders.channelReady.error")}
+                    {channelReadyRefusal(readyNotify.error) ??
+                      t("orders.channelReady.error")}
                   </p>
                 )}
               </section>
