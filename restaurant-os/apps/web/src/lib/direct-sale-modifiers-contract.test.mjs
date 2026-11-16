@@ -374,6 +374,9 @@ test("os dois catalogos falam do seletor", () => {
     // "Tirar a linha" do Editar pedido mora na parte dele.
     const edit = read(`../i18n/locales/parts/${locale}.ordersEdit.ts`);
     assert.match(edit, /dropLine:/, `${locale} sem orders.edit.dropLine`);
-    assert.match(catalog, /needsChoice:/, `${locale} sem sell.needsChoice`);
+    // `sell` saiu do nucleo (16/11/2026): o texto da tela Vender viaja no chunk
+    // da secao (`components/sell/sell-locale.ts`), lido da parte dela.
+    const sellPart = read(`../i18n/locales/parts/${locale}.sell.ts`);
+    assert.match(sellPart, /needsChoice:/, `${locale} sem sell.needsChoice`);
   }
 });

@@ -1,3 +1,4 @@
+import "./privacy-locale";
 import { DialogPresence } from "../../ui/dialog-presence";
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Download, UserX } from "lucide-react";
