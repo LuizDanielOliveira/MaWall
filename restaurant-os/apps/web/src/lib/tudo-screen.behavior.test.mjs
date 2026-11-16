@@ -1281,3 +1281,607 @@ test("estatico: o cartao e as pecas do pronto so importam do modelo o que o stub
     assert.doesNotMatch(source, /tudoReadyApi|apiFetch|\bfetch\(/, `${file} chama a rede`);
   }
 });
+
+/* ============== E2: a Tela de Tudo inteira montada (pronto pelo tempo) ============== */
+
+/*
+ * A TELA INTEIRA (`TudoScreen`) com a API falsa (15/11/2026): as consultas
+ * respondem do `palco` abaixo, o gancho do gesto (`useTudoReady`) e falso e
+ * grava cada toque, e o modelo e o de verdade -- o quadro, o grupo, o divisor,
+ * o "Pronto" segurado no lugar e o Despachar saem das regras reais. Nada aqui
+ * chama a rede. Nos do DOM so com `assert.ok(a === b)`.
+ */
+const palco = {
+  orders: [],
+  pages: new Map(),
+  clock: null,
+  clockError: false,
+  overview: { couriers: [], deliveries: [], runs: [] },
+  hook: null,
+  calls: [],
+  readyInputs: [],
+  queries: [],
+  samples: [],
+};
+
+/** O texto da tela: a chave e os valores simples, na ordem ("tudo.ready.group.confirmAll:2"). */
+const screenT = (key, values) => {
+  const shown =
+    values && typeof values === "object"
+      ? Object.values(values).filter((value) => value !== undefined && value !== null && typeof value !== "object")
+      : [];
+  return shown.length > 0 ? `${key}:${shown.join("/")}` : key;
+};
+
+const SCREEN_AUTH = { token: "tok", user: { id: "u1", tenantId: "t1", branchId: "b1" } };
+const SCREEN_HELD = { count: 0, discarded: null, undo() {} };
+const PALCO_EMPTY_LIST = [];
+const PALCO_EMPTY_AWAITING = { items: [] };
+const SCREEN_ACTIONS = {
+  busy: new Set(),
+  feedback: new Map(),
+  landed: null,
+  say() {},
+  land() {},
+  clearLanding() {},
+  clearFeedback() {},
+  errorText: () => "",
+  refresh: async () => undefined,
+  accept: async () => true,
+  acceptMany: async () => ({ ok: 0, failures: [] }),
+  markTicketReady: async () => true,
+  handOff: async () => true,
+  notifyIfood: async () => true,
+  dispatch: async () => ({ kind: "out" }),
+  swap: async () => ({ ok: 0, failures: [] }),
+  remove: async () => ({ ok: 0, failures: [] }),
+  settle: async () => true,
+  collect: async () => true,
+  settleCollect: async () => true,
+  cancel: async () => ({ ok: 0, failures: [] }),
+  pauseStore: async () => true,
+};
+
+/** As paginas por status, como `api.orders` devolve (a mesma identidade a cada render). */
+function palcoOrders(list) {
+  palco.orders = list;
+  palco.pages = new Map(
+    ["SENT", "IN_PREPARATION", "PARTIALLY_READY", "READY"].map((status) => {
+      const data = list.filter((order) => order.status === status);
+      return [status, { data, total: data.length, page: 1, limit: 60, serverNow: new Date(NOW).toISOString() }];
+    }),
+  );
+}
+
+/** A `useQuery` falsa: responde do palco pela chave e guarda as opcoes de cada consulta. */
+function palcoQuery(options) {
+  palco.queries.push(options);
+  const key = options.queryKey;
+  const answer = (data) => ({
+    data,
+    isError: false,
+    dataUpdatedAt: data === undefined ? 0 : NOW,
+    refetch: async () => undefined,
+  });
+  if (key[0] === "orders" && key[1] === "tudo") return answer(palco.pages.get(key[2]));
+  if (key[0] === "ready-clock") {
+    // Com erro, a resposta velha continua em `data` (como no TanStack): a tela nao a usa.
+    return palco.clockError
+      ? { data: palco.clock ?? undefined, isError: true, dataUpdatedAt: NOW, refetch: async () => undefined }
+      : answer(palco.clock ?? undefined);
+  }
+  if (key[0] === "channel-orders") return answer(PALCO_EMPTY_AWAITING);
+  if (key[0] === "storefront-inbox" || key[0] === "tables") return answer(PALCO_EMPTY_LIST);
+  if (key[0] === "delivery") return answer(palco.overview);
+  if (key[0] === "cash-register-current") return answer(null);
+  return answer(undefined);
+}
+
+/** GET /kitchen/ready-clock. */
+const clockOf = (authority, lateAfterMinutes = 20) => ({
+  serverNow: new Date(NOW).toISOString(),
+  authority,
+  counterOnClock: false,
+  overdueAlert: "AT_DEADLINE",
+  lateAfterMinutes,
+  prepMinutes: { min: 20, max: 40 },
+  deliveryExtraMinutes: 15,
+  snoozeMinutes: 5,
+  snoozeUndoWindowMs: 15_000,
+});
+
+/** O gancho do gesto, falso: o desenho le os mapas e cada gesto vira uma linha em `palco.calls`. */
+function fakeReady({ waits = new Map(), flash = new Map(), batch = null } = {}) {
+  return {
+    revision: 0,
+    waits,
+    flash,
+    unsnoozeOffers: new Map(),
+    snoozing: new Set(),
+    batch,
+    hints: {},
+    progress: (key) => (waits.has(key) ? { secondsLeft: 4, fraction: 0.8 } : null),
+    positionArmed: () => true,
+    confirm: (target, via) => {
+      palco.calls.push(["confirm", target.key, via]);
+      return true;
+    },
+    confirmMany: (targets, via) => {
+      palco.calls.push(["confirmMany", targets.map((entry) => entry.key), via]);
+      return targets.length;
+    },
+    undo: (key) => {
+      palco.calls.push(["undo", key]);
+      return true;
+    },
+    undoAll: () => {
+      palco.calls.push(["undoAll"]);
+      return 0;
+    },
+    snooze: async (target, via) => {
+      palco.calls.push(["snooze", target.key, via]);
+      return true;
+    },
+    unsnooze: async (target) => {
+      palco.calls.push(["unsnooze", target.key]);
+      return true;
+    },
+    armPosition() {},
+    releaseTop() {},
+  };
+}
+
+const SCREEN_START = NOW - 30 * MIN;
+
+/**
+ * Um pedido da loja online (retirada, de fabrica) com uma comanda da cozinha que
+ * deve estar pronta `dueIn` min a partir de agora e o prazo 20 min depois. Com
+ * `readyAgo` (ms), a comanda ficou pronta ha tanto; com `timed: false`, sem prazo.
+ */
+function pedido(
+  id,
+  {
+    dueIn = -2,
+    status = "IN_PREPARATION",
+    channel = "TAKEAWAY",
+    origin = "PUBLIC_LINK",
+    readyAgo = null,
+    delivery = null,
+    timed = true,
+  } = {},
+) {
+  const iso = (at) => new Date(at).toISOString();
+  const done = readyAgo !== null;
+  return {
+    id,
+    code: id,
+    status,
+    channel,
+    origin,
+    customerName: `Cliente ${id.toUpperCase()}`,
+    customerPhone: null,
+    sentAt: iso(SCREEN_START),
+    createdAt: iso(SCREEN_START),
+    updatedAt: iso(SCREEN_START),
+    totalCents: 3000,
+    items: [{ id: `i-${id}`, quantity: 1, status: done ? "READY" : "IN_PREPARATION" }],
+    bill: { id: `b-${id}`, totalCents: 3000, paidCents: 0, status: "OPEN" },
+    kitchenTickets: [
+      {
+        id: `k-${id}`,
+        status: done ? "READY" : "IN_PREPARATION",
+        createdAt: iso(SCREEN_START),
+        readyDueAt: timed ? iso(NOW + dueIn * MIN) : null,
+        readyDeadlineAt: timed ? iso(NOW + (dueIn + 20) * MIN) : null,
+        readyAt: done ? iso(NOW - readyAgo) : null,
+        readyHow: done ? "TIME_CONFIRMED" : null,
+        kitchenStation: { id: "s-k", name: "Cozinha", type: "KITCHEN" },
+      },
+    ],
+    delivery,
+    channelLink: null,
+    tableSessionId: null,
+    session: null,
+  };
+}
+
+const screenStubs = {
+  "react-i18next": { useTranslation: () => ({ t: screenT }) },
+  "@tanstack/react-query": {
+    keepPreviousData: (previous) => previous,
+    useQuery: (options) => palcoQuery(options),
+  },
+  "../../lib/api": { api: {} },
+  "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
+  "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
+  "../../ui/dialog-presence": { DialogPresence: ({ children }) => children ?? null },
+  "../../lib/remote-data-state": { deriveRemoteDataState: () => "ready", oldestRemoteUpdate: () => 0 },
+  "../../lib/section-access": { sectionAllowsAction: () => true, sectionAllowsQuery: () => true },
+  "../../auth/use-auth": { useAuth: () => SCREEN_AUTH },
+  "../../realtime/use-realtime": { useRealtimeConnection: () => ({ connected: true }) },
+  "../../components/remote-data/RemoteDataBoundary": { RemoteDataBoundary: ({ children }) => children },
+  "../../components/remote-data/use-online-status": { useOnlineStatus: () => true },
+  "./use-tudo-data": {
+    TUDO_ORDERS_LIMIT: 60,
+    ordersWindowStart: () => "2026-11-06T21:00:00.000Z",
+    useTudoClock: () => ({ now: NOW, resumeEpoch: 0, tick() {} }),
+    useServerOffset: (samples) => {
+      palco.samples = samples;
+      return 0;
+    },
+    useWakeAt() {},
+  },
+  "./use-tudo-actions": { useTudoActions: () => SCREEN_ACTIONS },
+  "./use-tudo-ready": {
+    useTudoReady: (input) => {
+      palco.readyInputs.push(input);
+      return palco.hook;
+    },
+  },
+  "./tudo-client": { tudoReadyApi: { clock: () => Promise.resolve(palco.clock) } },
+  "./tudo-ready-locale": {
+    ensureTudoReadyLocale: () => Promise.resolve(),
+    tudoReadyLocaleLoaded: () => true,
+  },
+  "./tudo-locale": {},
+  "./tudo-model": model,
+  "./tudo-view": {
+    money: (cents) => `R$ ${(cents / 100).toFixed(2)}`,
+    clock: () => "20:00",
+    firstName: (name) => String(name).trim().split(/\s+/)[0] ?? "",
+    initialOf: (name) => String(name).charAt(0).toUpperCase(),
+    useOverflowCount: () => 0,
+    useFitViewport() {},
+    useTudoFlip() {},
+    prefersReducedMotion: () => false,
+  },
+  "./TudoMenu": { TudoMenu: () => null },
+  "./tudo-collect": {
+    tudoCollectBody: () => ({}),
+    tudoCollectCta: () => null,
+    tudoCollectFailure: () => "uncertain",
+  },
+  "../../ui/formatters": {
+    moneyInputErrorKey: () => "x",
+    parseMoneyInput: () => ({ ok: true, cents: 0 }),
+  },
+  "../../ui/dialog-lifecycle": { useDialogLifecycle() {} },
+  "../../ui/press-origin": { applyPressOrigin() {} },
+  "../../lib/section-portals": { useSectionPortalTarget: () => document.body },
+  "../novo-pedido/novo-pedido-door": {
+    HeldDraftsPopover: () => null,
+    NovoPedidoModal: () => null,
+    prefetchNovoPedido() {},
+    useDraftOwner: () => null,
+    useHeldDrafts: () => SCREEN_HELD,
+  },
+  "../../lib/use-landing-seen": { useLandingSeen() {} },
+};
+
+let ScreenModule = null;
+
+async function mountScreen({
+  orders = [],
+  authority = "TIME_CONFIRM",
+  lateAfterMinutes = 20,
+  clockError = false,
+  overview = null,
+  hook = null,
+  focusOrderId = null,
+} = {}) {
+  ScreenModule ??= loadComponent("features/tudo/TudoScreen.tsx", screenStubs);
+  // O ocioso do navegador (o jsdom nao tem): a pre-carga dos textos e do Novo pedido.
+  if (typeof window.requestIdleCallback !== "function") {
+    window.requestIdleCallback = (callback) => window.setTimeout(callback, 1);
+    window.cancelIdleCallback = (handle) => window.clearTimeout(handle);
+  }
+  palcoOrders(orders);
+  palco.clock = authority ? clockOf(authority, lateAfterMinutes) : null;
+  palco.clockError = clockError;
+  palco.overview = overview ?? { couriers: [], deliveries: [], runs: [] };
+  palco.hook = hook ?? fakeReady();
+  palco.calls = [];
+  palco.readyInputs = [];
+  palco.queries = [];
+  palco.samples = [];
+  const props = {
+    accessContext: {},
+    onOpenTable() {},
+    onGoTo() {},
+    onOpenBill() {},
+    focusOrderId,
+  };
+  const view = await mount(ScreenModule.TudoScreen, props);
+  return {
+    view,
+    root: view.element,
+    rerender: async (patch = {}) => {
+      Object.assign(props, patch);
+      await view.render({ ...props });
+    },
+  };
+}
+
+const columnOf = (root, id) => root.querySelector(`.tudo-col[data-col="${id}"]`);
+const cardIn = (scope, id) => scope?.querySelector(`[data-tudo-flip="order:${id}"]`) ?? null;
+/** A lista da coluna: os cartoes pela chave; o cabecalho do grupo e o divisor pela classe. */
+const listOrder = (column) =>
+  [...column.querySelector(".tudo-list").children].map((child) => child.getAttribute("data-tudo-flip") ?? child.className);
+const tabOf = (root, label) =>
+  [...root.querySelectorAll(".tudo-tab")].find((button) => button.textContent.startsWith(label)) ?? null;
+const sheetTitle = () => document.querySelector(".tudo-sheet h2")?.textContent ?? null;
+
+test("E2 tela: o grupo no topo de Preparando, 'Confirmar os 2' pelo gancho, o divisor e o ponto na aba", async () => {
+  const screen = await mountScreen({
+    orders: [pedido("c", { dueIn: 15 }), pedido("b", { dueIn: -1 }), pedido("a", { dueIn: -3 })],
+  });
+  const prep = columnOf(screen.root, "prep");
+  assert.deepEqual(listOrder(prep), ["tudo-grp", "order:a", "order:b", "tudo-divider", "order:c"]);
+  assert.match(prep.querySelector(".tudo-grp").textContent, /tudo\.ready\.group\.due/);
+  const all = [...prep.querySelectorAll(".tudo-grp button")].find((button) =>
+    button.textContent.includes("tudo.ready.group.confirmAll:2"),
+  );
+  assert.ok(all, "sem o 'Confirmar os 2'");
+  await click(all);
+  assert.deepEqual(palco.calls, [["confirmMany", ["order:a", "order:b"], "batch"]]);
+  // O primeiro do grupo e o terracota; o fogo nao tem Confirmar.
+  assert.equal(cardIn(prep, "a").querySelector(".tudo-confirm").getAttribute("data-variant"), "primary");
+  assert.ok(cardIn(prep, "c").querySelector(".tudo-confirm") === null, "o fogo ganhou Confirmar");
+  // A aba Preparando: o ponto ambar e o rotulo com quantos devem estar prontos.
+  const tab = tabOf(screen.root, "tudo.columns.prep");
+  assert.ok(tab.querySelector(".tudo-tab-dot") !== null, "sem o ponto ambar na aba");
+  assert.equal(tab.getAttribute("aria-label"), "tudo.ready.tab.dueAria:tudo.columns.prep/3/2");
+  // O gancho recebeu os cartoes (as consultas ja responderam), o modo e o escopo.
+  const input = palco.readyInputs.at(-1);
+  assert.equal(input.mode, "clock");
+  assert.ok(input.cards instanceof Map && input.cards.has("order:a"), "o gancho ficou sem os cartoes");
+  assert.deepEqual(input.scope, { tenantId: "t1", branchId: "b1", userId: "u1" });
+  // A consulta do modo: a chave do KDS e 5 min de validade.
+  const clockQuery = palco.queries.find((options) => options.queryKey[0] === "ready-clock");
+  assert.deepEqual(clockQuery.queryKey, ["ready-clock"]);
+  assert.equal(clockQuery.staleTime, 300_000);
+  await screen.view.unmount();
+});
+
+test("E2 tela: a espera de 5 s no cartao: Confirmar pelo gancho, 'Confirmando...' e o Desfazer a direita", async () => {
+  const screen = await mountScreen({ orders: [pedido("a", { dueIn: -3 }), pedido("b", { dueIn: -1 })] });
+  await click(cardIn(columnOf(screen.root, "prep"), "a").querySelector(".tudo-confirm"));
+  assert.deepEqual(palco.calls, [["confirm", "order:a", "card"]]);
+  // O gancho abriu a espera: o cartao diz o efeito no futuro e o Desfazer e outro botao.
+  palco.hook = fakeReady({ waits: new Map([["order:a", waitOf({ orderId: "a" })]]) });
+  await screen.rerender();
+  const card = cardIn(columnOf(screen.root, "prep"), "a");
+  const confirm = card.querySelector(".tudo-confirm");
+  assert.match(confirm.textContent, /tudo\.ready\.btn\.confirming/);
+  assert.equal(confirm.getAttribute("aria-disabled"), "true");
+  const undo = card.querySelector(".tudo-ready-undo");
+  assert.ok(undo !== null, "sem o Desfazer");
+  assert.ok(undo !== confirm, "o Desfazer ficou no pixel do Confirmar");
+  assert.ok(confirm.nextElementSibling === undo, "o Desfazer nao nasceu a direita");
+  assert.match(card.querySelector(".tudo-slot").textContent, /tudo\.ready\.wait\.linkTakeaway/);
+  await click(undo);
+  assert.deepEqual(palco.calls.slice(-1), [["undo", "order:a"]]);
+  // Na espera nada vai a Prontos: o servidor ainda nao gravou.
+  assert.ok(cardIn(columnOf(screen.root, "ready"), "a") === null, "a espera levou o pedido a Prontos");
+  await screen.view.unmount();
+});
+
+test("E2 tela: o 'Pronto' segura o cartao ja pronto no lugar dele em Preparando; depois ele vai a Prontos", async () => {
+  const screen = await mountScreen({
+    orders: [pedido("a", { dueIn: -3, status: "READY", readyAgo: 500 }), pedido("b", { dueIn: -1 })],
+    hook: fakeReady({ flash: new Map([["order:a", "done"]]) }),
+  });
+  const held = cardIn(columnOf(screen.root, "prep"), "a");
+  assert.ok(held !== null, "o confirmado saiu de Preparando antes do 'Pronto'");
+  const done = held.querySelector(".tudo-confirm");
+  assert.equal(done.getAttribute("data-variant"), "done");
+  assert.match(done.textContent, /tudo\.ready\.btn\.done/);
+  assert.ok(cardIn(columnOf(screen.root, "ready"), "a") === null, "o confirmado apareceu nos dois lugares");
+  assert.deepEqual(listOrder(columnOf(screen.root, "prep")), ["tudo-grp", "order:a", "order:b"], "o 'Pronto' saiu do lugar");
+  // O "Pronto" acabou: o cartao desliza para Prontos.
+  palco.hook = fakeReady();
+  await screen.rerender();
+  assert.ok(cardIn(columnOf(screen.root, "prep"), "a") === null, "o pronto ficou em Preparando");
+  assert.ok(cardIn(columnOf(screen.root, "ready"), "a") !== null, "o confirmado nao chegou a Prontos");
+  await screen.view.unmount();
+});
+
+test("E2 tela: a folha do grupo '1 de 2' anda com o anterior e o proximo; depois do 'Pronto' passa ao proximo e no ultimo fecha", async () => {
+  const screen = await mountScreen({ orders: [pedido("a", { dueIn: -3 }), pedido("b", { dueIn: -1 })] });
+  const seq = () => document.querySelector(".tudo-sheet .tudo-seq")?.textContent ?? "";
+  await click(cardIn(columnOf(screen.root, "prep"), "a").querySelector(".tudo-card-name"));
+  assert.match(seq(), /tudoReady\.sheet\.seqDue:1\/2/);
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:a");
+  assert.equal(document.querySelector('.tudo-sheet [aria-label="tudoReady.sheet.prev"]').disabled, true);
+  await click(document.querySelector('.tudo-sheet [aria-label="tudoReady.sheet.next"]'));
+  assert.match(seq(), /tudoReady\.sheet\.seqDue:2\/2/);
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:b");
+  await click(document.querySelector('.tudo-sheet [aria-label="tudoReady.sheet.prev"]'));
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:a");
+  // Gravou o primeiro: a folha mostra o "Pronto" no lugar e segura a leitura.
+  palcoOrders([pedido("a", { dueIn: -3, status: "READY", readyAgo: 500 }), pedido("b", { dueIn: -1 })]);
+  palco.hook = fakeReady({ flash: new Map([["order:a", "done"]]) });
+  await screen.rerender();
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:a");
+  assert.equal(document.querySelector(".tudo-sheet-foot .tudo-confirm").getAttribute("data-variant"), "done");
+  // Acabou o "Pronto": a folha passa ao proximo do grupo ("2 de 2").
+  palco.hook = fakeReady();
+  await screen.rerender();
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:b", "a folha nao passou ao proximo");
+  assert.match(seq(), /tudoReady\.sheet\.seqDue:2\/2/);
+  // O ultimo: depois do "Pronto", a folha fecha sozinha.
+  palcoOrders([
+    pedido("a", { dueIn: -3, status: "READY", readyAgo: 2_000 }),
+    pedido("b", { dueIn: -1, status: "READY", readyAgo: 500 }),
+  ]);
+  palco.hook = fakeReady({ flash: new Map([["order:b", "done"]]) });
+  await screen.rerender();
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:b");
+  palco.hook = fakeReady();
+  await screen.rerender();
+  assert.ok(document.querySelector(".tudo-sheet") === null, "a folha nao fechou depois do ultimo");
+  await screen.view.unmount();
+});
+
+test("E2 tela: a barra do polegar so no modo 'clock' e fora da aba Preparando; confirma o primeiro pelo gancho", async () => {
+  const screen = await mountScreen({ orders: [pedido("a", { dueIn: -3 }), pedido("c", { dueIn: 15 })] });
+  const thumb = () => screen.root.querySelector(".tudo-thumb");
+  assert.ok(thumb() !== null, "sem a barra do polegar na aba Novos");
+  assert.match(thumb().textContent, /Cliente A/);
+  // O Confirmar que acabou de aparecer so aceita toque depois de 300 ms.
+  await new Promise((done) => setTimeout(done, 320));
+  await click(thumb().querySelector(".tudo-confirm"));
+  assert.deepEqual(palco.calls, [["confirm", "order:a", "thumb"]]);
+  // Na aba Preparando ela some: o mesmo pedido ja tem o proprio Confirmar.
+  const prepTab = tabOf(screen.root, "tudo.columns.prep");
+  await click(prepTab);
+  assert.equal(prepTab.getAttribute("aria-pressed"), "true");
+  assert.ok(thumb() === null, "a barra do polegar ficou na aba Preparando");
+  // De Prontos, o numero ambar leva a Preparando.
+  await click(tabOf(screen.root, "tudo.columns.ready"));
+  assert.ok(thumb() !== null);
+  await click(thumb().querySelector(".tudo-thumb-n"));
+  assert.equal(prepTab.getAttribute("aria-pressed"), "true", "o numero do polegar nao levou a Preparando");
+  await screen.view.unmount();
+});
+
+test("E2 tela: o Despachar diz 'Falta confirmar o pronto (1)' sem botao; a linha leva ao cartao, com o contorno", async () => {
+  const delivery = (id) => ({ id, status: "PENDING", courierId: null, addressLine: "Rua do Teste, 10" });
+  const row = (id) => ({
+    id,
+    status: "PENDING",
+    courierId: null,
+    placedAt: new Date(NOW - 20 * MIN).toISOString(),
+    customerName: "Cliente",
+    neighborhood: "Centro",
+    addressLine: "Rua do Teste, 10",
+    totalCents: 3000,
+    routeSeq: null,
+    runId: null,
+  });
+  const screen = await mountScreen({
+    orders: [
+      pedido("d", { dueIn: -2, channel: "DELIVERY", origin: "INTERNAL", delivery: delivery("dl-d") }),
+      pedido("r", {
+        dueIn: -20,
+        channel: "DELIVERY",
+        origin: "INTERNAL",
+        status: "READY",
+        readyAgo: 5 * MIN,
+        delivery: delivery("dl-r"),
+      }),
+    ],
+    overview: {
+      couriers: [{ id: "m1", name: "Motoboy Teste", isActive: true, status: "AVAILABLE" }],
+      deliveries: [row("dl-d"), row("dl-r")],
+      runs: [],
+    },
+  });
+  // O motoboy livre diz "Na loja · 1 a confirmar" (ambar).
+  const due = [...screen.root.querySelectorAll(".tudo-crew button")].find((button) =>
+    button.textContent.includes("tudo.ready.couriers.due:1"),
+  );
+  assert.ok(due, "o motoboy livre nao disse que ha entrega esperando o pronto");
+  assert.equal(due.getAttribute("data-tone"), "warn");
+  // O pronto de verdade vai ao Despachar; o que deve estar pronto fica so na secao informativa.
+  const dispatch = [...cardIn(columnOf(screen.root, "ready"), "r").querySelectorAll("button")].find((button) =>
+    button.textContent.includes("tudo.card.dispatch"),
+  );
+  await click(dispatch);
+  const waiting = document.querySelector(".tudo-sheet .tudo-await");
+  assert.ok(waiting, "o Despachar nao mostrou quem falta confirmar");
+  assert.match(waiting.querySelector("h3").textContent, /tudoReady\.dispatch\.waiting:1/);
+  assert.ok(waiting.querySelector(".tudo-confirm") === null, "o Despachar ganhou Confirmar");
+  await click(waiting.querySelector(".tudo-await-row"));
+  assert.ok(document.querySelector(".tudo-sheet") === null, "a folha nao fechou");
+  assert.equal(cardIn(columnOf(screen.root, "prep"), "d").getAttribute("data-outline"), "warn");
+  assert.equal(tabOf(screen.root, "tudo.columns.prep").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(palco.calls, [], "o Despachar confirmou o pronto");
+  await screen.view.unmount();
+});
+
+test("E2 tela: modo 'kitchen' (tela na cozinha): sem polegar, sem ponto na aba, o 'deve estar pronto' sem botao e fora do grupo", async () => {
+  const screen = await mountScreen({
+    authority: "KITCHEN_SCREEN",
+    orders: [pedido("a", { dueIn: -3 }), pedido("c", { dueIn: 15 })],
+  });
+  assert.ok(screen.root.querySelector(".tudo-thumb") === null, "a barra do polegar apareceu com tela na cozinha");
+  assert.ok(screen.root.querySelector(".tudo-tab-dot") === null, "o ponto da aba apareceu com tela na cozinha");
+  const prep = columnOf(screen.root, "prep");
+  assert.ok(prep.querySelector(".tudo-grp") === null, "o 'deve estar pronto' formou grupo com tela na cozinha");
+  assert.ok(prep.querySelector(".tudo-divider") === null);
+  const card = cardIn(prep, "a");
+  assert.equal(card.getAttribute("data-phase"), "k2");
+  assert.ok(card.querySelector(".tudo-confirm") === null, "K2 ganhou Confirmar");
+  assert.equal(palco.readyInputs.at(-1).mode, "kitchen");
+  await screen.view.unmount();
+});
+
+test("E2 tela: erro na consulta do modo cai no modo 'kitchen' com 20 min, mesmo com a resposta velha em cache", async () => {
+  // A resposta velha dizia "clock" e 40 min: com o erro, nenhuma das duas vale.
+  const screen = await mountScreen({
+    clockError: true,
+    lateAfterMinutes: 40,
+    orders: [pedido("a", { dueIn: -3 }), pedido("x", { timed: false })],
+  });
+  assert.equal(palco.readyInputs.at(-1).mode, "kitchen");
+  assert.ok(screen.root.querySelector(".tudo-thumb") === null);
+  const prep = columnOf(screen.root, "prep");
+  assert.ok(prep.querySelector(".tudo-grp") === null);
+  assert.equal(cardIn(prep, "a").getAttribute("data-phase"), "k2");
+  // Fora do relogio, o atraso volta aos 20 min (o pedido entrou ha 30).
+  assert.match(cardIn(prep, "x").textContent, /tudo\.card\.late:30/);
+  // A diferenca do servidor: o relogio do pronto com erro fica de fora; as paginas contam.
+  assert.equal(palco.samples.length, 5);
+  assert.equal(palco.samples[0], null);
+  await screen.view.unmount();
+});
+
+test("E2 tela: focusOrderId abre o detalhe uma vez por pedido de foco; fora do quadro, nada", async () => {
+  const screen = await mountScreen({
+    orders: [pedido("a", { dueIn: -3 }), pedido("b", { dueIn: -1 })],
+    focusOrderId: "a",
+  });
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:a");
+  assert.equal(tabOf(screen.root, "tudo.columns.prep").getAttribute("aria-pressed"), "true", "o foco nao levou a aba do cartao");
+  await click(document.querySelector('.tudo-sheet [aria-label="tudo.sheet.close"]'));
+  assert.equal(sheetTitle(), null);
+  // O mesmo foco de novo (o painel desenha outra vez): nao reabre.
+  await screen.rerender();
+  assert.equal(sheetTitle(), null, "o mesmo foco reabriu a folha");
+  // Pedido fora do quadro: nada; nem quando ele aparece depois.
+  await screen.rerender({ focusOrderId: "zz" });
+  assert.equal(sheetTitle(), null);
+  palcoOrders([...palco.orders, pedido("zz", { dueIn: -2 })]);
+  await screen.rerender();
+  assert.equal(sheetTitle(), null, "o foco de fora do quadro abriu depois, de surpresa");
+  // Outro pedido em foco: abre o dele.
+  await screen.rerender({ focusOrderId: "b" });
+  assert.equal(sheetTitle(), "tudo.sheet.detail.title:b");
+  await screen.view.unmount();
+});
+
+test("E2 tela: Selecionar confirma junto so quem deve estar pronto; o fogo misturado diz por que", async () => {
+  const screen = await mountScreen({
+    orders: [pedido("a", { dueIn: -3 }), pedido("b", { dueIn: -1 }), pedido("c", { dueIn: 15 })],
+  });
+  const select = [...screen.root.querySelectorAll(".tudo-top button")].find((button) =>
+    button.textContent.includes("tudo.top.select"),
+  );
+  await click(select);
+  const pick = (id) => cardIn(columnOf(screen.root, "prep"), id).querySelector('input[type="checkbox"]');
+  const bar = () => screen.root.querySelector(".tudo-selbar");
+  const confirmButton = () =>
+    [...bar().querySelectorAll("button")].find((button) => button.textContent.includes("tudo.selection.confirmReady"));
+  await click(pick("a"));
+  await click(pick("c"));
+  assert.match(bar().textContent, /tudo\.selection\.whyFire/);
+  assert.ok(confirmButton() === undefined, "o fogo misturado ganhou 'Confirmar pronto'");
+  await click(pick("c"));
+  await click(pick("b"));
+  assert.match(confirmButton().textContent, /tudo\.selection\.confirmReady:2/);
+  await click(confirmButton());
+  assert.deepEqual(palco.calls, [["confirmMany", ["order:a", "order:b"], "selection"]]);
+  assert.ok(bar() === null, "o Selecionar nao terminou depois de confirmar");
+  await screen.view.unmount();
+});

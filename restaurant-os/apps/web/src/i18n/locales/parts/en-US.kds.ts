@@ -323,6 +323,11 @@ const kds: KdsResource = {
       awaitDispatch: "Ready · awaiting dispatch",
       awaitCourier: "Ready · iFood courier picks up",
       awaitPartner: "Ready · iFood completes the order",
+      /* The two strips above on a 99Food order, picked by the order source (2026-11-16). */
+      ninetyNineFood: {
+        awaitCourier: "Ready · 99Food courier picks up",
+        awaitPartner: "Ready · 99Food completes the order",
+      },
       undoReady: "Undo ({{seconds}}s)",
       undoDeliver: "Undo delivery ({{seconds}}s)",
       pendingReady: "Ready confirmed — sending in {{seconds}}s",

@@ -787,12 +787,12 @@ function FocusPassOrder({
                 onClick={() => onRelease(order)}
               >
                 <PackageCheck size={16} aria-hidden="true" />
-                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release))}
+                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "card", order.source))}
               </button>
             ) : (
               <span className="kds-pass-awaiting" role="status">
                 <CheckCircle2 size={14} aria-hidden="true" />
-                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release))}
+                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "card", order.source))}
               </span>
             )}
           </>

@@ -346,6 +346,16 @@ const kds = {
       awaitDispatch: "Pronto · aguardando despacho",
       awaitCourier: "Pronto · o entregador do iFood coleta",
       awaitPartner: "Pronto · o iFood conclui",
+      /*
+       * As duas faixas acima num pedido da 99Food, com o artigo dela
+       * (16/11/2026). O tradutor de parceiro só trocava o nome e saía "o
+       * 99Food conclui". O passe, o foco e o cartão escolhem pela fonte do
+       * pedido; o iFood segue com as frases acima.
+       */
+      ninetyNineFood: {
+        awaitCourier: "Pronto · o entregador da 99Food coleta",
+        awaitPartner: "Pronto · a 99Food conclui",
+      },
       undoReady: "Desfazer ({{seconds}}s)",
       undoDeliver: "Desfazer entrega ({{seconds}}s)",
       // Faixa do pendente: diz O QUE foi aceito e quando vai ao servidor.

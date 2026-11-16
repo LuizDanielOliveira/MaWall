@@ -237,12 +237,12 @@ export function KdsPassView({
                         onClick={() => onRelease(order)}
                       >
                         <Send size={18} aria-hidden="true" />
-                        {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "pass"))}
+                        {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "pass", order.source))}
                       </button>
                     ) : (
                       <span className="kds-pass-awaiting" role="status">
                         <CheckCircle2 size={16} aria-hidden="true" />
-                        {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "pass"))}
+                        {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "pass", order.source))}
                       </span>
                     )}
                   </>

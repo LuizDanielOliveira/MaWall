@@ -231,22 +231,31 @@ export function TudoSelectionBar({
   count,
   actions,
   busy = false,
+  confirm = null,
   onAccept,
   onDispatch,
   onSwap,
   onRemove,
   onCancel,
+  onConfirm,
   onDone,
 }: {
   count: number;
   actions: SelectionActions;
   /** Um lote em andamento: os botoes esperam, o segundo toque nao repete. */
   busy?: boolean;
+  /**
+   * O pronto pelo tempo: "Confirmar pronto (N)" quando todos os marcados devem
+   * estar prontos e esta pessoa confirma todos; senao, o porque ("notDue": o
+   * fogo misturado; "kitchen"/"bar": quem cuida da praca confirma).
+   */
+  confirm?: { can: boolean; why: "notDue" | "kitchen" | "bar" | null } | null;
   onAccept: () => void;
   onDispatch: () => void;
   onSwap: () => void;
   onRemove: () => void;
   onCancel: () => void;
+  onConfirm?: () => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -256,8 +265,15 @@ export function TudoSelectionBar({
       : actions.cancelWhy === "blocked"
         ? t("tudo.selection.whyBlocked")
         : null;
+  const canConfirm = Boolean(confirm?.can && onConfirm);
+  const readyWhy =
+    canConfirm || !confirm?.why
+      ? null
+      : confirm.why === "notDue"
+        ? t("tudo.selection.whyFire")
+        : t(confirm.why === "bar" ? "tudo.ready.line.noPermBar" : "tudo.ready.line.noPermKitchen");
   const anyAction =
-    actions.accept || actions.dispatch || actions.swap || actions.remove || actions.cancel;
+    canConfirm || actions.accept || actions.dispatch || actions.swap || actions.remove || actions.cancel;
   return (
     <div className="tudo-top tudo-selbar" role="toolbar" aria-label={t("tudo.selection.toolbar")}>
       <b className="tudo-selcount" aria-live="polite">
@@ -276,6 +292,12 @@ export function TudoSelectionBar({
             >
               <Check size={16} aria-hidden="true" />
               {busy ? t("tudo.card.working") : t("tudo.selection.accept", { count })}
+            </button>
+          ) : null}
+          {canConfirm ? (
+            <button type="button" className="tudo-btn" data-variant="primary" data-size="sm" onClick={onConfirm}>
+              <Check size={16} aria-hidden="true" />
+              {t("tudo.selection.confirmReady", { count })}
             </button>
           ) : null}
           {actions.dispatch ? (
@@ -312,6 +334,8 @@ export function TudoSelectionBar({
             <span className="tudo-selwhy" id="tudo-selwhy">
               {why}
             </span>
+          ) : readyWhy ? (
+            <span className="tudo-selwhy">{readyWhy}</span>
           ) : !anyAction ? (
             <span className="tudo-selwhy">{t("tudo.selection.nothing")}</span>
           ) : null}

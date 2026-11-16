@@ -144,13 +144,21 @@ export function useOverflowCount(
  * carregadores de todas. Regras: so anima quando `eventKey` muda (dado novo),
  * nunca em redimensionamento; no maximo `FLIP_LIMIT` elementos; movimento
  * reduzido desliga; elemento escondido (`hidden`) nao anima.
+ *
+ * PRONTO PELO TEMPO (15/11/2026): a aba oculta nao anima (o que mudou com ela
+ * escondida aparece no lugar; a tela poe a volta da aba em `layoutKey`), e
+ * `onMoved` diz quem mudou de lugar e quanto dura o deslize -- com ou sem
+ * animacao --, para o botao que acabou de chegar sob o dedo so aceitar toque
+ * depois do pouso.
  */
 const FLIP_LIMIT = 16;
+const FLIP_MS = 380;
 
 export function useTudoFlip(
   rootRef: RefObject<HTMLElement | null>,
   eventKey: string,
   layoutKey: string,
+  onMoved?: (ids: string[], slideMs: number) => void,
 ) {
   const previous = useRef<Map<string, DOMRect> | null>(null);
   const keys = useRef<{ event: string; layout: string } | null>(null);
@@ -168,23 +176,27 @@ export function useTudoFlip(
     previous.current = next;
     keys.current = { event: eventKey, layout: layoutKey };
     if (!before || !last || last.event === eventKey || last.layout !== layoutKey) return;
-    if (prefersReducedMotion() || typeof Element.prototype.animate !== "function") return;
+    const animate =
+      !prefersReducedMotion() && typeof Element.prototype.animate === "function" && !document.hidden;
+    const moved: string[] = [];
     let played = 0;
     for (const [id, rect] of next) {
-      if (played >= FLIP_LIMIT) break;
       const old = before.get(id);
       if (!old) continue;
       const dx = old.left - rect.left;
       const dy = old.top - rect.top;
       if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue;
+      moved.push(id);
+      if (!animate || played >= FLIP_LIMIT) continue;
       const element = root.querySelector<HTMLElement>(`[data-tudo-flip="${CSS.escape(id)}"]`);
       if (!element) continue;
       played += 1;
       element.animate(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-        { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        { duration: FLIP_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
       );
     }
+    if (moved.length > 0) onMoved?.(moved, animate ? FLIP_MS : 0);
   });
 }
 

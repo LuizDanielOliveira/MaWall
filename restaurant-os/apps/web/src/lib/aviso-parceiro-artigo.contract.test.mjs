@@ -510,3 +510,309 @@ test("os textos novos cabem em 80 caracteres (2 linhas a 360 px)", () => {
     }
   }
 });
+
+/*
+ * A FAIXA DO PASSE COM O ARTIGO DA 99FOOD (16/11/2026, sub-onda E-2).
+ *
+ * "Pronto · o iFood conclui" e "Pronto · o entregador do iFood coleta" saiam,
+ * num pedido da 99Food, como "o 99Food conclui" e "do 99Food coleta" no passe,
+ * no foco e no cartao: o tradutor de parceiro so trocava o nome. Agora
+ * `passReleaseLabelKey(release, surface, source)` devolve a chave da 99Food
+ * (`kds.card.ninetyNineFood.*`, na parte do KDS) e os tres chamadores passam a
+ * fonte do pedido.
+ *
+ * Provas:
+ * 5. a chave: so a fonte da 99Food muda, e so nas duas faixas que citam o
+ *    parceiro; o iFood e as demais fontes leem a chave de hoje;
+ * 6. o texto como a tela o monta (tradutor de parceiro por cima da chave),
+ *    nos dois idiomas: a 99Food sem "iFood", sem "o 99Food" e sem
+ *    "do 99Food"; o iFood com as frases de hoje, palavra por palavra;
+ * 7. o passe, o foco e o cartao MONTADOS, na retirada (o parceiro conclui) e
+ *    na entrega do parceiro (o entregador dele coleta), com a regra real.
+ */
+const STRIP_RELEASES = ["awaitPartner", "awaitCourier"];
+const PASS_SURFACES = ["card", "pass"];
+
+/** As faixas de hoje, copiadas da parte do KDS antes desta mudanca. */
+const KDS_STRIP_TODAY = {
+  "pt-BR": {
+    awaitPartner: "Pronto · o iFood conclui",
+    awaitCourier: "Pronto · o entregador do iFood coleta",
+  },
+  "en-US": {
+    awaitPartner: "Ready · iFood completes the order",
+    awaitCourier: "Ready · iFood courier picks up",
+  },
+};
+
+/** As faixas da 99Food, com o artigo dela. */
+const KDS_STRIP_NINETYNINE_FOOD = {
+  "pt-BR": {
+    awaitPartner: "Pronto · a 99Food conclui",
+    awaitCourier: "Pronto · o entregador da 99Food coleta",
+  },
+  "en-US": {
+    awaitPartner: "Ready · 99Food completes the order",
+    awaitCourier: "Ready · 99Food courier picks up",
+  },
+};
+
+/** A faixa da 99Food: diz o nome dela, nunca o iFood nem o artigo dele. */
+function assertNinetyNineFoodStrip(where, text) {
+  assert.ok(typeof text === "string" && text.length > 0, `${where}: sem texto`);
+  assert.ok(!text.includes("iFood"), `${where}: cita o iFood ("${text}")`);
+  assert.ok(!text.includes("o 99Food"), `${where}: "o 99Food" ("${text}")`);
+  assert.ok(!text.includes("do 99Food"), `${where}: "do 99Food" ("${text}")`);
+  assert.ok(text.includes("99Food"), `${where}: nao diz 99Food ("${text}")`);
+}
+
+test("KDS faixa: so a 99Food muda a chave, e so nas duas faixas que citam o parceiro", async () => {
+  const { passReleaseLabelKey } = await import("../kds/kds-pass-release.ts");
+  const releases = [
+    "floor",
+    "customerPickup",
+    "customerHandoff",
+    "awaitDispatch",
+    "awaitCourier",
+    "awaitPartner",
+  ];
+  for (const surface of PASS_SURFACES) {
+    for (const release of releases) {
+      const where = `${surface} ${release}`;
+      const today = passReleaseLabelKey(release, surface);
+      for (const source of [
+        "ifood",
+        "internal",
+        "publicLink",
+        null,
+        undefined,
+      ]) {
+        assert.equal(
+          passReleaseLabelKey(release, surface, source),
+          today,
+          `${where} ${String(source)}: a chave de hoje mudou`,
+        );
+      }
+      const ninety = passReleaseLabelKey(release, surface, "ninetyNineFood");
+      if (STRIP_RELEASES.includes(release)) {
+        assert.equal(today, `kds.card.${release}`, where);
+        assert.equal(ninety, `kds.card.ninetyNineFood.${release}`, where);
+      } else {
+        assert.equal(
+          ninety,
+          today,
+          `${where}: a 99Food mudou uma faixa sem parceiro`,
+        );
+      }
+    }
+  }
+});
+
+test("KDS faixa: a 99Food com o artigo dela nos dois idiomas, e o iFood com as frases de hoje", async () => {
+  const { passReleaseLabelKey } = await import("../kds/kds-pass-release.ts");
+  const { kdsPartnerTranslator } = await import("./channel-origin.js");
+  for (const locale of LOCALES) {
+    const t = catalogT(locale);
+    for (const surface of PASS_SURFACES) {
+      for (const release of STRIP_RELEASES) {
+        const where = `${locale} ${surface} ${release}`;
+        // O texto exatamente como o passe, o foco e o cartao o montam.
+        const ifood = kdsPartnerTranslator(
+          t,
+          "ifood",
+        )(passReleaseLabelKey(release, surface, "ifood"));
+        assert.equal(ifood, KDS_STRIP_TODAY[locale][release], `${where} iFood`);
+        const ninety = kdsPartnerTranslator(
+          t,
+          "ninetyNineFood",
+        )(passReleaseLabelKey(release, surface, "ninetyNineFood"));
+        assert.notEqual(
+          ninety,
+          `kds.card.ninetyNineFood.${release}`,
+          `${where}: chave crua na tela`,
+        );
+        assertNinetyNineFoodStrip(`${where} 99Food`, ninety);
+        assert.equal(
+          ninety,
+          KDS_STRIP_NINETYNINE_FOOD[locale][release],
+          `${where} 99Food`,
+        );
+        assert.ok(
+          [...ninety].length <= 80,
+          `${where}: ${[...ninety].length} caracteres`,
+        );
+      }
+    }
+    // A chave da 99Food mora so na parte do KDS: o nucleo pesa no fecho de
+    // entrada e nunca recebe o texto novo.
+    assert.equal(
+      catalogValue(cores[locale], "kds.card.ninetyNineFood"),
+      undefined,
+      `${locale}: a faixa da 99Food entrou no catalogo nucleo`,
+    );
+  }
+});
+
+/** Comanda PRONTA crua, como a API manda. Prato generico, sem cardapio real. */
+function stripTicket(id, origin, channel, deliveredBy) {
+  const startedAt = new Date(NOW - 12 * MINUTE).toISOString();
+  return {
+    id,
+    orderId: `order-${id}`,
+    kitchenStationId: "grill",
+    kitchenStation: { id: "grill", name: "Grelha" },
+    status: "READY",
+    priority: 0,
+    createdAt: startedAt,
+    startedAt,
+    updatedAt: startedAt,
+    readyAt: new Date(NOW - 2 * MINUTE).toISOString(),
+    order: {
+      id: `order-${id}`,
+      code: id,
+      origin,
+      channel,
+      status: "READY",
+      channelLink: deliveredBy ? { deliveredBy } : null,
+    },
+    items: [
+      {
+        id: `ti-${id}`,
+        orderItemId: `oi-${id}`,
+        orderItem: {
+          id: `oi-${id}`,
+          status: "READY",
+          quantity: 1,
+          cancelledAt: null,
+          product: { name: `Prato ${id}`, preparationTimeMinutes: 10 },
+          modifiers: [],
+          notes: null,
+        },
+      },
+    ],
+  };
+}
+
+/** O texto de cada faixa `<tag class="...">` no markup (sem o icone). */
+function awaitingStrips(markup, tag, className) {
+  return [
+    ...markup.matchAll(
+      new RegExp(
+        `<${tag} class="${className}" role="status">([\\s\\S]*?)</${tag}>`,
+        "g",
+      ),
+    ),
+  ].map((match) => match[1].replace(/<[^>]+>/g, "").trim());
+}
+
+/**
+ * O que se le na tela, no por no de texto (atributos fora). No por no, e nao
+ * tudo colado: "Balcão" seguido do selo "99Food" daria um "o 99Food" que
+ * nenhuma frase diz.
+ */
+function textNodes(markup) {
+  return markup
+    .split(/<[^>]+>/)
+    .map((text) => text.trim())
+    .filter(Boolean);
+}
+
+test("KDS montado: a faixa do passe, do foco e do cartao com o artigo da 99Food, e a do iFood igual a de hoje", async () => {
+  const { buildTicketVM } = await import("../kds/kds-model.ts");
+  const { ticketPassRelease } = await import("../kds/kds-pass-release.ts");
+  const { KdsTicketCard } = await import("../kds/KdsTicketCard.tsx");
+  const { NINETYNINE_FOOD_DELIVERED_BY } = await import("./channel-origin.js");
+  const cardMarkup = (vm) =>
+    staticMarkup(
+      createElement(KdsTicketCard, {
+        vm,
+        kind: "kitchen",
+        mode: "integrated",
+        busy: false,
+        recent: false,
+        selected: false,
+        demo: false,
+        pending: null,
+        permissions: { canStart: true, canReady: true, canDeliver: true },
+        onAction: () => undefined,
+        onUndo: () => undefined,
+        onItemReady: () => undefined,
+        onSelect: () => undefined,
+        onOpenDetails: () => undefined,
+      }),
+    );
+  const views = [
+    [
+      "passe",
+      "span",
+      "kds-pass-awaiting",
+      (vm, order) => passMarkup(order, STATES.idle()),
+    ],
+    [
+      "foco",
+      "span",
+      "kds-pass-awaiting",
+      (vm, order) => focusMarkup(vm, order, STATES.idle()),
+    ],
+    ["cartao", "p", "kds-ticket-awaiting", (vm) => cardMarkup(vm)],
+  ];
+  const cases = [
+    { release: "awaitPartner", channel: "TAKEAWAY" },
+    { release: "awaitCourier", channel: "DELIVERY" },
+  ];
+  let seq = 400;
+  for (const { release, channel } of cases) {
+    for (const origin of ["IFOOD", "NINETYNINE_FOOD"]) {
+      const deliveredBy =
+        channel !== "DELIVERY"
+          ? null
+          : origin === "IFOOD"
+            ? "IFOOD"
+            : NINETYNINE_FOOD_DELIVERED_BY;
+      seq += 1;
+      const vm = buildTicketVM(
+        stripTicket(String(seq), origin, channel, deliveredBy),
+        new Map(),
+        20,
+      );
+      assert.equal(
+        ticketPassRelease(vm.ticket),
+        release,
+        `${origin} ${channel}: a regra real nao da ${release}; o teste nao prova nada`,
+      );
+      assert.equal(vm.source, origin === "IFOOD" ? "ifood" : "ninetyNineFood");
+      const order = passOrderOf(vm);
+      for (const [view, tag, className, render] of views) {
+        const where = `${view} ${origin} ${release}`;
+        const markup = await render(vm, order);
+        const strips = awaitingStrips(markup, tag, className);
+        assert.equal(strips.length, 1, `${where}: faixa ausente`);
+        if (origin === "IFOOD") {
+          assert.equal(strips[0], KDS_STRIP_TODAY["pt-BR"][release], where);
+        } else {
+          assert.equal(
+            strips[0],
+            KDS_STRIP_NINETYNINE_FOOD["pt-BR"][release],
+            where,
+          );
+          assertNinetyNineFoodStrip(where, strips[0]);
+          // Nenhuma frase na tela do pedido da 99Food diz o iFood ou o artigo dele.
+          for (const text of textNodes(markup)) {
+            assert.ok(
+              !text.includes("iFood"),
+              `${where}: cita o iFood ("${text}")`,
+            );
+            assert.ok(
+              !text.includes("o 99Food"),
+              `${where}: "o 99Food" ("${text}")`,
+            );
+            assert.ok(
+              !text.includes("do 99Food"),
+              `${where}: "do 99Food" ("${text}")`,
+            );
+          }
+        }
+      }
+    }
+  }
+});

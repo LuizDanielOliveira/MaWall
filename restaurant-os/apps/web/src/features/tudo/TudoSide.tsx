@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   RefreshCcw,
@@ -13,6 +13,8 @@ import type { DeliveryDto, RestaurantTable } from "../../lib/api";
 import type { TudoFeedback } from "./use-tudo-actions";
 import {
   cardMatches,
+  readyQueueCount,
+  stopReadinessOf,
   tableTone,
   tablesSummary,
   type CourierBlock,
@@ -28,6 +30,13 @@ import { stopLabel } from "./tudo-stop-label";
  * O PAINEL DA DIREITA: os motoboys (cada um com a fila e a saida dele) e as
  * mesas. A fase do motoboy vem do servidor (`DeliveryRunDto.phase`), o valor
  * a recolher vem do resumo da saida (`collect`) -- nada e somado aqui.
+ *
+ * PRONTO PELO TEMPO (15/11/2026): o "deve estar pronto" nunca sai antes do
+ * toque. O "Despachar N" da fila conta so o que a cozinha ja deu pronto
+ * (`readyQueueCount`); cada parada da fila diz se esta em preparo ou se deve
+ * estar pronta (`stopReadinessOf`); e o motoboy livre diz "Na loja · N a
+ * confirmar" (ambar) quando ha entrega da loja esperando a confirmacao -- o
+ * toque leva a Preparando e acende o contorno desses cartoes.
  */
 
 /** Ladrilho de mesa: largura minima e altura (as mesmas do CSS). */
@@ -84,6 +93,8 @@ function StopRow({
   const delivery = stop.delivery;
   const name = stop.card?.name || delivery.customerName || t("tudo.card.noName");
   const out = delivery.status === "DISPATCHED";
+  // Na fila (ainda na loja): a cozinha diz se ja deu o tempo; pronto, o valor.
+  const readiness = delivery.status === "ASSIGNED" ? stopReadinessOf(stop) : null;
   const items: TudoMenuItem[] = [];
   if (stop.card) {
     items.push({
@@ -166,7 +177,15 @@ function StopRow({
         disabled={!stop.card && !selectable}
       >
         <b>{name}</b>
-        <small>{feedback ? feedback.text : stopLabel(stop, t)}</small>
+        <small>
+          {feedback
+            ? feedback.text
+            : readiness === "due"
+              ? t("tudo.ready.couriers.stopDue")
+              : readiness === "cooking"
+                ? t("tudo.ready.couriers.stopFire")
+                : stopLabel(stop, t)}
+        </small>
       </button>
       {out && abilities.deliver && !picking ? (
         <button
@@ -211,6 +230,8 @@ function CourierBlockView({
   block,
   now,
   pendingCount,
+  dueCount,
+  onShowDue,
   query,
   picking,
   selected,
@@ -222,6 +243,9 @@ function CourierBlockView({
   block: CourierBlock;
   now: number;
   pendingCount: number;
+  /** Entregas da loja que esperam a confirmacao do pronto (`awaitingOwnDelivery`). */
+  dueCount: number;
+  onShowDue?: () => void;
   query: string;
   picking: boolean;
   selected: ReadonlySet<string>;
@@ -236,7 +260,7 @@ function CourierBlockView({
   const courierBusy = busy.has(`courier:${courier.id}`);
   const courierFeedback = feedback.get(`courier:${courier.id}`);
   let tag: { tone: string; text: string };
-  let sub: string;
+  let sub: ReactNode;
   let action: { label: string; variant: string; run: () => void; disabled?: boolean } | null = null;
   let progress: number | null = null;
 
@@ -288,16 +312,29 @@ function CourierBlockView({
   } else if (phase === "queue") {
     tag = { tone: "ok", text: t("tudo.couriers.available") };
     sub = t("tudo.couriers.toTake", { count: queue.length });
-    if (abilities.dispatch) {
+    // So sai o que a cozinha ja deu pronto: o "deve estar pronto" espera o toque.
+    const readyCount = readyQueueCount(queue);
+    if (readyCount > 0 && abilities.dispatch) {
       action = {
-        label: t("tudo.couriers.dispatchN", { count: queue.length }),
+        label: t("tudo.couriers.dispatchN", { count: readyCount }),
         variant: "primary",
         run: () => handlers.dispatchFor(block),
       };
+    } else if (pendingCount > 0 && abilities.dispatch && abilities.assign) {
+      action = { label: t("tudo.couriers.choose"), variant: "line", run: () => handlers.dispatchFor(block) };
     }
   } else {
     tag = { tone: "ok", text: t("tudo.couriers.available") };
-    sub = pendingCount > 0 ? t("tudo.couriers.readyToGo") : t("tudo.couriers.idle");
+    sub =
+      dueCount > 0 && onShowDue ? (
+        <button type="button" className="tudo-link tudo-tone" data-tone="warn" onClick={onShowDue}>
+          {t("tudo.ready.couriers.due", { count: dueCount })}
+        </button>
+      ) : pendingCount > 0 ? (
+        t("tudo.couriers.readyToGo")
+      ) : (
+        t("tudo.couriers.idle")
+      );
     if (pendingCount > 0 && abilities.dispatch && abilities.assign) {
       action = { label: t("tudo.couriers.choose"), variant: "line", run: () => handlers.dispatchFor(block) };
     }
@@ -395,6 +432,8 @@ export function TudoCouriers({
   abilities,
   handlers,
   onShowAll,
+  dueCount = 0,
+  onShowDue,
 }: {
   panel: CourierPanel;
   now: number;
@@ -407,6 +446,10 @@ export function TudoCouriers({
   handlers: CourierHandlers;
   /** Ausente = folha "ver todos": mostra todos, sem esconder nenhum. */
   onShowAll?: () => void;
+  /** "Na loja · N a confirmar": as entregas da loja que esperam o pronto. */
+  dueCount?: number;
+  /** O toque leva a Preparando e acende o contorno desses cartoes. */
+  onShowDue?: () => void;
 }) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -448,6 +491,8 @@ export function TudoCouriers({
               block={block}
               now={now}
               pendingCount={panel.pending.length}
+              dueCount={dueCount}
+              onShowDue={onShowDue}
               query={query}
               picking={picking}
               selected={selected}

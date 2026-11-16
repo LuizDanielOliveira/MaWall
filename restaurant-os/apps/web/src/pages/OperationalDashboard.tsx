@@ -2013,6 +2013,7 @@ export function OperationalDashboard() {
         // bytes no caminho comum de toda rota.
         return (
           <TudoSection
+            focusOrderId={operationTarget?.section === "tudo" ? operationTarget.entityId : null}
             accessContext={sectionAccessContext}
             onOpenTable={focusTableInFloor}
             onGoTo={setActiveSection}

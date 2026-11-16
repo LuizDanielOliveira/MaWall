@@ -341,7 +341,7 @@ function KdsTicketCardView({
         : vm.status === "READY" && passConcludes
           ? ({
               id: "deliver",
-              label: kdsPartnerTranslator(t, vm.source)(passReleaseLabelKey(release)),
+              label: kdsPartnerTranslator(t, vm.source)(passReleaseLabelKey(release, "card", vm.source)),
               allowed: permissions.canDeliver,
               Icon: PackageCheck,
             } as const)
@@ -653,7 +653,7 @@ function KdsTicketCardView({
          */
         <p className="kds-ticket-awaiting" role="status">
           <CheckCircle2 size={14} aria-hidden="true" />
-          {kdsPartnerTranslator(t, vm.source)(passReleaseLabelKey(release))}
+          {kdsPartnerTranslator(t, vm.source)(passReleaseLabelKey(release, "card", vm.source))}
         </p>
       ) : action && !action.allowed ? (
         /*
