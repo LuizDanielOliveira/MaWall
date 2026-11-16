@@ -197,7 +197,8 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
   // em "Ajustes", em pedaco proprio (Comanda viva, 13/11/2026: folha).
   // A coluna da acao do pedido do link que espera aceite (Onda 2): so no toque.
   orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "StorefrontTicketSheet-"],
-  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-"],
+  // O texto do pronto pelo tempo (15/11/2026): so por import().
+  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "pt-BR.tudoReady-", "en-US.tudoReady-"],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];
