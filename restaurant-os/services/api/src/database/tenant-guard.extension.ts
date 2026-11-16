@@ -685,6 +685,7 @@ export type TenantRawSqlIntent =
   | 'local-statement-timeout'
   | 'local-lock-timeout'
   | 'read-only-transaction'
+  | 'savepoint'
   | 'tenant-predicate';
 
 function rawSqlStatement(
@@ -901,6 +902,31 @@ function isLocalStatementTimeoutOnly(statement: RawSqlStatement): boolean {
   );
 }
 
+/**
+ * Controle de SAVEPOINT da transacao corrente, e nada alem disso.
+ *
+ * `SAVEPOINT x`, `RELEASE SAVEPOINT x` e `ROLLBACK TO SAVEPOINT x` nao leem nem
+ * escrevem linha nenhuma: marcam um ponto da PROPRIA transacao e voltam a ele.
+ * O que o `ROLLBACK TO` desfaz sao escritas que esta mesma transacao fez, cada
+ * uma ja filtrada por este guard — a mesma leitura que libera
+ * `SET TRANSACTION READ ONLY`.
+ *
+ * Existe pelo H-1 (16/11/2026): `writeChannelOrderIsolated` grava cada pedido
+ * de canal num SAVEPOINT para que a falha de UM nao derrube o lote, e o webhook
+ * do parceiro chega em TenantScope. Sem esta forma, o SAVEPOINT era recusado
+ * ali e NENHUM pedido do webhook virava venda.
+ *
+ * Fecha fechado: nome literal (identificador simples, sem aspas e sem
+ * parametro) e uma instrucao so. `ROLLBACK` e `COMMIT` sem `TO SAVEPOINT`
+ * encerrariam a transacao inteira por baixo do Prisma e continuam recusados.
+ */
+function isSavepointControlOnly(statement: RawSqlStatement): boolean {
+  if (statement.values.length > 0) return false;
+  return /^(?:SAVEPOINT|RELEASE SAVEPOINT|ROLLBACK TO SAVEPOINT) [A-Za-z_][A-Za-z0-9_]*$/i.test(
+    normalizeRawSql(statement.text),
+  );
+}
+
 function hasTenantPredicate(statement: RawSqlStatement, tenantId: string) {
   const normalized = normalizeRawSql(statement.text);
   // Um classificador textual não deve fingir que entende álgebra SQL arbitrária.
@@ -967,6 +993,7 @@ export function resolveTenantRawSqlIntent(
     'SET TRANSACTION READ ONLY'
   )
     return 'read-only-transaction';
+  if (isSavepointControlOnly(statement)) return 'savepoint';
   if (hasTenantPredicate(statement, tenantId)) return 'tenant-predicate';
   return null;
 }

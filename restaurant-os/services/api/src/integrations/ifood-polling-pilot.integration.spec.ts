@@ -2549,7 +2549,24 @@ describe('piloto do iFood por polling (banco real)', () => {
     ti(
       'um pedido que quebra no banco volta ao SAVEPOINT sem deixar nada pela metade, e o seguinte vira venda',
       async () => {
+        // Um vinculo para produto que DEIXOU de existir: o banco so confere o
+        // alvo ao gravar o vinculo, entao o produto nasce, e vinculado e e
+        // apagado. O pedido grava; o item quebra na FK de `OrderItem`.
         const fantasma = randomUUID();
+        const category = await prisma.category.findFirstOrThrow({
+          where: { tenantId, branchId },
+          select: { id: true },
+        });
+        await prisma.product.create({
+          data: {
+            id: fantasma,
+            tenantId,
+            branchId,
+            categoryId: category.id,
+            name: 'Fantasma',
+            priceCents: 2995,
+          },
+        });
         await prisma.integrationMapping.createMany({
           data: [
             {
@@ -2560,7 +2577,6 @@ describe('piloto do iFood por polling (banco real)', () => {
               externalEntityType: IntegrationEntityType.PRODUCT,
               externalId: 'SKU-FANTASMA',
               localEntityType: 'Product',
-              // Produto que NAO existe: o pedido grava, o item quebra na FK.
               localEntityId: fantasma,
             },
             {
@@ -2575,6 +2591,7 @@ describe('piloto do iFood por polling (banco real)', () => {
             },
           ],
         });
+        await prisma.product.delete({ where: { id: fantasma } });
         const record = (externalId: string, sku: string) => ({
           record: {
             entityType: 'ORDER',
@@ -2657,10 +2674,17 @@ describe('piloto do iFood por polling (banco real)', () => {
           prisma.orderItem.count({ where: { orderId: ok.orderId! } }),
         ).resolves.toBe(1);
 
-        // Corrigido o vinculo, o mesmo pedido vira venda e a pendencia fecha.
-        await prisma.integrationMapping.updateMany({
-          where: { connectionId, externalId: 'SKU-FANTASMA' },
-          data: { localEntityId: comboId },
+        // O produto volta a existir: o mesmo pedido vira venda e a pendencia
+        // fecha sozinha.
+        await prisma.product.create({
+          data: {
+            id: fantasma,
+            tenantId,
+            branchId,
+            categoryId: category.id,
+            name: 'Fantasma',
+            priceCents: 2995,
+          },
         });
         await prisma.$transaction((tx) =>
           linkChannelOrders(

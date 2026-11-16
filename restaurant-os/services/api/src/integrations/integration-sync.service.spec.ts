@@ -16,6 +16,7 @@ import {
   type PosCoreGate,
 } from '../commercial/pos-core.gate';
 import { CHANNEL_ACCOUNT_BLOCKED_ISSUE } from './channel-account-gate';
+import { resolveTenantRawSqlIntent } from '../database/tenant-guard.extension';
 import {
   applyChannelDisputeEvents,
   applyChannelLogisticsEvents,
@@ -5121,6 +5122,14 @@ describe('H-1: pedido de salao do iFood e falha isolada por pedido', () => {
       'SAVEPOINT channel_order_materialization',
       'RELEASE SAVEPOINT channel_order_materialization',
     ]);
+    // O webhook do parceiro chega em TenantScope: o guard de tenant precisa
+    // aceitar cada um destes comandos ali, senao NENHUM pedido do webhook
+    // vira venda (medido no banco real em 16/11/2026).
+    for (const sql of h.rawStatements) {
+      expect(
+        resolveTenantRawSqlIntent('$executeRawUnsafe', [sql], 'tenant-1'),
+      ).toBe('savepoint');
+    }
     const espelho = h.upserts.find(
       (upsert) =>
         asRecord(asRecord(upsert.where).connectionId_merchantRef_externalId)
@@ -5141,7 +5150,7 @@ describe('H-1: pedido de salao do iFood e falha isolada por pedido', () => {
     expect(asRecord(pendencia?.create.actual).errorCode).toBe('P2004');
     // E uma linha de erro no log, em UMA linha, com o pedido e o codigo.
     expect(errorLog).toHaveBeenCalledTimes(1);
-    const linha = String(errorLog.mock.calls[0][0]);
+    const linha = String((errorLog.mock.calls as unknown[][])[0][0]);
     expect(linha).toContain('pedido_externo=ext-quebra');
     expect(linha).toContain('codigo=P2004');
     expect(linha).not.toContain('\n');
