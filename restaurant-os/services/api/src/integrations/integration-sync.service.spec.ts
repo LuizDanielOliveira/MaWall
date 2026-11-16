@@ -32,6 +32,7 @@ import {
   linkChannelOrders,
   loadKnownExternalIds,
   parseProviderWebhookRecords,
+  prismaProviderCommandStore,
   CONFIRMATION_ECHO_ISSUE_TYPE,
   eventDeliveryMode,
   hasPartnerConfirmationEcho,
@@ -6127,5 +6128,227 @@ describe('portao de conta do canal recusa pedido NOVO e nao abandona o antigo', 
     expect(h.orderCreates).toHaveLength(0);
     expect(materializedSink).toHaveLength(0);
     expect(h.tx.channelOrderLink.findMany).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * H-2 (conta de teste local, 16/11/2026): o pronto do iFood confirmado logo
+ * depois do aceite, ANTES de a varredura enfileirar o START_PREPARATION, com o
+ * readyToPickup recusado (4xx). O diario ficava READY_TO_PICKUP REJECTED,
+ * START_PREPARATION PENDING e o reenvio do "Avisar o iFood" PENDING: o START
+ * esperava o reenvio (mais novo que ele) e o reenvio esperava o START. Nenhum
+ * dos dois saia, para sempre.
+ *
+ * O claim de verdade (`prismaProviderCommandStore(...).claim`) sobre um diario
+ * em memoria que avalia o `where` do Prisma (igualdade, in/notIn/not,
+ * lt/lte/gt/gte, OR e AND) e o `orderBy`.
+ */
+describe('claim de progresso do pedido: o reenvio herda o lugar da recusa (H-2)', () => {
+  type Row = {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    merchantRef: string;
+    executionRevision: number | null;
+    status: string;
+    type: string;
+    externalId: string;
+    idempotencyKey: string;
+    attempts: number;
+    maxAttempts: number;
+    providerRef: string | null;
+    nextAttemptAt: Date | null;
+    createdAt: Date;
+    sequence: bigint;
+  };
+  type Where = Record<string, unknown>;
+  type Order = Array<Record<string, 'asc' | 'desc'>>;
+  const BASE = new Date('2026-11-16T08:00:00.000Z');
+
+  function journalRow(seq: number, type: string, status: string): Row {
+    return {
+      id: `cmd-${seq}`,
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      executionRevision: null,
+      status,
+      type,
+      externalId: 'pedido-ifood-1',
+      idempotencyKey: `chave-${seq}`,
+      attempts: 0,
+      maxAttempts: 5,
+      providerRef: null,
+      nextAttemptAt: null,
+      createdAt: new Date(BASE.getTime() + seq * 1_000),
+      sequence: BigInt(seq),
+    };
+  }
+
+  const comparable = (value: unknown): unknown =>
+    value instanceof Date ? value.getTime() : value;
+  const numeric = (value: unknown): number =>
+    value instanceof Date ? value.getTime() : Number(value);
+
+  function matches(where: Where, row: Row): boolean {
+    return Object.entries(where).every(([key, condition]) => {
+      if (key === 'OR')
+        return (condition as Where[]).some((part) => matches(part, row));
+      if (key === 'AND')
+        return (condition as Where[]).every((part) => matches(part, row));
+      const actual = (row as unknown as Record<string, unknown>)[key];
+      if (
+        condition === null ||
+        typeof condition !== 'object' ||
+        condition instanceof Date
+      )
+        return comparable(actual) === comparable(condition);
+      return Object.entries(condition as Where).every(([op, operand]) => {
+        if (op === 'in')
+          return (operand as unknown[]).map(comparable).includes(actual);
+        if (op === 'notIn')
+          return !(operand as unknown[]).map(comparable).includes(actual);
+        if (op === 'not') return comparable(actual) !== comparable(operand);
+        if (actual === null || operand === null) return false;
+        if (op === 'lt') return numeric(actual) < numeric(operand);
+        if (op === 'lte') return numeric(actual) <= numeric(operand);
+        if (op === 'gt') return numeric(actual) > numeric(operand);
+        if (op === 'gte') return numeric(actual) >= numeric(operand);
+        throw new Error(`operador sem suporte no diario de teste: ${op}`);
+      });
+    });
+  }
+
+  function journal(rows: Row[]) {
+    const client = {
+      $queryRaw: jest.fn(() => Promise.resolve([{ id: 'conn-1' }])),
+      integrationConnection: {
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            id: 'conn-1',
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            provider: 'ifood',
+            status: 'ACTIVE',
+            executionRevision: 1,
+            config: { merchantId: 'merchant-1' },
+          }),
+        ),
+        findUnique: jest.fn(() => Promise.resolve({ status: 'ACTIVE' })),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn(() => Promise.resolve(SOR_POLICY_ROW)),
+      },
+      providerCommandJournal: {
+        findFirst: jest.fn((args: { where?: Where; orderBy?: Order }) => {
+          const found = rows.filter((row) => matches(args.where ?? {}, row));
+          for (const order of [...(args.orderBy ?? [])].reverse()) {
+            const [field, direction] = Object.entries(order)[0];
+            found.sort((a, b) => {
+              const delta =
+                numeric((a as unknown as Record<string, unknown>)[field]) -
+                numeric((b as unknown as Record<string, unknown>)[field]);
+              return direction === 'desc' ? -delta : delta;
+            });
+          }
+          return Promise.resolve(found[0] ?? null);
+        }),
+        updateMany: jest.fn((args: { where: Where; data: Partial<Row> }) => {
+          const target = rows.filter((row) => matches(args.where, row));
+          for (const row of target) Object.assign(row, args.data);
+          return Promise.resolve({ count: target.length });
+        }),
+      },
+    };
+    const prisma = {
+      ...client,
+      $transaction: jest.fn(
+        (callback: (tx: typeof client) => Promise<unknown>) => callback(client),
+      ),
+    };
+    const byId = (id: string) => {
+      const row = rows.find((item) => item.id === id);
+      if (!row) throw new Error(`linha ${id} fora do diario de teste`);
+      return row;
+    };
+    return {
+      claim: (id: string) =>
+        prismaProviderCommandStore(
+          prisma as never,
+          'tenant-1',
+          new Date('2026-11-16T09:00:00.000Z'),
+        ).claim({ ...byId(id) } as never),
+      status: (id: string) => byId(id).status,
+      set: (id: string, status: string) => {
+        byId(id).status = status;
+      },
+    };
+  }
+
+  it('o reenvio sai antes do START_PREPARATION nascido depois da recusa, e o START sai depois do reenvio', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'PENDING'),
+      journalRow(4, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    // O START nasceu depois da recusa: espera o reenvio.
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    // O reenvio ocupa o lugar da recusa e nao espera o START.
+    await expect(h.claim('cmd-4')).resolves.toBe(true);
+    expect(h.status('cmd-4')).toBe('IN_FLIGHT');
+    // Em voo, o reenvio segura o START.
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    h.set('cmd-4', 'SUCCEEDED');
+    await expect(h.claim('cmd-3')).resolves.toBe(true);
+  });
+
+  it('a recusa sem reenvio segue segurando quem vem depois', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    expect(h.status('cmd-3')).toBe('PENDING');
+  });
+
+  it('o reenvio recusado de novo nao solta o START; o terceiro envio herda o lugar da primeira recusa', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'PENDING'),
+      journalRow(4, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(5, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    await expect(h.claim('cmd-5')).resolves.toBe(true);
+  });
+
+  it('chamada em voo do mesmo pedido segura o reenvio', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'IN_FLIGHT'),
+      journalRow(4, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-4')).resolves.toBe(false);
+    expect(h.status('cmd-4')).toBe('PENDING');
+  });
+
+  it('o que veio antes da recusa e nao terminou segura o reenvio', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'PENDING'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(4, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-4')).resolves.toBe(false);
   });
 });

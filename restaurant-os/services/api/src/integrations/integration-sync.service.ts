@@ -3785,14 +3785,19 @@ const ORDER_PROGRESS_COMMAND_TYPES: ProviderCommandType[] = [
 ];
 
 /**
- * Desfecho definitivo sem sucesso. Uma linha assim deixa de segurar os
- * sucessores do pedido quando existe uma linha MAIS NOVA do mesmo tipo e do
- * mesmo pedido que nao passa do comando avaliado: e o reenvio deliberado com
+ * Desfecho definitivo sem sucesso. Uma linha assim e reenviada por uma linha
+ * MAIS NOVA do mesmo tipo e do mesmo pedido: o reenvio deliberado com
  * `attemptEpoch` (o "Avisar o iFood" depois de uma recusa). Sem isso o reenvio
- * ficava preso atras da propria recusa e o parceiro nunca ouvia. A linha nova
- * herda o lugar da recusa na fila: ela mesma segura quem vem depois enquanto
- * nao terminar SUCCEEDED, e nada criado entre a recusa e o reenvio passa na
- * frente dele (segue preso como antes).
+ * ficava preso atras da propria recusa e o parceiro nunca ouvia.
+ *
+ * O reenvio HERDA O LUGAR DA RECUSA na fila (16/11/2026, H-2):
+ * - ele nao espera o que nasceu entre a recusa e ele (o START_PREPARATION que
+ *   a varredura enfileirou depois de um pronto recusado): antes os dois se
+ *   seguravam para sempre, e nem o entregador nem o preparo saiam;
+ * - o que nasceu entre a recusa e o reenvio espera o reenvio terminar
+ *   SUCCEEDED e sai depois dele (antes ficava preso para sempre);
+ * - a recusa sem reenvio, ou com o reenvio ainda sem SUCCEEDED, segue
+ *   segurando quem vem depois, como sempre.
  */
 const SUPERSEDABLE_PROGRESS_STATUSES: ProviderCommandStatus[] = [
   ProviderCommandStatus.REJECTED,
@@ -3808,8 +3813,8 @@ const SUPERSEDABLE_PROGRESS_STATUSES: ProviderCommandStatus[] = [
  * Keep the journal's existing createdAt/sequence order (including legacy rows),
  * and only couple progress commands for the same remote order. Cancellation,
  * acknowledgments, reviews and catalog commands retain their own policies.
- * A refused predecessor stops holding once a newer row of its own type, no
- * later than the candidate, exists (`SUPERSEDABLE_PROGRESS_STATUSES`).
+ * A resend takes the place of the refusal it resends; a refused predecessor
+ * stops holding once its resend has SUCCEEDED (`SUPERSEDABLE_PROGRESS_STATUSES`).
  */
 async function claimOrderProgressCommand(
   prisma: PrismaService,
@@ -3879,25 +3884,65 @@ async function claimOrderProgressCommand(
       merchantRef: selected.merchantRef,
       externalId: selected.externalId,
     };
-    // Recusas ja reenviadas (linha mais nova do mesmo tipo, ate o candidato):
-    // saem da busca e a proxima predecessora e conferida. Cada volta tira uma
+    type JournalPlace = { createdAt: Date; sequence: bigint };
+    const before = (place: JournalPlace) => [
+      { createdAt: { lt: place.createdAt } },
+      { createdAt: place.createdAt, sequence: { lt: place.sequence } },
+    ];
+    const after = (place: JournalPlace) => [
+      { createdAt: { gt: place.createdAt } },
+      { createdAt: place.createdAt, sequence: { gt: place.sequence } },
+    ];
+    // Uma chamada do pedido em voo antes do candidato segura sempre: duas
+    // chamadas do mesmo pedido nunca correm juntas.
+    const inFlight = await tx.providerCommandJournal.findFirst({
+      where: {
+        tenantId,
+        ...sameOrder,
+        id: { not: selected.id },
+        type: { in: ORDER_PROGRESS_COMMAND_TYPES },
+        status: ProviderCommandStatus.IN_FLIGHT,
+        OR: before(selected),
+      },
+      select: { id: true },
+    });
+    if (inFlight) return false;
+    // O lugar do candidato na fila. O reenvio herda o da recusa que ele
+    // reenvia: anda para tras pelas linhas do MESMO tipo enquanto forem
+    // recusas. Sem reenvio, o lugar e o do proprio candidato. Cada volta
+    // recua uma linha, entao o laco termina.
+    let place: JournalPlace = selected;
+    for (;;) {
+      const older = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId,
+          ...sameOrder,
+          id: { not: selected.id },
+          type: selected.type,
+          OR: before(place),
+        },
+        orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
+        select: { status: true, createdAt: true, sequence: true },
+      });
+      if (!older || !SUPERSEDABLE_PROGRESS_STATUSES.includes(older.status))
+        break;
+      place = older;
+    }
+    // Quem esta antes desse lugar e nao terminou SUCCEEDED segura o
+    // candidato, salvo a recusa cujo reenvio ja terminou SUCCEEDED (o reenvio
+    // ocupou o lugar dela e passou). O que nasceu entre a recusa e o reenvio
+    // fica depois do lugar herdado e nao segura o reenvio. Cada volta tira uma
     // linha do pedido, entao o laco termina.
-    const superseded: string[] = [];
+    const settled: string[] = [];
     for (;;) {
       const predecessor = await tx.providerCommandJournal.findFirst({
         where: {
           tenantId,
           ...sameOrder,
-          id: { notIn: [selected.id, ...superseded] },
+          id: { notIn: [selected.id, ...settled] },
           type: { in: ORDER_PROGRESS_COMMAND_TYPES },
           status: { not: ProviderCommandStatus.SUCCEEDED },
-          OR: [
-            { createdAt: { lt: selected.createdAt } },
-            {
-              createdAt: selected.createdAt,
-              sequence: { lt: selected.sequence },
-            },
-          ],
+          OR: before(place),
         },
         select: {
           id: true,
@@ -3910,37 +3955,18 @@ async function claimOrderProgressCommand(
       if (!predecessor) break;
       if (!SUPERSEDABLE_PROGRESS_STATUSES.includes(predecessor.status))
         return false;
-      const retry = await tx.providerCommandJournal.findFirst({
+      const resent = await tx.providerCommandJournal.findFirst({
         where: {
           tenantId,
           ...sameOrder,
-          id: { not: predecessor.id },
           type: predecessor.type,
-          AND: [
-            {
-              OR: [
-                { createdAt: { gt: predecessor.createdAt } },
-                {
-                  createdAt: predecessor.createdAt,
-                  sequence: { gt: predecessor.sequence },
-                },
-              ],
-            },
-            {
-              OR: [
-                { createdAt: { lt: selected.createdAt } },
-                {
-                  createdAt: selected.createdAt,
-                  sequence: { lte: selected.sequence },
-                },
-              ],
-            },
-          ],
+          status: ProviderCommandStatus.SUCCEEDED,
+          OR: after(predecessor),
         },
         select: { id: true },
       });
-      if (!retry) return false;
-      superseded.push(predecessor.id);
+      if (!resent) return false;
+      settled.push(predecessor.id);
     }
     const claimed = await tx.providerCommandJournal.updateMany({
       where: {
@@ -4373,6 +4399,47 @@ export async function drainProviderCommands(
                     AND retry."type"=predecessor."type"
                     AND (retry."createdAt", retry."sequence") > (predecessor."createdAt", predecessor."sequence")
                     AND (retry."createdAt", retry."sequence") <= (cmd."createdAt", cmd."sequence")
+                ))
+              -- A recusa cujo reenvio ja terminou SUCCEEDED nao segura mais
+              -- ninguem, nem o que nasceu antes do reenvio (H-2).
+              AND NOT (predecessor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
+                AND EXISTS (
+                  SELECT 1 FROM "ProviderCommandJournal" resent
+                  WHERE resent."tenantId"=predecessor."tenantId"
+                    AND resent."branchId"=predecessor."branchId"
+                    AND resent."connectionId"=predecessor."connectionId"
+                    AND resent."merchantRef"=predecessor."merchantRef"
+                    AND resent."externalId"=predecessor."externalId"
+                    AND resent."type"=predecessor."type"
+                    AND resent."status"='SUCCEEDED'::"ProviderCommandStatus"
+                    AND (resent."createdAt", resent."sequence") > (predecessor."createdAt", predecessor."sequence")
+                ))
+              -- O reenvio herda o lugar da recusa: o que esta depois da
+              -- recusa mais velha da corrente de recusas do mesmo tipo do
+              -- candidato nao o segura, salvo chamada em voo (H-2).
+              AND NOT (predecessor."status"<>'IN_FLIGHT'::"ProviderCommandStatus"
+                AND EXISTS (
+                  SELECT 1 FROM "ProviderCommandJournal" anchor
+                  WHERE anchor."tenantId"=cmd."tenantId"
+                    AND anchor."branchId"=cmd."branchId"
+                    AND anchor."connectionId"=cmd."connectionId"
+                    AND anchor."merchantRef"=cmd."merchantRef"
+                    AND anchor."externalId"=cmd."externalId"
+                    AND anchor."type"=cmd."type"
+                    AND anchor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
+                    AND (anchor."createdAt", anchor."sequence") <= (predecessor."createdAt", predecessor."sequence")
+                    AND NOT EXISTS (
+                      SELECT 1 FROM "ProviderCommandJournal" gap
+                      WHERE gap."tenantId"=cmd."tenantId"
+                        AND gap."branchId"=cmd."branchId"
+                        AND gap."connectionId"=cmd."connectionId"
+                        AND gap."merchantRef"=cmd."merchantRef"
+                        AND gap."externalId"=cmd."externalId"
+                        AND gap."type"=cmd."type"
+                        AND NOT (gap."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)}))
+                        AND (gap."createdAt", gap."sequence") > (anchor."createdAt", anchor."sequence")
+                        AND (gap."createdAt", gap."sequence") < (cmd."createdAt", cmd."sequence")
+                    )
                 ))
               AND (predecessor."createdAt", predecessor."sequence") < (cmd."createdAt", cmd."sequence")
           )
