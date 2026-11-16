@@ -18,10 +18,12 @@ describe('IntegrationConnectionsService activation policy', () => {
     limit?: number | null;
     otherConnections?: number;
     config?: Record<string, unknown>;
-    provider?: 'ifood' | 'fixture-br-pos';
+    provider?: 'ifood' | 'fixture-br-pos' | 'ninetynine-food';
     stateful?: boolean;
     production?: boolean;
     productionAuthorized?: boolean;
+    /** Variaveis a mais no ambiente de producao (so com `production`). */
+    env?: Record<string, string>;
   }) {
     const updatedAt = new Date('2026-07-14T12:00:00.000Z');
     const connection = {
@@ -158,6 +160,11 @@ describe('IntegrationConnectionsService activation policy', () => {
       }),
     };
     const secrets = { isScopedFor: jest.fn().mockReturnValue(true) };
+    const productionGrants = {
+      hasAnyGrant: jest
+        .fn()
+        .mockResolvedValue(input.productionAuthorized ?? false),
+    };
     return {
       service: new IntegrationConnectionsService(
         prisma as never,
@@ -167,19 +174,16 @@ describe('IntegrationConnectionsService activation policy', () => {
         { create: jest.fn().mockResolvedValue(undefined) } as never,
         undefined,
         input.production
-          ? new ConfigService({ NODE_ENV: 'production' })
+          ? new ConfigService({ NODE_ENV: 'production', ...input.env })
           : undefined,
-        {
-          hasAnyGrant: jest
-            .fn()
-            .mockResolvedValue(input.productionAuthorized ?? false),
-        } as never,
+        productionGrants as never,
       ),
       adapter,
       prisma,
       tx,
       captured,
       connection,
+      productionGrants,
     };
   }
 
@@ -642,6 +646,187 @@ describe('IntegrationConnectionsService activation policy', () => {
         expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
       },
     );
+  });
+
+  /**
+   * H-3 (16/11/2026): em producao a conexao da 99Food nascia DRAFT e o
+   * "Testar antes de ativar" respondia 403 — so o iFood tinha diagnostico.
+   * Nenhuma rota tirava a 99Food do rascunho, e a sincronia, o escoamento e o
+   * webhook so atendem conexao viva.
+   *
+   * Com a chave de producao da 99Food (`NINETYNINE_FOOD_PRODUCTION_ENABLED`)
+   * o teste da credencial ativa a conexao dela, e so dela, com as mesmas
+   * guardas do iFood: falha no primeiro teste nao deixa viva, e o resultado de
+   * uma credencial que mudou no meio do teste nao vale. O iFood segue pedindo a
+   * liberacao de producao.
+   */
+  describe('99Food em producao: o teste que ativa a conexao', () => {
+    const ABERTA = { NINETYNINE_FOOD_PRODUCTION_ENABLED: 'true' };
+    const ninetyNine = (
+      status: IntegrationConnectionStatus = IntegrationConnectionStatus.DRAFT,
+      env: Record<string, string> = ABERTA,
+    ) =>
+      setup({
+        provider: 'ninetynine-food',
+        status,
+        stateful: true,
+        production: true,
+        env,
+      });
+    const tokenOk = { ok: true, code: 'NINETYNINE_FOOD_TOKEN_OK' };
+
+    it('com a chave de producao, a credencial provada ativa a conexao', async () => {
+      const { service, adapter, connection, productionGrants } = ninetyNine();
+      adapter.testConnection.mockResolvedValue(tokenOk);
+
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).resolves.toEqual(tokenOk);
+      expect(adapter.testConnection).toHaveBeenCalledTimes(1);
+      expect(connection).toMatchObject({
+        status: IntegrationConnectionStatus.ACTIVE,
+        lastErrorCode: null,
+      });
+      // A liberacao de producao e do iFood: a 99Food nao passa por ela.
+      expect(productionGrants.hasAnyGrant).not.toHaveBeenCalled();
+    });
+
+    it('sem a chave de producao (ou com ela desligada), segue 403 sem chamar a 99Food', async () => {
+      const envs: Record<string, string>[] = [
+        {},
+        { NINETYNINE_FOOD_PRODUCTION_ENABLED: 'false' },
+      ];
+      for (const env of envs) {
+        const { service, adapter, connection } = ninetyNine(
+          IntegrationConnectionStatus.DRAFT,
+          env,
+        );
+        await expect(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+        ).rejects.toThrow('Diagnostico externo deste provider indisponivel');
+        expect(adapter.testConnection).not.toHaveBeenCalled();
+        expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+      }
+    });
+
+    it('a chave da 99Food nao abre o teste para outro provedor', async () => {
+      const { service, adapter } = setup({
+        provider: 'fixture-br-pos',
+        status: IntegrationConnectionStatus.DRAFT,
+        production: true,
+        env: ABERTA,
+      });
+      await expect(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+      ).rejects.toThrow('Diagnostico externo deste provider indisponivel');
+      expect(adapter.testConnection).not.toHaveBeenCalled();
+    });
+
+    it.each(['NINETYNINE_FOOD_TOKEN_UNAVAILABLE', 'NETWORK_ERROR'])(
+      'falha no primeiro teste (%s) mantem DRAFT: conexao nao provada nao fica viva',
+      async (code) => {
+        const recusa = ninetyNine();
+        recusa.adapter.testConnection.mockResolvedValue({ ok: false, code });
+        await expect(
+          recusa.service.test('tenant-1', 'branch-1', 'public-1'),
+        ).resolves.toEqual({ ok: false, code });
+        expect(recusa.connection.status).toBe(
+          IntegrationConnectionStatus.DRAFT,
+        );
+
+        const lancou = ninetyNine();
+        const error = Object.assign(new Error('falhou'), { code });
+        lancou.adapter.testConnection.mockRejectedValue(error);
+        await expect(
+          lancou.service.test('tenant-1', 'branch-1', 'public-1'),
+        ).rejects.toBe(error);
+        expect(lancou.connection).toMatchObject({
+          status: IntegrationConnectionStatus.DRAFT,
+          lastErrorCode: code,
+        });
+      },
+    );
+
+    it('conexao viva que falha fica DEGRADED (segue viva) e volta a ACTIVE', async () => {
+      const { service, adapter, connection } = ninetyNine(
+        IntegrationConnectionStatus.ACTIVE,
+      );
+      adapter.testConnection.mockResolvedValueOnce({
+        ok: false,
+        code: 'NINETYNINE_FOOD_UNAVAILABLE',
+      });
+      await service.test('tenant-1', 'branch-1', 'public-1');
+      expect(connection.status).toBe(IntegrationConnectionStatus.DEGRADED);
+
+      adapter.testConnection.mockResolvedValueOnce(tokenOk);
+      await service.test('tenant-1', 'branch-1', 'public-1');
+      expect(connection.status).toBe(IntegrationConnectionStatus.ACTIVE);
+    });
+
+    it('nao ativa com o resultado de uma credencial que mudou durante o teste', async () => {
+      const { service, adapter, connection } = ninetyNine();
+      adapter.testConnection.mockImplementation(() => {
+        connection.executionRevision += 1;
+        return Promise.resolve(tokenOk);
+      });
+      await expectResponseCode(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+        'INTEGRATION_CONNECTION_STATE_CHANGED',
+      );
+      expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+    });
+
+    it('o caminho inteiro: pausar, voltar a rascunho pelo PATCH e reativar pelo teste', async () => {
+      const { service, adapter, connection } = ninetyNine(
+        IntegrationConnectionStatus.ACTIVE,
+      );
+      await service.update('tenant-1', 'branch-1', 'public-1', {
+        status: IntegrationConnectionStatus.PAUSED,
+      });
+      expect(connection.status).toBe(IntegrationConnectionStatus.PAUSED);
+      await expectResponseCode(
+        service.test('tenant-1', 'branch-1', 'public-1'),
+        'INTEGRATION_CONNECTION_INACTIVE',
+      );
+      expect(adapter.testConnection).not.toHaveBeenCalled();
+
+      await service.update('tenant-1', 'branch-1', 'public-1', {
+        status: IntegrationConnectionStatus.DRAFT,
+      });
+      expect(connection.status).toBe(IntegrationConnectionStatus.DRAFT);
+      adapter.testConnection.mockResolvedValue(tokenOk);
+      await service.test('tenant-1', 'branch-1', 'public-1');
+      expect(connection.status).toBe(IntegrationConnectionStatus.ACTIVE);
+    });
+
+    it('o iFood segue pedindo a liberacao de producao, com a chave da 99Food ligada', async () => {
+      for (const productionAuthorized of [false, true]) {
+        const { service, adapter, connection, productionGrants } = setup({
+          provider: 'ifood',
+          status: IntegrationConnectionStatus.DRAFT,
+          stateful: true,
+          production: true,
+          productionAuthorized,
+          env: ABERTA,
+        });
+        adapter.testConnection.mockResolvedValue({
+          ok: true,
+          code: 'IFOOD_AUTHENTICATED_READ_ONLY',
+        });
+        await expect(
+          service.test('tenant-1', 'branch-1', 'public-1'),
+        ).resolves.toMatchObject({
+          ok: true,
+          details: { productionAuthorized, executionRevision: 3 },
+        });
+        expect(productionGrants.hasAnyGrant).toHaveBeenCalledTimes(1);
+        expect(connection.status).toBe(
+          productionAuthorized
+            ? IntegrationConnectionStatus.ACTIVE
+            : IntegrationConnectionStatus.DRAFT,
+        );
+      }
+    });
   });
 
   it('never lets connection test reactivate a disconnected connection', async () => {

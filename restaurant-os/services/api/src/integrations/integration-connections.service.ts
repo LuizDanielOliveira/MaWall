@@ -1015,10 +1015,20 @@ export class IntegrationConnectionsService {
 
   async test(tenantId: string, branchId: string, publicId: string) {
     const connection = await this.findScoped(tenantId, branchId, publicId);
+    const env = (key: string) =>
+      this.configService?.get<string>(key) ?? process.env[key];
+    // A 99Food entra pela chave de producao PROPRIA (H-3, 16/11/2026): este
+    // teste e a UNICA rota que tira uma conexao do rascunho, e sem ele a
+    // conexao da 99Food nascia DRAFT e nunca vendia em producao (a sincronia,
+    // o escoamento e o webhook so atendem conexao viva).
+    const ninetyNineOpen = ninetyNineFoodProductionOpenFor(
+      connection.provider,
+      env,
+    );
     if (
-      (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
-        'production' &&
-      connection.provider !== 'ifood'
+      env('NODE_ENV') === 'production' &&
+      connection.provider !== 'ifood' &&
+      !ninetyNineOpen
     )
       throw new ForbiddenException(
         'Diagnostico externo deste provider indisponivel no release.',
@@ -1033,22 +1043,25 @@ export class IntegrationConnectionsService {
     // DEGRADED is live. An initial iFood failure must not activate a draft.
     // Existing live rows are preserved; their historical status is not proof
     // of application approval or a durable merchant authorization grant.
+    // A 99Food de producao segue as mesmas duas guardas: falha no primeiro
+    // teste fica DRAFT, e o resultado vale so para a fonte lida antes da
+    // chamada.
+    const provenBeforeLive = connection.provider === 'ifood' || ninetyNineOpen;
     const failureStatus = (code: string) =>
       CONNECTION_UNPROVEN_OWNERSHIP_CODES.has(code) ||
-      (connection.provider === 'ifood' &&
+      (provenBeforeLive &&
         connection.status === IntegrationConnectionStatus.DRAFT)
         ? IntegrationConnectionStatus.DRAFT
         : IntegrationConnectionStatus.DEGRADED;
-    const testedIfoodSource =
-      connection.provider === 'ifood'
-        ? {
-            tenantId,
-            branchId,
-            status: connection.status,
-            updatedAt: connection.updatedAt,
-            executionRevision: connection.executionRevision,
-          }
-        : {};
+    const testedSource = provenBeforeLive
+      ? {
+          tenantId,
+          branchId,
+          status: connection.status,
+          updatedAt: connection.updatedAt,
+          executionRevision: connection.executionRevision,
+        }
+      : {};
     /*
      * O desfecho da sonda de merchants sobrevive ao `lastErrorCode` (que o
      * polling limpa e sobrescreve): e ele que a tela le como `merchantProbe`
@@ -1086,7 +1099,7 @@ export class IntegrationConnectionsService {
             updatedAt: current.updatedAt,
             // The health result belongs to the source read before the call.
             // Re-reading a changed credential does not validate that source.
-            ...testedIfoodSource,
+            ...testedSource,
           },
           data: {
             status: health.ok
@@ -1153,7 +1166,7 @@ export class IntegrationConnectionsService {
             ],
           },
           updatedAt: connection.updatedAt,
-          ...testedIfoodSource,
+          ...testedSource,
         },
         data: knownModuleRefusal
           ? { lastHealthAt: now, ...probeColumns(code, now) }

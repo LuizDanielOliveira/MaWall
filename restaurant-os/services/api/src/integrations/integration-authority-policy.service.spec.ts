@@ -344,8 +344,9 @@ describe('IntegrationAuthorityPolicyService.save', () => {
   });
 
   it('em producao a venda da 99Food fica fechada mesmo com a chave ligada', async () => {
-    // Duas paredes, e qualquer uma basta: a rota da matriz so abre em
-    // producao para o iFood (404), e a propria trava da 99Food recusa.
+    // Duas paredes, e qualquer uma basta: sem a chave de producao da 99Food
+    // a rota da matriz so abre em producao para o iFood (404), e a propria
+    // trava da 99Food recusa.
     for (const extra of [{}, { INTEGRATION_WRITES_ENABLED: 'true' }]) {
       const h = buildHarness({
         current: null,
@@ -727,6 +728,173 @@ describe('IntegrationAuthorityPolicyService.save', () => {
       decidedBy: null,
     });
     expect(h.audits[0].metadata.wasDefault).toBe(true);
+  });
+});
+
+/**
+ * H-3 (16/11/2026): em producao a conexao da 99Food nascia DRAFT e a matriz
+ * "A venda e nossa" respondia 404 — a porta da rota so abria para o iFood.
+ * Sem a matriz a 99Food so espelhava o cardapio: nem pedido, nem comanda.
+ *
+ * A chave de producao da 99Food (`NINETYNINE_FOOD_PRODUCTION_ENABLED`) abre a
+ * porta da ROTA so para ela. A venda continua pedindo a chave de venda, a nota
+ * continua recusada, e o iFood nao passa por aqui.
+ */
+describe('99Food em producao: a rota da matriz "A venda e nossa"', () => {
+  const PRODUCAO = {
+    NODE_ENV: 'production',
+    INTEGRATION_WRITES_ENABLED: 'false',
+    NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'true',
+  };
+  const ABERTA = { ...PRODUCAO, NINETYNINE_FOOD_PRODUCTION_ENABLED: 'true' };
+  const vendaNossa = {
+    authorityMode: 'RESTAURANT_OS_SOR' as never,
+    ownsOrderLifecycle: true,
+    ownsStockEffects: true,
+    ownsKitchenTickets: true,
+    ownsBilling: true,
+    ownsFiscal: false,
+    reason: 'A venda da 99Food e nossa: pedido, comanda, estoque e conta.',
+  };
+  const tracked = (h: ReturnType<typeof buildHarness>) =>
+    h.prisma as {
+      integrationAuthorityPolicy: { findUnique: jest.Mock };
+      $transaction: jest.Mock;
+    };
+
+  it('com a chave de producao da 99Food, le e grava "A venda e nossa"', async () => {
+    const h = buildHarness({
+      current: null,
+      provider: 'ninetynine-food',
+      environment: ABERTA,
+    });
+
+    await expect(h.service.find(USER as never, 'pub-1')).resolves.toMatchObject(
+      {
+        isDefault: true,
+        authorityMode: 'CONTROL_PLANE_READ',
+      },
+    );
+    const view = await h.service.save(USER as never, 'pub-1', vendaNossa);
+
+    expect(h.creates).toHaveLength(1);
+    expect(h.creates[0]).toMatchObject({
+      connectionId: 'conn-1',
+      authorityMode: 'RESTAURANT_OS_SOR',
+      ownsOrderLifecycle: true,
+      ownsKitchenTickets: true,
+      ownsStockEffects: true,
+      ownsBilling: true,
+      ownsFiscal: false,
+    });
+    expect(view.isDefault).toBe(false);
+    expect(view.effects.decisionReason).toBe(AUTHORITY_REASONS.SOR);
+    expect(h.audits).toHaveLength(1);
+    expect(h.audits[0]).toMatchObject({
+      action: 'integration_authority.updated',
+      metadata: { provider: 'ninetynine-food' },
+    });
+  });
+
+  it('a chave de producao abre a rota, nao a venda nem a nota', async () => {
+    const semVenda = buildHarness({
+      current: null,
+      provider: 'ninetynine-food',
+      environment: { ...ABERTA, NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'false' },
+    });
+    await expect(
+      semVenda.service.save(USER as never, 'pub-1', vendaNossa),
+    ).rejects.toMatchObject({
+      response: { code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE' },
+    });
+    expect(semVenda.creates).toHaveLength(0);
+
+    // Sem a chave de venda, o comando assistido continua gravando.
+    const assistido = buildHarness({
+      current: null,
+      provider: 'ninetynine-food',
+      environment: { ...ABERTA, NINETYNINE_FOOD_ORDER_SALE_ENABLED: 'false' },
+    });
+    await assistido.service.save(USER as never, 'pub-1', {
+      authorityMode: 'ASSISTED_WRITE',
+      reason: 'A 99Food comandada daqui, ainda sem venda local.',
+    });
+    expect(assistido.creates).toHaveLength(1);
+    expect(assistido.creates[0]).toMatchObject({
+      authorityMode: 'ASSISTED_WRITE',
+    });
+
+    const nota = buildHarness({
+      current: null,
+      provider: 'ninetynine-food',
+      environment: ABERTA,
+    });
+    await expect(
+      nota.service.save(USER as never, 'pub-1', {
+        ...vendaNossa,
+        ownsFiscal: true,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'NINETYNINE_FOOD_FISCAL_UNAVAILABLE' },
+    });
+    expect(nota.creates).toHaveLength(0);
+  });
+
+  it('sem a chave de producao (ou com ela desligada), a rota segue 404 para a 99Food', async () => {
+    for (const chave of [{}, { NINETYNINE_FOOD_PRODUCTION_ENABLED: 'false' }]) {
+      const h = buildHarness({
+        current: null,
+        provider: 'ninetynine-food',
+        environment: { ...PRODUCAO, ...chave },
+      });
+      await expect(
+        h.service.find(USER as never, 'pub-1'),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        h.service.save(USER as never, 'pub-1', vendaNossa),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(
+        tracked(h).integrationAuthorityPolicy.findUnique,
+      ).not.toHaveBeenCalled();
+      expect(tracked(h).$transaction).not.toHaveBeenCalled();
+      expect(h.creates).toHaveLength(0);
+    }
+  });
+
+  it('a chave da 99Food nao abre a rota para outro provedor', async () => {
+    const h = buildHarness({
+      current: null,
+      provider: 'other-provider',
+      environment: ABERTA,
+    });
+    await expect(h.service.find(USER as never, 'pub-1')).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      h.service.save(USER as never, 'pub-1', {
+        authorityMode: 'ASSISTED_WRITE',
+        reason: 'Outro provedor nao entra pela chave da 99Food.',
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(tracked(h).$transaction).not.toHaveBeenCalled();
+  });
+
+  it('o iFood segue igual, com a chave da 99Food ligada ou nao', async () => {
+    for (const environment of [PRODUCAO, ABERTA]) {
+      const h = buildHarness({ current: null, environment });
+      await expect(
+        h.service.find(USER as never, 'pub-1'),
+      ).resolves.toMatchObject({ isDefault: true });
+      await h.service.save(USER as never, 'pub-1', {
+        ...vendaNossa,
+        ownsFiscal: true,
+      });
+      expect(h.creates).toHaveLength(1);
+      expect(h.creates[0]).toMatchObject({
+        authorityMode: 'RESTAURANT_OS_SOR',
+        ownsFiscal: true,
+      });
+    }
   });
 });
 

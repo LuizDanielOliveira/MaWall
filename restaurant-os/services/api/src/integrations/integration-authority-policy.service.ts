@@ -25,6 +25,7 @@ import {
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
+import { ninetyNineFoodProductionOpenFor } from './ninetynine-food-production';
 
 /**
  * A matriz de autoridade so governa o PEDIDO.
@@ -333,14 +334,22 @@ export class IntegrationAuthorityPolicyService {
     );
     // The scoped iFood release opens this shared route, never another
     // provider's authority matrix. Broad integration writes remain separate.
+    //
+    // A 99Food entra pela chave de producao PROPRIA (H-3, 16/11/2026): sem ela
+    // a conexao da 99Food nunca chegava a "A venda e nossa" em producao e so
+    // espelhava o cardapio. A chave abre a ROTA; a venda continua pedindo
+    // `NINETYNINE_FOOD_ORDER_SALE_ENABLED` e a nota continua recusada, as duas
+    // em `assertProviderMaySellOrders`.
+    const env = (key: string) =>
+      this.config?.get<string>(key) ?? process.env[key];
     const release = resolveReleaseCapabilitiesFrom(
       (key) => this.config?.get(key) ?? process.env[key],
     );
     if (
-      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
-        'production' &&
+      env('NODE_ENV') === 'production' &&
       !release.INTEGRATION_WRITES_ENABLED &&
-      connection.provider !== 'ifood'
+      connection.provider !== 'ifood' &&
+      !ninetyNineFoodProductionOpenFor(connection.provider, env)
     ) {
       throw new NotFoundException('Recurso indisponivel');
     }
