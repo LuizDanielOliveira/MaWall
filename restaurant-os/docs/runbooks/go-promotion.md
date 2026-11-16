@@ -278,8 +278,11 @@ com skew máximo de cinco minutos.
   do commit candidato; bytes locais alterados nunca são atribuídos ao SHA;
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
-  `b6784f1186892f06105fb4bb63de4d64834b54e415195f998ed3957a97392a83` e
+  `6916174c6f09758d023814c47cd60ac266f469b0240e714acdc970463f092c60` e
   `e64a1a734d591dd75e13ddcece180b6d856169798caccfc1bdb0cdb5f7e26993`.
+  A revisão de 16/11/2026 acrescenta ao env do job `full-quality` do CI só
+  `READY_OVERDUE_SCAN_ENABLED: "false"`, ao lado dos outros monitores
+  desligados na suíte (pronto pelo tempo); segurança não muda.
   A revisão de 25/10/2026 muda somente os seis pins Node do CI e os cinco
   de segurança, de 22.23.3 para 22.23.4, para incorporar a release de segurança de 21/10.
   Jobs, condições e critérios permanecem iguais ao workflow anterior;
