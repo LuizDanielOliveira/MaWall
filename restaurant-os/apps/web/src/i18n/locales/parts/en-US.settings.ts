@@ -1613,6 +1613,34 @@ const enUSSettings = {
           description:
             "Keeps already delivered tickets visible on the kitchen screen.",
         },
+        // Ready by time. The Settings route has little room left: the card
+        // hints and the rest of the text live in the lazy `settingsReady`
+        // part (the `BranchReadyExtras` chunk).
+        readyAuthority: {
+          label: "Who says the order is ready",
+          description:
+            "Applies to the Everything screen and the kitchen screen at this branch.",
+          // The option key is the value itself (`choices` in settings.config.ts).
+          options: {
+            KITCHEN_SCREEN: "I have a kitchen screen",
+            TIME_CONFIRM: "I don't have a kitchen screen",
+          },
+        },
+        readyClockCounter: {
+          label: "Counter too",
+          description: "The counter uses the same prep time.",
+        },
+        readyOverdueAlert: {
+          label:
+            "Alert the manager in the Operations center when nobody confirms",
+          description: "The alert only alerts: nothing changes in the order.",
+          options: {
+            AT_DEADLINE: "At the deadline",
+            AFTER_5: "5 min later",
+            AFTER_10: "10 min later",
+            OFF: "Don't alert",
+          },
+        },
         allowReservationWithoutCustomer: {
           label: "Allow reservations without a customer",
           description:

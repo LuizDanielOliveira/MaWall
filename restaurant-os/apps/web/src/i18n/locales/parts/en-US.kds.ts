@@ -363,6 +363,11 @@ const kds: KdsResource = {
       channelReady: "Notify iFood",
       channelReadySending: "Notifying…",
       channelReadyDone: "iFood notified",
+      /* The 99Food notice on the pass, picked by the order source (2026-11-15). */
+      ninetyNineFood: {
+        channelReady: "Notify 99Food",
+        channelReadyDone: "99Food notified",
+      },
     },
     calm: {
       body: "No orders waiting for prep.",

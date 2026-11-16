@@ -86,8 +86,9 @@ import {
   orderNextAction,
 } from "./orders-next-action";
 import { withOrderEditLocale } from "./order-edit-locale";
-// O texto novo da coluna da acao ("Responda em") mora na parte da rota.
-import "./orders-queue-locale";
+// O texto novo da coluna da acao ("Responda em") mora na parte da rota, e o
+// aviso a 99Food com o artigo dela tambem (`partnerNoticeTranslator`).
+import { partnerNoticeTranslator } from "./orders-queue-locale";
 
 // A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
 // (`ordersEdit`): o "Novo pedido" grava, o detalhe do pedido mostra.
@@ -589,9 +590,14 @@ export function OrderDetailPanel({
   now?: number;
 }) {
   const { t: plainT } = useTranslation();
-  // Pedido da 99Food: os textos de canal saem com o nome dela. Fora dela `t`
+  // Pedido da 99Food: os textos de canal saem com o nome dela, e o aviso do
+  // pronto e da saida para entrega com o artigo dela ("Avisando a 99Food...",
+  // "99Food avisada"), pelas chaves proprias da parte da rota. Fora dela `t`
   // e o proprio `plainT`.
-  const t = partnerTranslator(plainT, order?.origin);
+  const t = partnerTranslator(
+    partnerNoticeTranslator(plainT, order?.origin),
+    order?.origin,
+  );
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
   // Ref atualizada em todo render: callbacks antigos nao podem conservar a

@@ -12,6 +12,11 @@ export type SettingField = {
   max?: number;
   unit?: string;
   options?: { value: string; labelKey: string }[];
+  /**
+   * `select` desenhado como cartoes de escolha (um radiogroup). O cartao
+   * mostra o rotulo da opcao; a dica, quando existe, vem de quem desenha.
+   */
+  presentation?: "cards";
   warningKey?: string;
   /** Salvar este campo abre uma confirmacao com a consequencia escrita. */
   confirm?: "currency";
@@ -52,6 +57,11 @@ function field(
 
 function option(key: keyof BranchSettings, value: string, optionKey: string) {
   return { value, labelKey: `${FIELDS}.${key}.options.${optionKey}` };
+}
+
+/** Opcoes cuja chave no catalogo e o proprio valor (a rota mora no teto). */
+function choices(key: keyof BranchSettings, ...values: string[]) {
+  return values.map((value) => option(key, value, value));
 }
 
 export const settingGroups: SettingGroup[] = [
@@ -169,6 +179,23 @@ export const settingGroups: SettingGroup[] = [
       }),
       field("allowDirectReadyFromOpen", { type: "toggle" }),
       field("showDeliveredTicketsInKds", { type: "toggle" }),
+      // Pronto pelo tempo (15/11/2026). A primeira opcao e o padrao do banco.
+      field("readyAuthority", {
+        type: "select",
+        presentation: "cards",
+        options: choices("readyAuthority", "KITCHEN_SCREEN", "TIME_CONFIRM"),
+      }),
+      field("readyClockCounter", { type: "toggle" }),
+      field("readyOverdueAlert", {
+        type: "select",
+        options: choices(
+          "readyOverdueAlert",
+          "AT_DEADLINE",
+          "AFTER_5",
+          "AFTER_10",
+          "OFF",
+        ),
+      }),
     ],
   },
   {

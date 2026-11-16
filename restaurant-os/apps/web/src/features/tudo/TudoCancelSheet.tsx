@@ -247,7 +247,7 @@ export function TudoCancelSheet({
                 <label key={entry.code} className="tudo-choice" data-checked={entry.code === code ? "" : undefined}>
                   <input
                     type="radio"
-                    name="tudo-ifood-reason"
+                    name="tudo-partner-reason"
                     checked={entry.code === code}
                     onChange={() => setCode(entry.code)}
                   />

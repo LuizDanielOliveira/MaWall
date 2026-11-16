@@ -1112,7 +1112,62 @@ export type TudoBoardHints = {
   snoozedFirst?: ReadonlySet<string>;
   /** Os recem-confirmados pousam no topo de Prontos, na ordem do toque. */
   readyTop?: readonly string[];
+  /**
+   * "Pronto" no botao (1,4 s) e "A cozinha marcou" (espec. 3.2 e E8): o
+   * cartao que JA ficou pronto segura a leitura NO LUGAR que tinha em
+   * Preparando, como copia sem botao (`confirmable` falso, `next` nulo), e so
+   * depois desliza para Prontos (ou para o bloco do motoboy). As chaves sao
+   * as do `flash` de `use-tudo-ready` (e, se a tela quiser, as esperas ja em
+   * envio). `byKey` e `byDelivery` continuam com o cartao de verdade.
+   */
+  holdReady?: ReadonlySet<string>;
 };
+
+/** O toque e o eco do servidor caem no mesmo instante; folga entre comandas do mesmo pronto. */
+const SAME_READY_MS = 2_000;
+
+/**
+ * O lugar que o cartao pronto tinha em Preparando: o relogio das comandas que
+ * acabaram de ficar prontas (o ultimo pronto, com folga), lidas como vivas. A
+ * comanda que ficou pronta antes (o pedido original de um acrescimo) ja nao
+ * governava e fica fora, como estava.
+ */
+function heldClockOf(order: Order, now: number): TudoClock | null {
+  let latest: number | null = null;
+  for (const ticket of order.kitchenTickets ?? []) {
+    const at = ticket.status === "CANCELLED" ? null : parse(ticket.readyAt);
+    if (at !== null && (latest === null || at > latest)) latest = at;
+  }
+  if (latest === null) return null;
+  const last = latest;
+  const tickets = (order.kitchenTickets ?? []).map((ticket) => {
+    const at = parse(ticket.readyAt);
+    const justReady =
+      (ticket.status === "READY" || ticket.status === "DELIVERED") && at !== null && last - at <= SAME_READY_MS;
+    return justReady ? { ...ticket, status: "IN_PREPARATION" as const } : ticket;
+  });
+  return clockOfOrder({ ...order, kitchenTickets: tickets }, now);
+}
+
+/** A copia que segura a leitura em Preparando (nunca confirma, nunca tem proximo passo). */
+function heldReadyCard(order: Order, card: TudoCard, now: number, config: TudoClockConfig): TudoCard {
+  const clock = card.cancelledByPartner || card.cancelRequested ? null : heldClockOf(order, now);
+  const due = dueOf(clock, now);
+  const held: TudoCard = {
+    ...card,
+    stage: "prep",
+    next: null,
+    clock,
+    due,
+    late: clock ? due === "overdue" : false,
+    inGroup: false,
+    confirmable: false,
+    notifyUntil: null,
+    notifyFailed: false,
+  };
+  held.inGroup = inGroupOf(held, config.mode);
+  return held;
+}
 
 /**
  * A ORDEM DE PREPARANDO (pronto pelo tempo, espec. 2.6): o grupo primeiro
@@ -1187,6 +1242,11 @@ export function buildBoard(input: {
     }
     byKey.set(card.key, card);
     if (card.deliveryId) byDelivery.set(card.deliveryId, card);
+    // Ja pronto, segurando a leitura: fica em Preparando, no lugar de antes.
+    if (card.stage !== "prep" && card.stage !== "new" && hints.holdReady?.has(card.key)) {
+      prep.push(heldReadyCard(order, card, now, config));
+      continue;
+    }
     if (card.stage === "prep") prep.push(card);
     else if (card.stage === "ready") ready.push(card);
   }

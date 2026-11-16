@@ -103,6 +103,36 @@ const ptBROrdersQueue = {
       /** "Dinheiro na entrega. Troco para R$ 100,00 — levar R$ 35,10." */
       collectNoteChange: "{{method}} {{where}}. Troco para {{tendered}} — levar {{change}}.",
     },
+    /**
+     * O aviso à 99Food no detalhe do pedido, com o artigo dela (15/11/2026):
+     * "a 99Food", "99Food avisada". O tradutor de parceiro só trocava o nome e
+     * errava o artigo. Mesmo caminho da chave do núcleo, debaixo
+     * de `ninetyNineFood` (`orders.channelReady.done` →
+     * `orders.ninetyNineFood.channelReady.done`). Quem troca a chave pela
+     * origem do pedido é `partnerNoticeTranslator`
+     * (`components/orders/orders-queue-locale.ts`); o iFood segue lendo as
+     * frases do núcleo, palavra por palavra.
+     */
+    ninetyNineFood: {
+      channelReady: {
+        sending: "Avisando a 99Food…",
+        done: "99Food avisada — pedido pronto.",
+        error: "Não consegui avisar a 99Food agora. Tente de novo.",
+      },
+      channelCard: {
+        /** Quem o aviso chama: o entregador da 99Food na entrega dela. */
+        readyHintCourier: "Avisa a 99Food que o pedido já pode ser coletado pelo entregador.",
+        /** ...e o cliente na retirada e no consumo no local. */
+        readyHintCustomer: "Avisa o cliente, pela 99Food, que o pedido está pronto.",
+      },
+      channelDispatch: {
+        sending: "Avisando a 99Food…",
+        done: "99Food avisada — saiu para entrega.",
+        hint: "Entrega própria: avisa a 99Food que o pedido saiu. A Central de Rotas já avisa.",
+        error: "Não consegui avisar a 99Food agora. Tente de novo.",
+        alreadyConcluded: "A 99Food já encerrou este pedido. Não há mais saída para avisar.",
+      },
+    },
   },
 } as const;
 

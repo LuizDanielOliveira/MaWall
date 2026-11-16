@@ -395,6 +395,16 @@ const kds = {
       channelReady: "Avisar o iFood",
       channelReadySending: "Avisando…",
       channelReadyDone: "iFood avisado",
+      /*
+       * O aviso à 99Food no passe, com o artigo dela (15/11/2026). O tradutor
+       * de parceiro só trocava o nome e errava o artigo. O passe e o foco
+       * escolhem pela fonte do pedido; o iFood segue com as frases acima.
+       * "Avisando…" não diz o parceiro e serve aos dois.
+       */
+      ninetyNineFood: {
+        channelReady: "Avisar a 99Food",
+        channelReadyDone: "99Food avisada",
+      },
     },
     calm: {
       body: "Nenhum pedido aguardando preparo.",

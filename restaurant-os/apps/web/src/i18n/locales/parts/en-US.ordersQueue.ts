@@ -56,6 +56,29 @@ const enUSOrdersQueue = {
       collectNote: "{{method}} {{where}}.",
       collectNoteChange: "{{method}} {{where}}. Change for {{tendered}} — bring {{change}}.",
     },
+    /*
+     * The 99Food notice in the order detail (2026-11-15). Same path as the
+     * core key under `ninetyNineFood`; `partnerNoticeTranslator` swaps the key
+     * by the order origin, and iFood keeps reading the core phrases.
+     */
+    ninetyNineFood: {
+      channelReady: {
+        sending: "Notifying 99Food…",
+        done: "99Food notified — order ready.",
+        error: "Could not notify 99Food right now. Try again.",
+      },
+      channelCard: {
+        readyHintCourier: "Tells 99Food the order is ready for the courier to collect.",
+        readyHintCustomer: "Tells the customer, through 99Food, that the order is ready.",
+      },
+      channelDispatch: {
+        sending: "Notifying 99Food…",
+        done: "99Food notified — out for delivery.",
+        hint: "Own delivery: tells 99Food the order left. The Routes Center already does this.",
+        error: "Could not notify 99Food right now. Try again.",
+        alreadyConcluded: "99Food has already closed this order. There is no dispatch left to report.",
+      },
+    },
   },
 } as const;
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
 import {
+  PASSTHROUGH,
   React,
   act,
   click,
@@ -26,6 +27,9 @@ const { settingGroups } = loadComponent(
 const model = loadComponent("components/settings/branch-tabs/branch-model.ts");
 let server;
 let online = true;
+// O pedaco preguicoso do Pronto do pedido (`BranchReadyExtras`) "fora do ar":
+// o getter lanca como o import() de um pedaco que nao chegou.
+let readyChunkDown = false;
 const formatting = {
   formatCurrency: (cents) =>
     (cents / 100).toLocaleString("pt-BR", {
@@ -63,6 +67,14 @@ const BranchSettingsTab = loadComponent(
     "../../../ui/formatters": formatting,
     "../../ui/formatters": formatting,
     "../../remote-data/use-online-status": { useOnlineStatus: () => online },
+    // O pedaco preguicoso do Pronto do pedido registra o proprio texto na
+    // instancia padrao do i18next, que este teste nao inicializa.
+    i18next: { addResourceBundle: () => {} },
+    get "./BranchReadyExtras"() {
+      if (readyChunkDown)
+        throw new Error("Failed to fetch dynamically imported module");
+      return PASSTHROUGH;
+    },
   },
 ).default;
 
@@ -83,6 +95,10 @@ function baseSettings() {
     ...data,
     lateOrderThresholdMinutes: 15,
     criticalOrderThresholdMinutes: 30,
+    // O tempo de preparo mora na Loja: o Pronto do pedido so o le.
+    publicStorePrepMinutesMin: 40,
+    publicStorePrepMinutesMax: 60,
+    publicDeliveryExtraMinutes: 15,
   };
 }
 
@@ -126,6 +142,7 @@ async function open(group = "financial", options = {}) {
             { "data-printer-routes": true },
             "printer controls",
           ),
+          onOpenStorefront: options.onOpenStorefront,
         })
       : null;
   }
@@ -172,7 +189,9 @@ async function open(group = "financial", options = {}) {
   };
 }
 
-test("all 53 existing fields appear exactly once and coupled rules belong to one task", () => {
+// 53 de antes + os 3 do pronto pelo tempo (readyAuthority, readyClockCounter
+// e readyOverdueAlert, na tarefa "ready" de Producao).
+test("all 56 fields appear exactly once and coupled rules belong to one task", () => {
   let count = 0;
   for (const group of settingGroups.filter((item) => item.id !== "general")) {
     const tasks = model.tasksFor(group);
@@ -194,7 +213,12 @@ test("all 53 existing fields appear exactly once and coupled rules belong to one
         rule.id,
       );
   }
-  assert.equal(count, 53);
+  assert.equal(count, 56);
+  assert.deepEqual(
+    model.BRANCH_TASKS.production.map((task) => task.id),
+    ["deadlines", "ready", "flow"],
+    "o Pronto do pedido fica entre o Atraso e as Etapas do KDS",
+  );
   for (const locale of ["pt-BR", "en-US"]) {
     const catalog = loadComponent(
       `i18n/locales/parts/${locale}.settings-branches.ts`,
@@ -686,6 +710,224 @@ test("printer devices remain reachable when branch settings cannot be read", asy
     await click(nav());
     await env.panel("devices");
     assert.ok(env.q("[data-printer-routes]"));
+    assert.deepEqual(server.patches, []);
+  } finally {
+    await env.close();
+  }
+});
+
+/*
+ * PRONTO DO PEDIDO (15/11/2026). Os campos ficam no `BranchTaskPanel`; as
+ * notas, o tempo da Loja, as 4 partes do celular e a cena chegam pelo pedaco
+ * preguicoso `BranchReadyExtras`. O primeiro teste roda com o pedaco fora do
+ * ar: precisa vir antes de qualquer outro que o carregue, porque um pedaco
+ * que chegou fica no cache do harness (como no navegador).
+ */
+const readyForm = (env) => env.q('[data-panel-host="ready"] form.gbr-task');
+const readyRadio = (env, value) =>
+  env.q(`[data-setting-key="readyAuthority"] input[value="${value}"]`);
+
+test("sem o pedaco preguicoso o Pronto do pedido ainda salva, nenhuma parte some, e Tentar novamente traz o resto", async () => {
+  readyChunkDown = true;
+  const env = await open("production");
+  try {
+    await env.panel("ready");
+    await waitFor(() =>
+      env.q('[data-panel-host="ready"] .gbr-ready-fail button'),
+    );
+    const form = readyForm(env);
+    assert.equal(
+      form.hasAttribute("data-ready-part"),
+      false,
+      "sem a troca de partes, o celular mostra tudo",
+    );
+    assert.equal(env.q(".gbr-ready-parts"), null);
+    for (const key of [
+      "readyAuthority",
+      "readyClockCounter",
+      "readyOverdueAlert",
+    ])
+      assert.ok(env.q(`[data-setting-key="${key}"]`), key);
+    assert.match(
+      env.q('[data-panel-host="ready"] .gbr-ready-fail').textContent,
+      /common\.loadFailed/,
+    );
+    await click(readyRadio(env, "TIME_CONFIRM"));
+    await click(env.button("settings.branches.common.saveTask"));
+    await waitFor(() => server.patches.length === 1);
+    assert.deepEqual(server.patches, [{ readyAuthority: "TIME_CONFIRM" }]);
+    readyChunkDown = false;
+    await click(env.q('[data-panel-host="ready"] .gbr-ready-fail button'));
+    await waitFor(() => env.q(".gbr-ready-parts"));
+    assert.equal(env.q('[data-panel-host="ready"] .gbr-ready-fail'), null);
+    assert.equal(readyForm(env).getAttribute("data-ready-part"), "who");
+  } finally {
+    readyChunkDown = false;
+    await env.close();
+  }
+});
+
+test("a tarefa Pronto do pedido salva so os 3 campos e guarda o rascunho das outras tarefas", async () => {
+  const baseline = baseSettings();
+  const env = await open("production", {
+    session: { baseline, draft: { lateOrderThresholdMinutes: 20 } },
+  });
+  try {
+    await env.panel("ready");
+    const group = env.q(
+      '[data-setting-key="readyAuthority"] [role="radiogroup"]',
+    );
+    assert.ok(group, "readyAuthority e um radiogroup de cartoes");
+    const labelId = group.getAttribute("aria-labelledby");
+    assert.equal(
+      document.getElementById(labelId)?.textContent,
+      "settings.config.fields.readyAuthority.label",
+    );
+    assert.equal(readyRadio(env, "KITCHEN_SCREEN").checked, true);
+    assert.equal(
+      readyRadio(env, "KITCHEN_SCREEN")
+        .closest(".gbr-choice")
+        .getAttribute("data-on"),
+      "true",
+    );
+    await click(readyRadio(env, "TIME_CONFIRM"));
+    assert.equal(readyRadio(env, "TIME_CONFIRM").checked, true);
+    assert.equal(
+      readyRadio(env, "KITCHEN_SCREEN")
+        .closest(".gbr-choice")
+        .hasAttribute("data-on"),
+      false,
+    );
+    await click(env.control("readyClockCounter"));
+    await input(env.control("readyOverdueAlert"), "AFTER_5");
+    assert.deepEqual(
+      [...env.control("readyOverdueAlert").options].map((item) => item.value),
+      ["AT_DEADLINE", "AFTER_5", "AFTER_10", "OFF"],
+    );
+    await click(env.button("settings.branches.common.saveTask"));
+    await waitFor(() => server.patches.length === 1);
+    assert.deepEqual(server.patches, [
+      {
+        readyAuthority: "TIME_CONFIRM",
+        readyClockCounter: true,
+        readyOverdueAlert: "AFTER_5",
+      },
+    ]);
+    await waitFor(
+      () => !Object.hasOwn(env.state.session?.draft ?? {}, "readyAuthority"),
+    );
+    assert.deepEqual(env.state.session.draft, {
+      lateOrderThresholdMinutes: 20,
+    });
+  } finally {
+    await env.close();
+  }
+});
+
+test("as 4 partes do celular trocam por data-part, sem medir tamanho, e os cartoes ganham a dica", async () => {
+  const env = await open("production");
+  try {
+    await env.panel("ready");
+    await waitFor(() => env.q(".gbr-ready-parts"));
+    const form = readyForm(env);
+    assert.equal(form.getAttribute("data-ready-part"), "who");
+    const parts = () =>
+      Object.fromEntries(
+        [...form.children]
+          .filter((node) => node.hasAttribute("data-part"))
+          .map((node) => [
+            node.getAttribute("data-setting-key") ??
+              node.className.split(" ").find((name) => name.startsWith("gbr-")),
+            node.getAttribute("data-part"),
+          ]),
+      );
+    await waitFor(() =>
+      [...form.children].some(
+        (node) => node.getAttribute("data-part") === "time",
+      ),
+    );
+    assert.deepEqual(parts(), {
+      "gbr-task-intro": "who",
+      "gbr-ready-callout": "who",
+      readyAuthority: "who",
+      "gbr-ready-time": "time",
+      readyClockCounter: "more",
+      readyOverdueAlert: "more",
+      "gbr-ready-scene": "scene",
+    });
+    const pressed = () =>
+      [...env.q(".gbr-ready-parts").querySelectorAll("button")]
+        .filter((node) => node.getAttribute("aria-pressed") === "true")
+        .map((node) => node.textContent);
+    assert.deepEqual(pressed(), ["settingsReady.parts.who"]);
+    for (const [label, part] of [
+      ["settingsReady.parts.time", "time"],
+      ["settingsReady.parts.more", "more"],
+      ["settingsReady.parts.scene", "scene"],
+      ["settingsReady.parts.who", "who"],
+    ]) {
+      await click(env.button(label));
+      assert.equal(form.getAttribute("data-ready-part"), part);
+      assert.deepEqual(pressed(), [label]);
+    }
+    await waitFor(
+      () =>
+        env
+          .q('[data-setting-key="readyAuthority"]')
+          .querySelectorAll(".gbr-choice__hint").length === 2,
+    );
+    for (const value of ["KITCHEN_SCREEN", "TIME_CONFIRM"]) {
+      const hint = document.getElementById(
+        readyRadio(env, value).getAttribute("aria-describedby"),
+      );
+      assert.equal(hint?.textContent, `settingsReady.cards.${value}`);
+    }
+    assert.match(
+      env.q('[data-setting-key="readyClockCounter"]').textContent,
+      /settingsReady\.counter\.always/,
+    );
+    assert.match(
+      env.q('[data-setting-key="readyOverdueAlert"]').textContent,
+      /settingsReady\.who/,
+    );
+    assert.deepEqual(server.patches, [], "trocar de parte nunca grava");
+  } finally {
+    await env.close();
+  }
+});
+
+test("o Mudar na Loja so existe para quem abre a Loja (branch.manage) e o tempo de preparo e so lido", async () => {
+  const without = await open("production");
+  try {
+    await without.panel("ready");
+    await waitFor(() => without.q(".gbr-ready-time"));
+    assert.match(
+      without.q(".gbr-ready-time").textContent,
+      /settingsReady\.time\.fact\|\{"min":40,"max":60\}/,
+    );
+    assert.equal(without.button("settingsReady.time.change"), null);
+    assert.equal(
+      without.q('[data-setting-key="publicStorePrepMinutesMin"]'),
+      null,
+      "o campo mora na Loja e nao e duplicado aqui",
+    );
+  } finally {
+    await without.close();
+  }
+  const opened = [];
+  const env = await open("production", {
+    onOpenStorefront: () => opened.push("storefront"),
+  });
+  try {
+    await env.panel("ready");
+    await waitFor(() => env.button("settingsReady.time.change"));
+    assert.match(
+      env.q(".gbr-ready-time").textContent,
+      /settingsReady\.time\.range\|\{"min":55,"max":75\}/,
+      "a regua mostra a faixa do cliente da entrega (a loja soma 15 min)",
+    );
+    await click(env.button("settingsReady.time.change"));
+    assert.deepEqual(opened, ["storefront"]);
     assert.deepEqual(server.patches, []);
   } finally {
     await env.close();

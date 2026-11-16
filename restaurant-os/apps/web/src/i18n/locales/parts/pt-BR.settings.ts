@@ -1696,6 +1696,33 @@ const ptBRSettings = {
           description:
             "Mantém tickets já entregues visíveis na tela da cozinha.",
         },
+        // Pronto pelo tempo. A rota de Configurações tem pouca folga: as dicas
+        // dos cartões e o resto do texto moram na parte preguiçosa
+        // `settingsReady` (pedaço de `BranchReadyExtras`).
+        readyAuthority: {
+          label: "Quem diz que ficou pronto",
+          description:
+            "Vale na Tela de Tudo e na tela da cozinha desta filial.",
+          // A chave da opção é o próprio valor (`choices` em settings.config.ts).
+          options: {
+            KITCHEN_SCREEN: "Tenho tela na cozinha",
+            TIME_CONFIRM: "Não tenho tela na cozinha",
+          },
+        },
+        readyClockCounter: {
+          label: "Balcão também",
+          description: "O balcão usa o mesmo tempo de preparo.",
+        },
+        readyOverdueAlert: {
+          label: "Avisar o gerente na Central quando ninguém confirmar",
+          description: "O aviso só avisa: nada muda no pedido.",
+          options: {
+            AT_DEADLINE: "No fim do prazo",
+            AFTER_5: "5 min depois",
+            AFTER_10: "10 min depois",
+            OFF: "Não avisar",
+          },
+        },
         allowReservationWithoutCustomer: {
           label: "Permitir reserva sem cliente",
           description:

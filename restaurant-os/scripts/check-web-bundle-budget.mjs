@@ -185,6 +185,11 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     // §5): carrega depois da aba, e quem abre pelo telefone so a baixa quando
     // pede "Ver como o cliente ve".
     "StorefrontPreview-",
+    // O Pronto do pedido (15/11/2026): as notas, as 4 partes do celular, a
+    // cena e o texto delas chegam por import() dentro da aba da filial.
+    "BranchReadyExtras-",
+    "pt-BR.settingsReady-",
+    "en-US.settingsReady-",
   ],
   // O modal "Novo pedido" (08/11/2026): as duas portas (Pedidos e a Tela de
   // Tudo) importam so a porta leve; o modal e o texto dele chegam no toque em

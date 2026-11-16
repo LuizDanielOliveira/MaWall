@@ -201,8 +201,15 @@ export default {
         "Atraso e prioridade crítica",
         "Em quantos minutos destacar o pedido?",
         "Vale nos indicadores de tempo da produção desta filial.",
-        "Defina quando um pedido passa a atrasado e quando recebe destaque crítico.",
+        "Defina quando um pedido passa a atrasado e quando recebe destaque crítico. Entrega e retirada usam o tempo de preparo da loja.",
         "O limite crítico deve ser igual ou maior que o limite de atraso. Esses indicadores chamam atenção; não alteram o estado do pedido.",
+      ),
+      ready: panel(
+        "Pronto do pedido",
+        "Quem diz que o pedido ficou pronto?",
+        "Vale na Tela de Tudo e na tela da cozinha desta filial.",
+        "Escolha se a cozinha toca Pronto na tela dela ou se o tempo de preparo da loja avisa e você confirma.",
+        "Nada avisa o cliente, o iFood ou a 99Food antes do toque de confirmação. O tempo só lembra.",
       ),
       flow: panel(
         "Etapas do KDS",

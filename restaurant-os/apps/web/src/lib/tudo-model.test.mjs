@@ -1607,6 +1607,82 @@ test("T33 paridade com o servidor: a fixture compartilhada (ready-clock-cases.js
   }
 });
 
+test("T34 'Pronto' e 'A cozinha marcou' seguram a leitura no lugar de Preparando (holdReady)", () => {
+  const justNow = (id, times, extra = {}) =>
+    kt(`k-${id}`, times[0], times[1], times[2], { status: "READY", readyAt: iso(0), ...extra });
+  const orders = [
+    timed("A", [-70, -30, -10]),
+    timed("C", [-48, -8, 12]),
+    timed("E", [-30, 10, 30]),
+    // Confirmado agora, quando devia estar pronto (deve -10, prazo +10).
+    timed("R", [-50, -10, 10], { status: "READY", kitchenTickets: [justNow("R", [-50, -10, 10])] }),
+    // Acrescimo: a comanda original ficou pronta antes (e vencia depois); so a
+    // que acabou de ficar pronta governava o cartao.
+    timed("R2", [-20, -5, 15], {
+      status: "READY",
+      kitchenTickets: [
+        kt("k-R2a", -30, 20, 40, { status: "READY", readyAt: iso(-15) }),
+        justNow("R2b", [-20, -5, 15]),
+      ],
+    }),
+    // Motoboy ja escolhido: o pronto vai para o bloco dele (fora das colunas).
+    timed("R3", [-45, -6, 14], {
+      status: "READY",
+      delivery: { ...delivery("ASSIGNED", "c1"), id: "d-R3" },
+      kitchenTickets: [justNow("R3", [-45, -6, 14])],
+    }),
+    // Comanda de antes da mudanca (sem prazo): estava fora do relogio.
+    order({
+      id: "R4",
+      status: "READY",
+      sentAt: iso(-12),
+      createdAt: iso(-13),
+      kitchenTickets: [kt("k-R4", -12, null, null, { status: "READY", readyAt: iso(0) })],
+    }),
+  ];
+  const board = (clock, holdReady) =>
+    buildBoard({ orders, awaiting: [], tickets: [], now: NOW, clock, hints: holdReady ? { holdReady } : undefined });
+  const ids = (cards) => cards.map((card) => card.orderId);
+
+  // Sem a dica: os prontos estao em Prontos (o de motoboy, no bloco dele).
+  const plain = board(CLOCK);
+  assert.deepEqual(ids(plain.prep), ["A", "C", "E"]);
+  assert.deepEqual(ids(plain.ready), ["R", "R2", "R4"]);
+
+  // Com a dica: cada um no lugar que tinha em Preparando, e fora de Prontos.
+  const hold = new Set(["order:R", "order:R2", "order:R3", "order:R4"]);
+  const held = board(CLOCK, hold);
+  assert.deepEqual(ids(held.prep), ["A", "R", "C", "R3", "R2", "E", "R4"]);
+  assert.deepEqual(ids(held.ready), []);
+  const copy = held.prep.find((card) => card.orderId === "R");
+  assert.equal(copy.stage, "prep");
+  assert.equal(copy.due, "due");
+  assert.equal(copy.inGroup, true);
+  assert.equal(copy.confirmable, false, "segurando a leitura nunca confirma de novo");
+  assert.equal(copy.next, null, "sem proximo passo enquanto segura (T1)");
+  assert.equal(copy.clock.dueAt, NOW - 10 * MIN);
+  assert.equal(copy.clock.deadlineAt, NOW + 10 * MIN);
+  assert.equal(held.prep.find((card) => card.orderId === "R2").clock.dueAt, NOW - 5 * MIN, "so a comanda que acabou de ficar pronta");
+  const old = held.prep.find((card) => card.orderId === "R4");
+  assert.equal(old.due, "off");
+  assert.equal(old.inGroup, false);
+  // O quadro continua sabendo a verdade: byKey e byDelivery com o pronto.
+  assert.equal(held.byKey.get("order:R").stage, "ready");
+  assert.equal(held.byKey.get("order:R").next, "dispatch");
+  assert.equal(held.byDelivery.get("d-R3").stage, "courier");
+
+  // Com tela na cozinha: o "deve estar pronto" segura no fogo, onde estava (K2).
+  const kitchen = board(KITCHEN_MODE, new Set(["order:R"]));
+  assert.deepEqual(ids(kitchen.prep), ["A", "R", "C", "E"]);
+  assert.equal(kitchen.prep[1].inGroup, false);
+  assert.deepEqual(
+    kitchen.prep.filter((card) => card.inGroup).map((card) => card.orderId),
+    ["A"],
+  );
+  // Chave de quem nao esta pronto (ou nem existe): nada muda.
+  assert.deepEqual(ids(board(CLOCK, new Set(["order:C", "order:sumiu"])).prep), ["A", "C", "E"]);
+});
+
 test("estatico: tudo-model.ts e puro (sem rede) e nao importa o KDS nem Pedidos", () => {
   const source = readFileSync(new URL("../features/tudo/tudo-model.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /\bapi\./, "api.");
