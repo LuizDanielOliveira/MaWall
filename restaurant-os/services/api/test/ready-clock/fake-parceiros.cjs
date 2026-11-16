@@ -1109,9 +1109,16 @@ async function rota99(req, res, url, texto) {
 /* Controle /_sim/*                                                         */
 /* ------------------------------------------------------------------------ */
 
-function resumoEstado() {
+function resumoEstado(pedido) {
   return {
     eventosPendentes: estado.ifood.pendentes.length,
+    ...(pedido
+      ? {
+          eventosPendentesDoPedido: estado.ifood.pendentes.filter(
+            (e) => e.orderId === pedido,
+          ).length,
+        }
+      : {}),
     eventosPendentesPorMerchant: estado.ifood.pendentes.reduce((acc, e) => {
       acc[e.merchantId] = (acc[e.merchantId] || 0) + 1;
       return acc;
@@ -1135,7 +1142,7 @@ async function rotaControle(req, res, url, texto) {
   if (metodo === 'GET' && caminho === '/_sim/saude')
     return responder(res, 200, { ok: true });
   if (metodo === 'GET' && caminho === '/_sim/estado')
-    return responder(res, 200, resumoEstado());
+    return responder(res, 200, resumoEstado(q.get('pedido') || undefined));
   if (metodo === 'GET' && caminho === '/_sim/log') {
     const desde = Number(q.get('desde') || 0);
     const parceiro = q.get('parceiro');
@@ -1221,6 +1228,27 @@ async function rotaControle(req, res, url, texto) {
     return pedido
       ? responder(res, 200, pedido)
       : responder(res, 404, { erro: 'pedido nao existe' });
+  }
+  // Descarta os eventos pendentes (sem ack) de UM pedido, como se o iFood os
+  // tivesse expirado. Existe para o roteiro se recuperar de um evento que a
+  // API nunca consegue processar (medido 16/11: o pedido de salao derruba a
+  // pagina inteira do polling e segura os pedidos de todos atras dele).
+  const descartar = /^\/_sim\/ifood\/descartar\/([^/]+)$/.exec(caminho);
+  if (metodo === 'POST' && descartar) {
+    const id = decodeURIComponent(descartar[1]);
+    const antes = estado.ifood.pendentes.length;
+    estado.ifood.pendentes = estado.ifood.pendentes.filter(
+      (e) => e.orderId !== id,
+    );
+    const descartados = antes - estado.ifood.pendentes.length;
+    registrar({
+      parceiro: 'ifood',
+      tipo: 'controle',
+      pedido: id,
+      caminho,
+      descartados,
+    });
+    return responder(res, 200, { ok: true, descartados });
   }
   const acaoIfood =
     /^\/_sim\/ifood\/(can|dsp|con|rtp|cfm|consumer-cancel|dispute|recusar-cancelamento)\/([^/]+)$/.exec(
@@ -1420,6 +1448,30 @@ function servidor(parceiro, rota) {
       // `/_sim/*` fica por fora do token e das falhas injetadas.
       if (url.pathname.startsWith('/_sim/'))
         return await rotaControle(req, res, url, texto);
+      // CEP falso (ViaCEP e BrasilAPI trocados pelo preload): um endereco
+      // fixo de Sao Paulo para todo CEP; a coordenada vem do pino da cotacao.
+      const cep =
+        /^\/ws\/(\d{8})\/json\/?$/.exec(url.pathname) ||
+        /^\/api\/cep\/v1\/(\d{8})$/.exec(url.pathname);
+      if (req.method === 'GET' && cep) {
+        registrar({ parceiro: 'cep', metodo: 'GET', caminho: url.pathname, status: 200 });
+        return url.pathname.startsWith('/ws/')
+          ? responder(res, 200, {
+              cep: `${cep[1].slice(0, 5)}-${cep[1].slice(5)}`,
+              logradouro: 'Praca da Se',
+              bairro: 'Se',
+              localidade: 'Sao Paulo',
+              uf: 'SP',
+              ibge: '3550308',
+            })
+          : responder(res, 200, {
+              cep: cep[1],
+              street: 'Praca da Se',
+              neighborhood: 'Se',
+              city: 'Sao Paulo',
+              state: 'SP',
+            });
+      }
       const falha = falhaPara(parceiro, req.method, url.pathname);
       if (falha && falha.atrasoMs) await esperar(falha.atrasoMs);
       if (falha && falha.status !== undefined) {

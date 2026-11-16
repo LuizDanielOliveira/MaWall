@@ -49,6 +49,17 @@ const ALVOS = [
     host: 'openapi.didi-food.com',
     para: destino('MAWALL_FAKE_99FOOD_URL', 'http://127.0.0.1:3998'),
   },
+  // As bases de CEP da cotacao de entrega da Loja (public-store/
+  // brazilian-address.ts: ViaCEP e BrasilAPI) tambem vao ao falso: a conta de
+  // teste nunca sai da maquina (caso F10).
+  {
+    host: 'viacep.com.br',
+    para: destino('MAWALL_FAKE_IFOOD_URL', 'http://127.0.0.1:3999'),
+  },
+  {
+    host: 'brasilapi.com.br',
+    para: destino('MAWALL_FAKE_IFOOD_URL', 'http://127.0.0.1:3999'),
+  },
 ];
 
 function alvoDe(hostname) {

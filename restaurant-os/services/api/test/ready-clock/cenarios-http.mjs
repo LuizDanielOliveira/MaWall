@@ -49,8 +49,11 @@ import {
   ClienteApi,
   Sessao,
   abrirBanco,
+  abrirCaixa,
   codigoDe,
+  conexao,
   configurarLoja,
+  gravarMatrizPorSql,
 } from './montar-conta.mjs';
 import { ambienteBase, conferirNode, lerConta } from './reset.mjs';
 import { Relatorio, imprimir } from './relatorio.mjs';
@@ -178,12 +181,22 @@ class Mundo {
     );
   }
 
-  async esperarFilaIfood(prazoMs = 60_000) {
+  /**
+   * Espera o polling consumir os eventos DESTE pedido antes de emitir o
+   * proximo "por fora". Medido 16/11: com 4 casos em paralelo a fila GLOBAL
+   * do falso quase nunca zera e a espera global esgotava (F16).
+   */
+  async esperarFilaIfood(externo, prazoMs = 60_000) {
+    if (!externo) throw new Error('esperarFilaIfood: falta o pedido externo');
     await this.esperar(
-      'fila de eventos do iFood falso vazia',
+      `eventos do pedido ${externo} consumidos no iFood falso`,
       async () => {
-        const estado = await this.falso('/_sim/estado', undefined, 'GET');
-        return estado.eventosPendentes === 0;
+        const estado = await this.falso(
+          `/_sim/estado?pedido=${encodeURIComponent(externo)}`,
+          undefined,
+          'GET',
+        );
+        return estado.eventosPendentesDoPedido === 0;
       },
       { prazoMs, intervaloMs: 1_000 },
     );
@@ -565,15 +578,29 @@ class Mundo {
         customerName: this.nomeCliente(),
         phone: '11999990000',
         address: 'Rua de Teste, 100 - Centro',
-        lat: -23.5505,
-        lng: -46.6333,
+        lat: -23.553,
+        lng: -46.635,
         outOfRangeReason: 'Conta de teste local',
-        items: this.itensPainel(itens),
+        // O POST /delivery usa `qty` (DeliveryItemDto), nao `quantity`
+        // (medido 16/11: 400 "items.0.property quantity should not exist").
+        items: this.itensPainel(itens).map(({ quantity, ...item }) => ({
+          ...item,
+          qty: quantity,
+        })),
       },
     });
     if (resposta.status >= 300) return { recusa: resposta };
-    const orderId = await this.idDoPedido(resposta);
-    c.pedido({ canal: 'entrega-painel', orderId });
+    // O POST /delivery devolve a ENTREGA: `id` e o DeliveryOrder e o pedido
+    // vem em `orderId` (medido 16/11: o `id` nao existia em "Order").
+    const orderId =
+      resposta.json?.orderId ??
+      resposta.json?.order?.id ??
+      (await this.idDoPedido(resposta));
+    c.pedido({
+      canal: 'entrega-painel',
+      orderId,
+      entregaId: resposta.json?.id ?? null,
+    });
     return { orderId, resposta };
   }
 
@@ -659,6 +686,32 @@ class Mundo {
     // Teto por IP (5 pedidos em 10 min): cada pedido do roteiro sai de um IP
     // de teste diferente, pelo X-Forwarded-For que o TRUST_PROXY da conta aceita.
     const ip = `10.77.${Math.floor(this.contador / 250) % 250}.${(this.contador % 250) + 1}`;
+    if (fulfillment === 'DELIVERY') {
+      // A entrega exige a cotacao antes (medido 16/11: 422 "Confirme o
+      // endereco de entrega antes de finalizar o pedido"). CEP no falso (o
+      // preload troca ViaCEP/BrasilAPI) e pino a ~300 m da filial.
+      const cotacao = await this.cliente.chamar(
+        'POST',
+        `/public/v1/s/${this.conta.loja.slug}/quote`,
+        {
+          corpo: {
+            fulfillment: 'DELIVERY',
+            postalCode: '01001000',
+            number: '100',
+            pin: { latitude: -23.553, longitude: -46.635 },
+            items: corpo.items.map((i) => ({
+              productId: i.productId,
+              quantity: i.quantity,
+            })),
+          },
+          chave: false,
+          cabecalhos: { 'x-forwarded-for': ip },
+        },
+      );
+      if (cotacao.status >= 300 || !cotacao.json?.quoteToken)
+        return { recusa: cotacao };
+      corpo.quoteToken = cotacao.json.quoteToken;
+    }
     const resposta = await this.cliente.chamar(
       'POST',
       `/public/v1/s/${this.conta.loja.slug}/orders`,
@@ -721,8 +774,10 @@ class Mundo {
       agendado,
       aceitar = true,
       aceitoPeloParceiro = false,
+      recuperar = false,
     } = {},
   ) {
+    const criadoEm = await this.agoraDb();
     const criado = await this.falso('/_sim/ifood/orders', {
       merchantId: this.conta.vinculos.ifood.merchantId,
       tipo,
@@ -739,14 +794,20 @@ class Mundo {
         };
       }),
     });
-    const link = await this.esperar(
-      `polling do iFood materializar ${criado.id}`,
-      async () => {
-        const l = await this.vinculoPorExterno(criado.id);
-        return l?.orderId ? l : null;
-      },
-      { prazoMs: ESPERA_POLLING_IFOOD_MS, intervaloMs: 1_500 },
-    );
+    let link;
+    try {
+      link = await this.esperar(
+        `polling do iFood materializar ${criado.id}`,
+        async () => {
+          const l = await this.vinculoPorExterno(criado.id);
+          return l?.orderId ? l : null;
+        },
+        { prazoMs: ESPERA_POLLING_IFOOD_MS, intervaloMs: 1_500 },
+      );
+    } catch (erro) {
+      if (!recuperar) throw erro;
+      return this.recuperarPolling(c, criado.id, criadoEm, erro);
+    }
     c.pedido({
       canal: `ifood-${tipo.toLowerCase()}`,
       orderId: link.orderId,
@@ -754,6 +815,56 @@ class Mundo {
     });
     if (aceitar) await this.aceitarCanal(link.orderId);
     return { orderId: link.orderId, externo: criado.id, criado };
+  }
+
+  /**
+   * O pedido do iFood nao materializou: mede POR QUE (as rodadas de sincronia
+   * da conexao desde a criacao, com o codigo e a mensagem gravados), descarta
+   * os eventos dele no falso (como se o iFood os expirasse) e espera o polling
+   * voltar a andar, para o pedido envenenado nao segurar os casos seguintes.
+   * Devolve `{ naoMaterializou: true, rodadas, descartados, recuperou }`.
+   */
+  async recuperarPolling(c, externo, desde, erroOriginal) {
+    const conexaoId = this.conta.vinculos.ifood.connectionId;
+    const rodadas = await this.sql(
+      `SELECT "status", "errorCode", left("errorMessage", 600) AS "mensagem",
+              "received", "persisted", "createdAt"
+         FROM "IntegrationSyncRun"
+        WHERE "tenantId" = $1 AND "branchId" = $2 AND "connectionId" = $3
+          AND "createdAt" >= $4
+        ORDER BY "createdAt" DESC LIMIT 8`,
+      [this.principal.tenantId, this.principal.branchId, conexaoId, desde],
+    );
+    const descarte = await this.falso(`/_sim/ifood/descartar/${externo}`, {});
+    c.nota(
+      `pedido ${externo} nao materializou (${String(erroOriginal?.message || erroOriginal).slice(0, 120)}); eventos dele descartados no falso (${descarte?.descartados ?? 0}) para o polling seguir`,
+    );
+    const depois = await this.agoraDb();
+    let recuperou = true;
+    try {
+      await this.esperar(
+        'polling de volta (rodada SUCCEEDED depois do descarte)',
+        async () => {
+          const [r] = await this.sql(
+            `SELECT count(*)::int AS n FROM "IntegrationSyncRun"
+              WHERE "tenantId" = $1 AND "branchId" = $2 AND "connectionId" = $3
+                AND "createdAt" >= $4 AND "status" = 'SUCCEEDED'`,
+            [this.principal.tenantId, this.principal.branchId, conexaoId, depois],
+          );
+          return r.n > 0;
+        },
+        { prazoMs: 180_000, intervaloMs: 2_000 },
+      );
+    } catch {
+      recuperou = false;
+    }
+    return {
+      naoMaterializou: true,
+      externo,
+      rodadas,
+      descartados: descarte?.descartados ?? 0,
+      recuperou,
+    };
   }
 
   /** Pedido na 99Food falsa (webhook assinado) -> materializa -> aceita. */
@@ -1163,9 +1274,13 @@ const CASOS = [
     exclusivo: true,
     async fn(c, m) {
       try {
-        await m.chamar(m.s.gerente, 'PUT', '/v1/storefront/config', {
-          corpo: { autoAccept: true },
+        // Regra da Loja (medido 16/11): "Aceite automatico e entrega nao podem
+        // ficar ligados juntos" (400). A entrega sai durante o caso e volta no
+        // fim.
+        const liga = await m.chamar(m.s.gerente, 'PUT', '/v1/storefront/config', {
+          corpo: { autoAccept: true, acceptsDelivery: false },
         });
+        c.igual('aceite automatico ligado (entrega desligada)', liga.status, 200);
         const criado = await m.lojaOnline(c, {
           itens: [['pudim', 1]],
           aceitar: false,
@@ -1189,6 +1304,16 @@ const CASOS = [
         await m.chamar(m.s.gerente, 'PUT', '/v1/storefront/config', {
           corpo: { autoAccept: false },
         });
+        const volta = await m.chamar(
+          m.s.gerente,
+          'PUT',
+          '/v1/storefront/config',
+          { corpo: { acceptsDelivery: true } },
+        );
+        if (volta.status !== 200)
+          throw new Error(
+            `a entrega da Loja nao voltou: ${volta.status} ${volta.texto.slice(0, 200)}`,
+          );
       }
     },
   },
@@ -1325,6 +1450,9 @@ const CASOS = [
     id: 'A20',
     titulo: 'Sem relogio: so servico (sem comanda) e iFood salao (INDOOR)',
     canal: 'painel+ifood',
+    // Exclusivo: o pedido de salao do iFood, se nao materializa, segura a
+    // pagina do polling (e os pedidos de todos os casos atras dele).
+    exclusivo: true,
     async fn(c, m) {
       const so = await m.painel(c, { itens: [['taxaEmbalagem', 1]] });
       await esperar(1_500);
@@ -1341,7 +1469,20 @@ const CASOS = [
       const salao = await m.ifood(c, {
         tipo: 'SALAO',
         itens: [['pizzaCalabresa', 1]],
+        recuperar: true,
       });
+      if (salao.naoMaterializou) {
+        c.medir('salaoRodadas', salao.rodadas);
+        c.medir('pollingRecuperou', salao.recuperou);
+        c.afirmar('o pedido de salao do iFood materializa', false, {
+          medido: salao.rodadas.slice(0, 3).map((r) => ({
+            status: r.status,
+            errorCode: r.errorCode,
+            mensagem: r.mensagem,
+          })),
+        });
+        return;
+      }
       const t1 = await m.esperarComandas(salao.orderId);
       c.afirmar(
         'iFood salao: comanda sem relogio',
@@ -1420,7 +1561,7 @@ const CASOS = [
         { medido: { status: lista.status } },
       );
       await m.passarDo(c, p.orderId, 'deadline', 3_000);
-      const [aviso] = await m.esperar(
+      const aviso = await m.esperar(
         'aviso ORDER_READY_OVERDUE',
         async () =>
           (await m.alertas(p.orderId)).filter((a) => a.status === 'OPEN')[0],
@@ -1557,12 +1698,35 @@ const CASOS = [
       'Filial sem linha de BranchSettings: padroes 20/40/20, a leitura nao grava, aviso em AT_DEADLINE e resolve sendo o unico pedido (H5)',
     canal: 'segunda-filial',
     async fn(c, m) {
-      c.igual(
-        'a segunda filial comeca sem linha',
-        await m.linhasBranchSettings(m.segunda),
-        0,
+      // Medido 16/11: com ALERTS_ENGINE_ENABLED o motor de alertas recria a
+      // linha a cada varredura (10 s; alerts-engine.service.ts chama
+      // ensureBranchSettings para TODA filial). A filial "sem linha" so vive
+      // entre duas varreduras. Entao: apaga (SQL, tenantId e branchId), le o
+      // ready-clock NA HORA e conta; a corrida com o motor (janela de ms) e
+      // repetida ate 3 vezes, e so 3 de 3 com a linha reprovam a leitura.
+      const apagar = async () =>
+        (
+          await m.banco.query(
+            'DELETE FROM "BranchSettings" WHERE "tenantId" = $1 AND "branchId" = $2',
+            [m.segunda.tenantId, m.segunda.branchId],
+          )
+        ).rowCount;
+      c.medir('linhasNoInicio', await m.linhasBranchSettings(m.segunda));
+      let relogio;
+      let depoisDaLeitura = null;
+      const tentativas = [];
+      for (let i = 0; i < 3; i += 1) {
+        const apagadas = await apagar();
+        const antes = await m.linhasBranchSettings(m.segunda);
+        relogio = await m.relogio(m.s.dono2);
+        depoisDaLeitura = await m.linhasBranchSettings(m.segunda);
+        tentativas.push({ apagadas, antes, depoisDaLeitura });
+        if (antes === 0 && depoisDaLeitura === 0) break;
+      }
+      c.medir('tentativas', tentativas);
+      c.nota(
+        'atalho: linha de BranchSettings da segunda filial apagada por SQL (tenantId e branchId) antes de cada leitura',
       );
-      const relogio = await m.relogio(m.s.dono2);
       c.afirmar(
         'ready-clock com os padroes',
         relogio.status === 200 &&
@@ -1572,10 +1736,13 @@ const CASOS = [
           relogio.json?.overdueAlert === 'AT_DEADLINE',
         { medido: relogio.json },
       );
-      c.igual(
-        'ler o ready-clock nao cria a linha',
+      c.igual('ler o ready-clock nao cria a linha', depoisDaLeitura, 0);
+      // Quem recria a linha sem ninguem tocar: o motor de alertas (medido).
+      await apagar();
+      await esperar(TIQUE_VIGIA_MS + 2_000);
+      c.medir(
+        'linhaRecriadaSemToqueEm12s',
         await m.linhasBranchSettings(m.segunda),
-        0,
       );
       const p = await m.painelSegunda(c);
       const [t] = await m.esperarComandas(p.orderId, m.segunda);
@@ -1935,7 +2102,7 @@ const CASOS = [
     async fn(c, m) {
       const p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
       await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/consumer-cancel/${p.externo}`, {
         motivo: 'Cliente desistiu do pedido',
       });
@@ -2124,11 +2291,26 @@ const CASOS = [
     titulo:
       'iFood salao: fora do relogio; a varredura avisa no pronto por praca',
     canal: 'ifood',
+    // Exclusivo pelo mesmo motivo do A20 (pedido de salao e o polling).
+    exclusivo: true,
     async fn(c, m) {
       const p = await m.ifood(c, {
         tipo: 'SALAO',
         itens: [['pizzaCalabresa', 1]],
+        recuperar: true,
       });
+      if (p.naoMaterializou) {
+        c.medir('salaoRodadas', p.rodadas);
+        c.medir('pollingRecuperou', p.recuperou);
+        c.afirmar('o pedido de salao do iFood materializa', false, {
+          medido: p.rodadas.slice(0, 3).map((r) => ({
+            status: r.status,
+            errorCode: r.errorCode,
+            mensagem: r.mensagem,
+          })),
+        });
+        return;
+      }
       const t = await m.esperarComandas(p.orderId);
       c.afirmar(
         'sem relogio',
@@ -2239,6 +2421,12 @@ const CASOS = [
     async fn(c, m) {
       const p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
       await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+      // Linha do tempo real: o preparo comeca (START_PREPARATION da varredura
+      // de producao) antes do pronto. Com a viagem, o confirmar caia ANTES da
+      // varredura e o START_PREPARATION nascia depois do READY_TO_PICKUP
+      // recusado: as duas linhas se seguravam (defeito T-1 do relatorio,
+      // reproduzido a parte). Aqui o caso mede o reenvio do F5.
+      await m.esperarComando(p.orderId, 'START_PREPARATION', 'SUCCEEDED');
       await m.falso('/_sim/falha', {
         parceiro: 'ifood',
         caminho: `/order/v1.0/orders/${p.externo}/readyToPickup`,
@@ -2280,6 +2468,106 @@ const CASOS = [
         '2 readyToPickup no falso (recusado + aceito)',
         (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
         2,
+      );
+    },
+  },
+  {
+    id: 'X-H-2',
+    titulo:
+      'Regressao H-2: pronto recusado ANTES do START_PREPARATION; o "Avisar" e o preparo saem',
+    canal: 'ifood',
+    async fn(c, m) {
+      // O formato do defeito pede o pronto ANTES da varredura de producao
+      // (corrida de cerca de 1 s depois do aceite): ate 4 pedidos, ate o
+      // START_PREPARATION nascer DEPOIS do READY_TO_PICKUP recusado.
+      let p;
+      let formato = false;
+      let tentativas = 0;
+      while (!formato && tentativas < 4) {
+        tentativas += 1;
+        p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
+        await m.esperar(
+          `ACCEPT_ORDER SUCCEEDED do pedido ${p.orderId}`,
+          async () =>
+            (await m.diario(p.orderId, 'ACCEPT_ORDER')).some(
+              (l) => l.status === 'SUCCEEDED',
+            ),
+          { prazoMs: 60_000, intervaloMs: 50 },
+        );
+        await m.falso('/_sim/falha', {
+          parceiro: 'ifood',
+          caminho: `/order/v1.0/orders/${p.externo}/readyToPickup`,
+          status: 400,
+          vezes: 1,
+          corpo: { code: 'BadRequest', message: 'falha simulada' },
+        });
+        const r = await m.confirmar(m.s.gerente, p.orderId, {
+          intent: 'EARLY',
+        });
+        c.igual(
+          `aviso IFOOD_COURIER_QUEUED (pedido ${tentativas})`,
+          r.json?.channelNotice,
+          'IFOOD_COURIER_QUEUED',
+        );
+        await m.esperarComando(
+          p.orderId,
+          'READY_TO_PICKUP',
+          ['REJECTED', 'FAILED', 'ABANDONED'],
+          90_000,
+        );
+        const linhas = await m.esperar(
+          `START_PREPARATION no diario do pedido ${p.orderId}`,
+          async () => {
+            const d = await m.diario(p.orderId);
+            return d.some((l) => l.type === 'START_PREPARATION') ? d : null;
+          },
+          { prazoMs: 60_000, intervaloMs: 1_000 },
+        );
+        formato =
+          linhas.findIndex((l) => l.type === 'START_PREPARATION') >
+          linhas.findIndex((l) => l.type === 'READY_TO_PICKUP');
+      }
+      c.medir('pedidosAteOFormato', tentativas);
+      if (!formato)
+        throw new Bloqueio(
+          'em 4 pedidos o START_PREPARATION nasceu antes do pronto (corrida): o formato do H-2 nao se formou',
+        );
+      c.igual(
+        'START_PREPARATION segurado pela recusa antes do Avisar',
+        (await m.diario(p.orderId, 'START_PREPARATION'))[0]?.status,
+        'PENDING',
+      );
+      const a = await m.avisarCanal(m.s.gerente, p.orderId);
+      c.igual('Avisar: 202', a.status, 202);
+      c.igual('Avisar: resent true', a.json?.resent, true);
+      await m.esperar(
+        'reenvio do READY_TO_PICKUP SUCCEEDED',
+        async () => {
+          const l = await m.diario(p.orderId, 'READY_TO_PICKUP');
+          return l.length === 2 && l[1].status === 'SUCCEEDED';
+        },
+        { prazoMs: 90_000, intervaloMs: 1_500 },
+      );
+      await m.esperarComando(
+        p.orderId,
+        'START_PREPARATION',
+        'SUCCEEDED',
+        90_000,
+      );
+      c.medir(
+        'diario',
+        (await m.diario(p.orderId)).map((l) => `${l.type}:${l.status}`),
+      );
+      c.igual(
+        '2 readyToPickup no falso (recusado + reenvio)',
+        (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+        2,
+      );
+      c.igual(
+        '1 startPreparation no falso',
+        (await m.chamadasDoFalso('ifood', p.externo, 'startPreparation'))
+          .length,
+        1,
       );
     },
   },
@@ -2403,7 +2691,7 @@ const CASOS = [
     async fn(c, m) {
       const p = await m.ifood(c, { tipo: 'RETIRADA' });
       await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/rtp/${p.externo}`);
       await m.esperarStatusExterno(p.orderId, [
         'READY',
@@ -2424,9 +2712,19 @@ const CASOS = [
         (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
         0,
       );
+      // Plano-final 3.F13 (linha 1178): "a varredura nao elege; 0
+      // readyToPickup no falso". O RTP do parceiro deixa no diario a PROVA
+      // dele (requestedBy 'partner-sync', SUCCEEDED, 0 tentativas, sem HTTP:
+      // integration-sync.service.ts, reconcileJournalFromPartnerStatus,
+      // A-12 da main); o que nao pode existir e linha pedida por nos.
+      const linhasRtp = await m.diario(p.orderId, 'READY_TO_PICKUP');
+      c.medir(
+        'linhasReadyToPickup',
+        linhasRtp.map((l) => [l.requestedBy, l.status, l.attempts]),
+      );
       c.igual(
-        'nenhuma linha READY_TO_PICKUP',
-        (await m.diario(p.orderId, 'READY_TO_PICKUP')).length,
+        'nenhuma linha READY_TO_PICKUP pedida pelo pronto ou pela varredura',
+        linhasRtp.filter((l) => l.requestedBy !== 'partner-sync').length,
         0,
       );
     },
@@ -2446,7 +2744,7 @@ const CASOS = [
           (await m.alertas(p.orderId)).find((a) => a.status === 'OPEN'),
         { prazoMs: 3 * TIQUE_VIGIA_MS },
       );
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/con/${p.externo}`);
       const t = await m.esperar(
         'comanda DELIVERED pelo CON',
@@ -2478,7 +2776,7 @@ const CASOS = [
     canal: 'ifood',
     async fn(c, m) {
       const antes = await m.ifood(c, { tipo: 'RETIRADA', aceitar: false });
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(antes.externo);
       await m.falso(`/_sim/ifood/can/${antes.externo}`);
       await m.esperar(
         'CAN antes do aceite',
@@ -2494,7 +2792,7 @@ const CASOS = [
 
       const durante = await m.ifood(c, { tipo: 'RETIRADA' });
       const ids = (await m.esperarComandas(durante.orderId)).map((t) => t.id);
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(durante.externo);
       await m.falso(`/_sim/ifood/can/${durante.externo}`);
       await m.esperarStatusExterno(durante.orderId, ['CANCELLED', 'CAN']);
       m.recusa(
@@ -2515,7 +2813,7 @@ const CASOS = [
         { prazoMs: 3 * TIQUE_VIGIA_MS },
       );
       await m.confirmar(m.s.gerente, depois.orderId);
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(depois.externo);
       await m.falso(`/_sim/ifood/can/${depois.externo}`);
       await m.esperar(
         'READY vira CANCELLED',
@@ -2538,7 +2836,7 @@ const CASOS = [
     async fn(c, m) {
       const p = await m.ifood(c, { tipo: 'RETIRADA' });
       await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/consumer-cancel/${p.externo}`);
       await m.esperarEventoNaLinha(
         p.orderId,
@@ -2573,7 +2871,18 @@ const CASOS = [
       const p = await m.ifood(c, { tipo: 'RETIRADA' });
       await m.esperarComandas(p.orderId);
       await m.confirmar(m.s.gerente, p.orderId, { intent: 'EARLY' });
-      await m.esperarFilaIfood();
+      // Linha do tempo real da retirada: pronto -> a varredura avisa o iFood
+      // (RTP) -> o cliente busca (CON). Medido 16/11: com o CON emitido antes
+      // do readyToPickup da varredura, o RTP chegava DEPOIS no falso e a mesma
+      // pagina do polling deixava o vinculo em READY (o falso aceita acao em
+      // pedido concluido; o iFood real recusaria).
+      await m.esperarComando(
+        p.orderId,
+        'READY_TO_PICKUP',
+        'SUCCEEDED',
+        ESPERA_VARREDURA_MS,
+      );
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/con/${p.externo}`);
       await m.esperarStatusExterno(p.orderId, ['CONCLUDED', 'CON']);
       const antes = await m.pedido(p.orderId);
@@ -2585,9 +2894,9 @@ const CASOS = [
           t.updatedAt,
         ]),
       );
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/dispute/${p.externo}`);
-      await m.esperarFilaIfood(90_000);
+      await m.esperarFilaIfood(p.externo, 90_000);
       await esperar(5_000);
       const depois = await m.pedido(p.orderId);
       c.igual('status do pedido igual', depois.status, antes.status);
@@ -2613,19 +2922,42 @@ const CASOS = [
     exclusivo: true,
     async fn(c, m) {
       const publicId = m.conta.vinculos.noventaENove.publicId;
-      try {
-        const a = await m.chamar(
-          m.s.gerente,
+      const matriz = (ownsKitchenTickets, reason) =>
+        m.chamar(
+          m.s.dono,
           'PUT',
           `/integrations/connections/${publicId}/authority`,
           {
             corpo: {
-              ownsKitchenTickets: false,
-              reason: 'F18: PDV externo sem comanda (teste)',
+              authorityMode: 'RESTAURANT_OS_SOR',
+              ownsOrderLifecycle: true,
+              ownsStockEffects: true,
+              ownsKitchenTickets,
+              ownsBilling: true,
+              ownsFiscal: false,
+              reason,
             },
           },
         );
-        if (a.status >= 300)
+      // Em producao a matriz da 99Food responde 404 (achado da montagem,
+      // conta.atalhos): a troca vai pelo mesmo SQL da montagem, marcada.
+      const porSql = async (ownsKitchenTickets, reason) => {
+        const linha = await conexao(m.banco, m.conta, publicId);
+        await gravarMatrizPorSql(m.banco, m.conta, linha, {
+          ownsKitchenTickets,
+          motivo: reason,
+        });
+        c.nota(
+          `atalho: matriz da 99Food ownsKitchenTickets=${ownsKitchenTickets} por SQL (tenantId e branchId), o PUT respondeu 404`,
+        );
+      };
+      try {
+        await m.s.dono.elevar();
+        const a = await matriz(false, 'F18: PDV externo sem comanda (teste)');
+        c.medir('putMatriz', { status: a.status, mensagem: mensagemDe(a.json) });
+        if (a.status === 404)
+          await porSql(false, 'F18: PDV externo sem comanda (teste)');
+        else if (a.status >= 300)
           bloquear(
             `matriz recusou ownsKitchenTickets=false: ${a.status} ${a.codigo ?? ''}`,
           );
@@ -2635,17 +2967,12 @@ const CASOS = [
         const r = await m.avisarCanal(m.s.gerente, p.orderId);
         c.igual('Avisar permitido (202)', r.status, 202);
       } finally {
-        await m.chamar(
-          m.s.gerente,
-          'PUT',
-          `/integrations/connections/${publicId}/authority`,
-          {
-            corpo: {
-              ownsKitchenTickets: true,
-              reason: 'F18: volta a vender com comanda (teste)',
-            },
-          },
+        const volta = await matriz(
+          true,
+          'F18: volta a vender com comanda (teste)',
         );
+        if (volta.status === 404)
+          await porSql(true, 'F18: volta a vender com comanda (teste)');
       }
     },
   },
@@ -2657,7 +2984,7 @@ const CASOS = [
     async fn(c, m) {
       const p = await m.ifood(c, { tipo: 'RETIRADA' });
       await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/consumer-cancel/${p.externo}`);
       await m.esperarEventoNaLinha(
         p.orderId,
@@ -2886,13 +3213,20 @@ const CASOS = [
     async fn(c, m) {
       const { orderId } = await m.painel(c);
       await m.esperarComandas(orderId);
+      // `since` e obrigatorio (AutoPrintCandidatesQueryDto; medido 16/11: 400
+      // sem ele).
+      const desde = new Date(Date.now() - 10 * MINUTO).toISOString();
       const r = await m.chamar(
         m.s.gerente,
         'GET',
-        '/orders/auto-print-candidates',
+        `/orders/auto-print-candidates?since=${encodeURIComponent(desde)}&limit=100`,
         {},
       );
       c.igual('auto-print-candidates 200', r.status, 200);
+      c.medir(
+        'pedidoNovoEntreOsCandidatos',
+        JSON.stringify(r.json ?? null).includes(orderId),
+      );
       c.nota(
         'o conteudo da comanda impressa (ESC/POS) nao muda: medida visual fica no roteiro de tela',
       );
@@ -3580,7 +3914,7 @@ const CASOS = [
     async fn(c, m) {
       const p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
       await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
-      await m.esperarFilaIfood();
+      await m.esperarFilaIfood(p.externo);
       await m.falso(`/_sim/ifood/dsp/${p.externo}`);
       await m.esperarStatusExterno(p.orderId, ['DISPATCHED', 'DSP']);
       c.afirmar(
@@ -3710,6 +4044,58 @@ async function conferenciasGlobais(m, relatorio) {
     { medido: indevidos.slice(0, 20) },
   );
 
+  // Secao 4.4: nenhum READY_TO_PICKUP (iFood) nem /order/ready (99Food) com
+  // o cancelamento do cliente ABERTO, na rodada inteira, pelo diario do falso:
+  // abre no CCR (iFood) ou orderCancelApply (99Food); fecha no CCA/CCD/CAN,
+  // no orderCancel ou na resposta /v1/order/apply/cancel.
+  const diarioFalso = await m.logFalso({});
+  const porPedido = new Map();
+  for (const l of diarioFalso) {
+    if (!l.pedido) continue;
+    if (!porPedido.has(l.pedido)) porPedido.set(l.pedido, []);
+    porPedido.get(l.pedido).push(l);
+  }
+  const comCancelamentoAberto = [];
+  let pedidosComPedidoDeCancelamento = 0;
+  for (const [pedido, linhas] of porPedido) {
+    let aberto = null;
+    let teve = false;
+    for (const l of linhas.sort((a, b) => a.seq - b.seq)) {
+      const tipo = l.tipo || 'chamada';
+      const abre =
+        (tipo === 'evento' && l.code === 'CCR') ||
+        (tipo === 'webhook' && l.evento === 'orderCancelApply');
+      const fecha =
+        (tipo === 'evento' && ['CCA', 'CCD', 'CAN'].includes(l.code)) ||
+        (tipo === 'webhook' && l.evento === 'orderCancel') ||
+        (tipo === 'chamada' &&
+          (l.caminho || '').includes('/v1/order/apply/cancel'));
+      const pronto =
+        tipo === 'chamada' &&
+        l.metodo === 'POST' &&
+        (l.acao === 'readyToPickup' ||
+          (l.caminho || '').includes('/v1/order/order/ready'));
+      if (abre) {
+        aberto = l.seq;
+        teve = true;
+      } else if (fecha) aberto = null;
+      else if (aberto !== null && pronto)
+        comCancelamentoAberto.push({ pedido, seq: l.seq, at: l.at });
+    }
+    if (teve) pedidosComPedidoDeCancelamento += 1;
+  }
+  relatorio.global(
+    'nenhum READY_TO_PICKUP nem /order/ready com cancelamento do cliente aberto (diario do falso)',
+    comCancelamentoAberto.length === 0,
+    {
+      medido: {
+        linhasNoDiario: diarioFalso.length,
+        pedidosComPedidoDeCancelamento,
+        violacoes: comCancelamentoAberto.slice(0, 20),
+      },
+    },
+  );
+
   // DEADLINE_BREACHED / KITCHEN_TICKET_LATE em pedido do relogio.
   const ruido = await m.sql(
     `SELECT a."type", count(*)::int AS n
@@ -3747,6 +4133,42 @@ async function conferenciasGlobais(m, relatorio) {
     medido: m.conta.logs?.api ?? null,
   });
   const linhas = log.split(/\r?\n/);
+  // O worker consome a fila no mesmo processo (BACKGROUND_JOBS_ROLE=all) e o
+  // vigia do pronto roda a cada tique (READY_OVERDUE_SCAN_INTERVAL_MS).
+  const instantesVigia = linhas
+    .filter(
+      (l) =>
+        l.includes('"background_job_completed"') &&
+        l.includes('"job":"kitchen.ready-overdue.scan"'),
+    )
+    .map((l) => Date.parse(/"timestamp":"([^"]+)"/.exec(l)?.[1] ?? ''))
+    .filter(Number.isFinite);
+  const workerPronto = linhas.some((l) =>
+    l.includes('"background_worker_ready"'),
+  );
+  const janelaMs =
+    instantesVigia.length > 1
+      ? instantesVigia[instantesVigia.length - 1] - instantesVigia[0]
+      : 0;
+  const esperados = Math.floor(janelaMs / TIQUE_VIGIA_MS) + 1;
+  const intervalos = instantesVigia
+    .slice(1)
+    .map((t, i) => t - instantesVigia[i]);
+  relatorio.global(
+    'worker no ar (background_worker_ready) e vigia do pronto a cada tique',
+    workerPronto &&
+      instantesVigia.length > 1 &&
+      instantesVigia.length >= 0.9 * esperados,
+    {
+      medido: {
+        workerPronto,
+        execucoes: instantesVigia.length,
+        esperadasNaJanela: esperados,
+        janelaMin: Math.round(janelaMs / 600) / 100,
+        maiorIntervaloMs: intervalos.length ? Math.max(...intervalos) : null,
+      },
+    },
+  );
   relatorio.global('nenhum 40P01 no log', !log.includes('40P01'), {
     medido: linhas.filter((l) => l.includes('40P01')).slice(0, 5),
   });
@@ -3927,7 +4349,9 @@ async function cenarios() {
       await m.s[papel].entrar();
     }
     await m.s.dono2.entrar();
-    // Base da rodada: faixa rapida 1 a 2 min e a configuracao inicial.
+    // Base da rodada: caixa aberto (o aceite do link exige), faixa rapida 1 a
+    // 2 min e a configuracao inicial.
+    await abrirCaixa(m.s.gerente);
     await m.mudarFaixa(1, 2);
     await m.configurar(conta.configuracaoInicial);
 
@@ -4046,4 +4470,5 @@ if (
   }
 }
 
-export { CASOS, codigoDe };
+// O roteiro de tela (`cenarios-tela.cjs`) monta os pedidos com o mesmo Mundo.
+export { CASOS, codigoDe, Mundo, contexto };

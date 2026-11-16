@@ -295,6 +295,9 @@ export function ambienteDaApi(conta) {
     PUBLIC_STOREFRONT: 'true',
     PUBLIC_PICKUP: 'true',
     PUBLIC_DELIVERY: 'true',
+    // A cotacao de entrega da Loja so aceita o pino com o mapa ligado; o CEP
+    // vai ao falso pelo preload (F10).
+    PUBLIC_ADDRESS_MAP: 'true',
     PUBLIC_STORE_TOKEN_SECRET: s.PUBLIC_STORE_TOKEN_SECRET,
     PUBLIC_STORE_IP_HASH_SALT: s.PUBLIC_STORE_IP_HASH_SALT,
     TRUST_PROXY: '127.0.0.1/32',

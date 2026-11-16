@@ -46,7 +46,7 @@
  * Exporta o cliente HTTP, as sessoes e o TOTP para `cenarios-http.mjs`.
  */
 
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
@@ -267,6 +267,17 @@ function base32(valor) {
 /* Sessao de uma pessoa                                                     */
 /* ======================================================================== */
 
+/**
+ * Cada pessoa num "aparelho" proprio: um IP de teste estavel por e-mail, pelo
+ * X-Forwarded-For que o TRUST_PROXY da conta (127.0.0.1/32) aceita. Medido em
+ * 16/11: com todas as pessoas no mesmo IP, o teto do login (5/min por IP,
+ * auth.controller.ts) recusa a montagem com 429 no meio dos usuarios.
+ */
+export function ipDaPessoa(email) {
+  const h = createHash('sha256').update(String(email)).digest();
+  return `10.66.${h[0]}.${(h[1] % 250) + 1}`;
+}
+
 export class Sessao {
   /** `pessoa`: `{ email, senha, totpSegredo?, codigosRecuperacao? }`. */
   constructor(cliente, pessoa, rotulo = pessoa.email) {
@@ -275,10 +286,37 @@ export class Sessao {
     this.rotulo = rotulo;
     this.token = null;
     this.elevadoEm = 0;
+    this.ip = ipDaPessoa(pessoa.email);
+  }
+
+  /** Chamada crua com o IP da pessoa; 429 espera o Retry-After e repete. */
+  async crua(metodo, caminho, opcoes = {}) {
+    for (let tentativa = 1; ; tentativa += 1) {
+      const resposta = await this.cliente.chamar(metodo, caminho, {
+        ...opcoes,
+        cabecalhos: { 'x-forwarded-for': this.ip, ...(opcoes.cabecalhos || {}) },
+        esperado: undefined,
+      });
+      if (resposta.status === 429 && tentativa < 5) {
+        await esperar(15_000 * tentativa);
+        continue;
+      }
+      const esperado = opcoes.esperado;
+      if (esperado !== undefined) {
+        const lista = Array.isArray(esperado) ? esperado : [esperado];
+        if (!lista.includes(resposta.status)) {
+          throw new FalhaHttp(
+            `${this.rotulo}: ${metodo} ${caminho} respondeu ${resposta.status} (esperado ${lista.join('|')}): ${String(resposta.texto).slice(0, 500)}`,
+            resposta,
+          );
+        }
+      }
+      return resposta;
+    }
   }
 
   async entrar() {
-    const login = await this.cliente.chamar('POST', '/auth/login', {
+    const login = await this.crua('POST', '/auth/login', {
       corpo: { email: this.pessoa.email, password: this.pessoa.senha },
       chave: false,
       esperado: [200, 201],
@@ -292,7 +330,7 @@ export class Sessao {
       const fator = this.pessoa.totpSegredo
         ? { type: 'totp', code: await totpNovo(this.pessoa.totpSegredo) }
         : { type: 'recovery', code: this.pessoa.codigosRecuperacao.shift() };
-      const completo = await this.cliente.chamar(
+      const completo = await this.crua(
         'POST',
         '/auth/mfa/login/complete',
         {
@@ -318,7 +356,7 @@ export class Sessao {
     if (!this.pessoa.totpSegredo)
       throw new Error(`${this.rotulo}: sem TOTP para o step-up`);
     if (!this.token) await this.entrar();
-    const resposta = await this.cliente.chamar('POST', '/auth/mfa/step-up', {
+    const resposta = await this.crua('POST', '/auth/mfa/step-up', {
       token: this.token,
       corpo: { type: 'totp', code: await totpNovo(this.pessoa.totpSegredo) },
       chave: false,
@@ -332,8 +370,13 @@ export class Sessao {
   async chamar(metodo, caminho, opcoes = {}) {
     if (!this.token) await this.entrar();
     const esperado = opcoes.esperado;
+    const cabecalhos = {
+      'x-forwarded-for': this.ip,
+      ...(opcoes.cabecalhos || {}),
+    };
     const primeira = await this.cliente.chamar(metodo, caminho, {
       ...opcoes,
+      cabecalhos,
       token: this.token,
       esperado: undefined,
     });
@@ -342,6 +385,7 @@ export class Sessao {
       await this.entrar();
       resposta = await this.cliente.chamar(metodo, caminho, {
         ...opcoes,
+        cabecalhos,
         token: this.token,
         esperado: undefined,
       });
@@ -387,6 +431,13 @@ export async function abrirBanco(conta) {
     );
   }
   url.searchParams.delete('schema');
+  // As colunas do Prisma sao `timestamp(3)` SEM fuso e guardam UTC. O `pg`
+  // le esse tipo (OID 1114) como hora LOCAL: medido 16/11, o startedAt saia
+  // 3 h adiantado contra o `now()` (timestamptz) e toda espera pelo due
+  // esgotava. Aqui o tipo e lido como UTC, igual ao que a API grava.
+  pg.types.setTypeParser(1114, (texto) =>
+    texto === null ? null : new Date(`${texto.replace(' ', 'T')}Z`),
+  );
   const cliente = new pg.Client({ connectionString: url.toString() });
   await cliente.connect();
   return cliente;
@@ -543,6 +594,19 @@ async function montar() {
     log('marcas A e B com o cardapio inteiro.');
 
     // 7. Loja -----------------------------------------------------------------
+    // A entrega da Loja so liga com a filial marcada no mapa (medido 16/11:
+    // PUT /v1/storefront/config 400 "Marque no mapa onde a filial fica...").
+    // Ponto confirmado: sem MAPBOX_TOKEN nem NOMINATIM_URL nada sai da maquina.
+    conta.localFilial = { lat: -23.5505, lng: -46.6333 };
+    await dono.post(
+      '/delivery/location',
+      {
+        address: 'Praca da Se, 1 - Se, Sao Paulo - SP',
+        lat: conta.localFilial.lat,
+        lng: conta.localFilial.lng,
+      },
+      { esperado: [200, 201] },
+    );
     conta.loja = await configurarLoja(dono, 40, 60, 15);
     salvar(conta);
     log(`loja ${conta.loja.slug} aberta (prazo 40 a 60, entrega +15).`);
@@ -582,8 +646,11 @@ async function montar() {
       enableOperationalAlerts: true,
     };
     conta.motoboys = await motoboys(dono);
+    // Caixa aberto: o aceite do link exige caixa ou turno aberto (medido
+    // 16/11: 409 "Abra o caixa antes de aceitar pedidos do link").
+    conta.caixa = await abrirCaixa(dono);
     salvar(conta);
-    log('configuracao da filial e motoboys.');
+    log('configuracao da filial, motoboys e caixa aberto.');
 
     // 11. Segunda filial sem linha de BranchSettings (A29) -------------------
     await plataforma.elevar();
@@ -1130,8 +1197,29 @@ async function conectar99(dono, banco, conta) {
     throw new Error(
       `conexao da 99Food sem publicId: ${criada.texto.slice(0, 300)}`,
     );
-  await autoridadeVendaNossa(dono, publicId);
   let linha = await conexao(banco, conta, publicId);
+  // Medido 16/11: em producao o PUT da matriz responde 404 "Recurso
+  // indisponivel" para todo provedor que nao seja o iFood
+  // (integration-authority-policy.service.ts, `scope`: so INTEGRATION_WRITES,
+  // que a parede INT-01 desliga). Sem a linha a 99Food so espelha (sem pedido
+  // nem comanda). ACHADO: a linha entra por SQL, como a rota gravaria.
+  const matriz = await autoridadeVendaNossa(dono, publicId, { tolerar404: true });
+  if (matriz.status === 404) {
+    await gravarMatrizPorSql(banco, conta, linha, {
+      ownsKitchenTickets: true,
+      motivo: 'A venda e nossa: conta de teste local (matriz por SQL)',
+    });
+    conta.atalhos.push({
+      o_que: 'matriz de autoridade da 99Food (A venda e nossa) por SQL',
+      porque: `PUT /integrations/connections/:publicId/authority respondeu ${matriz.status} (${String(matriz.texto).slice(0, 120)}); em producao a matriz so abre para o iFood (integration-authority-policy.service.ts, scope) e sem linha a 99Food so espelha`,
+      achado: true,
+      escopo: {
+        tenantId: conta.tenantId,
+        branchId: conta.branchId,
+        connectionId: linha.id,
+      },
+    });
+  }
   const appShopId = linha.config?.merchantId;
   await fetch(`${conta.parceiros.noventaENove.url}/_sim/99food/lojas`, {
     method: 'POST',
@@ -1174,8 +1262,8 @@ async function conectar99(dono, banco, conta) {
   };
 }
 
-async function autoridadeVendaNossa(dono, publicId) {
-  await dono.put(
+async function autoridadeVendaNossa(dono, publicId, { tolerar404 = false } = {}) {
+  return dono.put(
     `/integrations/connections/${publicId}/authority`,
     {
       authorityMode: 'RESTAURANT_OS_SOR',
@@ -1186,8 +1274,43 @@ async function autoridadeVendaNossa(dono, publicId) {
       ownsFiscal: false,
       reason: 'A venda e nossa: conta de teste local do pronto pelo tempo',
     },
-    { esperado: [200, 201] },
+    { esperado: tolerar404 ? [200, 201, 404] : [200, 201] },
   );
+}
+
+/**
+ * A linha da matriz (`IntegrationAuthorityPolicy`, entityType ORDER) por SQL,
+ * sempre com tenantId e branchId: o caminho da 99Food em producao, onde o PUT
+ * da matriz responde 404 (achado). `ownsKitchenTickets` varia no F18.
+ */
+export async function gravarMatrizPorSql(
+  banco,
+  conta,
+  linhaConexao,
+  { ownsKitchenTickets, motivo },
+) {
+  const r = await banco.query(
+    `INSERT INTO "IntegrationAuthorityPolicy"
+       ("id", "tenantId", "branchId", "connectionId", "entityType", "authorityMode",
+        "ownsOrderLifecycle", "ownsStockEffects", "ownsKitchenTickets", "ownsBilling", "ownsFiscal",
+        "reason", "decidedBy", "decidedAt", "createdAt", "updatedAt")
+     VALUES ($1, $2, $3, $4, 'ORDER', 'RESTAURANT_OS_SOR', true, true, $5, true, false, $6, $7, now(), now(), now())
+     ON CONFLICT ("connectionId", "entityType") DO UPDATE
+       SET "authorityMode" = 'RESTAURANT_OS_SOR', "ownsOrderLifecycle" = true, "ownsStockEffects" = true,
+           "ownsKitchenTickets" = EXCLUDED."ownsKitchenTickets", "ownsBilling" = true, "ownsFiscal" = false,
+           "reason" = EXCLUDED."reason", "decidedAt" = now(), "updatedAt" = now()
+       WHERE "IntegrationAuthorityPolicy"."tenantId" = $2 AND "IntegrationAuthorityPolicy"."branchId" = $3`,
+    [
+      randomUUID(),
+      conta.tenantId,
+      conta.branchId,
+      linhaConexao.id,
+      ownsKitchenTickets,
+      motivo,
+      conta.usuarios?.dono?.userId ?? null,
+    ],
+  );
+  return r.rowCount;
 }
 
 export async function conexao(banco, conta, publicId) {
@@ -1247,11 +1370,11 @@ async function motoboys(dono) {
     ['zeca', 'Zeca', '11900000001'],
     ['joao', 'Joao', '11900000002'],
   ]) {
-    const criado = await dono.post('/delivery/couriers', {
-      name: nome,
-      phone: telefone,
-      vehicle: 'MOTORCYCLE',
-    });
+    const criado = await dono.post(
+      '/delivery/couriers',
+      { name: nome, phone: telefone, vehicle: 'MOTO' },
+      { esperado: [200, 201] },
+    );
     if (criado.status >= 400) {
       log(
         `AVISO: motoboy ${nome} recusado (${criado.status}): ${criado.texto.slice(0, 200)}`,
@@ -1264,6 +1387,29 @@ async function motoboys(dono) {
     };
   }
   return lista;
+}
+
+/** Abre o caixa da filial se nenhum estiver aberto (idempotente). */
+export async function abrirCaixa(sessao) {
+  const atual = await sessao.get('/cash-registers/current', {
+    esperado: [200, 404],
+  });
+  const aberto =
+    atual.status === 200 &&
+    atual.json &&
+    (atual.json.status === 'OPEN' || atual.json.id);
+  if (aberto) return { id: atual.json.id ?? null, jaAberto: true };
+  // O `current` e o caixa DA PESSOA: o gerente nao ve o caixa que o dono
+  // abriu e o open responde 409 "Ja existe um caixa aberto nesta filial."
+  // (medido 16/11), que aqui e o estado desejado.
+  const criado = await sessao.post(
+    '/cash-registers/open',
+    { openingAmountCents: 10_000, note: 'Conta de teste local do pronto' },
+    { esperado: [200, 201, 409] },
+  );
+  if (criado.status === 409 && !/caixa aberto/i.test(criado.texto))
+    throw new Error(`abrir caixa: 409 inesperado: ${criado.texto.slice(0, 200)}`);
+  return { id: criado.json?.id ?? null, jaAberto: criado.status === 409 };
 }
 
 /** `--variante=alertas-desligados|alertas-ligados` (H13). */

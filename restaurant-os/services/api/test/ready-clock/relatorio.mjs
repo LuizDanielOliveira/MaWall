@@ -172,8 +172,13 @@ export class Caso {
 }
 
 export class Relatorio {
-  constructor({ rodada, ambiente } = {}) {
+  /**
+   * `ultimo`: o nome da copia em PASTA_BASE. O roteiro de tela grava
+   * `relatorio-tela.json` para nao pisar no ultimo relatorio HTTP.
+   */
+  constructor({ rodada, ambiente, ultimo = 'relatorio.json' } = {}) {
     this.rodada = rodada || new Date().toISOString().replace(/[:.]/g, '-');
+    this.ultimo = ultimo;
     this.inicio = new Date().toISOString();
     this.ambiente = ambiente || {};
     this.casos = [];
@@ -233,7 +238,7 @@ export class Relatorio {
     const texto = `${JSON.stringify(this.json(), null, 2)}\n`;
     const destino = join(this.pasta, 'relatorio.json');
     gravarAtomico(destino, texto);
-    gravarAtomico(join(PASTA_BASE, 'relatorio.json'), texto);
+    gravarAtomico(join(PASTA_BASE, this.ultimo), texto);
     return destino;
   }
 }
