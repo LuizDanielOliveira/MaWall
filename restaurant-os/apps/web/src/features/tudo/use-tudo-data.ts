@@ -196,8 +196,13 @@ export type ServerTimeSample =
  * muito menor que o minuto que a tela mostra. Sem nenhuma amostra valida, 0.
  */
 export function serverOffsetOf(samples: readonly ServerTimeSample[]): number {
+  return measuredServerOffset(samples) ?? 0;
+}
+
+/** A mesma medida, mas `null` quando nenhuma amostra vale (nada foi medido). */
+function measuredServerOffset(samples: readonly ServerTimeSample[]): number | null {
   let bestAt = -Infinity;
-  let offset = 0;
+  let offset: number | null = null;
   for (const sample of samples) {
     if (!sample?.serverNow || typeof sample.receivedAt !== "number") continue;
     const server = Date.parse(sample.serverNow);
@@ -209,7 +214,7 @@ export function serverOffsetOf(samples: readonly ServerTimeSample[]): number {
       offset = server - sample.receivedAt;
     }
   }
-  return Math.round(offset);
+  return offset === null ? null : Math.round(offset);
 }
 
 /**
@@ -218,11 +223,17 @@ export function serverOffsetOf(samples: readonly ServerTimeSample[]): number {
  */
 const OFFSET_JITTER_MS = 2_000;
 
-/** A diferenca do servidor, estavel: so muda quando a medida muda de verdade. */
+/**
+ * A diferenca do servidor, estavel: so muda quando a medida muda de verdade.
+ * Sem nenhuma amostra valida (os dados provisorios da troca de janela chegam
+ * com `dataUpdatedAt` 0), fica a ultima medida: cair para 0 voltaria a chave
+ * da janela de 24 h e a tela alternaria entre a hora do aparelho e a do
+ * servidor ate a busca nova chegar (PN-1).
+ */
 export function useServerOffset(samples: readonly ServerTimeSample[]): number {
-  const measured = serverOffsetOf(samples);
-  const kept = useRef(measured);
-  if (Math.abs(measured - kept.current) >= OFFSET_JITTER_MS) kept.current = measured;
+  const measured = measuredServerOffset(samples);
+  const kept = useRef(measured ?? 0);
+  if (measured !== null && Math.abs(measured - kept.current) >= OFFSET_JITTER_MS) kept.current = measured;
   return kept.current;
 }
 
