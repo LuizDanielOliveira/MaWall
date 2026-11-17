@@ -179,8 +179,12 @@ test("a Tela de Tudo e a tela inicial de quem gerencia e dos perfis sob medida",
   // Os cargos focados continuam na tela do proprio trabalho.
   assert.equal(getOperationalProfile(["kitchen"], gestao, t).defaultSection, "kitchen");
   assert.equal(getOperationalProfile(["waiter"], gestao, t).defaultSection, "tables");
-  // Sem ver pedidos nao ha Tela de Tudo: a inicial vira uma secao que a pessoa abre.
-  const semPedidos = getOperationalProfile(["owner"], ["floor_map.view", "table.view"], t);
-  assert.notEqual(semPedidos.defaultSection, "tudo");
-  assert.ok(semPedidos.sections.includes(semPedidos.defaultSection));
+  // Sem ver pedidos nao ha Tela de Tudo: quem gerencia volta ao Mapa do salao,
+  // e nao a Visao geral (que seria a primeira secao da lista).
+  const semPedidos = ["system.access", "floor_map.view", "table.view"];
+  for (const role of ["owner", "manager"]) {
+    const profile = getOperationalProfile([role], semPedidos, t);
+    assert.ok(profile.sections.includes("overview"), "a Visao geral esta disponivel");
+    assert.equal(profile.defaultSection, "floor", `${role} sem order.view abre no Mapa do salao`);
+  }
 });

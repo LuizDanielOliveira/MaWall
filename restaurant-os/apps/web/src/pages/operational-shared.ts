@@ -103,9 +103,13 @@ export function getOperationalProfile(
 
   // A Tela de Tudo e a tela principal (pedido do dono, 17/11/2026): quem
   // gerencia abre nela, e nao no Mapa do salao. Sem `order.view` ela nao
-  // existe para a pessoa, e `profile` cai na primeira secao permitida.
+  // existe para a pessoa; ai vale o Mapa do salao, a inicial de antes, e nao
+  // a Visao geral que o dono quis trocar.
   if (roles.includes("owner") || roles.includes("manager")) {
-    return profile(t("overview.profile.management"), "tudo", false);
+    const preferred: AppSection = permissionSections.includes("tudo")
+      ? "tudo"
+      : "floor";
+    return profile(t("overview.profile.management"), preferred, false);
   }
 
   if (roles.includes("kitchen")) {
