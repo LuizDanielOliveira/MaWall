@@ -15,14 +15,13 @@ import { Icon } from "../components/Icon";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { MenuSearch } from "../components/MenuSearch";
 import { MobileOrderBar } from "../components/BagBar";
-import { OrderPanel } from "../state/lazy-screens";
+import { OrderPanel, SearchScreen } from "../state/lazy-screens";
 import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
 import { preferredScrollBehavior } from "../state/motion";
 import { homePickupAddress, homeTrust } from "../state/home-view";
 import { FlavorRail } from "../components/FlavorRail";
-import { SearchScreen } from "./SearchScreen";
 import {
   createTrailingDebounce,
   SEARCH_DEBOUNCE_MS,
@@ -602,7 +601,7 @@ export function MenuScreen({
             <StoreContact store={store} />
           </EmptyState>
         ) : query ? (
-          <SearchScreen
+          <Suspense fallback={<p role="status">{t.a11y.loading}</p>}><SearchScreen
             term={query}
             sections={sections}
             categories={categories}
@@ -614,7 +613,7 @@ export function MenuScreen({
               setTerm("");
               setFilters(EMPTY_FILTERS);
             }}
-          />
+          /></Suspense>
         ) : sections.length === 0 ? (
           <EmptyState
             title={

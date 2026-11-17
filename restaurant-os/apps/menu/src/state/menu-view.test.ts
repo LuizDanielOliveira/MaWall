@@ -1,3 +1,4 @@
+import { matchRange, searchFlavors } from "./menu-search.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MenuCategory, MenuItem } from '../api.ts';
@@ -13,12 +14,11 @@ import {
   maximumOrderState,
   minimumOrderState,
   supportsQuickAdd,
-  matchRange,
   newBadgeAllowed,
   offerOf,
   pizzaRailsOf,
-  searchFlavors,
   shownDescription,
+  wasCentsInText,
 } from './menu-view.ts';
 
 /**
@@ -396,6 +396,14 @@ test('preco de antes: o cadastro manda, a descricao e reserva, e nunca inventa d
   assert.deepEqual(offerOf(card({ compareAtCents: 7990 }), 6990), { wasCents: 7990, saveCents: 1000, percent: 13 });
   assert.deepEqual(offerOf(card({ description: 'Duas pizzas. De R$ 89,90 por R$ 69,90!' }), 6990), { wasCents: 8990, saveCents: 2000, percent: 22 });
   assert.equal(offerOf(card({ description: 'De R$1.069,90 por R$ 999,00' }), 99900)?.wasCents, 106990);
+  // Ponto decimal: "59.90" é R$ 59,90, não R$ 5.990,00.
+  assert.equal(offerOf(card({ description: 'De R$ 59.90 por R$ 49,90' }), 4990)?.wasCents, 5990);
+  assert.equal(wasCentsInText('De R$ 59,90'), 5990);
+  assert.equal(wasCentsInText('De R$ 59.90.'), 5990);
+  assert.equal(wasCentsInText('De R$ 1.059,90'), 105990);
+  assert.equal(wasCentsInText('De R$ 1.059'), 105900);
+  assert.equal(wasCentsInText('De R$ 59'), 5900);
+  assert.equal(wasCentsInText('Sem promoção'), null);
   // Menor ou igual ao preco do cartao: sem risco, sem "Economize".
   assert.equal(offerOf(card({ compareAtCents: 6990 }), 6990), null);
   assert.equal(offerOf(card({ description: 'De R$ 50,00 por R$ 69,90' }), 6990), null);

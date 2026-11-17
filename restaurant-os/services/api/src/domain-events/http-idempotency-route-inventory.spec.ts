@@ -587,7 +587,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // com o codigo congelado. Medido: tirando so as 3 linhas do
   // `OrderReadyController` da lista, o sha volta ao anterior (269f5b3b...),
   // entao a mudanca e exatamente essas 3 rotas.
-  total: 450,
+  total: 451,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -656,11 +656,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // connections, conexao gerenciada); 446 + 1 = 447 em `total`; sha repinado.
   // Pronto pelo tempo (15/11/2026): +3 required (confirmar, +5 e desfazer o
   // +5 da Tela de Tudo); 352 + 3 = 355; sha repinado.
-  required: 355,
+  required: 356,
   explicitSkip: 95,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'af6ea29204e1872cd60d6e69ef1162f1ff9f10c47c3402f49e05271ebf18fab9',
+  sha256: '8ed7d11dedf79638fbe87394518af6b41b9ce600fa64d1636b7a0ad1f8a7743e',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

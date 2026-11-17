@@ -3,29 +3,8 @@ import { initialsOf } from "../state/menu-view";
 import { tv } from "../strings-home";
 import { Sheet } from "./Sheet";
 import { Icon } from "./Icon";
-
-/** Uma marca irma da MESMA filial (grupo E entrega em `store.siblingBrands`). */
-export type SiblingBrand = {
-  name: string;
-  slug: string;
-  logoUrl: string | null;
-  tagline: string | null;
-  open: boolean;
-};
-
-/**
- * AS OUTRAS MARCAS DA MESMA COZINHA, lidas com cuidado.
- *
- * A loja sobe antes do servidor: o campo chega ausente por um tempo, e entao
- * nada aparece (nem o "3 cardapios" da capa). Entrada torta (sem slug, a
- * propria loja repetida) sai daqui, para a capa nunca contar uma marca que a
- * folha nao consegue abrir.
- */
-export function siblingBrandsOf(store: Store): SiblingBrand[] {
-  const list = (store as Store & { siblingBrands?: SiblingBrand[] | null }).siblingBrands;
-  if (!Array.isArray(list)) return [];
-  return list.filter((brand) => brand && typeof brand.slug === "string" && brand.slug && brand.slug !== store.slug && typeof brand.name === "string");
-}
+import type { SiblingBrand } from "../state/sibling-brands";
+export { siblingBrandsOf, type SiblingBrand } from "../state/sibling-brands";
 
 function BrandLogo({ name, logoUrl }: { name: string; logoUrl: string | null }) {
   return logoUrl && /^https:\/\//i.test(logoUrl)

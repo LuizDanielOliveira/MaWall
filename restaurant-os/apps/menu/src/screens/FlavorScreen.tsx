@@ -12,7 +12,7 @@ import { useCatalogFooter } from '../state/catalog-footer';
 import { flyToCart } from '../state/fly-to-cart';
 import { allSatisfied, configuredUnitCents, groupStates, toChoices, toggleOption, type Selection } from '../state/modifiers';
 import {
-  brotoSiblingOf, crustLabel, flavorParam, flavorPizzaCents, kitchenNote, normalizeText, parsePizzaParam, pizzaShape, presetCrust,
+  brotoSiblingOf, carryCrust, crustLabel, flavorParam, flavorPizzaCents, kitchenNote, normalizeText, parsePizzaParam, pizzaShape, presetCrust,
   singleFlavorShape, sortedCrusts, spans, type PizzaShape,
 } from '../state/pizza-builder';
 import { useShopShell } from '../state/shop-shell';
@@ -75,6 +75,13 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
   const [extrasBySize, setExtrasBySize] = useState<Record<string, Selection>>({});
   const extras = extrasBySize[size.key] ?? presetCrust(size.shape, size.extras);
   const setExtras = (next: Selection) => setExtrasBySize((current) => ({ ...current, [size.key]: next }));
+  // Trocar de tamanho leva a borda escolhida PELO NOME (Grande -> Broto sao
+  // produtos diferentes); sem a mesma borda no outro tamanho, volta a pre-selecao.
+  const chooseSize = (choice: SizeChoice) => {
+    if (choice.key === size.key) return;
+    setExtrasBySize((current) => ({ ...current, [choice.key]: carryCrust(size.shape, extras, choice.shape, choice.extras) }));
+    setSizeKey(choice.key);
+  };
   const [removed, setRemoved] = useState<number[]>([]);
   const [quantity, setQuantity] = useState(1);
   const shape = size.shape;
@@ -116,7 +123,7 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
 
       {sizes.length > 1 ? <section aria-labelledby={`${id}-size`}>
         <h2 id={`${id}-size`} className="shop-pz-h3">{tz.flavor.size}</h2>
-        <div className="shop-pz-sizes" role="group" aria-labelledby={`${id}-size`}>{sizes.map((choice, index) => <button key={choice.key} type="button" className="shop-pz-size" style={{ gridColumn: `span ${sizeSpans[index]}` }} aria-pressed={choice.key === size.key} disabled={!choice.option.available || locked} onClick={() => setSizeKey(choice.key)}>
+        <div className="shop-pz-sizes" role="group" aria-labelledby={`${id}-size`}>{sizes.map((choice, index) => <button key={choice.key} type="button" className="shop-pz-size" style={{ gridColumn: `span ${sizeSpans[index]}` }} aria-pressed={choice.key === size.key} disabled={!choice.option.available || locked} onClick={() => chooseSize(choice)}>
           <b>{choice.label}</b><em>{choice.option.available ? format(flavorPizzaCents(choice.shape, choice.option, choice.extras)) : tz.sheet.soldOut}</em>
         </button>)}</div>
       </section> : null}
@@ -134,7 +141,7 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
 
       {restStates.length ? <ProductModifierGroups states={restStates} selection={selection} onChange={(next) => setExtras(Object.fromEntries(Object.entries(next).filter(([key]) => key !== flavor.id)))} disabled={locked} format={format} /> : null}
 
-      {big.halves === 2 && option.available ? <button type="button" className="shop-pz-halflink" onClick={() => shell.goTo({ step: 'builder', param: flavorParam(big.item.id, option.id) })}>
+      {big.halves === 2 && option.available ? <button type="button" className="shop-pz-halflink" onClick={() => shell.goTo({ step: 'builder', param: flavorParam(big.item.id, option.id) }, { replace: true })}>
         <span className="shop-pz-halflink__disc" aria-hidden="true"><OptionArt option={option} /></span>
         <span><b>{tz.flavor.split}</b><span>{tz.flavor.splitHint(option.name)}</span></span><Icon name="chevron-right" />
       </button> : null}

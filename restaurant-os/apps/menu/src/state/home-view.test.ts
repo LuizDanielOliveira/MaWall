@@ -44,6 +44,9 @@ test('a linha de confianca so promete o que a loja cumpre: minimo real e pagamen
   // Pre-pagamento possivel e obrigatorio: a metade do "so paga na porta" some.
   assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, pix: 'required' } }, 'DELIVERY'), 'Sem pedido mínimo');
   assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, requiredAboveCents: 15000 } }, 'DELIVERY'), 'Sem pedido mínimo');
-  assert.equal(homeTrust({ ...store, paymentFirst: true }, 'PICKUP'), 'Sem pedido mínimo');
+  // `paymentFirst` so pesa com pagamento online ligado (Dom Vitorio, 17/11: Pix e cartao
+  // desligados + paymentFirst true = tudo pago na porta, e a frase e verdade).
+  assert.equal(homeTrust({ ...store, paymentFirst: true, onlinePayment: online }, 'PICKUP'), 'Sem pedido mínimo');
+  assert.equal(homeTrust({ ...store, paymentFirst: true, onlinePayment: { ...online!, pix: 'disabled' } }, 'PICKUP'), 'Sem pedido mínimo · você só paga na retirada');
   assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, pix: 'disabled', requiredAboveCents: 15000 } }, 'PICKUP'), 'Sem pedido mínimo · você só paga na retirada');
 });

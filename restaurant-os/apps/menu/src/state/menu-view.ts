@@ -374,7 +374,28 @@ export type MenuItemOffer = MenuItem & {
 };
 
 /** "De R$ 79,90" escrito pela loja na descricao: a reserva enquanto o cadastro nao tem o campo. */
-const WAS_IN_TEXT = /De\s+R\$\s?(\d[\d.]*(?:,\d{1,2})?)/i;
+const WAS_IN_TEXT = /\bDe\s+R\$\s?(\d[\d.]*(?:,\d{1,2})?)/i;
+
+/**
+ * Le "De R$ X" da descricao, em centavos. A UNICA leitura da loja (cartao e
+ * ficha do produto usam esta). Aceita "59,90", "59.90", "1.059,90", "1059":
+ * com virgula, o ponto e milhar; sem virgula, um ponto seguido de 1 ou 2
+ * digitos no fim e a casa decimal ("59.90"), e com 3 digitos e milhar ("1.059").
+ */
+export function wasCentsInText(text: string | null | undefined): number | null {
+  const found = WAS_IN_TEXT.exec(text ?? '');
+  if (!found) return null;
+  const raw = found[1].replace(/\.+$/, '');
+  let normalized: string;
+  if (raw.includes(',')) normalized = raw.replace(/\./g, '').replace(',', '.');
+  else {
+    const decimal = /\.(\d{1,2})$/.exec(raw);
+    normalized = decimal ? `${raw.slice(0, decimal.index).replace(/\./g, '')}.${decimal[1]}` : raw.replace(/\./g, '');
+  }
+  const cents = Math.round(Number(normalized) * 100);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}
+
 /** A frase inteira ("De R$ 79,90 por R$ 69,90!") que sai da descricao exibida. */
 const WAS_PHRASE = /\s*\bDe\s+R\$\s?[\d.,]*\d(?:\s+(?:por|para)\s+(?:apenas\s+|só\s+)?R\$\s?[\d.,]*\d)?\s*[!.,;:]?/gi;
 
@@ -388,10 +409,7 @@ const WAS_PHRASE = /\s*\bDe\s+R\$\s?[\d.,]*\d(?:\s+(?:por|para)\s+(?:apenas\s+|s
 export function offerOf(item: MenuItem, priceCents: number): { wasCents: number; saveCents: number; percent: number } | null {
   const declared = (item as MenuItemOffer).compareAtCents;
   let was = typeof declared === 'number' ? declared : null;
-  if (was === null) {
-    const found = WAS_IN_TEXT.exec(item.description ?? '');
-    if (found) was = Math.round(Number(found[1].replace(/\./g, '').replace(',', '.')) * 100);
-  }
+  if (was === null) was = wasCentsInText(item.description);
   if (was === null || !Number.isFinite(was) || was <= priceCents) return null;
   return { wasCents: was, saveCents: was - priceCents, percent: Math.round((1 - priceCents / was) * 100) };
 }
@@ -416,27 +434,6 @@ export function newBadgeAllowed(sections: readonly MenuSection[]): boolean {
   let fresh = 0;
   for (const isNew of seen.values()) if (isNew) fresh += 1;
   return fresh * 2 < seen.size;
-}
-
-/**
- * ONDE O TERMO APARECE NO TEXTO ORIGINAL — sem acento e sem caixa.
- *
- * "catupiry" acha "Catupiry" e "acai" acha "Açaí". Devolve o intervalo no
- * texto ORIGINAL (para o destaque cair nas letras certas), ou `null`.
- */
-export function matchRange(text: string, term: string): [number, number] | null {
-  const query = normalize(term);
-  if (!query) return null;
-  let folded = '';
-  const origin: number[] = [];
-  for (let index = 0; index < text.length; index += 1) {
-    const piece = text[index].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    for (let k = 0; k < piece.length; k += 1) origin.push(index);
-    folded += piece;
-  }
-  const at = folded.indexOf(query);
-  if (at < 0) return null;
-  return [origin[at], origin[at + query.length - 1] + 1];
 }
 
 /** Um sabor do trilho e da busca: o que a pizza montavel vende hoje. */
@@ -514,28 +511,4 @@ export function pizzaRailsOf(category: MenuCategory): PizzaRail[] {
     rails.push({ builder, broto, flavors, halves: group.maxSelected >= 2 });
   }
   return rails;
-}
-
-/** Um grupo de sabores achados pela busca: a categoria (ou a pizza, quando ha duas na mesma). */
-export type FlavorHits = { id: string; label: string; builder: MenuItem; flavors: PizzaFlavor[] };
-
-/**
- * A BUSCA NOS SABORES: nome E ingredientes de cada sabor das pizzas
- * montaveis. Quem procura "catupiry" acha o sabor que leva catupiry, mesmo
- * sem "catupiry" no nome. Os que batem pelo NOME vem primeiro; esgotado, no fim.
- */
-export function searchFlavors(categories: readonly MenuCategory[], term: string): FlavorHits[] {
-  if (!normalize(term)) return [];
-  const hits: FlavorHits[] = [];
-  for (const category of categories) {
-    const rails = pizzaRailsOf(category);
-    for (const rail of rails) {
-      const byName = (flavor: PizzaFlavor) => (matchRange(flavor.name, term) ? 1 : 0);
-      const found = rail.flavors
-        .filter((flavor) => byName(flavor) || (flavor.description && matchRange(flavor.description, term)))
-        .sort((a, b) => Number(b.available) - Number(a.available) || byName(b) - byName(a));
-      if (found.length) hits.push({ id: rail.builder.id, label: rails.length > 1 ? rail.builder.name : category.name, builder: rail.builder, flavors: found });
-    }
-  }
-  return hits;
 }

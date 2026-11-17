@@ -93,6 +93,8 @@ test('nome e descrição do produto sem o preço repetido', () => {
   assert.doesNotMatch(productDisplayDescription(casal.description), /De R\$/);
   assert.match(productDisplayDescription(casal.description), /oportunidade única\.$/);
   assert.equal(productDisplayDescription(null), '');
+  // O corte é o mesmo do cartão: só a frase sai, o que vem depois fica.
+  assert.equal(productDisplayDescription('Duas pizzas. De R$ 89,90 por R$ 69,90! Escolha até 4 sabores.'), 'Duas pizzas. Escolha até 4 sabores.');
 });
 
 test('preço de antes: campo do cadastro manda; a descrição é reserva; só se for maior', () => {
@@ -102,6 +104,9 @@ test('preço de antes: campo do cadastro manda; a descrição é reserva; só se
   assert.equal(priceOffer({ priceCents: 3990, description: 'De R$ 39,90 por R$ 39,90.' }), null);
   assert.equal(priceOffer({ priceCents: 3990, description: 'Sem promoção', compareAtCents: 3000 }), null);
   assert.equal(priceOffer({ priceCents: 0, description: 'De R$ 10,00' }), null);
+  // "59.90" com ponto é R$ 59,90 (antes virava R$ 5.990,00).
+  assert.equal(priceOffer({ priceCents: 4990, description: 'De R$ 59.90 por R$ 49,90' })?.wasCents, 5990);
+  assert.equal(priceOffer({ priceCents: 99900, description: 'De R$ 1.059,90 por R$ 999,00' })?.wasCents, 105990);
 });
 
 test('classificação: metades, borda, refrigerante e sabor com foto', () => {
@@ -128,7 +133,7 @@ test('etapas: borda junto da pizza anterior, títulos legíveis', () => {
   for (const raw of RAW) for (const step of buildSteps(toItem(raw))) assert.doesNotMatch(step.title, /·|:$/);
 });
 
-test('"Sem borda" vem primeiro e já marcada em grupo obrigatório; opcional fica vazio', () => {
+test('"Sem borda" vem primeiro e já marcada em borda obrigatória; opcional fica vazio', () => {
   const casal = item(CASAL);
   const crust = casal.modifierGroups[1];
   assert.equal(orderedOptions(crust)[0].name, 'Sem Borda');
@@ -139,10 +144,20 @@ test('"Sem borda" vem primeiro e já marcada em grupo obrigatório; opcional fic
   const calabresa = item(CALABRESA);
   assert.deepEqual(initialSelection(calabresa, {}), {});
   assert.equal(orderedOptions(calabresa.modifierGroups[0])[0].name, 'sem borda');
-  // "Turbinar" obrigatório com "sem bebida": marcada e primeira.
+  // "Turbinar" obrigatório com "sem bebida": primeira, mas NÃO marcada (só a
+  // borda ganha pré-seleção; a bebida o cliente responde).
   const superItem = item(SUPER);
   assert.equal(orderedOptions(superItem.modifierGroups[4])[0].name, 'sem bebida');
-  assert.equal(initialSelection(superItem, {})[optionId(superItem, 4, 'sem bebida')], 1);
+  assert.equal(initialSelection(superItem, {})[optionId(superItem, 4, 'sem bebida')], undefined);
+  // Grupo obrigatório "Refrigerante" com "Sem refrigerante" R$ 0: nada marcado.
+  const soda: ModifierGroup = {
+    ...casal.modifierGroups[1], id: 'g-refri', name: 'Refrigerante',
+    options: [
+      { id: 'r-sem', name: 'Sem refrigerante', priceCents: 0, available: true },
+      { id: 'r-coca', name: 'Coca-Cola 2L', priceCents: 1200, available: true },
+    ],
+  };
+  assert.deepEqual(initialSelection({ modifierGroups: [soda] }, {}), {});
   // Edição: o rascunho manda, nada é trocado.
   const draft = { [optionId(casal, 1, 'Borda de Cheddar')]: 1 };
   assert.deepEqual(chosenIds(initialSelection(casal, draft), crust), [optionId(casal, 1, 'Borda de Cheddar')]);

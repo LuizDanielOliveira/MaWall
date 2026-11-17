@@ -366,7 +366,7 @@ export const t = {
   },
 
   address: {
-    title: "Para onde vamos entregar",
+    title: "Onde entregamos?",
     postalCodeLabel: "CEP",
     postalCodePlaceholder: "00000-000",
     postalCodeHint: "Rua, bairro e cidade vêm preenchidos.",

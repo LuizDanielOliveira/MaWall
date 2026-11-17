@@ -41,7 +41,7 @@ export function FlavorRail({ rail, currency, locale, onOpenFlavor, onOpenBuilder
         onClick={() => (onOpenFlavor ? onOpenFlavor(rail.builder.id, flavor.name) : onOpenBuilder(rail.builder))}>
         <FlavorPhoto flavor={flavor} size={84} />
         <strong>{flavor.name}</strong>
-        <span>{tv.from(money(flavor.fromCents, { currency, locale }))}</span>
+        <span className="shop-flc__from">{tv.fromLabel}<b>{money(flavor.fromCents, { currency, locale })}</b></span>
       </button>
     </div>)}
     <div role="listitem" className="shop-flrail__cell">

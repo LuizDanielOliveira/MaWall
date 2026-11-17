@@ -185,7 +185,9 @@ export function draftFromSelection(shape: PizzaShape, selection: Selection): Piz
 export function freeCrustOption(group: ModifierGroup | null): ModifierOption | null {
   if (!group || !group.required || group.maxSelected !== 1) return null;
   const free = group.options.filter((option) => option.available && option.priceCents === 0);
-  return free.find((option) => /^sem\b/i.test(option.name.trim())) ?? free[0] ?? null;
+  // Só a opção "Sem …" vem marcada; sem ela, nada: uma borda grátis qualquer
+  // pré-marcada seria escolher o recheio pelo cliente.
+  return free.find((option) => /^sem\b/i.test(option.name.trim())) ?? null;
 }
 
 export function presetCrust(shape: PizzaShape, extras: Selection): Selection {
@@ -206,12 +208,22 @@ export function transferDraft(from: PizzaShape, draft: PizzaDraft, to: PizzaShap
   const nameOf = (shape: PizzaShape, id: string | null) => normalizeText(shape.flavors.options.find((option) => option.id === id)?.name ?? '');
   const first = draft.halves.find(Boolean) ?? null;
   const target = first ? to.flavors.options.find((option) => normalizeText(option.name) === nameOf(from, first) && option.available) : undefined;
-  const extras: Selection = {};
-  const chosenCrust = from.crust?.options.find((option) => (draft.extras[option.id] ?? 0) > 0);
+  const halves: Array<string | null> = [target?.id ?? null];
+  return { halves, slot: firstEmpty(halves), extras: carryCrust(from, draft.extras, to, {}) };
+}
+
+/**
+ * A borda escolhida em `from`, levada para `to` PELO NOME (grande <-> broto
+ * sao produtos diferentes, ids diferentes). Sem borda de mesmo nome em `to`
+ * (ou sem escolha), volta a pre-selecao de `to`. `base` e o ponto de partida
+ * do destino (ex.: a opcao de tamanho).
+ */
+export function carryCrust(from: PizzaShape, fromExtras: Selection, to: PizzaShape, base: Selection): Selection {
+  const extras: Selection = { ...base };
+  const chosenCrust = from.crust?.options.find((option) => (fromExtras[option.id] ?? 0) > 0);
   const crust = chosenCrust && to.crust ? to.crust.options.find((option) => option.available && crustOf(option.name) === crustOf(chosenCrust.name) && normalizeText(crustLabel(option.name, '')) === normalizeText(crustLabel(chosenCrust.name, ''))) : undefined;
   if (crust) extras[crust.id] = 1;
-  const halves: Array<string | null> = [target?.id ?? null];
-  return { halves, slot: firstEmpty(halves), extras: presetCrust(to, extras) };
+  return presetCrust(to, extras);
 }
 
 /* ── Precos: sempre pelo espelho do servidor ───────────────────────────── */

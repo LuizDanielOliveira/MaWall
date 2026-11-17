@@ -36,6 +36,9 @@ export function homeNotice(store: Store): string | null {
 export function homeTrust(store: Store, fulfillment: Fulfillment): string {
   const minimum = store.minOrderCents > 0 ? tv.minimum(money(store.minOrderCents, store)) : tv.noMinimum;
   const online = store.onlinePayment;
-  const prepaid = store.paymentFirst === true || (online != null && online.pix !== "disabled" && (online.pix === "required" || online.prepaymentRequired === true || online.requiredAboveCents > 0));
+  // `paymentFirst` so vale com pagamento online LIGADO: sem Pix nem cartao no site,
+  // todo pedido e pago na porta, e a frase "voce so paga na entrega" e verdade.
+  const onlineOn = online != null && (online.pix !== "disabled" || (online.card != null && online.card.mode !== "disabled"));
+  const prepaid = onlineOn && (store.paymentFirst === true || online.pix === "required" || online.prepaymentRequired === true || online.requiredAboveCents > 0);
   return prepaid ? minimum : `${minimum} · ${fulfillment === "DELIVERY" ? tv.payDelivery : tv.payPickup}`;
 }

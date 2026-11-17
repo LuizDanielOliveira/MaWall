@@ -79,6 +79,10 @@ export const BranchSwitcher = recoverableLazy(
 );
 export const ProductScreen = recoverableLazy(() => import("../screens/ProductScreen"), (module) => module.ProductScreen, "ProductScreen");
 export const BuilderScreen = recoverableLazy(() => import("../screens/BuilderScreen"), (module) => module.BuilderScreen, "BuilderScreen");
+export const GiftStrip = recoverableLazy(() => import("../components/GiftStrip"), (module) => module.GiftStrip, "GiftStrip");
+export const ReorderCard = recoverableLazy(() => import("../components/ReorderCard"), (module) => module.ReorderCard, "ReorderCard");
+export const SearchScreen = recoverableLazy(() => import("../screens/SearchScreen"), (module) => module.SearchScreen, "SearchScreen");
+export const BrandSheet = recoverableLazy(() => import("../components/BrandSheet"), (module) => module.BrandSheet, "BrandSheet");
 export const FlavorScreen = recoverableLazy(() => import("../screens/FlavorScreen"), (module) => module.FlavorScreen, "FlavorScreen");
 export const CartScreen = recoverableLazy(() => import("../screens/CartScreen"), (module) => module.CartScreen, "CartScreen");
 export const PixScreen = recoverableLazy(() => import("../screens/PixScreen"), (module) => module.PixScreen, "PixScreen");

@@ -13,7 +13,7 @@ import type { TableProof } from "./state/table-lifecycle";
 import { restoredTableSelection } from "./state/table-navigation";
 import { distanceKm, type Coordinates } from "./state/branches";
 import { prefersReducedMotion } from "./state/motion";
-import { supportsQuickAdd } from "./state/menu-view";
+import { flavorGroupOf, supportsQuickAdd } from "./state/menu-view";
 import { homePickupAddress } from "./state/home-view";
 import { TabBar } from "./components/TabBar";
 import { NotificationBanner } from "./components/NotificationBanner";
@@ -109,7 +109,6 @@ import {
   welcomeCouponVerdict,
 } from "./state/lazy-screens";
 import { hasSeenWelcomeCoupon, markWelcomeCouponSeen } from './state/welcome-visit';
-import { flavorParam, pizzaShape } from './state/pizza-builder';
 import { doneViewFor } from './state/order-view';
 import { guardDeployReload } from "./state/lazy-recovery";
 import { MenuScreen } from "./screens/MenuScreen";
@@ -922,10 +921,11 @@ export function App() {
   const openFlavor = useCallback((productId: string, optionName: string) => {
     if (!canOrder || submissionLocked) return;
     const item = (categories ?? []).flatMap((category) => category.items).find((candidate) => candidate.id === productId);
-    const option = item ? pizzaShape(item)?.flavors.options.find((candidate) => candidate.name === optionName) : undefined;
+    const option = item ? flavorGroupOf(item)?.options.find((candidate) => candidate.name === optionName) : undefined;
     if (!item || !option) { if (item) openItem(item); return; }
     productReturnRef.current = step;
-    goTo({ step: "flavor", param: flavorParam(item.id, option.id) });
+    // Mesmo formato de `flavorParam` (state/pizza-builder): sem importar o montador na entrada.
+    goTo({ step: "flavor", param: `${item.id}~${option.id}` });
   }, [canOrder, submissionLocked, step, goTo, openItem, categories]);
   const [welcomeGift, setWelcomeGift] = useState(false);
   const markGiftTaken = useCallback(() => {

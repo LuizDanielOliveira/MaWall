@@ -42,18 +42,9 @@ import { BulkBar, type BulkAction, type BulkOutcome } from "../menu/BulkBar";
 import { runCatalogBulk } from "../menu/catalog-bulk";
 import { Modal } from "../../ui/components";
 import "./modifier-dialog.css";
+import { foldOptionName } from "../../lib/option-name-fold";
 
 export type ModifierGroupsCenterActions = { openCreate: () => void };
-
-/** Nome comparavel da opcao: sem acento, sem caixa, espacos colapsados. */
-function foldOptionName(name: string) {
-  return name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
 
 export function ModifierGroupsCenter({
   token,

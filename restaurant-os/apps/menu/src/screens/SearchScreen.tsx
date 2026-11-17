@@ -5,7 +5,8 @@ import { Icon } from "../components/Icon";
 import { money } from "../format";
 import { productCoverImage } from "../state/product-media";
 import { productNameParts } from "../state/product-name";
-import { matchRange, priceFloorOf, searchFlavors, shownDescription, type MenuSection } from "../state/menu-view";
+import { priceFloorOf, shownDescription, type MenuSection } from "../state/menu-view";
+import { matchRange, searchFlavors } from "../state/menu-search";
 import { t } from "../strings";
 import { tv } from "../strings-home";
 

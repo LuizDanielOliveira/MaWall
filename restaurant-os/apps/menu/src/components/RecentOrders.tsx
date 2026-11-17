@@ -1,7 +1,8 @@
 import type { Store } from '../api';
 import type { PastOrder } from '../state/order-history';
 import { useOptionalShopShell } from '../state/shop-shell';
-import { ReorderCard } from './ReorderCard';
+import { Suspense } from 'react';
+import { ReorderCard } from '../state/lazy-screens';
 
 /**
  * "PEDIR DE NOVO", SEM CONTA E SEM OCUPAR O CARDÁPIO.
@@ -42,12 +43,12 @@ export function RecentOrderStrip({
 }) {
   const shell = useOptionalShopShell();
   return (
-    <ReorderCard
+    <Suspense fallback={null}><ReorderCard
       order={order}
       store={store}
       categories={shell?.categories ?? null}
       name={shell?.customer?.name ?? null}
       onReorder={onReorder}
-    />
+    /></Suspense>
   );
 }

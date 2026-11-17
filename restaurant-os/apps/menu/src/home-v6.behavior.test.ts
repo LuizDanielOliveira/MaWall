@@ -62,7 +62,7 @@ test('trilho de sabores: so os a venda, a partir do preco da broto, e o toque ab
   try {
     const cards = [...screen.element.querySelectorAll('.shop-flc')];
     assert.deepEqual(cards.map((card) => card.querySelector('strong')!.textContent), ['Calabresa', 'Frango', 'Ver todos · 2 sabores']);
-    assert.match(cards[0].textContent!, /a partir de R\$\s32,90/);
+    assert.match(cards[0].textContent!, /a partir de\s*R\$\s32,90/);
     await click(cards[1]);
     await click(cards[2]);
     assert.deepEqual(opened, [['g', 'Frango'], 'g']);

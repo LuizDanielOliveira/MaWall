@@ -16,7 +16,7 @@
   .shop-co--v5 .shop-co__main { counter-reset: shop-co-block; }
   .shop-co--v5:not([data-checkout-step]) .shop-checkout-receive .shop-co__blocktitle::before,
   .shop-co--v5:not([data-checkout-step]) .shop-checkout-payment > .shop-co__blocktitle::before,
-  .shop-co--v5:not([data-checkout-step]) #checkout-contact-title::before { counter-increment: shop-co-block; content: counter(shop-co-block); display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; margin-inline-end: .625rem; border-radius: .5625rem; background: var(--store-ink-surface); color: var(--store-ink-on); font-size: var(--store-text-label); }
+  .shop-co--v5:not([data-checkout-step]) #checkout-who-title::before { counter-increment: shop-co-block; content: counter(shop-co-block); display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; margin-inline-end: .625rem; border-radius: .5625rem; background: var(--store-ink-surface); color: var(--store-ink-on); font-size: var(--store-text-label); }
   .shop-co--v5 .shop-co__head { padding-block: .875rem; flex-wrap: wrap; }
   .shop-co--v5 .shop-co__head > div { min-width: 0; flex: 1 1 12rem; }
   .shop-co--v5 .shop-co__grid,
@@ -180,4 +180,24 @@
   .shop-cardpay--v5 .shop-cardpay__preview-cvc strong { position: relative; isolation: isolate; background: #f3ede4; }
   .shop-cardpay--v5 .shop-cardpay__preview-cvc strong::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: repeating-linear-gradient(45deg,#f3ede4,#f3ede4 7px,#e7dfd2 7px,#e7dfd2 14px); }
   @media (prefers-reduced-motion: no-preference) { .shop-cardpay[data-card-page="true"] .shop-cardpay__preview { animation: shop-title-in var(--store-dur-hero) var(--store-ease-spring) both; } .shop-cardpay__confirmed { animation: shop-title-in var(--store-dur-standard) var(--store-ease-enter) both; } }
+
+  /*
+   * LOJA 2.0 · FECHAMENTO EM 3 BLOCOS (prototipo v6, 17/11/2026): Como
+   * receber (com o endereco dentro) · Quem vai receber · Como voce vai pagar,
+   * e o resumo com o total fechando a pagina. O numero do bloco continua
+   * vindo do contador acima; o resumo nao conta (nao e uma pergunta).
+   */
+  .shop-checkout-address { display: grid; gap: .5rem; margin-block-start: .875rem; }
+  .shop-co--v5 .shop-checkout-receive,
+  .shop-co--v5 .shop-checkout-who,
+  .shop-co--v5 .shop-checkout-payment,
+  .shop-co--v5 .shop-checkout-summary { animation: shop-v6-rise var(--store-dur-enter) var(--store-ease-enter) both; }
+  .shop-co--v5 .shop-checkout-who { animation-delay: 40ms; }
+  .shop-co--v5 .shop-checkout-payment { animation-delay: 80ms; }
+  .shop-co--v5 .shop-checkout-summary { animation-delay: 120ms; }
+  .shop-co--v5 .shop-checkout-who > .shop-co__blocktitle,
+  .shop-co--v5 .shop-checkout-summary > .shop-co__blocktitle { display: flex; align-items: center; margin-block-end: .75rem; }
+  .shop-co__phoneok { color: var(--store-success); font-weight: 700; }
+  .shop-co__changecap { margin: .625rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.35; }
+  .shop-co--v5 .shop-checkout-address .shop-saved-addresses { margin: 0; }
 }

@@ -1,5 +1,6 @@
 import { MAX_PUBLIC_ORDER_CENTS, checkedMultiplyCents } from '@restaurant-os/money-core';
 import type { MenuItem, ModifierGroup, ModifierOption } from '../api';
+import { shownDescription, wasCentsInText } from './menu-view.ts';
 import { configuredUnitCents, groupStates, type GroupState, type Selection } from './modifiers.ts';
 
 /**
@@ -113,19 +114,13 @@ export function productDisplayName(name: string): string {
   return out || name;
 }
 
-const WAS = /De R\$\s?([\d.]+,\d{2}|[\d.]+)/iu;
-
-/** Lê "De R$ 86,80" da descrição (reserva enquanto o cadastro não tem o campo). */
-function centsOf(text: string): number | null {
-  const normalized = text.includes(',') ? text.replace(/\./g, '').replace(',', '.') : text;
-  const value = Math.round(Number.parseFloat(normalized) * 100);
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
-
-/** A descrição sem a frase "De R$ X por R$ Y" (o preço já está ao lado). */
+/**
+ * A descrição sem a frase "De R$ X por R$ Y" (o preço já está ao lado). O
+ * corte é o MESMO do cartão (`shownDescription`): só a frase sai, o que vem
+ * depois dela fica.
+ */
 export function productDisplayDescription(description: string | null | undefined): string {
-  if (!description) return '';
-  return description.replace(/\s*De R\$[\s\S]*$/iu, '').trim();
+  return shownDescription(description) ?? '';
 }
 
 export type PriceOffer = { wasCents: number; saveCents: number; percent: number };
@@ -137,8 +132,8 @@ export type PriceOffer = { wasCents: number; saveCents: number; percent: number 
  */
 export function priceOffer(item: Pick<MenuItem, 'priceCents' | 'description'> & { compareAtCents?: number | null }): PriceOffer | null {
   const declared = typeof item.compareAtCents === 'number' && Number.isSafeInteger(item.compareAtCents) ? item.compareAtCents : null;
-  const match = item.description?.match(WAS);
-  const was = declared ?? (match ? centsOf(match[1]) : null);
+  // A leitura do "De R$ X" é a mesma do cartão (`wasCentsInText`).
+  const was = declared ?? wasCentsInText(item.description);
   if (!was || item.priceCents <= 0 || was <= item.priceCents) return null;
   return { wasCents: was, saveCents: was - item.priceCents, percent: Math.round((1 - item.priceCents / was) * 100) };
 }
@@ -198,15 +193,17 @@ export function orderedOptions(group: ModifierGroup): ModifierOption[] {
 }
 
 /**
- * Seleção inicial: o rascunho (edição) e, em grupo OBRIGATÓRIO ainda vazio, a
- * opção "Sem borda"/"Sem bebida" de R$ 0 já marcada. Grupo opcional não ganha
- * escolha que o cliente não fez: vazio lá já é "sem".
+ * Seleção inicial: o rascunho (edição) e, em grupo de BORDA obrigatório ainda
+ * vazio, a opção "Sem borda" de R$ 0 já marcada. Só a borda: num grupo
+ * obrigatório de refrigerante, "Sem refrigerante" pré-marcado escolheria pelo
+ * cliente e pularia a pergunta. Grupo opcional não ganha escolha que o cliente
+ * não fez: vazio lá já é "sem".
  */
 export function initialSelection(item: Pick<MenuItem, 'modifierGroups'>, draft: Selection): Selection {
   const selection: Selection = { ...draft };
   for (const group of item.modifierGroups) {
     const required = group.required || group.minSelected > 0;
-    if (!required || group.options.some((option) => (selection[option.id] ?? 0) > 0)) continue;
+    if (!required || groupKind(group) !== 'crust' || group.options.some((option) => (selection[option.id] ?? 0) > 0)) continue;
     const none = group.options.find((option) => option.available && isNoneOption(option));
     if (none) selection[none.id] = 1;
   }

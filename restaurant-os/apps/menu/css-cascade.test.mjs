@@ -751,3 +751,31 @@ test("o CSS construido declara a ordem das camadas antes de qualquer camada", (c
       "quem aparece antes da declaracao rebaixa a propria camada",
   );
 });
+
+/*
+ * TODA REGRA `:hover` DENTRO DE `@media (hover: hover) and (pointer: fine)`.
+ * Regra 5 do dono (docs/mockups/loja-publica-2/IMPLEMENTACAO.md): no iPhone o
+ * 1o toque aplica o `:hover` solto e so o 2o clica — o cartao que "so abre com
+ * 2 toques". Guarda as folhas da loja 2.0 que tinham `:hover` solto.
+ */
+test("nenhum :hover solto nas folhas da loja 2.0", () => {
+  const loose = [];
+  for (const file of ["shop-v2.css", "shop-paridade.css", "shop-coupon-refusal.css"]) {
+    const css = readFileSync(join(SRC, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const stack = [];
+    let start = 0;
+    for (let index = 0; index < css.length; index += 1) {
+      const char = css[index];
+      if (char === "{") {
+        stack.push(css.slice(start, index).trim());
+        start = index + 1;
+      } else if (char === "}") {
+        const prelude = stack.pop() ?? "";
+        const guarded = stack.some((open) => open.startsWith("@media") && open.includes("(hover: hover) and (pointer: fine)"));
+        if (!prelude.startsWith("@") && prelude.includes(":hover") && !guarded) loose.push(`${file}: ${prelude}`);
+        start = index + 1;
+      } else if (char === ";") start = index + 1;
+    }
+  }
+  assert.deepEqual(loose, [], "regra :hover fora de @media (hover: hover) and (pointer: fine)");
+});

@@ -30,7 +30,7 @@ export const tv = {
   was: "Antes",
   flavors: (count: number) => `${count} sabores`,
   flavorHint: "Toque num sabor para ver do que é feito.",
-  from: (amount: string) => `a partir de ${amount}`,
+  fromLabel: "a partir de",
   seeAll: "Ver todos",
   seeAllHalf: "e montar meio a meio",
   seeAllOne: "e montar a sua",

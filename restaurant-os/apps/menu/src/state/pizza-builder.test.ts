@@ -31,6 +31,7 @@ import {
   sortedCrusts,
   spans,
   transferDraft,
+  carryCrust,
   type PizzaDraft,
 } from './pizza-builder.ts';
 
@@ -178,6 +179,9 @@ test('1 sabor <-> meio a meio nao perde o sabor', () => {
 test('a borda gratis vem marcada so quando o grupo e obrigatorio; "Sem borda" primeiro', () => {
   assert.equal(freeCrustOption(BORDA)?.id, 'b-sem');
   assert.equal(freeCrustOption({ ...BORDA, required: false, minSelected: 0 }), null);
+  // Obrigatória sem opção "Sem …": nada pré-marcado, nem a borda grátis.
+  const semSem = { ...BORDA, options: [{ id: 'b-trad', name: 'Borda tradicional', priceCents: 0, available: true }, BORDA.options[0]] };
+  assert.equal(freeCrustOption(semSem), null);
   assert.deepEqual(presetCrust(grande, {}), { 'b-sem': 1 });
   assert.deepEqual(presetCrust(grande, { 'b-cat': 1 }), { 'b-cat': 1 }, 'escolha do cliente nao e trocada');
   assert.deepEqual(sortedCrusts(BORDA).map((option) => option.id), ['b-sem', 'b-cat', 'b-ched']);
@@ -237,6 +241,16 @@ test('grande -> broto leva o sabor e a borda pelo nome', () => {
   const missing = transferDraft(grande, { halves: ['o-moda'], slot: null, extras: {} }, broto);
   assert.deepEqual(missing.halves, [null]);
   assert.equal(missing.slot, 0);
+});
+
+test('trocar o tamanho na ficha leva a borda pelo nome; sem ela la, volta a pre-selecao', () => {
+  const broto = singleFlavorShape(BROTO)!;
+  // Grande com Catupiry -> Broto: a Catupiry da broto, nao "Sem Borda".
+  assert.deepEqual(carryCrust(grande, { 'b-cat': 1 }, broto, {}), { 'bb-cat': 1 });
+  // Grande com Cheddar -> Broto (a broto nao tem Cheddar): pre-selecao.
+  assert.deepEqual(carryCrust(grande, { 'b-ched': 1 }, broto, {}), { 'bb-sem': 1 });
+  // Volta: Broto com Catupiry -> Grande, mantendo a base do destino.
+  assert.deepEqual(carryCrust(broto, { 'bb-cat': 1 }, grande, { 's-g': 1 }), { 's-g': 1, 'b-cat': 1 });
 });
 
 test('ingredientes viram frase, e o que sai vai a cozinha como "sem x, sem y"', () => {
