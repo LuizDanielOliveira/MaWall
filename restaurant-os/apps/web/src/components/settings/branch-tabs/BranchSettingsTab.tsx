@@ -39,6 +39,11 @@ export type BranchSettingsTabProps = {
   draftElsewhere?: boolean;
   /** Permissao e pareamento locais continuam no componente original. */
   printerRoutes?: ReactNode;
+  /**
+   * Abre a aba da Loja (o "Mudar na Loja" do Pronto do pedido). So existe
+   * para quem tem `branch.manage`: sem ela, o tempo de preparo fica so lido.
+   */
+  onOpenStorefront?: () => void;
 };
 
 export default function BranchSettingsTab(props: BranchSettingsTabProps) {

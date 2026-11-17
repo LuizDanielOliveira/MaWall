@@ -16,11 +16,16 @@ import {
 } from "./tudo-model";
 import { clock, firstName, initialOf, money } from "./tudo-view";
 import { TudoSheetFrame } from "./TudoSheet";
+import { ReadyAwaitNothing, ReadyAwaitSection } from "./TudoReady";
 
 /*
  * AS FOLHAS DE ENTREGA. Cada uma faz o que a tela de Entregas ja faz, na
  * mesma ordem de chamadas; a diferenca e que aqui tudo fica a um toque do
  * pedido, sem trocar de tela.
+ *
+ * PRONTO PELO TEMPO (15/11/2026): o Despachar ganha "Falta confirmar o pronto
+ * (N)", so informativo -- "esta pronto" e "pode sair" nunca viram um gesto
+ * so. Tocar numa linha fecha a folha e leva ao cartao em Preparando.
  */
 
 /**
@@ -145,6 +150,8 @@ export function TudoDispatchSheet({
   actions,
   onDone,
   onClose,
+  awaiting = [],
+  onShowAwaiting,
 }: {
   panel: CourierPanel;
   choices: readonly CourierChoice[];
@@ -154,6 +161,10 @@ export function TudoDispatchSheet({
   actions: TudoActions;
   onDone: (courierId: string, text: string, tone?: "ok" | "warn") => void;
   onClose: () => void;
+  /** As entregas da loja que ainda esperam a confirmacao do pronto (`awaitingOwnDelivery`). */
+  awaiting?: readonly TudoCard[];
+  /** Tocar numa delas: a tela fecha a folha e leva ao cartao. */
+  onShowAwaiting?: (card: TudoCard) => void;
 }) {
   const { t } = useTranslation();
   const preferred =
@@ -355,7 +366,7 @@ export function TudoDispatchSheet({
           {t("tudo.sheet.dispatch.what")}
         </h3>
         {panel.pending.length === 0 && queued.length === 0 ? (
-          <p className="tudo-muted">{t("tudo.sheet.dispatch.nothing")}</p>
+          <ReadyAwaitNothing count={awaiting.length} fallback={t("tudo.sheet.dispatch.nothing")} />
         ) : (
           <ul className="tudo-checklist">
             {panel.pending.map((delivery) => {
@@ -394,6 +405,8 @@ export function TudoDispatchSheet({
           <p className="tudo-callout">{t("tudo.sheet.dispatch.alsoInQueue", { count: queuedReady.length })}</p>
         ) : null}
       </section>
+
+      {onShowAwaiting ? <ReadyAwaitSection cards={awaiting} onShow={onShowAwaiting} /> : null}
 
       {choice?.leavesNow ? (
         <ChangeFund

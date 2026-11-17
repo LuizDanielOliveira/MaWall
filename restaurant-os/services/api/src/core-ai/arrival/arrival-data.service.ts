@@ -1103,6 +1103,12 @@ export class ArrivalDataService {
           status: { in: ['READY', 'DELIVERED'] },
           startedAt: { not: null },
           readyAt: { gte: since },
+          // Pronto pelo tempo (15/11/2026): a amostra e tempo de cozinha
+          // medido, entao so o pronto da cozinha (`KITCHEN`) e o de antes da
+          // coluna (NULL). O confirmado pelo tempo e o marcado antes dizem
+          // quando alguem confirmou, nao quando a comida ficou pronta. Com
+          // `OR` e nao `{ not: ... }`, que no SQL deixaria o NULL de fora.
+          OR: [{ readyHow: null }, { readyHow: 'KITCHEN' }],
         },
         select: {
           kitchenStationId: true,

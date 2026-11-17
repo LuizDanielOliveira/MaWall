@@ -213,11 +213,18 @@ test("o sinal de PRONTO tem permissao propria, e o passe do KDS o dispara", () =
   // a Central escreviam versoes diferentes da mesma regra.
   assert.ok(has(kdsModel, "channelReadySignalApplies({"));
   assert.ok(has(kdsPass, "{order.channelReady && canSignalReady && ("));
-  // O texto sai pelo tradutor da fonte: na 99Food diz "99Food", no iFood e o
-  // proprio `t` (channel-origin.test.mjs).
-  assert.ok(
-    has(kdsPass, 'kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")'),
-  );
+  // O texto sai pela FONTE do pedido: na 99Food a chave propria
+  // (`kds.pass.ninetyNineFood.*`, "Avisar a 99Food" / "99Food avisada"), no
+  // iFood a de sempre. Ate 15/11/2026 esta linha grepava
+  // `kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")`: esse
+  // tradutor so trocava "iFood" por "99Food" e deixava o artigo do iFood
+  // ("Avisar o 99Food"). O grep segue a forma nova e o botao montado (passe e
+  // foco, as duas fontes, os tres estados) e provado em
+  // `aviso-parceiro-artigo.contract.test.mjs`.
+  assert.ok(has(kdsPass, 't(passNoticeKey(order.source, "channelReady"))'));
+  assert.ok(has(kdsPass, 't(passNoticeKey(order.source, "channelReadyDone"))'));
+  assert.ok(has(kdsPass, 'return source === "ninetyNineFood"'));
+  assert.ok(has(kdsPass, "? `kds.pass.ninetyNineFood.${key}`"));
 });
 
 test("falha ao ler as pausas NAO vira 'Nenhuma pausa ativa.'", () => {

@@ -8,12 +8,20 @@ import type {
   Order,
   OrderStatus,
   PublicOrderTicket,
+  ReadyClock,
+  ReadyConfirmIntent,
+  ReadyConfirmVia,
+  ReadyHow,
   RestaurantTable,
   TableStatus,
 } from "../../lib/api";
 import { getActiveFormatting } from "../../ui/formatters";
 import { tudoCollectCta, type TudoCollectCta } from "./tudo-collect";
-import { isMarketplaceOrigin, isPartnerDelivery } from "../../lib/channel-origin.js";
+import {
+  acceptanceSlaSecondsOf,
+  isMarketplaceOrigin,
+  isPartnerDelivery,
+} from "../../lib/channel-origin.js";
 
 /*
  * TELA DE TUDO: AS DECISOES, SEM REACT E SEM REDE (07/11/2026).
@@ -33,6 +41,14 @@ import { isMarketplaceOrigin, isPartnerDelivery } from "../../lib/channel-origin
  *  3. ENTREGA COM MOTOBOY SAI DE PRONTOS. Atribuida, na rua ou entregue sem
  *     acerto, ela mora no bloco do motoboy: o mesmo pedido em dois lugares
  *     seria dois botoes para a mesma decisao.
+ *
+ * PRONTO PELO TEMPO (15/11/2026): O RELOGIO NUNCA GRAVA PRONTO. Ele so diz em
+ * que ponto do tempo de preparo cada pedido esta (`due`) e se o cartao pede a
+ * confirmacao de uma pessoa (`inGroup`). O cartao continua em Preparando, sem
+ * proximo passo do sistema (T1), e a coluna continua a de Pedidos (T14): o
+ * grupo "Deve estar pronto" e so uma ordem e um cabecalho dentro de
+ * Preparando. Nada aqui leva um pedido a Prontos, ao Despachar ou ao
+ * "Despachar N" do motoboy antes do toque (T24).
  */
 
 export type TudoKind = "delivery" | "takeaway" | "counter" | "table";
@@ -50,16 +66,26 @@ export type TudoNext =
   | "awaitCustomer"
   | null;
 
+/** O marketplace dono do ciclo do pedido (`isMarketplaceOrigin`). */
+export type TudoPartner = "IFOOD" | "NINETYNINE_FOOD";
+
 /** Por onde o pedido se cancela. */
 export type CancelPath =
-  /** iFood ainda nao aceito: recusa com o motivo da lista do iFood. */
-  | { kind: "ifoodReject" }
+  /**
+   * iFood ou 99Food ainda nao aceito: recusa com o motivo da lista do
+   * parceiro (o servidor exige o codigo dos dois).
+   */
+  | { kind: "partnerReject"; partner: TudoPartner }
   /** Outro canal externo ainda nao aceito: recusa com motivo livre. */
   | { kind: "channelReject" }
   /** Link publico ainda na caixa de entrada: recusa (estorno automatico). */
   | { kind: "linkReject" }
-  /** iFood ja aceito: pede o cancelamento ao iFood com o motivo da lista. */
-  | { kind: "ifoodCancel" }
+  /**
+   * iFood ou 99Food ja aceito: pede o cancelamento ao parceiro com o motivo
+   * da lista dele. Antes a 99Food aceita caia no `void`, que o servidor
+   * recusa (15/11/2026).
+   */
+  | { kind: "partnerCancel"; partner: TudoPartner }
   /** Pedido da casa ou do link ja aceito (#506): cancela de uma vez. */
   | { kind: "void" }
   /**
@@ -74,6 +100,60 @@ export type CancelPath =
   | { kind: "table" }
   /** O servidor recusaria: a tela diz por que antes do toque. */
   | { kind: "blocked"; reason: "paid" | "delivered" | "requested" | "deliveryCancelled" };
+
+/** "kitchen": tenho tela na cozinha (o padrao). "clock": o tempo avisa e a Tela de Tudo confirma. */
+export type TudoReadyMode = "kitchen" | "clock";
+
+/**
+ * Em que ponto do tempo de preparo o pedido esta:
+ *  - off: fora do relogio (mesa, sem comanda viva, sem prazo, agendado
+ *    futuro, cancelado, cliente pedindo cancelamento);
+ *  - fire: no fogo; near: chegando ("pronto em N min" em negrito);
+ *  - due: deve estar pronto; overdue: passou do prazo;
+ *  - recheck: o +5 depois do prazo, "confere em N min" (volta ao fogo).
+ */
+export type TudoDue = "off" | "fire" | "near" | "due" | "overdue" | "recheck";
+
+/** O relogio do cartao: a comanda viva que vence por ultimo. Instantes em ms. */
+export type TudoClock = {
+  /** Quando a comanda que governa entrou na cozinha. */
+  startAt: number;
+  /** Deve estar pronto. */
+  dueAt: number;
+  /** Prazo da loja. */
+  deadlineAt: number;
+  /** "Chegando": 5 min, ou a metade do minimo quando ele e menor que 10 min. */
+  nearMs: number;
+  /** Item acrescentado: quando a comanda que governa nasceu, se depois da primeira. */
+  addedAt: number | null;
+  /** Agendado que chegou sem tempo de preparo: ja nasce "deve estar pronto". */
+  noPrep: boolean;
+};
+
+/** O que o cartao precisa saber da filial (GET /kitchen/ready-clock). */
+export type TudoClockConfig = {
+  mode: TudoReadyMode;
+  /** "Pedido atrasado apos" da filial: o atraso de quem esta fora do relogio. */
+  lateAfterMs: number;
+};
+
+/**
+ * Os 12 fluxos do toque de confirmar (espec. secao 5): cada um tem o proprio
+ * "antes", "na espera", retorno, linha da folha e proximo passo.
+ */
+export type TudoReadyFlow =
+  | "linkTakeaway"
+  | "linkDelivery"
+  | "ifoodTakeaway"
+  | "ifoodOwn"
+  | "ifoodCourier"
+  | "ninetyNineTakeaway"
+  | "ninetyNineOwn"
+  | "ninetyNineCourier"
+  | "houseTakeaway"
+  | "houseDelivery"
+  | "counter"
+  | "table";
 
 export type TudoCard = {
   key: string;
@@ -118,6 +198,10 @@ export type TudoCard = {
   /** Prazo do aceite (ms). */
   deadlineAt: number | null;
   scheduledFor: string | null;
+  /**
+   * Atrasado: no relogio, passou do prazo; fora dele, o "Pedido atrasado
+   * apos" da filial (20 min de fabrica).
+   */
   late: boolean;
   next: TudoNext;
   cancel: CancelPath;
@@ -131,9 +215,60 @@ export type TudoCard = {
   awaiting: AwaitingChannelOrder | null;
   ticket: PublicOrderTicket | null;
   tickets: KitchenTicket[];
+  /** Em que ponto do tempo de preparo o pedido esta (`off` fora de Preparando). */
+  due: TudoDue;
+  /** O relogio do cartao; `null` fora do relogio. */
+  clock: TudoClock | null;
+  /**
+   * No grupo do topo de Preparando, pedindo confirmacao: no modo "clock",
+   * "deve estar pronto" e "passou do prazo"; no modo "kitchen", so "passou
+   * do prazo". No grupo e sem `confirmable` = segurando o lugar (o +5).
+   */
+  inGroup: boolean;
+  /**
+   * A rota do pronto aceitaria este pedido (no relogio, em Preparando, sem
+   * cancelamento). A permissao de cada praca e `confirmWhyOf`.
+   */
+  confirmable: boolean;
+  /** O fluxo do toque de confirmar: os textos de antes, da espera e do retorno. */
+  flow: TudoReadyFlow;
+  /** Pronto: quando, como e por quem (a comanda que ficou pronta por ultimo). */
+  readyAt: number | null;
+  readyHow: ReadyHow | null;
+  readyByName: string | null;
+  /**
+   * "Avisando o iFood..." (ou a 99Food) no lugar do "Avisar" ate este
+   * instante; depois volta o botao. `null` quando nada avisa sozinho.
+   */
+  notifyUntil: number | null;
+  /** O aviso de pronto ao parceiro falhou: o "Avisar" volta, em alerta. */
+  notifyFailed: boolean;
+  /**
+   * O entregador do parceiro ja levou (DSP) com comanda viva: o cartao fica
+   * em Preparando para alguem confirmar e fechar a cozinha.
+   */
+  leftEarly: boolean;
 };
 
 export const LATE_AFTER_MS = 20 * 60 * 1000;
+
+/** Sem a consulta do relogio (ou com erro nela): o comportamento de antes. */
+export const DEFAULT_READY_CLOCK: TudoClockConfig = { mode: "kitchen", lateAfterMs: LATE_AFTER_MS };
+
+/** A espera antes de gravar: a mesma do KDS (`UNDO_WINDOW_MS` de kds-pending.ts). */
+export const READY_UNDO_WINDOW_MS = 5_000;
+/** Quem volta em ate 2 min ainda envia (`PENDING_RESTORE_GRACE_MS`). */
+export const READY_RESTORE_GRACE_MS = 120_000;
+/** O Desfazer (e o botao que acabou de mudar de lugar) so aceita toque depois disto. */
+export const READY_ARM_MS = 300;
+/** "Pronto" e "A cozinha marcou" seguram a leitura; o +5 segura o lugar. */
+export const READY_HOLD_MS = 1_400;
+/** O retorno de cada gesto fica escrito por isto. */
+export const READY_FB_MS = 2_400;
+/** O confirmado fica no topo de Prontos ate alguem agir nele, ou por isto. */
+export const READY_TOP_MS = 120_000;
+/** "Avisando o iFood..." espera o parceiro por isto; depois volta o "Avisar". */
+export const NOTIFY_WAIT_MS = 60_000;
 
 /** Nomes e codigos de mesa pelo idioma ativo da filial ("Mesa 2" antes de "Mesa 10"). */
 function byName(a: string, b: string): number {
@@ -179,6 +314,8 @@ const ACCEPT_SLA_MS = 8 * 60 * 1000;
 const PARTNER_DISPATCHED = ["DISPATCHED", "DSP", "CONCLUDED", "CON"];
 const PARTNER_CONCLUDED = ["CONCLUDED", "CON"];
 const PARTNER_CANCELLED = ["CANCELLED", "CAN"];
+/** O parceiro levou, mas o pedido ainda nao foi concluido (a excecao `leftEarly`). */
+const PARTNER_LEFT = ["DISPATCHED", "DSP"];
 
 /**
  * `partnerCancelled`: o iFood cancelou e o pedido ainda esta ativo aqui -- em
@@ -337,6 +474,12 @@ export function sourceOf(origin: Order["origin"] | null | undefined): TudoSource
   return "house";
 }
 
+/** O marketplace do pedido, ou `null` fora deles. */
+export function partnerOf(origin: Order["origin"] | null | undefined): TudoPartner | null {
+  if (!isMarketplaceOrigin(origin)) return null;
+  return origin === "NINETYNINE_FOOD" ? "NINETYNINE_FOOD" : "IFOOD";
+}
+
 function liveItems(order: Pick<Order, "items">) {
   return (order.items ?? []).filter((item) => item.status !== "CANCELLED");
 }
@@ -351,14 +494,19 @@ function itemsReadyCount(order: Pick<Order, "items">): number {
     .reduce((sum, item) => sum + Math.max(0, item.quantity), 0);
 }
 
-function readyAtOf(order: Order): number | null {
-  let latest: number | null = null;
+/** O ultimo pronto do pedido: quando, como e por quem. */
+function readyMarkOf(order: Order): { at: number | null; how: ReadyHow | null; by: string | null } {
+  let latest: KitchenTicket | null = null;
+  let latestAt: number | null = null;
   for (const ticket of order.kitchenTickets ?? []) {
     if (ticket.status === "CANCELLED") continue;
     const at = parse(ticket.readyAt);
-    if (at !== null && (latest === null || at > latest)) latest = at;
+    if (at !== null && (latestAt === null || at > latestAt)) {
+      latestAt = at;
+      latest = ticket;
+    }
   }
-  return latest;
+  return { at: latestAt, how: latest?.readyHow ?? null, by: latest?.readyByName ?? null };
 }
 
 /**
@@ -388,10 +536,12 @@ function billOf(order: Order) {
  */
 export function cancelPathOf(order: Order): CancelPath {
   if (order.status === "DELIVERED") return { kind: "blocked", reason: "delivered" };
-  if (order.origin === "IFOOD") {
-    const state = order.channelLink?.cancellation;
-    if (state) return { kind: "blocked", reason: "requested" };
-    return { kind: "ifoodCancel" };
+  // iFood e 99Food pedem o cancelamento ao parceiro (`cancelAccepted` aceita os
+  // dois); o `void` da casa o servidor recusa para pedido de marketplace.
+  const partner = partnerOf(order.origin);
+  if (partner) {
+    if (order.channelLink?.cancellation) return { kind: "blocked", reason: "requested" };
+    return { kind: "partnerCancel", partner };
   }
   if (order.tableSessionId || order.channel === "DINE_IN") return { kind: "table" };
   // As mesmas regras de `assertEditable`, na mesma ordem: sem conta, conta
@@ -465,8 +615,242 @@ function partnerNotified(order: Pick<Order, "channelLink">): boolean {
   return typeof status === "string" && PARTNER_NOTIFIED.includes(status.toUpperCase());
 }
 
+/* ------------------------------------------------------------------ */
+/* Pronto pelo tempo: o relogio de cada pedido                         */
+/* ------------------------------------------------------------------ */
+
+const MINUTE_MS = 60_000;
+const NEAR_MS = 5 * MINUTE_MS;
+/** As comandas ainda na praca (as que o confirmar leva a pronto). */
+const LIVE_TICKETS: ReadonlySet<string> = new Set(["OPEN", "IN_PREPARATION"]);
+/** O aviso de pronto que o parceiro nao recebeu (o "Avisar" volta, em alerta). */
+const NOTICE_FAILED: ReadonlySet<string> = new Set(["REJECTED", "FAILED", "ABANDONED"]);
+
+/** O que o cartao precisa de `GET /kitchen/ready-clock`; sem resposta, o padrao. */
+export function readyClockConfigOf(
+  clock: Pick<ReadyClock, "authority" | "lateAfterMinutes"> | null | undefined,
+): TudoClockConfig {
+  if (!clock) return DEFAULT_READY_CLOCK;
+  const minutes =
+    Number.isFinite(clock.lateAfterMinutes) && clock.lateAfterMinutes > 0 ? clock.lateAfterMinutes : 20;
+  return {
+    mode: clock.authority === "TIME_CONFIRM" ? "clock" : "kitchen",
+    lateAfterMs: minutes * MINUTE_MS,
+  };
+}
+
+/** A comanda como a lista de pedidos a manda: o tipo da alteracao e a queda vem junto. */
+type AmendedTicket = Pick<KitchenTicket, "status" | "kitchenStationId" | "createdAt" | "readyDueAt"> & {
+  changeKind?: string | null;
+  cancelledAt?: string | null;
+};
+
+/**
+ * QUANDO A COMANDA ENTROU NA COZINHA, `[comeco, primeira entrada]` (H3a-2 e
+ * H3a-3, 16/11/2026). A SUBSTITUICAO (`changeKind` REPLACEMENT) nasce na hora
+ * da alteracao, mas herda o relogio das vivas da mesma praca que ela troca, e
+ * essas caem CANCELLED naquele instante (`order-amend.service.ts`,
+ * `writeTickets`). O comeco dela e o da antecessora que vencia por ultimo; a
+ * primeira entrada, a da mais antiga -- seguindo a cadeia. O aviso de remocao
+ * nunca foi trabalho da cozinha, e a que caiu antes (outra alteracao) nao e
+ * antecessora. Sem antecessora na lista, a propria criacao. Antes o cartao
+ * dizia "Chegou sem tempo de preparo" com o "deve" perto, "Item acrescentado"
+ * com a bebida do bar viva, e a linha do tempo recomecava.
+ */
+function entryOf(ticket: AmendedTicket, all: readonly AmendedTicket[]): [number | null, number | null] {
+  const at = parse(ticket.createdAt);
+  if (at === null || ticket.changeKind !== "REPLACEMENT") return [at, at];
+  let start: number | null = at;
+  let first = at;
+  let lastDue: number | null = null;
+  for (const prev of all) {
+    const prevAt = parse(prev.createdAt);
+    const goneAt = parse(prev.cancelledAt);
+    if (
+      prev.status !== "CANCELLED" ||
+      prev.kitchenStationId !== ticket.kitchenStationId ||
+      prevAt === null ||
+      prevAt >= at ||
+      (goneAt !== null && goneAt < at) ||
+      prev.changeKind === "REMOVAL" ||
+      prev.changeKind === "CANCELLATION"
+    ) {
+      continue;
+    }
+    const [prevStart, prevFirst] = entryOf(prev, all);
+    const due = parse(prev.readyDueAt) ?? Number.NEGATIVE_INFINITY;
+    if (lastDue === null || due > lastDue) {
+      start = prevStart;
+      lastDue = due;
+    }
+    if (prevFirst !== null && prevFirst < first) first = prevFirst;
+  }
+  return [start, first];
+}
+
+/**
+ * O RELOGIO DO PEDIDO: a comanda viva que vence por ultimo. Fica fora
+ * (`null`): mesa (sessao ou DINE_IN), agendado cuja hora de preparo nao
+ * chegou, sem comanda viva, e qualquer viva sem prazo (pedido de antes da
+ * mudanca, balcao desligado) -- metade do pedido no relogio e metade fora
+ * seria um "deve estar pronto" mentiroso. A cozinha governa; o bar so sem
+ * cozinha viva (D7). E a regra de `governingClock` do servidor, provada pela
+ * fixture compartilhada (T33).
+ */
+export function clockOfOrder(
+  order: Pick<Order, "channel" | "tableSessionId" | "kitchenTickets" | "channelLink">,
+  now: number,
+): TudoClock | null {
+  if (order.tableSessionId || order.channel === "DINE_IN") return null;
+  const prepStart = parse(order.channelLink?.preparationStartAt ?? null);
+  if (prepStart !== null && prepStart > now) return null;
+  const tickets = (order.kitchenTickets ?? []).filter((ticket) => ticket.status !== "CANCELLED");
+  const timed: Array<{ ticket: KitchenTicket; dueAt: number; deadlineAt: number; bar: boolean }> = [];
+  for (const ticket of tickets) {
+    if (!LIVE_TICKETS.has(ticket.status)) continue;
+    const dueAt = parse(ticket.readyDueAt);
+    const deadlineAt = parse(ticket.readyDeadlineAt);
+    if (dueAt === null || deadlineAt === null) return null;
+    timed.push({ ticket, dueAt, deadlineAt, bar: ticketLane(ticket) === "bar" });
+  }
+  const kitchen = timed.filter((entry) => !entry.bar);
+  const governing = kitchen.length > 0 ? kitchen : timed;
+  if (governing.length === 0) return null;
+  let last = governing[0];
+  let dueAt = last.dueAt;
+  let deadlineAt = last.deadlineAt;
+  for (const entry of governing) {
+    if (entry.dueAt > last.dueAt) last = entry;
+    dueAt = Math.max(dueAt, entry.dueAt);
+    deadlineAt = Math.max(deadlineAt, entry.deadlineAt);
+  }
+  // A SUBSTITUICAO conta da entrada da comanda que ela trocou (`entryOf`).
+  const all = order.kitchenTickets ?? [];
+  const startAt = entryOf(last.ticket, all)[0] ?? last.dueAt;
+  let firstAt = startAt;
+  for (const ticket of tickets) {
+    const at = entryOf(ticket, all)[1];
+    if (at !== null && at < firstAt) firstAt = at;
+  }
+  const minMs = last.dueAt - startAt;
+  return {
+    startAt,
+    dueAt,
+    deadlineAt,
+    nearMs: Math.max(0, Math.min(NEAR_MS, minMs / 2)),
+    addedAt: startAt - firstAt >= MINUTE_MS ? startAt : null,
+    // O agendado sem folga nasce com o "deve estar pronta" na entrada.
+    noPrep: Math.abs(minMs) < MINUTE_MS,
+  };
+}
+
+/** Em que ponto do tempo o pedido esta. Na fronteira ja conta (como o servidor). */
+export function dueOf(clock: TudoClock | null, now: number): TudoDue {
+  if (!clock) return "off";
+  if (now >= clock.dueAt) return now >= clock.deadlineAt ? "overdue" : "due";
+  if (now >= clock.deadlineAt) return "recheck";
+  return clock.dueAt - now <= clock.nearMs ? "near" : "fire";
+}
+
+/**
+ * Para o que serve o toque, como o servidor decide o `readyHow`: no
+ * "deve estar pronta" ou depois, `DUE`; antes (e fora do relogio), `EARLY`.
+ */
+export function readyIntentOf(clock: TudoClock | null, now: number): ReadyConfirmIntent {
+  return clock !== null && now >= clock.dueAt ? "DUE" : "EARLY";
+}
+
+/**
+ * O cartao sobe para o grupo do topo de Preparando. Nunca com cancelamento
+ * (pelo parceiro, pedido ao parceiro ou pedido pelo cliente). No modo
+ * "kitchen" (a cozinha tem tela) so o que passou do prazo sobe (K3); no modo
+ * "clock", tambem o "deve estar pronto" (E3) e o que o entregador do
+ * parceiro ja levou (`leftEarly`: confirmar fecha a cozinha).
+ */
+export function inGroupOf(
+  card: Pick<TudoCard, "stage" | "due" | "cancelledByPartner" | "cancelRequested" | "leftEarly" | "order">,
+  mode: TudoReadyMode,
+): boolean {
+  if (card.stage !== "prep" || card.due === "off") return false;
+  if (card.cancelledByPartner || card.cancelRequested) return false;
+  if (card.order?.channelLink?.consumerCancellation?.pending) return false;
+  if (card.due === "overdue") return true;
+  return mode === "clock" && (card.due === "due" || card.leftEarly);
+}
+
+/** O fluxo do toque de confirmar, pelo canal, pela origem e por quem entrega. */
+export function readyFlowOf(input: {
+  origin?: Order["origin"] | null;
+  channel?: Order["channel"] | null;
+  tableSessionId?: string | null;
+  deliveredBy?: string | null;
+}): TudoReadyFlow {
+  if (input.tableSessionId || input.channel === "DINE_IN") return "table";
+  const partner = partnerOf(input.origin);
+  if (partner) {
+    const ifood = partner === "IFOOD";
+    if (input.channel === "DELIVERY") {
+      if (isPartnerDelivery(input.deliveredBy)) return ifood ? "ifoodCourier" : "ninetyNineCourier";
+      return ifood ? "ifoodOwn" : "ninetyNineOwn";
+    }
+    if (input.channel === "TAKEAWAY") return ifood ? "ifoodTakeaway" : "ninetyNineTakeaway";
+    return "counter";
+  }
+  if (input.origin === "PUBLIC_LINK" && input.channel === "DELIVERY") return "linkDelivery";
+  if (input.origin === "PUBLIC_LINK" && input.channel === "TAKEAWAY") return "linkTakeaway";
+  if (input.channel === "DELIVERY") return "houseDelivery";
+  if (input.channel === "TAKEAWAY") return "houseTakeaway";
+  return "counter";
+}
+
+const OWN_DELIVERY_FLOWS: ReadonlySet<TudoReadyFlow> = new Set<TudoReadyFlow>([
+  "linkDelivery",
+  "houseDelivery",
+  "ifoodOwn",
+  "ninetyNineOwn",
+]);
+
+/**
+ * Entrega com motoboy da loja: depois do pronto vai para o Despachar. Sem a
+ * corrida (`deliveryId` nulo) o cartao diz "Crie a corrida em Entregas", e o
+ * Confirmar continua.
+ */
+export function isOwnDeliveryFlow(flow: TudoReadyFlow): boolean {
+  return OWN_DELIVERY_FLOWS.has(flow);
+}
+
+/** Quem pode confirmar o pronto de cada praca (a mesma regra do servidor, por comanda viva). */
+export type ReadyAccess = { kitchen: boolean; bar: boolean };
+
+/**
+ * Por que esta pessoa nao confirma este pedido: falta a permissao da
+ * cozinha ("Quem cuida da cozinha confirma.") ou a do bar ("Quem cuida do bar
+ * confirma a bebida."). `null`: pode.
+ */
+export function confirmWhyOf(card: Pick<TudoCard, "tickets">, can: ReadyAccess): "kitchen" | "bar" | null {
+  let kitchen = false;
+  let bar = false;
+  for (const ticket of card.tickets) {
+    if (!LIVE_TICKETS.has(ticket.status)) continue;
+    if (ticketLane(ticket) === "bar") bar = true;
+    else kitchen = true;
+  }
+  if (kitchen && !can.kitchen) return "kitchen";
+  if (bar && !can.bar) return "bar";
+  return null;
+}
+
+/** As comandas vivas que a tela ve agora: o `ticketIds` do confirmar e do +5. */
+export function liveTicketIdsOf(card: Pick<TudoCard, "tickets">): string[] {
+  return card.tickets.filter((ticket) => LIVE_TICKETS.has(ticket.status)).map((ticket) => ticket.id);
+}
+
 /** Um pedido ja aceito vira cartao (ou `null` quando nao e da tela). */
-export function cardOfOrder(order: Order, now: number): TudoCard | null {
+export function cardOfOrder(
+  order: Order,
+  now: number,
+  config: TudoClockConfig = DEFAULT_READY_CLOCK,
+): TudoCard | null {
   if (order.status === "CANCELLED" || order.status === "DRAFT") return null;
   const sentAt = parse(order.sentAt) ?? parse(order.createdAt) ?? now;
   const prepStart = parse(order.channelLink?.preparationStartAt ?? null);
@@ -479,10 +863,24 @@ export function cardOfOrder(order: Order, now: number): TudoCard | null {
     delivery && delivery.courierId && COURIER_DELIVERY_STATUSES.has(delivery.status),
   );
   const partnerCancelled = column === "partnerCancelled";
+  const tickets = (order.kitchenTickets ?? []).filter((ticket) => ticket.status !== "CANCELLED");
+  /*
+   * O ENTREGADOR DO PARCEIRO JA LEVOU (DSP) COM COMANDA VIVA (15/11/2026): a
+   * coluna de Pedidos e "na rua" (`activeColumnOf` nao muda: o T14 compara so
+   * ele), mas aqui o cartao sumia com a cozinha aberta. Ele fica em
+   * Preparando ate alguem confirmar; o confirmar nao avisa o parceiro (ele ja
+   * passou do pronto). Concluido (CON) continua fora.
+   */
+  const external = order.channelLink?.externalStatus;
+  const leftEarly =
+    column === "route" &&
+    typeof external === "string" &&
+    PARTNER_LEFT.includes(external) &&
+    tickets.some((ticket) => LIVE_TICKETS.has(ticket.status));
   // Ainda na cozinha fica em Preparando, mesmo com motoboy escolhido: some de
   // la so quando fica pronto. Sem isso, quem nao ve o painel de motoboys
   // perdia o pedido (e o "Marcar pronto") da tela.
-  const cooking = column === "prep" || column === "scheduled";
+  const cooking = column === "prep" || column === "scheduled" || leftEarly;
   let stage: TudoStage;
   if (withCourier && !cooking) stage = "courier";
   else if (cooking) stage = "prep";
@@ -496,17 +894,43 @@ export function cardOfOrder(order: Order, now: number): TudoCard | null {
   const remaining = bill ? Math.max(0, bill.totalCents - bill.paidCents) : null;
   const linkMoney = linkMoneyOfOrder(order, bill);
   const table = order.session?.table ?? null;
-  const readyAt = readyAtOf(order);
+  const mark = readyMarkOf(order);
   const at =
-    stage === "ready" ? (readyAt ?? parse(order.updatedAt) ?? sentAt) : sentAt;
+    stage === "ready" ? (mark.at ?? parse(order.updatedAt) ?? sentAt) : sentAt;
+  const cancelRequested = Boolean(order.channelLink?.cancellation);
+  const customerCancelling = order.channelLink?.consumerCancellation?.pending === true;
+  // Cancelado, cancelamento pedido ou cliente pedindo: fora do relogio.
+  const clock =
+    stage === "prep" && !partnerCancelled && !cancelRequested && !customerCancelling
+      ? clockOfOrder(order, now)
+      : null;
+  const due = dueOf(clock, now);
+  // No relogio, atrasado e passar do prazo; fora dele, o "Pedido atrasado apos".
   const late =
-    stage === "prep" && !scheduledAhead && now - lateBase >= LATE_AFTER_MS;
+    stage === "prep" &&
+    (clock ? due === "overdue" : !scheduledAhead && now - lateBase >= config.lateAfterMs);
+  const next = stage === "ready" && !partnerCancelled ? nextOfReady(order) : null;
+  /*
+   * O AVISO DE PRONTO AO PARCEIRO. Onde o sistema avisa sozinho (a retirada
+   * pela varredura, o entregador do iFood pelo confirmar), o "Avisar" do
+   * cartao espera NOTIFY_WAIT_MS pelo eco do parceiro e mostra "Avisando...";
+   * depois volta o botao. O entregador da 99Food e manual (dois toques) e o
+   * cancelamento aberto segura tudo (HELD).
+   */
+  const notice = order.channelLink?.readyNotice ?? null;
+  const noticeFailed = notice !== null && NOTICE_FAILED.has(notice.status);
+  const autoNotice =
+    next === "notifyIfood" &&
+    !(order.origin === "NINETYNINE_FOOD" && order.channel === "DELIVERY") &&
+    !cancelRequested &&
+    !customerCancelling;
+  const settled = stage !== "prep";
   const name =
     order.customerName?.trim() ||
     (table ? (table.name?.trim() || table.code) : "") ||
     order.code ||
     "";
-  return {
+  const card: TudoCard = {
     key: `order:${order.id}`,
     stage,
     orderId: order.id,
@@ -538,9 +962,9 @@ export function cardOfOrder(order: Order, now: number): TudoCard | null {
     deadlineAt: null,
     scheduledFor: scheduledAhead,
     late,
-    next: stage === "ready" && !partnerCancelled ? nextOfReady(order) : null,
+    next,
     cancel: cancelPathOf(order),
-    cancelRequested: Boolean(order.channelLink?.cancellation),
+    cancelRequested,
     cancelledByPartner: partnerCancelled,
     haystack: haystackOf([
       order.customerName,
@@ -554,14 +978,48 @@ export function cardOfOrder(order: Order, now: number): TudoCard | null {
     order,
     awaiting: null,
     ticket: null,
-    tickets: (order.kitchenTickets ?? []).filter((ticket) => ticket.status !== "CANCELLED"),
+    tickets,
+    due,
+    clock,
+    inGroup: false,
+    confirmable: stage === "prep" && clock !== null,
+    flow: readyFlowOf({
+      origin: order.origin,
+      channel: order.channel,
+      tableSessionId: order.tableSessionId,
+      deliveredBy: order.channelLink?.deliveredBy ?? null,
+    }),
+    readyAt: settled ? mark.at : null,
+    readyHow: settled ? mark.how : null,
+    readyByName: settled ? mark.by : null,
+    notifyUntil:
+      autoNotice && !noticeFailed ? Math.max(at, parse(notice?.at) ?? at) + NOTIFY_WAIT_MS : null,
+    notifyFailed: next === "notifyIfood" && noticeFailed,
+    leftEarly,
   };
+  card.inGroup = inGroupOf(card, config.mode);
+  return card;
 }
 
-/** Pedido de canal esperando aceite (iFood e afins). */
+/** Os campos do pronto de quem ainda nao entrou na cozinha (Novos). */
+const NOT_COOKING = {
+  due: "off",
+  clock: null,
+  inGroup: false,
+  confirmable: false,
+  readyAt: null,
+  readyHow: null,
+  readyByName: null,
+  notifyUntil: null,
+  notifyFailed: false,
+  leftEarly: false,
+} as const;
+
+/** Pedido de canal esperando aceite (iFood, 99Food e afins). */
 export function cardOfAwaiting(order: AwaitingChannelOrder, now: number): TudoCard {
   const arrived = parse(order.partnerCreatedAt ?? null) ?? parse(order.createdAt) ?? now;
   const prepaid = order.payment ? isChannelPrepaid(order.payment) : false;
+  const partner = partnerOf(order.origin);
   return {
     key: `awaiting:${order.id}`,
     stage: "new",
@@ -589,11 +1047,12 @@ export function cardOfAwaiting(order: AwaitingChannelOrder, now: number): TudoCa
     itemsCount: order.items.reduce((sum, item) => sum + Math.max(0, item.quantity), 0),
     itemsReady: 0,
     at: arrived,
-    deadlineAt: arrived + ACCEPT_SLA_MS,
+    // O iFood cancela sozinho aos 8 min; a 99Food, aos 5 (`acceptanceSlaSecondsOf`).
+    deadlineAt: arrived + acceptanceSlaSecondsOf(order.origin, ACCEPT_SLA_MS / 1000) * 1000,
     scheduledFor: order.orderTiming === "SCHEDULED" ? (order.scheduledTo ?? null) : null,
     late: false,
     next: "accept",
-    cancel: order.origin === "IFOOD" ? { kind: "ifoodReject" } : { kind: "channelReject" },
+    cancel: partner ? { kind: "partnerReject", partner } : { kind: "channelReject" },
     cancelRequested: false,
     cancelledByPartner: false,
     haystack: haystackOf([order.customerName, order.code, order.customerPhone, order.pickupCode]),
@@ -601,6 +1060,8 @@ export function cardOfAwaiting(order: AwaitingChannelOrder, now: number): TudoCa
     awaiting: order,
     ticket: null,
     tickets: [],
+    ...NOT_COOKING,
+    flow: readyFlowOf({ origin: order.origin, channel: order.channel }),
   };
 }
 
@@ -628,6 +1089,7 @@ export function cardOfTicket(ticket: PublicOrderTicket, now: number): TudoCard {
   const linkMoney = linkMoneyOfTicket(ticket);
   const prepaid = linkMoney === "paid";
   const qty = ticket.itemsSnapshot.reduce((sum, line) => sum + Math.max(0, line.quantity), 0);
+  const channel = ticket.channel ?? "DELIVERY";
   return {
     key: `ticket:${ticket.id}`,
     stage: "new",
@@ -638,7 +1100,7 @@ export function cardOfTicket(ticket: PublicOrderTicket, now: number): TudoCard {
     deliveryVersion: null,
     courierId: null,
     source: "link",
-    kind: kindOfChannel(ticket.channel ?? "DELIVERY"),
+    kind: kindOfChannel(channel),
     code: null,
     name: ticket.customerName?.trim() || "",
     phone: ticket.customerPhone ?? null,
@@ -667,6 +1129,8 @@ export function cardOfTicket(ticket: PublicOrderTicket, now: number): TudoCard {
     awaiting: null,
     ticket,
     tickets: [],
+    ...NOT_COOKING,
+    flow: readyFlowOf({ origin: "PUBLIC_LINK", channel }),
   };
 }
 
@@ -680,6 +1144,106 @@ export type TudoBoard = {
   byKey: Map<string, TudoCard>;
 };
 
+/** O lugar que o cartao tinha no grupo antes do +5 (o relogio de antes do toque). */
+export type TudoPrepHold = { due: TudoDue; clock: TudoClock };
+
+/**
+ * O que so o aparelho sabe e muda a ordem das colunas por instantes. Cada
+ * entrada vale enquanto o gesto dura; quem cuida do tempo e o gancho do gesto.
+ */
+export type TudoBoardHints = {
+  /**
+   * O +5 segura o cartao no lugar por READY_HOLD_MS (no grupo, sem botao),
+   * mesmo que o servidor ja tenha empurrado o prazo.
+   */
+  holdPrep?: ReadonlyMap<string, TudoPrepHold>;
+  /** O recusado fica no topo do grupo enquanto a linha vermelha esta escrita. */
+  failTop?: ReadonlySet<string>;
+  /** O adiado e o primeiro do fogo enquanto o retorno dele esta escrito. */
+  snoozedFirst?: ReadonlySet<string>;
+  /** Os recem-confirmados pousam no topo de Prontos, na ordem do toque. */
+  readyTop?: readonly string[];
+  /**
+   * "Pronto" no botao (1,4 s) e "A cozinha marcou" (espec. 3.2 e E8): o
+   * cartao que JA ficou pronto segura a leitura NO LUGAR que tinha em
+   * Preparando, como copia sem botao (`confirmable` falso, `next` nulo), e so
+   * depois desliza para Prontos (ou para o bloco do motoboy). As chaves sao
+   * as do `flash` de `use-tudo-ready` (e, se a tela quiser, as esperas ja em
+   * envio). `byKey` e `byDelivery` continuam com o cartao de verdade.
+   */
+  holdReady?: ReadonlySet<string>;
+};
+
+/** O toque e o eco do servidor caem no mesmo instante; folga entre comandas do mesmo pronto. */
+const SAME_READY_MS = 2_000;
+
+/**
+ * O lugar que o cartao pronto tinha em Preparando: o relogio das comandas que
+ * acabaram de ficar prontas (o ultimo pronto, com folga), lidas como vivas. A
+ * comanda que ficou pronta antes (o pedido original de um acrescimo) ja nao
+ * governava e fica fora, como estava.
+ */
+function heldClockOf(order: Order, now: number): TudoClock | null {
+  let latest: number | null = null;
+  for (const ticket of order.kitchenTickets ?? []) {
+    const at = ticket.status === "CANCELLED" ? null : parse(ticket.readyAt);
+    if (at !== null && (latest === null || at > latest)) latest = at;
+  }
+  if (latest === null) return null;
+  const last = latest;
+  const tickets = (order.kitchenTickets ?? []).map((ticket) => {
+    const at = parse(ticket.readyAt);
+    const justReady =
+      (ticket.status === "READY" || ticket.status === "DELIVERED") && at !== null && last - at <= SAME_READY_MS;
+    return justReady ? { ...ticket, status: "IN_PREPARATION" as const } : ticket;
+  });
+  return clockOfOrder({ ...order, kitchenTickets: tickets }, now);
+}
+
+/** A copia que segura a leitura em Preparando (nunca confirma, nunca tem proximo passo). */
+function heldReadyCard(order: Order, card: TudoCard, now: number, config: TudoClockConfig): TudoCard {
+  const clock = card.cancelledByPartner || card.cancelRequested ? null : heldClockOf(order, now);
+  const due = dueOf(clock, now);
+  const held: TudoCard = {
+    ...card,
+    stage: "prep",
+    next: null,
+    clock,
+    due,
+    late: clock ? due === "overdue" : false,
+    inGroup: false,
+    confirmable: false,
+    notifyUntil: null,
+    notifyFailed: false,
+  };
+  held.inGroup = inGroupOf(held, config.mode);
+  return held;
+}
+
+/**
+ * A ORDEM DE PREPARANDO (pronto pelo tempo, espec. 2.6): o grupo primeiro
+ * (passou do prazo pelo prazo mais antigo, depois deve estar pronto por quem
+ * venceu primeiro), depois o fogo por quem vence primeiro, por ultimo quem
+ * esta fora do relogio -- pelo comparador de antes (atrasado primeiro, depois
+ * o mais antigo), com o "Pedido atrasado apos" da filial.
+ */
+function prepRank(card: TudoCard, hints: TudoBoardHints): [number, number, number, number] {
+  if (card.inGroup) {
+    const hold = hints.holdPrep?.get(card.key);
+    const due = hold ? hold.due : card.due;
+    const clock = hold ? hold.clock : card.clock;
+    const overdue = due === "overdue";
+    return [
+      0,
+      hints.failTop?.has(card.key) ? 0 : 1,
+      overdue ? 0 : 1,
+      (overdue ? clock?.deadlineAt : clock?.dueAt) ?? card.at,
+    ];
+  }
+  if (card.clock) return [1, hints.snoozedFirst?.has(card.key) ? 0 : 1, 0, card.clock.dueAt];
+  return [2, card.late ? 0 : 1, 0, card.at];
+}
+
 export function buildBoard(input: {
   orders: readonly Order[];
   awaiting: readonly AwaitingChannelOrder[];
@@ -688,11 +1252,27 @@ export function buildBoard(input: {
   /**
    * O cartao com o pouso do novo pedido ("Lancado · na cozinha", troco):
    * primeiro na coluna enquanto o pouso dura, para nunca ficar atras do
-   * "+ N pedidos" (prototipo: `S.landed` no topo; Mesa 8/43).
+   * "+ N pedidos" (prototipo: `S.landed` no topo; Mesa 8/43). Em Preparando
+   * ele fica acima do grupo.
    */
   landedKey?: string | null;
+  /** O modo e o atraso da filial; sem eles, o comportamento de antes. */
+  clock?: TudoClockConfig;
+  hints?: TudoBoardHints;
+  /**
+   * As entregas da visao de Entregas, a MESMA do bloco do motoboy. Quando ela
+   * traz a entrega do pedido, o motoboy e o status do cartao saem dela: a
+   * lista de pedidos so e relida no intervalo, e o motoboy escolhido em outro
+   * aparelho (ou pela rota de Entregas) chegava ao bloco e nao ao cartao
+   * ("Despachar · 2 livres" e "Escolha o motoboy em Despachar" com o Zeca ja
+   * escolhido; defeito T-5 de 16/11/2026). Sem ela, o que a lista diz.
+   */
+  deliveries?: ReadonlyArray<Pick<DeliveryDto, "id" | "courierId" | "status">> | null;
 }): TudoBoard {
   const { now } = input;
+  const config = input.clock ?? DEFAULT_READY_CLOCK;
+  const hints = input.hints ?? {};
+  const liveDeliveries = new Map((input.deliveries ?? []).map((delivery) => [delivery.id, delivery]));
   const novos: TudoCard[] = [];
   const prep: TudoCard[] = [];
   const ready: TudoCard[] = [];
@@ -715,19 +1295,47 @@ export function buildBoard(input: {
   for (const order of input.orders) {
     if (seen.has(order.id)) continue;
     seen.add(order.id);
-    const card = cardOfOrder(order, now);
+    let card = cardOfOrder(order, now, config);
     if (!card) continue;
+    const live = card.deliveryId ? liveDeliveries.get(card.deliveryId) : undefined;
+    if (live && (live.courierId !== card.courierId || live.status !== card.deliveryStatus)) {
+      card = { ...card, courierId: live.courierId ?? null, deliveryStatus: live.status };
+    }
+    // Segurando o lugar (+5): no grupo, sem botao, ate o gesto soltar.
+    if (card.stage === "prep" && hints.holdPrep?.has(card.key)) {
+      card = { ...card, inGroup: true, confirmable: false };
+    }
     byKey.set(card.key, card);
     if (card.deliveryId) byDelivery.set(card.deliveryId, card);
+    // Ja pronto, segurando a leitura: fica em Preparando, no lugar de antes.
+    if (card.stage !== "prep" && card.stage !== "new" && hints.holdReady?.has(card.key)) {
+      prep.push(heldReadyCard(order, card, now, config));
+      continue;
+    }
     if (card.stage === "prep") prep.push(card);
     else if (card.stage === "ready") ready.push(card);
   }
 
-  // Novos: o prazo que vence primeiro no topo. Preparando: quem esta ha mais
-  // tempo na cozinha. Prontos: quem esta pronto ha mais tempo.
+  // Novos: o prazo que vence primeiro no topo. Preparando: a ordem do pronto
+  // pelo tempo (`prepRank`). Prontos: quem esta pronto ha mais tempo.
   novos.sort((a, b) => (a.deadlineAt ?? a.at + ACCEPT_SLA_MS) - (b.deadlineAt ?? b.at + ACCEPT_SLA_MS));
-  prep.sort((a, b) => Number(b.late) - Number(a.late) || a.at - b.at);
+  const ranked = prep.map((card) => ({ card, rank: prepRank(card, hints) }));
+  ranked.sort((a, b) => {
+    for (let index = 0; index < a.rank.length; index += 1) {
+      const diff = a.rank[index] - b.rank[index];
+      if (diff !== 0) return diff;
+    }
+    return a.card.at - b.card.at;
+  });
+  prep.splice(0, prep.length, ...ranked.map((entry) => entry.card));
   ready.sort((a, b) => a.at - b.at);
+  if (hints.readyTop?.length) {
+    const top = hints.readyTop
+      .map((key) => ready.find((card) => card.key === key))
+      .filter((card): card is TudoCard => Boolean(card));
+    const rest = ready.filter((card) => !top.includes(card));
+    ready.splice(0, ready.length, ...top, ...rest);
+  }
   if (input.landedKey) {
     for (const column of [novos, prep, ready]) {
       const at = column.findIndex((card) => card.key === input.landedKey);
@@ -735,6 +1343,335 @@ export function buildBoard(input: {
     }
   }
   return { novos, prep, ready, byDelivery, byKey };
+}
+
+/* ------------------------------------------------------------------ */
+/* Pronto pelo tempo: lote, "+ N", despertador                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O "Confirmar os N" do cabecalho do grupo: so os cartoes A VISTA que esta
+ * pessoa pode confirmar (o que esta no "+ N" fica de fora). O botao so
+ * aparece com 2 ou mais.
+ */
+export function visibleBatch(
+  cards: readonly TudoCard[],
+  hidden: ReadonlySet<string>,
+  can: ReadyAccess,
+): TudoCard[] {
+  return cards.filter(
+    (card) => card.inGroup && card.confirmable && !hidden.has(card.key) && confirmWhyOf(card, can) === null,
+  );
+}
+
+/** O "+ N" de Preparando: quantos do grupo e quantos do resto ficaram escondidos. */
+export function hiddenSplit(
+  cards: readonly TudoCard[],
+  hidden: ReadonlySet<string>,
+): { group: number; rest: number } {
+  let group = 0;
+  let rest = 0;
+  for (const card of cards) {
+    if (!hidden.has(card.key)) continue;
+    if (card.inGroup) group += 1;
+    else rest += 1;
+  }
+  return { group, rest };
+}
+
+export type SelectionConfirm = {
+  /** "Confirmar pronto (N)": todos devem estar prontos e a pessoa confirma todos. */
+  confirm: boolean;
+  /** Fogo misturado: "So pedidos que ja deram o tempo se confirmam juntos." */
+  why: "notDue" | null;
+};
+
+/** O confirmar da selecao (a barra do Selecionar). `selectionActions` nao muda. */
+export function selectionConfirm(cards: readonly TudoCard[], can: ReadyAccess): SelectionConfirm {
+  if (cards.length === 0) return { confirm: false, why: null };
+  const ok = (card: TudoCard) => card.inGroup && card.confirmable && confirmWhyOf(card, can) === null;
+  if (cards.every(ok)) return { confirm: true, why: null };
+  const mixedWithFire =
+    cards.every((card) => card.stage === "prep" && card.confirmable) &&
+    cards.some((card) => card.inGroup) &&
+    cards.some((card) => !card.inGroup);
+  return { confirm: false, why: mixedWithFire ? "notDue" : null };
+}
+
+/**
+ * As entregas da loja que esperam a confirmacao do pronto: a secao "Falta
+ * confirmar o pronto (N)" do Despachar (so informativa, sem botao) e o
+ * "N a confirmar" do motoboy livre na loja. Quem ja tem motoboy esta no
+ * bloco dele.
+ */
+export function awaitingOwnDelivery(cards: readonly TudoCard[]): TudoCard[] {
+  return cards.filter(
+    (card) =>
+      card.stage === "prep" &&
+      card.inGroup &&
+      card.deliveryId !== null &&
+      card.courierId === null &&
+      isOwnDeliveryFlow(card.flow),
+  );
+}
+
+/** O que a parada do motoboy diz da cozinha. */
+export type StopReadiness = "ready" | "due" | "cooking" | "unknown";
+
+export function stopReadinessOf(stop: Pick<CourierStop, "card" | "delivery">): StopReadiness {
+  const card = stop.card;
+  if (!card) return stop.delivery.kitchenState === "READY" ? "ready" : "unknown";
+  if (card.stage !== "prep") return "ready";
+  return card.due === "due" || card.due === "overdue" ? "due" : "cooking";
+}
+
+/**
+ * O "Despachar N" do motoboy com fila: so o que a cozinha ja deu pronto.
+ * O "deve estar pronto" nunca sai antes do toque.
+ */
+export function readyQueueCount(stops: readonly CourierStop[]): number {
+  return stops.filter((stop) => !stop.done && stopReadinessOf(stop) === "ready").length;
+}
+
+/**
+ * O despertador: o proximo instante em que algum cartao muda sozinho
+ * (chegando, deve estar pronto, passou do prazo, atrasado fora do relogio,
+ * fim do "Avisando..."). `null` quando nada muda.
+ */
+export function nextClockChangeAt(
+  cards: Iterable<TudoCard>,
+  now: number,
+  config: TudoClockConfig = DEFAULT_READY_CLOCK,
+): number | null {
+  let next: number | null = null;
+  const take = (at: number | null) => {
+    if (at !== null && at > now && (next === null || at < next)) next = at;
+  };
+  for (const card of cards) {
+    if (card.stage === "prep" && card.clock) {
+      take(card.clock.dueAt - card.clock.nearMs);
+      take(card.clock.dueAt);
+      take(card.clock.deadlineAt);
+    } else if (card.stage === "prep") {
+      take(card.scheduledFor ? parse(card.scheduledFor) : card.at + config.lateAfterMs);
+    } else if (card.stage === "ready") {
+      take(card.notifyUntil);
+    }
+  }
+  return next;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pronto pelo tempo: a espera de 5 s antes de gravar                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A ESPERA, COPIADA DE PROPOSITO DO KDS (`kds/kds-pending.ts`, 15/11/2026).
+ * Importa-la traria o modulo do KDS para o pedaco da Tela de Tudo; a copia
+ * tem as mesmas regras (5 s; hora do envio absoluta; depois de um F5 conta o
+ * que faltava; quem volta em ate 2 min ainda envia; passou disso, descarta e
+ * avisa) e `lib/tudo-model.test.mjs` compara as duas respostas (T27).
+ *
+ * A diferenca: aqui a espera e por PEDIDO (o confirmar leva todas as
+ * comandas vivas), e o envelope e por conta, filial e pessoa -- outra pessoa
+ * no mesmo aparelho descarta o que nao e dela.
+ */
+
+export type ReadyPendingEntry = {
+  orderId: string;
+  /** As comandas vivas que a tela via no toque. */
+  ticketIds: string[];
+  intent: ReadyConfirmIntent;
+  via: ReadyConfirmVia;
+  /** Epoch ms do fim da espera (absoluto). */
+  commitAt: number;
+  /** A chave do gesto: o reenvio do mesmo gesto usa a mesma. */
+  idempotencyKey: string;
+};
+
+/**
+ * A MARCA DO DESFEITO (H1-4, 16/11/2026). Outra aba do mesmo navegador que
+ * recarregou (ou abriu) no meio da espera restaura a espera guardada e a
+ * conta sozinha; o Desfazer da aba que tocou so tirava a espera dela. A marca
+ * fica no envelope ate a carencia acabar, e toda aba que segura aquela chave
+ * desiste dela em vez de enviar.
+ */
+export type ReadyUndoneMark = {
+  /** A chave do gesto desfeito. */
+  idempotencyKey: string;
+  /** O fim da espera desfeita: a marca vale ate a carencia depois dele. */
+  commitAt: number;
+};
+
+type ReadyPendingEnvelope = {
+  version: 1;
+  scope: string;
+  entries: ReadyPendingEntry[];
+  /** So quando ha marca: sem ela o envelope e o mesmo de antes. */
+  undone?: ReadyUndoneMark[];
+};
+
+const READY_INTENTS: ReadonlySet<string> = new Set(["DUE", "EARLY"]);
+const READY_VIAS: ReadonlySet<string> = new Set(["card", "batch", "selection", "sheet", "thumb"]);
+/** O teto de comandas do confirmar (`READY_TICKET_IDS_MAX` do servidor). */
+const READY_TICKETS_MAX = 20;
+
+/** O escopo do envelope: conta, filial e pessoa. */
+export function readyPendingScope(tenantId: string, branchId: string, userId: string): string {
+  return `${tenantId}:${branchId}:${userId}`;
+}
+
+export function readyPendingKey(scope: string): string {
+  return `tudo-ready-pending-v1:${scope}`;
+}
+
+export function serializeReadyPending(
+  scope: string,
+  entries: readonly ReadyPendingEntry[],
+  undone: readonly ReadyUndoneMark[] = [],
+): string {
+  const envelope: ReadyPendingEnvelope = {
+    version: 1,
+    scope,
+    entries: entries.map((entry) => ({
+      orderId: entry.orderId,
+      ticketIds: [...entry.ticketIds],
+      intent: entry.intent,
+      via: entry.via,
+      commitAt: entry.commitAt,
+      idempotencyKey: entry.idempotencyKey,
+    })),
+  };
+  if (undone.length > 0) {
+    envelope.undone = undone.map((mark) => ({ idempotencyKey: mark.idempotencyKey, commitAt: mark.commitAt }));
+  }
+  return JSON.stringify(envelope);
+}
+
+/** As marcas do desfeito guardadas, com a mesma desconfianca da espera. */
+export function parseReadyUndone(raw: string | null, scope: string): ReadyUndoneMark[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object") return [];
+  const envelope = parsed as Partial<ReadyPendingEnvelope>;
+  if (envelope.version !== 1 || envelope.scope !== scope) return [];
+  if (!Array.isArray(envelope.undone)) return [];
+  const seen = new Set<string>();
+  const marks: ReadyUndoneMark[] = [];
+  for (const candidate of envelope.undone) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const mark = candidate as Partial<ReadyUndoneMark>;
+    if (!isText(mark.idempotencyKey) || seen.has(mark.idempotencyKey)) continue;
+    if (typeof mark.commitAt !== "number" || !Number.isFinite(mark.commitAt)) continue;
+    seen.add(mark.idempotencyKey);
+    marks.push({ idempotencyKey: mark.idempotencyKey, commitAt: mark.commitAt });
+  }
+  return marks;
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+/**
+ * Le o que foi guardado, com desconfianca (o armazenamento e editavel): cada
+ * entrada precisa ter a forma exata, e o envelope de outra pessoa, filial ou
+ * versao e descartado inteiro.
+ */
+export function parseReadyPending(raw: string | null, scope: string): ReadyPendingEntry[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object") return [];
+  const envelope = parsed as Partial<ReadyPendingEnvelope>;
+  if (envelope.version !== 1 || envelope.scope !== scope) return [];
+  if (!Array.isArray(envelope.entries)) return [];
+  const seen = new Set<string>();
+  const entries: ReadyPendingEntry[] = [];
+  for (const candidate of envelope.entries) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const entry = candidate as Partial<ReadyPendingEntry>;
+    if (!isText(entry.orderId) || seen.has(entry.orderId)) continue;
+    const ids = entry.ticketIds;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > READY_TICKETS_MAX) continue;
+    if (!ids.every(isText)) continue;
+    if (typeof entry.intent !== "string" || !READY_INTENTS.has(entry.intent)) continue;
+    if (typeof entry.via !== "string" || !READY_VIAS.has(entry.via)) continue;
+    if (typeof entry.commitAt !== "number" || !Number.isFinite(entry.commitAt)) continue;
+    if (!isText(entry.idempotencyKey)) continue;
+    seen.add(entry.orderId);
+    entries.push({
+      orderId: entry.orderId,
+      ticketIds: [...ids],
+      intent: entry.intent,
+      via: entry.via,
+      commitAt: entry.commitAt,
+      idempotencyKey: entry.idempotencyKey,
+    });
+  }
+  return entries;
+}
+
+export type ReadyRestorePlan = {
+  /** Espera ainda aberta: volta a contar o tempo que falta. */
+  rearm: ReadyPendingEntry[];
+  /** A espera venceu durante o recarregamento, dentro da carencia: envia agora. */
+  commitNow: ReadyPendingEntry[];
+  /** Passou da carencia: descartado, e o cartao avisa. */
+  expired: ReadyPendingEntry[];
+  /** O pedido sumiu, ficou pronto por outro caminho ou foi cancelado: nada a fazer. */
+  dropped: ReadyPendingEntry[];
+};
+
+/**
+ * O destino de cada espera guardada contra o quadro que acabou de chegar. So
+ * o pedido ainda em Preparando, no relogio e sem cancelamento e reenviado
+ * (`confirmable`, sem olhar o +5 segurando o lugar); o resto e de outro
+ * caminho, e reenviar seria uma recusa (ou um pronto que ninguem pediu).
+ */
+export function planReadyRestore(
+  entries: readonly ReadyPendingEntry[],
+  cards: ReadonlyArray<Pick<TudoCard, "orderId" | "stage" | "clock">>,
+  now: number,
+  graceMs: number = READY_RESTORE_GRACE_MS,
+): ReadyRestorePlan {
+  const alive = new Set<string>();
+  for (const card of cards) {
+    if (card.orderId && card.stage === "prep" && card.clock !== null) alive.add(card.orderId);
+  }
+  const plan: ReadyRestorePlan = { rearm: [], commitNow: [], expired: [], dropped: [] };
+  for (const entry of entries) {
+    if (!alive.has(entry.orderId)) plan.dropped.push(entry);
+    else if (entry.commitAt > now) plan.rearm.push(entry);
+    else if (now - entry.commitAt <= graceMs) plan.commitNow.push(entry);
+    else plan.expired.push(entry);
+  }
+  return plan;
+}
+
+/**
+ * Quanto da espera ainda resta, para o pavio e o "Desfazer (4s)".
+ * `fraction` e 1 no inicio e 0 no fim; nunca sai de [0, 1].
+ */
+export function readyUndoProgress(
+  pending: { commitAt: number },
+  now: number,
+  windowMs: number = READY_UNDO_WINDOW_MS,
+): { secondsLeft: number; fraction: number } {
+  const remaining = Math.max(0, pending.commitAt - now);
+  return {
+    secondsLeft: Math.ceil(remaining / 1000),
+    fraction: Math.min(1, remaining / windowMs),
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -936,7 +1873,7 @@ export type SelectionActions = {
   swap: boolean;
   remove: boolean;
   cancel: boolean;
-  /** Por que o cancelar em lote nao vale (iFood vai um por vez). */
+  /** Por que o cancelar em lote nao vale (iFood e 99Food vao um por vez). */
   cancelWhy: "ifoodMany" | "blocked" | null;
 };
 
@@ -965,8 +1902,9 @@ export function selectionActions(
   const withCourier = (card: TudoCard) =>
     Boolean(card.courierId) &&
     (card.deliveryStatus === "ASSIGNED" || card.deliveryStatus === "DISPATCHED");
-  const ifoodCount = cards.filter(
-    (card) => card.cancel.kind === "ifoodReject" || card.cancel.kind === "ifoodCancel",
+  // O motivo vem da lista do parceiro, um pedido por vez.
+  const partnerCount = cards.filter(
+    (card) => card.cancel.kind === "partnerReject" || card.cancel.kind === "partnerCancel",
   ).length;
   const blocked = cards.some(
     (card) =>
@@ -974,7 +1912,7 @@ export function selectionActions(
       card.cancel.kind === "table" ||
       card.cancel.kind === "leftStore",
   );
-  const cancelWhy = blocked ? "blocked" : ifoodCount > 0 && cards.length > 1 ? "ifoodMany" : null;
+  const cancelWhy = blocked ? "blocked" : partnerCount > 0 && cards.length > 1 ? "ifoodMany" : null;
   return {
     accept: access.accept && all((card) => card.stage === "new"),
     dispatch:

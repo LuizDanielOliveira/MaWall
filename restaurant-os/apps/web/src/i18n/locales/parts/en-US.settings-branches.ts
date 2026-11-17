@@ -199,8 +199,15 @@ export default {
         "Late and critical thresholds",
         "After how many minutes should an order stand out?",
         "Applies to production time indicators at this branch.",
-        "Set when an order becomes late and when it receives critical emphasis.",
+        "Set when an order becomes late and when it receives critical emphasis. Delivery and takeaway use the store prep time.",
         "The critical threshold must be at least the late threshold. These indicators draw attention without changing order status.",
+      ),
+      ready: panel(
+        "Order ready",
+        "Who says the order is ready?",
+        "Applies to the Everything screen and the kitchen screen at this branch.",
+        "Choose whether the kitchen taps Ready on its screen or the store prep time reminds you and you confirm.",
+        "Nothing tells the customer, iFood or 99Food before the confirmation tap. The time only reminds.",
       ),
       flow: panel(
         "KDS stages",

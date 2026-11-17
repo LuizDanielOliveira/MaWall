@@ -10,6 +10,8 @@
  * model só a partir do evento (sem reler tabelas mutáveis). Por isso item.added
  * carrega quantidade/preço, e sent carrega o status resultante.
  */
+import type { ReadyHow } from '../kitchen/ready-clock';
+
 export const ORDER_AGGREGATE_TYPE = 'Order';
 
 export const OrderEventType = {
@@ -65,6 +67,11 @@ export interface OrderSentItem {
   productId?: string | null;
   // Tempo de preparo do produto (min) no momento do envio — base do prazo.
   prepMinutes?: number | null;
+  // Pronto pelo tempo (15/11/2026): o item nasceu numa comanda com relogio
+  // (`KitchenTicket.readyDeadlineAt`). Entao `prepMinutes` e o prazo da loja
+  // congelado na comanda, em minutos desde o envio, e nao o tempo do produto.
+  // Ausente nos eventos de antes e nos itens fora do relogio.
+  readyClock?: true;
 }
 
 export interface OrderSentPayload {
@@ -85,6 +92,9 @@ export interface OrderItemsBatchStatusPayload {
   orderId: string;
   orderItemIds: string[];
   status: string;
+  // Pronto pelo tempo: como o pronto foi dado (so em order.item.ready).
+  // Ausente nos eventos de antes.
+  readyHow?: ReadyHow;
 }
 
 export interface OrderStatusChangedPayload {

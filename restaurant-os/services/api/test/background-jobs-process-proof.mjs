@@ -127,6 +127,11 @@ try {
     ticketId: canaryTicketId,
     runId,
   });
+  const readyOverdueCanary = await seedReadyOverdueCanary(
+    testClient,
+    databaseSchema,
+    { tenantId: canaryTenantId, branchId: canaryBranchId, runId },
+  );
 
   for (const [lane, queueName] of Object.entries(LANE_QUEUE_NAMES)) {
     queues.set(
@@ -324,6 +329,33 @@ try {
   );
   assertExecutedCounters(phantomRecovery, ['branches', 'expired', 'failed']);
 
+  // O VIGIA DO PRONTO VENCIDO (pronto pelo tempo, 15/11/2026). O job roda no
+  // worker critico de verdade, dentro do escopo de sistema do processor: um
+  // nome fora de `BACKGROUND_SYSTEM_SCOPE_SUBJECTS` lancaria
+  // SYSTEM_SCOPE_SUBJECT_NOT_ALLOWLISTED e o ciclo cairia na DLQ (attempts 1).
+  // A canaria e um pedido com o prazo vencido ha 10 min: o vigia abre UM
+  // aviso e nao toca no status do pedido nem da comanda.
+  const readyOverdue = await runReadyOverdueCycle(
+    criticalQueue,
+    criticalEvents,
+    manualSlotBase + 10_000,
+  );
+  assertExecutedCounters(readyOverdue, [
+    'elected',
+    'openAlerts',
+    'raised',
+    'updated',
+    'unchanged',
+    'resolved',
+    'skippedLocked',
+    'failedBranches',
+  ]);
+  const readyOverdueState = await assertReadyOverdueCanary(
+    testClient,
+    databaseSchema,
+    readyOverdueCanary,
+  );
+
   const outbound = await enqueueManualCycle(
     outboundQueue,
     outboundEvents,
@@ -385,6 +417,12 @@ try {
         job: phantomRecovery.name,
         attemptsStarted: phantomRecovery.attemptsStarted,
         detail: phantomRecovery.returnvalue.detail,
+      },
+      readyOverdue: {
+        lane: 'critical',
+        job: readyOverdue.name,
+        detail: readyOverdue.returnvalue.detail,
+        canary: readyOverdueState,
       },
       outbound: {
         lane: 'outbound',
@@ -597,6 +635,218 @@ async function seedExpiredPublicOrderCanary(
   );
 }
 
+/**
+ * A CANARIA DO VIGIA DO PRONTO VENCIDO: uma praca de cozinha, um pedido de
+ * retirada em preparo e uma comanda viva com o relogio congelado, o prazo da
+ * loja vencido ha 10 min. Os instantes sao gravados em UTC sem fuso, como o
+ * Prisma grava `DateTime` (`timestamp(3)`), para nao depender do fuso da
+ * sessao do Postgres.
+ */
+async function seedReadyOverdueCanary(
+  client,
+  databaseSchema,
+  { tenantId, branchId, runId: seedRunId },
+) {
+  const stationId = `job01-station-${seedRunId}`;
+  const orderId = `job01-order-${seedRunId}`;
+  const kitchenTicketId = `job01-kitchen-ticket-${seedRunId}`;
+  await client.query(
+    `INSERT INTO "${databaseSchema}"."KitchenStation"
+      ("id", "tenantId", "branchId", "name", "type", "updatedAt")
+     VALUES ($1, $2, $3, 'JOB-01 cozinha', 'KITCHEN', CURRENT_TIMESTAMP)`,
+    [stationId, tenantId, branchId],
+  );
+  await client.query(
+    `INSERT INTO "${databaseSchema}"."Order" (
+      "id", "tenantId", "branchId", "channel", "status", "code",
+      "customerName", "createdBy", "sentAt", "createdAt", "updatedAt"
+    ) VALUES (
+      $1, $2, $3, 'TAKEAWAY', 'IN_PREPARATION', 'JOB01',
+      'Canary JOB-01', 'job01-canary',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '70 minutes',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '70 minutes',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '70 minutes'
+    )`,
+    [orderId, tenantId, branchId],
+  );
+  await client.query(
+    `INSERT INTO "${databaseSchema}"."KitchenTicket" (
+      "id", "tenantId", "branchId", "orderId", "kitchenStationId", "status",
+      "startedAt", "readyDueAt", "readyDeadlineAt", "createdAt", "updatedAt"
+    ) VALUES (
+      $1, $2, $3, $4, $5, 'IN_PREPARATION',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '70 minutes',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '30 minutes',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '10 minutes',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '70 minutes',
+      (now() AT TIME ZONE 'UTC') - INTERVAL '70 minutes'
+    )`,
+    [kitchenTicketId, tenantId, branchId, orderId, stationId],
+  );
+  const before = await readReadyOverdueCanaryRows(client, databaseSchema, {
+    orderId,
+    kitchenTicketId,
+  });
+  return { orderId, kitchenTicketId, before };
+}
+
+async function readReadyOverdueCanaryRows(
+  client,
+  databaseSchema,
+  { orderId, kitchenTicketId },
+) {
+  const order = await client.query(
+    `SELECT "status", "updatedAt" FROM "${databaseSchema}"."Order" WHERE "id" = $1`,
+    [orderId],
+  );
+  const ticket = await client.query(
+    `SELECT "status", "readyAt", "readyHow", "updatedAt"
+       FROM "${databaseSchema}"."KitchenTicket" WHERE "id" = $1`,
+    [kitchenTicketId],
+  );
+  const orderRow = order.rows[0];
+  const ticketRow = ticket.rows[0];
+  if (!orderRow || !ticketRow) {
+    throw new Error('Ready overdue canary rows are missing');
+  }
+  return {
+    orderStatus: String(orderRow.status),
+    orderUpdatedAt: new Date(orderRow.updatedAt).toISOString(),
+    ticketStatus: String(ticketRow.status),
+    ticketReadyAt: ticketRow.readyAt
+      ? new Date(ticketRow.readyAt).toISOString()
+      : null,
+    ticketReadyHow: ticketRow.readyHow ?? null,
+    ticketUpdatedAt: new Date(ticketRow.updatedAt).toISOString(),
+  };
+}
+
+/**
+ * Exatamente UM aviso aberto para a canaria, e o pedido e a comanda como
+ * nasceram: o vigia so avisa, nunca escreve status.
+ */
+async function assertReadyOverdueCanary(client, databaseSchema, canary) {
+  const alerts = await client.query(
+    `SELECT "status", "severity", "entity"
+       FROM "${databaseSchema}"."OperationalAlert"
+      WHERE "type" = 'ORDER_READY_OVERDUE' AND "entityId" = $1`,
+    [canary.orderId],
+  );
+  if (alerts.rows.length !== 1 || alerts.rows[0].status !== 'OPEN') {
+    throw new Error(
+      `Ready overdue canary expected one OPEN alert, got ${JSON.stringify(alerts.rows)}`,
+    );
+  }
+  const after = await readReadyOverdueCanaryRows(client, databaseSchema, {
+    orderId: canary.orderId,
+    kitchenTicketId: canary.kitchenTicketId,
+  });
+  if (JSON.stringify(after) !== JSON.stringify(canary.before)) {
+    throw new Error(
+      `Ready overdue watch wrote production state: ${JSON.stringify({
+        before: canary.before,
+        after,
+      })}`,
+    );
+  }
+  return {
+    alertStatus: String(alerts.rows[0].status),
+    alertSeverity: String(alerts.rows[0].severity),
+    alertEntity: String(alerts.rows[0].entity),
+    orderStatus: after.orderStatus,
+    ticketStatus: after.ticketStatus,
+  };
+}
+
+/**
+ * Um ciclo manual do vigia na lane critica, ate ele EXECUTAR. O agendador da
+ * API tambem roda o vigia a cada 30 s, e o ciclo que encontra a lease na mao
+ * dele conclui como `lease-held`: tenta de novo. Qualquer outro desfecho, ou
+ * uma falha (que com `attempts: 1` e DLQ), reprova na hora.
+ */
+async function runReadyOverdueCycle(observedQueue, events, scheduledAtBase) {
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    const jobId = `process-proof-kitchen-ready-overdue-${attempt}-${runId.slice(0, 12)}`;
+    const settled = waitForSettledJob(observedQueue, events, jobId);
+    await observedQueue.add(
+      'kitchen.ready-overdue.scan',
+      {
+        schemaVersion: 2,
+        source: 'manual-redrive',
+        scheduledAt: new Date(scheduledAtBase + attempt * 1_000).toISOString(),
+      },
+      {
+        jobId,
+        attempts: 1,
+        removeOnComplete: false,
+        removeOnFail: false,
+      },
+    );
+    const completed = await withTimeout(
+      settled,
+      PHASE_TIMEOUT_MS,
+      'worker consumption of kitchen.ready-overdue.scan',
+    );
+    if (completed.returnvalue?.executed === true) return completed;
+    if (completed.returnvalue?.reason !== 'lease-held') {
+      throw new Error(
+        `kitchen.ready-overdue.scan did not execute: ${JSON.stringify(completed.returnvalue)}`,
+      );
+    }
+    await delay(500);
+  }
+  throw new Error(
+    'kitchen.ready-overdue.scan stayed lease-held across five manual cycles',
+  );
+}
+
+/** Concluido resolve; FALHOU (o caminho da DLQ) rejeita com o motivo. */
+function waitForSettledJob(observedQueue, events, jobId) {
+  return new Promise((resolve, reject) => {
+    const onCompleted = async ({ jobId: completedId }) => {
+      if (completedId !== jobId) return;
+      try {
+        const job = await observedQueue.getJob(jobId);
+        if (!job) {
+          throw new Error(`Completed BullMQ job ${jobId} was not retained`);
+        }
+        cleanup();
+        resolve({
+          name: job.name,
+          id: job.id,
+          data: job.data,
+          returnvalue: job.returnvalue,
+          attemptsStarted: job.attemptsStarted,
+        });
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    };
+    const onFailed = ({ jobId: failedId, failedReason }) => {
+      if (failedId !== jobId) return;
+      cleanup();
+      reject(
+        new Error(
+          `${jobId} failed (dead letter path): ${String(failedReason ?? '').slice(0, 200)}`,
+        ),
+      );
+    };
+    const onError = (error) => {
+      cleanup();
+      reject(error);
+    };
+    const cleanup = () => {
+      events.off('completed', onCompleted);
+      events.off('failed', onFailed);
+      events.off('error', onError);
+    };
+    events.on('completed', onCompleted);
+    events.on('failed', onFailed);
+    events.on('error', onError);
+  });
+}
+
 async function waitForExpiredPublicOrderCanary(
   client,
   databaseSchema,
@@ -662,6 +912,10 @@ function processEnvironment(databaseUrl, redis) {
     DEADLINE_MONITOR_INTERVAL_MS: '500',
     PUBLIC_ORDER_EXPIRY_ENABLED: 'true',
     PUBLIC_ORDER_EXPIRY_INTERVAL_MS: '30000',
+    // O vigia do pronto vencido roda no perfil de producao (cadencia real de
+    // 30 s); a prova enfileira um ciclo manual e exige que ele execute.
+    READY_OVERDUE_SCAN_ENABLED: 'true',
+    READY_OVERDUE_SCAN_INTERVAL_MS: '30000',
     REALTIME_REDIS_ADAPTER_ENABLED: 'true',
     REALTIME_REDIS_EMITTER_ENABLED: 'true',
     OUTBOX_RELAY_ENABLED: 'false',

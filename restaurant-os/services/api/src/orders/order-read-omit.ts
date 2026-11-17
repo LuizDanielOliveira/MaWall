@@ -28,6 +28,22 @@ export const ORDER_ITEM_OMIT = {
 export const KITCHEN_STATION_OMIT = { searchFolded: true } as const;
 
 /*
+ * A COMANDA NAS LEITURAS DE PEDIDO, COZINHA E BAR (pronto pelo tempo,
+ * 15/11/2026). As telas leem o relogio (`readyDueAt`, `readyDeadlineAt`) e como
+ * o pronto foi dado (`readyHow`). Ficam fora:
+ *  - `readyById`: o id de quem deu o pronto. A tela recebe so `readyByName`,
+ *    resolvido na leitura cruzando com `User` da mesma conta;
+ *  - `readySnoozedAt` e `readySnoozedFromAt`: a memoria do desfazer do +5, que
+ *    so o servidor usa (o "confere em N min" sai de `readyDueAt >
+ *    readyDeadlineAt`).
+ */
+export const KITCHEN_TICKET_READ_OMIT = {
+  readyById: true,
+  readySnoozedAt: true,
+  readySnoozedFromAt: true,
+} as const;
+
+/*
  * SO NA LISTA DE PEDIDOS, alem do que esta acima: a lista repete o produto em
  * cada item e a mesa em cada pedido, e as linhas da lista so pintam nome,
  * tempo de preparo, praca, preco e foto. Chaves de escopo, ordenacao do

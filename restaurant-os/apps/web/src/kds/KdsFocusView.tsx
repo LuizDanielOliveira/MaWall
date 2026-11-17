@@ -90,6 +90,20 @@ type KdsFocusViewProps = {
 /** A SEGUIR keeps its count across content changes (no FILA row remounts). */
 const FOCUS_WARM_BOXES = ["next"] as const;
 
+/*
+ * O AVISO AO PARCEIRO COM O ARTIGO DELE (15/11/2026): "Avisar a 99Food" e
+ * "99Food avisada", pela fonte do pedido. Fora da 99Food e a chave de sempre:
+ * o iFood le exatamente as frases de antes. O mesmo em `KdsPassView`.
+ */
+function passNoticeKey(
+  source: KdsPassOrder["source"],
+  key: "channelReady" | "channelReadyDone",
+): string {
+  return source === "ninetyNineFood"
+    ? `kds.pass.ninetyNineFood.${key}`
+    : `kds.pass.${key}`;
+}
+
 function px(value: string): number {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -611,7 +625,8 @@ function FocusQueueRow({
         >
           <Undo2 size={15} aria-hidden="true" />
           {t("kds.card.undoReady", {
-            seconds: undoProgress(pending, now).secondsLeft,
+            // O desfazer e do aparelho; `now` e a hora do servidor (H3a-1).
+            seconds: undoProgress(pending, Date.now()).secondsLeft,
           })}
         </button>
       ) : (
@@ -753,10 +768,10 @@ function FocusPassOrder({
               >
                 <BellRing size={16} aria-hidden="true" />
                 {signalled
-                  ? kdsPartnerTranslator(t, order.source)("kds.pass.channelReadyDone")
+                  ? t(passNoticeKey(order.source, "channelReadyDone"))
                   : signalling
-                    ? kdsPartnerTranslator(t, order.source)("kds.pass.channelReadySending")
-                    : kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")}
+                    ? t("kds.pass.channelReadySending")
+                    : t(passNoticeKey(order.source, "channelReady"))}
               </button>
             )}
             {/* Homologacao do iFood, 11/09/2026: o pedido 6374 chegou aqui com
@@ -773,12 +788,12 @@ function FocusPassOrder({
                 onClick={() => onRelease(order)}
               >
                 <PackageCheck size={16} aria-hidden="true" />
-                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release))}
+                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "card", order.source))}
               </button>
             ) : (
               <span className="kds-pass-awaiting" role="status">
                 <CheckCircle2 size={14} aria-hidden="true" />
-                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release))}
+                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "card", order.source))}
               </span>
             )}
           </>

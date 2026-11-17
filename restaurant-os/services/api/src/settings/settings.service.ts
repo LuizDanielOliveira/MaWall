@@ -18,6 +18,20 @@ type EffectiveBranchSettings = BranchSettings & {
   locale: string;
 };
 
+/**
+ * Os campos desta tela que o relogio do pronto le (`GET /kitchen/ready-clock`).
+ * Quando um deles MUDA, sai tambem `kitchen.ready_clock.updated`: o
+ * `settings.updated` so chega a quem tem `settings.view`, e a Cozinha e o Bar
+ * nao tem. O `kitchen.*` vai para a sala da filial inteira e nao leva dado
+ * pessoal (so os nomes dos campos).
+ */
+const READY_CLOCK_SETTING_FIELDS = [
+  'readyAuthority',
+  'readyClockCounter',
+  'readyOverdueAlert',
+  'lateOrderThresholdMinutes',
+] as const;
+
 @Injectable()
 export class SettingsService {
   constructor(
@@ -122,6 +136,13 @@ export class SettingsService {
         WHERE "tenantId" = ${user.tenantId} AND "branchId" = ${branchId}
         FOR UPDATE
       `);
+      // FOR NO KEY UPDATE, e nao FOR UPDATE (16/11/2026): o recibo
+      // `IdempotencyKey` deste comando, e o de outro em curso, nascem na mesma
+      // transacao com FK para Branch e seguram FOR KEY SHARE na filial. O
+      // FOR UPDATE colidia com esse KEY SHARE: dois PATCH (ou PATCH e PUT da
+      // Loja) fechavam o ciclo com a linha de BranchSettings e um levava 40P01
+      // (500). Este modo ainda serializa quem grava a filial, e nenhuma escrita
+      // daqui muda a chave dela.
       const rows = await tx.$queryRaw<
         Array<{
           id: string;
@@ -134,7 +155,7 @@ export class SettingsService {
         SELECT "id", "tenantId", "timezone", "currency", "locale"
         FROM "Branch"
         WHERE "tenantId" = ${user.tenantId} AND "id" = ${branchId}
-        FOR UPDATE
+        FOR NO KEY UPDATE
       `);
       const branch = rows[0];
       if (!branch) {
@@ -200,16 +221,29 @@ export class SettingsService {
         after: this.toJson(this.subset(composite, changedFields)),
         metadata: this.toJson({ changedFields }),
       });
-      return composite;
+      const readyClockChanged = READY_CLOCK_SETTING_FIELDS.filter(
+        (field) =>
+          changedFields.includes(field) && current[field] !== composite[field],
+      );
+      return { composite, readyClockChanged };
     });
 
+    // Depois do commit: quem recebe e rele nunca le o valor antigo.
     this.realtimeService.emitToBranch(
       user.tenantId,
       branchId,
       'settings.updated',
       { changedFields },
     );
-    return updated;
+    if (updated.readyClockChanged.length > 0) {
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'kitchen.ready_clock.updated',
+        { changedFields: updated.readyClockChanged },
+      );
+    }
+    return updated.composite;
   }
 
   private validateSettings(

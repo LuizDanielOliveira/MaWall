@@ -33,22 +33,33 @@ import {
 import { NINETYNINE_FOOD_DELIVERED_BY } from '../../orders/channel-origin';
 
 /**
- * Adapter da 99Food (plataforma aberta DiDi Food) — ETAPA 2 de 4.
+ * Adapter da 99Food (plataforma aberta DiDi Food).
  *
- * O QUE ELE FAZ HOJE: autentica o webhook, transforma `orderNew` e os eventos
- * de status em registro canonico de pedido (ESPELHO), mantem o `auth_token`
- * por loja e sabe mandar confirmar, cancelar, pronto e entregue.
+ * O QUE ELE FAZ: autentica o webhook, transforma `orderNew` e os eventos de
+ * status em registro canonico de pedido, mantem o `auth_token` por loja e
+ * sabe mandar confirmar, cancelar, pronto e entregue.
  *
- * O QUE ELE NAO FAZ, de proposito: o pedido da 99Food ainda NAO vira venda
- * (comanda, estoque, conta). A materializacao do kernel grava origem iFood
- * fixa e le campos do iFood; ligar isso para um segundo canal e a etapa 3, e
- * ate la a matriz de autoridade recusa `RESTAURANT_OS_SOR` para este provider
- * (ver `integration-authority-policy.service.ts`).
+ * VENDA (reescrito em 15/11/2026; o texto antigo dizia que o pedido da 99Food
+ * ainda nao virava venda, o que deixou de valer no #543). O pedido vira venda
+ * (comanda, estoque, conta) com origem propria (`NINETYNINE_FOOD`) quando a
+ * matriz da conexao concede `RESTAURANT_OS_SOR`. A matriz so aceita isso com
+ * `NINETYNINE_FOOD_ORDER_SALE_ENABLED` ligada, e em producao so com
+ * `NINETYNINE_FOOD_PRODUCTION_ENABLED` tambem
+ * (`assertProviderMaySellOrders`, `integration-authority-policy.service.ts`).
+ * Fiscal e recusado sempre: a nota do marketplace e so a do iFood.
+ *
+ * PRONTO E SAIDA SAO A MESMA CHAMADA: `/v1/order/order/ready` serve ao pronto
+ * da retirada e ao "saiu para entrega" da entrega propria (ver
+ * `READY_TO_PICKUP` e `DISPATCH_ORDER` em `sendCommand`). Por isso, com
+ * entregador DA 99Food, o confirmar do pronto (pronto pelo tempo) nunca manda
+ * o comando sozinho: fica o "Avisar a 99Food" manual, ate medirmos o que a
+ * 99Food faz com o aviso na entrega dela (`readySignalPlan`, linha 6).
  *
  * ISOLAMENTO DO IFOOD: este arquivo nao importa nada do adapter do iFood e
- * nao compartilha cache, token nem contador com ele. Em producao o sync
- * ignora todo provider que nao seja `ifood` (`integration-sync.service.ts`),
- * entao este adapter so trabalha em ambiente de homologacao.
+ * nao compartilha cache, token nem contador com ele. Em producao o sync so
+ * trabalha com a 99Food quando `NINETYNINE_FOOD_PRODUCTION_ENABLED` esta
+ * ligada (`ninetynine-food-production.ts`); desligada, como antes, so o
+ * iFood roda em producao e este adapter fica para a homologacao.
  *
  * Fonte: `swagger.yaml` da plataforma e o portal `developer-food.99app.com`,
  * lidos em 12/11/2026. Marcado NAO CONFIRMADO o que so a sonda no sandbox diz.

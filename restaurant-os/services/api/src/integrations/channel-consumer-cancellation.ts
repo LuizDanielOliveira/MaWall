@@ -14,7 +14,8 @@ import type { ChannelLogisticsEvent } from './channel-order-materializer';
  * por decurso de prazo e a loja era penalizada. Este modulo e a UNICA leitura
  * desse estado (painel do pedido e rota de decisao leem a mesma funcao).
  *
- * Fonte de verdade: o ultimo CONSUMER_CANCELLATION_REQUESTED da linha do tempo,
+ * Fonte de verdade: o ultimo CONSUMER_CANCELLATION_REQUESTED da linha do tempo
+ * (com os lembretes do mesmo CANCEL_CODE contados desde o primeiro),
  * o que veio DEPOIS dele (ACCEPTED/DENIED/CANCELLED) e a ultima linha
  * ACCEPT_/DENY_CONSUMER_CANCELLATION do diario para o pedido.
  */
@@ -112,6 +113,24 @@ export function resolveConsumerCancellation(input: {
     }
   }
   if (requestIndex < 0) return null;
+  // O LEMBRETE nao e pedido novo (H2-1, 16/11/2026). A 99Food reenvia o
+  // orderCancelApply a cada 2 minutos com o MESMO apply_id (CANCEL_CODE) e
+  // outro timestamp, e o corpo diferente vira evento novo na linha do tempo.
+  // Lido como "o ultimo", ele reabria um pedido ja negado (a negativa ficava
+  // antes dele) e o aviso de pronto ficava segurado para sempre. O pedido e
+  // o PRIMEIRO da sequencia com o mesmo codigo; um desfecho do parceiro no
+  // meio ou outro codigo encerram a sequencia (o iFood repete o codigo do
+  // MOTIVO em pedidos diferentes, sempre com o desfecho entre eles).
+  const requestCode = ordered[requestIndex].metadata?.CANCEL_CODE;
+  if (requestCode) {
+    for (let index = requestIndex - 1; index >= 0; index -= 1) {
+      const event = ordered[index];
+      if (SETTLED_BY_PARTNER.has(event.fullCode)) break;
+      if (event.fullCode !== 'CONSUMER_CANCELLATION_REQUESTED') continue;
+      if (event.metadata?.CANCEL_CODE !== requestCode) break;
+      requestIndex = index;
+    }
+  }
   const request = ordered[requestIndex];
   const base = {
     requestedAt: request.at,

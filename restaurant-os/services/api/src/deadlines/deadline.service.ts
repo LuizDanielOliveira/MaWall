@@ -78,6 +78,14 @@ export class DeadlineService {
         });
         execution?.signal.throwIfAborted();
         if (!deadline.branchId) return { breached: true, alert: null };
+        // Pronto pelo tempo (15/11/2026): o prazo de um item de comanda com
+        // relogio (`metadata.readyClock`, gravado pela projecao) e o prazo da
+        // loja. Ele vira BREACHED e o `deadline.breached` fica no historico,
+        // mas a Central ouve o vigia do pronto (`ORDER_READY_OVERDUE`, um
+        // aviso por pedido, com o desvio da filial), e nao um aviso por item.
+        if (this.isReadyClockDeadline(deadline.metadata)) {
+          return { breached: true, alert: null };
+        }
 
         const orderId =
           this.isJsonObject(deadline.metadata) &&
@@ -117,6 +125,10 @@ export class DeadlineService {
       this.logger.warn(`Deadlines violados: ${breached}/${due.length}`);
     }
     return { scanned: due.length, breached };
+  }
+
+  private isReadyClockDeadline(metadata: unknown): boolean {
+    return this.isJsonObject(metadata) && metadata.readyClock === true;
   }
 
   private isJsonObject(value: unknown): value is Record<string, unknown> {

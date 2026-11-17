@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -14,9 +14,11 @@ import {
 import { orderAmendApi } from "../../lib/order-amend-client";
 import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
+import { invalidateOperationalQuery } from "../../realtime/operational-query-refresh";
 import { tudoDeliveryApi } from "./tudo-client";
 import { createTudoCollectKeys } from "./tudo-collect";
-import { ticketLane, type TudoCard } from "./tudo-model";
+import { ticketLane, type TudoCard, type TudoPartner } from "./tudo-model";
+import { ensureTudoReadyLocale } from "./tudo-ready-locale";
 
 /*
  * AS ACOES DA TELA DE TUDO (07/11/2026): cada gesto vira as chamadas que as
@@ -52,6 +54,28 @@ const OK_HOLD_MS = 2_400;
 const ERROR_HOLD_MS = 8_000;
 /** Aviso que pede uma acao (ex.: entrega sem corrida) fica mais tempo. */
 const WARN_HOLD_MS = 30_000;
+
+/** O que a releitura viu: `throttledMs` > 0 quando o servidor respondeu 429 (o teto de leituras). */
+export type TudoRefreshResult = { throttledMs: number };
+
+/** As consultas que a releitura dos pedidos toca. */
+const ORDER_QUERY_KEYS: ReadonlyArray<readonly string[]> = [["orders"], ["channel-orders"], ["tables"]];
+/** O 429 sem Retry-After: o recuo minimo. */
+const THROTTLE_FLOOR_MS = 10_000;
+
+/** O 429 que as consultas de pedidos receberam desde `since`: quanto recuar (0 sem 429). */
+function throttledSince(queryClient: QueryClient, since: number): number {
+  let wait = 0;
+  for (const queryKey of ORDER_QUERY_KEYS) {
+    for (const query of queryClient.getQueryCache().findAll({ queryKey })) {
+      const { error, errorUpdatedAt } = query.state;
+      if (!error || errorUpdatedAt < since || (error as { status?: unknown }).status !== 429) continue;
+      const seconds = (error as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+      wait = Math.max(wait, typeof seconds === "number" && seconds > 0 ? seconds * 1000 : THROTTLE_FLOOR_MS);
+    }
+  }
+  return wait;
+}
 
 export function useTudoActions(input: {
   token: string | null;
@@ -91,30 +115,44 @@ export function useTudoActions(input: {
     };
   }, []);
 
-  const say = useCallback((key: string, tone: TudoFeedback["tone"], text: string) => {
-    setFeedback((current) => {
-      const next = new Map(current);
-      next.set(key, { tone, text, at: Date.now() });
-      return next;
-    });
-    const previous = timers.current.get(key);
-    if (previous) window.clearTimeout(previous);
-    timers.current.set(
-      key,
-      window.setTimeout(
-        () => {
-          timers.current.delete(key);
-          setFeedback((current) => {
-            if (!current.has(key)) return current;
-            const next = new Map(current);
-            next.delete(key);
-            return next;
-          });
-        },
-        tone === "ok" ? OK_HOLD_MS : tone === "warn" ? WARN_HOLD_MS : ERROR_HOLD_MS,
-      ),
-    );
-  }, []);
+  /**
+   * A frase no elemento. `holdMs` troca a duracao padrao do tom: o pronto
+   * pelo tempo escreve o +5 por 1,4 s + 2,4 s e o resultado do lote por 8 s.
+   * Zero (ou menos) vale o padrao do tom: nunca apaga no ciclo seguinte (R2-4).
+   */
+  const say = useCallback(
+    (key: string, tone: TudoFeedback["tone"], text: string, holdMs?: number) => {
+      setFeedback((current) => {
+        const next = new Map(current);
+        next.set(key, { tone, text, at: Date.now() });
+        return next;
+      });
+      const previous = timers.current.get(key);
+      if (previous) window.clearTimeout(previous);
+      timers.current.set(
+        key,
+        window.setTimeout(
+          () => {
+            timers.current.delete(key);
+            setFeedback((current) => {
+              if (!current.has(key)) return current;
+              const next = new Map(current);
+              next.delete(key);
+              return next;
+            });
+          },
+          holdMs !== undefined && holdMs > 0
+            ? holdMs
+            : tone === "ok"
+              ? OK_HOLD_MS
+              : tone === "warn"
+                ? WARN_HOLD_MS
+                : ERROR_HOLD_MS,
+        ),
+      );
+    },
+    [],
+  );
 
   /*
    * O POUSO DO NOVO PEDIDO (troco, falta receber): fica no cartao e no
@@ -202,20 +240,34 @@ export function useTudoActions(input: {
     [queryClient],
   );
 
-  /** Rele o que a acao pode ter mudado. O tempo real repete; nada se perde. */
+  /**
+   * Rele o que a acao pode ter mudado. O tempo real repete; nada se perde.
+   *
+   * Os pedidos vao pela releitura operacional, como os eventos do tempo real:
+   * a leitura em voo termina e vale UMA depois dela, em vez de cancelar e
+   * pedir outra a cada gesto (no pico isso estourava o teto do GET /orders,
+   * H5a-1). O 429 que as consultas de pedidos receberem volta em `throttledMs`.
+   */
   const refresh = useCallback(
-    async (scope: { orders?: boolean; delivery?: boolean; cash?: boolean; inbox?: boolean }) => {
+    async (scope: {
+      orders?: boolean;
+      delivery?: boolean;
+      cash?: boolean;
+      inbox?: boolean;
+    }): Promise<TudoRefreshResult> => {
+      const since = Date.now();
       const tasks: Array<Promise<unknown>> = [];
       if (scope.orders) {
-        tasks.push(queryClient.invalidateQueries({ queryKey: ["orders"] }));
-        tasks.push(queryClient.invalidateQueries({ queryKey: ["channel-orders"] }));
-        tasks.push(queryClient.invalidateQueries({ queryKey: ["tables"] }));
+        for (const queryKey of ORDER_QUERY_KEYS) {
+          tasks.push(invalidateOperationalQuery(queryClient, { queryKey }));
+        }
       }
       if (scope.inbox) tasks.push(queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] }));
       if (scope.delivery) tasks.push(invalidateDeliveryQueries(queryClient));
       if (scope.cash) tasks.push(queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }));
       await Promise.allSettled(tasks);
       if (scope.orders && onRefreshOperation) void onRefreshOperation();
+      return { throttledMs: scope.orders ? throttledSince(queryClient, since) : 0 };
     },
     [onRefreshOperation, queryClient],
   );
@@ -586,9 +638,33 @@ export function useTudoActions(input: {
 
   /* ---------------------------- Cancelar ----------------------------- */
 
+  /*
+   * O PARCEIRO EXIGE O MOTIVO DA LISTA DELE (15/11/2026). Sem o codigo, o
+   * servidor recusa com `CHANNEL_CANCELLATION_CODE_REQUIRED`, e a frase diz de
+   * qual parceiro ("do iFood", "da 99Food"). O texto mora na parte preguicosa
+   * `tudoReady`: a frase espera a parte chegar; se ela nao chega, vale o erro
+   * de sempre (a frase do servidor ou a generica), nunca chave crua.
+   */
+  const partnerRefusal = useCallback(
+    async (error: unknown, partner: TudoPartner): Promise<unknown> => {
+      if (serverErrorCode(error) !== "CHANNEL_CANCELLATION_CODE_REQUIRED") return error;
+      try {
+        await ensureTudoReadyLocale();
+      } catch {
+        return error;
+      }
+      return new TudoStepError(
+        translate(`tudoReady.refuse.CHANNEL_CANCELLATION_CODE_REQUIRED.${partner}`),
+      );
+    },
+    [translate],
+  );
+
   /**
    * Cancela (ou recusa) pelo caminho do canal. `code` e o motivo da lista do
-   * iFood, obrigatorio para recusar e cancelar la.
+   * parceiro (iFood ou 99Food), obrigatorio para recusar e cancelar la: o
+   * servidor exige o codigo dos dois. Antes a 99Food em Novos recusava sem a
+   * lista e dava 400; e a 99Food aceita caia no `void`, que o servidor recusa.
    */
   const cancelOne = useCallback(
     async (card: TudoCard, reason: string, code: string | null) => {
@@ -598,23 +674,19 @@ export function useTudoActions(input: {
         case "linkReject":
           if (card.ticketId) await api.storefront.reject(auth, card.ticketId, reason);
           return;
-        case "ifoodReject":
-        case "channelReject":
-          if (card.orderId) {
-            await api.rejectChannelOrder(auth, card.orderId, {
-              reason,
-              ...(code ? { cancellationCode: code } : {}),
-            });
+        case "partnerReject":
+        case "partnerCancel":
+        case "channelReject": {
+          if (!card.orderId) return;
+          const body = { reason, ...(code ? { cancellationCode: code } : {}) };
+          try {
+            if (path.kind === "partnerCancel") await api.cancelChannelOrder(auth, card.orderId, body);
+            else await api.rejectChannelOrder(auth, card.orderId, body);
+          } catch (error) {
+            throw path.kind === "channelReject" ? error : await partnerRefusal(error, path.partner);
           }
           return;
-        case "ifoodCancel":
-          if (card.orderId) {
-            await api.cancelChannelOrder(auth, card.orderId, {
-              reason,
-              ...(code ? { cancellationCode: code } : {}),
-            });
-          }
-          return;
+        }
         case "void":
           if (card.orderId) await orderAmendApi.void(auth, card.orderId, { reason });
           return;
@@ -622,7 +694,7 @@ export function useTudoActions(input: {
           throw new Error("cancel_path_blocked");
       }
     },
-    [tokenOrThrow],
+    [partnerRefusal, tokenOrThrow],
   );
 
   const cancel = useCallback(

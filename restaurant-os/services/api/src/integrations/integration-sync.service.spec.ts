@@ -34,10 +34,12 @@ import {
   linkChannelOrders,
   loadKnownExternalIds,
   parseProviderWebhookRecords,
+  prismaProviderCommandStore,
   CONFIRMATION_ECHO_ISSUE_TYPE,
   eventDeliveryMode,
   hasPartnerConfirmationEcho,
   PARTNER_CONFIRMATION_ECHO_DEADLINE_MS,
+  PARTNER_SIGNAL_HOLD_RECHECK_MS,
   POLLING_MIN_INTERVAL_MS,
   sweepConfirmationsWithoutEcho,
   WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
@@ -502,6 +504,11 @@ function channelTx(
       findFirst: jest.fn(() => Promise.resolve(null)),
     },
     order: {
+      // O relogio do pronto (`kitchen/ready-clock-context.ts`) le o pedido na
+      // mesma transacao que abre a comanda. Aqui o pedido nao e achado, e a
+      // comanda nasce fora do relogio, com o `data` de sempre; o relogio de
+      // verdade e provado no banco (`ready-clock-birth.integration.spec.ts`).
+      findFirst: jest.fn(() => Promise.resolve(null)),
       updateMany: jest.fn((args: UpdateArgs) => {
         orderUpdates.push(args);
         // Pedido ja cancelado aqui: o CAS `status notIn [CANCELLED]` perde.
@@ -2961,13 +2968,36 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     };
   }
 
+  /** O vinculo como a trava 3 na saida o le (`partnerSignalHeld`). */
+  type StoredLink = {
+    connectionId: string;
+    externalId: string;
+    externalStatus: string;
+    logisticsEvents: Array<{ fullCode: string; at: string }>;
+  };
+
   /**
    * Diario com ESTADO: `findMany` reavalia a linha a cada passagem, que e a
    * unica forma de a segunda chamada ao drain contar alguma coisa.
+   *
+   * `link.current` e o vinculo do pedido (mutavel entre passagens): so volta
+   * quando a linha do tempo tem o pedido do cliente, como o `array_contains`.
    */
-  function journalHarness(seed: JournalRow) {
+  function journalHarness(seed: JournalRow, stored: StoredLink | null = null) {
     const rows = [seed];
+    const link = { current: stored };
     const client = {
+      channelOrderLink: {
+        findFirst: jest.fn(() =>
+          Promise.resolve(
+            link.current?.logisticsEvents.some(
+              (event) => event.fullCode === 'CONSUMER_CANCELLATION_REQUESTED',
+            )
+              ? link.current
+              : null,
+          ),
+        ),
+      },
       $queryRaw: jest.fn((query: { strings: readonly string[] }) =>
         Promise.resolve(
           query.strings.join('').includes('SELECT cmd."id"')
@@ -3100,7 +3130,7 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
         (callback: (tx: typeof client) => Promise<unknown>) => callback(client),
       ),
     };
-    return { prisma, rows };
+    return { prisma, rows, link };
   }
 
   const first = new Date('2026-07-31T12:00:00.000Z');
@@ -3354,6 +3384,75 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     );
     expect(h.rows[0].status).toBe('REJECTED');
     expect(upsert).not.toHaveBeenCalled();
+  });
+
+  /**
+   * TRAVA 3 NA SAIDA (H1-1 da conta de teste local, 16/11/2026): o
+   * readyToPickup entrou na fila pelo toque e o pedido de cancelamento do
+   * cliente chegou pelo polling ANTES do escoamento. Antes, 5 de 5 sairam de
+   * 85 a 202 ms depois de a API gravar o CONSUMER_CANCELLATION_REQUESTED.
+   */
+  it('o readyToPickup na fila nao sai com o pedido de cancelamento do cliente aberto; a negativa do parceiro solta', async () => {
+    const requested = {
+      fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+      at: '2026-07-31T11:59:00.000Z',
+    };
+    const h = journalHarness(row({ type: 'READY_TO_PICKUP' }), {
+      connectionId: CONN.id,
+      externalId: 'order-1',
+      externalStatus: 'CONFIRMED',
+      logisticsEvents: [requested],
+    });
+    const adapter = {
+      supportedCommands: ['READY_TO_PICKUP'],
+      sendCommand: jest.fn(() =>
+        Promise.resolve({ kind: 'SUCCESS', providerRef: 'rtp-1' }),
+      ),
+    };
+
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      first,
+    );
+
+    expect(adapter.sendCommand).not.toHaveBeenCalled();
+    // Segurado nao e falha: PENDING, sem tentativa gasta, conferido de novo
+    // depois do intervalo.
+    expect(h.rows[0]).toMatchObject({
+      status: 'PENDING',
+      attempts: 0,
+      lastError: null,
+      nextAttemptAt: new Date(first.getTime() + PARTNER_SIGNAL_HOLD_RECHECK_MS),
+    });
+
+    h.link.current = {
+      connectionId: CONN.id,
+      externalId: 'order-1',
+      externalStatus: 'CONFIRMED',
+      logisticsEvents: [
+        requested,
+        {
+          fullCode: 'CONSUMER_CANCELLATION_DENIED',
+          at: '2026-07-31T12:00:30.000Z',
+        },
+      ],
+    };
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      later,
+    );
+
+    expect(adapter.sendCommand).toHaveBeenCalledTimes(1);
+    expect(h.rows[0]).toMatchObject({
+      status: 'SUCCEEDED',
+      providerRef: 'rtp-1',
+    });
   });
 });
 
@@ -6407,5 +6506,591 @@ describe('portao de conta do canal recusa pedido NOVO e nao abandona o antigo', 
     expect(h.orderCreates).toHaveLength(0);
     expect(materializedSink).toHaveLength(0);
     expect(h.tx.channelOrderLink.findMany).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * H-2 (conta de teste local, 16/11/2026): o pronto do iFood confirmado logo
+ * depois do aceite, ANTES de a varredura enfileirar o START_PREPARATION, com o
+ * readyToPickup recusado (4xx). O diario ficava READY_TO_PICKUP REJECTED,
+ * START_PREPARATION PENDING e o reenvio do "Avisar o iFood" PENDING: o START
+ * esperava o reenvio (mais novo que ele) e o reenvio esperava o START. Nenhum
+ * dos dois saia, para sempre.
+ *
+ * O claim de verdade (`prismaProviderCommandStore(...).claim`) sobre um diario
+ * em memoria que avalia o `where` do Prisma (igualdade, in/notIn/not,
+ * lt/lte/gt/gte, OR e AND) e o `orderBy`.
+ */
+describe('claim de progresso do pedido: o reenvio herda o lugar da recusa (H-2)', () => {
+  type Row = {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    merchantRef: string;
+    executionRevision: number | null;
+    status: string;
+    type: string;
+    externalId: string;
+    idempotencyKey: string;
+    attempts: number;
+    maxAttempts: number;
+    providerRef: string | null;
+    nextAttemptAt: Date | null;
+    createdAt: Date;
+    sequence: bigint;
+  };
+  type Where = Record<string, unknown>;
+  type Order = Array<Record<string, 'asc' | 'desc'>>;
+  const BASE = new Date('2026-11-16T08:00:00.000Z');
+
+  function journalRow(seq: number, type: string, status: string): Row {
+    return {
+      id: `cmd-${seq}`,
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      executionRevision: null,
+      status,
+      type,
+      externalId: 'pedido-ifood-1',
+      idempotencyKey: `chave-${seq}`,
+      attempts: 0,
+      maxAttempts: 5,
+      providerRef: null,
+      nextAttemptAt: null,
+      createdAt: new Date(BASE.getTime() + seq * 1_000),
+      sequence: BigInt(seq),
+    };
+  }
+
+  const comparable = (value: unknown): unknown =>
+    value instanceof Date ? value.getTime() : value;
+  const numeric = (value: unknown): number =>
+    value instanceof Date ? value.getTime() : Number(value);
+
+  function matches(where: Where, row: Row): boolean {
+    return Object.entries(where).every(([key, condition]) => {
+      if (key === 'OR')
+        return (condition as Where[]).some((part) => matches(part, row));
+      if (key === 'AND')
+        return (condition as Where[]).every((part) => matches(part, row));
+      const actual = (row as unknown as Record<string, unknown>)[key];
+      if (
+        condition === null ||
+        typeof condition !== 'object' ||
+        condition instanceof Date
+      )
+        return comparable(actual) === comparable(condition);
+      return Object.entries(condition as Where).every(([op, operand]) => {
+        if (op === 'in')
+          return (operand as unknown[]).map(comparable).includes(actual);
+        if (op === 'notIn')
+          return !(operand as unknown[]).map(comparable).includes(actual);
+        if (op === 'not') return comparable(actual) !== comparable(operand);
+        if (actual === null || operand === null) return false;
+        if (op === 'lt') return numeric(actual) < numeric(operand);
+        if (op === 'lte') return numeric(actual) <= numeric(operand);
+        if (op === 'gt') return numeric(actual) > numeric(operand);
+        if (op === 'gte') return numeric(actual) >= numeric(operand);
+        throw new Error(`operador sem suporte no diario de teste: ${op}`);
+      });
+    });
+  }
+
+  function journal(rows: Row[]) {
+    const client = {
+      // A trava 3 na saida (H1-1) le o vinculo do readyToPickup antes do
+      // claim: aqui nenhum pedido tem cancelamento aberto.
+      channelOrderLink: { findFirst: jest.fn(() => Promise.resolve(null)) },
+      $queryRaw: jest.fn(() => Promise.resolve([{ id: 'conn-1' }])),
+      integrationConnection: {
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            id: 'conn-1',
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            provider: 'ifood',
+            status: 'ACTIVE',
+            executionRevision: 1,
+            config: { merchantId: 'merchant-1' },
+          }),
+        ),
+        findUnique: jest.fn(() => Promise.resolve({ status: 'ACTIVE' })),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn(() => Promise.resolve(SOR_POLICY_ROW)),
+      },
+      providerCommandJournal: {
+        findFirst: jest.fn((args: { where?: Where; orderBy?: Order }) => {
+          const found = rows.filter((row) => matches(args.where ?? {}, row));
+          for (const order of [...(args.orderBy ?? [])].reverse()) {
+            const [field, direction] = Object.entries(order)[0];
+            found.sort((a, b) => {
+              const delta =
+                numeric((a as unknown as Record<string, unknown>)[field]) -
+                numeric((b as unknown as Record<string, unknown>)[field]);
+              return direction === 'desc' ? -delta : delta;
+            });
+          }
+          return Promise.resolve(found[0] ?? null);
+        }),
+        updateMany: jest.fn((args: { where: Where; data: Partial<Row> }) => {
+          const target = rows.filter((row) => matches(args.where, row));
+          for (const row of target) Object.assign(row, args.data);
+          return Promise.resolve({ count: target.length });
+        }),
+      },
+    };
+    const prisma = {
+      ...client,
+      $transaction: jest.fn(
+        (callback: (tx: typeof client) => Promise<unknown>) => callback(client),
+      ),
+    };
+    const byId = (id: string) => {
+      const row = rows.find((item) => item.id === id);
+      if (!row) throw new Error(`linha ${id} fora do diario de teste`);
+      return row;
+    };
+    return {
+      claim: (id: string) =>
+        prismaProviderCommandStore(
+          prisma as never,
+          'tenant-1',
+          new Date('2026-11-16T09:00:00.000Z'),
+        ).claim({ ...byId(id) } as never),
+      status: (id: string) => byId(id).status,
+      set: (id: string, status: string) => {
+        byId(id).status = status;
+      },
+    };
+  }
+
+  it('o reenvio sai antes do START_PREPARATION nascido depois da recusa, e o START sai depois do reenvio', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'PENDING'),
+      journalRow(4, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    // O START nasceu depois da recusa: espera o reenvio.
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    // O reenvio ocupa o lugar da recusa e nao espera o START.
+    await expect(h.claim('cmd-4')).resolves.toBe(true);
+    expect(h.status('cmd-4')).toBe('IN_FLIGHT');
+    // Em voo, o reenvio segura o START.
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    h.set('cmd-4', 'SUCCEEDED');
+    await expect(h.claim('cmd-3')).resolves.toBe(true);
+  });
+
+  it('a recusa sem reenvio segue segurando quem vem depois', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    expect(h.status('cmd-3')).toBe('PENDING');
+  });
+
+  it('o reenvio recusado de novo nao solta o START; o terceiro envio herda o lugar da primeira recusa', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'PENDING'),
+      journalRow(4, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(5, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    await expect(h.claim('cmd-5')).resolves.toBe(true);
+  });
+
+  it('chamada em voo do mesmo pedido segura o reenvio', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(3, 'START_PREPARATION', 'IN_FLIGHT'),
+      journalRow(4, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-4')).resolves.toBe(false);
+    expect(h.status('cmd-4')).toBe('PENDING');
+  });
+
+  it('o que veio antes da recusa e nao terminou segura o reenvio', async () => {
+    const h = journal([
+      journalRow(1, 'ACCEPT_ORDER', 'PENDING'),
+      journalRow(2, 'READY_TO_PICKUP', 'REJECTED'),
+      journalRow(4, 'READY_TO_PICKUP', 'PENDING'),
+    ]);
+
+    await expect(h.claim('cmd-4')).resolves.toBe(false);
+  });
+});
+
+/**
+ * TRAVA 3 NA SAIDA (H1-1 e H2-5 da conta de teste local, 16/11/2026).
+ *
+ * O confirmar, o botao e as varreduras olham o cancelamento na hora de
+ * ENFILEIRAR. O pedido de cancelamento do cliente que o polling grava entre a
+ * fila e o envio (de 1 a 5 s, medido) saia junto: 5 de 5 readyToPickup
+ * chegaram ao iFood falso DEPOIS de a API gravar o
+ * CONSUMER_CANCELLATION_REQUESTED, e a 99Food recebeu o /order/ready do
+ * despacho com o cancelamento PENDING. O claim confere de novo, na transacao
+ * dele, antes de cada aviso ao parceiro (readyToPickup e despacho).
+ *
+ * O claim de verdade sobre um diario em memoria que avalia o `where` do
+ * Prisma (igualdade, in/notIn/not, lt/lte/gt/gte, OR e AND) e o `orderBy`,
+ * mais o vinculo com a linha do tempo.
+ */
+describe('claim de progresso do pedido: cancelamento aberto segura o aviso ao parceiro na saida (trava 3)', () => {
+  type Row = {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    merchantRef: string;
+    executionRevision: number | null;
+    status: string;
+    type: string;
+    externalId: string;
+    idempotencyKey: string;
+    attempts: number;
+    maxAttempts: number;
+    nextAttemptAt: Date | null;
+    createdAt: Date;
+    sequence: bigint;
+    lastError: string | null;
+    abandonReason: string | null;
+  };
+  type StoredLink = {
+    connectionId: string;
+    externalId: string;
+    externalStatus: string;
+    logisticsEvents: Array<{ fullCode: string; at: string }>;
+  };
+  type Where = Record<string, unknown>;
+  type LinkWhere = Where & {
+    logisticsEvents?: { array_contains?: Array<{ fullCode: string }> };
+  };
+  type Order = Array<Record<string, 'asc' | 'desc'>>;
+  const BASE = new Date('2026-11-16T08:00:00.000Z');
+  const NOW = new Date('2026-11-16T09:00:00.000Z');
+  const REQUESTED = {
+    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+    at: '2026-11-16T08:59:58.000Z',
+  };
+
+  function journalRow(seq: number, type: string, status: string): Row {
+    return {
+      id: `cmd-${seq}`,
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      executionRevision: null,
+      status,
+      type,
+      externalId: 'pedido-ifood-1',
+      idempotencyKey: `chave-${seq}`,
+      attempts: 0,
+      maxAttempts: 5,
+      nextAttemptAt: null,
+      createdAt: new Date(BASE.getTime() + seq * 1_000),
+      sequence: BigInt(seq),
+      lastError: null,
+      abandonReason: null,
+    };
+  }
+
+  function storedLink(
+    logisticsEvents: StoredLink['logisticsEvents'],
+  ): StoredLink {
+    return {
+      connectionId: 'conn-1',
+      externalId: 'pedido-ifood-1',
+      externalStatus: 'CONFIRMED',
+      logisticsEvents,
+    };
+  }
+
+  const comparable = (value: unknown): unknown =>
+    value instanceof Date ? value.getTime() : value;
+  const numeric = (value: unknown): number =>
+    value instanceof Date ? value.getTime() : Number(value);
+
+  function matches(where: Where, row: Row): boolean {
+    return Object.entries(where).every(([key, condition]) => {
+      if (key === 'OR')
+        return (condition as Where[]).some((part) => matches(part, row));
+      if (key === 'AND')
+        return (condition as Where[]).every((part) => matches(part, row));
+      const actual = (row as unknown as Record<string, unknown>)[key];
+      if (
+        condition === null ||
+        typeof condition !== 'object' ||
+        condition instanceof Date
+      )
+        return comparable(actual) === comparable(condition);
+      return Object.entries(condition as Where).every(([op, operand]) => {
+        if (op === 'in')
+          return (operand as unknown[]).map(comparable).includes(actual);
+        if (op === 'notIn')
+          return !(operand as unknown[]).map(comparable).includes(actual);
+        if (op === 'not') return comparable(actual) !== comparable(operand);
+        if (actual === null || operand === null) return false;
+        if (op === 'lt') return numeric(actual) < numeric(operand);
+        if (op === 'lte') return numeric(actual) <= numeric(operand);
+        if (op === 'gt') return numeric(actual) > numeric(operand);
+        if (op === 'gte') return numeric(actual) >= numeric(operand);
+        throw new Error(`operador sem suporte no diario de teste: ${op}`);
+      });
+    });
+  }
+
+  function sorted(found: Row[], orderBy: Order | undefined): Row[] {
+    for (const order of [...(orderBy ?? [])].reverse()) {
+      const [field, direction] = Object.entries(order)[0];
+      found.sort((a, b) => {
+        const delta =
+          numeric((a as unknown as Record<string, unknown>)[field]) -
+          numeric((b as unknown as Record<string, unknown>)[field]);
+        return direction === 'desc' ? -delta : delta;
+      });
+    }
+    return found;
+  }
+
+  function journal(rows: Row[], link: StoredLink | null = null) {
+    const linkFindFirst = jest.fn((args: { where: LinkWhere }) => {
+      const wanted = args.where.logisticsEvents?.array_contains ?? [];
+      const has =
+        link !== null &&
+        wanted.every((entry) =>
+          link.logisticsEvents.some(
+            (event) => event.fullCode === entry.fullCode,
+          ),
+        );
+      return Promise.resolve(has ? link : null);
+    });
+    const client = {
+      channelOrderLink: { findFirst: linkFindFirst },
+      $queryRaw: jest.fn(() => Promise.resolve([{ id: 'conn-1' }])),
+      integrationConnection: {
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            id: 'conn-1',
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            provider: 'ifood',
+            status: 'ACTIVE',
+            executionRevision: 1,
+            config: { merchantId: 'merchant-1' },
+          }),
+        ),
+        findUnique: jest.fn(() => Promise.resolve({ status: 'ACTIVE' })),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn(() => Promise.resolve(SOR_POLICY_ROW)),
+      },
+      providerCommandJournal: {
+        findFirst: jest.fn((args: { where?: Where; orderBy?: Order }) =>
+          Promise.resolve(
+            sorted(
+              rows.filter((row) => matches(args.where ?? {}, row)),
+              args.orderBy,
+            )[0] ?? null,
+          ),
+        ),
+        findMany: jest.fn((args: { where?: Where; orderBy?: Order }) =>
+          Promise.resolve(
+            sorted(
+              rows.filter((row) => matches(args.where ?? {}, row)),
+              args.orderBy,
+            ),
+          ),
+        ),
+        updateMany: jest.fn((args: { where: Where; data: Partial<Row> }) => {
+          const target = rows.filter((row) => matches(args.where, row));
+          for (const row of target) Object.assign(row, args.data);
+          return Promise.resolve({ count: target.length });
+        }),
+      },
+    };
+    const prisma = {
+      ...client,
+      $transaction: jest.fn(
+        (callback: (tx: typeof client) => Promise<unknown>) => callback(client),
+      ),
+    };
+    const byId = (id: string) => {
+      const row = rows.find((item) => item.id === id);
+      if (!row) throw new Error(`linha ${id} fora do diario de teste`);
+      return row;
+    };
+    return {
+      linkFindFirst,
+      claim: (id: string) =>
+        prismaProviderCommandStore(prisma as never, 'tenant-1', NOW).claim({
+          ...byId(id),
+        } as never),
+      row: byId,
+    };
+  }
+
+  /** O pedido ja aceito e em preparo, com o readyToPickup na fila. */
+  const readyQueued = () => [
+    journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+    journalRow(2, 'START_PREPARATION', 'SUCCEEDED'),
+    journalRow(3, 'READY_TO_PICKUP', 'PENDING'),
+  ];
+
+  it('o cliente pediu cancelamento depois da fila: o readyToPickup fica PENDING, sem gastar tentativa, e volta a ser conferido depois do intervalo', async () => {
+    const h = journal(readyQueued(), storedLink([REQUESTED]));
+
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    expect(h.row('cmd-3')).toMatchObject({
+      status: 'PENDING',
+      attempts: 0,
+      nextAttemptAt: new Date(NOW.getTime() + PARTNER_SIGNAL_HOLD_RECHECK_MS),
+    });
+    // O vinculo e lido pela chave do pedido externo, com conta e filial, e so
+    // volta quando a linha do tempo tem o pedido do cliente.
+    expect(h.linkFindFirst.mock.calls[0][0].where).toEqual({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      externalId: 'pedido-ifood-1',
+      logisticsEvents: {
+        array_contains: [{ fullCode: 'CONSUMER_CANCELLATION_REQUESTED' }],
+      },
+    });
+  });
+
+  it('a 99Food: o despacho (o mesmo /order/ready) tambem fica segurado', async () => {
+    const h = journal(
+      [
+        journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+        journalRow(2, 'START_PREPARATION', 'SUCCEEDED'),
+        journalRow(3, 'DISPATCH_ORDER', 'PENDING'),
+      ],
+      storedLink([REQUESTED]),
+    );
+
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+    expect(h.row('cmd-3').status).toBe('PENDING');
+  });
+
+  it.each(['PENDING', 'IN_FLIGHT'])(
+    'nosso REQUEST_CANCELLATION em %s segura o readyToPickup',
+    async (status) => {
+      const h = journal([
+        ...readyQueued(),
+        journalRow(4, 'REQUEST_CANCELLATION', status),
+      ]);
+
+      await expect(h.claim('cmd-3')).resolves.toBe(false);
+      expect(h.row('cmd-3').status).toBe('PENDING');
+    },
+  );
+
+  it('a loja aceitou o cancelamento do cliente: segura', async () => {
+    const h = journal(
+      [
+        ...readyQueued(),
+        {
+          ...journalRow(4, 'ACCEPT_CONSUMER_CANCELLATION', 'SUCCEEDED'),
+          createdAt: new Date('2026-11-16T08:59:59.000Z'),
+        },
+      ],
+      storedLink([REQUESTED]),
+    );
+
+    await expect(h.claim('cmd-3')).resolves.toBe(false);
+  });
+
+  it('a loja negou o cancelamento do cliente: o readyToPickup sai', async () => {
+    const h = journal(
+      [
+        ...readyQueued(),
+        {
+          ...journalRow(4, 'DENY_CONSUMER_CANCELLATION', 'SUCCEEDED'),
+          createdAt: new Date('2026-11-16T08:59:59.000Z'),
+        },
+      ],
+      storedLink([REQUESTED]),
+    );
+
+    await expect(h.claim('cmd-3')).resolves.toBe(true);
+    expect(h.row('cmd-3').status).toBe('IN_FLIGHT');
+  });
+
+  /**
+   * A negativa ainda na fila nao chegou ao parceiro: o escoamento manda na
+   * ordem do diario, e o readyToPickup (mais velho) sairia ANTES dela, com o
+   * pedido do cliente ainda aberto la. Na saida, so a negativa entregue solta.
+   */
+  it.each(['PENDING', 'IN_FLIGHT'])(
+    'a negativa da loja ainda %s: o readyToPickup espera ela chegar ao parceiro',
+    async (status) => {
+      const h = journal(
+        [
+          ...readyQueued(),
+          {
+            ...journalRow(4, 'DENY_CONSUMER_CANCELLATION', status),
+            createdAt: new Date('2026-11-16T08:59:59.000Z'),
+          },
+        ],
+        storedLink([REQUESTED]),
+      );
+
+      await expect(h.claim('cmd-3')).resolves.toBe(false);
+      expect(h.row('cmd-3').status).toBe('PENDING');
+    },
+  );
+
+  it('o parceiro publicou a negativa: o readyToPickup sai', async () => {
+    const h = journal(
+      readyQueued(),
+      storedLink([
+        REQUESTED,
+        {
+          fullCode: 'CONSUMER_CANCELLATION_DENIED',
+          at: '2026-11-16T08:59:59.000Z',
+        },
+      ]),
+    );
+
+    await expect(h.claim('cmd-3')).resolves.toBe(true);
+  });
+
+  it('o preparo nao avisa pronto nem saida: sai mesmo com o pedido do cliente aberto', async () => {
+    const h = journal(
+      [
+        journalRow(1, 'ACCEPT_ORDER', 'SUCCEEDED'),
+        journalRow(2, 'START_PREPARATION', 'PENDING'),
+      ],
+      storedLink([REQUESTED]),
+    );
+
+    await expect(h.claim('cmd-2')).resolves.toBe(true);
+    expect(h.linkFindFirst).not.toHaveBeenCalled();
+  });
+
+  it('sem pedido do cliente nem cancelamento nosso: o readyToPickup sai, como antes', async () => {
+    const h = journal(readyQueued(), storedLink([]));
+
+    await expect(h.claim('cmd-3')).resolves.toBe(true);
+    expect(h.row('cmd-3')).toMatchObject({
+      status: 'IN_FLIGHT',
+      nextAttemptAt: null,
+    });
   });
 });

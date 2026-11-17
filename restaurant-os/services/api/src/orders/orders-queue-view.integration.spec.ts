@@ -683,7 +683,9 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
         'order.findMany': 1,
         'order.count': 1,
         // estado do cancelamento de canal (ja existia) + decisoes do cliente
-        'providerCommandJournal.findMany': 2,
+        // + aviso de pronto ao parceiro (`withReadyNotice`, pronto pelo tempo:
+        // uma consulta por pagina, porque ha pedido de canal READY/DELIVERED)
+        'providerCommandJournal.findMany': 3,
         'channelOrderLink.findMany': 1,
       });
       const fullView = await run(50, 'open');
@@ -692,7 +694,9 @@ describe('fila de pedidos: view e cancelamento do cliente no Postgres', () => {
         'order.count': 1,
         // + recorte: 2 ao diario (cancelamentos com problema), 1 vinculo do
         // periodo com pedido do cliente e 1 com as decisoes desses vinculos
-        'providerCommandJournal.findMany': 5,
+        // + aviso de pronto (open tambem tem pedido de canal READY/DELIVERED:
+        // `pronto-cancelado-no-ifood`, `entregue-em-rota-no-ifood`)
+        'providerCommandJournal.findMany': 6,
         'channelOrderLink.findMany': 2,
       });
       // Pagina menor nunca custa MAIS: as consultas condicionais so caem.

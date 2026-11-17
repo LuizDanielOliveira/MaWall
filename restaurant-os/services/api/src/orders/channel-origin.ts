@@ -36,6 +36,32 @@ export function channelOriginLabel(origin: string | null | undefined): string {
 }
 
 /**
+ * Como o artigo entra antes do nome do parceiro (pronto pelo tempo,
+ * 15/11/2026). A forma e dada pela do iFood: `'o'` (o iFood / a 99Food),
+ * `'do'` (do iFood / da 99Food) e `'pelo'` (pelo iFood / pela 99Food).
+ */
+export type ChannelOriginArticleForm = 'o' | 'do' | 'pelo';
+
+const CHANNEL_ORIGIN_FEMININE: Readonly<
+  Record<ChannelOriginArticleForm, string>
+> = { o: 'a', do: 'da', pelo: 'pela' };
+
+/**
+ * O nome do parceiro com o artigo certo: "o iFood", mas "a 99Food". Sem isto
+ * a mensagem da 99Food saia "Avisar o 99Food" e "cancele pelo 99Food". Para o
+ * iFood (e para qualquer origem que nao seja a 99Food) a resposta e a mesma
+ * que se escrevia a mao, como em `channelOriginLabel`.
+ */
+export function channelOriginArticle(
+  origin: string | null | undefined,
+  form: ChannelOriginArticleForm = 'o',
+): string {
+  return origin === OrderOrigin.NINETYNINE_FOOD
+    ? `${CHANNEL_ORIGIN_FEMININE[form]} 99Food`
+    : `${form} iFood`;
+}
+
+/**
  * Origem que o pedido de uma conexao recebe ao virar venda.
  *
  * O padrao e `IFOOD` de proposito: era o valor fixo antes desta funcao

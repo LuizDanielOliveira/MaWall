@@ -563,6 +563,11 @@ export function SettingsCenter({
                 printerRoutes={
                   active === "print" ? <PrinterRoutesPanel /> : undefined
                 }
+                onOpenStorefront={
+                  canManageStorefront
+                    ? () => selectPanel("storefront")
+                    : undefined
+                }
               />
             ) : panelAllowed(active) ? (
               <SpecialSettingsTab

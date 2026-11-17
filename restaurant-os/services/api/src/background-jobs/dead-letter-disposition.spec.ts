@@ -66,6 +66,9 @@ describe('dead-letter-disposition — a fronteira do descarte automatico', () =>
         BackgroundJobName.CardMachineInboxSync,
         // Nota fiscal F3: a passada seguinte acha a mesma conta no banco.
         BackgroundJobName.FiscalIssue,
+        // Pronto pelo tempo: o vigia rele as comandas vivas e os avisos
+        // abertos a cada tique; o efeito e so o aviso da Central.
+        BackgroundJobName.ReadyOverdueScan,
       ].sort(),
     );
   });

@@ -1216,6 +1216,16 @@
   color: var(--ros-info);
 }
 
+/* "Ja deu o tempo - confirme se saiu" (pronto pelo tempo, 15/11/2026): so no
+   modo sem tela na cozinha. Ambar, a mesma cor do "deve estar pronto" da Tela
+   de Tudo; nunca vermelho, que e do atraso e da alergia. Sem animacao: a faixa
+   so pede o toque, e um pulso por cartao viraria ruido na fila inteira. */
+.kds-ticket-band.is-due {
+  border: 1px solid color-mix(in srgb, var(--kds-preparing) 45%, transparent);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
 /* ---- Itens ---------------------------------------------------------------- */
 
 .kds-ticket-items {

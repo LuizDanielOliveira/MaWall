@@ -185,6 +185,11 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     // §5): carrega depois da aba, e quem abre pelo telefone so a baixa quando
     // pede "Ver como o cliente ve".
     "StorefrontPreview-",
+    // O Pronto do pedido (15/11/2026): as notas, as 4 partes do celular, a
+    // cena e o texto delas chegam por import() dentro da aba da filial.
+    "BranchReadyExtras-",
+    "pt-BR.settingsReady-",
+    "en-US.settingsReady-",
   ],
   // O modal "Novo pedido" (08/11/2026): as duas portas (Pedidos e a Tela de
   // Tudo) importam so a porta leve; o modal e o texto dele chegam no toque em
@@ -197,7 +202,8 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
   // em "Ajustes", em pedaco proprio (Comanda viva, 13/11/2026: folha).
   // A coluna da acao do pedido do link que espera aceite (Onda 2): so no toque.
   orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "StorefrontTicketSheet-"],
-  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-"],
+  // O texto do pronto pelo tempo (15/11/2026): so por import().
+  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "pt-BR.tudoReady-", "en-US.tudoReady-"],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];

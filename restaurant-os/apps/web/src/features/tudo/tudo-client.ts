@@ -2,15 +2,72 @@ import {
   apiFetch,
   type DeliveryDispatchResult,
   type DeliveryRoutePlan,
+  type ReadyClock,
+  type ReadyConfirmInput,
+  type ReadyConfirmResult,
+  type ReadySnoozeResult,
+  type ReadyUndoResult,
 } from "../../lib/api";
 
 /**
- * AS DUAS CHAMADAS DE ENTREGA QUE SO A TELA DE TUDO FAZ (07/11/2026), fora de
- * `api.ts` de proposito: `api.ts` viaja no fecho de ENTRADA do painel, que
- * esta no teto de bytes, e estas duas so existem aqui. O contrato que cruza
- * cliente e servidor (`api-routes-exist-contract.test.mjs`) le este arquivo
- * tambem -- por isso todo caminho e escrito com crase, como em `api.ts`.
+ * AS CHAMADAS QUE SO A TELA DE TUDO FAZ (07/11/2026), fora de `api.ts` de
+ * proposito: `api.ts` viaja no fecho de ENTRADA do painel, que esta no teto de
+ * bytes, e estas so existem aqui. O contrato que cruza cliente e servidor
+ * (`api-routes-exist-contract.test.mjs`) le este arquivo tambem -- por isso
+ * todo caminho e escrito com crase, como em `api.ts`.
  */
+
+/**
+ * O PRONTO PELO TEMPO (15/11/2026): a hora do servidor com o modo da filial,
+ * confirmar o pronto de um pedido inteiro, o +5 min e o desfazer do +5.
+ *
+ * So `use-tudo-ready.ts` chama o confirmar, e sempre depois da espera de 5 s.
+ * A chave de idempotencia vem do GESTO: o reenvio do mesmo gesto (rede que
+ * caiu, tela que saiu no meio) usa a mesma chave por ate 2 min, e o servidor
+ * devolve a mesma resposta em vez de gravar duas vezes.
+ */
+export const tudoReadyApi = {
+  /**
+   * A mesma resposta de `kdsReadyClock` (kds/kds-api.ts): as duas telas
+   * dividem a consulta `["ready-clock"]`.
+   */
+  clock(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<ReadyClock>(`/kitchen/ready-clock`, {
+      token,
+      signal: options.signal,
+    });
+  },
+
+  /** As comandas vivas que a tela via no toque, o motivo e de onde veio. */
+  confirm(token: string, orderId: string, input: ReadyConfirmInput, idempotencyKey: string) {
+    return apiFetch<ReadyConfirmResult>(`/kitchen/orders/${orderId}/ready`, {
+      token,
+      method: "PATCH",
+      body: { ticketIds: [...input.ticketIds], intent: input.intent, via: input.via },
+      idempotencyKey,
+    });
+  },
+
+  /** +5 min: empurra o "deve estar pronto"; o prazo e o status nunca mudam. */
+  snooze(token: string, orderId: string, ticketIds: readonly string[], idempotencyKey: string) {
+    return apiFetch<ReadySnoozeResult>(`/kitchen/orders/${orderId}/snooze`, {
+      token,
+      method: "PATCH",
+      body: { ticketIds: [...ticketIds] },
+      idempotencyKey,
+    });
+  },
+
+  /** Volta o +5 pelo `snoozeToken` (ate 15 s no servidor; a tela oferece 2,4 s). */
+  undoSnooze(token: string, orderId: string, snoozeToken: string) {
+    return apiFetch<ReadyUndoResult>(`/kitchen/orders/${orderId}/snooze/undo`, {
+      token,
+      method: "PATCH",
+      body: { snoozeToken },
+    });
+  },
+};
+
 export const tudoDeliveryApi = {
   /**
    * "Saiu", com o FUNDO DE TROCO. A rota sempre aceitou `changeFundCents`
