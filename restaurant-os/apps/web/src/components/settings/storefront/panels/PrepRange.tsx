@@ -9,8 +9,17 @@ import { useTranslation } from "react-i18next";
  *
  * A escala vai de 1 a 120 min (o dia a dia) e cresce ate 240 (o teto do DTO)
  * quando o valor gravado ja passa disso — nunca esconde um valor real.
+ *
+ * GRAVAR (17/11/2026, "altera, mas nao e salvo"): o painel devolve o rascunho
+ * como props (`view` = gravado + rascunho). Por isso SOLTAR compara o par com o
+ * que estava na tela quando o arrasto COMECOU, e nao com as props do momento,
+ * que ja sao o proprio rascunho.
+ *
+ * DEGRAUS: a trilha comeca em 0 para os passos de 5 cairem em 5, 10 ... 30,
+ * 40, 60 (comecando em 1 eles caiam em 6, 11 ... 36, 41). O 0 vale 1 minuto.
  */
 const FLOOR = 1;
+const SCALE_START = 0;
 const DTO_MAX = 240;
 
 export function PrepRange({
@@ -31,25 +40,35 @@ export function PrepRange({
   const { t } = useTranslation();
   const [pair, setPair] = useState({ min, max });
   const dragging = useRef(false);
+  /** O par na tela quando o arrasto comecou: e com ele que o soltar compara. */
+  const origin = useRef<{ min: number; max: number } | null>(null);
   useEffect(() => {
     if (!dragging.current) setPair({ min, max });
   }, [min, max]);
   const top = pair.max > 120 || max > 120 ? DTO_MAX : 120;
-  const percent = (value: number) => ((value - FLOOR) / (top - FLOOR)) * 100;
+  const percent = (value: number) =>
+    ((value - SCALE_START) / (top - SCALE_START)) * 100;
   const update = (next: { min: number; max: number }) => {
-    dragging.current = true;
+    if (!dragging.current) {
+      dragging.current = true;
+      origin.current = { min, max };
+    }
     setPair(next);
     onDraft(next.min, next.max);
   };
   const settle = () => {
     if (!dragging.current) return;
     dragging.current = false;
-    if (pair.min !== min || pair.max !== max) onCommit(pair.min, pair.max);
+    const from = origin.current ?? { min, max };
+    origin.current = null;
+    if (pair.min !== from.min || pair.max !== from.max) {
+      onCommit(pair.min, pair.max);
+    }
   };
   const thumb = (which: "min" | "max") => (
     <input
       type="range"
-      min={FLOOR}
+      min={SCALE_START}
       max={top}
       step={5}
       value={pair[which]}
@@ -59,7 +78,7 @@ export function PrepRange({
         count: pair[which],
       })}
       onChange={(event) => {
-        const value = Number(event.target.value);
+        const value = Math.max(FLOOR, Number(event.target.value));
         update(
           which === "min"
             ? { min: Math.min(value, pair.max), max: pair.max }
