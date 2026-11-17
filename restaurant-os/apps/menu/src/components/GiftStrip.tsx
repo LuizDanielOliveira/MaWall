@@ -15,7 +15,7 @@ import { Icon } from "./Icon";
  * usou nao ve) — por isso ela so desenha com `visible`.
  *
  * O CARTAO NAO MUDA DE TAMANHO AO TOCAR (regra do dono): o botao tem largura
- * FIXA (`shop-home-v6.css`), e "Pegar" e "Guardado" moram os dois dentro dele
+ * FIXA (`shop-home-v6.css`), e "Pegar" e "Pego" moram os dois dentro dele
  * o tempo todo — so um aparece. Nada no cartao depende da largura do rotulo.
  */
 export function GiftStrip({ visible = false, onTake }: { visible?: boolean; /** O App marca o presente como usado neste aparelho (o "dismiss" do pop-up). */ onTake?: () => void }) {
@@ -28,7 +28,7 @@ export function GiftStrip({ visible = false, onTake }: { visible?: boolean; /** 
   // "1º pedido · mín. R$ 60,00", sem quebra por dentro de cada condicao.
   const terms = [
     coupon.firstOrderOnly ? tv.giftFirst : "",
-    coupon.minSubtotalCents > 0 ? tv.giftMinimum(money(coupon.minSubtotalCents, store)) : "",
+    coupon.minSubtotalCents > 0 ? tv.giftMinimum(money(coupon.minSubtotalCents, store).replace(/,00$/, "")) : "",
   ].filter(Boolean).map((term) => term.replace(/ /g, "\u00a0")).join(" · ");
   return <section className={taken ? "shop-gift is-on" : "shop-gift"} aria-label={tv.giftTitle}>
     <span className="shop-gift__big" data-amount={!coupon.percentOff || undefined}>{amount}{coupon.percentOff ? <small>OFF</small> : null}</span>

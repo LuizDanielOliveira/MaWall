@@ -112,7 +112,7 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
         if (!shell.addConfigured(item, { quantity: actualQuantity, note: note.trim(), modifiers: toChoices(selection) }, editingIndex)) return;
         if (!editing) flyToCart({ from, imageUrl: productCoverImage(item) });
         onClose();
-      }}><span className="shop-pv6__ctalabel">{cta.label}</span><strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong></button>
+      }}><span className="shop-pv6__ctalabel">{cta.label}</span>{/* Esperando escolha: so o pedido, inteiro (o preco ja esta no topo). Regra do dono: texto nunca cortado. */}{cta.kind === 'wait' ? null : <strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong>}</button>
     <p className="shop-pv6__hint" aria-live="polite">{hint}</p>
   </div>;
   // O nome com o detalhe numa linha menor, como no cartao (state/product-name.ts),

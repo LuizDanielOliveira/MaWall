@@ -23,7 +23,7 @@ export const tv = {
   giftFirst: "1º pedido",
   giftMinimum: (amount: string) => `mín. ${amount}`,
   giftTake: "Pegar",
-  giftTaken: "Guardado",
+  giftTaken: "Pego",
   giftDone: "Cupom guardado. O desconto é conferido no fechamento.",
   off: (percent: number) => `${percent}% OFF`,
   save: (amount: string) => `Economize ${amount}`,

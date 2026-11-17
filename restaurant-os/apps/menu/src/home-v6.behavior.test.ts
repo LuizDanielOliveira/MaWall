@@ -32,9 +32,9 @@ test('Presente da casa: o cupom real, Pegar guarda o codigo, e os dois rotulos m
   const screen = await mount(GiftStrip, { visible: true, onTake: () => { told++; } });
   try {
     const strip = screen.element.querySelector('.shop-gift')!;
-    assert.match(strip.textContent!, /^10%OFFPresente da casa1º\u00a0pedido · mín\.\u00a0R\$\u00a060,00/);
+    assert.match(strip.textContent!, /^10%OFFPresente da casa1º\u00a0pedido · mín\.\u00a0R\$\u00a060(?!,)/);
     const button = strip.querySelector('button')!;
-    // O botao nunca troca de filho: "Pegar" e "Guardado" estao la nos dois
+    // O botao nunca troca de filho: "Pegar" e "Pego" estao la nos dois
     // estados, um escondido — a largura (fixa no CSS) nao depende do rotulo.
     assert.equal(button.querySelectorAll('.shop-gift__label').length, 2);
     assert.equal(button.getAttribute('aria-pressed'), 'false');
