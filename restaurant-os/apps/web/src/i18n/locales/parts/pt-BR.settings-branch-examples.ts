@@ -113,6 +113,9 @@ export const branchExampleLabels = {
     directOff: "O fluxo passa pelo preparo antes de ficar pronto.",
     deliveredOn: "Após a entrega, o ticket continua visível no KDS.",
     deliveredOff: "Tickets entregues deixam de aparecer no KDS.",
+    // A cena do pronto pelo tempo chega com o pedaço preguiçoso
+    // (`settingsReady`); aqui fica só o nome do campo que ela precisa.
+    prep: "Tempo de preparo da loja",
   },
   bookings: {
     example: "Reserva de exemplo",

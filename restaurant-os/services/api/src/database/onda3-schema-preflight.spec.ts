@@ -40,6 +40,43 @@ const READY: Onda3SchemaPreflightResult = {
 };
 
 describe('Onda 3 schema preflight', () => {
+  it('requires the exact additive pronto-pelo-tempo migrations: branch settings and the frozen ticket clock', () => {
+    for (const name of [
+      '20261115120000_pronto_pelo_tempo_filial',
+      '20261115120100_pronto_pelo_tempo_comanda',
+    ]) {
+      const migration = ONDA3_REQUIRED_MIGRATIONS.find(
+        (row) => row.name === name,
+      );
+      const sql = readFileSync(
+        resolve(__dirname, '../../prisma/migrations', name, 'migration.sql'),
+      );
+      expect(migration?.checksum).toBe(
+        createHash('sha256').update(sql).digest('hex'),
+      );
+      // LF pelo .gitattributes: o checksum gravado e o dos bytes LF.
+      expect(sql.includes(13)).toBe(false);
+      // So aditiva: sem DROP nem reescrita de dado fora dos comentarios (a
+      // VOLTA MANUAL mora no comentario do arquivo).
+      const executable = sql.toString('utf8').replace(/--[^\n]*/g, '');
+      expect(executable).not.toMatch(/\bDROP\b/i);
+      expect(executable).not.toMatch(/\b(UPDATE|DELETE)\s/i);
+    }
+    expect(ONDA3_REQUIRED_COLUMNS).toEqual(
+      expect.arrayContaining([
+        ['BranchSettings', 'readyAuthority'],
+        ['BranchSettings', 'readyClockCounter'],
+        ['BranchSettings', 'readyOverdueAlert'],
+        ['KitchenTicket', 'readyDueAt'],
+        ['KitchenTicket', 'readyDeadlineAt'],
+        ['KitchenTicket', 'readyHow'],
+        ['KitchenTicket', 'readyById'],
+        ['KitchenTicket', 'readySnoozedAt'],
+        ['KitchenTicket', 'readySnoozedFromAt'],
+      ]),
+    );
+  });
+
   it('requires the exact additive R1 migration: cover focal point, staff-issued reset and inactivity notice', () => {
     const migration = ONDA3_REQUIRED_MIGRATIONS.find(
       (row) => row.name === '20261002120000_loja_r1_conta_e_capa',

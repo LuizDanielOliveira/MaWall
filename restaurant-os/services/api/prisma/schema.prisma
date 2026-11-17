@@ -1732,6 +1732,20 @@ model BranchSettings {
   criticalOrderThresholdMinutes Int     @default(35)
   allowDirectReadyFromOpen      Boolean @default(false)
   showDeliveredTicketsInKds     Boolean @default(false)
+  /// PRONTO PELO TEMPO (15/11/2026): quem diz que o pedido ficou pronto.
+  /// `KITCHEN_SCREEN` (padrao, o comportamento de antes) = a cozinha toca
+  /// Pronto no KDS e a Tela de Tudo so chama quando passa do prazo;
+  /// `TIME_CONFIRM` = no tempo de preparo o pedido sobe em Preparando e alguem
+  /// confirma com um toque. Nos dois modos o relogio NUNCA grava pronto
+  /// sozinho. TEXT com CHECK (migracao 20261115120000), nunca enum.
+  readyAuthority                String  @default("KITCHEN_SCREEN")
+  /// "Balcao tambem": o pedido de BALCAO entra no relogio. Desligado, so
+  /// entrega e retirada entram; mesa nunca entra.
+  readyClockCounter             Boolean @default(false)
+  /// Quando avisar o gerente na Central se ninguem confirmar o pronto:
+  /// `AT_DEADLINE` (no fim do prazo), `AFTER_5`, `AFTER_10` ou `OFF`. O aviso so
+  /// avisa: nada muda no pedido. TEXT com CHECK, nunca enum.
+  readyOverdueAlert             String  @default("AT_DEADLINE")
 
   // Mesa
   dirtyTableAlertMinutes             Int     @default(10)
@@ -5082,6 +5096,25 @@ model KitchenTicket {
   /// migracao 20261106230000). Os avisos REMOVAL/CANCELLATION nascem CANCELLED
   /// e so existem para o papel.
   changeKind       String?
+  /// PRONTO PELO TEMPO (15/11/2026): o relogio da comanda, CONGELADO quando ela
+  /// nasce (`kitchen/ready-clock.ts`). Nulos = fora do relogio (mesa, balcao
+  /// sem a chave, comanda de antes da migracao). `readyDueAt` = "deve estar
+  /// pronta" (o +5 empurra); `readyDeadlineAt` = o prazo da loja (nunca muda).
+  /// CHECK `KitchenTicket_readyClock_check` (migracao 20261115120100): os dois
+  /// nascem juntos ou nenhum.
+  readyDueAt       DateTime?
+  readyDeadlineAt  DateTime?
+  /// Como o pronto foi dado: `KITCHEN` (toque no KDS ou no passe),
+  /// `TIME_CONFIRMED` (confirmado no tempo) ou `EARLY` (confirmado antes do
+  /// tempo). Nulo = comanda viva ou pronta antes desta coluna. TEXT com CHECK.
+  readyHow         String?
+  /// Quem deu o pronto (`effectiveActorId`). So o id: o nome e lido de `User`
+  /// na hora, e a anonimizacao do funcionario continua valendo.
+  readyById        String?
+  /// O +5 min: quando foi tocado e de onde o `readyDueAt` saiu, para o
+  /// desfazer devolver o valor exato. Os dois juntos ou nenhum (CHECK).
+  readySnoozedAt     DateTime?
+  readySnoozedFromAt DateTime?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 

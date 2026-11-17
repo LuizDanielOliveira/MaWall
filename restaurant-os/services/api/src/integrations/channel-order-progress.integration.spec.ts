@@ -9,6 +9,7 @@ import {
   OrderChannel,
   OrderOrigin,
   OrderStatus,
+  ProviderCommandStatus,
   ProviderCommandType,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -199,6 +200,56 @@ describe('channel order progress sweeps (database)', () => {
   const minutesAgo = (now: Date, minutes: number) =>
     new Date(now.getTime() - minutes * 60_000);
 
+  /**
+   * Uma RETIRADA do parceiro ja PRONTA (pronto pelo tempo, 15/11/2026): a
+   * forma que a varredura do pronto elege. Sem ACCEPT_ORDER no diario
+   * (confirmada pelo parceiro), e o vinculo com o que cada caso precisa.
+   */
+  async function seedPickup(
+    store: Store,
+    externalId: string,
+    link: {
+      createdAt: Date;
+      preparationStartAt?: Date | null;
+      externalStatus?: string;
+      logisticsEvents?: Array<{ fullCode: string; at: string }>;
+    },
+  ) {
+    const orderId = randomUUID();
+    await fixture.runInTenant(store.tenantId, async () => {
+      await prisma.order.create({
+        data: {
+          id: orderId,
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          channel: OrderChannel.TAKEAWAY,
+          origin: OrderOrigin.IFOOD,
+          originRef: externalId,
+          status: OrderStatus.READY,
+          createdBy: 'fixture',
+        },
+      });
+      await prisma.channelOrderLink.create({
+        data: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          connectionId: store.connectionId,
+          merchantRef: store.merchantRef,
+          externalId,
+          orderId,
+          externalStatus: link.externalStatus ?? 'CONFIRMED',
+          authorityMode: IntegrationAuthorityMode.CONTROL_PLANE_READ,
+          sourceChecksum: 'checksum-da-fixture',
+          createdAt: link.createdAt,
+          preparationStartAt: link.preparationStartAt ?? null,
+          ...(link.logisticsEvents
+            ? { logisticsEvents: link.logisticsEvents }
+            : {}),
+        },
+      });
+    });
+  }
+
   it('o acumulo de uma conexao nao segura o pedido novo de outra: preparo e despacho na MESMA rodada', async () => {
     const now = new Date();
     const acumulo = await seedStore('com acumulo');
@@ -309,6 +360,88 @@ describe('channel order progress sweeps (database)', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  /**
+   * A VARREDURA DO PRONTO CONTRA O POSTGRES (pronto pelo tempo, 15/11/2026).
+   *
+   * Na mesma loja, dois pedidos que DEVEM ser avisados (o agendado criado
+   * ontem com o preparo liberado ha 1 h, e um imediato de agora) e quatro que
+   * NAO: o velho sem preparo carimbado (fora da janela), o que o parceiro ja
+   * marcou pronto por fora (RTP), o do cliente pedindo cancelamento sem
+   * resposta e o do nosso REQUEST_CANCELLATION pendente. Os dois avisados
+   * provam que a rodada rodou; os quatro ausentes provam cada clausula.
+   */
+  it('pronto de retirada: a janela conta do preparo, e nada avisa com o parceiro ja avisado ou cancelamento aberto', async () => {
+    const now = new Date();
+    const hoursAgo = (hours: number) =>
+      new Date(now.getTime() - hours * 60 * 60_000);
+    const loja = await seedStore('pronto de retirada');
+
+    await seedPickup(loja, 'agendado-ontem', {
+      createdAt: hoursAgo(30),
+      preparationStartAt: hoursAgo(1),
+    });
+    await seedPickup(loja, 'imediato', { createdAt: minutesAgo(now, 5) });
+    await seedPickup(loja, 'velho-sem-preparo', { createdAt: hoursAgo(30) });
+    await seedPickup(loja, 'rtp-por-fora', {
+      createdAt: minutesAgo(now, 6),
+      externalStatus: 'RTP',
+    });
+    await seedPickup(loja, 'cliente-cancelando', {
+      createdAt: minutesAgo(now, 2),
+      logisticsEvents: [
+        {
+          fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+          at: minutesAgo(now, 3).toISOString(),
+        },
+      ],
+    });
+    await seedPickup(loja, 'cancelamento-pendente', {
+      createdAt: minutesAgo(now, 4),
+    });
+    await fixture.runInTenant(loja.tenantId, () =>
+      prisma.providerCommandJournal.create({
+        data: {
+          tenantId: loja.tenantId,
+          branchId: loja.branchId,
+          connectionId: loja.connectionId,
+          merchantRef: loja.merchantRef,
+          externalId: 'cancelamento-pendente',
+          type: ProviderCommandType.REQUEST_CANCELLATION,
+          idempotencyKey: `cancelamento-${randomUUID()}`,
+          status: ProviderCommandStatus.PENDING,
+          requestedBy: 'fixture',
+        },
+      }),
+    );
+
+    const service = new ChannelOrderProgressService(prisma);
+    // Com vinculos de outras fixtures no banco, a eleicao justa pode precisar
+    // de mais de uma rodada para chegar aos dois desta loja.
+    for (let rodada = 0; rodada < 5; rodada += 1) {
+      await noSistema(() =>
+        service.notifyReadyForPickupOrders(
+          new Date(now.getTime() + rodada * 1_000),
+        ),
+      );
+      const feitos = await commandsOf(
+        loja,
+        ProviderCommandType.READY_TO_PICKUP,
+      );
+      if (feitos.length >= 2) break;
+    }
+    // Mais uma rodada: o segurado pelo cliente continua segurado.
+    await noSistema(() =>
+      service.notifyReadyForPickupOrders(new Date(now.getTime() + 10_000)),
+    );
+
+    const avisados = (
+      await commandsOf(loja, ProviderCommandType.READY_TO_PICKUP)
+    )
+      .map((command) => command.externalId)
+      .sort();
+    expect(avisados).toEqual(['agendado-ontem', 'imediato']);
   });
 });
 

@@ -45,8 +45,12 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 // embarcado (6.28.1). Jobs, condicoes e criterios preservados; SHA dos bytes LF.
 // 25/10/2026: somente seis pins Node 22.23.3 -> 22.23.4 (release de seguranca).
 // Jobs, condicoes e criterios inalterados; digest dos bytes Git LF.
+// 16/11/2026 (pronto pelo tempo, ad0cdb54): uma linha so, no env do job
+// full-quality, READY_OVERDUE_SCAN_ENABLED: "false" ao lado dos outros
+// monitores desligados na suite. Nenhum passo, job, condicao ou criterio
+// muda; nenhum continue-on-error. Digest do blob Git LF revisado.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:b6784f1186892f06105fb4bb63de4d64834b54e415195f998ed3957a97392a83";
+  "sha256:6916174c6f09758d023814c47cd60ac266f469b0240e714acdc970463f092c60";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.

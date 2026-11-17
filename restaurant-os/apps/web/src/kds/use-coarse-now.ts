@@ -1,11 +1,19 @@
 import { useEffect, useState } from "react";
 
-/** Hidden boards can pause unless their deadline alerts still need this clock. */
+/**
+ * Hidden boards can pause unless their deadline alerts still need this clock.
+ *
+ * `offsetMs` (pronto pelo tempo, H3a-1): os prazos sao instantes do SERVIDOR;
+ * o relogio devolve o aparelho mais a diferenca medida e acorda pelo mesmo
+ * relogio. O estado guarda a hora do aparelho: a diferenca nova vale no
+ * proximo render, sem esperar o tique.
+ */
 export function useCoarseNow(
   deadlines: readonly number[],
-  { runWhenHidden = false }: { runWhenHidden?: boolean } = {},
+  { runWhenHidden = false, offsetMs = 0 }: { runWhenHidden?: boolean; offsetMs?: number } = {},
 ): number {
   const [now, setNow] = useState(() => Date.now());
+  const offset = Number.isFinite(offsetMs) ? offsetMs : 0;
 
   useEffect(() => {
     let timer: number | undefined;
@@ -14,7 +22,7 @@ export function useCoarseNow(
       window.clearTimeout(timer);
       timer = undefined;
       if (disposed || (!runWhenHidden && document.visibilityState === "hidden")) return;
-      const current = Date.now();
+      const current = Date.now() + offset;
       const nextDeadline = deadlines.reduce(
         (closest, deadline) =>
           deadline > current ? Math.min(closest, deadline - current + 40) : closest,
@@ -38,7 +46,7 @@ export function useCoarseNow(
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [deadlines, runWhenHidden]);
+  }, [deadlines, runWhenHidden, offset]);
 
-  return now;
+  return now + offset;
 }

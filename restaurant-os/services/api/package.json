@@ -71,6 +71,7 @@
     "test:quote-quota:redis": "pnpm test:db-suite ./test/jest-quote-quota-redis.json",
     "test:outbox-kafka:process": "pnpm --filter @restaurant-os/money-core build && node ./test/outbox-kafka-process-proof.mjs",
     "test:fresh-account:process": "pnpm --filter @restaurant-os/money-core build && node ./test/fresh-account-process-proof.mjs",
+    "test:ready-clock:process": "pnpm --filter @restaurant-os/money-core build && node ./test/ready-clock/cenarios-http.mjs --processo",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --config ./test/jest-unit.json --runInBand",
     "test:e2e": "pnpm test:db-suite ./test/jest-e2e.json",
     "lint:raw": "eslint \"{src,apps,libs,test}/**/*.ts\"",

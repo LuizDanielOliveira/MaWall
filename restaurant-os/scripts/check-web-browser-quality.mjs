@@ -3884,6 +3884,14 @@ function authenticatedQualityFixtureScript() {
       criticalOrderThresholdMinutes: 35,
       allowDirectReadyFromOpen: false,
       showDeliveredTicketsInKds: true,
+      // Pronto pelo tempo (15/11/2026): os padroes do banco; o tempo de
+      // preparo mora na Loja e chega aqui so para leitura.
+      readyAuthority: "KITCHEN_SCREEN",
+      readyClockCounter: false,
+      readyOverdueAlert: "AT_DEADLINE",
+      publicStorePrepMinutesMin: 20,
+      publicStorePrepMinutesMax: 40,
+      publicDeliveryExtraMinutes: 15,
       dirtyTableAlertMinutes: 8,
       occupiedTableAlertMinutes: 180,
       waitingPaymentAlertMinutes: 12,
@@ -4874,6 +4882,25 @@ function authenticatedQualityFixtureScript() {
     basedOnNow: sinapseNow,
     expiresAt: "2026-09-26T12:02:00.000Z",
     hints: [],
+  };
+  // O relogio do pronto (`GET /kitchen/ready-clock`, pronto pelo tempo): a
+  // hora do servidor e o modo da filial, lidos do MESMO fixture de
+  // `/api/settings/branch`. Sem ele a resposta caia no fixture generico e a
+  // Tela de Tudo e a cozinha mediam o modo de antes por erro.
+  const branchFixture = fixtures["/api/settings/branch"];
+  fixtures["/api/kitchen/ready-clock"] = {
+    serverNow: now,
+    authority: branchFixture.readyAuthority,
+    counterOnClock: branchFixture.readyClockCounter,
+    overdueAlert: branchFixture.readyOverdueAlert,
+    lateAfterMinutes: branchFixture.lateOrderThresholdMinutes,
+    prepMinutes: {
+      min: branchFixture.publicStorePrepMinutesMin,
+      max: branchFixture.publicStorePrepMinutesMax,
+    },
+    deliveryExtraMinutes: branchFixture.publicDeliveryExtraMinutes,
+    snoozeMinutes: 5,
+    snoozeUndoWindowMs: 15_000,
   };
   const serialized = JSON.stringify(fixtures);
   const serializedStorefront = JSON.stringify(storefrontQualityFixtureVariants());

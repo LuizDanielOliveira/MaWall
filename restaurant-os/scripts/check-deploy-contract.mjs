@@ -462,6 +462,9 @@ for (const writerFlag of [
   "DEADLINE_MONITOR_ENABLED",
   "OUTCOME_MONITOR_ENABLED",
   "INITIATIVE_MONITOR_ENABLED",
+  // Pronto pelo tempo (15/11/2026): o vigia do pronto vencido escreve avisos
+  // na Central a cada 30 s, e o inline de teste nao pode disputar o banco.
+  "READY_OVERDUE_SCAN_ENABLED",
 ]) {
   invariant(
     new RegExp(`^\\s*${writerFlag}:\\s*["']false["']\\s*$`, "m").test(

@@ -231,22 +231,40 @@ export function TudoSelectionBar({
   count,
   actions,
   busy = false,
+  confirm = null,
+  placement = "top",
   onAccept,
   onDispatch,
   onSwap,
   onRemove,
   onCancel,
+  onConfirm,
   onDone,
 }: {
   count: number;
   actions: SelectionActions;
+  /**
+   * "sheet": no pe da folha "ver todos" com o Selecionar ligado (prototipo
+   * aprovado, cacada de 16/11/2026, H5a-2): as mesmas acoes, com os botoes da
+   * folha (46 px, ao alcance do polegar), sem o Concluir (a folha tem o
+   * fechar; o Concluir segue na barra do topo) e com um id proprio para o
+   * porque, que nao repete o da barra do topo.
+   */
+  placement?: "top" | "sheet";
   /** Um lote em andamento: os botoes esperam, o segundo toque nao repete. */
   busy?: boolean;
+  /**
+   * O pronto pelo tempo: "Confirmar pronto (N)" quando todos os marcados devem
+   * estar prontos e esta pessoa confirma todos; senao, o porque ("notDue": o
+   * fogo misturado; "kitchen"/"bar": quem cuida da praca confirma).
+   */
+  confirm?: { can: boolean; why: "notDue" | "kitchen" | "bar" | null } | null;
   onAccept: () => void;
   onDispatch: () => void;
   onSwap: () => void;
   onRemove: () => void;
   onCancel: () => void;
+  onConfirm?: () => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -256,10 +274,24 @@ export function TudoSelectionBar({
       : actions.cancelWhy === "blocked"
         ? t("tudo.selection.whyBlocked")
         : null;
+  const canConfirm = Boolean(confirm?.can && onConfirm);
+  const readyWhy =
+    canConfirm || !confirm?.why
+      ? null
+      : confirm.why === "notDue"
+        ? t("tudo.selection.whyFire")
+        : t(confirm.why === "bar" ? "tudo.ready.line.noPermBar" : "tudo.ready.line.noPermKitchen");
   const anyAction =
-    actions.accept || actions.dispatch || actions.swap || actions.remove || actions.cancel;
+    canConfirm || actions.accept || actions.dispatch || actions.swap || actions.remove || actions.cancel;
+  const inSheet = placement === "sheet";
+  const size = inSheet ? undefined : "sm";
+  const whyId = inSheet ? "tudo-sheet-selwhy" : "tudo-selwhy";
   return (
-    <div className="tudo-top tudo-selbar" role="toolbar" aria-label={t("tudo.selection.toolbar")}>
+    <div
+      className={inSheet ? "tudo-sheet-actions" : "tudo-top tudo-selbar"}
+      role="toolbar"
+      aria-label={t("tudo.selection.toolbar")}
+    >
       <b className="tudo-selcount" aria-live="polite">
         {count > 0 ? t("tudo.selection.count", { count }) : t("tudo.selection.hint")}
       </b>
@@ -270,7 +302,7 @@ export function TudoSelectionBar({
               type="button"
               className="tudo-btn"
               data-variant="primary"
-              data-size="sm"
+              data-size={size}
               disabled={busy}
               onClick={onAccept}
             >
@@ -278,20 +310,26 @@ export function TudoSelectionBar({
               {busy ? t("tudo.card.working") : t("tudo.selection.accept", { count })}
             </button>
           ) : null}
+          {canConfirm ? (
+            <button type="button" className="tudo-btn" data-variant="primary" data-size={size} onClick={onConfirm}>
+              <Check size={16} aria-hidden="true" />
+              {t("tudo.selection.confirmReady", { count })}
+            </button>
+          ) : null}
           {actions.dispatch ? (
-            <button type="button" className="tudo-btn" data-variant="primary" data-size="sm" onClick={onDispatch}>
+            <button type="button" className="tudo-btn" data-variant="primary" data-size={size} onClick={onDispatch}>
               <Bike size={16} aria-hidden="true" />
               {t("tudo.selection.dispatch")}
             </button>
           ) : null}
           {actions.swap ? (
-            <button type="button" className="tudo-btn" data-variant="tonal" data-size="sm" onClick={onSwap}>
+            <button type="button" className="tudo-btn" data-variant="tonal" data-size={size} onClick={onSwap}>
               <RefreshCcw size={16} aria-hidden="true" />
               {t("tudo.selection.swap")}
             </button>
           ) : null}
           {actions.remove ? (
-            <button type="button" className="tudo-btn" data-variant="ghost" data-size="sm" onClick={onRemove}>
+            <button type="button" className="tudo-btn" data-variant="ghost" data-size={size} onClick={onRemove}>
               <Undo2 size={16} aria-hidden="true" />
               {t("tudo.selection.remove")}
             </button>
@@ -300,27 +338,33 @@ export function TudoSelectionBar({
             type="button"
             className="tudo-btn"
             data-variant="danger"
-            data-size="sm"
+            data-size={size}
             disabled={!actions.cancel}
-            aria-describedby={why ? "tudo-selwhy" : undefined}
+            aria-describedby={why ? whyId : undefined}
             onClick={onCancel}
           >
             <Ban size={16} aria-hidden="true" />
             {t("tudo.selection.cancel")}
           </button>
           {why ? (
-            <span className="tudo-selwhy" id="tudo-selwhy">
+            <span className="tudo-selwhy" id={whyId}>
               {why}
             </span>
+          ) : readyWhy ? (
+            <span className="tudo-selwhy">{readyWhy}</span>
           ) : !anyAction ? (
             <span className="tudo-selwhy">{t("tudo.selection.nothing")}</span>
           ) : null}
         </span>
       ) : null}
-      <span className="tudo-spacer" />
-      <button type="button" className="tudo-btn" data-variant="ghost" data-size="sm" onClick={onDone}>
-        {t("tudo.selection.done")}
-      </button>
+      {inSheet ? null : (
+        <>
+          <span className="tudo-spacer" />
+          <button type="button" className="tudo-btn" data-variant="ghost" data-size="sm" onClick={onDone}>
+            {t("tudo.selection.done")}
+          </button>
+        </>
+      )}
     </div>
   );
 }

@@ -350,6 +350,11 @@ export function StorefrontPanel({
       void queryClient.invalidateQueries({
         queryKey: ["storefront-v5-published"],
       });
+      // A Loja grava na configuracao da filial (o tempo de preparo, entre
+      // outros), e o evento que sai daqui (`kitchen.ready_clock.updated`) so
+      // invalida o relogio do pronto: sem isto o fato "Tempo de preparo da
+      // loja" de Configuracoes > Producao ficava velho ate a releitura.
+      void queryClient.invalidateQueries({ queryKey: ["branch-settings"] });
     },
     onError: (error: unknown, { patch, identity, controller }) => {
       if (controller.signal.aborted || identity !== activeIdentity.current)

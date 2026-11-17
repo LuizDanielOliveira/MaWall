@@ -1036,6 +1036,15 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
         status: {
           in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
         },
+        // Pronto pelo tempo (15/11/2026): a comanda que nasceu com prazo da
+        // loja (`readyDeadlineAt`) e vigiada pelo prazo dela, no aviso
+        // `ORDER_READY_OVERDUE` (vigia `kitchen.ready-overdue.scan`), e nao
+        // pelos 20/35 min desde a criacao: sem este corte a Central gritaria
+        // aos 20 min num pedido de 40 a 60. A mesa, o balcao fora do relogio e
+        // a comanda de antes da coluna continuam aqui. O aviso antigo aberto
+        // de uma comanda com prazo fecha sozinho no `resolveStaleAlerts`
+        // abaixo, porque ela deixa de estar na lista de ativos.
+        readyDeadlineAt: null,
       },
       select: {
         id: true,

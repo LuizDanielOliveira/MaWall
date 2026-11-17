@@ -67,7 +67,10 @@ test("twenty-six reviewed findings bind the complete migration including replace
   // 25 -> 26 (28/09/2026, joined with 8.3): the Sinapse Chegada tenant key.
   // 26 -> 29 (09/10/2026): the three Loja App v5 data writes, each bound to
   // its whole file and to the local PG16 proof of 09/10/2026.
-  assert.equal(reviewed.length, 29);
+  // 29 -> 31 (15/11/2026): the two "pronto pelo tempo" DO blocks (branch
+  // settings and kitchen ticket), each bound to its whole file and to the
+  // local PG16 K9 lock drill of 15/11/2026.
+  assert.equal(reviewed.length, 31);
   const mutations = {
     "20260826135000_money01_caixa_zerado": ['"amountCents" <> 0', "true"],
     "20260922121000_retention_personal_classes": [
@@ -129,6 +132,16 @@ test("twenty-six reviewed findings bind the complete migration including replace
     "20261003120000_loja_r4_agendamento_desligado": [
       "So quem esta ligado:",
       "Quem estiver ligado:",
+    ],
+    // Pronto pelo tempo (15/11/2026): a longer lock wait (the DO block itself
+    // unchanged) or a CHECK validated on deploy reblocks each DO block.
+    "20261115120000_pronto_pelo_tempo_filial": [
+      "SET LOCAL lock_timeout = '2s';",
+      "SET LOCAL lock_timeout = '60s';",
+    ],
+    "20261115120100_pronto_pelo_tempo_comanda": [
+      ") NOT VALID;",
+      ");",
     ],
   };
   for (const [migration, [needle, replacement]] of Object.entries(mutations)) {

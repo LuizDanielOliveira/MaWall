@@ -284,6 +284,41 @@ describe('Onda 3 online migration contract', () => {
     expect(migration).not.toMatch(/DROP\s+(?:TABLE|COLUMN)/i);
   });
 
+  it('isolates each pronto-pelo-tempo table in a retrying short-lock migration without VALIDATE', () => {
+    for (const [migration, table] of [
+      ['20261115120000_pronto_pelo_tempo_filial', 'BranchSettings'],
+      ['20261115120100_pronto_pelo_tempo_comanda', 'KitchenTicket'],
+    ] as const) {
+      // So o SQL executavel: o comentario explica o desenho e a volta manual.
+      const executable = sql(migration).replace(/--[^\n]*/g, '');
+      expect(executable).toContain("SET LOCAL lock_timeout = '2s'");
+      expect(executable).toContain("SET LOCAL statement_timeout = '90s'");
+      expect(executable).toMatch(/FOR\s+tentativa\s+IN\s+1\.\.20\s+LOOP/);
+      expect(executable).toContain('EXCEPTION WHEN lock_not_available THEN');
+      // A mensagem exata que o runbook promete no log do deploy.
+      expect(executable).toContain(
+        `RAISE EXCEPTION 'pronto_pelo_tempo: ${table} ocupada em 20 tentativas'`,
+      );
+      // Sem BEGIN/COMMIT explicitos (ensaio K9): o arquivo vai numa consulta
+      // so e roda como uma transacao implicita. Com BEGIN explicito, o RAISE
+      // deixava a conexao do Prisma num bloco abortado, e o deploy mostrava
+      // "current transaction is aborted" no lugar da mensagem. (O BEGIN do
+      // PL/pgSQL nao leva ponto e virgula; o END; dele fica de fora.)
+      expect(executable).not.toMatch(
+        /^\s*(?:BEGIN|START\s+TRANSACTION|COMMIT|ROLLBACK)\s*;/im,
+      );
+      expect(executable).not.toMatch(/\bVALIDATE\b/i);
+      // Uma tabela por arquivo e um ALTER so: uma aquisicao da trava por
+      // tentativa, e a trava de uma tabela nunca segura a outra.
+      expect(executable.match(/ALTER\s+TABLE\s+"[^"]+"/g)).toEqual([
+        `ALTER TABLE "${table}"`,
+      ]);
+    }
+    expect(
+      sql('20261115120100_pronto_pelo_tempo_comanda').replace(/--[^\n]*/g, ''),
+    ).toMatch(/\)\s*NOT VALID;/);
+  });
+
   it('bounds hot-row reconciliation invalidation by tenant and branch', () => {
     const migration = sql(
       '20260714120300_onda3_integration_replay_reconciliation',

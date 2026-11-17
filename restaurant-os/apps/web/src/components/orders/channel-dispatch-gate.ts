@@ -1,5 +1,6 @@
 import type { Order } from "../../lib/api";
 import { isMarketplaceOrigin, isPartnerDelivery } from "../../lib/channel-origin.js";
+import { serverErrorCode, serverOperatorPhrase } from "../../lib/operator-error";
 
 /**
  * "SAIU PARA ENTREGA" (A-03) — quando o detalhe oferece o despacho do pedido no
@@ -106,6 +107,86 @@ export function channelOrderCancelledByPartner(
 ): boolean {
   const status = partnerStatus(order);
   return status !== null && PARTNER_CANCELLED_STATUSES.includes(status);
+}
+
+/**
+ * "AVISAR QUE ESTA PRONTO" SO COM A COZINHA PRONTA (S7 do pronto pelo tempo,
+ * 15/11/2026).
+ *
+ * Ate aqui o botao do detalhe aceitava pedido EM PREPARO: o parceiro chamava
+ * o cliente, ou o entregador, para uma comida que a cozinha nao tinha
+ * terminado (a mesma familia do 6124). O servidor passou a recusar com 409
+ * `CHANNEL_READY_NOT_READY`; aqui o botao nem aparece onde ele recusaria.
+ *
+ * - PRONTO: sim, o caso de sempre;
+ * - ainda na cozinha (enviado, em preparo, parcial): so com
+ *   `readySignalReady` da logistica, a MESMA regra (a) com que o servidor
+ *   recusa (`channelDispatchReady`): a cozinha roda no PDV externo, ou nada
+ *   que falta passa por praca daqui. Ausente (API antiga, logistica ainda
+ *   chegando) = so o status decide, e em preparo nao ha botao;
+ * - rascunho, cancelado e ja entregue: nunca. O servidor recusa os tres.
+ *
+ * QUEM recebe o aviso continua sendo `channelReadySignalApplies`
+ * (kds-pass-release.ts); esta funcao responde so QUANDO.
+ */
+export type ReadySignalNowInput = {
+  status: Order["status"] | null | undefined;
+  /** `readySignalReady` da logistica do parceiro; ausente na API antiga. */
+  readySignalReady?: boolean;
+};
+
+/** Status em que a cozinha daqui ainda pode ter comanda viva no pedido. */
+const IN_KITCHEN_STATUSES: ReadonlyArray<string> = [
+  "SENT",
+  "IN_PREPARATION",
+  "PARTIALLY_READY",
+];
+
+export function readySignalAllowedNow(input: ReadySignalNowInput): boolean {
+  if (input.status === "READY") return true;
+  return (
+    typeof input.status === "string" &&
+    IN_KITCHEN_STATUSES.includes(input.status) &&
+    input.readySignalReady === true
+  );
+}
+
+/**
+ * As recusas do aviso de pronto (S7) que o detalhe pode receber, todas 409
+ * com frase de operador escrita no servidor:
+ *  - `CHANNEL_READY_NOT_READY`: alguma praca ainda esta viva ("Falta Bar
+ *    marcar pronto antes de avisar o iFood."). A lista pode estar velha, e
+ *    quem sabe e o servidor;
+ *  - `CHANNEL_READY_OWN_FLEET`: entrega propria, o aviso sai com a corrida;
+ *  - `CHANNEL_READY_CANCEL_PENDING`: ha pedido de cancelamento aberto.
+ *
+ * O "Tente de novo" de sempre mentia nos tres. A mesma lista do passe do KDS
+ * (`kdsChannelReadyRefusal`). Devolve a frase do servidor, ou null para quem
+ * chama cair no texto de sempre.
+ */
+const CHANNEL_READY_REFUSALS: ReadonlySet<string> = new Set([
+  "CHANNEL_READY_NOT_READY",
+  "CHANNEL_READY_OWN_FLEET",
+  "CHANNEL_READY_CANCEL_PENDING",
+]);
+
+export function channelReadyRefusal(error: unknown): string | null {
+  const code = serverErrorCode(error);
+  if (code === null || !CHANNEL_READY_REFUSALS.has(code)) return null;
+  return serverOperatorPhrase(error);
+}
+
+/**
+ * A recusa do "Saiu para entrega" com cancelamento aberto (trava 3, H2-5):
+ * 409 `CHANNEL_DISPATCH_CANCEL_PENDING`, com a frase do servidor (responder o
+ * pedido de cancelamento antes de despachar). O "Tente de novo" convidava a
+ * repetir o que nao passa ate o cliente ter resposta. Devolve a frase, ou null
+ * para quem chama cair no texto de sempre.
+ */
+export function channelDispatchRefusal(error: unknown): string | null {
+  return serverErrorCode(error) === "CHANNEL_DISPATCH_CANCEL_PENDING"
+    ? serverOperatorPhrase(error)
+    : null;
 }
 
 export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolean {

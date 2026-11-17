@@ -35,13 +35,17 @@ import {
   CHANNEL_POLLING_SILENT,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
   MODULES,
+  ORDER_READY_OVERDUE,
   PAYMENT_CHARGE_DISPUTED,
   PAYMENT_REFUND_DEAD_LETTER,
   PRINT_FEED_UNATTENDED,
   SEVERITY_ORDER,
   moduleOfType,
+  readyOverdueVerdict,
   type AlertModule,
 } from './alert.constants';
+import { readyOverdueTarget } from './ready-overdue-alert';
+import { readyClockConfigOf } from '../kitchen/ready-clock';
 import { PrintFeedWatchService } from '../edge-print/print-feed-watch.service';
 import { findPendingPhysicalEffects } from '../delivery/physical-completion-selector';
 
@@ -70,6 +74,12 @@ export type AlertTarget = {
     | 'alerts'
     /** O Cardapio: ligar a praca de um pedido que ficou sem comanda. */
     | 'menu'
+    /**
+     * A Tela de Tudo (pronto pelo tempo, 15/11/2026): confirmar o pronto do
+     * pedido que passou do prazo. So para pedido das ultimas 24 h, a janela
+     * que a Tela de Tudo enxerga; o mais velho vai para a cozinha.
+     */
+    | 'tudo'
     /** A Central de entregas (Entregas V3 4.8): a ocorrencia da entrega. */
     | 'delivery';
   entity: string | null;
@@ -240,6 +250,23 @@ export class OperationalAlertsService {
   }
 
   /**
+   * Depois do commit, quando so o ALVO do aviso mudou (o metadado), sem
+   * gravidade nem texto novos: a Central rele, e ninguem e interrompido por
+   * push. E o caso da comanda de substituicao no aviso do pronto vencido.
+   */
+  publishRetarget(
+    tenantId: string,
+    branchId: string,
+    alert: Pick<OperationalAlertRecord, 'id' | 'severity' | 'type'>,
+  ): void {
+    this.emit(tenantId, branchId, 'operational_alert.updated', {
+      alertId: alert.id,
+      severity: alert.severity,
+      type: alert.type,
+    });
+  }
+
+  /**
    * Avisa um HUMANO fora da tela — se a politica da filial mandar.
    *
    * MORA AQUI, e nao em cada motor que cria alerta, porque este e o unico ponto
@@ -349,6 +376,46 @@ export class OperationalAlertsService {
     });
     if (result.count > 0 && publishRealtime) {
       this.emit(tenantId, branchId, 'operational_alert.resolved', { types });
+    }
+    return result.count;
+  }
+
+  /**
+   * Resolve EXATAMENTE estes avisos, pelo id, e so os que ainda estao ativos
+   * nesta conta e filial (pronto pelo tempo, 15/11/2026).
+   *
+   * Para quem releu cada aviso pelo que ele aponta e concluiu que a condicao
+   * sumiu: o vigia do pronto vencido le os avisos abertos da frota, rele o
+   * pedido de cada um e fecha so os que conferiu. Nunca fecha por ausencia
+   * numa lista (o contrario de `resolveStale`): com o teto da eleicao
+   * atingido, "nao apareceu" nao prova nada.
+   */
+  async resolveByIds(
+    tenantId: string,
+    branchId: string,
+    ids: readonly string[],
+    db: OperationalAlertsDb = this.prisma,
+    publishRealtime = true,
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const result = await db.operationalAlert.updateMany({
+      where: {
+        id: { in: [...new Set(ids)] },
+        tenantId,
+        branchId,
+        status: { in: ACTIVE },
+      },
+      data: {
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        autoResolved: true,
+        resolvedReason: 'A condição deixou de existir.',
+      },
+    });
+    if (result.count > 0 && publishRealtime) {
+      this.emit(tenantId, branchId, 'operational_alert.resolved', {
+        alertIds: [...new Set(ids)],
+      });
     }
     return result.count;
   }
@@ -1141,6 +1208,74 @@ export class OperationalAlertsService {
       message = conditionActive
         ? 'Nenhum computador está imprimindo agora. Abra o painel de Pedidos no computador ligado na impressora e ligue a chave "Impressão automática".'
         : 'Já existe computador imprimindo nesta filial. As comandas voltaram a sair.';
+    } else if (alert.type === ORDER_READY_OVERDUE) {
+      /*
+       * O PRONTO QUE PASSOU DO PRAZO (pronto pelo tempo, 15/11/2026). A causa
+       * e relida AGORA, pela MESMA regra do vigia que abriu o aviso
+       * (`readyOverdueVerdict`): o pedido, o vinculo do parceiro e as comandas
+       * vivas com a praca. Entre o aviso e o clique a cozinha pode ter
+       * confirmado, o parceiro cancelado ou a filial desligado o aviso. So le:
+       * nada aqui muda status de pedido ou comanda.
+       */
+      const order = alert.entityId
+        ? await this.prisma.order.findFirst({
+            where: { id: alert.entityId, tenantId: user.tenantId, branchId },
+            select: {
+              status: true,
+              code: true,
+              channelLink: { select: { externalStatus: true } },
+            },
+          })
+        : null;
+      const live =
+        order && alert.entityId
+          ? await this.prisma.kitchenTicket.findMany({
+              where: {
+                tenantId: user.tenantId,
+                branchId,
+                orderId: alert.entityId,
+                status: {
+                  in: [
+                    KitchenTicketStatus.OPEN,
+                    KitchenTicketStatus.IN_PREPARATION,
+                  ],
+                },
+              },
+              select: {
+                readyDueAt: true,
+                readyDeadlineAt: true,
+                kitchenStation: { select: { type: true } },
+              },
+            })
+          : [];
+      const clock = readyClockConfigOf(settings);
+      const verdict = order
+        ? readyOverdueVerdict({
+            orderStatus: order.status,
+            partnerStatus: order.channelLink?.externalStatus ?? null,
+            live: live.map((ticket) => ({
+              readyDueAt: ticket.readyDueAt,
+              readyDeadlineAt: ticket.readyDeadlineAt,
+              stationType: ticket.kitchenStation.type,
+            })),
+            alert: clock.overdueAlert,
+            alertsEnabled: settings.enableOperationalAlerts,
+            now: new Date(),
+          })
+        : null;
+      conditionActive = verdict?.overdue === true;
+      details = {
+        orderId: alert.entityId,
+        orderCode: order?.code ?? null,
+        orderStatus: order?.status ?? null,
+        liveTickets: live.length,
+        deadlineAt: verdict?.deadlineAt ?? null,
+        overdueAlert: clock.overdueAlert,
+        reason: verdict && !verdict.overdue ? verdict.reason : null,
+      };
+      message = conditionActive
+        ? 'O pedido passou do prazo e ninguém confirmou o pronto. Confira com a cozinha e confirme o pronto quando a comida estiver pronta. O aviso só avisa: nada muda no pedido sozinho.'
+        : 'O pronto deste pedido já foi confirmado, ou o pedido saiu da produção.';
     }
 
     return {
@@ -1181,6 +1316,32 @@ export class OperationalAlertsService {
     // Sem comanda: a saida e ligar uma praca, e isso mora no Cardapio.
     if (alert.type === CHANNEL_ORDER_NO_KITCHEN) {
       return { ...base, section: 'menu', label: 'Ligar uma praça no Cardápio' };
+    }
+    /*
+     * O PRONTO QUE PASSOU DO PRAZO (pronto pelo tempo, 15/11/2026): o modulo e
+     * KITCHEN (quem ve o aviso), mas o alvo e o PEDIDO, onde o pronto se
+     * confirma. A Tela de Tudo so enxerga as ultimas 24 h pela criacao do
+     * pedido; o mais velho vai para a cozinha. A conta e feita na LEITURA,
+     * com a criacao gravada no aviso (`metadata.orderCreatedAt`): o mesmo
+     * aviso aberto de madrugada muda de destino quando o pedido faz 24 h. Na
+     * cozinha (ou no bar) o alvo e a COMANDA que o vigia anotou
+     * (`metadata.kitchenTicketId`): o KDS foca pelo id da comanda (R2-3).
+     */
+    if (alert.type === ORDER_READY_OVERDUE && alert.entityId) {
+      const orderCreatedAt =
+        this.metadataDate(alert.metadata, 'orderCreatedAt') ?? alert.createdAt;
+      const ticketId = this.metadataString(alert.metadata, 'kitchenTicketId');
+      return readyOverdueTarget({
+        orderId: alert.entityId,
+        orderCreatedAt,
+        now: new Date(),
+        ticket: ticketId
+          ? {
+              id: ticketId,
+              stationType: this.metadataString(alert.metadata, 'stationType'),
+            }
+          : null,
+      });
     }
     /*
      * A OCORRENCIA DA ENTREGA (Entregas V3 4.8): nao vista a tempo, pagamento
@@ -1257,6 +1418,17 @@ export class OperationalAlertsService {
     }
     const value = (metadata as Record<string, unknown>)[key];
     return typeof value === 'string' && value.length > 0 ? value : null;
+  }
+
+  /** Um instante ISO do `metadata` gravado, ou nulo se ausente ou torto. */
+  private metadataDate(
+    metadata: OperationalAlertRecord['metadata'],
+    key: string,
+  ): Date | null {
+    const raw = this.metadataString(metadata, key);
+    if (!raw) return null;
+    const parsed = new Date(raw);
+    return Number.isFinite(parsed.getTime()) ? parsed : null;
   }
 
   private serialize(alert: OperationalAlertRecord): AlertView {

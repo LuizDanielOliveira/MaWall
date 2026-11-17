@@ -122,6 +122,14 @@ de teste; nosso sistema precisa estar pollando essa loja):
       exige pedido ainda esperando aceite, em Decidir agora).
 - [ ] Autoridade ORDER também com `ownsKitchenTickets`: sem ela o KDS não
       recebe comanda.
+- [ ] Modo do pronto da filial anotado (Configurações > Produção,
+      `readyAuthority`, desde 15/11/2026): `KITCHEN_SCREEN` ("Tenho tela na
+      cozinha", o padrão: o pronto sai do KDS) ou `TIME_CONFIRM` ("Não tenho
+      tela na cozinha": o tempo avisa e alguém confirma o pronto na Tela de
+      Tudo). Nos dois, nada sai ao iFood antes do toque de alguém. No
+      `TIME_CONFIRM`, com entregador do iFood, o **Confirmar pronto** já chama
+      o entregador (readyToPickup na mesma gravação, `requestedBy
+      pronto-confirmado`); com motoboy da loja, o iFood só é avisado na saída.
 - [ ] Código de cancelamento com cota: no `ProviderCommandJournal`, contar
       `REQUEST_CANCELLATION` não `ABANDONED` das últimas 12 h por
       `payload->>'code'` e escolher um código com 3 usos ou menos (teto do
@@ -204,7 +212,7 @@ cliente**, não depois.
 | 1. Testar conectividade | Polling a cada 30 s com `x-polling-merchants`; ack de todos os eventos logo após persistir; 204 = vazio.                                                                                                                                                                                                                                                                                                                                                                                    | Nenhum. Se o Portal disser "Erro ao tentar validar presença do aplicativo", esperar ~35 s e clicar de novo, sem mexer no sistema.                                                                                                                                                                                                                                                                                                                                                                                                                       | Integrações > iFood > aba **Loja** (conectado) e **Atividade > Resumo** (leituras a cada ~32 s). Nunca "Eventos recebidos": lista recibo de webhook e fica vazia com polling. |
 | 2. Receber e confirmar  | Confirmar em até **8 min do `createdAt`**, DELIVERY e TAKEOUT, imediato e agendado. `POST /order/v1.0/orders/{id}/confirm`, 202 assíncrono; o CFM volta pelo polling.                                                                                                                                                                                                                                                                                                                       | Com o **aceite automático ligado** (§1), nenhum: o pedido sai do grupo **Decidir agora** da Central de Pedidos em ~40 s. Pedido parado mais de 60 s: detalhe do pedido > **Aceitar pedido** (a chave do comando é a mesma, não duplica). O cartão da lista mostra o cronômetro "Aceitar em …"; o painel de detalhe do pedido diz "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda." e traz o botão **Aceitar pedido**. Não existe aba "Aguardando": "Aguardando aceite" é o resumo do cartão da conexão em Integrações, não esta tela. | Pedido na Central com os itens; comanda no KDS (sem tocar); **Comandos enviados** com `ACCEPT_ORDER SUCCEEDED`.                                                               |
 | 3. Cancelar pedidos     | `GET cancellationReasons` ao vivo (lista fixa reprova) → `POST requestCancellation` com corpo **`{"reason": "<motivo>", "cancellationCode": "<código>"}`** (a página "Endpoints" da doc mostra só `reason` e está INCOMPLETA: sem `cancellationCode` a API responde 400 `Field 'cancellationCode' is required`, medido em 11/09/2026 por volta das 23:00, horário local; o Portal carimba a rodada como 12/09 porque grava em UTC) → CANCELLED ou CANCELLATION_REQUEST_FAILED pelo polling. | Só no pedido **nomeado pelo Portal**. Já aceito: detalhe > **Cancelar no iFood**. Ainda esperando aceite (Decidir agora): detalhe > **Recusar**. Esperar a lista carregar e escolher o código com cota (§1).                                                                                                                                                                                                                                                                                                                                            | Lista de motivos aberta; `REQUEST_CANCELLATION SUCCEEDED`; pedido com o selo "Cancelado pelo iFood".                                                                          |
-| 4. Despachar pedidos    | Entrega própria: `POST /order/v1.0/orders/{id}/dispatch` com corpo **`{"deliveredBy": "MERCHANT"}`**. Entrega do iFood nunca recebe nosso dispatch. `readyToPickup` é obrigatório só em TAKEOUT e DINE_IN.                                                                                                                                                                                                                                                                                  | Reler o pedido nomeado (a etapa já trocou de pedido sozinha). Detalhe > **Saiu para entrega**; não precisa marcar pronto antes. Nunca **Entregue ao salão**, nunca **Avisar o iFood** em entrega, nunca Central de Rotas. Na cozinha o pedido de canal **para em PRONTO**: o KDS mostra a faixa "Pronto · aguardando despacho" e o servidor recusa a entrega pelo passe com `KITCHEN_DELIVER_CHANNEL_ORDER` — foi esse toque que escondeu o despacho dos pedidos 6374, 6230 e 7936 em 11/09.                                                            | `DISPATCH_ORDER SUCCEEDED`; vínculo DISPATCHED na leitura seguinte.                                                                                                           |
+| 4. Despachar pedidos    | Entrega própria: `POST /order/v1.0/orders/{id}/dispatch` com corpo **`{"deliveredBy": "MERCHANT"}`**. Entrega do iFood nunca recebe nosso dispatch. `readyToPickup` é obrigatório só em TAKEOUT e DINE_IN.                                                                                                                                                                                                                                                                                  | Reler o pedido nomeado (a etapa já trocou de pedido sozinha). **Confirme o pronto antes de Saiu para entrega** (revisto em 15/11/2026): com tela na cozinha, **Marcar pronto** no KDS; no modo "Não tenho tela na cozinha", **Confirmar pronto** no cartão da Tela de Tudo. O servidor recusa despacho de pedido em preparo (`CHANNEL_DISPATCH_NOT_READY`, desde 14/11) e o relógio nunca marca pronto sozinho. Depois, detalhe > **Saiu para entrega**. Nunca **Entregue ao salão**, nunca **Avisar o iFood** em entrega própria (o servidor responde `CHANNEL_READY_OWN_FLEET`), nunca Central de Rotas. Na cozinha o pedido de canal **para em PRONTO**: o KDS mostra a faixa "Pronto · aguardando despacho" e o servidor recusa a entrega pelo passe com `KITCHEN_DELIVER_CHANNEL_ORDER` — foi esse toque que escondeu o despacho dos pedidos 6374, 6230 e 7936 em 11/09.                                                            | `DISPATCH_ORDER SUCCEEDED`; vínculo DISPATCHED na leitura seguinte.                                                                                                           |
 | 5. Validar pedidos      | O iFood conclui sozinho (evento CON) depois do dispatch.                                                                                                                                                                                                                                                                                                                                                                                                                                    | Nenhum: só observar. Nunca "Confirmar entrega" com código.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Detalhe do pedido com a linha do tempo do CON; **Comandos enviados**.                                                                                                         |
 | Relatório               | Aprovado → análise final de especialistas. Reprovado → nova tentativa **4 h** depois.                                                                                                                                                                                                                                                                                                                                                                                                       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Guardar em `docs/releases/` e anotar qual pedido cada cenário avaliou (botão "Visualizar").                                                                                   |
 
@@ -521,7 +529,8 @@ teste; o modo manual permite cenários como agendado, takeout, dinheiro com
 troco, cupom). Registrar resultado e `ProviderCommandJournal`.
 
 1. Imediato DELIVERY, pagamento no app → receber → Aceitar → KDS até **Marcar
-   pronto** (nunca "Entregue ao salão" em pedido de canal) → **Saiu para
+   pronto** (ou **Confirmar pronto** na Tela de Tudo, no modo "Não tenho tela
+   na cozinha"; nunca "Entregue ao salão" em pedido de canal) → **Saiu para
    entrega** no detalhe → CON. **Provado 21/08** (#3683) e de novo em 11/09
    (2953): ACCEPT_ORDER, START_PREPARATION, DISPATCH_ORDER SUCCEEDED. O corpo
    `{"deliveredBy": "MERCHANT"}` só passou a sair em 11/09.
@@ -532,7 +541,10 @@ troco, cupom). Registrar resultado e `ProviderCommandJournal`.
 3. Imediato → **Recusar** com motivo → CAN. **A PROVAR no sandbox atual**
    (provado em julho).
 4. Agendado (manual) → chip AGENDADO → Aceitar → comanda só na hora →
-   startPreparation na hora → despachar. **A PROVAR**.
+   startPreparation na hora → **confirmar o pronto** (KDS ou Tela de Tudo)
+   → só então **Saiu para entrega**. **A PROVAR**. Agendado criado na
+   véspera: desde 15/11 a varredura do pronto conta a janela de 24 h a partir
+   do início do preparo, não da criação do vínculo, e avisa a retirada dele.
 5. Confirmar no **Gestor de Pedidos** da loja de teste → fila local promove
    sem re-confirmar (diário ACCEPT_ORDER fechado por `partner-event:CFM`).
    **A PROVAR**.
@@ -540,8 +552,15 @@ troco, cupom). Registrar resultado e `ProviderCommandJournal`.
    `channel_order.cancelled_by_partner`. **A PROVAR**.
 7. Dinheiro com troco + cupom iFood + observação de item + observação de
    entrega → conferir fila, detalhe e comanda impressa. **A PROVAR**.
-8. TAKEOUT (se o gerador permitir) → Aceitar → KDS pronto → botão **Avisar o
-   iFood** no passe (readyToPickup) → nunca despachar. **A PROVAR**.
+8. TAKEOUT (se o gerador permitir) → Aceitar → pronto confirmado (KDS ou
+   Tela de Tudo) → a varredura manda o readyToPickup sozinha em até ~30 s
+   (`requestedBy producao-concluida`) → nunca despachar. O botão **Avisar o
+   iFood** do passe é só a reserva, e só com **todas as praças** prontas:
+   com o bar em outra tela ainda em preparo, ele responde 409 "Falta Bar
+   marcar pronto antes de avisar o iFood." (`CHANNEL_READY_NOT_READY`, desde
+   15/11). Com pedido de cancelamento do cliente sem resposta, nada avisa o
+   iFood (o botão responde `CHANNEL_READY_CANCEL_PENDING` e a varredura pula
+   o pedido): responder o cancelamento primeiro. **A PROVAR**.
 9. Derrubar a API por 2 min com pedido pendente → subir → nada duplica, ack
    só depois do commit (22/08). **A PROVAR**.
 

@@ -28,6 +28,36 @@ const {
   selectionActions,
   settleStartMethod,
   tablesSummary,
+  // Pronto pelo tempo (15/11/2026).
+  DEFAULT_READY_CLOCK,
+  LATE_AFTER_MS,
+  NOTIFY_WAIT_MS,
+  READY_RESTORE_GRACE_MS,
+  READY_UNDO_WINDOW_MS,
+  activeColumnOf,
+  awaitingOwnDelivery,
+  clockOfOrder,
+  confirmWhyOf,
+  dueOf,
+  hiddenSplit,
+  inGroupOf,
+  isOwnDeliveryFlow,
+  liveTicketIdsOf,
+  nextClockChangeAt,
+  parseReadyPending,
+  parseReadyUndone,
+  planReadyRestore,
+  readyClockConfigOf,
+  readyFlowOf,
+  readyIntentOf,
+  readyPendingKey,
+  readyPendingScope,
+  readyQueueCount,
+  readyUndoProgress,
+  selectionConfirm,
+  serializeReadyPending,
+  stopReadinessOf,
+  visibleBatch,
 } = await import("../features/tudo/tudo-model.ts");
 
 const NOW = Date.parse("2026-11-07T21:00:00.000Z");
@@ -183,7 +213,7 @@ test("T4 cancelar: o caminho espelha as recusas do servidor", () => {
     cancelPathOf(order({ bill: { id: "b", status: "PAYMENT_REQUESTED", totalCents: 4190, paidCents: 0 } })),
     { kind: "void" },
   );
-  assert.deepEqual(cancelPathOf(order({ origin: "IFOOD" })), { kind: "ifoodCancel" });
+  assert.deepEqual(cancelPathOf(order({ origin: "IFOOD" })), { kind: "partnerCancel", partner: "IFOOD" });
   assert.deepEqual(
     cancelPathOf(order({ origin: "IFOOD", channelLink: { cancellation: { state: "REQUESTED" } } })),
     { kind: "blocked", reason: "requested" },
@@ -221,7 +251,7 @@ test("T5 novos: iFood conta 8 min do relogio do parceiro; link conta a espera", 
   assert.equal(ifood.prepaid, true);
   assert.equal(ifood.payPending, false, "pedido de marketplace nunca e 'pendente' do link");
   assert.equal(ifood.paidUnsettled, false);
-  assert.deepEqual(ifood.cancel, { kind: "ifoodReject" });
+  assert.deepEqual(ifood.cancel, { kind: "partnerReject", partner: "IFOOD" });
   assert.equal(ifood.itemsCount, 2);
 
   const unknownPayment = cardOfAwaiting(
@@ -358,7 +388,7 @@ test("T7 motoboys: fase do servidor, fila, livre e offline", () => {
 test("T8 selecao: so o que vale para TODOS", () => {
   const all = { accept: true, dispatch: true, assign: true, cancel: true };
   const newCard = { stage: "new", next: "accept", cancel: { kind: "linkReject" } };
-  const ifoodNew = { stage: "new", next: "accept", cancel: { kind: "ifoodReject" } };
+  const ifoodNew = { stage: "new", next: "accept", cancel: { kind: "partnerReject", partner: "IFOOD" } };
   const ready = { stage: "ready", next: "dispatch", cancel: { kind: "void" } };
   const out = { stage: "courier", courierId: "c1", deliveryStatus: "DISPATCHED", next: null, cancel: { kind: "void" } };
   const queued = { stage: "courier", courierId: "c2", deliveryStatus: "ASSIGNED", next: null, cancel: { kind: "void" } };
@@ -739,4 +769,988 @@ test("T20 entregar ao cliente: o pago no link vai direto, sem a folha que avisa 
     screen.match(/card\.kind !== "table" && !card\.prepaid && card\.remainingCents !== null && card\.remainingCents > 0/g) ?? [];
   assert.equal(routes.length, 2, "os dois caminhos do Entregar (cartao e folha) tem de olhar o pago");
   assert.doesNotMatch(screen, /card\.kind !== "table" && card\.remainingCents !== null/);
+});
+
+/*
+ * T21-T33 (15/11/2026): O PRONTO PELO TEMPO. O relogio nunca grava pronto e
+ * nunca leva um pedido a Prontos, ao Despachar nem ao "Despachar N" (T24).
+ * As expectativas sao escritas a mao a partir da espec. (2.3, 2.4, 2.6, 3.1 e
+ * 5) e da fixture do servidor (T33), nunca "o que o modulo calcula".
+ */
+const MIN = 60_000;
+const iso = (minutes) => new Date(NOW + minutes * MIN).toISOString();
+const KITCHEN = { id: "s-k", name: "Cozinha", type: "KITCHEN" };
+const BAR = { id: "s-b", name: "Bar", type: "BAR" };
+const CLOCK = { mode: "clock", lateAfterMs: LATE_AFTER_MS };
+const KITCHEN_MODE = { mode: "kitchen", lateAfterMs: LATE_AFTER_MS };
+
+/** Uma comanda viva: entrou em `start`, deve estar pronta em `due`, prazo em `deadline` (min a partir de NOW). */
+function kt(id, start, due, deadline, extra = {}) {
+  return {
+    id,
+    tenantId: "t",
+    branchId: "b",
+    orderId: "o",
+    kitchenStationId: KITCHEN.id,
+    status: "IN_PREPARATION",
+    priority: 0,
+    createdAt: iso(start),
+    readyDueAt: due === null ? null : iso(due),
+    readyDeadlineAt: deadline === null ? null : iso(deadline),
+    kitchenStation: KITCHEN,
+    ...extra,
+  };
+}
+
+/** Entrega da casa no relogio, com uma comanda da cozinha. */
+function timed(id, [start, due, deadline], extra = {}) {
+  return order({
+    id,
+    channel: "DELIVERY",
+    sentAt: iso(start),
+    createdAt: iso(start - 1),
+    delivery: { ...delivery("PENDING"), id: `d-${id}` },
+    kitchenTickets: [kt(`k-${id}`, start, due, deadline)],
+    ...extra,
+  });
+}
+
+/** Os seis pontos do tempo: [entrou, deve estar pronto, prazo], em min a partir de NOW. */
+const AT = {
+  off: [-20, null, null],
+  fire: [-20, 20, 40],
+  near: [-37, 3, 23],
+  due: [-41, -1, 19],
+  overdue: [-65, -25, -5],
+  recheck: [-61, 4, -1],
+};
+
+test("T21 estados: o relogio de cada pedido e o ponto do tempo (off, fogo, chegando, deve, passou, confere)", () => {
+  for (const [expected, times] of Object.entries(AT)) {
+    const card = cardOfOrder(timed("o", times), NOW, CLOCK);
+    assert.equal(card.due, expected, expected);
+    assert.equal(card.stage, "prep", `${expected}: o relogio nao muda a coluna`);
+    assert.equal(card.next, null, `${expected}: Preparando continua sem proximo passo (T1)`);
+    assert.equal(card.confirmable, expected !== "off", expected);
+  }
+  // Na fronteira ja conta, como o servidor.
+  const edge = clockOfOrder(timed("o", [-40, 0, 20]), NOW);
+  assert.equal(dueOf(edge, NOW), "due");
+  assert.equal(dueOf(edge, NOW - 1), "near");
+  // Minimo igual ao maximo: nunca "deve estar pronto" (sem "passou 0 min").
+  const flat = clockOfOrder(timed("o", [-40, 0, 0]), NOW);
+  assert.equal(dueOf(flat, NOW - 1), "near");
+  assert.equal(dueOf(flat, NOW), "overdue");
+  // Chegando: 5 min; com o minimo abaixo de 10 min, a metade dele.
+  const usual = clockOfOrder(timed("o", [-35, 5, 25]), NOW);
+  assert.equal(usual.nearMs, 5 * MIN);
+  assert.equal(dueOf(usual, NOW), "near");
+  const short = clockOfOrder(timed("o", [-3, 6, 20]), NOW);
+  assert.equal(short.nearMs, 4.5 * MIN, "minimo de 9 min: chegando aos 4,5");
+  assert.equal(dueOf(short, NOW), "fire");
+  assert.equal(dueOf(short, NOW + 2 * MIN), "near");
+
+  // Fora do relogio. Uma viva sem prazo tira o pedido inteiro.
+  const ticked = [kt("k1", -41, -1, 19)];
+  const off = {
+    mesa: order({ channel: "DINE_IN", tableSessionId: "s1", kitchenTickets: ticked }),
+    salaoDoCanal: order({ origin: "IFOOD", channel: "DINE_IN", kitchenTickets: ticked }),
+    semComanda: order({ channel: "DELIVERY", kitchenTickets: [] }),
+    semPrazo: order({ channel: "DELIVERY", kitchenTickets: [kt("k1", -20, null, null)] }),
+    metadeSemPrazo: order({ channel: "DELIVERY", kitchenTickets: [...ticked, kt("k2", -20, null, null)] }),
+    agendadoFuturo: order({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "SENT",
+      channelLink: { preparationStartAt: iso(30) },
+      kitchenTickets: ticked,
+    }),
+    todasProntas: order({
+      channel: "DELIVERY",
+      kitchenTickets: [kt("k1", -41, -1, 19, { status: "READY", readyAt: iso(-2) })],
+    }),
+  };
+  for (const [name, entry] of Object.entries(off)) {
+    assert.equal(clockOfOrder(entry, NOW), null, name);
+    const card = cardOfOrder(entry, NOW, CLOCK);
+    assert.equal(card.due, "off", name);
+    assert.equal(card.inGroup, false, name);
+    assert.equal(card.confirmable, false, name);
+  }
+  // Cancelado pelo parceiro, cancelamento pedido e cliente pedindo: fora do
+  // relogio, fora do grupo e sem confirmar, mesmo passado do prazo.
+  const cancelled = {
+    peloParceiro: timed("o", AT.overdue, { origin: "IFOOD", channelLink: { externalStatus: "CAN" } }),
+    pedidoAoParceiro: timed("o", AT.overdue, {
+      origin: "IFOOD",
+      channelLink: { externalStatus: "CONFIRMED", cancellation: { state: "REQUESTED" } },
+    }),
+    clientePedindo: timed("o", AT.overdue, {
+      origin: "IFOOD",
+      channelLink: {
+        externalStatus: "CONFIRMED",
+        consumerCancellation: { state: "PENDING", pending: true, requestedAt: iso(-1), expiresAt: null },
+      },
+    }),
+  };
+  for (const [name, entry] of Object.entries(cancelled)) {
+    const card = cardOfOrder(entry, NOW, CLOCK);
+    assert.equal(card.stage, "prep", name);
+    assert.equal(card.due, "off", name);
+    assert.equal(card.inGroup, false, name);
+    assert.equal(card.confirmable, false, name);
+  }
+
+  // Acrescimo: a comanda nova segura o pedido, e o cartao diz desde quando.
+  const added = clockOfOrder(
+    order({
+      channel: "DELIVERY",
+      kitchenTickets: [kt("k1", -30, 10, 30, { status: "READY", readyAt: iso(-5) }), kt("k2", -10, 30, 50)],
+    }),
+    NOW,
+  );
+  assert.equal(added.dueAt, NOW + 30 * MIN);
+  assert.equal(added.deadlineAt, NOW + 50 * MIN);
+  assert.equal(added.startAt, NOW - 10 * MIN);
+  assert.equal(added.addedAt, NOW - 10 * MIN);
+  assert.equal(clockOfOrder(timed("o", AT.fire), NOW).addedAt, null, "sem acrescimo");
+  // Agendado que chegou sem tempo de preparo: ja nasce "deve estar pronto".
+  const noPrep = cardOfOrder(timed("o", [-2, -2, 18]), NOW, CLOCK);
+  assert.equal(noPrep.clock.noPrep, true);
+  assert.equal(noPrep.due, "due");
+  assert.equal(clockOfOrder(timed("o", AT.fire), NOW).noPrep, false);
+
+  // Fim dos 20 min fixos: no relogio, atrasado e passar do prazo; fora dele,
+  // o "Pedido atrasado apos" da filial (20 de fabrica).
+  assert.equal(cardOfOrder(timed("o", AT.fire), NOW, CLOCK).late, false, "no fogo ha 20 min nao e atraso");
+  assert.equal(cardOfOrder(timed("o", AT.overdue), NOW, CLOCK).late, true);
+  const counter = order({ sentAt: minutesAgo(25) });
+  assert.equal(cardOfOrder(counter, NOW).late, true, "20 min de fabrica");
+  assert.equal(cardOfOrder(counter, NOW, { mode: "clock", lateAfterMs: 30 * MIN }).late, false, "a filial disse 30");
+
+  // A consulta do relogio vira o modo e o atraso; sem ela, o de antes.
+  assert.deepEqual(DEFAULT_READY_CLOCK, { mode: "kitchen", lateAfterMs: 20 * MIN });
+  assert.deepEqual(readyClockConfigOf(null), DEFAULT_READY_CLOCK);
+  assert.deepEqual(readyClockConfigOf({ authority: "TIME_CONFIRM", lateAfterMinutes: 25 }), {
+    mode: "clock",
+    lateAfterMs: 25 * MIN,
+  });
+  assert.deepEqual(readyClockConfigOf({ authority: "KITCHEN_SCREEN", lateAfterMinutes: 0 }), {
+    mode: "kitchen",
+    lateAfterMs: 20 * MIN,
+  });
+});
+
+test("T22 grupo: sem tela sobe 'deve estar pronto' e 'passou do prazo'; com tela, so 'passou do prazo'", () => {
+  const expected = {
+    clock: { off: false, fire: false, near: false, due: true, overdue: true, recheck: false },
+    kitchen: { off: false, fire: false, near: false, due: false, overdue: true, recheck: false },
+  };
+  for (const [mode, table] of Object.entries(expected)) {
+    for (const [due, inGroup] of Object.entries(table)) {
+      const card = cardOfOrder(timed("o", AT[due]), NOW, { mode, lateAfterMs: LATE_AFTER_MS });
+      assert.equal(card.inGroup, inGroup, `${mode}/${due}`);
+      assert.equal(inGroupOf(card, mode), inGroup, `${mode}/${due} (inGroupOf)`);
+    }
+  }
+  // O quadro passa o modo ao cartao; sem a consulta vale o modo com tela.
+  const orders = [timed("a", AT.due)];
+  const first = (clock) => buildBoard({ orders, awaiting: [], tickets: [], now: NOW, clock }).prep[0].inGroup;
+  assert.equal(first(CLOCK), true);
+  assert.equal(first(KITCHEN_MODE), false);
+  assert.equal(first(undefined), false);
+  // Nunca sobe com cancelamento, mesmo passado do prazo.
+  const late = cardOfOrder(timed("o", AT.overdue), NOW, CLOCK);
+  assert.equal(inGroupOf({ ...late, cancelRequested: true }, "clock"), false);
+  assert.equal(inGroupOf({ ...late, cancelledByPartner: true }, "clock"), false);
+  const customer = { ...late, order: { ...late.order, channelLink: { consumerCancellation: { pending: true } } } };
+  assert.equal(inGroupOf(customer, "clock"), false);
+});
+
+test("T23 ordem de Preparando: passou -> deve -> fogo -> fora (o balde fora e o comparador antigo)", () => {
+  const orders = [
+    order({ id: "I", sentAt: iso(-2), createdAt: iso(-3) }),
+    timed("E", [-30, 10, 30]),
+    timed("C", [-48, -8, 12]),
+    order({ id: "H", sentAt: iso(-30), createdAt: iso(-31) }),
+    timed("B", [-65, -25, -5]),
+    timed("G", [-61, 4, -1]),
+    timed("D", [-42, -2, 18]),
+    order({ id: "J", sentAt: iso(-45), createdAt: iso(-46) }),
+    timed("F", [-37, 3, 23]),
+    timed("A", [-70, -30, -10]),
+  ];
+  const board = (extra = {}) => buildBoard({ orders, awaiting: [], tickets: [], now: NOW, clock: CLOCK, ...extra });
+  const ids = (built) => built.prep.map((card) => card.orderId);
+  const grouped = (built) => built.prep.filter((card) => card.inGroup).map((card) => card.orderId);
+  // Passou do prazo pelo prazo mais antigo; deve estar pronto por quem venceu
+  // primeiro; o fogo por quem vence primeiro (o +5 depois do prazo e fogo).
+  assert.deepEqual(ids(board()), ["A", "B", "C", "D", "F", "G", "E", "J", "H", "I"]);
+  assert.deepEqual(grouped(board()), ["A", "B", "C", "D"]);
+  // Com tela: o K2 nao sobe; fica no lugar, primeiro do fogo.
+  const kitchen = board({ clock: KITCHEN_MODE });
+  assert.deepEqual(ids(kitchen), ["A", "B", "C", "D", "F", "G", "E", "J", "H", "I"]);
+  assert.deepEqual(grouped(kitchen), ["A", "B"]);
+  // O balde fora responde igual ao comparador de antes.
+  const off = board().prep.filter((card) => card.due === "off");
+  const legacy = [...off].sort((a, b) => Number(b.late) - Number(a.late) || a.at - b.at);
+  assert.deepEqual(off.map((card) => card.key), legacy.map((card) => card.key));
+  // O pouso do Novo pedido fica acima do grupo.
+  assert.deepEqual(ids(board({ landedKey: "order:I" })), ["I", "A", "B", "C", "D", "F", "G", "E", "J", "H"]);
+  // O recusado vai ao topo do grupo; o adiado e o primeiro do fogo.
+  assert.deepEqual(
+    ids(board({ hints: { failTop: new Set(["order:D"]) } })),
+    ["D", "A", "B", "C", "F", "G", "E", "J", "H", "I"],
+  );
+  assert.deepEqual(
+    ids(board({ hints: { snoozedFirst: new Set(["order:E"]) } })),
+    ["A", "B", "C", "D", "E", "F", "G", "J", "H", "I"],
+  );
+  // O +5 segura o lugar: o cartao fica no grupo, onde estava, sem confirmar.
+  const before = board().byKey.get("order:E");
+  const holdPrep = new Map([["order:E", { due: "due", clock: { ...before.clock, dueAt: NOW - 9 * MIN } }]]);
+  const held = board({ hints: { holdPrep } });
+  assert.deepEqual(ids(held), ["A", "B", "E", "C", "D", "F", "G", "J", "H", "I"]);
+  assert.equal(held.byKey.get("order:E").inGroup, true);
+  assert.equal(held.byKey.get("order:E").confirmable, false, "segurando o lugar nao confirma");
+  // Prontos: os recem-confirmados no topo, na ordem do toque.
+  const readyOrders = [
+    order({ id: "r1", status: "READY", kitchenTickets: [{ id: "x1", status: "READY", readyAt: iso(-9) }] }),
+    order({ id: "r2", status: "READY", kitchenTickets: [{ id: "x2", status: "READY", readyAt: iso(-2) }] }),
+    order({ id: "r3", status: "READY", kitchenTickets: [{ id: "x3", status: "READY", readyAt: iso(-5) }] }),
+  ];
+  const ready = (hints) =>
+    buildBoard({ orders: readyOrders, awaiting: [], tickets: [], now: NOW, hints }).ready.map((card) => card.orderId);
+  assert.deepEqual(ready(undefined), ["r1", "r3", "r2"]);
+  assert.deepEqual(ready({ readyTop: ["order:r2", "order:r3", "order:sumiu"] }), ["r2", "r3", "r1"]);
+});
+
+test("T24 o relogio nunca leva a Prontos, ao Despachar nem ao 'Despachar N' (due x modo x 12 fluxos x motoboy)", () => {
+  const FLOWS = {
+    linkTakeaway: { origin: "PUBLIC_LINK", channel: "TAKEAWAY" },
+    linkDelivery: { origin: "PUBLIC_LINK", channel: "DELIVERY" },
+    ifoodTakeaway: { origin: "IFOOD", channel: "TAKEAWAY" },
+    ifoodOwn: { origin: "IFOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" },
+    ifoodCourier: { origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" },
+    ninetyNineTakeaway: { origin: "NINETYNINE_FOOD", channel: "TAKEAWAY" },
+    ninetyNineOwn: { origin: "NINETYNINE_FOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" },
+    ninetyNineCourier: { origin: "NINETYNINE_FOOD", channel: "DELIVERY", deliveredBy: "99FOOD" },
+    houseTakeaway: { origin: "INTERNAL", channel: "TAKEAWAY" },
+    houseDelivery: { origin: "INTERNAL", channel: "DELIVERY" },
+    counter: { origin: "INTERNAL", channel: "COUNTER" },
+    table: { origin: "INTERNAL", channel: "DINE_IN", tableSessionId: "s1" },
+  };
+  const all = { accept: true, dispatch: true, assign: true, cancel: true };
+  const courier = { id: "c1", name: "Moto c1", status: "AVAILABLE", isActive: true, vehicle: "MOTO", plate: null, phone: null, document: null, notes: null, activeCount: 0 };
+  const dto = (status, courierId) => ({
+    id: "d1",
+    version: 1,
+    code: "E1",
+    customerName: "Cliente",
+    status,
+    courierId,
+    runId: null,
+    routeSeq: null,
+    placedAt: iso(-30),
+    totalCents: 5000,
+    addressLine: "Rua",
+    paymentStatus: "PENDING",
+    bill: null,
+  });
+  const seenDue = new Set();
+  let compared = 0;
+  for (const [due, times] of Object.entries(AT)) {
+    for (const mode of ["clock", "kitchen"]) {
+      for (const [flow, shape] of Object.entries(FLOWS)) {
+        for (const withCourier of [false, true]) {
+          for (const status of ["SENT", "IN_PREPARATION", "PARTIALLY_READY"]) {
+            const isDelivery = shape.channel === "DELIVERY";
+            const tickets = [kt("k-live", times[0], times[1], times[2], { status: status === "SENT" ? "OPEN" : "IN_PREPARATION" })];
+            if (status === "PARTIALLY_READY") {
+              tickets.push(kt("k-bar", times[0], -50, -50, { status: "READY", readyAt: iso(-40), kitchenStation: BAR, kitchenStationId: BAR.id }));
+            }
+            const entry = order({
+              id: "o24",
+              origin: shape.origin,
+              channel: shape.channel,
+              tableSessionId: shape.tableSessionId ?? null,
+              status,
+              sentAt: iso(times[0]),
+              createdAt: iso(times[0] - 1),
+              delivery: isDelivery ? delivery(withCourier ? "ASSIGNED" : "PENDING", withCourier ? "c1" : null) : null,
+              channelLink: shape.deliveredBy ? { deliveredBy: shape.deliveredBy, externalStatus: "CONFIRMED" } : null,
+              kitchenTickets: tickets,
+            });
+            const tag = JSON.stringify({ due, mode, flow, withCourier, status });
+            const board = buildBoard({ orders: [entry], awaiting: [], tickets: [], now: NOW, clock: { mode, lateAfterMs: LATE_AFTER_MS } });
+            const card = board.byKey.get("order:o24");
+            assert.equal(card.flow, flow, tag);
+            assert.equal(card.stage, "prep", tag);
+            assert.equal(card.next, null, tag);
+            assert.deepEqual(board.prep.map((item) => item.key), ["order:o24"], tag);
+            assert.equal(board.ready.length, 0, tag);
+            assert.equal(selectionActions([card], all).dispatch, false, tag);
+            seenDue.add(card.due);
+            if (isDelivery) {
+              const panel = buildCourierPanel(
+                { couriers: [courier], deliveries: [dto(withCourier ? "ASSIGNED" : "PENDING", withCourier ? "c1" : null)], runs: [] },
+                board,
+              );
+              assert.equal(panel.pending.length, 0, `${tag}: entrou no Despachar`);
+              if (withCourier) {
+                const block = panel.blocks.find((item) => item.courier.id === "c1");
+                assert.equal(block.queue.length, 1, tag);
+                assert.equal(readyQueueCount(block.queue), 0, `${tag}: contou no "Despachar N"`);
+                assert.notEqual(stopReadinessOf(block.queue[0]), "ready", tag);
+              }
+            }
+            compared += 1;
+          }
+        }
+      }
+    }
+  }
+  assert.equal(compared, 6 * 2 * 12 * 2 * 3);
+  assert.deepEqual([...seenDue].sort(), ["due", "fire", "near", "off", "overdue", "recheck"], "a matriz nao passa por todos os pontos do tempo");
+
+  // A parada conta no "Despachar N" so quando a cozinha ja deu pronto.
+  const stop = (card, extra = {}) => ({ delivery: { id: "d", kitchenState: null, ...extra }, card, done: false });
+  assert.equal(stopReadinessOf(stop({ stage: "courier" })), "ready");
+  assert.equal(stopReadinessOf(stop({ stage: "prep", due: "overdue" })), "due");
+  assert.equal(stopReadinessOf(stop({ stage: "prep", due: "due" })), "due");
+  assert.equal(stopReadinessOf(stop({ stage: "prep", due: "fire" })), "cooking");
+  assert.equal(stopReadinessOf(stop(null, { kitchenState: "READY" })), "ready");
+  assert.equal(stopReadinessOf(stop(null)), "unknown");
+  assert.equal(
+    readyQueueCount([stop({ stage: "courier" }), stop({ stage: "prep", due: "due" }), { ...stop({ stage: "courier" }), done: true }, stop(null)]),
+    1,
+  );
+});
+
+test("T25 'Confirmar os N' conta so o que esta a vista e esta pessoa confirma; o '+ N' separa grupo e resto", () => {
+  const withBar = timed("B", AT.overdue);
+  withBar.kitchenTickets.push(kt("k-b-bar", -65, -60, -60, { kitchenStation: BAR, kitchenStationId: BAR.id }));
+  const board = buildBoard({
+    orders: [timed("A", [-70, -30, -10]), withBar, timed("C", AT.due), timed("E", AT.fire), order({ id: "H", sentAt: iso(-30) })],
+    awaiting: [],
+    tickets: [],
+    now: NOW,
+    clock: CLOCK,
+  });
+  const ids = (cards) => cards.map((card) => card.orderId);
+  const hidden = new Set(["order:C", "order:E"]);
+  const both = { kitchen: true, bar: true };
+  assert.deepEqual(ids(visibleBatch(board.prep, hidden, both)), ["A", "B"]);
+  assert.deepEqual(ids(visibleBatch(board.prep, hidden, { kitchen: true, bar: false })), ["A"], "sem o bar, o pedido com bebida fica fora");
+  assert.deepEqual(ids(visibleBatch(board.prep, hidden, { kitchen: false, bar: false })), []);
+  assert.deepEqual(ids(visibleBatch(board.prep, new Set(), both)), ["A", "B", "C"], "nada escondido: o grupo inteiro, sem o fogo");
+  assert.deepEqual(hiddenSplit(board.prep, hidden), { group: 1, rest: 1 });
+  assert.deepEqual(hiddenSplit(board.prep, new Set(["order:H"])), { group: 0, rest: 1 });
+  // O cartao segurando o lugar (+5) nao entra no lote.
+  const a = board.byKey.get("order:A");
+  const held = buildBoard({
+    orders: [timed("A", [-70, -30, -10]), timed("C", AT.due)],
+    awaiting: [],
+    tickets: [],
+    now: NOW,
+    clock: CLOCK,
+    hints: { holdPrep: new Map([["order:A", { due: a.due, clock: a.clock }]]) },
+  });
+  assert.deepEqual(ids(visibleBatch(held.prep, new Set(), both)), ["C"]);
+  // A permissao de cada praca viva.
+  const b = board.byKey.get("order:B");
+  assert.equal(confirmWhyOf(b, { kitchen: true, bar: false }), "bar");
+  assert.equal(confirmWhyOf(b, { kitchen: false, bar: true }), "kitchen");
+  assert.equal(confirmWhyOf(b, both), null);
+  assert.equal(confirmWhyOf(a, { kitchen: true, bar: false }), null, "sem bebida viva, o bar nao conta");
+  assert.deepEqual(liveTicketIdsOf(b), ["k-B", "k-b-bar"]);
+});
+
+test("T26 Selecionar: 'Confirmar pronto (N)' so com todos no grupo; o fogo misturado tem o porque", () => {
+  const board = buildBoard({
+    orders: [
+      timed("A", AT.overdue),
+      timed("C", AT.due),
+      timed("E", AT.fire),
+      order({ id: "H", sentAt: iso(-30) }),
+      order({ id: "R", status: "READY", kitchenTickets: [{ id: "x", status: "READY", readyAt: iso(-1) }] }),
+    ],
+    awaiting: [],
+    tickets: [],
+    now: NOW,
+    clock: CLOCK,
+  });
+  const card = (id) => board.byKey.get(`order:${id}`);
+  const both = { kitchen: true, bar: true };
+  assert.deepEqual(selectionConfirm([card("A"), card("C")], both), { confirm: true, why: null });
+  assert.deepEqual(selectionConfirm([card("A"), card("E")], both), { confirm: false, why: "notDue" });
+  assert.deepEqual(selectionConfirm([card("A"), card("H")], both), { confirm: false, why: null }, "fora do relogio: a mistura de hoje");
+  assert.deepEqual(selectionConfirm([card("A"), card("R")], both), { confirm: false, why: null });
+  assert.deepEqual(selectionConfirm([card("E")], both), { confirm: false, why: null });
+  assert.deepEqual(selectionConfirm([card("A"), card("C")], { kitchen: false, bar: false }), { confirm: false, why: null });
+  assert.deepEqual(selectionConfirm([], both), { confirm: false, why: null });
+  // selectionActions nao muda: o confirmar nao entra nela.
+  assert.deepEqual(
+    Object.keys(selectionActions([card("A")], { accept: true, dispatch: true, assign: true, cancel: true })).sort(),
+    ["accept", "cancel", "cancelWhy", "dispatch", "remove", "swap"],
+  );
+});
+
+test("T27 a espera de 5 s: a copia responde igual ao KDS (kds-pending.ts)", async () => {
+  const kds = await import("../kds/kds-pending.ts");
+  assert.equal(READY_UNDO_WINDOW_MS, kds.UNDO_WINDOW_MS);
+  assert.equal(READY_RESTORE_GRACE_MS, kds.PENDING_RESTORE_GRACE_MS);
+  for (const left of [-1_000, 0, 1, 999, 1_000, 1_001, 2_500, 4_999, 5_000, 7_000]) {
+    for (const windowMs of [undefined, 2_000]) {
+      assert.deepEqual(
+        readyUndoProgress({ commitAt: NOW + left }, NOW, windowMs),
+        kds.undoProgress({ action: "ready", commitAt: NOW + left }, NOW, windowMs),
+        `${left}/${windowMs}`,
+      );
+    }
+  }
+
+  // Restaurar depois de um F5: o mesmo destino, pelo tempo e pelo estado.
+  const live = clockOfOrder(timed("o", AT.due), NOW);
+  const buckets = (plan) => Object.entries(plan).filter(([, list]) => list.length > 0).map(([name]) => name);
+  const grace = READY_RESTORE_GRACE_MS;
+  let compared = 0;
+  for (const offset of [5_000, 1, 0, -1, -grace + 1, -grace, -grace - 1, -10 * MIN]) {
+    for (const state of ["alive", "done", "gone"]) {
+      for (const graceMs of [undefined, 30_000]) {
+        const commitAt = NOW + offset;
+        const entry = { orderId: "o-x", ticketIds: ["k-x"], intent: "DUE", via: "card", commitAt, idempotencyKey: "gesto-1" };
+        const cards = state === "gone" ? [] : [{ orderId: "o-x", stage: state === "alive" ? "prep" : "ready", clock: state === "alive" ? live : null }];
+        const tickets = state === "gone" ? [] : [{ id: "k-x", status: state === "alive" ? "IN_PREPARATION" : "READY" }];
+        assert.deepEqual(
+          buckets(planReadyRestore([entry], cards, NOW, graceMs)),
+          buckets(kds.planPendingRestore([{ ticketId: "k-x", action: "ready", commitAt }], tickets, NOW, graceMs)),
+          JSON.stringify({ offset, state, graceMs }),
+        );
+        compared += 1;
+      }
+    }
+  }
+  assert.equal(compared, 8 * 3 * 2);
+  // Cancelado na espera: nada a enviar.
+  const cancelled = cardOfOrder(timed("o-x", AT.due, { origin: "IFOOD", channelLink: { externalStatus: "CAN" } }), NOW, CLOCK);
+  const waiting = { orderId: "o-x", ticketIds: ["k-o-x"], intent: "DUE", via: "card", commitAt: NOW + 1_000, idempotencyKey: "gesto-2" };
+  assert.deepEqual(planReadyRestore([waiting], [cancelled], NOW).dropped, [waiting]);
+
+  // Guardar e ler: por conta, filial e pessoa, com a mesma desconfianca.
+  const scope = readyPendingScope("t1", "b1", "u1");
+  assert.equal(scope, "t1:b1:u1");
+  assert.equal(readyPendingKey(scope), "tudo-ready-pending-v1:t1:b1:u1");
+  const good = { orderId: "o1", ticketIds: ["k1", "k2"], intent: "EARLY", via: "sheet", commitAt: NOW + 3_000, idempotencyKey: "gesto-9" };
+  const raw = serializeReadyPending(scope, [good]);
+  assert.deepEqual(parseReadyPending(raw, scope), [good]);
+  assert.deepEqual(parseReadyPending(raw, readyPendingScope("t1", "b1", "u2")), [], "outra pessoa descarta o que nao e dela");
+  for (const bad of [
+    null,
+    "",
+    "{nao e json",
+    "1",
+    "[]",
+    JSON.stringify({ version: 2, scope, entries: [good] }),
+    JSON.stringify({ version: 1, scope: "t1:b2:u1", entries: [good] }),
+    JSON.stringify({ version: 1, scope, entries: "x" }),
+  ]) {
+    assert.deepEqual(parseReadyPending(bad, scope), [], String(bad));
+    assert.deepEqual(kds.parsePendingActions(bad, scope), [], `kds: ${bad}`);
+  }
+  const entries = [
+    good,
+    { ...good, commitAt: NOW + 9_000 },
+    { ...good, orderId: "" },
+    { ...good, orderId: "o2", ticketIds: [] },
+    { ...good, orderId: "o3", ticketIds: Array.from({ length: 21 }, (_, index) => `k${index}`) },
+    { ...good, orderId: "o4", ticketIds: ["k1", 7] },
+    { ...good, orderId: "o5", intent: "LATER" },
+    { ...good, orderId: "o6", via: "voz" },
+    { ...good, orderId: "o7", commitAt: "5" },
+    { ...good, orderId: "o8", idempotencyKey: "" },
+    { ...good, orderId: "o9", via: "thumb", intent: "DUE" },
+    null,
+    "x",
+  ];
+  assert.deepEqual(
+    parseReadyPending(JSON.stringify({ version: 1, scope, entries }), scope).map((entry) => entry.orderId),
+    ["o1", "o9"],
+    "repetido fica o primeiro; forma errada cai",
+  );
+  assert.equal(parseReadyPending(JSON.stringify({ version: 1, scope, entries }), scope)[0].commitAt, NOW + 3_000);
+});
+
+test("T28 fluxos: o deliveredBy que agora chega na lista escolhe o fluxo; sem corrida o Confirmar continua", () => {
+  const cases = [
+    [{ origin: "PUBLIC_LINK", channel: "TAKEAWAY" }, "linkTakeaway"],
+    [{ origin: "PUBLIC_LINK", channel: "DELIVERY" }, "linkDelivery"],
+    [{ origin: "IFOOD", channel: "TAKEAWAY" }, "ifoodTakeaway"],
+    [{ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" }, "ifoodOwn"],
+    [{ origin: "IFOOD", channel: "DELIVERY", deliveredBy: null }, "ifoodOwn"],
+    [{ origin: "IFOOD", channel: "DELIVERY", deliveredBy: "IFOOD" }, "ifoodCourier"],
+    [{ origin: "NINETYNINE_FOOD", channel: "TAKEAWAY" }, "ninetyNineTakeaway"],
+    [{ origin: "NINETYNINE_FOOD", channel: "DELIVERY", deliveredBy: "MERCHANT" }, "ninetyNineOwn"],
+    [{ origin: "NINETYNINE_FOOD", channel: "DELIVERY", deliveredBy: "99FOOD" }, "ninetyNineCourier"],
+    [{ origin: "INTERNAL", channel: "TAKEAWAY" }, "houseTakeaway"],
+    [{ origin: "INTERNAL", channel: "DELIVERY" }, "houseDelivery"],
+    [{ origin: "INTERNAL", channel: "COUNTER" }, "counter"],
+    [{ origin: "INTERNAL", channel: "DINE_IN", tableSessionId: "s1" }, "table"],
+    [{ origin: "IFOOD", channel: "DINE_IN" }, "table"],
+    [{ origin: "INTERNAL", channel: "TAKEAWAY", tableSessionId: "s1" }, "table"],
+  ];
+  for (const [input, expected] of cases) assert.equal(readyFlowOf(input), expected, JSON.stringify(input));
+  // Da lista: o mesmo fluxo, pelo `channelLink.deliveredBy`.
+  const listed = (origin, deliveredBy) =>
+    cardOfOrder(order({ origin, channel: "DELIVERY", channelLink: { deliveredBy, externalStatus: "CONFIRMED" } }), NOW).flow;
+  assert.equal(listed("IFOOD", "IFOOD"), "ifoodCourier");
+  assert.equal(listed("IFOOD", "MERCHANT"), "ifoodOwn");
+  assert.equal(listed("NINETYNINE_FOOD", "99FOOD"), "ninetyNineCourier");
+  assert.equal(listed("NINETYNINE_FOOD", "MERCHANT"), "ninetyNineOwn");
+  // Depois do pronto, o proximo passo segue a regra de sempre (`next` nao muda).
+  const nextOf = (deliveredBy, extra = {}) =>
+    cardOfOrder(
+      order({ origin: "IFOOD", channel: "DELIVERY", status: "READY", channelLink: { deliveredBy, externalStatus: "CONFIRMED" }, ...extra }),
+      NOW,
+    ).next;
+  assert.equal(nextOf("IFOOD"), "notifyIfood");
+  assert.equal(nextOf("MERCHANT", { delivery: delivery("PENDING") }), "dispatch");
+  // As entregas da loja: as quatro que vao ao Despachar.
+  const own = cases.map(([, flow]) => flow).filter((flow, index, list) => list.indexOf(flow) === index).filter(isOwnDeliveryFlow);
+  assert.deepEqual(own.sort(), ["houseDelivery", "ifoodOwn", "linkDelivery", "ninetyNineOwn"]);
+  // Entrega aceita sem corrida: "Crie a corrida em Entregas", e o Confirmar continua.
+  const noRun = cardOfOrder(timed("o", AT.due, { delivery: null }), NOW, CLOCK);
+  assert.equal(noRun.flow, "houseDelivery");
+  assert.equal(noRun.deliveryId, null);
+  assert.equal(noRun.confirmable, true);
+  assert.equal(noRun.inGroup, true);
+  // "Falta confirmar o pronto" no Despachar: entrega da loja, no grupo, com corrida e sem motoboy.
+  const board = buildBoard({
+    orders: [
+      timed("own", AT.due),
+      timed("ownFire", AT.fire),
+      timed("ownNoRun", AT.due, { delivery: null }),
+      timed("ownCourier", AT.due, { delivery: { ...delivery("ASSIGNED", "c1"), id: "d-ownCourier" } }),
+      timed("partner", AT.due, { origin: "IFOOD", channelLink: { deliveredBy: "IFOOD", externalStatus: "CONFIRMED" } }),
+      timed("pickup", AT.due, { channel: "TAKEAWAY", delivery: null }),
+    ],
+    awaiting: [],
+    tickets: [],
+    now: NOW,
+    clock: CLOCK,
+  });
+  assert.deepEqual(awaitingOwnDelivery(board.prep).map((card) => card.orderId), ["own"]);
+  const withScreen = buildBoard({ orders: [timed("own", AT.due)], awaiting: [], tickets: [], now: NOW, clock: KITCHEN_MODE });
+  assert.deepEqual(awaitingOwnDelivery(withScreen.prep), [], "com tela: so o que passou do prazo espera");
+});
+
+test("T29 o despertador: o proximo instante em que algum cartao muda sozinho (e o 'Avisando...')", () => {
+  const fire = cardOfOrder(timed("f", AT.fire), NOW, CLOCK);
+  assert.equal(nextClockChangeAt([fire], NOW), NOW + 15 * MIN, "chegando");
+  assert.equal(nextClockChangeAt([fire], NOW + 16 * MIN), NOW + 20 * MIN, "deve estar pronto");
+  assert.equal(nextClockChangeAt([fire], NOW + 20 * MIN), NOW + 40 * MIN, "no vencimento, o proximo e o prazo");
+  assert.equal(nextClockChangeAt([fire], NOW + 40 * MIN), null);
+  const counter = cardOfOrder(order({ sentAt: iso(-12) }), NOW);
+  assert.equal(nextClockChangeAt([fire, counter], NOW), NOW + 8 * MIN, "fora do relogio: atrasado aos 20");
+  assert.equal(nextClockChangeAt([fire, counter], NOW, { mode: "clock", lateAfterMs: 30 * MIN }), NOW + 15 * MIN);
+  const scheduled = cardOfOrder(
+    order({ origin: "IFOOD", channel: "DELIVERY", status: "SENT", channelLink: { preparationStartAt: iso(6) } }),
+    NOW,
+  );
+  assert.equal(nextClockChangeAt([fire, scheduled], NOW), NOW + 6 * MIN, "o agendado comeca a contar");
+  assert.equal(nextClockChangeAt([], NOW), null);
+
+  // O aviso de pronto ao parceiro: "Avisando..." por NOTIFY_WAIT_MS, depois o "Avisar".
+  const takeaway = (extra = {}) =>
+    cardOfOrder(
+      order({
+        origin: "IFOOD",
+        channel: "TAKEAWAY",
+        status: "READY",
+        kitchenTickets: [
+          { id: "x", status: "READY", readyAt: new Date(NOW - 30_000).toISOString(), readyHow: "TIME_CONFIRMED", readyByName: "Ana" },
+        ],
+        channelLink: { externalStatus: "CONFIRMED" },
+        ...extra,
+      }),
+      NOW,
+    );
+  const fresh = takeaway();
+  assert.equal(NOTIFY_WAIT_MS, 60_000);
+  assert.equal(fresh.next, "notifyIfood", "next nao muda");
+  assert.equal(fresh.notifyUntil, NOW + 30_000);
+  assert.equal(fresh.notifyFailed, false);
+  assert.equal(fresh.readyAt, NOW - 30_000);
+  assert.equal(fresh.readyHow, "TIME_CONFIRMED");
+  assert.equal(fresh.readyByName, "Ana");
+  assert.equal(nextClockChangeAt([fire, fresh], NOW), NOW + 30_000);
+  const asked = takeaway({
+    channelLink: { externalStatus: "CONFIRMED", readyNotice: { status: "PENDING", at: new Date(NOW - 10_000).toISOString() } },
+  });
+  assert.equal(asked.notifyUntil, NOW + 50_000, "conta do pedido do aviso, quando ele e mais novo");
+  const failed = takeaway({ channelLink: { externalStatus: "CONFIRMED", readyNotice: { status: "FAILED", at: iso(-1) } } });
+  assert.equal(failed.notifyUntil, null);
+  assert.equal(failed.notifyFailed, true);
+  assert.equal(failed.next, "notifyIfood");
+  const echoed = takeaway({ channelLink: { externalStatus: "RTP", readyNotice: { status: "FAILED", at: iso(-1) } } });
+  assert.equal(echoed.next, "awaitCustomer");
+  assert.equal(echoed.notifyUntil, null);
+  assert.equal(echoed.notifyFailed, false, "o parceiro ja sabe");
+  assert.equal(takeaway({ origin: "NINETYNINE_FOOD" }).notifyUntil, NOW + 30_000, "a retirada da 99Food avisa sozinha");
+  // O entregador da 99Food e manual (dois toques): o "Avisar a 99Food" ja aparece.
+  const manual = cardOfOrder(
+    order({
+      origin: "NINETYNINE_FOOD",
+      channel: "DELIVERY",
+      status: "READY",
+      kitchenTickets: [{ id: "x", status: "READY", readyAt: new Date(NOW - 30_000).toISOString() }],
+      channelLink: { deliveredBy: "99FOOD", externalStatus: "CONFIRMED" },
+    }),
+    NOW,
+  );
+  assert.equal(manual.next, "notifyIfood");
+  assert.equal(manual.notifyUntil, null);
+  // Cancelamento aberto segura tudo: nada avisa sozinho.
+  const held = takeaway({
+    channelLink: {
+      externalStatus: "CONFIRMED",
+      consumerCancellation: { state: "PENDING", pending: true, requestedAt: iso(-1), expiresAt: null },
+    },
+  });
+  assert.equal(held.notifyUntil, null);
+  // Em Preparando ainda nao ha pronto para mostrar.
+  assert.equal(fire.readyAt, null);
+  assert.equal(fire.notifyUntil, null);
+});
+
+test("T30 aceite: a 99Food cancela sozinha aos 5 min, o iFood aos 8", () => {
+  const awaiting = (id, origin, arrivedMinutesAgo) => ({
+    id,
+    code: id,
+    origin,
+    originRef: null,
+    channel: "DELIVERY",
+    customerName: "Cliente Um",
+    customerPhone: null,
+    fulfillmentNote: null,
+    subtotalCents: 1,
+    totalCents: 1,
+    createdAt: minutesAgo(arrivedMinutesAgo / 2),
+    partnerCreatedAt: minutesAgo(arrivedMinutesAgo),
+    items: [],
+  });
+  assert.equal(cardOfAwaiting(awaiting("n", "NINETYNINE_FOOD", 2), NOW).deadlineAt, NOW - 2 * MIN + 5 * MIN);
+  assert.equal(cardOfAwaiting(awaiting("i", "IFOOD", 2), NOW).deadlineAt, NOW - 2 * MIN + 8 * MIN);
+  // Novos: o prazo que vence primeiro no topo (a 99Food de agora antes do iFood de 2 min).
+  const board = buildBoard({
+    orders: [],
+    awaiting: [awaiting("i", "IFOOD", 2), awaiting("n", "NINETYNINE_FOOD", 0.5)],
+    tickets: [],
+    now: NOW,
+  });
+  assert.deepEqual(board.novos.map((card) => card.key), ["awaiting:n", "awaiting:i"]);
+});
+
+test("T31 o entregador do parceiro levou (DSP) com comanda viva: fica em Preparando; concluido (CON), nao", () => {
+  const dsp = (externalStatus, extra = {}) =>
+    order({
+      origin: "IFOOD",
+      channel: "DELIVERY",
+      status: "IN_PREPARATION",
+      channelLink: { deliveredBy: "IFOOD", externalStatus },
+      kitchenTickets: [kt("k1", ...AT.fire)],
+      ...extra,
+    });
+  assert.equal(activeColumnOf(dsp("DSP"), false), "route", "a coluna de Pedidos nao muda (T14)");
+  const card = cardOfOrder(dsp("DSP"), NOW, CLOCK);
+  assert.equal(card.stage, "prep");
+  assert.equal(card.leftEarly, true);
+  assert.equal(card.next, null);
+  assert.equal(card.confirmable, true);
+  assert.equal(card.inGroup, true, "sem tela: confirmar fecha a cozinha");
+  assert.equal(cardOfOrder(dsp("DSP"), NOW, KITCHEN_MODE).inGroup, false, "com tela: a cozinha marca");
+  assert.equal(cardOfOrder(dsp("DISPATCHED"), NOW, CLOCK).leftEarly, true);
+  assert.equal(cardOfOrder(dsp("CON"), NOW, CLOCK), null, "concluido continua fora");
+  assert.equal(
+    cardOfOrder(dsp("DSP", { status: "READY", kitchenTickets: [kt("k1", ...AT.fire, { status: "READY", readyAt: iso(-1) })] }), NOW, CLOCK),
+    null,
+    "sem comanda viva, como antes: na rua",
+  );
+  assert.equal(cardOfOrder(dsp("CONFIRMED"), NOW, CLOCK).leftEarly, false);
+});
+
+test("T32 cancelar pela 99Food: aceito pede ao parceiro (antes caia no void); em Novos, recusa com os motivos dela", () => {
+  assert.deepEqual(cancelPathOf(order({ origin: "NINETYNINE_FOOD", channel: "DELIVERY" })), {
+    kind: "partnerCancel",
+    partner: "NINETYNINE_FOOD",
+  });
+  assert.deepEqual(
+    cancelPathOf(order({ origin: "NINETYNINE_FOOD", channelLink: { cancellation: { state: "REQUESTED" } } })),
+    { kind: "blocked", reason: "requested" },
+  );
+  assert.deepEqual(cancelPathOf(order({ origin: "NINETYNINE_FOOD", status: "DELIVERED" })), { kind: "blocked", reason: "delivered" });
+  const rejectOf = (origin) =>
+    cardOfAwaiting(
+      {
+        id: "a",
+        code: "1",
+        origin,
+        originRef: null,
+        channel: "TAKEAWAY",
+        customerName: "Cliente B",
+        customerPhone: null,
+        fulfillmentNote: null,
+        subtotalCents: 1,
+        totalCents: 1,
+        createdAt: minutesAgo(1),
+        items: [],
+      },
+      NOW,
+    ).cancel;
+  assert.deepEqual(rejectOf("NINETYNINE_FOOD"), { kind: "partnerReject", partner: "NINETYNINE_FOOD" });
+  assert.deepEqual(rejectOf("IFOOD"), { kind: "partnerReject", partner: "IFOOD" });
+  assert.deepEqual(rejectOf("PUBLIC_LINK"), { kind: "channelReject" });
+  // Em lote, os parceiros vao um por vez (o motivo e da lista de cada um).
+  const twoPartners = [
+    { stage: "new", next: "accept", cancel: { kind: "partnerReject", partner: "NINETYNINE_FOOD" } },
+    { stage: "prep", next: null, cancel: { kind: "partnerCancel", partner: "NINETYNINE_FOOD" } },
+  ];
+  assert.equal(selectionActions(twoPartners, { accept: true, dispatch: true, assign: true, cancel: true }).cancelWhy, "ifoodMany");
+});
+
+test("T33 paridade com o servidor: a fixture compartilhada (ready-clock-cases.json)", () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL("../../../../services/api/test/fixtures/ready-clock-cases.json", import.meta.url), "utf8"),
+  );
+  assert.equal(fixture.version, 1);
+  assert.ok(fixture.governing.length >= 9, "a fixture encolheu (governing)");
+  assert.ok(fixture.readyHow.length >= 4, "a fixture encolheu (readyHow)");
+  assert.ok(fixture.plan.length >= 20, "a fixture encolheu (plan)");
+  const station = (type) => ({ id: `s-${type}`, name: type, type });
+  const ticketOf = (index, createdAt, readyDueAt, readyDeadlineAt, stationType) => ({
+    id: `k${index}`,
+    status: "IN_PREPARATION",
+    createdAt,
+    readyDueAt,
+    readyDeadlineAt,
+    kitchenStation: station(stationType),
+  });
+  // Quem governa o pedido: a cozinha; o bar so sem cozinha viva (D7).
+  for (const entry of fixture.governing) {
+    const clock = clockOfOrder(
+      {
+        channel: "DELIVERY",
+        tableSessionId: null,
+        channelLink: null,
+        kitchenTickets: entry.live.map((live, index) =>
+          ticketOf(index, "2026-11-15T22:00:00.000Z", live.readyDueAt, live.readyDeadlineAt, live.stationType),
+        ),
+      },
+      Date.parse("2026-11-15T22:00:00.000Z"),
+    );
+    const got = clock && { dueAt: new Date(clock.dueAt).toISOString(), deadlineAt: new Date(clock.deadlineAt).toISOString() };
+    assert.deepEqual(got, entry.expected, entry.name);
+  }
+  // O toque e o servidor contam igual: na fronteira ja e no tempo.
+  const intentOf = { TIME_CONFIRMED: "DUE", EARLY: "EARLY" };
+  for (const entry of fixture.readyHow) {
+    const now = Date.parse(entry.now);
+    const clock =
+      entry.readyDueAt === null
+        ? null
+        : clockOfOrder(
+            {
+              channel: "TAKEAWAY",
+              tableSessionId: null,
+              channelLink: null,
+              kitchenTickets: [ticketOf(0, "2026-11-15T22:00:00.000Z", entry.readyDueAt, entry.readyDueAt, "KITCHEN")],
+            },
+            now,
+          );
+    assert.equal(readyIntentOf(clock, now), intentOf[entry.expected], entry.name);
+    assert.equal(["due", "overdue"].includes(dueOf(clock, now)), entry.expected === "TIME_CONFIRMED", entry.name);
+  }
+  // A comanda que o servidor planeja: o cartao le os mesmos instantes, e o que
+  // o servidor deixa fora (mesa, DINE_IN, balcao sem a chave) fica fora aqui.
+  for (const entry of fixture.plan) {
+    const input = entry.input;
+    const start = Date.parse(input.startedAt);
+    const clock = clockOfOrder(
+      {
+        channel: input.channel,
+        tableSessionId: input.tableSessionId,
+        channelLink: null,
+        kitchenTickets: [
+          ticketOf(
+            0,
+            input.startedAt,
+            entry.expected?.readyDueAt ?? null,
+            entry.expected?.readyDeadlineAt ?? null,
+            input.stationType,
+          ),
+        ],
+      },
+      start,
+    );
+    if (entry.expected === null) {
+      assert.equal(clock, null, entry.name);
+      continue;
+    }
+    assert.equal(clock.dueAt, Date.parse(entry.expected.readyDueAt), entry.name);
+    assert.equal(clock.deadlineAt, Date.parse(entry.expected.readyDeadlineAt), entry.name);
+    // O agendado sem folga ja nasce "deve estar pronto" ("Chegou sem tempo de preparo").
+    if (entry.expected.readyDueAt === input.startedAt) {
+      assert.equal(clock.noPrep, true, entry.name);
+      assert.equal(dueOf(clock, start), "due", entry.name);
+    } else {
+      assert.equal(clock.noPrep, false, entry.name);
+    }
+  }
+});
+
+test("T34 'Pronto' e 'A cozinha marcou' seguram a leitura no lugar de Preparando (holdReady)", () => {
+  const justNow = (id, times, extra = {}) =>
+    kt(`k-${id}`, times[0], times[1], times[2], { status: "READY", readyAt: iso(0), ...extra });
+  const orders = [
+    timed("A", [-70, -30, -10]),
+    timed("C", [-48, -8, 12]),
+    timed("E", [-30, 10, 30]),
+    // Confirmado agora, quando devia estar pronto (deve -10, prazo +10).
+    timed("R", [-50, -10, 10], { status: "READY", kitchenTickets: [justNow("R", [-50, -10, 10])] }),
+    // Acrescimo: a comanda original ficou pronta antes (e vencia depois); so a
+    // que acabou de ficar pronta governava o cartao.
+    timed("R2", [-20, -5, 15], {
+      status: "READY",
+      kitchenTickets: [
+        kt("k-R2a", -30, 20, 40, { status: "READY", readyAt: iso(-15) }),
+        justNow("R2b", [-20, -5, 15]),
+      ],
+    }),
+    // Motoboy ja escolhido: o pronto vai para o bloco dele (fora das colunas).
+    timed("R3", [-45, -6, 14], {
+      status: "READY",
+      delivery: { ...delivery("ASSIGNED", "c1"), id: "d-R3" },
+      kitchenTickets: [justNow("R3", [-45, -6, 14])],
+    }),
+    // Comanda de antes da mudanca (sem prazo): estava fora do relogio.
+    order({
+      id: "R4",
+      status: "READY",
+      sentAt: iso(-12),
+      createdAt: iso(-13),
+      kitchenTickets: [kt("k-R4", -12, null, null, { status: "READY", readyAt: iso(0) })],
+    }),
+  ];
+  const board = (clock, holdReady) =>
+    buildBoard({ orders, awaiting: [], tickets: [], now: NOW, clock, hints: holdReady ? { holdReady } : undefined });
+  const ids = (cards) => cards.map((card) => card.orderId);
+
+  // Sem a dica: os prontos estao em Prontos (o de motoboy, no bloco dele).
+  const plain = board(CLOCK);
+  assert.deepEqual(ids(plain.prep), ["A", "C", "E"]);
+  assert.deepEqual(ids(plain.ready), ["R", "R2", "R4"]);
+
+  // Com a dica: cada um no lugar que tinha em Preparando, e fora de Prontos.
+  const hold = new Set(["order:R", "order:R2", "order:R3", "order:R4"]);
+  const held = board(CLOCK, hold);
+  assert.deepEqual(ids(held.prep), ["A", "R", "C", "R3", "R2", "E", "R4"]);
+  assert.deepEqual(ids(held.ready), []);
+  const copy = held.prep.find((card) => card.orderId === "R");
+  assert.equal(copy.stage, "prep");
+  assert.equal(copy.due, "due");
+  assert.equal(copy.inGroup, true);
+  assert.equal(copy.confirmable, false, "segurando a leitura nunca confirma de novo");
+  assert.equal(copy.next, null, "sem proximo passo enquanto segura (T1)");
+  assert.equal(copy.clock.dueAt, NOW - 10 * MIN);
+  assert.equal(copy.clock.deadlineAt, NOW + 10 * MIN);
+  assert.equal(held.prep.find((card) => card.orderId === "R2").clock.dueAt, NOW - 5 * MIN, "so a comanda que acabou de ficar pronta");
+  const old = held.prep.find((card) => card.orderId === "R4");
+  assert.equal(old.due, "off");
+  assert.equal(old.inGroup, false);
+  // O quadro continua sabendo a verdade: byKey e byDelivery com o pronto.
+  assert.equal(held.byKey.get("order:R").stage, "ready");
+  assert.equal(held.byKey.get("order:R").next, "dispatch");
+  assert.equal(held.byDelivery.get("d-R3").stage, "courier");
+
+  // Com tela na cozinha: o "deve estar pronto" segura no fogo, onde estava (K2).
+  const kitchen = board(KITCHEN_MODE, new Set(["order:R"]));
+  assert.deepEqual(ids(kitchen.prep), ["A", "R", "C", "E"]);
+  assert.equal(kitchen.prep[1].inGroup, false);
+  assert.deepEqual(
+    kitchen.prep.filter((card) => card.inGroup).map((card) => card.orderId),
+    ["A"],
+  );
+  // Chave de quem nao esta pronto (ou nem existe): nada muda.
+  assert.deepEqual(ids(board(CLOCK, new Set(["order:C", "order:sumiu"])).prep), ["A", "C", "E"]);
+});
+
+test("T-5 o motoboy do cartao vem da visao de Entregas (a do bloco dele) quando ela traz a entrega", () => {
+  const quadro = (orders, deliveries) =>
+    buildBoard({ orders, awaiting: [], tickets: [], now: NOW, clock: CLOCK, deliveries });
+  // Escolhido pela rota de Entregas (ou em outro aparelho): a lista de pedidos
+  // ainda diz "sem motoboy" ate a proxima leitura; a visao de Entregas ja diz Zeca.
+  const listed = timed("own", AT.due);
+  assert.equal(listed.delivery.courierId, null);
+  const board = quadro([listed], [{ ...delivery("ASSIGNED", "c-zeca"), id: "d-own" }]);
+  const card = board.byKey.get("order:own");
+  assert.equal(card.courierId, "c-zeca", "o cartao ficou sem o motoboy que o bloco ja mostra");
+  assert.equal(card.deliveryStatus, "ASSIGNED");
+  assert.equal(card.stage, "prep", "o motoboy escolhido tirou o pedido de Preparando");
+  assert.deepEqual(awaitingOwnDelivery(board.prep), [], "o escolhido seguiu como 'a confirmar' dos livres");
+  // Tirado do motoboy em outro aparelho: a visao de Entregas tira do cartao tambem.
+  const stale = timed("own", AT.due, { delivery: { ...delivery("ASSIGNED", "c-zeca"), id: "d-own" } });
+  const unassigned = quadro([stale], [{ ...delivery("PENDING"), id: "d-own" }]).byKey.get("order:own");
+  assert.equal(unassigned.courierId, null);
+  assert.equal(unassigned.deliveryStatus, "PENDING");
+  // Sem a visao (sem permissao de Entregas) ou sem a entrega nela: o que a lista diz.
+  assert.equal(quadro([listed], undefined).byKey.get("order:own").courierId, null);
+  assert.equal(quadro([listed], null).byKey.get("order:own").courierId, null);
+  assert.equal(
+    quadro([stale], [{ ...delivery("ASSIGNED", "c-outro"), id: "d-outra" }]).byKey.get("order:own").courierId,
+    "c-zeca",
+  );
+  // O mesmo quadro sem divergencia: o mesmo cartao (nada a copiar).
+  const same = quadro([stale], [{ ...delivery("ASSIGNED", "c-zeca"), id: "d-own" }]);
+  assert.equal(same.byKey.get("order:own").courierId, "c-zeca");
+});
+
+test("H1-4 a marca do desfeito: ida e volta no envelope, a mesma desconfianca, e o envelope de antes continua igual", () => {
+  const scope = readyPendingScope("t1", "b1", "u1");
+  const good = { orderId: "o1", ticketIds: ["k1"], intent: "DUE", via: "card", commitAt: NOW + 3_000, idempotencyKey: "gesto-1" };
+  // Sem marca, o texto guardado e o de sempre (nenhum campo novo).
+  assert.equal(serializeReadyPending(scope, [good]), serializeReadyPending(scope, [good], []));
+  assert.equal(JSON.parse(serializeReadyPending(scope, [good])).undone, undefined);
+  const marks = [{ idempotencyKey: "gesto-0", commitAt: NOW - 1_000 }];
+  const raw = serializeReadyPending(scope, [good], marks);
+  assert.deepEqual(parseReadyPending(raw, scope), [good], "a marca estragou a espera guardada");
+  assert.deepEqual(parseReadyUndone(raw, scope), marks);
+  assert.deepEqual(parseReadyUndone(raw, readyPendingScope("t1", "b1", "u2")), [], "outra pessoa le a marca de quem nao e ela");
+  assert.deepEqual(parseReadyUndone(serializeReadyPending(scope, [good]), scope), []);
+  for (const bad of [null, "", "{x", "[]", JSON.stringify({ version: 2, scope, entries: [], undone: marks })]) {
+    assert.deepEqual(parseReadyUndone(bad, scope), [], String(bad));
+  }
+  const mixed = [
+    marks[0],
+    { idempotencyKey: "gesto-0", commitAt: NOW },
+    { idempotencyKey: "", commitAt: NOW },
+    { idempotencyKey: "gesto-2", commitAt: "5" },
+    { idempotencyKey: 7, commitAt: NOW },
+    null,
+    "x",
+  ];
+  assert.deepEqual(
+    parseReadyUndone(JSON.stringify({ version: 1, scope, entries: [], undone: mixed }), scope),
+    marks,
+    "repetida fica a primeira; forma errada cai",
+  );
+  assert.deepEqual(parseReadyUndone(JSON.stringify({ version: 1, scope, entries: [], undone: "x" }), scope), []);
+});
+
+test("estatico: tudo-model.ts e puro (sem rede) e nao importa o KDS nem Pedidos", () => {
+  const source = readFileSync(new URL("../features/tudo/tudo-model.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /\bapi\./, "api.");
+  assert.doesNotMatch(source, /apiFetch/);
+  assert.doesNotMatch(source, /\bfetch\(/);
+  assert.doesNotMatch(source, /from "\.\.\/\.\.\/kds\//, "a espera e copiada do KDS, nunca importada");
+  assert.doesNotMatch(source, /from "\.\.\/\.\.\/components\/orders\//);
 });

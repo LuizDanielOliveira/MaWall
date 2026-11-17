@@ -96,6 +96,10 @@ import {
 } from './provider-command-journal';
 import { claimCatalogCommands } from './catalog-command-claim';
 import {
+  PARTNER_SIGNAL_COMMAND_TYPES,
+  partnerSignalHeld,
+} from './provider-command-enqueue';
+import {
   expireCatalogClaims,
   reconcileCatalogCommands,
   recordCatalogAcceptance,
@@ -201,6 +205,11 @@ import {
   isPartnerDelivery,
   partnerDeliveryLabel,
 } from '../orders/channel-origin';
+import {
+  type ChannelScheduleFacts,
+  readyClockColumns,
+  readyClockForNewTickets,
+} from '../kitchen/ready-clock-context';
 
 export { stableStringify };
 
@@ -3757,6 +3766,14 @@ type MaterializedRecord = {
 export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
 
 /**
+ * De quanto em quanto o escoamento confere de novo o aviso ao parceiro
+ * segurado por cancelamento aberto (trava 3 na saida, `partnerSignalHeld`).
+ * Curto: com a negativa, o entregador e o cliente esperam no maximo isso a
+ * mais que o ciclo de sempre.
+ */
+export const PARTNER_SIGNAL_HOLD_RECHECK_MS = 15_000;
+
+/**
  * Voz do funil de comandos fora de uma instancia Nest: `drainProviderCommands`
  * e funcao exportada (os specs a chamam direto), entao o logger vive no
  * modulo, nao num service.
@@ -3780,6 +3797,27 @@ const ORDER_PROGRESS_COMMAND_TYPES: ProviderCommandType[] = [
 ];
 
 /**
+ * Desfecho definitivo sem sucesso. Uma linha assim e reenviada por uma linha
+ * MAIS NOVA do mesmo tipo e do mesmo pedido: o reenvio deliberado com
+ * `attemptEpoch` (o "Avisar o iFood" depois de uma recusa). Sem isso o reenvio
+ * ficava preso atras da propria recusa e o parceiro nunca ouvia.
+ *
+ * O reenvio HERDA O LUGAR DA RECUSA na fila (16/11/2026, H-2):
+ * - ele nao espera o que nasceu entre a recusa e ele (o START_PREPARATION que
+ *   a varredura enfileirou depois de um pronto recusado): antes os dois se
+ *   seguravam para sempre, e nem o entregador nem o preparo saiam;
+ * - o que nasceu entre a recusa e o reenvio espera o reenvio terminar
+ *   SUCCEEDED e sai depois dele (antes ficava preso para sempre);
+ * - a recusa sem reenvio, ou com o reenvio ainda sem SUCCEEDED, segue
+ *   segurando quem vem depois, como sempre.
+ */
+const SUPERSEDABLE_PROGRESS_STATUSES: ProviderCommandStatus[] = [
+  ProviderCommandStatus.REJECTED,
+  ProviderCommandStatus.FAILED,
+  ProviderCommandStatus.ABANDONED,
+];
+
+/**
  * Serialize the database claim, not the HTTP request. A row-level CAS prevents
  * duplicate sends of one command but does not stop another drainer claiming its
  * successor while the first request is in flight or waiting for retry.
@@ -3787,6 +3825,8 @@ const ORDER_PROGRESS_COMMAND_TYPES: ProviderCommandType[] = [
  * Keep the journal's existing createdAt/sequence order (including legacy rows),
  * and only couple progress commands for the same remote order. Cancellation,
  * acknowledgments, reviews and catalog commands retain their own policies.
+ * A resend takes the place of the refusal it resends; a refused predecessor
+ * stops holding once its resend has SUCCEEDED (`SUPERSEDABLE_PROGRESS_STATUSES`).
  */
 async function claimOrderProgressCommand(
   prisma: PrismaService,
@@ -3850,27 +3890,137 @@ async function claimOrderProgressCommand(
       },
     });
     if (!selected) return false;
-    const predecessor = await tx.providerCommandJournal.findFirst({
+    const sameOrder = {
+      branchId: selected.branchId,
+      connectionId: selected.connectionId,
+      merchantRef: selected.merchantRef,
+      externalId: selected.externalId,
+    };
+    type JournalPlace = { createdAt: Date; sequence: bigint };
+    const before = (place: JournalPlace) => [
+      { createdAt: { lt: place.createdAt } },
+      { createdAt: place.createdAt, sequence: { lt: place.sequence } },
+    ];
+    const after = (place: JournalPlace) => [
+      { createdAt: { gt: place.createdAt } },
+      { createdAt: place.createdAt, sequence: { gt: place.sequence } },
+    ];
+    // Uma chamada do pedido em voo antes do candidato segura sempre: duas
+    // chamadas do mesmo pedido nunca correm juntas.
+    const inFlight = await tx.providerCommandJournal.findFirst({
       where: {
         tenantId,
-        branchId: selected.branchId,
-        connectionId: selected.connectionId,
-        merchantRef: selected.merchantRef,
-        externalId: selected.externalId,
+        ...sameOrder,
         id: { not: selected.id },
         type: { in: ORDER_PROGRESS_COMMAND_TYPES },
-        status: { not: ProviderCommandStatus.SUCCEEDED },
-        OR: [
-          { createdAt: { lt: selected.createdAt } },
-          {
-            createdAt: selected.createdAt,
-            sequence: { lt: selected.sequence },
-          },
-        ],
+        status: ProviderCommandStatus.IN_FLIGHT,
+        OR: before(selected),
       },
       select: { id: true },
     });
-    if (predecessor) return false;
+    if (inFlight) return false;
+    // O lugar do candidato na fila. O reenvio herda o da recusa que ele
+    // reenvia: anda para tras pelas linhas do MESMO tipo enquanto forem
+    // recusas. Sem reenvio, o lugar e o do proprio candidato. Cada volta
+    // recua uma linha, entao o laco termina.
+    let place: JournalPlace = selected;
+    for (;;) {
+      const older = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId,
+          ...sameOrder,
+          id: { not: selected.id },
+          type: selected.type,
+          OR: before(place),
+        },
+        orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
+        select: { status: true, createdAt: true, sequence: true },
+      });
+      if (!older || !SUPERSEDABLE_PROGRESS_STATUSES.includes(older.status))
+        break;
+      place = older;
+    }
+    // Quem esta antes desse lugar e nao terminou SUCCEEDED segura o
+    // candidato, salvo a recusa cujo reenvio ja terminou SUCCEEDED (o reenvio
+    // ocupou o lugar dela e passou). O que nasceu entre a recusa e o reenvio
+    // fica depois do lugar herdado e nao segura o reenvio. Cada volta tira uma
+    // linha do pedido, entao o laco termina.
+    const settled: string[] = [];
+    for (;;) {
+      const predecessor = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId,
+          ...sameOrder,
+          id: { notIn: [selected.id, ...settled] },
+          type: { in: ORDER_PROGRESS_COMMAND_TYPES },
+          status: { not: ProviderCommandStatus.SUCCEEDED },
+          OR: before(place),
+        },
+        select: {
+          id: true,
+          type: true,
+          status: true,
+          createdAt: true,
+          sequence: true,
+        },
+      });
+      if (!predecessor) break;
+      if (!SUPERSEDABLE_PROGRESS_STATUSES.includes(predecessor.status))
+        return false;
+      const resent = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId,
+          ...sameOrder,
+          type: predecessor.type,
+          status: ProviderCommandStatus.SUCCEEDED,
+          OR: after(predecessor),
+        },
+        select: { id: true },
+      });
+      if (!resent) return false;
+      settled.push(predecessor.id);
+    }
+    // TRAVA 3 NA SAIDA (16/11/2026, H1-1 e H2-5): o cancelamento aberto que
+    // chegou depois da fila segura aqui o aviso ao parceiro (readyToPickup e
+    // despacho), na hora de sair. Segurado nao e falha: a linha fica PENDING,
+    // sem gastar tentativa, e sai da eleicao por um intervalo curto (avisos
+    // segurados nao ocupam a pagina dos outros pedidos). A negativa do
+    // cliente solta; o CAN do parceiro a abandona
+    // (`reconcileJournalFromPartnerStatus`).
+    if (
+      PARTNER_SIGNAL_COMMAND_TYPES.includes(selected.type) &&
+      (await partnerSignalHeld(
+        tx,
+        { tenantId, branchId: selected.branchId },
+        selected,
+        now,
+      ))
+    ) {
+      await tx.providerCommandJournal.updateMany({
+        where: {
+          tenantId,
+          branchId: selected.branchId,
+          connectionId: selected.connectionId,
+          id: selected.id,
+          status: ProviderCommandStatus.PENDING,
+          attempts: selected.attempts,
+        },
+        data: {
+          nextAttemptAt: new Date(
+            now.getTime() + PARTNER_SIGNAL_HOLD_RECHECK_MS,
+          ),
+        },
+      });
+      providerCommandDrainLogger.log(
+        JSON.stringify({
+          event: 'provider_command_held_by_cancellation',
+          type: selected.type,
+          commandId: selected.id,
+          connectionId: selected.connectionId,
+        }),
+      );
+      return false;
+    }
     const claimed = await tx.providerCommandJournal.updateMany({
       where: {
         tenantId,
@@ -4291,6 +4441,59 @@ export async function drainProviderCommands(
                     ? Prisma.sql`AND predecessor."executionRevision" IS NOT DISTINCT FROM ${context.executionRevision}`
                     : Prisma.empty
                 })
+              AND NOT (predecessor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
+                AND EXISTS (
+                  SELECT 1 FROM "ProviderCommandJournal" retry
+                  WHERE retry."tenantId"=predecessor."tenantId"
+                    AND retry."branchId"=predecessor."branchId"
+                    AND retry."connectionId"=predecessor."connectionId"
+                    AND retry."merchantRef"=predecessor."merchantRef"
+                    AND retry."externalId"=predecessor."externalId"
+                    AND retry."type"=predecessor."type"
+                    AND (retry."createdAt", retry."sequence") > (predecessor."createdAt", predecessor."sequence")
+                    AND (retry."createdAt", retry."sequence") <= (cmd."createdAt", cmd."sequence")
+                ))
+              -- A recusa cujo reenvio ja terminou SUCCEEDED nao segura mais
+              -- ninguem, nem o que nasceu antes do reenvio (H-2).
+              AND NOT (predecessor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
+                AND EXISTS (
+                  SELECT 1 FROM "ProviderCommandJournal" resent
+                  WHERE resent."tenantId"=predecessor."tenantId"
+                    AND resent."branchId"=predecessor."branchId"
+                    AND resent."connectionId"=predecessor."connectionId"
+                    AND resent."merchantRef"=predecessor."merchantRef"
+                    AND resent."externalId"=predecessor."externalId"
+                    AND resent."type"=predecessor."type"
+                    AND resent."status"='SUCCEEDED'::"ProviderCommandStatus"
+                    AND (resent."createdAt", resent."sequence") > (predecessor."createdAt", predecessor."sequence")
+                ))
+              -- O reenvio herda o lugar da recusa: o que esta depois da
+              -- recusa mais velha da corrente de recusas do mesmo tipo do
+              -- candidato nao o segura, salvo chamada em voo (H-2).
+              AND NOT (predecessor."status"<>'IN_FLIGHT'::"ProviderCommandStatus"
+                AND EXISTS (
+                  SELECT 1 FROM "ProviderCommandJournal" anchor
+                  WHERE anchor."tenantId"=cmd."tenantId"
+                    AND anchor."branchId"=cmd."branchId"
+                    AND anchor."connectionId"=cmd."connectionId"
+                    AND anchor."merchantRef"=cmd."merchantRef"
+                    AND anchor."externalId"=cmd."externalId"
+                    AND anchor."type"=cmd."type"
+                    AND anchor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
+                    AND (anchor."createdAt", anchor."sequence") <= (predecessor."createdAt", predecessor."sequence")
+                    AND NOT EXISTS (
+                      SELECT 1 FROM "ProviderCommandJournal" gap
+                      WHERE gap."tenantId"=cmd."tenantId"
+                        AND gap."branchId"=cmd."branchId"
+                        AND gap."connectionId"=cmd."connectionId"
+                        AND gap."merchantRef"=cmd."merchantRef"
+                        AND gap."externalId"=cmd."externalId"
+                        AND gap."type"=cmd."type"
+                        AND NOT (gap."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)}))
+                        AND (gap."createdAt", gap."sequence") > (anchor."createdAt", anchor."sequence")
+                        AND (gap."createdAt", gap."sequence") < (cmd."createdAt", cmd."sequence")
+                    )
+                ))
               AND (predecessor."createdAt", predecessor."sequence") < (cmd."createdAt", cmd."sequence")
           )
         ORDER BY cmd."createdAt" ASC, cmd."sequence" ASC
@@ -5820,6 +6023,9 @@ export async function linkChannelOrders(
             // Valor RESOLVIDO (com fallback para a janela de entrega), nunca
             // o campo cru do parceiro.
             preparationStartAt: resolvedPreparationStart,
+            // O prazo do agendado na comanda que nascer aqui (pronto pelo
+            // tempo): o vinculo so ganha o `orderId` depois.
+            schedule,
           });
           materializedAt = now;
           materializedNow = true;
@@ -6169,6 +6375,8 @@ async function materializePendingLinks(
       origin: input.origin,
       // Mesmo gate do caminho principal: agendado nao abre cozinha cedo.
       preparationStartAt: resolvedPreparationStart,
+      // E o mesmo prazo do agendado na comanda (pronto pelo tempo).
+      schedule,
     });
     await tx.channelOrderLink.update({
       where: {
@@ -7300,6 +7508,13 @@ async function writeChannelOrder(
      * Null/passado => comportamento imediato de sempre.
      */
     preparationStartAt?: Date | null;
+    /**
+     * Agendamento do payload (`extractChannelSchedule`). O vinculo so recebe
+     * o `orderId` DEPOIS desta funcao, entao a comanda que nasce aqui le o
+     * agendado daqui, pela mesma regra do vinculo
+     * (`kitchen/ready-clock-context.ts#channelScheduledDeadlineAt`).
+     */
+    schedule?: ChannelScheduleFacts | null;
   },
 ) {
   const { plan, decision } = input;
@@ -7543,6 +7758,22 @@ async function writeChannelOrder(
       byStation.set(item.kitchenStationId, list);
     }
 
+    // PRONTO PELO TEMPO: um instante so para o lote, e o relogio congelado
+    // em cada comanda. O agendado vem do payload (`input.schedule`), porque
+    // o vinculo ainda nao aponta para este pedido nesta transacao.
+    const startedAt = new Date();
+    const clocks = await readyClockForNewTickets(
+      tx,
+      { tenantId: connection.tenantId, branchId: connection.branchId },
+      order.id,
+      [...byStation].map(([kitchenStationId, orderItemIds]) => ({
+        kitchenStationId,
+        orderItemIds,
+      })),
+      startedAt,
+      { channelSchedule: input.schedule ?? null },
+    );
+
     for (const [kitchenStationId, orderItemIds] of byStation) {
       const ticket = await tx.kitchenTicket.create({
         data: {
@@ -7554,7 +7785,8 @@ async function writeChannelOrder(
           // entao nascer OPEN faria a cozinha ver um item "novo" que na verdade
           // ja esta rodando contra o prazo do marketplace.
           status: KitchenTicketStatus.IN_PREPARATION,
-          startedAt: new Date(),
+          startedAt,
+          ...readyClockColumns(clocks.get(kitchenStationId)),
         },
         select: { id: true },
       });

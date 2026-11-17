@@ -772,6 +772,19 @@ export const envSchema = z
       .min(30_000)
       .max(60 * 60_000)
       .default(5 * 60_000),
+    // Pronto pelo tempo (15/11/2026): o vigia do pronto vencido. So avisa na
+    // Central; nunca escreve status. `auto` liga, como os vizinhos criticos.
+    // O piso de 10 s protege a lane critica; o teto de 5 min ainda deixa o
+    // aviso chegar no mesmo minuto em que o gerente pediu.
+    READY_OVERDUE_SCAN_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    READY_OVERDUE_SCAN_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(10_000)
+      .max(5 * 60_000)
+      .default(30_000),
     // Consumidor de fila das duas tarefas de dinheiro que o monitor inline
     // (dev-only) nunca executou em producao: varredura de cobranca presa e
     // execucao de RefundIntent. `auto` liga, como os vizinhos criticos.

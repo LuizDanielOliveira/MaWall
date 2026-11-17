@@ -135,12 +135,27 @@ const LABEL_KEY: Record<KdsPassRelease, string> = {
 /**
  * Chave do rotulo: do botao, quando o passe conclui; da faixa que o substitui,
  * quando nao conclui. Na vista Passe o pedido de salao continua "Liberar para o
- * salao".
+ * salao". `source` e a fonte do quadro (`KdsSource`, sem importar o tipo: o
+ * `kds-model.ts` importa daqui).
+ *
+ * A FAIXA DA 99FOOD COM O ARTIGO DELA (16/11/2026, sub-onda E-2): "Pronto · a
+ * 99Food conclui" e "Pronto · o entregador da 99Food coleta". O tradutor de
+ * parceiro so trocava o nome e saia "o 99Food conclui" / "do 99Food coleta" no
+ * passe, no foco e no cartao. So as duas faixas que citam o parceiro ganham
+ * `kds.card.ninetyNineFood.awaitCourier|awaitPartner`; o iFood e as demais
+ * fontes leem exatamente as chaves de sempre.
  */
 export function passReleaseLabelKey(
   release: KdsPassRelease,
   surface: "card" | "pass" = "card",
+  source?: string | null,
 ): string {
   if (release === "floor" && surface === "pass") return "kds.pass.release";
+  if (
+    source === "ninetyNineFood" &&
+    (release === "awaitCourier" || release === "awaitPartner")
+  ) {
+    return `kds.card.ninetyNineFood.${release}`;
+  }
   return LABEL_KEY[release];
 }

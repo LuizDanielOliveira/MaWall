@@ -1,11 +1,91 @@
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  Component,
+  Suspense,
+  useId,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { SettingsDraft } from "../../../lib/settings-draft-session";
+import {
+  retryableLazyComponent,
+  retryRejectedLazy,
+} from "../../../lib/retryable-lazy";
 import type { SettingField } from "../settings.config";
 import { useBranchTab } from "./branch-context";
+import type { BranchReadyExtrasProps } from "./BranchReadyExtras";
 import { formatCurrency } from "../../../ui/formatters";
 import "./branch-scenarios.css";
+
+/*
+ * O PRONTO DO PEDIDO CHEGA POR IMPORT() (15/11/2026). A rota de Configuracoes
+ * mora a poucos bytes do teto: as notas, as partes do celular, a cena viva e o
+ * texto delas (`settingsReady`) vivem no pedaco de `BranchReadyExtras`. Cada
+ * pedaco tem a propria espera (nada) e a propria barreira: se o pedaco nao
+ * chegar, a tarefa continua salvando os 3 campos; so o tempo e a cena dizem
+ * que faltou, com "Tentar novamente".
+ */
+const BranchReadyExtras = retryableLazyComponent<BranchReadyExtrasProps>(
+  () => import("./BranchReadyExtras"),
+);
+
+class ReadyBoundary extends Component<
+  { children: ReactNode; loud: boolean; t: TFunction; onRetry?: () => void },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  private failure: unknown = null;
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    this.failure = error;
+  }
+
+  private retry = () => {
+    retryRejectedLazy(this.failure);
+    this.failure = null;
+    this.setState({ failed: false });
+    this.props.onRetry?.();
+  };
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    if (!this.props.loud) return null;
+    const { t } = this.props;
+    return (
+      <p className="bex-invalid gbr-ready-fail" role="alert">
+        {t("common.loadFailed")}{" "}
+        <button type="button" className="gbr-ready-link" onClick={this.retry}>
+          {t("common.retry")}
+        </button>
+      </p>
+    );
+  }
+}
+
+/** Um pedaco do Pronto do pedido, com espera e barreira locais. */
+export function ReadyPiece({
+  onRetry,
+  ...props
+}: BranchReadyExtrasProps & { onRetry?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <ReadyBoundary
+      loud={props.slot === "time" || props.slot === "scene"}
+      t={t}
+      onRetry={onRetry}
+    >
+      <Suspense fallback={null}>
+        <BranchReadyExtras {...props} />
+      </Suspense>
+    </ReadyBoundary>
+  );
+}
 
 type Values = Readonly<Record<string, unknown>>;
 type SceneProps = {
@@ -515,8 +595,28 @@ function OrderScene({ values, task, t }: SceneProps) {
   );
 }
 
+/** Minutos inteiros e nao negativos; o resto e campo a conferir. */
+function prepMinutes(value: unknown) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : null;
+}
+
 function ProductionScene({ values, task, t, fields }: SceneProps) {
   const [age, setAge] = useState(20);
+  if (task === "ready") {
+    // O tempo de preparo mora na Loja. Sem ele (API antiga, faixa invertida)
+    // a cena pede conferencia aqui mesmo, sem esperar o pedaco preguicoso.
+    const min = prepMinutes(values.publicStorePrepMinutesMin);
+    const max = prepMinutes(values.publicStorePrepMinutesMax);
+    if (min === null || max === null || max < min)
+      return (
+        <p className="bex-invalid" role="status">
+          {t(key("check"))} {t(key("production.prep"))}
+        </p>
+      );
+    return <ReadyPiece slot="scene" values={values} />;
+  }
   if (
     task === "flow" &&
     ["allowDirectReadyFromOpen", "showDeliveredTicketsInKds"].some(

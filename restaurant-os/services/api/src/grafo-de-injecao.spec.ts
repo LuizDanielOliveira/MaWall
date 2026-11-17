@@ -50,6 +50,11 @@ import { StorefrontBrandsService } from './public-store/storefront-brands.servic
 import { IntegrationConnectionsService } from './integrations/integration-connections.service';
 import { AdapterRegistryService } from './integrations/adapter-registry.service';
 import { IntegrationKillSwitchService } from './integrations/integration-kill-switch.service';
+import { KitchenService } from './kitchen/kitchen.service';
+import { OrderReadyController } from './kitchen/order-ready.controller';
+import { OrderReadyService } from './kitchen/order-ready.service';
+import { ReadyActionAuthorityGuard } from './kitchen/ready-action-authority.guard';
+import { ReadyOverdueWatchService } from './kitchen/ready-overdue-watch.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -382,6 +387,33 @@ describe('o grafo de injecao monta', () => {
     expect(
       (pedidos as unknown as { intakeContext?: unknown }).intakeContext,
     ).toBeInstanceOf(OrderIntakeContextService);
+    /*
+     * E O PRONTO PELO TEMPO (15/11/2026). O confirmar, o +5 e a hora do
+     * servidor da Tela de Tudo moram no `KitchenModule` (controller, servico
+     * e o guard das acoes, que e provider para esta prova o alcancar). O
+     * servico grava pelo nucleo unico da cozinha, entao ele PRECISA receber o
+     * `KitchenService` de verdade. E o vigia do pronto vencido mora no
+     * `ReadyOverdueModule`, chegando ao processor dos jobs como o ultimo
+     * `@Optional()`: sem ele, o tique `kitchen.ready-overdue.scan` falha com
+     * o boot verde e nenhum aviso nasce na Central.
+     */
+    const pronto = modulo.get(OrderReadyController, { strict: false });
+    expect(
+      (pronto as unknown as { orderReady?: unknown }).orderReady,
+    ).toBeInstanceOf(OrderReadyService);
+    const servicoDoPronto = modulo.get(OrderReadyService, { strict: false });
+    expect(
+      (servicoDoPronto as unknown as { kitchenService?: unknown })
+        .kitchenService,
+    ).toBeInstanceOf(KitchenService);
+    expect(
+      modulo.get(ReadyActionAuthorityGuard, { strict: false }),
+    ).toBeInstanceOf(ReadyActionAuthorityGuard);
+    const processador = modulo.get(BackgroundJobProcessor, { strict: false });
+    expect(
+      (processador as unknown as { readyOverdueWatch?: unknown })
+        .readyOverdueWatch,
+    ).toBeInstanceOf(ReadyOverdueWatchService);
     await modulo.close();
   }, 120_000);
 

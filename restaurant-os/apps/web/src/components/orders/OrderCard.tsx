@@ -14,7 +14,7 @@ import {
   sinceText,
 } from "./order-clock";
 // O texto curto da situacao (`orders.queueRow.*`) chega com a propria linha.
-import "./orders-queue-locale";
+import { partnerNoticeTranslator } from "./orders-queue-locale";
 import {
   orderConsumerCancellationOf,
   orderDisputeOf,
@@ -170,7 +170,11 @@ export const OrderCard = memo(function OrderCard({
   /** Recebe o id: o chamador passa a MESMA funcao para todas as linhas. */
   onSelect: (orderId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t: plainT } = useTranslation();
+  // Pedido da 99Food: o rotulo da situacao que cita o parceiro ("A 99Food
+  // negou", "Avisar a 99Food") sai pela chave dela. Fora dela `t` e o proprio
+  // `plainT`.
+  const t = partnerNoticeTranslator(plainT, order.origin);
   const motionRef = useOperationalChangeMotion<HTMLButtonElement>(
     order.id,
     order.status,
@@ -440,7 +444,10 @@ export const OrderCard = memo(function OrderCard({
         <span className="order-row-chips" ref={titleFromText}>
           {/* A Etapa 5 do wizard pede ver o pedido "Concluido". O CON do
               parceiro virava so "Entregue" aqui, igual a um pedido de mesa. */}
-          <ChannelConclusionChip conclusion={conclusion} />
+          <ChannelConclusionChip
+            conclusion={conclusion}
+            origin={order.origin}
+          />
           {/* Chip AGENDADO na fila: hora marcada explica por que o pedido
               esta "parado" — sem ele, um agendado de 19h30 pareceria um
               imediato atrasando e alguem abriria a cozinha cedo. */}

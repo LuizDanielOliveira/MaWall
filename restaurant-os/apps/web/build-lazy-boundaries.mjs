@@ -55,6 +55,17 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
   // A comanda e a acao do pedido do link que espera aceite (Onda 2 de
   // Pedidos, 12/11/2026): chegam so quando um ticket e escolhido na fila.
   "StorefrontTicketSheet-": "src/components/orders/StorefrontTicketSheet.tsx",
+  // O pronto pelo tempo (15/11/2026): o texto da folha, da recusa e do lote
+  // da Tela de Tudo chega por import(), nunca no fecho estatico da rota.
+  "pt-BR.tudoReady-": "src/i18n/locales/parts/pt-BR.tudoReady.ts",
+  "en-US.tudoReady-": "src/i18n/locales/parts/en-US.tudoReady.ts",
+  // Configuracoes > Producao > Pronto do pedido (15/11/2026): as notas, as 4
+  // partes do celular, a cena e o texto delas chegam por import(), nunca no
+  // fecho estatico da rota (que mora a poucos bytes do teto).
+  "BranchReadyExtras-":
+    "src/components/settings/branch-tabs/BranchReadyExtras.tsx",
+  "pt-BR.settingsReady-": "src/i18n/locales/parts/pt-BR.settingsReady.ts",
+  "en-US.settingsReady-": "src/i18n/locales/parts/en-US.settingsReady.ts",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { ChannelCancellationState } from "../../lib/api";
+import { partnerNoticeTranslator } from "./orders-queue-locale";
 
 /**
  * Chip do estado do cancelamento de canal.
@@ -37,10 +38,18 @@ const CHIP_BY_STATE: Record<
 
 export function ChannelCancellationChip({
   state,
+  origin,
 }: {
   state: ChannelCancellationState | null | undefined;
+  /**
+   * A origem do pedido: na 99Food o selo diz o nome e o artigo dela
+   * ("Cancelado pela 99Food"), pela chave propria da parte da rota. Sem ela,
+   * ou no iFood, a frase de sempre.
+   */
+  origin?: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t: plainT } = useTranslation();
+  const t = partnerNoticeTranslator(plainT, origin);
   if (!state) return null;
   const chip = CHIP_BY_STATE[state];
   if (!chip) return null;
