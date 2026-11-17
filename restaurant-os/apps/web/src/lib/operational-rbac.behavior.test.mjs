@@ -169,3 +169,18 @@ test("dono sem permissao de caixa nao ve Caixa; garcom com permissao de caixa ve
   );
   assert.equal(waiter.sections.includes("cash"), true);
 });
+
+test("a Tela de Tudo e a tela inicial de quem gerencia e dos perfis sob medida", () => {
+  const gestao = ["order.view", "floor_map.view", "table.view", "kitchen.queue.view", "report.view"];
+  for (const role of ["owner", "manager", "perfil-sob-medida"]) {
+    const profile = getOperationalProfile([role], gestao, t);
+    assert.equal(profile.defaultSection, "tudo", `${role} abre na Tela de Tudo`);
+  }
+  // Os cargos focados continuam na tela do proprio trabalho.
+  assert.equal(getOperationalProfile(["kitchen"], gestao, t).defaultSection, "kitchen");
+  assert.equal(getOperationalProfile(["waiter"], gestao, t).defaultSection, "tables");
+  // Sem ver pedidos nao ha Tela de Tudo: a inicial vira uma secao que a pessoa abre.
+  const semPedidos = getOperationalProfile(["owner"], ["floor_map.view", "table.view"], t);
+  assert.notEqual(semPedidos.defaultSection, "tudo");
+  assert.ok(semPedidos.sections.includes(semPedidos.defaultSection));
+});
