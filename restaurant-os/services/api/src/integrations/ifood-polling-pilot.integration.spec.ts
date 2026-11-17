@@ -44,7 +44,9 @@ import { IntegrationProductLinksService } from './integration-product-links.serv
 import { resolveAuthority } from './integration-authority';
 import {
   applyPartnerOrderStatus,
+  CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE,
   IntegrationSyncService,
+  linkChannelOrders,
   loadProductMappings,
 } from './integration-sync.service';
 import { AUTO_PRODUCTS_CATEGORY_NAME } from './channel-auto-products';
@@ -2430,6 +2432,275 @@ describe('piloto do iFood por polling (banco real)', () => {
         30_000,
       );
     });
+  });
+
+  /*
+   * H-1 (16/11/2026): o pedido de SALAO do iFood nunca virava venda e derrubava
+   * a sincronizacao da loja inteira — a conta nascia DINE_IN sem mesa e o
+   * Postgres a recusava por `Bill_origin_check`. Aqui contra a CHECK de
+   * verdade, e nao contra uma copia dela num duble.
+   */
+  describe('H-1: salao do iFood e falha isolada por pedido', () => {
+    /** Concede o faturamento: sem ele a conta (onde a CHECK mora) nao nasce. */
+    async function grantBilling() {
+      await prisma.integrationAuthorityPolicy.updateMany({
+        where: {
+          tenantId,
+          connectionId,
+          entityType: IntegrationEntityType.ORDER,
+        },
+        data: { ownsBilling: true },
+      });
+    }
+
+    ti(
+      'pedido de salao (INDOOR) do polling vira pedido, comanda e conta sem mesa; a corrida termina e o evento recebe ack',
+      async () => {
+        await grantBilling();
+        const detail = orderDetail();
+        (detail as Record<string, unknown>).orderType = 'INDOOR';
+        delete detail.delivery;
+        const pilot = buildPilot({
+          '/order/v1.0/orders/order-1': [{ status: 200, body: detail }],
+        });
+        await linkProducts(pilot.productLinks, [
+          {
+            productId: comboId,
+            partnerName: 'Combo',
+            partnerCode: 'SKU-COMBO',
+          },
+          {
+            productId: refriId,
+            partnerName: 'Refrigerante',
+            partnerCode: 'SKU-REFRI',
+          },
+        ]);
+
+        await startPolling(pilot.sync);
+        const [run] = await scheduler(() => pilot.sync.processPending(1));
+
+        // Antes: FAILED com "violates check constraint Bill_origin_check",
+        // sem ack, repetindo a cada ~32 s.
+        expect(run).toMatchObject({
+          status: IntegrationSyncRunStatus.SUCCEEDED,
+          errorCode: null,
+        });
+        expect(pilot.transport.callsTo('events/acknowledgment')).toHaveLength(
+          1,
+        );
+        const link = await prisma.channelOrderLink.findUniqueOrThrow({
+          where: {
+            connectionId_merchantRef_externalId: {
+              connectionId,
+              merchantRef: MERCHANT_REF,
+              externalId: 'order-1',
+            },
+          },
+        });
+        expect(link.orderId).not.toBeNull();
+        const orderId = link.orderId!;
+
+        // O PEDIDO e de salao, nasce confirmado e vai para a cozinha.
+        const order = await prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          select: { channel: true, status: true, tableSessionId: true },
+        });
+        expect(order).toEqual({
+          channel: OrderChannel.DINE_IN,
+          status: OrderStatus.SENT,
+          tableSessionId: null,
+        });
+        expect(
+          await prisma.kitchenTicket.count({ where: { orderId } }),
+        ).toBeGreaterThan(0);
+
+        // A CONTA nasce do pedido, sem mesa, como BALCAO, ja paga no app.
+        const bill = await prisma.bill.findUniqueOrThrow({
+          where: { orderId },
+          select: {
+            channel: true,
+            tableSessionId: true,
+            status: true,
+            totalCents: true,
+            paidCents: true,
+          },
+        });
+        expect(bill).toEqual({
+          channel: OrderChannel.COUNTER,
+          tableSessionId: null,
+          status: 'PAID',
+          totalCents: 6690,
+          paidCents: 6690,
+        });
+        const connection = await prisma.integrationConnection.findUniqueOrThrow(
+          {
+            where: { id: connectionId },
+            select: { status: true, lastErrorCode: true },
+          },
+        );
+        expect(connection).toEqual({
+          status: IntegrationConnectionStatus.ACTIVE,
+          lastErrorCode: null,
+        });
+      },
+      30_000,
+    );
+
+    ti(
+      'um pedido que quebra no banco volta ao SAVEPOINT sem deixar nada pela metade, e o seguinte vira venda',
+      async () => {
+        // Um vinculo para produto que DEIXOU de existir: o banco so confere o
+        // alvo ao gravar o vinculo, entao o produto nasce, e vinculado e e
+        // apagado. O pedido grava; o item quebra na FK de `OrderItem`.
+        const fantasma = randomUUID();
+        const category = await prisma.category.findFirstOrThrow({
+          where: { tenantId, branchId },
+          select: { id: true },
+        });
+        await prisma.product.create({
+          data: {
+            id: fantasma,
+            tenantId,
+            branchId,
+            categoryId: category.id,
+            name: 'Fantasma',
+            priceCents: 2995,
+          },
+        });
+        await prisma.integrationMapping.createMany({
+          data: [
+            {
+              tenantId,
+              branchId,
+              connectionId,
+              executionRevision: EXECUTION_REVISION,
+              externalEntityType: IntegrationEntityType.PRODUCT,
+              externalId: 'SKU-FANTASMA',
+              localEntityType: 'Product',
+              localEntityId: fantasma,
+            },
+            {
+              tenantId,
+              branchId,
+              connectionId,
+              executionRevision: EXECUTION_REVISION,
+              externalEntityType: IntegrationEntityType.PRODUCT,
+              externalId: 'SKU-COMBO',
+              localEntityType: 'Product',
+              localEntityId: comboId,
+            },
+          ],
+        });
+        await prisma.product.delete({ where: { id: fantasma } });
+        const record = (externalId: string, sku: string) => ({
+          record: {
+            entityType: 'ORDER',
+            externalId,
+            reference: externalId,
+            operation: 'UPSERT',
+            schemaVersion: 1,
+            payload: {
+              status: 'CFM',
+              orderType: 'TAKEOUT',
+              items: [
+                {
+                  externalRef: sku,
+                  name: sku,
+                  quantity: 1,
+                  unitPriceCents: 2995,
+                },
+              ],
+              totalCents: 2995,
+            },
+          },
+          checksum: `sum-${externalId}`,
+        });
+        const connection = {
+          id: connectionId,
+          tenantId,
+          branchId,
+          brandId: marcaId,
+        };
+        const linkOf = (externalId: string) =>
+          prisma.channelOrderLink.findUniqueOrThrow({
+            where: {
+              connectionId_merchantRef_externalId: {
+                connectionId,
+                merchantRef: MERCHANT_REF,
+                externalId,
+              },
+            },
+            select: { orderId: true },
+          });
+        const failedIssue = () =>
+          prisma.integrationReconciliationIssue.findFirstOrThrow({
+            where: {
+              connectionId,
+              issueKey: `${CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE}:ext-quebra`,
+            },
+            select: { status: true, severity: true, actual: true },
+          });
+
+        await prisma.$transaction((tx) =>
+          linkChannelOrders(
+            tx,
+            connection,
+            [
+              record('ext-quebra', 'SKU-FANTASMA'),
+              record('ext-ok', 'SKU-COMBO'),
+            ] as never,
+            EXECUTION_REVISION,
+          ),
+        );
+
+        // O que quebrou nao deixou pedido, item nem comanda: o SAVEPOINT
+        // desfez o `order.create` que tinha dado certo antes do item.
+        await expect(
+          prisma.order.count({ where: { tenantId, originRef: 'ext-quebra' } }),
+        ).resolves.toBe(0);
+        await expect(linkOf('ext-quebra')).resolves.toEqual({ orderId: null });
+        const issue = await failedIssue();
+        expect(issue).toMatchObject({
+          status: IntegrationReconciliationStatus.OPEN,
+          severity: 'CRITICAL',
+        });
+        expect((issue.actual as Record<string, unknown>).errorCode).toBe(
+          'P2003',
+        );
+        // E o pedido SEGUINTE do mesmo merchant virou venda, com item.
+        const ok = await linkOf('ext-ok');
+        expect(ok.orderId).not.toBeNull();
+        await expect(
+          prisma.orderItem.count({ where: { orderId: ok.orderId! } }),
+        ).resolves.toBe(1);
+
+        // O produto volta a existir: o mesmo pedido vira venda e a pendencia
+        // fecha sozinha.
+        await prisma.product.create({
+          data: {
+            id: fantasma,
+            tenantId,
+            branchId,
+            categoryId: category.id,
+            name: 'Fantasma',
+            priceCents: 2995,
+          },
+        });
+        await prisma.$transaction((tx) =>
+          linkChannelOrders(
+            tx,
+            connection,
+            [record('ext-quebra', 'SKU-FANTASMA')] as never,
+            EXECUTION_REVISION,
+          ),
+        );
+        expect((await linkOf('ext-quebra')).orderId).not.toBeNull();
+        await expect(failedIssue()).resolves.toMatchObject({
+          status: IntegrationReconciliationStatus.RESOLVED,
+        });
+      },
+      30_000,
+    );
   });
 });
 

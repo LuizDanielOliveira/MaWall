@@ -5863,6 +5863,8 @@ export async function linkChannelOrders(
     : new Map<string, string>();
 
   let materialized = 0;
+  /** Pedidos cuja gravacao falhou NESTE ciclo (ver `writeChannelOrderIsolated`). */
+  const failedThisCycle = new Set<string>();
   for (const { record, checksum } of orders) {
     const payload = record.payload ?? {};
     const externalStatus =
@@ -6010,7 +6012,10 @@ export async function linkChannelOrders(
           outcome = planChannelOrderMaterialization(payload, productMappings);
         }
         if (outcome.kind === 'PLANNED') {
-          orderId = await writeChannelOrder(tx, connection, {
+          // ISOLADO (H-1): a falha deste pedido nao derruba os outros do lote.
+          // Falhou = segue como espelho sem `orderId`, com pendencia aberta, e
+          // a segunda passada tenta de novo no proximo ciclo.
+          orderId = await writeChannelOrderIsolated(tx, connection, {
             plan: outcome.plan,
             fiscalSnapshot: record.payload.fiscalContext,
             decision,
@@ -6027,21 +6032,27 @@ export async function linkChannelOrders(
             // tempo): o vinculo so ganha o `orderId` depois.
             schedule,
           });
-          materializedAt = now;
-          materializedNow = true;
-          materializedSink?.push(orderId);
-          // NASCEU COMPROMETIDO NO PARCEIRO: o pipeline de aceite tambem
-          // precisa dele.
-          //
-          // `materializedSink` sozinho leva a `autoAcceptMaterializedOrders`, e
-          // os tres `accept*` desistem em `status !== DRAFT` — que e exatamente
-          // o estado com que este pedido nasce. Sem esta linha, comanda abre,
-          // cozinha produz, e a baixa de estoque e a `DeliveryOrder` (que so
-          // existem dentro dos `accept*`) NUNCA acontecem: a entrega nao
-          // aparece na Central de Rotas e o inventario fecha errado no fim do
-          // mes, longe demais da causa.
-          if (!outcome.plan.awaitingAcceptance) {
-            partnerConfirmedSink?.push(orderId);
+          if (!orderId) {
+            // Ja tentou NESTE ciclo: a segunda passada nao repete a mesma
+            // falha na mesma transacao (nem a mesma linha de log duas vezes).
+            failedThisCycle.add(record.externalId);
+          } else {
+            materializedAt = now;
+            materializedNow = true;
+            materializedSink?.push(orderId);
+            // NASCEU COMPROMETIDO NO PARCEIRO: o pipeline de aceite tambem
+            // precisa dele.
+            //
+            // `materializedSink` sozinho leva a `autoAcceptMaterializedOrders`,
+            // e os tres `accept*` desistem em `status !== DRAFT` — que e
+            // exatamente o estado com que este pedido nasce. Sem esta linha,
+            // comanda abre, cozinha produz, e a baixa de estoque e a
+            // `DeliveryOrder` (que so existem dentro dos `accept*`) NUNCA
+            // acontecem: a entrega nao aparece na Central de Rotas e o
+            // inventario fecha errado no fim do mes, longe demais da causa.
+            if (!outcome.plan.awaitingAcceptance) {
+              partnerConfirmedSink?.push(orderId);
+            }
           }
         } else if (outcome.kind === 'MAPPING_REQUIRED') {
           // Pendencia de PRODUTO, nao de pedido: o pedido do marketplace nasce
@@ -6270,6 +6281,7 @@ export async function linkChannelOrders(
         rates,
         executionRevision,
         origin: orderOrigin,
+        failedThisCycle,
       },
       materializedSink,
       partnerConfirmedSink,
@@ -6304,6 +6316,11 @@ async function materializePendingLinks(
     executionRevision: number;
     /** Origem da venda (do provider da conexao). Ausente = `IFOOD`. */
     origin?: OrderOrigin;
+    /**
+     * Pedidos que a primeira passada JA tentou gravar neste ciclo e falharam.
+     * Repetir aqui so repetiria o mesmo erro na mesma transacao.
+     */
+    failedThisCycle?: ReadonlySet<string>;
   },
   materializedSink?: string[],
   // Mesmo coletor do caminho principal, pelo mesmo motivo — e aqui ele importa
@@ -6333,6 +6350,7 @@ async function materializePendingLinks(
 
   let materialized = 0;
   for (const link of pending) {
+    if (input.failedThisCycle?.has(link.externalId)) continue;
     const mirror = await tx.integrationExternalRecord.findFirst({
       where: {
         tenantId: connection.tenantId,
@@ -6365,7 +6383,9 @@ async function materializePendingLinks(
     const partnerCreatedAt = extractChannelPartnerCreatedAt(
       mirror.payload as ChannelOrderPayload,
     );
-    const orderId = await writeChannelOrder(tx, connection, {
+    // ISOLADO (H-1), como na primeira passada: um vinculo que nao grava nao
+    // pode prender os outros 49 do teto nem derrubar a sincronizacao inteira.
+    const orderId = await writeChannelOrderIsolated(tx, connection, {
       plan: outcome.plan,
       fiscalSnapshot: (mirror.payload as Record<string, unknown>).fiscalContext,
       decision: input.decision,
@@ -6378,6 +6398,7 @@ async function materializePendingLinks(
       // E o mesmo prazo do agendado na comanda (pronto pelo tempo).
       schedule,
     });
+    if (!orderId) continue;
     await tx.channelOrderLink.update({
       where: {
         connectionId_merchantRef_externalId: {
@@ -7475,6 +7496,117 @@ export async function raiseProductMappingIssues(
       },
     });
   }
+}
+
+/**
+ * Pendencia do pedido do parceiro que NAO virou venda porque a GRAVACAO falhou
+ * (erro de banco, regra violada), e nao por falta de vinculo ou de conta.
+ */
+export const CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE =
+  'CHANNEL_ORDER_MATERIALIZATION_FAILED';
+
+/**
+ * Canal proprio: "este pedido do parceiro nao virou venda por erro" e o que
+ * quem investiga um pedido sumido procura, separado do ruido de parceiro.
+ */
+const channelOrderMaterializationLogger = new Logger(
+  'ChannelOrderMaterialization',
+);
+
+/**
+ * `writeChannelOrder` ISOLADO: a falha de UM pedido nao derruba o lote.
+ *
+ * ===== O QUE ACONTECIA ATE 16/11/2026 (H-1) =====
+ *
+ * Todo pedido da pagina e gravado na MESMA transacao da sincronizacao. Um
+ * erro de banco em um deles (o pedido de salao do iFood violava
+ * `Bill_origin_check`) abortava a transacao inteira: a corrida ficava FAILED,
+ * o evento nunca recebia ack, voltava no polling seguinte e falhava de novo a
+ * cada ~32 s — e os pedidos SEGUINTES do mesmo merchant nao viravam venda,
+ * porque viajavam no mesmo lote condenado. O log nao tinha uma linha: a falha
+ * so existia na `IntegrationSyncRun`.
+ *
+ * ===== O QUE ACONTECE AGORA =====
+ *
+ * Cada pedido grava dentro de um SAVEPOINT. Se a gravacao falha, o banco volta
+ * ao ponto anterior A ESTE pedido (nada dele fica pela metade: sem pedido sem
+ * itens, sem comanda orfa, sem conta sem pedido), o erro vai para o log e para
+ * uma pendencia CRITICAL na Central de Integracoes, e o lote segue. O vinculo
+ * do pedido continua sendo gravado SEM `orderId` pelo chamador, entao a
+ * segunda passada (`materializePendingLinks`) tenta de novo no proximo ciclo —
+ * o mesmo resgate do pedido retido por falta de produto. Quando ele enfim
+ * vira venda, a pendencia fecha sozinha: uma vigia que so acende acaba
+ * desligada na marra por quem opera.
+ *
+ * Se nem o retorno ao SAVEPOINT funciona, a transacao inteira morreu (prazo,
+ * conexao perdida): nao ha pedido a isolar, e o erro ORIGINAL sobe como antes.
+ *
+ * @returns o id do pedido criado, ou null quando a gravacao falhou.
+ */
+async function writeChannelOrderIsolated(
+  tx: Prisma.TransactionClient,
+  connection: Parameters<typeof writeChannelOrder>[1],
+  input: Parameters<typeof writeChannelOrder>[2],
+): Promise<string | null> {
+  await tx.$executeRaw`SAVEPOINT channel_order_materialization`;
+  let orderId: string;
+  try {
+    orderId = await writeChannelOrder(tx, connection, input);
+  } catch (error) {
+    try {
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT channel_order_materialization`;
+      await tx.$executeRaw`RELEASE SAVEPOINT channel_order_materialization`;
+    } catch {
+      throw error;
+    }
+    const code = errorCode(error);
+    // Uma linha so: a mensagem do Prisma traz quebras de linha e o painel de
+    // log quebraria o registro em varios.
+    const message = safeErrorMessage(error).replace(/\s+/g, ' ').trim();
+    channelOrderMaterializationLogger.error(
+      `Pedido de canal nao virou venda: tenant=${connection.tenantId} ` +
+        `conexao=${connection.id} pedido_externo=${input.externalId} ` +
+        `canal=${input.plan.order.channel} codigo=${code} erro=${message}`,
+    );
+    await raiseChannelOrderIssue(tx, connection, {
+      issueType: CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE,
+      // Ha um cliente esperando comida que a cozinha daqui nao recebeu.
+      severity: 'CRITICAL',
+      externalId: input.externalId,
+      orderId: null,
+      localEntityId: null,
+      executionRevision: input.executionRevision,
+      expected: { materialized: true },
+      actual: {
+        reason: CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE,
+        channel: input.plan.order.channel,
+        errorCode: code,
+        errorMessage: message,
+        failedAt: new Date().toISOString(),
+      },
+    });
+    return null;
+  }
+  await tx.$executeRaw`RELEASE SAVEPOINT channel_order_materialization`;
+  await tx.integrationReconciliationIssue.updateMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      issueKey: `${CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE}:${input.externalId}`,
+      status: {
+        in: [
+          IntegrationReconciliationStatus.OPEN,
+          IntegrationReconciliationStatus.ACKNOWLEDGED,
+        ],
+      },
+    },
+    data: {
+      status: IntegrationReconciliationStatus.RESOLVED,
+      resolvedAt: new Date(),
+      resolutionNote: 'O pedido virou venda numa sincronizacao seguinte.',
+    },
+  });
+  return orderId;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, Logger } from '@nestjs/common';
 import { captureIfoodFiscalSnapshot } from './adapters/ifood-fiscal-snapshot';
 import { ifoodOrderFixture } from '../fiscal/emission/testing/ifood-order.fixture';
 import {
@@ -16,11 +16,13 @@ import {
   type PosCoreGate,
 } from '../commercial/pos-core.gate';
 import { CHANNEL_ACCOUNT_BLOCKED_ISSUE } from './channel-account-gate';
+import { resolveTenantRawSqlIntent } from '../database/tenant-guard.extension';
 import {
   applyChannelDisputeEvents,
   applyChannelLogisticsEvents,
   applyChannelOrderStatusEvents,
   assertRunOwned,
+  CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE,
   type ChannelDisputeAnnouncement,
   drainProviderCommands,
   incomingFiscalVersionWins,
@@ -340,7 +342,13 @@ function channelTx(
   const billCreates: CreateArgs[] = [];
   const channelPaymentCreates: CreateArgs[] = [];
   const billItemCreates: Args[] = [];
+  /** SQL cru da transacao, na ordem: os SAVEPOINTs de cada pedido (H-1). */
+  const rawStatements: string[] = [];
   const tx = {
+    $executeRaw: jest.fn((strings: TemplateStringsArray) => {
+      rawStatements.push(strings.join('?').trim());
+      return Promise.resolve(0);
+    }),
     /*
      * O degrau administrativo da conta. Presente no duble mesmo nos casos que
      * nao o exercitam, pelo mesmo motivo escrito em `externalPaymentRecord`:
@@ -649,6 +657,7 @@ function channelTx(
     stockMovementCreates,
     ingredientUpdates,
     issueUpserts,
+    rawStatements,
   };
 }
 
@@ -5046,6 +5055,282 @@ describe('Totem (DINE_IN) com PLC isolado na pagina (A-08)', () => {
     expect(h.orderCreates[0].data).toMatchObject({ status: OrderStatus.DRAFT });
     expect(h.ticketCreates).toHaveLength(0);
     expect(partnerConfirmed).toEqual([]);
+  });
+});
+
+/**
+ * H-1 (16/11/2026): o pedido de SALAO do iFood nunca virava venda e derrubava a
+ * sincronizacao da loja inteira.
+ *
+ * Medido na conta de teste local (6 reproducoes): toda corrida ficava FAILED
+ * com "violates check constraint Bill_origin_check", o evento nunca recebia
+ * ack, a falha voltava a cada ~32 s, os pedidos SEGUINTES do merchant tambem
+ * nao viravam venda e o log nao tinha uma linha de erro.
+ */
+describe('H-1: pedido de salao do iFood e falha isolada por pedido', () => {
+  const MAPPINGS = [
+    { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+  ];
+  const ITEMS = [
+    { externalRef: 'SKU-1', name: 'Prato', quantity: 1, unitPriceCents: 2500 },
+  ];
+  const FAILED_ISSUE_PREFIX = `${CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE}:`;
+
+  function recordOf(externalId: string, payload: Args) {
+    const base = orderRecord(payload);
+    return { ...base, record: { ...base.record, externalId } };
+  }
+
+  /**
+   * `Bill_origin_check` (migration 20260710160000_omnichannel_finance_couriers)
+   * copiada do banco para o duble: conta DINE_IN so com mesa e sem pedido;
+   * fora do salao, so com pedido e sem mesa. Sem ela o duble aceitaria a conta
+   * que o Postgres recusa, e o teste passaria pelo caminho que a producao nao
+   * tem.
+   */
+  function enforceBillOriginCheck(h: ReturnType<typeof channelTx>) {
+    h.tx.bill.create.mockImplementation((args: CreateArgs) => {
+      const { data } = args;
+      const withTable = data.tableSessionId != null;
+      const withOrder = data.orderId != null;
+      const respects =
+        data.channel === 'DINE_IN'
+          ? withTable && !withOrder
+          : !withTable && withOrder;
+      if (!respects) {
+        return Promise.reject(
+          Object.assign(
+            new Error(
+              'new row for relation "Bill" violates check constraint "Bill_origin_check"',
+            ),
+            { code: 'P2039' },
+          ),
+        );
+      }
+      h.billCreates.push(args);
+      return Promise.resolve({ id: `bill-${h.billCreates.length}` });
+    });
+  }
+
+  let errorLog: jest.SpyInstance;
+  beforeEach(() => {
+    errorLog = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+  });
+  afterEach(() => errorLog.mockRestore());
+
+  it.each(['INDOOR', 'DINE_IN'])(
+    'salao do iFood (%s) vira pedido, comanda e conta SEM mesa',
+    async (orderType) => {
+      const h = channelTx({
+        link: null,
+        policy: BILLING_POLICY_ROW,
+        productMappings: MAPPINGS,
+      });
+      enforceBillOriginCheck(h);
+      const materialized: string[] = [];
+
+      await linkChannelOrders(
+        h.tx as never,
+        CONNECTION,
+        [
+          orderRecord({
+            status: 'CFM',
+            orderType,
+            items: ITEMS,
+            totalCents: 2500,
+            pendingCents: 0,
+          }),
+        ] as never,
+        1,
+        materialized,
+      );
+
+      // O PEDIDO continua de salao: e o canal que faz o pronto obrigatorio sair
+      // para o iFood e que tira o pedido da Central de Rotas.
+      expect(h.orderCreates).toHaveLength(1);
+      expect(h.orderCreates[0].data.channel).toBe('DINE_IN');
+      expect(h.ticketCreates).toHaveLength(1);
+      expect(materialized).toEqual(['order-new-1']);
+      // A CONTA nasce do pedido, sem mesa — e por isso nao pode ser DINE_IN.
+      expect(h.billCreates).toHaveLength(1);
+      const conta = h.billCreates[0].data;
+      expect(conta.tableSessionId).toBeNull();
+      expect(conta.orderId).toBe('order-new-1');
+      // Balcao: venda presencial sem mesa (ver `channelBillChannel`).
+      expect(conta.channel).toBe('COUNTER');
+      expect(conta.status).toBe(BillStatus.PAID);
+      expect(
+        h.issueUpserts.some((issue) =>
+          String(issue.create.issueKey).startsWith(FAILED_ISSUE_PREFIX),
+        ),
+      ).toBe(false);
+      expect(errorLog).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a falha de UM pedido nao trava os outros do merchant: volta ao SAVEPOINT, loga e abre pendencia', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: MAPPINGS,
+      // A segunda passada acha o vinculo que acabou de falhar: nao pode
+      // tentar de novo na mesma transacao.
+      pendingLinks: [{ externalId: 'ext-quebra', financeSource: 'ESTIMATE' }],
+      mirrorPayload: { status: 'CFM', items: ITEMS, totalCents: 2500 },
+    });
+    h.tx.order.create.mockImplementation((args: CreateArgs) => {
+      if (args.data.originRef === 'ext-quebra') {
+        return Promise.reject(
+          Object.assign(new Error('erro de banco\n  em\n  varias linhas'), {
+            code: 'P2004',
+          }),
+        );
+      }
+      h.orderCreates.push(args);
+      return Promise.resolve({ id: `order-new-${h.orderCreates.length}` });
+    });
+    const materialized: string[] = [];
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [
+        // O pedido que quebra vem PRIMEIRO: o que vem depois e o que travava.
+        recordOf('ext-quebra', {
+          status: 'CFM',
+          items: ITEMS,
+          totalCents: 2500,
+        }),
+        recordOf('ext-ok', { status: 'CFM', items: ITEMS, totalCents: 2500 }),
+      ] as never,
+      1,
+      materialized,
+    );
+
+    // O pedido seguinte do mesmo merchant vira venda.
+    expect(h.orderCreates).toHaveLength(1);
+    expect(h.orderCreates[0].data.originRef).toBe('ext-ok');
+    expect(materialized).toEqual(['order-new-1']);
+    // O que quebrou volta ao ponto anterior A ELE e fica como espelho sem
+    // pedido — a segunda passada o pega no proximo ciclo.
+    expect(h.rawStatements).toEqual([
+      'SAVEPOINT channel_order_materialization',
+      'ROLLBACK TO SAVEPOINT channel_order_materialization',
+      'RELEASE SAVEPOINT channel_order_materialization',
+      'SAVEPOINT channel_order_materialization',
+      'RELEASE SAVEPOINT channel_order_materialization',
+    ]);
+    // O webhook do parceiro chega em TenantScope: o guard de tenant precisa
+    // aceitar cada um destes comandos ali, senao NENHUM pedido do webhook
+    // vira venda (medido no banco real em 16/11/2026).
+    for (const sql of h.rawStatements) {
+      expect(
+        resolveTenantRawSqlIntent('$executeRawUnsafe', [sql], 'tenant-1'),
+      ).toBe('savepoint');
+    }
+    const espelho = h.upserts.find(
+      (upsert) =>
+        asRecord(asRecord(upsert.where).connectionId_merchantRef_externalId)
+          .externalId === 'ext-quebra',
+    );
+    expect(espelho?.create.orderId).toBeNull();
+    expect(h.tx.order.create).toHaveBeenCalledTimes(2);
+    expect(h.linkUpdates).toHaveLength(0);
+    // Pendencia CRITICAL na Central de Integracoes, com o codigo do erro.
+    const pendencia = h.issueUpserts.find(
+      (issue) => issue.create.issueKey === `${FAILED_ISSUE_PREFIX}ext-quebra`,
+    );
+    expect(pendencia?.create).toMatchObject({
+      issueType: CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE,
+      severity: 'CRITICAL',
+      externalId: 'ext-quebra',
+    });
+    expect(asRecord(pendencia?.create.actual).errorCode).toBe('P2004');
+    // E uma linha de erro no log, em UMA linha, com o pedido e o codigo.
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    const linha = String((errorLog.mock.calls as unknown[][])[0][0]);
+    expect(linha).toContain('pedido_externo=ext-quebra');
+    expect(linha).toContain('codigo=P2004');
+    expect(linha).not.toContain('\n');
+  });
+
+  it('segunda passada: um vinculo que nao grava nao prende os outros', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: MAPPINGS,
+      pendingLinks: [
+        { externalId: 'ext-preso-1', financeSource: 'ESTIMATE' },
+        { externalId: 'ext-preso-2', financeSource: 'ESTIMATE' },
+      ],
+      mirrorPayload: { status: 'CFM', items: ITEMS, totalCents: 2500 },
+    });
+    h.tx.order.create.mockImplementation((args: CreateArgs) => {
+      if (args.data.originRef === 'ext-preso-1') {
+        return Promise.reject(
+          Object.assign(new Error('boom'), { code: 'P2003' }),
+        );
+      }
+      h.orderCreates.push(args);
+      return Promise.resolve({ id: `order-new-${h.orderCreates.length}` });
+    });
+
+    await linkChannelOrders(h.tx as never, CONNECTION, [], 1);
+
+    expect(h.linkUpdates).toHaveLength(1);
+    expect(
+      asRecord(
+        asRecord(h.linkUpdates[0].where).connectionId_merchantRef_externalId,
+      ).externalId,
+    ).toBe('ext-preso-2');
+    expect(h.linkUpdates[0].data.orderId).toBe('order-new-1');
+    expect(errorLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('quando o pedido enfim vira venda, a pendencia de falha fecha sozinha', async () => {
+    const h = channelTx({ link: null, productMappings: MAPPINGS });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [
+        recordOf('ext-1', { status: 'CFM', items: ITEMS, totalCents: 2500 }),
+      ] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(1);
+    const fechamentos = (
+      h.tx.integrationReconciliationIssue.updateMany.mock
+        .calls as unknown as Array<[UpdateArgs]>
+    ).filter(([args]) => args.where.issueKey === `${FAILED_ISSUE_PREFIX}ext-1`);
+    expect(fechamentos).toHaveLength(1);
+    expect(fechamentos[0][0].data).toMatchObject({ status: 'RESOLVED' });
+  });
+
+  it('transacao morta (o SAVEPOINT nao volta): o erro ORIGINAL sobe, como antes', async () => {
+    const h = channelTx({ link: null, productMappings: MAPPINGS });
+    const original = Object.assign(new Error('Transaction already closed'), {
+      code: 'P2028',
+    });
+    h.tx.order.create.mockImplementation(() => Promise.reject(original));
+    h.tx.$executeRaw.mockImplementation((strings: TemplateStringsArray) =>
+      strings.join('?').includes('ROLLBACK')
+        ? Promise.reject(new Error('current transaction is aborted'))
+        : Promise.resolve(0),
+    );
+
+    await expect(
+      linkChannelOrders(
+        h.tx as never,
+        CONNECTION,
+        [
+          orderRecord({ status: 'CFM', items: ITEMS, totalCents: 2500 }),
+        ] as never,
+        1,
+      ),
+    ).rejects.toBe(original);
+    expect(errorLog).not.toHaveBeenCalled();
   });
 });
 
