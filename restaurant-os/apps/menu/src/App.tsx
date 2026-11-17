@@ -96,6 +96,7 @@ import {
   LoginScreen,
   ProductScreen,
   BuilderScreen,
+  FlavorScreen,
   CartScreen,
   PixScreen,
   TrackingScreen,
@@ -108,6 +109,7 @@ import {
   welcomeCouponVerdict,
 } from "./state/lazy-screens";
 import { hasSeenWelcomeCoupon, markWelcomeCouponSeen } from './state/welcome-visit';
+import { flavorParam, pizzaShape } from './state/pizza-builder';
 import { doneViewFor } from './state/order-view';
 import { guardDeployReload } from "./state/lazy-recovery";
 import { MenuScreen } from "./screens/MenuScreen";
@@ -916,6 +918,20 @@ export function App() {
     goTo({ step: item.builderKind === "HALF_AND_HALF" ? "builder" : "product", param: item.id });
   }, [canOrder, submissionLocked, step, goTo]);
 
+  /** Ficha do sabor (Loja 2.0): o trilho e a busca entregam o produto do montador e o NOME do sabor. */
+  const openFlavor = useCallback((productId: string, optionName: string) => {
+    if (!canOrder || submissionLocked) return;
+    const item = (categories ?? []).flatMap((category) => category.items).find((candidate) => candidate.id === productId);
+    const option = item ? pizzaShape(item)?.flavors.options.find((candidate) => candidate.name === optionName) : undefined;
+    if (!item || !option) { if (item) openItem(item); return; }
+    productReturnRef.current = step;
+    goTo({ step: "flavor", param: flavorParam(item.id, option.id) });
+  }, [canOrder, submissionLocked, step, goTo, openItem, categories]);
+  const [welcomeGift, setWelcomeGift] = useState(false);
+  const markGiftTaken = useCallback(() => {
+    if (slug && storeStateRef.current?.welcomeCoupon) markWelcomeCouponSeen(slug, storeStateRef.current.welcomeCoupon);
+  }, [slug]);
+
   const placedRef = useRef(false);
   placedRef.current = placed !== null;
 
@@ -1030,7 +1046,7 @@ export function App() {
         return;
       }
     }
-    if (step !== "product" && step !== "builder") productOpenerRef.current = null;
+    if (step !== "product" && step !== "builder" && step !== "flavor") productOpenerRef.current = null;
     // `preventScroll`: sem ele o `focus` rola o titulo para dentro da vista e
     // DESFAZ o `scrollTo` da linha acima — medido, a tela abria em 285px. O
     // efeito seria o defeito de volta, so que por outro caminho.
@@ -2388,7 +2404,7 @@ export function App() {
   useEffect(() => {
     // `accountLoading`: a conta restaurada chega depois da primeira pintura, e
     // decidir antes dela mostraria o presente a quem ja pediu (R3, UX m6).
-    if (!slug || step !== "menu" || modalQueue.length || accountLoading || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
+    if (!slug || step !== "menu" || accountLoading || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
     if (hasSeenWelcomeCoupon(slug, store.welcomeCoupon)) { welcomeSeen.current = true; return; }
     let cancelled = false;
     const coupon = store.welcomeCoupon;
@@ -2399,16 +2415,16 @@ export function App() {
       .then(ready => ready ? welcomeCouponVerdict(slug, account?.token ?? null, coupon.code) : null)
       .then(verdict => {
         if (cancelled || verdict === null || welcomeSeen.current) return;
-        if (verdict === 'show') { setModalQueue(queue => queue.length ? queue : enqueueModal(queue, 'welcome')); return; }
+        if (verdict === 'show') { setWelcomeGift(true); return; }
         // `used` e definitivo para este cupom neste aparelho; `unknown` (falha
         // ou 2 s sem resposta) so poupa esta visita.
         welcomeSeen.current = true;
         if (verdict === 'used') markWelcomeCouponSeen(slug, coupon);
       });
     return () => { cancelled = true; };
-  }, [slug, step, modalQueue.length, accountLoading, account?.token, store?.welcomeCoupon, store?.capabilities.coupon]);
+  }, [slug, step, accountLoading, account?.token, store?.welcomeCoupon, store?.capabilities.coupon]);
   useEffect(() => {
-    if (step === "product" || step === "builder") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); return; }
+    if (step === "product" || step === "builder" || step === "flavor") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); return; }
     if (step === "menu") { setSheet(null); return; }
     if (step === "cart") { setModalQueue((queue) => queue.filter((id) => id === "cart-address")); setInfoOpen(false); setSheet(null); return; }
     setModalQueue([]); setInfoOpen(false); setSheet(null);
@@ -2767,6 +2783,10 @@ export function App() {
             onOpenInfo={() => openSheet("info")}
             onOpenBranch={store?.capabilities.branches ? () => openSheet("branches") : undefined}
             distance={store?.location && geoLocation ? distanceKm(store.location, geoLocation) : null}
+            onSearch={() => {
+              window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
+              afterMotion(() => searchRef.current?.focus(), 220);
+            }}
             controls={<div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div>}
             side={
               wideViewport ? (
@@ -2903,7 +2923,7 @@ export function App() {
           <MenuScreen
             categoryRequest={categoryRequest}
             beforeMode={<HomeContent beforeMode />}
-            afterMode={<HomeContent />}
+            afterMode={<HomeContent gift={welcomeGift} onGiftTaken={markGiftTaken} />}
             recentOrder={step === "menu" && store && (activeOrders.length > 0 || pastOrders.length > 0) ? <>
               {activeOrders.length > 0 ? <ActiveOrderStrips slug={slug} store={store} orders={activeOrders}
                 onOpen={(token) => { setTrackToken(token); goTo("done", { token }); }} onSettled={settleActiveOrder} /> : null}
@@ -2930,6 +2950,7 @@ export function App() {
             searchRef={searchRef}
             stickySentinelRef={sentinelRef}
             onPick={openItem}
+            onOpenFlavor={openFlavor}
             onQuickAdd={quickAdd}
             onOpenOrder={() => goTo("cart")}
             onEditLine={editLine}
@@ -2950,7 +2971,7 @@ export function App() {
           onNewAddress={() => { if (submissionLocked) return; closeSheet("cart-address"); setAddressForm(null); setQuote(null); goTo("address"); }}
           addressLabel={addressForm?.postalCode ? `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : null} />
         </LazyScreenBoundary>
-      ) : step === "product" || step === "builder" ? null : step === "orders" && store ? (
+      ) : step === "product" || step === "builder" || step === "flavor" ? null : step === "orders" && store ? (
         <LazyScreenBoundary surface="public-orders" resetKey={`orders:${slug}`} contactPhone={store.contactPhone}>
           <OrdersScreen account={account} accountLoading={accountLoading} orders={pastOrders} store={store} activeOrders={activeOrders} disabled={submissionLocked}
             onTrack={trackPastOrder} onOpenActive={(token) => goTo("done", { token })}
@@ -3129,9 +3150,15 @@ export function App() {
             onClose: () => {
               if (acceptedConfigurationRef.current && reviewQueueRef.current.length) { acceptedConfigurationRef.current = false; openNextReview(); return; }
               acceptedConfigurationRef.current = false; closeSheet("product");
-              goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" ? "menu" : productReturnRef.current, { replace: true });
+              goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" || productReturnRef.current === "flavor" ? "menu" : productReturnRef.current, { replace: true });
             },
           })}
+        </LazyScreenBoundary>
+      ) : null}
+
+      {step === "flavor" && store ? (
+        <LazyScreenBoundary surface="public-product" resetKey={routeParam ?? "flavor"} contactPhone={store.contactPhone}>
+          <FlavorScreen key={routeParam} onClose={() => goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" || productReturnRef.current === "flavor" ? "menu" : productReturnRef.current, { replace: true })} />
         </LazyScreenBoundary>
       ) : null}
 

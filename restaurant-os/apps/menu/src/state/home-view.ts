@@ -1,6 +1,7 @@
 import type { Fulfillment, Store } from "../api";
 import { money } from "../format.ts";
 import { ta } from "../strings-app.ts";
+import { tv } from "../strings-home.ts";
 export function homeEta(store: Store, fulfillment: Fulfillment): { min: number; max: number } {
   const extra = fulfillment === "DELIVERY" ? store.delivery?.extraMinutes ?? 0 : 0;
   return { min: store.prepMinutes.min + extra, max: store.prepMinutes.max + extra };
@@ -22,4 +23,19 @@ export function homeNotice(store: Store): string | null {
     return `${store.loyalty.name}: ${earn[0].toLocaleLowerCase(store.locale)}${earn.slice(1)}`;
   }
   return store.notice;
+}
+/**
+ * A LINHA DE CONFIANCA DO CARTAO DE RECEBER (Loja publica 2.0, 17/11/2026).
+ *
+ * Duas promessas, e cada uma so quando e verdade nesta loja:
+ *   - "Sem pedido minimo" so com `minOrderCents` zero; com minimo, o valor real;
+ *   - "voce so paga na retirada/entrega" so quando nada pode ser cobrado antes:
+ *     pre-pagamento obrigatorio (Pix exigido, `paymentFirst`, ou Pix exigido
+ *     acima de um valor) cala a segunda metade em vez de mentir.
+ */
+export function homeTrust(store: Store, fulfillment: Fulfillment): string {
+  const minimum = store.minOrderCents > 0 ? tv.minimum(money(store.minOrderCents, store)) : tv.noMinimum;
+  const online = store.onlinePayment;
+  const prepaid = store.paymentFirst === true || (online != null && online.pix !== "disabled" && (online.pix === "required" || online.prepaymentRequired === true || online.requiredAboveCents > 0));
+  return prepaid ? minimum : `${minimum} · ${fulfillment === "DELIVERY" ? tv.payDelivery : tv.payPickup}`;
 }

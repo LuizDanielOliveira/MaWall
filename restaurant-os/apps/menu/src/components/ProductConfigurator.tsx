@@ -1,29 +1,22 @@
-import {
-  MAX_PUBLIC_ORDER_CENTS,
-  checkedMultiplyCents,
-} from "@restaurant-os/money-core";
-import { useRef, useState } from "react";
-import type { MenuItem, ModifierChoice } from "../api";
-import { flyToCart } from "../state/fly-to-cart";
-import { money } from "../format";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import type { ModifierChoice, ModifierGroup, ModifierOption } from "../api";
+import { hueOf, initialsOf } from "../state/menu-view";
+import type { GroupState, Selection } from "../state/modifiers";
 import { preferredScrollBehavior } from "../state/motion";
 import {
-  allSatisfied,
-  configuredUnitCents,
-  firstInvalidGroup,
-  fromChoices,
-  groupStates,
-  requiredProgress,
-  toChoices,
-  toggleOption,
-  type Selection,
-} from "../state/modifiers";
-import { t } from "../strings";
-import { PriceTicker } from "./PriceTicker";
-import { Sheet } from "./Sheet";
-import { Stepper } from "./OrderPanel";
-import { ProductMedia } from "./ProductMedia";
-import { productCoverImage } from "../state/product-media";
+  chosenIds,
+  cleanOptionName,
+  harmonySpans,
+  isNoneOption,
+  orderedOptions,
+  ps,
+  stepComplete,
+  stepStatus,
+  type GroupKind,
+  type ProductStep,
+} from "../state/product-steps";
+import { Icon } from "./Icon";
+import { PizzaStage, crustOf } from "./PizzaStage";
 
 export type ConfiguratorDraft = {
   quantity: number;
@@ -31,323 +24,262 @@ export type ConfiguratorDraft = {
   modifiers: ModifierChoice[];
 };
 
-/**
- * Configura quantidade, observação e os complementos publicados pela API.
- * Valida grupos obrigatórios antes de adicionar ou atualizar a linha da sacola.
+/*
+ * O CONFIGURADOR POR ETAPAS (Loja pública 2.0, 17/11/2026).
+ *
+ * Todo produto com grupos de opção — combo, promoção, lanche com ponto da
+ * carne — passa por aqui; a pizza montável (meio a meio publicado) continua no
+ * montador. As etapas ficam num trilho que rola de lado, cada uma com o nome
+ * inteiro, o que já foi escolhido e o ✓: nunca as pílulas espremidas
+ * "E… O…" da tela antiga. A regra (o que é etapa, qual vem agora, quando
+ * avançar) mora em `state/product-steps.ts`; aqui só se desenha.
+ *
+ * O item que vai à sacola não muda: as escolhas são o mesmo `Selection`
+ * (id → quantidade) que a tela de produto converte com `toChoices`.
  */
-export function ProductConfigurator({
-  item,
-  currency,
-  locale,
-  initial,
-  editing,
-  onClose,
-  onConfirm,
+
+/** O trilho de etapas. Com uma etapa só não há o que navegar. */
+export function StepRail({
+  steps,
+  states,
+  selection,
+  current,
+  onStep,
+  railRef,
 }: {
-  item: MenuItem;
-  currency: string;
-  locale: string;
-  initial?: ConfiguratorDraft;
-  editing: boolean;
-  onClose: () => void;
-  /**
-   * Devolve se a linha ENTROU na sacola — a adição pode ser recusada (teto do
-   * link) e a edição não soma nada. O voo até a pill só toca no `true` de uma
-   * ADIÇÃO: voar num "Atualizar" prometeria um item a mais que não existe.
-   */
-  onConfirm: (draft: ConfiguratorDraft) => boolean;
+  steps: readonly ProductStep[];
+  states: readonly GroupState[];
+  selection: Selection;
+  current: number;
+  onStep: (index: number) => void;
+  railRef?: RefObject<HTMLElement | null>;
 }) {
-  const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
-  const [note, setNote] = useState(initial?.note ?? "");
-  const [selection, setSelection] = useState<Selection>(() =>
-    fromChoices(initial?.modifiers ?? []),
-  );
-  /** Só mostra erro depois de tentar adicionar: gritar antes seria injusto. */
-  const [attempted, setAttempted] = useState(false);
-  /**
-   * O que o leitor de tela ouve quando o CTA foi tocado com grupo pendente.
-   * A região vive SEMPRE no DOM (`aria-live` só anuncia mudança em região que
-   * já existia) e a frase diz QUAL grupo, porque a tela rolou até ele.
-   */
-  const [blockedAnnounce, setBlockedAnnounce] = useState("");
-  const groupRefs = useRef(new Map<string, HTMLElement>());
-  /** De onde o voo até a sacola parte: a foto do item, quando ela existe. */
-  const heroRef = useRef<HTMLDivElement | null>(null);
-
-  const states = groupStates(item, selection);
-  const progress = requiredProgress(states);
-  const ready = allSatisfied(states);
-  const unitCents = configuredUnitCents(item, selection);
-  const maxQuantity = Math.max(
-    1,
-    Math.min(20, Math.floor(MAX_PUBLIC_ORDER_CENTS / unitCents)),
-  );
-  const orderQuantity = Math.min(quantity, maxQuantity);
-  const totalCents = checkedMultiplyCents(unitCents, orderQuantity, {
-    minCents: 0,
-    maxCents: MAX_PUBLIC_ORDER_CENTS,
-  });
-
+  const listRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    // Só o trilho anda de lado; scrollIntoView global moveria a folha junto.
+    const list = listRef.current;
+    const chip = list?.children[current] as HTMLElement | undefined;
+    if (!list || !chip) return;
+    const left = chip.offsetLeft - (list.clientWidth - chip.offsetWidth) / 2;
+    list.scrollTo({ left: Math.max(0, left), behavior: preferredScrollBehavior() });
+  }, [current]);
+  if (steps.length < 2) return null;
   return (
-    <Sheet
-      title={item.name}
-      onClose={onClose}
-      wide
-      footer={
-        <div className="shop-conf__foot">
-          <Stepper
-            value={orderQuantity}
-            name={item.name}
-            onStep={(delta) =>
-              // Funcional: dois toques rapidos precisam somar dois, nao um.
-              setQuantity((current) =>
-                Math.max(1, Math.min(maxQuantity, current + delta)),
-              )
-            }
-          />
-          <button
-            type="button"
-            className="shop-btn shop-btn--primary shop-conf__cta"
-            onClick={(event) => {
-              setAttempted(true);
-              const invalid = firstInvalidGroup(states);
-              if (invalid) {
-                // Leva o FOCO ao primeiro grupo que falta, sem perder o que já
-                // foi escolhido. Um toast dizendo "complete as opções" obriga o
-                // cliente a caçar qual delas.
-                setBlockedAnnounce(
-                  t.item.groupBlockedAnnounce(
-                    invalid.group.name,
-                    invalid.min - invalid.chosen,
-                  ),
-                );
-                const node = groupRefs.current.get(invalid.group.id);
-                node?.scrollIntoView({
-                  block: "center",
-                  behavior: preferredScrollBehavior(),
-                });
-                node?.focus();
-                return;
-              }
-              /*
-               * A ORIGEM DO VOO é medida ANTES do confirm: ele fecha a camada
-               * e o hero desmonta no mesmo commit — depois já não haveria o
-               * que medir. O clone parte da foto quando ela existe; sem foto,
-               * do próprio CTA, como um ponto.
-               */
-              const from = (
-                productCoverImage(item)
-                  ? (heroRef.current ?? event.currentTarget)
-                  : event.currentTarget
-              ).getBoundingClientRect();
-              const added = onConfirm({
-                quantity: orderQuantity,
-                note: note.trim(),
-                modifiers: toChoices(selection),
-              });
-              if (added && !editing) {
-                flyToCart({ from, imageUrl: productCoverImage(item) });
-              }
-            }}
-            disabled={!item.available}
-            // Explica POR QUE está bloqueado em vez de só mudar de cor.
-            aria-describedby={!ready && attempted ? "conf-blocked" : undefined}
-          >
-            <span>{editing ? t.item.update : t.item.addToOrder}</span>
-            {/* O preço VIVO do CTA, no papel tipográfico de preço e com
-                TICKER: quantidade e complementos rolam só os dígitos que
-                mudaram (Onda 2 o deixou estático; a Onda 3 liga). */}
-            <strong className="shop-price">
-              <PriceTicker value={money(totalCents, { currency, locale })} />
-            </strong>
-          </button>
-          <span id="conf-blocked" className="shop-sr" aria-live="assertive">
-            {blockedAnnounce}
-          </span>
-        </div>
-      }
-    >
-      {/* O wrapper com ref existe para o voo até a sacola medir a foto — o
-          hero em si troca de forma (imagem ou campo de cor) e trocaria a ref
-          junto. */}
-      <div ref={heroRef}>
-        <ProductMedia
-          key={`${item.id}:${item.imageUrl}:${item.videoUrl}`}
-          item={item}
-        />
-      </div>
-
-      {item.description ? (
-        <p className="shop-conf__description">{item.description}</p>
-      ) : null}
-
-      <p className="shop-conf__price">
-        {money(item.priceCents, { currency, locale })}
-        <em>{t.item.unitPrice}</em>
-      </p>
-
-      {!item.available ? (
-        <p className="shop-conf__blocked" role="alert">
-          {t.menu.soldOutLong}
-        </p>
-      ) : null}
-
-      {/* Progresso dos obrigatórios: o cliente sabe quanto falta ANTES de
-          tentar adicionar, em vez de descobrir no botão. */}
-      {progress.total > 0 ? (
-        <p className="shop-conf__progress" role="status">
-          {t.item.requiredProgress(progress.done, progress.total)}
-        </p>
-      ) : null}
-
-      {states.map((state) => {
-        const single = state.max === 1;
-        const invalid = attempted && !state.satisfied;
-        /**
-         * O CHIP DE REGRA conta o estado do grupo, não só a regra:
-         *   neutro   pendente (obrigatório ainda sem escolha);
-         *   success  satisfeito, com check — obrigatório completo, ou opcional
-         *            com alguma escolha feita;
-         *   danger   SÓ depois de uma tentativa de envio. Pintar de vermelho
-         *            antes de a pessoa tentar seria gritar por nada.
-         */
-        const done = state.min > 0 ? state.satisfied : state.chosen > 0;
-        const ruleClass = [
-          "shop-mod__rule",
-          invalid
-            ? "is-missing"
-            : done
-              ? "is-done"
-              : state.min > 0
-                ? "is-required"
-                : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
-        return (
-          <fieldset
-            key={state.group.id}
-            className={invalid ? "shop-mod is-invalid" : "shop-mod"}
-            tabIndex={-1}
-            ref={(node) => {
-              if (node) groupRefs.current.set(state.group.id, node);
-              else groupRefs.current.delete(state.group.id);
-            }}
-          >
-            <legend className="shop-mod__head">
-              <span className="shop-mod__name">{state.group.name}</span>
-              <span className={ruleClass}>
-                {done && !invalid ? <CheckGlyph /> : null}
-                {state.group.rule}
-              </span>
-            </legend>
-
-            {state.group.description ? (
-              <p className="shop-mod__desc">{state.group.description}</p>
-            ) : null}
-
-            {invalid ? (
-              <p className="shop-field__error" role="alert">
-                {t.item.groupMissing(state.min - state.chosen)}
-              </p>
-            ) : null}
-
-            <div className="shop-mod__options">
-              {single && state.min === 0 ? (
-                <label
-                  className={
-                    state.chosen === 0
-                      ? "shop-mod__option is-on"
-                      : "shop-mod__option"
-                  }
-                >
-                  <input
-                    type="radio"
-                    name={state.group.id}
-                    checked={state.chosen === 0}
-                    onChange={() =>
-                      setSelection((current) => {
-                        const next = { ...current };
-                        for (const option of state.group.options) {
-                          delete next[option.id];
-                        }
-                        return next;
-                      })
-                    }
-                  />
-                  <span className="shop-mod__mark" aria-hidden="true" />
-                  <span className="shop-mod__label">{t.item.noAdditional}</span>
-                </label>
-              ) : null}
-              {state.group.options.map((option) => {
-                const chosen = (selection[option.id] ?? 0) > 0;
-                // Bloqueia o que ainda NÃO está marcado quando o grupo encheu:
-                // desmarcar continua possível, senão o cliente fica preso.
-                const blocked =
-                  !option.available || (state.full && !chosen && !single);
-                return (
-                  <label
-                    key={option.id}
-                    className={[
-                      "shop-mod__option",
-                      chosen ? "is-on" : "",
-                      option.available ? "" : "is-out",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                  >
-                    <input
-                      type={single ? "radio" : "checkbox"}
-                      name={state.group.id}
-                      checked={chosen}
-                      disabled={blocked}
-                      onChange={() =>
-                        setSelection((current) =>
-                          toggleOption(
-                            current,
-                            state.group,
-                            option.id,
-                            single ? "single" : "multi",
-                          ),
-                        )
-                      }
-                    />
-                    <span className="shop-mod__mark" aria-hidden="true" />
-                    <span className="shop-mod__label">{option.name}</span>
-                    <span className="shop-mod__price">
-                      {!option.available
-                        ? t.item.optionOut
-                        : option.priceCents > 0
-                          ? `+ ${money(option.priceCents, { currency, locale })}`
-                          : ""}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-        );
-      })}
-
-      <label className="shop-field">
-        <span className="shop-field__label">{t.item.noteLabel}</span>
-        <textarea
-          value={note}
-          onChange={(event) => setNote(event.target.value.slice(0, 280))}
-          placeholder={t.item.notePlaceholder}
-          rows={3}
-        />
-        <span className="shop-field__hint">{t.item.noteHint}</span>
-      </label>
-    </Sheet>
+    <nav className="shop-pv6__rail" aria-label={ps.stepsLabel} ref={railRef}>
+      <ol ref={listRef}>
+        {steps.map((step, index) => {
+          const done = stepComplete(step, states);
+          return (
+            <li key={step.main.id}>
+              <button
+                type="button"
+                className={`shop-pv6__step${done ? " is-done" : ""}${index === current ? " is-current" : ""}`}
+                aria-current={index === current ? "step" : undefined}
+                onClick={() => onStep(index)}
+              >
+                <span className="shop-pv6__stepk" aria-hidden="true">
+                  {done ? <Icon name="check" /> : index + 1}
+                </span>
+                <span className="shop-pv6__steptx">
+                  <b>{step.title}</b>
+                  <span>{stepStatus(step, selection)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 
-/** O check do grupo satisfeito. Acompanha a cor do chip (`currentColor`). */
-function CheckGlyph() {
+type PickFn = (group: ModifierGroup, optionId: string) => void;
+
+/** O corpo da etapa da vez: disco da pizza, cartões ou etiquetas. */
+export function StepBody({
+  step,
+  pizzaSteps,
+  selection,
+  states,
+  disabled,
+  zeroBase,
+  format,
+  onPick,
+}: {
+  step: ProductStep;
+  /** Quantas etapas de metades o produto tem ("Borda da 1ª pizza"). */
+  pizzaSteps: number;
+  selection: Selection;
+  states: readonly GroupState[];
+  disabled: boolean;
+  /** Produto de preço base zero: a opção mostra o preço sem "+". */
+  zeroBase: boolean;
+  format: (cents: number) => string;
+  onPick: PickFn;
+}) {
+  const main = step.main;
+  const state = states.find((candidate) => candidate.group.id === main.id);
+  const chosen = chosenIds(selection, main).map((id) => main.options.find((option) => option.id === id)!);
+  const required = main.required || main.minSelected > 0;
+  const included = main.options.every((option) => option.priceCents === 0);
+  const crustGroup = step.extra[0];
+  const crustChoice = crustGroup ? crustGroup.options.find((option) => (selection[option.id] ?? 0) > 0) : undefined;
+  const crust = crustChoice && !isNoneOption(crustChoice) ? crustOf(crustChoice.name) : "none";
+  const half = (option: ModifierOption | undefined) => option ? { name: cleanOptionName(option.name, step.kind), imageUrl: option.imageUrl ?? null } : null;
+  const priceLabel = (option: ModifierOption, zeroLabel: string) =>
+    !option.available ? ps.soldOut : option.priceCents ? (zeroBase ? format(option.priceCents) : `+ ${format(option.priceCents)}`) : zeroLabel;
+  let head: ReactNode;
+  if (step.kind === "halves") {
+    const halves = [half(chosen[0]), half(chosen[1])];
+    const empty = halves.findIndex((slot) => !slot);
+    head = <>
+      <div className="shop-pv6__stage">
+        <PizzaStage halves={halves} activeSlot={empty < 0 ? null : empty} crust={crust} size={196}
+          onSlot={(index) => { const option = chosen[index]; if (option && !disabled) onPick(main, option.id); }} />
+      </div>
+      <GroupHead id={main.id} title={ps.halvesTitle(step.title)} badge={`${chosen.length}/${Math.min(2, main.maxSelected)}`} ok={chosen.length > 0}
+        hint={ps.halvesHint(main.options.length, included)} />
+    </>;
+  } else if (step.kind === "pizza1") {
+    head = <>
+      <div className="shop-pv6__stage">
+        <PizzaStage halves={[half(chosen[0])]} activeSlot={chosen[0] ? null : 0} crust={crust} size={170} />
+      </div>
+      <GroupHead id={main.id} title={ps.flavorTitle} badge={`${chosen.length}/1`} ok={chosen.length > 0}
+        hint={ps.flavorHint(main.options.length, included)} />
+    </>;
+  } else if (step.kind === "drink") {
+    const soda = step.title === ps.soda;
+    head = <GroupHead id={main.id} title={ps.drinkTitle(soda, required)} badge={required ? ps.required : ps.optional} ok={chosen.length > 0}
+      hint={ps.drinkHint(included)} />;
+  } else {
+    head = <GroupHead id={main.id} title={step.title} badge={chosen.length ? ps.ready : required ? ps.required : ps.optional} ok={chosen.length > 0}
+      hint={main.maxSelected !== 1 ? main.rule || main.description : main.description} />;
+  }
+  const kind: GroupKind = step.kind === "options" && /borda/iu.test(main.name) ? "crust" : step.kind;
+  const photos = main.options.some((option) => option.imageUrl);
+  const cards = step.kind === "halves" || step.kind === "pizza1" || (photos && (step.kind === "drink" || main.options.filter((option) => option.imageUrl).length >= main.options.length / 2));
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M5.4 12.6l4.2 4.2 9-9.6" />
-    </svg>
+    <>
+      <fieldset className="shop-pv6__group" aria-labelledby={`${main.id}-head`} disabled={disabled}>
+        {head}
+        {cards ? (
+          <OptionCards group={main} kind={kind} selection={selection} state={state} halves={step.kind === "halves"}
+            zeroLabel={ps.included} priceLabel={priceLabel} onPick={onPick} />
+        ) : (
+          <OptionChips group={main} kind={kind} selection={selection} state={state} priceLabel={priceLabel} onPick={onPick} />
+        )}
+      </fieldset>
+      {step.extra.map((group) => {
+        const extraChosen = chosenIds(selection, group).length;
+        const extraRequired = group.required || group.minSelected > 0;
+        const none = group.options.find(isNoneOption);
+        return (
+          <fieldset key={group.id} className="shop-pv6__group" aria-labelledby={`${group.id}-head`} disabled={disabled}>
+            <GroupHead id={group.id} title={pizzaSteps > 1 ? ps.crustOf(step.title) : ps.crust}
+              badge={extraChosen ? ps.ready : extraRequired ? ps.required : ps.optional} ok={extraChosen > 0}
+              hint={none && extraRequired ? ps.crustHint(cleanOptionName(none.name, "crust")) : null} />
+            <OptionChips group={group} kind="crust" selection={selection} state={states.find((candidate) => candidate.group.id === group.id)}
+              priceLabel={priceLabel} onPick={onPick} />
+          </fieldset>
+        );
+      })}
+    </>
+  );
+}
+
+function GroupHead({ id, title, badge, ok, hint }: { id: string; title: string; badge: string; ok: boolean; hint?: string | null }) {
+  return (
+    <legend className="shop-pv6__head" id={`${id}-head`}>
+      <span className="shop-pv6__headrow">
+        <strong>{title}</strong>
+        <span className={`shop-pv6__count${ok ? " is-ok" : ""}`}>{badge}</span>
+      </span>
+      {hint ? <small>{hint}</small> : null}
+    </legend>
+  );
+}
+
+type OptionListProps = {
+  group: ModifierGroup;
+  kind: GroupKind;
+  selection: Selection;
+  state: GroupState | undefined;
+  priceLabel: (option: ModifierOption, zeroLabel: string) => string;
+  onPick: PickFn;
+};
+
+/**
+ * A entrada nativa de cada opção. Rádio para escolha única (tocar de novo
+ * desmarca só no grupo opcional — o rádio não dispara `change` quando já está
+ * marcado, por isso o `click`); caixa para múltipla.
+ */
+function OptionInput({ group, option, selected, off, onPick }: { group: ModifierGroup; option: ModifierOption; selected: boolean; off: boolean; onPick: PickFn }) {
+  const single = group.maxSelected === 1;
+  return (
+    <input
+      className="shop-pv6__input"
+      type={single ? "radio" : "checkbox"}
+      name={group.id}
+      checked={selected}
+      disabled={off}
+      onChange={() => onPick(group, option.id)}
+      onClick={single && selected ? () => onPick(group, option.id) : undefined}
+    />
+  );
+}
+
+function OptionChips({ group, kind, selection, state, priceLabel, onPick }: OptionListProps) {
+  const options = orderedOptions(group);
+  const spans = harmonySpans(options.length, 3);
+  return (
+    <div className="shop-pv6__chips">
+      {options.map((option, index) => {
+        const selected = (selection[option.id] ?? 0) > 0;
+        const off = !option.available || (group.maxSelected !== 1 && Boolean(state?.full) && !selected);
+        return (
+          <label key={option.id} className={`shop-pv6__chip${selected ? " is-on" : ""}${off ? " is-off" : ""}`} style={{ gridColumn: `span ${spans[index]}` }}>
+            <OptionInput group={group} option={option} selected={selected} off={off} onPick={onPick} />
+            <b>{cleanOptionName(option.name, kind)}</b>
+            <span>{priceLabel(option, ps.free)}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function OptionCards({ group, kind, selection, state, halves, zeroLabel, priceLabel, onPick }: OptionListProps & { halves: boolean; zeroLabel: string }) {
+  const options = orderedOptions(group);
+  const spans = harmonySpans(options.length, 2);
+  const order = chosenIds(selection, group);
+  return (
+    <div className="shop-pv6__cards">
+      {options.map((option, index) => {
+        const position = order.indexOf(option.id);
+        const selected = position >= 0;
+        // Metades: com as duas escolhidas, a terceira substitui a 2ª — nada trava.
+        const off = !option.available || (!halves && group.maxSelected !== 1 && Boolean(state?.full) && !selected);
+        const name = cleanOptionName(option.name, kind);
+        return (
+          <label key={option.id} className={`shop-pv6__card${selected ? " is-on" : ""}${off ? " is-off" : ""}`} style={{ gridColumn: `span ${spans[index]}` }}>
+            <OptionInput group={group} option={option} selected={selected} off={off} onPick={onPick} />
+            <span className="shop-pv6__art" style={{ ["--h" as string]: String(hueOf(option.name)) }} aria-hidden="true">
+              {option.imageUrl ? (
+                <img src={option.imageUrl} alt="" width={160} height={120} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+                  onError={(event) => { event.currentTarget.hidden = true; }} />
+              ) : null}
+              {isNoneOption(option) ? <Icon name="close" /> : <span>{initialsOf(name)}</span>}
+            </span>
+            <span className="shop-pv6__tag" aria-hidden="true">
+              {halves ? (position === 0 ? ps.first : ps.second) : ps.chosen}
+            </span>
+            <b>{name}</b>
+            {option.description ? <span className="shop-pv6__desc">{option.description}</span> : null}
+            <span className="shop-pv6__price">{priceLabel(option, zeroLabel)}</span>
+          </label>
+        );
+      })}
+    </div>
   );
 }

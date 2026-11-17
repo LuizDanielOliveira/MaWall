@@ -20,7 +20,9 @@ import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
 import { preferredScrollBehavior } from "../state/motion";
-import { homePickupAddress } from "../state/home-view";
+import { homePickupAddress, homeTrust } from "../state/home-view";
+import { FlavorRail } from "../components/FlavorRail";
+import { SearchScreen } from "./SearchScreen";
 import {
   createTrailingDebounce,
   SEARCH_DEBOUNCE_MS,
@@ -33,8 +35,12 @@ import {
   gapFillers,
   maximumOrderState,
   minimumOrderState,
+  newBadgeAllowed,
+  pizzaRailsOf,
   POPULAR_SECTION_ID,
+  type PizzaRail,
 } from "../state/menu-view";
+import { tv } from "../strings-home";
 import { t } from "../strings";
 import { ta } from "../strings-app";
 import {
@@ -132,8 +138,15 @@ export function MenuScreen({
   recentOrder,
   loyaltyTeaser,
   categoryRequest,
+  onOpenFlavor,
 }: {
   categoryRequest?: { id: string; sequence: number } | null;
+  /**
+   * Abre a FICHA de um sabor (tela do grupo B, ligada pelo integrador): o
+   * produto do montador e o nome da opcao. Sem ela, o toque no sabor abre o
+   * montador — nunca um toque morto.
+   */
+  onOpenFlavor?: (productId: string, optionName: string) => void;
   beforeMode?: ReactNode;
   afterMode?: ReactNode;
   recentOrder?: ReactNode;
@@ -274,6 +287,20 @@ export function MenuScreen({
     return discoverMenu(categories ?? [], query, filters, "house", favorites);
   }, [categories, query, filters, favorites]);
   const resultCount = query || refined ? countItems(sections) : null;
+  /*
+   * O TRILHO DE SABORES de cada categoria com pizza montavel (prototipo v6):
+   * o produto do montador e o par broto saem da grade e viram o trilho.
+   */
+  const rails = useMemo(() => {
+    const map = new Map<string, PizzaRail[]>();
+    for (const category of categories ?? []) {
+      const found = pizzaRailsOf(category);
+      if (found.length) map.set(category.id, found);
+    }
+    return map;
+  }, [categories]);
+  // O selo NOVO so quando menos da metade do que esta na tela e novo.
+  const showNew = useMemo(() => newBadgeAllowed(sections), [sections]);
   const categoryRevealed = useRef<number | null>(null);
   useEffect(() => {
     if (!categoryRequest || !categories?.some((category) => category.id === categoryRequest.id)) return;
@@ -467,7 +494,7 @@ export function MenuScreen({
         */}
         {!query ? beforeMode : null}
         {wide ? null : (
-          <div className="shop-fulfil-top">
+          <div className="shop-fulfil-top shop-recv">
             <FulfillmentPicker
               value={fulfillment}
               available={store.fulfillment}
@@ -478,11 +505,16 @@ export function MenuScreen({
               note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? homePickupAddress(store.addressLabel) ?? ta.home.pickup : deliveryAddressLabel ?? ta.home.delivery}
               noteCompact
             />
+            {/* A LINHA DE CONFIANCA (prototipo v6, .trust): o minimo REAL da
+                loja e o "so paga na porta" so quando nada e cobrado antes. */}
+            <p className="shop-trust"><Icon name="check" />{homeTrust(store, fulfillment)}</p>
           </div>
         )}
 
-        {!query ? afterMode : null}
+        {/* "Oi de novo" logo abaixo do cartao de receber (prototipo v6):
+            quem volta decide antes de rolar as historias. */}
         {!query && recentOrder ? <div className="shop-home-recent">{recentOrder}</div> : null}
+        {!query ? afterMode : null}
         {wide ? null : (
           <>
             <MenuSearch
@@ -569,6 +601,20 @@ export function MenuScreen({
           <EmptyState title={t.menu.empty} body={t.menu.emptyHint}>
             <StoreContact store={store} />
           </EmptyState>
+        ) : query ? (
+          <SearchScreen
+            term={query}
+            sections={sections}
+            categories={categories}
+            currency={store.currency}
+            locale={store.locale}
+            onOpenProduct={onPick}
+            onOpenFlavor={onOpenFlavor}
+            onClear={() => {
+              setTerm("");
+              setFilters(EMPTY_FILTERS);
+            }}
+          />
         ) : sections.length === 0 ? (
           <EmptyState
             title={
@@ -590,7 +636,13 @@ export function MenuScreen({
             }}
           />
         ) : (
-          sections.map((section, sectionIndex) => (
+          sections.map((section, sectionIndex) => {
+            // Trilho so com sabor a venda; sem nenhum, os produtos voltam a ser cartoes.
+            const sectionRails = refined ? undefined : rails.get(section.id)?.filter((rail) => rail.flavors.some((flavor) => flavor.available));
+            const railIds = new Set(sectionRails?.flatMap((rail) => [rail.builder.id, rail.broto?.id ?? ""]));
+            const cards = sectionRails ? section.items.filter((item) => !railIds.has(item.id)) : section.items;
+            const flavorCount = sectionRails?.reduce((sum, rail) => sum + rail.flavors.filter((flavor) => flavor.available).length, 0) ?? 0;
+            return (
             <section
               key={section.id}
               className={[
@@ -632,11 +684,25 @@ export function MenuScreen({
                   <small className="shop-section__hint">
                     {t.menu.popularHint}
                   </small>
+                ) : flavorCount > 0 ? (
+                  <small className="shop-section__hint">
+                    {tv.flavors(flavorCount)}
+                  </small>
                 ) : null}
               </h2>
               {categories?.find((category) => category.id === section.id)?.note ? <p className="shop-section__note">{categories.find((category) => category.id === section.id)?.note}</p> : null}
-              <div className={!query && store.variants?.home !== "PROMO" && sectionIndex === sections.findIndex((entry) => entry.featured || entry.id === POPULAR_SECTION_ID) ? "shop-grid shop-grid--rail" : "shop-grid"}>
-                {section.items.map((item) => (
+              {sectionRails?.map((rail) => (
+                <FlavorRail
+                  key={rail.builder.id}
+                  rail={rail}
+                  currency={store.currency}
+                  locale={store.locale}
+                  onOpenFlavor={onOpenFlavor}
+                  onOpenBuilder={onPick}
+                />
+              ))}
+              {cards.length ? <div className={!query && store.variants?.home !== "PROMO" && sectionIndex === sections.findIndex((entry) => entry.featured || entry.id === POPULAR_SECTION_ID) ? "shop-grid shop-grid--rail" : "shop-grid"}>
+                {cards.map((item) => (
                   <ProductCard
                     key={item.id}
                     item={item}
@@ -651,12 +717,14 @@ export function MenuScreen({
                     }
                     saved={favorites.has(item.id)}
                     onToggleSaved={toggleFavorite}
+                    showNew={showNew}
                   />
                 ))}
-              </div>
+              </div> : null}
               {sectionIndex === 2 && !query ? loyaltyTeaser : null}
             </section>
-          ))
+            );
+          })
         )}
       </main>
 

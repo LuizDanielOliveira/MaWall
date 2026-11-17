@@ -121,7 +121,8 @@
 .shop-stories__item.is-seen .shop-story__ring::before { background: var(--store-border-strong); }
 @media (prefers-reduced-motion: no-preference) {
   .shop-stories__item:not(.is-seen) button .shop-story__ring::before { animation: shop-story-orbit 8s linear infinite; }
-  .shop-stories__item button:is(:hover, :focus-visible) .shop-story__ring::before { animation-play-state: paused; }
+  .shop-stories__item button:focus-visible .shop-story__ring::before { animation-play-state: paused; }
+  @media (hover: hover) and (pointer: fine) { .shop-stories__item button:hover .shop-story__ring::before { animation-play-state: paused; } }
 }
 @keyframes shop-story-orbit { to { transform: rotate(1turn); } }
 .shop-banners { margin-top: 1rem; }
@@ -177,7 +178,7 @@
 .shop-section__note { margin: -.5rem 0 .75rem; font-size: var(--store-text-support); color: var(--store-text-muted); }
 .shop-app .shop-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .shop-app .shop-card { border: 0; border-radius: 1.375rem; background: var(--store-surface); box-shadow: none; }
-.shop-app .shop-card__hit { display: flex; align-items: center; padding: .875rem; gap: .875rem; min-width: 0; --store-target-block: 8.375rem; min-height: var(--store-target-block); border-radius: inherit; background: var(--store-surface); }
+.shop-app .shop-card__hit { display: flex; align-items: center; padding: .875rem; gap: .875rem; min-width: 0; touch-action: manipulation; --store-target-block: 8.375rem; min-height: var(--store-target-block); border-radius: inherit; background: var(--store-surface); }
 /* padding 0 (m26): o "padding: 0 0 2rem" da v4 (shop-experience.css) guardava o
    lugar de um favorito ancorado embaixo, que a v5 pos no topo: eram 32 px de
    branco sob o preco, e o cartao de lista media 172-240 px contra os 134 da lei. */

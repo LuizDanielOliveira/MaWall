@@ -72,6 +72,10 @@ const LAYER_OF = {
    */
   "shop-app.css": "screens",
   "shop-catalog.css": "screens",
+  // Loja pública 2.0: início (main.tsx), pizza (PizzaStage) e produto por etapas (ProductScreen)
+  "shop-home-v6.css": "screens",
+  "shop-pizza-v6.css": "screens",
+  "shop-product-v6.css": "screens",
   "shop-account.css": "screens",
   "shop-order.css": "screens",
   "shop-checkout-v5.css": "screens",
@@ -206,14 +210,14 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     "a ordem das camadas e fixada pela primeira mencao: tokens tem de vir primeiro",
   );
   for (const sheet of sheets) {
-    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer", "shop-approval-motion.css": "PaymentApproved", "shop-loyalty-teaser.css": "LoyaltyTeaser", "shop-checkout-privacy.css": "PrivacyNotice", "shop-coupon-refusal.css": "CouponRefusalNotice", "shop-privacy-notice.css": "PrivacyNotice" }[sheet];
+    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer", "shop-approval-motion.css": "PaymentApproved", "shop-loyalty-teaser.css": "LoyaltyTeaser", "shop-checkout-privacy.css": "PrivacyNotice", "shop-coupon-refusal.css": "CouponRefusalNotice", "shop-privacy-notice.css": "PrivacyNotice", "shop-pizza-v6.css": "PizzaStage" }[sheet];
     if (componentOwner) {
       const source = readFileSync(join(SRC, 'components/' + componentOwner + '.tsx'), 'utf8');
       assert.ok(source.includes('../' + sheet), sheet + ' must be imported by its component');
       assert.equal(imports.includes(sheet), false, sheet + ' belongs to its lazy component');
       continue;
     }
-    const lazyOwner = { "shop-address.css": "AddressStep", "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen" }[sheet];
+    const lazyOwner = { "shop-address.css": "AddressStep", "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen", "shop-product-v6.css": "ProductScreen" }[sheet];
     if (lazyOwner) {
       // This screen is loaded on demand. The token layer order is already fixed
       // by main; requiring its CSS in the entry would charge every visitor.
@@ -283,6 +287,9 @@ const IMPORTANT_BUDGET = {
   // dentro de `screens` inverteria a ordem das camadas contra `a11y`.
   "shop-app.css": 0,
   "shop-catalog.css": 0,
+  "shop-home-v6.css": 0,
+  "shop-pizza-v6.css": 0,
+  "shop-product-v6.css": 0,
   "shop-account.css": 0,
   "shop-order.css": 0,
   "shop-checkout-v5.css": 0,

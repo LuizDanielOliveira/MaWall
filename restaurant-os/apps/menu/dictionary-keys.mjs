@@ -60,6 +60,8 @@ export const DICTIONARIES = Object.freeze([
    */
   Object.freeze({ file: "src/strings-app.ts", name: "ta" }),
   Object.freeze({ file: "src/strings-catalog.ts", name: "tp" }),
+  Object.freeze({ file: "src/strings-home.ts", name: "tv" }),
+  Object.freeze({ file: "src/strings-pizza.ts", name: "tz" }),
   Object.freeze({ file: "src/strings-account.ts", name: "tu" }),
   Object.freeze({ file: "src/strings-order.ts", name: "to" }),
   Object.freeze({ file: "src/strings-checkout.ts", name: "tx" }),

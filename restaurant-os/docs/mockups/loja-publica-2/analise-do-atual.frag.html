@@ -1,0 +1,112 @@
+<section class="view doc" id="v-analise" hidden>
+  <div class="card">
+    <h2>Como medi</h2>
+    <p>Loja no ar em <b>pedir.mawall.com.br</b>, sábado 14/11/2026 às 19:25 de Brasília, sem login, nas 3 marcas. Larguras de 360×740, 375×812 e 1440×900, medidas no DOM (posição real dos elementos, não estimativa). Cardápio pela API pública <code>/api/public/v1/s/&lt;slug&gt;/menu</code>. Checkout, sacola, acompanhamento e painel lidos no código da <code>main</code> (o código de <code>apps/menu</code> não mudou desde 10/11). Para comparar, o mesmo cardápio da Dom no anota.ai, medido do mesmo jeito.</p>
+    <p class="muted">O que não medi: o checkout no ar (não enviei pedido nem digitei endereço numa loja real) e o tempo de carregamento.</p>
+  </div>
+
+  <div class="card">
+    <h2>Os números que mais pesam</h2>
+    <div class="kpis">
+      <div class="kpi"><b>939 px</b><span>até o 1º produto da Dom no celular (1,16 tela). No anota.ai, mesma loja: ~340 px (0,42).</span></div>
+      <div class="kpi"><b>0 de 12</b><span>banners e histórias da Dom que abrem algo. Todos apontam para categorias que saíram em 14/11.</span></div>
+      <div class="kpi"><b>35%</b><span>da tela presa em barras fixas com item na sacola (285 de 812 px).</span></div>
+      <div class="kpi"><b>6.119 px</b><span>de página no meio a meio grande, para 37 sabores, sem busca.</span></div>
+      <div class="kpi"><b>23 de 44</b><span>grupos da Dom mostram ao cliente um sufixo interno (“· Pizza Salgada Grande”).</span></div>
+      <div class="kpi"><b>5 sabores</b><span>esgotados na pizza avulsa ainda vendem em 19 lugares de combos.</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Início, medido</h2>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>Dom Vitório</th><th>Caserita</th><th>Sabor que Vicia</th></tr></thead>
+      <tbody>
+        <tr><td>Topo do 1º produto, 375×812</td><td class="num">939 px · 1,16 tela</td><td class="num">955 px · 1,18</td><td class="num">928 px · 1,14</td></tr>
+        <tr><td>Topo do 1º produto, 360×740</td><td class="num">938 px · 1,27 tela</td><td>—</td><td>—</td></tr>
+        <tr><td>Topo do 1º produto, 1440×900</td><td class="num">1.223 px · 1,36 tela</td><td>—</td><td>—</td></tr>
+        <tr><td>Altura da página (celular)</td><td class="num">4.489 px</td><td class="num">3.725 px</td><td class="num">5.263 px</td></tr>
+        <tr><td>Banners + histórias com destino válido</td><td class="num">0 / 12</td><td class="num">10 / 12</td><td class="num">12 / 12</td></tr>
+        <tr><td>Cartões com selo NOVO</td><td class="num">17 / 17</td><td class="num">16 / 16</td><td class="num">30 / 30</td></tr>
+        <tr><td>Pop-up de cupom ao abrir</td><td>sim</td><td>sim</td><td>não apareceu</td></tr>
+        <tr><td>Produtos sem descrição</td><td class="num">0</td><td class="num">4 (bebidas)</td><td class="num">24 / 24</td></tr>
+      </tbody></table></div>
+    <h3>Barras fixas com 1 item na sacola (375×812)</h3>
+    <p>Topo: barra da loja 61 px + categorias 66 px. Embaixo: “Ver sacola” 62 px + abas 80 px. Total 285 px fixos; sobra uma janela de 527 px para o cardápio.</p>
+  </div>
+
+  <div class="card">
+    <h2>Defeitos e atritos</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Peso</th><th>Onde</th><th>O que acontece</th><th>Prova</th></tr></thead>
+      <tbody>
+        <tr><td><span class="sev a">Alto</span></td><td>Cartão de produto</td><td>Relato do dono: no celular, tocar no texto do cartão não abre o produto, só a foto ou 2 toques. No Chromium com mouse, o 1º clique abre (medido a 375 e a 1440 px). Causa provável: no iPhone o 1º toque só aplica o <code>:hover</code>, e <code>.shop-card:hover</code> em <code>shop.css:158</code> não está dentro de <code>@media (hover: hover)</code>. Precisa da prova no aparelho do dono.</td><td>pointerdown → click no 1º clique, com mouse</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Checkout</td><td>Subtítulo “Dom Vitório · Dom Vitório”: a marca aparece repetida.</td><td>/fechar, medido</td></tr>
+        <tr><td><span class="sev a">Alto</span></td><td>Vitrine da Dom</td><td>Os 6 banners e as 6 histórias levam a categorias que não existem mais na Dom (Gourmet, Calzone…). Nada abre. Um banner promete “Calabresa grande a R$ 29,99, terça a quinta” num sábado, com a promoção desligada.</td><td>targetRef × ids do cardápio: 0/12</td></tr>
+        <tr><td><span class="sev a">Alto</span></td><td>Cardápio da Dom</td><td>Frango Cheddar, Lombo Cheddar, Presunto com Cheddar, Costela e Costela Especial estão esgotados na pizza avulsa e à venda dentro dos combos (cada grupo tem a própria opção).</td><td>19 opções em combos</td></tr>
+        <tr><td><span class="sev a">Alto</span></td><td>Meio a meio</td><td>Cada sabor mostra “+ R$ 60,90”, mas no meio a meio só o maior é cobrado e nada avisa. O botão abre em “R$ 0,00”.</td><td>tela /montar; modifiers.ts:97-102</td></tr>
+        <tr><td><span class="sev a">Alto</span></td><td>Combos</td><td>“2 Pizzas Clássicas por R$ 69,90”: página de 6.260 px, 4 grupos obrigatórios, etapas em pílulas “E… O…” ilegíveis, metades em lista sem disco. Mostra o grupo “Deseja Adicionar Borda · Combo Casal 1Pizza grande + 1 Broto Doce”, de outro produto.</td><td>medido a 375 px</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Início</td><td>Antes do 1º produto: pop-up, capa, 6 histórias, carrossel de 6 banners e busca. No desktop os banners viram grade de blocos escuros e empurram o cardápio para 1.223 px.</td><td>tabela acima</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Preço</td><td>Não existe “preço de antes”. 8 promoções têm “x% OFF” como etiqueta de texto e o “De R$ 49,90 por R$ 39,90” fica no fim da descrição, cortado em 2 linhas no cartão.</td><td>item.tags; descrição</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Montador</td><td>Sabores começam a 662 px; 37 cartões de 250 px em 2 colunas; sem busca nem filtro; esgotados no meio da ordem alfabética; borda obrigatória sem “Sem borda” marcado.</td><td>medido a 375 px</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Selo NOVO</td><td>Regra de 14 dias pela data de criação. Cardápio importado hoje = tudo “NOVO” nas 3 lojas, e o selo perde o sentido.</td><td>public-menu.service.ts:622</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Marcas</td><td>O seletor só lista filiais sem marca: não há como ir da Dom para a Caserita ou a Sabor dentro da loja.</td><td>public-branches.service.ts:142</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Sacola</td><td>No celular é uma página à parte. A sugestão de produto existe, mas é lista manual e está vazia nas 3 lojas: pizzaria sem sugerir bebida.</td><td>upsellProductIds = []</td></tr>
+        <tr><td><span class="sev m">Médio</span></td><td>Checkout</td><td>Primeira entrega: tela de endereço à parte, revisão, “Identificação” só no fim e cupom recolhido em “Tenho cupom”. 6 a 7 campos e escolhas; troco em 2 passos sem dizer o limite de R$ 100.</td><td>CheckoutScreen.tsx:1517-2114</td></tr>
+        <tr><td><span class="sev b">Baixo</span></td><td>Cadastro</td><td>Descrição da Dom cita “gourmet, calzones”, que ela não vende mais. Categoria de 1 produto só: “Meia Portuguesa meia Calabresa + Coca-Cola 2 L”. “coca cola zero 2 lts” em minúsculas, “Catupiru”, “BordaCheddar”, “Vedete Guárana”.</td><td>API pública</td></tr>
+        <tr><td><span class="sev b">Baixo</span></td><td>Caserita</td><td>Pizza Gourmet Pequena “a partir de R$ 69,00” e a Grande “a partir de R$ 58,00”.</td><td>API pública</td></tr>
+        <tr><td><span class="sev b">Baixo</span></td><td>Sabor que Vicia</td><td>24 de 24 lanches sem descrição; combos sem escolha de bebida; “Mais pedidos” repete 6 produtos logo acima da lista.</td><td>API + DOM</td></tr>
+      </tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>O que já está bom e fica</h2>
+    <ul class="lst">
+      <li>Disco do meio a meio com as fotos das metades: é o melhor momento da loja hoje. A proposta leva o disco também para os combos.</li>
+      <li>Tokens da casa (Space Grotesk + Hanken Grotesk, 4 durações e 3 curvas de motion, movimento reduzido), accent por marca e contraste medido.</li>
+      <li>Aviso de loja fechada em 2 linhas, “Falta escolher” no rodapé, sem quebra horizontal a 360 px (largura da página = 360).</li>
+      <li>Acompanhamento com horário previsto, linha do tempo e mapa do entregador.</li>
+      <li>Fotos em todos os sabores da Dom (37 de 37 salgados, 11 de 11 doces).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Comparação com o mercado</h2>
+    <p class="muted">Só o anota.ai foi medido hoje (mesmo cardápio da Dom, 375×812). Os demais são padrões conhecidos desses produtos, sem medição nesta rodada.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Ponto</th><th>MaWall hoje</th><th>anota.ai (medido)</th><th>iFood · Goomer · BeeFood</th><th>Proposta</th></tr></thead>
+      <tbody>
+        <tr><td>1º produto</td><td>1,16 tela</td><td>0,42 tela (“Mais pedidos” logo abaixo do nome)</td><td>Cardápio logo abaixo da capa</td><td>~0,86 tela (estimado), com a capa mantida</td></tr>
+        <tr><td>Preço de promoção</td><td>“20% OFF” em texto</td><td>R$ 39,90, R$ 49,90 riscado e selo 20%</td><td>Preço riscado é o padrão</td><td>Preço de antes riscado</td></tr>
+        <tr><td>Topo da loja</td><td>Aberto agora · 20–40 min</td><td>“Aberto até 23h” · pedido mínimo</td><td>Horário, tempo, taxa e mínimo</td><td>Aberto até 23h · tempo · mínimo</td></tr>
+        <tr><td>Meio a meio</td><td>Disco + grade de cartões</td><td>Lista de sabores</td><td>Tamanho → sabores → borda, com busca</td><td>Disco + lista com busca + borda pronta</td></tr>
+        <tr><td>Incentivo</td><td>Pop-up de cupom</td><td>Cashback 5% e R$ 5 off pagando online, em faixa</td><td>Cupom e fidelidade em faixa</td><td>Cupom em faixa de 1 linha</td></tr>
+        <tr><td>Marcas da casa</td><td>Não aparecem</td><td>Não aparecem</td><td>—</td><td>“Da mesma cozinha”</td></tr>
+      </tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Precisa da sua decisão antes de implementar</h2>
+    <ul class="lst">
+      <li><b>Preço de antes.</b> Campo novo no produto (servidor, painel e loja). Sem ele o riscado não existe.</li>
+      <li><b>Combos com metades.</b> Marcar no painel que um grupo é “metades de pizza”. Hoje os combos usam grupo comum de 1 a 2.</li>
+      <li><b>Esgotar em todo lugar.</b> Uma ação que esgota o mesmo sabor em todos os grupos.</li>
+      <li><b>Pré-marcar o grátis.</b> Em grupo obrigatório com opção de R$ 0 (“Sem borda”), já vir marcada.</li>
+      <li><b>Mostrar as outras marcas.</b> Opção por marca no painel.</li>
+      <li><b>Selo “Mais pedido”.</b> Contagem real de vendas da semana, calculada no servidor.</li><li><b>Sacola com a loja fechada.</b> Deixar montar e só bloquear o envio.</li>
+      <li><b>Bytes.</b> O pacote da loja está no teto exato (<code>storeJs</code> 211.149 B, sem folga). A tela nova pede bytes; estimo o pedido real só depois de medir o primeiro corte.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Ordem sugerida, se aprovar</h2>
+    <ol class="lst">
+      <li><b>Sem código novo, hoje:</b> corrigir o cadastro da Dom (banners e histórias, descrição, nomes, categoria de 1 produto, sabores esgotados nos combos). O painel novo aponta cada item.</li>
+      <li><b>Onda 1, loja:</b> conserto do toque no cartão, preço de antes, regra do NOVO, faixa do presente, “só paga na entrega”.</li>
+      <li><b>Onda 2, loja:</b> montador com busca, filtros, voo da foto para o disco, mini-disco fixo, preço certo do meio a meio, borda pronta, esgotados no fim.</li>
+      <li><b>Onda 3, servidor + loja:</b> preço de antes, metades no combo, esgotar em todo lugar.</li>
+      <li><b>Onda 4:</b> sacola com bebida e meta do cupom, checkout em 3 blocos, troca de marca.</li>
+      <li><b>Onda 5, painel:</b> “Saúde da loja” e banners com destino conferido.</li>
+    </ol>
+  </div>
+</section>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Store } from '../api.ts';
-import { homeEta, homeNotice, homePickupAddress } from './home-view.ts';
+import { homeEta, homeNotice, homePickupAddress, homeTrust } from './home-view.ts';
 const store: Store = {
   slug: 'casa', name: 'Casa', logoUrl: null, currency: 'BRL', locale: 'pt-BR',
   accentColor: null, prepMinutes: { min: 20, max: 40 }, notice: 'Aviso da casa',
@@ -34,4 +34,16 @@ test('home pickup address removes only recognized Brazilian postal and country s
   }
   assert.equal(homePickupAddress(null), null);
   assert.equal(homePickupAddress(undefined), null);
+});
+test('a linha de confianca so promete o que a loja cumpre: minimo real e pagamento so na porta', () => {
+  assert.equal(homeTrust(store, 'PICKUP'), 'Sem pedido mínimo · você só paga na retirada');
+  assert.equal(homeTrust(store, 'DELIVERY'), 'Sem pedido mínimo · você só paga na entrega');
+  assert.match(homeTrust({ ...store, minOrderCents: 2000 }, 'PICKUP'), /^Pedido mínimo R\$\s20,00 · você só paga na retirada$/);
+  const online = { pix: 'offered', requiredAboveCents: 0 } as Store['onlinePayment'];
+  assert.equal(homeTrust({ ...store, onlinePayment: online }, 'DELIVERY'), 'Sem pedido mínimo · você só paga na entrega');
+  // Pre-pagamento possivel e obrigatorio: a metade do "so paga na porta" some.
+  assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, pix: 'required' } }, 'DELIVERY'), 'Sem pedido mínimo');
+  assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, requiredAboveCents: 15000 } }, 'DELIVERY'), 'Sem pedido mínimo');
+  assert.equal(homeTrust({ ...store, paymentFirst: true }, 'PICKUP'), 'Sem pedido mínimo');
+  assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, pix: 'disabled', requiredAboveCents: 15000 } }, 'PICKUP'), 'Sem pedido mínimo · você só paga na retirada');
 });

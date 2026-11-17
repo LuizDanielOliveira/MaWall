@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useShopShell } from "../state/shop-shell";
+import { liveHomeTargets } from "../state/home-target";
 import { initialsOf } from "../state/menu-view";
 import { tsr } from "../strings-stories";
 import { CampaignArt } from "./CampaignArt";
@@ -27,7 +28,13 @@ function readSeen(slug: string): string[] {
 export function StoriesRail() {
   const shell = useShopShell();
   const slug = shell.store?.slug ?? "";
-  const stories = shell.store?.stories ?? [];
+  /*
+   * SO BOLINHA COM DESTINO (Loja publica 2.0, 17/11/2026): historia cujo
+   * produto ou categoria nao existe no cardapio carregado some, em vez de abrir
+   * um story com "indisponivel" no fim. O visor recebe a MESMA lista filtrada,
+   * para o indice tocado ser o indice aberto.
+   */
+  const stories = liveHomeTargets(shell, shell.store?.stories ?? []).map(({ entry }) => entry);
   const [seen, setSeen] = useState(() => ({ slug, ids: readSeen(slug) }));
   const [active, setActive] = useState<{ slug: string; index: number } | null>(
     null,

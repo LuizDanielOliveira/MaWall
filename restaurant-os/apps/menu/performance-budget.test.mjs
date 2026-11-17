@@ -425,7 +425,7 @@ test("as telas de depois da escolha nao viajam no chunk de entrada", (context) =
     .map((file) => basename(file));
 
   for (const screen of [
-    "ProductScreen", "BuilderScreen", "CartScreen", "CheckoutScreen",
+    "ProductScreen", "BuilderScreen", "FlavorScreen", "CartScreen", "CheckoutScreen",
     "AddressStep", "CardPaymentForm", "DoneScreen", "PixScreen",
     "TrackingScreen", "RateScreen", "OrdersScreen", "CouponsScreen",
     "AccountScreen", "LoginScreen", "TableCheckoutScreen",

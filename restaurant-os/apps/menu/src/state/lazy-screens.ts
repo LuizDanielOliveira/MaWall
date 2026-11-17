@@ -79,6 +79,7 @@ export const BranchSwitcher = recoverableLazy(
 );
 export const ProductScreen = recoverableLazy(() => import("../screens/ProductScreen"), (module) => module.ProductScreen, "ProductScreen");
 export const BuilderScreen = recoverableLazy(() => import("../screens/BuilderScreen"), (module) => module.BuilderScreen, "BuilderScreen");
+export const FlavorScreen = recoverableLazy(() => import("../screens/FlavorScreen"), (module) => module.FlavorScreen, "FlavorScreen");
 export const CartScreen = recoverableLazy(() => import("../screens/CartScreen"), (module) => module.CartScreen, "CartScreen");
 export const PixScreen = recoverableLazy(() => import("../screens/PixScreen"), (module) => module.PixScreen, "PixScreen");
 export const TrackingScreen = recoverableLazy(() => import("../screens/TrackingScreen"), (module) => module.TrackingScreen, "TrackingScreen");

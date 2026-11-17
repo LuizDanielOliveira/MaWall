@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Store, Fulfillment } from '../api';
-import { homeEta } from '../state/home-view';
+import { homeEta, homeTrust } from '../state/home-view';
+import { BrandSheet, siblingBrandsOf } from './BrandSheet';
+import { tv } from '../strings-home';
 import { formatDecimal } from '../format';
 import { Icon } from './Icon';
 import { initialsOf } from '../state/menu-view';
@@ -178,17 +180,20 @@ export function StoreStatusChips({ store, availability, fulfillment, distance = 
  * virou um botão: quem quer saber a história do restaurante toca "Informações";
  * quem quer jantar rola meia tela a menos.
  */
-export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeletonVisible = true, onOpenInfo, onOpenBranch, side = null, controls = null, distance = null }: {
+export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeletonVisible = true, onOpenInfo, onOpenBranch, onSearch, side = null, controls = null, distance = null }: {
   store: Store | null;
   availability: StoreAvailabilityObservation;
   fulfillment?: Fulfillment;
   skeletonVisible?: boolean;
   onOpenInfo: () => void;
   onOpenBranch?: () => void;
+  /** A lupa da capa (prototipo v6): ausente, a capa nao desenha botao morto. */
+  onSearch?: () => void;
   side?: React.ReactNode;
   controls?: React.ReactNode;
   distance?: number | null;
 }) {
+  const [brandsOpen, setBrandsOpen] = useState(false);
   if (!store) return skeletonVisible ? <header className="shop-homehero shop-homehero--skeleton" aria-busy="true"><div className="shop-skeleton shop-skeleton--title" /><div className="shop-skeleton shop-skeleton--line" /></header> : null;
   const promo = store.variants?.home === 'PROMO';
   const detail = availability.state === 'closed' ? closedReason(availability.reason) : null;
@@ -202,11 +207,20 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
   </header>;
   // Daqui para baixo e sempre a capa: a promo ja voltou acima. As duas
   // perguntas `promo ?` que moravam aqui eram ramos que nunca rodavam (R3, C8).
+  /*
+   * "3 CARDAPIOS" AO LADO DA LUPA (prototipo v6): so quando o servidor manda
+   * ao menos uma marca irma da mesma filial. Sem o campo, nada — nem o botao.
+   */
+  const brands = siblingBrandsOf(store);
   return <header className="shop-homehero shop-homehero--capa">
     <div className="shop-homehero__art" aria-hidden="true">
       {store.coverUrl && /^https:\/\//i.test(store.coverUrl) ? <StoreCover store={store} /> : <span className="shop-homehero__watermark" data-letter={initialsOf(store.network?.name ?? store.name).slice(0, 1)} />}
     </div>
-    <div className="shop-homehero__controls">{controls}</div>
+    <div className="shop-homehero__controls">{controls}{brands.length || onSearch ? <span className="shop-hero-btns">
+      {brands.length ? <button type="button" className="shop-hero-swap" aria-haspopup="dialog" onClick={() => setBrandsOpen(true)}><Icon name="chevron-down" />{tv.brands(brands.length + 1)}</button> : null}
+      {onSearch ? <button type="button" className="shop-hero-glass" aria-label={tv.search} onClick={onSearch}><SearchGlyph /></button> : null}
+    </span> : null}</div>
+    {brandsOpen && brands.length ? <BrandSheet store={store} brands={brands} onClose={() => setBrandsOpen(false)} /> : null}
     <div className="shop-homehero__body">
       <div className="shop-homehero__identity"><StoreMark store={store} />
         <div className="shop-homehero__names">
@@ -216,7 +230,7 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
       </div>
       <StoreStatusChips store={store} availability={availability} fulfillment={fulfillment} distance={distance} />
       {detail ? <p className="shop-sr">{detail}</p> : null}
-      {side ? <div className="shop-homehero__side">{side}</div> : null}
+      {side ? <div className="shop-homehero__side">{side}<p className="shop-trust"><Icon name="check" />{homeTrust(store, fulfillment)}</p></div> : null}
     </div>
   </header>;
 }

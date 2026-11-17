@@ -1,4 +1,5 @@
-import type { MenuCategory, MenuItem } from '../api';
+import { checkedScaleCentsByBps } from '@restaurant-os/money-core';
+import type { MenuCategory, MenuItem, ModifierGroup } from '../api';
 
 /**
  * O NÚCLEO PURO DA VITRINE.
@@ -356,4 +357,185 @@ export function gapFillers(
   return candidatos
     .sort((a, b) => priceFloorOf(b).cents - priceFloorOf(a).cents)
     .slice(0, limit);
+}
+
+/* ======================================================================
+ * LOJA PUBLICA 2.0 — O INICIO (grupo A, 17/11/2026).
+ * Tudo puro e testado em menu-view.test.ts; a tela so desenha.
+ * ====================================================================== */
+
+/**
+ * Os dois campos novos do cartao (grupo E entrega; a loja sobe antes do
+ * servidor, entao os dois chegam ausentes por um tempo e sao lidos com `?.`).
+ */
+export type MenuItemOffer = MenuItem & {
+  compareAtCents?: number | null;
+  popular?: boolean | null;
+};
+
+/** "De R$ 79,90" escrito pela loja na descricao: a reserva enquanto o cadastro nao tem o campo. */
+const WAS_IN_TEXT = /De\s+R\$\s?(\d[\d.]*(?:,\d{1,2})?)/i;
+/** A frase inteira ("De R$ 79,90 por R$ 69,90!") que sai da descricao exibida. */
+const WAS_PHRASE = /\s*\bDe\s+R\$\s?[\d.,]*\d(?:\s+(?:por|para)\s+(?:apenas\s+|só\s+)?R\$\s?[\d.,]*\d)?\s*[!.,;:]?/gi;
+
+/**
+ * O PRECO DE ANTES, RISCADO, E O QUANTO SE ECONOMIZA.
+ *
+ * `compareAtCents` do cadastro manda; sem ele, a reserva lida da descricao.
+ * Nos dois casos so vale quando e MAIOR que o preco que o cartao mostra —
+ * "de R$ 60 por R$ 69" seria a tela inventando desconto.
+ */
+export function offerOf(item: MenuItem, priceCents: number): { wasCents: number; saveCents: number; percent: number } | null {
+  const declared = (item as MenuItemOffer).compareAtCents;
+  let was = typeof declared === 'number' ? declared : null;
+  if (was === null) {
+    const found = WAS_IN_TEXT.exec(item.description ?? '');
+    if (found) was = Math.round(Number(found[1].replace(/\./g, '').replace(',', '.')) * 100);
+  }
+  if (was === null || !Number.isFinite(was) || was <= priceCents) return null;
+  return { wasCents: was, saveCents: was - priceCents, percent: Math.round((1 - priceCents / was) * 100) };
+}
+
+/** A descricao sem o "De R$ X por R$ Y": o preco riscado ja diz isso, em cima. */
+export function shownDescription(description: string | null | undefined): string | null {
+  if (!description) return null;
+  const text = description.replace(WAS_PHRASE, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s!.,;:–-]+/, '').trim();
+  return text || null;
+}
+
+/**
+ * O SELO "NOVO" SO QUANDO E NOTICIA.
+ *
+ * Com metade do cardapio marcada como nova (loja que acabou de cadastrar
+ * tudo), o selo vira papel de parede e deixa de apontar para alguma coisa.
+ * Conta cada produto UMA vez, mesmo repetido em "Mais pedidos".
+ */
+export function newBadgeAllowed(sections: readonly MenuSection[]): boolean {
+  const seen = new Map<string, boolean>();
+  for (const section of sections) for (const item of section.items) seen.set(item.id, item.isNew === true);
+  let fresh = 0;
+  for (const isNew of seen.values()) if (isNew) fresh += 1;
+  return fresh * 2 < seen.size;
+}
+
+/**
+ * ONDE O TERMO APARECE NO TEXTO ORIGINAL — sem acento e sem caixa.
+ *
+ * "catupiry" acha "Catupiry" e "acai" acha "Açaí". Devolve o intervalo no
+ * texto ORIGINAL (para o destaque cair nas letras certas), ou `null`.
+ */
+export function matchRange(text: string, term: string): [number, number] | null {
+  const query = normalize(term);
+  if (!query) return null;
+  let folded = '';
+  const origin: number[] = [];
+  for (let index = 0; index < text.length; index += 1) {
+    const piece = text[index].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    for (let k = 0; k < piece.length; k += 1) origin.push(index);
+    folded += piece;
+  }
+  const at = folded.indexOf(query);
+  if (at < 0) return null;
+  return [origin[at], origin[at + query.length - 1] + 1];
+}
+
+/** Um sabor do trilho e da busca: o que a pizza montavel vende hoje. */
+export type PizzaFlavor = {
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  available: boolean;
+  /** "a partir de": o preco da broto quando ela existe; senao, o menor tamanho. */
+  fromCents: number;
+};
+
+/** Uma pizza montavel numa categoria: o produto do montador, o par broto e os sabores. */
+export type PizzaRail = {
+  builder: MenuItem;
+  broto: MenuItem | null;
+  flavors: PizzaFlavor[];
+  /** O montador aceita duas metades? (decide o "e montar meio a meio"). */
+  halves: boolean;
+};
+
+/**
+ * O GRUPO DE SABORES de um produto: o papel `HALVES` quando publicado; no
+ * produto do montador sem papel, o primeiro grupo que nao e tamanho (o cadastro
+ * de hoje poe os sabores primeiro e a borda depois).
+ */
+export function flavorGroupOf(item: MenuItem): ModifierGroup | null {
+  const halves = item.modifierGroups.find((group) => group.builderRole === 'HALVES');
+  if (halves) return halves;
+  return item.builderKind === 'HALF_AND_HALF' ? item.modifierGroups.find((group) => group.builderRole !== 'SIZE' && group.options.length > 0) ?? null : null;
+}
+
+function sameFlavors(a: ModifierGroup, b: ModifierGroup): boolean {
+  const names = new Set(a.options.map((option) => normalize(option.name)));
+  const shared = b.options.filter((option) => names.has(normalize(option.name))).length;
+  return shared > 0 && shared * 2 >= Math.min(a.options.length, b.options.length);
+}
+
+/**
+ * AS PIZZAS MONTAVEIS DE UMA CATEGORIA (o trilho de sabores do Inicio).
+ *
+ * O produto do montador (`builderKind` HALF_AND_HALF, o de duas metades
+ * primeiro) e o seu par broto da MESMA categoria — outro produto com "broto"
+ * no nome e os mesmos sabores. Os dois saem da grade de cartoes: o trilho os
+ * representa ("Ver todos" abre o montador).
+ */
+export function pizzaRailsOf(category: MenuCategory): PizzaRail[] {
+  const halvesOf = (item: MenuItem) => ((flavorGroupOf(item)?.maxSelected ?? 0) >= 2 ? 1 : 0);
+  const builders = category.items
+    .filter((item) => item.builderKind === 'HALF_AND_HALF' && flavorGroupOf(item))
+    .sort((a, b) => halvesOf(b) - halvesOf(a));
+  const used = new Set<string>();
+  const rails: PizzaRail[] = [];
+  for (const builder of builders) {
+    if (used.has(builder.id)) continue;
+    const group = flavorGroupOf(builder)!;
+    const broto = category.items.find((item) => {
+      if (item.id === builder.id || used.has(item.id) || !/broto/.test(normalize(item.name))) return false;
+      const other = flavorGroupOf(item) ?? item.modifierGroups[0];
+      return Boolean(other && sameFlavors(group, other));
+    }) ?? null;
+    used.add(builder.id);
+    if (broto) used.add(broto.id);
+    const brotoGroup = broto ? flavorGroupOf(broto) ?? broto.modifierGroups[0] : null;
+    const size = builder.modifierGroups.find((candidate) => candidate.builderRole === 'SIZE');
+    let smallest: { priceCents: number; priceMultiplierBps?: number } | null = null;
+    for (const option of size?.options ?? []) if (!smallest || (option.priceMultiplierBps ?? 10000) < (smallest.priceMultiplierBps ?? 10000)) smallest = option;
+    const flavors = group.options.map((option): PizzaFlavor => {
+      const small = brotoGroup?.options.find((candidate) => normalize(candidate.name) === normalize(option.name));
+      const fromCents = broto && small
+        ? broto.priceCents + small.priceCents
+        : builder.priceCents + (smallest?.priceCents ?? 0) + checkedScaleCentsByBps(option.priceCents, smallest?.priceMultiplierBps ?? 10000);
+      return { name: option.name, description: option.description ?? null, imageUrl: option.imageUrl ?? null, available: builder.available && option.available, fromCents };
+    });
+    rails.push({ builder, broto, flavors, halves: group.maxSelected >= 2 });
+  }
+  return rails;
+}
+
+/** Um grupo de sabores achados pela busca: a categoria (ou a pizza, quando ha duas na mesma). */
+export type FlavorHits = { id: string; label: string; builder: MenuItem; flavors: PizzaFlavor[] };
+
+/**
+ * A BUSCA NOS SABORES: nome E ingredientes de cada sabor das pizzas
+ * montaveis. Quem procura "catupiry" acha o sabor que leva catupiry, mesmo
+ * sem "catupiry" no nome. Os que batem pelo NOME vem primeiro; esgotado, no fim.
+ */
+export function searchFlavors(categories: readonly MenuCategory[], term: string): FlavorHits[] {
+  if (!normalize(term)) return [];
+  const hits: FlavorHits[] = [];
+  for (const category of categories) {
+    const rails = pizzaRailsOf(category);
+    for (const rail of rails) {
+      const byName = (flavor: PizzaFlavor) => (matchRange(flavor.name, term) ? 1 : 0);
+      const found = rail.flavors
+        .filter((flavor) => byName(flavor) || (flavor.description && matchRange(flavor.description, term)))
+        .sort((a, b) => Number(b.available) - Number(a.available) || byName(b) - byName(a));
+      if (found.length) hits.push({ id: rail.builder.id, label: rails.length > 1 ? rail.builder.name : category.name, builder: rail.builder, flavors: found });
+    }
+  }
+  return hits;
 }

@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { act, loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
 
 function fixture(reducedMotion = false) {
-  const shell = { store: { banners: [0, 1, 2].map(index => ({ id: `b${index}`, title: `Destaque ${index}`, targetKind: 'PRODUCT', targetRef: 'missing' })) },
-    categories: [], reducedMotion, wideViewport: false, paymentOpen: false, modal: null };
+  // Loja publica 2.0 (17/11/2026): banner sem destino no cardapio some (liveHomeTargets),
+  // entao o carrossel medido aqui aponta para um produto que EXISTE.
+  const shell = { store: { banners: [0, 1, 2].map(index => ({ id: `b${index}`, title: `Destaque ${index}`, targetKind: 'PRODUCT', targetRef: 'p' })) },
+    categories: [{ id: 'c', name: 'C', items: [{ id: 'p' }] }], openProduct() {}, reducedMotion, wideViewport: false, paymentOpen: false, modal: null };
   const { BannerCarousel } = loadComponent(fileURLToPath(new URL('./components/BannerCarousel.tsx', import.meta.url)), {
     '../state/shop-shell': { useShopShell: () => shell },
   });
@@ -75,4 +77,19 @@ test('reduced motion and desktop layouts do not schedule autoplay', async () => 
     assert.equal(requested, 0);
     assert.equal(screen.element.querySelector('.shop-banners__pause'), null);
   } finally { await screen.unmount(); window.requestAnimationFrame = previousRequest; }
+});
+
+test('banner cujo alvo nao existe no cardapio carregado some, em vez de virar cartao morto', async () => {
+  const state = fixture(true);
+  state.shell.store.banners = [
+    { id: 'vivo', title: 'Vivo', targetKind: 'PRODUCT', targetRef: 'p' },
+    { id: 'morto', title: 'Morto', targetKind: 'PRODUCT', targetRef: 'retirado' },
+    { id: 'nada', title: 'Nada', targetKind: 'NONE', targetRef: null },
+  ] as never;
+  const screen = await mount(state.BannerCarousel);
+  try {
+    const cards = [...screen.element.querySelectorAll('.shop-banner')];
+    assert.deepEqual(cards.map(card => card.querySelector('strong')?.textContent), ['Vivo']);
+    assert.equal(cards[0].tagName, 'BUTTON');
+  } finally { await screen.unmount(); }
 });

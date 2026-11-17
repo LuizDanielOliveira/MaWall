@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   Check,
   RefreshCw,
+  Layers,
 } from "lucide-react";
 import {
   useDeferredValue,
@@ -44,6 +45,16 @@ import "./modifier-dialog.css";
 
 export type ModifierGroupsCenterActions = { openCreate: () => void };
 
+/** Nome comparavel da opcao: sem acento, sem caixa, espacos colapsados. */
+function foldOptionName(name: string) {
+  return name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 export function ModifierGroupsCenter({
   token,
   canManage,
@@ -75,6 +86,8 @@ export function ModifierGroupsCenter({
   // nao volta — e para que os outros continuem clicaveis.
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  // Esgotar em todo lugar: uma virada por vez, para a tela inteira.
+  const [everywhereId, setEverywhereId] = useState<string | null>(null);
   const syncing = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const modifierFormId = useId();
@@ -124,6 +137,21 @@ export function ModifierGroupsCenter({
     }),
     [groups],
   );
+
+  // Em quantos grupos carregados cada nome de opcao aparece (sem acento e sem
+  // caixa, a mesma comparacao do servidor). So com 2 ou mais o botao de
+  // esgotar em todo lugar aparece: com 1, ele seria o mesmo que pausar.
+  const groupsByOptionName = useMemo(() => {
+    const counts = new Map<string, Set<string>>();
+    for (const group of groups)
+      for (const modifier of group.modifiers) {
+        const key = foldOptionName(modifier.name);
+        const bucket = counts.get(key) ?? new Set<string>();
+        bucket.add(group.id);
+        counts.set(key, bucket);
+      }
+    return counts;
+  }, [groups]);
 
   const selectedOptions = groups.flatMap((group) =>
     group.modifiers
@@ -278,6 +306,48 @@ export function ModifierGroupsCenter({
       setMessage(getMenuErrorMessage(error));
     } finally {
       setTogglingId(null);
+    }
+  }
+
+  /**
+   * Esgotar (ou voltar a vender) em todo lugar: toda opcao com este nome nos
+   * grupos do mesmo cardapio. A mensagem diz quantos lugares mudaram, que e o
+   * que o servidor contou, e nao o que a tela imagina.
+   */
+  async function toggleEverywhere(group: ModifierGroup, modifier: Modifier) {
+    const signal = formRequests.current.signal;
+    if (
+      !canManage ||
+      bulkRunning ||
+      everywhereId !== null ||
+      signal.aborted ||
+      authenticationTransitionPending()
+    )
+      return;
+    setEverywhereId(modifier.id);
+    setMessage(null);
+    try {
+      const result = await api.setOptionAvailabilityByName(
+        token,
+        { name: modifier.name, isActive: !modifier.isActive, groupId: group.id },
+        { signal },
+      );
+      if (signal.aborted) return;
+      setMessage(
+        result.changed === 0
+          ? t("modifiers.center.toasts.everywhereUnchanged", { name: result.name })
+          : t(
+              result.isActive
+                ? "modifiers.center.toasts.everywhereResumed"
+                : "modifiers.center.toasts.everywherePaused",
+              { name: result.name, count: result.changed },
+            ),
+      );
+      await refresh();
+    } catch (error) {
+      if (!signal.aborted) setMessage(getMenuErrorMessage(error));
+    } finally {
+      if (!signal.aborted) setEverywhereId(null);
     }
   }
 
@@ -560,6 +630,50 @@ export function ModifierGroupsCenter({
                         </span>
                       </button>
                     )}
+                    {canManage &&
+                      (groupsByOptionName.get(foldOptionName(modifier.name))
+                        ?.size ?? 0) > 1 && (
+                        <button
+                          type="button"
+                          className="modifier-option-pause"
+                          aria-pressed={!modifier.isActive}
+                          disabled={
+                            bulkRunning ||
+                            everywhereId !== null ||
+                            togglingId === modifier.id ||
+                            syncingId === modifier.id
+                          }
+                          title={t(
+                            modifier.isActive
+                              ? "modifiers.center.pauseEverywhere"
+                              : "modifiers.center.resumeEverywhere",
+                            {
+                              name: modifier.name,
+                              count:
+                                groupsByOptionName.get(
+                                  foldOptionName(modifier.name),
+                                )?.size ?? 0,
+                            },
+                          )}
+                          onClick={() => void toggleEverywhere(group, modifier)}
+                        >
+                          <Layers size={14} aria-hidden="true" />
+                          <span className="ros-sr-only">
+                            {t(
+                              modifier.isActive
+                                ? "modifiers.center.pauseEverywhere"
+                                : "modifiers.center.resumeEverywhere",
+                              {
+                                name: modifier.name,
+                                count:
+                                  groupsByOptionName.get(
+                                    foldOptionName(modifier.name),
+                                  )?.size ?? 0,
+                              },
+                            )}
+                          </span>
+                        </button>
+                      )}
                     {canManage && (
                       <button
                         type="button"

@@ -604,6 +604,8 @@ const menu = {
       skuPlaceholder: "Optional internal code",
       price: "Sale price",
       cost: "Estimated cost",
+      compareAt: "Previous price",
+      compareAtHint: "Shown struck through in the store",
       prepTime: "Prep time (min) *",
       prepTimePlaceholder: "e.g.: 5",
       imageUrl: "Image URL",
@@ -691,6 +693,8 @@ const menu = {
           "Enter a public direct HTTPS URL ending in .mp4 or .webm, without a password, fragment or alternate port.",
         priceNegative: "The price cannot be negative.",
         costNegative: "The cost cannot be negative.",
+        compareAtNotAbove:
+          "The previous price must be higher than the sale price.",
         prepTimeRequired:
           "Enter the prep time (min. 1 min) — it drives the kitchen/bar timer.",
         saveFailed: "Review the data and try again.",

@@ -4120,6 +4120,11 @@ export type Product = {
   galleryImageUrls?: string[];
   priceCents: number;
   /**
+   * Preco de antes (Loja publica 2.0): o "De R$ X" riscado na loja. `null` =
+   * sem promocao. Ausente quando o servidor e anterior a esta versao.
+   */
+  compareAtCents?: number | null;
+  /**
    * Custo MANUAL — o campo editavel do formulario, e apenas o ultimo degrau da
    * precedencia. NAO derive margem daqui: use `effectiveCostCents`.
    */
@@ -4252,6 +4257,8 @@ export type ProductInput = {
   videoUrl?: string | null;
   galleryImageUrls?: string[];
   priceCents: number;
+  /** `null` limpa. So vai quando a API conhece o campo (ver ProductForm). */
+  compareAtCents?: number | null;
   costCents?: number;
   preparationTimeMinutes?: number | null;
   /**
@@ -10331,6 +10338,30 @@ export const api = {
         body,
       },
     );
+  },
+
+  /**
+   * "Esgotar em todo lugar" (Loja publica 2.0): toda opcao com este NOME nos
+   * grupos do mesmo cardapio da filial. `groupId` e o grupo de onde o gesto
+   * partiu (decide o cardapio quando ha marca separada).
+   */
+  setOptionAvailabilityByName(
+    token: string,
+    body: { name: string; isActive: boolean; groupId: string },
+    options?: { signal?: AbortSignal },
+  ) {
+    return apiFetch<{
+      name: string;
+      isActive: boolean;
+      matched: number;
+      changed: number;
+      groups: number;
+    }>("/modifier-groups/options/availability-by-name", {
+      method: "POST",
+      token,
+      body,
+      signal: options?.signal,
+    });
   },
 
   syncModifierAvailability(

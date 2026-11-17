@@ -21,7 +21,7 @@
 
 import type { Fulfillment } from '../api';
 
-export type Step = 'menu' | 'checkout' | 'address' | 'done' | 'product' | 'builder' | 'cart' | 'card' | 'orders' | 'coupons' | 'account' | 'login';
+export type Step = 'menu' | 'checkout' | 'address' | 'done' | 'product' | 'builder' | 'flavor' | 'cart' | 'card' | 'orders' | 'coupons' | 'account' | 'login';
 
 export type Route = {
   step: Step;
@@ -44,6 +44,7 @@ const SEGMENT: Record<Exclude<Step, 'menu'>, string> = {
   done: 'enviado',
   product: 'produto',
   builder: 'montar',
+  flavor: 'sabor',
   cart: 'sacola',
   card: 'cartao',
   orders: 'pedidos',
@@ -83,19 +84,19 @@ export function routeFromPath(pathname: string): Route {
     return { step: 'done', token: original?.[1] ?? tracked[1] };
   }
 
-  const parameterized = /^\/(produto|montar)\/([^/]+)$/.exec(rest);
+  const parameterized = /^\/(produto|montar|sabor)\/([^/]+)$/.exec(rest);
   if (parameterized) {
     const original = pathname.replace(/\/+$/, '').split('/').at(-1)!;
     try {
       const param = decodeURIComponent(original);
       if (param.length > 0 && param.length <= 128 && !/[\s/#?\u0000-\u001f]/.test(param))
-        return { step: parameterized[1] === 'produto' ? 'product' : 'builder', param };
+        return { step: parameterized[1] === 'produto' ? 'product' : parameterized[1] === 'sabor' ? 'flavor' : 'builder', param };
     } catch { /* Broken shared link falls back to the menu. */ }
     return { step: 'menu' };
   }
 
   for (const [step, segment] of Object.entries(SEGMENT)) {
-    if (step === 'product' || step === 'builder') continue;
+    if (step === 'product' || step === 'builder' || step === 'flavor') continue;
     if (rest === `/${segment}`) return { step: step as Step };
   }
   return { step: 'menu' };
@@ -106,7 +107,7 @@ export function pathFor(slug: string, route: Route): string {
   const base = `/pedir/${slug}`;
   if (route.token) return `${base}/p/${route.token}`;
   if (route.step === 'menu') return base;
-  if (route.step === 'product' || route.step === 'builder')
+  if (route.step === 'product' || route.step === 'builder' || route.step === 'flavor')
     return route.param ? `${base}/${SEGMENT[route.step]}/${encodeURIComponent(route.param)}` : base;
   return `${base}/${SEGMENT[route.step]}`;
 }
