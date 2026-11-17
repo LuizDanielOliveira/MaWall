@@ -281,15 +281,24 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // os cortes sem risco renderam so 48 B. storeJs passa de 210.495 para o medido
 // EXATO de 211.149 B Brotli Q11 normalizado, sem margem. Os outros limites nao
 // mudam, e crescer daqui em diante continua pedindo corte.
+//
+// LOJA PUBLICA 2.0, 17/11/2026, AUTORIZADA EXPRESSAMENTE PELO DONO ("Autorizo o
+// teto novo"): prototipo v6 inteiro (inicio, montador de pizza, ficha do sabor,
+// combos por etapas, endereco por CEP, checkout em 3 blocos). storeJs passa de
+// 211.149 para o medido EXATO de 231.040 B (+19.891). A entrada passa a ter
+// teto proprio de 93.903 B (medido; antes 81.427 + 12 KiB = 93.715). As telas
+// novas sao sob demanda: entrada + preloads caiu de ~231 KB para 119.829 B.
 const LIMITS = {
   entryJs: 128 * 1024,
-  storeJs: 211_149,
+  storeJs: 231_040,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
   courierFonts: 30_436,
 };
 const HOME_BASELINE_BROTLI = 81_427;
+// 12 KiB da campanha (93.715) + os 188 B da Loja 2.0 autorizados em 17/11/2026.
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 188; // = 93.903
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
@@ -385,8 +394,8 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
     entryJs <= LIMITS.entryJs,
     `JS de ENTRADA Brotli ${entryJs} > ${LIMITS.entryJs} — e o que o cliente espera para ver o cardapio`,
   );
-  assert.ok(entryJs <= HOME_BASELINE_BROTLI + 12 * 1024,
-    `entrada ${entryJs} > ${HOME_BASELINE_BROTLI + 12 * 1024} — Home cresceu além dos 12 KiB da campanha`);
+  assert.ok(entryJs <= HOME_ENTRY_CEILING,
+    `entrada ${entryJs} > ${HOME_ENTRY_CEILING} — Home cresceu além do teto autorizado`);
   assert.ok(
     storeJs <= LIMITS.storeJs,
     `JS da LOJA Brotli ${storeJs} > ${LIMITS.storeJs}`,
