@@ -25,16 +25,29 @@ const enUSSettingsReady = {
     },
     early:
       "Ready early? You can mark it in the kitchen or inside the order, in both modes.",
+    // `*Same`: the store accepts min = max (1/1, 240/240): "1 min", never
+    // "1 to 1 min". `note`: `count` is the minimum.
     time: {
       title: "Prep time",
       fact: "Store prep time: {{min}} to {{max}} min",
+      factSame: "Store prep time: {{min}} min",
       change: "Change in Public store",
       kitchen: "The kitchen counts",
       customer: "The delivery customer sees",
       range: "{{min}} to {{max}} min",
-      note: "Asks for confirmation at {{min}}. The store deadline is {{max}}.",
+      rangeSame: "{{min}} min",
+      note_one:
+        "Asks for confirmation at {{count}} min. The store deadline is {{max}}.",
+      note_other:
+        "Asks for confirmation at {{count}}. The store deadline is {{max}}.",
+      noteSame_one:
+        "Asks for confirmation at {{count}} min, which is already the store deadline.",
+      noteSame_other:
+        "Asks for confirmation at {{count}}, which is already the store deadline.",
       delivery:
         "On delivery the customer sees {{from}} to {{to}} min: the store adds {{extra}} min of road. The kitchen does not add it.",
+      deliverySame:
+        "On delivery the customer sees {{from}} min: the store adds {{extra}} min of road. The kitchen does not add it.",
       missing:
         "The store prep time has not arrived yet. Check it in Public store.",
     },

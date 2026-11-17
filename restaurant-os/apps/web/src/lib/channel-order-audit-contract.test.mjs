@@ -104,9 +104,11 @@ test("A-03: o botao so existe para iFood + ENTREGA + frota propria + PRONTO + na
     detailPanel,
     /channelDispatchAlreadyConcluded\(dispatchNotify\.error\)/,
   );
+  // O 409 do cancelamento aberto (trava 3, H2-5) mostra a frase do servidor
+  // antes do texto de sempre.
   assert.match(
     detailPanel,
-    /\{t\(channelDispatchErrorKey\(dispatchNotify\.error\)\)\}/,
+    /\{channelDispatchRefusal\(dispatchNotify\.error\) \?\?\s*t\(channelDispatchErrorKey\(dispatchNotify\.error\)\)\}/,
   );
   assert.match(detailPanel, /api\.dispatchChannelOrder\(token as string, orderId as string\)/);
   // A autoridade remota entra na ref, como nos outros comandos de canal.

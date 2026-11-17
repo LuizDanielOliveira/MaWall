@@ -21,40 +21,52 @@ import {
   type ReadyOverdueAlert,
 } from '../../kitchen/ready-clock';
 
+/*
+ * `@Omittable()` e nao `@IsOptional()` (16/11/2026), pelo motivo escrito no
+ * bloco de `theme` do `update-storefront.dto.ts`: o segundo pula as regras do
+ * campo para `undefined` E para `null`, e toda coluna desta tela e NOT NULL
+ * (so a cor do sistema aceita null, e segue com `@IsOptional()`). O null
+ * atravessava o DTO, o servico o mantinha e ele morria no update do Prisma:
+ * 500 por um corpo que a fronteira tinha aceitado. Ausente continua sendo
+ * "nao mexe"; null passa pelas regras do campo e volta 400.
+ */
+const Omittable = () =>
+  ValidateIf((_object: unknown, value: unknown) => value !== undefined);
+
 export class UpdateBranchSettingsDto {
   // Regionalização
-  @IsOptional()
+  @Omittable()
   @IsIn(SUPPORTED_TIME_ZONES)
   timezone?: string;
-  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
-  @IsOptional() @IsIn(SUPPORTED_LOCALES) locale?: string;
+  @Omittable() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
+  @Omittable() @IsIn(SUPPORTED_LOCALES) locale?: string;
 
   // Financeiro
-  @IsOptional() @IsNumber() @Min(0) @Max(100) serviceFeePercent?: number;
-  @IsOptional() @IsBoolean() allowDiscounts?: boolean;
-  @IsOptional()
+  @Omittable() @IsNumber() @Min(0) @Max(100) serviceFeePercent?: number;
+  @Omittable() @IsBoolean() allowDiscounts?: boolean;
+  @Omittable()
   @IsNumber()
   @Min(0)
   @Max(100)
   defaultDiscountLimitPercent?: number;
-  @IsOptional() @IsBoolean() requireDiscountReason?: boolean;
-  @IsOptional() @IsBoolean() allowCourtesy?: boolean;
-  @IsOptional() @IsBoolean() requireCourtesyReason?: boolean;
-  @IsOptional() @IsBoolean() allowPartialPayments?: boolean;
-  @IsOptional() @IsBoolean() allowOverpayment?: boolean;
+  @Omittable() @IsBoolean() requireDiscountReason?: boolean;
+  @Omittable() @IsBoolean() allowCourtesy?: boolean;
+  @Omittable() @IsBoolean() requireCourtesyReason?: boolean;
+  @Omittable() @IsBoolean() allowPartialPayments?: boolean;
+  @Omittable() @IsBoolean() allowOverpayment?: boolean;
 
   // Caixa
-  @IsOptional() @IsBoolean() requireOpenCashRegisterForPayments?: boolean;
-  @IsOptional() @IsBoolean() blockCashCloseWithPendingBills?: boolean;
-  @IsOptional() @IsBoolean() requireCloseNoteOnCashDifference?: boolean;
-  @IsOptional() @IsBoolean() allowCashRegisterReopen?: boolean;
+  @Omittable() @IsBoolean() requireOpenCashRegisterForPayments?: boolean;
+  @Omittable() @IsBoolean() blockCashCloseWithPendingBills?: boolean;
+  @Omittable() @IsBoolean() requireCloseNoteOnCashDifference?: boolean;
+  @Omittable() @IsBoolean() allowCashRegisterReopen?: boolean;
 
   // Estoque
-  @IsOptional() @IsBoolean() allowNegativeStock?: boolean;
-  @IsOptional() @IsBoolean() blockSaleWithoutStock?: boolean;
-  @IsOptional() @IsBoolean() autoMarkProductUnavailableWithoutStock?: boolean;
-  @IsOptional() @IsBoolean() lowStockAlertEnabled?: boolean;
-  @IsOptional()
+  @Omittable() @IsBoolean() allowNegativeStock?: boolean;
+  @Omittable() @IsBoolean() blockSaleWithoutStock?: boolean;
+  @Omittable() @IsBoolean() autoMarkProductUnavailableWithoutStock?: boolean;
+  @Omittable() @IsBoolean() lowStockAlertEnabled?: boolean;
+  @Omittable()
   @IsIn([
     'ON_ORDER_SENT',
     'ON_ITEM_READY',
@@ -64,79 +76,79 @@ export class UpdateBranchSettingsDto {
   stockConsumptionTiming?: string;
 
   // Pedidos e conta
-  @IsOptional() @IsBoolean() blockBillRequestWithPendingProduction?: boolean;
-  @IsOptional() @IsBoolean() allowNewOrdersAfterBillRequested?: boolean;
-  @IsOptional() @IsBoolean() allowCancelSentOrderBeforePreparation?: boolean;
-  @IsOptional() @IsBoolean() requireCancelReason?: boolean;
+  @Omittable() @IsBoolean() blockBillRequestWithPendingProduction?: boolean;
+  @Omittable() @IsBoolean() allowNewOrdersAfterBillRequested?: boolean;
+  @Omittable() @IsBoolean() allowCancelSentOrderBeforePreparation?: boolean;
+  @Omittable() @IsBoolean() requireCancelReason?: boolean;
 
   // Reservas
-  @IsOptional()
+  @Omittable()
   @IsInt()
   @Min(15)
   @Max(480)
   defaultReservationDurationMinutes?: number;
-  @IsOptional()
+  @Omittable()
   @IsInt()
   @Min(0)
   @Max(240)
   reservationArrivalToleranceMinutes?: number;
-  @IsOptional()
+  @Omittable()
   @IsInt()
   @Min(0)
   @Max(480)
   reservationNoShowAfterMinutes?: number;
-  @IsOptional() @IsBoolean() allowReservationWithoutCustomer?: boolean;
-  @IsOptional() @IsBoolean() allowReservationWithoutTable?: boolean;
-  @IsOptional() @IsBoolean() blockReservationConflict?: boolean;
+  @Omittable() @IsBoolean() allowReservationWithoutCustomer?: boolean;
+  @Omittable() @IsBoolean() allowReservationWithoutTable?: boolean;
+  @Omittable() @IsBoolean() blockReservationConflict?: boolean;
 
   // Produção
-  @IsOptional() @IsInt() @Min(1) @Max(240) lateOrderThresholdMinutes?: number;
-  @IsOptional()
+  @Omittable() @IsInt() @Min(1) @Max(240) lateOrderThresholdMinutes?: number;
+  @Omittable()
   @IsInt()
   @Min(1)
   @Max(360)
   criticalOrderThresholdMinutes?: number;
-  @IsOptional() @IsBoolean() allowDirectReadyFromOpen?: boolean;
-  @IsOptional() @IsBoolean() showDeliveredTicketsInKds?: boolean;
+  @Omittable() @IsBoolean() allowDirectReadyFromOpen?: boolean;
+  @Omittable() @IsBoolean() showDeliveredTicketsInKds?: boolean;
   // Pronto pelo tempo: quem diz que ficou pronto, "Balcao tambem" e quando
   // avisar o gerente. O vocabulario e o mesmo das CHECKs da migracao.
-  @IsOptional() @IsIn(READY_AUTHORITIES) readyAuthority?: ReadyAuthority;
-  @IsOptional() @IsBoolean() readyClockCounter?: boolean;
-  @IsOptional()
+  @Omittable() @IsIn(READY_AUTHORITIES) readyAuthority?: ReadyAuthority;
+  @Omittable() @IsBoolean() readyClockCounter?: boolean;
+  @Omittable()
   @IsIn(READY_OVERDUE_ALERTS)
   readyOverdueAlert?: ReadyOverdueAlert;
 
   // Mesa
-  @IsOptional() @IsInt() @Min(0) @Max(1440) dirtyTableAlertMinutes?: number;
-  @IsOptional() @IsInt() @Min(0) @Max(1440) occupiedTableAlertMinutes?: number;
-  @IsOptional() @IsInt() @Min(0) @Max(1440) waitingPaymentAlertMinutes?: number;
-  @IsOptional() @IsBoolean() autoSetTableDirtyAfterSessionClose?: boolean;
-  @IsOptional() @IsBoolean() requireCleanBeforeNewSession?: boolean;
+  @Omittable() @IsInt() @Min(0) @Max(1440) dirtyTableAlertMinutes?: number;
+  @Omittable() @IsInt() @Min(0) @Max(1440) occupiedTableAlertMinutes?: number;
+  @Omittable() @IsInt() @Min(0) @Max(1440) waitingPaymentAlertMinutes?: number;
+  @Omittable() @IsBoolean() autoSetTableDirtyAfterSessionClose?: boolean;
+  @Omittable() @IsBoolean() requireCleanBeforeNewSession?: boolean;
 
   // Impressão
-  @IsOptional() @IsBoolean() printKitchenTickets?: boolean;
-  @IsOptional() @IsBoolean() printBarTickets?: boolean;
-  @IsOptional() @IsBoolean() printCustomerBill?: boolean;
-  @IsOptional() @IsBoolean() autoPrintKitchenOnOrderSent?: boolean;
-  @IsOptional() @IsBoolean() autoPrintBarOnOrderSent?: boolean;
-  @IsOptional() @IsInt() @Min(1) @Max(5) autoPrintTicketCopies?: number;
-  @IsOptional() @IsInt() @Min(0) @Max(5) autoPrintCourierCopies?: number;
+  @Omittable() @IsBoolean() printKitchenTickets?: boolean;
+  @Omittable() @IsBoolean() printBarTickets?: boolean;
+  @Omittable() @IsBoolean() printCustomerBill?: boolean;
+  @Omittable() @IsBoolean() autoPrintKitchenOnOrderSent?: boolean;
+  @Omittable() @IsBoolean() autoPrintBarOnOrderSent?: boolean;
+  @Omittable() @IsInt() @Min(1) @Max(5) autoPrintTicketCopies?: number;
+  @Omittable() @IsInt() @Min(0) @Max(5) autoPrintCourierCopies?: number;
 
   // Mapa
-  @IsOptional() @IsBoolean() showTableTimers?: boolean;
-  @IsOptional() @IsBoolean() showReservationBadgesOnMap?: boolean;
-  @IsOptional() @IsBoolean() showCustomerNameOnOccupiedTable?: boolean;
-  @IsOptional() @IsInt() @Min(8) @Max(80) floorMapGridSize?: number;
-  @IsOptional() @IsBoolean() floorMapSnapToGrid?: boolean;
+  @Omittable() @IsBoolean() showTableTimers?: boolean;
+  @Omittable() @IsBoolean() showReservationBadgesOnMap?: boolean;
+  @Omittable() @IsBoolean() showCustomerNameOnOccupiedTable?: boolean;
+  @Omittable() @IsInt() @Min(8) @Max(80) floorMapGridSize?: number;
+  @Omittable() @IsBoolean() floorMapSnapToGrid?: boolean;
 
   // Alertas
-  @IsOptional() @IsBoolean() enableOperationalAlerts?: boolean;
-  @IsOptional() @IsBoolean() enableSoundAlerts?: boolean;
-  @IsOptional() @IsBoolean() enableBrowserNotifications?: boolean;
+  @Omittable() @IsBoolean() enableOperationalAlerts?: boolean;
+  @Omittable() @IsBoolean() enableSoundAlerts?: boolean;
+  @Omittable() @IsBoolean() enableBrowserNotifications?: boolean;
 
   // Segurança
-  @IsOptional() @IsInt() @Min(0) @Max(1440) sessionTimeoutMinutes?: number;
-  @IsOptional() @IsBoolean() requireStrongPassword?: boolean;
+  @Omittable() @IsInt() @Min(0) @Max(1440) sessionTimeoutMinutes?: number;
+  @Omittable() @IsBoolean() requireStrongPassword?: boolean;
 
   // Personalização — hex #rrggbb, ou null para voltar ao coral padrão.
   @IsOptional()

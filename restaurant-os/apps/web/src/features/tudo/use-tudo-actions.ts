@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -14,6 +14,7 @@ import {
 import { orderAmendApi } from "../../lib/order-amend-client";
 import { operatorErrorMessage, serverErrorCode } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
+import { invalidateOperationalQuery } from "../../realtime/operational-query-refresh";
 import { tudoDeliveryApi } from "./tudo-client";
 import { createTudoCollectKeys } from "./tudo-collect";
 import { ticketLane, type TudoCard, type TudoPartner } from "./tudo-model";
@@ -53,6 +54,28 @@ const OK_HOLD_MS = 2_400;
 const ERROR_HOLD_MS = 8_000;
 /** Aviso que pede uma acao (ex.: entrega sem corrida) fica mais tempo. */
 const WARN_HOLD_MS = 30_000;
+
+/** O que a releitura viu: `throttledMs` > 0 quando o servidor respondeu 429 (o teto de leituras). */
+export type TudoRefreshResult = { throttledMs: number };
+
+/** As consultas que a releitura dos pedidos toca. */
+const ORDER_QUERY_KEYS: ReadonlyArray<readonly string[]> = [["orders"], ["channel-orders"], ["tables"]];
+/** O 429 sem Retry-After: o recuo minimo. */
+const THROTTLE_FLOOR_MS = 10_000;
+
+/** O 429 que as consultas de pedidos receberam desde `since`: quanto recuar (0 sem 429). */
+function throttledSince(queryClient: QueryClient, since: number): number {
+  let wait = 0;
+  for (const queryKey of ORDER_QUERY_KEYS) {
+    for (const query of queryClient.getQueryCache().findAll({ queryKey })) {
+      const { error, errorUpdatedAt } = query.state;
+      if (!error || errorUpdatedAt < since || (error as { status?: unknown }).status !== 429) continue;
+      const seconds = (error as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+      wait = Math.max(wait, typeof seconds === "number" && seconds > 0 ? seconds * 1000 : THROTTLE_FLOOR_MS);
+    }
+  }
+  return wait;
+}
 
 export function useTudoActions(input: {
   token: string | null;
@@ -95,6 +118,7 @@ export function useTudoActions(input: {
   /**
    * A frase no elemento. `holdMs` troca a duracao padrao do tom: o pronto
    * pelo tempo escreve o +5 por 1,4 s + 2,4 s e o resultado do lote por 8 s.
+   * Zero (ou menos) vale o padrao do tom: nunca apaga no ciclo seguinte (R2-4).
    */
   const say = useCallback(
     (key: string, tone: TudoFeedback["tone"], text: string, holdMs?: number) => {
@@ -117,8 +141,13 @@ export function useTudoActions(input: {
               return next;
             });
           },
-          holdMs ??
-            (tone === "ok" ? OK_HOLD_MS : tone === "warn" ? WARN_HOLD_MS : ERROR_HOLD_MS),
+          holdMs !== undefined && holdMs > 0
+            ? holdMs
+            : tone === "ok"
+              ? OK_HOLD_MS
+              : tone === "warn"
+                ? WARN_HOLD_MS
+                : ERROR_HOLD_MS,
         ),
       );
     },
@@ -211,20 +240,34 @@ export function useTudoActions(input: {
     [queryClient],
   );
 
-  /** Rele o que a acao pode ter mudado. O tempo real repete; nada se perde. */
+  /**
+   * Rele o que a acao pode ter mudado. O tempo real repete; nada se perde.
+   *
+   * Os pedidos vao pela releitura operacional, como os eventos do tempo real:
+   * a leitura em voo termina e vale UMA depois dela, em vez de cancelar e
+   * pedir outra a cada gesto (no pico isso estourava o teto do GET /orders,
+   * H5a-1). O 429 que as consultas de pedidos receberem volta em `throttledMs`.
+   */
   const refresh = useCallback(
-    async (scope: { orders?: boolean; delivery?: boolean; cash?: boolean; inbox?: boolean }) => {
+    async (scope: {
+      orders?: boolean;
+      delivery?: boolean;
+      cash?: boolean;
+      inbox?: boolean;
+    }): Promise<TudoRefreshResult> => {
+      const since = Date.now();
       const tasks: Array<Promise<unknown>> = [];
       if (scope.orders) {
-        tasks.push(queryClient.invalidateQueries({ queryKey: ["orders"] }));
-        tasks.push(queryClient.invalidateQueries({ queryKey: ["channel-orders"] }));
-        tasks.push(queryClient.invalidateQueries({ queryKey: ["tables"] }));
+        for (const queryKey of ORDER_QUERY_KEYS) {
+          tasks.push(invalidateOperationalQuery(queryClient, { queryKey }));
+        }
       }
       if (scope.inbox) tasks.push(queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] }));
       if (scope.delivery) tasks.push(invalidateDeliveryQueries(queryClient));
       if (scope.cash) tasks.push(queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }));
       await Promise.allSettled(tasks);
       if (scope.orders && onRefreshOperation) void onRefreshOperation();
+      return { throttledMs: scope.orders ? throttledSince(queryClient, since) : 0 };
     },
     [onRefreshOperation, queryClient],
   );

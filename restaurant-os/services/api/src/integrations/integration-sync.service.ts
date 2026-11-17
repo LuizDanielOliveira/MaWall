@@ -96,6 +96,10 @@ import {
 } from './provider-command-journal';
 import { claimCatalogCommands } from './catalog-command-claim';
 import {
+  PARTNER_SIGNAL_COMMAND_TYPES,
+  partnerSignalHeld,
+} from './provider-command-enqueue';
+import {
   expireCatalogClaims,
   reconcileCatalogCommands,
   recordCatalogAcceptance,
@@ -3762,6 +3766,14 @@ type MaterializedRecord = {
 export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
 
 /**
+ * De quanto em quanto o escoamento confere de novo o aviso ao parceiro
+ * segurado por cancelamento aberto (trava 3 na saida, `partnerSignalHeld`).
+ * Curto: com a negativa, o entregador e o cliente esperam no maximo isso a
+ * mais que o ciclo de sempre.
+ */
+export const PARTNER_SIGNAL_HOLD_RECHECK_MS = 15_000;
+
+/**
  * Voz do funil de comandos fora de uma instancia Nest: `drainProviderCommands`
  * e funcao exportada (os specs a chamam direto), entao o logger vive no
  * modulo, nao num service.
@@ -3967,6 +3979,47 @@ async function claimOrderProgressCommand(
       });
       if (!resent) return false;
       settled.push(predecessor.id);
+    }
+    // TRAVA 3 NA SAIDA (16/11/2026, H1-1 e H2-5): o cancelamento aberto que
+    // chegou depois da fila segura aqui o aviso ao parceiro (readyToPickup e
+    // despacho), na hora de sair. Segurado nao e falha: a linha fica PENDING,
+    // sem gastar tentativa, e sai da eleicao por um intervalo curto (avisos
+    // segurados nao ocupam a pagina dos outros pedidos). A negativa do
+    // cliente solta; o CAN do parceiro a abandona
+    // (`reconcileJournalFromPartnerStatus`).
+    if (
+      PARTNER_SIGNAL_COMMAND_TYPES.includes(selected.type) &&
+      (await partnerSignalHeld(
+        tx,
+        { tenantId, branchId: selected.branchId },
+        selected,
+        now,
+      ))
+    ) {
+      await tx.providerCommandJournal.updateMany({
+        where: {
+          tenantId,
+          branchId: selected.branchId,
+          connectionId: selected.connectionId,
+          id: selected.id,
+          status: ProviderCommandStatus.PENDING,
+          attempts: selected.attempts,
+        },
+        data: {
+          nextAttemptAt: new Date(
+            now.getTime() + PARTNER_SIGNAL_HOLD_RECHECK_MS,
+          ),
+        },
+      });
+      providerCommandDrainLogger.log(
+        JSON.stringify({
+          event: 'provider_command_held_by_cancellation',
+          type: selected.type,
+          commandId: selected.id,
+          connectionId: selected.connectionId,
+        }),
+      );
+      return false;
     }
     const claimed = await tx.providerCommandJournal.updateMany({
       where: {

@@ -8,6 +8,7 @@ import {
   OrderItemStatus,
   OrderOrigin,
   OrderStatus,
+  Prisma,
   ProductType,
   ProviderCommandStatus,
   ProviderCommandType,
@@ -19,6 +20,7 @@ import type { AddressSearchService } from '../delivery/address-search.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { AdapterRegistryService } from './adapter-registry.service';
+import { DENY_CONSUMER_CANCELLATION_COMMAND } from './channel-consumer-cancellation';
 import {
   autoAcceptEnabled,
   ChannelOrderReviewService,
@@ -163,6 +165,10 @@ interface AwaitingDbRow {
   } | null;
 }
 
+/**
+ * Uma escrita no diario: `create` e a linha que ela gravou (o `create` do
+ * upsert ou a linha do `data` do createMany).
+ */
 interface CommandUpsertArgs {
   create: {
     type: ProviderCommandType;
@@ -172,8 +178,65 @@ interface CommandUpsertArgs {
     abandonReason?: string;
     [key: string]: unknown;
   };
-  update: Record<string, unknown>;
+  update?: Record<string, unknown>;
+  skipDuplicates?: boolean;
   [key: string]: unknown;
+}
+
+/**
+ * O diario com a chave unica (connectionId, idempotencyKey), como o banco
+ * (H1-2 e H1-3, 16/11/2026): duas escritas na mesma chave guardam UMA linha.
+ *
+ * - `upsert` e o do Prisma com `update: {}`, que nao vira `ON CONFLICT`: um
+ *   SELECT e depois um INSERT. O outro toque anda entre as duas idas, e o
+ *   INSERT do segundo estoura P2002 (medido na conta de teste: [202, 500]).
+ * - `createMany` com `skipDuplicates` e o `INSERT ... ON CONFLICT DO
+ *   NOTHING`: uma ida so; a chave que ja existe devolve `count: 0`.
+ */
+function journalWithUniqueKey(commands: CommandUpsertArgs[]) {
+  const keyOf = (row: Record<string, unknown>) =>
+    `${String(row.connectionId)}:${String(row.idempotencyKey)}`;
+  const taken = (key: string) =>
+    commands.some((command) => keyOf(command.create) === key);
+  const uniqueViolation = () =>
+    new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed on the fields: (`connectionId`,`idempotencyKey`)',
+      { code: 'P2002', clientVersion: 'teste' },
+    );
+  // A outra transacao anda entre a ida ao banco e a volta.
+  const otherTurn = () =>
+    new Promise<void>((resolve) => setImmediate(() => resolve()));
+  return {
+    upsert: jest.fn(
+      async (args: CommandUpsertArgs): Promise<Record<string, unknown>> => {
+        const key = keyOf(args.create);
+        const found = commands.find((command) => keyOf(command.create) === key);
+        await otherTurn();
+        if (found) return found.create;
+        if (taken(key)) throw uniqueViolation();
+        commands.push(args);
+        return args.create;
+      },
+    ),
+    createMany: jest.fn(
+      async (args: {
+        data: Array<CommandUpsertArgs['create']>;
+        skipDuplicates?: boolean;
+      }): Promise<{ count: number }> => {
+        await otherTurn();
+        let count = 0;
+        for (const row of args.data) {
+          if (taken(keyOf(row))) {
+            if (!args.skipDuplicates) throw uniqueViolation();
+            continue;
+          }
+          commands.push({ create: row, skipDuplicates: args.skipDuplicates });
+          count += 1;
+        }
+        return { count };
+      },
+    ),
+  };
 }
 
 interface DisputeUpdateArgs {
@@ -688,12 +751,7 @@ function buildHarness(
       }),
     },
     providerCommandJournal: {
-      upsert: jest.fn(
-        (args: CommandUpsertArgs): Promise<Record<string, unknown>> => {
-          commands.push(args);
-          return Promise.resolve(args.create);
-        },
-      ),
+      ...journalWithUniqueKey(commands),
       // Quantos REQUEST_CANCELLATION ja existem para o alvo: decide o
       // `attemptEpoch` do proximo (pedido reaberto e cancelado de novo).
       count: jest.fn(() =>
@@ -1197,9 +1255,9 @@ describe('ChannelOrderReviewService', () => {
         sequence.push('grava');
         return Promise.resolve({ count: 1 });
       });
-      h.tx.providerCommandJournal.upsert.mockImplementation(() => {
+      h.tx.providerCommandJournal.createMany.mockImplementation(() => {
         sequence.push('confirma-no-parceiro');
-        return Promise.resolve({});
+        return Promise.resolve({ count: 1 });
       });
 
       await h.service.accept(USER, 'order-1');
@@ -1402,8 +1460,9 @@ describe('ChannelOrderReviewService', () => {
       expect(first.commands[0].create.idempotencyKey).toBe(
         second.commands[0].create.idempotencyKey,
       );
-      // `update: {}` — reenfileirar confirmaria de novo um pedido ja aceito.
-      expect(first.commands[0].update).toEqual({});
+      // `ON CONFLICT DO NOTHING` — reenfileirar confirmaria de novo um pedido
+      // ja aceito.
+      expect(first.commands[0].skipDuplicates).toBe(true);
     });
   });
 
@@ -3868,13 +3927,15 @@ describe('readyToPickup (avisar que esta pronto)', () => {
     },
   );
 
+  // H4a-4 (16/11/2026): "enfileirado" so com aviso na fila. Ja valeu: o 202
+  // diz `enqueued: false`, e a trilha nao ganha linha em nome de quem tocou.
   it.each([
-    ProviderCommandStatus.PENDING,
-    ProviderCommandStatus.IN_FLIGHT,
-    ProviderCommandStatus.SUCCEEDED,
+    [ProviderCommandStatus.PENDING, true],
+    [ProviderCommandStatus.IN_FLIGHT, true],
+    [ProviderCommandStatus.SUCCEEDED, false],
   ])(
-    'a ultima linha %s: nenhuma linha nova (ja na fila ou ja valeu)',
-    async (status) => {
+    'a ultima linha %s: nenhuma linha nova (ja na fila ou ja valeu), enqueued %s',
+    async (status, enqueued) => {
       const h = buildHarness(
         channelOrder({
           status: OrderStatus.READY,
@@ -3884,12 +3945,74 @@ describe('readyToPickup (avisar que esta pronto)', () => {
         { readySignalJournal: [journalRow(status, 30)] },
       );
       await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-        enqueued: true,
+        enqueued,
         resent: false,
       });
       expect(h.commands).toHaveLength(0);
+      expect(h.audits).toHaveLength(0);
     },
   );
+
+  /**
+   * DOIS APARELHOS NO "AVISAR O iFOOD" AO MESMO TEMPO (H1-2 e H1-3,
+   * 16/11/2026). Medido na conta de teste: [202 resent=true, 500] no reenvio
+   * depois da recusa e [202, 500] no primeiro aviso, com P2002 na chave do
+   * diario; com quatro toques, duas respostas diziam `resent: true` para UMA
+   * linha nova, e a trilha tinha uma linha por toque. Agora todos respondem
+   * 202, o diario guarda uma linha, so quem a gravou diz reenvio e a trilha
+   * tem uma linha por aviso que de fato entrou no diario.
+   */
+  const readyTrail = (h: ReturnType<typeof buildHarness>) =>
+    h.audits.filter(
+      (entry) => entry.action === 'channel_order.ready_to_pickup',
+    );
+
+  it.each([2, 4])(
+    'reenvio depois da recusa com %i toques ao mesmo tempo: todos 202, UMA linha nova e um so diz reenvio',
+    async (taps) => {
+      const h = buildHarness(
+        channelOrder({
+          status: OrderStatus.READY,
+          channel: 'DELIVERY',
+          channelLink: courierLink,
+        }),
+        {
+          readySignalJournal: [journalRow(ProviderCommandStatus.REJECTED, 30)],
+        },
+      );
+      const results = await Promise.all(
+        Array.from({ length: taps }, () =>
+          h.service.notifyReady(USER, 'order-1'),
+        ),
+      );
+      expect(results.every((result) => result.enqueued === true)).toBe(true);
+      expect(results.filter((result) => result.resent === true)).toHaveLength(
+        1,
+      );
+      expect(h.commands).toHaveLength(1);
+      expect(h.commands[0].create.idempotencyKey).toBe(readyKey(1));
+      expect(readyTrail(h)).toHaveLength(1);
+      expect(readyTrail(h)[0].metadata).toEqual({ resent: true });
+    },
+  );
+
+  it('primeiro aviso em dois aparelhos ao mesmo tempo (sem linha ainda): os dois 202 e UMA linha', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
+    );
+    const results = await Promise.all([
+      h.service.notifyReady(USER, 'order-1'),
+      h.service.notifyReady(USER, 'order-1'),
+    ]);
+    expect(results).toEqual([
+      { enqueued: true, resent: false },
+      { enqueued: true, resent: false },
+    ]);
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.idempotencyKey).toBe(readyKey());
+    expect(readyTrail(h)).toHaveLength(1);
+    expect(readyTrail(h)[0]).not.toHaveProperty('metadata');
+  });
 
   it.each(['RTP', 'READY_TO_PICKUP', 'READY'])(
     'o parceiro ja publicou %s: nada (sem linha e sem reenvio)',
@@ -3905,12 +4028,45 @@ describe('readyToPickup (avisar que esta pronto)', () => {
         },
       );
       await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-        enqueued: true,
+        enqueued: false,
         resent: false,
       });
       expect(h.commands).toHaveLength(0);
+      expect(h.audits).toHaveLength(0);
     },
   );
+
+  /**
+   * H4a-4 (16/11/2026, medido na conta de teste): a varredura ja tinha
+   * mandado o readyToPickup (SUCCEEDED, vinculo READY) e garcom, bar e
+   * gerente tocaram "Avisar o iFood": 3 respostas `{ enqueued: true }` e 3
+   * linhas `channel_order.ready_to_pickup` na trilha, em nome de quem tocou,
+   * com 1 readyToPickup so no falso. Nenhum toque enfileira, nenhum diz que
+   * enfileirou, e a trilha fica vazia.
+   */
+  it('parceiro ja avisado pela varredura: tres papeis tocam Avisar, nenhum 202 diz enfileirado e a trilha fica vazia', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.READY,
+        channel: 'TAKEAWAY',
+        channelLink: { ...LINK, externalStatus: 'READY' },
+      }),
+      {
+        readySignalJournal: [journalRow(ProviderCommandStatus.SUCCEEDED, 30)],
+      },
+    );
+    const results = [];
+    for (const sub of ['garcom-1', 'bar-1', 'gerente-1']) {
+      results.push(await h.service.notifyReady({ ...USER, sub }, 'order-1'));
+    }
+    expect(results).toEqual([
+      { enqueued: false, resent: false },
+      { enqueued: false, resent: false },
+      { enqueued: false, resent: false },
+    ]);
+    expect(h.commands).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
 
   it('canal sem readyToPickup no parceiro (ex.: COUNTER): 409, nada enfileirado', async () => {
     const h = buildHarness(
@@ -4168,6 +4324,140 @@ describe('cancelamento pedido pelo CLIENTE (decideConsumerCancellation)', () => 
       h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
     ).rejects.toMatchObject({
       response: { state: 'DENIED' },
+    });
+  });
+
+  /**
+   * H2-1 (16/11/2026): a 99Food reenvia o orderCancelApply com o MESMO
+   * apply_id a cada 2 minutos. O lembrete de um pedido ja negado nao reabre
+   * o card, e um pedido NOVO do cliente (apply_id novo) ganha uma resposta
+   * de verdade: a chave do diario e por tipo e pedido, e sem o epoch a
+   * segunda negativa respondia 202 sem gravar linha nem chamar a 99Food.
+   */
+  const APPLY = {
+    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+    at: '2026-11-16T15:38:08.000Z',
+    metadata: { CANCEL_REASON: 'Cliente desistiu', CANCEL_CODE: '711195' },
+  };
+  const denySent = {
+    id: 'cmd-deny-1',
+    type: 'DENY_CONSUMER_CANCELLATION',
+    status: 'SUCCEEDED',
+    createdAt: new Date('2026-11-16T15:38:09.591Z'),
+    lastError: null,
+    abandonReason: null,
+  };
+  const consumerDenyKey = (attemptEpoch?: number) =>
+    deriveCommandIdempotencyKey({
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      externalId: 'ext-1',
+      type: DENY_CONSUMER_CANCELLATION_COMMAND,
+      ...(attemptEpoch ? { attemptEpoch } : {}),
+    });
+
+  it('H2-1: o lembrete (mesmo apply_id) depois da negativa nao reabre: 409 e nada enfileirado', async () => {
+    const h = buildHarness(
+      requestedOrder([APPLY, { ...APPLY, at: '2026-11-16T15:38:14.000Z' }]),
+      { consumerDecisions: [denySent] },
+    );
+    const logistics = await h.service.logistics(USER, 'order-1');
+    expect(logistics.consumerCancellation).toMatchObject({
+      state: 'DECISION_SENT',
+      decision: 'DENY',
+      requestedAt: APPLY.at,
+      canDecide: false,
+    });
+    await expect(
+      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'CHANNEL_CONSUMER_CANCELLATION_ALREADY_DECIDED',
+        state: 'DECISION_SENT',
+      },
+    });
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('H2-1: pedido NOVO (apply_id novo) depois da negativa: a nova negativa ganha chave nova no diario', async () => {
+    const h = buildHarness(
+      requestedOrder([
+        APPLY,
+        {
+          ...APPLY,
+          at: '2026-11-16T15:38:14.000Z',
+          metadata: { ...APPLY.metadata, CANCEL_CODE: '711196' },
+        },
+      ]),
+      { consumerDecisions: [denySent] },
+    );
+    await expect(
+      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
+    ).resolves.toEqual({ enqueued: true, decision: 'DENY' });
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe('DENY_CONSUMER_CANCELLATION');
+    expect(h.commands[0].create.payload).toMatchObject({
+      consumerCode: '711196',
+      consumerRequestedAt: '2026-11-16T15:38:14.000Z',
+    });
+    const key = h.commands[0].create.idempotencyKey;
+    expect(key === consumerDenyKey(1)).toBe(true);
+    expect(key === consumerDenyKey()).toBe(false);
+  });
+
+  it('H2-1: a primeira resposta ao primeiro pedido segue com a chave de sempre (epoch 0)', async () => {
+    const h = buildHarness(requestedOrder([APPLY]));
+    await h.service.decideConsumerCancellation(USER, 'order-1', 'DENY');
+    expect(h.commands[0].create.idempotencyKey === consumerDenyKey()).toBe(
+      true,
+    );
+  });
+
+  /**
+   * H2-2 (16/11/2026), o iFood: o parceiro publicou o DENIED e o cliente
+   * pediu DE NOVO (o iFood repete o codigo do motivo). Medido na conta de
+   * teste: o segundo Negar respondia 202 sem linha nova, o iFood falso ouviu
+   * um denyCancellation so e o pronto ficou HELD. A negativa nova ganha o
+   * epoch 1, e dois aparelhos negando juntos guardam UMA linha, sem 500.
+   */
+  it('H2-2: iFood, segundo pedido depois do DENIED publicado: o Negar grava linha nova, e dois toques juntos guardam UMA', async () => {
+    const h = buildHarness(
+      requestedOrder([
+        REQUESTED,
+        {
+          fullCode: 'CONSUMER_CANCELLATION_DENIED',
+          at: '2026-08-22T12:03:00.000Z',
+        },
+        { ...REQUESTED, at: '2026-08-22T12:10:00.000Z' },
+      ]),
+      {
+        consumerDecisions: [
+          {
+            id: 'cmd-1',
+            type: 'DENY_CONSUMER_CANCELLATION',
+            status: 'SUCCEEDED',
+            createdAt: new Date('2026-08-22T12:01:00.000Z'),
+            lastError: null,
+            abandonReason: null,
+          },
+        ],
+      },
+    );
+    const results = await Promise.all([
+      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
+      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
+    ]);
+    expect(results).toEqual([
+      { enqueued: true, decision: 'DENY' },
+      { enqueued: true, decision: 'DENY' },
+    ]);
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.idempotencyKey === consumerDenyKey(1)).toBe(
+      true,
+    );
+    expect(h.commands[0].create.payload).toMatchObject({
+      consumerRequestedAt: '2026-08-22T12:10:00.000Z',
+      consumerCode: '902',
     });
   });
 
@@ -4541,6 +4831,98 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
       expect(h.commands).toHaveLength(0);
     },
   );
+
+  /**
+   * TRAVA 3 NO DESPACHO (H2-5 da conta de teste local, 16/11/2026): com o
+   * pedido de cancelamento do cliente aberto, o despacho respondia 202 e a
+   * 99Food falsa recebia o /order/ready (que na 99Food e a saida) com o
+   * cancelamento PENDING; o iFood falso recebia o dispatch com o CCR aberto.
+   * Nada avisa o parceiro com cancelamento aberto: responder antes.
+   */
+  const dispatchRequested = {
+    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+    at: '2026-11-16T13:10:00.000Z',
+  };
+
+  it.each([OrderOrigin.IFOOD, OrderOrigin.NINETYNINE_FOOD])(
+    '%s: o cliente pediu cancelamento: 409 CHANNEL_DISPATCH_CANCEL_PENDING, nada no diario',
+    async (origin) => {
+      const h = buildHarness(
+        channelOrder({
+          status: OrderStatus.READY,
+          channel: 'DELIVERY',
+          origin,
+          channelLink: {
+            ...LINK,
+            externalStatus: 'CONFIRMED',
+            logisticsEvents: [dispatchRequested],
+          },
+        }),
+      );
+      await expect(
+        h.service.notifyDispatched(USER, 'order-1'),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'CHANNEL_DISPATCH_CANCEL_PENDING',
+          message: 'Há pedido de cancelamento: responda antes de despachar.',
+        },
+      });
+      expect(h.commands).toHaveLength(0);
+      expect(h.audits).toHaveLength(0);
+    },
+  );
+
+  it.each([ProviderCommandStatus.PENDING, ProviderCommandStatus.IN_FLIGHT])(
+    'nosso REQUEST_CANCELLATION %s: 409 CHANNEL_DISPATCH_CANCEL_PENDING',
+    async (status) => {
+      const h = buildHarness(
+        channelOrder({ status: OrderStatus.READY, channel: 'DELIVERY' }),
+        {
+          readySignalJournal: [
+            {
+              id: 'cmd-cancelamento',
+              type: ProviderCommandType.REQUEST_CANCELLATION,
+              status,
+              createdAt: new Date('2026-11-16T13:10:00.000Z'),
+              lastError: null,
+              abandonReason: null,
+            },
+          ],
+        },
+      );
+      await expect(
+        h.service.notifyDispatched(USER, 'order-1'),
+      ).rejects.toMatchObject({
+        response: { code: 'CHANNEL_DISPATCH_CANCEL_PENDING' },
+      });
+      expect(h.commands).toHaveLength(0);
+    },
+  );
+
+  it('o pedido do cliente NEGADO pelo parceiro solta o despacho', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.READY,
+        channel: 'DELIVERY',
+        channelLink: {
+          ...LINK,
+          externalStatus: 'CONFIRMED',
+          logisticsEvents: [
+            dispatchRequested,
+            {
+              fullCode: 'CONSUMER_CANCELLATION_DENIED',
+              at: '2026-11-16T13:12:00.000Z',
+            },
+          ],
+        },
+      }),
+    );
+    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.DISPATCH_ORDER);
+  });
 });
 
 describe('fila de aceite (listAwaiting) com agendamento', () => {
@@ -4796,9 +5178,9 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
       sequence.push('grava');
       return Promise.resolve({ count: 1 });
     });
-    h.tx.providerCommandJournal.upsert.mockImplementation(() => {
+    h.tx.providerCommandJournal.createMany.mockImplementation(() => {
       sequence.push('confirma-no-parceiro');
-      return Promise.resolve({});
+      return Promise.resolve({ count: 1 });
     });
 
     await h.service.acceptAutomatic(SCOPE);
@@ -5020,7 +5402,7 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
     expect(automatico.commands[0].create.idempotencyKey).toBe(
       humano.commands[0].create.idempotencyKey,
     );
-    expect(automatico.commands[0].update).toEqual({});
+    expect(automatico.commands[0].skipDuplicates).toBe(true);
   });
 });
 

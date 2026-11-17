@@ -16,16 +16,15 @@ import { CHANNEL_LEFT_KITCHEN_STATUSES } from './channel-left-kitchen';
 import {
   ACCEPT_CONSUMER_CANCELLATION_COMMAND,
   DENY_CONSUMER_CANCELLATION_COMMAND,
+  loadConsumerCancellationCommands,
   resolveConsumerCancellation,
   storedLogisticsTimeline,
   type ChannelConsumerCancellation,
   type ConsumerCancellationCommandRow,
 } from './channel-consumer-cancellation';
 import { preparationStartsInFuture } from './channel-order-materializer';
-import {
-  resolveAuthority,
-  type AuthorityPolicyInput,
-} from './integration-authority';
+import type { AuthorityPolicyInput } from './integration-authority';
+import { resolveKillSwitch } from './integration-kill-switch';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
 
 /**
@@ -42,8 +41,8 @@ import { deriveCommandIdempotencyKey } from './provider-command-journal';
  *
  * Duas pecas moram aqui:
  *
- * - `enqueueProviderCommandWithin`: a escrita no diario, identica a de antes
- *   (o servico de revisao delega para ela).
+ * - `enqueueProviderCommandWithin`: a escrita no diario (o servico de revisao
+ *   delega para ela), com `ON CONFLICT DO NOTHING` desde 16/11/2026.
  * - `readySignalPlan`: a UNICA resposta para "este pronto avisa o parceiro, e
  *   como?". O confirmar do pronto e o "Avisar o iFood" manual leem a mesma
  *   tabela, e por isso a tela, o botao e o servidor nunca discordam.
@@ -65,8 +64,8 @@ export type EnqueueProviderCommandOptions = {
    */
   disposition?: { abandonReason: string };
   /**
-   * RECOMECO deliberado (ver `deriveCommandIdempotencyKey`). Com epoch 0 o
-   * upsert encontraria a linha antiga e nao enfileiraria nada.
+   * RECOMECO deliberado (ver `deriveCommandIdempotencyKey`). Com epoch 0 a
+   * escrita encontraria a linha antiga e nao enfileiraria nada.
    */
   attemptEpoch?: number;
   /** Quem pediu, para o diario. Padrao: a revisao de canal, como antes. */
@@ -82,20 +81,29 @@ type EnqueueDb = Pick<
 
 /**
  * Escreve a intencao no diario de comandos, na transacao de quem chama.
+ * Devolve se ESTA chamada gravou a linha.
  *
- * Upsert com `update: {}`: a linha que ja existe (mesma chave) NAO reabre.
- * Reenfileirar confirmaria de novo um pedido que o parceiro ja aceitou. O
- * reenvio deliberado usa `attemptEpoch`, que muda a chave.
+ * A linha que ja existe (mesma chave) NAO reabre: reenfileirar confirmaria de
+ * novo um pedido que o parceiro ja aceitou. O reenvio deliberado usa
+ * `attemptEpoch`, que muda a chave.
+ *
+ * `INSERT ... ON CONFLICT DO NOTHING` (`createMany` com `skipDuplicates`), e
+ * nao upsert (H1-2 e H1-3, 16/11/2026). O upsert do Prisma com `update: {}`
+ * nao vira `ON CONFLICT` no banco: e um SELECT e depois um INSERT. Dois
+ * aparelhos tocando "Avisar o iFood" juntos liam "nao existe" e o INSERT do
+ * segundo estourava P2002 na chave unica (medido: [202, 500]). O
+ * `ON CONFLICT` espera a outra transacao e, com a linha ja gravada, nao faz
+ * nada: `count` 0, sem erro, e quem chama sabe que nao foi ele quem gravou.
  */
 export async function enqueueProviderCommandWithin(
   tx: EnqueueDb,
   link: ProviderCommandLink | null,
   type: ProviderCommandType,
   options: EnqueueProviderCommandOptions = {},
-): Promise<void> {
+): Promise<boolean> {
   // Pedido de canal sem vinculo nao tem para quem mandar comando. Acontece
   // com pedido reclassificado a mao; seguir sem enfileirar e correto.
-  if (!link) return;
+  if (!link) return false;
 
   const scope = await tx.integrationConnection.findUniqueOrThrow({
     where: { id: link.connectionId },
@@ -129,35 +137,32 @@ export async function enqueueProviderCommandWithin(
     type,
     ...(options.attemptEpoch ? { attemptEpoch: options.attemptEpoch } : {}),
   });
-  await tx.providerCommandJournal.upsert({
-    where: {
-      connectionId_idempotencyKey: {
+  const written = await tx.providerCommandJournal.createMany({
+    data: [
+      {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
         connectionId: link.connectionId,
+        merchantRef: link.merchantRef,
+        externalId: link.externalId,
+        type,
         idempotencyKey,
+        payload: options.payload as Prisma.InputJsonValue,
+        requestedBy: options.requestedBy ?? 'revisao-de-canal',
+        executionRevision: source?.executionRevision,
+        ...(options.disposition
+          ? {
+              status: ProviderCommandStatus.ABANDONED,
+              abandonReason: options.disposition.abandonReason,
+            }
+          : {}),
       },
-    },
-    create: {
-      tenantId: scope.tenantId,
-      branchId: scope.branchId,
-      connectionId: link.connectionId,
-      merchantRef: link.merchantRef,
-      externalId: link.externalId,
-      type,
-      idempotencyKey,
-      payload: options.payload as Prisma.InputJsonValue,
-      requestedBy: options.requestedBy ?? 'revisao-de-canal',
-      executionRevision: source?.executionRevision,
-      ...(options.disposition
-        ? {
-            status: ProviderCommandStatus.ABANDONED,
-            abandonReason: options.disposition.abandonReason,
-          }
-        : {}),
-    },
-    // Ja existe: nao reabre. Reenfileirar confirmaria de novo um pedido que o
-    // parceiro ja aceitou.
-    update: {},
+    ],
+    // Ja existe (connectionId, idempotencyKey): nao reabre e nao estoura.
+    // Reenfileirar confirmaria de novo um pedido que o parceiro ja aceitou.
+    skipDuplicates: true,
   });
+  return written.count > 0;
 }
 
 // ===== O aviso de pronto ao parceiro =========================================
@@ -294,7 +299,10 @@ export type ReadySignalFacts = {
   cancellationRequestOpen: boolean;
   /** Algum ACCEPT_ORDER fora de SUCCEEDED (o parceiro ainda nao confirmou). */
   acceptPending: boolean;
-  /** A matriz da conexao deixa mandar comando ao parceiro. */
+  /**
+   * A conexao esta viva (ACTIVE ou DEGRADED) e a matriz deixa mandar comando
+   * ao parceiro: o kill switch do escoamento (`resolveKillSwitch`).
+   */
   mayCommandProvider: boolean;
   /** As linhas READY_TO_PICKUP do vinculo, da mais nova para a mais velha. */
   readyCommands: ReadonlyArray<{ status: ProviderCommandStatus }>;
@@ -327,9 +335,10 @@ export type ReadySignalDecision = {
  * 6. Entrega com entregador da 99Food: `MANUAL`, NUNCA comando daqui (o que
  *    a 99Food faz com o aviso na entrega dela nao foi medido).
  * 7. iFood com entregador do iFood, pedido PRONTO nesta transacao, preparo
- *    ja liberado, comando permitido pela matriz, aceite confirmado no
- *    parceiro e quem tocou com `order.notify_ready`: `IFOOD_COURIER_QUEUED`,
- *    com o passo do diario de `readyCommandStep`.
+ *    ja liberado, conexao viva e comando permitido pela matriz (o kill
+ *    switch do escoamento), aceite confirmado no parceiro e quem tocou com
+ *    `order.notify_ready`: `IFOOD_COURIER_QUEUED`, com o passo do diario de
+ *    `readyCommandStep`.
  * 8. A linha 7 sem alguma condicao: `MANUAL`.
  */
 export function planReadySignal(
@@ -430,6 +439,7 @@ export async function loadReadySignalFacts(
           logisticsEvents: true,
           connection: {
             select: {
+              status: true,
               authorityPolicies: {
                 where: { entityType: IntegrationEntityType.ORDER },
                 take: 1,
@@ -519,9 +529,102 @@ export async function loadReadySignalFacts(
     acceptPending: ofType(ProviderCommandType.ACCEPT_ORDER).some(
       (row) => row.status !== ProviderCommandStatus.SUCCEEDED,
     ),
-    mayCommandProvider: resolveAuthority(policy).mayCommandProvider,
+    // A MESMA decisao do escoamento (kill switch, COMMAND_PROVIDER): conexao
+    // viva E matriz concedendo. So a matriz prometia o entregador com a
+    // conexao pausada, e a linha represada saia sozinha ao reativar (H2-3).
+    mayCommandProvider: resolveKillSwitch(
+      { status: stored.connection?.status ?? null, policy },
+      'COMMAND_PROVIDER',
+    ).allowed,
     readyCommands: ofType(ProviderCommandType.READY_TO_PICKUP),
   };
+}
+
+/**
+ * Os comandos que AVISAM o parceiro que a comida esta pronta ou saiu: o
+ * readyToPickup e o despacho (na 99Food, os dois sao o mesmo
+ * `/v1/order/order/ready`).
+ */
+export const PARTNER_SIGNAL_COMMAND_TYPES: readonly ProviderCommandType[] = [
+  ProviderCommandType.READY_TO_PICKUP,
+  ProviderCommandType.DISPATCH_ORDER,
+];
+
+type PartnerSignalHoldDb = Pick<
+  Prisma.TransactionClient,
+  'providerCommandJournal' | 'channelOrderLink'
+>;
+
+/**
+ * A TRAVA 3 NA SAIDA (16/11/2026, H1-1 e H2-5 da conta de teste local).
+ *
+ * O confirmar, o botao e as varreduras conferem o cancelamento na hora de
+ * ENFILEIRAR. Entre a fila e o envio passam de 1 a 5 s (medido), e o pedido
+ * de cancelamento do cliente que o polling grava nesse meio saia junto: 5 de
+ * 5 readyToPickup chegaram ao iFood falso de 85 a 202 ms DEPOIS de a API
+ * gravar o CONSUMER_CANCELLATION_REQUESTED. Por isso o escoamento pergunta de
+ * novo, na transacao do claim, antes de cada aviso ao parceiro.
+ *
+ * A mesma regra de `readySignalHeld`, lida pela chave do pedido externo (o
+ * escoamento nao conhece o pedido local): REQUEST_CANCELLATION nosso em
+ * PENDING ou IN_FLIGHT, ou o pedido do cliente ainda nao negado
+ * (`consumerCancellationHoldsReady`); a negativa da loja so solta depois de
+ * entregue ao parceiro (SUCCEEDED). As leituras levam conta e filial; a
+ * linha do tempo so volta quando tem um pedido do cliente (`array_contains`,
+ * no banco), e so entao as decisoes da loja sao lidas.
+ */
+export async function partnerSignalHeld(
+  db: PartnerSignalHoldDb,
+  scope: { tenantId: string; branchId: string },
+  target: ProviderCommandLink,
+  now: Date,
+): Promise<boolean> {
+  const ourCancellation = await db.providerCommandJournal.findFirst({
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      connectionId: target.connectionId,
+      merchantRef: target.merchantRef,
+      externalId: target.externalId,
+      type: ProviderCommandType.REQUEST_CANCELLATION,
+      status: { in: [...OPEN_COMMAND_STATUSES] },
+    },
+    select: { id: true },
+  });
+  if (ourCancellation) return true;
+  const asked = await db.channelOrderLink.findFirst({
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      connectionId: target.connectionId,
+      merchantRef: target.merchantRef,
+      externalId: target.externalId,
+      logisticsEvents: {
+        array_contains: [{ fullCode: 'CONSUMER_CANCELLATION_REQUESTED' }],
+      },
+    },
+    select: {
+      connectionId: true,
+      externalId: true,
+      externalStatus: true,
+      logisticsEvents: true,
+    },
+  });
+  if (!asked) return false;
+  const cancellation = resolveConsumerCancellation({
+    timeline: storedLogisticsTimeline(asked.logisticsEvents),
+    commands: await loadConsumerCancellationCommands(db, scope, asked),
+    externalStatus: asked.externalStatus,
+    now,
+  });
+  if (consumerCancellationHoldsReady(cancellation)) return true;
+  // Na SAIDA, a negativa da loja so solta depois de chegar ao parceiro. Com a
+  // linha DENY ainda na fila, o escoamento (na ordem do diario) mandaria o
+  // aviso mais velho antes dela, com o pedido do cliente ainda aberto la.
+  return (
+    cancellation?.state === 'DECISION_SENT' &&
+    cancellation.commandStatus !== ProviderCommandStatus.SUCCEEDED
+  );
 }
 
 /**
@@ -548,7 +651,9 @@ export async function readySignalPlan(
 
 /**
  * Enfileira o readyToPickup que o plano mandou (`command.kind === 'ENQUEUE'`).
- * Devolve se escreveu. `KEEP` e os outros avisos nao escrevem nada.
+ * Devolve se ESTA chamada escreveu a linha: `false` tambem quando outra
+ * transacao gravou a mesma chave antes (o "Avisar" de outro aparelho). `KEEP`
+ * e os outros avisos nao escrevem nada.
  */
 export async function enqueueReadySignalWithin(
   tx: EnqueueDb,
@@ -556,13 +661,12 @@ export async function enqueueReadySignalWithin(
   requestedBy: string,
 ): Promise<boolean> {
   if (plan.command?.kind !== 'ENQUEUE' || !plan.link) return false;
-  await enqueueProviderCommandWithin(
+  return enqueueProviderCommandWithin(
     tx,
     plan.link,
     ProviderCommandType.READY_TO_PICKUP,
     { requestedBy, attemptEpoch: plan.command.attemptEpoch },
   );
-  return true;
 }
 
 /**

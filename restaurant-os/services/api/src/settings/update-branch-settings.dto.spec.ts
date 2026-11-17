@@ -1,5 +1,5 @@
 import { plainToInstance } from 'class-transformer';
-import { validateSync } from 'class-validator';
+import { getMetadataStorage, validateSync } from 'class-validator';
 import { UpdateBranchSettingsDto } from './dto/update-branch-settings.dto';
 
 /**
@@ -61,4 +61,53 @@ describe('UpdateBranchSettingsDto: pronto pelo tempo', () => {
       expect(errorsOf({ readyClockCounter })).toEqual(['readyClockCounter']);
     },
   );
+});
+
+/**
+ * NULL NAO E "NAO MEXE" (16/11/2026, H3b-2).
+ *
+ * Toda coluna desta tela e NOT NULL, menos a cor do sistema (null volta ao
+ * coral). O `@IsOptional()` pulava as regras tambem com null, o servico o
+ * mantinha e ele morria no update do Prisma: 500 por um corpo que a fronteira
+ * tinha aceitado. Agora so a AUSENCIA pula as regras; null volta 400.
+ */
+describe('UpdateBranchSettingsDto: null', () => {
+  const fields = [
+    ...new Set(
+      getMetadataStorage()
+        .getTargetValidationMetadatas(UpdateBranchSettingsDto, '', true, false)
+        .map((metadata) => metadata.propertyName),
+    ),
+  ];
+
+  it('le os campos da tela inteira, inclusive os tres do pronto', () => {
+    expect(fields).toEqual(
+      expect.arrayContaining([
+        'timezone',
+        'lateOrderThresholdMinutes',
+        'allowDirectReadyFromOpen',
+        'showDeliveredTicketsInKds',
+        'readyAuthority',
+        'readyClockCounter',
+        'readyOverdueAlert',
+        'enableOperationalAlerts',
+        'accentColor',
+      ]),
+    );
+    expect(fields.length).toBeGreaterThan(50);
+  });
+
+  it('recusa null em todo campo, menos a cor do sistema', () => {
+    const acceptedNull = fields.filter(
+      (field) =>
+        field !== 'accentColor' && errorsOf({ [field]: null }).join() !== field,
+    );
+    expect(acceptedNull).toEqual([]);
+    expect(errorsOf({ accentColor: null })).toEqual([]);
+    // A mensagem e a da regra do campo, como a de um valor errado.
+    const [error] = validateSync(
+      plainToInstance(UpdateBranchSettingsDto, { readyAuthority: null }),
+    );
+    expect(Object.keys(error?.constraints ?? {})).toEqual(['isIn']);
+  });
 });

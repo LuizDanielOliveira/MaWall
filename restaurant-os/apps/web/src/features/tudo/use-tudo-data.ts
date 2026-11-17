@@ -22,8 +22,104 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
 const WINDOW_STEP_MS = 5 * 60 * 1000;
 export const TUDO_ORDERS_LIMIT = 60;
 
+/*
+ * O TETO DO GET /orders (Integrar, 16/11/2026, X-H5a-1). A tela le os pedidos
+ * em 4 consultas (uma por status) e o tempo real invalida as 4 a cada evento
+ * de pedido. No pico ("Confirmar os N" a cada lote, 20 prontos em 43 s) eram
+ * 100 a 108 leituras por minuto, e o servidor corta em 100 por minuto por
+ * pessoa (429): o quadro congelava e quem desse F5 logo depois via "Dados
+ * indisponiveis". As 4 consultas passam por um balde: ate 16 leituras de uma
+ * vez e 80 por minuto depois disso (no pior minuto, 96). A leitura que nao
+ * cabe espera a vez em vez de ir ao servidor; enquanto ela espera a consulta
+ * esta "buscando", e os eventos do meio viram UMA leitura depois dela.
+ */
+export const TUDO_ORDERS_BURST = 16;
+export const TUDO_ORDERS_PER_MINUTE = 80;
+
+export type ReadBudget = { take(): Promise<void> };
+
+/**
+ * Balde de leituras: `burst` de uma vez, depois `perMinute`, em fila (quem
+ * pediu antes sai antes). Com o balde vazio a vez espera `group` leituras e
+ * elas saem juntas: as 4 consultas espalhadas (uma a cada ~830 ms) tiravam o
+ * pedido que mudou de status das duas paginas no meio, e o cartao (e a folha
+ * dele) sumia (Integrar, E-10).
+ */
+export function createReadBudget(options: {
+  burst: number;
+  perMinute: number;
+  group?: number;
+  now?: () => number;
+  wait?: (ms: number) => Promise<void>;
+}): ReadBudget {
+  const now = options.now ?? (() => Date.now());
+  const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  const msPerRead = 60_000 / options.perMinute;
+  const group = Math.max(1, Math.min(options.group ?? 1, options.burst));
+  let tokens = options.burst;
+  let at = now();
+  let queue: Promise<void> = Promise.resolve();
+  const refill = () => {
+    const current = now();
+    tokens = Math.min(options.burst, tokens + (current - at) / msPerRead);
+    at = current;
+  };
+  return {
+    take() {
+      const turn = queue.then(async () => {
+        refill();
+        if (tokens < 1) {
+          await wait(Math.ceil((group - tokens) * msPerRead));
+          refill();
+        }
+        tokens -= 1;
+      });
+      queue = turn.catch(() => undefined);
+      return turn;
+    },
+  };
+}
+
+/** Um balde por aba: as 4 consultas e toda montagem da tela dividem o mesmo teto. */
+export const tudoOrdersBudget = createReadBudget({
+  burst: TUDO_ORDERS_BURST,
+  perMinute: TUDO_ORDERS_PER_MINUTE,
+  group: 4,
+});
+
+/**
+ * `now` na hora do SERVIDOR (cacada de 16/11/2026, H3a-4): com a data do
+ * aparelho, adiantado 25 h a tela ficava vazia e atrasado 50 h mostrava
+ * pedidos de mais de 24 h. Quem chama soma a diferenca medida.
+ */
 export function ordersWindowStart(now: number): string {
   return new Date(Math.floor((now - WINDOW_MS) / WINDOW_STEP_MS) * WINDOW_STEP_MS).toISOString();
+}
+
+/** Depois de uma falha passageira, o modo e a hora do servidor voltam a ser lidos nisto. */
+export const READY_CLOCK_RETRY_MS = 15_000;
+
+/**
+ * O RITMO DE GET /kitchen/ready-clock (cacada de 16/11/2026, H5b-1). Copia de
+ * `readyClockRefetchMs` do KDS (`kds/kds-ready-clock-context.ts`), como a
+ * espera de 5 s: a Tela de Tudo nao importa o KDS, e um teste confere que as
+ * duas respondem igual. Com o tempo real ligado a consulta nao relia nunca, e
+ * duas falhas na abertura deixavam a tela no modo "com tela" a sessao inteira.
+ * Falha passageira (rede, 408, 429, 5xx) tenta de novo em 15 s; a recusa de
+ * verdade (401, 403, 404...) fica no ritmo de sempre.
+ */
+export function readyClockRefetchMs(
+  state: { status: string; error: unknown },
+  realtime: boolean,
+  idleMs: number,
+): number | false {
+  if (state.status === "error") {
+    const status = (state.error as { status?: unknown } | null)?.status;
+    const refused =
+      typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429;
+    if (!refused) return READY_CLOCK_RETRY_MS;
+  }
+  return realtime ? false : idleMs;
 }
 
 /** O relogio da tela tica a cada 15 s: o que ela mostra e minuto, nunca segundo. */

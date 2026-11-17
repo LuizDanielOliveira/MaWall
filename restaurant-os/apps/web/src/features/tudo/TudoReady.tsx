@@ -199,6 +199,154 @@ export function ReadyTimeline({ clock, now, due, live }: { clock: TudoClock; now
 }
 
 /* ------------------------------------------------------------------ */
+/* O foco que o gesto tira do lugar (teclado e leitor de tela)          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * O +5, o Desfazer, o Desfazer do +5 e o "Confirmar os N" trocam de botao
+ * debaixo do foco: o botao tocado some (ou fica desabilitado) e o navegador
+ * joga o foco no body -- o anel some e o leitor de tela perde o lugar. Aqui
+ * se guarda o ultimo destes botoes que teve o foco e, quando ele some com o
+ * foco no body, o foco volta a um controle do mesmo lugar: o Desfazer do +5
+ * depois do +5 (no meio o cartao segura o lugar sem botao), o Confirmar
+ * depois de desfazer, o "Desfazer todos" depois do lote. O cartao gravado que
+ * pousa em Prontos leva o foco ao nome dele la, nunca ao Despachar ("esta
+ * pronto" e "pode sair" nunca viram um gesto so). So age com o foco perdido:
+ * nunca tira o foco de onde a pessoa (ou outra peca da tela) o pos.
+ */
+const READY_CONTROL =
+  "button.tudo-confirm, .tudo-snooze, .tudo-unsnooze, .tudo-ready-undo, .tudo-grp button, .tudo-thumb button";
+const FOCUS_HOME = "[data-tudo-card], .tudo-thumb, .tudo-grp";
+/** Quanto o foco perdido espera o controle novo (o +5 segura o lugar enquanto grava). */
+const FOCUS_LOST_MS = 10_000;
+/** Para onde vai o foco, pelo botao que sumiu, em ordem (o resto: os botoes do lugar, o nome). */
+const FOCUS_NEXT: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["tudo-snooze", [".tudo-unsnooze", ".tudo-snooze", "button.tudo-confirm"]],
+  ["tudo-unsnooze", ["button.tudo-confirm", ".tudo-snooze"]],
+  ["tudo-ready-undo", ["button.tudo-confirm", ".tudo-snooze"]],
+  ["tudo-grp-undo", []],
+  ["tudo-confirm", [".tudo-ready-undo"]],
+];
+
+type LostFocus = {
+  el: HTMLElement;
+  /** O cartao, a barra do polegar ou o cabecalho do grupo. */
+  home: Element;
+  key: string | null;
+  /** A coluna (ou a folha): o topo dela e o ultimo lugar previsivel. */
+  around: Element | null;
+  /** Onde procurar o cartao que mudou de coluna (a folha aberta prende o foco). */
+  scope: ParentNode;
+  lostAt: number;
+};
+
+let lostFocus: LostFocus | null = null;
+let watchingFocus = false;
+
+function focusGone(el: HTMLElement): boolean {
+  return !el.isConnected || (el as HTMLButtonElement).disabled === true || el.closest("[inert]") !== null;
+}
+
+function watchFocus(): void {
+  if (watchingFocus || typeof document === "undefined") return;
+  watchingFocus = true;
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      const el = event.target as HTMLElement | null;
+      const home = el && typeof el.matches === "function" && el.matches(READY_CONTROL) ? el.closest(FOCUS_HOME) : null;
+      const dialog = home?.closest("[role='dialog']") ?? null;
+      lostFocus =
+        el && home
+          ? {
+              el,
+              home,
+              key: home.getAttribute("data-tudo-flip"),
+              around: home.closest(".tudo-list") ?? dialog,
+              scope: dialog ?? document,
+              lostAt: 0,
+            }
+          : null;
+    },
+    true,
+  );
+  document.addEventListener(
+    "focusout",
+    (event) => {
+      const kept = lostFocus;
+      if (!kept || event.target !== kept.el || event.relatedTarget) return;
+      // Saiu para o nada com o botao de pe: foi a pessoa (clicou no fundo).
+      queueMicrotask(() => {
+        if (lostFocus === kept && !focusGone(kept.el)) lostFocus = null;
+      });
+    },
+    true,
+  );
+}
+
+/** Os lugares para o foco, em ordem; `null` enquanto o cartao segura o lugar sem botao. */
+function focusCandidates(lost: LostFocus): HTMLElement[] | null {
+  const pick = (root: ParentNode | null, selector: string) =>
+    root ? Array.from(root.querySelectorAll<HTMLElement>(selector)) : [];
+  const found: HTMLElement[] = [];
+  const home = lost.home;
+  if (home.isConnected) {
+    if (home.querySelector("[data-ghost]")) return null;
+    const next = FOCUS_NEXT.find(([name]) => lost.el.classList.contains(name))?.[1] ?? [".tudo-grp-undo"];
+    for (const selector of next) found.push(...pick(home, selector));
+    if (home.matches("[data-tudo-card]")) {
+      found.push(...pick(home, ".tudo-card-actions button"), ...pick(home, ".tudo-card-name"));
+    } else {
+      found.push(...pick(home, "button"));
+    }
+  } else if (lost.key) {
+    // Gravado: o cartao pousou em outra coluna. O nome dele la.
+    for (const card of pick(lost.scope, "[data-tudo-card]")) {
+      if (card.getAttribute("data-tudo-flip") === lost.key) found.push(...pick(card, ".tudo-card-name"));
+    }
+  }
+  found.push(...pick(lost.around?.isConnected ? lost.around : null, "[data-tudo-card] .tudo-card-name"));
+  return found;
+}
+
+function restoreFocus(): void {
+  const lost = lostFocus;
+  if (!lost || !focusGone(lost.el)) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && active !== lost.el) {
+    lostFocus = null;
+    return;
+  }
+  const now = Date.now();
+  if (lost.lostAt === 0) lost.lostAt = now;
+  else if (now - lost.lostAt > FOCUS_LOST_MS) {
+    lostFocus = null;
+    return;
+  }
+  const found = focusCandidates(lost);
+  if (!found) return;
+  for (const el of found) {
+    if ((el as HTMLButtonElement).disabled === true || el.closest("[inert], [hidden], [aria-hidden='true']")) continue;
+    el.focus({ preventScroll: true });
+    if (document.activeElement === el) return;
+  }
+}
+
+/** Toda peca do pronto com botao devolve o foco perdido depois de desenhar e ao sair da tela. */
+function useFocusReturn(): void {
+  useEffect(() => {
+    watchFocus();
+    restoreFocus();
+  });
+  useEffect(
+    () => () => {
+      window.setTimeout(restoreFocus, 0);
+    },
+    [],
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Os botoes: Confirmar, Desfazer, +5 e o Desfazer do +5                */
 /* ------------------------------------------------------------------ */
 
@@ -351,8 +499,9 @@ export function ReadySnooze({ disabled, onSnooze }: { disabled: boolean; onSnooz
         onSnooze();
       }}
     >
-      <span className="tudo-lbl-long">{t("tudo.ready.btn.snooze")}</span>
-      <span className="tudo-lbl-short">{t("tudo.ready.btn.snoozeShort")}</span>
+      {/* "+5 min" inteiro tambem no cartao estreito: a vaga ja tem a largura
+          do "Desfazer (5s)" (prototipo aprovado, estado 32). */}
+      {t("tudo.ready.btn.snooze")}
     </button>
   );
 }
@@ -371,6 +520,7 @@ export function ReadyUnsnooze({
 }) {
   const { t } = useTranslation();
   const enter = useBornLive(live);
+  useFocusReturn();
   return (
     <div className="tudo-card-actions" data-unsnooze="">
       <button
@@ -434,6 +584,7 @@ export function ReadyCardActions({
   const state: ConfirmState = done ? "done" : wait ? "wait" : ready.online ? "idle" : "off";
   const progress = () => view.progress(card.key);
   const rise = useBornLive(live && !wait && !done);
+  useFocusReturn();
   return (
     <div className="tudo-card-actions" data-rise={rise ? "" : undefined}>
       <ReadyConfirm
@@ -510,6 +661,18 @@ function GroupHead({
   const batch = view.batch;
   const clockMode = ready.mode === "clock";
   const Icon = clockMode ? BellRing : AlarmClock;
+  // O gancho so redesenha no fim da espera: o "Desfazer todos" se reavalia
+  // sozinho quando passa a guarda (o aria-disabled sai, como no cartao).
+  const [, setArmTick] = useState(0);
+  const armAt = batch && batch.state === "pending" ? batch.armAt : null;
+  useEffect(() => {
+    if (armAt === null) return undefined;
+    const ms = armAt - Date.now();
+    if (ms <= 0) return undefined;
+    const id = window.setTimeout(() => setArmTick((tick) => tick + 1), ms + 1);
+    return () => window.clearTimeout(id);
+  }, [armAt]);
+  useFocusReturn();
   let left: ReactNode = (
     <span className="tudo-grp-title">
       <Icon size={16} aria-hidden="true" />
@@ -582,11 +745,15 @@ function GroupHead({
   );
 }
 
-/** "no fogo": entre o grupo e o resto, so quando existem os dois. */
+/**
+ * "no fogo": entre o grupo e o resto, so quando existem os dois. A medicao do
+ * "+ N" (`useOverflowCount`) conta a altura dele e o esconde junto com o
+ * cartao de baixo (`data-tudo-sep`).
+ */
 export function ReadyDivider({ hidden = false }: { hidden?: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="tudo-divider" aria-hidden="true" hidden={hidden}>
+    <div className="tudo-divider" data-tudo-sep="" aria-hidden="true" hidden={hidden}>
       {t("tudo.ready.group.divider")}
     </div>
   );
@@ -770,11 +937,27 @@ export function TudoThumb({
     ) ??
     null;
   const targetKey = target?.key ?? null;
+  // Sem alvo, so a falta de permissao diz quem confirma (espec. 8.3, E11): a
+  // espera aberta pelo cartao ou pelo lote, o +5 segurando e a contagem 0 sao
+  // "Nada a confirmar agora". A cozinha pesa mais que o bar.
+  let why: "kitchen" | "bar" | null = null;
+  if (!target) {
+    for (const card of group) {
+      if (!card.confirmable || view.waits.has(card.key) || view.flash.has(card.key)) continue;
+      const blocked = confirmWhyOf(card, can);
+      if (blocked === "kitchen") {
+        why = "kitchen";
+        break;
+      }
+      if (blocked === "bar") why = "bar";
+    }
+  }
   // O Confirmar que acabou de trocar de pedido so aceita toque depois de 300 ms.
   const [armAt, setArmAt] = useState(0);
   useEffect(() => {
     setArmAt(Date.now() + THUMB_ARM_MS);
   }, [targetKey]);
+  useFocusReturn();
   const goPrep = (
     <button
       type="button"
@@ -852,13 +1035,13 @@ export function TudoThumb({
         </button>
       </>
     );
-  } else if (group.length > 0) {
-    // Ninguem que esta pessoa possa confirmar: diz quem confirma, sem botao.
+  } else if (why) {
+    // Sem a permissao de quem trava: diz quem confirma, sem botao.
     body = (
       <>
         {goPrep}
         <span className="tudo-thumb-mid" data-wrap="">
-          <span>{t("tudo.ready.thumb.noPerm", { count })}</span>
+          <span>{why === "bar" ? t("tudo.ready.line.noPermBar") : t("tudo.ready.thumb.noPerm", { count })}</span>
         </span>
         <span />
       </>

@@ -45,6 +45,7 @@ const {
   liveTicketIdsOf,
   nextClockChangeAt,
   parseReadyPending,
+  parseReadyUndone,
   planReadyRestore,
   readyClockConfigOf,
   readyFlowOf,
@@ -1681,6 +1682,68 @@ test("T34 'Pronto' e 'A cozinha marcou' seguram a leitura no lugar de Preparando
   );
   // Chave de quem nao esta pronto (ou nem existe): nada muda.
   assert.deepEqual(ids(board(CLOCK, new Set(["order:C", "order:sumiu"])).prep), ["A", "C", "E"]);
+});
+
+test("T-5 o motoboy do cartao vem da visao de Entregas (a do bloco dele) quando ela traz a entrega", () => {
+  const quadro = (orders, deliveries) =>
+    buildBoard({ orders, awaiting: [], tickets: [], now: NOW, clock: CLOCK, deliveries });
+  // Escolhido pela rota de Entregas (ou em outro aparelho): a lista de pedidos
+  // ainda diz "sem motoboy" ate a proxima leitura; a visao de Entregas ja diz Zeca.
+  const listed = timed("own", AT.due);
+  assert.equal(listed.delivery.courierId, null);
+  const board = quadro([listed], [{ ...delivery("ASSIGNED", "c-zeca"), id: "d-own" }]);
+  const card = board.byKey.get("order:own");
+  assert.equal(card.courierId, "c-zeca", "o cartao ficou sem o motoboy que o bloco ja mostra");
+  assert.equal(card.deliveryStatus, "ASSIGNED");
+  assert.equal(card.stage, "prep", "o motoboy escolhido tirou o pedido de Preparando");
+  assert.deepEqual(awaitingOwnDelivery(board.prep), [], "o escolhido seguiu como 'a confirmar' dos livres");
+  // Tirado do motoboy em outro aparelho: a visao de Entregas tira do cartao tambem.
+  const stale = timed("own", AT.due, { delivery: { ...delivery("ASSIGNED", "c-zeca"), id: "d-own" } });
+  const unassigned = quadro([stale], [{ ...delivery("PENDING"), id: "d-own" }]).byKey.get("order:own");
+  assert.equal(unassigned.courierId, null);
+  assert.equal(unassigned.deliveryStatus, "PENDING");
+  // Sem a visao (sem permissao de Entregas) ou sem a entrega nela: o que a lista diz.
+  assert.equal(quadro([listed], undefined).byKey.get("order:own").courierId, null);
+  assert.equal(quadro([listed], null).byKey.get("order:own").courierId, null);
+  assert.equal(
+    quadro([stale], [{ ...delivery("ASSIGNED", "c-outro"), id: "d-outra" }]).byKey.get("order:own").courierId,
+    "c-zeca",
+  );
+  // O mesmo quadro sem divergencia: o mesmo cartao (nada a copiar).
+  const same = quadro([stale], [{ ...delivery("ASSIGNED", "c-zeca"), id: "d-own" }]);
+  assert.equal(same.byKey.get("order:own").courierId, "c-zeca");
+});
+
+test("H1-4 a marca do desfeito: ida e volta no envelope, a mesma desconfianca, e o envelope de antes continua igual", () => {
+  const scope = readyPendingScope("t1", "b1", "u1");
+  const good = { orderId: "o1", ticketIds: ["k1"], intent: "DUE", via: "card", commitAt: NOW + 3_000, idempotencyKey: "gesto-1" };
+  // Sem marca, o texto guardado e o de sempre (nenhum campo novo).
+  assert.equal(serializeReadyPending(scope, [good]), serializeReadyPending(scope, [good], []));
+  assert.equal(JSON.parse(serializeReadyPending(scope, [good])).undone, undefined);
+  const marks = [{ idempotencyKey: "gesto-0", commitAt: NOW - 1_000 }];
+  const raw = serializeReadyPending(scope, [good], marks);
+  assert.deepEqual(parseReadyPending(raw, scope), [good], "a marca estragou a espera guardada");
+  assert.deepEqual(parseReadyUndone(raw, scope), marks);
+  assert.deepEqual(parseReadyUndone(raw, readyPendingScope("t1", "b1", "u2")), [], "outra pessoa le a marca de quem nao e ela");
+  assert.deepEqual(parseReadyUndone(serializeReadyPending(scope, [good]), scope), []);
+  for (const bad of [null, "", "{x", "[]", JSON.stringify({ version: 2, scope, entries: [], undone: marks })]) {
+    assert.deepEqual(parseReadyUndone(bad, scope), [], String(bad));
+  }
+  const mixed = [
+    marks[0],
+    { idempotencyKey: "gesto-0", commitAt: NOW },
+    { idempotencyKey: "", commitAt: NOW },
+    { idempotencyKey: "gesto-2", commitAt: "5" },
+    { idempotencyKey: 7, commitAt: NOW },
+    null,
+    "x",
+  ];
+  assert.deepEqual(
+    parseReadyUndone(JSON.stringify({ version: 1, scope, entries: [], undone: mixed }), scope),
+    marks,
+    "repetida fica a primeira; forma errada cai",
+  );
+  assert.deepEqual(parseReadyUndone(JSON.stringify({ version: 1, scope, entries: [], undone: "x" }), scope), []);
 });
 
 test("estatico: tudo-model.ts e puro (sem rede) e nao importa o KDS nem Pedidos", () => {

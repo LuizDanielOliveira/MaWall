@@ -1809,6 +1809,10 @@ function TablesPanel({ d }: { d: ReportData["tables"] }) {
 
 function ProductionPanel({ d }: { d: ReportData["production"] }) {
   const { t } = useTranslation();
+  // Pronto pelo tempo (R4-3): o pronto confirmado na Tela de Tudo fica fora da
+  // media de preparo (plano, "aparecem so na contagem"); o cartao fecha a conta.
+  const early = d.readyHowCounts?.early ?? 0;
+  const onTudo = (d.readyHowCounts?.timeConfirmed ?? 0) + early;
   return (
     <>
       <MetricsGrid
@@ -1820,6 +1824,9 @@ function ProductionPanel({ d }: { d: ReportData["production"] }) {
             value: d.summary.avgPrepMinutes == null ? t("reports.production.noSample") : t("reports.minutes", { value: d.summary.avgPrepMinutes }),
             hint: t("reports.production.samples", { count: d.summary.prepSampleCount, excluded: d.summary.prepExcludedCount }),
           },
+          ...(onTudo > 0
+            ? [{ label: t("reports.production.onTudo"), value: String(onTudo), hint: early > 0 ? t("reports.production.onTudoHintEarly", { count: early }) : t("reports.production.onTudoHint") }]
+            : []),
           {
             label: t("reports.production.avgToDeliver"),
             value: d.summary.avgToDeliverMinutes == null ? t("reports.production.noSample") : t("reports.minutes", { value: d.summary.avgToDeliverMinutes }),

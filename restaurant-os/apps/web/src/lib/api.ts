@@ -3557,6 +3557,17 @@ export type ProductionReport = {
     toDeliverSampleCount: number;
     toDeliverExcludedCount: number;
   };
+  /**
+   * Pronto pelo tempo (R4-3): as comandas prontas no periodo, pela origem do
+   * pronto. `timeConfirmed` e `early` (confirmadas na Tela de Tudo) ficam
+   * fora das medias do pronto e so aparecem aqui. Servidor antigo nao manda.
+   */
+  readyHowCounts?: {
+    kitchen: number;
+    timeConfirmed: number;
+    early: number;
+    legacy: number;
+  };
   stations: Array<{
     station: string;
     tickets: number;

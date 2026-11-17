@@ -53,6 +53,7 @@ import {
   KdsReadyClockContext,
   kdsChannelReadyRefusal,
   kdsReadyModeOf,
+  readyClockRefetchMs,
 } from "./kds-ready-clock-context";
 import {
   departureHintsExpired,
@@ -71,7 +72,7 @@ import {
   useKdsOfflineQueue,
   type KdsOfflineResult,
 } from "./offline-queue";
-import { useKdsWallClock } from "./kds-clock";
+import { setKdsServerTime, useKdsServerOffset, useKdsWallClock } from "./kds-clock";
 import { useCoarseNow } from "./use-coarse-now";
 import { buildDemoRanking, buildDemoTickets } from "./kds-demo";
 import { nextShownId } from "./kds-fit";
@@ -399,10 +400,14 @@ export function KdsBoard({
         }),
     [sourceTickets, fallbackPrep],
   );
+  // A hora do servidor (H3a-1): a ordem, os contadores e o som de atencao
+  // contam pela mesma diferenca do anel e da faixa (`setKdsServerTime`, abaixo).
+  const serverOffsetMs = useKdsServerOffset();
   const coarseNow = useCoarseNow(deadlines, {
     // Deadline cues use this clock even in another tab. Temporary silence must
     // keep ticking so its expiry restores alerts without waiting for visibility.
     runWhenHidden: soundEnabled && !soundSettings.muted,
+    offsetMs: serverOffsetMs,
   });
 
   const snapshot: KdsSnapshot = useMemo(
@@ -671,8 +676,16 @@ export function KdsBoard({
     staleTime: 5 * 60_000,
     // Sem tempo real o evento nao chega: o monitor pendurado na cozinha
     // confere o modo de tempos em tempos, no mesmo passo do `staleTime`.
-    refetchInterval: realtime.connected ? false : 5 * 60_000,
+    // Falha passageira (API reiniciando) tenta de novo em 15 s, tambem com o
+    // tempo real ligado (H5b-1): o erro so cobre o intervalo da falha.
+    refetchInterval: (query) =>
+      readyClockRefetchMs(query.state, realtime.connected, 5 * 60_000),
   });
+  // A diferenca servidor - aparelho para o relogio do KDS (H3a-1). A releitura
+  // que falha guarda a ultima resposta boa em `data`, com a chegada dela.
+  useEffect(() => {
+    setKdsServerTime(readyClockQuery.data?.serverNow, readyClockQuery.dataUpdatedAt);
+  }, [readyClockQuery.data, readyClockQuery.dataUpdatedAt]);
   const readyMode = kdsReadyModeOf(readyClockQuery.data);
 
   const suggestions = useMemo(
@@ -1231,6 +1244,8 @@ export function KdsBoard({
   // voltou: enquanto houver toque preso, o que o cozinheiro precisa saber nao e
   // se ha sinal, e se o trabalho dele ja saiu daqui.
   const connection = useMemo(() => {
+    // `dataUpdatedAt` e hora do APARELHO; o relogio grosso, a do servidor.
+    const deviceNow = coarseNow - serverOffsetMs;
     if (demo) return { tone: "ok" as const, label: t("kds.conn.demo") };
     if (filaPendente > 0) {
       return {
@@ -1246,7 +1261,7 @@ export function KdsBoard({
       remoteState === "failed" ||
       remoteState === "forbidden"
     ) {
-      const staleMinutes = Math.floor((coarseNow - dataUpdatedAt) / 60_000);
+      const staleMinutes = Math.floor((deviceNow - dataUpdatedAt) / 60_000);
       return {
         tone: "bad" as const,
         label: t("kds.conn.stale", { minutes: Math.max(1, staleMinutes) }),
@@ -1258,8 +1273,8 @@ export function KdsBoard({
     if (realtime.connecting) {
       return { tone: "warn" as const, label: t("kds.conn.reconnecting") };
     }
-    const staleMinutes = Math.floor((coarseNow - dataUpdatedAt) / 60_000);
-    if (dataUpdatedAt > 0 && coarseNow - dataUpdatedAt > STALE_AFTER_MS) {
+    const staleMinutes = Math.floor((deviceNow - dataUpdatedAt) / 60_000);
+    if (dataUpdatedAt > 0 && deviceNow - dataUpdatedAt > STALE_AFTER_MS) {
       return {
         tone: "bad" as const,
         label: t("kds.conn.stale", { minutes: Math.max(1, staleMinutes) }),
@@ -1272,6 +1287,7 @@ export function KdsBoard({
     realtime.connected,
     realtime.connecting,
     coarseNow,
+    serverOffsetMs,
     dataUpdatedAt,
     remoteState,
     t,

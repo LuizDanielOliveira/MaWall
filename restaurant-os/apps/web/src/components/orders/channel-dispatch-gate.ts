@@ -176,6 +176,19 @@ export function channelReadyRefusal(error: unknown): string | null {
   return serverOperatorPhrase(error);
 }
 
+/**
+ * A recusa do "Saiu para entrega" com cancelamento aberto (trava 3, H2-5):
+ * 409 `CHANNEL_DISPATCH_CANCEL_PENDING`, com a frase do servidor (responder o
+ * pedido de cancelamento antes de despachar). O "Tente de novo" convidava a
+ * repetir o que nao passa ate o cliente ter resposta. Devolve a frase, ou null
+ * para quem chama cair no texto de sempre.
+ */
+export function channelDispatchRefusal(error: unknown): string | null {
+  return serverErrorCode(error) === "CHANNEL_DISPATCH_CANCEL_PENDING"
+    ? serverOperatorPhrase(error)
+    : null;
+}
+
 export function canOfferChannelDispatch(input: ChannelDispatchGateInput): boolean {
   const { order } = input;
   return (

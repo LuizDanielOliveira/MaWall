@@ -24,6 +24,7 @@ import { PrismaService } from '../database/prisma.service';
 import { READY_CLOCK_DEFAULTS } from '../kitchen/ready-clock';
 import { ClientIpTrustObserver } from '../observability/client-ip-trust.observer';
 import { RealtimeService } from '../realtime/realtime.service';
+import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 import { CustomerRegistrationCapService } from './customer/customer-registration-cap';
 import {
   accountRequirementOf,
@@ -834,6 +835,8 @@ export class StorefrontAdminService {
       throw new ForbiddenException('Permissão insuficiente');
     }
     const branchId = this.requireBranch(user);
+    // Antes de qualquer leitura de regra e de qualquer escrita (16/11/2026).
+    const storedBand = await this.lockBranchSettings(user.tenantId, branchId);
 
     if (input.enabled === true) {
       // Publicar sem endereço deixaria a loja num estado que não existe: ligada
@@ -988,10 +991,15 @@ export class StorefrontAdminService {
       }
     }
 
+    // Pelo ESTADO RESULTANTE, como as tres opcoes de pedido acima (16/11/2026):
+    // com um campo so, o outro e o gravado. So o corpo com os dois era
+    // conferido, e `{prepMinutesMin: 90}` sobre 20/40 gravava 90/40 em
+    // silencio; o relogio do pronto passava a valer 90/90.
     if (
-      input.prepMinutesMin !== undefined &&
-      input.prepMinutesMax !== undefined &&
-      input.prepMinutesMin > input.prepMinutesMax
+      (input.prepMinutesMin !== undefined ||
+        input.prepMinutesMax !== undefined) &&
+      (input.prepMinutesMin ?? storedBand.min) >
+        (input.prepMinutesMax ?? storedBand.max)
     ) {
       throw new BadRequestException(
         'O tempo minimo nao pode ser maior que o maximo',
@@ -1886,6 +1894,36 @@ export class StorefrontAdminService {
   private requireBranch(user: JwtPayload) {
     if (!user.branchId) throw new BadRequestException('Selecione uma filial');
     return user.branchId;
+  }
+
+  /**
+   * A LINHA DE BranchSettings TRAVADA ANTES DA Branch (16/11/2026), a ordem do
+   * `PATCH /settings/branch` (`SettingsService.updateBranchSettings`). O PUT
+   * escrevia a Branch (identidade) e so depois a linha de configuracao; um
+   * PATCH em curso segurava a linha e esperava a Branch, e um dos dois levava
+   * 40P01 (500). A linha que falta nasce pela receita unica, como no PATCH.
+   * Devolve a faixa de preparo gravada, para a regra cruzada da faixa.
+   */
+  private async lockBranchSettings(tenantId: string, branchId: string) {
+    const lock = () =>
+      this.prisma.$queryRaw<Array<{ min: number; max: number }>>(Prisma.sql`
+        SELECT "publicStorePrepMinutesMin" AS "min",
+               "publicStorePrepMinutesMax" AS "max"
+        FROM "BranchSettings"
+        WHERE "tenantId" = ${tenantId} AND "branchId" = ${branchId}
+        FOR UPDATE
+      `);
+    let rows = await lock();
+    if (rows.length === 0) {
+      await ensureBranchSettingsWithin(this.prisma, { tenantId, branchId });
+      rows = await lock();
+    }
+    return (
+      rows[0] ?? {
+        min: READY_CLOCK_DEFAULTS.prepMin,
+        max: READY_CLOCK_DEFAULTS.prepMax,
+      }
+    );
   }
 }
 

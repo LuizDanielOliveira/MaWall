@@ -33,6 +33,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { sessionRealtimeRef } from '../realtime/realtime-refs';
 import {
   KITCHEN_STATION_OMIT,
+  KITCHEN_TICKET_READ_OMIT,
   ORDER_ITEM_OMIT,
   ORDER_PRODUCT_OMIT,
 } from '../orders/order-read-omit';
@@ -164,6 +165,9 @@ export class TableSessionsService {
               },
             },
             kitchenTickets: {
+              // Sem quem deu o pronto e sem a memoria do +5 (defeito H4a-1):
+              // o mesmo recorte das leituras de pedido, KDS e bar.
+              omit: KITCHEN_TICKET_READ_OMIT,
               orderBy: {
                 createdAt: 'asc',
               },

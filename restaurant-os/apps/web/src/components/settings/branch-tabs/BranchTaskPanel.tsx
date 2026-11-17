@@ -211,8 +211,12 @@ export function BranchTaskPanel() {
               where={t(`${prefix}.panels.${task.id}.where`)}
               impact={t(`${prefix}.panels.${task.id}.impact`)}
               part={place?.part}
+              // A dica (e o aria-describedby que a cita) so depois que o
+              // pedaco chegou: `part` sai de `null` quando a troca de partes
+              // monta. Antes (falha, 404, rede lenta) o radio citaria um id
+              // que nao existe (H5b-6, 16/11/2026).
               optionHint={
-                place
+                place && part
                   ? (option, hintId) => piece("hint", { option, hintId })
                   : undefined
               }

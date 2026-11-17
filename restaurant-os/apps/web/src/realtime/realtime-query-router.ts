@@ -173,9 +173,13 @@ export function invalidateOperationalQueries(
   for (const event of eventNames) {
     // O modo do pronto da filial mudou (pronto pelo tempo, 15/11/2026): so a
     // hora do servidor e o modo. Antes do ramo `kitchen.*`, que releria os
-    // pedidos e as filas da cozinha e do bar a toa.
+    // pedidos e as filas da cozinha e do bar a toa. `branch-settings`
+    // (16/11/2026, H3b-4): a Loja grava o tempo de preparo e solta SO este
+    // evento (nunca `settings.updated`); sem ela, Configuracoes > Producao
+    // aberta em outro aparelho mostrava a faixa velha ate o F5.
     if (event === "kitchen.ready_clock.updated") {
       keys.add("ready-clock");
+      keys.add("branch-settings");
       continue;
     }
     const tableEvent =

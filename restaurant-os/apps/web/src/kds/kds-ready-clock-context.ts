@@ -35,6 +35,35 @@ export const KdsReadyClockContext = createContext<KdsReadyMode>("kitchen");
  */
 export const KDS_READY_CLOCK_KEY = ["ready-clock"] as const;
 
+/**
+ * Depois de uma falha passageira da rota, o modo e a hora do servidor voltam a
+ * ser lidos nisto (cacada de 16/11/2026, H5b-1).
+ */
+export const READY_CLOCK_RETRY_MS = 15_000;
+
+/**
+ * O RITMO DE GET /kitchen/ready-clock. Com o tempo real ligado a consulta nao
+ * relia nunca: duas falhas na abertura (API reiniciando, 503) deixavam a
+ * cozinha no modo "com tela" a sessao inteira, sem a faixa, e a Tela de Tudo
+ * sem o Confirmar. Falha passageira (rede, 408, 429, 5xx) tenta de novo em
+ * 15 s, com ou sem tempo real; a recusa de verdade (401, 403, 404...) fica no
+ * ritmo de sempre, sem martelar a rota. Respondeu: com tempo real o evento
+ * `kitchen.ready_clock.updated` avisa; sem ele, `idleMs`.
+ */
+export function readyClockRefetchMs(
+  state: { status: string; error: unknown },
+  realtime: boolean,
+  idleMs: number,
+): number | false {
+  if (state.status === "error") {
+    const status = (state.error as { status?: unknown } | null)?.status;
+    const refused =
+      typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429;
+    if (!refused) return READY_CLOCK_RETRY_MS;
+  }
+  return realtime ? false : idleMs;
+}
+
 /** Carregando, erro, sem permissao ou modo desconhecido: o KDS de hoje. */
 export function kdsReadyModeOf(
   clock: { authority?: string | null } | null | undefined,

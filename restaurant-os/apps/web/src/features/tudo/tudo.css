@@ -713,6 +713,8 @@
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-md);
   font-weight: 750;
+  /* A linha do nome com 21 px, como o prototipo (sem isto herda 1,55: 25 px). */
+  line-height: 1.3;
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -1890,6 +1892,22 @@
   color: var(--ros-text-soft);
 }
 
+/* O tonal do escuro e translucido: sobre o ambar dava 3,76:1. Pintado sobre a
+   superficie do cartao fica igual ao dos outros cartoes (4,9:1); no claro o
+   tonal e opaco e nada muda (H5a-4). Sem gradiente (contrato de desenho): o
+   tonal vem pela sombra interna e pela borda, por cima da superficie. */
+.tudo-card[data-phase="overdue"] .tudo-btn[data-variant="tonal"],
+.tudo-card[data-phase="k3"] .tudo-btn[data-variant="tonal"] {
+  border-color: var(--ros-brand-soft);
+  background: var(--ros-surface-raised);
+  box-shadow: inset 0 0 0 100vmax var(--ros-brand-soft);
+}
+
+.tudo-card[data-phase="overdue"] .tudo-btn[data-variant="tonal"]:focus-visible,
+.tudo-card[data-phase="k3"] .tudo-btn[data-variant="tonal"]:focus-visible {
+  box-shadow: inset 0 0 0 100vmax var(--ros-brand-soft), var(--ros-focus-ring);
+}
+
 /* Quem mudou de lugar (movimento reduzido) e o "acende o cartao" do Despachar. */
 .tudo-card[data-outline="warn"] {
   outline: 2px solid var(--ros-warning);
@@ -1914,6 +1932,11 @@
   flex: 0 1 auto;
   justify-content: flex-end;
   min-width: 0;
+}
+
+/* O selo que nao cabe ao lado do chip desce inteiro (H5a-3). */
+.tudo-card-top:has(.tudo-seal) {
+  flex-wrap: wrap;
 }
 
 .tudo-when b {
@@ -2170,6 +2193,12 @@
   flex: 1 1 auto;
 }
 
+/* Rotulo que nao cabe ao lado da vaga: a vaga desce e o Confirmar nao corta
+   (a quebra mede o rotulo inteiro, H5a-3). */
+.tudo-card-actions:has(> .tudo-confirm) {
+  flex-wrap: wrap;
+}
+
 .tudo-card-actions .tudo-snooze,
 .tudo-card-actions .tudo-ready-undo,
 .tudo-card-actions .tudo-slot-keep,
@@ -2310,6 +2339,12 @@
 .tudo-grp-right .tudo-btn,
 .tudo-grp-undo {
   flex: 0 0 auto;
+}
+
+/* O "Confirmar 3" nao cede: quem cede e o titulo, com reticencias (de 1000 a
+   1240 ele saia ate 23 px da coluna, H5a-3). O status do lote segue cedendo. */
+.tudo-grp-right:has(> .tudo-btn) {
+  flex-shrink: 0;
 }
 
 .tudo-grp-status {
@@ -2610,6 +2645,18 @@
     display: inline;
   }
 
+  /* Mais baixo, como o prototipo: 127 px o que deve estar pronto e 86 o do
+     fogo, para caberem a 1366 3 a confirmar e o "+ N" (T-2, 16/11/2026). */
+  .tudo-card {
+    gap: 5px;
+    padding-top: 7px;
+    padding-bottom: 8px;
+  }
+
+  .tudo-card[data-stage="prep"] .tudo-card-top {
+    min-height: 20px;
+  }
+
   .tudo-card-top {
     gap: 4px;
   }
@@ -2643,18 +2690,32 @@
     padding: 0 8px;
   }
 
+  /* "Sem internet" sem o icone (a linha logo acima ja o mostra): cabe ao lado
+     da vaga, como o Desfazer que perde o dele (H5a-3). */
+  .tudo-card-actions .tudo-confirm:disabled svg {
+    display: none;
+  }
+
   /* Na linha do fogo o icone da moto ja diz "Entrega": fica so o endereco. */
   .tudo-slot-kind {
     display: none;
   }
 
+  /* 13 px e vaos de 4 px, como o prototipo: "Deve estar pronto · 3" inteiro
+     ao lado do "Confirmar 3" (T-2). */
   .tudo-grp {
     gap: 6px;
     padding-left: 4px;
+    font-size: 0.8125rem;
+  }
+
+  .tudo-grp-title {
+    gap: 4px;
   }
 
   .tudo-grp .tudo-btn[data-size="sm"] {
     padding: 0 10px;
+    font-size: 0.8125rem;
   }
 
   .tudo-grp-undo .tudo-undo-ico {
@@ -2663,6 +2724,27 @@
 
   .tudo-card[data-fb-ok] .tudo-card-line[data-where] {
     display: none;
+  }
+}
+
+/* Lista abaixo de 252 px (900 a ~1340 de janela, o tablet deitado incluso): o
+   "Confirmando..." (114 px) e a vaga do "Desfazer (4s)" (100) nao cabem lado a
+   lado. O Confirmar fica com a linha toda e a vaga desce para baixo dele, em
+   todos os estados: o Confirmar nao muda de lugar nem de largura e o Desfazer
+   nunca nasce no pixel dele (H5a-3). */
+@container lista (max-width: 251.98px) {
+  .tudo-card-actions:has(> .tudo-confirm) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  /* Lista sem `:has()`: o build embrulharia em `:is()` (balde universal). */
+  .tudo-card-actions .tudo-confirm,
+  .tudo-card-actions .tudo-snooze,
+  .tudo-card-actions .tudo-ready-undo,
+  .tudo-card-actions .tudo-slot-keep {
+    flex: 1 1 100%;
+    width: auto;
   }
 }
 

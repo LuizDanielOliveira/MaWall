@@ -9,7 +9,7 @@
  * da Tela de Tudo: quando a secao chega, o texto ja chegou com ela.
  *
  * POR QUE SAIU DO NUCLEO: o nucleo desce em TODA rota do painel, e Entregas e
- * Configuracoes estavam a menos de 50 B do teto de 400 KiB de script por rota
+ * Configuracoes estavam a menos de 50 B do teto (400 KiB) de script por rota
  * (`scripts/check-web-bundle-budget.mjs`).
  */
 const ptBRSell = {

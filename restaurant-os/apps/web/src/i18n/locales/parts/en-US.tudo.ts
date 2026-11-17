@@ -197,7 +197,6 @@ const enUSTudo = {
         confirmShort: "Confirm",
         confirmAria: "Confirm that {{name}}'s order is ready",
         snooze: "+5 min",
-        snoozeShort: "+5",
         snoozeAria: "Not ready yet: wait 5 more minutes",
         confirming: "Confirming…",
         undo: "Undo ({{seconds}}s)",
@@ -511,6 +510,7 @@ const enUSTudo = {
       },
       list: {
         title: "{{column}} · {{count}}",
+        picking: "Select: tap the orders",
       },
       result: {
         all_one: "{{count}} done",

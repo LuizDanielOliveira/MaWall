@@ -914,6 +914,8 @@ async function webhook99(appShopId, type, data, opcoes = {}) {
     tipo: 'webhook',
     evento: type,
     pedido: data && data.order_id ? String(data.order_id) : undefined,
+    // O apply_id separa o LEMBRETE (mesmo id) de um pedido novo (H2-1).
+    applyId: data && data.apply_id ? String(data.apply_id) : undefined,
     assinatura: opcoes.assinatura || 'certa',
     status: ultimo.status,
     resposta: ultimo.resposta,

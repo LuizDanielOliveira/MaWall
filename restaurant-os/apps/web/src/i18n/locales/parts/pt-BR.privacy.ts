@@ -15,7 +15,7 @@
  *
  * POR QUE SAIU DO NUCLEO: ~1,4 KiB comprimidos em cada rota do painel, que so
  * quem abre "Meus dados" ou anonimiza alguem le. Entregas e Configuracoes
- * estavam a menos de 50 B do teto de 400 KiB de script por rota
+ * estavam a menos de 50 B do teto (400 KiB) de script por rota
  * (`scripts/check-web-bundle-budget.mjs`).
  */
 const ptBRPrivacy = {

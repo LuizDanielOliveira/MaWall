@@ -208,7 +208,6 @@ const ptBRTudo = {
         confirmShort: "Confirmar",
         confirmAria: "Confirmar que o pedido de {{name}} está pronto",
         snooze: "+5 min",
-        snoozeShort: "+5",
         snoozeAria: "Ainda não ficou: esperar mais 5 minutos",
         confirming: "Confirmando…",
         undo: "Desfazer ({{seconds}}s)",
@@ -522,6 +521,7 @@ const ptBRTudo = {
       },
       list: {
         title: "{{column}} · {{count}}",
+        picking: "Selecionar: toque nos pedidos",
       },
       result: {
         all_one: "{{count}} feito",

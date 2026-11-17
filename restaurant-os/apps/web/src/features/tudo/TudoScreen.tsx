@@ -30,6 +30,8 @@ import { useOnlineStatus } from "../../components/remote-data/use-online-status"
 import {
   TUDO_ORDERS_LIMIT,
   ordersWindowStart,
+  readyClockRefetchMs,
+  tudoOrdersBudget,
   useServerOffset,
   useTudoClock,
   useWakeAt,
@@ -344,15 +346,21 @@ export function TudoScreen({
 
   /* ------------------------------ Dados ---------------------------------- */
 
-  // A janela de 24 h (arredondada a 5 min) pela hora do aparelho: a diferenca
-  // do servidor nunca vira uma chave nova.
-  const from = useMemo(() => ordersWindowStart(tick.now), [tick.now]);
+  // A janela de 24 h pela hora do SERVIDOR (H3a-4): o aparelho com a data
+  // errada esvaziava a tela (ou trazia pedidos de mais de 24 h). A diferenca
+  // chega das respostas, mais abaixo, e entra aqui no render seguinte; a chave
+  // segue arredondada a 5 min e so gira quando a diferenca muda de verdade.
+  const [windowOffsetMs, setWindowOffsetMs] = useState(0);
+  const from = useMemo(() => ordersWindowStart(tick.now + windowOffsetMs), [tick.now, windowOffsetMs]);
   const ordersOn = Boolean(token && access.orders);
   const channelPolicy = channelOrdersQueryPolicy(useEffectiveFeatureFlags());
   const canQueryChannel = access.channelAwaiting && channelPolicy === "mount";
+  // As 4 leituras passam pelo teto do GET /orders (X-H5a-1, `tudoOrdersBudget`).
   const ordersFor =
-    (status: "SENT" | "IN_PREPARATION" | "PARTIALLY_READY" | "READY") => () =>
-      api.orders(token as string, { status, from, sort: "oldest", limit: TUDO_ORDERS_LIMIT });
+    (status: "SENT" | "IN_PREPARATION" | "PARTIALLY_READY" | "READY") => async () => {
+      await tudoOrdersBudget.take();
+      return api.orders(token as string, { status, from, sort: "oldest", limit: TUDO_ORDERS_LIMIT });
+    };
   const sentQuery = useQuery({
     queryKey: ["orders", "tudo", "SENT", from],
     queryFn: ordersFor("SENT"),
@@ -426,19 +434,24 @@ export function TudoScreen({
    * O MODO DO PRONTO E A HORA DO SERVIDOR (pronto pelo tempo). A MESMA chave
    * do KDS (`["ready-clock"]`, a mesma resposta de GET /kitchen/ready-clock):
    * o evento do modo invalida as duas telas juntas. Fica fora do estado
-   * remoto de proposito: sem ela, ou com erro nela, vale o comportamento de
-   * antes (modo "kitchen", "Pedido atrasado apos" de 20 min), nunca um quadro
-   * preso em "carregando".
+   * remoto de proposito: sem ela, ou com erro antes da primeira resposta boa,
+   * vale o comportamento de antes (modo "kitchen", "Pedido atrasado apos" de
+   * 20 min), nunca um quadro preso em "carregando".
    */
   const readyClockQuery = useQuery({
     queryKey: ["ready-clock"],
     queryFn: ({ signal }) => tudoReadyApi.clock(token as string, { signal }),
     enabled: ordersOn,
     staleTime: READY_CLOCK_MS,
-    refetchInterval: realtimeActive ? false : READY_CLOCK_MS,
+    // Falha passageira (API reiniciando) tenta de novo em 15 s, tambem com o
+    // tempo real ligado (H5b-1): o erro so cobre o intervalo da falha.
+    refetchInterval: (query) => readyClockRefetchMs(query.state, realtimeActive, READY_CLOCK_MS),
     refetchIntervalInBackground: false,
   });
-  const readyClock = readyClockQuery.isError ? undefined : readyClockQuery.data;
+  // A releitura que falha guarda a ultima resposta boa (o TanStack a mantem em
+  // `data`): um tropeco da API nao troca o modo "sem tela" pelo "com tela"
+  // (H5b-2). Sem nenhuma resposta boa, o modo de antes.
+  const readyClock = readyClockQuery.data;
   const clockConfig = useMemo(() => readyClockConfigOf(readyClock), [readyClock]);
   // A diferenca servidor - aparelho pela resposta que chegou por ultimo (o
   // relogio do pronto ou uma pagina de pedidos); sem medida, 0.
@@ -450,6 +463,8 @@ export function TudoScreen({
     })),
   ]);
   const now = tick.now + offsetMs;
+  // A janela de 24 h passa a contar pela diferenca nova (estavel: so muda acima de 2 s).
+  useEffect(() => setWindowOffsetMs(offsetMs), [offsetMs]);
 
   const sentPage = sentQuery.data;
   const preparingPage = preparingQuery.data;
@@ -489,8 +504,10 @@ export function TudoScreen({
    * O QUADRO, EM DOIS PASSOS. O gancho do pronto le os cartoes (a espera ve o
    * pedido mudar) e o quadro le as dicas do gancho (o "Pronto" segurado no
    * lugar, o +5, o recusado no topo, o confirmado no topo de Prontos). Sem
-   * dica nenhuma, o quadro e o mesmo objeto do primeiro passo.
+   * dica nenhuma, o quadro e o mesmo objeto do primeiro passo. O motoboy do
+   * cartao sai da visao de Entregas, a mesma do bloco dele (T-5, 16/11).
    */
+  const overview = access.delivery ? (overviewQuery.data ?? null) : null;
   const boardFor = useCallback(
     (hints?: TudoBoardHints) =>
       buildBoard({
@@ -501,11 +518,11 @@ export function TudoScreen({
         landedKey: actions.landed,
         clock: clockConfig,
         hints,
+        deliveries: overview?.deliveries ?? null,
       }),
-    [access.storefrontInbox, awaitingItems, canQueryChannel, clockConfig, orders, inboxItems, now, actions.landed],
+    [access.storefrontInbox, awaitingItems, canQueryChannel, clockConfig, orders, inboxItems, now, actions.landed, overview],
   );
   const plainBoard = useMemo(() => boardFor(), [boardFor]);
-  const overview = access.delivery ? (overviewQuery.data ?? null) : null;
   const courierNames = useMemo(
     () => new Map((overview?.couriers ?? []).map((courier) => [courier.id, courier.name])),
     [overview],
@@ -609,16 +626,44 @@ export function TudoScreen({
     ...(access.delivery ? [overviewQuery] : []),
   ];
   const hasData = remoteSignals.every((signal) => signal.data !== undefined);
+  /*
+   * A JANELA DE 24 H ANDA A CADA 5 MIN (Integrar, 16/11/2026). A chave das 4
+   * consultas leva o inicio da janela; quando ele anda, a consulta nova mostra a
+   * resposta da janela anterior (placeholder), buscando e sem hora propria, e o
+   * estado remoto chamava isso de "Atualizacao pendente -- dado anterior
+   * preservado": a faixa piscava a cada 5 minutos (e quebrava em 3 linhas a
+   * 768). Cinco minutos numa janela de 24 h e a mesma resposta: vale a hora da
+   * leitura anterior daquele status, e o "desatualizado" segue os 60 s.
+   */
+  const ordersReadAt = useRef(new Map<string, number>());
+  const stateSignals = [
+    ...(
+      [
+        ["SENT", sentQuery],
+        ["IN_PREPARATION", preparingQuery],
+        ["PARTIALLY_READY", partialQuery],
+        ["READY", readyQuery],
+      ] as const
+    ).map(([status, query]): typeof sentQuery => {
+      if (!query.isPlaceholderData) {
+        if (query.dataUpdatedAt > 0) ordersReadAt.current.set(status, query.dataUpdatedAt);
+        return query;
+      }
+      const at = ordersReadAt.current.get(status) ?? 0;
+      return at > 0 ? { ...query, isPlaceholderData: false, dataUpdatedAt: at } : query;
+    }),
+    ...remoteSignals.slice(4),
+  ];
   // O vazio da Tela de Tudo e por coluna ("Nenhum pedido novo", "Cozinha
   // livre"): a moldura nunca troca o quadro inteiro por um aviso de vazio.
   const remoteState = deriveRemoteDataState({
-    signals: remoteSignals,
+    signals: stateSignals,
     hasData,
     isEmpty: false,
     online,
     staleAfterMs: STALE_AFTER_MS,
   });
-  const updatedAt = oldestRemoteUpdate(remoteSignals);
+  const updatedAt = oldestRemoteUpdate(stateSignals);
   useEffect(() => {
     onRemoteStateChange?.("tudo", remoteState, updatedAt);
   }, [onRemoteStateChange, remoteState, updatedAt]);
@@ -934,7 +979,9 @@ export function TudoScreen({
         card={card}
         now={now}
         lead={!inSheet && index === 0}
-        picking={picking && !inSheet}
+        // Na folha "ver todos" o Selecionar continua (prototipo aprovado,
+        // H5a-2): caixa em cada cartao, sem as acoes avulsas; o toque marca.
+        picking={picking}
         picked={selected.has(card.key)}
         busy={actions.busy.has(card.key)}
         feedback={actions.feedback.get(card.key)}
@@ -1076,6 +1123,50 @@ export function TudoScreen({
     };
   };
 
+  /*
+   * A barra do Selecionar: no topo e, com a folha "ver todos" aberta, tambem
+   * no pe dela (prototipo aprovado, H5a-2), com os mesmos gestos.
+   */
+  const acceptSelected = async () => {
+    if (bulkBusy) return;
+    setBulkBusy(true);
+    const cards = selectedCards.filter((card) => card.stage === "new");
+    const result = await actions.acceptMany(cards);
+    setBulkBusy(false);
+    if (result.failures.length > 0) showResult(t("tudo.selection.accept", { count: cards.length }), result);
+    else endPicking();
+  };
+  const confirmSelected = () => {
+    // Na ordem de Preparando, com a mesma espera de 5 s do lote.
+    const cards = board.prep.filter((card) => selected.has(card.key));
+    endPicking();
+    void confirmMany(cards, "selection");
+  };
+  const selectionBar = {
+    count: selectedCards.length,
+    actions: bulk,
+    busy: bulkBusy,
+    confirm: { can: bulkReady.confirm && online, why: bulkReadyWhy },
+    onDispatch: () =>
+      setSheet({
+        kind: "dispatch",
+        deliveryIds: selectedCards.map((card) => card.deliveryId).filter((id): id is string => Boolean(id)),
+        courierId: null,
+      }),
+    onSwap: () =>
+      setSheet({
+        kind: "swap",
+        deliveryIds: selectedCards.map((card) => card.deliveryId).filter((id): id is string => Boolean(id)),
+      }),
+    onRemove: () =>
+      setSheet({
+        kind: "remove",
+        deliveryIds: selectedCards.map((card) => card.deliveryId).filter((id): id is string => Boolean(id)),
+      }),
+    onCancel: () => setSheet({ kind: "cancel", keys: selectedCards.map((card) => card.key) }),
+    onDone: endPicking,
+  };
+
   const renderSheet = () => {
     if (!sheet) return null;
     switch (sheet.kind) {
@@ -1140,7 +1231,30 @@ export function TudoScreen({
         if (!column) return null;
         const render = (card: TudoCard, index: number) => renderCard(card, index, true);
         return (
-          <TudoListSheet title={column.title} count={column.cards.length} onClose={closeSheet}>
+          <TudoListSheet
+            title={column.title}
+            count={column.cards.length}
+            onClose={closeSheet}
+            // Com o Selecionar ligado, a folha abre em modo de selecao, com a
+            // barra das acoes no pe (H5a-2). Aceitar e Confirmar fecham a folha.
+            subtitle={picking ? t("tudo.sheet.list.picking") : undefined}
+            footer={
+              picking ? (
+                <TudoSelectionBar
+                  {...selectionBar}
+                  placement="sheet"
+                  onAccept={() => {
+                    closeSheet();
+                    void acceptSelected();
+                  }}
+                  onConfirm={() => {
+                    closeSheet();
+                    confirmSelected();
+                  }}
+                />
+              ) : undefined
+            }
+          >
             {/* Preparando: "Deve estar pronto (N)" e "No fogo (M)", com os mesmos cartoes. */}
             {column.id === "prep" ? (
               <ReadyListSections cards={column.cards} mode={clockConfig.mode} render={render} />
@@ -1370,48 +1484,7 @@ export function TudoScreen({
       data-searching={search ? "" : undefined}
     >
       {picking ? (
-        <TudoSelectionBar
-          count={selectedCards.length}
-          actions={bulk}
-          busy={bulkBusy}
-          confirm={{ can: bulkReady.confirm && online, why: bulkReadyWhy }}
-          onAccept={async () => {
-            if (bulkBusy) return;
-            setBulkBusy(true);
-            const cards = selectedCards.filter((card) => card.stage === "new");
-            const result = await actions.acceptMany(cards);
-            setBulkBusy(false);
-            if (result.failures.length > 0) showResult(t("tudo.selection.accept", { count: cards.length }), result);
-            else endPicking();
-          }}
-          onDispatch={() =>
-            setSheet({
-              kind: "dispatch",
-              deliveryIds: selectedCards.map((card) => card.deliveryId).filter((id): id is string => Boolean(id)),
-              courierId: null,
-            })
-          }
-          onSwap={() =>
-            setSheet({
-              kind: "swap",
-              deliveryIds: selectedCards.map((card) => card.deliveryId).filter((id): id is string => Boolean(id)),
-            })
-          }
-          onRemove={() =>
-            setSheet({
-              kind: "remove",
-              deliveryIds: selectedCards.map((card) => card.deliveryId).filter((id): id is string => Boolean(id)),
-            })
-          }
-          onCancel={() => setSheet({ kind: "cancel", keys: selectedCards.map((card) => card.key) })}
-          onConfirm={() => {
-            // Na ordem de Preparando, com a mesma espera de 5 s do lote.
-            const cards = board.prep.filter((card) => selected.has(card.key));
-            endPicking();
-            void confirmMany(cards, "selection");
-          }}
-          onDone={endPicking}
-        />
+        <TudoSelectionBar {...selectionBar} onAccept={() => void acceptSelected()} onConfirm={confirmSelected} />
       ) : (
         <TudoTop
           store={store}

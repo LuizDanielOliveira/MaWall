@@ -136,6 +136,13 @@ export class SettingsService {
         WHERE "tenantId" = ${user.tenantId} AND "branchId" = ${branchId}
         FOR UPDATE
       `);
+      // FOR NO KEY UPDATE, e nao FOR UPDATE (16/11/2026): o recibo
+      // `IdempotencyKey` deste comando, e o de outro em curso, nascem na mesma
+      // transacao com FK para Branch e seguram FOR KEY SHARE na filial. O
+      // FOR UPDATE colidia com esse KEY SHARE: dois PATCH (ou PATCH e PUT da
+      // Loja) fechavam o ciclo com a linha de BranchSettings e um levava 40P01
+      // (500). Este modo ainda serializa quem grava a filial, e nenhuma escrita
+      // daqui muda a chave dela.
       const rows = await tx.$queryRaw<
         Array<{
           id: string;
@@ -148,7 +155,7 @@ export class SettingsService {
         SELECT "id", "tenantId", "timezone", "currency", "locale"
         FROM "Branch"
         WHERE "tenantId" = ${user.tenantId} AND "id" = ${branchId}
-        FOR UPDATE
+        FOR NO KEY UPDATE
       `);
       const branch = rows[0];
       if (!branch) {

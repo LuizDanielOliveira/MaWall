@@ -13,6 +13,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import {
   IntegrationAuthorityMode,
+  IntegrationConnectionStatus,
   KitchenTicketStatus,
   OrderChannel,
   OrderOrigin,
@@ -173,6 +174,8 @@ type Sinal = {
     logisticsEvents?: ChannelLogisticsEvent[];
   } | null;
   policy?: IntegrationAuthorityMode;
+  /** O status da conexao do vinculo (padrao ACTIVE). */
+  connectionStatus?: IntegrationConnectionStatus;
   commands?: Comando[];
 };
 
@@ -184,8 +187,8 @@ type Montagem = {
   orderAfter?: OrderStatus;
   sinal?: Sinal;
   missingOrder?: boolean;
-  lockError?: unknown;
-  ticketLockError?: unknown;
+  lockError?: Error;
+  ticketLockError?: Error;
   lockTimeoutBefore?: string;
   /** As comandas com o +5 gravado (para o desfazer). */
   snoozed?: Array<{
@@ -256,6 +259,8 @@ function montar(opcoes: Montagem = {}) {
           preparationStartAt: sinal.link?.preparationStartAt ?? null,
           logisticsEvents: sinal.link?.logisticsEvents ?? [],
           connection: {
+            status:
+              sinal.connectionStatus ?? IntegrationConnectionStatus.ACTIVE,
             authorityPolicies: [
               politica(
                 sinal.policy ?? IntegrationAuthorityMode.RESTAURANT_OS_SOR,
@@ -417,11 +422,19 @@ function montar(opcoes: Montagem = {}) {
           })),
         ),
       ),
-      upsert: jest.fn((args: Registro) => {
-        upserts.push(args);
-        sequencia.push('upsert');
-        return Promise.resolve({});
-      }),
+      // A escrita do diario e o `createMany` com `skipDuplicates` (o
+      // `INSERT ... ON CONFLICT DO NOTHING`, 16/11/2026). `upserts` guarda
+      // cada linha gravada como { create, skipDuplicates }; o nome e o
+      // rotulo 'upsert' da sequencia sao de antes.
+      createMany: jest.fn(
+        (args: { data: Registro[]; skipDuplicates?: boolean }) => {
+          for (const row of args.data) {
+            upserts.push({ create: row, skipDuplicates: args.skipDuplicates });
+          }
+          sequencia.push('upsert');
+          return Promise.resolve({ count: args.data.length });
+        },
+      ),
     },
     integrationConnection: {
       findUniqueOrThrow: jest.fn(() =>
@@ -651,7 +664,7 @@ describe('OrderReadyService: a trava do pedido e das comandas', () => {
     expect(m.auditorias).toHaveLength(0);
   });
 
-  const conflitos: Array<[string, unknown]> = [
+  const conflitos: Array<[string, Error]> = [
     ['55P03 direto', Object.assign(new Error('lock'), { code: '55P03' })],
     ['40P01 direto', Object.assign(new Error('deadlock'), { code: '40P01' })],
     [
@@ -1036,7 +1049,7 @@ describe('OrderReadyService.confirm: o aviso ao parceiro (readySignalPlan)', () 
         tenantId: TENANT,
         branchId: BRANCH,
       },
-      update: {},
+      skipDuplicates: true,
     });
     expect(READY_SIGNAL_REQUESTED_BY).toBe('pronto-confirmado');
     expect(
@@ -1087,6 +1100,29 @@ describe('OrderReadyService.confirm: o aviso ao parceiro (readySignalPlan)', () 
         sinal: {
           ...IFOOD_ENTREGA,
           policy: IntegrationAuthorityMode.CONTROL_PLANE_READ,
+        },
+      },
+      undefined,
+    ],
+    // H2-3 (conta de teste local, 16/11/2026): com a conexao pausada pelo
+    // dono, o confirmar prometia o entregador e a linha saia sozinha ao
+    // reativar, 77 s depois do toque.
+    [
+      'a conexao esta pausada pelo dono',
+      {
+        sinal: {
+          ...IFOOD_ENTREGA,
+          connectionStatus: IntegrationConnectionStatus.PAUSED,
+        },
+      },
+      undefined,
+    ],
+    [
+      'a conexao foi desconectada',
+      {
+        sinal: {
+          ...IFOOD_ENTREGA,
+          connectionStatus: IntegrationConnectionStatus.DISCONNECTED,
         },
       },
       undefined,
@@ -1889,20 +1925,23 @@ describe('OrderReadyController: o guarda recusa antes do recibo', () => {
     servico.length = 0;
   });
 
+  // O id da rota e uuid (o que nao e vira 404 antes do servico: H4b-1,
+  // `order-ready.controller.spec.ts`).
+  const ORDER_DA_ROTA = '3f1c2a9e-7b4d-4c1e-9a2f-0d6e8b5c4a17';
   const rotas: Array<[string, string, Registro]> = [
     [
       'confirmar',
-      `/kitchen/orders/${ORDER}/ready`,
+      `/kitchen/orders/${ORDER_DA_ROTA}/ready`,
       { ticketIds: ['comanda-cozinha'], intent: 'DUE', via: 'card' },
     ],
     [
       '+5',
-      `/kitchen/orders/${ORDER}/snooze`,
+      `/kitchen/orders/${ORDER_DA_ROTA}/snooze`,
       { ticketIds: ['comanda-cozinha'] },
     ],
     [
       'desfazer',
-      `/kitchen/orders/${ORDER}/snooze/undo`,
+      `/kitchen/orders/${ORDER_DA_ROTA}/snooze/undo`,
       { snoozeToken: DEVE.toISOString() },
     ],
   ];
@@ -1925,7 +1964,7 @@ describe('OrderReadyController: o guarda recusa antes do recibo', () => {
 
   it('a Cozinha passa e o recibo abre com o escopo e a lista sem ordem', async () => {
     await request(app.getHttpServer())
-      .patch(`/kitchen/orders/${ORDER}/ready`)
+      .patch(`/kitchen/orders/${ORDER_DA_ROTA}/ready`)
       .set('x-papel', 'cozinha')
       .set('Idempotency-Key', 'chave-do-teste-0002')
       .send({ ticketIds: ['comanda-cozinha'], intent: 'DUE', via: 'card' })

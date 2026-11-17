@@ -245,8 +245,8 @@ test("pt-BR palavra por palavra: cartao, botoes, grupo, recusas e o HELD", () =>
     [pt.btn.confirm, "Confirmar pronto"],
     [pt.btn.confirmShort, "Confirmar"],
     [pt.btn.confirmAria, "Confirmar que o pedido de {{name}} está pronto"],
+    // "+5 min" inteiro tambem no cartao estreito (prototipo, estado 32; T-7).
     [pt.btn.snooze, "+5 min"],
-    [pt.btn.snoozeShort, "+5"],
     [pt.btn.snoozeAria, "Ainda não ficou: esperar mais 5 minutos"],
     [pt.btn.confirming, "Confirmando…"],
     [pt.btn.undo, "Desfazer ({{seconds}}s)"],

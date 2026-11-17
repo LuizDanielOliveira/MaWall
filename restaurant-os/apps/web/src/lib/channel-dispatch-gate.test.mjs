@@ -17,6 +17,7 @@ const {
   canOfferChannelDispatch,
   channelDispatchAlreadyConcluded,
   channelDispatchErrorKey,
+  channelDispatchRefusal,
   channelOrderClosedByPartner,
   channelOrderDispatched,
   channelReadyRefusal,
@@ -285,5 +286,33 @@ test("S7: as recusas do aviso dao a frase do servidor; o resto cai no texto de s
   ];
   for (const erro of outros) {
     assert.equal(channelReadyRefusal(erro), null, String(erro?.message ?? erro));
+  }
+});
+
+/*
+ * H2-5 (conta de teste local, 16/11/2026): com o pedido de cancelamento do
+ * cliente aberto, o servidor recusa o "Saiu para entrega" (trava 3) com 409
+ * CHANNEL_DISPATCH_CANCEL_PENDING. O detalhe mostrava "Tente de novo", um
+ * convite a repetir o que nao passa ate o cliente ter resposta.
+ */
+test("H2-5: o despacho com cancelamento aberto da a frase do servidor; o resto cai no texto de sempre", () => {
+  const message = "Há pedido de cancelamento: responda antes de despachar.";
+  assert.equal(
+    channelDispatchRefusal(
+      new ApiError(message, 409, { code: "CHANNEL_DISPATCH_CANCEL_PENDING", message }),
+    ),
+    message,
+  );
+  const outros = [
+    new ApiError("x", 409, {
+      code: "CHANNEL_DISPATCH_NOT_READY",
+      message: "Marque o pedido como pronto na cozinha antes de avisar que saiu para entrega.",
+    }),
+    new ApiError("x", 503, { code: "CHANNEL_DISPATCH_CANCEL_PENDING", message }),
+    new Error(message),
+    null,
+  ];
+  for (const erro of outros) {
+    assert.equal(channelDispatchRefusal(erro), null, String(erro?.message ?? erro));
   }
 });

@@ -49,7 +49,7 @@ const READY_NOTICE_ORDER_STATUSES: ReadonlySet<string> = new Set<string>([
 ]);
 
 export function wantsReadyNotice(order: {
-  status: OrderStatus | string;
+  status: string;
   channelLink?: unknown;
 }): boolean {
   return (

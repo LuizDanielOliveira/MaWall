@@ -73,6 +73,14 @@ export function useFitViewport(rootRef: RefObject<HTMLElement | null>, active: b
  * passariam do fundo (atributo `hidden`, fora da ordem de tabulacao) e o
  * rodape diz "+ N pedidos · ver todos", que abre a lista inteira na folha.
  * `revision` muda quando a lista muda; o ResizeObserver cobre a janela.
+ *
+ * Esconde sempre o FIM da lista (16/11/2026, T-1): mede com todos a vista e
+ * corta no primeiro que passa do fundo, levando todos os de baixo. Esconder um
+ * por um fazia o seguinte, mais baixo, subir para o buraco e "caber": um
+ * cartao do fogo aparecia no lugar de um "deve estar pronto" escondido, e o
+ * "Confirmar N" e o "+ N" (que contam um sufixo) erravam quem estava a vista.
+ * O separador (`data-tudo-sep`, o divisor "no fogo") entra na medida a vista e
+ * some junto com o cartao de baixo dele.
  */
 export function useOverflowCount(
   listRef: RefObject<HTMLElement | null>,
@@ -84,27 +92,29 @@ export function useOverflowCount(
     if (!list) return undefined;
     const measure = () => {
       const cards = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-tudo-card]"));
+      const seps = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-tudo-sep]"));
       for (const card of cards) card.hidden = false;
+      for (const sep of seps) sep.hidden = false;
       const limit = list.clientHeight;
-      let off = 0;
+      let cut = cards.length;
       if (cards.length > 0) {
         const last = cards[cards.length - 1];
         if (last.offsetTop + last.offsetHeight > limit + 1) {
           // Reserva a linha do "+ N" (48 px) quando algo vai sumir.
           const room = limit - 48;
-          for (const card of cards) {
-            if (card.offsetTop + card.offsetHeight > room + 1) {
-              card.hidden = true;
-              off += 1;
-            }
-          }
+          cut = cards.findIndex((card) => card.offsetTop + card.offsetHeight > room + 1);
+          if (cut < 0) cut = cards.length - 1;
           // Nunca esconder TUDO: o primeiro cartao fica, mesmo apertado.
-          if (off === cards.length) {
-            cards[0].hidden = false;
-            off -= 1;
-          }
+          cut = Math.max(1, cut);
+          for (const card of cards.slice(cut)) card.hidden = true;
         }
       }
+      for (const sep of seps) {
+        let next = sep.nextElementSibling;
+        while (next && !next.hasAttribute("data-tudo-card")) next = next.nextElementSibling;
+        sep.hidden = next instanceof HTMLElement && next.hidden;
+      }
+      const off = cards.length - cut;
       setHidden((current) => (current === off ? current : off));
     };
     measure();

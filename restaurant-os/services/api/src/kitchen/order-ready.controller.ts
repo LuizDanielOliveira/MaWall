@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  UseGuards,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -10,7 +18,7 @@ import { RequireTransactionalMutations } from '../domain-events/require-transact
 import { ConfirmOrderReadyDto } from './dto/confirm-order-ready.dto';
 import { SnoozeOrderReadyDto } from './dto/snooze-order-ready.dto';
 import { UndoSnoozeOrderReadyDto } from './dto/undo-snooze-order-ready.dto';
-import { OrderReadyService } from './order-ready.service';
+import { OrderReadyService, orderNotFound } from './order-ready.service';
 import { ReadyActionAuthorityGuard } from './ready-action-authority.guard';
 
 /**
@@ -35,6 +43,17 @@ export const ORDER_READY_IDEMPOTENCY = {
     unorderedArrayPaths: ['/body/ticketIds'],
   },
 } as const;
+
+/**
+ * O ID DO PEDIDO NA ROTA (defeito H4b-1, 16/11/2026). O pedido tem id uuid; o
+ * que nao e uuid (o `%00` que o Express decodifica para o byte nulo, `abc`, um
+ * uuid com sobra) recebe o mesmo 404 `ORDER_NOT_FOUND` de um uuid de outra
+ * conta, sem chegar ao `$queryRaw` da trava, onde o Postgres recusa o byte
+ * nulo (P2010) e a rota respondia 500.
+ */
+const ORDER_ID_PIPE = new ParseUUIDPipe({
+  exceptionFactory: () => orderNotFound(),
+});
 
 /**
  * O PRONTO PELO TEMPO NA TELA DE TUDO (15/11/2026): confirmar o pronto de um
@@ -70,7 +89,7 @@ export class OrderReadyController {
   confirm(
     @CurrentUser() user: JwtPayload,
     @CurrentPermissions() permissions: string[],
-    @Param('orderId') orderId: string,
+    @Param('orderId', ORDER_ID_PIPE) orderId: string,
     @Body() dto: ConfirmOrderReadyDto,
   ) {
     return this.orderReady.confirm(user, permissions, orderId, dto);
@@ -83,7 +102,7 @@ export class OrderReadyController {
   snooze(
     @CurrentUser() user: JwtPayload,
     @CurrentPermissions() permissions: string[],
-    @Param('orderId') orderId: string,
+    @Param('orderId', ORDER_ID_PIPE) orderId: string,
     @Body() dto: SnoozeOrderReadyDto,
   ) {
     return this.orderReady.snooze(user, permissions, orderId, dto);
@@ -95,7 +114,7 @@ export class OrderReadyController {
   undoSnooze(
     @CurrentUser() user: JwtPayload,
     @CurrentPermissions() permissions: string[],
-    @Param('orderId') orderId: string,
+    @Param('orderId', ORDER_ID_PIPE) orderId: string,
     @Body() dto: UndoSnoozeOrderReadyDto,
   ) {
     return this.orderReady.undoSnooze(user, permissions, orderId, dto);

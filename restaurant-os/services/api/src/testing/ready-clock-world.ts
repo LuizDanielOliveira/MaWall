@@ -1009,9 +1009,7 @@ export async function seedOrder(
         createdAt: input.link.createdAt ?? createdAt,
         ...(input.link.logisticsEvents
           ? {
-              logisticsEvents: [
-                ...input.link.logisticsEvents,
-              ] as unknown as Prisma.InputJsonValue,
+              logisticsEvents: [...input.link.logisticsEvents],
             }
           : {}),
       },

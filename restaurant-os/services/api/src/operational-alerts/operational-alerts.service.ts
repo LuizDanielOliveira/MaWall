@@ -250,6 +250,23 @@ export class OperationalAlertsService {
   }
 
   /**
+   * Depois do commit, quando so o ALVO do aviso mudou (o metadado), sem
+   * gravidade nem texto novos: a Central rele, e ninguem e interrompido por
+   * push. E o caso da comanda de substituicao no aviso do pronto vencido.
+   */
+  publishRetarget(
+    tenantId: string,
+    branchId: string,
+    alert: Pick<OperationalAlertRecord, 'id' | 'severity' | 'type'>,
+  ): void {
+    this.emit(tenantId, branchId, 'operational_alert.updated', {
+      alertId: alert.id,
+      severity: alert.severity,
+      type: alert.type,
+    });
+  }
+
+  /**
    * Avisa um HUMANO fora da tela — se a politica da filial mandar.
    *
    * MORA AQUI, e nao em cada motor que cria alerta, porque este e o unico ponto
@@ -1306,15 +1323,24 @@ export class OperationalAlertsService {
      * confirma. A Tela de Tudo so enxerga as ultimas 24 h pela criacao do
      * pedido; o mais velho vai para a cozinha. A conta e feita na LEITURA,
      * com a criacao gravada no aviso (`metadata.orderCreatedAt`): o mesmo
-     * aviso aberto de madrugada muda de destino quando o pedido faz 24 h.
+     * aviso aberto de madrugada muda de destino quando o pedido faz 24 h. Na
+     * cozinha (ou no bar) o alvo e a COMANDA que o vigia anotou
+     * (`metadata.kitchenTicketId`): o KDS foca pelo id da comanda (R2-3).
      */
     if (alert.type === ORDER_READY_OVERDUE && alert.entityId) {
       const orderCreatedAt =
         this.metadataDate(alert.metadata, 'orderCreatedAt') ?? alert.createdAt;
+      const ticketId = this.metadataString(alert.metadata, 'kitchenTicketId');
       return readyOverdueTarget({
         orderId: alert.entityId,
         orderCreatedAt,
         now: new Date(),
+        ticket: ticketId
+          ? {
+              id: ticketId,
+              stationType: this.metadataString(alert.metadata, 'stationType'),
+            }
+          : null,
       });
     }
     /*

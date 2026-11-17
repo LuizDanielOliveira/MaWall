@@ -1817,11 +1817,11 @@ test("E2 tela: modo 'kitchen' (tela na cozinha): sem polegar, sem ponto na aba, 
   await screen.view.unmount();
 });
 
-test("E2 tela: erro na consulta do modo cai no modo 'kitchen' com 20 min, mesmo com a resposta velha em cache", async () => {
-  // A resposta velha dizia "clock" e 40 min: com o erro, nenhuma das duas vale.
+test("E2 tela: erro na consulta do modo ANTES da primeira resposta boa cai no modo 'kitchen' com 20 min e diferenca 0", async () => {
+  // Nenhuma resposta boa ainda (o TanStack deixa `data` vazio): vale o comportamento de antes.
   const screen = await mountScreen({
+    authority: null,
     clockError: true,
-    lateAfterMinutes: 40,
     orders: [pedido("a", { dueIn: -3 }), pedido("x", { timed: false })],
   });
   assert.equal(palco.readyInputs.at(-1).mode, "kitchen");
@@ -1831,9 +1831,29 @@ test("E2 tela: erro na consulta do modo cai no modo 'kitchen' com 20 min, mesmo 
   assert.equal(cardIn(prep, "a").getAttribute("data-phase"), "k2");
   // Fora do relogio, o atraso volta aos 20 min (o pedido entrou ha 30).
   assert.match(cardIn(prep, "x").textContent, /tudo\.card\.late:30/);
-  // A diferenca do servidor: o relogio do pronto com erro fica de fora; as paginas contam.
+  // A diferenca do servidor: sem relogio do pronto, ele fica de fora; as paginas contam.
   assert.equal(palco.samples.length, 5);
   assert.equal(palco.samples[0], null);
+  await screen.view.unmount();
+});
+
+test("E2 tela: erro numa RELEITURA do modo mantem a ultima resposta boa (nao cai para 'kitchen' no meio do turno, H5b-2)", async () => {
+  // A ultima resposta boa dizia "clock" e 40 min e segue em `data` (como no TanStack).
+  const screen = await mountScreen({
+    clockError: true,
+    lateAfterMinutes: 40,
+    orders: [pedido("a", { dueIn: -3 }), pedido("x", { timed: false })],
+  });
+  assert.equal(palco.readyInputs.at(-1).mode, "clock", "a releitura que falhou trocou o modo do turno");
+  const prep = columnOf(screen.root, "prep");
+  const card = cardIn(prep, "a");
+  assert.notEqual(card.getAttribute("data-phase"), "k2", "o 'deve estar pronto' virou o da tela na cozinha");
+  assert.ok(card.querySelector(".tudo-confirm") !== null, "o 'deve estar pronto' perdeu o Confirmar");
+  // O atraso segue pelos 40 min da resposta boa (o pedido entrou ha 30): nao atrasado.
+  assert.doesNotMatch(cardIn(prep, "x").textContent, /tudo\.card\.late/);
+  // A diferenca do servidor segue medida pela resposta boa, com a hora em que ela chegou.
+  assert.equal(palco.samples.length, 5);
+  assert.deepEqual(palco.samples[0], { serverNow: new Date(NOW).toISOString(), receivedAt: NOW });
   await screen.view.unmount();
 });
 
@@ -2047,6 +2067,31 @@ test("E3 acabamento: 'Na loja · N a confirmar' e o link do motoboy (leva a Prep
   assert.ok(free.querySelector(".tudo-crew-link") === null, "o link apareceu sem nada a confirmar");
   assert.deepEqual(crewButtons(free), ["tudo.couriers.choose"]);
   await calm.view.unmount();
+});
+
+test("T-5 tela: o motoboy escolhido em outro aparelho vem da visao de Entregas: 'Sai com', o gancho ve o motoboy e o livre nao conta 'a confirmar'", async () => {
+  // A lista de pedidos ainda diz "sem motoboy" (relida a cada 30 s); a visao
+  // de Entregas, a mesma do bloco, ja diz Alfa.
+  const screen = await mountScreen({
+    orders: [entrega("z", { dueIn: -2 })],
+    overview: { couriers: CREW, deliveries: [crewRow("dl-z", { status: "ASSIGNED", courierId: "m1" })], runs: [] },
+  });
+  const card = cardIn(columnOf(screen.root, "prep"), "z");
+  assert.ok(card !== null, "o pedido saiu de Preparando");
+  assert.match(
+    card.querySelector(".tudo-slot").textContent,
+    /tudo\.ready\.line\.assigned:Alfa/,
+    "o cartao nao disse 'Sai com Alfa'",
+  );
+  const seen = palco.readyInputs.at(-1).cards.get("order:z");
+  assert.equal(seen.courierId, "m1", "o gancho do pronto (o retorno 'Alfa ja pode sair') ficou sem o motoboy");
+  const beta = crewOf(screen.root, "Beta");
+  assert.ok(beta, "sem o bloco do motoboy livre");
+  assert.ok(
+    ![...beta.querySelectorAll("button")].some((button) => button.textContent.includes("tudo.ready.couriers.due")),
+    "o livre contou o pedido ja escolhido como 'a confirmar'",
+  );
+  await screen.view.unmount();
 });
 
 test("E3 acabamento: Prontos com recem-confirmado escondido diz 'N acabaram de chegar' em verde e o '+ N' verde nomeia o primeiro", async () => {

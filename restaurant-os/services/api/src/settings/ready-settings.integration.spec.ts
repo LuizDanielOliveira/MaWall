@@ -449,7 +449,278 @@ describe('pronto pelo tempo: configuracao da filial (integracao)', () => {
       });
     },
   );
+
+  /** A Loja como o modulo a monta, com o tempo real de teste. */
+  const newStorefront = () =>
+    new StorefrontAdminService(
+      prisma,
+      new AuditLogService(prisma),
+      {} as never,
+      {
+        snapshot: jest.fn().mockResolvedValue({
+          limit: 0,
+          used: 0,
+          remaining: null,
+          resetInSeconds: 0,
+        }),
+      } as never,
+      {
+        summary: jest.fn().mockResolvedValue({
+          windowHours: 24,
+          visits: 0,
+          orders: 0,
+          conversionPercent: null,
+        }),
+      } as never,
+      undefined,
+      undefined,
+      undefined,
+      realtime,
+    );
+
+  /** Um comando como o interceptor o roda: uma transacao so, rollback junto. */
+  const asCommand = <T>(handler: () => Promise<T>) =>
+    prisma.$transaction((tx) => prisma.runWithTransaction(tx, handler, []), {
+      timeout: 20_000,
+    });
+
+  /**
+   * Comandos AO MESMO TEMPO, cada um como o `HttpIdempotencyInterceptor` o
+   * roda (16/11/2026, H3b-1): o recibo `IdempotencyKey` nasce na MESMA
+   * transacao, antes do handler, e tem FK (tenantId, branchId) para Branch,
+   * entao segura FOR KEY SHARE na linha da filial ate o commit. Aqui o mesmo
+   * lock vem do SELECT, e nenhum comando segue antes de todos o terem.
+   */
+  async function concurrentCommands(handlers: Array<() => Promise<unknown>>) {
+    let arrived = 0;
+    let release!: () => void;
+    const together = new Promise<void>((resolve) => (release = resolve));
+    const results = await Promise.allSettled(
+      handlers.map((handler) =>
+        prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`
+              SELECT 1 FROM "Branch"
+              WHERE "tenantId" = ${tenantId} AND "id" = ${branchId}
+              FOR KEY SHARE`;
+            arrived += 1;
+            if (arrived === handlers.length) release();
+            await together;
+            return prisma.runWithTransaction(tx, handler, []);
+          },
+          { timeout: 20_000 },
+        ),
+      ),
+    );
+    return results.map((result) => {
+      if (result.status === 'fulfilled') return 'ok';
+      const error = result.reason as {
+        code?: string;
+        meta?: { code?: string };
+        message?: string;
+      };
+      return `${error.code ?? ''}/${error.meta?.code ?? ''} ${String(error.message).slice(0, 160)}`;
+    });
+  }
+
+  ti(
+    'H3b-1: dois PATCH ao mesmo tempo, cada um com o seu recibo, terminam os dois',
+    async () => {
+      expect(
+        await concurrentCommands([
+          () =>
+            settings.updateBranchSettings(actor(), {
+              readyAuthority: 'TIME_CONFIRM',
+            }),
+          () =>
+            settings.updateBranchSettings(actor(), {
+              readyOverdueAlert: 'AFTER_10',
+            }),
+        ]),
+      ).toEqual(['ok', 'ok']);
+      expect(
+        await prisma.branchSettings.findFirstOrThrow({
+          where: { tenantId, branchId },
+          select: { readyAuthority: true, readyOverdueAlert: true },
+        }),
+      ).toEqual({
+        readyAuthority: 'TIME_CONFIRM',
+        readyOverdueAlert: 'AFTER_10',
+      });
+    },
+  );
+
+  ti(
+    'H3b-1: PATCH da filial e PUT da Loja (faixa e identidade) ao mesmo tempo terminam os dois',
+    async () => {
+      const storefront = newStorefront();
+      expect(
+        await concurrentCommands([
+          () =>
+            settings.updateBranchSettings(actor(), {
+              readyOverdueAlert: 'AFTER_5',
+            }),
+          () =>
+            storefront.update(actor(), {
+              description: 'Faixa e identidade juntas',
+              prepMinutesMin: 25,
+              prepMinutesMax: 45,
+            }),
+        ]),
+      ).toEqual(['ok', 'ok']);
+      expect(
+        await prisma.branchSettings.findFirstOrThrow({
+          where: { tenantId, branchId },
+          select: {
+            readyOverdueAlert: true,
+            publicStorePrepMinutesMin: true,
+            publicStorePrepMinutesMax: true,
+          },
+        }),
+      ).toEqual({
+        readyOverdueAlert: 'AFTER_5',
+        publicStorePrepMinutesMin: 25,
+        publicStorePrepMinutesMax: 45,
+      });
+    },
+  );
+
+  ti(
+    'H3b-1: o PUT da Loja espera a linha de BranchSettings antes de tocar a Branch',
+    async () => {
+      const holder = await rawClient();
+      const probe = await rawClient();
+      let put: Promise<unknown> = Promise.resolve('nao comecou');
+      let blocked = false;
+      let branchRow = 'nao medido';
+      try {
+        await holder.query('BEGIN');
+        await holder.query(
+          `SELECT 1 FROM "BranchSettings"
+            WHERE "tenantId" = $1 AND "branchId" = $2 FOR UPDATE`,
+          [tenantId, branchId],
+        );
+        const holderPid = (
+          await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+        ).rows[0].pid;
+        put = asCommand(() =>
+          newStorefront().update(actor(), {
+            description: 'Ordem das travas',
+            prepMinutesMin: 30,
+            prepMinutesMax: 50,
+          }),
+        ).then(
+          () => 'ok',
+          (error: unknown) => String((error as Error)?.message),
+        );
+        const deadline = Date.now() + 10_000;
+        while (!blocked && Date.now() < deadline) {
+          blocked = (
+            await probe.query<{ blocked: boolean }>(
+              `SELECT EXISTS (
+                 SELECT 1 FROM pg_stat_activity
+                  WHERE datname = current_database()
+                    AND $1 = ANY(pg_blocking_pids(pid))
+               ) AS blocked`,
+              [holderPid],
+            )
+          ).rows[0].blocked;
+          if (!blocked) await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        // Parado na linha de BranchSettings, o PUT nao pode segurar a Branch:
+        // um PATCH que ja tem a linha e quer a Branch fecharia o ciclo (40P01).
+        await probe.query('BEGIN');
+        branchRow = await probe
+          .query(
+            `SELECT 1 FROM "Branch"
+              WHERE "tenantId" = $1 AND "id" = $2 FOR NO KEY UPDATE NOWAIT`,
+            [tenantId, branchId],
+          )
+          .then(
+            () => 'livre',
+            (error: { code?: string }) => `presa (${error.code ?? '?'})`,
+          );
+        await probe.query('ROLLBACK');
+      } finally {
+        await holder.query('ROLLBACK').catch(() => undefined);
+        const outcome = await put;
+        await holder.end();
+        await probe.end();
+        expect({ blocked, branchRow, outcome }).toEqual({
+          blocked: true,
+          branchRow: 'livre',
+          outcome: 'ok',
+        });
+      }
+    },
+  );
+
+  ti(
+    'H3b-3: a faixa com um campo so vale contra o gravado, e a filial sem linha contra o padrao',
+    async () => {
+      const storefront = newStorefront();
+      const update = (
+        user: JwtPayload,
+        body: Parameters<StorefrontAdminService['update']>[1],
+      ) => asCommand(() => storefront.update(user, body));
+      const band = (id: string) =>
+        prisma.branchSettings.findFirst({
+          where: { tenantId, branchId: id },
+          select: {
+            publicStorePrepMinutesMin: true,
+            publicStorePrepMinutesMax: true,
+          },
+        });
+      const inverted = 'O tempo minimo nao pode ser maior que o maximo';
+
+      await update(actor(), { prepMinutesMin: 20, prepMinutesMax: 40 });
+      await expect(update(actor(), { prepMinutesMin: 90 })).rejects.toThrow(
+        inverted,
+      );
+      await expect(update(actor(), { prepMinutesMax: 5 })).rejects.toThrow(
+        inverted,
+      );
+      expect(await band(branchId)).toEqual({
+        publicStorePrepMinutesMin: 20,
+        publicStorePrepMinutesMax: 40,
+      });
+      await update(actor(), { prepMinutesMax: 60 });
+      await update(actor(), { prepMinutesMin: 60 });
+      expect(await band(branchId)).toEqual({
+        publicStorePrepMinutesMin: 60,
+        publicStorePrepMinutesMax: 60,
+      });
+
+      // Filial sem linha: o minimo que vale e o padrao do schema (20).
+      const bare = (
+        await prisma.branch.create({
+          data: {
+            tenantId,
+            name: 'Filial sem configuracao',
+            slug: `pronto-config-${randomUUID()}`,
+            timezone: 'America/Sao_Paulo',
+            currency: 'BRL',
+            locale: 'pt-BR',
+          },
+        })
+      ).id;
+      await expect(
+        update({ ...actor(), branchId: bare }, { prepMinutesMax: 10 }),
+      ).rejects.toThrow(inverted);
+      expect(await band(bare)).toBeNull();
+    },
+  );
 });
+
+/** Conexao crua, fora do pool do Prisma, para segurar e sondar travas. */
+async function rawClient(): Promise<Client> {
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  url.searchParams.delete('schema');
+  const client = new Client({ connectionString: url.toString() });
+  await client.connect();
+  await client.query('SET search_path TO public');
+  return client;
+}
 
 async function refused(
   promise: Promise<unknown>,

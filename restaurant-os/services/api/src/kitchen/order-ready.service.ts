@@ -233,7 +233,8 @@ function readyConcurrent() {
   });
 }
 
-function orderNotFound() {
+/** O 404 de pedido fora da conta e filial; o controlador o usa no id que nao e uuid. */
+export function orderNotFound() {
   return new NotFoundException({
     code: ORDER_READY_CODES.notFound,
     message: 'Pedido não encontrado.',

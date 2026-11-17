@@ -2729,6 +2729,36 @@ describe('ready-overdue-alert: o aviso de atraso do pronto (puro)', () => {
       entityId: 'order-1',
       label: 'Confirmar o pronto na Tela de Tudo',
     });
+    // R2-3: fora da Tela de Tudo o alvo e a COMANDA viva que governa o prazo
+    // (o KDS procura `data-kds-ticket-id`), como nos outros avisos da cozinha.
+    expect(
+      readyOverdueTarget({
+        orderId: 'order-1',
+        orderCreatedAt: new Date('2026-11-14T19:59:59.999Z'),
+        now,
+        ticket: { id: 'ticket-1', stationType: 'KITCHEN' },
+      }),
+    ).toEqual({
+      section: 'kitchen',
+      entity: 'KitchenTicket',
+      entityId: 'ticket-1',
+      label: 'Confirmar o pronto na cozinha',
+    });
+    expect(
+      readyOverdueTarget({
+        orderId: 'order-1',
+        orderCreatedAt: new Date('2026-11-14T19:59:59.999Z'),
+        now,
+        ticket: { id: 'ticket-bar', stationType: 'BAR' },
+      }),
+    ).toEqual({
+      section: 'bar',
+      entity: 'KitchenTicket',
+      entityId: 'ticket-bar',
+      label: 'Confirmar o pronto no bar',
+    });
+    // Aviso gravado sem a comanda: abre a cozinha sem focar um id que o KDS
+    // nao tem (o id do pedido trocava o filtro e nao achava nada).
     expect(
       readyOverdueTarget({
         orderId: 'order-1',
@@ -2737,8 +2767,8 @@ describe('ready-overdue-alert: o aviso de atraso do pronto (puro)', () => {
       }),
     ).toEqual({
       section: 'kitchen',
-      entity: 'order',
-      entityId: 'order-1',
+      entity: 'KitchenTicket',
+      entityId: null,
       label: 'Confirmar o pronto na cozinha',
     });
   });

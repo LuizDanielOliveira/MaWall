@@ -44,6 +44,7 @@ import {
   canOfferChannelDispatch,
   channelDispatchAlreadyConcluded,
   channelDispatchErrorKey,
+  channelDispatchRefusal,
   channelOrderClosedByPartner,
   channelReadyRefusal,
   readySignalAllowedNow,
@@ -3760,7 +3761,8 @@ export function OrderDetailPanel({
                 </p>
                 {dispatchNotify.isError && (
                   <p className="channel-code-result is-unavailable" role="status">
-                    {t(channelDispatchErrorKey(dispatchNotify.error))}
+                    {channelDispatchRefusal(dispatchNotify.error) ??
+                      t(channelDispatchErrorKey(dispatchNotify.error))}
                   </p>
                 )}
               </section>

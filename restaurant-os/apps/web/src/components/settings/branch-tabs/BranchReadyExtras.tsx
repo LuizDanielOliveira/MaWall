@@ -198,6 +198,14 @@ function ReadyTime({
 }) {
   const { t } = useTranslation();
   const prep = readyPrep(values);
+  // A Loja aceita minimo = maximo (1/1, 240/240): a faixa de um valor so diz
+  // "1 min", nunca "1 a 1 min" (H3b-5, 16/11/2026). A nota usa o plural do
+  // i18next (`count` e o minimo): com 1, "com 1 min", nunca "aos 1".
+  const same = prep !== null && prep.min === prep.max;
+  const range = (min: number, max: number) =>
+    same
+      ? t("settingsReady.time.rangeSame", { min })
+      : t("settingsReady.time.range", { min, max });
   return (
     <section
       className="gbr-ready-time"
@@ -208,40 +216,42 @@ function ReadyTime({
       {prep ? (
         <>
           <p className="gbr-ready-fact">
-            {t("settingsReady.time.fact", { min: prep.min, max: prep.max })}
+            {same
+              ? t("settingsReady.time.factSame", { min: prep.min })
+              : t("settingsReady.time.fact", { min: prep.min, max: prep.max })}
             <StorefrontLink onOpen={onOpenStorefront} />
           </p>
           <div className="gbr-ready-range">
             <div>
               <small>{t("settingsReady.time.kitchen")}</small>
-              <b>
-                {t("settingsReady.time.range", {
-                  min: prep.min,
-                  max: prep.max,
-                })}
-              </b>
+              <b>{range(prep.min, prep.max)}</b>
             </div>
             {prep.extra !== null ? (
               <div>
                 <small>{t("settingsReady.time.customer")}</small>
-                <b>
-                  {t("settingsReady.time.range", {
-                    min: prep.min + prep.extra,
-                    max: prep.max + prep.extra,
-                  })}
-                </b>
+                <b>{range(prep.min + prep.extra, prep.max + prep.extra)}</b>
               </div>
             ) : null}
           </div>
           <p className="gbr-muted gbr-ready-note">
-            {t("settingsReady.time.note", { min: prep.min, max: prep.max })}
-            {prep.extra !== null
-              ? ` ${t("settingsReady.time.delivery", {
-                  from: prep.min + prep.extra,
-                  to: prep.max + prep.extra,
-                  extra: prep.extra,
-                })}`
-              : null}
+            {same
+              ? t("settingsReady.time.noteSame", { count: prep.min })
+              : t("settingsReady.time.note", {
+                  count: prep.min,
+                  max: prep.max,
+                })}
+            {prep.extra === null
+              ? null
+              : same
+                ? ` ${t("settingsReady.time.deliverySame", {
+                    from: prep.min + prep.extra,
+                    extra: prep.extra,
+                  })}`
+                : ` ${t("settingsReady.time.delivery", {
+                    from: prep.min + prep.extra,
+                    to: prep.max + prep.extra,
+                    extra: prep.extra,
+                  })}`}
           </p>
         </>
       ) : (

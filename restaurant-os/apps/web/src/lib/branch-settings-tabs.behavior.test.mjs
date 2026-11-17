@@ -726,6 +726,15 @@ test("printer devices remain reachable when branch settings cannot be read", asy
 const readyForm = (env) => env.q('[data-panel-host="ready"] form.gbr-task');
 const readyRadio = (env, value) =>
   env.q(`[data-setting-key="readyAuthority"] input[value="${value}"]`);
+/** Os ids que algum aria-describedby do formulario cita e que nao existem. */
+const missingDescribedIds = (form) =>
+  [...form.querySelectorAll("[aria-describedby]")].flatMap((node) =>
+    node
+      .getAttribute("aria-describedby")
+      .split(/\s+/)
+      .filter((id) => id && !document.getElementById(id))
+      .map((id) => `${node.tagName.toLowerCase()}#${id}`),
+  );
 
 test("sem o pedaco preguicoso o Pronto do pedido ainda salva, nenhuma parte some, e Tentar novamente traz o resto", async () => {
   readyChunkDown = true;
@@ -742,6 +751,15 @@ test("sem o pedaco preguicoso o Pronto do pedido ainda salva, nenhuma parte some
       "sem a troca de partes, o celular mostra tudo",
     );
     assert.equal(env.q(".gbr-ready-parts"), null);
+    // H5b-6 (16/11/2026): a dica de cada cartao mora no pedaco. Sem ele, o
+    // radio nao cita id que nao existe.
+    assert.deepEqual(missingDescribedIds(readyForm(env)), []);
+    for (const value of ["KITCHEN_SCREEN", "TIME_CONFIRM"])
+      assert.equal(
+        readyRadio(env, value).hasAttribute("aria-describedby"),
+        false,
+        `${value} sem a dica nao tem aria-describedby`,
+      );
     for (const key of [
       "readyAuthority",
       "readyClockCounter",
@@ -761,6 +779,19 @@ test("sem o pedaco preguicoso o Pronto do pedido ainda salva, nenhuma parte some
     await waitFor(() => env.q(".gbr-ready-parts"));
     assert.equal(env.q('[data-panel-host="ready"] .gbr-ready-fail'), null);
     assert.equal(readyForm(env).getAttribute("data-ready-part"), "who");
+    // De volta, o pedaco traz a dica, e o radio passa a cita-la.
+    await waitFor(
+      () =>
+        readyForm(env).querySelectorAll(".gbr-choice__hint").length === 2,
+    );
+    assert.deepEqual(missingDescribedIds(readyForm(env)), []);
+    for (const value of ["KITCHEN_SCREEN", "TIME_CONFIRM"])
+      assert.equal(
+        document.getElementById(
+          readyRadio(env, value).getAttribute("aria-describedby"),
+        )?.textContent,
+        `settingsReady.cards.${value}`,
+      );
   } finally {
     readyChunkDown = false;
     await env.close();

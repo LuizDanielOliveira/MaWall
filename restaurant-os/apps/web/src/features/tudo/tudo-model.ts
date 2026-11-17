@@ -639,6 +639,55 @@ export function readyClockConfigOf(
   };
 }
 
+/** A comanda como a lista de pedidos a manda: o tipo da alteracao e a queda vem junto. */
+type AmendedTicket = Pick<KitchenTicket, "status" | "kitchenStationId" | "createdAt" | "readyDueAt"> & {
+  changeKind?: string | null;
+  cancelledAt?: string | null;
+};
+
+/**
+ * QUANDO A COMANDA ENTROU NA COZINHA, `[comeco, primeira entrada]` (H3a-2 e
+ * H3a-3, 16/11/2026). A SUBSTITUICAO (`changeKind` REPLACEMENT) nasce na hora
+ * da alteracao, mas herda o relogio das vivas da mesma praca que ela troca, e
+ * essas caem CANCELLED naquele instante (`order-amend.service.ts`,
+ * `writeTickets`). O comeco dela e o da antecessora que vencia por ultimo; a
+ * primeira entrada, a da mais antiga -- seguindo a cadeia. O aviso de remocao
+ * nunca foi trabalho da cozinha, e a que caiu antes (outra alteracao) nao e
+ * antecessora. Sem antecessora na lista, a propria criacao. Antes o cartao
+ * dizia "Chegou sem tempo de preparo" com o "deve" perto, "Item acrescentado"
+ * com a bebida do bar viva, e a linha do tempo recomecava.
+ */
+function entryOf(ticket: AmendedTicket, all: readonly AmendedTicket[]): [number | null, number | null] {
+  const at = parse(ticket.createdAt);
+  if (at === null || ticket.changeKind !== "REPLACEMENT") return [at, at];
+  let start: number | null = at;
+  let first = at;
+  let lastDue: number | null = null;
+  for (const prev of all) {
+    const prevAt = parse(prev.createdAt);
+    const goneAt = parse(prev.cancelledAt);
+    if (
+      prev.status !== "CANCELLED" ||
+      prev.kitchenStationId !== ticket.kitchenStationId ||
+      prevAt === null ||
+      prevAt >= at ||
+      (goneAt !== null && goneAt < at) ||
+      prev.changeKind === "REMOVAL" ||
+      prev.changeKind === "CANCELLATION"
+    ) {
+      continue;
+    }
+    const [prevStart, prevFirst] = entryOf(prev, all);
+    const due = parse(prev.readyDueAt) ?? Number.NEGATIVE_INFINITY;
+    if (lastDue === null || due > lastDue) {
+      start = prevStart;
+      lastDue = due;
+    }
+    if (prevFirst !== null && prevFirst < first) first = prevFirst;
+  }
+  return [start, first];
+}
+
 /**
  * O RELOGIO DO PEDIDO: a comanda viva que vence por ultimo. Fica fora
  * (`null`): mesa (sessao ou DINE_IN), agendado cuja hora de preparo nao
@@ -675,10 +724,12 @@ export function clockOfOrder(
     dueAt = Math.max(dueAt, entry.dueAt);
     deadlineAt = Math.max(deadlineAt, entry.deadlineAt);
   }
-  const startAt = parse(last.ticket.createdAt) ?? last.dueAt;
+  // A SUBSTITUICAO conta da entrada da comanda que ela trocou (`entryOf`).
+  const all = order.kitchenTickets ?? [];
+  const startAt = entryOf(last.ticket, all)[0] ?? last.dueAt;
   let firstAt = startAt;
   for (const ticket of tickets) {
-    const at = parse(ticket.createdAt);
+    const at = entryOf(ticket, all)[1];
     if (at !== null && at < firstAt) firstAt = at;
   }
   const minMs = last.dueAt - startAt;
@@ -1208,10 +1259,20 @@ export function buildBoard(input: {
   /** O modo e o atraso da filial; sem eles, o comportamento de antes. */
   clock?: TudoClockConfig;
   hints?: TudoBoardHints;
+  /**
+   * As entregas da visao de Entregas, a MESMA do bloco do motoboy. Quando ela
+   * traz a entrega do pedido, o motoboy e o status do cartao saem dela: a
+   * lista de pedidos so e relida no intervalo, e o motoboy escolhido em outro
+   * aparelho (ou pela rota de Entregas) chegava ao bloco e nao ao cartao
+   * ("Despachar · 2 livres" e "Escolha o motoboy em Despachar" com o Zeca ja
+   * escolhido; defeito T-5 de 16/11/2026). Sem ela, o que a lista diz.
+   */
+  deliveries?: ReadonlyArray<Pick<DeliveryDto, "id" | "courierId" | "status">> | null;
 }): TudoBoard {
   const { now } = input;
   const config = input.clock ?? DEFAULT_READY_CLOCK;
   const hints = input.hints ?? {};
+  const liveDeliveries = new Map((input.deliveries ?? []).map((delivery) => [delivery.id, delivery]));
   const novos: TudoCard[] = [];
   const prep: TudoCard[] = [];
   const ready: TudoCard[] = [];
@@ -1236,6 +1297,10 @@ export function buildBoard(input: {
     seen.add(order.id);
     let card = cardOfOrder(order, now, config);
     if (!card) continue;
+    const live = card.deliveryId ? liveDeliveries.get(card.deliveryId) : undefined;
+    if (live && (live.courierId !== card.courierId || live.status !== card.deliveryStatus)) {
+      card = { ...card, courierId: live.courierId ?? null, deliveryStatus: live.status };
+    }
     // Segurando o lugar (+5): no grupo, sem botao, ate o gesto soltar.
     if (card.stage === "prep" && hints.holdPrep?.has(card.key)) {
       card = { ...card, inGroup: true, confirmable: false };
@@ -1424,10 +1489,26 @@ export type ReadyPendingEntry = {
   idempotencyKey: string;
 };
 
+/**
+ * A MARCA DO DESFEITO (H1-4, 16/11/2026). Outra aba do mesmo navegador que
+ * recarregou (ou abriu) no meio da espera restaura a espera guardada e a
+ * conta sozinha; o Desfazer da aba que tocou so tirava a espera dela. A marca
+ * fica no envelope ate a carencia acabar, e toda aba que segura aquela chave
+ * desiste dela em vez de enviar.
+ */
+export type ReadyUndoneMark = {
+  /** A chave do gesto desfeito. */
+  idempotencyKey: string;
+  /** O fim da espera desfeita: a marca vale ate a carencia depois dele. */
+  commitAt: number;
+};
+
 type ReadyPendingEnvelope = {
   version: 1;
   scope: string;
   entries: ReadyPendingEntry[];
+  /** So quando ha marca: sem ela o envelope e o mesmo de antes. */
+  undone?: ReadyUndoneMark[];
 };
 
 const READY_INTENTS: ReadonlySet<string> = new Set(["DUE", "EARLY"]);
@@ -1444,7 +1525,11 @@ export function readyPendingKey(scope: string): string {
   return `tudo-ready-pending-v1:${scope}`;
 }
 
-export function serializeReadyPending(scope: string, entries: readonly ReadyPendingEntry[]): string {
+export function serializeReadyPending(
+  scope: string,
+  entries: readonly ReadyPendingEntry[],
+  undone: readonly ReadyUndoneMark[] = [],
+): string {
   const envelope: ReadyPendingEnvelope = {
     version: 1,
     scope,
@@ -1457,7 +1542,36 @@ export function serializeReadyPending(scope: string, entries: readonly ReadyPend
       idempotencyKey: entry.idempotencyKey,
     })),
   };
+  if (undone.length > 0) {
+    envelope.undone = undone.map((mark) => ({ idempotencyKey: mark.idempotencyKey, commitAt: mark.commitAt }));
+  }
   return JSON.stringify(envelope);
+}
+
+/** As marcas do desfeito guardadas, com a mesma desconfianca da espera. */
+export function parseReadyUndone(raw: string | null, scope: string): ReadyUndoneMark[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object") return [];
+  const envelope = parsed as Partial<ReadyPendingEnvelope>;
+  if (envelope.version !== 1 || envelope.scope !== scope) return [];
+  if (!Array.isArray(envelope.undone)) return [];
+  const seen = new Set<string>();
+  const marks: ReadyUndoneMark[] = [];
+  for (const candidate of envelope.undone) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const mark = candidate as Partial<ReadyUndoneMark>;
+    if (!isText(mark.idempotencyKey) || seen.has(mark.idempotencyKey)) continue;
+    if (typeof mark.commitAt !== "number" || !Number.isFinite(mark.commitAt)) continue;
+    seen.add(mark.idempotencyKey);
+    marks.push({ idempotencyKey: mark.idempotencyKey, commitAt: mark.commitAt });
+  }
+  return marks;
 }
 
 function isText(value: unknown): value is string {

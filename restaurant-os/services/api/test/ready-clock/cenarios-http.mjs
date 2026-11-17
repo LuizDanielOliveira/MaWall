@@ -2572,6 +2572,1095 @@ const CASOS = [
     },
   },
   {
+    id: 'X-H2-1',
+    titulo:
+      'Regressao H2-1: 99Food retirada, o lembrete (mesmo apply_id) depois do Negar nao reabre; apply_id novo pede resposta nova; o pronto avisa',
+    canal: '99food',
+    async fn(c, m) {
+      const p = await m.noventaENove(c, { tipo: 'RETIRADA' });
+      await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+      await m.esperarComandas(p.orderId);
+      const cancelApply = (applyId) =>
+        m.falso(`/_sim/99food/cancel-apply/${p.externo}`, {
+          applyId,
+          motivo: 'Cliente desistiu (X-H2-1)',
+        });
+      const pedidosNaLinha = async () =>
+        ((await m.vinculo(p.orderId))?.logisticsEvents ?? []).filter(
+          (e) => e.fullCode === 'CONSUMER_CANCELLATION_REQUESTED',
+        );
+      const esperarPedidos = (n) =>
+        m.esperar(
+          `${n} pedido(s) de cancelamento na linha do tempo`,
+          async () => (await pedidosNaLinha()).length >= n,
+          { prazoMs: 30_000, intervaloMs: 1_000 },
+        );
+      const logistica = async () =>
+        (
+          await m.chamar(
+            m.s.gerente,
+            'GET',
+            `/channel-orders/${p.orderId}/logistics`,
+          )
+        ).json?.consumerCancellation ?? null;
+      const negar = () =>
+        m.chamar(
+          m.s.gerente,
+          'POST',
+          `/channel-orders/${p.orderId}/consumer-cancellation/deny`,
+          { corpo: {} },
+        );
+      const base = 700_000 + Math.floor(Math.random() * 90_000);
+      const applyA = String(base);
+      const applyB = String(base + 1);
+
+      // 1) O cliente pede; a loja nega; a negativa chega a 99Food.
+      await cancelApply(applyA);
+      await esperarPedidos(1);
+      c.igual('Negar: 202', (await negar()).status, 202);
+      await m.esperarComando(
+        p.orderId,
+        'DENY_CONSUMER_CANCELLATION',
+        'SUCCEEDED',
+        30_000,
+      );
+
+      // 2) O LEMBRETE: mesmo apply_id, outro timestamp (segundo seguinte).
+      await esperar(2_100);
+      await cancelApply(applyA);
+      await esperarPedidos(2);
+      const depoisDoLembrete = await logistica();
+      c.medir('depoisDoLembrete', depoisDoLembrete);
+      c.igual(
+        'lembrete: DECISION_SENT',
+        depoisDoLembrete?.state,
+        'DECISION_SENT',
+      );
+      c.igual('lembrete: DENY', depoisDoLembrete?.decision, 'DENY');
+      c.igual('lembrete: sem botoes', depoisDoLembrete?.canDecide, false);
+      const negarDeNovo = await negar();
+      c.medir('negarDeNovo', {
+        status: negarDeNovo.status,
+        codigo: negarDeNovo.codigo ?? null,
+      });
+      c.igual('segundo Negar do mesmo pedido: 409', negarDeNovo.status, 409);
+
+      // 3) Pedido NOVO do cliente (apply_id novo): pede resposta, e a nova
+      // negativa grava linha nova e chega a 99Food com o apply_id novo.
+      await esperar(2_100);
+      await cancelApply(applyB);
+      await esperarPedidos(3);
+      const novo = await logistica();
+      c.medir('pedidoNovo', novo);
+      c.igual('apply_id novo: PENDING', novo?.state, 'PENDING');
+      c.igual('apply_id novo: com botoes', novo?.canDecide, true);
+      c.igual('Negar o novo: 202', (await negar()).status, 202);
+      await m.esperar(
+        'segunda negativa SUCCEEDED',
+        async () => {
+          const l = await m.diario(p.orderId, 'DENY_CONSUMER_CANCELLATION');
+          return l.length === 2 && l[1].status === 'SUCCEEDED';
+        },
+        { prazoMs: 60_000, intervaloMs: 1_500 },
+      );
+      const negativas = await m.diario(p.orderId, 'DENY_CONSUMER_CANCELLATION');
+      c.afirmar(
+        'duas negativas com chaves diferentes (epoch)',
+        new Set(negativas.map((l) => l.idempotencyKey)).size === 2,
+        { medido: negativas.map((l) => `${l.status}:${l.idempotencyKey}`) },
+      );
+      const respostas = await m.chamadasDoFalso(
+        '99food',
+        p.externo,
+        '/v1/order/apply/cancel',
+      );
+      c.medir(
+        'applyIdsRespondidos',
+        respostas.map((l) => String(l.corpo?.apply_id)),
+      );
+      c.afirmar(
+        'a 99Food recebeu as duas negativas, A e depois B',
+        respostas.length === 2 &&
+          String(respostas[0].corpo?.apply_id) === applyA &&
+          String(respostas[1].corpo?.apply_id) === applyB,
+        { medido: respostas.map((l) => String(l.corpo?.apply_id)) },
+      );
+      c.igual(
+        'depois da segunda negativa: DECISION_SENT',
+        (await logistica())?.state,
+        'DECISION_SENT',
+      );
+
+      // 4) O pronto pelo tempo: a varredura avisa a 99Food.
+      await m.passarDo(c, p.orderId, 'due', 3_000);
+      const r = await m.confirmar(m.s.gerente, p.orderId);
+      c.igual('aviso PARTNER_SWEEP', r.json?.channelNotice, 'PARTNER_SWEEP');
+      await m.esperar(
+        '/order/ready na 99Food',
+        async () =>
+          (
+            await m.chamadasDoFalso(
+              '99food',
+              p.externo,
+              '/v1/order/order/ready',
+            )
+          ).length >= 1,
+        { prazoMs: ESPERA_VARREDURA_MS, intervaloMs: 3_000 },
+      );
+      const avisar = await m.avisarCanal(m.s.gerente, p.orderId);
+      c.medir('avisarDepois', {
+        status: avisar.status,
+        codigo: avisar.codigo ?? null,
+      });
+      c.afirmar(
+        'o Avisar nao recusa por cancelamento pendente',
+        avisar.codigo !== 'CHANNEL_READY_CANCEL_PENDING',
+        { medido: avisar.codigo ?? null },
+      );
+      c.igual(
+        '1 /order/ready na 99Food',
+        (await m.chamadasDoFalso('99food', p.externo, '/v1/order/order/ready'))
+          .length,
+        1,
+      );
+    },
+  },
+  {
+    id: 'X-H1-2',
+    titulo:
+      'Regressao H1-2: depois do readyToPickup recusado, 2 e 4 aparelhos tocam "Avisar o iFood" juntos: todos 202, UMA linha nova, um so resent',
+    canal: 'ifood',
+    async fn(c, m) {
+      for (const toques of [2, 4]) {
+        const p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
+        await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+        await m.esperarComando(p.orderId, 'START_PREPARATION', 'SUCCEEDED');
+        await m.falso('/_sim/falha', {
+          parceiro: 'ifood',
+          caminho: `/order/v1.0/orders/${p.externo}/readyToPickup`,
+          status: 400,
+          vezes: 1,
+          corpo: { code: 'BadRequest', message: 'falha simulada (X-H1-2)' },
+        });
+        await m.passarDo(c, p.orderId, 'due', 3_000);
+        c.igual(
+          `${toques} toques: aviso IFOOD_COURIER_QUEUED`,
+          (await m.confirmar(m.s.gerente, p.orderId)).json?.channelNotice,
+          'IFOOD_COURIER_QUEUED',
+        );
+        await m.esperarComando(
+          p.orderId,
+          'READY_TO_PICKUP',
+          ['REJECTED', 'FAILED', 'ABANDONED'],
+          90_000,
+        );
+        // Cada toque e um aparelho: o cliente gera uma Idempotency-Key nova
+        // por chamada.
+        const respostas = await Promise.all(
+          Array.from({ length: toques }, () =>
+            m.avisarCanal(m.s.gerente, p.orderId),
+          ),
+        );
+        c.medir(
+          `respostas${toques}`,
+          respostas.map((r) => `${r.status} resent=${r.json?.resent ?? '-'}`),
+        );
+        c.afirmar(
+          `${toques} toques: todos 202 (nenhum 5xx)`,
+          respostas.every((r) => r.status === 202),
+          { medido: respostas.map((r) => r.status) },
+        );
+        c.igual(
+          `${toques} toques: um so resent true`,
+          respostas.filter((r) => r.json?.resent === true).length,
+          1,
+        );
+        await m.esperar(
+          `reenvio do READY_TO_PICKUP SUCCEEDED (${toques} toques)`,
+          async () => {
+            const l = await m.diario(p.orderId, 'READY_TO_PICKUP');
+            return l.length >= 2 && l[l.length - 1].status === 'SUCCEEDED';
+          },
+          { prazoMs: 90_000, intervaloMs: 1_500 },
+        );
+        await esperar(3_000);
+        c.igual(
+          `${toques} toques: 2 linhas no diario (recusa + 1 reenvio)`,
+          (await m.diario(p.orderId, 'READY_TO_PICKUP')).length,
+          2,
+        );
+        c.igual(
+          `${toques} toques: 2 readyToPickup no falso (recusado + reenvio)`,
+          (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+          2,
+        );
+        const trilha = await m.auditoria(
+          p.orderId,
+          'channel_order.ready_to_pickup',
+        );
+        c.medir(
+          `trilha${toques}`,
+          trilha.map((a) => a.metadata),
+        );
+        c.igual(
+          `${toques} toques: trilha = o confirmar + 1 reenvio`,
+          trilha.length,
+          2,
+        );
+        c.igual(
+          `${toques} toques: 1 linha resent na trilha`,
+          trilha.filter((a) => a.metadata?.resent === true).length,
+          1,
+        );
+      }
+    },
+  },
+  {
+    id: 'X-H1-3',
+    titulo:
+      'Regressao H1-3: iFood retirada, o primeiro "Avisar o iFood" em dois aparelhos juntos logo depois do confirmar: os dois 202 e 1 readyToPickup',
+    canal: 'ifood',
+    async fn(c, m) {
+      const p = await m.ifood(c, { tipo: 'RETIRADA' });
+      await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+      await m.esperarComando(p.orderId, 'START_PREPARATION', 'SUCCEEDED');
+      await m.passarDo(c, p.orderId, 'due', 3_000);
+      c.igual(
+        'aviso PARTNER_SWEEP',
+        (await m.confirmar(m.s.gerente, p.orderId)).json?.channelNotice,
+        'PARTNER_SWEEP',
+      );
+      const respostas = await Promise.all([
+        m.avisarCanal(m.s.gerente, p.orderId),
+        m.avisarCanal(m.s.gerente, p.orderId),
+      ]);
+      c.medir(
+        'respostas',
+        respostas.map((r) => `${r.status} resent=${r.json?.resent ?? '-'}`),
+      );
+      c.afirmar(
+        'os dois 202 (nenhum 5xx)',
+        respostas.every((r) => r.status === 202),
+        { medido: respostas.map((r) => r.status) },
+      );
+      c.igual(
+        'nenhum resent (primeiro aviso)',
+        respostas.filter((r) => r.json?.resent === true).length,
+        0,
+      );
+      await m.esperarComando(p.orderId, 'READY_TO_PICKUP', 'SUCCEEDED', 90_000);
+      await esperar(5_000);
+      c.igual(
+        '1 linha READY_TO_PICKUP no diario',
+        (await m.diario(p.orderId, 'READY_TO_PICKUP')).length,
+        1,
+      );
+      c.igual(
+        '1 readyToPickup no falso',
+        (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+        1,
+      );
+    },
+  },
+  {
+    id: 'X-H2-2',
+    titulo:
+      'Regressao H2-2: iFood, o cliente pede cancelamento de novo depois do DENIED; o segundo Negar (dois aparelhos) grava UMA linha nova e chega ao iFood; o pronto chama o entregador',
+    canal: 'ifood',
+    async fn(c, m) {
+      const p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
+      await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+      await m.esperarFilaIfood(p.externo);
+      await m.esperarComandas(p.orderId);
+      const logistica = async () =>
+        (
+          await m.chamar(
+            m.s.gerente,
+            'GET',
+            `/channel-orders/${p.orderId}/logistics`,
+          )
+        ).json?.consumerCancellation ?? null;
+      const negar = () =>
+        m.chamar(
+          m.s.gerente,
+          'POST',
+          `/channel-orders/${p.orderId}/consumer-cancellation/deny`,
+          { corpo: {} },
+        );
+
+      // 1) O cliente pede; a loja nega; o iFood publica o DENIED.
+      await m.falso(`/_sim/ifood/consumer-cancel/${p.externo}`, {
+        motivo: 'Cliente desistiu (X-H2-2, 1)',
+      });
+      await m.esperarFilaIfood(p.externo);
+      c.igual(
+        'primeiro pedido: PENDING',
+        (await logistica())?.state,
+        'PENDING',
+      );
+      c.igual('Negar 1: 202', (await negar()).status, 202);
+      await m.esperarComando(
+        p.orderId,
+        'DENY_CONSUMER_CANCELLATION',
+        'SUCCEEDED',
+        40_000,
+      );
+      await m.esperar(
+        'DENIED publicado pelo iFood',
+        async () => (await logistica())?.state === 'DENIED',
+        { prazoMs: 30_000, intervaloMs: 1_000 },
+      );
+
+      // 2) O cliente pede DE NOVO; dois aparelhos negam juntos.
+      await m.falso(`/_sim/ifood/consumer-cancel/${p.externo}`, {
+        motivo: 'Cliente desistiu (X-H2-2, 2)',
+      });
+      await m.esperarFilaIfood(p.externo);
+      const segundo = await logistica();
+      c.medir('segundoPedido', segundo);
+      c.igual('segundo pedido: PENDING', segundo?.state, 'PENDING');
+      c.igual('segundo pedido: com botoes', segundo?.canDecide, true);
+      const respostas = await Promise.all([negar(), negar()]);
+      c.medir(
+        'negar2',
+        respostas.map((r) => `${r.status} ${r.codigo ?? ''}`.trim()),
+      );
+      c.afirmar(
+        'dois Negar juntos: os dois 202 (nenhum 5xx)',
+        respostas.every((r) => r.status === 202),
+        { medido: respostas.map((r) => r.status) },
+      );
+      await m.esperar(
+        'segunda negativa SUCCEEDED',
+        async () => {
+          const l = await m.diario(p.orderId, 'DENY_CONSUMER_CANCELLATION');
+          return l.length >= 2 && l[l.length - 1].status === 'SUCCEEDED';
+        },
+        { prazoMs: 60_000, intervaloMs: 1_500 },
+      );
+      await esperar(3_000);
+      const negativas = await m.diario(p.orderId, 'DENY_CONSUMER_CANCELLATION');
+      c.igual('2 negativas no diario (uma por pedido)', negativas.length, 2);
+      c.afirmar(
+        'chaves diferentes (epoch)',
+        new Set(negativas.map((l) => l.idempotencyKey)).size === 2,
+        { medido: negativas.map((l) => `${l.status}:${l.idempotencyKey}`) },
+      );
+      c.igual(
+        '2 denyCancellation no iFood falso',
+        (await m.chamadasDoFalso('ifood', p.externo, 'denyCancellation'))
+          .length,
+        2,
+      );
+      await m.esperarFilaIfood(p.externo);
+      const depois = await logistica();
+      c.medir('depoisDoNegar2', depois);
+      c.afirmar(
+        'o pedido de cancelamento saiu de PENDING',
+        depois?.state !== 'PENDING',
+        { medido: depois?.state ?? null },
+      );
+
+      // 3) O pronto pelo tempo chama o entregador do iFood (nao fica HELD).
+      await m.passarDo(c, p.orderId, 'due', 3_000);
+      const r = await m.confirmar(m.s.gerente, p.orderId);
+      c.igual(
+        'aviso IFOOD_COURIER_QUEUED (nao HELD)',
+        r.json?.channelNotice,
+        'IFOOD_COURIER_QUEUED',
+      );
+      await m.esperarComando(p.orderId, 'READY_TO_PICKUP', 'SUCCEEDED', 90_000);
+      c.igual(
+        '1 readyToPickup no iFood falso',
+        (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+        1,
+      );
+    },
+  },
+  {
+    id: 'X-H1-1',
+    titulo:
+      'Regressao H1-1: o pedido de cancelamento do cliente chega depois da fila e antes do envio; o readyToPickup fica segurado ate a negativa chegar ao iFood',
+    canal: 'ifood',
+    async fn(c, m) {
+      // A janela real entre o toque e o envio e de 1 a 5 s (S8). Para o caso
+      // ser deterministico, a linha do readyToPickup sai da eleicao por SQL
+      // logo depois do toque, o pedido do cliente chega pelo polling e a
+      // linha volta a ser devida: o escoamento a encontra com o cancelamento
+      // ja gravado, o formato medido do defeito.
+      const escopo = [m.principal.tenantId, m.principal.branchId];
+      let p;
+      let linha;
+      let tentativas = 0;
+      while (!linha && tentativas < 3) {
+        tentativas += 1;
+        p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
+        await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+        await m.esperarComando(
+          p.orderId,
+          'START_PREPARATION',
+          'SUCCEEDED',
+          ESPERA_VARREDURA_MS,
+        );
+        await m.esperarFilaIfood(p.externo);
+        await m.passarDo(c, p.orderId, 'due', 3_000);
+        const r = await m.confirmar(m.s.gerente, p.orderId);
+        c.igual(
+          `aviso IFOOD_COURIER_QUEUED (pedido ${tentativas})`,
+          r.json?.channelNotice,
+          'IFOOD_COURIER_QUEUED',
+        );
+        const v = await m.vinculo(p.orderId);
+        [linha] = await m.sql(
+          `UPDATE "ProviderCommandJournal"
+              SET "nextAttemptAt" = now() + interval '10 minutes'
+            WHERE "tenantId" = $1 AND "branchId" = $2 AND "connectionId" = $3
+              AND "externalId" = $4 AND "type" = 'READY_TO_PICKUP'
+              AND "status" = 'PENDING' AND "attempts" = 0
+            RETURNING "id"`,
+          [...escopo, v.connectionId, p.externo],
+        );
+      }
+      c.medir('pedidosAteOFormato', tentativas);
+      if (!linha)
+        bloquear(
+          'em 3 pedidos o readyToPickup saiu antes do atalho (a janela de 1 a 5 s fechou antes do SQL)',
+        );
+      c.nota(
+        'atalho: nextAttemptAt do READY_TO_PICKUP adiado por SQL (tenantId e branchId) ate o pedido do cliente chegar, depois devolvido a NULL',
+      );
+      await m.falso(`/_sim/ifood/consumer-cancel/${p.externo}`, {
+        motivo: 'Cliente desistiu (X-H1-1)',
+      });
+      await m.esperarEventoNaLinha(p.orderId, 'CONSUMER_CANCELLATION_REQUESTED');
+      const tLinha = Date.now();
+      await m.sql(
+        `UPDATE "ProviderCommandJournal" SET "nextAttemptAt" = NULL
+          WHERE "tenantId" = $1 AND "branchId" = $2 AND "id" = $3
+            AND "status" = 'PENDING'`,
+        [...escopo, linha.id],
+      );
+      await esperar(15_000);
+      c.igual(
+        '0 readyToPickup no iFood falso com o pedido do cliente aberto',
+        (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+        0,
+      );
+      const [segurada] = await m.sql(
+        `SELECT "status", "attempts", "nextAttemptAt" FROM "ProviderCommandJournal"
+          WHERE "tenantId" = $1 AND "branchId" = $2 AND "id" = $3`,
+        [...escopo, linha.id],
+      );
+      c.medir('linhaSegurada', segurada ?? null);
+      c.igual('a linha segue PENDING', segurada?.status, 'PENDING');
+      c.igual('nenhuma tentativa gasta', segurada?.attempts, 0);
+      c.afirmar(
+        'conferida de novo depois do intervalo (nextAttemptAt preenchido)',
+        Boolean(segurada?.nextAttemptAt),
+        { medido: segurada?.nextAttemptAt ?? null },
+      );
+
+      // A negativa solta: o readyToPickup sai DEPOIS de ela chegar ao iFood.
+      const negar = await m.chamar(
+        m.s.gerente,
+        'POST',
+        `/channel-orders/${p.orderId}/consumer-cancellation/deny`,
+        { corpo: {} },
+      );
+      c.igual('Negar: 202', negar.status, 202);
+      await m.esperarComando(
+        p.orderId,
+        'DENY_CONSUMER_CANCELLATION',
+        'SUCCEEDED',
+        60_000,
+      );
+      await m.esperarComando(p.orderId, 'READY_TO_PICKUP', 'SUCCEEDED', 90_000);
+      const rtp = await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup');
+      const negativa = await m.chamadasDoFalso(
+        'ifood',
+        p.externo,
+        'denyCancellation',
+      );
+      c.igual('1 readyToPickup no iFood falso', rtp.length, 1);
+      c.afirmar(
+        'o readyToPickup saiu depois da negativa',
+        rtp.length === 1 && negativa.length >= 1 && rtp[0].seq > negativa[0].seq,
+        {
+          medido: {
+            readyToPickup: rtp.map((l) => l.at),
+            negativa: negativa.map((l) => l.at),
+          },
+        },
+      );
+      c.medir(
+        'msDaLinhaAteOReadyToPickup',
+        rtp[0] ? new Date(rtp[0].at).getTime() - tLinha : null,
+      );
+    },
+  },
+  {
+    id: 'X-H2-5',
+    titulo:
+      'Regressao H2-5: Despachar com o pedido de cancelamento do cliente aberto recusa 409 CHANNEL_DISPATCH_CANCEL_PENDING (99Food e iFood, entrega propria); a negativa solta',
+    canal: '99food',
+    async fn(c, m) {
+      const negar = (orderId) =>
+        m.chamar(
+          m.s.gerente,
+          'POST',
+          `/channel-orders/${orderId}/consumer-cancellation/deny`,
+          { corpo: {} },
+        );
+
+      // A) 99Food: a saida e o proprio /order/ready.
+      const a = await m.noventaENove(c, { tipo: 'ENTREGA_LOJA' });
+      await m.esperarComando(a.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+      await m.esperarComandas(a.orderId);
+      await m.passarDo(c, a.orderId, 'due', 3_000);
+      c.igual(
+        '99Food: aviso ON_DISPATCH',
+        (await m.confirmar(m.s.gerente, a.orderId)).json?.channelNotice,
+        'ON_DISPATCH',
+      );
+      await m.falso(`/_sim/99food/cancel-apply/${a.externo}`, {
+        motivo: 'Cliente desistiu (X-H2-5)',
+      });
+      await m.esperarEventoNaLinha(
+        a.orderId,
+        'CONSUMER_CANCELLATION_REQUESTED',
+        30_000,
+      );
+      m.recusa(
+        c,
+        '99Food: Despachar com o cancelamento aberto',
+        await m.despachar(m.s.gerente, a.orderId),
+        409,
+        'CHANNEL_DISPATCH_CANCEL_PENDING',
+      );
+      c.igual(
+        '99Food: nenhuma linha DISPATCH_ORDER',
+        (await m.diario(a.orderId, 'DISPATCH_ORDER')).length,
+        0,
+      );
+      await esperar(8_000);
+      c.igual(
+        '99Food: 0 /order/ready com o cancelamento aberto',
+        (await m.chamadasDoFalso('99food', a.externo, '/v1/order/order/ready'))
+          .length,
+        0,
+      );
+      c.igual('99Food: Negar 202', (await negar(a.orderId)).status, 202);
+      await m.esperarComando(
+        a.orderId,
+        'DENY_CONSUMER_CANCELLATION',
+        'SUCCEEDED',
+        30_000,
+      );
+      c.igual(
+        '99Food: Despachar depois da negativa 202',
+        (await m.despachar(m.s.gerente, a.orderId)).status,
+        202,
+      );
+      await m.esperar(
+        '/order/ready na 99Food depois da negativa',
+        async () =>
+          (
+            await m.chamadasDoFalso(
+              '99food',
+              a.externo,
+              '/v1/order/order/ready',
+            )
+          ).length >= 1,
+        { prazoMs: 60_000, intervaloMs: 1_500 },
+      );
+      const pronto = await m.chamadasDoFalso(
+        '99food',
+        a.externo,
+        '/v1/order/order/ready',
+      );
+      const resposta = await m.chamadasDoFalso(
+        '99food',
+        a.externo,
+        '/v1/order/apply/cancel',
+      );
+      c.afirmar(
+        '99Food: o /order/ready saiu depois da negativa',
+        pronto.length === 1 &&
+          resposta.length >= 1 &&
+          pronto[0].seq > resposta[0].seq,
+        {
+          medido: {
+            ready: pronto.map((l) => l.at),
+            negativa: resposta.map((l) => l.at),
+          },
+        },
+      );
+
+      // B) iFood com entrega propria: o dispatch tambem nao sai.
+      const b = await m.ifood(c, { tipo: 'ENTREGA_LOJA' });
+      await m.esperarComando(b.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+      await m.esperarFilaIfood(b.externo);
+      await m.esperarComandas(b.orderId);
+      await m.passarDo(c, b.orderId, 'due', 3_000);
+      c.igual(
+        'iFood: aviso ON_DISPATCH',
+        (await m.confirmar(m.s.gerente, b.orderId)).json?.channelNotice,
+        'ON_DISPATCH',
+      );
+      await m.falso(`/_sim/ifood/consumer-cancel/${b.externo}`, {
+        motivo: 'Cliente desistiu (X-H2-5)',
+      });
+      await m.esperarEventoNaLinha(b.orderId, 'CONSUMER_CANCELLATION_REQUESTED');
+      m.recusa(
+        c,
+        'iFood: Despachar com o cancelamento aberto',
+        await m.despachar(m.s.gerente, b.orderId),
+        409,
+        'CHANNEL_DISPATCH_CANCEL_PENDING',
+      );
+      c.igual(
+        'iFood: nenhuma linha DISPATCH_ORDER',
+        (await m.diario(b.orderId, 'DISPATCH_ORDER')).length,
+        0,
+      );
+      await esperar(8_000);
+      c.igual(
+        'iFood: 0 dispatch no falso com o cancelamento aberto',
+        (await m.chamadasDoFalso('ifood', b.externo, '/dispatch')).length,
+        0,
+      );
+    },
+  },
+  {
+    id: 'X-H2-3',
+    titulo:
+      'Regressao H2-3: iFood pausado: o confirmar nao promete o entregador (MANUAL, nenhuma linha) e nada sai sozinho ao reativar; reativado, o Avisar chama',
+    canal: 'ifood',
+    exclusivo: true,
+    async fn(c, m) {
+      const publicId = m.conta.vinculos.ifood.publicId;
+      const escopo = [m.principal.tenantId, m.principal.branchId, publicId];
+      const statusDaConexao = async () =>
+        (
+          await m.sql(
+            `SELECT "status" FROM "IntegrationConnection"
+              WHERE "tenantId" = $1 AND "branchId" = $2 AND "publicId" = $3`,
+            escopo,
+          )
+        )[0]?.status;
+      // O PATCH so aceita DRAFT, PAUSED e DISCONNECTED: a volta a ACTIVE e
+      // por SQL, so o status (o mesmo atalho da caca P4).
+      const reativar = () =>
+        m.sql(
+          `UPDATE "IntegrationConnection" SET "status" = 'ACTIVE', "updatedAt" = now()
+            WHERE "tenantId" = $1 AND "branchId" = $2 AND "publicId" = $3
+              AND "status" = 'PAUSED'
+            RETURNING "id"`,
+          escopo,
+        );
+      try {
+        const p = await m.ifood(c, { tipo: 'ENTREGA_IFOOD' });
+        await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+        await m.esperarFilaIfood(p.externo);
+        await m.esperarComandas(p.orderId);
+        await m.passarDo(c, p.orderId, 'due', 3_000);
+        await m.s.dono.elevar();
+        const pausa = await m.chamar(
+          m.s.dono,
+          'PATCH',
+          `/integrations/connections/${publicId}`,
+          { corpo: { status: 'PAUSED' } },
+        );
+        c.igual('pausar: 200', pausa.status, 200);
+        c.igual('conexao PAUSED', await statusDaConexao(), 'PAUSED');
+        const r = await m.confirmar(m.s.gerente, p.orderId);
+        c.igual('confirmar: 200', r.status, 200);
+        c.igual(
+          'aviso MANUAL (nao promete o entregador)',
+          r.json?.channelNotice,
+          'MANUAL',
+        );
+        c.igual(
+          'nenhuma linha READY_TO_PICKUP',
+          (await m.diario(p.orderId, 'READY_TO_PICKUP')).length,
+          0,
+        );
+        // Achado da main (guarda de producao do iFood): com a conexao
+        // pausada, o Avisar responde a frase de autorizacao. Medido, nao
+        // afirmado.
+        const avisarPausado = await m.avisarCanal(m.s.gerente, p.orderId);
+        c.medir('avisarComAConexaoPausada', {
+          status: avisarPausado.status,
+          codigo: avisarPausado.codigo ?? null,
+          mensagem: mensagemDe(avisarPausado.json),
+        });
+        c.igual('reativar: 1 linha', (await reativar()).length, 1);
+        c.nota(
+          'atalho: conexao do iFood devolvida a ACTIVE por SQL (tenantId e branchId); o PATCH so aceita DRAFT, PAUSED e DISCONNECTED',
+        );
+        await esperar(40_000);
+        c.igual(
+          'nada saiu sozinho ao reativar (0 readyToPickup)',
+          (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+          0,
+        );
+        c.igual(
+          'nenhuma linha READY_TO_PICKUP depois de reativar',
+          (await m.diario(p.orderId, 'READY_TO_PICKUP')).length,
+          0,
+        );
+        const avisar = await m.avisarCanal(m.s.gerente, p.orderId);
+        c.igual('Avisar depois de reativar: 202', avisar.status, 202);
+        await m.esperarComando(
+          p.orderId,
+          'READY_TO_PICKUP',
+          'SUCCEEDED',
+          90_000,
+        );
+        c.igual(
+          '1 readyToPickup no iFood falso',
+          (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+          1,
+        );
+      } finally {
+        if ((await statusDaConexao()) === 'PAUSED') await reativar();
+      }
+    },
+  },
+  {
+    id: 'X-H4b-1',
+    titulo:
+      'Regressao H4b-1: id do pedido que nao e uuid (%00, uuid+%00, abc) nas 3 rotas do pronto da 404 ORDER_NOT_FOUND, sem 5xx e sem mexer no pedido',
+    canal: 'painel',
+    async fn(c, m) {
+      const { orderId } = await m.painel(c);
+      const antes = await m.esperarComandas(orderId);
+      const ids = antes.map((t) => t.id);
+      const malformados = [
+        ['byte nulo', '%00'],
+        ['uuid do pedido seguido de byte nulo', `${orderId}%00`],
+        ['texto', 'abc'],
+      ];
+      for (const [nome, id] of malformados) {
+        m.recusa(
+          c,
+          `confirmar com ${nome}`,
+          await m.confirmar(m.s.cozinha, id, { ticketIds: ids }),
+          404,
+          'ORDER_NOT_FOUND',
+        );
+        m.recusa(
+          c,
+          `+5 com ${nome}`,
+          await m.adiar(m.s.cozinha, id, { ticketIds: ids }),
+          404,
+          'ORDER_NOT_FOUND',
+        );
+        m.recusa(
+          c,
+          `desfazer com ${nome}`,
+          await m.desfazer(m.s.cozinha, id, new Date().toISOString()),
+          404,
+          'ORDER_NOT_FOUND',
+        );
+      }
+      const depois = await m.comandas(orderId);
+      c.igual('o pedido segue com as mesmas comandas', depois.length, antes.length);
+      c.afirmar(
+        'nenhuma comanda ficou pronta nem ganhou +5',
+        depois.every(
+          (t) =>
+            (t.status === 'OPEN' || t.status === 'IN_PREPARATION') &&
+            !t.readyAt &&
+            !t.readySnoozedAt,
+        ),
+        { medido: depois.map((t) => [t.status, t.readyAt, t.readySnoozedAt]) },
+      );
+    },
+  },
+  {
+    id: 'X-H4a-1',
+    titulo:
+      'Regressao H4a-1: GET /table-sessions/:id sem readyById, readySnoozedAt e readySnoozedFromAt nas comandas (caixa, garcom e gerente)',
+    canal: 'mesa',
+    async fn(c, m) {
+      const { orderId, tableSessionId } = await m.mesa(c, m.s.garcom, [
+        ['pizzaCalabresa', 1],
+      ]);
+      await m.esperarComandas(orderId);
+      await m.prontoPorPraca(orderId, 'cozinha');
+      c.afirmar(
+        'o banco guardou quem deu o pronto (a leitura teria o que vazar)',
+        (await m.comandas(orderId)).some((t) => Boolean(t.readyById)),
+        {},
+      );
+      const internas = ['readyById', 'readySnoozedAt', 'readySnoozedFromAt'];
+      for (const papel of ['caixa', 'garcom', 'gerente']) {
+        const r = await m.chamar(
+          m.s[papel],
+          'GET',
+          `/table-sessions/${tableSessionId}`,
+        );
+        c.igual(`${papel}: GET da sessao 200`, r.status, 200);
+        const comandas = (r.json?.orders ?? []).flatMap(
+          (o) => o.kitchenTickets ?? [],
+        );
+        c.afirmar(`${papel}: a sessao traz as comandas`, comandas.length > 0, {
+          medido: comandas.length,
+        });
+        const achadas = comandas.flatMap((t) =>
+          internas.filter((k) => Object.hasOwn(t, k)),
+        );
+        c.igual(`${papel}: 0 chaves internas nas comandas`, achadas.length, 0, {
+          achadas,
+        });
+      }
+    },
+  },
+  {
+    id: 'X-H4a-4',
+    titulo:
+      'Regressao H4a-4: iFood retirada ja avisado pela varredura; garcom, bar e gerente tocam "Avisar o iFood": 202 sem "enfileirado", 0 linha na trilha, 1 readyToPickup',
+    canal: 'ifood',
+    async fn(c, m) {
+      const p = await m.ifood(c, { tipo: 'RETIRADA' });
+      await m.esperarComando(p.orderId, 'ACCEPT_ORDER', 'SUCCEEDED');
+      await m.esperarComando(p.orderId, 'START_PREPARATION', 'SUCCEEDED');
+      await m.passarDo(c, p.orderId, 'due', 3_000);
+      c.igual(
+        'aviso PARTNER_SWEEP',
+        (await m.confirmar(m.s.gerente, p.orderId)).json?.channelNotice,
+        'PARTNER_SWEEP',
+      );
+      await m.esperarComando(p.orderId, 'READY_TO_PICKUP', 'SUCCEEDED', 90_000);
+      await m.esperarFilaIfood(p.externo).catch(() => undefined);
+      const trilhaAntes = (
+        await m.auditoria(p.orderId, 'channel_order.ready_to_pickup')
+      ).length;
+      const respostas = [];
+      for (const papel of ['garcom', 'bar', 'gerente']) {
+        const r = await m.avisarCanal(m.s[papel], p.orderId);
+        respostas.push({
+          papel,
+          status: r.status,
+          enqueued: r.json?.enqueued,
+          resent: r.json?.resent,
+        });
+      }
+      c.medir('respostas', respostas);
+      c.medir('vinculo', (await m.vinculo(p.orderId))?.externalStatus ?? null);
+      c.afirmar(
+        'os 3 toques respondem 202',
+        respostas.every((r) => r.status === 202),
+        { medido: respostas.map((r) => r.status) },
+      );
+      c.afirmar(
+        'nenhum 202 diz enfileirado (enqueued false) nem reenvio',
+        respostas.every((r) => r.enqueued === false && r.resent === false),
+        { medido: respostas },
+      );
+      await esperar(5_000);
+      c.igual(
+        '0 linha nova channel_order.ready_to_pickup na trilha',
+        (await m.auditoria(p.orderId, 'channel_order.ready_to_pickup'))
+          .length - trilhaAntes,
+        0,
+      );
+      c.igual(
+        '1 linha READY_TO_PICKUP no diario',
+        (await m.diario(p.orderId, 'READY_TO_PICKUP')).length,
+        1,
+      );
+      c.igual(
+        '1 readyToPickup no falso',
+        (await m.chamadasDoFalso('ifood', p.externo, 'readyToPickup')).length,
+        1,
+      );
+    },
+  },
+  {
+    id: 'X-H3b-1',
+    titulo:
+      'Regressao H3b-1: PATCH x PATCH e PATCH x PUT da Loja (faixa e identidade) ao mesmo tempo, 8 rodadas: tudo 200, zero 5xx (impasse 40P01), a ultima gravacao vale',
+    canal: 'painel',
+    exclusivo: true,
+    async fn(c, m) {
+      const cfg0 = (await m.chamar(m.s.gerente, 'GET', '/settings/branch'))
+        .json;
+      const loja0 = (
+        await m.chamar(m.s.gerente, 'GET', '/v1/storefront/config')
+      ).json;
+      if (!cfg0 || !loja0) bloquear('GET da configuracao ou da Loja falhou');
+      const rodadas = [];
+      try {
+        for (let i = 0; i < 8; i += 1) {
+          const alerta = i % 2 ? 'AFTER_10' : 'AFTER_5';
+          // Dois aparelhos na mesma filial (campos diferentes, como no achado).
+          const par = await Promise.all([
+            m.chamar(m.s.gerente, 'PATCH', '/settings/branch', {
+              corpo: { readyOverdueAlert: alerta },
+            }),
+            m.chamar(m.s.gerente, 'PATCH', '/settings/branch', {
+              corpo: { dirtyTableAlertMinutes: cfg0.dirtyTableAlertMinutes },
+            }),
+          ]);
+          // Configuracoes e Loja abertas juntas: a Loja grava a Branch
+          // (descricao) e a linha de configuracao (faixa) no mesmo PUT.
+          const cruzado = await Promise.all([
+            m.chamar(m.s.gerente, 'PATCH', '/settings/branch', {
+              corpo: { readyOverdueAlert: cfg0.readyOverdueAlert },
+            }),
+            m.chamar(m.s.gerente, 'PUT', '/v1/storefront/config', {
+              corpo: {
+                description: loja0.description ?? null,
+                prepMinutesMin: loja0.prepMinutesMin,
+                prepMinutesMax: loja0.prepMinutesMax,
+              },
+            }),
+          ]);
+          rodadas.push([...par, ...cruzado].map((r) => r.status));
+        }
+        const todas = rodadas.flat();
+        c.igual(
+          '32 respostas 200 (nenhum 500 nem 409)',
+          todas.filter((s) => s === 200).length,
+          todas.length,
+          { medido: rodadas },
+        );
+        const cfg1 = (await m.chamar(m.s.gerente, 'GET', '/settings/branch'))
+          .json;
+        c.igual(
+          'o alerta ficou com a ultima gravacao',
+          cfg1?.readyOverdueAlert,
+          cfg0.readyOverdueAlert,
+        );
+        const loja1 = (
+          await m.chamar(m.s.gerente, 'GET', '/v1/storefront/config')
+        ).json;
+        c.igual(
+          'a faixa da Loja nao mudou',
+          `${loja1?.prepMinutesMin}/${loja1?.prepMinutesMax}`,
+          `${loja0.prepMinutesMin}/${loja0.prepMinutesMax}`,
+        );
+      } finally {
+        await m.configurar({
+          readyOverdueAlert: cfg0.readyOverdueAlert,
+          dirtyTableAlertMinutes: cfg0.dirtyTableAlertMinutes,
+        });
+      }
+    },
+  },
+  {
+    id: 'X-H3b-2',
+    titulo:
+      'Regressao H3b-2: null em PATCH /settings/branch (3 campos do pronto e 5 da main) e nos 3 numeros do relogio da Loja da 400, nao 500, e nada muda',
+    canal: 'painel',
+    async fn(c, m) {
+      const ler = async () => [
+        (await m.chamar(m.s.gerente, 'GET', '/settings/branch')).json,
+        (await m.chamar(m.s.gerente, 'GET', '/v1/storefront/config')).json,
+      ];
+      const [cfg0, loja0] = await ler();
+      if (!cfg0 || !loja0) bloquear('GET da configuracao ou da Loja falhou');
+      for (const campo of [
+        'readyAuthority',
+        'readyClockCounter',
+        'readyOverdueAlert',
+        'lateOrderThresholdMinutes',
+        'criticalOrderThresholdMinutes',
+        'allowDirectReadyFromOpen',
+        'showDeliveredTicketsInKds',
+        'enableOperationalAlerts',
+      ]) {
+        const r = await m.chamar(m.s.gerente, 'PATCH', '/settings/branch', {
+          corpo: { [campo]: null },
+        });
+        m.recusa(c, `PATCH ${campo}: null`, r, 400);
+        c.afirmar(
+          `PATCH ${campo}: null - a mensagem cita o campo`,
+          String(mensagemDe(r.json)).includes(campo),
+          { medido: mensagemDe(r.json) },
+        );
+      }
+      for (const campo of [
+        'prepMinutesMin',
+        'prepMinutesMax',
+        'deliveryExtraMinutes',
+      ]) {
+        const r = await m.chamar(m.s.gerente, 'PUT', '/v1/storefront/config', {
+          corpo: { [campo]: null },
+        });
+        m.recusa(c, `PUT da Loja ${campo}: null`, r, 400);
+      }
+      const [cfg1, loja1] = await ler();
+      const relogio = (k) => [
+        k?.readyAuthority,
+        k?.readyClockCounter,
+        k?.readyOverdueAlert,
+        k?.lateOrderThresholdMinutes,
+      ];
+      c.igual(
+        'a configuracao do pronto nao mudou',
+        JSON.stringify(relogio(cfg1)),
+        JSON.stringify(relogio(cfg0)),
+      );
+      c.igual(
+        'a faixa e a folga da Loja nao mudaram',
+        `${loja1?.prepMinutesMin}/${loja1?.prepMinutesMax}/${loja1?.deliveryExtraMinutes}`,
+        `${loja0.prepMinutesMin}/${loja0.prepMinutesMax}/${loja0.deliveryExtraMinutes}`,
+      );
+    },
+  },
+  {
+    id: 'X-H3b-3',
+    titulo:
+      'Regressao H3b-3: PUT da Loja com um campo so da faixa vale contra o gravado: minimo acima do maximo (ou maximo abaixo do minimo) da 400 e nada muda',
+    canal: 'loja',
+    exclusivo: true,
+    async fn(c, m) {
+      const loja0 = (
+        await m.chamar(m.s.gerente, 'GET', '/v1/storefront/config')
+      ).json;
+      if (!loja0) bloquear('GET da Loja falhou');
+      const { prepMinutesMin: min, prepMinutesMax: max } = loja0;
+      const faixa = async () => {
+        const l = (await m.chamar(m.s.gerente, 'GET', '/v1/storefront/config'))
+          .json;
+        return `${l?.prepMinutesMin}/${l?.prepMinutesMax}`;
+      };
+      const loja = (corpo) =>
+        m.chamar(m.s.gerente, 'PUT', '/v1/storefront/config', { corpo });
+      const invertida = 'O tempo minimo nao pode ser maior que o maximo';
+      try {
+        if (max < 240) {
+          const r = await loja({ prepMinutesMin: max + 1 });
+          m.recusa(c, `minimo ${max + 1} sobre ${min}/${max}`, r, 400);
+          c.igual(
+            'a mensagem e a da faixa invertida',
+            mensagemDe(r.json),
+            invertida,
+          );
+        }
+        if (min > 1) {
+          const r = await loja({ prepMinutesMax: min - 1 });
+          m.recusa(c, `maximo ${min - 1} sobre ${min}/${max}`, r, 400);
+        }
+        const igual = await loja({ prepMinutesMax: max });
+        c.igual('um campo so, dentro da faixa: 200', igual.status, 200);
+        c.igual('a faixa da Loja nao mudou', await faixa(), `${min}/${max}`);
+        const relogio = (await m.relogio(m.s.gerente)).json;
+        c.igual(
+          'o relogio do pronto segue com a faixa gravada',
+          `${relogio?.prepMinutes?.min}/${relogio?.prepMinutes?.max}`,
+          `${min}/${max}`,
+        );
+      } finally {
+        if ((await faixa()) !== `${min}/${max}`)
+          await loja({ prepMinutesMin: min, prepMinutesMax: max });
+      }
+    },
+  },
+  {
     id: 'F7',
     titulo:
       '99Food retirada: varredura -> /order/ready -> eco READY; nenhum "iFood"',
@@ -3204,6 +4293,337 @@ const CASOS = [
         { prazoMs: 3 * TIQUE_VIGIA_MS },
       );
       c.afirmar('resolveu', true, {});
+    },
+  },
+  {
+    id: 'X-H3b-6',
+    titulo:
+      'Regressao H3b-6 (lado do vigia): o "Ignorar" na Central segura o aviso do pronto vencido enquanto o prazo do pedido e o mesmo; prazo novo, aviso novo',
+    canal: 'painel',
+    async fn(c, m) {
+      const { orderId } = await m.painel(c);
+      await m.esperarComandas(orderId);
+      await m.passarDo(c, orderId, 'deadline', 2_000);
+      const aviso = await m.esperar(
+        'aviso aberto',
+        async () => (await m.alertas(orderId)).find((a) => a.status === 'OPEN'),
+        { prazoMs: 3 * TIQUE_VIGIA_MS },
+      );
+      const ignorar = await m.chamar(
+        m.s.gerente,
+        'PATCH',
+        `/operational-alerts/${aviso.id}/dismiss`,
+        { corpo: { reason: 'Ignorado pelo roteiro (X-H3b-6)' } },
+      );
+      c.afirmar('Ignorar aceito', ignorar.status < 300, {
+        medido: { status: ignorar.status, codigo: ignorar.codigo },
+      });
+      // Antes do conserto, um aviso NOVO nascia em 3,6 s (2 de 2).
+      await esperar(3 * TIQUE_VIGIA_MS + 2_000);
+      const depois = await m.alertas(orderId);
+      c.medir(
+        'avisosDepoisDe3Tiques',
+        depois.map((a) => a.status),
+      );
+      c.igual(
+        'nenhum aviso aberto depois do Ignorar',
+        depois.filter((a) => a.status === 'OPEN' || a.status === 'ACKNOWLEDGED')
+          .length,
+        0,
+      );
+      c.igual('um aviso so, o ignorado', depois.length, 1);
+      c.igual('o ignorado segue DISMISSED', depois[0]?.status, 'DISMISSED');
+      // O prazo de quem governa mudou (aqui pela viagem; na loja, uma comanda
+      // nova da alteracao): e outra situacao, e o aviso volta.
+      await m.viajar(c, orderId, 5 * MINUTO, 'prazo novo depois do Ignorar');
+      const novo = await m.esperar(
+        'aviso novo depois do prazo novo',
+        async () => (await m.alertas(orderId)).find((a) => a.status === 'OPEN'),
+        { prazoMs: 3 * TIQUE_VIGIA_MS },
+      );
+      c.afirmar('prazo novo abre um aviso novo', novo.id !== aviso.id, {
+        medido: { avisos: (await m.alertas(orderId)).map((a) => a.status) },
+      });
+      await m.confirmar(m.s.gerente, orderId);
+    },
+  },
+  {
+    id: 'X-R2-3',
+    titulo:
+      'Regressao R2-3: o aviso de pedido com mais de 24 h leva a cozinha com o id da COMANDA viva (entity KitchenTicket), que o KDS foca',
+    canal: 'painel',
+    async fn(c, m) {
+      const { orderId } = await m.painel(c);
+      await m.esperarComandas(orderId);
+      // A idade e lida da criacao gravada no aviso: viajar ANTES de ele nascer.
+      await m.viajarCriacao(
+        c,
+        orderId,
+        25 * 60 * MINUTO,
+        'pedido criado 25 h antes (R2-3)',
+      );
+      await m.passarDo(c, orderId, 'deadline', 2_000);
+      const aviso = await m.esperar(
+        'aviso ORDER_READY_OVERDUE',
+        async () => (await m.alertas(orderId)).find((a) => a.status === 'OPEN'),
+        { prazoMs: 3 * TIQUE_VIGIA_MS },
+      );
+      const vivas = await m.vivas(orderId);
+      const contextoDoAviso = await m.chamar(
+        m.s.gerente,
+        'GET',
+        `/operational-alerts/${aviso.id}/context`,
+        {},
+      );
+      const central = await m.chamar(
+        m.s.gerente,
+        'GET',
+        '/operational-alerts',
+        {},
+      );
+      const daLista = (
+        Array.isArray(central.json)
+          ? central.json
+          : (central.json?.data ?? central.json?.alerts ?? [])
+      ).find((a) => a.id === aviso.id);
+      const alvo = contextoDoAviso.json?.target ?? null;
+      c.medir('alvo', alvo);
+      c.medir('alvoDaLista', daLista?.target ?? null);
+      c.igual('contexto do aviso: 200', contextoDoAviso.status, 200);
+      c.igual('secao kitchen', alvo?.section, 'kitchen');
+      c.igual('entity KitchenTicket', alvo?.entity, 'KitchenTicket');
+      c.afirmar(
+        'entityId e a comanda viva do pedido (o KDS procura data-kds-ticket-id)',
+        vivas.some((t) => t.id === alvo?.entityId),
+        { medido: { entityId: alvo?.entityId, vivas: vivas.map((t) => t.id) } },
+      );
+      if (daLista) {
+        c.afirmar(
+          'a lista da Central (o que o painel le) traz o mesmo alvo',
+          daLista.target?.entity === 'KitchenTicket' &&
+            daLista.target?.entityId === alvo?.entityId,
+          { medido: daLista.target ?? null },
+        );
+      } else {
+        c.nota(
+          'o aviso nao veio na primeira pagina da lista da Central: o alvo foi conferido pelo contexto',
+        );
+      }
+      await m.confirmar(m.s.gerente, orderId);
+    },
+  },
+  {
+    id: 'X-R1-1',
+    titulo:
+      'Regressao R1-1: com 500 pedidos abandonados ja avisados (o teto do vigia), o pedido novo vencido ganha o aviso e o aviso do pedido cancelado fecha no tique seguinte',
+    canal: 'painel',
+    // Enche a eleicao GLOBAL do vigia: roda sozinho, no fim.
+    exclusivo: true,
+    async fn(c, m) {
+      const TETO = 500; // READY_OVERDUE_SCAN_LIMIT
+      const DIA = 24 * 60 * MINUTO;
+      const escopo = m.segunda;
+      const ativos = ['OPEN', 'ACKNOWLEDGED'];
+      const textoUtc = (d) => d.toISOString().replace('T', ' ').replace('Z', '');
+      const contarAvisos = async (ids, status) => {
+        const [linha] = await m.sql(
+          `SELECT count(*)::int AS n FROM "OperationalAlert"
+            WHERE "tenantId" = $1 AND "branchId" = $2 AND "type" = 'ORDER_READY_OVERDUE'
+              AND "entityId" = ANY($3::text[]) AND "status"::text = ANY($4::text[])`,
+          [escopo.tenantId, escopo.branchId, ids, status],
+        );
+        return linha.n;
+      };
+      /**
+       * Copias do pedido-molde e da comanda dele, por SQL, num lote so: cada
+       * coluna copiada, menos id, status e relogio. Os abandonados: em preparo,
+       * vencidos ha 3 dias, nunca confirmados nem fechados.
+       */
+      const clonarEmLote = async ({ molde, comanda, ids, tids, prazos }) => {
+        const colunas = async (tabela) =>
+          m.sql(
+            `SELECT column_name AS "nome" FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = $1 AND is_generated = 'NEVER'
+              ORDER BY ordinal_position`,
+            [tabela],
+          );
+        const montar = (cols, alias, troca) => ({
+          lista: cols.map((x) => `"${x.nome}"`).join(', '),
+          exprs: cols
+            .map((x) => troca[x.nome] ?? `${alias}."${x.nome}"`)
+            .join(', '),
+        });
+        const pedidos = montar(await colunas('Order'), 'o', {
+          id: 'x.oid',
+          status: `'IN_PREPARATION'::"OrderStatus"`,
+          createdAt: `x.prazo - interval '70 minutes'`,
+          sentAt: `x.prazo - interval '60 minutes'`,
+        });
+        const comandas = montar(await colunas('KitchenTicket'), 't', {
+          id: 'x.tid',
+          orderId: 'x.oid',
+          status: `'IN_PREPARATION'::"KitchenTicketStatus"`,
+          createdAt: `x.prazo - interval '60 minutes'`,
+          startedAt: `x.prazo - interval '60 minutes'`,
+          readyDueAt: `x.prazo - interval '20 minutes'`,
+          readyDeadlineAt: 'x.prazo',
+          readyAt: 'NULL',
+          cancelledAt: 'NULL',
+          deliveredAt: 'NULL',
+        });
+        const prazosTxt = prazos.map(textoUtc);
+        await m.banco.query('BEGIN');
+        try {
+          await m.banco.query(
+            `INSERT INTO "Order" (${pedidos.lista})
+             SELECT ${pedidos.exprs}
+               FROM "Order" o, unnest($4::text[], $5::timestamp[]) AS x(oid, prazo)
+              WHERE o."id" = $3 AND o."tenantId" = $1 AND o."branchId" = $2`,
+            [escopo.tenantId, escopo.branchId, molde, ids, prazosTxt],
+          );
+          await m.banco.query(
+            `INSERT INTO "KitchenTicket" (${comandas.lista})
+             SELECT ${comandas.exprs}
+               FROM "KitchenTicket" t, unnest($4::text[], $5::text[], $6::timestamp[]) AS x(tid, oid, prazo)
+              WHERE t."id" = $3 AND t."tenantId" = $1 AND t."branchId" = $2`,
+            [escopo.tenantId, escopo.branchId, comanda, tids, ids, prazosTxt],
+          );
+          await m.banco.query('COMMIT');
+        } catch (erro) {
+          await m.banco.query('ROLLBACK').catch(() => undefined);
+          throw erro;
+        }
+      };
+
+      const clones = [];
+      let molde = null;
+      try {
+        // 1. O molde: um pedido de verdade da segunda conta (comanda da cozinha).
+        molde = await m.painelSegunda(c);
+        const comandasMolde = await m.esperarComandas(molde.orderId, escopo);
+        const comandaMolde =
+          comandasMolde.find((t) => t.stationType === 'KITCHEN') ??
+          comandasMolde[0];
+        // 2. Os 500 abandonados, com o prazo mais velho do banco (3 dias).
+        const agora = await m.agoraDb();
+        const ids = [];
+        const tids = [];
+        const prazos = [];
+        for (let i = 0; i < TETO; i += 1) {
+          ids.push(randomUUID());
+          tids.push(randomUUID());
+          prazos.push(new Date(agora.getTime() - 3 * DIA + i * 1_000));
+        }
+        await clonarEmLote({
+          molde: molde.orderId,
+          comanda: comandaMolde.id,
+          ids,
+          tids,
+          prazos,
+        });
+        clones.push(...ids);
+        c.medir('abandonados', ids.length);
+        // 3. O vigia avisa os 500 (o teto inteiro de avisos eternos).
+        const t0 = Date.now();
+        await m.esperar(
+          '500 avisos abertos dos abandonados',
+          async () => (await contarAvisos(ids, ativos)) >= TETO,
+          { prazoMs: 12 * TIQUE_VIGIA_MS, intervaloMs: 2_000 },
+        );
+        c.medir('avisouOsAbandonadosEmMs', Date.now() - t0);
+        // 4. O que vai ser cancelado: avisado DEPOIS dos 500. O prazo dele
+        //    (4 dias) e o mais velho de todos, entao a eleicao o traz mesmo
+        //    com o teto cheio: o aviso nasce e fica em 501o na criacao.
+        const cancelado = await m.painel(c);
+        await m.esperarComandas(cancelado.orderId);
+        const prazoC = Math.max(
+          ...(await m.vivas(cancelado.orderId)).map((t) =>
+            new Date(t.readyDeadlineAt).getTime(),
+          ),
+        );
+        await m.viajar(
+          c,
+          cancelado.orderId,
+          prazoC - (agora.getTime() - 4 * DIA),
+          'prazo 4 dias atras: o mais velho da eleicao (R1-1)',
+        );
+        const avisoC = await m.esperar(
+          'aviso do pedido que vai ser cancelado',
+          async () =>
+            (await m.alertas(cancelado.orderId)).find(
+              (a) => a.status === 'OPEN',
+            ),
+          { prazoMs: 6 * TIQUE_VIGIA_MS },
+        );
+        // 5. O pedido novo vencido agora: antes do conserto, nunca era eleito
+        //    (os 500 de prazo mais velho tomavam a eleicao).
+        const novo = await m.painel(c);
+        await m.esperarComandas(novo.orderId);
+        await m.passarDo(c, novo.orderId, 'deadline', 2_000);
+        const t1 = Date.now();
+        await m.esperar(
+          'aviso do pedido novo vencido, com o teto cheio de abandonados',
+          async () =>
+            (await m.alertas(novo.orderId)).find((a) => a.status === 'OPEN'),
+          { prazoMs: 3 * TIQUE_VIGIA_MS },
+        );
+        c.medir('novoAvisadoEmMs', Date.now() - t1);
+        c.afirmar('o pedido novo vencido ganhou o aviso', true, {});
+        // 6. Cancelar: o aviso fecha no tique seguinte (antes, a leitura dos
+        //    avisos abertos ficava presa nos 500 mais velhos).
+        const anulado = await m.chamar(
+          m.s.gerente,
+          'POST',
+          `/orders/${cancelado.orderId}/void`,
+          { corpo: { reason: 'Cliente desistiu (X-R1-1)' } },
+        );
+        c.afirmar('pedido anulado', anulado.status < 300, {
+          medido: { status: anulado.status, codigo: anulado.codigo },
+        });
+        const t2 = Date.now();
+        await m.esperar(
+          'aviso do pedido cancelado fechado',
+          async () =>
+            (await m.alertas(cancelado.orderId)).every(
+              (a) => !ativos.includes(a.status),
+            ) || null,
+          { prazoMs: 3 * TIQUE_VIGIA_MS },
+        );
+        c.medir('canceladoFechouEmMs', Date.now() - t2);
+        c.igual(
+          'o aviso do cancelado RESOLVED',
+          (await m.alertas(cancelado.orderId)).find((a) => a.id === avisoC.id)
+            ?.status,
+          'RESOLVED',
+        );
+        await m.confirmar(m.s.gerente, novo.orderId);
+      } finally {
+        // Os abandonados e o molde saem: cancelados por SQL (foram criados por
+        // SQL). O vigia fecha os avisos deles (pedido encerrado vem na frente).
+        const todos = [...clones, ...(molde ? [molde.orderId] : [])];
+        if (todos.length > 0) {
+          await m.sql(
+            `UPDATE "KitchenTicket" SET "status" = 'CANCELLED', "cancelledAt" = now()
+              WHERE "tenantId" = $1 AND "branchId" = $2 AND "orderId" = ANY($3::text[])
+                AND "status" IN ('OPEN', 'IN_PREPARATION')`,
+            [escopo.tenantId, escopo.branchId, todos],
+          );
+          await m.sql(
+            `UPDATE "Order" SET "status" = 'CANCELLED'
+              WHERE "tenantId" = $1 AND "branchId" = $2 AND "id" = ANY($3::text[])`,
+            [escopo.tenantId, escopo.branchId, todos],
+          );
+          const restam = await m
+            .esperar(
+              'avisos dos abandonados fechados na limpeza',
+              async () => (await contarAvisos(todos, ativos)) === 0,
+              { prazoMs: 12 * TIQUE_VIGIA_MS, intervaloMs: 2_000 },
+            )
+            .then(() => 0)
+            .catch(async () => contarAvisos(todos, ativos));
+          c.medir('avisosAbertosDepoisDaLimpeza', restam);
+        }
+      }
     },
   },
   {
@@ -4047,7 +5467,8 @@ async function conferenciasGlobais(m, relatorio) {
   // Secao 4.4: nenhum READY_TO_PICKUP (iFood) nem /order/ready (99Food) com
   // o cancelamento do cliente ABERTO, na rodada inteira, pelo diario do falso:
   // abre no CCR (iFood) ou orderCancelApply (99Food); fecha no CCA/CCD/CAN,
-  // no orderCancel ou na resposta /v1/order/apply/cancel.
+  // no orderCancel ou na resposta /v1/order/apply/cancel. O LEMBRETE de um
+  // apply_id ja respondido (a 99Food reenvia a cada 2 min) nao reabre (H2-1).
   const diarioFalso = await m.logFalso({});
   const porPedido = new Map();
   for (const l of diarioFalso) {
@@ -4060,11 +5481,20 @@ async function conferenciasGlobais(m, relatorio) {
   for (const [pedido, linhas] of porPedido) {
     let aberto = null;
     let teve = false;
+    const respondidos = new Set();
     for (const l of linhas.sort((a, b) => a.seq - b.seq)) {
       const tipo = l.tipo || 'chamada';
+      if (
+        tipo === 'chamada' &&
+        (l.caminho || '').includes('/v1/order/apply/cancel') &&
+        l.corpo?.apply_id !== undefined
+      )
+        respondidos.add(String(l.corpo.apply_id));
       const abre =
         (tipo === 'evento' && l.code === 'CCR') ||
-        (tipo === 'webhook' && l.evento === 'orderCancelApply');
+        (tipo === 'webhook' &&
+          l.evento === 'orderCancelApply' &&
+          !(l.applyId && respondidos.has(l.applyId)));
       const fecha =
         (tipo === 'evento' && ['CCA', 'CCD', 'CAN'].includes(l.code)) ||
         (tipo === 'webhook' && l.evento === 'orderCancel') ||

@@ -625,7 +625,8 @@ function FocusQueueRow({
         >
           <Undo2 size={15} aria-hidden="true" />
           {t("kds.card.undoReady", {
-            seconds: undoProgress(pending, now).secondsLeft,
+            // O desfazer e do aparelho; `now` e a hora do servidor (H3a-1).
+            seconds: undoProgress(pending, Date.now()).secondsLeft,
           })}
         </button>
       ) : (

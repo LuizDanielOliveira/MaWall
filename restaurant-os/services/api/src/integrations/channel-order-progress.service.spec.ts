@@ -769,7 +769,7 @@ describe('notifyReadyForPickupOrders: cancelamento aberto e janela do preparo', 
       [
         {
           id: 'decisao-1',
-          type: 'ACCEPT_CONSUMER_CANCELLATION' as ProviderCommandType,
+          type: 'ACCEPT_CONSUMER_CANCELLATION',
           status: ProviderCommandStatus.SUCCEEDED,
           createdAt: new Date('2026-08-01T11:31:00.000Z'),
           lastError: null,
@@ -789,7 +789,7 @@ describe('notifyReadyForPickupOrders: cancelamento aberto e janela do preparo', 
       [
         {
           id: 'decisao-1',
-          type: 'DENY_CONSUMER_CANCELLATION' as ProviderCommandType,
+          type: 'DENY_CONSUMER_CANCELLATION',
           status: ProviderCommandStatus.SUCCEEDED,
           createdAt: new Date('2026-08-01T11:31:00.000Z'),
           lastError: null,

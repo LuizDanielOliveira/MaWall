@@ -626,23 +626,33 @@ export function TudoDetailSheet({
   );
 }
 
-/** "Ver todos": a lista inteira de uma coluna (ou dos motoboys) na folha. */
+/**
+ * "Ver todos": a lista inteira de uma coluna (ou dos motoboys) na folha. Com o
+ * Selecionar ligado, quem chama passa o subtitulo ("Selecionar: toque nos
+ * pedidos") e a barra das acoes no pe (prototipo aprovado, H5a-2).
+ */
 export function TudoListSheet({
   title,
   count,
   onClose,
+  subtitle,
+  footer,
   children,
 }: {
   title: string;
   count: number;
   onClose: () => void;
+  subtitle?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
     <TudoSheetFrame
       title={t("tudo.sheet.list.title", { column: title, count })}
+      subtitle={subtitle}
       onClose={onClose}
+      footer={footer}
       size="wide"
     >
       <div className="tudo-sheet-list">{children}</div>

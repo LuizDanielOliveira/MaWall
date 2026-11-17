@@ -98,35 +98,62 @@ export function readyOverdueSeverity(input: {
  */
 export const READY_OVERDUE_TUDO_WINDOW_MS = 24 * 60 * MINUTE_MS;
 
-export type ReadyOverdueTarget = {
-  section: 'tudo' | 'kitchen';
-  entity: 'order';
-  entityId: string;
-  label: string;
-};
+export type ReadyOverdueTarget =
+  | { section: 'tudo'; entity: 'order'; entityId: string; label: string }
+  | {
+      section: 'kitchen' | 'bar';
+      entity: 'KitchenTicket';
+      /** Nulo no aviso gravado antes de o vigia anotar a comanda. */
+      entityId: string | null;
+      label: string;
+    };
 
-/** Para onde o aviso leva quem toca nele na Central. */
+/**
+ * A comanda viva que governa o prazo, como o vigia a anotou no aviso
+ * (`metadata.kitchenTicketId` e `metadata.stationType`).
+ */
+export type ReadyOverdueTicket = { id: string; stationType: string | null };
+
+/**
+ * Para onde o aviso leva quem toca nele na Central.
+ *
+ * Fora da Tela de Tudo o alvo e a COMANDA, como nos outros avisos da cozinha
+ * (`entity 'KitchenTicket'`): o KDS foca pelo id da comanda
+ * (`data-kds-ticket-id`), e o id do pedido nao focava nada (R2-3). Comanda do
+ * bar vai ao bar, que e onde ela aparece. Sem a comanda anotada, abre a cozinha
+ * sem foco: melhor que selecionar um id que o KDS nao tem.
+ */
 export function readyOverdueTarget(input: {
   orderId: string;
   orderCreatedAt: Date;
   now: Date;
+  ticket?: ReadyOverdueTicket | null;
 }): ReadyOverdueTarget {
   const insideTudo =
     input.orderCreatedAt.getTime() >=
     input.now.getTime() - READY_OVERDUE_TUDO_WINDOW_MS;
-  return insideTudo
-    ? {
-        section: 'tudo',
-        entity: 'order',
-        entityId: input.orderId,
-        label: 'Confirmar o pronto na Tela de Tudo',
-      }
-    : {
-        section: 'kitchen',
-        entity: 'order',
-        entityId: input.orderId,
-        label: 'Confirmar o pronto na cozinha',
-      };
+  if (insideTudo) {
+    return {
+      section: 'tudo',
+      entity: 'order',
+      entityId: input.orderId,
+      label: 'Confirmar o pronto na Tela de Tudo',
+    };
+  }
+  if (input.ticket?.stationType === 'BAR') {
+    return {
+      section: 'bar',
+      entity: 'KitchenTicket',
+      entityId: input.ticket.id,
+      label: 'Confirmar o pronto no bar',
+    };
+  }
+  return {
+    section: 'kitchen',
+    entity: 'KitchenTicket',
+    entityId: input.ticket?.id ?? null,
+    label: 'Confirmar o pronto na cozinha',
+  };
 }
 
 const ORIGIN_LABELS: Readonly<Record<string, string>> = {

@@ -712,8 +712,10 @@ function PendingActionStrip({
   onUndo: (vm: KdsTicketVM) => void;
 }) {
   const { t } = useTranslation();
-  const now = useKdsNow();
-  const { secondsLeft, fraction } = undoProgress(pending, now);
+  // O tique so redesenha: o desfazer e do APARELHO (o `commitAt` nasce do
+  // `Date.now`), e o relogio do KDS conta pela hora do servidor (H3a-1).
+  useKdsNow();
+  const { secondsLeft, fraction } = undoProgress(pending, Date.now());
   const barStyle = {
     "--kds-undo-left": `${Math.round(fraction * 100)}%`,
   } as CSSProperties;

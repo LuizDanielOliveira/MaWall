@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   AlertSeverity,
+  AlertStatus,
   KitchenTicketStatus,
   OrderStatus,
   Prisma,
@@ -15,6 +16,7 @@ import { safeErrorDescriptor } from '../observability/safe-log';
 import {
   ORDER_READY_OVERDUE,
   READY_OVERDUE_FINISHED_ORDER_STATUSES,
+  moduleOfType,
   readyOverdueVerdict,
   type ReadyOverdueVerdict,
 } from '../operational-alerts/alert.constants';
@@ -67,10 +69,36 @@ import { readyClockConfigOf, type ReadyClockConfig } from './ready-clock';
  * NUNCA FECHA POR AUSENCIA. Um aviso so fecha quando o pedido DELE foi relido
  * e deixou de estar vencido. Com o teto da eleicao atingido, "nao apareceu na
  * lista" nao prova nada; o que ficou de fora entra no tique seguinte.
+ *
+ * O TETO NAO PRENDE O VIGIA (R1-1). Pedido abandonado (vencido e nunca
+ * confirmado nem fechado) nao sai sozinho, e 500 deles nao podem tomar as duas
+ * leituras para sempre:
+ *  - a eleicao so traz quem PRECISA de aviso novo: o pedido que ja tem aviso
+ *    na Central e relido pela lista dos avisos abertos, e o aviso ignorado no
+ *    MESMO prazo nao volta (H3b-6). O pedido novo vencido entra no tique
+ *    seguinte;
+ *  - os avisos abertos de pedido encerrado (cancelado, pronto, entregue, que
+ *    sumiu, parceiro fechado, filial que desligou o aviso) vem NA FRENTE: o do
+ *    pedido cancelado fecha no tique seguinte;
+ *  - as duas leituras andam por CURSOR (chave da ordem, na memoria do
+ *    processo): pagina cheia, o tique seguinte continua de onde parou; pagina
+ *    curta, recomeca do inicio. Processo novo comeca do inicio.
  */
 
 /** Teto da eleicao e da leitura dos avisos abertos, por tique. */
 export const READY_OVERDUE_SCAN_LIMIT = 500;
+
+/**
+ * Quantos avisos ignorados de um pedido a criacao confere (o mais recente
+ * primeiro). Cada um so nasce de um toque de gente no "Ignorar".
+ */
+const READY_OVERDUE_DISMISSED_LOOKBACK = 20;
+
+/**
+ * O prazo como o vigia o grava em `metadata.deadlineAt` (`toISOString`), para
+ * a eleicao comparar em SQL com a coluna `timestamp(3)` (que guarda UTC).
+ */
+const ISO_UTC_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
 
 /**
  * Pedidos por transacao curta. Cada pedido fica em `FOR SHARE` ate o commit, e
@@ -105,7 +133,19 @@ export type ReadyOverdueOpenAlert = {
   tenantId: string;
   branchId: string;
   orderId: string;
+  createdAt: Date;
+  /**
+   * O pedido do aviso encerrou (ou sumiu, ou a filial desligou o aviso): a
+   * leitura o poe na frente, e ele nao anda o cursor.
+   */
+  closable: boolean;
 };
+
+/** Onde a eleicao parou: a chave da ordem (prazo, pedido) do ultimo eleito. */
+type ElectionCursor = { deadlineAt: Date; orderId: string };
+
+/** Onde a leitura dos avisos parou: a chave (criacao, id) do ultimo lido. */
+type OpenAlertsCursor = { createdAt: Date; id: string };
 
 /** O que as duas leituras globais trouxeram, antes de qualquer efeito. */
 export type ReadyOverdueScanPlan = {
@@ -128,6 +168,11 @@ export type ReadyOverdueScanResult = {
   updated: number;
   /** Pedidos vencidos com o aviso ja igual (nada escrito, nada publicado). */
   unchanged: number;
+  /**
+   * Pedidos vencidos cujo aviso foi IGNORADO na Central no mesmo prazo: o
+   * aviso nao volta enquanto o prazo do pedido nao muda (H3b-6).
+   */
+  keptDismissed: number;
   /** Avisos fechados porque o pedido deixou de estar vencido. */
   resolved: number;
   /** Pedidos pulados porque alguem os estava gravando (SKIP LOCKED). */
@@ -161,9 +206,20 @@ type ChunkOutcome = {
   raised: number;
   updated: number;
   unchanged: number;
+  keptDismissed: number;
   resolved: number;
   skippedLocked: number;
   publications: Publication[];
+  /** Avisos em que so o alvo (a comanda) mudou: a Central rele, sem push. */
+  retargeted: Array<Pick<OperationalAlertRecord, 'id' | 'severity' | 'type'>>;
+};
+
+/** A comanda viva como o vigia a rele (o alvo do aviso sai dela). */
+type LiveTicketRow = {
+  id: string;
+  readyDueAt: Date | null;
+  readyDeadlineAt: Date | null;
+  kitchenStation: { type: string };
 };
 
 /** A parte da linha de `BranchSettings` que o vigia le. */
@@ -189,6 +245,14 @@ type OrderRow = {
 @Injectable()
 export class ReadyOverdueWatchService {
   private readonly logger = new Logger(ReadyOverdueWatchService.name);
+
+  /**
+   * Onde cada leitura global parou no tique anterior (R1-1). Na memoria do
+   * processo de proposito: perder o cursor (processo novo, outro worker com a
+   * lease) so faz a leitura recomecar do inicio; nada fica para tras de vez.
+   */
+  private electionCursor: ElectionCursor | null = null;
+  private openAlertsCursor: OpenAlertsCursor | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -218,9 +282,21 @@ export class ReadyOverdueWatchService {
   ): Promise<ReadyOverdueScanPlan> {
     const limit = options.limit ?? READY_OVERDUE_SCAN_LIMIT;
     execution?.signal.throwIfAborted();
-    const elected = await this.electOverdue(now, limit);
+    const elected = await this.electOverdue(now, limit, this.electionCursor);
+    // Pagina cheia: o tique seguinte continua depois do ultimo eleito. Pagina
+    // curta: leu tudo, recomeca do inicio.
+    const lastElected = elected[elected.length - 1];
+    this.electionCursor =
+      elected.length >= limit && lastElected
+        ? { deadlineAt: lastElected.deadlineAt, orderId: lastElected.orderId }
+        : null;
     execution?.signal.throwIfAborted();
-    const open = await this.readOpenAlerts(limit);
+    const open = await this.readOpenAlerts(limit, this.openAlertsCursor);
+    this.openAlertsCursor = nextOpenAlertsCursor(
+      open,
+      limit,
+      this.openAlertsCursor,
+    );
     return {
       elected,
       open,
@@ -249,6 +325,7 @@ export class ReadyOverdueWatchService {
       raised: 0,
       updated: 0,
       unchanged: 0,
+      keptDismissed: 0,
       resolved: 0,
       skippedLocked: 0,
       failedBranches: 0,
@@ -288,6 +365,7 @@ export class ReadyOverdueWatchService {
         result.raised += outcome.raised;
         result.updated += outcome.updated;
         result.unchanged += outcome.unchanged;
+        result.keptDismissed += outcome.keptDismissed;
         result.resolved += outcome.resolved;
         result.skippedLocked += outcome.skippedLocked;
       }
@@ -319,10 +397,17 @@ export class ReadyOverdueWatchService {
    * (`COALESCE ... FILTER`, a mesma regra de `governingClock`). Uma comanda
    * viva sem prazo tira o pedido inteiro (`bool_and`). Filial sem linha de
    * `BranchSettings` le os padroes do schema (`LEFT JOIN` e `COALESCE`).
+   *
+   * So entra quem PRECISA de aviso novo (`NOT EXISTS`, R1-1): o pedido com
+   * aviso aberto ja e relido pela lista dos avisos abertos, e o aviso ignorado
+   * no MESMO prazo nao volta (H3b-6, a mesma regra de
+   * `dismissedAtSameDeadline`). Assim o pedido abandonado ja avisado nao toma
+   * a vaga do pedido novo. Com `cursor`, continua depois do ultimo eleito.
    */
   private async electOverdue(
     now: Date,
     limit: number,
+    cursor: ElectionCursor | null,
   ): Promise<ReadyOverdueElected[]> {
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -387,6 +472,29 @@ export class ReadyOverdueWatchService {
           WHEN 'AFTER_10' THEN 10
           ELSE 0
         END) <= ${now}
+        AND NOT EXISTS (
+          SELECT 1
+          FROM "OperationalAlert" AS a
+          WHERE a."tenantId" = candidato."tenantId"
+            AND a."branchId" = candidato."branchId"
+            AND a."type" = ${ORDER_READY_OVERDUE}
+            AND a."entity" = ${READY_OVERDUE_ENTITY}
+            AND a."entityId" = candidato."orderId"
+            AND (
+              a."status"::text IN (${Prisma.join([
+                ...READY_OVERDUE_ACTIVE_STATUSES,
+              ])})
+              OR (
+                a."status"::text = ${AlertStatus.DISMISSED}
+                AND a."metadata"->>'deadlineAt' = to_char(candidato."deadlineAt", ${ISO_UTC_FORMAT})
+              )
+            )
+        )
+        ${
+          cursor
+            ? Prisma.sql`AND (candidato."deadlineAt", candidato."orderId") > (${cursor.deadlineAt}, ${cursor.orderId})`
+            : Prisma.empty
+        }
       ORDER BY candidato."deadlineAt" ASC, candidato."orderId" ASC
       LIMIT ${limit}
     `);
@@ -403,26 +511,69 @@ export class ReadyOverdueWatchService {
    * `ORDER_READY_OVERDUE` em OPEN ou ACKNOWLEDGED, de QUALQUER filial. E por
    * esta lista que o aviso de um pedido que saiu da eleicao (pronto,
    * cancelado, filial que desligou o aviso) e relido e fechado.
+   *
+   * O aviso de pedido ENCERRADO vem na frente (`closable`, R1-1): pedido que
+   * sumiu, pronto, entregue ou cancelado, parceiro fechado, filial que
+   * desligou o aviso. E so a ORDEM da leitura: quem fecha continua sendo a
+   * releitura pela regra unica. Os outros andam por `cursor` (criacao, id),
+   * para os avisos eternos de pedidos abandonados nao prenderem a leitura.
    */
   private async readOpenAlerts(
     limit: number,
+    cursor: OpenAlertsCursor | null,
   ): Promise<ReadyOverdueOpenAlert[]> {
+    const closable = Prisma.sql`(
+          o."id" IS NULL
+          OR o."status"::text IN (${Prisma.join([
+            ...READY_OVERDUE_FINISHED_ORDER_STATUSES,
+          ])})
+          OR COALESCE(link."externalStatus" IN (${Prisma.join(
+            PARTNER_CLOSED_EXTERNAL_STATUSES,
+          )}), false)
+          OR COALESCE(s."readyOverdueAlert", 'AT_DEADLINE') = 'OFF'
+          OR COALESCE(s."enableOperationalAlerts", true) = false
+        )`;
     const rows = await this.prisma.$queryRaw<
-      Array<{ id: string; tenantId: string; branchId: string; orderId: string }>
+      Array<{
+        id: string;
+        tenantId: string;
+        branchId: string;
+        orderId: string;
+        createdAt: Date;
+        closable: boolean;
+      }>
     >(Prisma.sql`
       SELECT
         a."id",
         a."tenantId",
         a."branchId",
-        a."entityId" AS "orderId"
+        a."entityId" AS "orderId",
+        a."createdAt",
+        ${closable} AS "closable"
       FROM "OperationalAlert" AS a
+      LEFT JOIN "Order" AS o
+        ON o."id" = a."entityId"
+       AND o."tenantId" = a."tenantId"
+       AND o."branchId" = a."branchId"
+      LEFT JOIN "ChannelOrderLink" AS link
+        ON link."orderId" = o."id"
+       AND link."tenantId" = o."tenantId"
+       AND link."branchId" = o."branchId"
+      LEFT JOIN "BranchSettings" AS s
+        ON s."tenantId" = a."tenantId"
+       AND s."branchId" = a."branchId"
       WHERE a."type" = ${ORDER_READY_OVERDUE}
         AND a."entity" = ${READY_OVERDUE_ENTITY}
         AND a."entityId" IS NOT NULL
         AND a."status"::text IN (${Prisma.join([
           ...READY_OVERDUE_ACTIVE_STATUSES,
         ])})
-      ORDER BY a."createdAt" ASC, a."id" ASC
+        ${
+          cursor
+            ? Prisma.sql`AND (${closable} OR (a."createdAt", a."id") > (${cursor.createdAt}, ${cursor.id}))`
+            : Prisma.empty
+        }
+      ORDER BY "closable" DESC, a."createdAt" ASC, a."id" ASC
       LIMIT ${limit}
     `);
     return rows.map((row) => ({
@@ -430,6 +581,8 @@ export class ReadyOverdueWatchService {
       tenantId: row.tenantId,
       branchId: row.branchId,
       orderId: row.orderId,
+      createdAt: row.createdAt,
+      closable: row.closable === true,
     }));
   }
 
@@ -475,9 +628,11 @@ export class ReadyOverdueWatchService {
           raised: 0,
           updated: 0,
           unchanged: 0,
+          keptDismissed: 0,
           resolved: 0,
           skippedLocked: 0,
           publications: [],
+          retargeted: [],
         };
         const toResolve: string[] = [];
 
@@ -518,7 +673,7 @@ export class ReadyOverdueWatchService {
             continue;
           }
 
-          const live = await tx.kitchenTicket.findMany({
+          const live: LiveTicketRow[] = await tx.kitchenTicket.findMany({
             where: {
               tenantId,
               branchId,
@@ -526,6 +681,7 @@ export class ReadyOverdueWatchService {
               status: { in: LIVE_TICKET_STATUSES },
             },
             select: {
+              id: true,
               readyDueAt: true,
               readyDeadlineAt: true,
               kitchenStation: { select: { type: true } },
@@ -559,6 +715,7 @@ export class ReadyOverdueWatchService {
               CRITICAL_ORDER_THRESHOLD_DEFAULT,
             timeZone,
             now,
+            ticket: governingTicket(live, verdict.deadlineAt),
           });
           // O aviso ja igual (mesma gravidade e mesmo texto) nao e reescrito
           // nem republicado: e isso que impede o push a cada 30 s.
@@ -571,14 +728,60 @@ export class ReadyOverdueWatchService {
               entityId: orderId,
               status: { in: [...READY_OVERDUE_ACTIVE_STATUSES] },
             },
-            select: { id: true, severity: true, message: true },
+            select: {
+              id: true,
+              type: true,
+              severity: true,
+              message: true,
+              metadata: true,
+            },
           });
           if (
             existing &&
             existing.severity === input.severity &&
             existing.message === input.message
           ) {
-            outcome.unchanged += 1;
+            if (
+              metadataText(existing.metadata, 'kitchenTicketId') ===
+              metadataText(input.metadata, 'kitchenTicketId')
+            ) {
+              outcome.unchanged += 1;
+              continue;
+            }
+            // So a comanda que governa mudou (a alteracao trocou a comanda,
+            // ou o aviso e de antes de o vigia anotar a comanda): o alvo da
+            // Central acompanha, sem push (R2-3). So a linha do aviso.
+            await tx.operationalAlert.updateMany({
+              where: { id: existing.id, tenantId, branchId },
+              // A mesma forma que `createOrUpdate` grava (com o `module`).
+              data: {
+                metadata: JSON.parse(
+                  JSON.stringify({
+                    ...input.metadata,
+                    module: moduleOfType(input.type),
+                  }),
+                ) as Prisma.InputJsonValue,
+              },
+            });
+            outcome.retargeted.push(existing);
+            outcome.updated += 1;
+            continue;
+          }
+          // IGNORAR SEGURA O AVISO (H3b-6): o aviso dispensado na Central nao
+          // volta enquanto o prazo de quem governa o pedido e o mesmo. Se a
+          // alteracao (ou outra comanda) leva o prazo para outro instante, e
+          // uma situacao nova e o aviso nasce de novo.
+          if (
+            !existing &&
+            (await this.dismissedAtSameDeadline(
+              tx,
+              tenantId,
+              branchId,
+              orderId,
+              verdict.deadlineAt,
+            ))
+          ) {
+            outcome.keptDismissed += 1;
             continue;
           }
           const record = await this.alerts.createOrUpdate(input, tx, false);
@@ -617,6 +820,8 @@ export class ReadyOverdueWatchService {
     criticalAfterMinutes: number;
     timeZone: string;
     now: Date;
+    /** A comanda viva que governa o prazo: o alvo "cozinha" ou "bar". */
+    ticket: { id: string; stationType: string } | null;
   }): AlertInput {
     const { order, verdict, clock } = input;
     const severity =
@@ -654,14 +859,52 @@ export class ReadyOverdueWatchService {
         // O alvo do aviso (Tela de Tudo ou cozinha) e decidido na LEITURA
         // pela idade do pedido (`OperationalAlertsService.targetFor`).
         orderCreatedAt: order.createdAt.toISOString(),
+        // Na cozinha (ou no bar) o alvo e a COMANDA: o KDS foca pelo id dela
+        // (`data-kds-ticket-id`), como nos outros avisos da cozinha (R2-3).
+        kitchenTicketId: input.ticket?.id,
+        stationType: input.ticket?.stationType,
       },
     };
+  }
+
+  /**
+   * O aviso deste pedido foi IGNORADO na Central com o MESMO prazo de agora?
+   * (H3b-6). Mesma regra do `NOT EXISTS` da eleicao: `metadata.deadlineAt`
+   * igual ao prazo de quem governa. So leitura.
+   */
+  private async dismissedAtSameDeadline(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    orderId: string,
+    deadlineAt: Date,
+  ): Promise<boolean> {
+    const dismissed = await tx.operationalAlert.findMany({
+      where: {
+        tenantId,
+        branchId,
+        type: ORDER_READY_OVERDUE,
+        entity: READY_OVERDUE_ENTITY,
+        entityId: orderId,
+        status: AlertStatus.DISMISSED,
+      },
+      select: { metadata: true },
+      orderBy: { createdAt: 'desc' },
+      take: READY_OVERDUE_DISMISSED_LOOKBACK,
+    });
+    const deadline = deadlineAt.toISOString();
+    return dismissed.some(
+      (alert) => metadataText(alert.metadata, 'deadlineAt') === deadline,
+    );
   }
 
   /** Depois do commit: o aviso novo ou mudado (Central e push) e os fechados. */
   private publish(branch: BranchWork, outcome: ChunkOutcome): void {
     for (const publication of outcome.publications) {
       this.alerts.publishUpsert(publication.input, publication.record);
+    }
+    for (const alert of outcome.retargeted) {
+      this.alerts.publishRetarget(branch.tenantId, branch.branchId, alert);
     }
     if (outcome.resolved > 0) {
       this.alerts.publishResolvedStale(branch.tenantId, branch.branchId, [
@@ -716,6 +959,54 @@ function groupByBranch(plan: ReadyOverdueScanPlan): BranchWork[] {
     orderIds: [...entry.orderIds].sort(),
     alertIdsByOrder: entry.alertIdsByOrder,
   }));
+}
+
+/**
+ * Onde a leitura dos avisos abertos continua no tique seguinte (R1-1). Pagina
+ * curta: leu tudo, recomeca do inicio. Pagina cheia: depois do ultimo aviso
+ * que ANDA na fila (o de pedido encerrado vem na frente sempre e fecha na
+ * releitura). Pagina cheia so de encerrados: o cursor fica onde estava.
+ */
+function nextOpenAlertsCursor(
+  rows: readonly ReadyOverdueOpenAlert[],
+  limit: number,
+  previous: OpenAlertsCursor | null,
+): OpenAlertsCursor | null {
+  if (rows.length < limit) return null;
+  const rotating = rows.filter((row) => !row.closable);
+  const last = rotating[rotating.length - 1];
+  return last ? { createdAt: last.createdAt, id: last.id } : previous;
+}
+
+/**
+ * A comanda viva que governa o prazo do pedido, para o alvo do aviso: a da
+ * cozinha (o bar so sem cozinha viva, como `governingClock`) cujo prazo e o
+ * do veredito; empate, o menor id. Nula so sem comanda viva.
+ */
+function governingTicket(
+  live: readonly LiveTicketRow[],
+  deadlineAt: Date,
+): { id: string; stationType: string } | null {
+  const kitchen = live.filter((ticket) => ticket.kitchenStation.type !== 'BAR');
+  const pool = [...(kitchen.length > 0 ? kitchen : live)].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  const chosen =
+    pool.find(
+      (ticket) => ticket.readyDeadlineAt?.getTime() === deadlineAt.getTime(),
+    ) ?? pool[0];
+  return chosen
+    ? { id: chosen.id, stationType: chosen.kitchenStation.type }
+    : null;
+}
+
+/** Um texto do metadado do aviso (gravado ou a gravar), ou nulo. */
+function metadataText(metadata: unknown, key: string): string | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return null;
+  }
+  const value = (metadata as Record<string, unknown>)[key];
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
 function chunked<T>(items: readonly T[], size: number): T[][] {

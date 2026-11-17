@@ -116,13 +116,19 @@ export class UpdateStorefrontDto {
   @Max(MAX_PUBLIC_ORDER_CENTS)
   minOrderCents?: number;
 
-  @IsOptional()
+  /*
+   * A FAIXA DE PREPARO E A FOLGA DA RUA (mais abaixo) sao os numeros do relogio
+   * do pronto, e as colunas sao NOT NULL: `@ValidateIf` e nao `@IsOptional()`,
+   * pelo motivo do bloco de `theme` (16/11/2026). O null passava pelo
+   * validador e pelo `!== undefined` do servico e morria no Prisma (500).
+   */
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)
   @Max(240)
   prepMinutesMin?: number;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)
   @Max(240)
@@ -567,7 +573,7 @@ export class UpdateStorefrontDto {
   @IsBoolean()
   acceptsTable?: boolean;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(0)
   @Max(120)

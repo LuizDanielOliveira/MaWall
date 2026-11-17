@@ -31,16 +31,28 @@ const ptBRSettingsReady = {
     },
     early:
       "Ficou pronto antes? Dá para marcar na cozinha ou dentro do pedido, nos dois modos.",
+    // `*Same`: a Loja aceita mínimo = máximo (1/1, 240/240): "1 min", nunca
+    // "1 a 1 min". `note`: `count` é o mínimo; com 1, "com 1 min" (nunca
+    // "aos 1").
     time: {
       title: "Tempo de preparo",
       fact: "Tempo de preparo da loja: {{min}} a {{max}} min",
+      factSame: "Tempo de preparo da loja: {{min}} min",
       change: "Mudar na Loja",
       kitchen: "A cozinha conta",
       customer: "O cliente da entrega vê",
       range: "{{min}} a {{max}} min",
-      note: "Pede confirmação aos {{min}}. O prazo da loja é {{max}}.",
+      rangeSame: "{{min}} min",
+      note_one: "Pede confirmação com {{count}} min. O prazo da loja é {{max}}.",
+      note_other: "Pede confirmação aos {{count}}. O prazo da loja é {{max}}.",
+      noteSame_one:
+        "Pede confirmação com {{count}} min, que já é o prazo da loja.",
+      noteSame_other:
+        "Pede confirmação aos {{count}}, que já é o prazo da loja.",
       delivery:
         "Na entrega o cliente vê {{from}} a {{to}} min: a loja soma {{extra}} min de rua. A cozinha não soma.",
+      deliverySame:
+        "Na entrega o cliente vê {{from}} min: a loja soma {{extra}} min de rua. A cozinha não soma.",
       missing: "O tempo de preparo da loja ainda não chegou. Confira na Loja.",
     },
     counter: {

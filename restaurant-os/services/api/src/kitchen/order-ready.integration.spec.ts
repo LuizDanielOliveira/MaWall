@@ -532,7 +532,9 @@ describe('as rotas do pronto pelo tempo (banco real)', () => {
       } else {
         // O primeiro segurou o pedido mais de 500 ms nesta maquina: o segundo
         // cede com 409 de disputa, e o reenvio da tela ve "ja estava pronto".
-        expect(await refusalOf(Promise.reject(outro.reason))).toMatchObject({
+        expect(
+          await refusalOf(Promise.reject(outro.reason as Error)),
+        ).toMatchObject({
           status: 409,
           body: { code: ORDER_READY_CODES.concurrent },
         });
@@ -685,7 +687,9 @@ describe('as rotas do pronto pelo tempo (banco real)', () => {
 
       expect(alterou.status).toBe('fulfilled');
       if (confirmou.status === 'rejected') {
-        const refusal = await refusalOf(Promise.reject(confirmou.reason));
+        const refusal = await refusalOf(
+          Promise.reject(confirmou.reason as Error),
+        );
         expect(refusal.status).toBe(409);
         expect([
           ORDER_READY_CODES.ticketsChanged,
@@ -758,7 +762,9 @@ describe('as rotas do pronto pelo tempo (banco real)', () => {
 
       expect(cancelou.status).toBe('fulfilled');
       if (confirmou.status === 'rejected') {
-        const refusal = await refusalOf(Promise.reject(confirmou.reason));
+        const refusal = await refusalOf(
+          Promise.reject(confirmou.reason as Error),
+        );
         expect(refusal.status).toBe(409);
         expect([
           ORDER_READY_CODES.cancelled,
@@ -1055,7 +1061,9 @@ describe('as rotas do pronto pelo tempo (banco real)', () => {
       if (outro.status === 'fulfilled') {
         expect(outro.value.outcome).toBe('ALREADY_SNOOZED');
       } else {
-        expect(await refusalOf(Promise.reject(outro.reason))).toMatchObject({
+        expect(
+          await refusalOf(Promise.reject(outro.reason as Error)),
+        ).toMatchObject({
           status: 409,
           body: { code: ORDER_READY_CODES.concurrent },
         });

@@ -1,8 +1,10 @@
 import {
   IntegrationAuthorityMode,
+  IntegrationConnectionStatus,
   OrderChannel,
   OrderOrigin,
   OrderStatus,
+  Prisma,
   ProviderCommandStatus,
   ProviderCommandType,
 } from '@prisma/client';
@@ -394,6 +396,8 @@ type StoredOrder = {
     preparationStartAt: Date | null;
     logisticsEvents: unknown;
     connection: {
+      /** O status da conexao: o kill switch nega comando fora do ar. */
+      status: IntegrationConnectionStatus;
       authorityPolicies: Array<{
         authorityMode: IntegrationAuthorityMode;
         ownsOrderLifecycle: boolean;
@@ -428,7 +432,10 @@ function storedOrder(
       deliveredBy: 'IFOOD',
       preparationStartAt: null,
       logisticsEvents: [],
-      connection: { authorityPolicies: [ASSISTED] },
+      connection: {
+        status: IntegrationConnectionStatus.ACTIVE,
+        authorityPolicies: [ASSISTED],
+      },
       ...link,
     },
   };
@@ -557,9 +564,53 @@ describe('loadReadySignalFacts: duas leituras, as duas com conta e filial', () =
   });
 
   it('matriz ausente: sem comando ao parceiro (negar por ausencia)', async () => {
-    const h = factsDb(storedOrder({ connection: { authorityPolicies: [] } }));
+    const h = factsDb(
+      storedOrder({
+        connection: {
+          status: IntegrationConnectionStatus.ACTIVE,
+          authorityPolicies: [],
+        },
+      }),
+    );
     const read = await loadReadySignalFacts(h.db, SCOPE, 'order-1', NOW);
     expect(read?.mayCommandProvider).toBe(false);
+  });
+
+  /**
+   * H2-3 (conta de teste local, 16/11/2026): com a conexao PAUSADA pelo dono,
+   * o confirmar respondia IFOOD_COURIER_QUEUED e enfileirava um readyToPickup
+   * que o escoamento represava (kill switch) e soltava sozinho, 77 s depois,
+   * quando o dono reativava. O status entra na mesma decisao do escoamento
+   * (`resolveKillSwitch`, COMMAND_PROVIDER): fora do ar, sem comando.
+   */
+  it.each([
+    [IntegrationConnectionStatus.PAUSED, false],
+    [IntegrationConnectionStatus.DISCONNECTED, false],
+    [IntegrationConnectionStatus.DRAFT, false],
+    [IntegrationConnectionStatus.DEGRADED, true],
+    [IntegrationConnectionStatus.ACTIVE, true],
+  ] as const)(
+    'conexao %s: comando ao parceiro %s (o mesmo kill switch do escoamento)',
+    async (status, allowed) => {
+      const h = factsDb(
+        storedOrder({ connection: { status, authorityPolicies: [ASSISTED] } }),
+      );
+      const read = await loadReadySignalFacts(h.db, SCOPE, 'order-1', NOW);
+      expect(read?.mayCommandProvider).toBe(allowed);
+    },
+  );
+
+  it('le o status da conexao junto do vinculo, na mesma consulta', async () => {
+    const h = factsDb(storedOrder());
+    await loadReadySignalFacts(h.db, SCOPE, 'order-1', NOW);
+    expect(h.orderFindFirst).toHaveBeenCalledTimes(1);
+    expect(h.orderFindFirst.mock.calls[0][0]).toMatchObject({
+      select: {
+        channelLink: {
+          select: { connection: { select: { status: true } } },
+        },
+      },
+    });
   });
 
   it('o pedido do cliente sai da linha do tempo e da decisao da loja, pela funcao da lista', async () => {
@@ -630,9 +681,18 @@ type UpsertArgs = {
   update: Record<string, never>;
 };
 
-/** O que `enqueueProviderCommandWithin` le e escreve, e mais nada. */
+/** Uma escrita no diario: a linha gravada e se a chave repetida e pulada. */
+type JournalWrite = {
+  create: UpsertArgs['create'];
+  skipDuplicates?: boolean;
+};
+
+/**
+ * O que `enqueueProviderCommandWithin` le e escreve, e mais nada. As escritas
+ * ficam em `upserts` (o nome e de antes do `createMany`, 16/11/2026).
+ */
 function enqueueTx(provider = 'ifood') {
-  const upserts: UpsertArgs[] = [];
+  const upserts: JournalWrite[] = [];
   const tx = {
     integrationConnection: {
       findUniqueOrThrow: jest.fn(() =>
@@ -648,10 +708,17 @@ function enqueueTx(provider = 'ifood') {
       findFirst: jest.fn(() => Promise.resolve({ executionRevision: 3 })),
     },
     providerCommandJournal: {
-      upsert: jest.fn((args: UpsertArgs) => {
-        upserts.push(args);
-        return Promise.resolve(args.create);
-      }),
+      createMany: jest.fn(
+        (args: {
+          data: Array<UpsertArgs['create']>;
+          skipDuplicates?: boolean;
+        }) => {
+          for (const row of args.data) {
+            upserts.push({ create: row, skipDuplicates: args.skipDuplicates });
+          }
+          return Promise.resolve({ count: args.data.length });
+        },
+      ),
     },
   };
   return { tx: tx as never, upserts };
@@ -676,7 +743,8 @@ describe('enqueueProviderCommandWithin: a mesma escrita de antes, fora do servic
     expect(args.create.requestedBy).toBe('revisao-de-canal');
     expect(args.create.executionRevision).toBe(3);
     expect(args.create).not.toHaveProperty('status');
-    expect(args.update).toEqual({});
+    // `ON CONFLICT DO NOTHING`: a chave que ja existe nao reabre.
+    expect(args.skipDuplicates).toBe(true);
   });
 
   it('o epoch muda a chave; quem pediu e o payload vao como vieram', async () => {
@@ -807,6 +875,67 @@ describe('readySignalPlan + enqueueReadySignalWithin (o confirmar do pronto)', (
     expect(write.upserts).toHaveLength(0);
   });
 
+  it('H2-3: conexao pausada pelo dono: MANUAL e nenhuma linha que saia sozinha ao reativar', async () => {
+    const read = factsDb(
+      storedOrder({
+        connection: {
+          status: IntegrationConnectionStatus.PAUSED,
+          authorityPolicies: [ASSISTED],
+        },
+      }),
+    );
+    const plan = await readySignalPlan(read.db, SCOPE, {
+      orderId: 'order-1',
+      mayNotifyReady: true,
+      now: NOW,
+    });
+    expect(plan.notice).toBe('MANUAL');
+    const write = enqueueTx();
+    await expect(
+      enqueueReadySignalWithin(write.tx, plan, 'pronto-confirmado'),
+    ).resolves.toBe(false);
+    expect(write.upserts).toHaveLength(0);
+  });
+
+  it('H2-1: 99Food retirada, lembrete do mesmo apply_id depois da negativa: a varredura avisa (nao HELD)', async () => {
+    const apply = {
+      fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+      at: '2026-11-15T14:40:00.000Z',
+      metadata: { CANCEL_CODE: '711195' },
+    };
+    const read = factsDb(
+      {
+        ...storedOrder({
+          deliveredBy: null,
+          logisticsEvents: [
+            apply,
+            { ...apply, at: '2026-11-15T14:42:00.000Z' },
+          ],
+        }),
+        origin: OrderOrigin.NINETYNINE_FOOD,
+        channel: OrderChannel.TAKEAWAY,
+      },
+      [
+        journalRow(
+          DENY_CONSUMER_CANCELLATION_COMMAND,
+          ProviderCommandStatus.SUCCEEDED,
+          41,
+        ),
+      ],
+    );
+    const plan = await readySignalPlan(read.db, SCOPE, {
+      orderId: 'order-1',
+      mayNotifyReady: true,
+      now: NOW,
+    });
+    expect(plan.facts?.consumerCancellation).toMatchObject({
+      state: 'DECISION_SENT',
+      decision: 'DENY',
+      requestedAt: apply.at,
+    });
+    expect(plan.notice).toBe('PARTNER_SWEEP');
+  });
+
   it('99Food com entregador dela: MANUAL e nenhuma linha', async () => {
     const read = factsDb({
       ...storedOrder({ deliveredBy: '99FOOD' }),
@@ -839,5 +968,181 @@ describe('readySignalPlan + enqueueReadySignalWithin (o confirmar do pronto)', (
       link: null,
       facts: null,
     });
+  });
+});
+
+/**
+ * DOIS TOQUES NA MESMA CHAVE AO MESMO TEMPO (H1-2 e H1-3, 16/11/2026).
+ *
+ * Medido na conta de teste local: dois aparelhos tocando "Avisar o iFood"
+ * juntos, no primeiro aviso ou no reenvio depois da recusa, respondiam
+ * [202, 500]. O upsert do Prisma com `update: {}` nao vira `ON CONFLICT` no
+ * banco: e um SELECT e depois um INSERT. As duas transacoes leem "nao existe"
+ * e o INSERT da segunda estoura P2002 na chave unica
+ * (connectionId, idempotencyKey).
+ *
+ * O falso modela o banco: a chave unica, o upsert em duas idas (com o outro
+ * toque andando entre elas) e o `INSERT ... ON CONFLICT DO NOTHING` do
+ * `createMany` com `skipDuplicates`, uma ida so e atomica.
+ */
+type JournalInsert = UpsertArgs['create'] & { connectionId: string };
+
+function journalWithUniqueKey() {
+  const rows = new Map<string, Record<string, unknown>>();
+  const keyOf = (row: { connectionId: string; idempotencyKey: string }) =>
+    `${row.connectionId}:${row.idempotencyKey}`;
+  const uniqueViolation = () =>
+    new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed on the fields: (`connectionId`,`idempotencyKey`)',
+      { code: 'P2002', clientVersion: 'teste' },
+    );
+  // A outra transacao anda entre a ida ao banco e a volta.
+  const otherTurn = () =>
+    new Promise<void>((resolve) => setImmediate(() => resolve()));
+  const tx = {
+    integrationConnection: {
+      findUniqueOrThrow: jest.fn(() =>
+        Promise.resolve({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          executionRevision: 3,
+          provider: 'ifood',
+        }),
+      ),
+    },
+    integrationExternalRecord: {
+      findFirst: jest.fn(() => Promise.resolve({ executionRevision: 3 })),
+    },
+    providerCommandJournal: {
+      upsert: jest.fn(async (args: UpsertArgs) => {
+        const key = keyOf(args.where.connectionId_idempotencyKey);
+        const found = rows.get(key);
+        await otherTurn();
+        if (found) return found;
+        if (rows.has(key)) throw uniqueViolation();
+        rows.set(key, args.create);
+        return args.create;
+      }),
+      createMany: jest.fn(
+        async (args: { data: JournalInsert[]; skipDuplicates?: boolean }) => {
+          await otherTurn();
+          let count = 0;
+          for (const row of args.data) {
+            const key = keyOf(row);
+            if (rows.has(key)) {
+              if (!args.skipDuplicates) throw uniqueViolation();
+              continue;
+            }
+            rows.set(key, row);
+            count += 1;
+          }
+          return { count };
+        },
+      ),
+    },
+  };
+  return { tx: tx as never, rows };
+}
+
+describe('dois toques na mesma chave ao mesmo tempo (H1-2, H1-3)', () => {
+  it.each([0, 1])(
+    'epoch %i: os dois terminam sem erro, o diario guarda UMA linha e so um diz que escreveu',
+    async (attemptEpoch) => {
+      const journal = journalWithUniqueKey();
+      const toque = () =>
+        enqueueProviderCommandWithin(
+          journal.tx,
+          TARGET,
+          ProviderCommandType.READY_TO_PICKUP,
+          { attemptEpoch, requestedBy: 'revisao-de-canal' },
+        );
+      const results = await Promise.all([toque(), toque()]);
+      expect(journal.rows.size).toBe(1);
+      expect(results.filter((written) => written === true)).toHaveLength(1);
+      expect(results.filter((written) => written === false)).toHaveLength(1);
+    },
+  );
+
+  it('o confirmar e o "Avisar" no mesmo pedido: enqueueReadySignalWithin diz true para um so', async () => {
+    const read = factsDb(storedOrder(), [
+      journalRow(
+        ProviderCommandType.READY_TO_PICKUP,
+        ProviderCommandStatus.REJECTED,
+        30,
+      ),
+    ]);
+    const plan = await readySignalPlan(read.db, SCOPE, {
+      orderId: 'order-1',
+      mayNotifyReady: true,
+      now: NOW,
+    });
+    expect(plan.command).toEqual({ kind: 'ENQUEUE', attemptEpoch: 1 });
+    const journal = journalWithUniqueKey();
+    const results = await Promise.all([
+      enqueueReadySignalWithin(journal.tx, plan, 'pronto-confirmado'),
+      enqueueReadySignalWithin(journal.tx, plan, 'revisao-de-canal'),
+    ]);
+    expect(journal.rows.size).toBe(1);
+    expect(results.filter((written) => written === true)).toHaveLength(1);
+  });
+});
+
+/**
+ * O SEGUNDO PEDIDO DE CANCELAMENTO DO CLIENTE NO iFOOD (H2-2, 16/11/2026).
+ * Medido na conta de teste: depois do primeiro Negar (DENIED publicado), o
+ * cliente pede de novo; o segundo Negar respondia 202 sem gravar linha, e o
+ * pronto ficava HELD para sempre. A negativa NOVA no diario (epoch 1, depois
+ * do segundo pedido) solta o aviso; so a velha, nao.
+ */
+describe('segundo pedido de cancelamento do cliente (H2-2)', () => {
+  const requested = (at: string) => ({
+    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
+    at,
+    metadata: { CANCEL_REASON: 'Pedi errado', CANCEL_CODE: '902' },
+  });
+  const timeline = [
+    requested('2026-11-15T14:00:00.000Z'),
+    {
+      fullCode: 'CONSUMER_CANCELLATION_DENIED',
+      at: '2026-11-15T14:05:00.000Z',
+    },
+    requested('2026-11-15T14:20:00.000Z'),
+  ];
+  const oldDeny = journalRow(
+    DENY_CONSUMER_CANCELLATION_COMMAND,
+    ProviderCommandStatus.SUCCEEDED,
+    1,
+  );
+  const plan = (journal: JournalRow[]) =>
+    readySignalPlan(
+      factsDb(storedOrder({ logisticsEvents: timeline }), journal).db,
+      SCOPE,
+      { orderId: 'order-1', mayNotifyReady: true, now: NOW },
+    );
+
+  it('so a negativa do primeiro pedido no diario: o segundo esta PENDING e o pronto fica HELD', async () => {
+    const held = await plan([oldDeny]);
+    expect(held.facts?.consumerCancellation).toMatchObject({
+      state: 'PENDING',
+      canDecide: true,
+      requestedAt: '2026-11-15T14:20:00.000Z',
+    });
+    expect(held.notice).toBe('HELD');
+  });
+
+  it('a negativa nova (depois do segundo pedido) solta o aviso: o entregador do iFood e chamado', async () => {
+    const released = await plan([
+      journalRow(
+        DENY_CONSUMER_CANCELLATION_COMMAND,
+        ProviderCommandStatus.PENDING,
+        21,
+      ),
+      oldDeny,
+    ]);
+    expect(released.facts?.consumerCancellation).toMatchObject({
+      state: 'DECISION_SENT',
+      decision: 'DENY',
+    });
+    expect(released.notice).toBe('IFOOD_COURIER_QUEUED');
   });
 });

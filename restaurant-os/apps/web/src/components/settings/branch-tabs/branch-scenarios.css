@@ -491,8 +491,17 @@
   font-size: 0.6875rem;
   font-weight: 700;
 }
+/* Aviso e cena ocupam a linha inteira da grade de 2 colunas do editor: numa
+   celula so, a grade esticava o aviso ate a altura do campo ao lado (T-9). */
+.gbr-ready-callout,
+.gbr-ready-scene {
+  grid-column: 1 / -1;
+}
 .gbr-ready-callout {
   margin: 0;
+  /* Caixa, nao prosa: sem isto o teto de leitura do <p> do UI v2
+     (foundations.css) deixava o aviso na metade da linha da grade. */
+  max-inline-size: none;
   padding: 0.625rem 0.75rem;
   border-inline-start: 3px solid var(--ros-info);
   border-radius: 0 0.625rem 0.625rem 0;
@@ -791,7 +800,10 @@
 /* No celular a tarefa vira 4 partes (Escolha, Tempo, Balcao e aviso,
    Efeito): a pagina cabe sem rolar. So depois que a troca existe
    (`data-ready-part` no formulario) as outras partes somem; o tamanho nunca e
-   medido por JS. No desktop a cena mora na previa ao lado. */
+   medido por JS. A cena so sai da pagina onde a previa ao lado existe
+   (conteiner skit acima de 87rem, a regra do kit em settings-page.css e o
+   `usePreviewDock`); abaixo disso ela fica no fim da tarefa, nunca so atras
+   do "Ver como aparece" (T-9). */
 @media (max-width: 767px) {
   .gbr-ready-parts {
     display: flex;
@@ -811,7 +823,7 @@
     min-height: 44px;
   }
 }
-@media (min-width: 768px) {
+@container skit (min-width: 87.001rem) {
   .gbr-ready-scene {
     display: none;
   }

@@ -730,6 +730,13 @@ export function OperationalDashboard() {
   const [helpDrawerOpen, setHelpDrawerOpen] = useState(false);
   const [operationTarget, setOperationTarget] =
     useState<OperationalAlertTarget | null>(null);
+  // O alvo da Central na Tela de Tudo vale por UMA visita: ela remonta a cada
+  // volta (fora de KEEP_ALIVE_SECTIONS) e reabria a folha do pedido (R2-1).
+  // So a troca de secao limpa: o alvo chega antes da navegacao (transicao).
+  useEffect(() => {
+    if (activeSection !== "tudo")
+      setOperationTarget((target) => (target?.section === "tudo" ? null : target));
+  }, [activeSection]);
 
   // Troca de seção como TRANSIÇÃO: o React mantém a tela atual visível
   // enquanto o chunk lazy da próxima carrega — sem flash branco do Suspense.
