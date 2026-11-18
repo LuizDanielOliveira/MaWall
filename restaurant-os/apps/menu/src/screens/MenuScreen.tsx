@@ -20,7 +20,7 @@ import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
 import { preferredScrollBehavior } from "../state/motion";
-import { homePickupAddress, homeTrust } from "../state/home-view";
+import { homeStreetLine, homeTrust } from "../state/home-view";
 import { FlavorRail } from "../components/FlavorRail";
 import {
   createTrailingDebounce,
@@ -137,9 +137,12 @@ export function MenuScreen({
   recentOrder,
   loyaltyTeaser,
   categoryRequest,
+  searchOpen = false,
   onOpenFlavor,
 }: {
   categoryRequest?: { id: string; sequence: number } | null;
+  /** A lupa da capa foi tocada: o campo de busca aparece (no celular ele mora escondido). */
+  searchOpen?: boolean;
   /**
    * Abre a FICHA de um sabor (tela do grupo B, ligada pelo integrador): o
    * produto do montador e o nome da opcao. Sem ela, o toque no sabor abre o
@@ -285,7 +288,9 @@ export function MenuScreen({
   const sections = useMemo(() => {
     return discoverMenu(categories ?? [], query, filters, "house", favorites);
   }, [categories, query, filters, favorites]);
-  const resultCount = query || refined ? countItems(sections) : null;
+  // Com termo digitado quem fala do resultado e a SearchScreen (produtos + sabores);
+  // o campo contava so os produtos e dizia "nenhum item" com 16 sabores na tela.
+  const resultCount = query ? null : refined ? countItems(sections) : null;
   /*
    * O TRILHO DE SABORES de cada categoria com pizza montavel (prototipo v6):
    * o produto do montador e o par broto saem da grade e viram o trilho.
@@ -501,7 +506,7 @@ export function MenuScreen({
               onChange={onFulfillmentChange}
               onReselectDelivery={onReselectDelivery}
               table={table} onTable={onTable}
-              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? homePickupAddress(store.addressLabel) ?? ta.home.pickup : deliveryAddressLabel ?? ta.home.delivery}
+              note={table?.selected?table.label??ta.table.hint:fulfillment === "PICKUP" ? homeStreetLine(store.addressLabel) ?? ta.home.pickup : deliveryAddressLabel ?? ta.home.delivery}
               noteCompact
             />
             {/* A LINHA DE CONFIANCA (prototipo v6, .trust): o minimo REAL da
@@ -516,12 +521,14 @@ export function MenuScreen({
         {!query ? afterMode : null}
         {wide ? null : (
           <>
-            <MenuSearch
+            {/* No celular a busca e a LUPA da capa (prototipo v6): o campo so volta
+                quando ja ha um termo (quem veio de um link com busca). */}
+            {term || searchOpen ? <MenuSearch
               ref={searchRef}
               value={term}
               resultCount={resultCount}
               onChange={setTerm}
-            />
+            /> : null}
             {stickySentinelRef ? (
               <div
                 ref={stickySentinelRef}

@@ -14,6 +14,17 @@ export function homePickupAddress(label: string | null | undefined): string | nu
   const withoutPostal = withoutCountry !== label ? compact.replace(/\s*[,;]\s*\d{8}\s*$/u, '') : compact;
   return withoutPostal.trim() ? withoutPostal : label;
 }
+/**
+ * NO CARTAO DE RECEBER DO INICIO, so a rua e o numero (prototipo v6): "Rua tal, 751".
+ * A cidade e o resto continuam na ficha da loja e no fechamento. Sem numero logo
+ * depois da rua, o endereco inteiro (que quebra em duas linhas, nunca corta).
+ */
+export function homeStreetLine(label: string | null | undefined): string | null {
+  const full = homePickupAddress(label);
+  if (!full) return full;
+  const parts = full.split(",").map((part) => part.trim());
+  return parts.length > 2 && /^\d+[a-z]?$/i.test(parts[1]) ? parts.slice(0, 2).join(", ") : full;
+}
 /** Preview of published benefits, never a second coupon calculation. */
 export function homeNotice(store: Store): string | null {
   if (store.fulfillment.delivery && store.delivery?.freeAboveCents != null)

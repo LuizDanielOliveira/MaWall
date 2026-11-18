@@ -116,14 +116,14 @@
 .shop :is(input, textarea, select)[aria-invalid="true"]:focus-visible {
   outline-color: var(--ros-danger-strong);
 }
-.shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry):has(input:focus-visible),
+.shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry, .shop-cepbox):has(input:focus-visible),
 .shop .shop-cardpay--v5 .shop-field:focus-within {
   outline: 3px solid var(--ros-focus, #164e63);
   outline-offset: -3px;
   box-shadow: none;
 }
 .shop .shop-search__field:focus-within { box-shadow: none; }
-.shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry, .shop-cardpay--v5 .shop-field) :is(input, textarea, select):focus-visible {
+.shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry, .shop-cepbox, .shop-cardpay--v5 .shop-field) :is(input, textarea, select):focus-visible {
   /* The immediately surrounding field already carries the visible focus. */
   outline: none;
   box-shadow: none;
@@ -372,7 +372,7 @@
   }
 
   .shop :is(input, textarea, select)[aria-invalid="true"]:focus-visible,
-  .shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry):has(input:focus-visible),
+  .shop :is(.shop-search__field, .shop-entry__phone, .shop-coupons__entry, .shop-cepbox):has(input:focus-visible),
   .shop .shop-cardpay--v5 .shop-field:is(:focus-within, :has([aria-invalid="true"])) {
     outline-color: Highlight;
   }

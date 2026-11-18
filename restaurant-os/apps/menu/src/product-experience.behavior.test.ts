@@ -862,7 +862,8 @@ test("removing favorites preserves keyboard position for the next product and th
 
 test("a remote favorite update does not steal focus from the menu search", async () => {
   seed("menu-remote", ["p1", "p2"]);
-  const app = await mount(MenuScreen, menuProps("menu-remote"));
+  // 18/11/2026: no celular o campo de busca so aparece pela lupa da capa (prototipo v6).
+  const app = await mount(MenuScreen, { ...menuProps("menu-remote"), searchOpen: true });
   try {
     await click(required(app.element, "[data-discovery-favorites]"));
     const search = required<HTMLInputElement>(app.element, "input");
@@ -874,7 +875,7 @@ test("a remote favorite update does not steal focus from the menu search", async
       ),
     );
     assert.equal(app.element.querySelectorAll(".shop-card").length, 1);
-    assert.equal(document.activeElement, search);
+    assert.ok(document.activeElement === search, "o foco continua na busca");
   } finally {
     await app.unmount();
   }

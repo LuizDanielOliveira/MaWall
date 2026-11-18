@@ -299,7 +299,8 @@ export function matchesFlavor(option: Pick<ModifierOption, 'name' | 'description
 
 /** A linha curta do sabor: sem o "Molho de tomate," que todos tem nem o "oregano e azeitonas" do fim. */
 export function shortIngredients(text: string | null | undefined): string {
-  const source = (text ?? '').trim();
+  // "muçarela , ovo" chega assim do cardapio: o espaco antes da virgula sai aqui.
+  const source = (text ?? '').replace(/\s+,/g, ',').trim();
   const short = source.replace(/^molho de tomate\s*,?\s*/i, '').replace(/[\s,]*or[eé]gano\s*(?:e\s*azeitonas?)?\.?\s*$/i, '').replace(/[\s,.]+$/, '').trim();
   return short ? short.charAt(0).toUpperCase() + short.slice(1) : source;
 }

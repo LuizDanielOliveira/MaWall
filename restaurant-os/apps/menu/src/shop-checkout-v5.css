@@ -200,4 +200,15 @@
   .shop-co__phoneok { color: var(--store-success); font-weight: 700; }
   .shop-co__changecap { margin: .625rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.35; }
   .shop-co--v5 .shop-checkout-address .shop-saved-addresses { margin: 0; }
+  /* O mapinha do prototipo v6 (AddressSheet.MapCard): ruas em CSS, o pino cai no centro. */
+  .shop-ckaddr { display: grid; gap: .5rem; }
+  .shop-mapc { position: relative; height: 6.875rem; overflow: hidden; border-radius: 1rem; background: linear-gradient(90deg, transparent 47%, var(--store-surface) 47% 53%, transparent 53%) 0 0 / 4.75rem 4.75rem, linear-gradient(0deg, transparent 45%, var(--store-surface) 45% 55%, transparent 55%) 0 0 / 6rem 4rem, radial-gradient(circle at 70% 30%, var(--store-success-soft) 0 18%, transparent 19%), var(--store-chip); }
+  .shop-mapc__pin { position: absolute; left: 50%; top: 50%; display: grid; transform: translate(-50%, -100%); animation: shop-mapc-pin var(--store-dur-hero) var(--store-ease-spring) both; }
+  .shop-mapc__pin > .shop-icon { width: 2.5rem; height: 2.5rem; color: var(--store-brand-strong); filter: drop-shadow(0 .25rem .375rem rgba(28, 25, 23, .25)); }
+  .shop-mapc__pin path:first-child { fill: var(--store-brand); }
+  .shop-mapc__pin path:last-child { fill: var(--store-surface); }
+  .shop-mapc > small { position: absolute; left: .625rem; bottom: .5rem; padding: .1875rem .5625rem; border-radius: .625rem; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-label); font-weight: 800; }
+  @keyframes shop-mapc-pin { from { transform: translate(-50%, -200%); opacity: 0; } }
+  /* O prazo embaixo de Retirada e Entrega (prototipo v6). */
+  .shop-choice__detail { display: block; margin-top: .0625rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; line-height: 1.15; }
 }

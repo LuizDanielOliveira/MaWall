@@ -58,7 +58,7 @@ import {
 import type { AddressForm } from "../state/address-form";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { SavedAddressChoices } from '../components/SavedAddressChoices';
-import { AddressSummary } from '../components/AddressSheet';
+import { ADDRESS_COPY, AddressSummary } from '../components/AddressSheet';
 import type { useCart } from "../state/cart";
 import type { CustomerMemory } from "../state/customer";
 import { StoreContact } from "../components/StoreContact";
@@ -89,6 +89,7 @@ import { useMediaQuery } from "../state/viewport";
 import { money } from "../format";
 import { t } from "../strings";
 import { tx } from "../strings-checkout";
+import { homeEta } from "../state/home-view";
 import { CheckoutSteps, type CheckoutStep } from "../components/CheckoutSteps";
 import { CheckoutReview } from "../components/CheckoutReview";
 import { PaymentOverlay } from "../components/PaymentOverlay";
@@ -1547,6 +1548,7 @@ export function CheckoutScreen({
               disabled={locked}
               blockTitle
               title="Como receber"
+              details={{ PICKUP: tx.checkout.etaChoice(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, true), DELIVERY: tx.checkout.etaChoice(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, false) }}
               onChange={onFulfillmentChange}
             />
             {!delivering && store.addressLabel ? <div className="shop-checkout-pickup">
@@ -1554,7 +1556,7 @@ export function CheckoutScreen({
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.location ? `${store.location.latitude},${store.location.longitude}` : store.addressLabel)}`}
                 target="_blank" rel="noreferrer" aria-label={tx.checkout.routeLabel(store.branchLabel ?? store.name)}>{tx.checkout.route}</a>
             </div> : null}
-            {delivering && onSelectAddress ? <SavedAddressChoices addresses={savedAddresses} selected={deliveryForm} disabled={locked} onSelect={onSelectAddress} onNew={onNewAddress ?? onEditAddress} /> : null}
+            {delivering && onSelectAddress && savedAddresses.length ? <SavedAddressChoices addresses={savedAddresses} selected={deliveryForm} disabled={locked} onSelect={onSelectAddress} onNew={onNewAddress ?? onEditAddress} /> : null}
             {/*
              * O ENDERECO DENTRO DE "COMO RECEBER" (prototipo v6): o convite
              * tracejado "Para onde levamos?" sem endereco, e a rua CONFIRMADA
@@ -1566,6 +1568,7 @@ export function CheckoutScreen({
                 <AddressSummary
                   street={deliveryQuote && deliveryForm ? `${deliveryQuote.address.street || deliveryQuote.address.district}, ${deliveryForm.withoutNumber ? "S/N" : deliveryForm.number}` : null}
                   detail={deliveryQuote && deliveryForm ? [deliveryQuote.address.district, deliveryForm.complement, deliveryForm.reference].filter(Boolean).join(" · ") : null}
+                  near={deliveryQuote && deliveryForm && deliveryQuote.delivery.distanceMeters > 0 ? ADDRESS_COPY.mapNear((deliveryQuote.delivery.distanceMeters / 1000).toFixed(1).replace(".", ","), deliveryQuote.delivery.etaMinutes) : null}
                   disabled={locked}
                   onChange={onEditAddress}
                   changeClassName="shop-co__alter"

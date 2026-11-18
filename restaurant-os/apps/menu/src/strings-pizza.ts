@@ -14,6 +14,7 @@ export const tz = {
   },
   stage: {
     subtitle: 'Monte do seu jeito', small: 'Broto', large: 'Grande', one: '1 sabor', half: 'Meio a meio',
+    title: 'Sua pizza', kindLabel: 'Tipo de pizza', slices: (count: number) => `${count} fatias`,
     sizeLabel: 'Tamanho', modeLabel: 'Quantos sabores', onlyOne: 'Broto é de 1 sabor',
     first: '1ª', second: '2ª', firstHalf: '1ª metade', secondHalf: '2ª metade', yourFlavor: 'Seu sabor',
     pickBelow: 'Escolha abaixo', tapToPick: 'Toque para escolher', remove: (name: string) => `Tirar ${name}`,

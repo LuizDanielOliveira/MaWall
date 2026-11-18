@@ -369,7 +369,7 @@ export const t = {
     title: "Onde entregamos?",
     postalCodeLabel: "CEP",
     postalCodePlaceholder: "00000-000",
-    postalCodeHint: "Rua, bairro e cidade vêm preenchidos.",
+    postalCodeHint: "Só o CEP. A rua, o bairro e a taxa a gente descobre.",
     looking: "Buscando o endereço…",
     numberLabel: "Número",
     numberPlaceholder: "Ex.: 1024",
@@ -422,7 +422,6 @@ export const t = {
     feeLabel: "Taxa de entrega",
     // O lugar da taxa antes de ela existir. Diz COMO fazê-la aparecer, em vez
     // de um "carregando" que não está carregando nada.
-    feePending: "Informe o CEP e o número para calcular.",
     etaLabel: (minutes: number) => `${minutes} min até a porta`,
     distanceLabel: (km: string) => `${km} km do restaurante`,
 
@@ -479,7 +478,7 @@ export const t = {
     quotaExhaustedHint:
       "Tente de novo em alguns minutos ou escolha retirar no balcão.",
 
-    confirm: "Usar este endereço",
+    confirm: "Entregar aqui",
     confirming: "Calculando…",
   },
 

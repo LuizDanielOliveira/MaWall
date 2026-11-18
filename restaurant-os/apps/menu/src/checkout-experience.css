@@ -297,8 +297,8 @@
   .shop-adfound__ck { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--store-success-fill); color: var(--store-success-onfill); animation: shop-v6-pop var(--store-dur-hero) var(--store-ease-spring) both; }
   .shop-adfound__ck > .shop-icon { width: 1.125rem; height: 1.125rem; }
   .shop-adfound__t { flex: 1; min-width: 0; display: grid; margin: 0; padding: 0; border: 0; background: none; }
-  .shop-adfound__t > strong { font-size: var(--store-text-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .shop-adfound__t > small { color: var(--store-text-muted); font-size: var(--store-text-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shop-adfound__t > strong { font-size: var(--store-text-body); overflow-wrap: break-word; }
+  .shop-adfound__t > small { color: var(--store-text-muted); font-size: var(--store-text-label); overflow-wrap: break-word; }
   .shop-adfound__t .shop-resolved__city { display: inline; margin: 0; font-size: inherit; }
   .shop-adfound .shop-adfound__go { flex: none; min-height: var(--store-tap-min); padding: .375rem .25rem; border: 0; background: none; color: var(--store-success); font: inherit; font-size: var(--store-text-label); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   @media (hover: hover) and (pointer: fine) {

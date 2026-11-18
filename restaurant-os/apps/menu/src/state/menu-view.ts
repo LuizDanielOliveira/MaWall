@@ -512,3 +512,14 @@ export function pizzaRailsOf(category: MenuCategory): PizzaRail[] {
   }
   return rails;
 }
+
+/**
+ * NOME CURTO DA CATEGORIA (prototipo v6): na barra e nas bolinhas, "Pizzas Salgadas"
+ * vira "Salgadas" e "Promocoes de Pizzas" vira "Promocoes" — numa pizzaria a palavra
+ * se repete em toda aba e empurra as outras para fora da tela. O titulo da secao
+ * continua com o nome inteiro. Se sobrar nada ("Pizzas"), fica o nome original.
+ */
+export function shortCategoryName(name: string): string {
+  const short = name.replace(/\s*\b(?:de\s+)?pizzas?\b\s*/gi, " ").replace(/\s+/g, " ").trim();
+  return short ? short.charAt(0).toUpperCase() + short.slice(1) : name;
+}

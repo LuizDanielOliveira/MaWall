@@ -346,6 +346,7 @@ export function App() {
   const [announcement, setAnnouncement] = useState("");
   const [announcementSequence, setAnnouncementSequence] = useState(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   /**
    * O pedido enviado. Guarda o TOTAL e a forma de pagamento devolvidos/usados
    * no envio: a tela de confirmação precisa mostrá-los depois de a sacola ter
@@ -2784,6 +2785,7 @@ export function App() {
             onOpenBranch={store?.capabilities.branches ? () => openSheet("branches") : undefined}
             distance={store?.location && geoLocation ? distanceKm(store.location, geoLocation) : null}
             onSearch={() => {
+              setSearchOpen(true);
               window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
               afterMotion(() => searchRef.current?.focus(), 220);
             }}
@@ -2811,6 +2813,7 @@ export function App() {
             itemCount={cart.count}
             compact={compact}
             onSearch={() => {
+              setSearchOpen(true);
               window.scrollTo({
                 top: 0,
                 behavior: preferredScrollBehavior(),
@@ -2922,6 +2925,7 @@ export function App() {
         >
           <MenuScreen
             categoryRequest={categoryRequest}
+            searchOpen={searchOpen}
             beforeMode={<HomeContent beforeMode />}
             afterMode={<HomeContent gift={welcomeGift} onGiftTaken={markGiftTaken} />}
             recentOrder={step === "menu" && store && (activeOrders.length > 0 || pastOrders.length > 0) ? <>

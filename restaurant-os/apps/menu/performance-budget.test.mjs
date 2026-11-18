@@ -286,11 +286,13 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // teto novo"): prototipo v6 inteiro (inicio, montador de pizza, ficha do sabor,
 // combos por etapas, endereco por CEP, checkout em 3 blocos). storeJs passa de
 // 211.149 para o medido EXATO de 231.040 B (+19.891). A entrada passa a ter
-// teto proprio de 93.903 B (medido; antes 81.427 + 12 KiB = 93.715). As telas
+// teto proprio de 93.903 B, depois 94.027 B (medido; antes 81.427 + 12 KiB = 93.715). As telas
 // novas sao sob demanda: entrada + preloads caiu de ~231 KB para 119.829 B.
 const LIMITS = {
   entryJs: 128 * 1024,
-  storeJs: 231_040,
+  // 231.040 + 223 B do teste final de 17/11 (fora da area, CEP, metade, ingredientes inteiros).
+  // +1.098 B em 18/11 (fidelidade ao prototipo v6: inicio, montador, combo, endereco, fechamento e o botao "Adicionar").
+  storeJs: 232_361,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
@@ -298,7 +300,12 @@ const LIMITS = {
 };
 const HOME_BASELINE_BROTLI = 81_427;
 // 12 KiB da campanha (93.715) + os 188 B da Loja 2.0 autorizados em 17/11/2026.
-const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 188; // = 93.903
+// +124 B no teste final de 17/11 (15h40): a folha dos 3 cardapios em portal (35 B)
+// e os nomes com hash das telas sob demanda, que a entrada carrega (o resto).
+// +513 B em 18/11 (fidelidade ao prototipo v6): as bolinhas de categoria, os nomes
+// curtos da barra, a linha "rua, numero" do cartao de receber, a busca aberta pela
+// lupa e o nome sem o preco no fim.
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 825; // = 94.540
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {

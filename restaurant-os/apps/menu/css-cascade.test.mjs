@@ -408,14 +408,15 @@ function pxAt(expression, tokens, viewportWidth, seen = new Set()) {
   return total;
 }
 
-test("a escala tem cinco degraus e mede 32/24/18/16/15 em 390px", () => {
+// 18/11/2026: a escala passou a ser a do prototipo v6 aprovado (era 32/24/18/16/15).
+test("a escala tem cinco degraus e mede 30/20/17/16/14 em 390px", () => {
   const tokens = textTokens();
   const steps = [
-    ["--store-text-display", 32],
-    ["--store-text-title", 24],
-    ["--store-text-item", 18],
+    ["--store-text-display", 30],
+    ["--store-text-title", 20],
+    ["--store-text-item", 17],
     ["--store-text-body", 16],
-    ["--store-text-support", 15],
+    ["--store-text-support", 14],
   ];
   let previous = Number.POSITIVE_INFINITY;
   for (const [token, expected] of steps) {

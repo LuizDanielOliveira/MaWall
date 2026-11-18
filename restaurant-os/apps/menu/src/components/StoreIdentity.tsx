@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Store, Fulfillment } from '../api';
 import { homeEta, homeTrust } from '../state/home-view';
 import { siblingBrandsOf } from '../state/sibling-brands';
@@ -221,7 +222,8 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
       {brands.length ? <button type="button" className="shop-hero-swap" aria-haspopup="dialog" onClick={() => setBrandsOpen(true)}><Icon name="chevron-down" />{tv.brands(brands.length + 1)}</button> : null}
       {onSearch ? <button type="button" className="shop-hero-glass" aria-label={tv.search} onClick={onSearch}><SearchGlyph /></button> : null}
     </span> : null}</div>
-    {brandsOpen && brands.length ? <Suspense fallback={null}><BrandSheet store={store} brands={brands} onClose={() => setBrandsOpen(false)} /></Suspense> : null}
+    {/* A folha vai para o fim da raiz da loja (.shop), fora da capa: a capa cria uma camada propria (stacking context) e prendia a folha atras da faixa do presente e dos cartoes. */}
+    {brandsOpen && brands.length ? createPortal(<Suspense fallback={null}><BrandSheet store={store} brands={brands} onClose={() => setBrandsOpen(false)} /></Suspense>, document.querySelector(".shop") ?? document.body) : null}
     <div className="shop-homehero__body">
       <div className="shop-homehero__identity"><StoreMark store={store} />
         <div className="shop-homehero__names">

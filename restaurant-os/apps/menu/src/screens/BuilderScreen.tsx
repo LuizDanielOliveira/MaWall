@@ -18,6 +18,7 @@ import {
   matchesFlavor, parsePizzaParam, pickFlavor, pizzaAccount, pizzaShape, presetCrust, priceBands, priciestHalf, removeHalf,
   setHalfCount, shortIngredients, singleFlavorShape, sortedCrusts, spans, transferDraft, type BandKey, type PizzaDraft, type PizzaShape,
 } from '../state/pizza-builder';
+import { shortCategoryName } from '../state/menu-view';
 import { useShopShell } from '../state/shop-shell';
 import { t } from '../strings';
 import { tp } from '../strings-catalog';
@@ -201,7 +202,18 @@ function PizzaBuilder({ big, small, seed, initial, editingIndex, onClose }: Buil
     close();
   };
 
-  const header = (subtitle: string) => <header className="shop-catalog__header"><button type="button" className="shop-catalog__back" aria-label={tp.product.back} onClick={close}><Icon name="chevron-left" /></button><div><h1 data-step-title tabIndex={-1}>{shape.item.name}</h1><p>{subtitle}</p></div></header>;
+  /*
+   * O TOPO DO PROTOTIPO v6: "Sua pizza" e, ao lado, Salgada | Doce quando a loja tem
+   * os dois montadores (o toque abre o outro produto). O nome do produto continua
+   * no titulo para o leitor de tela.
+   */
+  const kinds = (shell.categories ?? []).flatMap((category) => category.items.filter((entry) => entry.builderKind === 'HALF_AND_HALF').map((entry) => ({ entry, label: shortCategoryName(category.name).replace(/s$/i, '') })));
+  const kindSwitch = kinds.length >= 2 && kinds.length <= 3 && kinds.some(({ entry }) => entry.id === big.item.id)
+    ? <div className="shop-pz-kind" role="group" aria-label={tz.stage.kindLabel}>{kinds.map(({ entry, label }) => <button key={entry.id} type="button" aria-pressed={entry.id === big.item.id} disabled={locked} onClick={() => { if (entry.id !== big.item.id) shell.openProduct(entry); }}>{label}</button>)}</div>
+    : null;
+  const header = (subtitle: string) => <header className="shop-catalog__header shop-pz-head"><button type="button" className="shop-catalog__back" aria-label={tp.product.back} onClick={close}><Icon name="chevron-left" /></button><div><h1 data-step-title tabIndex={-1}>{tz.stage.title}<span className="shop-sr">: {shape.item.name}</span></h1><p>{subtitle}</p></div>{kindSwitch}</header>;
+  /** "4 fatias" / "8 fatias" da descricao do produto ("Pizza com 1 sabor e 4 fatias"). */
+  const slicesOf = (of: PizzaShape | null) => { const found = /(\d+)\s*fatias/i.exec(of?.item.description ?? ''); return found ? <small>{tz.stage.slices(Number(found[1]))}</small> : null; };
   const availableOf = (of: PizzaShape) => of.flavors.options.filter((option) => option.available);
   const fromCents = (of: PizzaShape) => {
     const prices = availableOf(of).map((option) => flavorPizzaCents(of, option, of === shape ? draft.extras : {}));
@@ -251,8 +263,8 @@ function PizzaBuilder({ big, small, seed, initial, editingIndex, onClose }: Buil
         <div className="shop-pz-stage__ctl">
           {shape.size ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.sizeLabel}>{shape.size.options.map((option) => <button key={option.id} type="button" aria-pressed={option === sizeOption} disabled={!option.available || locked} onClick={() => { if (option !== sizeOption) setExtras({ ...Object.fromEntries(Object.entries(draft.extras).filter(([key]) => !shape.size!.options.some((candidate) => candidate.id === key))), [option.id]: 1 }); }}>{option.name}</button>)}</div>
             : small ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.sizeLabel}>
-              <button type="button" aria-pressed={target === 'small'} disabled={locked} onClick={() => switchTo('small')}>{tz.stage.small}</button>
-              <button type="button" aria-pressed={target === 'big'} disabled={locked} onClick={() => switchTo('big')}>{tz.stage.large}</button>
+              <button type="button" aria-pressed={target === 'small'} disabled={locked} onClick={() => switchTo('small')}>{tz.stage.small}{slicesOf(small)}</button>
+              <button type="button" aria-pressed={target === 'big'} disabled={locked} onClick={() => switchTo('big')}>{tz.stage.large}{slicesOf(big)}</button>
             </div> : null}
           {shape.halves === 2 ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.modeLabel}>
             <button type="button" aria-pressed={!two} disabled={locked} onClick={() => setMode(1)}>{tz.stage.one}</button>

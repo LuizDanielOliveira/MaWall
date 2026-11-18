@@ -53,7 +53,10 @@ export function SearchScreen({ term, sections, categories, currency, locale, onO
       <button type="button" className="shop-btn" onClick={onClear}>{tv.searchAll}</button>
     </div>;
   }
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0) + flavorHits.reduce((sum, hit) => sum + hit.flavors.length, 0);
   return <div className="shop-search-results">
+    {/* O campo de busca nao conta os sabores (eles moram neste pedaco sob demanda): quem anuncia o total e esta tela. */}
+    <p className="shop-sr" role="status">{t.menu.searchCount(total)}</p>
     {flavorHits.map((hit) => <section key={hit.id} className="shop-band" aria-label={tv.searchFlavors(hit.label)}>
       <h2 className="shop-band__title">{tv.searchFlavors(hit.label)}<small>{hit.flavors.length}</small></h2>
       <div className="shop-frs">

@@ -32,6 +32,8 @@ export const ADDRESS_COPY = {
   outPickup: 'Retirar na loja',
   free: 'Grátis',
   retryCep: 'Tentar outro CEP',
+  referenceAdd: 'Ponto de referência (opcional)',
+  mapNear: (km: string, minutes: number | null) => minutes ? `${km} km · chega em ${minutes} min` : `${km} km do restaurante`,
 } as const;
 
 /** O endereco do Correios para quem nao sabe o CEP (busca por logradouro). */
@@ -42,12 +44,14 @@ export const CORREIOS_CEP_URL = 'https://buscacepinter.correios.com.br/app/ender
  * endereco, e o cartao verde confirmado (com "Trocar") quando ha. A sacola e o
  * fechamento usam o mesmo cartao — antes eram uma frase solta e um botao.
  */
-export function AddressSummary({ street, detail, disabled = false, onChange, changeClassName }: {
+export function AddressSummary({ street, detail, near = null, disabled = false, onChange, changeClassName }: {
   /** Rua confirmada pela cotacao; `null` = ainda nao ha endereco cotado. */
   street: string | null;
   detail?: string | null;
   disabled?: boolean;
   onChange: () => void;
+  /** "2,4 km · chega em 35 min": com ele, o cartao ganha o mapinha com o pino (prototipo v6). */
+  near?: string | null;
   /** Classe extra do "Trocar" (o fechamento mantem `shop-co__alter`, que os contratos procuram). */
   changeClassName?: string;
 }) {
@@ -56,9 +60,26 @@ export function AddressSummary({ street, detail, disabled = false, onChange, cha
       <Icon name="pin" /><span><strong>{ADDRESS_COPY.askTitle}</strong><small>{ADDRESS_COPY.askHint}</small></span><Icon name="chevron-right" />
     </button>;
   }
-  return <div className="shop-adfound">
+  const found = <div className="shop-adfound">
     <span className="shop-adfound__ck" aria-hidden="true"><Icon name="check" /></span>
     <span className="shop-adfound__t"><strong>{street}</strong>{detail ? <small>{detail}</small> : null}</span>
     <button type="button" className={changeClassName ? `shop-adfound__go ${changeClassName}` : "shop-adfound__go"} disabled={disabled} onClick={onChange} aria-label={`${ADDRESS_COPY.change}: ${ADDRESS_COPY.confirmedLabel(street)}`}>{ADDRESS_COPY.change}</button>
+  </div>;
+  if (!near) return found;
+  return <div className="shop-ckaddr">
+    <MapCard label={near} />
+    {found}
+  </div>;
+}
+
+/**
+ * O MAPINHA DO PROTOTIPO: ruas desenhadas em CSS e o pino caindo no centro. Nao e
+ * mapa de verdade (o Mapbox fica na folha, onde a pessoa ajusta o pino); aqui ele
+ * so diz "achamos voce" com a distancia e o prazo.
+ */
+export function MapCard({ label }: { label: string }) {
+  return <div className="shop-mapc" aria-hidden="true">
+    <span className="shop-mapc__pin"><Icon name="pin" /></span>
+    <small>{label}</small>
   </div>;
 }

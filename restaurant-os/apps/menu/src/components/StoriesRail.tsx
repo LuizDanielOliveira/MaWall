@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useShopShell } from "../state/shop-shell";
 import { liveHomeTargets } from "../state/home-target";
-import { initialsOf } from "../state/menu-view";
+import { flavorGroupOf, initialsOf, shortCategoryName } from "../state/menu-view";
+import type { MenuCategory } from "../api";
 import { tsr } from "../strings-stories";
 import { CampaignArt } from "./CampaignArt";
 
@@ -69,7 +70,7 @@ export function StoriesRail() {
       }),
     [slug, stories.length],
   );
-  if (!stories.length) return null;
+  if (!stories.length) return <CategoryCircles />;
   const visible = active?.slug === slug && !shell.paymentOpen && !shell.modal;
   return (
     <>
@@ -123,4 +124,43 @@ export function StoriesRail() {
       )}
     </>
   );
+}
+
+/**
+ * AS BOLINHAS SEM HISTORIA (prototipo v6, 18/11/2026): loja sem story com destino
+ * valido (a Dom tem 0 de 12) mostra as proprias categorias, com a foto do 1o
+ * prato que tem foto. O toque leva a secao, como a aba da barra. Sem pelo menos
+ * duas categorias com foto, nada — uma bolinha sozinha nao e atalho.
+ */
+function CategoryCircles() {
+  const shell = useShopShell();
+  const circles = (shell.categories ?? [])
+    .map((category) => ({ category, photo: categoryPhoto(category) }))
+    // Nome que nao cabe numa bolinha ("Meia Portuguesa meia Calabresa + Coca-Cola 2 L") fica so na barra.
+    .filter((entry) => entry.photo && shortCategoryName(entry.category.name).length <= 14)
+    .slice(0, 8);
+  if (circles.length < 2) return null;
+  return (
+    <div className="shop-stories shop-stories--cats" role="list" aria-label={tsr.categories}>
+      {circles.map(({ category, photo }) => (
+        <div className="shop-stories__item" role="listitem" key={category.id}>
+          <button className="shop-story" type="button" onClick={() => shell.openCategory(category.id)}>
+            <span className="shop-story__ring">
+              <CampaignArt className="shop-story__art" imageUrl={photo} glyph={initialsOf(category.name)} width={70} height={70} />
+            </span>
+            <span className="shop-story__label">{shortCategoryName(category.name)}</span>
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A foto da bolinha: o 1o prato com foto; na pizza montavel, a foto do 1o sabor (a da pizza em si costuma ser a mesma nas salgadas e nas doces). */
+function categoryPhoto(category: MenuCategory): string | null {
+  for (const item of category.items) {
+    const flavor = flavorGroupOf(item)?.options.find((option) => option.imageUrl)?.imageUrl;
+    if (flavor) return flavor;
+  }
+  return category.items.find((item) => item.imageUrl)?.imageUrl ?? null;
 }

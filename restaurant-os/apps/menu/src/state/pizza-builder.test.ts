@@ -265,6 +265,7 @@ test('ingredientes viram frase, e o que sai vai a cozinha como "sem x, sem y"', 
   assert.deepEqual(ingredientsOf('Doce de leite'), ['Doce de leite']);
   assert.deepEqual(ingredientsOf(null), []);
   assert.equal(shortIngredients('Molho de tomate, calabresa, cebola, orégano e azeitonas.'), 'Calabresa, cebola');
+  assert.equal(shortIngredients('Molho de tomate, calabresa moída, muçarela , ovo, cebola, orégano e azeitonas.'), 'Calabresa moída, muçarela, ovo, cebola');
 });
 
 test('busca acha por nome e por ingrediente, sem acento', () => {

@@ -16,7 +16,7 @@ import { BlockedArrow } from "./CheckoutScreen";
 import "../shop-address.css";
 import { SavedAddressChoices } from '../components/SavedAddressChoices';
 import type { SavedAddress } from '../state/customer';
-import { ADDRESS_COPY, CORREIOS_CEP_URL } from '../components/AddressSheet';
+import { ADDRESS_COPY, CORREIOS_CEP_URL, MapCard } from '../components/AddressSheet';
 
 // O rascunho do endereco mora em `state/address-form.ts`. Ele e um VALOR que o
 // `App` usa no estado inicial, e enquanto vivia aqui o import estatico dele
@@ -166,6 +166,8 @@ export function AddressStep({
   const [locating, setLocating] = useState(false);
   /** "Nao sei o CEP" aberto: troca o campo do CEP pela saida dos Correios. */
   const [noPostal, setNoPostal] = useState(false);
+  // Ponto de referencia: fica atras de um link (prototipo v6), mas abre sozinho se ja tem texto.
+  const [showReference, setShowReference] = useState(() => Boolean(initial?.reference));
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [reviewedAddress, setReviewedAddress] = useState<string | null>(null);
   const reviewRef = useRef<HTMLDivElement | null>(null);
@@ -595,9 +597,10 @@ export function AddressStep({
               ticket. Mostrar em campo editavel faria o cliente corrigir uma
               coisa que o entregador nunca veria. Confirmada, ela vira o
               cartao verde, com "Trocar" levando de volta ao CEP. */}
+          {resolved && withinRange && distanceKm && !(allowMap && quote?.coordinate && MAPBOX_TOKEN) ? <MapCard label={ADDRESS_COPY.mapNear(distanceKm, etaMinutes)} /> : null}
           {resolved ? (
-            <div className="shop-adfound shop-step-in">
-              <span className="shop-adfound__ck" aria-hidden="true"><Icon name="check" /></span>
+            <div className={quote && !withinRange ? "shop-adfound is-out shop-step-in" : "shop-adfound shop-step-in"}>
+              <span className="shop-adfound__ck" aria-hidden="true"><Icon name={quote && !withinRange ? "alert" : "check"} /></span>
               <p className="shop-resolved shop-adfound__t" role="status">
                 <strong>{resolved.street ? `${resolved.street}, ${form.withoutNumber ? "S/N" : form.number.trim()}` : resolved.district}</strong>
                 <small>
@@ -633,12 +636,8 @@ export function AddressStep({
               </label>
 
               <label className="shop-field">
-                <span className="shop-field__label">
-                  {t.address.complementLabel}{" "}
-                  <span className="shop-field__optional">
-                    {t.address.complementOptional}
-                  </span>
-                </span>
+                {/* So "Complemento", como no prototipo: o exemplo no campo ja diz que e opcional. */}
+                <span className="shop-field__label">{t.address.complementLabel}</span>
                 <input
                   type="text"
                   value={form.complement}
@@ -665,7 +664,7 @@ export function AddressStep({
               <span>{ADDRESS_COPY.noNumber}</span>
             </label>
 
-            <label className="shop-field">
+            {showReference ? <label className="shop-field">
               <span className="shop-field__label">
                 {t.address.referenceLabel}{" "}
                 <span className="shop-field__optional">
@@ -680,7 +679,7 @@ export function AddressStep({
                 placeholder={t.address.referencePlaceholder}
               />
               <p className="shop-field__hint">{t.address.referenceHint}</p>
-            </label>
+            </label> : <button type="button" className="shop-adlink shop-adref" onClick={() => setShowReference(true)}><Icon name="plus" />{ADDRESS_COPY.referenceAdd}</button>}
           </div>
         </section>
 
@@ -688,7 +687,7 @@ export function AddressStep({
             errada. O quadro do mapa so aparece quando ha coordenada — sem
             ela, o mapa mentiria. O botao de localizacao subiu para junto do
             CEP ("Minha localizacao"). */}
-        {allowMap && quote?.coordinate ? (
+        {allowMap && quote?.coordinate && MAPBOX_TOKEN ? (
           <section className="shop-co__block shop-admap" hidden={pickingAddress}>
             <h2 className="shop-co__blocktitle">
               <Icon name="navigation" />
@@ -729,6 +728,7 @@ export function AddressStep({
             quote && !withinRange ? "shop-quote is-danger" : "shop-quote"
           }
           role="status"
+          hidden={!postalDone && !quote}
         >
           {quote && !withinRange ? (
             <div className="shop-adout shop-step-in" ref={outOfRangeRef} tabIndex={-1}>
@@ -787,19 +787,12 @@ export function AddressStep({
                   )}
                 </div>
               </div>
-              <p className="shop-quote__meta">
-                {quote && withinRange ? (
-                  <>
-                    {quote.delivery.etaMinutes
-                      ? t.address.etaLabel(quote.delivery.etaMinutes)
-                      : null}
-                    {quote.delivery.etaMinutes && distanceKm ? " · " : null}
-                    {distanceKm ? t.address.distanceLabel(distanceKm) : null}
-                  </>
-                ) : (
-                  t.address.feePending
-                )}
-              </p>
+              {/* Com o mapinha, distancia e prazo ja estao nele; a linha so fala com o mapa de verdade. */}
+              {quote && withinRange && allowMap && quote.coordinate && MAPBOX_TOKEN ? <p className="shop-quote__meta">
+                {quote.delivery.etaMinutes ? t.address.etaLabel(quote.delivery.etaMinutes) : null}
+                {quote.delivery.etaMinutes && distanceKm ? " · " : null}
+                {distanceKm ? t.address.distanceLabel(distanceKm) : null}
+              </p> : null}
             </>
           )}
         </section>
@@ -896,12 +889,8 @@ export function AddressStep({
               disabled={loading}
             >
               {loading ? t.address.confirming : confirmLabel ?? t.address.confirm}
-              {quote && inSync && withinRange ? (
-                <>
-                  <span className="shop-btn__spacer" />
-                  {money(quote.delivery.feeCents, { currency, locale })}
-                </>
-              ) : null}
+              <span className="shop-btn__spacer" />
+              <Icon name="chevron-right" />
             </button>
           )}
         </div>
