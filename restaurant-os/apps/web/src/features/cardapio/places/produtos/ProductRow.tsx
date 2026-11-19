@@ -1,4 +1,4 @@
-import { Camera } from "lucide-react";
+import { Camera, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { KitchenStation, Product } from "../../../../lib/api";
 import type { CardapioActions } from "../../hooks/use-cardapio-actions";
@@ -173,6 +173,7 @@ export function ProductRow({
   actions,
   selected = false,
   onSelect,
+  onOpen,
 }: {
   product: Product;
   view: ProductView | undefined;
@@ -180,12 +181,13 @@ export function ProductRow({
   actions: CardapioActions | null;
   selected?: boolean;
   onSelect?: (next: boolean) => void;
+  onOpen?: () => void;
 }) {
   const { t } = useTranslation();
   const texts = useRowTexts(product, view, stations);
   return (
     <div
-      className={`cdp-row${onSelect ? " has-ck" : ""}${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}`}
+      className={`cdp-row${onSelect ? " has-ck" : ""}${onOpen ? " has-go" : ""}${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}`}
       data-product={product.id}
     >
       {onSelect && (
@@ -193,7 +195,13 @@ export function ProductRow({
       )}
       <ProductPhoto product={product} />
       <div className="cdp-nm">
-        <b>{product.name}</b>
+        {onOpen ? (
+          <button type="button" className="cdp-nm-b" onClick={onOpen}>
+            {product.name}
+          </button>
+        ) : (
+          <b>{product.name}</b>
+        )}
         <SubLine parts={texts.sub} />
         {texts.missing && <small className="is-miss">{texts.missing}</small>}
       </div>
@@ -203,6 +211,16 @@ export function ProductRow({
       <div className="cdp-st">
         <StateCell product={product} reason={texts.reason} actions={actions} />
       </div>
+      {onOpen && (
+        <button
+          type="button"
+          className="cdp-btn is-icon is-ghost cdp-go"
+          aria-label={t("cardapio.produtos.open", { name: product.name })}
+          onClick={onOpen}
+        >
+          <ChevronRight aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

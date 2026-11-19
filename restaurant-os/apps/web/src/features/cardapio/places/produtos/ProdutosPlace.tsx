@@ -1,4 +1,4 @@
-import { LayoutGrid, List, Search } from "lucide-react";
+import { LayoutGrid, List, Plus, Search } from "lucide-react";
 import { Suspense, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Category, Product } from "../../../../lib/api";
@@ -29,10 +29,17 @@ export function ProdutosPlace({
   data,
   actions,
   bulk = null,
+  hidden = false,
+  onOpen,
+  onNew,
 }: {
   data: CardapioData;
   actions: CardapioActions | null;
   bulk?: BulkActions | null;
+  /** A pagina do produto esta aberta por cima: a lista fica montada (filtros e marcados ficam). */
+  hidden?: boolean;
+  onOpen?: (product: Product) => void;
+  onNew?: (categoryId: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useState<ProductFilters>(NO_FILTERS);
@@ -88,7 +95,7 @@ export function ProdutosPlace({
   const reajusteSplit = useMemo(() => splitReajuste(selected), [selected]);
 
   return (
-    <div className={`cdp-place${bulk && selected.length > 0 ? " has-bulk" : ""}`}>
+    <div className={`cdp-place${bulk && selected.length > 0 ? " has-bulk" : ""}`} hidden={hidden}>
       <div className="cdp-head">
         <div>
           <h3>{t("cardapio.produtos.title")}</h3>
@@ -103,6 +110,12 @@ export function ProdutosPlace({
             { value: "fotos", label: t("cardapio.produtos.viewPhotos"), icon: <LayoutGrid aria-hidden="true" /> },
           ]}
         />
+        {onNew && (
+          <button type="button" className="cdp-btn is-pri" onClick={() => onNew(filters.categoryId)}>
+            <Plus aria-hidden="true" />
+            {t("cardapio.produtos.new")}
+          </button>
+        )}
       </div>
       <div className="cdp-tools">
         <label className="cdp-search">
@@ -180,6 +193,7 @@ export function ProdutosPlace({
                     view={views.get(product.id)}
                     stations={stations}
                     actions={actions}
+                    onOpen={onOpen ? () => onOpen(product) : undefined}
                   />
                 ))}
               </div>
@@ -193,13 +207,14 @@ export function ProdutosPlace({
                   actions={actions}
                   selected={marked.has(product.id)}
                   onSelect={canMark ? (on) => mark([product.id], on) : undefined}
+                  onOpen={onOpen ? () => onOpen(product) : undefined}
                 />
               ))
             )}
           </section>
         ))
       )}
-      {bulk && selected.length > 0 && (
+      {bulk && !hidden && selected.length > 0 && (
         <BulkBar
           selected={selected}
           categories={categories}

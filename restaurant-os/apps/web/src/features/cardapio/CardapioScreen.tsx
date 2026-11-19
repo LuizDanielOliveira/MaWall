@@ -1,5 +1,6 @@
 import { ArrowLeft, Flame, Layers, Package, Pizza, SlidersHorizontal, Sparkles, Store, Undo2 } from "lucide-react";
-import { useRef, useState, type ComponentType, type KeyboardEvent } from "react";
+import { Suspense, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
+import type { Product } from "../../lib/api";
 import { useTranslation } from "react-i18next";
 import { MAIN_STORE_ID } from "../../lib/brand-lens";
 import type { RemoteDataState } from "../../lib/remote-data-state";
@@ -9,7 +10,9 @@ import { useMenuNavigation } from "../../components/menu/menu-navigation";
 import { RemoteDataGroup } from "../../components/remote-data/RemoteDataGroup";
 import { requestWorkspaceNavigation } from "../../ui/workspace-navigation";
 import { setCardapioExperience } from "./cardapio-preference";
+import { ProductPageLazy } from "./editor/editor-entry";
 import { useBulkActions } from "./hooks/use-bulk-actions";
+import type { EditorTarget } from "./hooks/use-product-editor";
 import { useCardapioActions } from "./hooks/use-cardapio-actions";
 import { useCardapioData } from "./hooks/use-cardapio-data";
 import { useHistory } from "./hooks/use-history";
@@ -71,6 +74,8 @@ function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteState
   const actions = useCardapioActions({ token, canManage, history: history.store });
   const bulk = useBulkActions({ token, canManage, history: history.store });
   const [undoBy, setUndoBy] = useState<"one" | "bulk">("one");
+  const [editor, setEditor] = useState<(EditorTarget & { categoryId: string }) | null>(null);
+  const leaveRef = useRef<((go: () => void) => void) | null>(null);
   const last = history.last;
   const undoLast = () => {
     if (!last) return;
@@ -90,8 +95,18 @@ function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteState
   const indicatorRef = useNavIndicator(navRef, `${place}|${PLACES.map((key) => counts[key]).join(",")}`);
 
   const go = (next: Place) => {
-    if (next !== place) navigate(() => setPlace(next));
+    if (next === place && !editor) return;
+    const move = () => {
+      setEditor(null);
+      setPlace(next);
+    };
+    if (editor && leaveRef.current) leaveRef.current(move);
+    else navigate(move);
   };
+  const inBrand = Boolean(lens.activeBrandId && lens.activeBrandId !== MAIN_STORE_ID);
+  const openProduct = (product: Product) => setEditor({ productId: product.id, values: product, categoryId: "" });
+  const newProduct = (categoryId: string | null) =>
+    setEditor({ productId: null, values: null, categoryId: categoryId ?? (inBrand ? (data.categories[0]?.id ?? "") : "") });
   const onNavKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = placeByKey(place, event.key);
     if (!next) return;
@@ -190,7 +205,32 @@ function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteState
       </header>
       <RemoteDataGroup sources={data.sources}>
         <div className="cdp-page">
-          {place === "produtos" ? <ProdutosPlace data={data} actions={actions.enabled ? actions : null} bulk={bulk.enabled ? bulk : null} /> : <PlaceSoon place={place} count={counts[place]} />}
+          {place === "produtos" ? <>
+              <ProdutosPlace
+                data={data}
+                actions={actions.enabled ? actions : null}
+                bulk={bulk.enabled ? bulk : null}
+                hidden={editor !== null}
+                onOpen={actions.enabled ? openProduct : undefined}
+                onNew={actions.enabled ? newProduct : undefined}
+              />
+              {editor && (
+                <Suspense fallback={null}>
+                  <ProductPageLazy
+                    key={editor.productId ?? "novo"}
+                    target={editor}
+                    data={data}
+                    token={token}
+                    canManage={canManage}
+                    initialCategoryId={editor.categoryId}
+                    requireCategory={inBrand}
+                    leaveRef={leaveRef}
+                    onClose={() => setEditor(null)}
+                    onSaved={() => setEditor(null)}
+                  />
+                </Suspense>
+              )}
+            </> : <PlaceSoon place={place} count={counts[place]} />}
         </div>
       </RemoteDataGroup>
     </div>

@@ -17,11 +17,13 @@ export function ProductCard({
   view,
   stations,
   actions,
+  onOpen,
 }: {
   product: Product;
   view: ProductView | undefined;
   stations: readonly KitchenStation[];
   actions: CardapioActions | null;
+  onOpen?: () => void;
 }) {
   const { t } = useTranslation();
   const texts = useRowTexts(product, view, stations);
@@ -32,7 +34,13 @@ export function ProductCard({
     <article className={`cdp-pcard${view?.off ? " is-off" : ""}`} data-product={product.id}>
       <ProductPhoto product={product} size="card" />
       <div className="cdp-pc-b">
-        <b className="cdp-pc-n">{product.name}</b>
+        {onOpen ? (
+          <button type="button" className="cdp-pc-n cdp-nm-b" onClick={onOpen}>
+            {product.name}
+          </button>
+        ) : (
+          <b className="cdp-pc-n">{product.name}</b>
+        )}
         {texts.missing && <small className="is-miss">{texts.missing}</small>}
         <div className="cdp-pc-f">
           <span className="cdp-pr">
