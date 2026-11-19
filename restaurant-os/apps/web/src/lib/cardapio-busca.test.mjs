@@ -82,6 +82,7 @@ test("acoes entram na busca pelo texto; o terceiro produto nao ganha atalho de p
 test("quem so ve nao recebe pausar nem voltar", () => {
   const items = paletteItems({ ...base, canManage: false, query: "calabresa" });
   assert.equal(items.filter((item) => item.command.kind === "pause" || item.command.kind === "resume").length, 0);
+  assert.equal(items.filter((item) => item.command.kind === "product").length, 0, "nem abrir a pagina do produto (editar)");
 });
 
 test("os limites: 6 produtos, 5 sabores, 4 categorias", () => {

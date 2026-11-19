@@ -250,6 +250,7 @@ export function ProdutosPlace({
           onOutcome={onOutcome}
           onClear={clear}
           onReajuste={() => setReajuste(true)}
+          storesText={showStores ? storesText : null}
         />
       )}
       {bulk && reajuste && (

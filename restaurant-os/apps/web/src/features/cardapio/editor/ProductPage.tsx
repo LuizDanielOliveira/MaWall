@@ -218,10 +218,13 @@ export default function ProductPage({
     });
     setSaving(true);
     try {
+      // Produto novo com meio a meio nasce sem ele; o PATCH do meio a meio vem depois dos grupos.
+      const halvesLater = steps.includes("halves");
       const result = await runSave(steps, productId, {
-        create: () => api.createProduct(token, body),
+        create: () => api.createProduct(token, halvesLater ? { ...body, builderKind: "NONE" } : body),
         update: (id) => api.updateProduct(token, id, body),
         putGroups: (id) => api.updateProductModifierGroups(token, id, groupsBody(list)),
+        halves: (id) => api.updateProduct(token, id, { builderKind: "HALF_AND_HALF" }),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["products"] }),
@@ -232,7 +235,10 @@ export default function ProductPage({
         return;
       }
       editor.markSaved({
-        fields: result.done.includes("create") || result.done.includes("update"),
+        // Criado sem o meio a meio que o rascunho pede: os campos ainda contam como mudanca
+        // (a proxima tentativa manda o PATCH com o meio a meio, depois dos grupos).
+        fields:
+          (result.done.includes("create") || result.done.includes("update")) && (!halvesLater || result.done.includes("halves")),
         groups: result.done.includes("groups"),
         product: result.product,
       });
@@ -334,6 +340,11 @@ export default function ProductPage({
             tagDraft={tagDraft}
             onTagDraft={setTagDraft}
             disabled={busy}
+            storesText={
+              data.lens.enabled && !data.lens.activeBrandId
+                ? (item) => joinList(i18n.language, storesOfCategory(item, data.lens.brands).map(storeName))
+                : null
+            }
           />
           <Midia id={ids.foto} editor={editor} disabled={busy} onBusyChange={setMediaBusy} />
           <Complementos

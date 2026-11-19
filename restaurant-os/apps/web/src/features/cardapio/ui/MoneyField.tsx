@@ -56,6 +56,13 @@ export function MoneyField({
       return;
     }
     if (draft === null) return;
+    // Preco 0 mostra o campo vazio: so passar por ele nao e "vazio" nem muda nada.
+    if (value === 0 && draft.trim() === "") {
+      setDraft(null);
+      setInvalid(null);
+      report(false);
+      return;
+    }
     const parsed = parseMoney(draft);
     if (!parsed.ok) {
       setInvalid(t(moneyInputErrorKey(parsed.code)));

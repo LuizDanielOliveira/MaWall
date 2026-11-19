@@ -28,9 +28,12 @@ export function BulkBar({
   onOutcome,
   onClear,
   onReajuste,
+  storesText = null,
 }: {
   selected: readonly Product[];
   categories: readonly Category[];
+  /** Em "todas as lojas": as lojas da categoria (nomes iguais em lojas diferentes). */
+  storesText?: ((category: Category) => string) | null;
   stations: readonly KitchenStation[];
   bulk: BulkActions;
   lines: readonly Line[];
@@ -137,6 +140,13 @@ export function BulkBar({
               onClick={() => void run(() => bulk.runMany("category", selected, () => category.id, category.name))}
             >
               <span>{category.name}</span>
+              {(storesText || !category.isActive) && (
+                <small>
+                  {[storesText?.(category), category.isActive ? null : t("cardapio.editor.ess.categoryOffSuffix")]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              )}
             </button>
           ))}
         </Popover>

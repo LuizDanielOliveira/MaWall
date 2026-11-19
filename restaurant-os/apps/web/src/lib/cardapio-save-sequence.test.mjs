@@ -14,7 +14,12 @@ const { planSave, runSave } = await import("../features/cardapio/model/save-sequ
 
 test("planSave: a ordem de cada caso", () => {
   assert.deepEqual(planSave({ productId: null, fieldsChanged: true, groupsChanged: false, halvesOn: false }), ["create"]);
-  assert.deepEqual(planSave({ productId: null, fieldsChanged: true, groupsChanged: true, halvesOn: true }), ["create", "groups"]);
+  assert.deepEqual(planSave({ productId: null, fieldsChanged: true, groupsChanged: true, halvesOn: false }), ["create", "groups"]);
+  assert.deepEqual(
+    planSave({ productId: null, fieldsChanged: true, groupsChanged: true, halvesOn: true }),
+    ["create", "groups", "halves"],
+    "novo com meio a meio: nasce sem ele e o PATCH do meio a meio vem depois dos grupos",
+  );
   assert.deepEqual(planSave({ productId: "p1", fieldsChanged: true, groupsChanged: true, halvesOn: true }), ["groups", "update"]);
   assert.deepEqual(planSave({ productId: "p1", fieldsChanged: true, groupsChanged: true, halvesOn: false }), ["update", "groups"]);
   assert.deepEqual(planSave({ productId: "p1", fieldsChanged: false, groupsChanged: true, halvesOn: false }), ["groups"]);
@@ -49,6 +54,21 @@ test("runSave: novo cria e liga os grupos com o id que o servidor deu", async ()
   assert.equal(result.ok, true);
   assert.equal(result.productId, "novo");
   assert.deepEqual(result.done, ["create", "groups"]);
+});
+
+test("runSave: novo com meio a meio cria, liga os grupos e so entao liga o meio a meio; PUT falho nao liga", async () => {
+  const log = [];
+  const halves = async (id) => {
+    log.push(`halves:${id}`);
+    return { id, builderKind: "HALF_AND_HALF" };
+  };
+  const result = await runSave(["create", "groups", "halves"], null, { ...deps(log), halves });
+  assert.deepEqual(log, ["create", "groups:novo", "halves:novo"]);
+  assert.equal(result.ok, true);
+  log.length = 0;
+  const broken = await runSave(["create", "groups", "halves"], null, { ...deps(log, "groups"), halves });
+  assert.deepEqual(log, ["create", "groups:novo"], "o PUT caiu: o meio a meio nao foi ligado");
+  assert.equal(broken.failed, "groups");
 });
 
 test("runSave: falha parcial para no passo, diz o que faltou e o que ja foi", async () => {

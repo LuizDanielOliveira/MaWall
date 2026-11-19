@@ -106,6 +106,15 @@ function CardapioBody({
     const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
     return () => window.clearTimeout(timer);
   }, [flash]);
+  // Trocou de loja (a guarda de rascunho ja perguntou e o operador descartou):
+  // a pagina do produto fecha junto, sem levar o rascunho para a loja nova.
+  const storeId = data.lens.activeBrandId;
+  const storeRef = useRef(storeId);
+  useEffect(() => {
+    if (storeRef.current === storeId) return;
+    storeRef.current = storeId;
+    setEditor(null);
+  }, [storeId]);
   const togglePalette = useCallback(() => setPalette((open) => !open), []);
   useCommandKeys(rootRef, togglePalette);
   const leaveRef = useRef<((go: () => void) => void) | null>(null);
@@ -174,7 +183,8 @@ function CardapioBody({
       });
     else if (command.kind === "product") {
       const product = find(command.productId);
-      if (product)
+      // A pagina do produto e de quem gerencia (a lista tambem so abre com a permissao).
+      if (product && actions.enabled)
         guarded(() => {
           setGoOptions({ seq });
           setPlace("produtos");

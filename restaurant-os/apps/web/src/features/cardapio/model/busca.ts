@@ -76,8 +76,10 @@ export function paletteItems(input: {
     if (!hit(action.title)) continue;
     out.push({ key: commandKey(action.command), group: query ? "now" : "actions", title: action.title, command: action.command });
   }
-  for (const product of found)
-    out.push({ key: `product:${product.id}`, group: "products", title: product.name, command: { kind: "product", productId: product.id } });
+  // Abrir a pagina do produto e editar: quem so ve nao recebe a oferta (a pagina nao tem modo so leitura).
+  if (input.canManage)
+    for (const product of found)
+      out.push({ key: `product:${product.id}`, group: "products", title: product.name, command: { kind: "product", productId: product.id } });
   if (!query) return out;
 
   const seen = new Set<string>();

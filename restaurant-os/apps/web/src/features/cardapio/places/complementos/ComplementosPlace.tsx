@@ -46,6 +46,7 @@ export default function ComplementosPlace({ token, data, catalog, initialGroupId
   const [newName, setNewName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const sending = useRef(false);
   const groups = useMemo(
     () => groupsInScope(groupsById, products, Boolean(lens.activeBrandId)),
     [groupsById, products, lens.activeBrandId],
@@ -66,6 +67,9 @@ export default function ComplementosPlace({ token, data, catalog, initialGroupId
       setCreateError(t("cardapio.textShort", { count: 2 }));
       return;
     }
+    // Enter duplo nao cria duas vezes (o segundo cairia no nome unico com um "ja existe" falso).
+    if (sending.current) return;
+    sending.current = true;
     setCreateError(null);
     try {
       const created = await createGroup(token, {
@@ -84,6 +88,8 @@ export default function ComplementosPlace({ token, data, catalog, initialGroupId
       setOpen(created.id);
     } catch (error) {
       setCreateError(catalog.messageOf(error));
+    } finally {
+      sending.current = false;
     }
   }
 
@@ -181,6 +187,7 @@ function GroupCard({
   const [optName, setOptName] = useState("");
   const [optPrice, setOptPrice] = useState("");
   const [optError, setOptError] = useState<string | null>(null);
+  const sendingOption = useRef(false);
   const role: Role = group.builderRole ?? "STANDARD";
   const locked = role !== "STANDARD";
   const manage = Boolean(catalog?.enabled);
@@ -263,6 +270,8 @@ function GroupCard({
       }
       priceCents = parsed.cents;
     }
+    if (sendingOption.current) return;
+    sendingOption.current = true;
     setOptError(null);
     try {
       const sortOrder = Math.max(0, ...group.modifiers.map((option) => option.sortOrder)) + 1;
@@ -277,6 +286,8 @@ function GroupCard({
       setShowAll(true);
     } catch (error) {
       setOptError(catalog.messageOf(error));
+    } finally {
+      sendingOption.current = false;
     }
   }
 

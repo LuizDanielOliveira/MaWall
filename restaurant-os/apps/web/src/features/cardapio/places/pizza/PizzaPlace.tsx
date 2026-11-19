@@ -1,5 +1,5 @@
 import { Info, Percent, Plus, Search } from "lucide-react";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ModifierGroup, Product } from "../../../../lib/api";
 import { createModifier } from "../../api/cardapio-client";
@@ -571,6 +571,7 @@ function NewFlavor({
   const [price, setPrice] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const sending = useRef(false);
   const target = groups.some((group) => group.groupId === groupId) ? groupId : (groups[0]?.groupId ?? "");
 
   async function add() {
@@ -584,6 +585,9 @@ function NewFlavor({
       setError(t("cardapio.pizza.needPrice"));
       return;
     }
+    // Enter duplo nao cria duas vezes (o segundo cairia no nome unico com um "ja existe" falso).
+    if (sending.current) return;
+    sending.current = true;
     setError(null);
     try {
       const group = groupsById.get(target);
@@ -598,6 +602,8 @@ function NewFlavor({
       setPrice("");
     } catch (failure) {
       setError(catalog.messageOf(failure));
+    } finally {
+      sending.current = false;
     }
   }
 

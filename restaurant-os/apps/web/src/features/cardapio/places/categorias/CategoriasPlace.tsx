@@ -47,6 +47,8 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
   const [orderError, setOrderError] = useState<string | null>(null);
   const list = useMemo(() => orderedCategories(categories), [categories]);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // Enter duplo nao cria duas vezes (o segundo cairia no nome unico com um "ja existe" falso).
+  const sending = useRef(false);
   // Subir/descer: as duas linhas trocam de lugar deslizando (FLIP da casa).
   useListFlip(rootRef, list.map((category) => category.id).join(","));
   const tones = useMemo(() => categoryTones(categories), [categories]);
@@ -88,6 +90,8 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
       setCreateError(t("cardapio.textShort", { count: 2 }));
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setCreateError(null);
     const sortOrder = Math.max(0, ...data.allCategories.map((category) => category.sortOrder)) + 1;
     try {
@@ -103,6 +107,8 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
       setCreating(false);
     } catch (error) {
       setCreateError(catalog.messageOf(error));
+    } finally {
+      sending.current = false;
     }
   }
 

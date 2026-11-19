@@ -24,6 +24,7 @@ export function Essencial({
   tagDraft,
   onTagDraft,
   disabled,
+  storesText = null,
 }: {
   id: string;
   editor: ProductEditor;
@@ -32,6 +33,8 @@ export function Essencial({
   tagDraft: string;
   onTagDraft: (value: string) => void;
   disabled: boolean;
+  /** Em "todas as lojas": as lojas da categoria ao lado do nome (nomes se repetem entre lojas). */
+  storesText?: ((category: Category) => string) | null;
 }) {
   const { t } = useTranslation();
   const base = useId();
@@ -113,7 +116,9 @@ export function Essencial({
             <option value="">{t("cardapio.editor.ess.noCategory")}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
-                {category.name}
+                {[category.name, storesText?.(category), category.isActive ? null : t("cardapio.editor.ess.categoryOffSuffix")]
+                  .filter(Boolean)
+                  .join(" · ")}
               </option>
             ))}
           </select>
