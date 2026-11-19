@@ -265,7 +265,7 @@ test("the storefront CSS at the measured places is the one the table was measure
     // impressao (eram 143: as 5 regras do @container). Medida na loja
     // construida com essas folhas: 1.424 frases, 0 divergencia, 0 falha
     // (`r5-final-phone-lines.json`). Antes desta: 1d3e3dee… (R5, integrador).
-    { count: 150, sha256: "abf1ed0e9b5546aad6c160496ff80606ad1478f5d2ddbc579b8856a0c778182b" },
+    { count: 152, sha256: "470d015f14acb36759699ba5cf2b1b9ba309313361641d6177974a4ddbd80afe" },
     `A loja mudou uma regra dos lugares medidos (impressao ${JSON.stringify(fingerprint)}). ` +
       "Rode `node apps/web/scripts/measure-storefront-phone-lines.mjs` (PowerShell, com o semaforo do navegador): " +
       "se passar, troque o pino por esta impressao; se reprovar, atualize PHONE_SURFACES com `--print-table`.",

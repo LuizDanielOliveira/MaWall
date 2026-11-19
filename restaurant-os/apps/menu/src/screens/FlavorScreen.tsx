@@ -15,7 +15,6 @@ import {
   brotoSiblingOf, carryCrust, crustLabel, flavorParam, flavorPizzaCents, kitchenNote, normalizeText, parsePizzaParam, pizzaShape, presetCrust,
   singleFlavorShape, sortedCrusts, spans, type PizzaShape,
 } from '../state/pizza-builder';
-import { shortCategoryName } from '../state/menu-view';
 import { useShopShell } from '../state/shop-shell';
 import { t } from '../strings';
 import { tp } from '../strings-catalog';
@@ -65,10 +64,7 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
   // Os tamanhos: o grupo SIZE da propria pizza, ou broto (outro produto, mesmo sabor pelo nome) e grande.
   const sameFlavor = small?.flavors.options.find((candidate) => normalizeText(candidate.name) === normalizeText(option.name)) ?? null;
   const sized: SizeChoice[] = big.size ? big.size.options.filter((size) => size.available).map((size) => ({ key: size.id, label: size.name, shape: big, option, extras: { [size.id]: 1 } })) : [];
-  // "Pizza salgada · 1 sabor": o tipo vem da categoria ("Pizzas Salgadas" -> "salgada"); sem ele, so "Pizza".
   const home = shell.categories?.find((category) => category.items.some((entry) => entry.id === big.item.id));
-  const short = home ? shortCategoryName(home.name) : '';
-  const kind = home && short !== home.name && !/\s/.test(short) ? short.replace(/s$/i, '').toLowerCase() : '';
   const slicesOf = (of: PizzaShape) => { const found = /(\d{1,2})\s*fatias/i.exec(of.item.description ?? ''); return found ? Number(found[1]) : null; };
   const sizes: SizeChoice[] = sized.length
     ? sized
@@ -107,7 +103,6 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
   const note = kitchenNote(ingredients, removed);
   const restStates = states.filter((state) => state.group !== shape.flavors && state.group !== shape.size && state.group !== shape.crust);
   const crusts = shape.crust ? sortedCrusts(shape.crust) : [];
-  const crustSpans = spans(crusts.length, 3);
   const sizeSpans = spans(sizes.length, sizes.length > 2 ? 3 : 2);
   const photo = flavor.imageUrl ?? option.imageUrl ?? null;
   const blocked = !ready || !flavor.available || !shape.item.available || locked || !shell.canOrder;
@@ -118,7 +113,7 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
       <button type="button" className="shop-catalog__back shop-pz-photo__back" aria-label={tp.product.back} onClick={onClose}><Icon name="chevron-left" /></button>
     </div>
     <div className="shop-pz-sheetc">
-      <span className="shop-pz-badge">{kind ? tz.flavor.badgeKind(kind) : tz.flavor.badge}</span>
+      <span className="shop-pz-badge">{home ? tz.flavor.badgeKind(home.name) : tz.flavor.badge}</span>
       <h1 data-step-title tabIndex={-1}>{option.name}</h1>
 
       {ingredients.length ? <section aria-labelledby={`${id}-made`}>
@@ -136,9 +131,9 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
 
       {shape.crust ? <section aria-labelledby={`${id}-crust`}>
         <div className="shop-pz-ghead"><h2 id={`${id}-crust`} className="shop-pz-h3">{tz.flavor.crust}</h2>{states.find((state) => state.group === shape.crust)?.satisfied && shape.crust.required ? <span className="shop-pz-ok">{tz.flavor.ready}</span> : null}</div>
-        <div className="shop-pz-opts" role="group" aria-labelledby={`${id}-crust`}>{crusts.map((crust, index) => {
+        <div className="shop-pz-opts" role="group" aria-labelledby={`${id}-crust`}>{crusts.map((crust) => {
           const selected = (extras[crust.id] ?? 0) > 0;
-          return <button key={crust.id} type="button" className="shop-pz-opt" style={{ gridColumn: `span ${crustSpans[index]}` }} aria-pressed={selected} disabled={!crust.available || locked}
+          return <button key={crust.id} type="button" className="shop-pz-opt" aria-pressed={selected} disabled={!crust.available || locked}
             onClick={() => { if (!(selected && shape.crust!.required)) setExtras(toggleOption(extras, shape.crust!, crust.id, 'single')); }}>
             {crustLabel(crust.name, tz.crust.none)}<span>{!crust.available ? t.item.optionOut : crust.priceCents ? tz.crust.plus(format(crust.priceCents)) : tz.crust.free}</span>
           </button>;

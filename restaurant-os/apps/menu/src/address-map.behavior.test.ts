@@ -431,6 +431,8 @@ test("a location permission answered after changing the house cannot replace the
   Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition(callback: (position: unknown) => void) { success = callback; } } });
   const app = await address();
   try {
+    // Endereco achado: o CEP e os atalhos voltam pelo "Trocar" (folha igual ao prototipo, 19/11/2026).
+    await click(button(app.element, "Trocar"));
     await click(button(app.element, t.address.useLocation));
     await app.recenter();
     const count = app.quoteCalls();

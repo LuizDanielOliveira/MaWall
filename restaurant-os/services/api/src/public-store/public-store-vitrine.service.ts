@@ -48,11 +48,24 @@ export type SiblingBrand = {
   open: boolean;
 };
 
-/** Frase curta da marca: a primeira linha da descricao, ate 80 caracteres. */
+/**
+ * Frase curta da marca: a primeira linha da descricao, ate 80 caracteres, SEM reticencias e sem palavra
+ * partida (pedido do dono, 19/11/2026). Passou do limite, ficam as frases inteiras que cabem; sem ponto
+ * no caminho, o corte e na ultima palavra inteira.
+ */
 export function siblingTaglineOf(text: string | null | undefined) {
   const line = (text ?? '').split(/\r?\n/)[0].replace(/\s+/g, ' ').trim();
   if (!line) return null;
-  return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
+  if (line.length <= 80) return line;
+  const head = line.slice(0, 81);
+  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+  if (end > 0) return head.slice(0, end + 1);
+  const space = head.lastIndexOf(' ');
+  // Nao termina em virgula nem em preposicao solta ("... artesanais com").
+  return (space > 0 ? head.slice(0, space) : head.slice(0, 80)).replace(
+    /(?:[,;:\s]+|\s(?:com|de|do|da|dos|das|e|em|no|na|para|a|o|que))+$/i,
+    '',
+  );
 }
 
 type BranchStoreEntry = SiblingBrand & { brandId: string | null };

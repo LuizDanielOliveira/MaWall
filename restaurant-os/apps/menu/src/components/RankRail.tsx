@@ -24,8 +24,7 @@ export function RankRail({ section, store, disabled = false, onPick }: {
 }) {
   const items = section.items.slice(0, 5);
   return <section className="shop-rank" aria-labelledby={`sec-${section.id}`}>
-    <h2 className="shop-rank__title" id={`sec-${section.id}`} tabIndex={-1}>{tq.rankTitle}<small>{tq.rankAt(store.name)}</small></h2>
-    <p className="shop-rank__sub">{tq.rankSub}</p>
+    <h2 className="shop-rank__title" id={`sec-${section.id}`} tabIndex={-1}>{tq.rankTitle}</h2>
     <ol className="shop-rank__list">
       {items.map((item, index) => {
         const price = priceFloorOf(item);

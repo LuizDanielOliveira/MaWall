@@ -8,7 +8,6 @@
  * chaves (`dictionary-keys.mjs`) encurtar este dicionario no build.
  */
 export const tv = {
-  noMinimum: "Sem pedido mínimo",
   minimum: (amount: string) => `Pedido mínimo ${amount}`,
   payPickup: "você só paga na retirada",
   payDelivery: "você só paga na entrega",

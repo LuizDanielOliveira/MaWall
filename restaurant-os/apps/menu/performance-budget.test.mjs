@@ -328,7 +328,9 @@ const HOME_BASELINE_BROTLI = 81_427;
 // o escudo da linha de confianca e a seta que fecha a busca.
 // +61 B em 19/11 (avaliacao contra a regua mundial): a taxa de entrega ao lado do endereco no
 // cartao de receber ("Rua tal, 120 · entrega R$ 6,90").
-const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2198; // = 95.913
+// +215 B em 19/11 (noite, rodada simples pedida pelo dono): o prazo da casa na ficha "Chega em" da folha de
+// endereco e a limpeza da frase das marcas irmas (sem reticencias) enquanto a API nova nao e publicada.
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2413; // = 96.128
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {

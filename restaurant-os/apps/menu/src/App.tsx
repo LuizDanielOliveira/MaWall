@@ -14,7 +14,7 @@ import { restoredTableSelection } from "./state/table-navigation";
 import { distanceKm, type Coordinates } from "./state/branches";
 import { prefersReducedMotion } from "./state/motion";
 import { flavorGroupOf, supportsQuickAdd } from "./state/menu-view";
-import { homePickupAddress } from "./state/home-view";
+import { homeEta, homePickupAddress } from "./state/home-view";
 import { homeLocality } from "./state/home-facts";
 import { TabBar } from "./components/TabBar";
 import { NotificationBanner } from "./components/NotificationBanner";
@@ -3101,6 +3101,7 @@ export function App() {
             memory={quoteMemory}
             allowMap={store.capabilities.addressMap}
             allowPickup={store.fulfillment.pickup}
+            etaFallback={`${homeEta(store, "DELIVERY").min}–${homeEta(store, "DELIVERY").max} min`}
             // A sacola viaja com a cotacao para o desconto poder ser calculado na
             // MESMA porta que calcula a taxa (D1): cupom nao ganha rota propria.
             cart={{ subtotalCents: cart.subtotalCents, couponCode, items: quoteItems }}

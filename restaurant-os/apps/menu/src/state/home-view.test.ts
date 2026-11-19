@@ -36,17 +36,23 @@ test('home pickup address removes only recognized Brazilian postal and country s
   assert.equal(homePickupAddress(undefined), null);
 });
 test('a linha de confianca so promete o que a loja cumpre: minimo real e pagamento so na porta', () => {
-  assert.equal(homeTrust(store, 'PICKUP'), 'Sem pedido mínimo · você só paga na retirada');
-  assert.equal(homeTrust(store, 'DELIVERY'), 'Sem pedido mínimo · você só paga na entrega');
+  // Pedido do dono (19/11/2026): sem minimo configurado a linha NAO existe.
+  assert.equal(homeTrust(store, 'PICKUP'), '');
+  assert.equal(homeTrust(store, 'DELIVERY'), '');
+  assert.match(homeTrust({ ...store, minOrderCents: 2000 }, 'DELIVERY'), /^Pedido mínimo R\$\s20,00 · você só paga na entrega$/);
   assert.match(homeTrust({ ...store, minOrderCents: 2000 }, 'PICKUP'), /^Pedido mínimo R\$\s20,00 · você só paga na retirada$/);
   const online = { pix: 'offered', requiredAboveCents: 0 } as Store['onlinePayment'];
-  assert.equal(homeTrust({ ...store, onlinePayment: online }, 'DELIVERY'), 'Sem pedido mínimo · você só paga na entrega');
+  assert.equal(homeTrust({ ...store, onlinePayment: online }, 'DELIVERY'), '');
+  // Com minimo configurado, a metade do pagamento continua valendo as mesmas regras.
+  const paid = { ...store, minOrderCents: 2000 };
+  const only = homeTrust({ ...paid, onlinePayment: { ...online!, pix: 'required' } }, 'PICKUP');
+  assert.match(only, /^Pedido mínimo R\$\s20,00$/);
   // Pre-pagamento possivel e obrigatorio: a metade do "so paga na porta" some.
-  assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, pix: 'required' } }, 'DELIVERY'), 'Sem pedido mínimo');
-  assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, requiredAboveCents: 15000 } }, 'DELIVERY'), 'Sem pedido mínimo');
+  assert.equal(homeTrust({ ...paid, onlinePayment: { ...online!, pix: 'required' } }, 'DELIVERY'), only);
+  assert.equal(homeTrust({ ...paid, onlinePayment: { ...online!, requiredAboveCents: 15000 } }, 'DELIVERY'), only);
   // `paymentFirst` so pesa com pagamento online ligado (Dom Vitorio, 17/11: Pix e cartao
   // desligados + paymentFirst true = tudo pago na porta, e a frase e verdade).
-  assert.equal(homeTrust({ ...store, paymentFirst: true, onlinePayment: online }, 'PICKUP'), 'Sem pedido mínimo');
-  assert.equal(homeTrust({ ...store, paymentFirst: true, onlinePayment: { ...online!, pix: 'disabled' } }, 'PICKUP'), 'Sem pedido mínimo · você só paga na retirada');
-  assert.equal(homeTrust({ ...store, onlinePayment: { ...online!, pix: 'disabled', requiredAboveCents: 15000 } }, 'PICKUP'), 'Sem pedido mínimo · você só paga na retirada');
+  assert.equal(homeTrust({ ...paid, paymentFirst: true, onlinePayment: online }, 'PICKUP'), only);
+  assert.equal(homeTrust({ ...paid, paymentFirst: true, onlinePayment: { ...online!, pix: 'disabled' } }, 'PICKUP'), `${only} · você só paga na retirada`);
+  assert.equal(homeTrust({ ...paid, onlinePayment: { ...online!, pix: 'disabled', requiredAboveCents: 15000 } }, 'PICKUP'), `${only} · você só paga na retirada`);
 });

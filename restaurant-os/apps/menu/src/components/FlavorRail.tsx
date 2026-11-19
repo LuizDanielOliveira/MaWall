@@ -4,7 +4,7 @@ import { hueOf, initialsOf, type PizzaFlavor, type PizzaRail } from "../state/me
 import { tv } from "../strings-home";
 
 /** Quantos sabores o trilho mostra antes do "Ver todos" (prototipo v6: 8). */
-const RAIL_LIMIT = 8;
+const RAIL_LIMIT = 5;
 
 /**
  * A FOTO REDONDA DO SABOR — ou o disco de iniciais no campo de cor do nome,

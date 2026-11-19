@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMediaQuery } from '../state/viewport';
 import { checkedMultiplyCents, MAX_PUBLIC_ORDER_CENTS } from '@restaurant-os/money-core';
 import type { MenuItem, ModifierOption } from '../api';
 import { ShopError } from '../api';
 import { halfInviteApi } from '../api-half-invite';
 import { OptionArt } from '../components/BuilderHalves';
-import { HalfInviteSheet, useHalfHost } from '../components/HalfInvite';
 import { Icon } from '../components/Icon';
 import { IngredientSentence } from '../components/IngredientSentence';
 import { PizzaStage } from '../components/PizzaStage';
@@ -20,9 +19,8 @@ import { preferredScrollBehavior, prefersReducedMotion } from '../state/motion';
 import {
   brotoSiblingOf, crustLabel, halvesParam, inviteParam, crustOf, draftFromSelection, draftSelection, firstEmpty, flavorPizzaCents, freeCrustOption, isFull,
   matchesFlavor, parsePizzaParam, pickFlavor, pizzaAccount, pizzaShape, presetCrust, priceBands, priciestHalf, removeHalf,
-  setHalfCount, shortIngredients, singleFlavorShape, sortedCrusts, spans, transferDraft, type BandKey, type PizzaDraft, type PizzaShape,
+  setHalfCount, shortIngredients, singleFlavorShape, sortedCrusts, transferDraft, type BandKey, type PizzaDraft, type PizzaShape,
 } from '../state/pizza-builder';
-import { shortCategoryName } from '../state/menu-view';
 import { useShopShell } from '../state/shop-shell';
 import { INVITE_ROUTE_CODE, INVITE_ROUTE_PREFIX, pathFor } from '../state/steps';
 import { t } from '../strings';
@@ -186,7 +184,6 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
    */
   const guest = Boolean(invite && seeded);
   const [guestState, setGuestState] = useState<'open' | 'sending' | 'sent' | 'expired' | 'failed'>('open');
-  const [inviteOpen, setInviteOpen] = useState(false);
   const [arrived, setArrived] = useState<string | null>(null);
   const timers = useRef<number[]>([]);
   useEffect(() => () => { for (const timer of timers.current) window.clearTimeout(timer); }, []);
@@ -220,17 +217,6 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
   const optionOf = (optionId: string | null) => shape.flavors.options.find((option) => option.id === optionId) ?? null;
   const chosen = draft.halves.map(optionOf);
   const sizeOption = shape.size?.options.find((option) => (draft.extras[option.id] ?? 0) > 0) ?? null;
-  const canInvite = !guest && !editing && target === 'big' && two && Boolean(draft.halves[0]) && !draft.halves[1];
-  const onAnswer = useCallback((secondOptionId: string) => {
-    const option = big.flavors.options.find((candidate) => candidate.id === secondOptionId && candidate.available);
-    setInviteOpen(false);
-    if (!option) return;
-    setDraft((current) => (current.halves.length === 2 && current.halves[0] && !current.halves[1] && current.halves[0] !== option.id ? { ...current, halves: [current.halves[0], option.id], slot: null } : current));
-    setArrived(option.name);
-  }, [big]);
-  const host = useHalfHost({ slug: shell.store!.slug, productId: big.item.id, firstOptionId: canInvite ? draft.halves[0] : null, listening: canInvite, onAnswer });
-  const inviteLink = host.invite ? `${window.location.origin}${pathFor(shell.store!.slug, { step: 'builder', param: `${INVITE_ROUTE_PREFIX}${host.invite.code}` })}` : null;
-  const openInvite = () => { setInviteOpen(true); if (host.status === 'idle' || host.status === 'failed') host.start(); };
   const sendHalf = () => {
     const [first, second] = draft.halves;
     if (!invite || !first || !second || guestState === 'sending') return;
@@ -298,15 +284,11 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
    * os dois montadores (o toque abre o outro produto). O nome do produto continua
    * no titulo para o leitor de tela.
    */
-  const kinds = (shell.categories ?? []).flatMap((category) => category.items.filter((entry) => entry.builderKind === 'HALF_AND_HALF').map((entry) => ({ entry, label: shortCategoryName(category.name).replace(/s$/i, '') })));
-  const kindSwitch = kinds.length >= 2 && kinds.length <= 3 && kinds.some(({ entry }) => entry.id === big.item.id)
-    ? <div className="shop-pz-kind" role="group" aria-label={tz.stage.kindLabel}>{kinds.map(({ entry, label }) => <button key={entry.id} type="button" aria-pressed={entry.id === big.item.id} disabled={locked} onClick={() => { if (entry.id !== big.item.id) shell.openProduct(entry); }}>{label}</button>)}</div>
-    : null;
-  const kindName = kinds.find(({ entry }) => entry.id === big.item.id)?.label.toLowerCase();
-  const header = (subtitle: string, ask = false) => <header className="shop-catalog__header shop-pz-head"><button type="button" className="shop-catalog__back" aria-label={tp.product.back} onClick={close}><Icon name="chevron-left" /></button><div><h1 data-step-title tabIndex={-1}>{guest ? tz.invite.guestTitle : ask && kindName ? tz.choose.kind(kindName) : tz.stage.title}<span className="shop-sr">: {shape.item.name}</span></h1><p>{guest ? tz.invite.guestSub(optionOf(draft.halves[0])?.name ?? '') : subtitle}</p></div>{guest || ask ? null : kindSwitch}</header>;
+  // O nome e o da CATEGORIA, como a loja escreveu: serve a qualquer cardapio, sem adivinhar singular.
+  const homeName = shell.categories?.find((category) => category.items.some((entry) => entry.id === big.item.id))?.name;
+  const header = (subtitle: ReactNode, ask = false) => <header className="shop-catalog__header shop-pz-head"><button type="button" className="shop-catalog__back" aria-label={tp.product.back} onClick={close}><Icon name="chevron-left" /></button><div><h1 data-step-title tabIndex={-1}>{guest ? tz.invite.guestTitle : ask && homeName ? homeName : tz.stage.title}<span className="shop-sr">: {shape.item.name}</span></h1>{guest ? <p>{tz.invite.guestSub(optionOf(draft.halves[0])?.name ?? '')}</p> : typeof subtitle === 'string' ? <p>{subtitle}</p> : subtitle}</div></header>;
   /** "4 fatias" / "8 fatias" da descricao do produto ("Pizza com 1 sabor e 4 fatias"). */
   const slicesOf = (of: PizzaShape | null) => { const found = /(\d+)\s*fatias/i.exec(of?.item.description ?? ''); return found ? <small>{tz.stage.slices(Number(found[1]))}</small> : null; };
-  const slicesText = (of: PizzaShape | null) => { const found = /(\d+)\s*fatias/i.exec(of?.item.description ?? ''); return found ? tz.stage.slices(Number(found[1])) : null; };
   const availableOf = (of: PizzaShape) => of.flavors.options.filter((option) => option.available);
   const fromCents = (of: PizzaShape) => {
     const prices = availableOf(of).map((option) => flavorPizzaCents(of, option, of === shape ? draft.extras : {}));
@@ -347,11 +329,10 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
   const infoSlot = two ? (draft.slot ?? firstEmpty(draft.halves) ?? 1) : 0;
 
   return <main id="conteudo-principal" className="shop-builder shop-pz" data-footer-flow={footerInFlow ? 'true' : undefined}>
-    {header(tz.stage.subtitle)}
+    {header(guest || setup || !(shape.size || small || shape.halves === 2) ? tz.stage.subtitle : <button type="button" className="shop-pz-setup" disabled={locked} onClick={() => setSetup(true)}>
+      <span>{[shape.size ? sizeOption?.name : small ? (target === 'small' ? tz.stage.small : tz.stage.large) : null, two ? tz.stage.half : tz.stage.one].filter(Boolean).join(' · ')}</span><em>{tz.stage.change}</em>
+    </button>)}
     <div className={`shop-pz-top${compact ? ' is-compact' : ''}`}>
-      {guest || setup || !(shape.size || small || shape.halves === 2) ? null : <button type="button" className="shop-pz-setup" disabled={locked} onClick={() => setSetup(true)}>
-        <span>{[shape.size ? sizeOption?.name : small ? (target === 'small' ? tz.stage.small : tz.stage.large) : null, shape.size ? null : slicesText(target === 'small' ? small : big), two ? tz.stage.half : tz.stage.one].filter(Boolean).join(' · ')}</span><em>{tz.stage.change}</em>
-      </button>}
       <div className="shop-pz-stage" style={flying ? { '--pz-drop-delay': 'var(--store-dur-hero)' } as CSSProperties : undefined}>
         <div className="shop-pz-stage__disc">
           <PizzaStage halves={chosen.map((option) => option ? { name: option.name, imageUrl: option.imageUrl ?? null } : null)} activeSlot={full ? null : draft.slot} crust={crustOf(account.crust?.name)} size={compact ? 80 : narrow ? 96 : 132} compact={compact} onSlot={setSlot} />
@@ -376,21 +357,18 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
               {option && !(guest && index === 0) ? <button type="button" className="shop-pz-slot__x" aria-label={tz.stage.remove(option.name)} disabled={locked} onClick={() => unpick(index)}><Icon name="close" /></button> : null}
             </div>;
           })}
-          {canInvite ? <button type="button" className={`shop-pz-call${host.status === 'ready' ? ' is-waiting' : ''}`} disabled={locked} onClick={openInvite}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><path d="M18 8v6M15 11h6" /></svg>
-            <span>{host.status === 'ready' ? tz.invite.waiting : setup ? tz.invite.call : tz.invite.callShort}</span>{host.status === 'ready' ? <i aria-hidden="true" /> : null}
-          </button> : null}</div>
+</div>
         </div>
         <p className="shop-pz-stage__rule" aria-live="polite">{rule}</p>
       </div>
       {extrasStates.length && !guest ? <div className="shop-pz-tabs" role="tablist" aria-label={tz.tabs.label} data-tab={tab}>
         <button type="button" role="tab" id={`${id}-tf`} aria-controls={`${id}-panel`} aria-selected={tab === 'flavors'} className={full ? 'is-ok' : undefined} onClick={() => goTab('flavors')}>
           <span className="shop-pz-tabs__k" aria-hidden="true">{full ? <Icon name="check" /> : 1}</span>
-          <span className="shop-pz-tabs__t">{tz.tabs.flavors}<small>{full ? chosen.map((option) => option?.name).join(' + ') : two ? tz.tabs.twoHalves : tz.tabs.oneFlavor}</small></span>
+          <span className="shop-pz-tabs__t">{tz.tabs.flavors}</span>
         </button>
         <button type="button" role="tab" id={`${id}-te`} aria-controls={`${id}-panel`} aria-selected={tab === 'extras'} className={extrasReady ? 'is-ok' : undefined} onClick={() => goTab('extras')}>
           <span className="shop-pz-tabs__k" aria-hidden="true">{extrasReady ? <Icon name="check" /> : 2}</span>
-          <span className="shop-pz-tabs__t">{extrasTitle}<small>{account.crust ? crustLabel(account.crust.name, tz.crust.none) : extrasReady ? tz.tabs.optional : tz.tabs.choose}</small></span>
+          <span className="shop-pz-tabs__t">{extrasTitle}</span>
         </button>
       </div> : null}
     </div>
@@ -435,7 +413,6 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
         : <p className="shop-pz-hint" aria-live="polite">{full && ready ? (tab === 'flavors' && extrasStates.length ? tz.cta.checkCrust : tz.cta.ready) : ''}</p>}
     </footer>}
 
-    {inviteOpen && canInvite ? <HalfInviteSheet host={host} link={inviteLink} firstName={chosen[0]?.name ?? ''} storeName={shell.store!.name} onClose={() => setInviteOpen(false)} /> : null}
     {infoOption ? <Sheet title={infoOption.name} subtitle={tz.sheet.price(format(flavorPizzaCents(shape, infoOption, draft.extras)), sizeName || tz.account.large)} onClose={() => setInfo(null)}
       footer={draft.halves.includes(infoOption.id) ? undefined : <button type="button" className="shop-btn shop-btn--primary shop-conf__cta shop-pz-cta" disabled={!infoOption.available || locked} onClick={() => { setInfo(null); pick(infoOption, null); }}>
         <span>{!infoOption.available ? tz.sheet.soldOut : two ? tz.sheet.putIn(infoSlot ? tz.stage.secondHalf : tz.stage.firstHalf) : tz.sheet.pick}</span>
@@ -475,7 +452,7 @@ function FlavorList({ shape, draft, query, onQuery, showOff, onShowOff, format, 
       <input type="search" value={query} placeholder={tz.list.search(options.filter((option) => option.available).length)} aria-label={tz.list.searchLabel} autoComplete="off" onChange={(event) => onQuery(event.currentTarget.value)} />
     </label>
     {bands.length ? bands.map((band) => <section key={band.key} className="shop-pz-band" aria-label={bandTitle(band.key)}>
-      <h3>{bandTitle(band.key)}<small>{tz.list.count(band.entries.length)} · {band.minCents === band.maxCents ? format(band.minCents) : tz.list.range(format(band.minCents), format(band.maxCents))}</small></h3>
+      <h3>{bandTitle(band.key)}<small>{band.minCents === band.maxCents ? format(band.minCents) : tz.list.range(format(band.minCents), format(band.maxCents))}</small></h3>
       <div className="shop-pz-rows">{band.entries.map((entry) => row(entry.value, entry.cents))}</div>
     </section>) : !off.length ? <p className="shop-pz-empty" role="status">{tz.list.none(query.trim())}</p> : null}
     {off.length ? <>
@@ -491,12 +468,11 @@ function CrustCards({ shape, draft, format, locked, onChange }: {
 }) {
   const group = shape.crust!;
   const list = sortedCrusts(group);
-  const sizes = spans(list.length, 3);
   return <>
     {freeCrustOption(group) ? <p className="shop-pz-hint is-lead">{tz.crust.hint}</p> : null}
-    <div className="shop-pz-crusts" role="group" aria-label={group.name}>{list.map((option, index) => {
+    <div className="shop-pz-crusts" role="group" aria-label={group.name}>{list.map((option) => {
       const selected = (draft.extras[option.id] ?? 0) > 0;
-      return <button key={option.id} type="button" className="shop-pz-crust" style={{ gridColumn: `span ${sizes[index]}` }} aria-pressed={selected} disabled={!option.available || locked}
+      return <button key={option.id} type="button" className="shop-pz-crust" aria-pressed={selected} disabled={!option.available || locked}
         onClick={() => { if (!(selected && group.required)) onChange(toggleOption(draft.extras, group, option.id, 'single')); }}>
         <span className="shop-pz-crust__sw" data-crust={crustOf(option.name)} aria-hidden="true">{option.imageUrl ? <img src={option.imageUrl} alt="" loading="lazy" /> : null}</span>
         <b>{crustLabel(option.name, tz.crust.none)}</b>
