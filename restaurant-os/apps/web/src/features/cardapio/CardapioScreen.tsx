@@ -1,5 +1,5 @@
-import { ArrowLeft, Flame, Layers, Package, Pizza, SlidersHorizontal, Sparkles, Store, Undo2 } from "lucide-react";
-import { Suspense, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
+import { ArrowLeft, Flame, Layers, Package, Pizza, Search, SlidersHorizontal, Sparkles, Store, Undo2 } from "lucide-react";
+import { Suspense, useCallback, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 import type { Product } from "../../lib/api";
 import { useTranslation } from "react-i18next";
 import { MAIN_STORE_ID } from "../../lib/brand-lens";
@@ -9,7 +9,10 @@ import { MenuNavigationGuard } from "../../components/menu/MenuNavigationGuard";
 import { useMenuNavigation } from "../../components/menu/menu-navigation";
 import { RemoteDataGroup } from "../../components/remote-data/RemoteDataGroup";
 import { requestWorkspaceNavigation } from "../../ui/workspace-navigation";
+import { CommandPaletteLazy } from "./busca/busca-entry";
 import { setCardapioExperience } from "./cardapio-preference";
+import { isMacPlatform, useCommandKeys } from "./hooks/use-command-keys";
+import type { PaletteCommand } from "./model/busca";
 import { ProductPageLazy } from "./editor/editor-entry";
 import { useBulkActions } from "./hooks/use-bulk-actions";
 import type { EditorTarget } from "./hooks/use-product-editor";
@@ -47,6 +50,9 @@ export type CardapioScreenProps = {
   realtimeActive: boolean;
   onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
 };
+
+/** Para onde a tela leva (Hoje, Categorias, a busca); `seq` refaz o lugar com os filtros novos. */
+type ScreenGo = GoOptions & { categoryId?: string; familyKey?: string; flavorQuery?: string; seq?: number };
 
 const ICONS: Record<Place, ComponentType<{ "aria-hidden"?: boolean | "true" }>> = {
   hoje: Sparkles,
@@ -89,7 +95,10 @@ function CardapioBody({
   const catalog = useCatalogActions({ token, canManage, history: history.store });
   const [undoBy, setUndoBy] = useState<"one" | "bulk" | "catalog">("one");
   const [editor, setEditor] = useState<(EditorTarget & { categoryId: string }) | null>(null);
-  const [goOptions, setGoOptions] = useState<GoOptions & { categoryId?: string }>({});
+  const [goOptions, setGoOptions] = useState<ScreenGo>({});
+  const [palette, setPalette] = useState(false);
+  const togglePalette = useCallback(() => setPalette((open) => !open), []);
+  useCommandKeys(rootRef, togglePalette);
   const leaveRef = useRef<((go: () => void) => void) | null>(null);
   const last = history.last;
   const undoEntry = (entry: HistoryEntry) => {
@@ -112,9 +121,10 @@ function CardapioBody({
   const undoMany = Boolean(last && undoesInMany(last));
   const notice = undoBy === "bulk" ? bulk.undoNotice : undoBy === "catalog" ? catalog.undoNotice : actions.undoNotice;
   const { counts, lens, products, views } = data;
+  const mac = isMacPlatform(typeof navigator === "undefined" ? undefined : navigator);
   const indicatorRef = useNavIndicator(navRef, `${place}|${PLACES.map((key) => counts[key]).join(",")}`);
 
-  const go = (next: Place, options: GoOptions & { categoryId?: string } = {}) => {
+  const go = (next: Place, options: ScreenGo = {}) => {
     if (next === place && !editor) return;
     const move = () => {
       setEditor(null);
@@ -136,6 +146,46 @@ function CardapioBody({
   };
   const newProduct = (categoryId: string | null) =>
     setEditor({ productId: null, values: null, categoryId: categoryId ?? (inBrand ? (data.categories[0]?.id ?? "") : "") });
+  // Navegar pela busca respeita o aviso de rascunho (pagina do produto ou o guarda do Cardapio).
+  const guarded = (move: () => void) => {
+    if (editor && leaveRef.current) leaveRef.current(move);
+    else navigate(move);
+  };
+  const runCommand = (command: PaletteCommand) => {
+    const seq = Date.now();
+    const find = (id: string) => products.find((product) => product.id === id) ?? null;
+    if (command.kind === "go") go(command.place);
+    else if (command.kind === "undo") undoLast();
+    else if (command.kind === "new-product")
+      guarded(() => {
+        setGoOptions({ seq });
+        setPlace("produtos");
+        setEditor({ productId: null, values: null, categoryId: inBrand ? (data.categories[0]?.id ?? "") : "" });
+      });
+    else if (command.kind === "product") {
+      const product = find(command.productId);
+      if (product)
+        guarded(() => {
+          setGoOptions({ seq });
+          setPlace("produtos");
+          setEditor({ productId: product.id, values: product, categoryId: "" });
+        });
+    } else if (command.kind === "pause" || command.kind === "resume") {
+      const product = find(command.productId);
+      if (product) void actions.setAvailability(product, command.kind === "resume");
+    } else if (command.kind === "category")
+      guarded(() => {
+        setEditor(null);
+        setGoOptions({ categoryId: command.categoryId, seq });
+        setPlace("produtos");
+      });
+    else
+      guarded(() => {
+        setEditor(null);
+        setGoOptions({ familyKey: command.familyKey, flavorQuery: command.name, seq });
+        setPlace("pizza");
+      });
+  };
   const onNavKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = placeByKey(place, event.key);
     if (!next) return;
@@ -166,6 +216,20 @@ function CardapioBody({
               </p>
             )}
           </div>
+          <button
+            type="button"
+            className="cdp-btn cdp-kbtn"
+            aria-haspopup="dialog"
+            aria-expanded={palette}
+            aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
+            onClick={() => setPalette(true)}
+          >
+            <Search aria-hidden="true" />
+            {t("cardapio.busca.button")}
+            <kbd className="cdp-kbd" aria-hidden="true">
+              {t(mac ? "cardapio.busca.keyMac" : "cardapio.busca.keyCtrl")}
+            </kbd>
+          </button>
           {actions.enabled && (
             <div className="cdp-undo">
               <button
@@ -270,6 +334,9 @@ function CardapioBody({
           ) : place === "pizza" ? (
             <Suspense fallback={null}>
               <PizzaPlaceLazy
+                key={goOptions.seq ?? 0}
+                initialFamilyKey={goOptions.familyKey ?? null}
+                initialQuery={goOptions.flavorQuery ?? ""}
                 token={token}
                 data={data}
                 actions={actions.enabled ? actions : null}
@@ -290,6 +357,7 @@ function CardapioBody({
           ) : place === "produtos" ? (
             <>
               <ProdutosPlace
+                key={goOptions.seq ?? 0}
                 data={data}
                 actions={actions.enabled ? actions : null}
                 bulk={bulk.enabled ? bulk : null}
@@ -324,6 +392,17 @@ function CardapioBody({
           ) : null}
         </div>
       </RemoteDataGroup>
+      {palette && (
+        <Suspense fallback={null}>
+          <CommandPaletteLazy
+            data={data}
+            canManage={actions.enabled}
+            undoTitle={last && lastLabel && bulk.busy === null ? t(lastLabel.key, lastLabel.params) : null}
+            onRun={runCommand}
+            onClose={() => setPalette(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

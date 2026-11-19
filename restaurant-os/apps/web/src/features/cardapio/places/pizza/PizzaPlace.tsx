@@ -47,11 +47,23 @@ export type PizzaPlaceProps = {
   catalog: CatalogActions | null;
   onOpenProduct?: (product: Product) => void;
   onGoComplementos: (groupId?: string) => void;
+  /** Vindo da busca universal: a linha de sabores e a busca ja preenchidas. */
+  initialFamilyKey?: string | null;
+  initialQuery?: string;
 };
 
 type Reajuste = { columnIndex: number; label: string };
 
-export default function PizzaPlace({ token, data, actions, catalog, onOpenProduct, onGoComplementos }: PizzaPlaceProps) {
+export default function PizzaPlace({
+  token,
+  data,
+  actions,
+  catalog,
+  onOpenProduct,
+  onGoComplementos,
+  initialFamilyKey = null,
+  initialQuery = "",
+}: PizzaPlaceProps) {
   const { t } = useTranslation();
   const { products, groupsById } = data;
   const families = useMemo(() => flavorFamilies(products, groupsById), [products, groupsById]);
@@ -69,10 +81,10 @@ export default function PizzaPlace({ token, data, actions, catalog, onOpenProduc
       }),
     );
   }, [families, data.lens.brands]);
-  const [familyKey, setFamilyKey] = useState<string | null>(null);
+  const [familyKey, setFamilyKey] = useState<string | null>(initialFamilyKey);
   const family = families.find((item) => item.key === familyKey) ?? families[0] ?? null;
   const [halves, setHalves] = useState<readonly string[]>([]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [reajuste, setReajuste] = useState<Reajuste | null>(null);
   const [rowError, setRowError] = useState<{ key: string; text: string } | null>(null);
   const manage = Boolean(catalog?.enabled);

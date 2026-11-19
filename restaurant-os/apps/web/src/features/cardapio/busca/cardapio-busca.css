@@ -1,0 +1,201 @@
+/*
+ * A BUSCA UNIVERSAL (pedaco proprio). Fica num portal fora de `.cdp`: repete
+ * a altura unica de controle e a fonte da tela. Cores, raios, sombras,
+ * tempos e curvas so pelos tokens da casa (--ros-*). A entrada so anima
+ * quando a classe `is-in` liga (no quadro seguinte): sem ela, tudo visivel.
+ */
+
+.cdp-kov {
+  --cdp-control: 3rem;
+  position: fixed;
+  inset: 0;
+  z-index: var(--ros-z-modal);
+  display: grid;
+  place-items: start center;
+  padding: min(14vh, 7.5rem) var(--ros-space-4) var(--ros-space-4);
+  background: var(--ros-overlay);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+}
+
+.cdp-kov button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cdp-kp {
+  width: min(42.5rem, 100%);
+  max-height: min(70vh, 40rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-xl);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg);
+}
+
+.cdp-kp:focus {
+  outline: 0;
+}
+
+.cdp-kin {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-4);
+  padding: var(--ros-space-2) var(--ros-space-6);
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.cdp-kin svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  color: var(--ros-text-muted);
+}
+
+.cdp-kin input {
+  flex: 1;
+  min-width: 0;
+  height: var(--cdp-control);
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font-size: 1.1875rem;
+  outline: 0;
+}
+
+.cdp-kl {
+  overflow-y: auto;
+  padding: var(--ros-space-2);
+}
+
+.cdp-kh {
+  margin: var(--ros-space-3) var(--ros-space-4) var(--ros-space-1);
+  font: 700 0.8125rem/1.3 var(--ros-font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.cdp-ko {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-4);
+  width: 100%;
+  min-height: var(--cdp-control);
+  padding: var(--ros-space-2) var(--ros-space-4);
+  border: 0;
+  border-radius: var(--ros-radius-md);
+  background: transparent;
+  text-align: left;
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-ko:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-ko[aria-selected="true"] {
+  background: var(--ros-brand-soft);
+}
+
+.cdp-ko .cdp-ph {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+}
+
+.cdp-ko-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  overflow-wrap: anywhere;
+}
+
+.cdp-ko-t b {
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.cdp-ko-t small {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+/* .cdp-kbd mora em cardapio.css (o botao do topo usa tambem) */
+
+.cdp-knone {
+  margin: 0;
+  padding: var(--ros-space-6);
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.cdp-kf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-5);
+  padding: var(--ros-space-3) var(--ros-space-6);
+  border-top: 1px solid var(--ros-border);
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.cdp-kf span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+
+.cdp-kov.is-in {
+  animation: cdp-kov-in var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-kov.is-in .cdp-kp {
+  animation: cdp-kp-in var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+@keyframes cdp-kov-in {
+  from {
+    background: transparent;
+  }
+}
+
+@keyframes cdp-kp-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(-0.75rem) scale(0.96);
+  }
+}
+
+@media (max-width: 30rem) {
+  .cdp-kov {
+    padding-top: var(--ros-space-4);
+  }
+
+  .cdp-kin,
+  .cdp-kf {
+    padding-inline: var(--ros-space-4);
+  }
+
+  .cdp-kf {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-kov.is-in,
+  .cdp-kov.is-in .cdp-kp {
+    animation: none;
+  }
+
+  .cdp-ko {
+    transition: none;
+  }
+}

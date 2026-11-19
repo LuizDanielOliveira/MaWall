@@ -127,6 +127,33 @@
   flex: none;
 }
 
+/* busca universal: o botao do topo e a tecla (a paleta mora no proprio pedaco) */
+.cdp-kbtn {
+  font-weight: 600;
+  color: var(--ros-text-muted);
+  gap: var(--ros-space-3);
+}
+
+.cdp-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0 var(--ros-space-2);
+  border: 1px solid var(--ros-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font: 700 0.8125rem/1 var(--ros-font-ui);
+  flex: none;
+}
+
+.cdp-kbd svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 .cdp-lens span {
   color: var(--ros-text-muted);
   font-weight: 600;
