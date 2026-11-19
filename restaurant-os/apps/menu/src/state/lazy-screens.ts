@@ -80,6 +80,8 @@ export const BranchSwitcher = recoverableLazy(
 export const ProductScreen = recoverableLazy(() => import("../screens/ProductScreen"), (module) => module.ProductScreen, "ProductScreen");
 export const BuilderScreen = recoverableLazy(() => import("../screens/BuilderScreen"), (module) => module.BuilderScreen, "BuilderScreen");
 export const GiftStrip = recoverableLazy(() => import("../components/GiftStrip"), (module) => module.GiftStrip, "GiftStrip");
+export const PartySuggest = recoverableLazy(() => import("../components/PartySuggest"), (module) => module.PartySuggest, "PartySuggest");
+export const RankRail = recoverableLazy(() => import("../components/RankRail"), (module) => module.RankRail, "RankRail");
 export const ReorderCard = recoverableLazy(() => import("../components/ReorderCard"), (module) => module.ReorderCard, "ReorderCard");
 export const SearchScreen = recoverableLazy(() => import("../screens/SearchScreen"), (module) => module.SearchScreen, "SearchScreen");
 export const BrandSheet = recoverableLazy(() => import("../components/BrandSheet"), (module) => module.BrandSheet, "BrandSheet");

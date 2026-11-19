@@ -366,8 +366,29 @@ export const PIZZA_PARAM_SEPARATOR = '~';
 export function flavorParam(itemId: string, optionId: string): string {
   return `${itemId}${PIZZA_PARAM_SEPARATOR}${optionId}`;
 }
-export function parsePizzaParam(param: string | null | undefined): { itemId?: string; optionId?: string } {
+/**
+ * O TERCEIRO PEDACO E DO "MEIO A MEIO A DOIS" (prototipo v7, 19/11/2026):
+ *
+ *  - `<produto>~<sabor1>~c.<CODIGO>`: o convite. Quem abre escolhe a 2a metade e
+ *    a resposta volta para quem esta pedindo (`api-half-invite.ts`);
+ *  - `<produto>~<sabor1>~<sabor2>`: a pizza ja com as duas metades — o link que
+ *    a pessoa convidada pode mandar de volta pelo WhatsApp, sem servidor.
+ */
+export const INVITE_PARAM_PREFIX = 'c.';
+export function inviteParam(itemId: string, optionId: string, code: string): string {
+  return `${flavorParam(itemId, optionId)}${PIZZA_PARAM_SEPARATOR}${INVITE_PARAM_PREFIX}${code}`;
+}
+export function halvesParam(itemId: string, firstId: string, secondId: string): string {
+  return `${flavorParam(itemId, firstId)}${PIZZA_PARAM_SEPARATOR}${secondId}`;
+}
+export function parsePizzaParam(param: string | null | undefined): { itemId?: string; optionId?: string; secondId?: string; invite?: string } {
   if (!param) return {};
-  const [itemId, optionId] = param.split(PIZZA_PARAM_SEPARATOR);
-  return { itemId: itemId || undefined, optionId: optionId || undefined };
+  const [itemId, optionId, third] = param.split(PIZZA_PARAM_SEPARATOR);
+  const invite = third?.startsWith(INVITE_PARAM_PREFIX) ? third.slice(INVITE_PARAM_PREFIX.length) : '';
+  return {
+    itemId: itemId || undefined,
+    optionId: optionId || undefined,
+    secondId: optionId && third && !invite ? third : undefined,
+    invite: optionId && /^[2-9A-HJ-NP-Z]{8}$/.test(invite) ? invite : undefined,
+  };
 }

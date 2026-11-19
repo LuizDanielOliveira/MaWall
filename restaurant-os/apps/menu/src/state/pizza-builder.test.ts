@@ -16,6 +16,8 @@ import {
   isFull,
   kitchenNote,
   matchesFlavor,
+  halvesParam,
+  inviteParam,
   parsePizzaParam,
   pickFlavor,
   pizzaAccount,
@@ -295,8 +297,13 @@ test('grade harmonica: nunca sobra 1 ou 2 sozinhos na ultima linha', () => {
 
 test('o endereco da pizza: produto~sabor, ida e volta', () => {
   assert.equal(flavorParam('p-grande', 'o-cala'), 'p-grande~o-cala');
-  assert.deepEqual(parsePizzaParam('p-grande~o-cala'), { itemId: 'p-grande', optionId: 'o-cala' });
-  assert.deepEqual(parsePizzaParam('p-grande'), { itemId: 'p-grande', optionId: undefined });
+  assert.deepEqual(parsePizzaParam('p-grande~o-cala'), { itemId: 'p-grande', optionId: 'o-cala', secondId: undefined, invite: undefined });
+  assert.deepEqual(parsePizzaParam('p-grande'), { itemId: 'p-grande', optionId: undefined, secondId: undefined, invite: undefined });
+  // v7, meio a meio a dois: o 3o pedaco e o convite (c.CODIGO) ou a 2a metade ja escolhida.
+  assert.deepEqual(parsePizzaParam(inviteParam('p-grande', 'o-cala', 'K7Q2MXB4')), { itemId: 'p-grande', optionId: 'o-cala', secondId: undefined, invite: 'K7Q2MXB4' });
+  assert.deepEqual(parsePizzaParam(halvesParam('p-grande', 'o-cala', 'o-port')), { itemId: 'p-grande', optionId: 'o-cala', secondId: 'o-port', invite: undefined });
+  // Codigo fora do formato nao vira convite nem 2a metade.
+  assert.deepEqual(parsePizzaParam('p-grande~o-cala~c.abc'), { itemId: 'p-grande', optionId: 'o-cala', secondId: undefined, invite: undefined });
   assert.deepEqual(parsePizzaParam(undefined), {});
   assert.equal(encodeURIComponent(flavorParam('a', 'b')), 'a~b');
 });

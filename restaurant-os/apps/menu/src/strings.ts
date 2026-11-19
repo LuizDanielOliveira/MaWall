@@ -508,7 +508,8 @@ export const t = {
     voucherPlaced: "Vale-refeição",
     // Pergunta pelo VALOR, não pelo troco: o cliente sabe com quanto vai pagar,
     // a conta é nossa.
-    changeFor: "Troco para quanto?",
+    changeFor: "Troco para",
+    changeOther: "Vou pagar com quanto?",
     // Mostrar o troco calculado tira a dúvida antes de o entregador sair.
 
     // Cada forma diz ONDE e QUANDO se paga. Sem isso, "Pix na entrega" parece
@@ -577,10 +578,10 @@ export const t = {
     needsChange: "Precisa de troco?",
     exactAmount: "Não preciso",
     exactOnly: "Sem troco aqui: separe o valor certinho.",
-    needChange: "Sim, preciso",
+    needChange: "Outro valor",
     exactConfirm: "Levo o valor certinho",
     changePlaceholder: "Ex.: 50,00",
-    changeBack: (troco: string) => `Troco de ${troco}.`,
+    changeBackLead: "Troco de", changeBackTail: ". A loja separa antes de sair.",
     changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,
     changeInvalid: "Informe com quanto você vai pagar. Ex.: 50,00",
     changeRequired: "Escolha se precisa de troco.",

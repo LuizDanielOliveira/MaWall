@@ -596,6 +596,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/branches | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/coupons | PUBLIC | PublicStoreGuard',
+  // Loja publica 2.0 (prototipo v7, 19/11/2026): o meio a meio a dois. Posse
+  // do codigo de 8 letras (30 min, chave presa a tenant e filial no Redis).
+  'GET /public/v1/s/:storeSlug/half-invites/:code | PUBLIC | PublicStoreGuard',
   // Loja App v5 / B2 — leituras da conta do cliente (perfil, um endereco
   // inteiro, "meus pedidos" pelo vinculo da conta e nunca pelo telefone).
   'GET /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
@@ -1189,6 +1192,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /public/v1/s/:storeSlug/auth/session/logout | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/session/refresh | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
+  'POST /public/v1/s/:storeSlug/half-invites | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/marketing-attribution | PUBLIC | PublicStoreGuard',
   // Resgate do clube (B3): o Bearer do CLIENTE (`StoreCustomerGuard`, B2) e o
   // teto por conta por cima do `PublicStoreGuard`; CAS de saldo no servico.
@@ -1283,6 +1287,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /products/:id/modifier-groups | product.manage',
   'PUT /products/:id/recipe | inventory.manage',
   'PUT /products/reorder | product.manage',
+  'PUT /public/v1/s/:storeSlug/half-invites/:code | PUBLIC | PublicStoreGuard',
   // Loja App v5 / B2 — escritas da conta do cliente (perfil, novo endereco
   // copiado do token de cotacao assinado); uso unico por Idempotency-Key.
   'PUT /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',

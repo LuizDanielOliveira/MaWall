@@ -15,7 +15,7 @@ import { Icon } from "../components/Icon";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { MenuSearch } from "../components/MenuSearch";
 import { MobileOrderBar } from "../components/BagBar";
-import { OrderPanel, SearchScreen } from "../state/lazy-screens";
+import { OrderPanel, PartySuggest, RankRail, SearchScreen } from "../state/lazy-screens";
 import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
@@ -292,6 +292,14 @@ export function MenuScreen({
   // o campo contava so os produtos e dizia "nenhum item" com 16 sabores na tela.
   const resultCount = query ? null : refined ? countItems(sections) : null;
   /*
+   * "MAIS PEDIDOS HOJE" SAI DA LISTA DE SECOES (prototipo v7): vira o trilho
+   * numerado ANTES da barra de categorias. A barra, o espiao de rolagem e a
+   * grade passam a ler `listed` (as secoes sem ele); busca e filtros nunca
+   * tiveram a colecao, entao ali as duas listas sao a mesma.
+   */
+  const popular = sections.find((section) => section.id === POPULAR_SECTION_ID);
+  const listed = useMemo(() => (popular ? sections.filter((section) => section !== popular) : sections), [sections, popular]);
+  /*
    * O TRILHO DE SABORES de cada categoria com pizza montavel (prototipo v6):
    * o produto do montador e o par broto saem da grade e viram o trilho.
    */
@@ -376,14 +384,14 @@ export function MenuScreen({
   // da linha de leitura" — um observer responde outra pergunta (quanto esta
   // visivel) e destaca a errada em secoes curtas.
   useEffect(() => {
-    if (sections.length === 0) return;
+    if (listed.length === 0) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
       // Mudo enquanto uma rolagem programada viaja. Quem devolve a voz e o
       // timer de assentamento — que zera a bandeira ANTES de medir.
       if (spySuppressed.current) return;
-      const positions = sections
+      const positions = listed
         .map((section) => {
           const node = sectionRefs.current.get(section.id);
           if (!node) return null;
@@ -420,7 +428,7 @@ export function MenuScreen({
       window.clearTimeout(spySettleTimer.current);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [sections]);
+  }, [listed]);
 
   // A entrada escalonada expira sozinha. Remover a classe depois que os
   // keyframes acabaram nao salta nada (eles terminam no estado natural), e
@@ -441,7 +449,7 @@ export function MenuScreen({
   const categoryControls = (
 <div className="shop-catrow">
           <CategoryNav
-            sections={sections}
+            sections={listed}
             activeId={active}
             onPick={(id) => {
               const node = sectionRefs.current.get(id);
@@ -518,7 +526,9 @@ export function MenuScreen({
         {/* "Oi de novo" logo abaixo do cartao de receber (prototipo v6):
             quem volta decide antes de rolar as historias. */}
         {!query && recentOrder ? <div className="shop-home-recent">{recentOrder}</div> : null}
+        {!query && !refined && canOrder && store.variants?.home !== "PROMO" ? <Suspense fallback={null}><PartySuggest categories={categories} store={store} onPick={onPick} /></Suspense> : null}
         {!query ? afterMode : null}
+        {popular ? <Suspense fallback={null}><RankRail section={popular} store={store} disabled={!canOrder} onPick={onPick} /></Suspense> : null}
         {wide ? null : (
           <>
             {/* No celular a busca e a LUPA da capa (prototipo v6): o campo so volta
@@ -642,7 +652,7 @@ export function MenuScreen({
             }}
           />
         ) : (
-          sections.map((section, sectionIndex) => {
+          listed.map((section, sectionIndex) => {
             // Trilho so com sabor a venda; sem nenhum, os produtos voltam a ser cartoes.
             const sectionRails = refined ? undefined : rails.get(section.id)?.filter((rail) => rail.flavors.some((flavor) => flavor.available));
             const railIds = new Set(sectionRails?.flatMap((rail) => [rail.builder.id, rail.broto?.id ?? ""]));
@@ -707,7 +717,7 @@ export function MenuScreen({
                   onOpenBuilder={onPick}
                 />
               ))}
-              {cards.length ? <div className={!query && store.variants?.home !== "PROMO" && sectionIndex === sections.findIndex((entry) => entry.featured || entry.id === POPULAR_SECTION_ID) ? "shop-grid shop-grid--rail" : "shop-grid"}>
+              {cards.length ? <div className={!query && store.variants?.home !== "PROMO" && sectionIndex === listed.findIndex((entry) => entry.featured) ? "shop-grid shop-grid--rail" : "shop-grid"}>
                 {cards.map((item) => (
                   <ProductCard
                     key={item.id}

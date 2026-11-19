@@ -940,7 +940,9 @@ test("catalog badges follow the real basket through repeated adds, configured li
     assert.equal(basket.count, quantity);
     assert.equal(basket.subtotalCents, quantity * product.priceCents);
     const copies = app.element.querySelectorAll('[data-product-id="p1"]').length;
-    assert.equal(copies, 2, "the featured and category cards must both be present");
+    // v7 (19/11/2026): "Mais pedidos" virou o trilho numerado (atalho, sem selo de sacola);
+    // o cartao da categoria e o unico cartao do produto e carrega a quantidade real.
+    assert.equal(copies, 1, "the category card carries the basket badge; the ranking rail is a shortcut");
     assert.deepEqual(badges(), quantity ? Array(copies).fill(`${quantity} na sacola`) : []);
   };
   try {

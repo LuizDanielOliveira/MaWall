@@ -60,6 +60,10 @@ const SEGMENT: Record<Exclude<Step, 'menu'>, string> = {
  */
 const SLUG = /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])(\/.*)?$/;
 
+/** O parametro do montador que carrega so o codigo do convite (`c.<CODIGO>`). */
+export const INVITE_ROUTE_PREFIX = 'c.';
+export const INVITE_ROUTE_CODE = /^c\.[2-9A-HJ-NP-Z]{8}$/;
+
 /** O token do acompanhamento e opaco e hexadecimal; o resto nao e rota. */
 const TOKEN = /^\/p\/([A-Za-z0-9_-]{16,128})\/?$/;
 
@@ -84,6 +88,14 @@ export function routeFromPath(pathname: string): Route {
     return { step: 'done', token: original?.[1] ?? tracked[1] };
   }
 
+  /*
+   * O CONVITE DO "MEIO A MEIO A DOIS" (prototipo v7): `/pedir/:slug/m/:codigo`.
+   * Curto de proposito — e o link que vai pelo WhatsApp. Ele abre o montador
+   * com o parametro `c.<CODIGO>`; a pizza e a 1a metade vem do servidor.
+   */
+  const invited = /^\/m\/([2-9a-hj-np-z]{8})$/.exec(rest);
+  if (invited) return { step: 'builder', param: `${INVITE_ROUTE_PREFIX}${invited[1].toUpperCase()}` };
+
   const parameterized = /^\/(produto|montar|sabor)\/([^/]+)$/.exec(rest);
   if (parameterized) {
     const original = pathname.replace(/\/+$/, '').split('/').at(-1)!;
@@ -107,6 +119,7 @@ export function pathFor(slug: string, route: Route): string {
   const base = `/pedir/${slug}`;
   if (route.token) return `${base}/p/${route.token}`;
   if (route.step === 'menu') return base;
+  if (route.step === 'builder' && route.param && INVITE_ROUTE_CODE.test(route.param)) return `${base}/m/${route.param.slice(INVITE_ROUTE_PREFIX.length)}`;
   if (route.step === 'product' || route.step === 'builder' || route.step === 'flavor')
     return route.param ? `${base}/${SEGMENT[route.step]}/${encodeURIComponent(route.param)}` : base;
   return `${base}/${SEGMENT[route.step]}`;

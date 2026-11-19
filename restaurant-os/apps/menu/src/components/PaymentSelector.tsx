@@ -224,7 +224,9 @@ export function CashChangeField({
    * (checkout-continuity.behavior.test.ts).
    */
   const noChange = maxChangeCents === 0;
-  const quick = changeSuggestions(totalCents, maxChangeCents);
+  // Duas notas, como no prototipo v7: com "Nao preciso" e "Outro valor" sao quatro
+  // respostas, numa grade 2 x 2 — nenhuma sobra sozinha numa linha.
+  const quick = changeSuggestions(totalCents, maxChangeCents).slice(0, 2);
   // O erro so depois de o cliente digitar: logo apos "Sim, preciso" o campo
   // esta vazio de proposito, e pintar de vermelho ali era gritar por nada. O
   // envio continua barrado pela mesma regra (validateChange) ate ele responder.
@@ -235,13 +237,24 @@ export function CashChangeField({
       maximumFractionDigits: 2,
     }).format(value / 100);
 
+  /*
+   * O TROCO NUMA LINHA SO (prototipo v7, 19/11/2026): "Nao preciso", as notas que
+   * COBREM o total (uma nota de R$ 50 num pedido de R$ 60,90 nem aparece) e
+   * "Outro valor", que abre o campo. Um toque na nota ja diz o troco embaixo:
+   * "Troco de R$ 39,10. A loja separa antes de sair." Antes eram dois passos
+   * (sim/nao, depois o valor). As respostas continuam sendo radios nativos.
+   */
+  const onQuick = quick.find((value) => value === cents);
+  const custom = needsChange === true && onQuick === undefined;
+  const short = (value: number) => money(value, { currency, locale }).replace(/[.,]00$/, '');
+
   return (
     <fieldset className="shop-change" disabled={disabled}>
-      <legend className="shop-field__label">{t.payment.needsChange}</legend>
+      <legend className="shop-field__label">{noChange ? t.payment.needsChange : t.payment.changeFor}</legend>
       {noChange ? (
         <p className="shop-field__hint shop-change__only">{t.payment.exactOnly}</p>
       ) : null}
-      <div className="shop-change__choice">
+      <div className="shop-change__choice shop-change__choice--notes" data-count={noChange ? 1 : quick.length + 2}>
         <label className={needsChange === false ? 'is-on' : ''}>
           <input
             type="radio"
@@ -251,21 +264,32 @@ export function CashChangeField({
           />
           <span>{noChange ? t.payment.exactConfirm : t.payment.exactAmount}</span>
         </label>
-        {noChange ? null : <label className={needsChange === true ? 'is-on' : ''}>
+        {noChange ? null : quick.map((value) => (
+          <label key={value} className={needsChange === true && onQuick === value ? 'is-on' : ''}>
+            <input
+              type="radio"
+              name="cash-change"
+              checked={needsChange === true && onQuick === value}
+              onChange={() => { onNeedsChange(true); onTendered(asInput(value)); }}
+            />
+            <span>{short(value)}</span>
+          </label>
+        ))}
+        {noChange ? null : <label className={custom ? 'is-on' : ''}>
           <input
             type="radio"
             name="cash-change"
-            checked={needsChange === true}
-            onChange={() => onNeedsChange(true)}
+            checked={custom}
+            onChange={() => { onNeedsChange(true); onTendered(''); }}
           />
           <span>{t.payment.needChange}</span>
         </label>}
       </div>
 
-      {needsChange && !noChange ? (
+      {custom && !noChange ? (
         <div className="shop-change__amount">
           <label className="shop-field">
-            <span className="shop-field__label">{t.payment.changeFor}</span>
+            <span className="shop-field__label">{t.payment.changeOther}</span>
             <input
               inputMode="decimal"
               value={tendered}
@@ -276,39 +300,22 @@ export function CashChangeField({
               aria-describedby={shownError ? 'change-error' : 'change-hint'}
             />
           </label>
-          {quick.length ? (
-            <div className="shop-change__quick" role="group" aria-label={t.payment.changeFor}>
-              {quick.map((value) => {
-                const label = asInput(value);
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    className={cents === value ? 'is-on' : ''}
-                    onClick={() => onTendered(label)}
-                  >
-                    {money(value, { currency, locale })}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-          {shownError ? (
-            <span className="shop-field__error" id="change-error" role="alert">
-              {shownError}
-            </span>
-          ) : (
-            <span className="shop-field__hint" id="change-hint">
-              {changeCents !== null
-                ? t.payment.changeBack(
-                    money(changeCents, { currency, locale }),
-                  )
-                : t.payment.changeCap(
-                    money(maxChangeCents, { currency, locale }),
-                  )}
-            </span>
-          )}
         </div>
+      ) : null}
+      {needsChange && !noChange ? (
+        shownError ? (
+          <span className="shop-field__error" id="change-error" role="alert">
+            {shownError}
+          </span>
+        ) : (
+          <span className={changeCents !== null ? 'shop-field__hint shop-change__back' : 'shop-field__hint'} id="change-hint" role="status">
+            {changeCents !== null
+              ? <>{t.payment.changeBackLead} <strong>{money(changeCents, { currency, locale })}</strong>{t.payment.changeBackTail}</>
+              : t.payment.changeCap(
+                  money(maxChangeCents, { currency, locale }),
+                )}
+          </span>
+        )
       ) : null}
     </fieldset>
   );

@@ -18,6 +18,13 @@ export const to = {
     stepOne: 'Abra o app do seu banco', stepTwo: 'Pix › Ler QR code ou Pix copia e cola',
     stepThree: 'Confirme o pagamento e aguarde a confirmação do banco.',
   },
+  oven: {
+    accepted: (store: string) => `A ${store} aceitou`, baking: 'Massa aberta, no forno',
+    out: (time: string) => `Saiu do forno às ${time}`, ready: (time: string) => `Ficou pronto às ${time}`,
+    hot: (names: string) => `${names}, quentinha.`, plain: 'Seu pedido está pronto.',
+    photoAlt: (names: string) => `Pizza de ${names}`,
+    inOven: 'Sua pizza está no forno', readyPickup: 'Pronta! Pode vir buscar', onTheWay: 'Sua pizza saiu para entrega',
+  },
   tracking: {
     timeline: 'Onde está seu pedido', waiting: 'aguardando a loja confirmar',
     waitingPayment: 'aguardando o pagamento', confirmed: 'confirmado pela loja',

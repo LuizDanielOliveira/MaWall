@@ -246,6 +246,38 @@
   background: var(--ros-brand-soft);
 }
 
+/* O TROCO NUMA LINHA (prototipo v7): pilulas "Nao preciso | R$ 100 | R$ 200 |
+   Outro valor". O radio continua nativo e focavel, so nao e desenhado. */
+.shop-change__choice--notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.shop-change__choice--notes[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.shop-change__choice--notes[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.shop-change__choice--notes label {
+  flex: 0 1 auto;
+  padding: 0.5rem 0.375rem;
+  border-radius: 999px;
+  font-size: var(--store-text-label);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.shop-change__choice--notes input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.shop-change__choice--notes label:has(input:focus-visible) {
+  outline: 3px solid var(--ros-focus, #164e63);
+  outline-offset: 2px;
+}
+.shop-change__choice--notes label.is-on {
+  border-color: var(--store-ink-surface);
+  background: var(--store-ink-surface);
+  color: var(--store-ink-on);
+}
+.shop-change__back strong { color: var(--store-success); }
+
 .shop-sheet__grab {
   min-block-size: max(2.75rem, var(--store-target-block, 0px));
   touch-action: none;

@@ -292,7 +292,11 @@ const LIMITS = {
   entryJs: 128 * 1024,
   // 231.040 + 223 B do teste final de 17/11 (fora da area, CEP, metade, ingredientes inteiros).
   // +1.098 B em 18/11 (fidelidade ao prototipo v6: inicio, montador, combo, endereco, fechamento e o botao "Adicionar").
-  storeJs: 232_361,
+  // +6.434 B em 19/11 (prototipo v7, aprovado pelo dono em 19/11): "Para quantas pessoas?",
+  // "Mais pedidos" numerado, meio a meio a dois (convite, escuta e a tela do convidado), o
+  // troco numa linha e a pizza assando no acompanhamento. Tudo sob demanda: a entrada
+  // cresceu so 187 B.
+  storeJs: 238_795,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
@@ -305,7 +309,10 @@ const HOME_BASELINE_BROTLI = 81_427;
 // +513 B em 18/11 (fidelidade ao prototipo v6): as bolinhas de categoria, os nomes
 // curtos da barra, a linha "rua, numero" do cartao de receber, a busca aberta pela
 // lupa e o nome sem o preco no fim.
-const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 825; // = 94.540
+// +187 B em 19/11 (prototipo v7): a rota curta do convite do meio a meio a dois
+// (/m/CODIGO), o trilho "Mais pedidos" fora da lista de secoes e o registro das duas
+// pecas sob demanda. Os textos novos NAO viajam aqui (strings-party.ts).
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 1012; // = 94.727
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
