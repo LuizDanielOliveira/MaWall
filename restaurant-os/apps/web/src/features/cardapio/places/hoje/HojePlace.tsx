@@ -1,5 +1,7 @@
 import { X } from "lucide-react";
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { useCountUp } from "../../hooks/use-count-up";
+import { useListFlip } from "../../hooks/use-list-flip";
 import { useTranslation } from "react-i18next";
 import { shortErrorKey, type ShortErrorKind } from "../../model/erro-curto";
 import type { HistoryEntry } from "../../model/historico";
@@ -41,6 +43,8 @@ const RING_RADIUS = 68;
 const RING = 2 * Math.PI * RING_RADIUS;
 const HISTORY_ROWS = 8;
 const MIN_DESCRIPTION = 3;
+/** O tempo do anel: o mesmo de --ros-duration-story. */
+const STORY_MS = 720;
 
 export function HojePlace({
   token,
@@ -66,6 +70,7 @@ export function HojePlace({
   const { t } = useTranslation();
   const { products, allProducts, views, lens, groupsById, categories } = data;
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const topQuery = useTopSold(token, lens.canViewReports, lens.activeBrandId);
 
   const completion = useMemo(
@@ -89,7 +94,13 @@ export function HojePlace({
       : (lens.brands.find((brand) => brand.id === id)?.name ?? "");
   const manage = Boolean(actions?.enabled);
   const selling = products.length - offSale.length;
-  const offset = RING * (1 - completion.percent / 100);
+  // O traco e o numero correm juntos de 0 ao valor (o mesmo tempo de --ros-duration-story).
+  const ringPercent = useCountUp(completion.percent, STORY_MS, true);
+  const offset = RING * (1 - ringPercent / 100);
+  const flipKey = [noDescription, noPhoto, offSale]
+    .map((list) => list.slice(0, QUEUE_ROWS).map((product) => product.id).join(","))
+    .join("|");
+  useListFlip(rootRef, flipKey);
 
   async function saveDescription(product: Product) {
     const text = (drafts[product.id] ?? "").trim();
@@ -103,7 +114,7 @@ export function HojePlace({
   }
 
   return (
-    <div className="cdp-place cdp-hoje">
+    <div className="cdp-place cdp-hoje ros-cascade" ref={rootRef}>
       <section className="cdp-card cdp-hero" aria-label={t("cardapio.hoje.heroLabel")}>
         <div className="cdp-ringw">
           <svg className="cdp-ring" viewBox="0 0 160 160" aria-hidden="true">
@@ -114,10 +125,13 @@ export function HojePlace({
               cy="80"
               r={RING_RADIUS}
               strokeDasharray={RING.toFixed(1)}
-              style={{ strokeDashoffset: offset.toFixed(1), ["--cdp-ring" as string]: RING.toFixed(1) }}
+              style={{ strokeDashoffset: offset.toFixed(1) }}
             />
           </svg>
-          <b className="cdp-ringn">{t("cardapio.hoje.percent", { value: completion.percent })}</b>
+          <b className="cdp-ringn">
+            <span aria-hidden="true">{t("cardapio.hoje.percent", { value: ringPercent })}</span>
+            <span className="sr-only">{t("cardapio.hoje.percent", { value: completion.percent })}</span>
+          </b>
         </div>
         <div className="cdp-hero-t">
           <h3>{t(completion.percent === 100 ? "cardapio.hoje.complete" : "cardapio.hoje.almost")}</h3>

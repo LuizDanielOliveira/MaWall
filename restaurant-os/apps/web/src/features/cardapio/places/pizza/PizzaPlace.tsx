@@ -23,6 +23,7 @@ import {
 } from "../../model/sabores";
 import { priceGroupOf } from "../../model/venda";
 import { MoneyField } from "../../ui/MoneyField";
+import { RollingMoney } from "../../ui/RollingMoney";
 import { Seg } from "../../ui/Seg";
 import { Switch } from "../../ui/Switch";
 import { TextCommit } from "../../ui/TextCommit";
@@ -102,7 +103,7 @@ export default function PizzaPlace({
 
   if (!family) {
     return (
-      <div className="cdp-place cdp-pizza">
+      <div className="cdp-place cdp-pizza ros-cascade">
         <div className="cdp-head">
           <div>
             <h3>{t("cardapio.pizza.title")}</h3>
@@ -203,7 +204,7 @@ export default function PizzaPlace({
   }
 
   return (
-    <div className="cdp-place cdp-pizza">
+    <div className="cdp-place cdp-pizza ros-cascade">
       <div className="cdp-head">
         <div>
           <h3>{t("cardapio.pizza.title")}</h3>
@@ -229,7 +230,9 @@ export default function PizzaPlace({
                 </span>
               ))}
               <span className="cdp-calc-op">=</span>
-              <b>{formatMoney(total)}</b>
+              <b>
+                <RollingMoney cents={total} />
+              </b>
             </p>
           ) : (
             <p className="cdp-muted">{t("cardapio.pizza.calcNone")}</p>

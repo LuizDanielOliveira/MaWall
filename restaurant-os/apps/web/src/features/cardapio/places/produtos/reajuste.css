@@ -14,7 +14,15 @@
   background: var(--ros-overlay);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
+}
+
+/* entrada: so com `is-in`, ligada no quadro seguinte (sem ela, tudo visivel) */
+.cdp-ov.is-in {
   animation: cdp-ovin var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-ov.is-in .cdp-dlg {
+  animation: cdp-dlgin var(--ros-duration-spring) var(--ros-ease-spring);
 }
 
 .cdp-ov button {
@@ -32,7 +40,6 @@
   border-radius: var(--ros-radius-xl);
   background: var(--ros-surface);
   box-shadow: var(--ros-shadow-lg);
-  animation: cdp-dlgin var(--ros-duration-spring) var(--ros-ease-spring);
 }
 
 .cdp-dlg:focus {
@@ -188,20 +195,20 @@
 
 @keyframes cdp-ovin {
   from {
-    opacity: 0;
+    background: transparent;
   }
 }
 
 @keyframes cdp-dlgin {
   from {
-    opacity: 0;
+    opacity: 0.35;
     transform: translateY(1rem) scale(0.96);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cdp-ov,
-  .cdp-dlg {
+  .cdp-ov.is-in,
+  .cdp-ov.is-in .cdp-dlg {
     animation: none;
   }
 }

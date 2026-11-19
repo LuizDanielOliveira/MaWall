@@ -58,10 +58,9 @@
   stroke: var(--ros-border);
 }
 
+/* o traco corre junto com o numero (use-count-up): o quadro inicial ja e o final */
 .cdp-ring-v {
   stroke: var(--ros-brand);
-  transition: stroke-dashoffset var(--ros-duration-story) var(--ros-ease-enter);
-  animation: cdp-ring-in var(--ros-duration-story) var(--ros-ease-enter) both;
 }
 
 .cdp-ringn {
@@ -498,12 +497,6 @@
   padding: 0 var(--ros-space-2);
 }
 
-@keyframes cdp-ring-in {
-  from {
-    stroke-dashoffset: var(--cdp-ring);
-  }
-}
-
 @media (max-width: 62.5rem) {
   .cdp-hero {
     grid-template-columns: minmax(0, 1fr);
@@ -535,11 +528,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cdp-ring-v {
-    animation: none;
-    transition: none;
-  }
-
   .cdp-store,
   .cdp-hstat,
   .cdp-sbar i,

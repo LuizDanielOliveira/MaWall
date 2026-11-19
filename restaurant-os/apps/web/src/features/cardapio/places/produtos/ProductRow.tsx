@@ -172,6 +172,7 @@ export function ProductRow({
   stations,
   actions,
   selected = false,
+  flash = false,
   onSelect,
   onOpen,
 }: {
@@ -180,6 +181,8 @@ export function ProductRow({
   stations: readonly KitchenStation[];
   actions: CardapioActions | null;
   selected?: boolean;
+  /** Recem-salva na pagina do produto: pisca uma vez ao voltar. */
+  flash?: boolean;
   onSelect?: (next: boolean) => void;
   onOpen?: () => void;
 }) {
@@ -187,8 +190,9 @@ export function ProductRow({
   const texts = useRowTexts(product, view, stations);
   return (
     <div
-      className={`cdp-row${onSelect ? " has-ck" : ""}${onOpen ? " has-go" : ""}${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}`}
+      className={`cdp-row${onSelect ? " has-ck" : ""}${onOpen ? " has-go" : ""}${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}${flash ? " is-flash" : ""}`}
       data-product={product.id}
+      data-flip-id={product.id}
     >
       {onSelect && (
         <CheckBox checked={selected} label={t("cardapio.bulk.mark", { name: product.name })} onChange={onSelect} />

@@ -77,7 +77,7 @@ export function QueueRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={`cdp-qi${error ? " has-err" : ""}`} data-queue-row={rowKey}>
+    <div className={`cdp-qi${error ? " has-err" : ""}`} data-queue-row={rowKey} data-flip-id={rowKey}>
       <span className="cdp-qth">
         <ProductPhoto product={product} />
       </span>

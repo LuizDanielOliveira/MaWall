@@ -88,7 +88,7 @@ export default function ComplementosPlace({ token, data, catalog, initialGroupId
   }
 
   return (
-    <div className="cdp-place cdp-comp" ref={listRef}>
+    <div className="cdp-place cdp-comp ros-cascade" ref={listRef}>
       <div className="cdp-head">
         <div>
           <h3>{t("cardapio.complementos.title")}</h3>

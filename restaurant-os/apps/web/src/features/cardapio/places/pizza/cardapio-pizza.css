@@ -291,10 +291,11 @@
   box-shadow: var(--ros-focus-ring);
 }
 
+/* a fatia nova gira para o lugar; parte visivel (sem opacidade zero presa) */
 @keyframes cdp-slice {
   from {
-    opacity: 0;
-    transform: scale(0.9);
+    opacity: 0.35;
+    transform: rotate(-14deg) scale(0.9);
   }
 }
 

@@ -136,7 +136,7 @@ export default function ProducaoPlace({ token, data, catalog, bulk }: ProducaoPl
   };
 
   return (
-    <div className="cdp-place cdp-prod">
+    <div className="cdp-place cdp-prod ros-cascade">
       <div className="cdp-head">
         <div>
           <h3>{t("cardapio.producao.title")}</h3>

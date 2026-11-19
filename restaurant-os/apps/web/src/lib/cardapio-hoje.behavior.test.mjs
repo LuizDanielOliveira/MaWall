@@ -133,7 +133,12 @@ test("Hoje e o lugar inicial, com o anel da completude real", async () => {
   const currentPlace = view.element.querySelector('.cdp-nav [aria-current="page"]');
   assert.equal(currentPlace.dataset.place, "hoje");
   // 3 de 5 completos (Suco e Agua sem descricao; Agua sem foto).
-  assert.equal(view.element.querySelector(".cdp-ringn").textContent, "cardapio.hoje.percent:60");
+  assert.equal(view.element.querySelector(".cdp-ringn .sr-only").textContent, "cardapio.hoje.percent:60");
+  // O numero visivel corre ate o valor (anel animado) e para nele.
+  await waitFor(
+    () => view.element.querySelector('.cdp-ringn [aria-hidden="true"]').textContent === "cardapio.hoje.percent:60",
+    "o numero chegou ao valor",
+  );
   assert.match(view.element.querySelector(".cdp-hero-t p").textContent, /cardapio\.hoje\.lead:5/);
   await view.unmount();
 });

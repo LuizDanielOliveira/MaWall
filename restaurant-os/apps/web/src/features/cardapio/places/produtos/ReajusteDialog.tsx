@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { Product } from "../../../../lib/api";
@@ -45,6 +45,12 @@ export default function ReajusteDialog({ products, skipped, busy, title, storeOf
   useDialogLifecycle(ref, () => {
     if (!busy) onClose();
   });
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  // Entrada com mola: a classe liga no quadro seguinte (sem ela, tudo visivel).
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => overlayRef.current?.classList.add("is-in"));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   const rows = useMemo(
     () =>
@@ -79,6 +85,7 @@ export default function ReajusteDialog({ products, skipped, busy, title, storeOf
 
   return createPortal(
     <div
+      ref={overlayRef}
       className="cdp-ov"
       data-ui-version="2"
       data-ui-scope="portal"

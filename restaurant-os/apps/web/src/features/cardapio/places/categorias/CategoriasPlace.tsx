@@ -1,11 +1,12 @@
 import { ChevronDown, ChevronUp, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Category } from "../../../../lib/api";
 import { MAIN_STORE_ID } from "../../../../lib/brand-lens";
 import { createCategory } from "../../api/cardapio-client";
 import type { CardapioData } from "../../hooks/use-cardapio-data";
 import type { CatalogActions } from "../../hooks/use-catalog-actions";
+import { useListFlip } from "../../hooks/use-list-flip";
 import { categoryTones } from "../../model/agrupar";
 import {
   newCategoryStores,
@@ -45,6 +46,9 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
   const [createError, setCreateError] = useState<string | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const list = useMemo(() => orderedCategories(categories), [categories]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // Subir/descer: as duas linhas trocam de lugar deslizando (FLIP da casa).
+  useListFlip(rootRef, list.map((category) => category.id).join(","));
   const tones = useMemo(() => categoryTones(categories), [categories]);
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -102,7 +106,7 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
   }
 
   return (
-    <div className="cdp-place cdp-cats">
+    <div className="cdp-place cdp-cats ros-cascade" ref={rootRef}>
       <div className="cdp-head">
         <div>
           <h3>{t("cardapio.categorias.title")}</h3>
@@ -159,7 +163,7 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
           const stores = storesOfCategory(category, lens.brands);
           const busy = catalog?.isPending(category.id) ?? false;
           return (
-            <div key={category.id} className={`cdp-crow-g cdp-tone-${tones.get(category.id) ?? 0}`} data-category={category.id}>
+            <div key={category.id} className={`cdp-crow-g cdp-tone-${tones.get(category.id) ?? 0}`} data-category={category.id} data-flip-id={category.id}>
               <div className={`cdp-crow${showStores ? " has-stores" : ""}${category.isActive ? "" : " is-off"}`}>
                 <i className="cdp-cbar" aria-hidden="true" />
                 <span className="cdp-ord">

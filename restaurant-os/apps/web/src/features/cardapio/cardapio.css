@@ -247,11 +247,11 @@
   flex-direction: column;
 }
 
+/* ao trocar de lugar, os blocos chegam em cascata (`ros-cascade` da casa no lugar) */
 .cdp-place {
   display: flex;
   flex-direction: column;
   gap: var(--ros-space-6);
-  animation: cdp-rise var(--ros-duration-spring) var(--ros-ease-enter) both;
 }
 
 .cdp-head {
@@ -1132,7 +1132,7 @@
 
 @keyframes cdp-popin {
   from {
-    opacity: 0;
+    opacity: 0.35;
     transform: translateY(-0.375rem) scale(0.94);
   }
 }
@@ -1356,9 +1356,10 @@
   color: var(--ros-danger-soft);
 }
 
+/* a barra dos marcados sobe com mola; parte visivel (sem opacidade zero presa) */
 @keyframes cdp-bulkin {
   from {
-    opacity: 0;
+    opacity: 0.35;
     transform: translateX(-50%) translateY(3rem) scale(0.94);
   }
 }
@@ -1627,10 +1628,35 @@
   }
 }
 
+/* desdobrar ("Mais" da categoria, o grupo, a estacao): nunca parte de invisivel */
 @keyframes cdp-unfold {
   from {
-    opacity: 0;
-    transform: translateY(-0.5rem);
+    opacity: 0.35;
+    transform: translateY(-0.625rem) scaleY(0.96);
+  }
+}
+
+/* a linha recem-salva pisca ao voltar da pagina do produto */
+.cdp-row.is-flash,
+.cdp-pcard.is-flash {
+  animation: cdp-flash 1800ms var(--ros-ease-standard);
+}
+
+@keyframes cdp-flash {
+  0%,
+  35% {
+    background-color: var(--ros-brand-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-row.is-flash,
+  .cdp-pcard.is-flash {
+    animation: none;
+    outline: 2px solid var(--ros-brand-soft);
   }
 }
 

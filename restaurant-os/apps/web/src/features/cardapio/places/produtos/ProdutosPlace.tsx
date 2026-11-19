@@ -1,5 +1,6 @@
 import { LayoutGrid, List, Plus, Search } from "lucide-react";
-import { Suspense, useDeferredValue, useMemo, useState } from "react";
+import { Suspense, useDeferredValue, useMemo, useRef, useState } from "react";
+import { useListFlip } from "../../hooks/use-list-flip";
 import { useTranslation } from "react-i18next";
 import type { Category, Product } from "../../../../lib/api";
 import { MAIN_STORE_ID } from "../../../../lib/brand-lens";
@@ -33,6 +34,7 @@ export function ProdutosPlace({
   initialFilters,
   onOpen,
   onNew,
+  flashId = null,
 }: {
   data: CardapioData;
   actions: CardapioActions | null;
@@ -43,6 +45,8 @@ export function ProdutosPlace({
   initialFilters?: Partial<ProductFilters>;
   onOpen?: (product: Product) => void;
   onNew?: (categoryId: string | null) => void;
+  /** A linha recem-salva na pagina do produto: pisca ao voltar. */
+  flashId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useState<ProductFilters>(() => ({ ...NO_FILTERS, ...initialFilters }));
@@ -65,6 +69,13 @@ export function ProdutosPlace({
   );
   const counts = useMemo(() => countByStatus(products, factsOf), [products, factsOf]);
   const groups = useMemo(() => groupByCategory(visible, categories), [visible, categories]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // Filtrar ou mudar a ordem: quem fica desliza para o lugar novo; trocar Lista/Fotos so mede.
+  useListFlip(
+    rootRef,
+    groups.map((group) => group.products.map((product) => product.id).join(",")).join("|"),
+    `${mode}|${hidden ? "h" : "v"}`,
+  );
   const tones = useMemo(() => categoryTones(categories), [categories]);
   const showStores = lens.enabled && !lens.activeBrandId;
   const storeName = (id: string) =>
@@ -98,7 +109,7 @@ export function ProdutosPlace({
   const reajusteSplit = useMemo(() => splitReajuste(selected), [selected]);
 
   return (
-    <div className={`cdp-place${bulk && selected.length > 0 ? " has-bulk" : ""}`} hidden={hidden}>
+    <div className={`cdp-place ros-cascade${bulk && selected.length > 0 ? " has-bulk" : ""}`} hidden={hidden} ref={rootRef}>
       <div className="cdp-head">
         <div>
           <h3>{t("cardapio.produtos.title")}</h3>
@@ -197,6 +208,7 @@ export function ProdutosPlace({
                     stations={stations}
                     actions={actions}
                     selected={marked.has(product.id)}
+                    flash={flashId === product.id}
                     onSelect={canMark ? (on) => mark([product.id], on) : undefined}
                     onOpen={onOpen ? () => onOpen(product) : undefined}
                   />
@@ -211,6 +223,7 @@ export function ProdutosPlace({
                   stations={stations}
                   actions={actions}
                   selected={marked.has(product.id)}
+                  flash={flashId === product.id}
                   onSelect={canMark ? (on) => mark([product.id], on) : undefined}
                   onOpen={onOpen ? () => onOpen(product) : undefined}
                 />

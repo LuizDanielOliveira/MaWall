@@ -18,6 +18,7 @@ export function ProductCard({
   stations,
   actions,
   selected = false,
+  flash = false,
   onSelect,
   onOpen,
 }: {
@@ -26,6 +27,7 @@ export function ProductCard({
   stations: readonly KitchenStation[];
   actions: CardapioActions | null;
   selected?: boolean;
+  flash?: boolean;
   onSelect?: (next: boolean) => void;
   onOpen?: () => void;
 }) {
@@ -36,8 +38,9 @@ export function ProductCard({
   const error = actions?.errorOf(product.id, "availability") ?? actions?.errorOf(product.id, "active") ?? null;
   return (
     <article
-      className={`cdp-pcard${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}`}
+      className={`cdp-pcard${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}${flash ? " is-flash" : ""}`}
       data-product={product.id}
+      data-flip-id={product.id}
     >
       {onSelect && (
         // A caixa de marcar no canto da foto, com o mesmo alvo de 3rem da linha.

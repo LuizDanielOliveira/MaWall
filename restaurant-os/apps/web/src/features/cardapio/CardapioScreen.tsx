@@ -1,5 +1,5 @@
 import { ArrowLeft, Flame, Layers, Package, Pizza, Search, SlidersHorizontal, Sparkles, Store, Undo2 } from "lucide-react";
-import { Suspense, useCallback, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 import type { Product } from "../../lib/api";
 import { useTranslation } from "react-i18next";
 import { MAIN_STORE_ID } from "../../lib/brand-lens";
@@ -54,6 +54,8 @@ export type CardapioScreenProps = {
 /** Para onde a tela leva (Hoje, Categorias, a busca); `seq` refaz o lugar com os filtros novos. */
 type ScreenGo = GoOptions & { categoryId?: string; familyKey?: string; flavorQuery?: string; seq?: number };
 
+const FLASH_MS = 2000;
+
 const ICONS: Record<Place, ComponentType<{ "aria-hidden"?: boolean | "true" }>> = {
   hoje: Sparkles,
   produtos: Package,
@@ -97,6 +99,13 @@ function CardapioBody({
   const [editor, setEditor] = useState<(EditorTarget & { categoryId: string }) | null>(null);
   const [goOptions, setGoOptions] = useState<ScreenGo>({});
   const [palette, setPalette] = useState(false);
+  const [flash, setFlash] = useState<string | null>(null);
+  // A linha salva pisca uma vez (1,8 s, o mesmo da animacao) e o destaque some.
+  useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const togglePalette = useCallback(() => setPalette((open) => !open), []);
   useCommandKeys(rootRef, togglePalette);
   const leaveRef = useRef<((go: () => void) => void) | null>(null);
@@ -368,6 +377,7 @@ function CardapioBody({
                 }}
                 onOpen={actions.enabled ? openProduct : undefined}
                 onNew={actions.enabled ? newProduct : undefined}
+                flashId={editor ? null : flash}
               />
               {editor && (
                 <Suspense fallback={null}>
@@ -383,7 +393,10 @@ function CardapioBody({
                     requireCategory={inBrand}
                     leaveRef={leaveRef}
                     onClose={() => setEditor(null)}
-                    onSaved={() => setEditor(null)}
+                    onSaved={() => {
+                      if (editor.productId) setFlash(editor.productId);
+                      setEditor(null);
+                    }}
                     onEditGroup={(groupId) => go("complementos", { groupId })}
                   />
                 </Suspense>
