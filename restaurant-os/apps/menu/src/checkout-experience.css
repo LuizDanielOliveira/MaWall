@@ -307,4 +307,16 @@
   }
   @keyframes shop-v6-rise { from { transform: translateY(.75rem); opacity: 0; } }
   @keyframes shop-v6-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.06); } 100% { transform: scale(1); opacity: 1; } }
+
+  /* FIDELIDADE POR IMAGEM (19/11/2026): a sacola como no prototipo v7. */
+  /* Pizza montada: miniatura redonda, com as duas metades quando sao dois sabores. */
+  .shop-cart.shop-cart--v6 .shop-cart__line .shop-cart__media.is-round { border-radius: 50%; }
+  .shop-cart.shop-cart--v6 .shop-cart__media.is-half > img + img { clip-path: inset(0 0 0 50%); }
+  .shop-cart.shop-cart--v6 .shop-cart__media.is-half::after { content: ""; position: absolute; z-index: 1; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--store-surface); }
+  /* "Baiana + A Moda · Sem borda" numa frase so, em cinza, embaixo do nome. */
+  .shop-cart.shop-cart--v6 .shop-cart__linebody { display: block; }
+  .shop-cart.shop-cart--v6 .shop-cart__linebody > span { color: var(--store-text-muted); font-weight: 500; }
+  .shop-cart.shop-cart--v6 .shop-cart__linebody > span + small::before { content: " · "; }
+  /* O "+" das sugestoes em dourado cheio. */
+  .shop-cart.shop-cart--v6 .shop-cart__upsellmedia button { background: var(--store-brand); color: var(--store-brand-contrast); }
 }

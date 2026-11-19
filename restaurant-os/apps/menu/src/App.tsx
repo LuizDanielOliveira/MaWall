@@ -2927,6 +2927,7 @@ export function App() {
           <MenuScreen
             categoryRequest={categoryRequest}
             searchOpen={searchOpen}
+            onSearchClose={() => setSearchOpen(false)}
             beforeMode={<HomeContent beforeMode />}
             afterMode={<HomeContent gift={welcomeGift} onGiftTaken={markGiftTaken} />}
             recentOrder={step === "menu" && store && (activeOrders.length > 0 || pastOrders.length > 0) ? <>

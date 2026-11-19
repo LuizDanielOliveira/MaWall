@@ -43,6 +43,7 @@ export function MobileOrderBar({
   locale,
   minimum,
   maximum,
+  eta,
   onOpen,
 }: {
   count: number;
@@ -51,6 +52,8 @@ export function MobileOrderBar({
   locale: string;
   minimum: MinimumOrderState;
   maximum?: MaximumOrderState;
+  /** "Retire em 20–40 min" (prototipo v6/v7): o prazo embaixo do rotulo. */
+  eta?: string;
   onOpen: () => void;
 }) {
   /** O último conteúdo com item — o que o fantasma da saída mostra. */
@@ -155,6 +158,7 @@ export function MobileOrderBar({
           <span className="shop-orderbar__count">{shown.count}</span>
           <span className="shop-orderbar__label">
             {ta.home.bag}
+            {eta && !leaving ? <small>{eta}</small> : null}
           </span>
         </span>
         <strong className="shop-price">

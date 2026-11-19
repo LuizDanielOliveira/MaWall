@@ -496,7 +496,7 @@ export function AddressStep({
   const resolved = quote?.address;
   const distanceKm =
     quote && quote.delivery.distanceMeters > 0
-      ? (quote.delivery.distanceMeters / 1000).toFixed(1).replace(".", ",")
+      ? (quote.delivery.distanceMeters / 1000).toFixed(1).replace(/\.0$/, "").replace(".", ",")
       : null;
 
   /*

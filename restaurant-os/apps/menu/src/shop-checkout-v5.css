@@ -35,6 +35,8 @@
   /* Sem quadro (prototipo v7): o endereco em negrito e "Fica pronto em X-Y min. Sem taxa." embaixo. */
   .shop-checkout-pickup { display: flex; align-items: flex-start; gap: .5rem; margin-block-start: .75rem; flex-wrap: wrap; }
   .shop-checkout-receive:has(> .shop-checkout-pickup) .shop-fulfillment > .shop-field__hint { display: none; }
+  /* Com o endereco ja cotado (mapa na tela) a frase generica da entrega sai: a taxa e o prazo ja estao escritos. */
+  .shop-checkout-receive:has(.shop-mapc) .shop-fulfillment > .shop-field__hint { display: none; }
   .shop-checkout-pickup svg { width: 1.125rem; height: 1.125rem; margin-top: .1875rem; flex: none; color: var(--store-text-muted); }
   .shop-checkout-pickup strong { font-size: var(--store-text-support); }
   /* O endereco ocupa a linha inteira (o "751" nao sobra sozinho); "Rota" desce, alinhado ao texto. */
@@ -216,4 +218,12 @@
   @keyframes shop-mapc-pin { from { transform: translate(-50%, -200%); opacity: 0; } }
   /* O prazo embaixo de Retirada e Entrega (prototipo v6). */
   .shop-choice__detail { display: block; margin-top: .0625rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; line-height: 1.15; }
+
+  /* FIDELIDADE POR IMAGEM (19/11/2026): o fechamento como no prototipo. */
+  /* "Como receber" ja respondido aparece com o visto verde (sem endereco de entrega, continua o numero). */
+  .shop-co--v5:not([data-checkout-step]) .shop-checkout-receive:not(:has(.shop-adask)) .shop-co__blocktitle::before { content: "✓"; background: var(--store-success-fill); color: var(--store-success-onfill); }
+  /* O troco depois das formas de pagamento, sem caixa, com "Troco para" em texto comum. */
+  .shop-co--v5 .shop-pay__expand:has(.shop-change__choice--notes) { order: 99; padding: 0; background: none; }
+  .shop-co--v5 .shop-change:has(.shop-change__choice--notes) { margin-block-start: .25rem; }
+  .shop-co--v5 .shop-change:has(.shop-change__choice--notes) > legend { color: var(--store-text); font-size: var(--store-text-label); font-weight: 800; letter-spacing: 0; text-transform: none; }
 }

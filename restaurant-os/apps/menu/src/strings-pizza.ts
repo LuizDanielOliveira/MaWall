@@ -6,7 +6,7 @@
  */
 export const tz = {
   choose: {
-    title: 'Como você quer a pizza?', hint: 'Dá para mudar depois, sem perder nada.',
+    title: 'Como você quer a pizza?', kind: (kind: string) => `Pizza ${kind}`, hint: 'Dá para mudar depois, sem perder nada.',
     one: '1 sabor', oneHint: 'Uma pizza, um sabor.', half: 'Meio a meio', halfHint: 'Dois sabores, uma pizza.',
     halfTag: 'paga só a mais cara', from: (value: string) => `a partir de ${value}`,
     broto: 'Prefiro a broto', brotoHint: (value: string) => `1 sabor · a partir de ${value}`,

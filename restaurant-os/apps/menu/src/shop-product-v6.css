@@ -95,4 +95,8 @@
   .shop-pv6__foot .shop-conf__cta > strong { flex: none; }
   .shop-pv6__hint { flex-basis: 100%; min-block-size: 1.35em; margin: 0.25rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-support); text-align: center; }
   .shop-pv6__hint:empty { display: none; }
+
+  /* Produto com etapas: o botao ocupa a largura toda, com o rotulo inteiro e o preco (prototipo .cta). */
+  .shop-pv6__foot.is-wide .shop-conf__cta { flex: 1 1 100%; justify-content: space-between; padding-inline: 1.125rem; }
+  .shop-pv6__foot.is-wide .shop-pv6__ctalabel.is-wait { font-size: inherit; }
 }

@@ -812,6 +812,8 @@ function menuProps(slug: string) {
       locale: "pt-BR",
       minOrderCents: 0,
       fulfillment: ["PICKUP"],
+      // A barra da sacola mostra "Retire em X–Y min" (prototipo v7): o prazo faz parte de toda loja real.
+      prepMinutes: { min: 20, max: 30 },
     },
     categories: [
       { id: "pratos", name: "Pratos", items: [item("p1"), item("p2")] },

@@ -298,7 +298,10 @@ const LIMITS = {
   // cresceu so 187 B.
   // +1.827 B em 19/11: as pecas que faltavam do prototipo v7 ("Monte sua pizza", "Da mesma
   // cozinha", fatias na ficha do sabor, horario de fechamento, cidade no topo).
-  storeJs: 240_622,
+  // +446 B em 19/11 (tarde, comparacao por imagem com o prototipo v7): a busca como tela com
+  // seta de voltar, a miniatura redonda das metades na sacola, "a partir de" na busca e o
+  // titulo "Pedido #1042 · Retirada".
+  storeJs: 241_068,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
@@ -317,7 +320,9 @@ const HOME_BASELINE_BROTLI = 81_427;
 // +877 B em 19/11 (fidelidade total ao prototipo v7, pedido do dono): "Aberto ate 23h" e
 // "Fechado · abre 18h" lidos das janelas publicadas, a cidade no topo da capa, a aba e a
 // secao "Monte a sua", a bolinha "Meio a meio", "N ofertas" e o selo de Cupons.
-const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 1889; // = 95.604
+// +248 B em 19/11 (tarde, comparacao por imagem): "Retire em 20–40 min" na barra da sacola,
+// o escudo da linha de confianca e a seta que fecha a busca.
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2137; // = 95.852
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {

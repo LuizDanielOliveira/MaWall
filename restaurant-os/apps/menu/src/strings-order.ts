@@ -2,7 +2,7 @@
 export const to = {
   common: {
     retry:'Atualizar pedido', checking: 'Conferindo…', home: 'Voltar ao cardápio', total: 'Total do pedido',
-    order: (code: string) => `Pedido ${code}`,
+    order: (code: string) => `Pedido #${code}`,
     offline: 'Você está sem conexão. Mostramos a última atualização recebida.',
     stale: 'Não conseguimos atualizar agora. As informações abaixo são da última consulta.',
     gone: 'Este link de pedido não está disponível.', updated: (time: string) => `Atualizado às ${time}`,

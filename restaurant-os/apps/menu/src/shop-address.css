@@ -82,7 +82,7 @@
   .shop-adout > strong { font-family: var(--store-font-display); font-size: var(--store-text-item); }
   .shop-adout > p { margin: 0; color: var(--store-text-muted); font-size: var(--store-text-support); }
   .shop-adout__pickup { justify-content: space-between; width: 100%; margin-top: .25rem; }
-  .shop-adout__pickup > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shop-adout__pickup > span { min-width: 0; overflow-wrap: break-word; text-align: start; }
   /* O vermelho de `.shop-quote.is-danger strong` e para o titulo; dentro do botao o "Gratis" segue a cor do botao. */
   .shop-quote.is-danger .shop-adout__pickup > strong { color: inherit; }
   /* Achou a rua, mas fica fora da área: nada de verde, que diria "pode ir". */

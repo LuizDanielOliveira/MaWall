@@ -102,8 +102,10 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
   const step = steps[current];
   const hint = steps.length > 1 && ready ? ps.allSet
     : step?.kind === 'halves' && step.main.options.every((option) => option.priceCents === 0) ? ps.halvesFree : '';
-  const footer = <div className="shop-conf__foot shop-product__footer shop-pv6__foot">
-    <Stepper value={actualQuantity} name={item.name} disabled={shell.paymentOpen} onStep={(delta) => setQuantity((current) => Math.max(1, Math.min(maxQuantity, current + delta)))} />
+  const footer = <div className={steps.length ? "shop-conf__foot shop-product__footer shop-pv6__foot is-wide" : "shop-conf__foot shop-product__footer shop-pv6__foot"}>
+    {/* Produto com etapas (combo, promocao): um botao so, largo, com o preco — como no prototipo.
+        A quantidade muda na sacola. O produto simples continua com o contador. */}
+    {steps.length ? null : <Stepper value={actualQuantity} name={item.name} disabled={shell.paymentOpen} onStep={(delta) => setQuantity((current) => Math.max(1, Math.min(maxQuantity, current + delta)))} />}
     <button type="button" className={`shop-btn shop-btn--primary shop-conf__cta${cta.kind === 'add' && ready ? ' is-ready' : ''}`} disabled={blocked}
       onClick={(event) => {
         if (cta.kind === 'next') { goStep(cta.target); return; }
@@ -112,7 +114,7 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
         if (!shell.addConfigured(item, { quantity: actualQuantity, note: note.trim(), modifiers: toChoices(selection) }, editingIndex)) return;
         if (!editing) flyToCart({ from, imageUrl: productCoverImage(item) });
         onClose();
-      }}>{/* Ao lado do contador nao cabe "Adicionar a sacola" + preco a 360 px: a tela mostra "Adicionar" e o leitor de tela ouve a frase inteira (18/11/2026). */}<span className={cta.kind === 'wait' ? "shop-pv6__ctalabel is-wait" : "shop-pv6__ctalabel"}>{cta.kind === 'add' && cta.label.startsWith(tp.product.add) ? <>{tp.product.add}<span className="shop-sr">{cta.label.slice(tp.product.add.length)}</span></> : cta.label}</span>{/* Esperando escolha: so o pedido, inteiro (o preco ja esta no topo). Regra do dono: texto nunca cortado. */}{cta.kind === 'wait' ? null : <strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong>}</button>
+      }}>{/* Ao lado do contador nao cabe "Adicionar a sacola" + preco a 360 px: a tela mostra "Adicionar" e o leitor de tela ouve a frase inteira (18/11/2026). */}<span className={cta.kind === 'wait' ? "shop-pv6__ctalabel is-wait" : "shop-pv6__ctalabel"}>{!steps.length && cta.kind === 'add' && cta.label.startsWith(tp.product.add) ? <>{tp.product.add}<span className="shop-sr">{cta.label.slice(tp.product.add.length)}</span></> : cta.label}</span>{/* Esperando escolha: so o pedido, inteiro (o preco ja esta no topo). Regra do dono: texto nunca cortado. */}{cta.kind === 'wait' && !steps.length ? null : <strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong>}</button>
     <p className="shop-pv6__hint" aria-live="polite">{hint}</p>
   </div>;
   // O nome com o detalhe numa linha menor, como no cartao (state/product-name.ts),

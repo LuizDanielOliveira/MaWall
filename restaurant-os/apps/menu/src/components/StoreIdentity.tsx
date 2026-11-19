@@ -238,7 +238,7 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
       </div>
       <StoreStatusChips store={store} availability={availability} fulfillment={fulfillment} distance={distance} />
       {detail ? <p className="shop-sr">{detail}</p> : null}
-      {side ? <div className="shop-homehero__side">{side}<p className="shop-trust"><Icon name="check" />{homeTrust(store, fulfillment)}</p></div> : null}
+      {side ? <div className="shop-homehero__side">{side}<p className="shop-trust"><Icon name="shield" />{homeTrust(store, fulfillment)}</p></div> : null}
     </div>
   </header>;
 }

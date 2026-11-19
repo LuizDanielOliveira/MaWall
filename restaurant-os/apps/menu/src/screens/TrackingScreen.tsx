@@ -120,7 +120,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   // tela nunca era alcancado e pagava bytes no JS de todo cliente.
   return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
     <div className="shop-order__content" inert={showingApproval} aria-hidden={showingApproval || undefined}>
-    <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : t.track.trailSent} subtitle={store.name} onBack={view.onHome}
+    <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : t.track.trailSent} subtitle={table ? store.name : `${store.name} · ${view.fulfillment === 'DELIVERY' ? t.fulfillment.delivery : t.fulfillment.pickup}`} onBack={view.onHome}
       badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
     <OrderFreshness view={view} />
     {failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason && !refused ? <p>{tracked.rejectReason}</p> : null}</section> : <section className={`shop-order__eta shop-oven${photos.images.length ? ' has-disc' : ''}`} data-bake={oven?.bake} aria-label={eta?.kicker || title}>

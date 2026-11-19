@@ -64,7 +64,7 @@ export function SearchScreen({ term, sections, categories, currency, locale, onO
           onClick={() => (onOpenFlavor ? onOpenFlavor(hit.builder.id, flavor.name) : onOpenProduct(hit.builder))}>
           <FlavorPhoto flavor={flavor} size={56} />
           <span className="shop-fr__text"><strong><Marked text={flavor.name} term={term} /></strong>{flavor.description ? <span><Marked text={flavor.description} term={term} /></span> : null}</span>
-          <span className="shop-fr__price">{flavor.available ? money(flavor.fromCents, { currency, locale }) : tv.soldOut}</span>
+          <span className="shop-fr__price">{flavor.available ? <><small>{tv.fromLabel} </small>{money(flavor.fromCents, { currency, locale })}</> : tv.soldOut}</span>
         </button>)}
       </div>
     </section>)}

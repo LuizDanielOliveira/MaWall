@@ -20,7 +20,7 @@ import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
 import { preferredScrollBehavior } from "../state/motion";
-import { homeStreetLine, homeTrust } from "../state/home-view";
+import { homeEta, homeStreetLine, homeTrust } from "../state/home-view";
 import { FlavorRail } from "../components/FlavorRail";
 import {
   createTrailingDebounce,
@@ -143,11 +143,14 @@ export function MenuScreen({
   loyaltyTeaser,
   categoryRequest,
   searchOpen = false,
+  onSearchClose,
   onOpenFlavor,
 }: {
   categoryRequest?: { id: string; sequence: number } | null;
   /** A lupa da capa foi tocada: o campo de busca aparece (no celular ele mora escondido). */
   searchOpen?: boolean;
+  /** A seta da busca (prototipo v7): limpa o termo e devolve o inicio inteiro. */
+  onSearchClose?: () => void;
   /**
    * Abre a FICHA de um sabor (tela do grupo B, ligada pelo integrador): o
    * produto do montador e o nome da opcao. Sem ela, o toque no sabor abre o
@@ -504,7 +507,7 @@ export function MenuScreen({
         </div>
   );
   return (
-    <div className={store.variants?.home === "PROMO" ? "shop-layout shop-home--promo" : "shop-layout shop-home--capa"}>
+    <div className={(store.variants?.home === "PROMO" ? "shop-layout shop-home--promo" : "shop-layout shop-home--capa") + (!wide && (term || searchOpen) ? " is-searching" : "")}>
       {wide ? <aside className="shop-layout__rail">{categoryControls}</aside> : null}
 
       <main
@@ -539,7 +542,7 @@ export function MenuScreen({
             />
             {/* A LINHA DE CONFIANCA (prototipo v6, .trust): o minimo REAL da
                 loja e o "so paga na porta" so quando nada e cobrado antes. */}
-            <p className="shop-trust"><Icon name="check" />{homeTrust(store, fulfillment)}</p>
+            <p className="shop-trust"><Icon name="shield" />{homeTrust(store, fulfillment)}</p>
           </div>
         )}
 
@@ -553,12 +556,12 @@ export function MenuScreen({
           <>
             {/* No celular a busca e a LUPA da capa (prototipo v6): o campo so volta
                 quando ja ha um termo (quem veio de um link com busca). */}
-            {term || searchOpen ? <MenuSearch
+            {term || searchOpen ? <div className="shop-searchbar"><button type="button" className="shop-catalog__back" aria-label={tv.searchBack} onClick={() => { setTerm(""); onSearchClose?.(); }}><Icon name="chevron-left" /></button><MenuSearch
               ref={searchRef}
               value={term}
               resultCount={resultCount}
               onChange={setTerm}
-            /> : null}
+            /></div> : null}
             {stickySentinelRef ? (
               <div
                 ref={stickySentinelRef}
@@ -832,6 +835,7 @@ export function MenuScreen({
           locale={store.locale}
           minimum={minimum}
           maximum={maximum}
+          eta={fulfillment === "PICKUP" ? tv.bagPickup(homeEta(store, fulfillment).min, homeEta(store, fulfillment).max) : tv.bagDelivery(homeEta(store, fulfillment).min, homeEta(store, fulfillment).max)}
           onOpen={onOpenOrder}
         />
       )}

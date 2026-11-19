@@ -243,4 +243,13 @@
     .shop-oven__pizza, .shop-oven[data-bake="2"] .shop-oven__pizza, .shop-oven__out { animation: none; }
     .shop-oven__confetti { display: none; }
   }
+
+  /* FIDELIDADE POR IMAGEM (19/11/2026): a linha do tempo do prototipo v7 — visto verde no que ja passou, numero na etapa de agora e nas proximas. */
+  .shop-order--tracking .shop-order__timeline ol { counter-reset: etapa; }
+  .shop-order--tracking .shop-order__timeline li { counter-increment: etapa; }
+  .shop-order--tracking .shop-order__timeline .is-done .shop-order__dot { background: var(--store-success-fill); color: var(--store-success-onfill); }
+  .shop-order--tracking .shop-order__timeline .is-done::after { background: var(--store-success-fill); }
+  .shop-order--tracking .shop-order__timeline :is(.is-now, .is-next) .shop-order__dot > i { display: none; }
+  .shop-order--tracking .shop-order__timeline :is(.is-now, .is-next) .shop-order__dot::before { content: counter(etapa); font-size: var(--store-text-label); font-weight: 800; line-height: 1; }
+  .shop-order--tracking .shop-order__timeline .is-next .shop-order__dot { color: var(--store-text-muted); }
 }

@@ -297,7 +297,8 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
   const kindSwitch = kinds.length >= 2 && kinds.length <= 3 && kinds.some(({ entry }) => entry.id === big.item.id)
     ? <div className="shop-pz-kind" role="group" aria-label={tz.stage.kindLabel}>{kinds.map(({ entry, label }) => <button key={entry.id} type="button" aria-pressed={entry.id === big.item.id} disabled={locked} onClick={() => { if (entry.id !== big.item.id) shell.openProduct(entry); }}>{label}</button>)}</div>
     : null;
-  const header = (subtitle: string) => <header className="shop-catalog__header shop-pz-head"><button type="button" className="shop-catalog__back" aria-label={tp.product.back} onClick={close}><Icon name="chevron-left" /></button><div><h1 data-step-title tabIndex={-1}>{guest ? tz.invite.guestTitle : tz.stage.title}<span className="shop-sr">: {shape.item.name}</span></h1><p>{guest ? tz.invite.guestSub(optionOf(draft.halves[0])?.name ?? '') : subtitle}</p></div>{guest ? null : kindSwitch}</header>;
+  const kindName = kinds.find(({ entry }) => entry.id === big.item.id)?.label.toLowerCase();
+  const header = (subtitle: string, ask = false) => <header className="shop-catalog__header shop-pz-head"><button type="button" className="shop-catalog__back" aria-label={tp.product.back} onClick={close}><Icon name="chevron-left" /></button><div><h1 data-step-title tabIndex={-1}>{guest ? tz.invite.guestTitle : ask && kindName ? tz.choose.kind(kindName) : tz.stage.title}<span className="shop-sr">: {shape.item.name}</span></h1><p>{guest ? tz.invite.guestSub(optionOf(draft.halves[0])?.name ?? '') : subtitle}</p></div>{guest || ask ? null : kindSwitch}</header>;
   /** "4 fatias" / "8 fatias" da descricao do produto ("Pizza com 1 sabor e 4 fatias"). */
   const slicesOf = (of: PizzaShape | null) => { const found = /(\d+)\s*fatias/i.exec(of?.item.description ?? ''); return found ? <small>{tz.stage.slices(Number(found[1]))}</small> : null; };
   const availableOf = (of: PizzaShape) => of.flavors.options.filter((option) => option.available);
@@ -310,7 +311,7 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
     const pics = availableOf(big);
     const pic = (index: number) => { const option = pics[Math.min(index, pics.length - 1)]; return option ? { name: option.name, imageUrl: option.imageUrl ?? null } : null; };
     return <main id="conteudo-principal" className="shop-builder shop-pz">
-      {header(tz.choose.count(pics.length))}
+      {header(tz.choose.count(pics.length), true)}
       <section className="shop-pz-choose" aria-labelledby={`${id}-ask`}>
         <h2 id={`${id}-ask`}>{tz.choose.title}</h2><p>{tz.choose.hint}</p>
         <button type="button" className="shop-pz-choice" onClick={() => setMode(1)}>

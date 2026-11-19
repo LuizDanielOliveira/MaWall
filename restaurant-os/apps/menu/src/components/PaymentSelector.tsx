@@ -110,6 +110,8 @@ export function PaymentSelector({
           const selected = value === option.intent;
           // Parcelamento ajuda a escolher a forma; os outros detalhes só
           // precisam aparecer depois da escolha, junto dos campos necessários.
+          // Parcelamento ajuda a escolher a forma; os outros detalhes só
+          // precisam aparecer depois da escolha, junto dos campos necessários.
           const showHint = selected || (
             option.glyph === 'card-online' &&
             (online.card?.maxInstallments ?? 1) > 1

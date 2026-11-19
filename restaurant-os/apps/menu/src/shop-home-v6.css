@@ -218,4 +218,23 @@
   .shop-kitchen__brand strong { font-size: var(--store-text-label); line-height: 1.15; overflow-wrap: break-word; }
   .shop-kitchen__brand small { color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.2; overflow-wrap: break-word; }
   @media (prefers-reduced-motion: reduce) { .shop-make__spin { animation: none; } }
+
+  /* FIDELIDADE POR IMAGEM (19/11/2026, tarde): a capa, o cartao de receber e a barra da sacola. */
+  /* A cidade sem contorno; "3 cardapios" e a lupa em vidro (prototipo .glass / .swap). */
+  .shop-homehero--capa .shop-branch-pill > span { padding-inline: .125rem; border-color: transparent; text-shadow: 0 1px .5rem rgba(0, 0, 0, .45); }
+  .shop-homehero--capa .shop-hero-swap, .shop-homehero--capa .shop-hero-glass { background: rgba(255, 255, 255, .22); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); text-shadow: 0 1px .375rem rgba(0, 0, 0, .35); }
+  /* O endereco em tinta forte, como no desenho (antes era cinza). */
+  .shop-app .shop-fulfil-top .shop-fulfillment__note-text { color: var(--store-text); font-weight: 700; }
+  /* "Retire em 20–40 min" embaixo de "Ver sacola". */
+  .shop-app .shop-orderbar__label > small { display: block; font-size: var(--store-text-label); font-weight: 600; line-height: 1.2; opacity: .75; }
+
+  /* A BUSCA COMO TELA (prototipo v7): seta de voltar + campo no topo; a capa e o cartao de receber saem enquanto se busca. */
+  .shop-app:has(.shop-layout.is-searching) .shop-homehero, .shop-app .shop-layout.is-searching .shop-fulfil-top { display: none; }
+  .shop-app .shop-searchbar { display: flex; align-items: flex-start; gap: .75rem; margin: calc(1rem + env(safe-area-inset-top, 0px)) 1rem 0; }
+  .shop-app .shop-searchbar > .shop-search { flex: 1 1 auto; min-width: 0; margin: 0; }
+  .shop-app .shop-searchbar > .shop-catalog__back { flex: none; }
+
+  /* Na busca o preco do sabor e o MENOR (broto): "a partir de" em cima do valor, para nao parecer o preco da grande. */
+  .shop-fr__price { text-align: end; }
+  .shop-fr__price > small { display: block; font-weight: 500; }
 }

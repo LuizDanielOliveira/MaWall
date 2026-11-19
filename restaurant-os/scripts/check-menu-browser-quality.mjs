@@ -2168,7 +2168,7 @@ const MESSAGE_STATES = [
     expectIn: "[data-screen='tracking'] .shop-order__ending",
     expect: /^Cartão recusado ?Nada foi cobrado\. Peça de novo com Pix ou outro cartão\.$/,
     expectCta: /^Pedir de novo$/,
-    expectHeader: /Pedido A12/,
+    expectHeader: /Pedido #A12/,
     forbid: /prazo de pagamento terminou|A loja não pôde aceitar|R\$ 0,00|Copiar link do pedido|Compartilhar pedido|Guarde este link|Cancelar pedido/,
   },
   {
