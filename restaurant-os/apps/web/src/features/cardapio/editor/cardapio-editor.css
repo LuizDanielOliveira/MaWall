@@ -168,63 +168,7 @@
   font-size: 1rem;
 }
 
-.cdp-fld {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ros-space-2);
-  min-width: 0;
-}
-
-.cdp-fld > label,
-.cdp-lb {
-  font-weight: 700;
-  font-size: 1rem;
-}
-
-.cdp-fld input,
-.cdp-fld select,
-.cdp-fld textarea,
-.cdp-inp {
-  width: 100%;
-  min-height: var(--cdp-control);
-  border-radius: var(--ros-radius-sm);
-  border: 1.5px solid var(--ros-border-strong);
-  background: var(--ros-surface);
-  color: var(--ros-text);
-  padding: 0 var(--ros-space-4);
-  font: inherit;
-  font-size: 1.0625rem;
-  transition:
-    border-color var(--ros-duration-fast) var(--ros-ease-standard),
-    box-shadow var(--ros-duration-base) var(--ros-ease-standard);
-}
-
-.cdp-fld input,
-.cdp-fld select,
-.cdp-inp {
-  height: var(--cdp-control);
-}
-
-.cdp-fld textarea {
-  min-height: 6.5rem;
-  padding: var(--ros-space-3) var(--ros-space-4);
-  resize: vertical;
-  line-height: 1.45;
-}
-
-.cdp-fld input:focus,
-.cdp-fld select:focus,
-.cdp-fld textarea:focus,
-.cdp-inp:focus {
-  outline: 0;
-  border-color: var(--ros-brand);
-  box-shadow: 0 0 0 3px var(--ros-brand-soft);
-}
-
-.cdp-fld small {
-  color: var(--ros-text-muted);
-  font-size: 0.9375rem;
-}
+/* campos (.cdp-fld, .cdp-inp): moram em cardapio.css, que os lugares tambem usam */
 
 .cdp-fld-money .cdp-mwrap {
   align-items: stretch;

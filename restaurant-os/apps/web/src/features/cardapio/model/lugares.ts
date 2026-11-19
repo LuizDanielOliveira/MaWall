@@ -3,14 +3,14 @@
  * em `?tab=` (por `replaceState`, sem entrada nova no historico). Producao
  * escreve `production`, o mesmo valor que o aviso da Loja publica ja manda
  * (`settings/storefront/home/HeroAlerts.tsx`) e que a tela de antes entende.
- * Enquanto Hoje nao chega (onda 6), a tela abre em Produtos.
+ * A tela abre em Hoje (onda 6).
  * Comentario sem acento (catraca de i18n).
  */
 
 export const PLACES = ["hoje", "produtos", "categorias", "complementos", "pizza", "producao"] as const;
 export type Place = (typeof PLACES)[number];
 
-export const DEFAULT_PLACE: Place = "produtos";
+export const DEFAULT_PLACE: Place = "hoje";
 
 export function placeFromSearch(search: string): Place {
   const value = new URLSearchParams(search).get("tab");

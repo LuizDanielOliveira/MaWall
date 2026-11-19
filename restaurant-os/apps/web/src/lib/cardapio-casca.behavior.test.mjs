@@ -88,7 +88,7 @@ async function open(search = "") {
 const places = (root) => [...root.querySelectorAll(".cdp-nav button")];
 const current = (root) => places(root).filter((button) => button.getAttribute("aria-current") === "page");
 
-test("seis lugares, Produtos aberto por padrao, com as contagens reais", async () => {
+test("seis lugares, Hoje aberto por padrao, com as contagens reais", async () => {
   const view = await open();
   const buttons = places(view.element);
   assert.deepEqual(
@@ -96,7 +96,8 @@ test("seis lugares, Produtos aberto por padrao, com as contagens reais", async (
     ["hoje", "produtos", "categorias", "complementos", "pizza", "producao"],
   );
   assert.equal(current(view.element).length, 1);
-  assert.equal(current(view.element)[0].dataset.place, "produtos");
+  assert.equal(current(view.element)[0].dataset.place, "hoje");
+  assert.ok(view.element.querySelector(".cdp-hoje"), "Hoje e o lugar inicial");
   assert.equal(buttons[1].querySelector(".cdp-count").textContent, "3");
   assert.equal(buttons[2].querySelector(".cdp-count").textContent, "2");
   // Hoje conta o que pede atencao: o pausado e o sem descricao.
@@ -108,7 +109,7 @@ test("seis lugares, Produtos aberto por padrao, com as contagens reais", async (
 });
 
 test("Produtos agrupa por categoria na ordem da vitrine e mostra o estado", async () => {
-  const view = await open();
+  const view = await open("?tab=produtos");
   const groups = [...view.element.querySelectorAll(".cdp-grp")];
   assert.deepEqual(
     groups.map((group) => group.querySelector("h4").textContent),
@@ -152,7 +153,9 @@ test("clique, setas e Home/End trocam o lugar e escrevem na URL", async () => {
   await key("Home");
   assert.equal(current(view.element)[0].dataset.place, "hoje");
   await click(places(view.element)[1]);
-  assert.equal(window.location.search, "");
+  assert.equal(window.location.search, "?tab=produtos");
+  await click(places(view.element)[0]);
+  assert.equal(window.location.search, "", "Hoje e o padrao: sai da URL");
   await view.unmount();
 });
 

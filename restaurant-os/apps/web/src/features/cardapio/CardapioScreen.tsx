@@ -15,15 +15,16 @@ import { useBulkActions } from "./hooks/use-bulk-actions";
 import type { EditorTarget } from "./hooks/use-product-editor";
 import { useCardapioActions } from "./hooks/use-cardapio-actions";
 import { useCardapioData } from "./hooks/use-cardapio-data";
+import { useCatalogActions } from "./hooks/use-catalog-actions";
 import { useHistory } from "./hooks/use-history";
 import { useUndoKey } from "./hooks/use-undo-key";
 import { formatMoney } from "./model/dinheiro";
-import { labelOf } from "./model/historico";
-import { isAtomicUndo } from "./model/lote";
+import { labelOf, undoesInMany, type HistoryEntry } from "./model/historico";
 import { useNavIndicator } from "./hooks/use-nav-indicator";
 import { usePlace } from "./hooks/use-place";
 import { PLACES, placeByKey, type Place } from "./model/lugares";
 import { PlaceSoon } from "./places/PlaceSoon";
+import { HojePlace, type GoOptions } from "./places/hoje/HojePlace";
 import { ProdutosPlace } from "./places/produtos/ProdutosPlace";
 import "./cardapio.css";
 
@@ -81,38 +82,54 @@ function CardapioBody({
   const history = useHistory();
   const actions = useCardapioActions({ token, canManage, history: history.store });
   const bulk = useBulkActions({ token, canManage, history: history.store });
-  const [undoBy, setUndoBy] = useState<"one" | "bulk">("one");
+  const catalog = useCatalogActions({ token, canManage, history: history.store });
+  const [undoBy, setUndoBy] = useState<"one" | "bulk" | "catalog">("one");
   const [editor, setEditor] = useState<(EditorTarget & { categoryId: string }) | null>(null);
+  const [goOptions, setGoOptions] = useState<GoOptions & { categoryId?: string }>({});
   const leaveRef = useRef<((go: () => void) => void) | null>(null);
   const last = history.last;
-  const undoLast = () => {
-    if (!last) return;
-    if (last.kind === "bulk") {
+  const undoEntry = (entry: HistoryEntry) => {
+    if (entry.kind === "bulk") {
       setUndoBy("bulk");
-      void bulk.undo(last);
+      void bulk.undo(entry);
+    } else if (entry.kind === "catalog") {
+      setUndoBy("catalog");
+      void catalog.undo(entry);
     } else {
       setUndoBy("one");
-      void actions.undo(last);
+      void actions.undo(entry);
     }
+  };
+  const undoLast = () => {
+    if (last) undoEntry(last);
   };
   useUndoKey(rootRef, undoLast);
   const lastLabel = last ? labelOf(last, formatMoney) : null;
-  const undoMany = Boolean(last?.bulk && !isAtomicUndo(last.bulk.action));
-  const notice = undoBy === "bulk" ? bulk.undoNotice : actions.undoNotice;
+  const undoMany = Boolean(last && undoesInMany(last));
+  const notice = undoBy === "bulk" ? bulk.undoNotice : undoBy === "catalog" ? catalog.undoNotice : actions.undoNotice;
   const { counts, lens, products, views } = data;
   const indicatorRef = useNavIndicator(navRef, `${place}|${PLACES.map((key) => counts[key]).join(",")}`);
 
-  const go = (next: Place) => {
+  const go = (next: Place, options: GoOptions & { categoryId?: string } = {}) => {
     if (next === place && !editor) return;
     const move = () => {
       setEditor(null);
+      setGoOptions(options);
       setPlace(next);
     };
     if (editor && leaveRef.current) leaveRef.current(move);
     else navigate(move);
   };
   const inBrand = Boolean(lens.activeBrandId && lens.activeBrandId !== MAIN_STORE_ID);
-  const openProduct = (product: Product) => setEditor({ productId: product.id, values: product, categoryId: "" });
+  const openProduct = (product: Product) => {
+    const open = () => {
+      setGoOptions({});
+      setPlace("produtos");
+      setEditor({ productId: product.id, values: product, categoryId: "" });
+    };
+    if (place === "produtos") open();
+    else navigate(open);
+  };
   const newProduct = (categoryId: string | null) =>
     setEditor({ productId: null, values: null, categoryId: categoryId ?? (inBrand ? (data.categories[0]?.id ?? "") : "") });
   const onNavKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -213,12 +230,28 @@ function CardapioBody({
       </header>
       <RemoteDataGroup sources={data.sources}>
         <div className="cdp-page">
-          {place === "produtos" ? <>
+          {place === "hoje" ? (
+            <HojePlace
+              token={token}
+              data={data}
+              actions={actions.enabled ? actions : null}
+              entries={history.entries}
+              undoNotice={notice}
+              undoBusy={bulk.busy !== null}
+              onUndo={undoEntry}
+              onGo={go}
+              onOpen={actions.enabled ? openProduct : undefined}
+            />
+          ) : place === "produtos" ? <>
               <ProdutosPlace
                 data={data}
                 actions={actions.enabled ? actions : null}
                 bulk={bulk.enabled ? bulk : null}
                 hidden={editor !== null}
+                initialFilters={{
+                  ...(goOptions.status ? { status: goOptions.status } : {}),
+                  ...(goOptions.categoryId ? { categoryId: goOptions.categoryId } : {}),
+                }}
                 onOpen={actions.enabled ? openProduct : undefined}
                 onNew={actions.enabled ? newProduct : undefined}
               />

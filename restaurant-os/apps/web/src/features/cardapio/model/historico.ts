@@ -11,8 +11,33 @@ export type Change = {
   isActive?: boolean;
   categoryId?: string | null;
   kitchenStationId?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  builderKind?: "NONE" | "HALF_AND_HALF";
 };
-export type HistoryKind = "availability" | "price" | "active" | "bulk";
+export type HistoryKind = "availability" | "price" | "active" | "bulk" | "description" | "image" | "builder" | "catalog";
+
+/**
+ * MUDANCA FORA DE PRODUTO (ondas 7 e 8): categoria, opcao, estacao ou grupo.
+ * Cada item guarda o antes e o depois dos campos que mudaram; a frase vem
+ * pronta (chave e parametros). `undoable: false` aparece no historico sem o
+ * botao (criar, ligar/desligar estacao, papel do grupo).
+ */
+export type CatalogEntity = "category" | "modifier" | "station" | "group";
+export type CatalogItem = {
+  entity: CatalogEntity;
+  id: string;
+  /** So na opcao: o grupo dela (a rota e do grupo). */
+  groupId?: string;
+  name: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+};
+export type CatalogInfo = {
+  label: { key: string; params: Record<string, string | number> };
+  items: CatalogItem[];
+  undoable: boolean;
+};
 
 /** As acoes em lote (onda 3). */
 export type BulkAction = "pause" | "resume" | "deactivate" | "price" | "category" | "station";
@@ -38,6 +63,8 @@ export type HistoryEntry = {
   status: HistoryStatus;
   /** So nas mudancas em lote (`kind: "bulk"`); `productId` fica vazio. */
   bulk?: BulkInfo;
+  /** So nas mudancas fora de produto (`kind: "catalog"`); `productId` fica vazio. */
+  catalog?: CatalogInfo;
 };
 
 export type NewEntry = Omit<HistoryEntry, "id" | "at" | "status">;
@@ -49,7 +76,7 @@ export type HistoryStore = {
   snapshot: () => readonly HistoryEntry[];
   push: (entry: NewEntry, at?: number) => HistoryEntry;
   /** Troca o estado; num lote, `items` troca a lista (o que ainda falta desfazer). */
-  update: (id: number, status: HistoryStatus, items?: BulkItem[]) => void;
+  update: (id: number, status: HistoryStatus, items?: BulkItem[] | CatalogItem[]) => void;
   clear: () => void;
 };
 
@@ -76,8 +103,9 @@ export function createHistoryStore(): HistoryStore {
       if (!entries.some((entry) => entry.id === id)) return;
       entries = entries.map((entry) => {
         if (entry.id !== id) return entry;
+        if (items && entry.catalog) return { ...entry, status, catalog: { ...entry.catalog, items: items as CatalogItem[] } };
         if (!items || !entry.bulk) return { ...entry, status };
-        return { ...entry, status, bulk: { ...entry.bulk, items } };
+        return { ...entry, status, bulk: { ...entry.bulk, items: items as BulkItem[] } };
       });
       emit();
     },
@@ -90,7 +118,19 @@ export function createHistoryStore(): HistoryStore {
 
 /** O que o Desfazer do topo desfaz: a mudanca mais nova ainda aberta (ou que falhou ao desfazer). */
 export function lastUndoable(entries: readonly HistoryEntry[]): HistoryEntry | null {
-  return entries.find((entry) => entry.status === "open" || entry.status === "failed") ?? null;
+  return entries.find((entry) => canUndo(entry)) ?? null;
+}
+
+/** A mudanca ainda pode ser desfeita (aberta ou que falhou ao desfazer, e com inversa). */
+export function canUndo(entry: HistoryEntry): boolean {
+  if (entry.catalog && !entry.catalog.undoable) return false;
+  return entry.status === "open" || entry.status === "failed";
+}
+
+/** O Desfazer volta em varias chamadas (avisar): lote nao atomico ou catalogo com mais de um item. */
+export function undoesInMany(entry: HistoryEntry): boolean {
+  if (entry.catalog) return entry.catalog.items.length > 1;
+  return Boolean(entry.bulk && entry.bulk.action !== "pause" && entry.bulk.action !== "resume");
 }
 
 /** A frase da mudanca, como chave de texto e parametros (o preco chega ja formatado). */
@@ -99,6 +139,14 @@ export function labelOf(
   money: (cents: number) => string,
 ): { key: string; params: Record<string, string | number> } {
   const name = entry.productName;
+  if (entry.kind === "catalog" && entry.catalog) return entry.catalog.label;
+  if (entry.kind === "description") return { key: "cardapio.history.description", params: { name } };
+  if (entry.kind === "image") return { key: "cardapio.history.image", params: { name } };
+  if (entry.kind === "builder")
+    return {
+      key: entry.after.builderKind === "HALF_AND_HALF" ? "cardapio.history.halvesOn" : "cardapio.history.halvesOff",
+      params: { name },
+    };
   if (entry.kind === "bulk" && entry.bulk)
     return {
       key: `cardapio.history.bulk.${entry.bulk.action}`,

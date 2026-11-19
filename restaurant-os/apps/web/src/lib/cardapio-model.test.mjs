@@ -231,13 +231,15 @@ test("recorte pela loja: todas (null), a principal ('none') e a marca", () => {
   assert.deepEqual(storesOfCategory(hidden, brands), ["sushi"]);
 });
 
-test("lugar na URL: ?tab=production abre Producao; Produtos e o padrao; setas dao a volta", () => {
+test("lugar na URL: ?tab=production abre Producao; Hoje e o padrao; setas dao a volta", () => {
   assert.equal(placeFromSearch("?tab=production"), "producao");
   assert.equal(placeFromSearch("?tab=categorias"), "categorias");
-  assert.equal(placeFromSearch("?tab=qualquer"), "produtos");
-  assert.equal(placeFromSearch(""), "produtos");
+  assert.equal(placeFromSearch("?tab=produtos"), "produtos");
+  assert.equal(placeFromSearch("?tab=qualquer"), "hoje");
+  assert.equal(placeFromSearch(""), "hoje");
   assert.equal(searchWithPlace("?x=1", "producao"), "?x=1&tab=production");
-  assert.equal(searchWithPlace("?tab=pizza", "produtos"), "");
+  assert.equal(searchWithPlace("?tab=pizza", "hoje"), "");
+  assert.equal(searchWithPlace("", "produtos"), "?tab=produtos");
   assert.equal(placeByKey("producao", "ArrowRight"), "hoje");
   assert.equal(placeByKey("hoje", "ArrowLeft"), "producao");
   assert.equal(placeByKey("pizza", "Home"), "hoje");

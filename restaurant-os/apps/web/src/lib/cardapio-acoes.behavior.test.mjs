@@ -110,7 +110,7 @@ const { CardapioScreen } = loadComponent("features/cardapio/CardapioScreen.tsx",
 
 async function open({ canManage = true } = {}) {
   reset();
-  window.history.replaceState(null, "", "/app/menu");
+  window.history.replaceState(null, "", "/app/menu?tab=produtos");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const view = await mount(
     CardapioScreen,

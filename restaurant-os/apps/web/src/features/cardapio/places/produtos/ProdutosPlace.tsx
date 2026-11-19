@@ -30,6 +30,7 @@ export function ProdutosPlace({
   actions,
   bulk = null,
   hidden = false,
+  initialFilters,
   onOpen,
   onNew,
 }: {
@@ -38,11 +39,13 @@ export function ProdutosPlace({
   bulk?: BulkActions | null;
   /** A pagina do produto esta aberta por cima: a lista fica montada (filtros e marcados ficam). */
   hidden?: boolean;
+  /** Quem chega de outro lugar (Hoje, Categorias) ja abre filtrado. */
+  initialFilters?: Partial<ProductFilters>;
   onOpen?: (product: Product) => void;
   onNew?: (categoryId: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [filters, setFilters] = useState<ProductFilters>(NO_FILTERS);
+  const [filters, setFilters] = useState<ProductFilters>(() => ({ ...NO_FILTERS, ...initialFilters }));
   const [mode, setMode] = useState<ViewMode>("lista");
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [lines, setLines] = useState<readonly Line[]>([]);

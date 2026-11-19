@@ -20,7 +20,7 @@ import { PRODUCTS_KEY } from "./use-cardapio-data";
  * Comentario sem acento (catraca de i18n).
  */
 
-export type ActionField = "availability" | "price" | "active" | "undo";
+export type ActionField = "availability" | "price" | "active" | "undo" | "description" | "image" | "builder";
 
 type Input = { token: string | null; canManage: boolean; history: HistoryStore };
 
@@ -145,6 +145,48 @@ export function useCardapioActions({ token, canManage, history }: Input) {
     [apply, can, record, token],
   );
 
+  /** Descricao (Hoje): PATCH so com `{ description }`. */
+  const setDescription = useCallback(
+    async (product: Product, description: string) => {
+      if (!can(product.id)) return false;
+      const after = { description };
+      const before = await apply(product, "description", after, () =>
+        api.updateProduct(token as string, product.id, { description }),
+      );
+      if (before) record(product, "description", before, after);
+      return Boolean(before);
+    },
+    [apply, can, record, token],
+  );
+
+  /** Foto de capa (Hoje): depois do envio, PATCH so com `{ imageUrl }`. */
+  const setImage = useCallback(
+    async (product: Product, imageUrl: string) => {
+      if (!can(product.id)) return false;
+      const after = { imageUrl };
+      const before = await apply(product, "image", after, () =>
+        api.updateProduct(token as string, product.id, { imageUrl }),
+      );
+      if (before) record(product, "image", before, after);
+      return Boolean(before);
+    },
+    [apply, can, record, token],
+  );
+
+  /** Meio a meio (Pizza): PATCH so com `{ builderKind }`; a guarda mora em quem chama. */
+  const setBuilderKind = useCallback(
+    async (product: Product, builderKind: "NONE" | "HALF_AND_HALF") => {
+      if (!can(product.id)) return false;
+      const after = { builderKind };
+      const before = await apply(product, "builder", after, () =>
+        api.updateProduct(token as string, product.id, { builderKind }),
+      );
+      if (before) record(product, "builder", { builderKind: before.builderKind ?? "NONE" }, after);
+      return Boolean(before);
+    },
+    [apply, can, record, token],
+  );
+
   /** Desfaz UMA mudanca, so se o servidor ainda mostra o "depois" dela. */
   const undo = useCallback(
     async (entry: HistoryEntry) => {
@@ -190,6 +232,9 @@ export function useCardapioActions({ token, canManage, history }: Input) {
     setAvailability,
     setPrice,
     setActive,
+    setDescription,
+    setImage,
+    setBuilderKind,
     undo,
   };
 }
