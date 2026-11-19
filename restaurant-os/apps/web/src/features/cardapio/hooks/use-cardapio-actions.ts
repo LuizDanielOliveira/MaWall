@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, type Product } from "../../../lib/api";
 import { authenticationTransitionPending } from "../../../lib/authorization-session";
 import { i18nTranslate, operatorErrorMessage } from "../../../lib/operator-error";
+import { shortErrorKey, shortErrorKind, type ShortErrorKind } from "../model/erro-curto";
 import type { Change, HistoryEntry, HistoryKind, HistoryStore } from "../model/historico";
 import { changeOfInverse, driftOf, inverseOf } from "../model/inversas";
 import { PRODUCTS_KEY } from "./use-cardapio-data";
@@ -35,16 +36,16 @@ export function useCardapioActions({ token, canManage, history }: Input) {
   const queryClient = useQueryClient();
   const busy = useRef(new Set<string>());
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
-  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [errors, setErrors] = useState<Readonly<Record<string, { text: string; kind: ShortErrorKind }>>>({});
   const [undoNotice, setUndoNotice] = useState<{ id: number; key: string; params?: Record<string, string> } | null>(
     null,
   );
 
-  const setError = useCallback((key: string, message: string | null) => {
+  const setError = useCallback((key: string, failure: { text: string; kind: ShortErrorKind } | null) => {
     setErrors((current) => {
-      if (!message && !(key in current)) return current;
+      if (!failure && !(key in current)) return current;
       const next = { ...current };
-      if (message) next[key] = message;
+      if (failure) next[key] = failure;
       else delete next[key];
       return next;
     });
@@ -66,7 +67,10 @@ export function useCardapioActions({ token, canManage, history }: Input) {
   );
 
   const messageOf = useCallback(
-    (error: unknown) => operatorErrorMessage(error, i18nTranslate({ t }), t("cardapio.errors.generic")),
+    (error: unknown) => ({
+      text: operatorErrorMessage(error, i18nTranslate({ t }), t("cardapio.errors.generic")),
+      kind: shortErrorKind(error),
+    }),
     [t],
   );
 
@@ -227,7 +231,13 @@ export function useCardapioActions({ token, canManage, history }: Input) {
   return {
     enabled: Boolean(token && canManage),
     isPending: (id: string) => pending.has(id),
-    errorOf: (id: string, field: ActionField) => errors[`${id}:${field}`] ?? null,
+    errorOf: (id: string, field: ActionField) => errors[`${id}:${field}`]?.text ?? null,
+    /** A frase curta (linha de fila de molde fixo), nunca o texto longo do servidor. */
+    shortErrorOf: (id: string, field: ActionField) => {
+      const failure = errors[`${id}:${field}`];
+      return failure ? t(shortErrorKey(failure.kind)) : null;
+    },
+    clearError: (id: string, field: ActionField) => setError(`${id}:${field}`, null),
     undoNotice,
     setAvailability,
     setPrice,

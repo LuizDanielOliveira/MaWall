@@ -1,4 +1,4 @@
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Product } from "../../../../lib/api";
@@ -53,32 +53,48 @@ export function QueueCard({
   );
 }
 
+/*
+ * O retorno de erro mora DENTRO do molde: a frase curta ocupa o lugar do
+ * campo ou do texto de apoio (a linha nao cresce) e o X devolve o que estava
+ * ali (o rascunho do campo fica guardado). O botao da direita segue valendo
+ * para tentar de novo.
+ */
 export function QueueRow({
   product,
   slot,
   action,
   error,
+  onDismiss,
   rowKey,
 }: {
   product: Product;
   slot: ReactNode;
   action: ReactNode;
+  /** A frase CURTA do erro (`shortErrorOf`), nunca o texto longo do servidor. */
   error?: string | null;
+  onDismiss?: () => void;
   rowKey: string;
 }) {
+  const { t } = useTranslation();
   return (
     <div className={`cdp-qi${error ? " has-err" : ""}`} data-queue-row={rowKey}>
       <span className="cdp-qth">
         <ProductPhoto product={product} />
       </span>
       <b className="cdp-qt">{product.name}</b>
-      <div className="cdp-qs">{slot}</div>
-      <div className="cdp-qa">{action}</div>
-      {error && (
-        <small className="cdp-err cdp-qe" role="alert">
-          {error}
-        </small>
+      {error ? (
+        <div className="cdp-qs is-err" role="alert">
+          <small className="cdp-err">{error}</small>
+          {onDismiss && (
+            <button type="button" className="cdp-btn is-icon is-ghost" aria-label={t("cardapio.errors.dismiss")} onClick={onDismiss}>
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="cdp-qs">{slot}</div>
       )}
+      <div className="cdp-qa">{action}</div>
     </div>
   );
 }

@@ -121,6 +121,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.cdp-dlg-nm {
+  display: block;
+}
+
+.cdp-dlg-store {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 .cdp-dlg td s {
   color: var(--ros-text-muted);
 }

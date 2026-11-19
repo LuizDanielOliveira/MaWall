@@ -27,11 +27,13 @@ export type ReajusteDialogProps = {
   busy: boolean;
   /** O titulo, quando nao sao produtos ("Reajustar Grande"). */
   title?: string;
+  /** Em "todas as lojas": a loja de cada item, ao lado do nome (nomes se repetem entre lojas). */
+  storeOf?: (item: ReajusteItem) => string | null;
   onApply: (rows: readonly { product: ReajusteItem; next: number }[], rule: ReajusteRule) => Promise<BulkOutcome | null>;
   onClose: () => void;
 };
 
-export default function ReajusteDialog({ products, skipped, busy, title, onApply, onClose }: ReajusteDialogProps) {
+export default function ReajusteDialog({ products, skipped, busy, title, storeOf, onApply, onClose }: ReajusteDialogProps) {
   const { t, i18n } = useTranslation();
   const ref = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -136,20 +138,26 @@ export default function ReajusteDialog({ products, skipped, busy, title, onApply
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
-                  <tr key={row.product.id}>
-                    <td>{row.product.name}</td>
-                    <td>
-                      <s>{formatMoney(row.old)}</s>
-                    </td>
-                    <td>
-                      <b>{formatMoney(row.next)}</b>
-                    </td>
-                    <td className={row.next > row.old ? "is-up" : row.next < row.old ? "is-dn" : undefined}>
-                      {diff(row.old, row.next)}
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((row) => {
+                  const store = storeOf?.(row.product) ?? null;
+                  return (
+                    <tr key={row.product.id}>
+                      <td>
+                        <span className="cdp-dlg-nm">{row.product.name}</span>
+                        {store && <small className="cdp-dlg-store">{store}</small>}
+                      </td>
+                      <td>
+                        <s>{formatMoney(row.old)}</s>
+                      </td>
+                      <td>
+                        <b>{formatMoney(row.next)}</b>
+                      </td>
+                      <td className={row.next > row.old ? "is-up" : row.next < row.old ? "is-dn" : undefined}>
+                        {diff(row.old, row.next)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : (

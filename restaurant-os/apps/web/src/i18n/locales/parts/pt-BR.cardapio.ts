@@ -19,6 +19,15 @@ const ptBRCardapio = {
     saved: "Salvo",
     errors: {
       generic: "Não deu para salvar. Tente de novo.",
+      dismiss: "Fechar o aviso",
+      short: {
+        storage: "Fotos desligadas nesta instalação",
+        permission: "Sem permissão para mudar",
+        changed: "Mudou no meio: tente de novo",
+        size: "Foto grande demais",
+        type: "Use JPG, PNG ou WebP",
+        other: "Não salvou. Tente de novo",
+      },
     },
     history: {
       paused: "Pausou {{name}}",
@@ -326,6 +335,7 @@ const ptBRCardapio = {
       noPhoto: "Sem foto",
       allPhotos: "Todos têm foto.",
       sendPhoto: "Enviar foto",
+      sendPhotoOf: "Enviar foto de {{name}}",
       offSale: "Fora de venda",
       allSelling: "Tudo vendendo.",
       backNow: "Voltar agora",
@@ -355,6 +365,11 @@ const ptBRCardapio = {
       undone: "Desfeito",
       changedAfter: "Mudou depois",
       retryUndo: "Tentar de novo",
+      undoShort: {
+        refused: "Mudou depois: confira",
+        failed: "Não desfez. Tente de novo",
+      },
+      sending: "Enviando {{percent}}%",
     },
     produtos: {
       leadManage: "Mude o preço direto na linha. Desligue a chave quando acabar.",

@@ -1,5 +1,7 @@
+import { X } from "lucide-react";
 import { Suspense, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { shortErrorKey, type ShortErrorKind } from "../../model/erro-curto";
 import type { HistoryEntry } from "../../model/historico";
 import type { Product } from "../../../../lib/api";
 import { MAIN_STORE_ID } from "../../../../lib/brand-lens";
@@ -190,7 +192,8 @@ export function HojePlace({
                 key={product.id}
                 rowKey={`desc:${product.id}`}
                 product={product}
-                error={actions?.errorOf(product.id, "description")}
+                error={actions?.shortErrorOf(product.id, "description")}
+                onDismiss={() => actions?.clearError(product.id, "description")}
                 slot={
                   manage ? (
                     <input
@@ -277,7 +280,8 @@ export function HojePlace({
                 key={product.id}
                 rowKey={`off:${product.id}`}
                 product={product}
-                error={off?.kind === "blocked" ? null : actions?.errorOf(product.id, field)}
+                error={off?.kind === "blocked" ? null : actions?.shortErrorOf(product.id, field)}
+                onDismiss={() => actions?.clearError(product.id, field)}
                 slot={<small className={off?.kind === "blocked" ? "is-warn" : undefined}>{slot}</small>}
                 action={
                   off?.kind === "blocked" ? (
@@ -394,15 +398,19 @@ function PhotoRow({
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
-  // O envio zera o erro quando o `scope` muda: um por produto, estavel.
-  const scope = useMemo(() => ({ id: product.id }), [product.id]);
+  const [uploadError, setUploadError] = useState<ShortErrorKind | null>(null);
   const onBusyChange = useCallback((next: boolean) => setBusy(next), []);
   const manage = Boolean(actions?.enabled);
+  const error = uploadError ? t(shortErrorKey(uploadError)) : (actions?.shortErrorOf(product.id, "image") ?? null);
   return (
     <QueueRow
       rowKey={`photo:${product.id}`}
       product={product}
-      error={actions?.errorOf(product.id, "image")}
+      error={error}
+      onDismiss={() => {
+        setUploadError(null);
+        actions?.clearError(product.id, "image");
+      }}
       slot={<small>{slotText}</small>}
       action={
         manage && actions ? (
@@ -413,15 +421,14 @@ function PhotoRow({
               </button>
             }
           >
-            <div className="cdp-upl" aria-busy={busy || undefined}>
-              <PhotoUploadLazy
-                kind="PRODUCT_PHOTO"
-                disabled={actions.isPending(product.id)}
-                scope={scope}
-                onBusyChange={onBusyChange}
-                onUploaded={(url) => void actions.setImage(product, url)}
-              />
-            </div>
+            <PhotoUploadLazy
+              label={t("cardapio.hoje.sendPhoto")}
+              ariaLabel={t("cardapio.hoje.sendPhotoOf", { name: product.name })}
+              disabled={busy || actions.isPending(product.id)}
+              onBusyChange={onBusyChange}
+              onError={setUploadError}
+              onUploaded={(url) => void actions.setImage(product, url)}
+            />
           </Suspense>
         ) : (
           onOpen && (
@@ -447,12 +454,31 @@ function HistoryRow({
   onUndo: (entry: HistoryEntry) => void;
 }) {
   const { t } = useTranslation();
+  const [dismissed, setDismissed] = useState<number | null>(null);
   const label = labelOf(entry, formatMoney);
   const undoable = canUndo(entry);
+  const shown = notice && notice.id !== dismissed ? notice : null;
   return (
-    <div className={`cdp-qi is-hist${entry.status === "done" ? " is-done" : ""}${notice ? " has-err" : ""}`}>
+    <div className={`cdp-qi is-hist${entry.status === "done" ? " is-done" : ""}${shown ? " has-err" : ""}`}>
       <span className="cdp-ht">{formatTime(entry.at)}</span>
-      <span className="cdp-hl">{t(label.key, label.params)}</span>
+      {shown ? (
+        // A frase curta no lugar do texto da linha (a linha nao cresce); o X devolve o texto.
+        <span className="cdp-hl is-err" role="alert">
+          <small className="cdp-err">
+            {t(shown.key === "cardapio.undoRefused" ? "cardapio.hoje.undoShort.refused" : "cardapio.hoje.undoShort.failed")}
+          </small>
+          <button
+            type="button"
+            className="cdp-btn is-icon is-ghost"
+            aria-label={t("cardapio.errors.dismiss")}
+            onClick={() => setDismissed(shown.id)}
+          >
+            <X aria-hidden="true" />
+          </button>
+        </span>
+      ) : (
+        <span className="cdp-hl">{t(label.key, label.params)}</span>
+      )}
       <span className="cdp-ha">
         {entry.status === "done" ? (
           <span className="cdp-tag">{t("cardapio.hoje.undone")}</span>
@@ -464,11 +490,6 @@ function HistoryRow({
           </button>
         ) : null}
       </span>
-      {notice && (
-        <small className="cdp-err cdp-qe" role="alert">
-          {t(notice.key, notice.params)}
-        </small>
-      )}
     </div>
   );
 }

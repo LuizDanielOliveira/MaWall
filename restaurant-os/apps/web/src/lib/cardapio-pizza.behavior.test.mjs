@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { React, act, click, flush, input, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 
 /**
  * COMPLEMENTOS E PIZZA DO CARDAPIO NOVO montados de verdade (jsdom, onda 8),
@@ -97,6 +97,24 @@ const fakeApi = {
   },
 };
 
+// Criar grupo e criar opcao (sabor) passam pelo cliente do pedaco novo (`apiFetch`).
+async function apiFetch(path, options = {}) {
+  server.calls.push([options.method ?? "GET", path, options.body]);
+  if (path === "/modifier-groups" && options.method === "POST") {
+    const created = { id: `g-new-${server.groups.length + 1}`, sortOrder: server.groups.length + 1, modifiers: [], ...options.body };
+    server.groups.push(created);
+    return { ...created };
+  }
+  const match = /^\/modifier-groups\/([^/]+)\/modifiers$/.exec(path);
+  if (match && options.method === "POST") {
+    const group = server.groups.find((item) => item.id === match[1]);
+    const created = option(`opt-new-${group.modifiers.length + 1}`, group.id, options.body.name, options.body.priceCents, options.body);
+    group.modifiers.push(created);
+    return { ...created };
+  }
+  throw new Error(`rota inesperada ${path}`);
+}
+
 const preference = loadComponent("features/cardapio/cardapio-preference.ts");
 const i18nStub = {
   useTranslation: () => ({ t, i18n: { language: "pt-BR" } }),
@@ -106,7 +124,7 @@ const formatting = loadComponent("ui/formatters.ts", { "react-i18next": i18nStub
 formatting.configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" });
 const { CardapioScreen } = loadComponent("features/cardapio/CardapioScreen.tsx", {
   "react-i18next": i18nStub,
-  "../../lib/api": { api: fakeApi, apiFetch: async () => ({}) },
+  "../../lib/api": { api: fakeApi, apiFetch },
   "./cardapio-preference": preference,
   "../../ui/formatters": formatting,
 });
@@ -179,5 +197,77 @@ test("Complementos: vindo de Pizza o grupo ja abre; pausar a opcao grava isActiv
   await flush();
   await waitFor(() => server.calls.length === 1, "gravou");
   assert.deepEqual(server.calls[0], ["modifier", "p2", { isActive: false }]);
+  await view.unmount();
+});
+
+const byText = (root, text) => [...root.querySelectorAll("button")].find((item) => item.textContent.includes(text));
+const field = (root, label) => root.querySelector(`input[aria-label="${label}"]`);
+
+test("Complementos: criar grupo manda POST e abre o grupo novo; criar opcao manda POST no grupo", async () => {
+  const view = await open("?tab=complementos");
+  await waitFor(() => view.element.querySelector('[data-group="g-grande"]'), "os grupos chegaram");
+  await click(byText(view.element, "cardapio.complementos.new"));
+  await input(field(view.element, "cardapio.complementos.newLabel"), "Bordas");
+  await click(byText(view.element, "cardapio.complementos.create"));
+  await waitFor(() => view.element.querySelector('[data-group="g-new-3"] .cdp-gb'), "o grupo novo abriu");
+  assert.deepEqual(server.calls[0], [
+    "POST",
+    "/modifier-groups",
+    {
+      name: "Bordas",
+      minSelected: 0,
+      maxSelected: 1,
+      isRequired: false,
+      isActive: true,
+      builderRole: "STANDARD",
+      pricingMode: "ADDITIVE",
+    },
+  ]);
+  const group = () => view.element.querySelector('[data-group="g-new-3"]');
+  await input(field(group(), "cardapio.complementos.optionNew"), "Catupiry");
+  await input(field(group(), "cardapio.complementos.optionPrice"), "8,00");
+  await click(byText(group(), "cardapio.complementos.addOption"));
+  await waitFor(() => server.calls.length === 2, "a opcao foi gravada");
+  assert.deepEqual(server.calls[1], [
+    "POST",
+    "/modifier-groups/g-new-3/modifiers",
+    { name: "Catupiry", priceCents: 800, isActive: true, sortOrder: 1 },
+  ]);
+  await waitFor(() => group().querySelector('[data-option="opt-new-1"]'), "a opcao apareceu no grupo");
+  await view.unmount();
+});
+
+test("Pizza: novo sabor manda POST no grupo do tamanho escolhido", async () => {
+  const view = await open("?tab=pizza");
+  await waitFor(() => view.element.querySelector('[data-flavor="calabresa"]'), "a tabela chegou");
+  await click(byText(view.element, "cardapio.pizza.newFlavor"));
+  await input(field(view.element, "cardapio.pizza.newLabel"), "Portuguesa");
+  await input(field(view.element, "cardapio.pizza.newPrice"), "70,00");
+  await click(byText(view.element, "cardapio.pizza.addFlavor"));
+  await waitFor(() => server.calls.length === 1, "gravou");
+  assert.deepEqual(server.calls[0], [
+    "POST",
+    "/modifier-groups/g-grande/modifiers",
+    { name: "Portuguesa", priceCents: 7000, isActive: true, sortOrder: 1 },
+  ]);
+  await waitFor(() => view.element.querySelector('[data-flavor="portuguesa"]'), "o sabor novo entrou na tabela");
+  await view.unmount();
+});
+
+test("Pizza: reajustar a coluna manda um PATCH de preco por sabor daquele tamanho", async () => {
+  const view = await open("?tab=pizza");
+  await waitFor(() => view.element.querySelector('[data-flavor="calabresa"]'), "a tabela chegou");
+  await click(byText(view.element, "cardapio.pizza.reajuste"));
+  await waitFor(() => document.body.querySelectorAll(".cdp-dlg tbody tr").length === 2, "o dialogo abriu com os 2 sabores");
+  await click(document.body.querySelector(".cdp-dlg footer .cdp-btn.is-pri"));
+  await waitFor(() => server.calls.length === 2, "os dois PATCH");
+  assert.deepEqual(
+    server.calls.map(([kind, id, body]) => [kind, id, body]).sort((a, b) => a[1].localeCompare(b[1])),
+    [
+      ["modifier", "o1", { priceCents: 6600 }],
+      ["modifier", "o2", { priceCents: 7150 }],
+    ],
+  );
+  await waitFor(() => !document.body.querySelector(".cdp-dlg"), "o dialogo fechou");
   await view.unmount();
 });

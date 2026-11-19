@@ -271,3 +271,19 @@ test("produto novo: tempo de preparo obrigatorio, depois so o POST (sem grupos)"
   assert.equal(writes()[0][1].kitchenStationId, "st1", "nasce na estacao padrao");
   await view.unmount();
 });
+
+test("Editar grupo leva a Complementos com aquele grupo ja aberto, sem gravar nada", async () => {
+  const view = await open();
+  await click(view.element.querySelector('[data-product="p1"] .cdp-go'));
+  await waitFor(
+    () => page(view.element)?.querySelector('[aria-label="cardapio.editor.comp.editGroupLabel|Borda"]'),
+    "o grupo ligado apareceu na pagina",
+  );
+  await click(page(view.element).querySelector('[aria-label="cardapio.editor.comp.editGroupLabel|Borda"]'));
+  await waitFor(() => view.element.querySelector('[data-group="g-borda"] .cdp-gb'), "o grupo abriu em Complementos");
+  assert.equal(view.element.querySelector('.cdp-nav [aria-current="page"]').dataset.place, "complementos");
+  assert.ok(page(view.element) === null, "a pagina do produto fechou");
+  assert.ok(view.element.querySelector('[data-group="g-metades"] .cdp-gb') === null, "so o grupo pedido abre");
+  assert.equal(writes().length, 0);
+  await view.unmount();
+});

@@ -196,6 +196,8 @@ export function ProdutosPlace({
                     view={views.get(product.id)}
                     stations={stations}
                     actions={actions}
+                    selected={marked.has(product.id)}
+                    onSelect={canMark ? (on) => mark([product.id], on) : undefined}
                     onOpen={onOpen ? () => onOpen(product) : undefined}
                   />
                 ))}
@@ -235,6 +237,14 @@ export function ProdutosPlace({
             products={reajusteSplit.items}
             skipped={reajusteSplit.skipped.length}
             busy={bulk.busy !== null}
+            storeOf={
+              showStores
+                ? (item) => {
+                    const category = products.find((product) => product.id === item.id)?.category ?? null;
+                    return category ? storesText(category) : t("cardapio.store.main");
+                  }
+                : undefined
+            }
             onApply={async (rows) => {
               const next = new Map(rows.map((row) => [row.product.id, row.next]));
               const targets = reajusteSplit.items.filter((product) => next.has(product.id));

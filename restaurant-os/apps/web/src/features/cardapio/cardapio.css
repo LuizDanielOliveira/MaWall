@@ -1211,6 +1211,29 @@
   box-shadow: var(--ros-focus-ring);
 }
 
+.cdp-pcard {
+  position: relative;
+}
+
+.cdp-pcard.is-sel {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 2px var(--ros-brand-soft);
+}
+
+.cdp-pc-ck {
+  position: absolute;
+  top: var(--ros-space-2);
+  left: var(--ros-space-2);
+  z-index: 1;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.cdp-pc-ck .cdp-ck:hover {
+  background: var(--ros-surface-soft);
+}
+
 .cdp-grp-h .cdp-ck {
   margin: calc(var(--ros-space-3) * -1) 0 calc(var(--ros-space-3) * -1) calc(var(--ros-space-3) * -1);
 }
@@ -1521,19 +1544,26 @@
   color: var(--ros-text-muted);
 }
 
-/* produto como botao (Producao: mudar de estacao; Complementos: abrir) */
+/*
+ * produto como botao (Producao: mudar de estacao; Complementos: abrir).
+ * Molde: uma linha de largura cheia por produto, todas da mesma altura
+ * (`grid-auto-rows: 1fr` iguala a fileira inteira pela linha mais alta); o
+ * nome longo quebra dentro da linha, nunca corta nem estoura.
+ */
 .cdp-ptags {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
   gap: var(--ros-space-2);
-  flex-wrap: wrap;
-  align-content: flex-start;
+  align-content: start;
   line-height: 1.25;
 }
 
 .cdp-ptag {
+  width: 100%;
   min-height: var(--cdp-control);
-  padding: 0 var(--ros-space-4);
-  border-radius: var(--ros-radius-pill);
+  padding: var(--ros-space-2) var(--ros-space-4);
+  border-radius: var(--ros-radius-sm);
   border: 1px solid var(--ros-border);
   background: var(--ros-surface-soft);
   font-weight: 600;

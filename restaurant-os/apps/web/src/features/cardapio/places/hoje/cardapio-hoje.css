@@ -341,9 +341,27 @@
   line-height: 1.15;
 }
 
-.cdp-qe {
-  grid-column: 1 / -1;
-  grid-row: 3;
+/* o erro curto mora no lugar do campo ou do texto de apoio: a linha nao cresce */
+.cdp-qs.is-err,
+.cdp-hl.is-err {
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+}
+
+.cdp-hl.is-err {
+  display: flex;
+  align-items: center;
+}
+
+.cdp-qs.is-err .cdp-err,
+.cdp-hl.is-err .cdp-err {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cdp-qs.is-err .cdp-btn,
+.cdp-hl.is-err .cdp-btn {
+  flex: none;
 }
 
 .cdp-q footer {
@@ -389,61 +407,6 @@
   justify-content: flex-start;
   text-align: left;
   min-height: var(--cdp-q-line);
-}
-
-/* o envio de foto da tela de antes, no molde da linha */
-.cdp-qa:has(.cdp-upl) {
-  display: contents;
-}
-
-.cdp-upl,
-.cdp-upl .product-media-upload {
-  display: contents;
-}
-
-.cdp-upl .product-media-upload__controls {
-  grid-column: 3;
-  grid-row: 2;
-  display: flex;
-  flex-direction: column;
-}
-
-.cdp-upl .product-media-upload button {
-  width: 100%;
-  min-height: var(--cdp-control);
-  height: var(--cdp-control);
-  padding: 0 var(--ros-space-2);
-  border: 1.5px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.15;
-}
-
-.cdp-upl .product-media-upload__cancel {
-  display: none;
-}
-
-.cdp-upl .product-media-upload__hint {
-  display: none;
-}
-
-.cdp-upl .product-media-upload__progress,
-.cdp-upl .product-media-upload__success {
-  grid-column: 1 / 3;
-  grid-row: 2;
-  margin: 0;
-  background: var(--ros-surface);
-  font-size: 0.9375rem;
-}
-
-.cdp-upl .product-media-upload__error {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  margin: 0;
-  color: var(--ros-danger-strong);
-  font-size: 0.9375rem;
-  font-weight: 600;
 }
 
 /* mais vendidos e mudou hoje */

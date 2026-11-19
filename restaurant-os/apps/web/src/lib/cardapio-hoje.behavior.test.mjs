@@ -63,6 +63,7 @@ function reset() {
     product({ id: "p5", name: "Agua", description: null, imageUrl: null }),
   ];
   server.calls = [];
+  server.failWith = null;
 }
 
 async function mutation(id, change) {
@@ -90,6 +91,7 @@ const fakeApi = {
   },
   updateProduct: (token, id, body) => {
     server.calls.push(["patch", id, body]);
+    if (server.failWith) return Promise.reject(server.failWith);
     return mutation(id, { ...body });
   },
 };
@@ -169,6 +171,24 @@ test("Sem descricao: grava SO { description } e a linha sai da fila", async () =
   await waitFor(() => !view.element.querySelector('[data-queue-row="desc:p2"]'), "saiu da fila");
   assert.deepEqual(mutations(), [["patch", "p2", { description: "Laranja espremida na hora" }]]);
   assert.equal(cards(view.element)[0].querySelector(".cdp-qn").textContent, "1");
+  await view.unmount();
+});
+
+test("erro na linha: a frase curta ocupa o lugar do campo (sem linha a mais) e o X devolve o rascunho", async () => {
+  const view = await open();
+  server.failWith = Object.assign(new Error("Conflito longo do servidor com detalhes"), { status: 409 });
+  const row = () => cards(view.element)[0].querySelector('[data-queue-row="desc:p2"]');
+  await input(row().querySelector("input.cdp-inp"), "Laranja espremida na hora");
+  await click(row().querySelector(".cdp-qa button"));
+  await waitFor(() => row().querySelector(".cdp-qs.is-err"), "o erro apareceu na linha");
+  const err = row().querySelector(".cdp-qs.is-err");
+  assert.equal(err.querySelector(".cdp-err").textContent, "cardapio.errors.short.changed", "a frase curta, nao o texto do servidor");
+  assert.ok(row().querySelector("input.cdp-inp") === null, "o erro mora no lugar do campo");
+  assert.equal(row().children.length, 4, "foto, nome, retorno e botao: nenhuma faixa a mais");
+  assert.equal(row().querySelector(".cdp-qa button").disabled, false, "o Salvar segue valendo para tentar de novo");
+  await click(err.querySelector("button"));
+  await waitFor(() => row().querySelector("input.cdp-inp"), "o campo voltou");
+  assert.equal(row().querySelector("input.cdp-inp").value, "Laranja espremida na hora", "o rascunho ficou");
   await view.unmount();
 });
 

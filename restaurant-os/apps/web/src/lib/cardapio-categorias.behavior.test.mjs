@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { React, act, click, flush, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { React, act, click, flush, input, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 
 /**
  * CATEGORIAS E PRODUCAO DO CARDAPIO NOVO montadas de verdade (jsdom, onda 7),
@@ -70,6 +70,12 @@ const apiFetch = async (path, options = {}) => {
   server.calls.push([options.method ?? "GET", path, options.body]);
   const match = /^\/categories\/([^/]+)$/.exec(path);
   if (match && options.method === "PATCH") return patchIn(server.categories, match[1], options.body);
+  if (path === "/categories" && options.method === "POST") {
+    const { brandIds, ...rest } = options.body;
+    const created = { id: `c${server.categories.length + 1}`, brands: (brandIds ?? []).map((brandId) => ({ brandId })), ...rest };
+    server.categories.push(created);
+    return { ...created };
+  }
   throw new Error(`rota inesperada ${path}`);
 };
 
@@ -78,6 +84,12 @@ const fakeApi = {
   categories: async () => server.categories.map((item) => ({ ...item, brands: [...(item.brands ?? [])] })),
   kitchenStations: async () => server.stations.map((item) => ({ ...item })),
   modifierGroups: async () => [],
+  createKitchenStation: async (_token, body) => {
+    server.calls.push(["POST", "/kitchen-stations", body]);
+    const created = { id: `st${server.stations.length + 1}`, isActive: true, sortOrder: server.stations.length + 1, isDefault: false, ...body };
+    server.stations.push(created);
+    return { ...created };
+  },
   updateKitchenStation: async (_token, id, body) => {
     server.calls.push(["PATCH", `/kitchen-stations/${id}`, body]);
     return patchIn(server.stations, id, body);
@@ -128,8 +140,9 @@ const { CardapioScreen } = loadComponent("features/cardapio/CardapioScreen.tsx",
   "../../ui/formatters": formatting,
 });
 
-async function open(search) {
+async function open(search, prepare = () => undefined) {
   reset();
+  prepare();
   window.history.replaceState(null, "", `/app/menu${search}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return mount(
@@ -223,5 +236,60 @@ test("Producao: desligar a padrao pede confirmacao na linha; mover produto manda
   await act(async () => bar.click());
   await waitFor(() => writes().length === 1, "moveu");
   assert.deepEqual(writes()[0], ["PATCH", "/products/p1", { kitchenStationId: "st2" }]);
+  await view.unmount();
+});
+
+const buttonByText = (root, text) => [...root.querySelectorAll("button")].find((item) => item.textContent.includes(text));
+
+test("criar categoria: POST com o nome e a ordem no fim; a nova aparece", async () => {
+  const view = await open("?tab=categorias");
+  await waitFor(() => view.element.querySelectorAll("[data-category]").length === 2, "as categorias chegaram");
+  await click(buttonByText(view.element, "cardapio.categorias.new"));
+  await input(view.element.querySelector('input[aria-label="cardapio.categorias.newLabel"]'), "Sobremesas");
+  await click(buttonByText(view.element, "cardapio.categorias.add"));
+  await waitFor(() => view.element.querySelectorAll("[data-category]").length === 3, "a nova apareceu");
+  const [method, path, body] = writes()[0];
+  assert.equal(method, "POST");
+  assert.equal(path, "/categories");
+  assert.equal(body.name, "Sobremesas");
+  assert.equal(body.sortOrder, 3, "entra no fim da ordem");
+  assert.equal(body.isActive, true);
+  assert.equal(writes().length, 1);
+  await view.unmount();
+});
+
+test("criar estacao: POST com o nome e o tipo Cozinha; a nova linha aparece", async () => {
+  const view = await open("?tab=producao");
+  await waitFor(() => view.element.querySelector('[data-station="st2"]'), "as estacoes chegaram");
+  await input(view.element.querySelector('input[aria-label="cardapio.producao.newLabel"]'), "Forno");
+  await click(buttonByText(view.element, "cardapio.producao.add"));
+  await waitFor(() => view.element.querySelector('[data-station="st3"]'), "a nova estacao apareceu");
+  assert.deepEqual(writes(), [["POST", "/kitchen-stations", { name: "Forno", type: "KITCHEN" }]]);
+  await view.unmount();
+});
+
+test("reajuste em todas as lojas: o dialogo mostra a loja ao lado de cada produto", async () => {
+  const view = await open("?tab=produtos", () => {
+    server.products.push({
+      ...server.products[0],
+      id: "p2",
+      name: "Calabresa",
+      categoryId: "c2",
+      category: server.categories[1],
+    });
+  });
+  await waitFor(() => view.element.querySelectorAll(".cdp-row").length === 2, "os produtos chegaram");
+  for (const box of view.element.querySelectorAll(".cdp-row .cdp-ck input")) await act(async () => box.click());
+  await waitFor(() => buttonByText(document.body, "cardapio.bulk.reajuste"), "a barra apareceu");
+  await click(buttonByText(document.body, "cardapio.bulk.reajuste"));
+  await waitFor(() => document.body.querySelectorAll(".cdp-dlg tbody tr").length === 2, "o dialogo abriu");
+  const stores = [...document.body.querySelectorAll(".cdp-dlg tbody tr")].map((row) => [
+    row.querySelector(".cdp-dlg-nm").textContent,
+    row.querySelector(".cdp-dlg-store")?.textContent ?? null,
+  ]);
+  assert.deepEqual(
+    new Set(stores.map((pair) => pair.join("|"))),
+    new Set(["Calabresa|Sushi", "Calabresa|cardapio.store.main"]),
+  );
   await view.unmount();
 });

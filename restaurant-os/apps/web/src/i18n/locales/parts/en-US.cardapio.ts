@@ -18,6 +18,15 @@ const enUSCardapio = {
     saved: "Saved",
     errors: {
       generic: "Could not save. Try again.",
+      dismiss: "Dismiss the notice",
+      short: {
+        storage: "Photos are off in this setup",
+        permission: "No permission to change",
+        changed: "Changed meanwhile: try again",
+        size: "Photo is too large",
+        type: "Use JPG, PNG or WebP",
+        other: "Not saved. Try again",
+      },
     },
     history: {
       paused: "Paused {{name}}",
@@ -325,6 +334,7 @@ const enUSCardapio = {
       noPhoto: "No photo",
       allPhotos: "Every product has a photo.",
       sendPhoto: "Send photo",
+      sendPhotoOf: "Send a photo of {{name}}",
       offSale: "Not selling",
       allSelling: "Everything is selling.",
       backNow: "Sell again now",
@@ -354,6 +364,11 @@ const enUSCardapio = {
       undone: "Undone",
       changedAfter: "Changed later",
       retryUndo: "Try again",
+      undoShort: {
+        refused: "Changed later: check it",
+        failed: "Not undone. Try again",
+      },
+      sending: "Sending {{percent}}%",
     },
     produtos: {
       leadManage: "Change the price right in the row. Turn the switch off when it runs out.",

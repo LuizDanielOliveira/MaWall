@@ -5,7 +5,7 @@ import type { ProductView } from "../../hooks/use-cardapio-data";
 import { useRowTexts } from "../../hooks/use-row-texts";
 import { formatMoney } from "../../model/dinheiro";
 import { Switch } from "../../ui/Switch";
-import { ProductPhoto } from "./ProductRow";
+import { CheckBox, ProductPhoto } from "./ProductRow";
 
 /*
  * O CARTAO DO MODO FOTOS: foto grande, nome, o que falta, preco e a chave.
@@ -17,12 +17,16 @@ export function ProductCard({
   view,
   stations,
   actions,
+  selected = false,
+  onSelect,
   onOpen,
 }: {
   product: Product;
   view: ProductView | undefined;
   stations: readonly KitchenStation[];
   actions: CardapioActions | null;
+  selected?: boolean;
+  onSelect?: (next: boolean) => void;
   onOpen?: () => void;
 }) {
   const { t } = useTranslation();
@@ -31,7 +35,16 @@ export function ProductCard({
   const fromPrice = !(product.priceCents > 0) && view?.fromPrice ? view.fromPrice : null;
   const error = actions?.errorOf(product.id, "availability") ?? actions?.errorOf(product.id, "active") ?? null;
   return (
-    <article className={`cdp-pcard${view?.off ? " is-off" : ""}`} data-product={product.id}>
+    <article
+      className={`cdp-pcard${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}`}
+      data-product={product.id}
+    >
+      {onSelect && (
+        // A caixa de marcar no canto da foto, com o mesmo alvo de 3rem da linha.
+        <span className="cdp-pc-ck">
+          <CheckBox checked={selected} label={t("cardapio.bulk.mark", { name: product.name })} onChange={onSelect} />
+        </span>
+      )}
       <ProductPhoto product={product} size="card" />
       <div className="cdp-pc-b">
         {onOpen ? (
