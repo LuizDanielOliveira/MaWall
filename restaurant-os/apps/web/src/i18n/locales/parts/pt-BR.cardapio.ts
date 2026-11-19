@@ -546,7 +546,7 @@ const ptBRCardapio = {
       duplicate: "Duplicar",
       save: "Salvar produto",
       saving: "Salvando…",
-      missing: "Falta nome ou preço",
+      missing: "Falta o nome",
       loading: "Carregando…",
       sectionsLabel: "Partes do produto",
       sec: {

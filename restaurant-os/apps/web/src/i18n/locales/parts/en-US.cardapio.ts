@@ -545,7 +545,7 @@ const enUSCardapio = {
       duplicate: "Duplicate",
       save: "Save product",
       saving: "Saving…",
-      missing: "Missing name or price",
+      missing: "Name is missing",
       loading: "Loading…",
       sectionsLabel: "Product sections",
       sec: {
