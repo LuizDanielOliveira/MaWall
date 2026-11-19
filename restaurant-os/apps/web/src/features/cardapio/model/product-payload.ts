@@ -90,11 +90,25 @@ export type DraftProblem =
   | { field: "prepTime"; key: "cardapio.editor.errors.prepTime" }
   | { field: "categoryId"; key: "cardapio.editor.errors.category" }
   | { field: "videoUrl"; key: "cardapio.editor.errors.video" }
-  | { field: "gallery"; key: string };
+  | { field: "gallery"; key: string }
+  | { field: "priceCents"; key: "cardapio.editor.errors.price" }
+  | { field: "costCents"; key: "cardapio.editor.errors.cost" };
 
-/** O primeiro problema do rascunho, na ordem do formulario de antes; `null` = pode salvar. */
-export function draftProblem(draft: ProductDraft, options: { requireCategory?: boolean } = {}): DraftProblem | null {
+/** Campo de dinheiro com texto que nao se le (o campo guarda o texto; o rascunho, o valor velho). */
+export type MoneyInvalid = { priceCents?: boolean; costCents?: boolean };
+
+/**
+ * O primeiro problema do rascunho, na ordem do formulario de antes; `null` =
+ * pode salvar. Dinheiro com texto invalido trava como na tela de antes
+ * (`ProductForm`, `parseMenuMoney`): salvar com ele gravaria o valor velho.
+ */
+export function draftProblem(
+  draft: ProductDraft,
+  options: { requireCategory?: boolean; moneyInvalid?: MoneyInvalid } = {},
+): DraftProblem | null {
   if (draft.name.trim().length < 2) return { field: "name", key: "cardapio.editor.errors.name" };
+  if (options.moneyInvalid?.priceCents) return { field: "priceCents", key: "cardapio.editor.errors.price" };
+  if (options.moneyInvalid?.costCents) return { field: "costCents", key: "cardapio.editor.errors.cost" };
   const prep = draft.prepTime.trim() ? Number(draft.prepTime) : null;
   if (prep === null || !Number.isInteger(prep) || prep < 1)
     return { field: "prepTime", key: "cardapio.editor.errors.prepTime" };

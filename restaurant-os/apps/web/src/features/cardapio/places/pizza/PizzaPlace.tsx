@@ -171,6 +171,15 @@ export default function PizzaPlace({
 
   async function applyReajuste(next: readonly { product: { id: string }; next: number }[]): Promise<BulkOutcome | null> {
     if (!catalog || !reajuste) return null;
+    // Sabor com preco <= 0 sai do "da o preco" e some da tabela: nunca grava.
+    const zeroed = next.filter((row) => !(row.next > 0));
+    if (zeroed.length) {
+      const names = zeroed.map((row) => reajusteItems.find((item) => item.id === row.product.id)?.name ?? "");
+      return {
+        keepIds: zeroed.map((row) => row.product.id),
+        lines: [{ key: "cardapio.reajuste.zeroed", params: { count: zeroed.length, names: names.join(", ") }, tone: "bad" }],
+      };
+    }
     const byId = new Map(reajusteItems.map((item) => [item.id, item]));
     const items: CatalogItem[] = next
       .map((row) => {

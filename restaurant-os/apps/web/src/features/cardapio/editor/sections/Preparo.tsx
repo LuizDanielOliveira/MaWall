@@ -81,10 +81,11 @@ export function Preparo({
             label={t("cardapio.editor.prep.cost")}
             error={null}
             disabled={disabled}
+            onInvalid={(bad) => editor.setMoneyInvalid("costCents", bad)}
             onCommit={async (cents) => {
               set("costCents", cents);
               setCostKey((value) => value + 1);
-              return false;
+              return true;
             }}
           />
           <small>

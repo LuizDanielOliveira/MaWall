@@ -86,10 +86,11 @@ export function Essencial({
               label={t("cardapio.editor.ess.price")}
               error={null}
               disabled={disabled}
+              onInvalid={(bad) => editor.setMoneyInvalid("priceCents", bad)}
               onCommit={async (cents) => {
                 set("priceCents", cents);
                 setPriceKey((value) => value + 1);
-                return false;
+                return true;
               }}
             />
           </div>

@@ -271,3 +271,27 @@ test("Tirar do cardapio confirma na propria barra; trocar estacao manda um PATCH
   await flush();
   await view.unmount();
 });
+
+test("reajuste sem piso nao existe: baixar 100% ou R$ 50 trava o Aplicar e diz quem zeraria", async () => {
+  const view = await open();
+  await markRow(view.element, "p1");
+  await markRow(view.element, "p2");
+  await click(barButton("cardapio.bulk.reajuste"));
+  await waitFor(() => document.querySelector(".cdp-dlg"), "o dialogo abriu");
+  const dialog = document.querySelector(".cdp-dlg");
+  const applyButton = () => [...dialog.querySelectorAll("footer button")].at(-1);
+  await click([...dialog.querySelectorAll(".cdp-dlg-ctl button")].find((button) => button.textContent === "cardapio.reajuste.down"));
+  await input(dialog.querySelector(".cdp-dlg-val"), "100");
+  assert.equal(applyButton().disabled, true, "100% zera os dois: nao aplica");
+  assert.match(dialog.querySelector('.cdp-line[role="alert"]').textContent, /cardapio\.reajuste\.zeroed\|2\|/);
+  await click([...dialog.querySelectorAll(".cdp-dlg-ctl button")].find((button) => button.textContent === "R$"));
+  await input(dialog.querySelector(".cdp-dlg-val"), "10");
+  assert.equal(applyButton().disabled, true, "R$ 10 a menos zera o Suco (R$ 8,00)");
+  assert.match(dialog.querySelector('.cdp-line[role="alert"]').textContent, /zeroed\|1\|Suco/);
+  await click(applyButton());
+  assert.equal(writes().length, 0, "nada foi ao servidor");
+  await input(dialog.querySelector(".cdp-dlg-val"), "5");
+  assert.equal(applyButton().disabled, false, "R$ 5 a menos deixa todos acima de zero");
+  assert.ok(dialog.querySelector('.cdp-line[role="alert"]') === null);
+  await view.unmount();
+});

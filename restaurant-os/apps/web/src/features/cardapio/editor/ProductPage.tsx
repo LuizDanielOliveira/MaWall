@@ -69,6 +69,8 @@ const FIELD_SECTION: Record<DraftProblem["field"], SectionKey> = {
   prepTime: "prep",
   videoUrl: "foto",
   gallery: "foto",
+  priceCents: "ess",
+  costCents: "prep",
 };
 
 export default function ProductPage({
@@ -183,7 +185,7 @@ export default function ProductPage({
       spy.goTo(ids.prep);
       return;
     }
-    const problem = draftProblem(draft, { requireCategory });
+    const problem = draftProblem(draft, { requireCategory, moneyInvalid: editor.moneyInvalidRef.current });
     if (problem) {
       setError(t(problem.key));
       spy.goTo(ids[FIELD_SECTION[problem.field]]);

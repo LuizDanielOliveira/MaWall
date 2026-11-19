@@ -139,6 +139,15 @@ export function useBulkActions({ token, canManage, history }: Input) {
       valueOf: (product: Product) => number | string | null,
       target?: string,
     ): Promise<BulkOutcome | null> => {
+      // Preco <= 0 nunca grava pelo reajuste (o dialogo ja trava; esta e a ultima porta).
+      if (action === "price") {
+        const zeroed = products.filter((product) => !(Number(valueOf(product)) > 0));
+        if (zeroed.length)
+          return {
+            keepIds: zeroed.map((product) => product.id),
+            lines: [{ key: "cardapio.reajuste.zeroed", params: { count: zeroed.length, names: names(zeroed) }, tone: "bad" }],
+          };
+      }
       if (!start(action)) return null;
       try {
         const items = bulkItems(products, action, valueOf);

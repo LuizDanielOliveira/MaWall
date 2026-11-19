@@ -530,6 +530,8 @@ const ptBRCardapio = {
       apply_other: "Aplicar em {{count}}",
       retry_one: "Tentar de novo em {{count}}",
       retry_other: "Tentar de novo em {{count}}",
+      zeroed_one: "Zeraria o preço de {{names}}: diminua o reajuste.",
+      zeroed_other: "Zeraria o preço de {{count}}: {{names}}. Diminua o reajuste.",
     },
     editor: {
       back: "Produtos",
@@ -681,6 +683,8 @@ const ptBRCardapio = {
         pendingTag: "Adicione ou apague a etiqueta que ficou escrita.",
         saveFailed: "Não deu para salvar o produto. Tente de novo.",
         recipeDraft: "A ficha técnica tem mudança sem salvar: salve a ficha ou desfaça antes de salvar o produto.",
+        price: "O preço tem um valor que não se lê: corrija antes de salvar.",
+        cost: "O custo tem um valor que não se lê: corrija antes de salvar.",
         partial: {
           create: "Não deu para criar o produto: {{reason}}",
           update: "Os complementos foram salvos, mas o produto não: {{reason}} Tente salvar de novo.",

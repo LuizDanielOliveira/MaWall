@@ -529,6 +529,8 @@ const enUSCardapio = {
       apply_other: "Apply to {{count}}",
       retry_one: "Try {{count}} again",
       retry_other: "Try {{count}} again",
+      zeroed_one: "This would set {{names}} to zero: make the change smaller.",
+      zeroed_other: "This would set {{count}} prices to zero: {{names}}. Make the change smaller.",
     },
     editor: {
       back: "Products",
@@ -680,6 +682,8 @@ const enUSCardapio = {
         pendingTag: "Add or erase the label you typed.",
         saveFailed: "Could not save the product. Try again.",
         recipeDraft: "The recipe has unsaved changes: save the recipe or undo before saving the product.",
+        price: "The price has a value that cannot be read: fix it before saving.",
+        cost: "The cost has a value that cannot be read: fix it before saving.",
         partial: {
           create: "Could not create the product: {{reason}}",
           update: "The add-ons were saved, but the product was not: {{reason}} Try saving again.",

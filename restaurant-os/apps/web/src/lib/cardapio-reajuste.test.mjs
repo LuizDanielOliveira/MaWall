@@ -12,7 +12,7 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
-const { averageChange, newPrice, splitReajuste } = await import("../features/cardapio/model/reajuste.ts");
+const { averageChange, newPrice, splitReajuste, zeroedRows } = await import("../features/cardapio/model/reajuste.ts");
 const { bulkInverse, bulkItems, chunk, isAtomicUndo, runPool, splitForBulk } = await import(
   "../features/cardapio/model/lote.ts"
 );
@@ -52,6 +52,14 @@ test("newPrice: casos escritos a mao", () => {
   assert.equal(newPrice(4990, rule("60", "-", "abs")), 0, "nunca negativo");
   assert.equal(newPrice(100, rule("90", "-", "pct", true)), 90, "o ,90 tem piso de 0,90");
   assert.equal(newPrice(3333, rule("7,5")), 3583, "virgula como decimal e arredonda o centavo");
+});
+
+test("nenhum preco sai <= 0: zeroedRows aponta quem zeraria", () => {
+  const rule = { value: "100", sign: "-", mode: "pct", round: false };
+  const rows = [1000, 450].map((old) => ({ old, next: newPrice(old, rule) }));
+  assert.deepEqual(rows.map((row) => row.next), [0, 0]);
+  assert.equal(zeroedRows(rows).length, 2);
+  assert.equal(zeroedRows([{ next: 1 }, { next: 0 }, { next: -5 }]).length, 2);
 });
 
 test("reajuste deixa de fora quem tem preco do sabor; a media vem dos totais", () => {

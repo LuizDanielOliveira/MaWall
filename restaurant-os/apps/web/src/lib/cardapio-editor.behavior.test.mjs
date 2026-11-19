@@ -287,3 +287,35 @@ test("Editar grupo leva a Complementos com aquele grupo ja aberto, sem gravar na
   assert.equal(writes().length, 0);
   await view.unmount();
 });
+
+async function typeMoney(root, section, text) {
+  const field = page(root).querySelector(`section[id$="-${section}"] input.cdp-money`);
+  await act(async () => field.focus());
+  await input(field, text);
+  await act(async () => field.blur());
+  await flush();
+}
+
+test("preco ou custo com texto invalido: Salvar nao grava o valor velho e diz qual campo", async () => {
+  const view = await open();
+  await click(view.element.querySelector('[data-product="p1"] .cdp-go'));
+  await waitFor(() => page(view.element), "a pagina abriu");
+  await typeMoney(view.element, "ess", "29,9O");
+  await input(page(view.element).querySelector("textarea"), "Outra descricao");
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  await flush();
+  assert.equal(writes().length, 0, "nada foi ao servidor com o preco invalido");
+  assert.match(page(view.element).querySelector(".cdp-ederr").textContent, /cardapio\.editor\.errors\.price/);
+  await typeMoney(view.element, "ess", "29,90");
+  await typeMoney(view.element, "prep", "12,345");
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  await flush();
+  assert.equal(writes().length, 0, "nem com o custo invalido");
+  assert.match(page(view.element).querySelector(".cdp-ederr").textContent, /cardapio\.editor\.errors\.cost/);
+  await typeMoney(view.element, "prep", "12,34");
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  await waitFor(() => !page(view.element), "salvou com os dois validos");
+  assert.equal(writes()[0][2].priceCents, 2990);
+  assert.equal(writes()[0][2].costCents, 1234);
+  await view.unmount();
+});

@@ -62,10 +62,11 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
 
   async function move(index: number, step: -1 | 1) {
     if (!catalog) return;
-    const patches = orderPatches(list, index, step);
+    // A conta e sobre a lista crua: a ordem vale para todas as lojas.
+    const patches = orderPatches(data.allCategories, list, index, step);
     if (!patches.length) return;
     setOrderError(null);
-    const byId = new Map(list.map((category) => [category.id, category]));
+    const byId = new Map(data.allCategories.map((category) => [category.id, category]));
     const moving = list[index];
     const result = await catalog.patchMany(
       patches.map((patch) => ({
@@ -88,7 +89,7 @@ export default function CategoriasPlace({ token, data, catalog, canManageBrands,
       return;
     }
     setCreateError(null);
-    const sortOrder = Math.max(0, ...data.categories.map((category) => category.sortOrder)) + 1;
+    const sortOrder = Math.max(0, ...data.allCategories.map((category) => category.sortOrder)) + 1;
     try {
       const created = await createCategory(token, {
         name,

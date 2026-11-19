@@ -5,6 +5,7 @@ import {
   draftKey,
   draftOf,
   duplicateValues,
+  type MoneyInvalid,
   type ProductDraft,
   type ProductValues,
 } from "../model/product-payload";
@@ -34,6 +35,15 @@ export function useProductEditor(
   const [origGroups, setOrigGroups] = useState(() => groups.join("|"));
   const touched = useRef(false);
   const groupsDirty = groups.join("|") !== origGroups;
+  // Campo de dinheiro com texto que nao se le: o Salvar trava e diz qual (o ref
+  // e lido no clique, que chega logo depois do blur que acusou).
+  const [moneyInvalid, setMoneyInvalidState] = useState<MoneyInvalid>({});
+  const moneyInvalidRef = useRef<MoneyInvalid>({});
+  const setMoneyInvalid = useCallback((field: keyof MoneyInvalid, bad: boolean) => {
+    if (Boolean(moneyInvalidRef.current[field]) === bad) return;
+    moneyInvalidRef.current = { ...moneyInvalidRef.current, [field]: bad };
+    setMoneyInvalidState(moneyInvalidRef.current);
+  }, []);
   const dirty = fieldsDirty || groupsDirty;
   const initGroups = useCallback((ids: string[]) => {
     if (touched.current) return;
@@ -99,6 +109,9 @@ export function useProductEditor(
     fieldsDirty,
     groups,
     groupsDirty,
+    moneyInvalid,
+    moneyInvalidRef,
+    setMoneyInvalid,
     set,
     patch,
     update,

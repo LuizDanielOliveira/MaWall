@@ -5,6 +5,8 @@ import type { Product } from "../../../lib/api";
  * opcao de terminar em ,90. A conta e a do prototipo aprovado (`newPrice`):
  * arredonda para o centavo, nunca fica negativo, e o ",90" leva ao inteiro
  * mais perto menos 10 centavos (minimo 0,90).
+ * Nenhum preco pode sair <= 0: `zeroedRows` aponta quem zeraria, o dialogo
+ * trava o Aplicar e quem grava recusa (revisao de 19/11).
  * Produto com preco 0 (o preco vem do sabor) fica de fora: o reajuste dele e
  * nos sabores.
  * Comentario sem acento (catraca de i18n).
@@ -27,6 +29,11 @@ export function newPrice(old: number, rule: ReajusteRule): number {
   next = Math.max(0, Math.round(next));
   if (rule.round) next = Math.max(90, Math.round(next / 100) * 100 - 10);
   return next;
+}
+
+/** Quem ficaria com preco <= 0: com algum, o reajuste nao aplica. */
+export function zeroedRows<T extends { next: number }>(rows: readonly T[]): T[] {
+  return rows.filter((row) => !(row.next > 0));
 }
 
 export function splitReajuste(products: readonly Product[]): { items: Product[]; skipped: Product[] } {

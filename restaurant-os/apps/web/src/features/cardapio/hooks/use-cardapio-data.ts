@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { api, type KitchenStation, type ModifierGroup, type Product } from "../../../lib/api";
+import { api, type Category, type KitchenStation, type ModifierGroup, type Product } from "../../../lib/api";
 import { useBrandLens } from "../../../lib/brand-lens";
 import {
   deriveRemoteDataState,
@@ -154,6 +154,8 @@ export function useCardapioData({ token, canView, realtimeActive, onRemoteStateC
     lens,
     products,
     allProducts: allProducts ?? EMPTY_PRODUCTS,
+    /** Todas as categorias, sem o recorte da loja (a ordem e uma so para todas). */
+    allCategories: allCategories ?? EMPTY_CATEGORIES,
     categories,
     stations,
     groupsById,
@@ -166,6 +168,7 @@ export function useCardapioData({ token, canView, realtimeActive, onRemoteStateC
 
 const EMPTY_PRODUCTS: Product[] = [];
 const EMPTY_STATIONS: KitchenStation[] = [];
+const EMPTY_CATEGORIES: Category[] = [];
 const EMPTY_GROUPS: ModifierGroup[] = [];
 
 export type CardapioData = ReturnType<typeof useCardapioData>;

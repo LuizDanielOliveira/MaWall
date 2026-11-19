@@ -6,7 +6,16 @@ import { useSectionPortalTarget } from "../../../../lib/section-portals";
 import { useDialogLifecycle } from "../../../../ui/dialog-lifecycle";
 import type { BulkOutcome, Line } from "../../hooks/use-bulk-actions";
 import { formatMoney, moneyParts } from "../../model/dinheiro";
-import { averageChange, DEFAULT_RULE, newPrice, type ReajusteMode, type ReajusteRule, type ReajusteSign } from "../../model/reajuste";
+import {
+  averageChange,
+  DEFAULT_RULE,
+  newPrice,
+  zeroedRows,
+  type ReajusteMode,
+  type ReajusteRule,
+  type ReajusteSign,
+} from "../../model/reajuste";
+import { joinList } from "../../model/texto";
 import { Seg } from "../../ui/Seg";
 import "./reajuste.css";
 
@@ -59,6 +68,8 @@ export default function ReajusteDialog({ products, skipped, busy, title, storeOf
         .map((product) => ({ product, old: product.priceCents, next: newPrice(product.priceCents, rule) })),
     [products, pending, rule],
   );
+  // Preco <= 0 nunca grava: com algum, o Aplicar trava e a frase diz quem.
+  const zeroed = zeroedRows(rows);
   const average = averageChange(rows);
   const percent = new Intl.NumberFormat(i18n.language, {
     minimumFractionDigits: 1,
@@ -68,6 +79,7 @@ export default function ReajusteDialog({ products, skipped, busy, title, storeOf
   const set = (patch: Partial<ReajusteRule>) => setRule((current) => ({ ...current, ...patch }));
 
   async function apply() {
+    if (zeroed.length) return;
     const outcome = await onApply(rows, rule);
     if (!outcome) return;
     if (!outcome.keepIds.length) {
@@ -174,6 +186,14 @@ export default function ReajusteDialog({ products, skipped, busy, title, storeOf
         <footer>
           <div className="cdp-dlg-sum">
             <p>{t("cardapio.reajuste.summary", { count: rows.length, percent })}</p>
+            {zeroed.length > 0 && (
+              <small className="cdp-line is-bad" role="alert">
+                {t("cardapio.reajuste.zeroed", {
+                  count: zeroed.length,
+                  names: joinList(i18n.language, zeroed.map((row) => row.product.name)),
+                })}
+              </small>
+            )}
             {lines.map((line) => (
               <small key={line.key} className={`cdp-line is-${line.tone}`} role={line.tone === "bad" ? "alert" : "status"}>
                 {t(line.key, line.params)}
@@ -186,7 +206,7 @@ export default function ReajusteDialog({ products, skipped, busy, title, storeOf
           <button
             type="button"
             className="cdp-btn is-pri"
-            disabled={busy || !rows.length}
+            disabled={busy || !rows.length || zeroed.length > 0}
             aria-busy={busy || undefined}
             onClick={() => void apply()}
           >

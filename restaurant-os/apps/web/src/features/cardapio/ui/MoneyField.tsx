@@ -16,12 +16,15 @@ export function MoneyField({
   error,
   disabled = false,
   onCommit,
+  onInvalid,
 }: {
   value: number;
   label: string;
   error: string | null;
   disabled?: boolean;
   onCommit: (cents: number) => Promise<boolean>;
+  /** O texto do campo nao se le (true) ou voltou a se ler (false): o rascunho de quem usa precisa saber. */
+  onInvalid?: (invalid: boolean) => void;
 }) {
   const { t } = useTranslation();
   const errorId = useId();
@@ -30,6 +33,11 @@ export function MoneyField({
   const [saved, setSaved] = useState(0);
   const skip = useRef(false);
   const parts = moneyParts(value);
+  const reportRef = useRef(onInvalid);
+  reportRef.current = onInvalid;
+  const report = (bad: boolean) => reportRef.current?.(bad);
+  // Saiu da tela com texto invalido: o aviso nao fica preso em quem usa.
+  useEffect(() => () => reportRef.current?.(false), []);
 
   useEffect(() => {
     if (!saved) return;
@@ -42,15 +50,18 @@ export function MoneyField({
       skip.current = false;
       setDraft(null);
       setInvalid(null);
+      report(false);
       return;
     }
     if (draft === null) return;
     const parsed = parseMoney(draft);
     if (!parsed.ok) {
       setInvalid(t(moneyInputErrorKey(parsed.code)));
+      report(true);
       return;
     }
     setInvalid(null);
+    report(false);
     setDraft(null);
     if (parsed.cents === value) return;
     if (await onCommit(parsed.cents)) setSaved((count) => count + 1);
