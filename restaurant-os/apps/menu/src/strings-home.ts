@@ -47,6 +47,8 @@ export const tv = {
   openUntil: (hour: string) => `Aberto até ${hour}`,
   closedOpens: (hour: string) => `Fechado · abre ${hour}`,
   makeChip: "Monte a sua",
+  feeLine: (fee: string) => `entrega ${fee}`,
+  feeFree: "entrega grátis",
   searchBack: "Voltar ao cardápio",
   bagPickup: (min: number, max: number) => `Retire em ${min}–${max} min`,
   bagDelivery: (min: number, max: number) => `Entrega em ${min}–${max} min`,

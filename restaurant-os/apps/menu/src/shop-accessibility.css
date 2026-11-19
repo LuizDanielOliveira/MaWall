@@ -441,4 +441,7 @@
   .shop .shop-address--v6 .shop-quote.is-danger .shop-adout > strong { color: var(--store-text); font-size: var(--store-text-title); }
   .shop .shop-address--v6:has(.shop-adout) > .shop-bar { display: none; }
   .shop .shop-co--v5 .shop-bar .shop-price { flex: 0 0 auto; margin: 0; font-size: var(--store-text-item); }
+
+  /* AVALIACAO DE 19/11/2026 — fora da area: sem campos mortos (numero, complemento, endereco achado); so a resposta, o CEP e os atalhos. */
+  .shop .shop-address--v6 .shop-address__body:has(.shop-adout) :is(.shop-adhouse, .shop-adfound) { display: none; }
 }

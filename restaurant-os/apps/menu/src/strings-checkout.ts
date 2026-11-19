@@ -4,6 +4,8 @@ export const tx = {
     title: "Finalizar pedido",
     pickupReady: (min: number, max: number) => `Fica pronto em ${min}–${max} min. Sem taxa.`,
     etaChoice: (min: number, max: number, free: boolean) => `${min}–${max} min${free ? " · grátis" : ""}`,
+    // Avaliacao de 19/11/2026: a taxa cotada aparece na propria aba "Entrega", e nao so no resumo.
+    etaFee: (min: number, max: number, fee: string) => `${min}–${max} min · ${fee}`,
     step: (current: number) => `Etapa ${current} de 3`,
     receive: "Receber", pay: "Pagar", review: "Revisar",
     continue: "Continuar",

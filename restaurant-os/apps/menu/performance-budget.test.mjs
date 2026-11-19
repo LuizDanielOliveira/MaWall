@@ -322,7 +322,9 @@ const HOME_BASELINE_BROTLI = 81_427;
 // secao "Monte a sua", a bolinha "Meio a meio", "N ofertas" e o selo de Cupons.
 // +248 B em 19/11 (tarde, comparacao por imagem): "Retire em 20–40 min" na barra da sacola,
 // o escudo da linha de confianca e a seta que fecha a busca.
-const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2137; // = 95.852
+// +61 B em 19/11 (avaliacao contra a regua mundial): a taxa de entrega ao lado do endereco no
+// cartao de receber ("Rua tal, 120 · entrega R$ 6,90").
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2198; // = 95.913
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {

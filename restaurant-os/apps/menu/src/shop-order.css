@@ -252,4 +252,7 @@
   .shop-order--tracking .shop-order__timeline :is(.is-now, .is-next) .shop-order__dot > i { display: none; }
   .shop-order--tracking .shop-order__timeline :is(.is-now, .is-next) .shop-order__dot::before { content: counter(etapa); font-size: var(--store-text-label); font-weight: 800; line-height: 1; }
   .shop-order--tracking .shop-order__timeline .is-next .shop-order__dot { color: var(--store-text-muted); }
+
+  /* AVALIACAO DE 19/11/2026: a hora de ficar pronto uma vez so em destaque; a janela prometida continua embaixo. */
+  .shop-order--tracking .shop-oven .shop-order__eta-value.is-clock > small { display: none; }
 }

@@ -117,6 +117,7 @@ const NO_COUPON: CouponSelection = { kind: "none" };
 /** O texto novo do fechamento 2.0 (prototipo v6, 17/11/2026). */
 const CHECKOUT_COPY = {
   who: "Quem vai receber",
+  whoPickup: "Quem vai retirar",
   pay: "Como você vai pagar",
   phone: "WhatsApp com DDD",
   phoneHint: "Só para avisar sobre este pedido",
@@ -1548,7 +1549,7 @@ export function CheckoutScreen({
               disabled={locked}
               blockTitle
               title="Como receber"
-              details={{ PICKUP: tx.checkout.etaChoice(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, true), DELIVERY: tx.checkout.etaChoice(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, false) }}
+              details={{ PICKUP: tx.checkout.etaChoice(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, true), DELIVERY: deliveryQuote?.delivery.withinRange && deliveryQuote.delivery.feeCents > 0 ? tx.checkout.etaFee(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, money(deliveryQuote.delivery.feeCents, store)) : tx.checkout.etaChoice(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, Boolean(deliveryQuote?.delivery.withinRange)) }}
               onChange={onFulfillmentChange}
             />
             {!delivering && store.addressLabel ? <div className="shop-checkout-pickup">
@@ -1594,7 +1595,7 @@ export function CheckoutScreen({
             hidden={cardPage || (steps && currentStep !== 2)}
           >
             <h2 id="checkout-who-title" className="shop-co__blocktitle">
-              {CHECKOUT_COPY.who}
+              {fulfillment === "PICKUP" ? CHECKOUT_COPY.whoPickup : CHECKOUT_COPY.who}
             </h2>
             {showContactSummary ? (
               <div className="shop-co__contact-summary">

@@ -237,4 +237,10 @@
   /* Na busca o preco do sabor e o MENOR (broto): "a partir de" em cima do valor, para nao parecer o preco da grande. */
   .shop-fr__price { text-align: end; }
   .shop-fr__price > small { display: block; font-weight: 500; }
+
+  /* AVALIACAO DE 19/11/2026 — 320 px: o nome da loja e o botao de informacoes ficam na mesma linha (o titulo desce um degrau da escala). */
+  @media (max-width: 22.5rem) {
+    .shop-homehero--capa .shop-homehero__title { flex-wrap: nowrap; align-items: center; }
+    .shop-homehero--capa .shop-homehero__title h1 { min-width: 0; font-size: var(--store-text-title); text-align: start; }
+  }
 }

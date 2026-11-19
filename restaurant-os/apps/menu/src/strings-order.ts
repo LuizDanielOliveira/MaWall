@@ -19,7 +19,7 @@ export const to = {
     stepThree: 'Confirme o pagamento e aguarde a confirmação do banco.',
   },
   oven: {
-    accepted: (store: string) => `A ${store} aceitou`, baking: 'Massa aberta, no forno',
+    accepted: (store: string) => `${store} aceitou`, baking: 'Massa aberta, no forno',
     out: (time: string) => `Saiu do forno às ${time}`, ready: (time: string) => `Ficou pronto às ${time}`,
     hot: (names: string) => `${names}, quentinha.`, plain: 'Seu pedido está pronto.',
     photoAlt: (names: string) => `Pizza de ${names}`,

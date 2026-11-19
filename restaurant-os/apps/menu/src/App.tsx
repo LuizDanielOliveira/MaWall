@@ -73,6 +73,7 @@ import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { LazyScreenBoundary, ScreenLoading } from "./components/LazyScreenBoundary";
 import { OfflineBanner, ToastHost } from "./components/Toast";
 import { money,parseMoney,isValidPhone,brazilPhoneDigits } from "./format";
+import { tv } from "./strings-home";
 import { PRIVACY_NOTICE_VERSION } from "./privacy-notice";
 import { afterMotion, preferredScrollBehavior } from "./state/motion";
 import {
@@ -2948,7 +2949,7 @@ export function App() {
             // gaveta de Informacoes; com o configurador aberto era igual.
             orderOpen={modal !== null || step === "product" || step === "address"}
             fulfillment={fulfillment}
-            deliveryAddressLabel={addressForm?.postalCode ? (quote?.address?.street ? `${quote.address.street}, ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}`) : null}
+            deliveryAddressLabel={addressForm?.postalCode ? (quote?.address?.street ? `${quote.address.street}, ${addressForm.withoutNumber ? "S/N" : addressForm.number}${store && quote.delivery?.withinRange ? ` · ${quote.delivery.feeCents > 0 ? tv.feeLine(money(quote.delivery.feeCents, store)) : tv.feeFree}` : ""}` : `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}`) : null}
             onFulfillmentChange={changeFulfillment}
             onReselectDelivery={() => { if (!submissionLocked) goTo("address"); }}
             table={{available:tableOffered,selected:tableSelected,label:table.label,failed:table.state==="unavailable"}}

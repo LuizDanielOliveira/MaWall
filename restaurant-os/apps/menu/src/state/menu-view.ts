@@ -417,7 +417,7 @@ export function offerOf(item: MenuItem, priceCents: number): { wasCents: number;
 /** A descricao sem o "De R$ X por R$ Y": o preco riscado ja diz isso, em cima. */
 export function shownDescription(description: string | null | undefined): string | null {
   if (!description) return null;
-  const text = description.replace(WAS_PHRASE, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s!.,;:–-]+/, '').trim();
+  const text = description.replace(WAS_PHRASE, ' ').replace(/\s{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/^[\s!.,;:–-]+/, '').trim();
   return text || null;
 }
 

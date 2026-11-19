@@ -436,12 +436,12 @@ export const t = {
     switchToPickup: "Mudar para retirada",
 
     needNumber: "Digite o número para calcular a taxa.",
-    needPostalCode: "Informe o CEP e o número para continuar.",
+    needPostalCode: "Informe o CEP para continuar.",
     // O bloqueio é um BOTÃO e leva ao campo que falta: com cara de botão e sem
     // resposta ao toque, o cliente tocava, nada acontecia, e não havia como
     // saber qual dos dois campos era o problema.
     needPostalCodeAction:
-      "Informe o CEP e o número para continuar. Toque para preencher.",
+      "Informe o CEP para continuar. Toque para preencher.",
     outOfRangeAction:
       "Este endereço está fora da área de entrega. Toque para ver a saída.",
     postalCodeUnknown: "Não encontramos esse CEP.",

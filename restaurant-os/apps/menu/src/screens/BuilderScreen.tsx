@@ -463,7 +463,7 @@ function FlavorList({ shape, draft, query, onQuery, showOff, onShowOff, format, 
   return <>
     <label className="shop-pz-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
-      <input type="search" value={query} placeholder={tz.list.search(options.length)} aria-label={tz.list.searchLabel} autoComplete="off" onChange={(event) => onQuery(event.currentTarget.value)} />
+      <input type="search" value={query} placeholder={tz.list.search(options.filter((option) => option.available).length)} aria-label={tz.list.searchLabel} autoComplete="off" onChange={(event) => onQuery(event.currentTarget.value)} />
     </label>
     {bands.length ? bands.map((band) => <section key={band.key} className="shop-pz-band" aria-label={bandTitle(band.key)}>
       <h3>{bandTitle(band.key)}<small>{tz.list.count(band.entries.length)} · {band.minCents === band.maxCents ? format(band.minCents) : tz.list.range(format(band.minCents), format(band.maxCents))}</small></h3>
