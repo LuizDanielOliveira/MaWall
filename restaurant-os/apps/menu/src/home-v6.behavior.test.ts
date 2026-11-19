@@ -162,7 +162,8 @@ test('cardapio: o trilho toma o lugar dos cartoes da pizza montavel, e o cartao 
     onOpenFlavor: (id: string, name: string) => flavors.push([id, name]),
   });
   try {
-    assert.equal(screen.element.querySelector('.shop-trust')!.textContent, 'Sem pedido mínimo · você só paga na retirada');
+    // Pedido do dono (19/11/2026): sem pedido minimo configurado, a linha de confianca nao existe.
+    assert.ok(screen.element.querySelector('.shop-trust') === null);
     const pizzas = screen.element.querySelector('#sec-pz')!.closest('section')!;
     assert.equal(pizzas.querySelectorAll('.shop-card').length, 0, 'grande e broto viram o trilho, nao cartoes');
     assert.equal(pizzas.querySelectorAll('.shop-flc').length, 3);

@@ -45,11 +45,13 @@ export function homeNotice(store: Store): string | null {
  *     acima de um valor) cala a segunda metade em vez de mentir.
  */
 export function homeTrust(store: Store, fulfillment: Fulfillment): string {
-  const minimum = store.minOrderCents > 0 ? tv.minimum(money(store.minOrderCents, store)) : tv.noMinimum;
+  // Pedido do dono (19/11/2026): "Sem pedido minimo" saiu; o minimo so aparece quando a loja tem um.
+  const minimum = store.minOrderCents > 0 ? tv.minimum(money(store.minOrderCents, store)) : "";
   const online = store.onlinePayment;
   // `paymentFirst` so vale com pagamento online LIGADO: sem Pix nem cartao no site,
   // todo pedido e pago na porta, e a frase "voce so paga na entrega" e verdade.
   const onlineOn = online != null && (online.pix !== "disabled" || (online.card != null && online.card.mode !== "disabled"));
   const prepaid = onlineOn && (store.paymentFirst === true || online.pix === "required" || online.prepaymentRequired === true || online.requiredAboveCents > 0);
+  if (!minimum) return "";
   return prepaid ? minimum : `${minimum} · ${fulfillment === "DELIVERY" ? tv.payDelivery : tv.payPickup}`;
 }

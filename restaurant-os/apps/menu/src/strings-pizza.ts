@@ -6,7 +6,7 @@
  */
 export const tz = {
   choose: {
-    title: 'Como você quer a pizza?', kind: (kind: string) => `Pizza ${kind}`, hint: 'Dá para mudar depois, sem perder nada.',
+    title: 'Como você quer a pizza?', hint: 'Dá para mudar depois, sem perder nada.',
     one: '1 sabor', oneHint: 'Uma pizza, um sabor.', half: 'Meio a meio', halfHint: 'Dois sabores, uma pizza.',
     halfTag: 'paga só a mais cara', from: (value: string) => `a partir de ${value}`,
     broto: 'Prefiro a broto', brotoHint: (value: string) => `1 sabor · a partir de ${value}`,
@@ -14,7 +14,7 @@ export const tz = {
   },
   stage: {
     subtitle: 'Monte do seu jeito', small: 'Broto', large: 'Grande', one: '1 sabor', half: 'Meio a meio',
-    title: 'Sua pizza', kindLabel: 'Tipo de pizza', slices: (count: number) => `${count} fatias`,
+    title: 'Sua pizza', slices: (count: number) => `${count} fatias`,
     sizeLabel: 'Tamanho', modeLabel: 'Quantos sabores', onlyOne: 'Broto é de 1 sabor',
     change: 'Trocar', first: '1ª', second: '2ª', firstHalf: '1ª metade', secondHalf: '2ª metade', yourFlavor: 'Seu sabor',
     pickBelow: 'Escolha abaixo', tapToPick: 'Toque para escolher', remove: (name: string) => `Tirar ${name}`,
@@ -24,7 +24,7 @@ export const tz = {
     paysBefore: 'Paga só a ', paysAfter: ', a metade mais cara.', tie: 'As duas metades custam o mesmo.',
     half: 'Meio a meio: vale o preço da metade mais cara.', one: 'Pizza inteira de 1 sabor.', small: 'Broto é de 1 sabor.',
   },
-  tabs: { label: 'Monte a pizza', flavors: 'Sabores', crust: 'Borda', twoHalves: '2 metades', oneFlavor: '1 sabor', choose: 'Escolher', optional: 'Opcional' },
+  tabs: { label: 'Monte a pizza', flavors: 'Sabores', crust: 'Borda' },
   list: {
     search: (n: number) => `Buscar entre ${n} sabores`, searchLabel: 'Buscar sabor ou ingrediente',
     classic: 'Clássicas', house: 'Da casa', special: 'Especiais',
@@ -65,7 +65,7 @@ export const tz = {
     putIn: (half: string) => `Colocar na ${half}`, pick: 'Escolher este sabor', soldOut: 'Esgotado hoje',
   },
   flavor: {
-    badge: 'Pizza · 1 sabor', badgeKind: (kind: string) => `Pizza ${kind} · 1 sabor`, made: 'Do que é feita', tapHint: 'Não gosta de algum? Toque na palavra para tirar.',
+    badge: '1 sabor', badgeKind: (kind: string) => `${kind} · 1 sabor`, made: 'Do que é feita', tapHint: 'Não gosta de algum? Toque na palavra para tirar.',
     kitchen: 'A cozinha recebe: ', without: (word: string) => `Sem ${word}`,
     size: 'Tamanho', crust: 'Borda', ready: 'Pronto', add: 'Adicionar',
     split: 'Dividir com outro sabor', splitHint: (name: string) => `Meio a meio: ${name} numa metade`,

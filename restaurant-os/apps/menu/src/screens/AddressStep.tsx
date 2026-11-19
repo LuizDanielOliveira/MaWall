@@ -103,6 +103,7 @@ export function AddressStep({
   allowMap,
   allowPickup = true,
   confirmLabel,
+  etaFallback,
   savedAddresses = [],
   onSelectAddress,
   onNewAddress,
@@ -135,6 +136,8 @@ export function AddressStep({
   allowMap: boolean;
   allowPickup?: boolean;
   confirmLabel?: string;
+  /** Prazo da casa ("30–45 min"), para a ficha "Chega em" quando a cotacao nao traz minutos. */
+  etaFallback?: string;
   savedAddresses?: SavedAddress[];
   onSelectAddress?: (address: SavedAddress) => void;
   onNewAddress?: () => void;
@@ -146,6 +149,8 @@ export function AddressStep({
     postalCode: (initial?.postalCode ?? "").replace(/\D/g, "").slice(0, 8),
   }));
   const [editingAddress, setEditingAddress] = useState(false);
+  /** "Trocar" reabre o CEP; o 8o digito de um CEP novo fecha de novo. */
+  const [cepOpen, setCepOpen] = useState(false);
   const pickingAddress = savedAddresses.length > 0 && !editingAddress;
   useEffect(() => { setForm({ ...(initial ?? EMPTY_ADDRESS_FORM), postalCode: (initial?.postalCode ?? "").replace(/\D/g, "").slice(0, 8) }); }, [initial]);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -511,6 +516,18 @@ export function AddressStep({
   const postalLeft = form.postalCode.length > 0 && !postalDone ? 8 - form.postalCode.length : 0;
   const postalError = error?.title === t.address.postalCodeUnknown;
   const etaMinutes = quote && withinRange ? quote.delivery.etaMinutes : null;
+  /*
+   * ENDERECO ACHADO (prototipo v7): a folha troca de cara. O CEP, a dica e os
+   * atalhos saem; o mapa sobe para o topo e fica so o que falta decidir —
+   * numero, complemento, taxa e prazo — cabendo na tela sem rolar. "Trocar"
+   * devolve o CEP. Fora da area continua com o desenho proprio dela.
+   */
+  const realMap = Boolean(allowMap && quote?.coordinate && MAPBOX_TOKEN);
+  const settled = Boolean(resolved) && postalDone && !cepOpen && !noPostal && !pickingAddress && !(quote && !withinRange);
+  const mapOnTop = settled && savedAddresses.length === 0 && (realMap || Boolean(distanceKm));
+  const reopenPostal = () => setCepOpen(true);
+  // O campo so existe depois do render: o foco vai num efeito, nao no clique.
+  useEffect(() => { if (cepOpen) { postalRef.current?.focus(); postalRef.current?.select(); } }, [cepOpen]);
 
   return (
     /*
@@ -521,7 +538,7 @@ export function AddressStep({
      */
     <form
       aria-label={t.address.title}
-      className="shop-wrap shop-address shop-address--sheet shop-address--v6"
+      className={`shop-wrap shop-address shop-address--sheet shop-address--v6${settled ? " is-found" : ""}${mapOnTop ? " is-maptop" : ""}`}
       onSubmit={handleSubmit}
       noValidate
     >
@@ -533,10 +550,26 @@ export function AddressStep({
         </> : null}
         {pickingAddress && initial ? <button type="button" className="shop-account__edit" onClick={() => setEditingAddress(true)}>Editar este endereço</button> : null}
 
-        <section className="shop-co__block shop-adbox" hidden={pickingAddress}>
-          <p className="shop-adbox__hint">{loading && !resolved ? t.address.looking : t.address.postalCodeHint}</p>
+        {/* O passo que evita o erro mais caro da operacao: entregar na porta
+            errada. O quadro so aparece quando ha coordenada — sem ela, o mapa
+            mentiria. Fica NO TOPO, como no prototipo v7: sem cartao e sem
+            titulo visivel; "Ajustar ponto" mora dentro do mapa. */}
+        {realMap && quote?.coordinate ? (
+          <section className="shop-admap" hidden={pickingAddress}>
+            <h2 className="shop-sr">{t.address.pinTitle}</h2>
+            <PinConfirm
+              center={quote.coordinate}
+              preciseEnough={quote.precision.preciseEnough}
+              label={withinRange && distanceKm ? `${distanceKm} km` : null}
+              onPin={(coordinate) => patch({ pin: coordinate })}
+            />
+          </section>
+        ) : null}
 
-          {noPostal ? (
+        <section className="shop-co__block shop-adbox" hidden={pickingAddress}>
+          {settled ? null : <p className="shop-adbox__hint">{loading && !resolved ? t.address.looking : t.address.postalCodeHint}</p>}
+
+          {settled ? null : noPostal ? (
             /*
              * "NAO SEI O CEP": a loja nao tem busca por rua (o servidor so
              * resolve endereco pelo CEP, de proposito — ver `QuoteRequest`).
@@ -572,6 +605,7 @@ export function AddressStep({
                   const postalCode = event.target.value.replace(/\D/g, "").slice(0, 8);
                   const reached = postalCode.length === 8 && formRef.current.postalCode.length !== 8;
                   patch({ postalCode });
+                  if (reached) setCepOpen(false);
                   // O 8o digito e um FATO: o proximo campo que falta recebe o foco.
                   if (reached && !formRef.current.withoutNumber && !formRef.current.number.trim()) {
                     requestAnimationFrame(() => numberRef.current?.focus({ preventScroll: true }));
@@ -597,7 +631,7 @@ export function AddressStep({
               ticket. Mostrar em campo editavel faria o cliente corrigir uma
               coisa que o entregador nunca veria. Confirmada, ela vira o
               cartao verde, com "Trocar" levando de volta ao CEP. */}
-          {resolved && withinRange && distanceKm && !(allowMap && quote?.coordinate && MAPBOX_TOKEN) ? <MapCard label={ADDRESS_COPY.mapNear(distanceKm, etaMinutes)} /> : null}
+          {resolved && withinRange && distanceKm && !realMap ? <MapCard label={ADDRESS_COPY.mapNear(distanceKm, etaMinutes)} /> : null}
           {resolved ? (
             <div className={quote && !withinRange ? "shop-adfound is-out shop-step-in" : "shop-adfound shop-step-in"}>
               <span className="shop-adfound__ck" aria-hidden="true"><Icon name={quote && !withinRange ? "alert" : "check"} /></span>
@@ -610,7 +644,7 @@ export function AddressStep({
                   </span>
                 </small>
               </p>
-              <button type="button" className="shop-adfound__go" onClick={() => { postalRef.current?.focus(); postalRef.current?.select(); }}>{ADDRESS_COPY.change}</button>
+              <button type="button" className="shop-adfound__go" onClick={reopenPostal}>{ADDRESS_COPY.change}</button>
             </div>
           ) : null}
 
@@ -682,24 +716,6 @@ export function AddressStep({
             </label> : <button type="button" className="shop-adlink shop-adref" onClick={() => setShowReference(true)}><Icon name="plus" />{ADDRESS_COPY.referenceAdd}</button>}
           </div>
         </section>
-
-        {/* O passo que evita o erro mais caro da operacao: entregar na porta
-            errada. O quadro do mapa so aparece quando ha coordenada — sem
-            ela, o mapa mentiria. O botao de localizacao subiu para junto do
-            CEP ("Minha localizacao"). */}
-        {allowMap && quote?.coordinate && MAPBOX_TOKEN ? (
-          <section className="shop-co__block shop-admap" hidden={pickingAddress}>
-            <h2 className="shop-co__blocktitle">
-              <Icon name="navigation" />
-              {t.address.pinTitle}
-            </h2>
-            <PinConfirm
-              center={quote.coordinate}
-              preciseEnough={quote.precision.preciseEnough}
-              onPin={(coordinate) => patch({ pin: coordinate })}
-            />
-          </section>
-        ) : null}
 
         {quote && !quote.precision.preciseEnough ? (
           <div className="shop-co__block" ref={reviewRef}>
@@ -777,6 +793,8 @@ export function AddressStep({
                   <span>{ADDRESS_COPY.etaTile}</span>
                   {etaMinutes ? (
                     <strong className="shop-step-in">{ADDRESS_COPY.etaValue(etaMinutes)}</strong>
+                  ) : quote && withinRange && etaFallback ? (
+                    <strong className="shop-step-in">{etaFallback}</strong>
                   ) : (
                     <span
                       className={
@@ -787,12 +805,6 @@ export function AddressStep({
                   )}
                 </div>
               </div>
-              {/* Com o mapinha, distancia e prazo ja estao nele; a linha so fala com o mapa de verdade. */}
-              {quote && withinRange && allowMap && quote.coordinate && MAPBOX_TOKEN ? <p className="shop-quote__meta">
-                {quote.delivery.etaMinutes ? t.address.etaLabel(quote.delivery.etaMinutes) : null}
-                {quote.delivery.etaMinutes && distanceKm ? " · " : null}
-                {distanceKm ? t.address.distanceLabel(distanceKm) : null}
-              </p> : null}
             </>
           )}
         </section>
@@ -959,13 +971,19 @@ function panToCoordinate(
 function PinConfirm({
   center,
   preciseEnough,
+  label,
   onPin,
 }: {
   center: Coordinate;
   preciseEnough: boolean;
+  /** "2,4 km do restaurante", no canto do mapa. */
+  label?: string | null;
   onPin: (coordinate: Coordinate) => void;
 }) {
   const [zoom, setZoom] = useState(preciseEnough ? MAP_ZOOM : 14);
+  // Mora AQUI porque trocar o zoom remonta o `PinMap` (a imagem e outra): o
+  // modo ajuste tem de sobreviver a isso.
+  const [adjusting, setAdjusting] = useState(false);
   // O tema da loja prevalece sobre o aparelho; sem escolha explicita, usamos
   // a preferencia do sistema. O estilo fica estavel durante este passo.
   const dark = useMemo(() => {
@@ -1000,6 +1018,9 @@ function PinConfirm({
       center={center}
       preciseEnough={preciseEnough}
       zoom={zoom}
+      label={label ?? null}
+      adjusting={adjusting}
+      setAdjusting={setAdjusting}
       onPin={onPin}
     /> : (
       <div
@@ -1012,7 +1033,8 @@ function PinConfirm({
         <MapAbsent />
       </div>
     )}
-    {source ? <div className="shop-pin__actions" aria-label={t.address.mapZoom}>
+    {/* O zoom acompanha o ajuste; no ponto APROXIMADO ele fica sempre a mao, para achar a rua. */}
+    {source && (adjusting || !preciseEnough) ? <div className="shop-pin__actions" aria-label={t.address.mapZoom}>
       <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom <= 12} onClick={() => setZoom(current => Math.max(12, current - 1))}>{t.address.mapZoomOut}</button>
       <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom >= 19} onClick={() => setZoom(current => Math.min(19, current + 1))}>{t.address.mapZoomIn}</button>
     </div> : null}
@@ -1038,15 +1060,20 @@ function PinMap({
   center,
   preciseEnough,
   zoom,
+  label,
+  adjusting,
+  setAdjusting,
   onPin,
 }: {
   source: string | null;
   center: Coordinate;
   preciseEnough: boolean;
   zoom: number;
+  label: string | null;
+  adjusting: boolean;
+  setAdjusting: (next: boolean) => void;
   onPin: (coordinate: Coordinate) => void;
 }) {
-  const [adjusting, setAdjusting] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   /*
    * O MAPA SO EXISTE SE A IMAGEM CHEGAR (Onda Beleza, diretiva 9).
@@ -1249,6 +1276,9 @@ function PinMap({
                 }}
               />
             ) : null}
+            {label && !adjusting ? <small className="shop-map__km">{label}<span>{ADDRESS_COPY.mapFrom}</span></small> : null}
+            {/* "Ajustar ponto" dentro do mapa: o controle fica onde o ponto esta. */}
+            {mapLoaded && !adjusting ? <button type="button" className="shop-map__adjust" onClick={() => setAdjusting(true)}>{t.address.pinAdjust}</button> : null}
           </div>
 
           <p className="shop-map__credit">{t.address.pinCredit}</p>
@@ -1330,18 +1360,8 @@ function PinMap({
           </div>
         </>
       ) : (
-        <>
-          <p className="shop-field__hint">
-            {preciseEnough ? t.address.pinHint : t.address.pinApproximate}
-          </p>
-          <button
-            type="button"
-            className="shop-btn shop-btn--ghost shop-mt-3"
-            onClick={() => setAdjusting(true)}
-          >
-            {t.address.pinAdjust}
-          </button>
-        </>
+        // Ponto preciso nao pede frase: o mapa ja mostra. So o aproximado avisa.
+        preciseEnough ? null : <p className="shop-field__hint">{t.address.pinApproximate}</p>
       )}
     </div>
   );

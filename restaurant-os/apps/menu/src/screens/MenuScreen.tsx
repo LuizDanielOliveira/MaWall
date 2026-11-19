@@ -542,7 +542,7 @@ export function MenuScreen({
             />
             {/* A LINHA DE CONFIANCA (prototipo v6, .trust): o minimo REAL da
                 loja e o "so paga na porta" so quando nada e cobrado antes. */}
-            <p className="shop-trust"><Icon name="shield" />{homeTrust(store, fulfillment)}</p>
+            {homeTrust(store, fulfillment) ? <p className="shop-trust"><Icon name="shield" />{homeTrust(store, fulfillment)}</p> : null}
           </div>
         )}
 

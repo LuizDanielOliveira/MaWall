@@ -23,5 +23,17 @@ export type SiblingBrand = {
 export function siblingBrandsOf(store: Store): SiblingBrand[] {
   const list = (store as Store & { siblingBrands?: SiblingBrand[] | null }).siblingBrands;
   if (!Array.isArray(list)) return [];
-  return list.filter((brand) => brand && typeof brand.slug === "string" && brand.slug && brand.slug !== store.slug && typeof brand.name === "string");
+  return list.filter((brand) => brand && typeof brand.slug === "string" && brand.slug && brand.slug !== store.slug && typeof brand.name === "string")
+    .map((brand) => ({ ...brand, tagline: wholeSentences(brand.tagline) }));
+}
+
+/** Sem reticencias: uma frase cortada no meio pelo limite do servidor sai; ficam as frases inteiras. */
+export function wholeSentences(text: string | null | undefined): string | null {
+  const line = (text ?? "").trim();
+  if (!line.endsWith("…")) return line || null;
+  const end = Math.max(line.lastIndexOf(". "), line.lastIndexOf("! "), line.lastIndexOf("? "));
+  if (end > 0) return line.slice(0, end + 1);
+  const cut = line.slice(0, -1).trimEnd();
+  const space = cut.lastIndexOf(" ");
+  return (space > 0 ? cut.slice(0, space) : cut).replace(/(?:[,;:\s]+|\s(?:com|de|do|da|dos|das|e|em|no|na|para|a|o|que))+$/i, "") || null;
 }

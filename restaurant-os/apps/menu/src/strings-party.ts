@@ -28,8 +28,6 @@ export const tq = {
   partySweetGo: "Começar pelo combo",
   // "Mais pedidos hoje", numerado (prototipo v7)
   rankTitle: "Mais pedidos",
-  rankAt: (store: string) => `na ${store}`,
-  rankSub: "Contado dos pedidos dos últimos 30 dias, não escolhido a dedo.",
   rankPlace: (place: number) => `${place}º`,
   rankPlaceSpoken: (place: number) => `${place}º mais pedido:`,
   // "Monte sua pizza" e "Da mesma cozinha" (fidelidade ao prototipo v7)

@@ -185,8 +185,35 @@ describe('siblingTaglineOf', () => {
     expect(siblingTaglineOf('  Pizza   de\tverdade \nresto')).toBe(
       'Pizza de verdade',
     );
-    const longa = siblingTaglineOf('a'.repeat(120));
-    expect(longa).toHaveLength(80);
-    expect(longa?.endsWith('…')).toBe(true);
+    // Sem reticencias e sem palavra partida: ficam as frases inteiras que cabem.
+    expect(
+      siblingTaglineOf(
+        'A pizzaria do Dom: receitas da casa, massa caprichada e recheio generoso. Tradicional desde 1998.',
+      ),
+    ).toBe(
+      'A pizzaria do Dom: receitas da casa, massa caprichada e recheio generoso.',
+    );
+    const semPonto = siblingTaglineOf(
+      'Hot dog completao, X do jeitinho que voce gosta e burgers artesanais com bacon crocante de verdade',
+    );
+    expect(semPonto).toBe(
+      'Hot dog completao, X do jeitinho que voce gosta e burgers artesanais com bacon',
+    );
+    // Nao termina em preposicao solta.
+    expect(
+      siblingTaglineOf(
+        'Lanches artesanais, porcoes generosas e sobremesas da casa feitas com chocolate belga',
+      ),
+    ).toBe(
+      'Lanches artesanais, porcoes generosas e sobremesas da casa feitas com chocolate',
+    );
+    expect(
+      siblingTaglineOf(
+        'Hot dog completao, X do jeitinho que voce gosta e burgers artesanais com muito bacon',
+      ),
+    ).toBe(
+      'Hot dog completao, X do jeitinho que voce gosta e burgers artesanais com muito',
+    );
+    expect(siblingTaglineOf('a'.repeat(120))).toHaveLength(80);
   });
 });

@@ -33,6 +33,7 @@ export const ADDRESS_COPY = {
   free: 'Grátis',
   retryCep: 'Tentar outro CEP',
   referenceAdd: 'Ponto de referência (opcional)',
+  mapFrom: ' do restaurante',
   mapNear: (km: string, minutes: number | null) => minutes ? `${km} km · chega em ${minutes} min` : `${km} km do restaurante`,
 } as const;
 

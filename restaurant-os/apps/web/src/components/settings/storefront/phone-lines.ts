@@ -85,9 +85,9 @@ export type PhoneSurface = {
  */
 export const PHONE_SURFACES = {
   notice: { where: ".shop-home-aviso > p", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 19.6, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 270 },
-  bannerEyebrow: { where: ".shop-banner__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 21, letterSpacingPx: 0.84, uppercase: true, breakAnywhere: true, widthPx: 205.8594 },
-  bannerTitle: { where: ".shop-banner__copy > strong", face: "display", sizePx: 20, weight: 700, lineHeightPx: 23, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 205.8594 },
-  bannerSubtitle: { where: ".shop-banner__copy > span", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 21, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 205.8594 },
+  bannerEyebrow: { where: ".shop-banner__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 21, letterSpacingPx: 0.84, uppercase: true, breakAnywhere: true, widthPx: 247.1875 },
+  bannerTitle: { where: ".shop-banner__copy > strong", face: "display", sizePx: 20, weight: 700, lineHeightPx: 23, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 247.1875 },
+  bannerSubtitle: { where: ".shop-banner__copy > span", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 21, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 247.1875 },
   promoEyebrow: { where: ".shop-banners--large .shop-banner__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 21, letterSpacingPx: 0.84, uppercase: true, breakAnywhere: true, widthPx: 243.5938 },
   promoTitle: { where: ".shop-banners--large .shop-banner__copy > strong", face: "display", sizePx: 20, weight: 700, lineHeightPx: 23, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 243.5938 },
   promoSubtitle: { where: ".shop-banners--large .shop-banner__copy > span", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 21, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 243.5938 },

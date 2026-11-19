@@ -230,12 +230,9 @@
   .shop-pz-tabs > button:hover { color: var(--store-text); }
   .shop-pz-disc__pick:hover { background: rgba(198, 132, 16, 0.12); }
 }
-/* O topo do prototipo v6 (18/11/2026): "Sua pizza" e o Salgada | Doce ao lado. */
+/* O topo: "Sua pizza" e, embaixo, o resumo com "Trocar". */
 .shop-pz-head { display: flex; align-items: center; gap: 0.75rem; }
 .shop-pz-head > div { flex: 1; min-width: 0; }
-.shop-pz-kind { flex: none; display: flex; gap: 0.125rem; padding: 0.25rem; border-radius: var(--store-radius-pill); background: var(--store-field); }
-.shop-pz-kind > button { min-height: 2.75rem; padding: 0 0.875rem; border: 0; border-radius: var(--store-radius-pill); background: transparent; color: var(--store-text-muted); font: inherit; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; }
-.shop-pz-kind > button[aria-pressed="true"] { background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
 /* "4 fatias" embaixo de Broto e de Grande, como no desenho. */
 .shop-pz-seg > button > small { display: block; margin-top: 0.0625rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; line-height: 1.1; }
 /* "Meio a meio a dois" (prototipo v7, .share2 / .lnk / .shr) */
@@ -279,8 +276,39 @@
 
 /* O aviso de preco quebra equilibrado: nenhuma palavra sozinha na segunda linha ("... a metade mais / cara."). */
 .shop-pz-stage__rule { text-wrap: balance; }
-/* 320 px (19/11/2026): a chave Salgada/Doce cabe sem o texto vazar do botao. */
+/* 320 px (19/11/2026): o preco desce para baixo do nome; assim nenhum nome de sabor ou ingrediente parte no meio. */
 @media (max-width: 21.25rem) {
-  .shop-pz-kind > button { flex: none; padding: 0 0.625rem; }
+  .shop-pz-row__pick { grid-template-columns: 3.5rem minmax(0, 1fr); row-gap: 0.125rem; }
+  .shop-pz-row__pr { grid-column: 2; }
 }
+
+/*
+ * RODADA SIMPLES (pedido do dono, 19/11/2026): menos coisa na tela e nada cortado.
+ * O tipo da pizza saiu do topo (a chave cortava "Tradicional"): o resumo com "Trocar" fica sob o titulo
+ * e as chaves, de largura inteira, so aparecem depois do toque. O aviso de preco vira uma frase; as abas,
+ * uma linha; a borda, uma lista em que o nome cabe inteiro.
+ */
+.shop-pz-head .shop-pz-setup { display: inline-flex; justify-content: flex-start; width: auto; max-width: 100%; margin-block: -0.5rem; padding: 0; border-radius: 0; background: none; color: var(--store-text-muted); font-size: var(--store-text-support); font-weight: 600; }
+.shop-pz-stage__rule { padding: 0; background: none; color: var(--store-text-muted); font-weight: 600; }
+.shop-pz-tabs > button { justify-content: center; min-height: var(--store-tap-min, 2.75rem); }
+.shop-pz-tabs__t { font-size: var(--store-text-body); }
+.shop-pz-row__info { background: none; color: var(--store-text-muted); }
+.shop-pz-crusts { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.shop-pz-crust { flex-direction: row; gap: 0.75rem; --store-target-block: 3.5rem; padding: 0.5rem 0.875rem 0.5rem 0.75rem; border-radius: var(--store-radius-md); text-align: start; }
+.shop-pz-crust > b { flex: 1; min-width: 0; font-size: var(--store-text-support); line-height: 1.25; text-align: start; }
+.shop-pz-crust__sw { flex: none; width: 2.25rem; height: 2.25rem; margin: 0; }
+.shop-pz-crust__ck { position: static; flex: none; order: 3; width: 1.375rem; margin-inline-start: -0.25rem; }
+.shop-pz-crust:not([aria-pressed="true"]) .shop-pz-crust__ck { display: none; }
+/* A borda e UMA lista (um cartao so, fio entre as linhas), como a de sabores. */
+.shop-pz-crusts { gap: 0; padding: 0.125rem 0.75rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop .shop-pz-crust, .shop .shop-pz-crust[aria-pressed="true"] { padding-inline: 0; border: 0; border-bottom: 1px solid var(--store-border); border-radius: 0; background: none; box-shadow: none; }
+.shop .shop-pz-crust:last-child { border-bottom: 0; }
+.shop-pz-crust[aria-pressed="true"] > b { color: var(--store-brand-strong); }
+/* Ficha do sabor: a borda tambem e uma lista (nome inteiro a esquerda, preco a direita), sem grade de 3 espremida. */
+.shop-pz-opts { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0.125rem 0.75rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop .shop-pz-opt, .shop .shop-pz-opt[aria-pressed="true"] { flex-direction: row; align-items: center; justify-content: space-between; gap: 0.75rem; --store-target-block: 3.25rem; padding: 0.5rem 0; overflow: visible; border: 0; border-bottom: 1px solid var(--store-border); border-radius: 0; background: none; box-shadow: none; text-align: start; }
+.shop .shop-pz-opt:last-child { border-bottom: 0; }
+.shop-pz-opt > span { flex: none; margin-top: 0; white-space: nowrap; }
+.shop-pz-opt[aria-pressed="true"] > :first-child { color: var(--store-brand-strong); }
+.shop-pz-opt[aria-pressed="true"] > :first-child::before { content: "✓ "; }
 }

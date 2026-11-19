@@ -444,4 +444,69 @@
 
   /* AVALIACAO DE 19/11/2026 — fora da area: sem campos mortos (numero, complemento, endereco achado); so a resposta, o CEP e os atalhos. */
   .shop .shop-address--v6 .shop-address__body:has(.shop-adout) :is(.shop-adhouse, .shop-adfound) { display: none; }
+
+  /*
+   * ENDERECO ACHADO, igual ao prototipo v7 (pedido do dono, 19/11/2026): o mapa no topo com a distancia,
+   * a rua confirmada, numero e complemento, taxa e prazo. Sem o CEP, sem o cartao "Confirme o ponto" e sem
+   * titulo: cabe na tela sem rolar. O "fechar" continua, por cima do canto do mapa.
+   */
+  .shop .shop-address--v6.is-found .shop-address__body { display: flex; flex-direction: column; gap: .75rem; padding-block-start: .25rem; }
+  .shop .shop-address--v6.is-found .shop-address__body > * { margin: 0; }
+  .shop .shop-address--v6 .shop-admap .shop-pin { margin: 0; }
+  .shop .shop-address--v6 .shop-admap .shop-map { height: 8.25rem; margin: 0; aspect-ratio: auto; border-radius: 1rem; }
+  .shop .shop-address--v6 .shop-admap .shop-map.shop-map--adjust { height: auto; aspect-ratio: 16 / 9; }
+  .shop .shop-address--v6 .shop-map__km { position: absolute; left: .625rem; bottom: .625rem; padding: .3125rem .625rem; border-radius: .75rem; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-label); font-weight: 800; line-height: 1.2; box-shadow: var(--store-shadow-sm); pointer-events: none; }
+  .shop .shop-address--v6 .shop-map__adjust { position: absolute; right: .5rem; bottom: .5rem; min-height: var(--store-tap-min, 2.75rem); padding: 0 .875rem; border: 0; border-radius: var(--store-radius-pill); background: var(--store-surface); color: var(--store-text); font: inherit; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; box-shadow: var(--store-shadow-sm); cursor: pointer; touch-action: manipulation; }
+  .shop .shop-address--v6 .shop-map__adjust:active { transform: scale(.98); }
+  /* A 320 px a distancia e o "Ajustar ponto" nao cabem lado a lado: fica so o numero. */
+  @media (max-width: 21.25rem) { .shop .shop-address--v6 .shop-map__km > span { display: none; } }
+  .shop .shop-address--v6 .shop-admap .shop-map__credit { margin: .125rem .125rem 0; }
+  .shop .shop-sheet__panel:has(.shop-address.is-maptop) .shop-sheet__head { position: absolute; inset: 0 0 auto; z-index: 5; padding: .625rem .625rem 0; pointer-events: none; background: transparent; border: 0; }
+  .shop .shop-sheet__panel:has(.shop-address.is-maptop) .shop-sheet__head > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shop .shop-sheet__panel:has(.shop-address.is-maptop) .shop-sheet__close { pointer-events: auto; margin-left: auto; background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
+  /* "Minha casa nao tem numero" e um chip, como no prototipo: a caixa nativa continua la (teclado e leitor), so nao aparece; marcado, o chip escurece e ganha o visto. */
+  .shop .shop-check.shop-adsn { position: relative; padding-inline: .875rem; }
+  .shop .shop-check.shop-adsn input[type='checkbox'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .shop .shop-check.shop-adsn:has(input:checked) > span::before { content: "✓ "; }
+  .shop .shop-check.shop-adsn:has(input:focus-visible) { outline: 2px solid var(--store-brand); outline-offset: 2px; }
+
+  /*
+   * RODADA SIMPLES (pedido do dono, 19/11/2026): "cards demais, cheio de corte".
+   * No celular: o banner ocupa a largura toda (sem o vizinho cortado na lateral); "Mais pedidos" mostra 3,
+   * inteiros; o cardapio vira lista com fio entre os itens, sem um cartao por produto; a borda, idem.
+   */
+  @media (max-width: 47.99rem) {
+    .shop .shop-banners__rail { gap: 1rem; }
+    .shop .shop-banners__rail > .shop-banner { flex-basis: 100%; }
+    .shop .shop-rank__list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 0; padding: .25rem 0 .375rem; overflow: visible; }
+    .shop .shop-rank__list > li { width: auto; min-width: 0; }
+    .shop .shop-rank__photo { width: 100%; height: auto; aspect-ratio: 1; }
+    .shop .shop-rank__list > li:nth-child(n + 4) { display: none; }
+    .shop .shop-grid:not(.shop-grid--rail) { gap: 0; }
+  }
+
+  /*
+   * RODADA SIMPLES (pedido do dono, 19/11/2026): no celular o cardapio e UMA folha por categoria, com fio
+   * entre os itens, em vez de um cartao por produto. O trilho de destaque e os stories ficam como estao.
+   */
+  @media (max-width: 47.99rem) {
+    .shop .shop-grid:not(.shop-grid--rail) { gap: 0; border-radius: var(--ros-radius-md); background: var(--shop-elev-1); box-shadow: var(--ros-shadow-sm); }
+    .shop .shop-grid:not(.shop-grid--rail) > .shop-card:not(.shop-card--story) { border: 0; border-bottom: 1px solid var(--store-border); border-radius: 0; background: none; box-shadow: none; }
+    .shop .shop-grid:not(.shop-grid--rail) > .shop-card:not(.shop-card--story):first-child { border-start-start-radius: var(--ros-radius-md); border-start-end-radius: var(--ros-radius-md); }
+    .shop .shop-grid:not(.shop-grid--rail) > .shop-card:not(.shop-card--story):last-child { border-bottom: 0; border-end-start-radius: var(--ros-radius-md); border-end-end-radius: var(--ros-radius-md); }
+  }
+
+  /* "Da mesma cozinha": uma marca embaixo da outra, com a frase inteira. Sabores do inicio: grade de 3, sem cartao e sem corte lateral. */
+  .shop .shop-kitchen__row, .shop .shop-kitchen__row[data-count] { grid-template-columns: minmax(0, 1fr); }
+  .shop .shop-kitchen__brand { gap: .75rem; padding: .75rem; }
+  .shop .shop-kitchen__brand strong { font-size: var(--store-text-support); }
+  .shop .shop-kitchen__brand small { margin-top: .125rem; line-height: 1.35; }
+  @media (max-width: 47.99rem) {
+    .shop .shop-flrail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .5rem; margin: .25rem 0 0; padding: .375rem 0 .75rem; overflow: visible; }
+    .shop .shop-flrail__cell { min-width: 0; }
+    .shop .shop-flc { width: 100%; min-width: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+    .shop .shop-flc .shop-flavor-photo { width: min(5.25rem, 100%); height: auto; aspect-ratio: 1; }
+    .shop .shop-flc > strong { overflow-wrap: break-word; text-align: center; }
+    .shop .shop-flc.is-all { padding: .75rem .25rem; border-radius: var(--store-radius-lg); background: var(--store-text); }
+  }
 }
