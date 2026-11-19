@@ -15,7 +15,7 @@ import { Icon } from "../components/Icon";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { MenuSearch } from "../components/MenuSearch";
 import { MobileOrderBar } from "../components/BagBar";
-import { OrderPanel, PartySuggest, RankRail, SearchScreen } from "../state/lazy-screens";
+import { KitchenBrands, MakeYours, OrderPanel, PartySuggest, RankRail, SearchScreen } from "../state/lazy-screens";
 import { ProductCard } from "../components/ProductCard";
 import type { CartLine } from "../state/cart";
 import type { StoreAvailability } from "../state/store-availability";
@@ -35,11 +35,16 @@ import {
   maximumOrderState,
   minimumOrderState,
   newBadgeAllowed,
+  offerOf,
   pizzaRailsOf,
+  priceFloorOf,
   POPULAR_SECTION_ID,
   type PizzaRail,
 } from "../state/menu-view";
 import { tv } from "../strings-home";
+
+/** A secao sintetica "Monte a sua" (prototipo v7). Estavel: o espiao indexa por id. */
+const MAKE_SECTION_ID = "__monte-a-sua";
 import { t } from "../strings";
 import { ta } from "../strings-app";
 import {
@@ -311,6 +316,21 @@ export function MenuScreen({
     }
     return map;
   }, [categories]);
+  /*
+   * "MONTE A SUA" (prototipo v7): a aba e o cartao escuro entram ANTES da 1a
+   * categoria que tem pizza de duas metades. E uma secao sintetica — a barra, o
+   * espiao de rolagem e o salto por aba tratam como qualquer outra; so o
+   * desenho e outro. Busca e filtros nao a mostram.
+   */
+  const make = useMemo(() => {
+    if (query || refined) return null;
+    for (const section of listed) {
+      const rail = rails.get(section.id)?.find((entry) => entry.halves && entry.builder.available && entry.flavors.some((flavor) => flavor.available));
+      if (rail) return { before: section.id, rail };
+    }
+    return null;
+  }, [listed, rails, query, refined]);
+  const shown = useMemo(() => (make ? listed.flatMap((section) => (section.id === make.before ? [{ id: MAKE_SECTION_ID, name: tv.makeChip, items: [], total: 0, featured: false }, section] : [section])) : listed), [listed, make]);
   // O selo NOVO so quando menos da metade do que esta na tela e novo.
   const showNew = useMemo(() => newBadgeAllowed(sections), [sections]);
   const categoryRevealed = useRef<number | null>(null);
@@ -384,14 +404,14 @@ export function MenuScreen({
   // da linha de leitura" — um observer responde outra pergunta (quanto esta
   // visivel) e destaca a errada em secoes curtas.
   useEffect(() => {
-    if (listed.length === 0) return;
+    if (shown.length === 0) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
       // Mudo enquanto uma rolagem programada viaja. Quem devolve a voz e o
       // timer de assentamento — que zera a bandeira ANTES de medir.
       if (spySuppressed.current) return;
-      const positions = listed
+      const positions = shown
         .map((section) => {
           const node = sectionRefs.current.get(section.id);
           if (!node) return null;
@@ -428,7 +448,7 @@ export function MenuScreen({
       window.clearTimeout(spySettleTimer.current);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [listed]);
+  }, [shown]);
 
   // A entrada escalonada expira sozinha. Remover a classe depois que os
   // keyframes acabaram nao salta nada (eles terminam no estado natural), e
@@ -449,7 +469,7 @@ export function MenuScreen({
   const categoryControls = (
 <div className="shop-catrow">
           <CategoryNav
-            sections={listed}
+            sections={shown}
             activeId={active}
             onPick={(id) => {
               const node = sectionRefs.current.get(id);
@@ -652,7 +672,16 @@ export function MenuScreen({
             }}
           />
         ) : (
-          listed.map((section, sectionIndex) => {
+          shown.map((section, sectionIndex) => {
+            if (section.id === MAKE_SECTION_ID) {
+              return make ? <section key={section.id} className="shop-section shop-section--make" aria-label={tv.makeChip}
+                ref={(node) => { if (node) sectionRefs.current.set(section.id, node); else sectionRefs.current.delete(section.id); }}>
+                <Suspense fallback={null}><MakeYours rail={make.rail} disabled={!canOrder} onOpen={onPick} /></Suspense>
+              </section> : null;
+            }
+            // "9 ofertas" + a frase, quando a secao e de promocoes de verdade (ao menos metade com preco de antes).
+            const offers = section.items.filter((item) => offerOf(item, priceFloorOf(item).cents)).length;
+            const offerSection = offers >= 2 && offers * 2 >= section.items.length;
             // Trilho so com sabor a venda; sem nenhum, os produtos voltam a ser cartoes.
             const sectionRails = refined ? undefined : rails.get(section.id)?.filter((rail) => rail.flavors.some((flavor) => flavor.available));
             const railIds = new Set(sectionRails?.flatMap((rail) => [rail.builder.id, rail.broto?.id ?? ""]));
@@ -704,8 +733,13 @@ export function MenuScreen({
                   <small className="shop-section__hint">
                     {tv.flavors(flavorCount)}
                   </small>
+                ) : offerSection ? (
+                  <small className="shop-section__hint">
+                    {tv.offers(section.items.length)}
+                  </small>
                 ) : null}
               </h2>
+              {offerSection && !categories?.find((category) => category.id === section.id)?.note ? <p className="shop-section__note">{tv.offersHint}</p> : null}
               {categories?.find((category) => category.id === section.id)?.note ? <p className="shop-section__note">{categories.find((category) => category.id === section.id)?.note}</p> : null}
               {sectionRails?.map((rail) => (
                 <FlavorRail
@@ -717,7 +751,7 @@ export function MenuScreen({
                   onOpenBuilder={onPick}
                 />
               ))}
-              {cards.length ? <div className={!query && store.variants?.home !== "PROMO" && sectionIndex === listed.findIndex((entry) => entry.featured) ? "shop-grid shop-grid--rail" : "shop-grid"}>
+              {cards.length ? <div className={!query && store.variants?.home !== "PROMO" && sectionIndex === shown.findIndex((entry) => entry.featured) ? "shop-grid shop-grid--rail" : "shop-grid"}>
                 {cards.map((item) => (
                   <ProductCard
                     key={item.id}
@@ -742,6 +776,7 @@ export function MenuScreen({
             );
           })
         )}
+        {!query && !refined && !emptyMenu ? <Suspense fallback={null}><KitchenBrands store={store} /></Suspense> : null}
       </main>
 
       {wide ? <aside className="shop-layout__aside">

@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useShopShell } from "../state/shop-shell";
 import { liveHomeTargets } from "../state/home-target";
-import { flavorGroupOf, initialsOf, shortCategoryName } from "../state/menu-view";
+import { flavorGroupOf, initialsOf, pizzaRailsOf, shortCategoryName } from "../state/menu-view";
+import { tv } from "../strings-home";
 import type { MenuCategory } from "../api";
 import { tsr } from "../strings-stories";
 import { CampaignArt } from "./CampaignArt";
@@ -140,10 +141,19 @@ function CategoryCircles() {
     .filter((entry) => entry.photo && shortCategoryName(entry.category.name).length <= 14)
     .slice(0, 8);
   if (circles.length < 2) return null;
+  // A bolinha "Meio a meio" (prototipo v7): abre o montador da pizza de duas metades, com a foto do 2o sabor.
+  const rail = (shell.categories ?? []).flatMap((category) => pizzaRailsOf(category)).find((entry) => entry.halves && entry.builder.available);
+  const halfPhoto = rail ? [...new Set(rail.flavors.filter((flavor) => flavor.available && flavor.imageUrl).map((flavor) => flavor.imageUrl!))][1] ?? null : null;
   return (
     <div className="shop-stories shop-stories--cats" role="list" aria-label={tsr.categories}>
-      {circles.map(({ category, photo }) => (
-        <div className="shop-stories__item" role="listitem" key={category.id}>
+      {circles.map(({ category, photo }, index) => (<Fragment key={category.id}>
+        {index === 1 && rail && halfPhoto ? <div className="shop-stories__item" role="listitem">
+          <button className="shop-story" type="button" disabled={shell.paymentOpen || Boolean(shell.modal)} onClick={() => shell.openProduct(rail.builder)}>
+            <span className="shop-story__ring"><CampaignArt className="shop-story__art" imageUrl={halfPhoto} glyph="½" width={70} height={70} /></span>
+            <span className="shop-story__label">{tv.halfCircle}</span>
+          </button>
+        </div> : null}
+        <div className="shop-stories__item" role="listitem">
           <button className="shop-story" type="button" onClick={() => shell.openCategory(category.id)}>
             <span className="shop-story__ring">
               <CampaignArt className="shop-story__art" imageUrl={photo} glyph={initialsOf(category.name)} width={70} height={70} />
@@ -151,7 +161,7 @@ function CategoryCircles() {
             <span className="shop-story__label">{shortCategoryName(category.name)}</span>
           </button>
         </div>
-      ))}
+      </Fragment>))}
     </div>
   );
 }

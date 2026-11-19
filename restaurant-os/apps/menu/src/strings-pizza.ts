@@ -65,7 +65,7 @@ export const tz = {
     putIn: (half: string) => `Colocar na ${half}`, pick: 'Escolher este sabor', soldOut: 'Esgotado hoje',
   },
   flavor: {
-    badge: 'Pizza · 1 sabor', made: 'Do que é feita', tapHint: 'Não gosta de algum? Toque na palavra para tirar.',
+    badge: 'Pizza · 1 sabor', badgeKind: (kind: string) => `Pizza ${kind} · 1 sabor`, made: 'Do que é feita', tapHint: 'Não gosta de algum? Toque na palavra para tirar.',
     kitchen: 'A cozinha recebe: ', without: (word: string) => `Sem ${word}`,
     size: 'Tamanho', crust: 'Borda', ready: 'Pronto', add: 'Adicionar',
     split: 'Dividir com outro sabor', splitHint: (name: string) => `Meio a meio: ${name} numa metade`,

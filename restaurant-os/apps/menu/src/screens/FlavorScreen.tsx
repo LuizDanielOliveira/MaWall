@@ -15,6 +15,7 @@ import {
   brotoSiblingOf, carryCrust, crustLabel, flavorParam, flavorPizzaCents, kitchenNote, normalizeText, parsePizzaParam, pizzaShape, presetCrust,
   singleFlavorShape, sortedCrusts, spans, type PizzaShape,
 } from '../state/pizza-builder';
+import { shortCategoryName } from '../state/menu-view';
 import { useShopShell } from '../state/shop-shell';
 import { t } from '../strings';
 import { tp } from '../strings-catalog';
@@ -64,6 +65,11 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
   // Os tamanhos: o grupo SIZE da propria pizza, ou broto (outro produto, mesmo sabor pelo nome) e grande.
   const sameFlavor = small?.flavors.options.find((candidate) => normalizeText(candidate.name) === normalizeText(option.name)) ?? null;
   const sized: SizeChoice[] = big.size ? big.size.options.filter((size) => size.available).map((size) => ({ key: size.id, label: size.name, shape: big, option, extras: { [size.id]: 1 } })) : [];
+  // "Pizza salgada · 1 sabor": o tipo vem da categoria ("Pizzas Salgadas" -> "salgada"); sem ele, so "Pizza".
+  const home = shell.categories?.find((category) => category.items.some((entry) => entry.id === big.item.id));
+  const short = home ? shortCategoryName(home.name) : '';
+  const kind = home && short !== home.name && !/\s/.test(short) ? short.replace(/s$/i, '').toLowerCase() : '';
+  const slicesOf = (of: PizzaShape) => { const found = /(\d{1,2})\s*fatias/i.exec(of.item.description ?? ''); return found ? Number(found[1]) : null; };
   const sizes: SizeChoice[] = sized.length
     ? sized
     : [
@@ -112,7 +118,7 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
       <button type="button" className="shop-catalog__back shop-pz-photo__back" aria-label={tp.product.back} onClick={onClose}><Icon name="chevron-left" /></button>
     </div>
     <div className="shop-pz-sheetc">
-      <span className="shop-pz-badge">{tz.flavor.badge}</span>
+      <span className="shop-pz-badge">{kind ? tz.flavor.badgeKind(kind) : tz.flavor.badge}</span>
       <h1 data-step-title tabIndex={-1}>{option.name}</h1>
 
       {ingredients.length ? <section aria-labelledby={`${id}-made`}>
@@ -124,7 +130,7 @@ function FlavorSheet({ big, small, option, onClose }: { big: PizzaShape; small: 
       {sizes.length > 1 ? <section aria-labelledby={`${id}-size`}>
         <h2 id={`${id}-size`} className="shop-pz-h3">{tz.flavor.size}</h2>
         <div className="shop-pz-sizes" role="group" aria-labelledby={`${id}-size`}>{sizes.map((choice, index) => <button key={choice.key} type="button" className="shop-pz-size" style={{ gridColumn: `span ${sizeSpans[index]}` }} aria-pressed={choice.key === size.key} disabled={!choice.option.available || locked} onClick={() => chooseSize(choice)}>
-          <b>{choice.label}</b><em>{choice.option.available ? format(flavorPizzaCents(choice.shape, choice.option, choice.extras)) : tz.sheet.soldOut}</em>
+          <b>{choice.label}</b>{slicesOf(choice.shape) ? <small>{tz.stage.slices(slicesOf(choice.shape)!)}</small> : null}<em>{choice.option.available ? format(flavorPizzaCents(choice.shape, choice.option, choice.extras)) : tz.sheet.soldOut}</em>
         </button>)}</div>
       </section> : null}
 

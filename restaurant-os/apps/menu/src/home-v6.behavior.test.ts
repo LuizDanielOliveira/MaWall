@@ -150,7 +150,7 @@ test('cardapio: o trilho toma o lugar dos cartoes da pizza montavel, e o cartao 
   const nothing = () => null;
   const { MenuScreen } = loadComponent(here('./screens/MenuScreen.tsx'), {
     '../state/viewport': { useMediaQuery: () => false },
-    '../state/lazy-screens': { OrderPanel: nothing, PartySuggest: nothing, RankRail: nothing, SearchScreen: nothing },
+    '../state/lazy-screens': { OrderPanel: nothing, PartySuggest: nothing, RankRail: nothing, MakeYours: nothing, KitchenBrands: nothing, SearchScreen: nothing },
     './FulfillmentPicker': { FulfillmentPicker: nothing },
     '../components/useMenuFavorites': { useMenuFavorites: () => ({ favorites: new Set(), toggle() {}, notice: null }) },
   });

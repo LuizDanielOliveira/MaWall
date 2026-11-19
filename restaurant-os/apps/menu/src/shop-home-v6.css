@@ -188,4 +188,34 @@
   @media (prefers-reduced-motion: reduce) {
     .shop-party, .shop-party__plan, .shop-party__imgs > img, .shop-rank__list > li { animation: none; }
   }
+
+  /* "Monte sua pizza" (prototipo v7, .mkp) */
+  .shop-section--make { padding-block: .375rem 0; }
+  .shop-make { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .625rem; align-items: center; width: 100%; padding: 1rem; overflow: hidden; border: 0; border-radius: 1.375rem; background: #1f1b16; color: #fff; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; transition: transform var(--store-dur-micro) var(--store-ease); }
+  .shop-make:active { transform: scale(.985); }
+  .shop-make__text { display: grid; gap: .3125rem; justify-items: start; min-width: 0; }
+  .shop-make__text > strong { font-family: var(--store-font-display); font-size: var(--store-text-title); line-height: 1.1; }
+  .shop-make__text > span { color: rgba(255, 255, 255, .82); font-size: var(--store-text-label); }
+  .shop-make__text > em { display: inline-flex; align-items: center; gap: .375rem; margin-top: .4375rem; padding: .5rem .8125rem; border-radius: var(--store-radius-pill); background: var(--store-brand); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-style: normal; font-weight: 800; }
+  .shop-make__text > em > .shop-icon { width: 1rem; height: 1rem; }
+  .shop-make__spin { position: relative; width: 6.75rem; height: 6.75rem; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 4px rgba(255, 255, 255, .14); animation: shop-make-spin 20s linear infinite; }
+  .shop-make__spin > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+  .shop-make__spin > img + img { clip-path: inset(0 0 0 50%); }
+  .shop-make__spin::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; }
+  @keyframes shop-make-spin { to { transform: rotate(360deg); } }
+
+  /* "Da mesma cozinha" (prototipo v7, .brands) */
+  .shop-kitchen { margin: 1.25rem 1rem 0; padding: 1rem; border-radius: 1.375rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+  .shop-kitchen > h2 { margin: 0; font-family: var(--store-font-display); font-size: var(--store-text-item); }
+  .shop-kitchen > p { margin: .125rem 0 .75rem; color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-kitchen__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .shop-kitchen__row[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+  .shop-kitchen__row[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .shop-kitchen__brand { display: flex; align-items: center; gap: .5rem; min-width: 0; min-height: var(--store-tap-min, 2.75rem); padding: .625rem; border-radius: 1rem; background: var(--store-chip); color: inherit; text-decoration: none; }
+  .shop-kitchen__brand > img, .shop-kitchen__brand > i { flex: none; width: 2.375rem; height: 2.375rem; border-radius: 50%; object-fit: cover; }
+  .shop-kitchen__brand > i { display: grid; place-items: center; background: var(--store-brand-soft); color: var(--store-brand-strong); font-size: var(--store-text-label); font-style: normal; font-weight: 800; }
+  .shop-kitchen__brand > span { display: grid; min-width: 0; }
+  .shop-kitchen__brand strong { font-size: var(--store-text-label); line-height: 1.15; overflow-wrap: break-word; }
+  .shop-kitchen__brand small { color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.2; overflow-wrap: break-word; }
+  @media (prefers-reduced-motion: reduce) { .shop-make__spin { animation: none; } }
 }

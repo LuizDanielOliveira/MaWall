@@ -7,7 +7,7 @@ import {
 
 type PublicChunk =
   "OrderPanel" | "StoreInfoDrawer" | "TableCheckoutScreen" | "CaptchaDialog" |
-  "AddressStep" | "CheckoutScreen" | "DoneScreen" | "CardPaymentForm" | "OrdersScreen" | "CouponsScreen" | "AccountScreen" | "LoginScreen" | "ProductScreen" | "BuilderScreen" | "FlavorScreen" | "PartySuggest" | "RankRail" | "SearchScreen" | "GiftStrip" | "ReorderCard" | "BrandSheet" | "CartScreen" | "PixScreen" | "TrackingScreen" | "RateScreen" | "BranchSwitcher" | "WelcomeCouponPopup";
+  "AddressStep" | "CheckoutScreen" | "DoneScreen" | "CardPaymentForm" | "OrdersScreen" | "CouponsScreen" | "AccountScreen" | "LoginScreen" | "ProductScreen" | "BuilderScreen" | "FlavorScreen" | "PartySuggest" | "RankRail" | "MakeYours" | "KitchenBrands" | "SearchScreen" | "GiftStrip" | "ReorderCard" | "BrandSheet" | "CartScreen" | "PixScreen" | "TrackingScreen" | "RateScreen" | "BranchSwitcher" | "WelcomeCouponPopup";
 
 type RecoveryEnvironment = {
   origin: () => string | null;

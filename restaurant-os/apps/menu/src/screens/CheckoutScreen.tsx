@@ -1552,7 +1552,7 @@ export function CheckoutScreen({
               onChange={onFulfillmentChange}
             />
             {!delivering && store.addressLabel ? <div className="shop-checkout-pickup">
-              <Icon name="pin" /><div><strong>{tx.checkout.pickup(store.branchLabel ?? store.name)}</strong><p>{shortAddress(store.addressLabel)}</p></div>
+              <Icon name="pin" /><div><strong>{shortAddress(store.addressLabel)}</strong><p>{tx.checkout.pickupReady(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max)}</p></div>
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.location ? `${store.location.latitude},${store.location.longitude}` : store.addressLabel)}`}
                 target="_blank" rel="noreferrer" aria-label={tx.checkout.routeLabel(store.branchLabel ?? store.name)}>{tx.checkout.route}</a>
             </div> : null}

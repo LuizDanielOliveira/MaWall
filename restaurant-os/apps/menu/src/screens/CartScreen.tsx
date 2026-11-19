@@ -134,8 +134,17 @@ export function CartScreen({ onStepQuantity, addressSheetOpen = false, onOpenAdd
   const delivering = !tableSelected && shell.fulfillment === 'DELIVERY';
   const threshold = store.delivery?.freeAboveCents;
   const newAddress = onNewAddress ?? (() => shell.goTo({ step: 'address' }));
-  const goal = !tableSelected && store.capabilities?.coupon ? couponGoal(shell.quote, shell.couponSelection, store, format) : null;
-  const goalMissingCents = goal ? Math.max(0, goal.minCents - shell.cart.subtotalCents) : 0;
+  const goalFound = !tableSelected && store.capabilities?.coupon ? couponGoal(shell.quote, shell.couponSelection, store, format) : null;
+  const goalMissingCents = goalFound ? Math.max(0, goalFound.minCents - shell.cart.subtotalCents) : 0;
+  /*
+   * A BARRA SO PROMETE O QUE O SERVIDOR CONFIRMOU (19/11/2026). Com o valor
+   * minimo ja atingido, "garantido!" so aparece com o cupom APLICADO pela
+   * cotacao; e um cupom recusado por outro motivo (vencido, nao vale aqui) nao
+   * mostra meta nenhuma — a tela dizia "Nao aplicado" e, logo abaixo, "30% de
+   * desconto garantido!".
+   */
+  const selection = shell.couponSelection;
+  const goal = goalFound && (goalMissingCents > 0 ? selection.kind !== 'refused' || selection.missingCents !== undefined : selection.kind === 'applied') ? goalFound : null;
   /*
    * "NADA E COBRADO AGORA" so quando e verdade: sem Pix nem cartao online a
    * conta inteira e paga na entrega ou na retirada. Com o online oferecido ao

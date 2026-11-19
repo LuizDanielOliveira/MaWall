@@ -32,4 +32,11 @@ export const tq = {
   rankSub: "Contado dos pedidos dos últimos 30 dias, não escolhido a dedo.",
   rankPlace: (place: number) => `${place}º`,
   rankPlaceSpoken: (place: number) => `${place}º mais pedido:`,
+  // "Monte sua pizza" e "Da mesma cozinha" (fidelidade ao prototipo v7)
+  makeTitle: "Monte sua pizza",
+  makeHintBroto: "Broto ou grande · meio a meio pelo sabor mais caro",
+  makeHint: "Meio a meio pelo sabor mais caro",
+  makeGo: "Começar",
+  kitchenTitle: "Da mesma cozinha",
+  kitchenBody: (count: number) => `A casa tem mais ${count} ${count === 1 ? "cardápio" : "cardápios"}. Cada um fecha a sua sacola.`,
 } as const;

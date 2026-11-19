@@ -21,7 +21,8 @@ export function reorderSummary(order: PastOrder, categories: readonly MenuCatego
   const first = order.lines[0];
   const product = first ? items.get(first.productId) : undefined;
   const group = product ? flavorGroupOf(product) : null;
-  const chosen = group ? group.options.filter((option) => first.modifiers.some((modifier) => modifier.modifierId === option.id)) : [];
+  // Na ordem em que a pessoa escolheu (1a metade, 2a metade), e nao na do cadastro.
+  const chosen = group ? first.modifiers.map((modifier) => group.options.find((option) => option.id === modifier.modifierId)).filter((option) => option !== undefined) : [];
   const title = chosen.length ? chosen.map((option) => option.name).join(" + ") : productNameParts(first?.name ?? "").main;
   const images = (chosen.length ? chosen.map((option) => option.imageUrl ?? null) : [product ? productCoverImage(product) : null])
     .filter((url): url is string => typeof url === "string" && /^https:\/\//i.test(url)).slice(0, 2);

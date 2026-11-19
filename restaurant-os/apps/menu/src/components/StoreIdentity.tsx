@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import type { Store, Fulfillment } from '../api';
 import { homeEta, homeTrust } from '../state/home-view';
 import { siblingBrandsOf } from '../state/sibling-brands';
+import { closesAtLabel, hourLabel } from '../state/home-facts';
+import { nextOpenView } from '../state/next-open';
 import { BrandSheet } from '../state/lazy-screens';
 import { tv } from '../strings-home';
 import { formatDecimal } from '../format';
@@ -164,10 +166,13 @@ export function StoreStatusChips({ store, availability, fulfillment, distance = 
   promo?: boolean;
 }) {
   const eta = homeEta(store, fulfillment);
+  // Prototipo v7: a etiqueta diz ATE QUANDO ("Aberto ate 23h") e, fechada hoje, quando abre.
+  const closing = availability.state === 'open' ? closesAtLabel(store as Store & { openingHours?: unknown }, Date.now()) : null;
+  const opening = availability.state === 'closed' && availability.nextOpenAt ? nextOpenView(availability.nextOpenAt, Date.now(), store.locale, store.timezone) : null;
   return <div className={`shop-homechips${promo ? ' shop-homechips--promo' : ''}`}>
     {availability.state === 'unknown'
       ? <span className="shop-homechip shop-homechip--pending"><span className="shop-sr">{t.store.statusChecking}</span><span className="shop-skeleton" aria-hidden="true" /></span>
-      : <span className={`shop-homechip shop-homechip--status is-${availability.state}`}><span className="shop-state-dot" aria-hidden="true" />{stateLabelOf(availability)}</span>}
+      : <span className={`shop-homechip shop-homechip--status is-${availability.state}`}><span className="shop-state-dot" aria-hidden="true" />{availability.state === 'open' && closing ? tv.openUntil(closing) : availability.state === 'closed' && opening?.kind === 'today' ? tv.closedOpens(hourLabel(opening.time)) : stateLabelOf(availability)}</span>}
     <span className="shop-homechip shop-homechip--time"><Icon name="clock" />{eta.min}–{eta.max} min</span>
     {store.rating && store.capabilities.reviews ? <span className="shop-homechip shop-homechip--rating"><Icon name="star" />{formatDecimal(store.rating.average, store.locale)}</span> : null}
     {distance !== null ? <span className="shop-homechip">{formatDecimal(distance, store.locale)} km</span> : null}

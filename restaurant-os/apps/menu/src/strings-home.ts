@@ -44,4 +44,10 @@ export const tv = {
   searchNone: (term: string) => `Nada com “${term}”. Tente um ingrediente, como “bacon”.`,
   searchAll: "Ver todo o cardápio",
   soldOut: "Esgotado",
+  openUntil: (hour: string) => `Aberto até ${hour}`,
+  closedOpens: (hour: string) => `Fechado · abre ${hour}`,
+  makeChip: "Monte a sua",
+  halfCircle: "Meio a meio",
+  offers: (count: number) => `${count} ofertas`,
+  offersHint: "Preço de antes riscado, sem precisar ler a descrição.",
 } as const;

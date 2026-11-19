@@ -15,6 +15,7 @@ import { distanceKm, type Coordinates } from "./state/branches";
 import { prefersReducedMotion } from "./state/motion";
 import { flavorGroupOf, supportsQuickAdd } from "./state/menu-view";
 import { homePickupAddress } from "./state/home-view";
+import { homeLocality } from "./state/home-facts";
 import { TabBar } from "./components/TabBar";
 import { NotificationBanner } from "./components/NotificationBanner";
 import { HomeContent } from "./components/HomeContent";
@@ -2586,7 +2587,7 @@ export function App() {
       setAnnouncement(editingIndex === undefined && store ? t.item.added(current.name, money(cartSubtotalCents(projected), store)) : current.name);
       return true;
     },
-    quickAdd, openProduct: openItem,
+    quickAdd, openProduct: openItem, giftWaiting: welcomeGift && Boolean(store?.welcomeCoupon) && couponCode !== store?.welcomeCoupon?.code,
     openCategory: (id) => { if (!submissionLockedRef.current && categories?.some((category) => category.id === id)) { if (step !== "menu") goTo("menu"); setCategoryRequest((previous) => ({ id, sequence: (previous?.sequence ?? 0) + 1 })); } },
     editLine, removeLine, couponCode, setCouponCode: setShellCoupon, applyCoupon, removeCoupon, couponSelection, couponChecking, couponRefusal, dismissCouponRefusal: () => void removeCoupon(), quote, totals: shellTotals,
     feeLabel: tableSelected?ta.table.mode:fulfillment === "DELIVERY" ? ta.home.deliveryFee : ta.home.pickup,
@@ -2789,7 +2790,7 @@ export function App() {
               window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
               afterMotion(() => searchRef.current?.focus(), 220);
             }}
-            controls={<div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div>}
+            controls={<div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{homeLocality(store?.addressLabel) ?? store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div>}
             side={
               wideViewport ? (
                 <FulfillmentPicker

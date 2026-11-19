@@ -2,6 +2,7 @@
 export const tx = {
   checkout: {
     title: "Finalizar pedido",
+    pickupReady: (min: number, max: number) => `Fica pronto em ${min}–${max} min. Sem taxa.`,
     etaChoice: (min: number, max: number, free: boolean) => `${min}–${max} min${free ? " · grátis" : ""}`,
     step: (current: number) => `Etapa ${current} de 3`,
     receive: "Receber", pay: "Pagar", review: "Revisar",
