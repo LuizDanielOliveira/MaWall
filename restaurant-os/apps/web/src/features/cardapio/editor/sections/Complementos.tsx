@@ -20,6 +20,7 @@ export function Complementos({
   available,
   halves,
   disabled,
+  onEditGroup,
 }: {
   id: string;
   editor: ProductEditor;
@@ -29,6 +30,8 @@ export function Complementos({
   available: readonly ModifierGroup[];
   halves: HalvesCheck;
   disabled: boolean;
+  /** "Editar grupo" leva ao grupo aberto em Complementos (onda 8). */
+  onEditGroup?: (groupId: string) => void;
 }) {
   const { t } = useTranslation();
   const [linking, setLinking] = useState(false);
@@ -83,6 +86,16 @@ export function Complementos({
                 </small>
                 {!group.isActive && <small className="is-warn">{t("cardapio.editor.comp.groupOff")}</small>}
               </div>
+              {onEditGroup && (
+                <button
+                  type="button"
+                  className="cdp-btn"
+                  aria-label={t("cardapio.editor.comp.editGroupLabel", { name: group.name })}
+                  onClick={() => onEditGroup(group.id)}
+                >
+                  {t("cardapio.editor.comp.editGroup")}
+                </button>
+              )}
               <button
                 type="button"
                 className="cdp-btn is-ghost"

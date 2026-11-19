@@ -23,9 +23,10 @@ import { labelOf, undoesInMany, type HistoryEntry } from "./model/historico";
 import { useNavIndicator } from "./hooks/use-nav-indicator";
 import { usePlace } from "./hooks/use-place";
 import { PLACES, placeByKey, type Place } from "./model/lugares";
-import { PlaceSoon } from "./places/PlaceSoon";
 import { CategoriasPlaceLazy } from "./places/categorias/categorias-entry";
+import { ComplementosPlaceLazy } from "./places/complementos/complementos-entry";
 import { HojePlace, type GoOptions } from "./places/hoje/HojePlace";
+import { PizzaPlaceLazy } from "./places/pizza/pizza-entry";
 import { ProducaoPlaceLazy } from "./places/producao/producao-entry";
 import { ProdutosPlace } from "./places/produtos/ProdutosPlace";
 import "./cardapio.css";
@@ -255,6 +256,28 @@ function CardapioBody({
                 onShowProducts={(categoryId) => go("produtos", { categoryId })}
               />
             </Suspense>
+          ) : place === "complementos" ? (
+            <Suspense fallback={null}>
+              <ComplementosPlaceLazy
+                token={token}
+                data={data}
+                catalog={catalog.enabled ? catalog : null}
+                initialGroupId={goOptions.groupId ?? null}
+                onOpenProduct={actions.enabled ? openProduct : undefined}
+                onGoPizza={() => go("pizza")}
+              />
+            </Suspense>
+          ) : place === "pizza" ? (
+            <Suspense fallback={null}>
+              <PizzaPlaceLazy
+                token={token}
+                data={data}
+                actions={actions.enabled ? actions : null}
+                catalog={catalog.enabled ? catalog : null}
+                onOpenProduct={actions.enabled ? openProduct : undefined}
+                onGoComplementos={(groupId) => go("complementos", { groupId })}
+              />
+            </Suspense>
           ) : place === "producao" ? (
             <Suspense fallback={null}>
               <ProducaoPlaceLazy
@@ -264,7 +287,8 @@ function CardapioBody({
                 bulk={bulk.enabled ? bulk : null}
               />
             </Suspense>
-          ) : place === "produtos" ? <>
+          ) : place === "produtos" ? (
+            <>
               <ProdutosPlace
                 data={data}
                 actions={actions.enabled ? actions : null}
@@ -292,10 +316,12 @@ function CardapioBody({
                     leaveRef={leaveRef}
                     onClose={() => setEditor(null)}
                     onSaved={() => setEditor(null)}
+                    onEditGroup={(groupId) => go("complementos", { groupId })}
                   />
                 </Suspense>
               )}
-            </> : <PlaceSoon place={place} count={counts[place]} />}
+            </>
+          ) : null}
         </div>
       </RemoteDataGroup>
     </div>

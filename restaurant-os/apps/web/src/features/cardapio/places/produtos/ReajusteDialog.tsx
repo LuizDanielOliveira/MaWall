@@ -18,15 +18,20 @@ import "./reajuste.css";
  * Comentario sem acento (catraca de i18n).
  */
 
+/** O que se reajusta: um produto, ou (Pizza, onda 8) o sabor de um tamanho. */
+export type ReajusteItem = Pick<Product, "id" | "name" | "priceCents">;
+
 export type ReajusteDialogProps = {
-  products: readonly Product[];
+  products: readonly ReajusteItem[];
   skipped: number;
   busy: boolean;
-  onApply: (rows: readonly { product: Product; next: number }[], rule: ReajusteRule) => Promise<BulkOutcome | null>;
+  /** O titulo, quando nao sao produtos ("Reajustar Grande"). */
+  title?: string;
+  onApply: (rows: readonly { product: ReajusteItem; next: number }[], rule: ReajusteRule) => Promise<BulkOutcome | null>;
   onClose: () => void;
 };
 
-export default function ReajusteDialog({ products, skipped, busy, onApply, onClose }: ReajusteDialogProps) {
+export default function ReajusteDialog({ products, skipped, busy, title, onApply, onClose }: ReajusteDialogProps) {
   const { t, i18n } = useTranslation();
   const ref = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -81,7 +86,7 @@ export default function ReajusteDialog({ products, skipped, busy, onApply, onClo
     >
       <div ref={ref} className="cdp-dlg" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={leadId} tabIndex={-1}>
         <header>
-          <h3 id={titleId}>{t("cardapio.reajuste.title", { count: rows.length })}</h3>
+          <h3 id={titleId}>{title ?? t("cardapio.reajuste.title", { count: rows.length })}</h3>
           <p id={leadId}>
             {t("cardapio.reajuste.lead")}
             {skipped > 0 && ` ${t("cardapio.reajuste.skipped", { count: skipped })}`}

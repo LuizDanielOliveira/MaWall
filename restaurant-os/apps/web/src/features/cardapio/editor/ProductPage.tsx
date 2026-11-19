@@ -57,6 +57,8 @@ export type ProductPageProps = {
   leaveRef: MutableRefObject<((go: () => void) => void) | null>;
   onClose: () => void;
   onSaved: (product: Product | null) => void;
+  /** "Editar grupo": leva ao grupo aberto em Complementos (a guarda de rascunho vale). */
+  onEditGroup?: (groupId: string) => void;
 };
 
 type SectionKey = "ess" | "foto" | "comp" | "prep" | "onde";
@@ -81,6 +83,7 @@ export default function ProductPage({
   leaveRef,
   onClose,
   onSaved,
+  onEditGroup,
 }: ProductPageProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -326,6 +329,7 @@ export default function ProductPage({
             available={available}
             halves={halves}
             disabled={busy}
+            onEditGroup={onEditGroup}
           />
           <Preparo
             id={ids.prep}

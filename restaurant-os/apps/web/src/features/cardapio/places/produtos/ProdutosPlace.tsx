@@ -237,7 +237,8 @@ export function ProdutosPlace({
             busy={bulk.busy !== null}
             onApply={async (rows) => {
               const next = new Map(rows.map((row) => [row.product.id, row.next]));
-              const outcome = await bulk.runMany("price", rows.map((row) => row.product), (product) => next.get(product.id) ?? product.priceCents);
+              const targets = reajusteSplit.items.filter((product) => next.has(product.id));
+              const outcome = await bulk.runMany("price", targets, (product) => next.get(product.id) ?? product.priceCents);
               if (outcome && !outcome.keepIds.length) clear();
               return outcome;
             }}
