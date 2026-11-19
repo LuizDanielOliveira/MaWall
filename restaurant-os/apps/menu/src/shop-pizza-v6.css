@@ -269,4 +269,11 @@
 
 /* AVALIACAO DE 19/11/2026: "Chamar alguem para a 2a metade" sem palavra sozinha na segunda linha. */
 .shop-pz-call { text-wrap: balance; }
+
+/* MONTADOR ENXUTO (proposta de 19/11/2026): "Grande · Meio a meio  Trocar" no lugar das duas chaves. */
+.shop-pz-setup { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; min-height: var(--store-tap-min, 2.75rem); padding: 0.5rem 0.875rem; border: 0; border-radius: var(--store-radius-md); background: var(--store-field); color: var(--store-text); font: inherit; font-size: var(--store-text-label); font-weight: 800; text-align: start; cursor: pointer; touch-action: manipulation; }
+.shop-pz-setup > span { min-width: 0; overflow-wrap: break-word; }
+.shop-pz-top > .shop-pz-setup { width: calc(100% - 2rem); margin: 0 1rem 0.625rem; }
+.shop-pz-top.is-compact > .shop-pz-setup { display: none; }
+.shop-pz-setup > em { flex: none; color: var(--store-brand-strong); font-style: normal; text-decoration: underline; text-underline-offset: 0.2em; }
 }

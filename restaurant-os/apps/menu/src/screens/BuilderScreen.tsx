@@ -170,6 +170,8 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
   const [asking, setAsking] = useState(() => !editing && !seeded && big.halves === 2);
   const [chosenTab, setTab] = useState<'flavors' | 'extras'>('flavors');
   const [query, setQuery] = useState('');
+  // MONTADOR ENXUTO (proposta de 19/11/2026): tamanho e modo ja foram respondidos na pergunta; aqui viram uma linha com "Trocar".
+  const [setup, setSetup] = useState(false);
   const [showOff, setShowOff] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const [compact, setCompact] = useState(false);
@@ -301,6 +303,7 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
   const header = (subtitle: string, ask = false) => <header className="shop-catalog__header shop-pz-head"><button type="button" className="shop-catalog__back" aria-label={tp.product.back} onClick={close}><Icon name="chevron-left" /></button><div><h1 data-step-title tabIndex={-1}>{guest ? tz.invite.guestTitle : ask && kindName ? tz.choose.kind(kindName) : tz.stage.title}<span className="shop-sr">: {shape.item.name}</span></h1><p>{guest ? tz.invite.guestSub(optionOf(draft.halves[0])?.name ?? '') : subtitle}</p></div>{guest || ask ? null : kindSwitch}</header>;
   /** "4 fatias" / "8 fatias" da descricao do produto ("Pizza com 1 sabor e 4 fatias"). */
   const slicesOf = (of: PizzaShape | null) => { const found = /(\d+)\s*fatias/i.exec(of?.item.description ?? ''); return found ? <small>{tz.stage.slices(Number(found[1]))}</small> : null; };
+  const slicesText = (of: PizzaShape | null) => { const found = /(\d+)\s*fatias/i.exec(of?.item.description ?? ''); return found ? tz.stage.slices(Number(found[1])) : null; };
   const availableOf = (of: PizzaShape) => of.flavors.options.filter((option) => option.available);
   const fromCents = (of: PizzaShape) => {
     const prices = availableOf(of).map((option) => flavorPizzaCents(of, option, of === shape ? draft.extras : {}));
@@ -343,17 +346,20 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
   return <main id="conteudo-principal" className="shop-builder shop-pz" data-footer-flow={footerInFlow ? 'true' : undefined}>
     {header(tz.stage.subtitle)}
     <div className={`shop-pz-top${compact ? ' is-compact' : ''}`}>
+      {guest || setup || !(shape.size || small || shape.halves === 2) ? null : <button type="button" className="shop-pz-setup" disabled={locked} onClick={() => setSetup(true)}>
+        <span>{[shape.size ? sizeOption?.name : small ? (target === 'small' ? tz.stage.small : tz.stage.large) : null, shape.size ? null : slicesText(target === 'small' ? small : big), two ? tz.stage.half : tz.stage.one].filter(Boolean).join(' · ')}</span><em>{tz.stage.change}</em>
+      </button>}
       <div className="shop-pz-stage" style={flying ? { '--pz-drop-delay': 'var(--store-dur-hero)' } as CSSProperties : undefined}>
         <div className="shop-pz-stage__disc">
           <PizzaStage halves={chosen.map((option) => option ? { name: option.name, imageUrl: option.imageUrl ?? null } : null)} activeSlot={full ? null : draft.slot} crust={crustOf(account.crust?.name)} size={compact ? 80 : 132} compact={compact} onSlot={setSlot} />
         </div>
         <div className="shop-pz-stage__ctl">
-          {guest ? null : shape.size ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.sizeLabel}>{shape.size.options.map((option) => <button key={option.id} type="button" aria-pressed={option === sizeOption} disabled={!option.available || locked} onClick={() => { if (option !== sizeOption) setExtras({ ...Object.fromEntries(Object.entries(draft.extras).filter(([key]) => !shape.size!.options.some((candidate) => candidate.id === key))), [option.id]: 1 }); }}>{option.name}</button>)}</div>
+          {guest || !setup ? null : shape.size ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.sizeLabel}>{shape.size.options.map((option) => <button key={option.id} type="button" aria-pressed={option === sizeOption} disabled={!option.available || locked} onClick={() => { if (option !== sizeOption) setExtras({ ...Object.fromEntries(Object.entries(draft.extras).filter(([key]) => !shape.size!.options.some((candidate) => candidate.id === key))), [option.id]: 1 }); }}>{option.name}</button>)}</div>
             : small ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.sizeLabel}>
               <button type="button" aria-pressed={target === 'small'} disabled={locked} onClick={() => switchTo('small')}>{tz.stage.small}{slicesOf(small)}</button>
               <button type="button" aria-pressed={target === 'big'} disabled={locked} onClick={() => switchTo('big')}>{tz.stage.large}{slicesOf(big)}</button>
             </div> : null}
-          {guest ? null : shape.halves === 2 ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.modeLabel}>
+          {guest || !setup ? null : shape.halves === 2 ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.modeLabel}>
             <button type="button" aria-pressed={!two} disabled={locked} onClick={() => setMode(1)}>{tz.stage.one}</button>
             <button type="button" aria-pressed={two} disabled={locked} onClick={() => setMode(2)}>{tz.stage.half}</button>
           </div> : target === 'small' ? <p className="shop-pz-only1">{tz.stage.onlyOne}</p> : null}
@@ -369,7 +375,7 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
           })}
           {canInvite ? <button type="button" className={`shop-pz-call${host.status === 'ready' ? ' is-waiting' : ''}`} disabled={locked} onClick={openInvite}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><path d="M18 8v6M15 11h6" /></svg>
-            <span>{host.status === 'ready' ? tz.invite.waiting : tz.invite.call}</span>{host.status === 'ready' ? <i aria-hidden="true" /> : null}
+            <span>{host.status === 'ready' ? tz.invite.waiting : setup ? tz.invite.call : tz.invite.callShort}</span>{host.status === 'ready' ? <i aria-hidden="true" /> : null}
           </button> : null}</div>
         </div>
         <p className="shop-pz-stage__rule" aria-live="polite">{rule}</p>

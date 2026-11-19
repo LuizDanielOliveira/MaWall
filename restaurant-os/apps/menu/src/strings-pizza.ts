@@ -16,7 +16,7 @@ export const tz = {
     subtitle: 'Monte do seu jeito', small: 'Broto', large: 'Grande', one: '1 sabor', half: 'Meio a meio',
     title: 'Sua pizza', kindLabel: 'Tipo de pizza', slices: (count: number) => `${count} fatias`,
     sizeLabel: 'Tamanho', modeLabel: 'Quantos sabores', onlyOne: 'Broto é de 1 sabor',
-    first: '1ª', second: '2ª', firstHalf: '1ª metade', secondHalf: '2ª metade', yourFlavor: 'Seu sabor',
+    change: 'Trocar', first: '1ª', second: '2ª', firstHalf: '1ª metade', secondHalf: '2ª metade', yourFlavor: 'Seu sabor',
     pickBelow: 'Escolha abaixo', tapToPick: 'Toque para escolher', remove: (name: string) => `Tirar ${name}`,
     chooseHalf: (half: string) => `Escolher a ${half}`,
   },
@@ -45,7 +45,7 @@ export const tz = {
     checkCrust: 'Agora é só conferir a borda, ou adicionar direto.', ready: 'Pronta! Toque para adicionar.',
   },
   invite: {
-    call: 'Chamar alguém para a 2ª metade', waiting: 'Esperando a 2ª metade chegar', title: 'Meio a meio a dois',
+    call: 'Chamar alguém para a 2ª metade', callShort: 'Chamar alguém', waiting: 'Esperando a 2ª metade chegar', title: 'Meio a meio a dois',
     bodyLead: 'Você já escolheu ', bodyTail: '. Mande o link: a outra pessoa escolhe a 2ª metade no celular dela e a pizza aparece pronta aqui.',
     creating: 'Criando o link…', copy: 'Copiar link', copied: 'Copiado', whatsapp: 'Enviar no WhatsApp', valid: 'O link vale por 30 minutos.',
     failed: 'Não deu para criar o link agora.', retry: 'Tentar de novo',
