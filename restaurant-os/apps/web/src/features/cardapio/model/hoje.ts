@@ -119,8 +119,12 @@ export function topSoldOf(report: ProductsReport | undefined, products: readonly
   }));
 }
 
-/** O periodo do relatorio: os ultimos 30 dias ate agora. */
-export function topSoldRange(now: Date): { from: string; to: string } {
+/**
+ * O periodo do relatorio: os ultimos 30 dias ate hoje, em DIA da filial
+ * (AAAA-MM-DD). A rota recusa data com hora (400 "Periodo invalido"): quem
+ * chama passa o formatador de dia da filial, o mesmo da tela de Relatorios.
+ */
+export function topSoldRange(now: Date, dayKey: (date: Date) => string): { from: string; to: string } {
   const from = new Date(now.getTime() - TOP_SOLD_DAYS * 24 * 60 * 60 * 1000);
-  return { from: from.toISOString(), to: now.toISOString() };
+  return { from: dayKey(from), to: dayKey(now) };
 }

@@ -246,3 +246,14 @@ test("lugar na URL: ?tab=production abre Producao; Hoje e o padrao; setas dao a 
   assert.equal(placeByKey("pizza", "End"), "producao");
   assert.equal(placeByKey("pizza", "Enter"), null);
 });
+
+test("o periodo de Mais vendidos vai em DIA da filial, nunca com hora (a rota recusa data com hora)", async () => {
+  const { topSoldRange, TOP_SOLD_DAYS } = await import("../features/cardapio/model/hoje.ts");
+  const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const now = new Date(2026, 10, 19, 23, 40, 0);
+  const range = topSoldRange(now, dayKey);
+  assert.match(range.from, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(range.to, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(range.to, "2026-11-19");
+  assert.equal(range.from, dayKey(new Date(now.getTime() - TOP_SOLD_DAYS * 24 * 60 * 60 * 1000)));
+});

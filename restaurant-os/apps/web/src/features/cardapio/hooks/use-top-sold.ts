@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
+import { currentBranchDateKey } from "../../../ui/formatters";
 import { topSoldRange } from "../model/hoje";
 
 /*
@@ -12,7 +13,7 @@ import { topSoldRange } from "../model/hoje";
 export function useTopSold(token: string | null, canViewReports: boolean, brandId: string | null) {
   return useQuery({
     queryKey: ["reports", "products", "cardapio-hoje", brandId ?? "all"],
-    queryFn: () => api.reportProducts(token as string, { ...topSoldRange(new Date()), ...(brandId ? { brandId } : {}) }),
+    queryFn: () => api.reportProducts(token as string, { ...topSoldRange(new Date(), currentBranchDateKey), ...(brandId ? { brandId } : {}) }),
     enabled: Boolean(token && canViewReports),
     staleTime: 5 * 60_000,
   });
