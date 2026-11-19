@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useMediaQuery } from '../state/viewport';
 import { checkedMultiplyCents, MAX_PUBLIC_ORDER_CENTS } from '@restaurant-os/money-core';
 import type { MenuItem, ModifierOption } from '../api';
 import { ShopError } from '../api';
@@ -175,6 +176,8 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
   const [showOff, setShowOff] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const [compact, setCompact] = useState(false);
+  // Tela de 320 px: o disco menor devolve largura a coluna das metades, e o nome do sabor nao parte no meio ("Calabr/esa").
+  const narrow = useMediaQuery('(max-width: 21.25rem)');
   const [flying, setFlying] = useState(false);
   /*
    * "MEIO A MEIO A DOIS" (prototipo v7). `guest`: esta tela foi aberta pelo link
@@ -351,7 +354,7 @@ function PizzaBuilder({ big, small, seed, seedSecond, invite, initial, editingIn
       </button>}
       <div className="shop-pz-stage" style={flying ? { '--pz-drop-delay': 'var(--store-dur-hero)' } as CSSProperties : undefined}>
         <div className="shop-pz-stage__disc">
-          <PizzaStage halves={chosen.map((option) => option ? { name: option.name, imageUrl: option.imageUrl ?? null } : null)} activeSlot={full ? null : draft.slot} crust={crustOf(account.crust?.name)} size={compact ? 80 : 132} compact={compact} onSlot={setSlot} />
+          <PizzaStage halves={chosen.map((option) => option ? { name: option.name, imageUrl: option.imageUrl ?? null } : null)} activeSlot={full ? null : draft.slot} crust={crustOf(account.crust?.name)} size={compact ? 80 : narrow ? 96 : 132} compact={compact} onSlot={setSlot} />
         </div>
         <div className="shop-pz-stage__ctl">
           {guest || !setup ? null : shape.size ? <div className="shop-pz-seg" role="group" aria-label={tz.stage.sizeLabel}>{shape.size.options.map((option) => <button key={option.id} type="button" aria-pressed={option === sizeOption} disabled={!option.available || locked} onClick={() => { if (option !== sizeOption) setExtras({ ...Object.fromEntries(Object.entries(draft.extras).filter(([key]) => !shape.size!.options.some((candidate) => candidate.id === key))), [option.id]: 1 }); }}>{option.name}</button>)}</div>

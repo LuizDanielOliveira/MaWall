@@ -304,7 +304,8 @@ const LIMITS = {
   // +99 B em 19/11 (avaliacao contra a regua mundial): taxa na aba "Entrega", "Quem vai retirar"
   // e a contagem de sabores disponiveis na busca do montador.
   // +176 B em 19/11 (montador enxuto, aprovado pelo dono): tamanho e modo numa linha com "Trocar".
-  storeJs: 241_343,
+  // +29 B em 19/11: disco da pizza menor em telas de ate 340 px (o nome do sabor nao parte no meio).
+  storeJs: 241_372,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

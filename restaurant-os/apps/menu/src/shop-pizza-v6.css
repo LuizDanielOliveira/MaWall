@@ -276,4 +276,11 @@
 .shop-pz-top > .shop-pz-setup { width: calc(100% - 2rem); margin: 0 1rem 0.625rem; }
 .shop-pz-top.is-compact > .shop-pz-setup { display: none; }
 .shop-pz-setup > em { flex: none; color: var(--store-brand-strong); font-style: normal; text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* O aviso de preco quebra equilibrado: nenhuma palavra sozinha na segunda linha ("... a metade mais / cara."). */
+.shop-pz-stage__rule { text-wrap: balance; }
+/* 320 px (19/11/2026): a chave Salgada/Doce cabe sem o texto vazar do botao. */
+@media (max-width: 21.25rem) {
+  .shop-pz-kind > button { flex: none; padding: 0 0.625rem; }
+}
 }
