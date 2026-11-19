@@ -301,7 +301,9 @@ const LIMITS = {
   // +446 B em 19/11 (tarde, comparacao por imagem com o prototipo v7): a busca como tela com
   // seta de voltar, a miniatura redonda das metades na sacola, "a partir de" na busca e o
   // titulo "Pedido #1042 · Retirada".
-  storeJs: 241_068,
+  // +99 B em 19/11 (avaliacao contra a regua mundial): taxa na aba "Entrega", "Quem vai retirar"
+  // e a contagem de sabores disponiveis na busca do montador.
+  storeJs: 241_167,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
