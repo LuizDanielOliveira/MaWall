@@ -24,7 +24,9 @@ import { useNavIndicator } from "./hooks/use-nav-indicator";
 import { usePlace } from "./hooks/use-place";
 import { PLACES, placeByKey, type Place } from "./model/lugares";
 import { PlaceSoon } from "./places/PlaceSoon";
+import { CategoriasPlaceLazy } from "./places/categorias/categorias-entry";
 import { HojePlace, type GoOptions } from "./places/hoje/HojePlace";
+import { ProducaoPlaceLazy } from "./places/producao/producao-entry";
 import { ProdutosPlace } from "./places/produtos/ProdutosPlace";
 import "./cardapio.css";
 
@@ -70,6 +72,7 @@ function CardapioBody({
   canManage,
   canViewInventory,
   canManageInventory,
+  canManageBrands = false,
   realtimeActive,
   onRemoteStateChange,
 }: CardapioScreenProps) {
@@ -242,6 +245,25 @@ function CardapioBody({
               onGo={go}
               onOpen={actions.enabled ? openProduct : undefined}
             />
+          ) : place === "categorias" ? (
+            <Suspense fallback={null}>
+              <CategoriasPlaceLazy
+                token={token}
+                data={data}
+                catalog={catalog.enabled ? catalog : null}
+                canManageBrands={canManageBrands}
+                onShowProducts={(categoryId) => go("produtos", { categoryId })}
+              />
+            </Suspense>
+          ) : place === "producao" ? (
+            <Suspense fallback={null}>
+              <ProducaoPlaceLazy
+                token={token}
+                data={data}
+                catalog={catalog.enabled ? catalog : null}
+                bulk={bulk.enabled ? bulk : null}
+              />
+            </Suspense>
           ) : place === "produtos" ? <>
               <ProdutosPlace
                 data={data}

@@ -1482,6 +1482,52 @@
   border-color: var(--ros-danger);
 }
 
+/* nome que grava ao sair, com a sub-linha (categorias, estacoes, grupos) */
+.cdp-nmi {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+
+.cdp-nmi .cdp-inp {
+  font-weight: 600;
+  font-size: 1.125rem;
+}
+
+.cdp-nmi b {
+  font-weight: 600;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.cdp-nmi small {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+  padding-left: var(--ros-space-1);
+}
+
+.cdp-nmi small.cdp-err {
+  color: var(--ros-danger-strong);
+}
+
+.cdp-note-i {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.cdp-muted {
+  color: var(--ros-text-muted);
+}
+
+@keyframes cdp-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cdp-inp,
   .cdp-fld input,

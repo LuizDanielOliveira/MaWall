@@ -133,7 +133,7 @@ test("clique, setas e Home/End trocam o lugar e escrevem na URL", async () => {
   await click(places(view.element)[2]);
   assert.equal(current(view.element)[0].dataset.place, "categorias");
   assert.equal(window.location.search, "?tab=categorias");
-  assert.match(view.element.querySelector(".cdp-page").textContent, /cardapio\.soon\.categorias:2/);
+  await waitFor(() => view.element.querySelector(".cdp-cats"), "Categorias chegou (pedaco proprio)");
   const key = async (name) => {
     await act(async () => {
       current(view.element)[0].dispatchEvent(
@@ -162,7 +162,7 @@ test("clique, setas e Home/End trocam o lugar e escrevem na URL", async () => {
 test("?tab=production abre direto em Producao", async () => {
   const view = await open("?tab=production");
   assert.equal(current(view.element)[0].dataset.place, "producao");
-  assert.match(view.element.querySelector(".cdp-page").textContent, /cardapio\.soon\.producao:1/);
+  await waitFor(() => view.element.querySelector(".cdp-prod"), "Producao chegou (pedaco proprio)");
   await view.unmount();
 });
 
