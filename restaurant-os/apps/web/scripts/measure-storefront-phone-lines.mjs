@@ -169,10 +169,12 @@ const storeFor = (screen) => ({
   notice: BASE[0].slice(0, 120),
   variants: { home: screen === "promo" ? "PROMO" : "CAPA", product: null, checkout: null },
   banners: [
-    { id: "b1", eyebrow: "SÓ HOJE", title: "Combo família com 20% de desconto", subtitle: "Duas pizzas grandes, refrigerante e sobremesa", imageUrl: null, gradientKey: "ember", emoji: null, targetKind: "NONE", targetRef: null },
+    { id: "b1", eyebrow: "SÓ HOJE", title: "Combo família com 20% de desconto", subtitle: "Duas pizzas grandes, refrigerante e sobremesa", imageUrl: null, gradientKey: "ember", emoji: null,
+      // Loja publica 2.0 (17/11/2026): a capa so mostra banner com destino vivo; sem alvo ele some e nao ha o que medir.
+      targetKind: "CATEGORY", targetRef: MENU.categories[0].id },
   ],
   stories: [
-    { id: "s1", label: "Promoções", imageUrl: null, gradientKey: "fry", emoji: null, targetKind: "CATEGORY", targetRef: null },
+    { id: "s1", label: "Promoções", imageUrl: null, gradientKey: "fry", emoji: null, targetKind: "CATEGORY", targetRef: MENU.categories[0].id },
   ],
   capabilities: { ...STORE_FIXTURE.capabilities, coupon: true, couponsList: true, loyalty: true },
   loyalty: { name: "Clube da Casa", pointsPerReal: 1, levels: [{ name: "Bronze", minPoints: 0 }] },
