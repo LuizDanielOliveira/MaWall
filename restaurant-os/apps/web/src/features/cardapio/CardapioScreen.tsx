@@ -1,0 +1,146 @@
+import { ArrowLeft, Flame, Layers, Package, Pizza, SlidersHorizontal, Sparkles, Store } from "lucide-react";
+import { useRef, type ComponentType, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { MAIN_STORE_ID } from "../../lib/brand-lens";
+import type { RemoteDataState } from "../../lib/remote-data-state";
+import { CatalogIdentityBoundary } from "../../components/menu/CatalogIdentityBoundary";
+import { MenuNavigationGuard } from "../../components/menu/MenuNavigationGuard";
+import { useMenuNavigation } from "../../components/menu/menu-navigation";
+import { RemoteDataGroup } from "../../components/remote-data/RemoteDataGroup";
+import { requestWorkspaceNavigation } from "../../ui/workspace-navigation";
+import { setCardapioExperience } from "./cardapio-preference";
+import { useCardapioData } from "./hooks/use-cardapio-data";
+import { useNavIndicator } from "./hooks/use-nav-indicator";
+import { usePlace } from "./hooks/use-place";
+import { PLACES, placeByKey, type Place } from "./model/lugares";
+import { PlaceSoon } from "./places/PlaceSoon";
+import { ProdutosPlace } from "./places/produtos/ProdutosPlace";
+import "./cardapio.css";
+
+/*
+ * O CARDAPIO NOVO: topo com o resumo, seis lugares com indicador e o lugar
+ * aberto. Mesmas props do `MenuCenter` (o painel troca um pelo outro).
+ * Comentario sem acento (catraca de i18n).
+ */
+
+export type CardapioScreenProps = {
+  token: string | null;
+  canView: boolean;
+  canManage: boolean;
+  canViewInventory: boolean;
+  canManageInventory: boolean;
+  canManageBrands?: boolean;
+  realtimeActive: boolean;
+  onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
+};
+
+const ICONS: Record<Place, ComponentType<{ "aria-hidden"?: boolean | "true" }>> = {
+  hoje: Sparkles,
+  produtos: Package,
+  categorias: Layers,
+  complementos: SlidersHorizontal,
+  pizza: Pizza,
+  producao: Flame,
+};
+
+export function CardapioScreen(props: CardapioScreenProps) {
+  return (
+    <CatalogIdentityBoundary>
+      <MenuNavigationGuard>
+        <CardapioBody {...props} />
+      </MenuNavigationGuard>
+    </CatalogIdentityBoundary>
+  );
+}
+
+function CardapioBody({ token, canView, realtimeActive, onRemoteStateChange }: CardapioScreenProps) {
+  const { t } = useTranslation();
+  const data = useCardapioData({ token, canView, realtimeActive, onRemoteStateChange });
+  const [place, setPlace] = usePlace();
+  const navigate = useMenuNavigation();
+  const navRef = useRef<HTMLElement | null>(null);
+  const { counts, lens, products, views } = data;
+  const indicatorRef = useNavIndicator(navRef, `${place}|${PLACES.map((key) => counts[key]).join(",")}`);
+
+  const go = (next: Place) => {
+    if (next !== place) navigate(() => setPlace(next));
+  };
+  const onNavKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const next = placeByKey(place, event.key);
+    if (!next) return;
+    event.preventDefault();
+    go(next);
+    navRef.current?.querySelector<HTMLElement>(`[data-place="${next}"]`)?.focus();
+  };
+
+  let selling = 0;
+  for (const product of products) if (views.get(product.id)?.off === false) selling += 1;
+  const off = products.length - selling;
+  const storeLabel = !lens.activeBrandId
+    ? t("cardapio.store.all")
+    : lens.activeBrandId === MAIN_STORE_ID
+      ? t("cardapio.store.main")
+      : (lens.activeBrand?.name ?? t("cardapio.store.main"));
+
+  return (
+    <div className="cdp">
+      <header className="cdp-top">
+        <div className="cdp-top-a">
+          <div className="cdp-ttl">
+            <h2>{t("cardapio.title")}</h2>
+            {data.hasData && (
+              <p>
+                <b>{t("cardapio.sum.selling", { count: selling })}</b>
+                {off > 0 && <span className="cdp-sum-off">{t("cardapio.sum.off", { count: off })}</span>}
+              </p>
+            )}
+          </div>
+          {lens.enabled && (
+            <button
+              type="button"
+              className="cdp-btn cdp-lens"
+              aria-haspopup="menu"
+              aria-expanded={lens.menuOpen}
+              onClick={(event) => lens.toggleMenu(event.currentTarget)}
+            >
+              <Store aria-hidden="true" />
+              <span>{t("cardapio.store.label")}</span>
+              <b>{storeLabel}</b>
+            </button>
+          )}
+          <button type="button" className="cdp-btn is-ghost" onClick={() => requestWorkspaceNavigation(() => setCardapioExperience("antigo"))}>
+            <ArrowLeft aria-hidden="true" />
+            {t("cardapio.backToOld")}
+          </button>
+        </div>
+        <nav className="cdp-nav" aria-label={t("cardapio.navLabel")} ref={navRef}>
+          {PLACES.map((key) => {
+            const Icon = ICONS[key];
+            const hideCount = key === "hoje" && !counts.hoje;
+            return (
+              <button
+                key={key}
+                type="button"
+                data-place={key}
+                aria-current={place === key ? "page" : undefined}
+                tabIndex={place === key ? 0 : -1}
+                onClick={() => go(key)}
+                onKeyDown={onNavKey}
+              >
+                <Icon aria-hidden="true" />
+                {t(`cardapio.place.${key}`)}
+                {data.hasData && !hideCount && <span className="cdp-count">{counts[key]}</span>}
+              </button>
+            );
+          })}
+          <i className="cdp-ind" aria-hidden="true" ref={indicatorRef} />
+        </nav>
+      </header>
+      <RemoteDataGroup sources={data.sources}>
+        <div className="cdp-page">
+          {place === "produtos" ? <ProdutosPlace data={data} /> : <PlaceSoon place={place} count={counts[place]} />}
+        </div>
+      </RemoteDataGroup>
+    </div>
+  );
+}

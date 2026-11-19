@@ -1,0 +1,619 @@
+/*
+ * CARDAPIO NOVO: casca e Produtos.
+ * Cores, raios, sombras, tempos e curvas so pelos tokens da casa (--ros-*).
+ * Simetria: uma altura de controle (--cdp-control, 3rem) para todo botao,
+ * campo e seletor; linhas da lista em grade de colunas fixas; nenhum texto
+ * cortado (o layout cresce ou quebra a linha).
+ */
+
+.cdp,
+.cdp-pop {
+  --cdp-control: 3rem;
+  --cdp-col-photo: 4.75rem;
+  --cdp-col-price: 9.5rem;
+  --cdp-col-state: 12rem;
+  --cdp-col-go: 3rem;
+}
+
+.cdp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-6);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  padding-bottom: var(--ros-space-16);
+}
+
+.cdp button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* ---------- topo ---------- */
+.cdp-top {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  box-shadow: var(--ros-shadow-xs);
+  padding: var(--ros-space-4) var(--ros-space-6) 0;
+}
+
+.cdp-top-a {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-4);
+  flex-wrap: wrap;
+  padding-bottom: var(--ros-space-3);
+}
+
+.cdp-ttl {
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  min-width: 0;
+}
+
+.cdp-ttl h2 {
+  margin: 0;
+  font: 700 1.875rem/1.1 var(--ros-font-display);
+  letter-spacing: -0.025em;
+}
+
+.cdp-ttl p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.cdp-ttl p .cdp-sum-off::before {
+  content: " \00b7  ";
+}
+
+.cdp-ttl p b {
+  color: var(--ros-success-strong);
+  font-weight: 700;
+}
+
+.cdp-btn {
+  min-height: var(--cdp-control);
+  padding: 0 var(--ros-space-5);
+  border-radius: var(--ros-radius-sm);
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  font-weight: 700;
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-2);
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-btn:hover {
+  border-color: var(--ros-text-muted);
+}
+
+.cdp-btn:active {
+  transform: scale(0.96);
+}
+
+.cdp-btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.cdp-btn.is-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.cdp-btn.is-ghost:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-btn svg,
+.cdp-nav svg,
+.cdp-search svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+.cdp-lens span {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+.cdp-btn:focus-visible,
+.cdp-nav button:focus-visible,
+.cdp-link:focus-visible,
+.cdp-search input:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.cdp-nav {
+  position: relative;
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cdp-nav button {
+  min-height: 3.5rem;
+  padding: 0 var(--ros-space-4);
+  border: 0;
+  background: transparent;
+  border-radius: var(--ros-radius-xs) var(--ros-radius-xs) 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 1.0625rem;
+  color: var(--ros-text-muted);
+  transition:
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-nav button svg {
+  opacity: 0.75;
+}
+
+.cdp-nav button:hover {
+  color: var(--ros-text);
+  background: var(--ros-surface-soft);
+}
+
+.cdp-nav button[aria-current="page"] {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.cdp-count {
+  font-weight: 700;
+  font-size: 0.875rem;
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  padding: 0.125rem var(--ros-space-2);
+  color: var(--ros-text-soft);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-nav button[aria-current="page"] .cdp-count {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  border-color: transparent;
+}
+
+.cdp-ind {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 0.1875rem;
+  width: 0;
+  border-radius: 0.1875rem 0.1875rem 0 0;
+  background: var(--ros-brand);
+  pointer-events: none;
+  transition:
+    transform var(--ros-duration-spring) var(--ros-ease-spring),
+    width var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+/* ---------- lugar ---------- */
+.cdp-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.cdp-place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-6);
+  animation: cdp-rise var(--ros-duration-spring) var(--ros-ease-enter) both;
+}
+
+.cdp-head {
+  display: flex;
+  gap: var(--ros-space-4);
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.cdp-head > div:first-child {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.cdp-head h3 {
+  margin: 0;
+  font: 700 1.5rem/1.2 var(--ros-font-display);
+  letter-spacing: -0.025em;
+}
+
+.cdp-head p {
+  margin: var(--ros-space-1) 0 0;
+  color: var(--ros-text-muted);
+  max-width: 64ch;
+  font-size: 1rem;
+}
+
+.cdp-card {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.cdp-empty {
+  padding: var(--ros-space-12) var(--ros-space-6);
+  text-align: center;
+  color: var(--ros-text-muted);
+  font-size: 1.0625rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ros-space-4);
+}
+
+.cdp-empty p {
+  margin: 0;
+  max-width: 52ch;
+}
+
+.cdp-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--ros-brand-strong);
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+  min-height: var(--cdp-control);
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- ferramentas ---------- */
+.cdp-tools {
+  position: sticky;
+  top: 0;
+  z-index: var(--ros-z-sticky);
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--ros-glass);
+  backdrop-filter: blur(14px);
+  margin: calc(var(--ros-space-3) * -1);
+  padding: var(--ros-space-3);
+  border-radius: var(--ros-radius-md);
+}
+
+.cdp-search {
+  flex: 1 1 17.5rem;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cdp-search svg {
+  position: absolute;
+  left: var(--ros-space-4);
+  color: var(--ros-text-muted);
+  pointer-events: none;
+}
+
+.cdp-search input {
+  width: 100%;
+  height: var(--cdp-control);
+  border-radius: var(--ros-radius-sm);
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  padding: 0 var(--ros-space-4) 0 var(--ros-space-12);
+  font-size: 1.0625rem;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-search input:focus {
+  border-color: var(--ros-brand);
+}
+
+/* ---------- grupos e linhas ---------- */
+.cdp-grp {
+  overflow: hidden;
+}
+
+.cdp-tone-0 {
+  --cdp-tone: var(--ros-border-strong);
+}
+
+.cdp-tone-1 {
+  --cdp-tone: var(--ros-cat-1);
+}
+
+.cdp-tone-2 {
+  --cdp-tone: var(--ros-cat-2);
+}
+
+.cdp-tone-3 {
+  --cdp-tone: var(--ros-cat-3);
+}
+
+.cdp-tone-4 {
+  --cdp-tone: var(--ros-cat-4);
+}
+
+.cdp-tone-5 {
+  --cdp-tone: var(--ros-cat-5);
+}
+
+.cdp-tone-6 {
+  --cdp-tone: var(--ros-cat-6);
+}
+
+.cdp-grp-h {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+  padding: var(--ros-space-5) var(--ros-space-6);
+  background: var(--ros-surface-soft);
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.cdp-grp-h h4 {
+  margin: 0;
+  font: 700 1.1875rem/1.2 var(--ros-font-display);
+}
+
+.cdp-grp-h > span {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.cdp-grp-h .cdp-stl {
+  font-size: 0.9375rem;
+}
+
+.cdp-cbar {
+  width: 0.375rem;
+  height: 1.75rem;
+  border-radius: 0.1875rem;
+  background: var(--cdp-tone);
+  flex: none;
+}
+
+.cdp-row {
+  display: grid;
+  grid-template-columns: var(--cdp-col-photo) minmax(0, 1fr) var(--cdp-col-price) var(--cdp-col-state);
+  align-items: center;
+  column-gap: var(--ros-space-5);
+  padding: var(--ros-space-4) var(--ros-space-6);
+  border-top: 1px solid var(--ros-border);
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-grp-h + .cdp-row {
+  border-top: 0;
+}
+
+.cdp-row:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-row.is-off .cdp-ph img,
+.cdp-row.is-off .cdp-nm b {
+  opacity: 0.5;
+}
+
+.cdp-ph {
+  width: var(--cdp-col-photo);
+  height: var(--cdp-col-photo);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--ros-text-muted);
+  flex: none;
+}
+
+.cdp-ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition:
+    transform var(--ros-duration-context) var(--ros-ease-enter),
+    opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-row:hover .cdp-ph img {
+  transform: scale(1.06);
+}
+
+.cdp-ph svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.cdp-nm {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  overflow-wrap: anywhere;
+}
+
+.cdp-nm b {
+  font-weight: 600;
+  font-size: 1.1875rem;
+  line-height: 1.25;
+}
+
+.cdp-nm small {
+  font-size: 1rem;
+  color: var(--ros-text-muted);
+}
+
+.cdp-sub span + span::before {
+  content: " \00b7  ";
+}
+
+.cdp-nm small.is-miss {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ros-space-1);
+}
+
+.cdp-pr {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.cdp-pr small {
+  font-size: 0.875rem;
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+.cdp-pr b {
+  font: 700 1.375rem/1.2 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-pr b.is-none {
+  font-size: 1rem;
+  color: var(--ros-warning-strong);
+}
+
+.cdp-st {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ros-space-1);
+}
+
+.cdp-st small {
+  font-size: 0.9375rem;
+  color: var(--ros-text-muted);
+}
+
+.cdp-st small.is-warn {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-state {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cdp-state.is-on {
+  color: var(--ros-success-strong);
+}
+
+.cdp-state.is-off {
+  color: var(--ros-warning-strong);
+}
+
+.cdp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--ros-space-3);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.cdp-tag.is-warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  border-color: transparent;
+}
+
+@keyframes cdp-rise {
+  from {
+    opacity: 0.35;
+    transform: translateY(1.125rem);
+  }
+}
+
+@media (max-width: 51.25rem) {
+  .cdp-top {
+    padding-inline: var(--ros-space-4);
+  }
+
+  .cdp-row {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+    row-gap: var(--ros-space-3);
+    padding: var(--ros-space-4);
+  }
+
+  .cdp-row .cdp-ph {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+
+  .cdp-row .cdp-price,
+  .cdp-row .cdp-st {
+    grid-column: 2;
+    align-items: flex-start;
+  }
+
+  .cdp-row .cdp-pr {
+    align-items: flex-start;
+  }
+
+  .cdp-grp-h {
+    padding-inline: var(--ros-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-place {
+    animation: none;
+  }
+
+  .cdp-ind,
+  .cdp-btn,
+  .cdp-nav button,
+  .cdp-count,
+  .cdp-row,
+  .cdp-ph img {
+    transition: none;
+  }
+}
