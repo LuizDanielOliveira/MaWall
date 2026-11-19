@@ -145,6 +145,9 @@ export default function PizzaPlace({
     return items;
   };
 
+  // Algum tamanho da linha ainda gravando: os textos da linha travam ate voltar.
+  const rowBusy = (row: FlavorRow) => Boolean(catalog && row.cells.some((cell) => cell && catalog.isPending(cell.option.id)));
+
   async function runRow(row: FlavorRow, items: CatalogItem[], label: { key: string; params: Record<string, string | number> }) {
     if (!catalog || !items.length) return true;
     setRowError(null);
@@ -340,6 +343,7 @@ export default function PizzaPlace({
                               minLength={1}
                               label={t("cardapio.pizza.flavorName")}
                               error={null}
+                              disabled={rowBusy(row)}
                               onCommit={(name) =>
                                 runRow(row, rowItems(row, (cell) => (cell.option.name === name ? null : { name })), {
                                   key: "cardapio.history.flavorName",
@@ -354,6 +358,7 @@ export default function PizzaPlace({
                               label={t("cardapio.pizza.ingredients", { name: row.name })}
                               placeholder={t("cardapio.pizza.ingredientsPlaceholder")}
                               error={null}
+                              disabled={rowBusy(row)}
                               onCommit={(text) =>
                                 runRow(
                                   row,
@@ -465,6 +470,7 @@ function PriceCell({
       value={cell.option.priceCents}
       label={t("cardapio.pizza.priceOf", { name: row.name, column })}
       error={catalog.errorOf("modifier", cell.option.id, "price")}
+      disabled={catalog.isPending(cell.option.id)}
       onCommit={(priceCents) =>
         catalog.patch(
           { entity: "modifier", id: cell.option.id, groupId: cell.groupId, name: cell.option.name },

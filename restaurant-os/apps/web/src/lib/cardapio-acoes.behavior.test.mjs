@@ -254,6 +254,58 @@ test("Desfazer recusa quando alguem mudou o produto no meio", async () => {
   await view.unmount();
 });
 
+test("enquanto o item grava, o campo de preco trava: a segunda edicao nunca some em silencio", async () => {
+  const view = await open();
+  const gate = deferred();
+  server.next = gate.promise;
+  const field = await typePrice(view.element, "p1", "50");
+  assert.deepEqual(mutations(), [["patch", "tk", "p1", { priceCents: 5000 }]]);
+  assert.equal(field.disabled, true, "gravando: nao aceita outra edicao");
+  gate.resolve();
+  await waitFor(() => !row(view.element, "p1").querySelector("input.cdp-money").disabled, "voltou a aceitar");
+  assert.equal(row(view.element, "p1").querySelector("input.cdp-money").value, "50,00");
+  // A chave do mesmo produto gravando tambem trava o preco (o item esta ocupado).
+  const second = deferred();
+  server.next = second.promise;
+  await click(switchOf(view.element, "p1"));
+  assert.equal(row(view.element, "p1").querySelector("input.cdp-money").disabled, true, "item ocupado: preco travado");
+  second.resolve();
+  await waitFor(() => !row(view.element, "p1").querySelector("input.cdp-money").disabled, "liberou");
+  await view.unmount();
+});
+
+const pressUndo = () =>
+  act(async () => {
+    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+
+test("Ctrl Z nao desfaz por tras da pagina do produto nem de um dialogo aberto", async () => {
+  const view = await open();
+  await typePrice(view.element, "p1", "51");
+  await waitFor(() => undoButton(view.element).disabled === false, "o preco entrou no historico");
+  await click(row(view.element, "p1").querySelector(".cdp-go"));
+  await waitFor(() => view.element.querySelector(".cdp-edpage"), "a pagina abriu");
+  await pressUndo();
+  await flush();
+  assert.equal(mutations().length, 1, "com a pagina do produto aberta, Ctrl Z nao mexe no preco dela");
+  assert.equal(server.calls.filter(([kind]) => kind === "get").length, 0, "nem leu o servidor para desfazer");
+  await click(view.element.querySelector(".cdp-edbar-a > button"));
+  await waitFor(() => !view.element.querySelector(".cdp-edpage"), "fechou");
+  // Um dialogo modal qualquer aberto por cima da tela.
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  document.body.appendChild(dialog);
+  await pressUndo();
+  await flush();
+  assert.equal(mutations().length, 1, "com dialogo aberto, Ctrl Z nao desfaz o que esta por tras");
+  dialog.remove();
+  await pressUndo();
+  await waitFor(() => mutations().length === 2, "livre, Ctrl Z desfaz");
+  assert.deepEqual(mutations().at(-1), ["patch", "tk", "p1", { priceCents: 4990 }]);
+  await view.unmount();
+});
+
 test("quem so ve: sem chave, sem campo de preco, sem Desfazer", async () => {
   const view = await open({ canManage: false });
   assert.equal(view.element.querySelectorAll('[role="switch"]').length, 0);

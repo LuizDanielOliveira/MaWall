@@ -1,12 +1,17 @@
 import type { Product } from "../../../lib/api";
+import { parseMoney } from "./dinheiro";
 
 /*
  * O REAJUSTE DE PRECO em lote: subir ou baixar em % ou em dinheiro, com a
- * opcao de terminar em ,90. A conta e a do prototipo aprovado (`newPrice`):
- * arredonda para o centavo, nunca fica negativo, e o ",90" leva ao inteiro
- * mais perto menos 10 centavos (minimo 0,90).
- * Nenhum preco pode sair <= 0: `zeroedRows` aponta quem zeraria, o dialogo
- * trava o Aplicar e quem grava recusa (revisao de 19/11).
+ * opcao de terminar em ,90. A base e a conta do prototipo aprovado
+ * (`newPrice`), com tres correcoes da revisao (19/11):
+ * - o valor e lido pelo leitor de dinheiro da casa (milhar e virgula do
+ *   locale): "1.000" e mil, nao 1; texto invalido vale 0 (nada muda);
+ * - o ",90" respeita o sentido: ao subir, o menor ,90 que seja >= a conta;
+ *   ao baixar, o maior ,90 que seja <= a conta (subir nunca fica abaixo do
+ *   preco de antes, baixar nunca acima);
+ * - nenhum preco pode sair <= 0: `zeroedRows` aponta quem zeraria, o dialogo
+ *   trava o Aplicar e quem grava recusa.
  * Produto com preco 0 (o preco vem do sabor) fica de fora: o reajuste dele e
  * nos sabores.
  * Comentario sem acento (catraca de i18n).
@@ -18,17 +23,25 @@ export type ReajusteRule = { value: string; sign: ReajusteSign; mode: ReajusteMo
 
 export const DEFAULT_RULE: ReajusteRule = { value: "10", sign: "+", mode: "pct", round: false };
 
+/** O valor digitado (em % ou em dinheiro), com milhar e virgula do locale; invalido = 0. */
 export function ruleAmount(value: string): number {
-  return parseFloat(value.replace(",", ".")) || 0;
+  const parsed = parseMoney(value);
+  return parsed.ok ? parsed.cents / 100 : 0;
 }
 
+/** O ",90" no sentido pedido: subir vai ao ,90 de cima; baixar, ao de baixo. */
+export function endIn90(cents: number, sign: ReajusteSign): number {
+  const step = (cents - 90) / 100;
+  return (sign === "+" ? Math.ceil(step) : Math.floor(step)) * 100 + 90;
+}
+
+/** O preco novo; pode dar 0 (quem chama trava: preco <= 0 nunca grava). */
 export function newPrice(old: number, rule: ReajusteRule): number {
   const amount = ruleAmount(rule.value);
   const signed = rule.sign === "+" ? amount : -amount;
-  let next = rule.mode === "pct" ? old * (1 + signed / 100) : old + signed * 100;
-  next = Math.max(0, Math.round(next));
-  if (rule.round) next = Math.max(90, Math.round(next / 100) * 100 - 10);
-  return next;
+  let next = Math.round(rule.mode === "pct" ? old * (1 + signed / 100) : old + signed * 100);
+  if (rule.round) next = endIn90(next, rule.sign);
+  return Math.max(0, next);
 }
 
 /** Quem ficaria com preco <= 0: com algum, o reajuste nao aplica. */

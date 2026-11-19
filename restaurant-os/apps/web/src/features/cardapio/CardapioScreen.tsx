@@ -93,7 +93,7 @@ function CardapioBody({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const history = useHistory();
   const actions = useCardapioActions({ token, canManage, history: history.store });
-  const bulk = useBulkActions({ token, canManage, history: history.store });
+  const bulk = useBulkActions({ token, canManage, history: history.store, lock: actions.lock });
   const catalog = useCatalogActions({ token, canManage, history: history.store });
   const [undoBy, setUndoBy] = useState<"one" | "bulk" | "catalog">("one");
   const [editor, setEditor] = useState<(EditorTarget & { categoryId: string }) | null>(null);
@@ -125,7 +125,8 @@ function CardapioBody({
   const undoLast = () => {
     if (last) undoEntry(last);
   };
-  useUndoKey(rootRef, undoLast);
+  // Ctrl Z so com a tela livre: sem pagina do produto, paleta, lote rodando ou dialogo aberto.
+  useUndoKey(rootRef, undoLast, editor !== null || palette || bulk.busy !== null);
   const lastLabel = last ? labelOf(last, formatMoney) : null;
   const undoMany = Boolean(last && undoesInMany(last));
   const notice = undoBy === "bulk" ? bulk.undoNotice : undoBy === "catalog" ? catalog.undoNotice : actions.undoNotice;

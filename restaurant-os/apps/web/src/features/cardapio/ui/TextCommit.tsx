@@ -38,6 +38,8 @@ export function TextCommit({
   const errorId = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   const skip = useRef(false);
 
   async function commit() {
@@ -59,21 +61,30 @@ export function TextCommit({
       return;
     }
     setInvalid(null);
-    const ok = await onCommit(next);
-    if (ok) setDraft(null);
+    // Gravando: o campo trava (nada digitado some em silencio). Recusou
+    // (servidor ou item ainda ocupado): volta ao valor do servidor e diz que
+    // nao salvou.
+    setSaving(true);
+    const ok = await onCommit(next).finally(() => setSaving(false));
+    setDraft(null);
+    if (!ok) setFailed(true);
   }
 
-  const message = invalid ?? error;
+  const message = invalid ?? error ?? (failed ? t("cardapio.errors.short.other") : null);
   const common = {
     className,
     value: draft ?? value,
     placeholder,
     maxLength,
-    disabled,
+    disabled: disabled || saving,
+    "aria-busy": saving || undefined,
     "aria-label": label,
     "aria-invalid": message ? true : undefined,
     "aria-describedby": message ? errorId : undefined,
-    onFocus: () => setDraft((current) => current ?? value),
+    onFocus: () => {
+      setFailed(false);
+      setDraft((current) => current ?? value);
+    },
     onBlur: () => void commit(),
   } as const;
   return (

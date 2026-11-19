@@ -16,14 +16,26 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return Boolean(element.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']"));
 }
 
-export function useUndoKey(rootRef: RefObject<HTMLElement | null>, onUndo: () => void) {
+/** Algum dialogo modal aberto (reajuste, paleta, aviso da casa): a tecla nao desfaz por tras dele. */
+export function modalOpen(doc: Pick<Document, "querySelector">): boolean {
+  return Boolean(doc.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]'));
+}
+
+/**
+ * @param blocked a tela diz que agora nao: pagina do produto aberta, paleta
+ *   aberta ou lote em andamento (o botao Desfazer ja fica apagado com eles).
+ */
+export function useUndoKey(rootRef: RefObject<HTMLElement | null>, onUndo: () => void, blocked = false) {
   const latest = useRef(onUndo);
   latest.current = onUndo;
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !isUndoKey(event) || isTypingTarget(event.target)) return;
       const root = rootRef.current;
       if (!root || root.closest("[inert]")) return;
+      if (blockedRef.current || modalOpen(document)) return;
       event.preventDefault();
       latest.current();
     };

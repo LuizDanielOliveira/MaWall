@@ -15,6 +15,7 @@ const enUSCardapio = {
     undoFailed: "Could not undo. Try again.",
     undoManyNote: "Goes back one product at a time; if one fails, it stays here to try again.",
     undoPartial: "Undid almost everything. Missing: {{names}}. Try again.",
+    undoHalves: "Did not turn half-and-half back on for {{name}}: the halves group is not ready.",
     saved: "Saved",
     errors: {
       generic: "Could not save. Try again.",
@@ -561,6 +562,7 @@ const enUSCardapio = {
         descriptionPlaceholder: "E.g.: bun, 150 g patty, bacon, cheese and house mayo",
         price: "Selling price",
         priceFromFlavor: "The price comes from the chosen flavor: from {{price}}. Flavor prices live in Half and half pizza.",
+        priceZero: "The customer will see {{price}}.",
         category: "Category",
         categoryHint: "The category decides which stores show the product.",
         noCategory: "No category",

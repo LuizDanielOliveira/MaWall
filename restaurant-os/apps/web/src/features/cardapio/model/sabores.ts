@@ -135,32 +135,46 @@ export function flavorFamilies(products: readonly Product[], groupsById: Readonl
   return families;
 }
 
+/** Minimo de sabores em comum para dois tamanhos serem da mesma familia. */
+export const FAMILY_MIN_SHARED = 3;
+
+/**
+ * Dois grupos sao tamanhos da mesma pizza quando dividem pelo menos metade
+ * dos nomes do MENOR grupo, e no minimo 3 nomes. Um nome so em comum
+ * ("Calabresa" no Calzone e na Pizza Grande) nao junta: renomear ou pausar
+ * na linha gravaria nos dois.
+ */
+export function sameFamily(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  let shared = 0;
+  for (const name of left) if (right.has(name)) shared += 1;
+  const smaller = Math.min(left.size, right.size);
+  return shared >= FAMILY_MIN_SHARED && shared * 2 >= smaller;
+}
+
 /*
- * Produtos da mesma categoria sem NENHUM sabor em comum nao sao tamanhos um
- * do outro (Calzone Tradicional e Calzone Doce): cada grupo de colunas que
- * divide pelo menos um nome vira uma familia.
+ * Produtos da mesma categoria so sao tamanhos um do outro se os grupos que
+ * dao o preco passam em `sameFamily` (direto ou por um terceiro tamanho):
+ * cada grupo de colunas ligado assim vira uma familia. O resto fica sozinho.
  */
 function clusters(columns: readonly FlavorColumn[], groupsById: ReadonlyMap<string, ModifierGroup>): FlavorColumn[][] {
   const names = columns.map(
     (column) => new Set((groupsById.get(column.groupId)?.modifiers ?? []).map((option) => normalizeText(option.name))),
   );
-  const out: { columns: FlavorColumn[]; names: Set<string> }[] = [];
-  columns.forEach((column, index) => {
-    const hits = out.filter((cluster) => [...names[index]].some((name) => cluster.names.has(name)));
+  const out: number[][] = [];
+  columns.forEach((_, index) => {
+    const hits = out.filter((cluster) => cluster.some((member) => sameFamily(names[member], names[index])));
     if (!hits.length) {
-      out.push({ columns: [column], names: new Set(names[index]) });
+      out.push([index]);
       return;
     }
     const [first, ...rest] = hits;
-    first.columns.push(column);
-    for (const name of names[index]) first.names.add(name);
+    first.push(index);
     for (const other of rest) {
-      first.columns.push(...other.columns);
-      for (const name of other.names) first.names.add(name);
+      first.push(...other);
       out.splice(out.indexOf(other), 1);
     }
   });
-  return out.map((cluster) => cluster.columns);
+  return out.map((cluster) => cluster.sort((left, right) => left - right).map((index) => columns[index]));
 }
 
 function familyOf(

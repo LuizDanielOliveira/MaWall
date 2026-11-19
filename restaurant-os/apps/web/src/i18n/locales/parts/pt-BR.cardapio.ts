@@ -16,6 +16,7 @@ const ptBRCardapio = {
     undoFailed: "Não deu para desfazer. Tente de novo.",
     undoManyNote: "Volta um produto por vez; se algum falhar, ele fica para tentar de novo.",
     undoPartial: "Desfez quase tudo. Faltou: {{names}}. Tente de novo.",
+    undoHalves: "Não religou o meio a meio de {{name}}: falta o grupo de metades pronto.",
     saved: "Salvo",
     errors: {
       generic: "Não deu para salvar. Tente de novo.",
@@ -562,6 +563,7 @@ const ptBRCardapio = {
         descriptionPlaceholder: "Ex.: pão, hambúrguer 150 g, bacon, queijo e maionese da casa",
         price: "Preço de venda",
         priceFromFlavor: "O preço vem do sabor escolhido: a partir de {{price}}. Os preços dos sabores ficam em Pizza meio a meio.",
+        priceZero: "O cliente vai ver {{price}}.",
         category: "Categoria",
         categoryHint: "A categoria decide em quais lojas o produto aparece.",
         noCategory: "Sem categoria",

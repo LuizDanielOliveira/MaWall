@@ -9,26 +9,35 @@ import type { BulkAction, BulkItem, Change, HistoryEntry, HistoryStore } from ".
 import { driftOf } from "../model/inversas";
 import { bulkInverse, bulkItems, chunk, POOL_SIZE, runPool, splitForBulk, type ServerBulkAction } from "../model/lote";
 import { joinList } from "../model/texto";
-import { PRODUCTS_KEY } from "./use-cardapio-data";
 
 /*
  * AS ACOES EM LOTE da lista de Produtos (onda 3). Nada aqui e otimista: a
- * barra mostra que esta gravando, e so o que o servidor confirmou muda na
- * tela e entra no historico. O retorno mora na propria barra (sem toast): quem
- * deu certo sai da selecao; quem ficou de fora ou falhou continua marcado, com
- * a frase do porque.
+ * barra mostra que esta gravando, e so o que o servidor confirmou entra no
+ * historico. Enquanto o lote roda, as linhas dos produtos dele ficam travadas
+ * (`lock`); ao terminar, a tela rele o servidor. O retorno mora na propria
+ * barra (sem toast): quem deu certo sai da selecao; quem ficou de fora ou
+ * falhou continua marcado, com a frase do porque.
  * Comentario sem acento (catraca de i18n).
  */
 
 export type Line = { key: string; params?: Record<string, string | number>; tone: "ok" | "warn" | "bad" };
 export type BulkOutcome = { keepIds: string[]; lines: Line[] };
 
-type Input = { token: string | null; canManage: boolean; history: HistoryStore };
+type Input = {
+  token: string | null;
+  canManage: boolean;
+  history: HistoryStore;
+  /** Trava (e solta) os produtos do lote para a edicao de linha enquanto ele roda. */
+  lock?: (ids: readonly string[], on: boolean) => void;
+};
 
-export function useBulkActions({ token, canManage, history }: Input) {
+export function useBulkActions({ token, canManage, history, lock }: Input) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const running = useRef(false);
+  const lockedIds = useRef<readonly string[]>([]);
+  const lockRef = useRef(lock);
+  lockRef.current = lock;
   const [busy, setBusy] = useState<BulkAction | "undo" | null>(null);
   const [undoNotice, setUndoNotice] = useState<{ id: number; key: string; params?: Record<string, string> } | null>(
     null,
@@ -45,25 +54,29 @@ export function useBulkActions({ token, canManage, history }: Input) {
     [t],
   );
 
+  /**
+   * Depois do lote a tela RELE o servidor (nunca escreve o "depois" por cima:
+   * uma linha que mudou no meio venceria em silencio). So rele se algo mudou.
+   */
   const patchCache = useCallback(
-    (changes: ReadonlyMap<string, Change & { updatedAt?: string }>) => {
+    async (changes: ReadonlyMap<string, Change & { updatedAt?: string }>) => {
       if (!changes.size) return;
-      queryClient.setQueryData<Product[]>(PRODUCTS_KEY, (list) =>
-        list?.map((product) => {
-          const change = changes.get(product.id);
-          return change ? { ...product, ...change } : product;
-        }),
-      );
-      void queryClient.invalidateQueries({ queryKey: ["products"] });
+      try {
+        await queryClient.invalidateQueries({ queryKey: ["products"] });
+      } catch {
+        // Sem rede: a consulta fica velha e o aviso de dado antigo da casa aparece.
+      }
     },
     [queryClient],
   );
 
   const start = useCallback(
-    (what: BulkAction | "undo") => {
+    (what: BulkAction | "undo", ids: readonly string[]) => {
       if (!token || !canManage || running.current || authenticationTransitionPending()) return false;
       running.current = true;
       setBusy(what);
+      lockedIds.current = ids;
+      lockRef.current?.(ids, true);
       return true;
     },
     [token, canManage],
@@ -72,6 +85,8 @@ export function useBulkActions({ token, canManage, history }: Input) {
   const finish = useCallback(() => {
     running.current = false;
     setBusy(null);
+    lockRef.current?.(lockedIds.current, false);
+    lockedIds.current = [];
   }, []);
 
   const record = useCallback(
@@ -86,7 +101,7 @@ export function useBulkActions({ token, canManage, history }: Input) {
   /** Pausar, voltar a vender e tirar do cardapio: o lote do servidor, 100 por vez. */
   const runServer = useCallback(
     async (action: ServerBulkAction, products: readonly Product[]): Promise<BulkOutcome | null> => {
-      if (!start(action)) return null;
+      if (!start(action, products.map((product) => product.id))) return null;
       try {
         const { targets, skipped } = splitForBulk(products);
         const items = bulkItems(targets, action);
@@ -106,7 +121,7 @@ export function useBulkActions({ token, canManage, history }: Input) {
             error = reason;
           }
         }
-        patchCache(new Map(done.map((item) => [item.productId, item.after])));
+        await patchCache(new Map(done.map((item) => [item.productId, item.after])));
         record(action, done);
         const lines: Line[] = [];
         if (done.length) lines.push({ key: `cardapio.bulk.done.${action}`, params: { count: done.length }, tone: "ok" });
@@ -148,7 +163,7 @@ export function useBulkActions({ token, canManage, history }: Input) {
             lines: [{ key: "cardapio.reajuste.zeroed", params: { count: zeroed.length, names: names(zeroed) }, tone: "bad" }],
           };
       }
-      if (!start(action)) return null;
+      if (!start(action, products.map((product) => product.id))) return null;
       try {
         const items = bulkItems(products, action, valueOf);
         const results = await runPool(items, POOL_SIZE, (item) =>
@@ -165,7 +180,7 @@ export function useBulkActions({ token, canManage, history }: Input) {
             changes.set(item.productId, updatedAt ? { ...item.after, updatedAt } : item.after);
           } else failed.push({ item, reason: result.reason });
         });
-        patchCache(changes);
+        await patchCache(changes);
         record(action, done, target);
         const lines: Line[] = [];
         if (done.length)
@@ -197,7 +212,7 @@ export function useBulkActions({ token, canManage, history }: Input) {
   const undo = useCallback(
     async (entry: HistoryEntry) => {
       const bulk = entry.bulk;
-      if (!bulk || !start("undo")) return false;
+      if (!bulk || !start("undo", bulk.items.map((item) => item.productId))) return false;
       setUndoNotice(null);
       try {
         let current: Product[];
@@ -242,7 +257,7 @@ export function useBulkActions({ token, canManage, history }: Input) {
             else remaining.push(call.item);
           });
         }
-        patchCache(reverted);
+        await patchCache(reverted);
         if (!remaining.length) {
           history.update(entry.id, "done");
           return true;

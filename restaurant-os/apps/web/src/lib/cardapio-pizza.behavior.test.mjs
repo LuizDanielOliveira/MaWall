@@ -43,7 +43,12 @@ function reset() {
       isRequired: true,
       isActive: true,
       sortOrder: 1,
-      modifiers: [option("o1", "g-grande", "Calabresa", 6000), option("o2", "g-grande", "Margherita", 6500)],
+      // Tres sabores em comum: a regra da familia pede no minimo 3 (e metade do menor grupo).
+      modifiers: [
+        option("o1", "g-grande", "Calabresa", 6000),
+        option("o2", "g-grande", "Margherita", 6500),
+        option("o3", "g-grande", "Mussarela", 5800),
+      ],
     },
     {
       id: "g-pequena",
@@ -55,7 +60,11 @@ function reset() {
       isRequired: true,
       isActive: true,
       sortOrder: 2,
-      modifiers: [option("p1", "g-pequena", "Calabresa", 4000), option("p2", "g-pequena", "Margherita", 4500)],
+      modifiers: [
+        option("p1", "g-pequena", "Calabresa", 4000),
+        option("p2", "g-pequena", "Margherita", 4500),
+        option("p3", "g-pequena", "Mussarela", 3800),
+      ],
     },
   ];
   const base = {
@@ -89,6 +98,8 @@ const fakeApi = {
     Object.assign(found, body);
     return { ...found };
   },
+  productModifierGroups: async (_token, id) =>
+    (server.products.find((item) => item.id === id)?.modifierGroups ?? []).map((link) => ({ ...link })),
   updateProduct: async (_token, id, body) => {
     server.calls.push(["product", id, body]);
     const found = server.products.find((item) => item.id === id);
@@ -184,6 +195,42 @@ test("Pizza: meio a meio liga com o grupo pronto e fica travado sem ele", async 
   await view.unmount();
 });
 
+test("Pizza: Desfazer o 'meio a meio desligado' sem o grupo de metades pronto recusa e nao religa", async () => {
+  const view = await open("?tab=pizza");
+  await waitFor(() => view.element.querySelector('[data-pizza="pz-g"]'), "a lista chegou");
+  const grande = () => view.element.querySelector('[data-pizza="pz-g"] [role="switch"]');
+  await click(grande());
+  await waitFor(() => server.calls.length === 1 && !grande().disabled, "ligou");
+  await click(grande());
+  await waitFor(() => server.calls.length === 2, "desligou");
+  assert.deepEqual(server.calls[1], ["product", "pz-g", { builderKind: "NONE" }]);
+  // Depois, alguem tira o papel de metades do grupo (Complementos).
+  Object.assign(server.groups[0], { builderRole: "STANDARD", pricingMode: "ADDITIVE" });
+  await waitFor(() => undoButton(view.element).disabled === false, "o desligar esta no Desfazer");
+  await click(undoButton(view.element));
+  await waitFor(() => view.element.querySelector(".cdp-undo .cdp-err"), "recusou com a frase");
+  assert.match(view.element.querySelector(".cdp-undo .cdp-err").textContent, /cardapio\.undoHalves/);
+  assert.equal(server.calls.length, 2, "nenhum PATCH religou o meio a meio");
+  assert.match(view.element.querySelector('[data-pizza="pz-g"]').textContent, /cardapio\.undoHalves/, "a frase aparece no proprio item");
+  await view.unmount();
+});
+
+test("Complementos: troca de papel recusada pelo servidor volta TODOS os campos que a troca mudou", async () => {
+  const view = await open("?tab=complementos");
+  await waitFor(() => view.element.querySelector('[data-group="g-pequena"]'), "os grupos chegaram");
+  const card = () => view.element.querySelector('[data-group="g-pequena"]');
+  await click(card().querySelector("button[aria-expanded]"));
+  await waitFor(() => card().querySelector(".cdp-gb"), "o grupo abriu");
+  const roleButton = [...card().querySelectorAll("button")].find((button) => button.textContent === "cardapio.editor.comp.role.HALVES");
+  await click(roleButton);
+  await waitFor(() => card().querySelector(".cdp-gb .cdp-err"), "o erro da recusa");
+  assert.deepEqual(server.calls.at(-1).slice(0, 2), ["PATCH", "/modifier-groups/g-pequena"], "tentou gravar o papel");
+  const maxField = card().querySelector('input[aria-label="cardapio.complementos.max"]');
+  assert.ok(maxField, "voltou ao papel padrao (campos de minimo e maximo de novo)");
+  assert.equal(maxField.value, "1", "o maximo voltou ao do servidor, nao ficou o 2 da troca");
+  await view.unmount();
+});
+
 test("Complementos: vindo de Pizza o grupo ja abre; pausar a opcao grava isActive", async () => {
   const view = await open("?tab=pizza");
   await waitFor(() => view.element.querySelector('[data-pizza="pz-p"]'), "a lista chegou");
@@ -258,14 +305,15 @@ test("Pizza: reajustar a coluna manda um PATCH de preco por sabor daquele tamanh
   const view = await open("?tab=pizza");
   await waitFor(() => view.element.querySelector('[data-flavor="calabresa"]'), "a tabela chegou");
   await click(byText(view.element, "cardapio.pizza.reajuste"));
-  await waitFor(() => document.body.querySelectorAll(".cdp-dlg tbody tr").length === 2, "o dialogo abriu com os 2 sabores");
+  await waitFor(() => document.body.querySelectorAll(".cdp-dlg tbody tr").length === 3, "o dialogo abriu com os 3 sabores");
   await click(document.body.querySelector(".cdp-dlg footer .cdp-btn.is-pri"));
-  await waitFor(() => server.calls.length === 2, "os dois PATCH");
+  await waitFor(() => server.calls.length === 3, "os tres PATCH");
   assert.deepEqual(
     server.calls.map(([kind, id, body]) => [kind, id, body]).sort((a, b) => a[1].localeCompare(b[1])),
     [
       ["modifier", "o1", { priceCents: 6600 }],
       ["modifier", "o2", { priceCents: 7150 }],
+      ["modifier", "o3", { priceCents: 6380 }],
     ],
   );
   await waitFor(() => !document.body.querySelector(".cdp-dlg"), "o dialogo fechou");

@@ -61,6 +61,8 @@ function reset(extra = []) {
   ];
   server.calls = [];
   server.failPatch = new Set();
+  server.gate = null;
+  server.afterPatch = null;
 }
 
 class ApiError extends Error {}
@@ -78,10 +80,13 @@ const fakeApi = {
   },
   updateProduct: async (_token, id, body) => {
     server.calls.push(["patch", id, body]);
+    if (server.gate) await server.gate;
     if (server.failPatch.has(id)) throw new ApiError("recusado");
     const current = server.products.find((item) => item.id === id);
     Object.assign(current, body, { updatedAt: "2026-11-19T10:05:00.000Z" });
-    return { ...current };
+    const saved = { ...current };
+    server.afterPatch?.(id);
+    return saved;
   },
   apiFetch: async (path, options) => {
     server.calls.push(["fetch", options.method, path, options.body]);
@@ -269,6 +274,58 @@ test("Tirar do cardapio confirma na propria barra; trocar estacao manda um PATCH
   assert.deepEqual(writes().at(-1), ["fetch", "PATCH", "/products/bulk", { productIds: ["p1"], action: "deactivate" }]);
   await act(async () => undefined);
   await flush();
+  await view.unmount();
+});
+
+test("marcados que o filtro esconde saem da selecao: a barra so age sobre o que esta na tela", async () => {
+  const view = await open();
+  await markGroup(view.element, "Bebidas");
+  assert.ok(document.querySelector(".cdp-bulk strong").textContent === "cardapio.bulk.count|2");
+  // Filtra pela categoria Pizzas: Suco e Bolo somem da tela.
+  await click(view.element.querySelector(".cdp-catbtn"));
+  const menu = document.querySelector('.cdp-pop[role="menu"]');
+  await click([...menu.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.includes("Pizzas")));
+  assert.ok(document.querySelector(".cdp-bulk") === null, "os escondidos sairam da selecao");
+  await markRow(view.element, "p1");
+  assert.ok(document.querySelector(".cdp-bulk strong").textContent === "cardapio.bulk.count|1");
+  await click(barButton("cardapio.bulk.pause"));
+  await waitFor(() => writes().length === 1, "pausou");
+  assert.deepEqual(writes(), [["fetch", "PATCH", "/products/bulk", { productIds: ["p1"], action: "pause" }]], "so o que se via");
+  // A busca tambem tira da selecao.
+  await click(view.element.querySelector(".cdp-catbtn"));
+  const all = document.querySelector('.cdp-pop[role="menu"]').querySelectorAll('[role="menuitemradio"]')[0];
+  await click(all);
+  await markRow(view.element, "p2");
+  await input(view.element.querySelector('.cdp-search input[type="search"]'), "Calab");
+  await waitFor(() => !row(view.element, "p2"), "a busca escondeu o Suco");
+  assert.equal(document.querySelectorAll(".cdp-bulk").length, 0, "o Suco saiu da selecao");
+  await view.unmount();
+});
+
+test("enquanto o lote roda, as linhas do lote ficam travadas; ao terminar, a tela rele o servidor", async () => {
+  const view = await open();
+  await markRow(view.element, "p1");
+  await markRow(view.element, "p2");
+  await click(barButton("cardapio.bulk.reajuste"));
+  await waitFor(() => document.querySelector(".cdp-dlg"), "o dialogo abriu");
+  let release;
+  server.gate = new Promise((done) => {
+    release = done;
+  });
+  await click([...document.querySelectorAll(".cdp-dlg footer button")].at(-1));
+  await waitFor(() => writes().length === 2, "os dois PATCH sairam");
+  const priceField = () => row(view.element, "p1").querySelector("input.cdp-money");
+  assert.equal(priceField().disabled, true, "a linha do produto do lote nao aceita edicao");
+  assert.equal(row(view.element, "p2").querySelector('[role="switch"]').getAttribute("aria-busy"), "true", "a chave tambem trava");
+  // Outro aparelho muda o preco do p1 logo depois do PATCH do lote, antes de o lote acabar.
+  server.afterPatch = (id) => {
+    if (id === "p1") server.products.find((item) => item.id === "p1").priceCents = 6100;
+  };
+  server.gate = null;
+  release();
+  await waitFor(() => !document.querySelector(".cdp-dlg"), "o lote terminou");
+  await waitFor(() => !priceField().disabled, "a linha destravou");
+  assert.equal(priceField().value, "61,00", "a tela mostra o que o servidor tem, nao o valor do lote escrito por cima");
   await view.unmount();
 });
 

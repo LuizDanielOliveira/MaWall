@@ -6,6 +6,7 @@ import { authenticationTransitionPending } from "../../../lib/authorization-sess
 import { i18nTranslate, operatorErrorMessage } from "../../../lib/operator-error";
 import { shortErrorKey, shortErrorKind, type ShortErrorKind } from "../model/erro-curto";
 import type { Change, HistoryEntry, HistoryKind, HistoryStore } from "../model/historico";
+import { halvesCheck, linkedIds } from "../model/grupos";
 import { changeOfInverse, driftOf, inverseOf } from "../model/inversas";
 import { PRODUCTS_KEY } from "./use-cardapio-data";
 
@@ -51,11 +52,30 @@ export function useCardapioActions({ token, canManage, history }: Input) {
     });
   }, []);
 
-  const mark = useCallback((id: string, on: boolean) => {
-    if (on) busy.current.add(id);
-    else busy.current.delete(id);
-    setPending(new Set(busy.current));
-  }, []);
+  // Produtos de um lote em andamento: travados para a edicao de linha ate o lote acabar.
+  const locked = useRef(new Set<string>());
+  const publish = useCallback(() => setPending(new Set([...busy.current, ...locked.current])), []);
+
+  const mark = useCallback(
+    (id: string, on: boolean) => {
+      if (on) busy.current.add(id);
+      else busy.current.delete(id);
+      publish();
+    },
+    [publish],
+  );
+
+  /** O lote trava (on) e solta (off) os produtos dele. */
+  const lock = useCallback(
+    (ids: readonly string[], on: boolean) => {
+      for (const id of ids) {
+        if (on) locked.current.add(id);
+        else locked.current.delete(id);
+      }
+      publish();
+    },
+    [publish],
+  );
 
   const patchCache = useCallback(
     (id: string, change: Change & { updatedAt?: string }) => {
@@ -75,7 +95,8 @@ export function useCardapioActions({ token, canManage, history }: Input) {
   );
 
   const can = useCallback(
-    (id: string) => Boolean(token && canManage && !busy.current.has(id) && !authenticationTransitionPending()),
+    (id: string) =>
+      Boolean(token && canManage && !busy.current.has(id) && !locked.current.has(id) && !authenticationTransitionPending()),
     [token, canManage],
   );
 
@@ -215,6 +236,29 @@ export function useCardapioActions({ token, canManage, history }: Input) {
         return false;
       }
       const inverse = inverseOf(entry);
+      // Religar o meio a meio passa pela mesma guarda do toque da chave: sem o
+      // grupo de metades pronto agora, recusa (o servidor nao valida e o pedido
+      // da pizza ficaria impossivel).
+      if (inverse.route === "patch" && inverse.body.builderKind === "HALF_AND_HALF") {
+        // Sem conseguir ler os grupos agora, tambem nao religa.
+        const ready = await Promise.all([
+          api.productModifierGroups(token as string, entry.productId),
+          api.modifierGroups(token as string),
+        ]).then(
+          ([links, groups]) => {
+            const byId = new Map(groups.map((group) => [group.id, group]));
+            const linked = linkedIds(links).flatMap((id) => byId.get(id) ?? []);
+            return halvesCheck(linked, "HALF_AND_HALF", current.builderKind ?? "NONE", linked.length).canSave;
+          },
+          () => false,
+        );
+        if (!ready) {
+          history.update(entry.id, "refused");
+          setUndoNotice({ id: entry.id, key: "cardapio.undoHalves", params: { name: entry.productName } });
+          setError(`${entry.productId}:builder`, { text: t("cardapio.undoHalves", { name: entry.productName }), kind: "other" });
+          return false;
+        }
+      }
       const base = { ...current, ...entry.after } as Product;
       const done = await apply(base, "undo", changeOfInverse(inverse), () =>
         inverse.route === "availability"
@@ -225,7 +269,7 @@ export function useCardapioActions({ token, canManage, history }: Input) {
       if (!done) setUndoNotice({ id: entry.id, key: "cardapio.undoFailed" });
       return Boolean(done);
     },
-    [apply, can, history, mark, messageOf, queryClient, setError, token],
+    [apply, can, history, mark, messageOf, queryClient, setError, t, token],
   );
 
   return {
@@ -239,6 +283,7 @@ export function useCardapioActions({ token, canManage, history }: Input) {
     },
     clearError: (id: string, field: ActionField) => setError(`${id}:${field}`, null),
     undoNotice,
+    lock,
     setAvailability,
     setPrice,
     setActive,

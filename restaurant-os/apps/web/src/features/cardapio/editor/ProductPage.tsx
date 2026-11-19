@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { AuthContext } from "../../../auth/use-auth";
 import { useMenuEditorGuard } from "../../../components/menu/menu-navigation";
-import { api, type Category, type ModifierGroup, type Product } from "../../../lib/api";
+import { api, type Category, type ModifierGroup, type Product, type ProductModifierGroup } from "../../../lib/api";
 import { MAIN_STORE_ID } from "../../../lib/brand-lens";
 import { authenticationTransitionPending } from "../../../lib/authorization-session";
 import { i18nTranslate, operatorErrorMessage } from "../../../lib/operator-error";
@@ -22,6 +22,7 @@ import {
 } from "../model/product-payload";
 import { sortCategories } from "../model/agrupar";
 import { joinList } from "../model/texto";
+import { fromPriceOf } from "../model/venda";
 import { PhonePreview } from "./PhonePreview";
 import { SectionNav } from "./SectionNav";
 import { Complementos } from "./sections/Complementos";
@@ -150,8 +151,18 @@ export default function ProductPage({
     id === MAIN_STORE_ID ? t("cardapio.store.main") : (data.lens.brands.find((brand) => brand.id === id)?.name ?? "");
   const stores = category ? storesOfCategory(category, data.lens.brands).map(storeName) : [t("cardapio.store.main")];
   const allStores = [t("cardapio.store.main"), ...(data.lens.enabled ? data.lens.brands.map((brand) => brand.name) : [])];
-  const view = productId ? data.views.get(productId) : undefined;
-  const fromPrice = draft.priceCents === 0 ? (view?.fromPrice ?? null) : null;
+  // "A partir de" sai dos grupos do RASCUNHO (copia e produto novo tambem), nao da lista salva.
+  const fromPrice = useMemo(
+    () =>
+      fromPriceOf(
+        {
+          priceCents: draft.priceCents,
+          modifierGroups: editor.groups.map((modifierGroupId, index) => ({ modifierGroupId, sortOrder: index + 1 }) as ProductModifierGroup),
+        },
+        data.groupsById,
+      ),
+    [draft.priceCents, editor.groups, data.groupsById],
+  );
   const linked = useMemo(
     () => editor.groups.map((id) => data.groupsById.get(id)).filter((group): group is ModifierGroup => Boolean(group)),
     [editor.groups, data.groupsById],
@@ -168,7 +179,8 @@ export default function ProductPage({
   const halves = halvesCheck(linked, draft.builderKind, productId ? source?.builderKind : undefined, productId ? savedCount : 0);
   const savedProduct = productId && source ? ({ ...source, id: productId } as Product) : null;
 
-  const ready = draft.name.trim().length > 1 && (draft.priceCents > 0 || fromPrice !== null);
+  // Preco 0 salva (como no formulario de antes); o campo avisa que o cliente vera R$ 0,00.
+  const ready = draft.name.trim().length > 1;
   const busy = saving || mediaBusy;
   const permissions = auth?.user?.permissions ?? [];
 

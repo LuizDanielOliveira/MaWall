@@ -12,6 +12,9 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
+// O valor do reajuste e lido pelo leitor de dinheiro da casa: precisa da regionalizacao.
+const formatting = await import("../ui/formatters.ts");
+formatting.configureFormatting({ locale: "pt-BR", currency: "BRL", timeZone: "America/Sao_Paulo" });
 const { averageChange, newPrice, splitReajuste, zeroedRows } = await import("../features/cardapio/model/reajuste.ts");
 const { bulkInverse, bulkItems, chunk, isAtomicUndo, runPool, splitForBulk } = await import(
   "../features/cardapio/model/lote.ts"
@@ -26,22 +29,29 @@ function prototypeNewPrice(o, R) {
   return n;
 }
 
-test("newPrice e identico ao do prototipo numa grade de precos e regras", () => {
+/*
+ * A paridade com o prototipo deixou de valer em DOIS pontos, de proposito
+ * (revisao de 19/11):
+ * - o ",90" (o prototipo arredondava para o ,90 mais perto, e um aumento de 1%
+ *   em R$ 20,00 dava R$ 19,90): a grade compara so `round: false`;
+ * - a leitura do valor (o prototipo usava `parseFloat`, e "1.000" virava 1;
+ *   "3.25" e "-5" nao se leem no leitor da casa): a grade fica nos textos que
+ *   os dois leem igual.
+ */
+test("newPrice sem ,90 e identico ao do prototipo nos textos que os dois leem igual", () => {
   let compared = 0;
   for (const old of [0, 1, 90, 99, 450, 999, 1000, 2590, 4990, 5490, 12345, 99990]) {
-    for (const val of ["10", "7,5", "0", "", "abc", "100", "150", "3.25", "-5"]) {
+    for (const val of ["10", "7,5", "0", "", "abc", "100", "150"]) {
       for (const sign of ["+", "-"]) {
         for (const mode of ["pct", "abs"]) {
-          for (const round of [false, true]) {
-            const expected = prototypeNewPrice(old, { val, sign, mode, round });
-            assert.equal(newPrice(old, { value: val, sign, mode, round }), expected, `${old} ${sign}${val}${mode} ${round}`);
-            compared += 1;
-          }
+          const expected = prototypeNewPrice(old, { val, sign, mode, round: false });
+          assert.equal(newPrice(old, { value: val, sign, mode, round: false }), expected, `${old} ${sign}${val}${mode}`);
+          compared += 1;
         }
       }
     }
   }
-  assert.equal(compared, 12 * 9 * 2 * 2 * 2);
+  assert.equal(compared, 12 * 7 * 2 * 2);
 });
 
 test("newPrice: casos escritos a mao", () => {
@@ -50,8 +60,38 @@ test("newPrice: casos escritos a mao", () => {
   assert.equal(newPrice(4990, rule("10", "+", "pct", true)), 5490);
   assert.equal(newPrice(4990, rule("5", "+", "abs")), 5490);
   assert.equal(newPrice(4990, rule("60", "-", "abs")), 0, "nunca negativo");
-  assert.equal(newPrice(100, rule("90", "-", "pct", true)), 90, "o ,90 tem piso de 0,90");
   assert.equal(newPrice(3333, rule("7,5")), 3583, "virgula como decimal e arredonda o centavo");
+});
+
+test("terminar em ,90 respeita o sentido: subir nunca fica abaixo do preco de antes, baixar nunca acima", () => {
+  const rule = (value, sign, mode = "pct") => ({ value, sign, mode, round: true });
+  // Os casos da revisao: o prototipo dava 19,90 num aumento e 19,90 numa reducao de R$ 20,00.
+  assert.equal(newPrice(2000, rule("1", "+")), 2090, "subir 1%: 20,20 vai ao ,90 de cima");
+  assert.equal(newPrice(2000, rule("1", "-")), 1890, "baixar 1%: 19,80 vai ao ,90 de baixo");
+  assert.equal(newPrice(1990, rule("0", "+")), 1990, "ja termina em ,90: fica");
+  assert.equal(newPrice(1990, rule("0", "-")), 1990);
+  assert.equal(newPrice(50, rule("10", "-")), 0, "baixar R$ 0,50 com ,90 nao sobe para 0,90: zera (e o dialogo trava)");
+  for (const old of [90, 450, 999, 1000, 2000, 2590, 4990, 12345]) {
+    for (const val of ["0", "1", "5", "10", "33"]) {
+      for (const mode of ["pct", "abs"]) {
+        const up = newPrice(old, rule(val, "+", mode));
+        const down = newPrice(old, rule(val, "-", mode));
+        assert.ok(up >= old, `subir ${val}${mode} de ${old} deu ${up}`);
+        assert.equal(up % 100, 90);
+        assert.ok(down <= old, `baixar ${val}${mode} de ${old} deu ${down}`);
+        assert.ok(down === 0 || down % 100 === 90);
+      }
+    }
+  }
+});
+
+test("o valor do reajuste e lido pelo leitor de dinheiro da casa: 1.000 e mil", () => {
+  const rule = (value, mode = "abs") => ({ value, sign: "+", mode, round: false });
+  assert.equal(newPrice(1000, rule("1.000")), 1000 + 100000, "R$ 1.000 a mais, nao R$ 1");
+  assert.equal(newPrice(1000, rule("1.000,50")), 1000 + 100050);
+  assert.equal(newPrice(1000, rule("1.000", "pct")), 11000, "1.000% = 11 vezes");
+  assert.equal(newPrice(1000, rule("1e3")), 1000, "texto que nao se le nao muda nada");
+  assert.equal(newPrice(1000, rule("3.25")), 1000, "milhar ambiguo nao se le");
 });
 
 test("nenhum preco sai <= 0: zeroedRows aponta quem zeraria", () => {

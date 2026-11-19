@@ -14,9 +14,10 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
-const { cellPrice, flavorFamilies, halvesColumn, halvesTotal, pausedCount, shortLabels } = await import(
+const { cellPrice, flavorFamilies, halvesColumn, halvesTotal, pausedCount, sameFamily, shortLabels } = await import(
   "../features/cardapio/model/sabores.ts"
 );
+const { priceGroupOf } = await import("../features/cardapio/model/venda.ts");
 
 function option(id, groupId, name, priceCents, extra = {}) {
   return { id, modifierGroupId: groupId, name, priceCents, isActive: true, sortOrder: 0, description: null, ...extra };
@@ -139,6 +140,62 @@ test("produtos da mesma categoria sem sabor em comum nao sao tamanhos: viram fam
   );
   assert.deepEqual(families.map((family) => family.label), ["Calzone Tradicional", "Calzone Doce"]);
   assert.ok(families.every((family) => family.onlyOneSize === 0), "sem aviso falso de tamanho");
+});
+
+test("um sabor so em comum nao junta tamanhos: Calzone e Pizza Grande da mesma categoria ficam separados", () => {
+  const pizzasCat = { id: "cat-pz", name: "Pizzas", sortOrder: 1, isActive: true };
+  const pizzaG = group("g-pg", "Sabores grande", "HALVES", [
+    option("a1", "g-pg", "Calabresa", 6000),
+    option("a2", "g-pg", "Mussarela", 5800),
+    option("a3", "g-pg", "Portuguesa", 6200),
+    option("a4", "g-pg", "Frango", 6100),
+  ]);
+  const calzone = group("g-cz", "Recheios do calzone", "STANDARD", [
+    option("z1", "g-cz", "Calabresa", 4500),
+    option("z2", "g-cz", "Palmito", 4700),
+    option("z3", "g-cz", "Escarola", 4600),
+  ]);
+  const map = new Map([pizzaG, calzone].map((item) => [item.id, item]));
+  const families = flavorFamilies(
+    [
+      product("p-g", "Pizza Grande", [pizzaG], { categoryId: pizzasCat.id, category: pizzasCat, sortOrder: 1 }),
+      product("c-z", "Calzone", [calzone], { categoryId: pizzasCat.id, category: pizzasCat, sortOrder: 2 }),
+    ],
+    map,
+  );
+  assert.equal(families.length, 2, "uma familia para cada: a linha Calabresa nao grava nos dois");
+  assert.ok(families.every((family) => family.columns.length === 1));
+  // A regra: metade dos nomes do menor grupo e no minimo 3 em comum.
+  assert.equal(sameFamily(new Set(["a", "b", "c"]), new Set(["a", "b", "c", "d", "e", "f"])), true);
+  assert.equal(sameFamily(new Set(["a", "b"]), new Set(["a", "b"])), false, "menos de 3 em comum nao junta");
+  assert.equal(sameFamily(new Set(["a", "b", "c", "x", "y", "z", "w"]), new Set(["a", "b", "c", "d", "e", "f", "g", "h"])), false, "3 de 7 e menos da metade");
+});
+
+test("a familia nunca cruza lojas: uma tabela por categoria/loja, mesmo com o mesmo grupo", () => {
+  const principal = { id: "cat-main", name: "Pizzas", sortOrder: 1, isActive: true, mainStoreHidden: false, brands: [] };
+  const sabor = { id: "cat-sabor", name: "Pizzas", sortOrder: 1, isActive: true, mainStoreHidden: true, brands: [{ brandId: "sabor" }] };
+  const families = flavorFamilies(
+    [
+      product("m-g", "Pizza Grande", [grande], { categoryId: principal.id, category: principal }),
+      product("s-g", "Pizza Grande", [pequena], { categoryId: sabor.id, category: sabor }),
+    ],
+    groupsById,
+  );
+  assert.equal(families.length, 2, "categorias de lojas diferentes nao viram colunas da mesma tabela");
+  assert.deepEqual(families.map((family) => family.columns.map((column) => column.products[0].id)), [["m-g"], ["s-g"]]);
+});
+
+test("priceGroupOf e deterministico: prefere o grupo de metades; senao o primeiro pela ordem do vinculo", () => {
+  const borda = group("g-borda", "Borda", "STANDARD", [option("b1", "g-borda", "Catupiry", 900), option("b2", "g-borda", "Cheddar", 900)]);
+  const map = new Map([borda, grande].map((item) => [item.id, item]));
+  const link = (item, sortOrder) => ({ modifierGroupId: item.id, modifierGroup: { id: item.id }, sortOrder });
+  const pizza = (links) => ({ priceCents: 0, modifierGroups: links });
+  assert.equal(priceGroupOf(pizza([link(borda, 1), link(grande, 2)]), map).id, "g-grande", "borda antes, metades vence");
+  assert.equal(priceGroupOf(pizza([link(grande, 2), link(borda, 1)]), map).id, "g-grande", "ordem que veio nao importa");
+  const outra = group("g-outra", "Outra", "STANDARD", [option("x1", "g-outra", "X", 100)]);
+  const two = new Map([borda, outra].map((item) => [item.id, item]));
+  assert.equal(priceGroupOf(pizza([link(outra, 2), link(borda, 1)]), two).id, "g-borda", "sem metades: o primeiro pelo sortOrder");
+  assert.equal(priceGroupOf(pizza([link(borda, 1), link(outra, 2)]), two).id, "g-borda");
 });
 
 test("rotulos curtos tiram so o comeco comum", () => {

@@ -93,6 +93,12 @@ export function Essencial({
                 return true;
               }}
             />
+            {draft.priceCents === 0 && (
+              <div className="cdp-note is-warn" role="status">
+                <Info aria-hidden="true" />
+                <span>{t("cardapio.editor.ess.priceZero", { price: formatMoney(0) })}</span>
+              </div>
+            )}
           </div>
         )}
         <div className="cdp-fld">

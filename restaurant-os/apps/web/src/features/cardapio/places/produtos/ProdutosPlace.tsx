@@ -1,5 +1,5 @@
 import { LayoutGrid, List, Plus, Search } from "lucide-react";
-import { Suspense, useDeferredValue, useMemo, useRef, useState } from "react";
+import { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useListFlip } from "../../hooks/use-list-flip";
 import { useTranslation } from "react-i18next";
 import type { Category, Product } from "../../../../lib/api";
@@ -84,8 +84,16 @@ export function ProdutosPlace({
     joinList(i18n.language, storesOfCategory(category, lens.brands).map(storeName));
   const set = (patch: Partial<ProductFilters>) => setFilters((current) => ({ ...current, ...patch }));
   const canMark = Boolean(bulk?.enabled);
-  // So conta quem ainda existe nesta loja (a lista muda em tempo real).
-  const selected = useMemo(() => products.filter((product) => marked.has(product.id)), [products, marked]);
+  // So conta quem esta NA TELA: busca, categoria ou situacao que esconde um
+  // marcado tira ele da selecao (a barra nunca age sobre o que nao se ve).
+  const selected = useMemo(() => visible.filter((product) => marked.has(product.id)), [visible, marked]);
+  useEffect(() => {
+    const shown = new Set(visible.map((product) => product.id));
+    setMarked((current) => {
+      if ([...current].every((id) => shown.has(id))) return current;
+      return new Set([...current].filter((id) => shown.has(id)));
+    });
+  }, [visible]);
   const mark = (ids: readonly string[], on: boolean) => {
     setLines([]);
     setMarked((current) => {

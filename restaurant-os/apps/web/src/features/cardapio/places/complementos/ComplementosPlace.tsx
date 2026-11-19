@@ -201,10 +201,15 @@ function GroupCard({
 
   function setRole(next: Role) {
     if (!catalog || next === role) return;
-    const body = { builderRole: next, ...ROLE_RULES[next] };
+    const body: Record<string, unknown> = { builderRole: next, ...ROLE_RULES[next] };
+    // O "antes" leva TODOS os campos que a troca muda: se o servidor recusar,
+    // papel, minimo, maximo, obrigatorio e cobranca voltam juntos.
+    const before: Record<string, unknown> = {};
+    for (const key of Object.keys(body)) before[key] = (group as unknown as Record<string, unknown>)[key];
+    before.builderRole = role;
     void catalog.patch(
       target,
-      { builderRole: role },
+      before,
       body,
       "role",
       { key: "cardapio.history.groupRole", params: { name: group.name, role: t(`cardapio.editor.comp.role.${next}`) } },

@@ -57,13 +57,22 @@ export function blockReasonOf(state: ProductState | undefined): Message | null {
  * com minimo >= 1, todas as opcoes ativas com preco > 0, e papel de metades
  * (HALVES) ou escolha unica (STANDARD com maximo 1). "Massa e borda" fica de
  * fora porque tem opcao de preco 0 ou nao e obrigatorio.
+ * Escolha deterministica (a lista de produtos nao garante a ordem dos
+ * vinculos): entre os grupos que servem, o de papel de metades (o papel vem
+ * do indice de `["modifier-groups"]`); senao o primeiro pela ordem do
+ * vinculo (`sortOrder`, depois a ordem que veio). Uma borda obrigatoria toda
+ * paga nunca passa na frente dos sabores.
  */
 export function priceGroupOf(
-  product: Product,
+  product: Pick<Product, "priceCents" | "modifierGroups">,
   groupsById: ReadonlyMap<string, ModifierGroup>,
 ): ModifierGroup | null {
   if (product.priceCents !== 0) return null;
-  for (const link of product.modifierGroups ?? []) {
+  const links = (product.modifierGroups ?? [])
+    .map((link, index) => ({ link, index }))
+    .sort((left, right) => (left.link.sortOrder ?? 0) - (right.link.sortOrder ?? 0) || left.index - right.index);
+  let first: ModifierGroup | null = null;
+  for (const { link } of links) {
     const group = groupsById.get(link.modifierGroup?.id ?? link.modifierGroupId);
     if (!group || !group.isActive || !group.isRequired || group.minSelected < 1) continue;
     const role = group.builderRole ?? "STANDARD";
@@ -71,13 +80,14 @@ export function priceGroupOf(
     if (role === "STANDARD" && group.maxSelected !== 1) continue;
     const active = group.modifiers.filter((option) => option.isActive);
     if (!active.length || active.some((option) => option.priceCents <= 0)) continue;
-    return group;
+    if (role === "HALVES") return group;
+    first ??= group;
   }
-  return null;
+  return first;
 }
 
 /** "A partir de": o menor preco entre as opcoes ativas do grupo que da o preco. */
-export function fromPriceOf(product: Product, groupsById: ReadonlyMap<string, ModifierGroup>): number | null {
+export function fromPriceOf(product: Pick<Product, "priceCents" | "modifierGroups">, groupsById: ReadonlyMap<string, ModifierGroup>): number | null {
   const group = priceGroupOf(product, groupsById);
   if (!group) return null;
   return Math.min(...group.modifiers.filter((option) => option.isActive).map((option) => option.priceCents));

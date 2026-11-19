@@ -31,6 +31,8 @@ export function MoneyField({
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
   const [saved, setSaved] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   const skip = useRef(false);
   const parts = moneyParts(value);
   const reportRef = useRef(onInvalid);
@@ -64,10 +66,16 @@ export function MoneyField({
     report(false);
     setDraft(null);
     if (parsed.cents === value) return;
-    if (await onCommit(parsed.cents)) setSaved((count) => count + 1);
+    // Gravando: o campo trava (a segunda edicao nunca some em silencio). Recusou
+    // (servidor ou item ainda ocupado): o campo ja mostra o valor do servidor e
+    // diz que nao salvou.
+    setSaving(true);
+    const ok = await onCommit(parsed.cents).finally(() => setSaving(false));
+    if (ok) setSaved((count) => count + 1);
+    else setFailed(true);
   }
 
-  const message = invalid ?? error;
+  const message = invalid ?? error ?? (failed ? t("cardapio.errors.short.other") : null);
   return (
     <div className="cdp-mwrap">
       <label className={`cdp-mw${saved ? " is-ok" : ""}${message ? " is-bad" : ""}`}>
@@ -80,8 +88,12 @@ export function MoneyField({
           aria-label={label}
           aria-invalid={message ? true : undefined}
           aria-describedby={message ? errorId : undefined}
-          disabled={disabled}
-          onFocus={() => setDraft(value > 0 ? parts.amount : "")}
+          disabled={disabled || saving}
+          aria-busy={saving || undefined}
+          onFocus={() => {
+            setFailed(false);
+            setDraft(value > 0 ? parts.amount : "");
+          }}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => void commit()}
           onKeyDown={(event) => {

@@ -56,9 +56,9 @@ const metades = {
 };
 
 const server = { products: [], calls: [], groups: [], links: {} };
-function reset() {
+function reset({ priceCents = 4990, links = [{ modifierGroupId: "g-borda", sortOrder: 1 }] } = {}) {
   server.groups = [borda, metades];
-  server.links = { p1: [{ modifierGroupId: "g-borda", sortOrder: 1 }] };
+  server.links = { p1: links };
   server.products = [
     {
       id: "p1",
@@ -77,13 +77,13 @@ function reset() {
       videoUrl: null,
       tags: ["Novo"],
       builderKind: "NONE",
-      priceCents: 4990,
+      priceCents,
       costCents: 1500,
       preparationTimeMinutes: 20,
       isActive: true,
       isAvailable: true,
       sortOrder: 0,
-      modifierGroups: [],
+      modifierGroups: priceCents === 0 ? links.map((link) => ({ ...link, modifierGroup: { id: link.modifierGroupId } })) : [],
       createdAt: "2026-11-01T00:00:00.000Z",
       updatedAt: "2026-11-19T10:00:00.000Z",
     },
@@ -137,8 +137,8 @@ const { CardapioScreen } = loadComponent("features/cardapio/CardapioScreen.tsx",
   "../../ui/formatters": formatting,
 });
 
-async function open() {
-  reset();
+async function open(fixture) {
+  reset(fixture);
   window.history.replaceState(null, "", "/app/menu?tab=produtos");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const view = await mount(
@@ -285,6 +285,42 @@ test("Editar grupo leva a Complementos com aquele grupo ja aberto, sem gravar na
   assert.ok(page(view.element) === null, "a pagina do produto fechou");
   assert.ok(view.element.querySelector('[data-group="g-metades"] .cdp-gb') === null, "so o grupo pedido abre");
   assert.equal(writes().length, 0);
+  await view.unmount();
+});
+
+test("preco 0 salva (como a tela antiga), com o aviso no proprio campo; produto novo e copia de pizza tambem", async () => {
+  const view = await open();
+  const newButton = [...view.element.querySelectorAll(".cdp-head button")].find((button) =>
+    button.textContent.includes("cardapio.produtos.new"),
+  );
+  await click(newButton);
+  await waitFor(() => page(view.element), "a pagina abriu");
+  await input(page(view.element).querySelector('input[data-field="name"]'), "Pizza da casa");
+  await input(page(view.element).querySelector('input[data-field="prepTime"]'), "20");
+  const ess = () => page(view.element).querySelector('section[id$="-ess"]');
+  assert.match(ess().querySelector(".cdp-note.is-warn").textContent, /cardapio\.editor\.ess\.priceZero/, "avisa que o cliente vera R$ 0,00");
+  assert.equal(stateButton(view.element, "cardapio.editor.save").disabled, false, "preco 0 nao trava o Salvar");
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  await waitFor(() => !page(view.element), "criou");
+  assert.deepEqual(writes().map(([kind]) => kind), ["post"]);
+  assert.equal(writes()[0][1].priceCents, 0);
+  await view.unmount();
+});
+
+test("copia de pizza de preco 0: o 'a partir de' sai dos grupos do rascunho e Salvar cria", async () => {
+  const view = await open({ priceCents: 0, links: [{ modifierGroupId: "g-metades", sortOrder: 1 }] });
+  await click(view.element.querySelector('[data-product="p1"] .cdp-go'));
+  await waitFor(() => page(view.element), "a pagina abriu");
+  await waitFor(() => server.calls.some(([kind]) => kind === "get-links"), "leu os grupos");
+  await waitFor(() => page(view.element).querySelector('section[id$="-ess"] .cdp-note:not(.is-warn)'), "o preco vem do sabor");
+  await click(stateButton(view.element, "cardapio.editor.duplicate"));
+  const ess = page(view.element).querySelector('section[id$="-ess"]');
+  assert.match(ess.textContent, /cardapio\.editor\.ess\.priceFromFlavor/, "a copia continua com o 'a partir de'");
+  assert.equal(stateButton(view.element, "cardapio.editor.save").disabled, false, "a copia salva");
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  await waitFor(() => !page(view.element), "criou a copia");
+  assert.deepEqual(writes().map(([kind]) => kind), ["post", "put-groups"]);
+  assert.equal(writes()[0][1].priceCents, 0);
   await view.unmount();
 });
 
