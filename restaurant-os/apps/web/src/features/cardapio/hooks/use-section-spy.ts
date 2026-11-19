@@ -46,7 +46,7 @@ export function useSectionSpy(ids: readonly string[], barRef: RefObject<HTMLElem
     const element = document.getElementById(id);
     if (!element) return;
     const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    element.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    element.scrollIntoView?.({ behavior: calm ? "auto" : "smooth", block: "start" });
     setCurrent(id);
   }, []);
 

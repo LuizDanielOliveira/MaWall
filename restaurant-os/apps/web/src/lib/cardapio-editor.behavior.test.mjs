@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { React, click, flush, input, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { React, act, click, flush, input, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 /**
@@ -30,8 +30,35 @@ const t = (key, options) => {
 const station = { id: "st1", name: "Cozinha", isActive: true, isDefault: true, type: "KITCHEN", sortOrder: 1 };
 const pizzas = { id: "c1", name: "Pizzas", sortOrder: 1, isActive: true, brands: [] };
 
-const server = { products: [], calls: [] };
+const opt = (id, priceCents) => ({ id, name: id, priceCents, isActive: true, priceMultiplierBps: 10000, sortOrder: 0 });
+const borda = {
+  id: "g-borda",
+  name: "Borda",
+  builderRole: "STANDARD",
+  isRequired: false,
+  minSelected: 0,
+  maxSelected: 1,
+  isActive: true,
+  sortOrder: 1,
+  modifiers: [opt("Catupiry", 800)],
+};
+const metades = {
+  id: "g-metades",
+  name: "Sabores",
+  builderRole: "HALVES",
+  pricingMode: "MAX_OF_SELECTED",
+  isRequired: true,
+  minSelected: 1,
+  maxSelected: 2,
+  isActive: true,
+  sortOrder: 2,
+  modifiers: [opt("Calabresa", 4990), opt("Mussarela", 4590)],
+};
+
+const server = { products: [], calls: [], groups: [], links: {} };
 function reset() {
+  server.groups = [borda, metades];
+  server.links = { p1: [{ modifierGroupId: "g-borda", sortOrder: 1 }] };
   server.products = [
     {
       id: "p1",
@@ -69,7 +96,16 @@ const fakeApi = {
   product: async (_token, id) => ({ ...server.products.find((item) => item.id === id) }),
   categories: async () => [pizzas],
   kitchenStations: async () => [station],
-  modifierGroups: async () => [],
+  modifierGroups: async () => server.groups,
+  productModifierGroups: async (_token, id) => {
+    server.calls.push(["get-links", id]);
+    return (server.links[id] ?? []).map((link) => ({ ...link }));
+  },
+  updateProductModifierGroups: async (_token, id, groups) => {
+    server.calls.push(["put-groups", id, groups]);
+    server.links[id] = groups;
+    return groups;
+  },
   updateProduct: async (_token, id, body) => {
     server.calls.push(["patch", id, body]);
     const current = server.products.find((item) => item.id === id);
@@ -133,11 +169,11 @@ test("abre pela seta, salva com o corpo de buildProductInput e volta para a list
   const expected = buildProductInput({ ...draftOf(server.products[0]), description: "Molho, calabresa e cebola" }, {
     ...server.products[0],
   });
-  assert.equal(server.calls.length, 1);
-  assert.equal(server.calls[0][0], "patch");
-  assert.deepEqual(server.calls[0][2], expected);
-  assert.deepEqual(server.calls[0][2].tags, ["Novo"]);
-  assert.deepEqual(server.calls[0][2].galleryImageUrls, ["https://cdn.exemplo.com/cal2.jpg"]);
+  assert.equal(writes().length, 1, "so o PATCH: os grupos nao mudaram");
+  assert.equal(writes()[0][0], "patch");
+  assert.deepEqual(writes()[0][2], expected);
+  assert.deepEqual(writes()[0][2].tags, ["Novo"]);
+  assert.deepEqual(writes()[0][2].galleryImageUrls, ["https://cdn.exemplo.com/cal2.jpg"]);
   await view.unmount();
 });
 
@@ -156,10 +192,82 @@ test("sair com mudanca pergunta na barra; Desfazer volta; Duplicar cria sem SKU"
   assert.equal(page(view.element).querySelector('input[data-field="name"]').value, "cardapio.editor.copyName|Calabresa");
   await click(stateButton(view.element, "cardapio.editor.save"));
   await waitFor(() => !page(view.element), "salvou a copia");
-  assert.equal(server.calls[0][0], "post");
-  assert.equal(server.calls[0][1].sku, null);
-  assert.equal(server.calls[0][1].name, "cardapio.editor.copyName|Calabresa");
-  assert.deepEqual(server.calls[0][1].galleryImageUrls, ["https://cdn.exemplo.com/cal2.jpg"]);
+  assert.deepEqual(
+    writes().map(([kind]) => kind),
+    ["post", "put-groups"],
+    "a copia leva os grupos ligados: POST e depois PUT",
+  );
+  assert.equal(writes()[0][1].sku, null);
+  assert.equal(writes()[0][1].name, "cardapio.editor.copyName|Calabresa");
+  assert.deepEqual(writes()[0][1].galleryImageUrls, ["https://cdn.exemplo.com/cal2.jpg"]);
+  assert.deepEqual(writes()[1].slice(1), ["p9", [{ modifierGroupId: "g-borda", sortOrder: 1 }]]);
   await flush();
+  await view.unmount();
+});
+
+const writes = () => server.calls.filter(([kind]) => kind !== "get-links");
+const compSection = (root) => page(root).querySelector('section[id$="-comp"]');
+
+test("complementos: ligar o grupo de metades libera o meio a meio; grava PUT e depois PATCH", async () => {
+  const view = await open();
+  await click(view.element.querySelector('[data-product="p1"] .cdp-go'));
+  await waitFor(() => page(view.element), "a pagina abriu");
+  await waitFor(() => server.calls.some(([kind]) => kind === "get-links"), "leu a lista ordenada");
+  const halvesSwitch = () => compSection(view.element).querySelector('[role="switch"]');
+  assert.equal(halvesSwitch().disabled, true, "sem grupo de metades, a chave nao liga");
+  assert.ok(compSection(view.element).querySelector(".cdp-note"), "e diz o porque");
+  const linkButton = [...compSection(view.element).querySelectorAll("button")].find((button) =>
+    button.textContent.includes("cardapio.editor.comp.link"),
+  );
+  await click(linkButton);
+  const box = [...compSection(view.element).querySelectorAll(".cdp-linkbox .cdp-ckl")].find((label) =>
+    label.textContent.includes("Sabores"),
+  );
+  await click(box.querySelector("input"));
+  await click(
+    [...compSection(view.element).querySelectorAll("button")].find((button) =>
+      button.textContent.includes("cardapio.editor.comp.linkPicked"),
+    ),
+  );
+  assert.equal(halvesSwitch().disabled, false, "com metades pronto, liga");
+  await click(halvesSwitch());
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  await waitFor(() => !page(view.element), "salvou e voltou");
+  assert.deepEqual(
+    writes().map(([kind]) => kind),
+    ["put-groups", "patch"],
+    "meio a meio ligado: grupos antes do produto",
+  );
+  assert.deepEqual(writes()[0][2], [
+    { modifierGroupId: "g-borda", sortOrder: 1 },
+    { modifierGroupId: "g-metades", sortOrder: 2 },
+  ]);
+  assert.equal(writes()[1][2].builderKind, "HALF_AND_HALF");
+  await view.unmount();
+});
+
+test("produto novo: tempo de preparo obrigatorio, depois so o POST (sem grupos)", async () => {
+  const view = await open();
+  const newButton = [...view.element.querySelectorAll(".cdp-head button")].find((button) =>
+    button.textContent.includes("cardapio.produtos.new"),
+  );
+  await click(newButton);
+  await waitFor(() => page(view.element), "a pagina abriu");
+  await input(page(view.element).querySelector('input[data-field="name"]'), "Pastel");
+  const price = page(view.element).querySelector('section[id$="-ess"] input.cdp-money');
+  await act(async () => price.focus());
+  await input(price, "12,50");
+  await act(async () => price.blur());
+  await flush();
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  assert.match(page(view.element).querySelector(".cdp-ederr").textContent, /cardapio\.editor\.errors\.prepTime/);
+  assert.equal(writes().length, 0, "nada foi ao servidor");
+  await input(page(view.element).querySelector('input[data-field="prepTime"]'), "15");
+  await click(stateButton(view.element, "cardapio.editor.save"));
+  await waitFor(() => !page(view.element), "criou");
+  assert.deepEqual(writes().map(([kind]) => kind), ["post"]);
+  assert.equal(writes()[0][1].priceCents, 1250);
+  assert.equal(writes()[0][1].preparationTimeMinutes, 15);
+  assert.equal(writes()[0][1].kitchenStationId, "st1", "nasce na estacao padrao");
   await view.unmount();
 });

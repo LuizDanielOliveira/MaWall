@@ -1,6 +1,6 @@
 import { ArrowLeft, Copy } from "lucide-react";
 import { useContext, useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { AuthContext } from "../../../auth/use-auth";
 import { useMenuEditorGuard } from "../../../components/menu/menu-navigation";
@@ -11,7 +11,9 @@ import { i18nTranslate, operatorErrorMessage } from "../../../lib/operator-error
 import type { CardapioData } from "../hooks/use-cardapio-data";
 import { useProductEditor, type EditorTarget } from "../hooks/use-product-editor";
 import { useSectionSpy } from "../hooks/use-section-spy";
+import { groupsBody, halvesCheck, linkedIds } from "../model/grupos";
 import { storesOfCategory } from "../model/lojas";
+import { planSave, runSave } from "../model/save-sequence";
 import {
   buildProductInput,
   defaultStationIdOf,
@@ -22,9 +24,11 @@ import { sortCategories } from "../model/agrupar";
 import { joinList } from "../model/texto";
 import { PhonePreview } from "./PhonePreview";
 import { SectionNav } from "./SectionNav";
+import { Complementos } from "./sections/Complementos";
 import { Essencial } from "./sections/Essencial";
 import { Midia } from "./sections/Midia";
 import { OndeQuando } from "./sections/OndeQuando";
+import { Preparo } from "./sections/Preparo";
 import "./cardapio-editor.css";
 
 /*
@@ -33,6 +37,9 @@ import "./cardapio-editor.css";
  * secoes; e o celular do cliente ao vivo ao lado.
  * - Salvar manda o MESMO corpo do formulario de antes (`buildProductInput`,
  *   com teste de paridade). Criar ou atualizar decide so pela identidade.
+ *   Produto e grupos ligados gravam na ordem de `save-sequence` (o meio a
+ *   meio nunca fica ligado sem o grupo de metades). Ficha tecnica com
+ *   rascunho trava o Salvar (ela tem o proprio "Salvar ficha").
  * - Sair com mudanca pergunta na propria barra; trocar de lugar, de loja ou
  *   de tela passa pela guarda de rascunho do cardapio.
  * Comentario sem acento (catraca de i18n).
@@ -43,19 +50,21 @@ export type ProductPageProps = {
   data: CardapioData;
   token: string | null;
   canManage: boolean;
+  canViewInventory: boolean;
+  canManageInventory: boolean;
   initialCategoryId: string;
   requireCategory: boolean;
   leaveRef: MutableRefObject<((go: () => void) => void) | null>;
   onClose: () => void;
-  onSaved: (product: Product) => void;
+  onSaved: (product: Product | null) => void;
 };
 
-type SectionKey = "ess" | "foto" | "onde";
-const SECTIONS: readonly SectionKey[] = ["ess", "foto", "onde"];
+type SectionKey = "ess" | "foto" | "comp" | "prep" | "onde";
+const SECTIONS: readonly SectionKey[] = ["ess", "foto", "comp", "prep", "onde"];
 const FIELD_SECTION: Record<DraftProblem["field"], SectionKey> = {
   name: "ess",
   categoryId: "ess",
-  prepTime: "ess",
+  prepTime: "prep",
   videoUrl: "foto",
   gallery: "foto",
 };
@@ -65,6 +74,8 @@ export default function ProductPage({
   data,
   token,
   canManage,
+  canViewInventory,
+  canManageInventory,
   initialCategoryId,
   requireCategory,
   leaveRef,
@@ -87,7 +98,20 @@ export default function ProductPage({
   const [error, setError] = useState<string | null>(null);
   const [ask, setAsk] = useState<(() => void) | null>(null);
   const changed = dirty || Boolean(tagDraft.trim());
-  useMenuEditorGuard(changed, saving || mediaBusy);
+  const otherChanges = useMenuEditorGuard(changed, saving || mediaBusy);
+  const otherRef = useRef(otherChanges);
+  otherRef.current = otherChanges;
+
+  // A lista ordenada dos grupos ligados (a da lista de produtos nao traz a ordem).
+  const linksQuery = useQuery({
+    queryKey: ["product-modifier-groups", target.productId],
+    queryFn: () => api.productModifierGroups(token as string, target.productId as string),
+    enabled: Boolean(token && target.productId),
+  });
+  const { initGroups } = editor;
+  useEffect(() => {
+    if (linksQuery.data) initGroups(linkedIds(linksQuery.data));
+  }, [linksQuery.data, initGroups]);
 
   const ids = useMemo(() => Object.fromEntries(SECTIONS.map((key) => [key, `${base}-${key}`])) as Record<SectionKey, string>, [base]);
   const spy = useSectionSpy(
@@ -101,7 +125,7 @@ export default function ProductPage({
   useEffect(() => {
     leaveRef.current = (go) => {
       if (latest.current.busy) return;
-      if (latest.current.changed) setAsk(() => go);
+      if (latest.current.changed || otherRef.current()) setAsk(() => go);
       else go();
     };
     return () => {
@@ -123,14 +147,21 @@ export default function ProductPage({
   const allStores = [t("cardapio.store.main"), ...(data.lens.enabled ? data.lens.brands.map((brand) => brand.name) : [])];
   const view = productId ? data.views.get(productId) : undefined;
   const fromPrice = draft.priceCents === 0 ? (view?.fromPrice ?? null) : null;
-  const groups = useMemo(() => {
-    const list: ModifierGroup[] = [];
-    for (const link of source?.modifierGroups ?? []) {
-      const group = data.groupsById.get(link.modifierGroup?.id ?? link.modifierGroupId);
-      if (group?.isActive) list.push(group);
-    }
-    return list;
-  }, [source, data.groupsById]);
+  const linked = useMemo(
+    () => editor.groups.map((id) => data.groupsById.get(id)).filter((group): group is ModifierGroup => Boolean(group)),
+    [editor.groups, data.groupsById],
+  );
+  const groups = useMemo(() => linked.filter((group) => group.isActive), [linked]);
+  const available = useMemo(
+    () =>
+      [...data.groupsById.values()]
+        .filter((group) => !editor.groups.includes(group.id))
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.name.localeCompare(right.name)),
+    [data.groupsById, editor.groups],
+  );
+  const savedCount = linksQuery.data?.length ?? source?.modifierGroups?.length ?? 0;
+  const halves = halvesCheck(linked, draft.builderKind, productId ? source?.builderKind : undefined, productId ? savedCount : 0);
+  const savedProduct = productId && source ? ({ ...source, id: productId } as Product) : null;
 
   const ready = draft.name.trim().length > 1 && (draft.priceCents > 0 || fromPrice !== null);
   const busy = saving || mediaBusy;
@@ -144,22 +175,52 @@ export default function ProductPage({
       spy.goTo(ids.ess);
       return;
     }
+    if (otherChanges()) {
+      setError(t("cardapio.editor.errors.recipeDraft"));
+      spy.goTo(ids.prep);
+      return;
+    }
     const problem = draftProblem(draft, { requireCategory });
     if (problem) {
       setError(t(problem.key));
       spy.goTo(ids[FIELD_SECTION[problem.field]]);
       return;
     }
+    if (!halves.canSave) {
+      setError(t("cardapio.editor.comp.halvesBroken"));
+      spy.goTo(ids.comp);
+      return;
+    }
     const body = buildProductInput(draft, source);
+    const list = editor.groups;
+    const steps = planSave({
+      productId,
+      fieldsChanged: editor.fieldsDirty,
+      groupsChanged: productId ? editor.groupsDirty : list.length > 0,
+      halvesOn: draft.builderKind === "HALF_AND_HALF",
+    });
     setSaving(true);
     try {
-      const saved = productId
-        ? await api.updateProduct(token, productId, body)
-        : await api.createProduct(token, body);
-      await queryClient.invalidateQueries({ queryKey: ["products"] });
-      onSaved(saved);
-    } catch (reason) {
-      setError(operatorErrorMessage(reason, i18nTranslate({ t }), t("cardapio.editor.errors.saveFailed")));
+      const result = await runSave(steps, productId, {
+        create: () => api.createProduct(token, body),
+        update: (id) => api.updateProduct(token, id, body),
+        putGroups: (id) => api.updateProductModifierGroups(token, id, groupsBody(list)),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+        queryClient.invalidateQueries({ queryKey: ["product-modifier-groups"] }),
+      ]);
+      if (result.ok) {
+        onSaved(result.product);
+        return;
+      }
+      editor.markSaved({
+        fields: result.done.includes("create") || result.done.includes("update"),
+        groups: result.done.includes("groups"),
+        product: result.product,
+      });
+      const reason = operatorErrorMessage(result.error, i18nTranslate({ t }), t("cardapio.editor.errors.saveFailed"));
+      setError(result.done.length ? t(`cardapio.editor.errors.partial.${result.failed}`, { reason }) : reason);
     } finally {
       setSaving(false);
     }
@@ -258,6 +319,23 @@ export default function ProductPage({
             disabled={busy}
           />
           <Midia id={ids.foto} editor={editor} disabled={busy} onBusyChange={setMediaBusy} />
+          <Complementos
+            id={ids.comp}
+            editor={editor}
+            groups={linked}
+            available={available}
+            halves={halves}
+            disabled={busy}
+          />
+          <Preparo
+            id={ids.prep}
+            editor={editor}
+            stations={data.stations}
+            saved={savedProduct}
+            token={token}
+            inventory={{ canView: canViewInventory, canManage: canManageInventory }}
+            disabled={busy}
+          />
           <OndeQuando
             id={ids.onde}
             editor={editor}

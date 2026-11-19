@@ -63,7 +63,15 @@ export function CardapioScreen(props: CardapioScreenProps) {
   );
 }
 
-function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteStateChange }: CardapioScreenProps) {
+function CardapioBody({
+  token,
+  canView,
+  canManage,
+  canViewInventory,
+  canManageInventory,
+  realtimeActive,
+  onRemoteStateChange,
+}: CardapioScreenProps) {
   const { t } = useTranslation();
   const data = useCardapioData({ token, canView, realtimeActive, onRemoteStateChange });
   const [place, setPlace] = usePlace();
@@ -222,6 +230,8 @@ function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteState
                     data={data}
                     token={token}
                     canManage={canManage}
+                    canViewInventory={canViewInventory}
+                    canManageInventory={canManageInventory}
                     initialCategoryId={editor.categoryId}
                     requireCategory={inBrand}
                     leaveRef={leaveRef}

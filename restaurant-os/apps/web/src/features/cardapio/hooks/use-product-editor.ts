@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { Product } from "../../../lib/api";
+import { linkedIds } from "../model/grupos";
 import {
   draftKey,
   draftOf,
@@ -25,7 +27,23 @@ export function useProductEditor(
   const [productId, setProductId] = useState<string | null>(target.productId);
   const [draft, setDraft] = useState<ProductDraft>(() => draftOf(target.values, options));
   const [orig, setOrig] = useState(() => draftKey(draft));
-  const dirty = useMemo(() => draftKey(draft) !== orig, [draft, orig]);
+  const fieldsDirty = useMemo(() => draftKey(draft) !== orig, [draft, orig]);
+  // Os grupos ligados, em ordem: comecam pela lista do produto e trocam pela
+  // lista ordenada do servidor quando ela chega (se ninguem mexeu ainda).
+  const [groups, setGroupsState] = useState<string[]>(() => linkedIds(target.values?.modifierGroups ?? []));
+  const [origGroups, setOrigGroups] = useState(() => groups.join("|"));
+  const touched = useRef(false);
+  const groupsDirty = groups.join("|") !== origGroups;
+  const dirty = fieldsDirty || groupsDirty;
+  const initGroups = useCallback((ids: string[]) => {
+    if (touched.current) return;
+    setGroupsState(ids);
+    setOrigGroups(ids.join("|"));
+  }, []);
+  const setGroups = useCallback((ids: string[]) => {
+    touched.current = true;
+    setGroupsState(ids);
+  }, []);
 
   const set = useCallback(<K extends keyof ProductDraft>(field: K, value: ProductDraft[K]) => {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -41,8 +59,24 @@ export function useProductEditor(
   const reset = useCallback(() => {
     const fresh = draftOf(source, { initialCategoryId, defaultStationId });
     setDraft(fresh);
-    if (productId) setOrig(draftKey(fresh));
-  }, [source, productId, initialCategoryId, defaultStationId]);
+    if (productId) {
+      setOrig(draftKey(fresh));
+      setGroupsState(origGroups ? origGroups.split("|") : []);
+    }
+  }, [source, productId, initialCategoryId, defaultStationId, origGroups]);
+
+  /** Depois de gravar uma parte: o que o servidor ja tem deixa de contar como mudanca. */
+  const markSaved = useCallback(
+    (saved: { fields: boolean; groups: boolean; product: Product | null }) => {
+      if (saved.product) {
+        setProductId(saved.product.id);
+        setSource(saved.product);
+      }
+      if (saved.fields) setOrig(draftKey(draft));
+      if (saved.groups) setOrigGroups(groups.join("|"));
+    },
+    [draft, groups],
+  );
 
   const duplicate = useCallback(
     (copyName: string) => {
@@ -52,11 +86,28 @@ export function useProductEditor(
       setProductId(null);
       setDraft(draftOf(values));
       setOrig("");
+      setOrigGroups("");
     },
     [source],
   );
 
-  return { source, productId, draft, dirty, set, patch, update, reset, duplicate };
+  return {
+    source,
+    productId,
+    draft,
+    dirty,
+    fieldsDirty,
+    groups,
+    groupsDirty,
+    set,
+    patch,
+    update,
+    reset,
+    duplicate,
+    initGroups,
+    setGroups,
+    markSaved,
+  };
 }
 
 export type ProductEditor = ReturnType<typeof useProductEditor>;
