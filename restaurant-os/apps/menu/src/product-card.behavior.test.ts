@@ -202,3 +202,20 @@ test("favoritar nao aninha botoes e nao remove o caminho para adicionar", () => 
   assert.match(html, /class="shop-card__save" aria-pressed="true"/);
   assert.ok(html.includes("shop-card__add"));
 });
+
+test("preco de antes riscado, Economize e Mais pedido moram DENTRO do alvo, e a frase sai da descricao", () => {
+  const html = render({ item: { ...(item as object), priceCents: 6990, priceFromCents: 6990, popular: true, description: "Duas pizzas. De R$ 89,90 por R$ 69,90!" } });
+  const hit = hitRegion(html);
+  assert.match(hit, /<s class="shop-card__was">[^<]*<span class="shop-sr">Antes <\/span>R\$\s89,90<\/s>/);
+  assert.match(hit, /class="shop-card__economy">Economize R\$\s20,00</);
+  assert.match(hit, /22% OFF/);
+  assert.match(hit, /Mais pedido/);
+  assert.match(hit, /class="shop-card__desc">Duas pizzas\.</);
+  assert.doesNotMatch(html, /De R\$ 89,90/);
+});
+
+test("o selo NOVO obedece a tela: com metade do cardapio nova ele cala", () => {
+  const fresh = { ...(item as object), isNew: true };
+  assert.match(render({ item: fresh }), />Novo</);
+  assert.doesNotMatch(render({ item: fresh, showNew: false }), />Novo</);
+});

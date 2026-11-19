@@ -16,7 +16,7 @@
   .shop-co--v5 .shop-co__main { counter-reset: shop-co-block; }
   .shop-co--v5:not([data-checkout-step]) .shop-checkout-receive .shop-co__blocktitle::before,
   .shop-co--v5:not([data-checkout-step]) .shop-checkout-payment > .shop-co__blocktitle::before,
-  .shop-co--v5:not([data-checkout-step]) #checkout-contact-title::before { counter-increment: shop-co-block; content: counter(shop-co-block); display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; margin-inline-end: .625rem; border-radius: .5625rem; background: var(--store-ink-surface); color: var(--store-ink-on); font-size: var(--store-text-label); }
+  .shop-co--v5:not([data-checkout-step]) #checkout-who-title::before { counter-increment: shop-co-block; content: counter(shop-co-block); display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; margin-inline-end: .625rem; border-radius: .5625rem; background: var(--store-ink-surface); color: var(--store-ink-on); font-size: var(--store-text-label); }
   .shop-co--v5 .shop-co__head { padding-block: .875rem; flex-wrap: wrap; }
   .shop-co--v5 .shop-co__head > div { min-width: 0; flex: 1 1 12rem; }
   .shop-co--v5 .shop-co__grid,
@@ -32,9 +32,16 @@
   .shop-checkout-steps__bar { display: block; height: .3125rem; width: 100%; border-radius: 1rem; background: var(--ros-border); }
   .shop-checkout-steps .is-reached .shop-checkout-steps__bar { background: var(--store-brand); }
   .shop-checkout-steps .is-reached button { color: var(--store-text); }
-  .shop-checkout-pickup { display: flex; align-items: center; gap: .75rem; padding: .875rem; border-radius: 1rem; margin-block-start: .875rem; background: var(--store-bg); flex-wrap: wrap; }
-  .shop-checkout-pickup svg { width: var(--store-icon-lg); height: var(--store-icon-lg); flex: none; color: var(--store-brand); }
-  .shop-checkout-pickup div { min-width: 0; flex: 1 1 7rem; }
+  /* Sem quadro (prototipo v7): o endereco em negrito e "Fica pronto em X-Y min. Sem taxa." embaixo. */
+  .shop-checkout-pickup { display: flex; align-items: flex-start; gap: .5rem; margin-block-start: .75rem; flex-wrap: wrap; }
+  .shop-checkout-receive:has(> .shop-checkout-pickup) .shop-fulfillment > .shop-field__hint { display: none; }
+  /* Com o endereco ja cotado (mapa na tela) a frase generica da entrega sai: a taxa e o prazo ja estao escritos. */
+  .shop-checkout-receive:has(.shop-mapc) .shop-fulfillment > .shop-field__hint { display: none; }
+  .shop-checkout-pickup svg { width: 1.125rem; height: 1.125rem; margin-top: .1875rem; flex: none; color: var(--store-text-muted); }
+  .shop-checkout-pickup strong { font-size: var(--store-text-support); }
+  /* O endereco ocupa a linha inteira (o "751" nao sobra sozinho); "Rota" desce, alinhado ao texto. */
+  .shop-checkout-pickup div { min-width: 0; flex: 1 1 calc(100% - 1.625rem); }
+  .shop-checkout-pickup > a { margin-inline-start: 1.25rem; margin-block-start: -.5rem; }
   .shop-checkout-pickup p { margin: .125rem 0 0; overflow-wrap: anywhere; color: var(--store-text-muted); font-size: var(--store-text-support); }
   .shop-checkout-pickup a { display: grid; place-items: center; padding: .375rem; min-height: var(--store-target-block); min-width: var(--store-target-block); font-size: var(--store-text-support); font-weight: 800; color: var(--store-brand-strong); }
   .shop-checkout-review__row { display: flex; align-items: center; gap: .75rem; padding-block: .8125rem; border-block-end: 1px solid var(--ros-border); }
@@ -180,4 +187,43 @@
   .shop-cardpay--v5 .shop-cardpay__preview-cvc strong { position: relative; isolation: isolate; background: #f3ede4; }
   .shop-cardpay--v5 .shop-cardpay__preview-cvc strong::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: repeating-linear-gradient(45deg,#f3ede4,#f3ede4 7px,#e7dfd2 7px,#e7dfd2 14px); }
   @media (prefers-reduced-motion: no-preference) { .shop-cardpay[data-card-page="true"] .shop-cardpay__preview { animation: shop-title-in var(--store-dur-hero) var(--store-ease-spring) both; } .shop-cardpay__confirmed { animation: shop-title-in var(--store-dur-standard) var(--store-ease-enter) both; } }
+
+  /*
+   * LOJA 2.0 · FECHAMENTO EM 3 BLOCOS (prototipo v6, 17/11/2026): Como
+   * receber (com o endereco dentro) · Quem vai receber · Como voce vai pagar,
+   * e o resumo com o total fechando a pagina. O numero do bloco continua
+   * vindo do contador acima; o resumo nao conta (nao e uma pergunta).
+   */
+  .shop-checkout-address { display: grid; gap: .5rem; margin-block-start: .875rem; }
+  .shop-co--v5 .shop-checkout-receive,
+  .shop-co--v5 .shop-checkout-who,
+  .shop-co--v5 .shop-checkout-payment,
+  .shop-co--v5 .shop-checkout-summary { animation: shop-v6-rise var(--store-dur-enter) var(--store-ease-enter) both; }
+  .shop-co--v5 .shop-checkout-who { animation-delay: 40ms; }
+  .shop-co--v5 .shop-checkout-payment { animation-delay: 80ms; }
+  .shop-co--v5 .shop-checkout-summary { animation-delay: 120ms; }
+  .shop-co--v5 .shop-checkout-who > .shop-co__blocktitle,
+  .shop-co--v5 .shop-checkout-summary > .shop-co__blocktitle { display: flex; align-items: center; margin-block-end: .75rem; }
+  .shop-co__phoneok { color: var(--store-success); font-weight: 700; }
+  .shop-co__changecap { margin: .625rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.35; }
+  .shop-co--v5 .shop-checkout-address .shop-saved-addresses { margin: 0; }
+  /* O mapinha do prototipo v6 (AddressSheet.MapCard): ruas em CSS, o pino cai no centro. */
+  .shop-ckaddr { display: grid; gap: .5rem; }
+  .shop-mapc { position: relative; height: 6.875rem; overflow: hidden; border-radius: 1rem; background: linear-gradient(90deg, transparent 47%, var(--store-surface) 47% 53%, transparent 53%) 0 0 / 4.75rem 4.75rem, linear-gradient(0deg, transparent 45%, var(--store-surface) 45% 55%, transparent 55%) 0 0 / 6rem 4rem, radial-gradient(circle at 70% 30%, var(--store-success-soft) 0 18%, transparent 19%), var(--store-chip); }
+  .shop-mapc__pin { position: absolute; left: 50%; top: 50%; display: grid; transform: translate(-50%, -100%); animation: shop-mapc-pin var(--store-dur-hero) var(--store-ease-spring) both; }
+  .shop-mapc__pin > .shop-icon { width: 2.5rem; height: 2.5rem; color: var(--store-brand-strong); filter: drop-shadow(0 .25rem .375rem rgba(28, 25, 23, .25)); }
+  .shop-mapc__pin path:first-child { fill: var(--store-brand); }
+  .shop-mapc__pin path:last-child { fill: var(--store-surface); }
+  .shop-mapc > small { position: absolute; left: .625rem; bottom: .5rem; padding: .1875rem .5625rem; border-radius: .625rem; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-label); font-weight: 800; }
+  @keyframes shop-mapc-pin { from { transform: translate(-50%, -200%); opacity: 0; } }
+  /* O prazo embaixo de Retirada e Entrega (prototipo v6). */
+  .shop-choice__detail { display: block; margin-top: .0625rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; line-height: 1.15; }
+
+  /* FIDELIDADE POR IMAGEM (19/11/2026): o fechamento como no prototipo. */
+  /* "Como receber" ja respondido aparece com o visto verde (sem endereco de entrega, continua o numero). */
+  .shop-co--v5:not([data-checkout-step]) .shop-checkout-receive:not(:has(.shop-adask)) .shop-co__blocktitle::before { content: "✓"; background: var(--store-success-fill); color: var(--store-success-onfill); }
+  /* O troco depois das formas de pagamento, sem caixa, com "Troco para" em texto comum. */
+  .shop-co--v5 .shop-pay__expand:has(.shop-change__choice--notes) { order: 99; padding: 0; background: none; }
+  .shop-co--v5 .shop-change:has(.shop-change__choice--notes) { margin-block-start: .25rem; }
+  .shop-co--v5 .shop-change:has(.shop-change__choice--notes) > legend { color: var(--store-text); font-size: var(--store-text-label); font-weight: 800; letter-spacing: 0; text-transform: none; }
 }

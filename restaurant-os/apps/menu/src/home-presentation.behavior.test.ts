@@ -103,6 +103,10 @@ test('table picked but not found hides the "read the QR" note; a table still loa
 test('home status distinguishes confirmed closure from unknown/stale and keeps branch ETA and real rating', async () => {
   const screen = await mount(StoreStatusChips, { store, availability: closed, fulfillment: 'DELIVERY' });
   try {
+    // v7 (19/11/2026): fechada HOJE, a etiqueta diz quando abre ("Fechado · abre 11h"); a proxima
+    // abertura do fixture e as 11:00 de hoje ou de amanha, conforme a hora em que o teste roda.
+    assert.match(screen.element.querySelector('.shop-homechip.is-closed')?.textContent ?? '', /^Fechado(?: · abre 11h)?$/);
+    await screen.render({ store, availability: { ...closed, nextOpenAt: null }, fulfillment: 'DELIVERY' });
     assert.equal(screen.element.querySelector('.shop-homechip.is-closed')?.textContent, 'Fechado');
     assert.match(screen.element.querySelector('.shop-homechip--time')!.textContent!, /35–55 min/);
     assert.equal(screen.element.querySelector('.shop-homechip--rating')?.textContent, '4,7');

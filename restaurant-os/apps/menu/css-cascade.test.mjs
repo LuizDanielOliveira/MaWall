@@ -72,6 +72,10 @@ const LAYER_OF = {
    */
   "shop-app.css": "screens",
   "shop-catalog.css": "screens",
+  // Loja pública 2.0: início (main.tsx), pizza (PizzaStage) e produto por etapas (ProductScreen)
+  "shop-home-v6.css": "screens",
+  "shop-pizza-v6.css": "screens",
+  "shop-product-v6.css": "screens",
   "shop-account.css": "screens",
   "shop-order.css": "screens",
   "shop-checkout-v5.css": "screens",
@@ -206,14 +210,14 @@ test("main.tsx importa shop-tokens.css antes de qualquer outra folha", () => {
     "a ordem das camadas e fixada pela primeira mencao: tokens tem de vir primeiro",
   );
   for (const sheet of sheets) {
-    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer", "shop-approval-motion.css": "PaymentApproved", "shop-loyalty-teaser.css": "LoyaltyTeaser", "shop-checkout-privacy.css": "PrivacyNotice", "shop-coupon-refusal.css": "CouponRefusalNotice", "shop-privacy-notice.css": "PrivacyNotice" }[sheet];
+    const componentOwner = { "shop-club-visual.css": "ClubArtwork", "shop-payment-card.css": "PaymentBrand", "shop-bank-confirmation.css": "BankConfirmation", "shop-wallet.css": "AccountWallet", "shop-account-address.css": "AccountAddressManager", "shop-address-choices.css": "SavedAddressChoices", "shop-loyalty-account.css": "AccountLoyalty", "shop-stories.css": "StoryViewer", "shop-approval-motion.css": "PaymentApproved", "shop-loyalty-teaser.css": "LoyaltyTeaser", "shop-checkout-privacy.css": "PrivacyNotice", "shop-coupon-refusal.css": "CouponRefusalNotice", "shop-privacy-notice.css": "PrivacyNotice", "shop-pizza-v6.css": "PizzaStage" }[sheet];
     if (componentOwner) {
       const source = readFileSync(join(SRC, 'components/' + componentOwner + '.tsx'), 'utf8');
       assert.ok(source.includes('../' + sheet), sheet + ' must be imported by its component');
       assert.equal(imports.includes(sheet), false, sheet + ' belongs to its lazy component');
       continue;
     }
-    const lazyOwner = { "shop-address.css": "AddressStep", "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen" }[sheet];
+    const lazyOwner = { "shop-address.css": "AddressStep", "shop-checkout-v5.css": "CheckoutScreen", "shop-coupons.css": "CouponsScreen", "shop-orders.css": "OrdersScreen", "shop-table.css": "TableCheckoutScreen", "shop-product-v6.css": "ProductScreen" }[sheet];
     if (lazyOwner) {
       // This screen is loaded on demand. The token layer order is already fixed
       // by main; requiring its CSS in the entry would charge every visitor.
@@ -283,6 +287,9 @@ const IMPORTANT_BUDGET = {
   // dentro de `screens` inverteria a ordem das camadas contra `a11y`.
   "shop-app.css": 0,
   "shop-catalog.css": 0,
+  "shop-home-v6.css": 0,
+  "shop-pizza-v6.css": 0,
+  "shop-product-v6.css": 0,
   "shop-account.css": 0,
   "shop-order.css": 0,
   "shop-checkout-v5.css": 0,
@@ -401,14 +408,15 @@ function pxAt(expression, tokens, viewportWidth, seen = new Set()) {
   return total;
 }
 
-test("a escala tem cinco degraus e mede 32/24/18/16/15 em 390px", () => {
+// 18/11/2026: a escala passou a ser a do prototipo v6 aprovado (era 32/24/18/16/15).
+test("a escala tem cinco degraus e mede 30/20/17/16/14 em 390px", () => {
   const tokens = textTokens();
   const steps = [
-    ["--store-text-display", 32],
-    ["--store-text-title", 24],
-    ["--store-text-item", 18],
+    ["--store-text-display", 30],
+    ["--store-text-title", 20],
+    ["--store-text-item", 17],
     ["--store-text-body", 16],
-    ["--store-text-support", 15],
+    ["--store-text-support", 14],
   ];
   let previous = Number.POSITIVE_INFINITY;
   for (const [token, expected] of steps) {
@@ -743,4 +751,32 @@ test("o CSS construido declara a ordem das camadas antes de qualquer camada", (c
     `a ordem efetiva das camadas no bundle de entrada e ${firstMentions.join(" < ")} — ` +
       "quem aparece antes da declaracao rebaixa a propria camada",
   );
+});
+
+/*
+ * TODA REGRA `:hover` DENTRO DE `@media (hover: hover) and (pointer: fine)`.
+ * Regra 5 do dono (docs/mockups/loja-publica-2/IMPLEMENTACAO.md): no iPhone o
+ * 1o toque aplica o `:hover` solto e so o 2o clica — o cartao que "so abre com
+ * 2 toques". Guarda as folhas da loja 2.0 que tinham `:hover` solto.
+ */
+test("nenhum :hover solto nas folhas da loja 2.0", () => {
+  const loose = [];
+  for (const file of ["shop-v2.css", "shop-paridade.css", "shop-coupon-refusal.css"]) {
+    const css = readFileSync(join(SRC, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const stack = [];
+    let start = 0;
+    for (let index = 0; index < css.length; index += 1) {
+      const char = css[index];
+      if (char === "{") {
+        stack.push(css.slice(start, index).trim());
+        start = index + 1;
+      } else if (char === "}") {
+        const prelude = stack.pop() ?? "";
+        const guarded = stack.some((open) => open.startsWith("@media") && open.includes("(hover: hover) and (pointer: fine)"));
+        if (!prelude.startsWith("@") && prelude.includes(":hover") && !guarded) loose.push(`${file}: ${prelude}`);
+        start = index + 1;
+      } else if (char === ";") start = index + 1;
+    }
+  }
+  assert.deepEqual(loose, [], "regra :hover fora de @media (hover: hover) and (pointer: fine)");
 });

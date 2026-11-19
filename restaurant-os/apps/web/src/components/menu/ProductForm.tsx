@@ -111,6 +111,7 @@ function ProductFormEditor({
     tagDraft: "",
     builderKind: product?.builderKind ?? "NONE",
     price: moneyInputValue(product?.priceCents ?? 0),
+    compareAt: product?.compareAtCents ? moneyInputValue(product.compareAtCents) : "",
     cost: moneyInputValue(product?.costCents ?? 0),
     prepTime: product?.preparationTimeMinutes == null ? "" : String(product.preparationTimeMinutes),
     imageUrl: product?.imageUrl ?? "",
@@ -120,7 +121,7 @@ function ProductFormEditor({
     isActive: product?.isActive ?? true,
     isAvailable: product?.isAvailable ?? true,
   }), draft, onDraftChange);
-  const { name, description, categoryId, stationId, type, sku, tags, tagDraft, builderKind, price, cost, prepTime, imageUrl, galleryImageUrls, galleryDraft, videoUrl, isActive, isAvailable } = fields;
+  const { name, description, categoryId, stationId, type, sku, tags, tagDraft, builderKind, price, compareAt = "", cost, prepTime, imageUrl, galleryImageUrls, galleryDraft, videoUrl, isActive, isAvailable } = fields;
   const setName = setter("name");
   const setDescription = setter("description");
   const setCategoryId = setter("categoryId");
@@ -141,6 +142,7 @@ function ProductFormEditor({
   const setBuilderKind = setter("builderKind");
   const setPrice = setter("price");
   const setCost = setter("cost");
+  const setCompareAt = setter("compareAt");
   const setPrepTime = setter("prepTime");
   const setImageUrl = setter("imageUrl");
   const setGalleryImageUrls = setter("galleryImageUrls");
@@ -210,6 +212,21 @@ function ProductFormEditor({
     const priceCents = parsedPrice.cents;
     const costCents = parsedCost.cents;
 
+    // Preco de antes: vazio (ou zero) limpa; preenchido, precisa ser maior que
+    // o preco de venda, a mesma regra que o servidor aplica ao gravar.
+    const parsedCompareAt = compareAt.trim() ? parseMenuMoney(compareAt) : null;
+    if (parsedCompareAt && !parsedCompareAt.ok) {
+      setSection("data");
+      setError(t(moneyInputErrorKey(parsedCompareAt.code)));
+      return;
+    }
+    const compareAtCents = parsedCompareAt?.ok && parsedCompareAt.cents > 0 ? parsedCompareAt.cents : null;
+    if (compareAtCents !== null && compareAtCents <= priceCents) {
+      setSection("data");
+      setError(t("menu.productForm.errors.compareAtNotAbove"));
+      return;
+    }
+
     if (
       preparationTimeMinutes === null ||
       !Number.isInteger(preparationTimeMinutes) ||
@@ -256,6 +273,11 @@ function ProductFormEditor({
       type,
       sku: sku.trim() || null,
       priceCents,
+      // API anterior recusa campo desconhecido: so manda o que ela expos, ou um
+      // valor que o dono acabou de digitar.
+      ...(compareAtCents !== null || product?.compareAtCents !== undefined
+        ? { compareAtCents }
+        : {}),
       costCents,
       preparationTimeMinutes,
       imageUrl: imageUrl.trim() || null,
@@ -405,6 +427,18 @@ function ProductFormEditor({
             placeholder={moneyInputValue(0)}
             aria-invalid={!parseMenuMoney(price).ok}
           />
+        </label>
+
+        <label>
+          {t("menu.productForm.compareAt")}
+          <input
+            value={compareAt}
+            onChange={(event) => setCompareAt(event.target.value.slice(0, 128))}
+            inputMode="decimal"
+            placeholder={moneyInputValue(0)}
+            aria-invalid={Boolean(compareAt.trim()) && !parseMenuMoney(compareAt).ok}
+          />
+          <small>{t("menu.productForm.compareAtHint")}</small>
         </label>
 
         <label>

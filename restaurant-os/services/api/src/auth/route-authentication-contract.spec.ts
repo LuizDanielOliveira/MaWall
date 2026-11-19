@@ -141,6 +141,18 @@ const EXPECTED_PUBLIC_ROUTES = [
   'GET /public/v1/s/:storeSlug/branches',
   'GET /public/v1/s/:storeSlug/coupons',
   'GET /public/v1/s/:storeSlug/table/:tableToken',
+  // O MEIO A MEIO A DOIS (loja publica 2.0, prototipo v7, 19/11/2026,
+  // `half-invite.controller.ts`). A pessoa A cria um convite com a primeira
+  // metade, B abre o link e escolhe a segunda, e o celular de A pergunta. A
+  // autorizacao e a posse de um codigo aleatorio de 8 letras que vive 30
+  // minutos no Redis, com a chave presa a tenant e filial da loja resolvida
+  // pelo `PublicStoreGuard`; inexistente, vencido, malformado e de outra loja
+  // dao o mesmo 404. Nao toca o banco, nao cria pedido nem preco: guarda so
+  // ids do catalogo. Teto por IP de 10 criacoes e 20 respostas por 10 minutos
+  // (ambos falham fechado) e 120 leituras por minuto.
+  'POST /public/v1/s/:storeSlug/half-invites',
+  'GET /public/v1/s/:storeSlug/half-invites/:code',
+  'PUT /public/v1/s/:storeSlug/half-invites/:code',
   // Telemetria anônima da loja — a rota por onde um erro no celular do cliente
   // finalmente sai do console dele. Ela NÃO lê nem grava dado de domínio e não
   // devolve corpo (204): o que entra é vocabulário fechado e campos presos por

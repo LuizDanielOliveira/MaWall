@@ -29,6 +29,11 @@ export function productNameParts(name: string): ProductNameParts {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/ -$/, '')
+    // Prototipo v6 (18/11/2026): o preco que o cadastro escreve no fim do nome
+    // ("... por R$69,90", "... por 84,90") sai — o cartao ja mostra o preco, com
+    // o de antes riscado — e "1Pizza" ganha o espaco que faltou na digitacao.
+    .replace(/\s+(?:por|a)\s+(?:apenas\s+|s[oó]\s+)?(?:R\$\s?)?\d[\d.]*(?:,\d{2})?\s*$/i, '')
+    .replace(/(\d)(?=[A-ZÀ-Ú][a-zà-ú])/g, '$1 ')
     .split(' - ');
   const detail = rest.join(' - ');
   return { main: bindName(main), detail: detail ? bindName(detail) : null };

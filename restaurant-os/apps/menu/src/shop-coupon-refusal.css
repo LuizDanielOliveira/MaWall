@@ -95,7 +95,9 @@
     text-underline-offset: .2em;
     cursor: pointer;
   }
-  .shop-coupon-refusal__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--store-warning) 14%, transparent); }
+  @media (hover: hover) and (pointer: fine) {
+    .shop-coupon-refusal__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--store-warning) 14%, transparent); }
+  }
   .shop-coupon-refusal__remove:focus-visible,
   .shop-coupon-refusal__fix:focus-visible { outline: 2px solid var(--store-brand-ring); outline-offset: 2px; }
   /* A acao do envio recusado ganha a linha inteira do cartao (M1): na coluna
@@ -130,7 +132,9 @@
     color: var(--store-text);
   }
   .shop-coupon-refusal.is-pending .shop-coupon-refusal__head code { text-decoration: none; }
-  .shop-coupon-refusal.is-pending .shop-coupon-refusal__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--store-text) 8%, transparent); }
+  @media (hover: hover) and (pointer: fine) {
+    .shop-coupon-refusal.is-pending .shop-coupon-refusal__remove:hover:not(:disabled) { background: color-mix(in srgb, var(--store-text) 8%, transparent); }
+  }
   .shop-coupon-refusal__retry {
     min-block-size: 2.75rem;
     margin-block-start: .5rem;

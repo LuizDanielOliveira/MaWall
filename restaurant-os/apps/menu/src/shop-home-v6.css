@@ -1,0 +1,246 @@
+/*
+ * O INICIO DA LOJA PUBLICA 2.0 (grupo A, 17/11/2026).
+ *
+ * Prototipo aprovado pelo dono (v6, docs/mockups/loja-publica-2) e lei
+ * visual: capa com "N cardapios" e lupa, cartao de receber com a linha de
+ * confianca, faixa "Presente da casa", preco de antes riscado, trilho de
+ * sabores, "Oi de novo" + Repetir, folha das marcas e a busca por ingrediente.
+ *
+ * Regras da casa que esta folha cumpre: camada `screens`; `font-size` so por
+ * papel (`var(--store-text-*)`, piso de 14 px); zero `!important`; movimento
+ * so com `--store-dur-*` e `--store-ease*` (o invariante de movimento reduzido
+ * da camada a11y vale aqui sem contorno); entradas so MOVEM, nunca apagam
+ * (LCP); `:hover` so dentro de `(hover: hover) and (pointer: fine)` — no
+ * iPhone o 1o toque aplicava o :hover e so o 2o abria o cartao; texto sobre
+ * cor nunca com gradiente em ANCESTRAL (a sonda de contraste do gate le o
+ * fundo solido; o brilho mora num pseudo-elemento irmao do texto).
+ */
+@layer screens {
+  /* ── capa: "N cardapios" ao lado da lupa ─────────────────────────────── */
+  .shop-hero-btns { display: inline-flex; align-items: center; gap: .5rem; margin-left: auto; }
+  .shop-hero-swap, .shop-hero-glass { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-height: 2.75rem; border: 0; border-radius: var(--store-radius-pill); background: var(--store-hero-a); color: var(--store-hero-on); box-shadow: none; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; touch-action: manipulation; transition: transform var(--store-dur-micro) var(--store-ease); }
+  .shop-hero-swap { padding: 0 .875rem; }
+  .shop-hero-glass { width: 2.75rem; padding: 0; }
+  .shop-hero-glass svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .shop-hero-swap .shop-icon { width: 1rem; height: 1rem; }
+  .shop-hero-swap:active, .shop-hero-glass:active { transform: scale(.94); }
+  .shop-homehero--promo .shop-hero-swap, .shop-homehero--promo .shop-hero-glass { background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
+
+  /* ── cartao de receber: a linha de confianca ─────────────────────────── */
+  .shop-trust { display: flex; align-items: center; gap: .5rem; margin: .5rem .5rem 0; padding-top: .5rem; border-top: 1px dashed var(--store-border); color: var(--store-success); font-size: var(--store-text-label); font-weight: 700; line-height: 1.3; }
+  .shop-trust .shop-icon { flex: none; width: 1rem; height: 1rem; }
+  .shop-homehero__side .shop-trust { margin-inline: 0; }
+
+  /* ── "Presente da casa": o cartao nao muda de tamanho ao tocar ───────── */
+  .shop-gift { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr) 4.75rem; gap: .625rem; align-items: center; margin: .75rem 1rem 0; padding: .625rem .625rem .625rem .875rem; border-radius: var(--store-radius-lg); background: var(--store-brand); color: var(--store-brand-contrast); box-shadow: var(--store-shadow-md); animation: shop-v6-rise var(--store-dur-hero) var(--store-ease-enter) both; }
+  .shop-gift::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(115deg, color-mix(in srgb, var(--store-brand-strong) 70%, #000), transparent 75%); }
+  .shop-gift::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, #fff 22%, transparent) 45%, transparent 60%); transform: translateX(-100%); animation: shop-v6-shine calc(var(--store-dur-hero) * 10) var(--store-ease) calc(var(--store-dur-hero) * 3) infinite; }
+  .shop-gift__big { display: grid; justify-items: center; font-family: var(--store-font-display); font-size: var(--store-text-title); font-weight: 700; line-height: 1; letter-spacing: var(--store-track-tight); white-space: nowrap; }
+  .shop-gift__big small { margin-top: .125rem; font-size: var(--store-text-label); letter-spacing: .08em; }
+  .shop-gift__text { min-width: 0; font-size: var(--store-text-label); line-height: 1.3; }
+  .shop-gift__text > * { display: block; white-space: nowrap; }
+  .shop-gift__text strong { font-size: var(--store-text-support); }
+  .shop-gift__take { display: grid; width: 4.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--store-radius-pill); background: var(--store-surface); color: var(--store-brand-strong); box-shadow: none; font-size: var(--store-text-label); font-weight: 800; touch-action: manipulation; transition: background var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease); }
+  .shop-gift__label { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: .25rem; white-space: nowrap; }
+  /* "a partir de" e o preco em 2 linhas IGUAIS em todo cartao do trilho (regra da harmonia). */
+  .shop-flc__from { display: grid; gap: .0625rem; text-align: center; line-height: 1.2; }
+  .shop-flc__from b { color: var(--ros-ink); font-family: var(--store-font-display); font-size: var(--store-text-support); font-weight: 700; white-space: nowrap; }
+  .shop-gift__label .shop-icon { width: 1rem; height: 1rem; }
+  .shop-gift__label.is-done, .shop-gift.is-on .shop-gift__label:not(.is-done) { visibility: hidden; }
+  .shop-gift.is-on .shop-gift__label.is-done { visibility: visible; animation: shop-v6-pop var(--store-dur-hero) var(--store-ease-spring) both; }
+  .shop-gift.is-on .shop-gift__take { background: var(--store-success-fill); color: var(--store-success-onfill); }
+
+  /* ── cartao de produto: inteiro tocavel, preco de antes, "Mais pedido" ── */
+  .shop-card__price { flex-wrap: wrap; row-gap: .25rem; }
+  .shop-card__was { color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; text-decoration-color: var(--store-danger); }
+  .shop-card__economy { padding: .125rem .5rem; border-radius: var(--store-radius-pill); background: var(--store-success-soft); color: var(--store-success); font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; }
+  .shop-card__tags > .is-hot { display: inline-flex; align-items: center; gap: .1875rem; }
+  .shop-card__tags > .is-hot .shop-icon { width: .875rem; height: .875rem; }
+
+  /* ── trilho de sabores ───────────────────────────────────────────────── */
+  .shop-flrail { display: flex; gap: .75rem; margin: .25rem -1rem 0; padding: .375rem 1rem .75rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 1rem; scrollbar-width: none; }
+  .shop-flrail::-webkit-scrollbar { display: none; }
+  .shop-flrail__cell { flex: none; display: flex; scroll-snap-align: start; }
+  .shop-flc { display: flex; flex-direction: column; align-items: center; gap: .1875rem; width: 8.5rem; padding: .75rem .5rem; border: 0; border-radius: var(--store-radius-lg); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); text-align: center; touch-action: manipulation; transition: transform var(--store-dur-micro) var(--store-ease); animation: shop-v6-rise var(--store-dur-enter) var(--store-ease-enter) both; animation-delay: calc(var(--i, 0) * var(--store-dur-micro) / 3); }
+  .shop-flc:active { transform: scale(.96); }
+  .shop-flc > strong { font-size: var(--store-text-label); line-height: 1.15; overflow-wrap: anywhere; }
+  .shop-flc > span:not(.shop-flavor-photo, .shop-flc__count) { color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.2; text-wrap: balance; }
+  .shop-flc .shop-flavor-photo { width: 5.25rem; height: 5.25rem; margin-bottom: .375rem; transition: transform var(--store-dur-enter) var(--store-ease-spring); }
+  .shop-flc:active .shop-flavor-photo { transform: rotate(-14deg); }
+  .shop-flc.is-all { justify-content: center; background: var(--store-text); color: var(--store-bg); }
+  .shop-flc.is-all > span:not(.shop-flc__count) { color: color-mix(in srgb, var(--store-bg) 78%, transparent); }
+  .shop-flc__count { display: grid; place-items: center; width: 5.25rem; height: 5.25rem; margin-bottom: .375rem; border-radius: 50%; background: var(--store-brand); color: var(--store-brand-contrast); font-family: var(--store-font-display); font-size: var(--store-text-title); font-weight: 700; }
+  .shop-flavor-photo { display: grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--store-text) 45%, transparent); }
+  .shop-flavor-photo.is-fallback { background: hsl(var(--h, 20) 55% 86%); color: var(--store-brand-strong); font-family: var(--store-font-display); font-size: var(--store-text-label); font-weight: 700; }
+
+  /* ── "Oi de novo" + Repetir ──────────────────────────────────────────── */
+  .shop-home-recent:has(.shop-again) { margin: .75rem 1rem 0; }
+  .shop-again { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .625rem .625rem .625rem .75rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); animation: shop-v6-rise var(--store-dur-hero) var(--store-ease-enter) both; }
+  .shop-again__av { position: relative; overflow: hidden; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--store-brand-soft); box-shadow: 0 0 0 3px var(--store-brand-soft); }
+  .shop-again__av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .shop-again__av.is-half img + img { clip-path: inset(0 0 0 50%); }
+  .shop-again__text { min-width: 0; line-height: 1.25; }
+  .shop-again__text > * { display: block; overflow-wrap: break-word; }
+  .shop-again__text small { color: var(--store-brand-strong); font-size: var(--store-text-label); font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  .shop-again__text strong { font-size: var(--store-text-support); }
+  .shop-again__text > span { color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-again__go { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 2.75rem; padding: .375rem .875rem; border: 0; border-radius: var(--store-radius-md); background: var(--store-brand); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-weight: 800; line-height: 1.15; white-space: nowrap; touch-action: manipulation; transition: transform var(--store-dur-micro) var(--store-ease); }
+  .shop-again__go small { font-size: var(--store-text-label); font-weight: 700; opacity: .85; }
+  .shop-again__go:active { transform: scale(.96); }
+
+  /* ── folha "N cardapios" ─────────────────────────────────────────────── */
+  .shop-brands { display: grid; gap: .625rem; }
+  .shop-brandc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; align-items: center; width: 100%; padding: .625rem .75rem; border: 2px solid transparent; border-radius: var(--store-radius-lg); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); text-align: left; touch-action: manipulation; animation: shop-v6-rise var(--store-dur-enter) var(--store-ease-enter) both; animation-delay: calc(var(--i, 0) * var(--store-dur-micro) / 2); }
+  .shop-brandc.is-here { border-color: var(--store-brand-ring); }
+  .shop-brandc__logo { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; object-fit: cover; }
+  .shop-brandc__logo.is-fallback { background: var(--store-brand-soft); color: var(--store-brand-strong); font-family: var(--store-font-display); font-size: var(--store-text-label); font-weight: 700; }
+  .shop-brandc__copy { min-width: 0; line-height: 1.25; }
+  .shop-brandc__copy > * { display: block; overflow-wrap: break-word; }
+  .shop-brandc__copy strong { font-size: var(--store-text-support); }
+  .shop-brandc__copy span { color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-brandc__copy em { color: var(--store-text-muted); font-size: var(--store-text-label); font-style: normal; font-weight: 800; }
+  .shop-brandc__copy em.is-open, .shop-brandc.is-here em { color: var(--store-success); }
+  .shop-brandc > .shop-icon { width: 1.25rem; height: 1.25rem; color: var(--store-text-muted); }
+
+  /* ── busca: sabor e ingrediente, agrupados, com o trecho em destaque ─── */
+  .shop-search-results { display: grid; gap: 1rem; margin: .75rem 1rem 0; }
+  .shop-band__title { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin: 0 .125rem .5rem; font-family: var(--store-font-display); font-size: var(--store-text-item); }
+  .shop-band__title small { color: var(--store-text-muted); font-family: var(--store-font-ui); font-size: var(--store-text-label); font-weight: 600; }
+  .shop-frs { padding: .125rem .75rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+  .shop-fr { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; gap: .75rem; align-items: center; width: 100%; padding: .5625rem 0; border: 0; border-bottom: 1px solid var(--store-border); border-radius: 0; background: none; color: inherit; box-shadow: none; text-align: left; touch-action: manipulation; }
+  .shop-fr:last-child { border-bottom: 0; }
+  .shop-fr .shop-flavor-photo { width: 3.5rem; height: 3.5rem; transition: transform var(--store-dur-enter) var(--store-ease-spring); }
+  .shop-fr.is-product .shop-flavor-photo { border-radius: var(--store-radius-md); }
+  .shop-fr:active .shop-flavor-photo { transform: scale(.9); }
+  .shop-fr__text { min-width: 0; line-height: 1.25; }
+  .shop-fr__text strong { display: block; font-size: var(--store-text-support); }
+  .shop-fr__text span { display: block; margin-top: .125rem; color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.35; overflow-wrap: break-word; }
+  .shop-fr__price { font-family: var(--store-font-display); font-size: var(--store-text-label); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .shop-fr__price small { font-family: var(--store-font-ui); font-size: var(--store-text-label); font-weight: 600; color: var(--store-text-muted); }
+  .shop-fr:disabled .shop-flavor-photo { filter: grayscale(1); opacity: .5; }
+  .shop-fr:disabled .shop-fr__text, .shop-fr:disabled .shop-fr__price { opacity: .55; }
+  .shop-search-results mark { padding: 0 .0625rem; border-radius: .25rem; background: var(--store-brand-soft); color: var(--store-brand-strong); }
+
+  @media (hover: hover) and (pointer: fine) {
+    .shop-flc:hover, .shop-brandc:hover { box-shadow: var(--store-shadow-md); }
+    .shop-fr:hover:not(:disabled) .shop-flavor-photo { transform: scale(1.04); }
+  }
+
+  @keyframes shop-v6-rise { from { transform: translateY(.75rem); } }
+  @keyframes shop-v6-pop { from { transform: scale(.6); } }
+  @keyframes shop-v6-shine { 0%, 60% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+  /*
+   * FIDELIDADE AO PROTOTIPO v6 (18/11/2026): a capa no celular como no desenho
+   * aprovado — 30 px mais baixa, logo de 72 px a esquerda e, ao lado dele, o nome
+   * em cima e as etiquetas (aberto, tempo) embaixo. Antes as etiquetas ficavam
+   * numa linha propria e a capa crescia.
+   */
+  @media (max-width: 61.98rem) {
+    .shop-homehero.shop-homehero--capa { min-height: 14.5rem; }
+    .shop-homehero--capa .shop-homehero__body { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); column-gap: .875rem; row-gap: .375rem; align-items: center; }
+    .shop-homehero--capa .shop-homehero__identity { display: contents; }
+    .shop-homehero--capa .shop-homehero__identity > .shop-mark { grid-row: 1 / span 2; width: 4.5rem; height: 4.5rem; flex-basis: auto; border: 3px solid var(--store-surface); box-shadow: 0 .375rem 1rem rgba(0, 0, 0, .3); }
+    .shop-homehero--capa .shop-homehero__names { grid-column: 2; align-self: end; }
+    .shop-homehero--capa .shop-homehero__body > .shop-homechips { grid-column: 2; align-self: start; margin-top: 0; }
+    .shop-homehero--capa .shop-homehero__body > :not(.shop-homehero__identity, .shop-homechips) { grid-column: 1 / -1; }
+  }
+
+  /* ============ PROTOTIPO v7 (19/11/2026) ============ */
+  /* "Para quantas pessoas?" (.qtos) */
+  .shop-party { margin: .875rem 1rem 0; padding: .875rem; border-radius: 1.375rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); animation: shop-v6-rise var(--store-dur-enter) var(--store-ease) both; }
+  .shop-party__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .125rem .5rem; }
+  .shop-party__head > strong { font-family: var(--store-font-display); font-size: var(--store-text-item); }
+  .shop-party__head > span { color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-party__chips { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: .375rem; margin-top: .625rem; }
+  .shop-party__chips > button { min-height: var(--store-tap-min, 2.75rem); padding: 0 .25rem; border: 0; border-radius: var(--store-radius-pill); background: var(--store-chip); color: var(--store-text); font: inherit; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: background var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease), transform var(--store-dur-micro) var(--store-ease); }
+  .shop-party__chips > button:active { transform: scale(.96); }
+  .shop-party__chips > button[aria-pressed="true"] { background: var(--store-ink-surface); color: var(--store-ink-on); }
+  .shop-party__plan { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; align-items: center; width: 100%; margin-top: .75rem; padding: .75rem; border: 0; border-radius: 1.125rem; background: var(--store-brand-soft); color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; animation: shop-v6-rise var(--store-dur-enter) var(--store-ease) both; }
+  .shop-party__imgs { position: relative; grid-row: 1 / span 2; width: 4.75rem; height: 3.75rem; }
+  .shop-party__imgs[data-count="3"] { width: 5.75rem; }
+  .shop-party__imgs > img { position: absolute; top: 0; left: calc(var(--j) * 1rem); width: 3.75rem; height: 3.75rem; border: 3px solid var(--store-brand-soft); border-radius: 50%; object-fit: cover; box-shadow: 0 .25rem .625rem -.25rem rgba(60, 40, 10, .35); animation: shop-v6-pop var(--store-dur-hero) var(--store-ease-spring) both; animation-delay: calc(var(--j) * 70ms); }
+  .shop-party__imgs[data-count="1"] > img { left: .5rem; }
+  .shop-party__text { display: grid; gap: .125rem; min-width: 0; }
+  .shop-party__text > strong { font-family: var(--store-font-display); font-size: var(--store-text-body); line-height: 1.2; text-wrap: balance; }
+  .shop-party__text > span { color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-party__text > .shop-party__price { color: var(--store-text); }
+  .shop-party__price > b { font-family: var(--store-font-display); font-size: var(--store-text-item); }
+  .shop-party__price > s { color: var(--store-text-muted); }
+  .shop-party__go { grid-column: 2; display: inline-flex; align-items: center; gap: .25rem; justify-self: start; margin-top: .25rem; color: var(--store-brand-strong); font-size: var(--store-text-label); font-weight: 800; }
+  .shop-party__go > .shop-icon { width: 1rem; height: 1rem; }
+
+  /* "Mais pedidos hoje", numerado (.rank) */
+  .shop-rank { padding: .5rem 1rem .125rem; }
+  .shop-rank__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; margin: .875rem .125rem .125rem; font-family: var(--store-font-display); font-size: var(--store-text-title); letter-spacing: -.015em; }
+  .shop-rank__title > small { color: var(--store-text-muted); font-family: var(--store-font-ui, inherit); font-size: var(--store-text-label); font-weight: 600; letter-spacing: 0; }
+  .shop-rank__sub { margin: 0 .125rem .5rem; color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-rank__list { display: flex; gap: .75rem; margin: 0 -1rem; padding: .25rem 1rem .375rem; overflow-x: auto; list-style: none; scroll-snap-type: x mandatory; scroll-padding-inline: 1rem; scrollbar-width: none; }
+  .shop-rank__list::-webkit-scrollbar { display: none; }
+  .shop-rank__list > li { flex: none; width: 8.25rem; scroll-snap-align: start; animation: shop-v6-rise var(--store-dur-enter) var(--store-ease) both; animation-delay: calc(var(--i) * 50ms); }
+  .shop-rank__card { display: grid; gap: .25rem; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+  .shop-rank__photo { position: relative; display: block; width: 8.25rem; height: 8.25rem; overflow: hidden; border-radius: 1.25rem; background: var(--store-chip); box-shadow: var(--store-shadow-sm); }
+  .shop-rank__photo > img { width: 100%; height: 100%; object-fit: cover; transition: transform var(--store-dur-enter) var(--store-ease-spring); }
+  .shop-rank__card:active .shop-rank__photo > img { transform: scale(.95); }
+  .shop-rank__photo > i { position: absolute; left: .5rem; bottom: .375rem; color: #fff; font-family: var(--store-font-display); font-size: var(--store-text-display); font-style: normal; font-weight: 700; line-height: 1; text-shadow: 0 2px 10px rgba(0, 0, 0, .55), 0 0 1px rgba(0, 0, 0, .6); }
+  .shop-rank__card > strong { font-size: var(--store-text-label); line-height: 1.25; overflow-wrap: break-word; }
+  .shop-rank__price { color: var(--store-text-muted); font-size: var(--store-text-label); }
+  @media (prefers-reduced-motion: reduce) {
+    .shop-party, .shop-party__plan, .shop-party__imgs > img, .shop-rank__list > li { animation: none; }
+  }
+
+  /* "Monte sua pizza" (prototipo v7, .mkp) */
+  .shop-section--make { padding-block: .375rem 0; }
+  .shop-make { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .625rem; align-items: center; width: 100%; padding: 1rem; overflow: hidden; border: 0; border-radius: 1.375rem; background: #1f1b16; color: #fff; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; transition: transform var(--store-dur-micro) var(--store-ease); }
+  .shop-make:active { transform: scale(.985); }
+  .shop-make__text { display: grid; gap: .3125rem; justify-items: start; min-width: 0; }
+  .shop-make__text > strong { font-family: var(--store-font-display); font-size: var(--store-text-title); line-height: 1.1; }
+  .shop-make__text > span { color: rgba(255, 255, 255, .82); font-size: var(--store-text-label); }
+  .shop-make__text > em { display: inline-flex; align-items: center; gap: .375rem; margin-top: .4375rem; padding: .5rem .8125rem; border-radius: var(--store-radius-pill); background: var(--store-brand); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-style: normal; font-weight: 800; }
+  .shop-make__text > em > .shop-icon { width: 1rem; height: 1rem; }
+  .shop-make__spin { position: relative; width: 6.75rem; height: 6.75rem; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 4px rgba(255, 255, 255, .14); animation: shop-make-spin 20s linear infinite; }
+  .shop-make__spin > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+  .shop-make__spin > img + img { clip-path: inset(0 0 0 50%); }
+  .shop-make__spin::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; }
+  @keyframes shop-make-spin { to { transform: rotate(360deg); } }
+
+  /* "Da mesma cozinha" (prototipo v7, .brands) */
+  .shop-kitchen { margin: 1.25rem 1rem 0; padding: 1rem; border-radius: 1.375rem; background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+  .shop-kitchen > h2 { margin: 0; font-family: var(--store-font-display); font-size: var(--store-text-item); }
+  .shop-kitchen > p { margin: .125rem 0 .75rem; color: var(--store-text-muted); font-size: var(--store-text-label); }
+  .shop-kitchen__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .shop-kitchen__row[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+  .shop-kitchen__row[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .shop-kitchen__brand { display: flex; align-items: center; gap: .5rem; min-width: 0; min-height: var(--store-tap-min, 2.75rem); padding: .625rem; border-radius: 1rem; background: var(--store-chip); color: inherit; text-decoration: none; }
+  .shop-kitchen__brand > img, .shop-kitchen__brand > i { flex: none; width: 2.375rem; height: 2.375rem; border-radius: 50%; object-fit: cover; }
+  .shop-kitchen__brand > i { display: grid; place-items: center; background: var(--store-brand-soft); color: var(--store-brand-strong); font-size: var(--store-text-label); font-style: normal; font-weight: 800; }
+  .shop-kitchen__brand > span { display: grid; min-width: 0; }
+  .shop-kitchen__brand strong { font-size: var(--store-text-label); line-height: 1.15; overflow-wrap: break-word; }
+  .shop-kitchen__brand small { color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.2; overflow-wrap: break-word; }
+  @media (prefers-reduced-motion: reduce) { .shop-make__spin { animation: none; } }
+
+  /* FIDELIDADE POR IMAGEM (19/11/2026, tarde): a capa, o cartao de receber e a barra da sacola. */
+  /* A cidade sem contorno; "3 cardapios" e a lupa em vidro (prototipo .glass / .swap). */
+  .shop-homehero--capa .shop-branch-pill > span { padding-inline: .125rem; border-color: transparent; text-shadow: 0 1px .5rem rgba(0, 0, 0, .45); }
+  .shop-homehero--capa .shop-hero-swap, .shop-homehero--capa .shop-hero-glass { background: rgba(255, 255, 255, .22); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); text-shadow: 0 1px .375rem rgba(0, 0, 0, .35); }
+  /* O endereco em tinta forte, como no desenho (antes era cinza). */
+  .shop-app .shop-fulfil-top .shop-fulfillment__note-text { color: var(--store-text); font-weight: 700; }
+  /* "Retire em 20–40 min" embaixo de "Ver sacola". */
+  .shop-app .shop-orderbar__label > small { display: block; font-size: var(--store-text-label); font-weight: 600; line-height: 1.2; opacity: .75; }
+
+  /* A BUSCA COMO TELA (prototipo v7): seta de voltar + campo no topo; a capa e o cartao de receber saem enquanto se busca. */
+  .shop-app:has(.shop-layout.is-searching) .shop-homehero, .shop-app .shop-layout.is-searching .shop-fulfil-top { display: none; }
+  .shop-app .shop-searchbar { display: flex; align-items: flex-start; gap: .75rem; margin: calc(1rem + env(safe-area-inset-top, 0px)) 1rem 0; }
+  .shop-app .shop-searchbar > .shop-search { flex: 1 1 auto; min-width: 0; margin: 0; }
+  .shop-app .shop-searchbar > .shop-catalog__back { flex: none; }
+
+  /* Na busca o preco do sabor e o MENOR (broto): "a partir de" em cima do valor, para nao parecer o preco da grande. */
+  .shop-fr__price { text-align: end; }
+  .shop-fr__price > small { display: block; font-weight: 500; }
+
+  /* AVALIACAO DE 19/11/2026 — 320 px: o nome da loja e o botao de informacoes ficam na mesma linha (o titulo desce um degrau da escala). */
+  @media (max-width: 22.5rem) {
+    .shop-homehero--capa .shop-homehero__title { flex-wrap: nowrap; align-items: center; }
+    .shop-homehero--capa .shop-homehero__title h1 { min-width: 0; font-size: var(--store-text-title); text-align: start; }
+  }
+}

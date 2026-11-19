@@ -200,4 +200,59 @@
     @keyframes shop-order-seal { from { transform: scale(0.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     @keyframes shop-order-check { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
   }
+
+  /* ============ A PIZZA ASSANDO (prototipo v7, .thx / .oven / .tl) ============ */
+  /* O cartao escuro: titulo, "fica pronto as", o horario grande; a direita, a pizza no forno. */
+  .shop-order__eta.shop-oven { position: relative; overflow: hidden; margin: 0 0 0.75rem; padding: 1.25rem 1.125rem 1.125rem; border-radius: 1.625rem; background: #1f1b16; color: #fff; text-align: left; }
+  .shop-oven__text { position: relative; z-index: 1; }
+  .shop-oven.has-disc { min-height: 8.75rem; }
+  .shop-oven.has-disc .shop-oven__text { max-width: 58%; }
+  .shop-oven .shop-oven__title { margin: 0; color: #fff; font-family: var(--store-font-display); font-size: var(--store-text-title); font-weight: 700; line-height: 1.1; text-wrap: balance; }
+  .shop-oven .shop-order__eyebrow { margin: 0.375rem 0 0; color: rgba(255, 255, 255, 0.8); font-size: var(--store-text-label); font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .shop-oven .shop-order__eta-value, .shop-oven .shop-order__eta-value.is-clock { margin-top: 0.5rem; color: #f0c56b; font-size: var(--store-text-order-heading); letter-spacing: -0.02em; line-height: 1.05; }
+  .shop-oven .shop-order__eta-value small { display: block; margin: 0.125rem 0 0; color: rgba(255, 255, 255, 0.7); font-family: var(--store-font-ui, inherit); font-size: var(--store-text-label); font-weight: 600; letter-spacing: 0; }
+  .shop-oven .shop-order__eta-hint:not(.shop-oven__title) { margin-top: 0.375rem; color: rgba(255, 255, 255, 0.8); font-size: var(--store-text-label); }
+  .shop-oven__disc { position: absolute; right: -1.625rem; bottom: -1.625rem; width: 10.625rem; height: 10.625rem; }
+  .shop-oven__pizza { position: absolute; inset: 1.875rem; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.08); animation: shop-oven-spin 14s linear infinite; }
+  .shop-oven__pizza > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; transition: filter 1.4s var(--store-ease); }
+  .shop-oven__pizza[data-halves="2"] > img + img { clip-path: inset(0 0 0 50%); }
+  /* A massa ainda crua: palida ate entrar no forno; no forno, o calor pulsa em volta. */
+  .shop-oven[data-bake="0"] .shop-oven__pizza > img, .shop-oven[data-bake="1"] .shop-oven__pizza > img { filter: saturate(0.3) brightness(1.2) contrast(0.85); }
+  .shop-oven[data-bake="2"] .shop-oven__pizza { animation: shop-oven-spin 14s linear infinite, shop-oven-heat 1.8s ease-in-out infinite alternate; }
+  .shop-oven__disc > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .shop-oven__disc circle { fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 8; }
+  .shop-oven__disc .shop-oven__ring { stroke: #f0c56b; stroke-linecap: round; transition: stroke-dashoffset 900ms var(--store-ease); }
+  @keyframes shop-oven-spin { to { transform: rotate(360deg); } }
+  @keyframes shop-oven-heat { to { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.08), 0 0 2.125rem 0.375rem rgba(240, 140, 40, 0.55); } }
+  /* O confete leve do "aceitou": quatorze papeis, uma vez so. */
+  .shop-oven__confetti { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+  .shop-oven__confetti > i { position: absolute; top: -0.625rem; left: calc(var(--k) * 7.1% + 2%); width: 0.4375rem; height: 0.75rem; border-radius: 2px; background: #f0c56b; animation: shop-oven-fall 1.6s var(--store-ease) forwards; animation-delay: calc(var(--k) * 37ms); }
+  .shop-oven__confetti > i:nth-child(4n + 2) { background: #c68410; }
+  .shop-oven__confetti > i:nth-child(4n + 3) { background: #7ee2ad; }
+  .shop-oven__confetti > i:nth-child(4n) { background: #fff; }
+  @keyframes shop-oven-fall { to { transform: translateY(15rem) rotate(540deg); opacity: 0; } }
+  /* "Saiu do forno as 20:00", com a foto do sabor. */
+  .shop-oven__out { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.75rem; align-items: center; animation: shop-v6-rise var(--store-dur-enter) var(--store-ease) both; }
+  .shop-oven__out > img { width: 6rem; height: 6rem; border-radius: 1rem; object-fit: cover; }
+  .shop-oven__out strong { display: block; font-family: var(--store-font-display); font-size: var(--store-text-body); }
+  .shop-oven__out p { margin: 0.125rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-label); }
+  /* As etapas com a hora a direita. */
+  .shop-order__timeline li > div { flex: 1; }
+  .shop-order__when { flex: none; padding-top: 0.1875rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) {
+    .shop-oven__pizza, .shop-oven[data-bake="2"] .shop-oven__pizza, .shop-oven__out { animation: none; }
+    .shop-oven__confetti { display: none; }
+  }
+
+  /* FIDELIDADE POR IMAGEM (19/11/2026): a linha do tempo do prototipo v7 — visto verde no que ja passou, numero na etapa de agora e nas proximas. */
+  .shop-order--tracking .shop-order__timeline ol { counter-reset: etapa; }
+  .shop-order--tracking .shop-order__timeline li { counter-increment: etapa; }
+  .shop-order--tracking .shop-order__timeline .is-done .shop-order__dot { background: var(--store-success-fill); color: var(--store-success-onfill); }
+  .shop-order--tracking .shop-order__timeline .is-done::after { background: var(--store-success-fill); }
+  .shop-order--tracking .shop-order__timeline :is(.is-now, .is-next) .shop-order__dot > i { display: none; }
+  .shop-order--tracking .shop-order__timeline :is(.is-now, .is-next) .shop-order__dot::before { content: counter(etapa); font-size: var(--store-text-label); font-weight: 800; line-height: 1; }
+  .shop-order--tracking .shop-order__timeline .is-next .shop-order__dot { color: var(--store-text-muted); }
+
+  /* AVALIACAO DE 19/11/2026: a hora de ficar pronto uma vez so em destaque; a janela prometida continua embaixo. */
+  .shop-order--tracking .shop-oven .shop-order__eta-value.is-clock > small { display: none; }
 }

@@ -52,6 +52,7 @@ export function FulfillmentPicker({
   onReselectDelivery,
   table,
   onTable,
+  details,
 }: {
   value: Fulfillment;
   /** O que a loja aceita hoje. Ausente = ainda carregando o cabecalho. */
@@ -77,6 +78,8 @@ export function FulfillmentPicker({
   onReselectDelivery?: () => void;
   table?:{available:boolean;selected:boolean;label?:string|null;failed?:boolean};
   onTable?:()=>void;
+  /** Prototipo v6: o prazo embaixo de cada opcao ("20–30 min · gratis"), so no fechamento. */
+  details?: Partial<Record<Fulfillment, string>>;
 }) {
   const selectedValue=table?.selected?'TABLE':value;
   // Enquanto a loja nao respondeu, oferecer so o que ja esta escolhido: piscar
@@ -146,7 +149,7 @@ export function FulfillmentPicker({
               }}
               onChange={() => option.value==='TABLE'?onTable?.():onChange(option.value)}
             />
-            <span>{option.label}</span>
+            <span>{option.label}{option.value !== "TABLE" && details?.[option.value as Fulfillment] ? <small className="shop-choice__detail">{details[option.value as Fulfillment]}</small> : null}</span>
           </label>
         ))}
       </div>

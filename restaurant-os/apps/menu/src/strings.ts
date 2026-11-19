@@ -366,10 +366,10 @@ export const t = {
   },
 
   address: {
-    title: "Para onde vamos entregar",
+    title: "Onde entregamos?",
     postalCodeLabel: "CEP",
     postalCodePlaceholder: "00000-000",
-    postalCodeHint: "Rua, bairro e cidade vêm preenchidos.",
+    postalCodeHint: "Só o CEP. A rua, o bairro e a taxa a gente descobre.",
     looking: "Buscando o endereço…",
     numberLabel: "Número",
     numberPlaceholder: "Ex.: 1024",
@@ -422,7 +422,6 @@ export const t = {
     feeLabel: "Taxa de entrega",
     // O lugar da taxa antes de ela existir. Diz COMO fazê-la aparecer, em vez
     // de um "carregando" que não está carregando nada.
-    feePending: "Informe o CEP e o número para calcular.",
     etaLabel: (minutes: number) => `${minutes} min até a porta`,
     distanceLabel: (km: string) => `${km} km do restaurante`,
 
@@ -437,12 +436,12 @@ export const t = {
     switchToPickup: "Mudar para retirada",
 
     needNumber: "Digite o número para calcular a taxa.",
-    needPostalCode: "Informe o CEP e o número para continuar.",
+    needPostalCode: "Informe o CEP para continuar.",
     // O bloqueio é um BOTÃO e leva ao campo que falta: com cara de botão e sem
     // resposta ao toque, o cliente tocava, nada acontecia, e não havia como
     // saber qual dos dois campos era o problema.
     needPostalCodeAction:
-      "Informe o CEP e o número para continuar. Toque para preencher.",
+      "Informe o CEP para continuar. Toque para preencher.",
     outOfRangeAction:
       "Este endereço está fora da área de entrega. Toque para ver a saída.",
     postalCodeUnknown: "Não encontramos esse CEP.",
@@ -479,7 +478,7 @@ export const t = {
     quotaExhaustedHint:
       "Tente de novo em alguns minutos ou escolha retirar no balcão.",
 
-    confirm: "Usar este endereço",
+    confirm: "Entregar aqui",
     confirming: "Calculando…",
   },
 
@@ -509,7 +508,8 @@ export const t = {
     voucherPlaced: "Vale-refeição",
     // Pergunta pelo VALOR, não pelo troco: o cliente sabe com quanto vai pagar,
     // a conta é nossa.
-    changeFor: "Troco para quanto?",
+    changeFor: "Troco para",
+    changeOther: "Vou pagar com quanto?",
     // Mostrar o troco calculado tira a dúvida antes de o entregador sair.
 
     // Cada forma diz ONDE e QUANDO se paga. Sem isso, "Pix na entrega" parece
@@ -578,10 +578,10 @@ export const t = {
     needsChange: "Precisa de troco?",
     exactAmount: "Não preciso",
     exactOnly: "Sem troco aqui: separe o valor certinho.",
-    needChange: "Sim, preciso",
+    needChange: "Outro valor",
     exactConfirm: "Levo o valor certinho",
     changePlaceholder: "Ex.: 50,00",
-    changeBack: (troco: string) => `Troco de ${troco}.`,
+    changeBackLead: "Troco de", changeBackTail: ". A loja separa antes de sair.",
     changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,
     changeInvalid: "Informe com quanto você vai pagar. Ex.: 50,00",
     changeRequired: "Escolha se precisa de troco.",

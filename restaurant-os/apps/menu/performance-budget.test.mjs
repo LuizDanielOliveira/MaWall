@@ -281,15 +281,54 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // os cortes sem risco renderam so 48 B. storeJs passa de 210.495 para o medido
 // EXATO de 211.149 B Brotli Q11 normalizado, sem margem. Os outros limites nao
 // mudam, e crescer daqui em diante continua pedindo corte.
+//
+// LOJA PUBLICA 2.0, 17/11/2026, AUTORIZADA EXPRESSAMENTE PELO DONO ("Autorizo o
+// teto novo"): prototipo v6 inteiro (inicio, montador de pizza, ficha do sabor,
+// combos por etapas, endereco por CEP, checkout em 3 blocos). storeJs passa de
+// 211.149 para o medido EXATO de 231.040 B (+19.891). A entrada passa a ter
+// teto proprio de 93.903 B, depois 94.027 B (medido; antes 81.427 + 12 KiB = 93.715). As telas
+// novas sao sob demanda: entrada + preloads caiu de ~231 KB para 119.829 B.
 const LIMITS = {
   entryJs: 128 * 1024,
-  storeJs: 211_149,
+  // 231.040 + 223 B do teste final de 17/11 (fora da area, CEP, metade, ingredientes inteiros).
+  // +1.098 B em 18/11 (fidelidade ao prototipo v6: inicio, montador, combo, endereco, fechamento e o botao "Adicionar").
+  // +6.434 B em 19/11 (prototipo v7, aprovado pelo dono em 19/11): "Para quantas pessoas?",
+  // "Mais pedidos" numerado, meio a meio a dois (convite, escuta e a tela do convidado), o
+  // troco numa linha e a pizza assando no acompanhamento. Tudo sob demanda: a entrada
+  // cresceu so 187 B.
+  // +1.827 B em 19/11: as pecas que faltavam do prototipo v7 ("Monte sua pizza", "Da mesma
+  // cozinha", fatias na ficha do sabor, horario de fechamento, cidade no topo).
+  // +446 B em 19/11 (tarde, comparacao por imagem com o prototipo v7): a busca como tela com
+  // seta de voltar, a miniatura redonda das metades na sacola, "a partir de" na busca e o
+  // titulo "Pedido #1042 · Retirada".
+  // +99 B em 19/11 (avaliacao contra a regua mundial): taxa na aba "Entrega", "Quem vai retirar"
+  // e a contagem de sabores disponiveis na busca do montador.
+  // +176 B em 19/11 (montador enxuto, aprovado pelo dono): tamanho e modo numa linha com "Trocar".
+  // +29 B em 19/11: disco da pizza menor em telas de ate 340 px (o nome do sabor nao parte no meio).
+  storeJs: 241_372,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
   courierFonts: 30_436,
 };
 const HOME_BASELINE_BROTLI = 81_427;
+// 12 KiB da campanha (93.715) + os 188 B da Loja 2.0 autorizados em 17/11/2026.
+// +124 B no teste final de 17/11 (15h40): a folha dos 3 cardapios em portal (35 B)
+// e os nomes com hash das telas sob demanda, que a entrada carrega (o resto).
+// +513 B em 18/11 (fidelidade ao prototipo v6): as bolinhas de categoria, os nomes
+// curtos da barra, a linha "rua, numero" do cartao de receber, a busca aberta pela
+// lupa e o nome sem o preco no fim.
+// +187 B em 19/11 (prototipo v7): a rota curta do convite do meio a meio a dois
+// (/m/CODIGO), o trilho "Mais pedidos" fora da lista de secoes e o registro das duas
+// pecas sob demanda. Os textos novos NAO viajam aqui (strings-party.ts).
+// +877 B em 19/11 (fidelidade total ao prototipo v7, pedido do dono): "Aberto ate 23h" e
+// "Fechado · abre 18h" lidos das janelas publicadas, a cidade no topo da capa, a aba e a
+// secao "Monte a sua", a bolinha "Meio a meio", "N ofertas" e o selo de Cupons.
+// +248 B em 19/11 (tarde, comparacao por imagem): "Retire em 20–40 min" na barra da sacola,
+// o escudo da linha de confianca e a seta que fecha a busca.
+// +61 B em 19/11 (avaliacao contra a regua mundial): a taxa de entrega ao lado do endereco no
+// cartao de receber ("Rua tal, 120 · entrega R$ 6,90").
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2198; // = 95.913
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
@@ -385,8 +424,8 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
     entryJs <= LIMITS.entryJs,
     `JS de ENTRADA Brotli ${entryJs} > ${LIMITS.entryJs} — e o que o cliente espera para ver o cardapio`,
   );
-  assert.ok(entryJs <= HOME_BASELINE_BROTLI + 12 * 1024,
-    `entrada ${entryJs} > ${HOME_BASELINE_BROTLI + 12 * 1024} — Home cresceu além dos 12 KiB da campanha`);
+  assert.ok(entryJs <= HOME_ENTRY_CEILING,
+    `entrada ${entryJs} > ${HOME_ENTRY_CEILING} — Home cresceu além do teto autorizado`);
   assert.ok(
     storeJs <= LIMITS.storeJs,
     `JS da LOJA Brotli ${storeJs} > ${LIMITS.storeJs}`,
@@ -425,7 +464,7 @@ test("as telas de depois da escolha nao viajam no chunk de entrada", (context) =
     .map((file) => basename(file));
 
   for (const screen of [
-    "ProductScreen", "BuilderScreen", "CartScreen", "CheckoutScreen",
+    "ProductScreen", "BuilderScreen", "FlavorScreen", "CartScreen", "CheckoutScreen",
     "AddressStep", "CardPaymentForm", "DoneScreen", "PixScreen",
     "TrackingScreen", "RateScreen", "OrdersScreen", "CouponsScreen",
     "AccountScreen", "LoginScreen", "TableCheckoutScreen",

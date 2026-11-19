@@ -107,6 +107,25 @@ export type MenuItem = {
    * meio. Texto e nao enum: valor desconhecido cai no configurador.
    */
   builderKind?: string | null;
+  /*
+   * LOJA PUBLICA 2.0 (17/11/2026) — dois campos opcionais do cartao. A loja
+   * sobe antes da API: ausente = sem risco e sem selo.
+   */
+  /** "Preco de antes" riscado. So vem quando e MAIOR que o preco do cartao. */
+  compareAtCents?: number | null;
+  /** Selo "Mais pedido": top 3 da semana nesta loja, com volume minimo. */
+  popular?: boolean;
+};
+
+/**
+ * Uma outra loja da MESMA filial (folha "N cardapios"). Nunca de outra filial.
+ */
+export type SiblingBrand = {
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  tagline: string | null;
+  open: boolean;
 };
 
 /** Uma escolha do cliente. So id e quantidade: o preco e do servidor. */
@@ -359,6 +378,11 @@ export type Store = {
     endsAt: string | null;
     firstOrderOnly: boolean;
   } | null;
+  /**
+   * LOJA PUBLICA 2.0: as outras lojas (marcas) da MESMA filial, sem a atual.
+   * Ausente ou vazio = a folha "N cardapios" nao aparece.
+   */
+  siblingBrands?: SiblingBrand[];
 };
 
 /**
