@@ -5,11 +5,12 @@ import type { ProductView } from "../../hooks/use-cardapio-data";
 import { useRowTexts } from "../../hooks/use-row-texts";
 import { formatMoney } from "../../model/dinheiro";
 import { Switch } from "../../ui/Switch";
-import { CheckBox, ProductPhoto } from "./ProductRow";
+import { CheckBox, ProductPhoto, StateNote } from "./ProductRow";
 
 /*
- * O CARTAO DO MODO FOTOS: foto grande, nome, o que falta, preco e a chave.
- * Cartoes irmaos tem a mesma altura (o rodape vai para o fim do cartao).
+ * O CARTAO DO MODO FOTOS: foto grande, nome, o aviso (lugar reservado),
+ * preco e a chave, e a nota sob a chave (lugar reservado). Cartoes irmaos tem
+ * a mesma altura e o rodape no mesmo y (so a nota de altura fixa vem depois).
  * Comentario sem acento (catraca de i18n).
  */
 export function ProductCard({
@@ -57,7 +58,10 @@ export function ProductCard({
         ) : (
           <b className="cdp-pc-n">{product.name}</b>
         )}
-        {texts.missing && <small className="is-miss">{texts.missing}</small>}
+        <small className="cdp-pc-s">
+          {texts.missing && <span className="is-miss">{texts.missing}</span>}
+          {texts.reason && <span className="is-warn">{texts.reason}</span>}
+        </small>
         <div className="cdp-pc-f">
           <span className="cdp-pr">
             {fromPrice !== null && <small>{t("cardapio.row.from")}</small>}
@@ -69,9 +73,8 @@ export function ProductCard({
                   : t("cardapio.row.noPrice")}
             </b>
           </span>
-          {!product.isActive ? (
-            <span className="cdp-tag is-warn">{t("cardapio.state.offMenu")}</span>
-          ) : actions?.enabled ? (
+          {/* fora do cardapio: o estado vai para a nota (o selo ao lado do preco quebrava o rodape) */}
+          {!product.isActive ? null : actions?.enabled ? (
             <Switch
               checked={on}
               label={t(on ? "cardapio.produtos.switchOn" : "cardapio.produtos.switchOff", { name: product.name })}
@@ -84,13 +87,17 @@ export function ProductCard({
             </span>
           )}
         </div>
-        {product.isActive && !product.isAvailable && <small>{t("cardapio.state.backWhenOn")}</small>}
-        {texts.reason && <small className="is-warn">{texts.reason}</small>}
-        {error && (
-          <small className="cdp-err" role="alert">
-            {error}
-          </small>
-        )}
+        <StateNote
+          note={
+            !product.isActive
+              ? t("cardapio.state.offMenu")
+              : !product.isAvailable
+                ? t("cardapio.state.backWhenOn")
+                : null
+          }
+          warn={!product.isActive}
+          error={error}
+        />
       </div>
     </article>
   );

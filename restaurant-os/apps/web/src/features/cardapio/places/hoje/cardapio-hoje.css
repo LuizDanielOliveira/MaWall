@@ -106,22 +106,34 @@
   gap: var(--ros-space-4);
   align-items: center;
   min-height: var(--cdp-control);
-  padding: 0 var(--ros-space-3);
-  margin: 0 calc(var(--ros-space-3) * -1);
+  padding: 0;
+  margin: 0;
   border: 0;
   border-radius: var(--ros-radius-sm);
   background: transparent;
   font-weight: 600;
   text-align: left;
-  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+  transition:
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
 }
 
+/*
+ * o realce passa da borda so na horizontal, pela sombra (tinta) e nao pela
+ * margem: a mesma altura de antes e nenhum estouro de largura
+ */
 .cdp-store:hover {
   background: var(--ros-surface-soft);
+  box-shadow:
+    calc(var(--ros-space-3) * -1) 0 0 0 var(--ros-surface-soft),
+    var(--ros-space-3) 0 0 0 var(--ros-surface-soft);
 }
 
 .cdp-store[aria-pressed="true"] {
   background: var(--ros-brand-soft);
+  box-shadow:
+    calc(var(--ros-space-3) * -1) 0 0 0 var(--ros-brand-soft),
+    var(--ros-space-3) 0 0 0 var(--ros-brand-soft);
 }
 
 .cdp-store b {

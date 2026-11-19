@@ -13,6 +13,11 @@
   --cdp-col-price: 9.5rem;
   --cdp-col-state: 12rem;
   --cdp-col-go: 3rem;
+  /* molde da linha: altura minima igual para todas (borda incluida) */
+  --cdp-row-h: 7rem;
+  --cdp-hit: 2.75rem;
+  /* a altura da nota sob a chave (com o vao): preco e seta guardam a mesma */
+  --cdp-note: calc(0.9375rem * 1.4 + var(--ros-space-1));
 }
 
 .cdp {
@@ -327,8 +332,9 @@
   flex-wrap: wrap;
   background: var(--ros-glass);
   backdrop-filter: blur(14px);
-  margin: calc(var(--ros-space-3) * -1);
-  padding: var(--ros-space-3);
+  /* so na vertical: a faixa nao passa da largura da pagina (sem estouro) */
+  margin: calc(var(--ros-space-3) * -1) 0;
+  padding: var(--ros-space-3) 0;
   border-radius: var(--ros-radius-md);
 }
 
@@ -436,13 +442,16 @@
   grid-template-columns: var(--cdp-col-photo) minmax(0, 1fr) var(--cdp-col-price) var(--cdp-col-state);
   align-items: center;
   column-gap: var(--ros-space-5);
+  box-sizing: border-box;
+  min-height: var(--cdp-row-h);
   padding: var(--ros-space-4) var(--ros-space-6);
   border-top: 1px solid var(--ros-border);
   transition: background var(--ros-duration-fast) var(--ros-ease-standard);
 }
 
+/* a primeira linha do grupo guarda a borda (transparente): mesmo miolo de todas */
 .cdp-grp-h + .cdp-row {
-  border-top: 0;
+  border-top-color: transparent;
 }
 
 .cdp-row:hover {
@@ -487,6 +496,7 @@
 }
 
 .cdp-nm {
+  position: relative;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -494,7 +504,11 @@
   overflow-wrap: anywhere;
 }
 
-.cdp-nm b {
+/* o nome tem alvo de 2.75rem e encosta na linha de apoio (o visual nao muda) */
+.cdp-nm > b {
+  min-height: var(--cdp-hit);
+  display: flex;
+  align-items: flex-end;
   font-weight: 600;
   font-size: 1.1875rem;
   line-height: 1.25;
@@ -502,23 +516,32 @@
 
 .cdp-nm small {
   font-size: 1rem;
+  line-height: 1.4;
+  min-height: 1.4em;
   color: var(--ros-text-muted);
 }
 
 .cdp-sub span + span::before {
   content: " \00b7  ";
+  color: var(--ros-text-muted);
+  font-weight: 400;
 }
 
-.cdp-nm small.is-miss {
+.cdp-sub .is-miss,
+.cdp-sub .is-warn {
   color: var(--ros-warning-strong);
   font-weight: 600;
 }
 
+/* o preco fica na mesma faixa de 3rem da chave (mesmo y) */
 .cdp-price {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  justify-content: center;
   gap: var(--ros-space-1);
+  min-height: var(--cdp-control);
+  padding-bottom: var(--cdp-note);
 }
 
 .cdp-pr {
@@ -543,20 +566,32 @@
   color: var(--ros-warning-strong);
 }
 
+/* estado: o controle numa faixa de 3rem e a nota num lugar que existe vazio */
 .cdp-st {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ros-space-1);
+  display: grid;
+  grid-template-rows: var(--cdp-control) auto;
+  align-items: center;
+  justify-items: start;
+  row-gap: var(--ros-space-1);
 }
 
 .cdp-st small {
   font-size: 0.9375rem;
+  line-height: 1.4;
   color: var(--ros-text-muted);
+}
+
+.cdp-st-n {
+  min-height: 1.4em;
 }
 
 .cdp-st small.is-warn {
   color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-st small.cdp-err {
+  color: var(--ros-danger-strong);
   font-weight: 600;
 }
 
@@ -623,6 +658,11 @@
 
   .cdp-row .cdp-pr {
     align-items: flex-start;
+  }
+
+  /* empilhado: o preco nao guarda a altura da nota */
+  .cdp-row .cdp-price {
+    padding-bottom: 0;
   }
 
   .cdp-grp-h {
@@ -1058,7 +1098,9 @@
   overflow-wrap: anywhere;
 }
 
+/* o nome do cartao guarda 2 linhas (e o alvo de 2.75rem): mesma altura sempre */
 .cdp-pc-n {
+  min-height: max(var(--cdp-hit), 2.6em);
   font-weight: 600;
   font-size: 1.0625rem;
   line-height: 1.3;
@@ -1066,10 +1108,22 @@
 
 .cdp-pc-b small {
   font-size: 0.9375rem;
+  line-height: 1.4;
   color: var(--ros-text-muted);
 }
 
-.cdp-pc-b small.is-miss,
+/* aviso (sobre o rodape) e nota (sob a chave): lugares reservados, mesmo vazios */
+.cdp-pc-s,
+.cdp-pc-b .cdp-st-n {
+  min-height: 1.4em;
+}
+
+.cdp-pc-s span + span::before {
+  content: " \00b7  ";
+}
+
+.cdp-pc-s .is-miss,
+.cdp-pc-s .is-warn,
 .cdp-pc-b small.is-warn {
   color: var(--ros-warning-strong);
   font-weight: 600;
@@ -1079,7 +1133,10 @@
   color: var(--ros-danger-strong);
 }
 
+/* rodape de altura fixa (selo de 2.25rem ou chave de 3rem): mesmo y em todos */
 .cdp-pc-f {
+  box-sizing: border-box;
+  min-height: calc(var(--cdp-control) + var(--ros-space-2));
   margin-top: auto;
   padding-top: var(--ros-space-2);
   display: flex;
@@ -1400,8 +1457,13 @@
   padding-right: var(--ros-space-3);
 }
 
+/* o nome que abre o produto: alvo de 2.75rem, texto encostado embaixo */
 .cdp-nm-b {
   align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--cdp-hit);
+  display: flex;
+  align-items: flex-end;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1425,7 +1487,16 @@
   border-radius: var(--ros-radius-xs);
 }
 
+/* na linha, o bloco de texto inteiro (nome e apoio) e o alvo do nome */
+.cdp-row .cdp-nm-b::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 .cdp-pc-n.cdp-nm-b {
+  min-height: max(var(--cdp-hit), 2.6em);
+  align-items: flex-start;
   font-size: 1.0625rem;
   line-height: 1.3;
 }
@@ -1438,6 +1509,11 @@
   color: var(--ros-text-muted);
 }
 
+/* a seta tambem na faixa da chave */
+.cdp-row .cdp-go {
+  margin-bottom: var(--cdp-note);
+}
+
 @media (max-width: 51.25rem) {
   .cdp-row.has-go,
   .cdp-row.has-ck.has-go {
@@ -1446,6 +1522,10 @@
 
   .cdp-row.has-go:not(.has-ck) {
     grid-template-columns: 3.75rem minmax(0, 1fr) var(--cdp-col-go);
+  }
+
+  .cdp-row .cdp-go {
+    margin-bottom: 0;
   }
 
   .cdp-row.has-ck.has-go .cdp-go {

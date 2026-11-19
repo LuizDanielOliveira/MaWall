@@ -9,10 +9,12 @@ import { MoneyField } from "../../ui/MoneyField";
 import { Switch } from "../../ui/Switch";
 
 /*
- * UMA LINHA DE PRODUTO, num molde unico: foto, nome e sub-linha, preco e
- * estado em colunas de largura fixa (preco e chave no mesmo x em todas as
- * linhas). Quem gerencia o cardapio muda o preco na linha e liga/desliga a
- * venda na chave; quem so ve, le.
+ * UMA LINHA DE PRODUTO, num molde unico de altura igual: foto, bloco de texto
+ * (nome em ate 2 linhas e UMA linha de apoio, onde o aviso tambem mora),
+ * preco, estado (controle em cima, nota embaixo num lugar que existe mesmo
+ * vazio) e seta, em colunas de largura fixa (preco e chave no mesmo x em
+ * todas as linhas). Quem gerencia o cardapio muda o preco na linha e
+ * liga/desliga a venda na chave; quem so ve, le.
  * Comentario sem acento (catraca de i18n).
  */
 
@@ -32,13 +34,26 @@ export function ProductPhoto({ product, size = "row" }: { product: Product; size
   );
 }
 
-export function SubLine({ parts }: { parts: readonly string[] }) {
-  if (!parts.length) return null;
+/**
+ * A linha de apoio: as partes ("Cozinha · 14 sabores") e, na mesma linha, o
+ * que falta e o motivo do bloqueio. Sempre existe (lugar reservado).
+ */
+export function SubLine({
+  parts,
+  missing = null,
+  reason = null,
+}: {
+  parts: readonly string[];
+  missing?: string | null;
+  reason?: string | null;
+}) {
   return (
     <small className="cdp-sub">
       {parts.map((part, index) => (
         <span key={index}>{part}</span>
       ))}
+      {missing && <span className="is-miss">{missing}</span>}
+      {reason && <span className="is-warn">{reason}</span>}
     </small>
   );
 }
@@ -78,22 +93,30 @@ function PriceCell({
   );
 }
 
-function StateCell({
-  product,
-  reason,
-  actions,
-}: {
-  product: Product;
-  reason: string | null;
-  actions: CardapioActions | null;
-}) {
+/**
+ * O lugar da nota sob o controle: existe sempre (vazio, guarda a altura).
+ * O erro de gravacao tem prioridade sobre a nota.
+ */
+export function StateNote({ note, warn = false, error }: { note: string | null; warn?: boolean; error: string | null }) {
+  if (error)
+    return (
+      <small className="cdp-st-n cdp-err" role="alert">
+        {error}
+      </small>
+    );
+  return <small className={`cdp-st-n${warn ? " is-warn" : ""}`}>{note}</small>;
+}
+
+function StateCell({ product, actions }: { product: Product; actions: CardapioActions | null }) {
   const { t } = useTranslation();
   const busy = actions?.isPending(product.id) ?? false;
-  if (!product.isActive)
-    return (
-      <>
-        <span className="cdp-tag is-warn">{t("cardapio.state.offMenu")}</span>
-        {actions?.enabled && (
+  if (!product.isActive) {
+    const error = actions?.errorOf(product.id, "active") ?? null;
+    // Fora do cardapio: quem gerencia ve o botao de por de volta no lugar do
+    // controle e o estado na nota; quem so ve, le o selo.
+    if (actions?.enabled)
+      return (
+        <>
           <button
             type="button"
             className="cdp-link"
@@ -102,10 +125,16 @@ function StateCell({
           >
             {t("cardapio.produtos.putBack")}
           </button>
-        )}
-        <ErrorLine message={actions?.errorOf(product.id, "active") ?? null} />
+          <StateNote note={t("cardapio.state.offMenu")} warn error={error} />
+        </>
+      );
+    return (
+      <>
+        <span className="cdp-tag is-warn">{t("cardapio.state.offMenu")}</span>
+        <StateNote note={null} error={error} />
       </>
     );
+  }
   const on = product.isAvailable;
   return (
     <>
@@ -122,19 +151,11 @@ function StateCell({
           {t(on ? "cardapio.state.selling" : "cardapio.state.paused")}
         </span>
       )}
-      {!on && <small>{t("cardapio.state.backWhenOn")}</small>}
-      {reason && <small className="is-warn">{reason}</small>}
-      <ErrorLine message={actions?.errorOf(product.id, "availability") ?? null} />
+      <StateNote
+        note={on ? null : t("cardapio.state.backWhenOn")}
+        error={actions?.errorOf(product.id, "availability") ?? null}
+      />
     </>
-  );
-}
-
-function ErrorLine({ message }: { message: string | null }) {
-  if (!message) return null;
-  return (
-    <small className="cdp-err" role="alert">
-      {message}
-    </small>
   );
 }
 
@@ -206,14 +227,13 @@ export function ProductRow({
         ) : (
           <b>{product.name}</b>
         )}
-        <SubLine parts={texts.sub} />
-        {texts.missing && <small className="is-miss">{texts.missing}</small>}
+        <SubLine parts={texts.sub} missing={texts.missing} reason={texts.reason} />
       </div>
       <div className="cdp-price">
         <PriceCell product={product} view={view} actions={actions} />
       </div>
       <div className="cdp-st">
-        <StateCell product={product} reason={texts.reason} actions={actions} />
+        <StateCell product={product} actions={actions} />
       </div>
       {onOpen && (
         <button

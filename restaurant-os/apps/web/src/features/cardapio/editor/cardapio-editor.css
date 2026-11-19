@@ -564,10 +564,11 @@
   flex-wrap: wrap;
 }
 
+/* sem giro: girar o celular alto passava 6px da largura do miolo (estouro) */
 @keyframes cdp-phonein {
   from {
     opacity: 0.35;
-    transform: translateY(2.5rem) rotate(2.5deg) scale(0.96);
+    transform: translateY(2.5rem) scale(0.96);
   }
 }
 
