@@ -1,14 +1,18 @@
 import { Camera } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { KitchenStation, Product } from "../../../../lib/api";
+import type { CardapioActions } from "../../hooks/use-cardapio-actions";
 import type { ProductView } from "../../hooks/use-cardapio-data";
-import { formatMoney } from "../../model/dinheiro";
 import { useRowTexts } from "../../hooks/use-row-texts";
+import { formatMoney } from "../../model/dinheiro";
+import { MoneyField } from "../../ui/MoneyField";
+import { Switch } from "../../ui/Switch";
 
 /*
  * UMA LINHA DE PRODUTO, num molde unico: foto, nome e sub-linha, preco e
  * estado em colunas de largura fixa (preco e chave no mesmo x em todas as
- * linhas). Somente leitura nesta etapa.
+ * linhas). Quem gerencia o cardapio muda o preco na linha e liga/desliga a
+ * venda na chave; quem so ve, le.
  * Comentario sem acento (catraca de i18n).
  */
 
@@ -28,39 +32,6 @@ export function ProductPhoto({ product, size = "row" }: { product: Product; size
   );
 }
 
-export function PriceText({ product, view }: { product: Product; view: ProductView | undefined }) {
-  const { t } = useTranslation();
-  if (!(product.priceCents > 0) && view?.fromPrice)
-    return (
-      <span className="cdp-pr">
-        <small>{t("cardapio.row.from")}</small>
-        <b>{formatMoney(view.fromPrice)}</b>
-      </span>
-    );
-  return (
-    <span className="cdp-pr">
-      <b className={product.priceCents > 0 ? undefined : "is-none"}>
-        {product.priceCents > 0 ? formatMoney(product.priceCents) : t("cardapio.row.noPrice")}
-      </b>
-    </span>
-  );
-}
-
-export function StateText({ product, view, reason }: { product: Product; view: ProductView | undefined; reason: string | null }) {
-  const { t } = useTranslation();
-  if (!product.isActive)
-    return <span className="cdp-tag is-warn">{t("cardapio.state.offMenu")}</span>;
-  return (
-    <>
-      <span className={`cdp-state ${product.isAvailable ? "is-on" : "is-off"}`}>
-        {t(product.isAvailable ? "cardapio.state.selling" : "cardapio.state.paused")}
-      </span>
-      {!product.isAvailable && <small>{t("cardapio.state.backWhenOn")}</small>}
-      {reason && view?.state?.state === "BLOCKED" && <small className="is-warn">{reason}</small>}
-    </>
-  );
-}
-
 export function SubLine({ parts }: { parts: readonly string[] }) {
   if (!parts.length) return null;
   return (
@@ -72,14 +43,111 @@ export function SubLine({ parts }: { parts: readonly string[] }) {
   );
 }
 
+function PriceCell({
+  product,
+  view,
+  actions,
+}: {
+  product: Product;
+  view: ProductView | undefined;
+  actions: CardapioActions | null;
+}) {
+  const { t } = useTranslation();
+  if (!(product.priceCents > 0) && view?.fromPrice)
+    return (
+      <span className="cdp-pr">
+        <small>{t("cardapio.row.from")}</small>
+        <b>{formatMoney(view.fromPrice)}</b>
+      </span>
+    );
+  if (actions?.enabled)
+    return (
+      <MoneyField
+        value={product.priceCents}
+        label={t("cardapio.produtos.priceLabel", { name: product.name })}
+        error={actions.errorOf(product.id, "price")}
+        onCommit={(cents) => actions.setPrice(product, cents)}
+      />
+    );
+  return (
+    <span className="cdp-pr">
+      <b className={product.priceCents > 0 ? undefined : "is-none"}>
+        {product.priceCents > 0 ? formatMoney(product.priceCents) : t("cardapio.row.noPrice")}
+      </b>
+    </span>
+  );
+}
+
+function StateCell({
+  product,
+  reason,
+  actions,
+}: {
+  product: Product;
+  reason: string | null;
+  actions: CardapioActions | null;
+}) {
+  const { t } = useTranslation();
+  const busy = actions?.isPending(product.id) ?? false;
+  if (!product.isActive)
+    return (
+      <>
+        <span className="cdp-tag is-warn">{t("cardapio.state.offMenu")}</span>
+        {actions?.enabled && (
+          <button
+            type="button"
+            className="cdp-link"
+            disabled={busy}
+            onClick={() => void actions.setActive(product, true)}
+          >
+            {t("cardapio.produtos.putBack")}
+          </button>
+        )}
+        <ErrorLine message={actions?.errorOf(product.id, "active") ?? null} />
+      </>
+    );
+  const on = product.isAvailable;
+  return (
+    <>
+      {actions?.enabled ? (
+        <Switch
+          checked={on}
+          text={t(on ? "cardapio.state.selling" : "cardapio.state.paused")}
+          label={t(on ? "cardapio.produtos.switchOn" : "cardapio.produtos.switchOff", { name: product.name })}
+          busy={busy}
+          onChange={(next) => void actions.setAvailability(product, next)}
+        />
+      ) : (
+        <span className={`cdp-state ${on ? "is-on" : "is-off"}`}>
+          {t(on ? "cardapio.state.selling" : "cardapio.state.paused")}
+        </span>
+      )}
+      {!on && <small>{t("cardapio.state.backWhenOn")}</small>}
+      {reason && <small className="is-warn">{reason}</small>}
+      <ErrorLine message={actions?.errorOf(product.id, "availability") ?? null} />
+    </>
+  );
+}
+
+function ErrorLine({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <small className="cdp-err" role="alert">
+      {message}
+    </small>
+  );
+}
+
 export function ProductRow({
   product,
   view,
   stations,
+  actions,
 }: {
   product: Product;
   view: ProductView | undefined;
   stations: readonly KitchenStation[];
+  actions: CardapioActions | null;
 }) {
   const texts = useRowTexts(product, view, stations);
   return (
@@ -91,10 +159,10 @@ export function ProductRow({
         {texts.missing && <small className="is-miss">{texts.missing}</small>}
       </div>
       <div className="cdp-price">
-        <PriceText product={product} view={view} />
+        <PriceCell product={product} view={view} actions={actions} />
       </div>
       <div className="cdp-st">
-        <StateText product={product} view={view} reason={texts.reason} />
+        <StateCell product={product} reason={texts.reason} actions={actions} />
       </div>
     </div>
   );

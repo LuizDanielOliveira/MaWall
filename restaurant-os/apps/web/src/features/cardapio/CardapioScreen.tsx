@@ -1,4 +1,4 @@
-import { ArrowLeft, Flame, Layers, Package, Pizza, SlidersHorizontal, Sparkles, Store } from "lucide-react";
+import { ArrowLeft, Flame, Layers, Package, Pizza, SlidersHorizontal, Sparkles, Store, Undo2 } from "lucide-react";
 import { useRef, type ComponentType, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { MAIN_STORE_ID } from "../../lib/brand-lens";
@@ -9,7 +9,12 @@ import { useMenuNavigation } from "../../components/menu/menu-navigation";
 import { RemoteDataGroup } from "../../components/remote-data/RemoteDataGroup";
 import { requestWorkspaceNavigation } from "../../ui/workspace-navigation";
 import { setCardapioExperience } from "./cardapio-preference";
+import { useCardapioActions } from "./hooks/use-cardapio-actions";
 import { useCardapioData } from "./hooks/use-cardapio-data";
+import { useHistory } from "./hooks/use-history";
+import { useUndoKey } from "./hooks/use-undo-key";
+import { formatMoney } from "./model/dinheiro";
+import { labelOf } from "./model/historico";
 import { useNavIndicator } from "./hooks/use-nav-indicator";
 import { usePlace } from "./hooks/use-place";
 import { PLACES, placeByKey, type Place } from "./model/lugares";
@@ -53,12 +58,22 @@ export function CardapioScreen(props: CardapioScreenProps) {
   );
 }
 
-function CardapioBody({ token, canView, realtimeActive, onRemoteStateChange }: CardapioScreenProps) {
+function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteStateChange }: CardapioScreenProps) {
   const { t } = useTranslation();
   const data = useCardapioData({ token, canView, realtimeActive, onRemoteStateChange });
   const [place, setPlace] = usePlace();
   const navigate = useMenuNavigation();
   const navRef = useRef<HTMLElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const history = useHistory();
+  const actions = useCardapioActions({ token, canManage, history: history.store });
+  const last = history.last;
+  const undoLast = () => {
+    if (last) void actions.undo(last);
+  };
+  useUndoKey(rootRef, undoLast);
+  const lastLabel = last ? labelOf(last, formatMoney) : null;
+  const notice = actions.undoNotice;
   const { counts, lens, products, views } = data;
   const indicatorRef = useNavIndicator(navRef, `${place}|${PLACES.map((key) => counts[key]).join(",")}`);
 
@@ -83,7 +98,7 @@ function CardapioBody({ token, canView, realtimeActive, onRemoteStateChange }: C
       : (lens.activeBrand?.name ?? t("cardapio.store.main"));
 
   return (
-    <div className="cdp">
+    <div className="cdp" ref={rootRef}>
       <header className="cdp-top">
         <div className="cdp-top-a">
           <div className="cdp-ttl">
@@ -95,6 +110,25 @@ function CardapioBody({ token, canView, realtimeActive, onRemoteStateChange }: C
               </p>
             )}
           </div>
+          {actions.enabled && (
+            <div className="cdp-undo">
+              <button
+                type="button"
+                className="cdp-btn"
+                disabled={!last}
+                title={lastLabel ? t("cardapio.undoTitle", { what: t(lastLabel.key, lastLabel.params) }) : t("cardapio.undoNothing")}
+                onClick={undoLast}
+              >
+                <Undo2 aria-hidden="true" />
+                {t("cardapio.undo")}
+              </button>
+              {notice && (
+                <small className="cdp-err" role="alert">
+                  {t(notice.key, notice.params)}
+                </small>
+              )}
+            </div>
+          )}
           {lens.enabled && (
             <button
               type="button"
@@ -138,7 +172,7 @@ function CardapioBody({ token, canView, realtimeActive, onRemoteStateChange }: C
       </header>
       <RemoteDataGroup sources={data.sources}>
         <div className="cdp-page">
-          {place === "produtos" ? <ProdutosPlace data={data} /> : <PlaceSoon place={place} count={counts[place]} />}
+          {place === "produtos" ? <ProdutosPlace data={data} actions={actions.enabled ? actions : null} /> : <PlaceSoon place={place} count={counts[place]} />}
         </div>
       </RemoteDataGroup>
     </div>

@@ -1,0 +1,73 @@
+import { useTranslation } from "react-i18next";
+import type { KitchenStation, Product } from "../../../../lib/api";
+import type { CardapioActions } from "../../hooks/use-cardapio-actions";
+import type { ProductView } from "../../hooks/use-cardapio-data";
+import { useRowTexts } from "../../hooks/use-row-texts";
+import { formatMoney } from "../../model/dinheiro";
+import { Switch } from "../../ui/Switch";
+import { ProductPhoto } from "./ProductRow";
+
+/*
+ * O CARTAO DO MODO FOTOS: foto grande, nome, o que falta, preco e a chave.
+ * Cartoes irmaos tem a mesma altura (o rodape vai para o fim do cartao).
+ * Comentario sem acento (catraca de i18n).
+ */
+export function ProductCard({
+  product,
+  view,
+  stations,
+  actions,
+}: {
+  product: Product;
+  view: ProductView | undefined;
+  stations: readonly KitchenStation[];
+  actions: CardapioActions | null;
+}) {
+  const { t } = useTranslation();
+  const texts = useRowTexts(product, view, stations);
+  const on = product.isActive && product.isAvailable;
+  const fromPrice = !(product.priceCents > 0) && view?.fromPrice ? view.fromPrice : null;
+  const error = actions?.errorOf(product.id, "availability") ?? actions?.errorOf(product.id, "active") ?? null;
+  return (
+    <article className={`cdp-pcard${view?.off ? " is-off" : ""}`} data-product={product.id}>
+      <ProductPhoto product={product} size="card" />
+      <div className="cdp-pc-b">
+        <b className="cdp-pc-n">{product.name}</b>
+        {texts.missing && <small className="is-miss">{texts.missing}</small>}
+        <div className="cdp-pc-f">
+          <span className="cdp-pr">
+            {fromPrice !== null && <small>{t("cardapio.row.from")}</small>}
+            <b className={product.priceCents > 0 || fromPrice ? undefined : "is-none"}>
+              {product.priceCents > 0
+                ? formatMoney(product.priceCents)
+                : fromPrice !== null
+                  ? formatMoney(fromPrice)
+                  : t("cardapio.row.noPrice")}
+            </b>
+          </span>
+          {!product.isActive ? (
+            <span className="cdp-tag is-warn">{t("cardapio.state.offMenu")}</span>
+          ) : actions?.enabled ? (
+            <Switch
+              checked={on}
+              label={t(on ? "cardapio.produtos.switchOn" : "cardapio.produtos.switchOff", { name: product.name })}
+              busy={actions.isPending(product.id)}
+              onChange={(next) => void actions.setAvailability(product, next)}
+            />
+          ) : (
+            <span className={`cdp-state ${on ? "is-on" : "is-off"}`}>
+              {t(on ? "cardapio.state.selling" : "cardapio.state.paused")}
+            </span>
+          )}
+        </div>
+        {product.isActive && !product.isAvailable && <small>{t("cardapio.state.backWhenOn")}</small>}
+        {texts.reason && <small className="is-warn">{texts.reason}</small>}
+        {error && (
+          <small className="cdp-err" role="alert">
+            {error}
+          </small>
+        )}
+      </div>
+    </article>
+  );
+}

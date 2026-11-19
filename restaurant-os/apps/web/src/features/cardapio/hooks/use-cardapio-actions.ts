@@ -1,0 +1,197 @@
+import { useCallback, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { api, type Product } from "../../../lib/api";
+import { authenticationTransitionPending } from "../../../lib/authorization-session";
+import { i18nTranslate, operatorErrorMessage } from "../../../lib/operator-error";
+import type { Change, HistoryEntry, HistoryKind, HistoryStore } from "../model/historico";
+import { changeOfInverse, driftOf, inverseOf } from "../model/inversas";
+import { PRODUCTS_KEY } from "./use-cardapio-data";
+
+/*
+ * AS ACOES DA LISTA DE PRODUTOS, otimistas: a tela muda na hora (cache da
+ * consulta de produtos, a mesma do Cardapio de antes), grava, e se o servidor
+ * recusar volta ao que era com o erro no PROPRIO elemento (sem toast).
+ * - chave: PATCH /products/:id/availability com `{ isAvailable }`;
+ * - preco: PATCH /products/:id so com `{ priceCents }`;
+ * - fora do cardapio / por de volta: PATCH com `isActive` (e a
+ *   disponibilidade junto ao voltar).
+ * Cada mudanca que o servidor aceitou entra no historico da sessao.
+ * Comentario sem acento (catraca de i18n).
+ */
+
+export type ActionField = "availability" | "price" | "active" | "undo";
+
+type Input = { token: string | null; canManage: boolean; history: HistoryStore };
+
+function pick(product: Product, change: Change): Change {
+  const before: Change = {};
+  for (const key of Object.keys(change) as (keyof Change)[]) (before as Record<string, unknown>)[key] = product[key];
+  return before;
+}
+
+export function useCardapioActions({ token, canManage, history }: Input) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const busy = useRef(new Set<string>());
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [undoNotice, setUndoNotice] = useState<{ id: number; key: string; params?: Record<string, string> } | null>(
+    null,
+  );
+
+  const setError = useCallback((key: string, message: string | null) => {
+    setErrors((current) => {
+      if (!message && !(key in current)) return current;
+      const next = { ...current };
+      if (message) next[key] = message;
+      else delete next[key];
+      return next;
+    });
+  }, []);
+
+  const mark = useCallback((id: string, on: boolean) => {
+    if (on) busy.current.add(id);
+    else busy.current.delete(id);
+    setPending(new Set(busy.current));
+  }, []);
+
+  const patchCache = useCallback(
+    (id: string, change: Change & { updatedAt?: string }) => {
+      queryClient.setQueryData<Product[]>(PRODUCTS_KEY, (list) =>
+        list?.map((product) => (product.id === id ? { ...product, ...change } : product)),
+      );
+    },
+    [queryClient],
+  );
+
+  const messageOf = useCallback(
+    (error: unknown) => operatorErrorMessage(error, i18nTranslate({ t }), t("cardapio.errors.generic")),
+    [t],
+  );
+
+  const can = useCallback(
+    (id: string) => Boolean(token && canManage && !busy.current.has(id) && !authenticationTransitionPending()),
+    [token, canManage],
+  );
+
+  /** Aplica na tela, grava, e desfaz na tela se o servidor recusar. */
+  const apply = useCallback(
+    async (product: Product, field: ActionField, change: Change, call: () => Promise<Product>) => {
+      const before = pick(product, change);
+      mark(product.id, true);
+      setError(`${product.id}:${field}`, null);
+      await queryClient.cancelQueries({ queryKey: PRODUCTS_KEY });
+      patchCache(product.id, change);
+      try {
+        const saved = await call();
+        if (saved && typeof saved === "object" && saved.updatedAt) patchCache(product.id, { updatedAt: saved.updatedAt });
+        void queryClient.invalidateQueries({ queryKey: ["products"] });
+        return before;
+      } catch (error) {
+        patchCache(product.id, before);
+        setError(`${product.id}:${field}`, messageOf(error));
+        return null;
+      } finally {
+        mark(product.id, false);
+      }
+    },
+    [mark, messageOf, patchCache, queryClient, setError],
+  );
+
+  const record = useCallback(
+    (product: Product, kind: HistoryKind, before: Change, after: Change) => {
+      setUndoNotice(null);
+      history.push({ kind, productId: product.id, productName: product.name, before, after });
+    },
+    [history],
+  );
+
+  const setAvailability = useCallback(
+    async (product: Product, isAvailable: boolean) => {
+      if (!can(product.id)) return false;
+      const after = { isAvailable };
+      const before = await apply(product, "availability", after, () =>
+        api.updateProductAvailability(token as string, product.id, isAvailable),
+      );
+      if (before) record(product, "availability", before, after);
+      return Boolean(before);
+    },
+    [apply, can, record, token],
+  );
+
+  const setPrice = useCallback(
+    async (product: Product, priceCents: number) => {
+      if (!can(product.id)) return false;
+      const after = { priceCents };
+      const before = await apply(product, "price", after, () =>
+        api.updateProduct(token as string, product.id, { priceCents }),
+      );
+      if (before) record(product, "price", before, after);
+      return Boolean(before);
+    },
+    [apply, can, record, token],
+  );
+
+  const setActive = useCallback(
+    async (product: Product, isActive: boolean) => {
+      if (!can(product.id)) return false;
+      const after = { isActive, isAvailable: isActive };
+      const body = isActive ? { isActive: true, isAvailable: true } : { isActive: false };
+      const before = await apply(product, "active", after, () => api.updateProduct(token as string, product.id, body));
+      if (before) record(product, "active", before, after);
+      return Boolean(before);
+    },
+    [apply, can, record, token],
+  );
+
+  /** Desfaz UMA mudanca, so se o servidor ainda mostra o "depois" dela. */
+  const undo = useCallback(
+    async (entry: HistoryEntry) => {
+      if (!can(entry.productId)) return false;
+      setUndoNotice(null);
+      mark(entry.productId, true);
+      let current: Product;
+      try {
+        current = await api.product(token as string, entry.productId);
+      } catch (error) {
+        mark(entry.productId, false);
+        history.update(entry.id, "failed");
+        setUndoNotice({ id: entry.id, key: "cardapio.undoFailed" });
+        setError(`${entry.productId}:undo`, messageOf(error));
+        return false;
+      }
+      mark(entry.productId, false);
+      if (driftOf(entry, current)) {
+        history.update(entry.id, "refused");
+        setUndoNotice({ id: entry.id, key: "cardapio.undoRefused", params: { name: entry.productName } });
+        void queryClient.invalidateQueries({ queryKey: ["products"] });
+        return false;
+      }
+      const inverse = inverseOf(entry);
+      const base = { ...current, ...entry.after } as Product;
+      const done = await apply(base, "undo", changeOfInverse(inverse), () =>
+        inverse.route === "availability"
+          ? api.updateProductAvailability(token as string, entry.productId, inverse.isAvailable)
+          : api.updateProduct(token as string, entry.productId, inverse.body),
+      );
+      history.update(entry.id, done ? "done" : "failed");
+      if (!done) setUndoNotice({ id: entry.id, key: "cardapio.undoFailed" });
+      return Boolean(done);
+    },
+    [apply, can, history, mark, messageOf, queryClient, setError, token],
+  );
+
+  return {
+    enabled: Boolean(token && canManage),
+    isPending: (id: string) => pending.has(id),
+    errorOf: (id: string, field: ActionField) => errors[`${id}:${field}`] ?? null,
+    undoNotice,
+    setAvailability,
+    setPrice,
+    setActive,
+    undo,
+  };
+}
+
+export type CardapioActions = ReturnType<typeof useCardapioActions>;

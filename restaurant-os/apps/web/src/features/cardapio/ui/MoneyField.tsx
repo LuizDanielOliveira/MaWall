@@ -1,0 +1,100 @@
+import { Check } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { moneyInputErrorKey } from "../../../ui/formatters";
+import { moneyParts, parseMoney } from "../model/dinheiro";
+
+/*
+ * O PRECO NA LINHA: Enter ou sair do campo grava; Esc desiste. Deu certo, o
+ * selo de salvo pisca dentro do proprio campo; deu errado (valor invalido ou
+ * recusa do servidor), o erro aparece embaixo do campo e o valor volta.
+ * Comentario sem acento (catraca de i18n).
+ */
+export function MoneyField({
+  value,
+  label,
+  error,
+  disabled = false,
+  onCommit,
+}: {
+  value: number;
+  label: string;
+  error: string | null;
+  disabled?: boolean;
+  onCommit: (cents: number) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const errorId = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const [saved, setSaved] = useState(0);
+  const skip = useRef(false);
+  const parts = moneyParts(value);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(0), 1450);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
+  async function commit() {
+    if (skip.current) {
+      skip.current = false;
+      setDraft(null);
+      setInvalid(null);
+      return;
+    }
+    if (draft === null) return;
+    const parsed = parseMoney(draft);
+    if (!parsed.ok) {
+      setInvalid(t(moneyInputErrorKey(parsed.code)));
+      return;
+    }
+    setInvalid(null);
+    setDraft(null);
+    if (parsed.cents === value) return;
+    if (await onCommit(parsed.cents)) setSaved((count) => count + 1);
+  }
+
+  const message = invalid ?? error;
+  return (
+    <div className="cdp-mwrap">
+      <label className={`cdp-mw${saved ? " is-ok" : ""}${message ? " is-bad" : ""}`}>
+        <span aria-hidden="true">{parts.symbol}</span>
+        <input
+          className="cdp-money"
+          inputMode="decimal"
+          value={draft ?? (value > 0 ? parts.amount : "")}
+          placeholder={moneyParts(0).amount}
+          aria-label={label}
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? errorId : undefined}
+          disabled={disabled}
+          onFocus={() => setDraft(value > 0 ? parts.amount : "")}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") {
+              skip.current = true;
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <i aria-hidden="true">
+          <Check />
+        </i>
+      </label>
+      {saved > 0 && (
+        <span className="sr-only" role="status">
+          {t("cardapio.saved")}
+        </span>
+      )}
+      {message && (
+        <small id={errorId} className="cdp-err" role="alert">
+          {message}
+        </small>
+      )}
+    </div>
+  );
+}
