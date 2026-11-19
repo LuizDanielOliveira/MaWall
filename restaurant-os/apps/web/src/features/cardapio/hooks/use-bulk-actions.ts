@@ -1,0 +1,265 @@
+import { useCallback, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { api, type Product } from "../../../lib/api";
+import { authenticationTransitionPending } from "../../../lib/authorization-session";
+import { i18nTranslate, operatorErrorMessage } from "../../../lib/operator-error";
+import { bulkProducts } from "../api/cardapio-client";
+import type { BulkAction, BulkItem, Change, HistoryEntry, HistoryStore } from "../model/historico";
+import { driftOf } from "../model/inversas";
+import { bulkInverse, bulkItems, chunk, POOL_SIZE, runPool, splitForBulk, type ServerBulkAction } from "../model/lote";
+import { joinList } from "../model/texto";
+import { PRODUCTS_KEY } from "./use-cardapio-data";
+
+/*
+ * AS ACOES EM LOTE da lista de Produtos (onda 3). Nada aqui e otimista: a
+ * barra mostra que esta gravando, e so o que o servidor confirmou muda na
+ * tela e entra no historico. O retorno mora na propria barra (sem toast): quem
+ * deu certo sai da selecao; quem ficou de fora ou falhou continua marcado, com
+ * a frase do porque.
+ * Comentario sem acento (catraca de i18n).
+ */
+
+export type Line = { key: string; params?: Record<string, string | number>; tone: "ok" | "warn" | "bad" };
+export type BulkOutcome = { keepIds: string[]; lines: Line[] };
+
+type Input = { token: string | null; canManage: boolean; history: HistoryStore };
+
+export function useBulkActions({ token, canManage, history }: Input) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const running = useRef(false);
+  const [busy, setBusy] = useState<BulkAction | "undo" | null>(null);
+  const [undoNotice, setUndoNotice] = useState<{ id: number; key: string; params?: Record<string, string> } | null>(
+    null,
+  );
+
+  const names = useCallback(
+    (items: readonly { productName?: string; name?: string }[]) =>
+      joinList(i18n.language, items.map((item) => item.productName ?? item.name ?? "")),
+    [i18n.language],
+  );
+
+  const messageOf = useCallback(
+    (error: unknown) => operatorErrorMessage(error, i18nTranslate({ t }), t("cardapio.errors.generic")),
+    [t],
+  );
+
+  const patchCache = useCallback(
+    (changes: ReadonlyMap<string, Change & { updatedAt?: string }>) => {
+      if (!changes.size) return;
+      queryClient.setQueryData<Product[]>(PRODUCTS_KEY, (list) =>
+        list?.map((product) => {
+          const change = changes.get(product.id);
+          return change ? { ...product, ...change } : product;
+        }),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
+    },
+    [queryClient],
+  );
+
+  const start = useCallback(
+    (what: BulkAction | "undo") => {
+      if (!token || !canManage || running.current || authenticationTransitionPending()) return false;
+      running.current = true;
+      setBusy(what);
+      return true;
+    },
+    [token, canManage],
+  );
+
+  const finish = useCallback(() => {
+    running.current = false;
+    setBusy(null);
+  }, []);
+
+  const record = useCallback(
+    (action: BulkAction, items: BulkItem[], target?: string) => {
+      if (!items.length) return;
+      setUndoNotice(null);
+      history.push({ kind: "bulk", productId: "", productName: "", before: {}, after: {}, bulk: { action, items, target } });
+    },
+    [history],
+  );
+
+  /** Pausar, voltar a vender e tirar do cardapio: o lote do servidor, 100 por vez. */
+  const runServer = useCallback(
+    async (action: ServerBulkAction, products: readonly Product[]): Promise<BulkOutcome | null> => {
+      if (!start(action)) return null;
+      try {
+        const { targets, skipped } = splitForBulk(products);
+        const items = bulkItems(targets, action);
+        const done: BulkItem[] = [];
+        const failed: BulkItem[] = [];
+        let error: unknown = null;
+        for (const batch of chunk(items)) {
+          try {
+            await bulkProducts(
+              token as string,
+              batch.map((item) => item.productId),
+              action,
+            );
+            done.push(...batch);
+          } catch (reason) {
+            failed.push(...batch);
+            error = reason;
+          }
+        }
+        patchCache(new Map(done.map((item) => [item.productId, item.after])));
+        record(action, done);
+        const lines: Line[] = [];
+        if (done.length) lines.push({ key: `cardapio.bulk.done.${action}`, params: { count: done.length }, tone: "ok" });
+        else if (!failed.length) lines.push({ key: "cardapio.bulk.nothing", tone: "ok" });
+        if (skipped.length)
+          lines.push({
+            key: action === "resume" ? "cardapio.bulk.skippedResume" : "cardapio.bulk.skippedOff",
+            params: { count: skipped.length, names: names(skipped) },
+            tone: "warn",
+          });
+        if (failed.length)
+          lines.push({
+            key: "cardapio.bulk.failed",
+            params: { count: failed.length, names: names(failed), reason: messageOf(error) },
+            tone: "bad",
+          });
+        return { keepIds: [...skipped.map((product) => product.id), ...failed.map((item) => item.productId)], lines };
+      } finally {
+        finish();
+      }
+    },
+    [finish, messageOf, names, patchCache, record, start, token],
+  );
+
+  /** Reajuste, categoria e estacao: um PATCH por produto, 4 de cada vez. */
+  const runMany = useCallback(
+    async (
+      action: "price" | "category" | "station",
+      products: readonly Product[],
+      valueOf: (product: Product) => number | string | null,
+      target?: string,
+    ): Promise<BulkOutcome | null> => {
+      if (!start(action)) return null;
+      try {
+        const items = bulkItems(products, action, valueOf);
+        const results = await runPool(items, POOL_SIZE, (item) =>
+          api.updateProduct(token as string, item.productId, item.after),
+        );
+        const done: BulkItem[] = [];
+        const failed: { item: BulkItem; reason: unknown }[] = [];
+        const changes = new Map<string, Change & { updatedAt?: string }>();
+        results.forEach((result, index) => {
+          const item = items[index];
+          if (result.status === "fulfilled") {
+            done.push(item);
+            const updatedAt = result.value && typeof result.value === "object" ? result.value.updatedAt : undefined;
+            changes.set(item.productId, updatedAt ? { ...item.after, updatedAt } : item.after);
+          } else failed.push({ item, reason: result.reason });
+        });
+        patchCache(changes);
+        record(action, done, target);
+        const lines: Line[] = [];
+        if (done.length)
+          lines.push({ key: `cardapio.bulk.done.${action}`, params: { count: done.length, target: target ?? "" }, tone: "ok" });
+        else if (!failed.length) lines.push({ key: "cardapio.bulk.nothing", tone: "ok" });
+        if (failed.length)
+          lines.push({
+            key: "cardapio.bulk.failed",
+            params: {
+              count: failed.length,
+              names: names(failed.map((entry) => entry.item)),
+              reason: messageOf(failed[0].reason),
+            },
+            tone: "bad",
+          });
+        return { keepIds: failed.map((entry) => entry.item.productId), lines };
+      } finally {
+        finish();
+      }
+    },
+    [finish, messageOf, names, patchCache, record, start, token],
+  );
+
+  /**
+   * Desfaz um lote, so se o servidor ainda mostra o "depois" de TODOS os
+   * produtos dele. Pausar/voltar: um lote atomico. O resto: um produto por
+   * vez; o que falhar continua no historico para tentar de novo.
+   */
+  const undo = useCallback(
+    async (entry: HistoryEntry) => {
+      const bulk = entry.bulk;
+      if (!bulk || !start("undo")) return false;
+      setUndoNotice(null);
+      try {
+        let current: Product[];
+        try {
+          current = await api.products(token as string);
+        } catch {
+          history.update(entry.id, "failed");
+          setUndoNotice({ id: entry.id, key: "cardapio.undoFailed" });
+          return false;
+        }
+        const byId = new Map(current.map((product) => [product.id, product]));
+        const drifted = bulk.items.filter((item) => driftOf(item, byId.get(item.productId)));
+        if (drifted.length) {
+          history.update(entry.id, "refused");
+          setUndoNotice({ id: entry.id, key: "cardapio.undoRefused", params: { name: names(drifted) } });
+          void queryClient.invalidateQueries({ queryKey: ["products"] });
+          return false;
+        }
+        const inverse = bulkInverse(bulk);
+        const reverted = new Map<string, Change>();
+        const remaining: BulkItem[] = [];
+        if (inverse.mode === "atomic") {
+          const byItem = new Map(bulk.items.map((item) => [item.productId, item]));
+          for (const ids of chunk(inverse.ids)) {
+            try {
+              await bulkProducts(token as string, ids, inverse.action);
+              for (const id of ids) reverted.set(id, byItem.get(id)?.before ?? {});
+            } catch {
+              for (const id of ids) {
+                const item = byItem.get(id);
+                if (item) remaining.push(item);
+              }
+            }
+          }
+        } else {
+          const results = await runPool(inverse.calls, POOL_SIZE, (call) =>
+            api.updateProduct(token as string, call.item.productId, call.body),
+          );
+          results.forEach((result, index) => {
+            const call = inverse.calls[index];
+            if (result.status === "fulfilled") reverted.set(call.item.productId, call.body);
+            else remaining.push(call.item);
+          });
+        }
+        patchCache(reverted);
+        if (!remaining.length) {
+          history.update(entry.id, "done");
+          return true;
+        }
+        history.update(entry.id, "failed", remaining);
+        setUndoNotice({
+          id: entry.id,
+          key: reverted.size ? "cardapio.undoPartial" : "cardapio.undoFailed",
+          params: { names: names(remaining) },
+        });
+        return false;
+      } finally {
+        finish();
+      }
+    },
+    [finish, history, names, patchCache, queryClient, start, token],
+  );
+
+  return {
+    enabled: Boolean(token && canManage),
+    busy,
+    undoNotice,
+    runServer,
+    runMany,
+    undo,
+  };
+}
+
+export type BulkActions = ReturnType<typeof useBulkActions>;

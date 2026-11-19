@@ -1,18 +1,22 @@
 import { LayoutGrid, List, Search } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { Suspense, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Category, Product } from "../../../../lib/api";
 import { MAIN_STORE_ID } from "../../../../lib/brand-lens";
+import type { BulkActions, BulkOutcome, Line } from "../../hooks/use-bulk-actions";
 import type { CardapioActions } from "../../hooks/use-cardapio-actions";
 import type { CardapioData } from "../../hooks/use-cardapio-data";
 import { categoryTones, groupByCategory } from "../../model/agrupar";
 import { countByStatus, filterProducts, NO_FILTERS, type ProductFilters, type StatusFilter } from "../../model/filtros";
 import { storesOfCategory } from "../../model/lojas";
+import { splitReajuste } from "../../model/reajuste";
 import { joinList } from "../../model/texto";
 import { Seg } from "../../ui/Seg";
+import { BulkBar } from "./BulkBar";
 import { CategoryMenu } from "./CategoryMenu";
 import { ProductCard } from "./ProductCard";
-import { ProductRow } from "./ProductRow";
+import { CheckBox, ProductRow } from "./ProductRow";
+import { ReajusteDialogLazy } from "./reajuste-entry";
 
 /*
  * PRODUTOS: a lista agrupada por categoria, na ordem da vitrine, com busca,
@@ -21,10 +25,21 @@ import { ProductRow } from "./ProductRow";
  */
 type ViewMode = "lista" | "fotos";
 
-export function ProdutosPlace({ data, actions }: { data: CardapioData; actions: CardapioActions | null }) {
+export function ProdutosPlace({
+  data,
+  actions,
+  bulk = null,
+}: {
+  data: CardapioData;
+  actions: CardapioActions | null;
+  bulk?: BulkActions | null;
+}) {
   const { t, i18n } = useTranslation();
   const [filters, setFilters] = useState<ProductFilters>(NO_FILTERS);
   const [mode, setMode] = useState<ViewMode>("lista");
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [lines, setLines] = useState<readonly Line[]>([]);
+  const [reajuste, setReajuste] = useState(false);
   const query = useDeferredValue(filters.query);
   const { products, categories, views, stations, lens } = data;
   const factsOf = useMemo(
@@ -47,9 +62,33 @@ export function ProdutosPlace({ data, actions }: { data: CardapioData; actions: 
   const storesText = (category: Category) =>
     joinList(i18n.language, storesOfCategory(category, lens.brands).map(storeName));
   const set = (patch: Partial<ProductFilters>) => setFilters((current) => ({ ...current, ...patch }));
+  const canMark = Boolean(bulk?.enabled);
+  // So conta quem ainda existe nesta loja (a lista muda em tempo real).
+  const selected = useMemo(() => products.filter((product) => marked.has(product.id)), [products, marked]);
+  const mark = (ids: readonly string[], on: boolean) => {
+    setLines([]);
+    setMarked((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  };
+  const onOutcome = (outcome: BulkOutcome | null) => {
+    if (!outcome) return;
+    setMarked(new Set(outcome.keepIds));
+    setLines(outcome.keepIds.length ? outcome.lines : []);
+  };
+  const clear = () => {
+    setLines([]);
+    setMarked(new Set());
+  };
+  const reajusteSplit = useMemo(() => splitReajuste(selected), [selected]);
 
   return (
-    <div className="cdp-place">
+    <div className={`cdp-place${bulk && selected.length > 0 ? " has-bulk" : ""}`}>
       <div className="cdp-head">
         <div>
           <h3>{t("cardapio.produtos.title")}</h3>
@@ -111,6 +150,19 @@ export function ProdutosPlace({ data, actions }: { data: CardapioData; actions: 
             aria-label={group.category?.name ?? t("cardapio.produtos.noCategory")}
           >
             <div className="cdp-grp-h">
+              {canMark && (
+                <CheckBox
+                  checked={group.products.every((product) => marked.has(product.id))}
+                  mixed={
+                    group.products.some((product) => marked.has(product.id)) &&
+                    !group.products.every((product) => marked.has(product.id))
+                  }
+                  label={t("cardapio.bulk.markCategory", {
+                    name: group.category?.name ?? t("cardapio.produtos.noCategory"),
+                  })}
+                  onChange={(on) => mark(group.products.map((product) => product.id), on)}
+                />
+              )}
               <i className="cdp-cbar" aria-hidden="true" />
               <h4>{group.category?.name ?? t("cardapio.produtos.noCategory")}</h4>
               <span>{t("cardapio.produtos.count", { count: group.products.length })}</span>
@@ -139,11 +191,41 @@ export function ProdutosPlace({ data, actions }: { data: CardapioData; actions: 
                   view={views.get(product.id)}
                   stations={stations}
                   actions={actions}
+                  selected={marked.has(product.id)}
+                  onSelect={canMark ? (on) => mark([product.id], on) : undefined}
                 />
               ))
             )}
           </section>
         ))
+      )}
+      {bulk && selected.length > 0 && (
+        <BulkBar
+          selected={selected}
+          categories={categories}
+          stations={stations}
+          bulk={bulk}
+          lines={lines}
+          onOutcome={onOutcome}
+          onClear={clear}
+          onReajuste={() => setReajuste(true)}
+        />
+      )}
+      {bulk && reajuste && (
+        <Suspense fallback={null}>
+          <ReajusteDialogLazy
+            products={reajusteSplit.items}
+            skipped={reajusteSplit.skipped.length}
+            busy={bulk.busy !== null}
+            onApply={async (rows) => {
+              const next = new Map(rows.map((row) => [row.product.id, row.next]));
+              const outcome = await bulk.runMany("price", rows.map((row) => row.product), (product) => next.get(product.id) ?? product.priceCents);
+              if (outcome && !outcome.keepIds.length) clear();
+              return outcome;
+            }}
+            onClose={() => setReajuste(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

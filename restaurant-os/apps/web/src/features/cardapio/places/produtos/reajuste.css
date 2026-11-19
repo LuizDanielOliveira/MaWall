@@ -1,0 +1,196 @@
+/*
+ * O DIALOGO DE REAJUSTE (pedaco proprio). Fica num portal fora de `.cdp`:
+ * repete aqui a altura unica de controle e a fonte da tela.
+ */
+
+.cdp-ov {
+  --cdp-control: 3rem;
+  position: fixed;
+  inset: 0;
+  z-index: var(--ros-z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--ros-space-4);
+  background: var(--ros-overlay);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  animation: cdp-ovin var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-ov button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cdp-dlg {
+  width: min(47.5rem, 100%);
+  max-height: min(88vh, 100%);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border-radius: var(--ros-radius-xl);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg);
+  animation: cdp-dlgin var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.cdp-dlg:focus {
+  outline: 0;
+}
+
+.cdp-dlg header {
+  padding: var(--ros-space-6) var(--ros-space-6) var(--ros-space-4);
+}
+
+.cdp-dlg h3 {
+  margin: 0 0 var(--ros-space-1);
+  font: 700 1.5rem/1.2 var(--ros-font-display);
+}
+
+.cdp-dlg header p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 1rem;
+}
+
+.cdp-dlg-ctl {
+  display: flex;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: var(--ros-space-4);
+}
+
+.cdp-dlg-val {
+  width: 7.5rem;
+  height: var(--cdp-control);
+  border-radius: var(--ros-radius-sm);
+  border: 2px solid var(--ros-brand);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  text-align: center;
+  font: 700 1.375rem var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-dlg-val:focus {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.cdp-ckl {
+  min-height: var(--cdp-control);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.cdp-ckl input {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--ros-brand);
+}
+
+.cdp-dlg-tb {
+  overflow-y: auto;
+  padding: 0 var(--ros-space-6);
+  border-top: 1px solid var(--ros-border);
+}
+
+.cdp-dlg table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cdp-dlg td {
+  padding: var(--ros-space-3) 0;
+  border-bottom: 1px solid var(--ros-border);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.cdp-dlg td:nth-child(n + 2) {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: var(--ros-space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-dlg td s {
+  color: var(--ros-text-muted);
+}
+
+.cdp-dlg td b {
+  font: 700 1.125rem var(--ros-font-display);
+}
+
+.cdp-dlg td.is-up {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+}
+
+.cdp-dlg td.is-dn {
+  color: var(--ros-success-strong);
+  font-weight: 600;
+}
+
+.cdp-dlg-none {
+  margin: 0;
+  padding: var(--ros-space-6) 0;
+  color: var(--ros-text-muted);
+}
+
+.cdp-dlg footer {
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  padding: var(--ros-space-4) var(--ros-space-6);
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+}
+
+.cdp-dlg-sum {
+  flex: 1 1 12.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+
+.cdp-dlg-sum p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.cdp-dlg .cdp-line.is-bad {
+  color: var(--ros-danger-strong);
+}
+
+.cdp-dlg .cdp-line.is-warn {
+  color: var(--ros-warning-strong);
+}
+
+@keyframes cdp-ovin {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cdp-dlgin {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-ov,
+  .cdp-dlg {
+    animation: none;
+  }
+}

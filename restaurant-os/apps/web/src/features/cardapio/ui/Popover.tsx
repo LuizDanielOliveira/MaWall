@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useSectionPortalTarget } from "../../../lib/section-portals";
 import { popBox, popPlacement } from "../model/pop-place";
 
 /*
  * MENU FLUTUANTE preso a um gatilho: abre embaixo dele (sem lugar, em cima),
  * fecha no Esc, no clique fora e quando um item e escolhido; setas andam
  * entre os itens; o foco vai para o item marcado (ou o primeiro).
+ * O portal leva `data-ui-version="2"`: os tokens --ros-* moram nesse escopo
+ * (fora dele o menu saia transparente).
  * Comentario sem acento (catraca de i18n).
  */
 export function Popover({
@@ -21,6 +24,7 @@ export function Popover({
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const portal = useSectionPortalTarget();
   const latest = useRef(onClose);
   latest.current = onClose;
 
@@ -75,6 +79,8 @@ export function Popover({
     <div
       ref={ref}
       className={`cdp-pop${place ? " is-in" : ""}`}
+      data-ui-version="2"
+      data-ui-scope="portal"
       role="menu"
       aria-label={title}
       style={place ? { left: place.left, top: place.top } : { visibility: "hidden" }}
@@ -82,6 +88,6 @@ export function Popover({
       <h6 aria-hidden="true">{title}</h6>
       {children}
     </div>,
-    document.body,
+    portal ?? document.body,
   );
 }

@@ -138,20 +138,59 @@ function ErrorLine({ message }: { message: string | null }) {
   );
 }
 
+/** A caixa de marcar (linha, cartao ou categoria), com alvo de 3rem. */
+export function CheckBox({
+  checked,
+  mixed = false,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  mixed?: boolean;
+  label: string;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <label className="cdp-ck">
+      <input
+        type="checkbox"
+        checked={checked}
+        aria-label={label}
+        aria-checked={mixed ? "mixed" : checked}
+        ref={(node) => {
+          if (node) node.indeterminate = mixed;
+        }}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </label>
+  );
+}
+
 export function ProductRow({
   product,
   view,
   stations,
   actions,
+  selected = false,
+  onSelect,
 }: {
   product: Product;
   view: ProductView | undefined;
   stations: readonly KitchenStation[];
   actions: CardapioActions | null;
+  selected?: boolean;
+  onSelect?: (next: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const texts = useRowTexts(product, view, stations);
   return (
-    <div className={`cdp-row${view?.off ? " is-off" : ""}`} data-product={product.id}>
+    <div
+      className={`cdp-row${onSelect ? " has-ck" : ""}${view?.off ? " is-off" : ""}${selected ? " is-sel" : ""}`}
+      data-product={product.id}
+    >
+      {onSelect && (
+        <CheckBox checked={selected} label={t("cardapio.bulk.mark", { name: product.name })} onChange={onSelect} />
+      )}
       <ProductPhoto product={product} />
       <div className="cdp-nm">
         <b>{product.name}</b>

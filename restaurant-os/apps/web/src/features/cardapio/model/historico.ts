@@ -5,8 +5,26 @@
  * Comentario sem acento (catraca de i18n).
  */
 
-export type Change = { isAvailable?: boolean; priceCents?: number; isActive?: boolean };
-export type HistoryKind = "availability" | "price" | "active";
+export type Change = {
+  isAvailable?: boolean;
+  priceCents?: number;
+  isActive?: boolean;
+  categoryId?: string | null;
+  kitchenStationId?: string | null;
+};
+export type HistoryKind = "availability" | "price" | "active" | "bulk";
+
+/** As acoes em lote (onda 3). */
+export type BulkAction = "pause" | "resume" | "deactivate" | "price" | "category" | "station";
+
+/** Um produto dentro de uma mudanca em lote, com o antes e o depois dele. */
+export type BulkItem = { productId: string; productName: string; before: Change; after: Change };
+
+/**
+ * A mudanca em lote: os produtos que mudaram de fato e, para trocar categoria
+ * ou estacao, o nome do destino (so para a frase).
+ */
+export type BulkInfo = { action: BulkAction; items: BulkItem[]; target?: string };
 export type HistoryStatus = "open" | "done" | "refused" | "failed";
 
 export type HistoryEntry = {
@@ -18,6 +36,8 @@ export type HistoryEntry = {
   before: Change;
   after: Change;
   status: HistoryStatus;
+  /** So nas mudancas em lote (`kind: "bulk"`); `productId` fica vazio. */
+  bulk?: BulkInfo;
 };
 
 export type NewEntry = Omit<HistoryEntry, "id" | "at" | "status">;
@@ -28,7 +48,8 @@ export type HistoryStore = {
   subscribe: (listener: () => void) => () => void;
   snapshot: () => readonly HistoryEntry[];
   push: (entry: NewEntry, at?: number) => HistoryEntry;
-  update: (id: number, status: HistoryStatus) => void;
+  /** Troca o estado; num lote, `items` troca a lista (o que ainda falta desfazer). */
+  update: (id: number, status: HistoryStatus, items?: BulkItem[]) => void;
   clear: () => void;
 };
 
@@ -51,9 +72,13 @@ export function createHistoryStore(): HistoryStore {
       emit();
       return created;
     },
-    update(id, status) {
+    update(id, status, items) {
       if (!entries.some((entry) => entry.id === id)) return;
-      entries = entries.map((entry) => (entry.id === id ? { ...entry, status } : entry));
+      entries = entries.map((entry) => {
+        if (entry.id !== id) return entry;
+        if (!items || !entry.bulk) return { ...entry, status };
+        return { ...entry, status, bulk: { ...entry.bulk, items } };
+      });
       emit();
     },
     clear() {
@@ -72,8 +97,13 @@ export function lastUndoable(entries: readonly HistoryEntry[]): HistoryEntry | n
 export function labelOf(
   entry: HistoryEntry,
   money: (cents: number) => string,
-): { key: string; params: Record<string, string> } {
+): { key: string; params: Record<string, string | number> } {
   const name = entry.productName;
+  if (entry.kind === "bulk" && entry.bulk)
+    return {
+      key: `cardapio.history.bulk.${entry.bulk.action}`,
+      params: { count: entry.bulk.items.length, target: entry.bulk.target ?? "" },
+    };
   if (entry.kind === "price")
     return {
       key: "cardapio.history.price",

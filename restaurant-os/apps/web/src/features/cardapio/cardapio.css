@@ -818,7 +818,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0.125rem;
-  padding: 0.125rem;
+  padding: 0;
   border-radius: var(--ros-radius-sm);
   background: var(--ros-surface-soft);
   box-shadow: inset 0 0 0 1px var(--ros-border);
@@ -826,10 +826,10 @@
 }
 
 .cdp-seg button {
-  min-height: calc(var(--cdp-control) - 0.25rem);
+  min-height: var(--cdp-control);
   padding: 0 var(--ros-space-4);
   border: 0;
-  border-radius: calc(var(--ros-radius-sm) - 0.125rem);
+  border-radius: var(--ros-radius-sm);
   background: transparent;
   display: inline-flex;
   align-items: center;
@@ -1151,5 +1151,186 @@
 
   .cdp-pcard:hover {
     transform: none;
+  }
+}
+
+/* ---------- onda 3: marcar varios ---------- */
+.cdp,
+.cdp-pop,
+.cdp-ov {
+  --cdp-col-check: 3rem;
+}
+
+.cdp-bulk {
+  --cdp-control: 3rem;
+  font-family: var(--ros-font-ui);
+}
+
+.cdp-bulk button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.cdp-row.has-ck {
+  grid-template-columns: var(--cdp-col-check) var(--cdp-col-photo) minmax(0, 1fr) var(--cdp-col-price) var(--cdp-col-state);
+  padding-left: var(--ros-space-3);
+}
+
+.cdp-place.has-bulk {
+  padding-bottom: 9rem;
+}
+
+.cdp-row.is-sel {
+  background: var(--ros-brand-soft);
+}
+
+.cdp-ck {
+  width: var(--cdp-col-check);
+  height: var(--cdp-control);
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--ros-radius-sm);
+  cursor: pointer;
+}
+
+.cdp-ck:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-ck input {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--ros-brand);
+  cursor: pointer;
+}
+
+.cdp-ck input:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.cdp-grp-h .cdp-ck {
+  margin: calc(var(--ros-space-3) * -1) 0 calc(var(--ros-space-3) * -1) calc(var(--ros-space-3) * -1);
+}
+
+.cdp-btn.is-icon {
+  width: var(--cdp-control);
+  padding: 0;
+}
+
+.cdp-btn.is-pri {
+  background: var(--ros-brand);
+  border-color: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.cdp-btn.is-danger {
+  background: var(--ros-danger);
+  border-color: var(--ros-danger);
+  color: var(--ros-on-brand);
+}
+
+.cdp-undo-note {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  text-align: right;
+}
+
+.cdp-bulk {
+  position: fixed;
+  left: 50%;
+  bottom: var(--ros-space-6);
+  z-index: var(--ros-z-nav);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-3) var(--ros-space-3) var(--ros-space-3) var(--ros-space-6);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+  box-shadow: var(--ros-shadow-lg);
+  transform: translateX(-50%);
+  animation: cdp-bulkin var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.cdp-bulk-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+}
+
+.cdp-bulk strong {
+  font: 700 1.125rem/1.2 var(--ros-font-display);
+  margin-right: var(--ros-space-3);
+}
+
+.cdp-bulk-ask {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cdp-bulk .cdp-btn {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--ros-text-inverse) 45%, transparent);
+  color: inherit;
+}
+
+.cdp-bulk .cdp-btn:hover {
+  background: color-mix(in srgb, var(--ros-text-inverse) 16%, transparent);
+}
+
+.cdp-bulk .cdp-btn.is-danger {
+  background: var(--ros-danger);
+  border-color: var(--ros-danger);
+  color: var(--ros-on-brand);
+}
+
+.cdp-line {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.cdp-bulk .cdp-line.is-warn {
+  color: var(--ros-warning-soft);
+}
+
+.cdp-bulk .cdp-line.is-bad {
+  color: var(--ros-danger-soft);
+}
+
+@keyframes cdp-bulkin {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(3rem) scale(0.94);
+  }
+}
+
+@media (max-width: 51.25rem) {
+  .cdp-row.has-ck {
+    grid-template-columns: var(--cdp-col-check) 3.75rem minmax(0, 1fr);
+    padding-left: var(--ros-space-2);
+  }
+
+  .cdp-row.has-ck .cdp-price,
+  .cdp-row.has-ck .cdp-st {
+    grid-column: 3;
+  }
+
+  .cdp-bulk {
+    padding-left: var(--ros-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-bulk {
+    animation: none;
   }
 }

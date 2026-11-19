@@ -24,9 +24,12 @@ export function inverseOf(entry: HistoryEntry): Inverse {
 }
 
 /** O produto mudou depois desta mudanca? (ou sumiu). */
-export function driftOf(entry: HistoryEntry, current: Pick<Product, "isActive" | "isAvailable" | "priceCents"> | null | undefined): boolean {
+export function driftOf(
+  entry: Pick<HistoryEntry, "after">,
+  current: Partial<Pick<Product, "isActive" | "isAvailable" | "priceCents" | "categoryId" | "kitchenStationId">> | null | undefined,
+): boolean {
   if (!current) return true;
-  return (Object.keys(entry.after) as (keyof Change)[]).some((key) => current[key] !== entry.after[key]);
+  return (Object.keys(entry.after) as (keyof Change)[]).some((key) => (current[key] ?? null) !== (entry.after[key] ?? null));
 }
 
 /** O estado que a inversa deixa, para a tela mostrar na hora. */

@@ -1,5 +1,5 @@
 import { ArrowLeft, Flame, Layers, Package, Pizza, SlidersHorizontal, Sparkles, Store, Undo2 } from "lucide-react";
-import { useRef, type ComponentType, type KeyboardEvent } from "react";
+import { useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { MAIN_STORE_ID } from "../../lib/brand-lens";
 import type { RemoteDataState } from "../../lib/remote-data-state";
@@ -9,12 +9,14 @@ import { useMenuNavigation } from "../../components/menu/menu-navigation";
 import { RemoteDataGroup } from "../../components/remote-data/RemoteDataGroup";
 import { requestWorkspaceNavigation } from "../../ui/workspace-navigation";
 import { setCardapioExperience } from "./cardapio-preference";
+import { useBulkActions } from "./hooks/use-bulk-actions";
 import { useCardapioActions } from "./hooks/use-cardapio-actions";
 import { useCardapioData } from "./hooks/use-cardapio-data";
 import { useHistory } from "./hooks/use-history";
 import { useUndoKey } from "./hooks/use-undo-key";
 import { formatMoney } from "./model/dinheiro";
 import { labelOf } from "./model/historico";
+import { isAtomicUndo } from "./model/lote";
 import { useNavIndicator } from "./hooks/use-nav-indicator";
 import { usePlace } from "./hooks/use-place";
 import { PLACES, placeByKey, type Place } from "./model/lugares";
@@ -67,13 +69,23 @@ function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteState
   const rootRef = useRef<HTMLDivElement | null>(null);
   const history = useHistory();
   const actions = useCardapioActions({ token, canManage, history: history.store });
+  const bulk = useBulkActions({ token, canManage, history: history.store });
+  const [undoBy, setUndoBy] = useState<"one" | "bulk">("one");
   const last = history.last;
   const undoLast = () => {
-    if (last) void actions.undo(last);
+    if (!last) return;
+    if (last.kind === "bulk") {
+      setUndoBy("bulk");
+      void bulk.undo(last);
+    } else {
+      setUndoBy("one");
+      void actions.undo(last);
+    }
   };
   useUndoKey(rootRef, undoLast);
   const lastLabel = last ? labelOf(last, formatMoney) : null;
-  const notice = actions.undoNotice;
+  const undoMany = Boolean(last?.bulk && !isAtomicUndo(last.bulk.action));
+  const notice = undoBy === "bulk" ? bulk.undoNotice : actions.undoNotice;
   const { counts, lens, products, views } = data;
   const indicatorRef = useNavIndicator(navRef, `${place}|${PLACES.map((key) => counts[key]).join(",")}`);
 
@@ -115,17 +127,23 @@ function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteState
               <button
                 type="button"
                 className="cdp-btn"
-                disabled={!last}
-                title={lastLabel ? t("cardapio.undoTitle", { what: t(lastLabel.key, lastLabel.params) }) : t("cardapio.undoNothing")}
+                disabled={!last || bulk.busy !== null}
+                title={
+                  lastLabel
+                    ? `${t("cardapio.undoTitle", { what: t(lastLabel.key, lastLabel.params) })}${undoMany ? ` ${t("cardapio.undoManyNote")}` : ""}`
+                    : t("cardapio.undoNothing")
+                }
                 onClick={undoLast}
               >
                 <Undo2 aria-hidden="true" />
                 {t("cardapio.undo")}
               </button>
-              {notice && (
+              {notice ? (
                 <small className="cdp-err" role="alert">
                   {t(notice.key, notice.params)}
                 </small>
+              ) : (
+                undoMany && <small className="cdp-undo-note">{t("cardapio.undoManyNote")}</small>
               )}
             </div>
           )}
@@ -172,7 +190,7 @@ function CardapioBody({ token, canView, canManage, realtimeActive, onRemoteState
       </header>
       <RemoteDataGroup sources={data.sources}>
         <div className="cdp-page">
-          {place === "produtos" ? <ProdutosPlace data={data} actions={actions.enabled ? actions : null} /> : <PlaceSoon place={place} count={counts[place]} />}
+          {place === "produtos" ? <ProdutosPlace data={data} actions={actions.enabled ? actions : null} bulk={bulk.enabled ? bulk : null} /> : <PlaceSoon place={place} count={counts[place]} />}
         </div>
       </RemoteDataGroup>
     </div>
