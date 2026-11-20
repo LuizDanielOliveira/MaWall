@@ -126,6 +126,7 @@ const CHECKOUT_COPY = {
   emptyHint: "Escolha alguma coisa no cardápio para fechar o pedido.",
   emptyAction: "Ver o cardápio",
   fiscal: "CPF na nota",
+  bill: "Itens e total",
   optional: "opcional",
   changeCap: (value: string) => `A loja leva troco de até ${value}.`,
   count: (n: number) => `${n} ${n === 1 ? "item" : "itens"}`,
@@ -339,6 +340,7 @@ export function CheckoutScreen({
     !customerAccount && (customer.name.trim().length < 2 || !isValidPhone(customer.phone)));
   const [cardPrepared, setCardPrepared] = useState(false);
   const [localStep, setLocalStep] = useState<CheckoutStep>(0);
+  const [stepBack, setStepBack] = useState(false);
   const accountRequired = store?.requireCustomerAccountBeforePayment === true;
   /*
    * A VARIANTE DECIDE A FORMA, A CONTA SO DECIDE O ACESSO (onda R3, m36).
@@ -356,7 +358,7 @@ export function CheckoutScreen({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   function changeStep(next: CheckoutStep) {
     if (next > 0 && accountRequired && !customerAccount) { onBeforePayment?.(); return; }
-    setLocalStep(next); onCheckoutStepChange?.(next); setError(null);
+    setStepBack(next < currentStep); setLocalStep(next); onCheckoutStepChange?.(next); setError(null);
     requestAnimationFrame(() => { titleRef.current?.focus(); titleRef.current?.scrollIntoView({ block: "start" }); });
   }
   const [phone, setPhone] = useState(() =>
@@ -436,7 +438,7 @@ export function CheckoutScreen({
    * Uma vez aberto, fica aberto — fechar depois de uma recusa esconderia o
    * campo com o código que a pessoa ainda está conferindo.
    */
-  const [couponOpen, setCouponOpen] = useState(true);
+  const [couponOpen, setCouponOpen] = useState(() => store?.variants?.checkout !== "STEPS");
   /*
    * O CUPOM QUE NAO VALE NA HORA DE PEDIR (02/10/2026) — duas origens, uma
    * resposta so, AO LADO do cupom e nunca como frase generica no rodape:
@@ -780,6 +782,15 @@ export function CheckoutScreen({
     if (currentStep === 0) {
       if (!addressReady) { setError({ title: tx.checkout.nextAddress }); return; }
       if (submitBlockedByClosed) { setError({ title: t.errors.storeUnavailable }); return; }
+      // ENTREGA E CONTATO NA MESMA ETAPA (19/11/2026): quem recebe vem antes de como paga. Com conta
+      // exigida e ainda sem entrar, o contato vem da conta, e `changeStep` leva a entrada.
+      if (!accountMissing && (!phoneValid || !nameValid)) {
+        setTouched({ phone: true, name: true });
+        patchDraft({ contactConfirmed: false }); setContactEditing(true);
+        const field = phoneValid ? nameRef : phoneRef;
+        requestAnimationFrame(() => field.current?.focus());
+        return;
+      }
       changeStep(1);
     } else if (currentStep === 1) {
       if (effectiveIntent === null) { setError({ title: t.payment.noneAvailable }); return; }
@@ -1033,8 +1044,11 @@ export function CheckoutScreen({
       privacyAccepted: controller !== null,
     });
     if (blocked) {
-      if (blocked.focus === "phone") phoneRef.current?.focus();
-      if (blocked.focus === "name") nameRef.current?.focus();
+      if (steps && (blocked.focus === "phone" || blocked.focus === "name") && currentStep !== 0) {
+        changeStep(0); setTouched({ phone: true, name: true }); patchDraft({ contactConfirmed: false }); setContactEditing(true);
+      }
+      if (blocked.focus === "phone") requestAnimationFrame(() => phoneRef.current?.focus());
+      if (blocked.focus === "name") requestAnimationFrame(() => nameRef.current?.focus());
       return setError({ title: blocked.title });
     }
     if (!store) return;
@@ -1521,6 +1535,7 @@ export function CheckoutScreen({
       className="shop-co shop-co--v5"
       data-screen={cardPage ? "card" : "checkout"}
       data-checkout-step={steps ? currentStep : undefined}
+      data-step-dir={steps && stepBack ? "back" : undefined}
       data-checkout-flow={!wide && !cardPage && (footerInFlow || contentNeedsFlow) ? "true" : undefined}
       onSubmit={(event) => {
         if (cardPage) { event.preventDefault(); return; }
@@ -1622,6 +1637,7 @@ export function CheckoutScreen({
           </section>
 
           {steps && currentStep === 2 && !cardPage ? <CheckoutReview
+            contact={[name.trim(), phone].filter(Boolean).join(" · ")}
             receive={delivering ? tx.checkout.deliveryReview : tx.checkout.pickupReview(store.branchLabel ?? store.name)}
             payment={effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) + (effectiveIntent === "CARD_ON_DELIVERY" ? ` · ${terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit}` : "") : t.payment.noneAvailable} disabled={locked} onChange={changeStep} /> : null}
 
@@ -1634,7 +1650,7 @@ export function CheckoutScreen({
           <section
             className="shop-co__block shop-checkout-who"
             aria-labelledby="checkout-who-title"
-            hidden={cardPage || (steps && currentStep !== 2)}
+            hidden={cardPage || (steps && (currentStep !== 0 || accountMissing))}
           >
             <h2 id="checkout-who-title" className="shop-co__blocktitle">
               {fulfillment === "PICKUP" ? CHECKOUT_COPY.whoPickup : CHECKOUT_COPY.who}
@@ -2173,7 +2189,7 @@ export function CheckoutScreen({
             hidden={cardPage || (steps && currentStep !== 2)}
           >
             <h2 id="checkout-contact-title" className="shop-co__blocktitle">
-              {tx.checkout.reviewTitle}
+              {steps ? CHECKOUT_COPY.bill : tx.checkout.reviewTitle}
             </h2>
             <div className="shop-checkout-receipt" aria-label={tx.checkout.reviewTitle}>
               {cart.lines.map((line, index) => <div className="shop-checkout-receipt__line" key={index}><span>{line.quantity}×</span><button type="button" disabled={locked} onClick={() => onEditLine(index)} aria-label={tx.checkout.editItem(line.name)}>{line.name}</button><strong>{money(line.priceCents * line.quantity, store)}</strong></div>)}

@@ -7,7 +7,7 @@ export const tx = {
     // Avaliacao de 19/11/2026: a taxa cotada aparece na propria aba "Entrega", e nao so no resumo.
     etaFee: (min: number, max: number, fee: string) => `${min}–${max} min · ${fee}`,
     step: (current: number) => `Etapa ${current} de 3`,
-    receive: "Receber", pay: "Pagar", review: "Revisar",
+    receive: "Entrega", pay: "Pagar", review: "Revisar", contact: "Quem recebe",
     continue: "Continuar",
     pickup: (branch: string) => `Balcão ${branch}`,
     route: "Rota", routeLabel: (branch: string) => `Ver rota até ${branch}`,

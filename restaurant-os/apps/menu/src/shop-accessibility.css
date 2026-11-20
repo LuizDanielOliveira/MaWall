@@ -567,7 +567,7 @@
   .shop .shop-co--v5 :is(.shop-co__optional, .shop-co__fold)[open] > .shop-field { margin-top: .25rem; animation: shop-v6-rise var(--store-dur-enter) var(--store-ease-enter) both; }
 
   /* Sob o botao: o estado da verificacao num ponto discreto (cinza, ambar pulsando, verde). */
-  .shop .shop-bar__secure[data-guard]::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; margin-inline-end: .375rem; border-radius: 50%; background: var(--store-text-faint); vertical-align: .05em; transition: background var(--store-dur-enter) var(--store-ease); }
+  .shop .shop-bar__secure:is([data-guard="wait"], [data-guard="ready"])::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; margin-inline-end: .375rem; border-radius: 50%; background: var(--store-text-faint); vertical-align: .05em; transition: background var(--store-dur-enter) var(--store-ease); }
   .shop .shop-bar__secure[data-guard="wait"]::before { background: var(--store-warning, #c98a1b); animation: shop-guard-pulse 1s var(--store-ease) infinite; }
   .shop .shop-bar__secure[data-guard="ready"]::before { background: var(--store-success); }
   @keyframes shop-guard-pulse { 50% { opacity: .35; } }
@@ -625,5 +625,35 @@
      caber ao lado por um fio e espremia o nome do titular em duas linhas: o texto agora pede 11rem; nao cabendo
      os dois lado a lado, o botao desce inteiro e o texto fica com a linha toda. */
   .shop .shop-cardpay--v5 .shop-cardpay__confirmed[role] > div { flex-basis: 11rem; }
+
+  /*
+   * POR ETAPAS (pedido do dono, 19/11/2026 noite): 1 entrega e contato, 2 pagamento, 3 revisao; uma tela por
+   * etapa. A barra enche ate a etapa atual, a concluida ganha o visto, e o conteudo entra deslizando do lado
+   * para onde a pessoa foi (avancar vem da direita, voltar vem da esquerda).
+   */
+  .shop .shop-checkout-steps { gap: .5rem; margin-bottom: .25rem; padding-block: .25rem .125rem; }
+  .shop .shop-checkout-steps button { gap: .4375rem; font-size: var(--store-text-label); font-weight: 700; }
+  .shop .shop-checkout-steps button > span:last-child { display: flex; align-items: center; gap: .375rem; min-width: 0; }
+  .shop .shop-checkout-steps button i { flex: none; display: grid; place-items: center; inline-size: 1.375rem; block-size: 1.375rem; border-radius: 50%; background: var(--store-chip); color: var(--store-text-muted); font-size: var(--store-text-label); font-style: normal; font-weight: 800; line-height: 1; transition: background var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease), transform var(--store-dur-enter) var(--store-ease-spring); }
+  .shop .shop-checkout-steps .is-reached button i { background: var(--store-success); color: var(--store-surface); }
+  .shop .shop-checkout-steps button[aria-current="step"] i { background: var(--store-brand); color: var(--store-brand-contrast); transform: scale(1.1); }
+  .shop .shop-checkout-steps .shop-checkout-steps__bar, .shop .shop-checkout-steps .is-reached .shop-checkout-steps__bar { position: relative; overflow: hidden; background: var(--store-border); }
+  .shop .shop-checkout-steps__bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--store-brand); transform: scaleX(0); transform-origin: left; transition: transform var(--store-dur-hero) var(--store-ease); }
+  .shop .shop-checkout-steps .is-reached .shop-checkout-steps__bar::after { transform: scaleX(1); }
+  .shop .shop-co--v5[data-checkout-step] :is(.shop-co__block, .shop-co__privacybox):not([hidden]) { animation-name: shop-step-next; animation-duration: var(--store-dur-enter); animation-timing-function: var(--store-ease-enter); animation-fill-mode: both; }
+  .shop .shop-co--v5[data-checkout-step][data-step-dir="back"] :is(.shop-co__block, .shop-co__privacybox):not([hidden]) { animation-name: shop-step-prev; }
+  @keyframes shop-step-next { from { opacity: 0; transform: translateX(1.5rem); } }
+  @keyframes shop-step-prev { from { opacity: 0; transform: translateX(-1.5rem); } }
+  /* A revisao: tres linhas (entrega, quem recebe, pagamento) com "Alterar", sem cartao alto. */
+  .shop .shop-co--v5 .shop-checkout-review__row { padding-block: .5rem; }
+  .shop .shop-co--v5 .shop-checkout-review__row > div { gap: .0625rem; }
+  .shop .shop-co--v5 .shop-checkout-review__row > div > span { font-size: var(--store-text-label); }
+  /* O troco fica logo abaixo das formas de pagamento, sem vao. */
+  .shop .shop-co--v5 .shop-pay--compact .shop-pay__expand .shop-change { margin: 0; }
+  .shop .shop-co--v5 .shop-pay--compact .shop-pay__expand:has(.shop-change__choice--notes) { padding-top: .625rem; }
+  /* O cupom recolhido e uma linha como as outras (CPF, observacao). */
+  .shop .shop-co--v5 .shop-co__discount:has(> .shop-co__couponopen) { padding-block: .125rem; }
+  .shop .shop-co--v5 .shop-co__couponopen { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; min-height: var(--store-tap-min, 2.75rem); padding: 0; border: 0; background: none; color: var(--store-text); font: inherit; font-size: var(--store-text-support); font-weight: 700; text-align: start; cursor: pointer; }
+  .shop .shop-co--v5 .shop-co__couponopen::after { content: ""; flex: none; inline-size: .5rem; block-size: .5rem; margin-inline-end: .375rem; border-inline-end: 2px solid currentColor; border-block-end: 2px solid currentColor; transform: rotate(45deg); }
   /* ── FECHAMENTO ENXUTO: fim ── */
 }

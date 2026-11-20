@@ -305,7 +305,9 @@ const LIMITS = {
   // e a contagem de sabores disponiveis na busca do montador.
   // +176 B em 19/11 (montador enxuto, aprovado pelo dono): tamanho e modo numa linha com "Trocar".
   // +29 B em 19/11: disco da pizza menor em telas de ate 340 px (o nome do sabor nao parte no meio).
-  storeJs: 241_372,
+  // +149 B em 19/11 (noite, pedido do dono): a verificacao do Cloudflare preparada antes do toque
+  // (`state/captcha-warm.ts`), o fechamento por etapas reordenado e a sacola vazia do fechamento.
+  storeJs: 241_521,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

@@ -11,7 +11,7 @@ export function CheckoutSteps({ step, disabled, onChange }: {
         aria-current={index === step ? "step" : undefined}
         onClick={() => onChange(index as CheckoutStep)}>
         <span className="shop-checkout-steps__bar" aria-hidden="true" />
-        <span>{index + 1}. {label}</span>
+        <span><i aria-hidden="true">{index < step ? "✓" : index + 1}</i>{label}</span>
       </button>
     </li>)}
   </ol>;
