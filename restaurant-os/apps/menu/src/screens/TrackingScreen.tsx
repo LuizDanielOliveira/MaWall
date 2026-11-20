@@ -125,9 +125,12 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   const reviewAvailable = reviewCandidate && (eligibility?.canReview === true || eligibility?.review !== null && eligibility?.review !== undefined);
   const receivingLabel = table ? tracked?.tableLabel ? to.tracking.tableAt(tracked.tableLabel) : to.tracking.tableOrder : view.fulfillment === 'PICKUP' ? store.addressLabel : null;
   const showingApproval = celebratePayment && !approvalDismissed && view.paymentStatus === "PAID" && !failed && step !== "ENTREGUE";
+  const [arrived, setArrived] = useState(0);
   function dismissMoment() {
     if (moment === 'sent') { try { window.sessionStorage.setItem(sentKey, '1'); } catch { /* vale nesta tela */ } }
     setMoment(null);
+    // O cartao da etapa recebe quem chega: o selo e o texto entram de novo quando a tela de momento sai.
+    setArrived((count) => count + 1);
     requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.shop-order--tracking .shop-order__heading h1')?.focus({ preventScroll: true }));
   }
   const showingMoment = moment !== null && !showingApproval && Boolean(view.fulfillment);
@@ -142,12 +145,14 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   // tela nunca era alcancado e pagava bytes no JS de todo cliente.
   return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
     <div className="shop-order__content" inert={covered} aria-hidden={covered || undefined}>
-    <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : t.track.trailSent} subtitle={table ? store.name : `${store.name} · ${view.fulfillment === 'DELIVERY' ? t.fulfillment.delivery : t.fulfillment.pickup}`} onBack={view.onHome}
+    <OrderHeader title={view.displayCode ? to.common.order(view.displayCode.replace(/^#+/, '')) : t.track.trailSent} subtitle={table ? store.name : `${store.name} · ${view.fulfillment === 'DELIVERY' ? t.fulfillment.delivery : t.fulfillment.pickup}`} onBack={view.onHome}
       badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
     <OrderFreshness view={view} />
-    {failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason && !refused ? <p>{tracked.rejectReason}</p> : null}</section> : <section className={`shop-order__eta shop-oven${photos.images.length ? ' has-disc' : ''}`} data-bake={oven?.bake} aria-label={eta?.kicker || title}>
+    {failed ? <section className="shop-order__ending"><span aria-hidden="true"><Icon name="close" /></span><h2>{view.title}</h2><p>{view.body}</p>{tracked?.rejectReason && !refused ? <p>{tracked.rejectReason}</p> : null}</section> : <section className={`shop-order__eta shop-oven${photos.images.length ? ' has-disc' : ''}`} data-bake={oven?.bake} data-wait={step === 'PENDING_REVIEW' ? 'true' : undefined} aria-label={eta?.kicker || title}>
       {step === 'ACEITO' ? <span className="shop-oven__confetti" aria-hidden="true">{Array.from({ length: 14 }, (_, index) => <i key={index} style={{ ['--k' as string]: String(index) }} />)}</span> : null}
-      <div className="shop-oven__text">
+      {/* O selo da etapa com as ondas (o mesmo desenho das telas de momento); com foto do pedido, quem fica ali e o disco. */}
+      {photos.images.length ? null : <span key={`s${arrived}`} className="shop-order__seal" aria-hidden="true"><i /><i /><i /><Icon name={step === 'PENDING_REVIEW' ? 'clock' : step === 'ACEITO' || step === 'EM_PREPARO' ? 'prep' : step === 'SAIU_PARA_ENTREGA' ? 'navigation' : step === 'ENTREGUE' ? 'check' : 'bag'} /></span>}
+      <div key={`t${arrived}`} className="shop-oven__text">
         <p className="shop-order__eta-hint shop-oven__title">{ovenTitle}</p>
         {eta?.kicker && eta.kicker !== title ? <p className="shop-order__eyebrow">{eta.kicker}</p> : null}
         {eta?.hero ? <div className={`shop-order__eta-value${eta.clock ? ' is-clock' : ''}`}>{eta.hero}{eta.small ? <small>{eta.small}</small> : null}</div> : null}
