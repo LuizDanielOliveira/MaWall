@@ -2069,7 +2069,7 @@ model BranchSettings {
   /// (`SHEET`, o modal de hoje). Em tela larga (>= 62rem) e sempre SHEET.
   publicProductVariant  String @default("PAGE")
   /// Checkout de uma tela (`SINGLE`, o de hoje) ou em etapas (`STEPS`).
-  publicCheckoutVariant String @default("SINGLE")
+  publicCheckoutVariant String @default("STEPS")
 
   /// Mostra a nota da loja ("4,8 · 120 avaliacoes")? Nasce desligado: a nota
   /// so aparece com `publicRatingMinReviews` avaliacoes, para uma loja nova

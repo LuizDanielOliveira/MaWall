@@ -518,7 +518,8 @@ export class PublicStoreVitrineService {
       variants: {
         home: settings?.publicHomeVariant ?? 'CAPA',
         product: settings?.publicProductVariant ?? 'PAGE',
-        checkout: settings?.publicCheckoutVariant ?? 'SINGLE',
+        // Loja nova nasce por etapas (ordem do dono, 20/11/2026); a pagina unica continua sendo uma escolha.
+        checkout: settings?.publicCheckoutVariant ?? 'STEPS',
       },
       banners: banners
         .filter((row) => isLiveWindow(now, row))
@@ -631,7 +632,7 @@ export const VITRINE_OFF: VitrinePayload = {
   branchLabel: '',
   tagline: null,
   contactViaWhatsApp: false,
-  variants: { home: 'CAPA', product: 'PAGE', checkout: 'SINGLE' },
+  variants: { home: 'CAPA', product: 'PAGE', checkout: 'STEPS' },
   banners: [],
   stories: [],
   openingHours: [],

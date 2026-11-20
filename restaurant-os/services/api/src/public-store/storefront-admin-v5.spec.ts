@@ -530,7 +530,7 @@ describe('StorefrontAdminService.get — D20 e os defaults v5', () => {
       paymentFirst: true,
       homeVariant: 'CAPA',
       productVariant: 'PAGE',
-      checkoutVariant: 'SINGLE',
+      checkoutVariant: 'STEPS',
       // Agendamento desligado por padrao desde 03/10/2026 (R4).
       scheduleEnabled: false,
       scheduleMinLeadMinutes: 30,

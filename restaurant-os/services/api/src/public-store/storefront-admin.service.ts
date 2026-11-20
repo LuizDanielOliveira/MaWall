@@ -565,7 +565,7 @@ export class StorefrontAdminService {
       productVariant: (settings?.publicProductVariant ??
         'PAGE') as ProductVariant,
       checkoutVariant: (settings?.publicCheckoutVariant ??
-        'SINGLE') as CheckoutVariant,
+        'STEPS') as CheckoutVariant,
       featuredCategoryId: featured?.id ?? null,
       showRating: settings?.publicShowRating ?? false,
       ratingMinReviews: settings?.publicRatingMinReviews ?? 10,
