@@ -132,6 +132,10 @@
 	# Mesma heuristica de um ano pegava o manifesto do PWA, que tambem nao tem
 	# hash no nome — o `serve.mjs` ja o marcava `no-cache` e a producao nao.
 	header /manifest.webmanifest Cache-Control "no-cache"
+	# O manifesto do app do dono (`/dono`, servido pelo `dono.html`) tambem nao
+	# tem hash no nome: a mesma regra, para um icone ou nome novo chegar a quem
+	# ja instalou.
+	header /dono.webmanifest Cache-Control "no-cache"
 
 	@compressible not path /api/assistant/chat/stream
 	encode @compressible {

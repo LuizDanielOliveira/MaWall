@@ -6,6 +6,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { precompressAssetsPlugin } from './build-precompress.mjs';
 import { lazyBoundaryOwnershipPlugin } from './build-lazy-boundaries.mjs';
+import { ownerDocumentPlugin } from './build-owner-document.mjs';
 import { webWorkboxPolicy } from './pwa-policy.mjs';
 import {
   WEB_PUBLIC_CONFIG_KEYS,
@@ -548,6 +549,9 @@ export default defineConfig(({ mode }) => {
       fontPreloadPlugin(),
       precompressAssetsPlugin(),
       lazyBoundaryOwnershipPlugin(fileURLToPath(new URL('.', import.meta.url))),
+      // `dono.html`: o mesmo documento com o manifesto do app do dono. Por
+      // ultimo, porque ele le o `index.html` ja escrito e completo.
+      ownerDocumentPlugin(),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {

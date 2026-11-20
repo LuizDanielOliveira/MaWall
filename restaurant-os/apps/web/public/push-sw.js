@@ -51,12 +51,58 @@ self.addEventListener('push', (event) => {
   );
 });
 
+/*
+ * PARA ONDE O TOQUE LEVA. Este mesmo worker serve o painel e o app do dono
+ * (`/dono`), e a inscricao de push e uma so por aparelho. Quem ligou o aviso
+ * pelo app do dono espera cair NELE, no aviso; quem usa o painel continua na
+ * central de avisos do painel. A ordem:
+ *
+ *   1. ha uma janela do app do dono aberta -> ela e focada e abre o aviso;
+ *   2. o aviso foi ligado pelo app do dono (ele deixa isso escrito no cache
+ *      `mawall-preferencias`, que e o que um worker consegue ler com o app
+ *      fechado) -> o app do dono abre no aviso, e o painel fica onde esta;
+ *   3. senao, o comportamento de sempre do painel.
+ *
+ * O destino nunca vem do pacote do push nem do valor guardado: os dois
+ * caminhos possiveis estao escritos aqui, e o que esta guardado so escolhe
+ * entre eles.
+ */
+const CAMINHO_DO_DONO = '/dono';
+const CACHE_DE_PREFERENCIAS = 'mawall-preferencias';
+const CHAVE_DO_DESTINO = '/__push-destino';
+
+function ehJanelaDoDono(janela) {
+  try {
+    const caminho = new URL(janela.url).pathname;
+    return (
+      caminho === CAMINHO_DO_DONO || caminho.startsWith(`${CAMINHO_DO_DONO}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function avisoFoiLigadoPeloDono() {
+  try {
+    const cache = await self.caches.open(CACHE_DE_PREFERENCIAS);
+    const guardado = await cache.match(CHAVE_DO_DESTINO);
+    if (!guardado) return false;
+    return (await guardado.text()).trim() === CAMINHO_DO_DONO;
+  } catch {
+    // Cache indisponivel nao pode derrubar o toque: vale o destino do painel.
+    return false;
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const alertId = event.notification.data?.alertId;
   const destino = alertId
     ? `/app/alerts?alert=${encodeURIComponent(alertId)}`
     : '/app/alerts';
+  const destinoNoDono = alertId
+    ? `${CAMINHO_DO_DONO}?aviso=${encodeURIComponent(alertId)}`
+    : CAMINHO_DO_DONO;
 
   event.waitUntil(
     (async () => {
@@ -64,6 +110,20 @@ self.addEventListener('notificationclick', (event) => {
         type: 'window',
         includeUncontrolled: true,
       });
+      const janelaDoDono = janelas.find(
+        (janela) => 'focus' in janela && ehJanelaDoDono(janela),
+      );
+      if (janelaDoDono) {
+        await janelaDoDono.focus();
+        if ('navigate' in janelaDoDono) {
+          await janelaDoDono.navigate(destinoNoDono).catch(() => undefined);
+        }
+        return;
+      }
+      if (await avisoFoiLigadoPeloDono()) {
+        await self.clients.openWindow(destinoNoDono);
+        return;
+      }
       // Reaproveita uma janela ABERTA em vez de abrir outra. Quem toca no aviso
       // as 3h da manha nao quer descobrir depois que deixou seis abas do sistema
       // abertas — e a sessao ja esta viva na que existe.
