@@ -634,9 +634,6 @@
   .shop .shop-checkout-steps { gap: .5rem; margin-bottom: .25rem; padding-block: .25rem .125rem; }
   .shop .shop-checkout-steps button { gap: .4375rem; font-size: var(--store-text-label); font-weight: 700; }
   .shop .shop-checkout-steps button > span:last-child { display: flex; align-items: center; gap: .375rem; min-width: 0; }
-  .shop .shop-checkout-steps button i { flex: none; display: grid; place-items: center; inline-size: 1.375rem; block-size: 1.375rem; border-radius: 50%; background: var(--store-chip); color: var(--store-text-muted); font-size: var(--store-text-label); font-style: normal; font-weight: 800; line-height: 1; transition: background var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease), transform var(--store-dur-enter) var(--store-ease-spring); }
-  .shop .shop-checkout-steps .is-reached button i { background: var(--store-success); color: var(--store-surface); }
-  .shop .shop-checkout-steps button[aria-current="step"] i { background: var(--store-brand); color: var(--store-brand-contrast); transform: scale(1.1); }
   .shop .shop-checkout-steps .shop-checkout-steps__bar, .shop .shop-checkout-steps .is-reached .shop-checkout-steps__bar { position: relative; overflow: hidden; background: var(--store-border); }
   .shop .shop-checkout-steps__bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--store-brand); transform: scaleX(0); transform-origin: left; transition: transform var(--store-dur-hero) var(--store-ease); }
   .shop .shop-checkout-steps .is-reached .shop-checkout-steps__bar::after { transform: scaleX(1); }
@@ -796,6 +793,29 @@
   .shop .shop-sheet .shop-checkout-extras__field .shop-field__label { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shop .shop-sheet .shop-checkout-extras__field .shop-co__discount { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
   .shop .shop-sheet .shop-checkout-extras__field .shop-co__discount > .shop-co__blocktitle { display: none; }
+
+  /*
+   * PAGAMENTO REFEITO (teste do dono no iPhone, 20/11/2026: "todos os componentes, precisa ser muito
+   * melhor"). A forma escolhida vira um bloco so, tingido da marca, com o detalhe dela dentro; o
+   * marcador e um visto cheio; os valores de troco sao botoes brancos sobre o bloco; a loja sem troco
+   * mostra um aviso ja confirmado, e nao um botao com cara de campo apagado; o erro tem a frase numa
+   * linha e o contato embaixo.
+   */
+  .shop .shop-co--v5[data-checkout-step] .shop-pay__set { overflow: hidden; }
+  .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__card.is-on, .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__card.is-on + .shop-pay__expand { background: var(--store-brand-soft); }
+  .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__card.is-on + .shop-pay__expand + .shop-pay__card { border-top-color: transparent; }
+  .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__tick { flex: none; position: relative; inline-size: 1.5rem; block-size: 1.5rem; border: 2px solid var(--store-border-strong); border-radius: 50%; background: var(--store-surface); box-shadow: none; transition: background var(--store-dur-standard) var(--store-ease), border-color var(--store-dur-standard) var(--store-ease); }
+  .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__tick::before { content: none; }
+  .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__tick::after { content: ""; position: absolute; inset: auto; inset-block-start: .1875rem; inset-inline-start: .4375rem; inline-size: .3125rem; block-size: .625rem; border: solid var(--store-brand-contrast); border-width: 0 .15625rem .15625rem 0; border-radius: 0; background: none; opacity: 0; transform: rotate(45deg) scale(.4); transition: opacity var(--store-dur-micro) var(--store-ease), transform var(--store-dur-enter) var(--store-ease-spring); }
+  .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__card.is-on .shop-pay__tick { border-color: var(--store-brand); background: var(--store-brand); }
+  .shop .shop-co--v5[data-checkout-step] .shop-pay--compact .shop-pay__card.is-on .shop-pay__tick::after { opacity: 1; transform: rotate(45deg) scale(1); }
+  .shop .shop-co--v5[data-checkout-step] .shop-change__choice label { background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+  .shop .shop-co--v5[data-checkout-step] .shop-change .shop-change__only { margin: 0 0 .5rem; }
+  .shop .shop-co--v5[data-checkout-step] .shop-change__choice[data-count="1"] label.is-on { display: flex; justify-content: flex-start; gap: .625rem; padding: 0 .875rem; background: var(--store-success-soft); box-shadow: none; color: var(--store-success); cursor: default; }
+  .shop .shop-co--v5[data-checkout-step] .shop-change__choice[data-count="1"] label.is-on::before { content: ""; flex: none; inline-size: .3125rem; block-size: .625rem; margin-inline: .375rem .25rem; border: solid currentColor; border-width: 0 .15625rem .15625rem 0; transform: rotate(45deg) translateY(-.0625rem); }
+  .shop .shop-co--v5[data-checkout-step] .shop-error { display: block; padding: .875rem 1rem; border-radius: 1rem; }
+  .shop .shop-co--v5[data-checkout-step] .shop-error > strong { display: block; }
+  .shop .shop-co--v5[data-checkout-step] .shop-error .shop-error__contact { display: inline-flex; margin: .5rem 0 0; }
 
   @keyframes shop-v2-pop { from { transform: scale(0); } to { transform: scale(1); } }
   @keyframes shop-v2-open { from { opacity: 0; transform: translateY(-.375rem); } to { opacity: 1; transform: none; } }

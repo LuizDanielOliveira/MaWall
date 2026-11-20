@@ -754,16 +754,17 @@ export function CheckoutScreen({
    * da maioria e tira uma pergunta do caminho. Tres guardas: so depois de o contexto do troco
    * assentar (o efeito abaixo apaga a resposta na montagem e a cada troca de modalidade); nunca para
    * quem PEDIU troco nesta escolha de dinheiro — se a politica muda e a resposta e apagada, quem
-   * responde de novo e a pessoa (checkout-continuity); e nunca na loja sem troco, onde "levo o
-   * valor certinho" e um compromisso que a pessoa precisa assumir.
+   * responde de novo e a pessoa (checkout-continuity). Na loja SEM troco a unica resposta possivel
+   * ("levo o valor certinho") tambem ja vem marcada: no teste do dono no iPhone (20/11) ela parecia
+   * um campo apagado e o "Revisar o pedido" barrava com "Escolha se precisa de troco".
    */
   const askedChange = useRef(false);
   const changeSettled = currentDraft.cashChangeContext?.fulfillment === fulfillment && currentDraft.cashChangeContext.maxChangeCents === maxChangeCents;
   useEffect(() => {
     if (!isCash) { askedChange.current = false; return; }
     if (needsChange === true) askedChange.current = true;
-    if (steps && changeSettled && needsChange === null && !askedChange.current && maxChangeCents > 0) setNeedsChange(false);
-  }, [steps, isCash, needsChange, changeSettled, maxChangeCents]);
+    if (steps && changeSettled && needsChange === null && !askedChange.current) setNeedsChange(false);
+  }, [steps, isCash, needsChange, changeSettled]);
   useEffect(() => {
     if (!store) return;
     // O contexto acompanha o rascunho até a tela de endereço. Remontar com a

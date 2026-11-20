@@ -312,7 +312,8 @@ const LIMITS = {
   // "Pedido enviado!" na tela de acompanhamento. Medido: 243.610 B. No mesmo dia, as telas de cada
   // etapa (aceito, pronto, saiu, entregue) com o movimento de cada uma. Medido: 244.074 B.
   // Acompanhamento no desenho novo e a passagem da tela de momento para o cartao da etapa: 244.417 B.
-  storeJs: 244_417,
+  // Loja sem troco ja confirmada e nota fiscal escondida quando nao ha nota: 244.426 B.
+  storeJs: 244_426,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

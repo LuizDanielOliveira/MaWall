@@ -315,6 +315,15 @@
   .shop-order--tracking .shop-order__share > p { margin: 0; }
 
   .shop-order--tracking .shop-oven__text { animation: shop-track-in 420ms cubic-bezier(.2, 0, 0, 1) both; }
+  /* A TELA DO PEDIDO, SEM BAGUNCA (teste do dono no iPhone, 20/11/2026): o pagamento mora no recibo, e
+     guardar o link sao dois atalhos discretos no lugar de dois botoes grandes e uma frase. */
+  .shop-order--tracking .shop-order__items:has(+ .shop-order__payment) { padding-bottom: .875rem; border-radius: 1.25rem 1.25rem 0 0; }
+  .shop-order--tracking .shop-order__items + .shop-order__payment { margin-top: 0; padding-top: .875rem; border-top: 2px dashed var(--store-border); border-radius: 0 0 1.25rem 1.25rem; animation: none; }
+  /* Pedido entregue (o ultimo degrau feito): saem o visto solto do cartao verde e o cartao repetido de "ficou pronto as". */
+  .shop-order--tracking:has(.shop-order__timeline li:last-child.is-done) :is(.shop-oven .shop-order__eta-value, .shop-oven__out) { display: none; }
+  .shop-order--tracking .shop-order__share { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1rem; margin-block: .5rem 0; }
+  .shop-order--tracking .shop-order__share > button { flex: 0 1 auto; width: auto; inline-size: auto; max-inline-size: 100%; min-width: 0; white-space: normal; padding: 0 .5rem; border: 0; border-radius: .75rem; background: none; box-shadow: none; color: var(--store-text-muted); font-size: var(--store-text-support); font-weight: 600; }
+  .shop-order--tracking .shop-order__share > .shop-done2__save { display: none; }
   @keyframes shop-track-in { from { opacity: 0; transform: translateY(.625rem); } }
   @keyframes shop-track-pop { from { transform: scale(0); } to { transform: scale(1); } }
   @keyframes shop-track-drift { to { transform: translate(22%, 18%); } }
