@@ -172,7 +172,8 @@ export function AddressStep({
   /** "Nao sei o CEP" aberto: troca o campo do CEP pela saida dos Correios. */
   const [noPostal, setNoPostal] = useState(false);
   // Ponto de referencia: fica atras de um link (prototipo v6), mas abre sozinho se ja tem texto.
-  const [showReference, setShowReference] = useState(() => Boolean(initial?.reference));
+  // O campo proprio de referencia so aparece para quem ja tinha uma salva; o complemento aceita a referencia.
+  const [showReference] = useState(() => Boolean(initial?.reference));
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [reviewedAddress, setReviewedAddress] = useState<string | null>(null);
   const reviewRef = useRef<HTMLDivElement | null>(null);
@@ -524,9 +525,24 @@ export function AddressStep({
    */
   const realMap = Boolean(allowMap && quote?.coordinate && MAPBOX_TOKEN);
   const settled = Boolean(resolved) && postalDone && !cepOpen && !noPostal && !pickingAddress && !(quote && !withinRange);
-  const mapOnTop = settled && savedAddresses.length === 0 && (realMap || Boolean(distanceKm));
   const reopenPostal = () => setCepOpen(true);
+  /* A rua confirmada: nome, bairro, cidade e a distancia, com "Trocar" devolvendo o CEP. */
+  const foundRow = resolved ? (
+    <div className={quote && !withinRange ? "shop-adfound is-out shop-step-in" : "shop-adfound shop-step-in"}>
+      <span className="shop-adfound__ck" aria-hidden="true"><Icon name={quote && !withinRange ? "alert" : "check"} /></span>
+      <p className="shop-resolved shop-adfound__t" role="status">
+        <strong>{resolved.street ? `${resolved.street},\u00a0${form.withoutNumber ? "S/N" : form.number.trim()}` : resolved.district}</strong>
+        <small>
+          {resolved.street ? `${resolved.district} · ` : ""}
+          <span className="shop-resolved__city">{resolved.city}{withinRange && distanceKm ? `\u00a0·\u00a0${distanceKm}\u00a0km` : ` · ${resolved.state}`}</span>
+        </small>
+      </p>
+      <button type="button" className="shop-adfound__go" onClick={reopenPostal}>{ADDRESS_COPY.change}</button>
+    </div>
+  ) : null;
   // O campo so existe depois do render: o foco vai num efeito, nao no clique.
+  // Uma cotacao NOVA (outro numero, outro CEP, a localizacao) e um endereco achado de novo: a folha volta a ele.
+  useEffect(() => { setCepOpen(false); }, [quote]);
   useEffect(() => { if (cepOpen) { postalRef.current?.focus(); postalRef.current?.select(); } }, [cepOpen]);
 
   return (
@@ -538,7 +554,7 @@ export function AddressStep({
      */
     <form
       aria-label={t.address.title}
-      className={`shop-wrap shop-address shop-address--sheet shop-address--v6${settled ? " is-found" : ""}${mapOnTop ? " is-maptop" : ""}`}
+      className={`shop-wrap shop-address shop-address--sheet shop-address--v6${settled ? " is-found" : ""}`}
       onSubmit={handleSubmit}
       noValidate
     >
@@ -554,15 +570,15 @@ export function AddressStep({
             errada. O quadro so aparece quando ha coordenada — sem ela, o mapa
             mentiria. Fica NO TOPO, como no prototipo v7: sem cartao e sem
             titulo visivel; "Ajustar ponto" mora dentro do mapa. */}
-        {realMap && quote?.coordinate ? (
+        {realMap && settled && quote?.coordinate ? (
           <section className="shop-admap" hidden={pickingAddress}>
             <h2 className="shop-sr">{t.address.pinTitle}</h2>
             <PinConfirm
               center={quote.coordinate}
               preciseEnough={quote.precision.preciseEnough}
-              label={withinRange && distanceKm ? `${distanceKm} km` : null}
               onPin={(coordinate) => patch({ pin: coordinate })}
             />
+            {foundRow}
           </section>
         ) : null}
 
@@ -632,21 +648,7 @@ export function AddressStep({
               coisa que o entregador nunca veria. Confirmada, ela vira o
               cartao verde, com "Trocar" levando de volta ao CEP. */}
           {resolved && withinRange && distanceKm && !realMap ? <MapCard label={ADDRESS_COPY.mapNear(distanceKm, etaMinutes)} /> : null}
-          {resolved ? (
-            <div className={quote && !withinRange ? "shop-adfound is-out shop-step-in" : "shop-adfound shop-step-in"}>
-              <span className="shop-adfound__ck" aria-hidden="true"><Icon name={quote && !withinRange ? "alert" : "check"} /></span>
-              <p className="shop-resolved shop-adfound__t" role="status">
-                <strong>{resolved.street ? `${resolved.street}, ${form.withoutNumber ? "S/N" : form.number.trim()}` : resolved.district}</strong>
-                <small>
-                  {resolved.street ? `${resolved.district} · ` : ""}
-                  <span className="shop-resolved__city">
-                    {resolved.city} · {resolved.state}
-                  </span>
-                </small>
-              </p>
-              <button type="button" className="shop-adfound__go" onClick={reopenPostal}>{ADDRESS_COPY.change}</button>
-            </div>
-          ) : null}
+          {realMap && settled ? null : foundRow}
 
           <div className="shop-adhouse" hidden={!showHouse}>
             <div className="shop-adtwo">
@@ -713,7 +715,7 @@ export function AddressStep({
                 placeholder={t.address.referencePlaceholder}
               />
               <p className="shop-field__hint">{t.address.referenceHint}</p>
-            </label> : <button type="button" className="shop-adlink shop-adref" onClick={() => setShowReference(true)}><Icon name="plus" />{ADDRESS_COPY.referenceAdd}</button>}
+            </label> : null}
           </div>
         </section>
 
@@ -791,10 +793,10 @@ export function AddressStep({
                 </div>
                 <div className="shop-quote__row">
                   <span>{ADDRESS_COPY.etaTile}</span>
-                  {etaMinutes ? (
-                    <strong className="shop-step-in">{ADDRESS_COPY.etaValue(etaMinutes)}</strong>
-                  ) : quote && withinRange && etaFallback ? (
+                  {quote && withinRange && etaFallback ? (
                     <strong className="shop-step-in">{etaFallback}</strong>
+                  ) : etaMinutes ? (
+                    <strong className="shop-step-in">{ADDRESS_COPY.etaValue(etaMinutes)}</strong>
                   ) : (
                     <span
                       className={
@@ -971,13 +973,10 @@ function panToCoordinate(
 function PinConfirm({
   center,
   preciseEnough,
-  label,
   onPin,
 }: {
   center: Coordinate;
   preciseEnough: boolean;
-  /** "2,4 km do restaurante", no canto do mapa. */
-  label?: string | null;
   onPin: (coordinate: Coordinate) => void;
 }) {
   const [zoom, setZoom] = useState(preciseEnough ? MAP_ZOOM : 14);
@@ -1018,7 +1017,6 @@ function PinConfirm({
       center={center}
       preciseEnough={preciseEnough}
       zoom={zoom}
-      label={label ?? null}
       adjusting={adjusting}
       setAdjusting={setAdjusting}
       onPin={onPin}
@@ -1060,7 +1058,6 @@ function PinMap({
   center,
   preciseEnough,
   zoom,
-  label,
   adjusting,
   setAdjusting,
   onPin,
@@ -1069,7 +1066,6 @@ function PinMap({
   center: Coordinate;
   preciseEnough: boolean;
   zoom: number;
-  label: string | null;
   adjusting: boolean;
   setAdjusting: (next: boolean) => void;
   onPin: (coordinate: Coordinate) => void;
@@ -1276,12 +1272,10 @@ function PinMap({
                 }}
               />
             ) : null}
-            {label && !adjusting ? <small className="shop-map__km">{label}<span>{ADDRESS_COPY.mapFrom}</span></small> : null}
+            <small className="shop-map__credit">{t.address.pinCredit}</small>
             {/* "Ajustar ponto" dentro do mapa: o controle fica onde o ponto esta. */}
             {mapLoaded && !adjusting ? <button type="button" className="shop-map__adjust" onClick={() => setAdjusting(true)}>{t.address.pinAdjust}</button> : null}
           </div>
-
-          <p className="shop-map__credit">{t.address.pinCredit}</p>
         </>
       ) : (
         <MapAbsent />
@@ -1314,7 +1308,7 @@ function PinMap({
           <p className="shop-field__hint" id="pin-instructions">
             {t.address.pinDrag}
           </p>
-          <output className="shop-field__hint" id="pin-value">
+          <output className="shop-sr" id="pin-value">
             {t.address.pinValue(
               panToCoordinate(
                 center,

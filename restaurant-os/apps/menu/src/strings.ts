@@ -376,7 +376,7 @@ export const t = {
     withoutNumber: "Endereço sem número",
     complementLabel: "Complemento",
     complementOptional: "opcional",
-    complementPlaceholder: "Ex.: apto 42, bloco B",
+    complementPlaceholder: "Apto ou referência",
     referenceLabel: "Ponto de referência",
     referencePlaceholder: "Ex.: portão verde ao lado da farmácia",
     // Diz o BENEFÍCIO operacional, não "ajude a gente": referência é o que

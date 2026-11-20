@@ -19,7 +19,7 @@ export const ADDRESS_COPY = {
   cepTitle: 'Onde entregamos?',
   cepLeft: (left: number) => `${left} a digitar`,
   numberMissing: 'Falta só o número',
-  noNumber: 'Minha casa não tem número',
+  noNumber: 'Sem número',
   noCep: 'Não sei o CEP',
   noCepTitle: 'Sem o CEP a loja não acha a rua',
   noCepHint: 'Procure pelo nome da rua no site dos Correios e volte com o número do CEP.',
@@ -32,8 +32,6 @@ export const ADDRESS_COPY = {
   outPickup: 'Retirar na loja',
   free: 'Grátis',
   retryCep: 'Tentar outro CEP',
-  referenceAdd: 'Ponto de referência (opcional)',
-  mapFrom: ' do restaurante',
   mapNear: (km: string, minutes: number | null) => minutes ? `${km} km · chega em ${minutes} min` : `${km} km do restaurante`,
 } as const;
 
