@@ -1,181 +1,131 @@
 import {
-  useCallback,
-  useEffect,
-  useRef,
+  Component,
+  lazy,
+  Suspense,
   useState,
+  type ComponentType,
   type CSSProperties,
+  type LazyExoticComponent,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import "./owner-ui.css";
 import type { OwnerAppAccess, OwnerTab } from "../lib/owner-app-access";
-import { ownerHref, parseOwnerRoute } from "../lib/owner-route";
+import { AlertsBell } from "./AlertsBell";
+import { LensButton } from "./LensButton";
+import { OwnerProvider } from "./owner-context";
+import { OwnerIcon } from "./ui/Icon";
+import { ErrorRetry, Loading } from "./ui/States";
+import { useOwner } from "./use-owner";
+import type { OwnerContextValue } from "./use-owner";
 
 /*
- * Icones desenhados aqui, e nao importados da biblioteca do painel: um icone
- * novo vindo de la muda o pedaco compartilhado de icones e cobra bytes de toda
- * rota do painel. Quatro tracos locais nao custam nada a ninguem.
+ * UMA ABA, UM PEDACO. Cada aba chega por `import()` proprio: quem so abre Hoje
+ * nao baixa o Cardapio, e cada pedaco fica abaixo do teto de 70 KiB da rota
+ * preguicosa. As ondas seguintes trocam SO o arquivo da propria aba
+ * (`tabs/MenuTab.tsx`, `tabs/ReportsTab.tsx`, `tabs/StoresTab.tsx`).
  */
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      className="ow-icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {children}
-    </svg>
-  );
-}
-
-const TAB_ICON: Record<OwnerTab, ReactNode> = {
-  hoje: <path d="M3 12h4l2.5-6 4 12 2.5-6h5" />,
-  cardapio: (
-    <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM9 9h6M9 13h4" />
+const TAB_SCREENS: Record<OwnerTab, LazyExoticComponent<ComponentType>> = {
+  hoje: lazy(() => import("./tabs/TodayTab").then((module) => ({ default: module.TodayTab }))),
+  cardapio: lazy(() => import("./tabs/MenuTab").then((module) => ({ default: module.MenuTab }))),
+  relatorios: lazy(() =>
+    import("./tabs/ReportsTab").then((module) => ({ default: module.ReportsTab })),
   ),
-  relatorios: <path d="M5 19v-6M12 19V5M19 19v-9" />,
-  lojas: (
-    <path d="M4 10v9h16v-9M3 10l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z" />
-  ),
+  lojas: lazy(() => import("./tabs/StoresTab").then((module) => ({ default: module.StoresTab }))),
 };
 
-function greetingKey(hour: number) {
-  if (hour >= 5 && hour < 12) return "owner.greeting.morning";
-  if (hour >= 12 && hour < 18) return "owner.greeting.afternoon";
-  return "owner.greeting.evening";
+/*
+ * FOLHAS QUE ABREM DE QUALQUER ABA. O aviso (`?aviso=`) e o produto
+ * (`?produto=`) abrem do sino, do "Precisa de voce", do "Mais pedidos" e do
+ * toque na notificacao, entao moram na casca e nao numa aba. Cada uma e um
+ * pedaco proprio, de uma onda propria: `sheets/AlertsHost.tsx` (avisos) e
+ * `sheets/ProductHost.tsx` (cardapio). O pedaco so e baixado na primeira vez
+ * que a rota pede a folha e, depois disso, fica montado, para a folha poder
+ * animar a saida quando a rota limpa.
+ */
+const AlertsHost = lazy(() =>
+  import("./sheets/AlertsHost").then((module) => ({ default: module.AlertsHost })),
+);
+const ProductHost = lazy(() =>
+  import("./sheets/ProductHost").then((module) => ({ default: module.ProductHost })),
+);
+
+/** Verdadeiro a partir da primeira vez que a condicao valeu. */
+function useOnceTrue(condition: boolean) {
+  const [seen, setSeen] = useState(condition);
+  if (condition && !seen) setSeen(true);
+  return seen;
 }
 
-function firstName(name: string) {
-  return name.trim().split(/\s+/)[0] ?? "";
+/**
+ * Pedaco que nao chegou (deploy novo, rede caiu): a aba mostra "Tentar de
+ * novo" no lugar dela, e o resto do app (topo, abas) continua de pe.
+ */
+class TabBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <ErrorRetry height="12rem" onRetry={() => window.location.reload()} />;
+    }
+    return this.props.children;
+  }
 }
 
-/** Ja instalado (aberto pelo icone) nao precisa aprender a instalar. */
-function isStandalone() {
-  if (typeof window === "undefined") return false;
-  const iosStandalone =
-    (window.navigator as Navigator & { standalone?: boolean }).standalone ===
-    true;
-  return (
-    iosStandalone || window.matchMedia("(display-mode: standalone)").matches
-  );
-}
-
-function ComingSoon({ tab }: { tab: OwnerTab }) {
+function Screen() {
   const { t } = useTranslation();
-  return (
-    <section className="ow-card ow-soon" aria-labelledby="ow-soon-title">
-      <span className="ow-soon__icon">
-        <Icon>{TAB_ICON[tab]}</Icon>
-      </span>
-      <div>
-        <h1 id="ow-soon-title">{t(`owner.tabs.${tab}`)}</h1>
-        <p>{t(`owner.soon.${tab}`)}</p>
-        <span className="ow-chip">{t("owner.soon.badge")}</span>
-      </div>
-    </section>
-  );
-}
-
-function InstallHint() {
-  const { t } = useTranslation();
-  return (
-    <section className="ow-card ow-install" aria-labelledby="ow-install-title">
-      <h2 id="ow-install-title">{t("owner.install.title")}</h2>
-      <p>{t("owner.install.ios")}</p>
-      <p>{t("owner.install.android")}</p>
-    </section>
-  );
-}
-
-export function OwnerShell({
-  access,
-  userName,
-}: {
-  access: OwnerAppAccess;
-  userName: string;
-}) {
-  const { t } = useTranslation();
+  const { tab, access, route, openTab, openAlertList } = useOwner();
+  const alertsWanted = useOnceTrue(route.alertId !== null && access.can.alerts);
+  const productWanted = useOnceTrue(route.productId !== null && access.can.menu);
   const tabs = access.tabs;
-  const [route, setRoute] = useState(() =>
-    parseOwnerRoute(window.location.search, tabs),
-  );
-  const [standalone] = useState(isStandalone);
-
-  /*
-   * O voltar do navegador (e o gesto de voltar do celular) troca a aba pelo
-   * historico; a tela acompanha em vez de ficar na aba antiga.
-   *
-   * O TRATADOR E REGISTRADO UMA VEZ, e isso nao e detalhe. No celular a trava
-   * de largura do painel (`useViewportAccess`) tambem escuta `popstate`, roda
-   * ANTES deste e redesenha o app na hora. Com `[tabs]` nas dependencias, esse
-   * redesenho removia e recolocava o tratador NO MEIO do disparo do evento, e o
-   * navegador nao chama um tratador trocado durante o disparo: o endereco
-   * voltava e a aba ficava na anterior (so abaixo de 768 px; num monitor
-   * funcionava). As abas permitidas chegam por referencia, sempre atuais.
-   */
-  const tabsRef = useRef(tabs);
-  useEffect(() => {
-    tabsRef.current = tabs;
-  }, [tabs]);
-  useEffect(() => {
-    const sync = () =>
-      setRoute(parseOwnerRoute(window.location.search, tabsRef.current));
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
-
-  const openTab = useCallback(
-    (tab: OwnerTab) => {
-      const next = { tab, alertId: null, productId: null };
-      window.history.pushState(null, "", ownerHref(next, tabs));
-      setRoute(next);
-    },
-    [tabs],
-  );
-
-  const tab = route.tab ?? tabs[0];
-  const name = firstName(userName);
+  const TabScreen = TAB_SCREENS[tab];
   const style = {
     "--ow-tabs": tabs.length,
     "--ow-tab-index": Math.max(0, tabs.indexOf(tab)),
   } as CSSProperties;
 
   return (
-    <div className="ow-app" data-ui-version="2" style={style}>
+    <>
       <header className="ow-top">
-        <span className="ow-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" focusable="false">
-            <g transform="translate(6 6) scale(.75)">
-              <path d="M7 19V13a6 6 0 0 1 6-6h7v8h-4.5a.5.5 0 0 0-.5.5V19H7Z" />
-              <path
-                d="M28 7h7a6 6 0 0 1 6 6v7h-8v-4.5a.5.5 0 0 0-.5-.5H28V7Z"
-                opacity=".72"
-              />
-              <path d="M41 29v6a6 6 0 0 1-6 6h-7v-8h4.5a.5.5 0 0 0 .5-.5V29h8Z" />
-              <path
-                d="M20 41h-7a6 6 0 0 1-6-6v-7h8v4.5a.5.5 0 0 0 .5.5H20v8Z"
-                opacity=".72"
-              />
-              <circle cx="24" cy="24" r="5.5" />
-            </g>
-          </svg>
-        </span>
-        <div className="ow-top__text">
-          <strong>{t("owner.title")}</strong>
-          <span>
-            {name
-              ? t(greetingKey(new Date().getHours()), { name })
-              : t("owner.greeting.plain")}
-          </span>
-        </div>
+        <LensButton />
+        <span className="ow-top__gap" />
+        {/* Encaixe da onda F2: o sino abre a lista (`?aviso=todos`). */}
+        <AlertsBell onOpen={openAlertList} />
       </header>
 
-      <main id="main-content" className="ow-view" key={tab}>
-        <ComingSoon tab={tab} />
-        {standalone ? null : <InstallHint />}
+      <main
+        id="main-content"
+        className="ow-view"
+        key={tab}
+        aria-label={t(`owner.tabs.${tab}`)}
+      >
+        <TabBoundary>
+          <Suspense fallback={<Loading height="12rem" />}>
+            <TabScreen />
+          </Suspense>
+        </TabBoundary>
       </main>
 
-      <nav className="ow-tabs" aria-label={t("owner.tabs.aria")}>
+      {/* Fora do <main>: a aba troca e anima, a folha fica. Um pedaco que
+          falhou em chegar nao derruba a tela de baixo. */}
+      <TabBoundary>
+        <Suspense fallback={null}>
+          {alertsWanted ? <AlertsHost /> : null}
+          {productWanted ? <ProductHost /> : null}
+        </Suspense>
+      </TabBoundary>
+
+      <nav
+        className="ow-tabs"
+        aria-label={t("owner.tabs.aria")}
+        style={style}
+        data-ow-equal="tabs"
+        data-ow-equal-width=""
+      >
         <span className="ow-tabs__ind" aria-hidden="true" />
         {tabs.map((item, index) => (
           <button
@@ -188,11 +138,31 @@ export function OwnerShell({
             aria-current={item === tab ? "page" : undefined}
             onClick={() => openTab(item)}
           >
-            <Icon>{TAB_ICON[item]}</Icon>
+            <OwnerIcon name={item} />
             <span>{t(`owner.tabs.${item}`)}</span>
           </button>
         ))}
       </nav>
+    </>
+  );
+}
+
+export function OwnerShell({
+  access,
+  user,
+}: {
+  access: OwnerAppAccess;
+  user: OwnerContextValue["user"];
+}) {
+  // A camada das folhas mora DENTRO do app (tokens e tema valem) e FORA da aba
+  // que rola e anima (um `transform` da aba prenderia a folha dentro dela).
+  const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null);
+  return (
+    <div className="ow-app" data-ui-version="2">
+      <OwnerProvider access={access} user={user} sheetHost={sheetHost}>
+        <Screen />
+      </OwnerProvider>
+      <div className="ow-layer" ref={setSheetHost} />
     </div>
   );
 }

@@ -43,6 +43,15 @@ export function OwnerApp() {
   // Uma decisao por usuario, nao por redesenho: as abas chegam ao shell com a
   // mesma identidade enquanto as permissoes nao mudarem.
   const access = useMemo(() => resolveOwnerAppAccess(user), [user]);
+  const owner = useMemo(
+    () => ({
+      id: user?.id ?? "",
+      tenantId: user?.tenantId ?? "",
+      branchId: user?.branchId ?? null,
+      name: user?.name ?? "",
+    }),
+    [user?.branchId, user?.id, user?.name, user?.tenantId],
+  );
   useOwnerDocument(t("owner.title"));
 
   if (!access.allowed) {
@@ -57,5 +66,5 @@ export function OwnerApp() {
     );
   }
 
-  return <OwnerShell access={access} userName={user?.name ?? ""} />;
+  return <OwnerShell access={access} user={owner} />;
 }

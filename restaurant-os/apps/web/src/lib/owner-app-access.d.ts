@@ -18,6 +18,8 @@ export type OwnerAppCapabilities = Readonly<{
   stores: boolean;
   storesManage: boolean;
   channelManage: boolean;
+  /** Escolher a marca na lente (a lista de marcas exige `branch.manage`). */
+  brandLens: boolean;
 }>;
 
 export type OwnerAppAccess = {

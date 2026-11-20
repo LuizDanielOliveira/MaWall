@@ -58,6 +58,9 @@ export function resolveOwnerAppAccess(user) {
     stores: has("settings.view"),
     storesManage: has("settings.view") && has("branch.manage"),
     channelManage: has("settings.view") && has("settings.manage"),
+    // A lista de marcas (`GET /v1/storefront/brands`) exige `branch.manage`.
+    // Sem ela a lente fica fixa em "Todas as marcas": sem botao que nao abre.
+    brandLens: has("branch.manage"),
   });
 
   const visible = {

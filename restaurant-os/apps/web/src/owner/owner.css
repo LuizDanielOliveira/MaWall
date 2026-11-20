@@ -53,44 +53,6 @@
   padding-right: max(var(--ros-space-4), env(safe-area-inset-right, 0px));
 }
 
-.ow-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-brand-strong);
-  color: var(--ros-on-brand);
-}
-
-.ow-mark svg {
-  width: 100%;
-  height: 100%;
-  fill: currentColor;
-}
-
-.ow-top__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.ow-top__text strong {
-  font-family: var(--ros-font-display);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-}
-
-.ow-top__text span {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.3;
-  color: var(--ros-text-muted);
-}
-
 /* Conteudo da aba */
 .ow-view {
   flex: 1;

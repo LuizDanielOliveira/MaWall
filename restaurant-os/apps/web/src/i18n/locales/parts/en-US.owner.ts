@@ -27,6 +27,29 @@ const owner = {
       ios: "On iPhone: tap Share, then Add to Home Screen.",
       android: "On Android: open the browser menu and tap Install app.",
     },
+    lens: {
+      all: "All brands",
+      main: "Main store",
+      choose: "Choose the brand. Now: {{name}}",
+      sheetTitle: "What do you want to see?",
+      sales: "{{value}} today",
+      noSale: "No sales today",
+    },
+    bell: {
+      none: "Alerts, none open",
+      one: "Alerts, 1 open",
+      many: "Alerts, {{count}} open",
+    },
+    state: {
+      retry: "Try again",
+      error: "Could not load right now.",
+      loading: "Loading",
+    },
+    sheet: {
+      close: "Close",
+      back: "Back",
+      handle: "Drag down to close",
+    },
     denied: {
       title: "This app is not enabled for you",
       body: "Ask whoever manages the account for permission to see sales, menu or stores.",

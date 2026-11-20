@@ -17,6 +17,12 @@ const TAB_PARAM = "aba";
 const ALERT_PARAM = "aviso";
 const PRODUCT_PARAM = "produto";
 
+/**
+ * `?aviso=todos` e a LISTA de avisos (o sino), sem um aviso aberto. Ids do
+ * servidor sao uuid/cuid: nenhum se chama "todos".
+ */
+export const OWNER_ALERT_LIST = "todos";
+
 /** Ids do servidor sao uuid/cuid: letras, numeros, `_` e `-`. O resto e lixo de link. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
