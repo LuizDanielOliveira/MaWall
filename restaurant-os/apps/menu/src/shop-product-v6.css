@@ -1,0 +1,102 @@
+/*
+ * O PRODUTO POR ETAPAS (Loja pública 2.0, 17/11/2026 — Grupo C).
+ *
+ * Folha da tela de produto (combos, promoções, todo produto com grupos de
+ * opção): cabeçalho com preço de antes e "Economize", trilho de etapas
+ * legíveis, disco da pizza, cartões com foto e etiquetas em grade harmônica.
+ * Importada pela própria tela (`screens/ProductScreen.tsx`, carregada sob
+ * demanda): quem só olha o cardápio não paga estes bytes.
+ *
+ * Regras da casa: `font-size` só por papel (`var(--store-text-*)`); nenhum
+ * `!important`; movimento só com `--store-dur-*`/`--store-ease*` (o bloco de
+ * movimento reduzido da camada a11y vale aqui); todo `:hover` dentro de
+ * `(hover: hover) and (pointer: fine)` — no iPhone o 1º toque aplicaria o
+ * hover e só o 2º clicaria; cursor de ação só em `<label>`/`<button>`.
+ *
+ * A grade de 6 colunas é a regra 1 do dono: quantas colunas cada item ocupa
+ * vem de `harmonySpans()` (state/product-steps.ts), no estilo do item.
+ */
+@layer screens {
+  /* ── Cabeçalho ─────────────────────────────────────────────────────── */
+  .shop-pv6__badges { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .shop-pv6__off { display: inline-block; padding: 0.3rem 0.625rem; border-radius: var(--store-radius-pill); background: var(--store-brand); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-weight: 800; letter-spacing: 0.02em; }
+  .shop-pv6 .shop-pv6__price { gap: 0.5rem 0.75rem; }
+  .shop-pv6 .shop-pv6__was { color: var(--store-text-muted); font-size: var(--store-text-support); font-weight: 600; text-decoration: line-through; }
+  .shop-pv6 .shop-pv6__save { padding: 0.25rem 0.625rem; border-radius: var(--store-radius-pill); background: var(--store-success-soft); color: var(--store-success); font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; }
+
+  /* ── Trilho de etapas: nome inteiro + o que foi escolhido + ✓ ──────── */
+  .shop-pv6__rail { margin: 1.125rem -1.125rem 0.125rem; scroll-margin-top: 4.5rem; }
+  .shop-pv6__rail ol { display: flex; gap: 0.5rem; margin: 0; padding: 0.125rem 1.125rem 0.375rem; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 1.125rem; }
+  .shop-pv6__rail ol::-webkit-scrollbar { display: none; }
+  .shop-pv6__rail li { flex: none; }
+  .shop-pv6__step { display: flex; align-items: center; gap: 0.5625rem; inline-size: 9.25rem; min-block-size: var(--store-tap-min); padding: 0.5625rem 0.625rem; border: 2px solid transparent; border-radius: var(--store-radius-lg); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); text-align: left; cursor: pointer; touch-action: manipulation; transition: border-color var(--store-dur-standard) var(--store-ease), background-color var(--store-dur-standard) var(--store-ease); }
+  .shop-pv6__stepk { display: grid; place-items: center; flex: none; inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; background: var(--store-chip); color: var(--store-text); font-size: var(--store-text-label); font-weight: 800; transition: background-color var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease); }
+  .shop-pv6__stepk .shop-icon { inline-size: 1rem; block-size: 1rem; }
+  .shop-pv6__steptx { display: grid; min-inline-size: 0; }
+  .shop-pv6__steptx b { font-size: var(--store-text-label); line-height: 1.15; overflow-wrap: break-word; }
+  .shop-pv6__steptx span { color: var(--store-text-muted); font-size: var(--store-text-label); overflow-wrap: break-word; }
+  .shop-pv6__step.is-current { border-color: var(--store-brand-strong); background: var(--store-brand-soft); }
+  .shop-pv6__step.is-current .shop-pv6__stepk { background: var(--store-brand-strong); color: var(--store-brand-contrast); }
+  .shop-pv6__step.is-done .shop-pv6__stepk { background: var(--store-success-fill); color: var(--store-success-onfill); }
+  .shop-pv6__step.is-done .shop-pv6__steptx span { color: var(--store-success); font-weight: 700; }
+
+  /* ── Corpo da etapa ────────────────────────────────────────────────── */
+  .shop-pv6__body { animation: shop-pv6-in var(--store-dur-enter) var(--store-ease-enter) both; }
+  @keyframes shop-pv6-in { from { opacity: 0; transform: translateY(0.5rem); } }
+  .shop-pv6__stage { display: grid; justify-items: center; padding: 1rem 0 0.25rem; }
+  .shop-pv6__group { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+  .shop-pv6__head { display: block; inline-size: 100%; margin: 1.125rem 0 0.625rem; padding: 0 0.125rem; }
+  .shop-pv6__headrow { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  .shop-pv6__headrow strong { min-inline-size: 0; font-family: var(--store-font-display); font-size: var(--store-text-item); line-height: var(--store-lh-title); }
+  .shop-pv6__count { flex: none; padding: 0.1875rem 0.625rem; border-radius: var(--store-radius-pill); background: var(--store-chip); font-size: var(--store-text-label); font-weight: 800; transition: background-color var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease); }
+  .shop-pv6__count.is-ok { background: var(--store-success-soft); color: var(--store-success); }
+  .shop-pv6__head small { display: block; margin-top: 0.25rem; color: var(--store-text-muted); font-size: var(--store-text-support); }
+
+  /* A entrada nativa cobre a opção inteira: o 1º toque já escolhe. */
+  .shop-pv6__input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+
+  /* ── Etiquetas: 3 por linha, nunca 1 ou 2 sozinhas ─────────────────── */
+  .shop-pv6__chips, .shop-pv6__cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
+  .shop-pv6__chips > *, .shop-pv6__cards > * { grid-column: span 3; }
+  .shop-pv6__chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-inline-size: 0; min-block-size: var(--store-tap-min); padding: 0.6875rem 0.375rem; border: 2px solid transparent; border-radius: var(--store-radius-md); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); text-align: center; line-height: 1.2; cursor: pointer; touch-action: manipulation; transition: border-color var(--store-dur-standard) var(--store-ease), background-color var(--store-dur-standard) var(--store-ease); }
+  .shop-pv6__chip b { max-inline-size: 100%; font-size: var(--store-text-support); font-weight: 800; overflow-wrap: break-word; }
+  .shop-pv6__chip span { margin-top: 0.125rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; white-space: nowrap; }
+  .shop-pv6__chip.is-on { border-color: var(--store-brand-strong); background: var(--store-brand-soft); }
+
+  /* ── Cartões com foto: 2 por linha; ímpar → a última vira 3 ────────── */
+  .shop-pv6__cards { gap: 0.625rem; }
+  .shop-pv6__card { position: relative; display: flex; flex-direction: column; min-inline-size: 0; padding: 0.375rem 0.375rem 0.625rem; border: 2.5px solid transparent; border-radius: var(--store-radius-lg); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); text-align: left; cursor: pointer; touch-action: manipulation; transition: border-color var(--store-dur-standard) var(--store-ease), transform var(--store-dur-micro) var(--store-ease); }
+  .shop-pv6__card:active { transform: scale(0.97); }
+  .shop-pv6__art { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 4 / 3; border-radius: var(--store-radius-md); background: hsl(var(--h, 30) 45% 88%); color: hsl(var(--h, 30) 45% 32%); font-family: var(--store-font-display); font-size: var(--store-text-item); font-weight: 700; }
+  .shop-pv6__art img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+  .shop-pv6__art .shop-icon { inline-size: var(--store-icon-lg); block-size: var(--store-icon-lg); }
+  .shop-pv6__card b { margin: 0.4375rem 0.25rem 0; font-size: var(--store-text-support); line-height: 1.2; overflow-wrap: break-word; }
+  .shop-pv6__desc { display: block; margin: 0.1875rem 0.25rem 0; color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.35; overflow-wrap: break-word; }
+  .shop-pv6__price { margin: 0.375rem 0.25rem 0; font-family: var(--store-font-display); font-size: var(--store-text-support); font-weight: 700; overflow-wrap: break-word; }
+  .shop-pv6__tag { position: absolute; top: 0.75rem; left: 0.75rem; padding: 0.1875rem 0.5rem; border-radius: var(--store-radius-pill); background: var(--store-brand-strong); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-weight: 800; transform: scale(0); transition: transform var(--store-dur-standard) var(--store-ease-spring); pointer-events: none; }
+  .shop-pv6__card.is-on { border-color: var(--store-brand-strong); }
+  .shop-pv6__card.is-on .shop-pv6__tag { transform: scale(1); }
+
+  /* Esgotada / grupo cheio: parece parada e não convida ao toque. */
+  .shop-pv6__chip.is-off, .shop-pv6__card.is-off { opacity: 0.5; cursor: not-allowed; }
+  .shop-pv6__card.is-off img { filter: grayscale(1); }
+  .shop-pv6__chip:has(.shop-pv6__input:focus-visible), .shop-pv6__card:has(.shop-pv6__input:focus-visible) { outline: 3px solid var(--store-brand-ring); outline-offset: 2px; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .shop-pv6__chip:not(.is-on, .is-off):hover, .shop-pv6__card:not(.is-on, .is-off):hover, .shop-pv6__step:not(.is-current):hover { border-color: var(--store-border-strong); }
+  }
+
+  /* ── Rodapé: CTA numa linha só ─────────────────────────────────────── */
+  .shop-product .shop-pv6__foot .shop-conf__cta { flex-wrap: nowrap; min-inline-size: 0; }
+  /* Uma linha so, inteira (regra do dono): rotulo curto ao lado do contador; o da espera em suporte. */
+  .shop-pv6__ctalabel { min-inline-size: 0; white-space: nowrap; }
+  .shop-pv6__ctalabel.is-wait { font-size: var(--store-text-support); }
+  .shop-pv6__foot .shop-conf__cta { gap: .5rem; padding-inline: .875rem; }
+  .shop-pv6__foot .shop-conf__cta > strong { flex: none; }
+  .shop-pv6__hint { flex-basis: 100%; min-block-size: 1.35em; margin: 0.25rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-support); text-align: center; }
+  .shop-pv6__hint:empty { display: none; }
+
+  /* Produto com etapas: o botao ocupa a largura toda, com o rotulo inteiro e o preco (prototipo .cta). */
+  .shop-pv6__foot.is-wide .shop-conf__cta { flex: 1 1 100%; justify-content: space-between; padding-inline: 1.125rem; }
+  .shop-pv6__foot.is-wide .shop-pv6__ctalabel.is-wait { font-size: inherit; }
+}

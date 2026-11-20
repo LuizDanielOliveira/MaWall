@@ -16,6 +16,7 @@ import { BlockedArrow } from "./CheckoutScreen";
 import "../shop-address.css";
 import { SavedAddressChoices } from '../components/SavedAddressChoices';
 import type { SavedAddress } from '../state/customer';
+import { ADDRESS_COPY, CORREIOS_CEP_URL, MapCard } from '../components/AddressSheet';
 
 // O rascunho do endereco mora em `state/address-form.ts`. Ele e um VALOR que o
 // `App` usa no estado inicial, e enquanto vivia aqui o import estatico dele
@@ -102,6 +103,7 @@ export function AddressStep({
   allowMap,
   allowPickup = true,
   confirmLabel,
+  etaFallback,
   savedAddresses = [],
   onSelectAddress,
   onNewAddress,
@@ -134,6 +136,8 @@ export function AddressStep({
   allowMap: boolean;
   allowPickup?: boolean;
   confirmLabel?: string;
+  /** Prazo da casa ("30–45 min"), para a ficha "Chega em" quando a cotacao nao traz minutos. */
+  etaFallback?: string;
   savedAddresses?: SavedAddress[];
   onSelectAddress?: (address: SavedAddress) => void;
   onNewAddress?: () => void;
@@ -145,6 +149,8 @@ export function AddressStep({
     postalCode: (initial?.postalCode ?? "").replace(/\D/g, "").slice(0, 8),
   }));
   const [editingAddress, setEditingAddress] = useState(false);
+  /** "Trocar" reabre o CEP; o 8o digito de um CEP novo fecha de novo. */
+  const [cepOpen, setCepOpen] = useState(false);
   const pickingAddress = savedAddresses.length > 0 && !editingAddress;
   useEffect(() => { setForm({ ...(initial ?? EMPTY_ADDRESS_FORM), postalCode: (initial?.postalCode ?? "").replace(/\D/g, "").slice(0, 8) }); }, [initial]);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -163,6 +169,11 @@ export function AddressStep({
     retry?: boolean;
   } | null>(null);
   const [locating, setLocating] = useState(false);
+  /** "Nao sei o CEP" aberto: troca o campo do CEP pela saida dos Correios. */
+  const [noPostal, setNoPostal] = useState(false);
+  // Ponto de referencia: fica atras de um link (prototipo v6), mas abre sozinho se ja tem texto.
+  // O campo proprio de referencia so aparece para quem ja tinha uma salva; o complemento aceita a referencia.
+  const [showReference] = useState(() => Boolean(initial?.reference));
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [reviewedAddress, setReviewedAddress] = useState<string | null>(null);
   const reviewRef = useRef<HTMLDivElement | null>(null);
@@ -416,6 +427,13 @@ export function AddressStep({
     void runQuote(current);
   }
 
+  // O mesmo botao com e sem o painel "Nao sei o CEP" (o painel nao o esconde).
+  const locationButton = allowMap ? (
+    <button type="button" className="shop-adalt" onClick={requestLocation} disabled={locating}>
+      {locating ? t.address.locating : t.address.useLocation}
+    </button>
+  ) : null;
+
   function requestLocation() {
     if (!allowMap || locating) return;
     if (!("geolocation" in navigator)) {
@@ -484,177 +502,222 @@ export function AddressStep({
   const resolved = quote?.address;
   const distanceKm =
     quote && quote.delivery.distanceMeters > 0
-      ? (quote.delivery.distanceMeters / 1000).toFixed(1).replace(".", ",")
+      ? (quote.delivery.distanceMeters / 1000).toFixed(1).replace(/\.0$/, "").replace(".", ",")
       : null;
+
+  /*
+   * A FOLHA 2.0 (prototipo v6): o CEP grande primeiro, o resto aparece quando
+   * ele fica completo. O 8o digito leva o foco ao numero — a cotacao continua
+   * sendo a UNICA porta que resolve rua, taxa e prazo, e ela precisa do
+   * numero (o servidor recusa sem ele); por isso a rua nao aparece antes do
+   * numero, e o rodape diz exatamente o que falta: "Falta so o numero".
+   */
+  const postalDone = form.postalCode.length === 8;
+  const showHouse = postalDone || form.number.length > 0 || form.withoutNumber || Boolean(resolved);
+  const postalLeft = form.postalCode.length > 0 && !postalDone ? 8 - form.postalCode.length : 0;
+  const postalError = error?.title === t.address.postalCodeUnknown;
+  const etaMinutes = quote && withinRange ? quote.delivery.etaMinutes : null;
+  /*
+   * ENDERECO ACHADO (prototipo v7): a folha troca de cara. O CEP, a dica e os
+   * atalhos saem; o mapa sobe para o topo e fica so o que falta decidir —
+   * numero, complemento, taxa e prazo — cabendo na tela sem rolar. "Trocar"
+   * devolve o CEP. Fora da area continua com o desenho proprio dela.
+   */
+  const realMap = Boolean(allowMap && quote?.coordinate && MAPBOX_TOKEN);
+  const settled = Boolean(resolved) && postalDone && !cepOpen && !noPostal && !pickingAddress && !(quote && !withinRange);
+  const reopenPostal = () => setCepOpen(true);
+  /* A rua confirmada: nome, bairro, cidade e a distancia, com "Trocar" devolvendo o CEP. */
+  const foundRow = resolved ? (
+    <div className={quote && !withinRange ? "shop-adfound is-out shop-step-in" : "shop-adfound shop-step-in"}>
+      <span className="shop-adfound__ck" aria-hidden="true"><Icon name={quote && !withinRange ? "alert" : "check"} /></span>
+      <p className="shop-resolved shop-adfound__t" role="status">
+        <strong>{resolved.street ? `${resolved.street},\u00a0${form.withoutNumber ? "S/N" : form.number.trim()}` : resolved.district}</strong>
+        <small>
+          {resolved.street ? `${resolved.district} · ` : ""}
+          <span className="shop-resolved__city">{resolved.city}{withinRange && distanceKm ? `\u00a0·\u00a0${distanceKm}\u00a0km` : ` · ${resolved.state}`}</span>
+        </small>
+      </p>
+      <button type="button" className="shop-adfound__go" onClick={reopenPostal}>{ADDRESS_COPY.change}</button>
+    </div>
+  ) : null;
+  // O campo so existe depois do render: o foco vai num efeito, nao no clique.
+  // Uma cotacao NOVA (outro numero, outro CEP, a localizacao) e um endereco achado de novo: a folha volta a ele.
+  useEffect(() => { setCepOpen(false); }, [quote]);
+  useEffect(() => { if (cepOpen) { postalRef.current?.focus(); postalRef.current?.select(); } }, [cepOpen]);
 
   return (
     /*
      * SO EXISTE DENTRO DA FOLHA (R3, C8, 03/10/2026). Os dois lugares que
      * montam esta tela — a folha de endereco do App e o editor da conta — sao
-     * folhas com titulo e "fechar" proprios. O modo pagina (cabecalho com o
-     * circulo de voltar, `h1`, `main` e o alvo do pulo de conteudo) nao
-     * tinha mais quem o montasse e viajava inteiro no pedaco. O formulario
-     * nao e um segundo `main`: o da tela de baixo continua sendo o unico.
+     * folhas com titulo e "fechar" proprios. O formulario nao e um segundo
+     * `main`: o da tela de baixo continua sendo o unico.
      */
     <form
       aria-label={t.address.title}
-      className="shop-wrap shop-address shop-address--sheet"
+      className={`shop-wrap shop-address shop-address--sheet shop-address--v6${settled ? " is-found" : ""}`}
       onSubmit={handleSubmit}
       noValidate
     >
       <div className="shop-address__body">
-        {savedAddresses.length && onSelectAddress && onNewAddress ? <SavedAddressChoices addresses={savedAddresses} selected={initial} disabled={loading} onSelect={address => { setEditingAddress(false); onSelectAddress(address); }} onNew={() => { setEditingAddress(true); onNewAddress(); }} /> : null}
+        {/* Os enderecos salvos vem NO TOPO: quem ja pediu toca e pronto. */}
+        {savedAddresses.length && onSelectAddress && onNewAddress ? <>
+          <p className="shop-adsaved__label">{ADDRESS_COPY.saved}</p>
+          <SavedAddressChoices addresses={savedAddresses} selected={initial} disabled={loading} onSelect={address => { setEditingAddress(false); onSelectAddress(address); }} onNew={() => { setEditingAddress(true); onNewAddress(); }} />
+        </> : null}
         {pickingAddress && initial ? <button type="button" className="shop-account__edit" onClick={() => setEditingAddress(true)}>Editar este endereço</button> : null}
-        {/* Os campos como bloco-cartao (B-05): a mesma superficie dos blocos
-            do fechamento — o passo deixa de ser uma lista solta na pagina. */}
-        <section className="shop-co__block" hidden={pickingAddress}>
-        <h2 className="shop-co__blocktitle">
-          <Icon name="pin" />
-          {t.checkout.addressTitle}
-        </h2>
-
-        <label className="shop-field">
-          <span className="shop-field__label">{t.address.postalCodeLabel}</span>
-          <input
-            ref={postalRef}
-            type="text"
-            inputMode="numeric"
-            autoComplete="postal-code"
-            enterKeyHint="next"
-            value={maskPostalCode(form.postalCode)}
-            maxLength={9}
-            aria-invalid={
-              form.postalCode.length > 0 && form.postalCode.length !== 8
-            }
-            onChange={(event) =>
-              patch({
-                postalCode: event.target.value.replace(/\D/g, "").slice(0, 8),
-              })
-            }
-            placeholder={t.address.postalCodePlaceholder}
-          />
-          <p className="shop-field__hint">
-            {loading && !resolved
-              ? t.address.looking
-              : t.address.postalCodeHint}
-          </p>
-        </label>
-
-        {/* Rua, bairro e cidade sao do SERVIDOR: e o texto que vai para o
-            ticket. Mostrar em campo editavel faria o cliente corrigir uma coisa
-            que o entregador nunca veria. */}
-        {resolved ? (
-          <p className="shop-resolved shop-step-in" role="status">
-            {resolved.street ? `${resolved.street}, ${form.withoutNumber ? "S/N" : form.number.trim()} · ` : ""}
-            {resolved.district}
-            <span className="shop-resolved__city">
-              {resolved.city} · {resolved.state}
-            </span>
-          </p>
-        ) : null}
-
-        <label className="shop-field">
-          <span className="shop-field__label">{t.address.numberLabel}</span>
-          <input
-            ref={numberRef}
-            type="text"
-            inputMode="numeric"
-            enterKeyHint="next"
-            value={form.number}
-            maxLength={12}
-            required={!form.withoutNumber}
-            disabled={form.withoutNumber}
-            onChange={(event) =>
-              patch({ number: event.target.value.slice(0, 12) })
-            }
-            onBlur={quoteOnBlur}
-            placeholder={t.address.numberPlaceholder}
-          />
-        </label>
-
-        <label className="shop-check shop-address__without-number">
-          <input
-            type="checkbox"
-            checked={form.withoutNumber}
-            onChange={(event) =>
-              patch({
-                withoutNumber: event.target.checked,
-                number: event.target.checked ? "S/N" : "",
-              })
-            }
-          />
-          <span>{t.address.withoutNumber}</span>
-        </label>
-
-        <label className="shop-field">
-          <span className="shop-field__label">
-            {t.address.complementLabel}{" "}
-            <span className="shop-field__optional">
-              {t.address.complementOptional}
-            </span>
-          </span>
-          <input
-            type="text"
-            value={form.complement}
-            maxLength={60}
-            onChange={(event) => patch({ complement: event.target.value })}
-            placeholder={t.address.complementPlaceholder}
-          />
-        </label>
-
-        <label className="shop-field">
-          <span className="shop-field__label">
-            {t.address.referenceLabel}{" "}
-            <span className="shop-field__optional">
-              {t.address.complementOptional}
-            </span>
-          </span>
-          <input
-            type="text"
-            value={form.reference}
-            maxLength={120}
-            onChange={(event) => patch({ reference: event.target.value })}
-            placeholder={t.address.referencePlaceholder}
-          />
-          <p className="shop-field__hint">{t.address.referenceHint}</p>
-        </label>
-        </section>
 
         {/* O passo que evita o erro mais caro da operacao: entregar na porta
-            errada. O bloco existe sempre que o mapa e permitido; o quadro do
-            mapa dentro dele so aparece quando ha coordenada — sem ela, o mapa
-            mentiria. */}
-        {allowMap ? (
-          <section className="shop-co__block" hidden={pickingAddress}>
-            <h2 className="shop-co__blocktitle">
-              <Icon name="navigation" />
-              {t.address.pinTitle}
-            </h2>
-
-            <button
-              type="button"
-              className="shop-btn shop-btn--ghost"
-              onClick={requestLocation}
-              disabled={locating}
-            >
-              {locating ? t.address.locating : t.address.useLocation}
-            </button>
-
-            {locationNote ? (
-              <p className="shop-note" role="status">
-                {locationNote}
-              </p>
-            ) : null}
-
-            {quote?.coordinate ? (
-              <PinConfirm
-                center={quote.coordinate}
-                preciseEnough={quote.precision.preciseEnough}
-                onPin={(coordinate) => patch({ pin: coordinate })}
-              />
-            ) : null}
+            errada. O quadro so aparece quando ha coordenada — sem ela, o mapa
+            mentiria. Fica NO TOPO, como no prototipo v7: sem cartao e sem
+            titulo visivel; "Ajustar ponto" mora dentro do mapa. */}
+        {realMap && settled && quote?.coordinate ? (
+          <section className="shop-admap" hidden={pickingAddress}>
+            <h2 className="shop-sr">{t.address.pinTitle}</h2>
+            <PinConfirm
+              center={quote.coordinate}
+              preciseEnough={quote.precision.preciseEnough}
+              onPin={(coordinate) => patch({ pin: coordinate })}
+            />
+            {foundRow}
           </section>
         ) : null}
+
+        <section className="shop-co__block shop-adbox" hidden={pickingAddress}>
+          {settled ? null : <p className="shop-adbox__hint">{loading && !resolved ? t.address.looking : t.address.postalCodeHint}</p>}
+
+          {settled ? null : noPostal ? (
+            /*
+             * "NAO SEI O CEP": a loja nao tem busca por rua (o servidor so
+             * resolve endereco pelo CEP, de proposito — ver `QuoteRequest`).
+             * A saida honesta e a busca oficial dos Correios, numa aba nova,
+             * e voltar com o numero; a localizacao do aparelho ajuda a marcar
+             * a porta, mas nao substitui o CEP.
+             */
+            <div className="shop-adnocep shop-step-in" role="group" aria-label={ADDRESS_COPY.noCep}>
+              <strong>{ADDRESS_COPY.noCepTitle}</strong>
+              <p>{ADDRESS_COPY.noCepHint}</p>
+              <a className="shop-btn shop-btn--ghost" href={CORREIOS_CEP_URL} target="_blank" rel="noreferrer">{ADDRESS_COPY.noCepLink}</a>
+              <button type="button" className="shop-adlink" onClick={() => { setNoPostal(false); requestAnimationFrame(() => postalRef.current?.focus()); }}>{ADDRESS_COPY.noCepBack}</button>
+              {/* "Minha localizacao" continua aqui: quem nao sabe o CEP e
+                  justamente quem mais precisa marcar a porta pelo aparelho. */}
+              {locationButton ? <div className="shop-adrow">{locationButton}</div> : null}
+            </div>
+          ) : <>
+            <label className={postalError ? "shop-cepbox is-error" : "shop-cepbox"}>
+              <Icon name="pin" />
+              <span className="shop-sr">{t.address.postalCodeLabel}</span>
+              <input
+                ref={postalRef}
+                type="text"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                enterKeyHint="next"
+                value={maskPostalCode(form.postalCode)}
+                maxLength={9}
+                aria-invalid={
+                  form.postalCode.length > 0 && form.postalCode.length !== 8
+                }
+                onChange={(event) => {
+                  const postalCode = event.target.value.replace(/\D/g, "").slice(0, 8);
+                  const reached = postalCode.length === 8 && formRef.current.postalCode.length !== 8;
+                  patch({ postalCode });
+                  if (reached) setCepOpen(false);
+                  // O 8o digito e um FATO: o proximo campo que falta recebe o foco.
+                  if (reached && !formRef.current.withoutNumber && !formRef.current.number.trim()) {
+                    requestAnimationFrame(() => numberRef.current?.focus({ preventScroll: true }));
+                  }
+                }}
+                placeholder={t.address.postalCodePlaceholder}
+              />
+              <span className="shop-cepbox__left" aria-hidden="true">{postalLeft ? ADDRESS_COPY.cepLeft(postalLeft) : ""}</span>
+            </label>
+            <div className="shop-adrow">
+              {locationButton}
+              <button type="button" className="shop-adalt" onClick={() => setNoPostal(true)}>{ADDRESS_COPY.noCep}</button>
+            </div>
+          </>}
+
+          {locationNote ? (
+            <p className="shop-note" role="status">
+              {locationNote}
+            </p>
+          ) : null}
+
+          {/* Rua, bairro e cidade sao do SERVIDOR: e o texto que vai para o
+              ticket. Mostrar em campo editavel faria o cliente corrigir uma
+              coisa que o entregador nunca veria. Confirmada, ela vira o
+              cartao verde, com "Trocar" levando de volta ao CEP. */}
+          {resolved && withinRange && distanceKm && !realMap ? <MapCard label={ADDRESS_COPY.mapNear(distanceKm, etaMinutes)} /> : null}
+          {realMap && settled ? null : foundRow}
+
+          <div className="shop-adhouse" hidden={!showHouse}>
+            <div className="shop-adtwo">
+              <label className="shop-field">
+                <span className="shop-field__label">{t.address.numberLabel}</span>
+                <input
+                  ref={numberRef}
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  value={form.number}
+                  maxLength={12}
+                  required={!form.withoutNumber}
+                  disabled={form.withoutNumber}
+                  onChange={(event) =>
+                    patch({ number: event.target.value.slice(0, 12) })
+                  }
+                  onBlur={quoteOnBlur}
+                  placeholder={t.address.numberPlaceholder}
+                />
+              </label>
+
+              <label className="shop-field">
+                {/* So "Complemento", como no prototipo: o exemplo no campo ja diz que e opcional. */}
+                <span className="shop-field__label">{t.address.complementLabel}</span>
+                <input
+                  type="text"
+                  value={form.complement}
+                  maxLength={60}
+                  onChange={(event) => patch({ complement: event.target.value })}
+                  placeholder={t.address.complementPlaceholder}
+                />
+              </label>
+            </div>
+
+            {/* A caixa continua NATIVA (leitor de tela e teclado de graca); a
+                roupa de chip e do CSS. */}
+            <label className="shop-check shop-address__without-number shop-adsn">
+              <input
+                type="checkbox"
+                checked={form.withoutNumber}
+                onChange={(event) =>
+                  patch({
+                    withoutNumber: event.target.checked,
+                    number: event.target.checked ? "S/N" : "",
+                  })
+                }
+              />
+              <span>{ADDRESS_COPY.noNumber}</span>
+            </label>
+
+            {showReference ? <label className="shop-field">
+              <span className="shop-field__label">
+                {t.address.referenceLabel}{" "}
+                <span className="shop-field__optional">
+                  {t.address.complementOptional}
+                </span>
+              </span>
+              <input
+                type="text"
+                value={form.reference}
+                maxLength={120}
+                onChange={(event) => patch({ reference: event.target.value })}
+                placeholder={t.address.referencePlaceholder}
+              />
+              <p className="shop-field__hint">{t.address.referenceHint}</p>
+            </label> : null}
+          </div>
+        </section>
 
         {quote && !quote.precision.preciseEnough ? (
           <div className="shop-co__block" ref={reviewRef}>
@@ -672,77 +735,78 @@ export function AddressStep({
 
         {/*
           O CARTAO DE COTACAO tem lugar RESERVADO desde o primeiro render
-          (licao de CLS das ondas anteriores): quando a taxa chega, ela entra
-          no espaco que sempre foi dela, em vez de empurrar o formulario no
-          meio da digitacao. Tres estados na MESMA caixa: aguardando (barra
-          sem texto, com shimmer apenas enquanto uma cotacao esta em voo),
-          cotado (valor no ticker + tempo e distancia) e fora da area — o
-          estado honesto em danger, com a distancia medida e a saida a um
-          toque, que antes era um bloco a parte. `role="status"` anuncia a
-          taxa quando ela chega pelo mesmo canal que ja anunciava o fora da
-          area.
+          (licao de CLS): quando a taxa chega, ela entra no espaco que sempre
+          foi dela. Tres estados na MESMA caixa: aguardando (as duas fichas
+          com o slot, shimmer so com cotacao em voo), cotado (taxa no ticker +
+          prazo) e fora da area — que agora poe a RETIRADA como acao
+          principal, gratis, em vez de um aviso vermelho com um botao fantasma.
         */}
         <section
           className={
             quote && !withinRange ? "shop-quote is-danger" : "shop-quote"
           }
           role="status"
+          hidden={!postalDone && !quote}
         >
           {quote && !withinRange ? (
-            <div className="shop-step-in" ref={outOfRangeRef} tabIndex={-1}>
-              <strong>{t.address.outOfRange}</strong>{" "}
-              {allowPickup ? t.address.outOfRangeHint : t.address.outOfRangeDeliveryOnly}
-              {distanceKm ? (
-                <p className="shop-quote__meta">
-                  {t.address.outOfRangeDistance(distanceKm)}
-                </p>
-              ) : null}
+            <div className="shop-adout shop-step-in" ref={outOfRangeRef} tabIndex={-1}>
+              {distanceKm ? <span className="shop-adout__km" aria-hidden="true">{distanceKm} km</span> : null}
+              <strong>{allowPickup ? ADDRESS_COPY.outTitle : t.address.outOfRange}</strong>
+              <p>
+                {distanceKm ? <>{t.address.outOfRangeDistance(distanceKm)} </> : null}
+                {allowPickup ? t.address.outOfRangeHint : t.address.outOfRangeDeliveryOnly}
+              </p>
               {allowPickup ? <button
                 type="button"
-                className="shop-btn shop-btn--ghost shop-mt-3"
+                className="shop-btn shop-btn--primary shop-adout__pickup"
                 onClick={onPickup}
               >
-                {t.address.switchToPickup}
+                <span>{ADDRESS_COPY.outPickup}</span>
+                <strong>{ADDRESS_COPY.free}</strong>
               </button> : null}
+              <button type="button" className="shop-adlink" onClick={() => { postalRef.current?.focus(); postalRef.current?.select(); }}>{ADDRESS_COPY.retryCep}</button>
             </div>
           ) : (
             <>
-              <div className="shop-quote__row">
-                <span>{t.address.feeLabel}</span>
-                {quote && withinRange ? (
-                  // O papel de preco + ticker: quando uma re-cotacao muda a
-                  // taxa, so os digitos que mudaram rolam — o mesmo aviso de
-                  // "a conta andou" do resto da loja.
-                  <strong className="shop-price shop-step-in">
-                    <PriceTicker
-                      value={money(quote.delivery.feeCents, {
-                        currency,
-                        locale,
-                      })}
+              <div className="shop-adquote">
+                <div className="shop-quote__row">
+                  <span>{t.address.feeLabel}</span>
+                  {quote && withinRange ? (
+                    // O papel de preco + ticker: quando uma re-cotacao muda a
+                    // taxa, so os digitos que mudaram rolam.
+                    <strong className="shop-price shop-step-in">
+                      <PriceTicker
+                        value={money(quote.delivery.feeCents, {
+                          currency,
+                          locale,
+                        })}
+                      />
+                    </strong>
+                  ) : (
+                    <span
+                      className={
+                        loading ? "shop-quote__slot is-live" : "shop-quote__slot"
+                      }
+                      aria-hidden="true"
                     />
-                  </strong>
-                ) : (
-                  <span
-                    className={
-                      loading ? "shop-quote__slot is-live" : "shop-quote__slot"
-                    }
-                    aria-hidden="true"
-                  />
-                )}
+                  )}
+                </div>
+                <div className="shop-quote__row">
+                  <span>{ADDRESS_COPY.etaTile}</span>
+                  {quote && withinRange && etaFallback ? (
+                    <strong className="shop-step-in">{etaFallback}</strong>
+                  ) : etaMinutes ? (
+                    <strong className="shop-step-in">{ADDRESS_COPY.etaValue(etaMinutes)}</strong>
+                  ) : (
+                    <span
+                      className={
+                        loading ? "shop-quote__slot is-live" : "shop-quote__slot"
+                      }
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
               </div>
-              <p className="shop-quote__meta">
-                {quote && withinRange ? (
-                  <>
-                    {quote.delivery.etaMinutes
-                      ? t.address.etaLabel(quote.delivery.etaMinutes)
-                      : null}
-                    {quote.delivery.etaMinutes && distanceKm ? " · " : null}
-                    {distanceKm ? t.address.distanceLabel(distanceKm) : null}
-                  </>
-                ) : (
-                  t.address.feePending
-                )}
-              </p>
             </>
           )}
         </section>
@@ -765,8 +829,7 @@ export function AddressStep({
             ) : null}
             {error.reload ? (
               // Recarregar e a unica saida que resolve, e ela e SEGURA: a
-              // sacola vive no aparelho e o endereco tambem, entao o cliente
-              // volta exatamente onde estava.
+              // sacola vive no aparelho e o endereco tambem.
               <div>
                 <button
                   type="button"
@@ -780,7 +843,7 @@ export function AddressStep({
             {error.pickup && allowPickup ? (
               // O teto de consultas e da LOJA. Sem esta saida, o cliente que
               // ja escolheu a comida perderia o pedido por um limite que nao e
-              // dele — que e exatamente o que a frente existe para evitar.
+              // dele.
               <div>
                 <button
                   type="button"
@@ -798,27 +861,24 @@ export function AddressStep({
       <div className="shop-bar" hidden={pickingAddress && !initial}>
         <div className="shop-bar__inner">
           {/*
-            Bloqueio EXPLICADO, no mesmo padrao do pedido minimo: o slot do CTA
-            vira a frase que diz o que falta — e agora LEVA ate ela. Os dois
-            eram `<p>` inertes com a aparencia exata de um botao desabilitado
-            (`cursor: default` incluso): o cliente tocava, nada acontecia, e ele
-            ficava sem saber se era o CEP, o numero, ou o site.
+            Bloqueio EXPLICADO: o slot do CTA vira a frase que diz o que falta
+            — e LEVA ate ela. Com o CEP completo, a frase e a do prototipo:
+            "Falta so o numero".
           */}
           {!complete ? (
             <button
               type="button"
               className="shop-btn shop-btn--blocked"
               onClick={() => {
-                // Leva ao campo que FALTA, e nao ao primeiro da tela: mandar
-                // quem ja digitou o CEP de volta para o CEP nao diz nada.
-                const alvo =
-                  form.postalCode.length === 8 ? numberRef : postalRef;
+                // Leva ao campo que FALTA, e nao ao primeiro da tela.
+                const alvo = postalDone ? numberRef : postalRef;
+                if (!postalDone) setNoPostal(false);
                 alvo.current?.scrollIntoView({ block: "center" });
                 alvo.current?.focus();
               }}
               aria-label={t.address.needPostalCodeAction}
             >
-              {t.address.needPostalCode}
+              {postalDone ? ADDRESS_COPY.numberMissing : t.address.needPostalCode}
               <BlockedArrow />
             </button>
           ) : quote && !withinRange ? (
@@ -826,9 +886,8 @@ export function AddressStep({
               type="button"
               className="shop-btn shop-btn--blocked"
               onClick={() => {
-                // A saida ja existe na tela — "Mudar para retirada" dentro do
-                // aviso. O toque leva ate ela em vez de decidir pelo cliente:
-                // trocar a modalidade sozinho seria mexer no pedido dele.
+                // A saida ja existe na tela — "Retirar na loja" dentro do
+                // aviso. O toque leva ate ela em vez de decidir pelo cliente.
                 outOfRangeRef.current?.scrollIntoView({ block: "center" });
                 outOfRangeRef.current?.focus();
               }}
@@ -844,12 +903,8 @@ export function AddressStep({
               disabled={loading}
             >
               {loading ? t.address.confirming : confirmLabel ?? t.address.confirm}
-              {quote && inSync && withinRange ? (
-                <>
-                  <span className="shop-btn__spacer" />
-                  {money(quote.delivery.feeCents, { currency, locale })}
-                </>
-              ) : null}
+              <span className="shop-btn__spacer" />
+              <Icon name="chevron-right" />
             </button>
           )}
         </div>
@@ -925,6 +980,9 @@ function PinConfirm({
   onPin: (coordinate: Coordinate) => void;
 }) {
   const [zoom, setZoom] = useState(preciseEnough ? MAP_ZOOM : 14);
+  // Mora AQUI porque trocar o zoom remonta o `PinMap` (a imagem e outra): o
+  // modo ajuste tem de sobreviver a isso.
+  const [adjusting, setAdjusting] = useState(false);
   // O tema da loja prevalece sobre o aparelho; sem escolha explicita, usamos
   // a preferencia do sistema. O estilo fica estavel durante este passo.
   const dark = useMemo(() => {
@@ -959,6 +1017,8 @@ function PinConfirm({
       center={center}
       preciseEnough={preciseEnough}
       zoom={zoom}
+      adjusting={adjusting}
+      setAdjusting={setAdjusting}
       onPin={onPin}
     /> : (
       <div
@@ -971,7 +1031,8 @@ function PinConfirm({
         <MapAbsent />
       </div>
     )}
-    {source ? <div className="shop-pin__actions" aria-label={t.address.mapZoom}>
+    {/* O zoom acompanha o ajuste; no ponto APROXIMADO ele fica sempre a mao, para achar a rua. */}
+    {source && (adjusting || !preciseEnough) ? <div className="shop-pin__actions" aria-label={t.address.mapZoom}>
       <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom <= 12} onClick={() => setZoom(current => Math.max(12, current - 1))}>{t.address.mapZoomOut}</button>
       <button type="button" className="shop-btn shop-btn--ghost" disabled={zoom >= 19} onClick={() => setZoom(current => Math.min(19, current + 1))}>{t.address.mapZoomIn}</button>
     </div> : null}
@@ -997,15 +1058,18 @@ function PinMap({
   center,
   preciseEnough,
   zoom,
+  adjusting,
+  setAdjusting,
   onPin,
 }: {
   source: string | null;
   center: Coordinate;
   preciseEnough: boolean;
   zoom: number;
+  adjusting: boolean;
+  setAdjusting: (next: boolean) => void;
   onPin: (coordinate: Coordinate) => void;
 }) {
-  const [adjusting, setAdjusting] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   /*
    * O MAPA SO EXISTE SE A IMAGEM CHEGAR (Onda Beleza, diretiva 9).
@@ -1208,9 +1272,10 @@ function PinMap({
                 }}
               />
             ) : null}
+            <small className="shop-map__credit">{t.address.pinCredit}</small>
+            {/* "Ajustar ponto" dentro do mapa: o controle fica onde o ponto esta. */}
+            {mapLoaded && !adjusting ? <button type="button" className="shop-map__adjust" onClick={() => setAdjusting(true)}>{t.address.pinAdjust}</button> : null}
           </div>
-
-          <p className="shop-map__credit">{t.address.pinCredit}</p>
         </>
       ) : (
         <MapAbsent />
@@ -1243,7 +1308,7 @@ function PinMap({
           <p className="shop-field__hint" id="pin-instructions">
             {t.address.pinDrag}
           </p>
-          <output className="shop-field__hint" id="pin-value">
+          <output className="shop-sr" id="pin-value">
             {t.address.pinValue(
               panToCoordinate(
                 center,
@@ -1289,18 +1354,8 @@ function PinMap({
           </div>
         </>
       ) : (
-        <>
-          <p className="shop-field__hint">
-            {preciseEnough ? t.address.pinHint : t.address.pinApproximate}
-          </p>
-          <button
-            type="button"
-            className="shop-btn shop-btn--ghost shop-mt-3"
-            onClick={() => setAdjusting(true)}
-          >
-            {t.address.pinAdjust}
-          </button>
-        </>
+        // Ponto preciso nao pede frase: o mapa ja mostra. So o aproximado avisa.
+        preciseEnough ? null : <p className="shop-field__hint">{t.address.pinApproximate}</p>
       )}
     </div>
   );

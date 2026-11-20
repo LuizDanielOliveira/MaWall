@@ -22,6 +22,11 @@ import { CreateModifierDto } from './dto/create-modifier.dto';
 import { ModifierGroupQueryDto } from './dto/modifier-group-query.dto';
 import { UpdateModifierGroupDto } from './dto/update-modifier-group.dto';
 import { UpdateModifierDto } from './dto/update-modifier.dto';
+import type { SetOptionAvailabilityByNameDto } from './dto/set-option-availability-by-name.dto';
+import {
+  foldOptionName,
+  groupsInSameMenu,
+} from './option-availability-by-name';
 import {
   builderGroupProblem,
   validBuilderMultiplier,
@@ -498,6 +503,192 @@ export class ModifierGroupsService {
         (outcome) => outcome.decision !== 'ENQUEUED',
       ).length,
     };
+  }
+
+  /**
+   * "ESGOTAR EM TODO LUGAR" (Loja publica 2.0, 17/11/2026).
+   *
+   * Acabou a calabresa: ela esta no grupo de sabores da pizza grande, no da
+   * broto, no do combo, no da promocao de terca. Pausar uma por uma deixava
+   * sempre uma esquecida vendendo. Aqui o gesto vale para TODA opcao com o
+   * mesmo nome (sem acento, sem caixa) nos grupos do MESMO cardapio da filial
+   * (`groupsInSameMenu`: a marca com cardapio proprio e outro cardapio).
+   *
+   * Uma transacao so: ou todas as opcoes mudam, ou nenhuma. Cada opcao que
+   * MUDOU ganha a propria linha de auditoria e o proprio comando ao canal (o
+   * mesmo `propagateOption` da pausa de uma opcao); a que ja estava no estado
+   * pedido nao gasta nada. Devolve quantas mudaram, para a tela dizer.
+   */
+  async setAvailabilityByName(
+    user: JwtPayload,
+    dto: SetOptionAvailabilityByNameDto,
+  ) {
+    const branchId = this.getBranchId(user);
+    const tenantId = user.tenantId;
+    const folded = foldOptionName(String(dto.name ?? ''));
+    if (!folded || typeof dto.isActive !== 'boolean')
+      throw new BadRequestException('Informe o nome da opção e o novo estado.');
+
+    const origin = await this.prisma.modifierGroup.findFirst({
+      where: { id: dto.groupId, tenantId, branchId },
+      select: { id: true },
+    });
+    if (!origin) throw new NotFoundException('Grupo não encontrado');
+
+    const groupIds = await this.groupsInSameMenuAs(
+      tenantId,
+      branchId,
+      origin.id,
+    );
+    const candidates = await this.prisma.modifier.findMany({
+      where: { tenantId, branchId, modifierGroupId: { in: groupIds } },
+      select: { id: true, name: true, isActive: true, modifierGroupId: true },
+    });
+    const matches = candidates.filter(
+      (option) => foldOptionName(option.name) === folded,
+    );
+    if (matches.length === 0)
+      throw new NotFoundException('Nenhuma opção com esse nome neste cardápio.');
+    const toChange = matches.filter(
+      (option) => option.isActive !== dto.isActive,
+    );
+
+    const results: ChannelOptionAvailabilityResult[] = [];
+    const saved = await this.prisma.$transaction(
+      async (tx) => {
+        if (toChange.length === 0) return [];
+        const ids = toChange.map((option) => option.id);
+        const claimed = await tx.modifier.updateMany({
+          where: {
+            tenantId,
+            branchId,
+            id: { in: ids },
+            isActive: !dto.isActive,
+          },
+          data: { isActive: dto.isActive },
+        });
+        if (claimed.count !== ids.length)
+          throw new ConflictException(
+            'Alguma opção mudou enquanto a alteração era aplicada. Atualize e tente novamente.',
+          );
+        for (const option of toChange) {
+          await this.auditLogService.createWithin(tx, {
+            tenantId,
+            branchId,
+            userId: user.sub,
+            action: 'modifier.availability_everywhere',
+            entity: 'Modifier',
+            entityId: option.id,
+            before: { isActive: option.isActive },
+            after: this.toJson({
+              isActive: dto.isActive,
+              name: option.name,
+              modifierGroupId: option.modifierGroupId,
+              requestedName: dto.name.trim(),
+              originGroupId: origin.id,
+              changedTogether: ids.length,
+            }),
+          });
+          const propagation = await this.channelAvailability?.propagateOption(
+            tx,
+            { tenantId, branchId },
+            { optionId: option.id, modifierGroupId: option.modifierGroupId },
+            dto.isActive,
+            {
+              reason: dto.isActive
+                ? 'Complemento disponibilizado em todo lugar'
+                : 'Complemento esgotado em todo lugar',
+              actorId: user.sub,
+              requestedBy: 'cardapio',
+            },
+          );
+          if (propagation) results.push(propagation);
+        }
+        return tx.modifier.findMany({
+          where: { tenantId, branchId, id: { in: ids } },
+        });
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+    // O escoamento so comeca depois que o estado e os comandos foram gravados.
+    for (const result of results)
+      this.channelAvailability?.drainNow(result, user);
+    for (const modifier of saved)
+      this.emit(user, branchId, 'modifier.updated', modifier);
+
+    return {
+      name: dto.name.trim(),
+      isActive: dto.isActive,
+      matched: matches.length,
+      changed: toChange.length,
+      groups: new Set(matches.map((option) => option.modifierGroupId)).size,
+    };
+  }
+
+  /** Ver `groupsInSameMenu`. Toda consulta leva tenantId e branchId. */
+  private async groupsInSameMenuAs(
+    tenantId: string,
+    branchId: string,
+    originGroupId: string,
+  ): Promise<string[]> {
+    const [groups, separated] = await Promise.all([
+      this.prisma.modifierGroup.findMany({
+        where: { tenantId, branchId },
+        select: { id: true },
+      }),
+      this.prisma.brand.findMany({
+        where: { tenantId, branchId, ownMenuAt: { not: null } },
+        select: { id: true },
+      }),
+    ]);
+    const groupIds = groups.map((group) => group.id);
+    if (separated.length === 0) return groupIds;
+
+    const categoryLinks = await this.prisma.categoryBrand.findMany({
+      where: {
+        tenantId,
+        branchId,
+        brandId: { in: separated.map((brand) => brand.id) },
+      },
+      select: { categoryId: true, brandId: true },
+    });
+    const brandsOfCategory = new Map<string, string[]>();
+    for (const link of categoryLinks) {
+      const bucket = brandsOfCategory.get(link.categoryId) ?? [];
+      bucket.push(link.brandId);
+      brandsOfCategory.set(link.categoryId, bucket);
+    }
+    const [products, links] = await Promise.all([
+      brandsOfCategory.size
+        ? this.prisma.product.findMany({
+            where: {
+              tenantId,
+              branchId,
+              categoryId: { in: [...brandsOfCategory.keys()] },
+            },
+            select: { id: true, categoryId: true },
+          })
+        : Promise.resolve(
+            [] as Array<{ id: string; categoryId: string | null }>,
+          ),
+      this.prisma.productModifierGroup.findMany({
+        where: { tenantId, branchId },
+        select: { productId: true, modifierGroupId: true },
+      }),
+    ]);
+    const separatedBrandsOfProduct = new Map<string, string[]>();
+    for (const product of products) {
+      const brands = product.categoryId
+        ? brandsOfCategory.get(product.categoryId)
+        : undefined;
+      if (brands?.length) separatedBrandsOfProduct.set(product.id, brands);
+    }
+    return groupsInSameMenu({
+      originGroupId,
+      groupIds,
+      links,
+      separatedBrandsOfProduct,
+    });
   }
 
   private groupInclude() {

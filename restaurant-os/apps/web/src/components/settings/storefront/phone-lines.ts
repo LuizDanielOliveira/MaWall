@@ -73,6 +73,8 @@ export type PhoneSurface = {
   breakAnywhere: boolean;
   /** A largura do TEXTO na loja a 360 px (sem icone, vao nem respiro). */
   widthPx: number;
+  /** `white-space: nowrap` na loja: o texto fica sempre numa linha (rotulo das bolinhas, Loja publica 2.0). */
+  nowrap?: boolean;
 };
 
 /*
@@ -82,25 +84,25 @@ export type PhoneSurface = {
  * estreita a coluna do texto (64% em vez de 66%).
  */
 export const PHONE_SURFACES = {
-  notice: { where: ".shop-home-aviso > p", face: "ui", sizePx: 15, weight: 400, lineHeightPx: 21, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 270 },
-  bannerEyebrow: { where: ".shop-banner__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 21, letterSpacingPx: 0.84, uppercase: true, breakAnywhere: true, widthPx: 205.8594 },
-  bannerTitle: { where: ".shop-banner__copy > strong", face: "display", sizePx: 23.36, weight: 700, lineHeightPx: 26.864, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 205.8594 },
-  bannerSubtitle: { where: ".shop-banner__copy > span", face: "ui", sizePx: 15, weight: 400, lineHeightPx: 22.5, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 205.8594 },
+  notice: { where: ".shop-home-aviso > p", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 19.6, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 270 },
+  bannerEyebrow: { where: ".shop-banner__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 21, letterSpacingPx: 0.84, uppercase: true, breakAnywhere: true, widthPx: 247.1875 },
+  bannerTitle: { where: ".shop-banner__copy > strong", face: "display", sizePx: 20, weight: 700, lineHeightPx: 23, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 247.1875 },
+  bannerSubtitle: { where: ".shop-banner__copy > span", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 21, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 247.1875 },
   promoEyebrow: { where: ".shop-banners--large .shop-banner__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 21, letterSpacingPx: 0.84, uppercase: true, breakAnywhere: true, widthPx: 243.5938 },
-  promoTitle: { where: ".shop-banners--large .shop-banner__copy > strong", face: "display", sizePx: 23.36, weight: 700, lineHeightPx: 26.864, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 243.5938 },
-  promoSubtitle: { where: ".shop-banners--large .shop-banner__copy > span", face: "ui", sizePx: 15, weight: 400, lineHeightPx: 22.5, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 243.5938 },
-  storyLabel: { where: ".shop-story__label", face: "ui", sizePx: 14, weight: 700, lineHeightPx: 16.8, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 70 },
+  promoTitle: { where: ".shop-banners--large .shop-banner__copy > strong", face: "display", sizePx: 20, weight: 700, lineHeightPx: 23, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 243.5938 },
+  promoSubtitle: { where: ".shop-banners--large .shop-banner__copy > span", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 21, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 243.5938 },
+  storyLabel: { where: ".shop-story__label", face: "ui", sizePx: 14, weight: 700, lineHeightPx: 16.8, letterSpacingPx: 0, uppercase: false, breakAnywhere: true, widthPx: 94.1875, nowrap: true },
   // O titulo do cupom aparece tambem no pop-up de boas-vindas (284 px, 16 px
   // 600); o cartao da lista de cupons e mais estreito e mais pesado, entao
   // quem cabe nele cabe no pop-up.
-  couponHeadline: { where: ".shop-coupons__body > h2", face: "ui", sizePx: 15, weight: 800, lineHeightPx: 18.75, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 216 },
-  couponDescription: { where: ".shop-coupons__details > p", face: "ui", sizePx: 15, weight: 400, lineHeightPx: 20.25, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 216 },
+  couponHeadline: { where: ".shop-coupons__body > h2", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 17.5, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 216 },
+  couponDescription: { where: ".shop-coupons__details > p", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 18.9, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 216 },
   clubEyebrow: { where: ".shop-club-teaser__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 18.9, letterSpacingPx: 1.12, uppercase: true, breakAnywhere: true, widthPx: 168.0781 },
-  clubTitle: { where: ".shop-club-teaser h3", face: "ui", sizePx: 23.36, weight: 800, lineHeightPx: 26.1632, letterSpacingPx: -0.7008, uppercase: false, breakAnywhere: true, widthPx: 190.0781 },
-  clubDescription: { where: ".shop-club-teaser__description", face: "ui", sizePx: 15, weight: 400, lineHeightPx: 21, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 190.0781 },
+  clubTitle: { where: ".shop-club-teaser h3", face: "ui", sizePx: 20, weight: 800, lineHeightPx: 22.4, letterSpacingPx: -0.6, uppercase: false, breakAnywhere: true, widthPx: 190.0781 },
+  clubDescription: { where: ".shop-club-teaser__description", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 19.6, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 190.0781 },
   clubArtEyebrow: { where: "[data-custom-art=true] .shop-club-teaser__eyebrow", face: "ui", sizePx: 14, weight: 800, lineHeightPx: 18.9, letterSpacingPx: 1.12, uppercase: true, breakAnywhere: true, widthPx: 162.3125 },
-  clubArtTitle: { where: "[data-custom-art=true] .shop-club-teaser h3", face: "ui", sizePx: 23.36, weight: 800, lineHeightPx: 26.1632, letterSpacingPx: -0.7008, uppercase: false, breakAnywhere: true, widthPx: 184.3125 },
-  clubArtDescription: { where: "[data-custom-art=true] .shop-club-teaser__description", face: "ui", sizePx: 15, weight: 400, lineHeightPx: 21, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 184.3125 },
+  clubArtTitle: { where: "[data-custom-art=true] .shop-club-teaser h3", face: "ui", sizePx: 20, weight: 800, lineHeightPx: 22.4, letterSpacingPx: -0.6, uppercase: false, breakAnywhere: true, widthPx: 184.3125 },
+  clubArtDescription: { where: "[data-custom-art=true] .shop-club-teaser__description", face: "ui", sizePx: 14, weight: 400, lineHeightPx: 19.6, letterSpacingPx: 0.08, uppercase: false, breakAnywhere: true, widthPx: 184.3125 },
   // O botao do Clube NAO quebra palavra (`overflow-wrap: normal`): a largura
   // e a do botao no teto (62% do rodape), menos o respiro e a seta.
   // R4 (correcoes): o rodape do Clube quebra a LINHA, e nao o rotulo; a 360 px o botao
@@ -211,7 +213,7 @@ export function measurePhoneFit(
   style.setProperty("text-transform", surface.uppercase ? "uppercase" : "none");
   style.setProperty("text-indent", "0");
   style.setProperty("text-rendering", "auto");
-  style.setProperty("white-space", "normal");
+  style.setProperty("white-space", surface.nowrap ? "nowrap" : "normal");
   style.setProperty("word-break", "normal");
   style.setProperty("hyphens", "manual");
   style.setProperty("overflow-wrap", surface.breakAnywhere ? "anywhere" : "normal");

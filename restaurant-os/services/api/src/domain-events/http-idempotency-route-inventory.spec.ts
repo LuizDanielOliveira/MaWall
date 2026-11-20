@@ -587,7 +587,19 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // com o codigo congelado. Medido: tirando so as 3 linhas do
   // `OrderReadyController` da lista, o sha volta ao anterior (269f5b3b...),
   // entao a mudanca e exatamente essas 3 rotas.
-  total: 450,
+  // 19/11/2026: convite do meio a meio a dois (loja publica 2.0, prototipo v7)
+  // +2 em `total` e `explicitSkip`, 0 em `required`:
+  // `POST /public/v1/s/:storeSlug/half-invites` como `ONE_TIME_SECRET` (a
+  // resposta e o codigo do convite, credencial dele; um recibo o gravaria em
+  // claro, e repetir so cria outro codigo de 30 min preso ao teto por IP) e
+  // `PUT /public/v1/s/:storeSlug/half-invites/:code` como
+  // `IDEMPOTENCY_PROTOCOL` (estado absoluto por `SET XX KEEPTTL` no Redis:
+  // repetir o corpo da o mesmo estado e nao estica o prazo). REQUIRED nao
+  // cabia: `execution: 'http'` exige `request.user` e responderia 401 numa
+  // rota anonima, e `domain` gravaria `IdempotencyKey` no Postgres para um
+  // rascunho que de proposito nao toca o banco. 451 + 2 = 453, 95 + 2 = 97;
+  // sha repinado.
+  total: 453,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -656,11 +668,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // connections, conexao gerenciada); 446 + 1 = 447 em `total`; sha repinado.
   // Pronto pelo tempo (15/11/2026): +3 required (confirmar, +5 e desfazer o
   // +5 da Tela de Tudo); 352 + 3 = 355; sha repinado.
-  required: 355,
-  explicitSkip: 95,
+  required: 356,
+  explicitSkip: 97,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'af6ea29204e1872cd60d6e69ef1162f1ff9f10c47c3402f49e05271ebf18fab9',
+  sha256: '73ead1bd37065f9485a2f5d11ef68341c5d3f09a5d7b141790d6269fe101f938',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -803,6 +815,11 @@ const APPROVED_EXPLICIT_SKIPS = {
   // Nao ha transicao de entrega ou dinheiro; throttle limita a 30/min.
   'POST /public/v1/run/:token/position': 'BOUNDED_TELEMETRY',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
+  // Meio a meio a dois (19/11/2026): a criacao devolve o codigo do convite
+  // (credencial de leitura e escrita dele) e a resposta grava estado absoluto
+  // por SET XX KEEPTTL no Redis. Nenhuma das duas toca banco ou dinheiro.
+  'POST /public/v1/s/:storeSlug/half-invites': 'ONE_TIME_SECRET',
+  'PUT /public/v1/s/:storeSlug/half-invites/:code': 'IDEMPOTENCY_PROTOCOL',
   // O segredo de acompanhamento identifica o ticket na loja/tenant/filial;
   // CAS preserva a primeira atribuicao. Nao altera dinheiro nem status do pedido.
   'POST /public/v1/s/:storeSlug/marketing-attribution': 'BOUNDED_TELEMETRY',

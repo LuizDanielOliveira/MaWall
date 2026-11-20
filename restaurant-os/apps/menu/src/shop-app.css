@@ -91,7 +91,8 @@
 .shop-app .shop-fulfillment__solo { min-height: 2.75rem; align-items: center; }
 .shop-app .shop-fulfillment__note--compact { display: flex; align-items: center; min-width: 0; max-width: 100%; }
 .shop-app .shop-fulfillment__note--compact > .shop-icon { flex: 0 0 0.8125rem; margin-top: 0; }
-.shop-app .shop-fulfillment__note-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Nada de reticencias (pedido do dono): o que nao couber quebra em ate duas linhas. */
+.shop-app .shop-fulfillment__note-text { flex: 1; min-width: 0; text-wrap: pretty; }
 /* OS AVISOS DA HOME EM NO MAXIMO DUAS LINHAS (pedido do dono, 03/10/2026, com
    capturas a 390 px). Fechada: manchete numa linha (relogio + negrito) e a
    saida na outra, a largura inteira — eram tres e quatro linhas, com a hora
@@ -111,17 +112,19 @@
 .shop-home-aviso > button { padding: .5rem 1rem; border: 1px solid currentColor; border-radius: 999px; background: inherit; color: inherit; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; }
 .shop-home-aviso.is-action > button { grid-column: 1 / -1; justify-self: stretch; min-height: var(--store-tap-min); }
 .shop-stories { display: flex; gap: .875rem; overflow-x: auto; padding: 1.25rem 1rem .125rem; scrollbar-width: none; }
-.shop-story { display: flex; flex-direction: column; align-items: center; gap: .5rem; flex: 0 0 4.375rem; padding: 0; border: 0; background: var(--store-bg); color: var(--store-text); text-align: center; }
+.shop-story { display: flex; flex-direction: column; align-items: center; gap: .5rem; flex: 0 0 auto; width: 100%; padding: 0; border: 0; background: var(--store-bg); color: var(--store-text); text-align: center; }
 .shop-story__ring { position: relative; isolation: isolate; display: block; width: 4.375rem; height: 4.375rem; padding: .1875rem; border-radius: 50%; }
 .shop-story__ring::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: conic-gradient(var(--store-brand), #f5a749, var(--store-brand)); }
 .shop-story__art { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border: .1875rem solid var(--store-bg); border-radius: 50%; background: var(--store-promo-bg); color: var(--store-promo-ink); font-size: var(--store-text-title); }
 .shop-story__art img { width: 100%; height: 100%; object-fit: cover; }
-.shop-story__label { font-size: var(--store-text-label); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-.shop-stories__item { flex: 0 0 4.375rem; }
+.shop-story__label { font-size: var(--store-text-label); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+/* A bolinha cresce com o nome ("Promocoes" inteiro), nunca parte a palavra. */
+.shop-stories__item { flex: 0 0 auto; min-width: 4.375rem; }
 .shop-stories__item.is-seen .shop-story__ring::before { background: var(--store-border-strong); }
 @media (prefers-reduced-motion: no-preference) {
   .shop-stories__item:not(.is-seen) button .shop-story__ring::before { animation: shop-story-orbit 8s linear infinite; }
-  .shop-stories__item button:is(:hover, :focus-visible) .shop-story__ring::before { animation-play-state: paused; }
+  .shop-stories__item button:focus-visible .shop-story__ring::before { animation-play-state: paused; }
+  @media (hover: hover) and (pointer: fine) { .shop-stories__item button:hover .shop-story__ring::before { animation-play-state: paused; } }
 }
 @keyframes shop-story-orbit { to { transform: rotate(1turn); } }
 .shop-banners { margin-top: 1rem; }
@@ -177,7 +180,7 @@
 .shop-section__note { margin: -.5rem 0 .75rem; font-size: var(--store-text-support); color: var(--store-text-muted); }
 .shop-app .shop-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .shop-app .shop-card { border: 0; border-radius: 1.375rem; background: var(--store-surface); box-shadow: none; }
-.shop-app .shop-card__hit { display: flex; align-items: center; padding: .875rem; gap: .875rem; min-width: 0; --store-target-block: 8.375rem; min-height: var(--store-target-block); border-radius: inherit; background: var(--store-surface); }
+.shop-app .shop-card__hit { display: flex; align-items: center; padding: .875rem; gap: .875rem; min-width: 0; touch-action: manipulation; --store-target-block: 8.375rem; min-height: var(--store-target-block); border-radius: inherit; background: var(--store-surface); }
 /* padding 0 (m26): o "padding: 0 0 2rem" da v4 (shop-experience.css) guardava o
    lugar de um favorito ancorado embaixo, que a v5 pos no topo: eram 32 px de
    branco sob o preco, e o cartao de lista media 172-240 px contra os 134 da lei. */
@@ -202,7 +205,7 @@
 .shop-app :is(.shop-grid--rail, .shop-home--promo .shop-grid) .shop-card__thumb.is-fallback { place-items: center; padding: 0; }
 .shop-app .shop-card__inorder { top: auto; right: auto; bottom: .875rem; left: .375rem; width: max-content; max-width: none; white-space: nowrap; padding: .2rem .375rem; font-size: var(--store-text-label); color: var(--store-ink-on); background: var(--store-ink-surface); box-shadow: none; animation: shop-pop var(--store-dur-standard) var(--store-ease-spring); }
 /* Descricao em 2 linhas com o respiro e a entrelinha da lei (L:175: 3 px, 1.4). */
-.shop-app .shop-card__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .1875rem; line-height: 1.4; }
+.shop-app .shop-card__desc { display: block; margin-top: .1875rem; line-height: 1.4; overflow-wrap: break-word; }
 .shop-app .shop-card__price { margin-top: .625rem; gap: .375rem; }
 .shop-app .shop-card__save { position: absolute; inset-inline-start: auto; right: .5rem; top: .5rem; bottom: auto; margin: 0; background: var(--store-surface); border: 0; color: var(--store-text-muted); }
 /* O cartao FECHADO sem o vao de 56 px (revisao de UX da R3, m2): o
@@ -213,7 +216,7 @@
 .shop-card__tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .375rem; font-size: var(--store-text-label); }
 .shop-card__tags > span { padding: .125rem .5rem; border: 1px solid var(--store-border); border-radius: 999px; background: var(--store-brand-soft); color: var(--store-brand-strong); font-weight: 700; }
 .shop-card__media > .shop-card__tags { position: absolute; z-index: 1; top: .625rem; left: .625rem; right: 3.25rem; margin: 0; }
-.shop-card__media > .shop-card__tags > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 0; background: var(--store-surface); color: var(--store-text); }
+.shop-card__media > .shop-card__tags > span { max-width: 100%; border: 0; background: var(--store-surface); color: var(--store-text); overflow-wrap: break-word; }
 /* A ETIQUETA, NO LUGAR QUE A LEI DA A CADA FORMA (m26/m27). Na lista (L:173) ela
    e um sobretitulo em caixa alta no corpo, sem pilula; na foto de 106 px ela
    ficava com 44 px ao lado do coracao e virava "No…". Na foto so no trilho e na
@@ -377,7 +380,7 @@
 .shop-app .shop-sticky { padding-top: env(safe-area-inset-top, 0px); }
 .shop-app .shop-sticky .shop-mark.is-small { width: min(2rem, 44px); height: min(2rem, 44px); overflow: hidden; }
 .shop-app .shop-sticky__text { overflow: hidden; }
-.shop-app .shop-sticky__text .shop-state-dot { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shop-app .shop-sticky__text .shop-state-dot { display: block; overflow-wrap: break-word; }
 .shop-app .shop-sticky__text .shop-state-dot i { display: inline-block; margin-inline-end: .35rem; }
 .shop-app .shop-sticky__action { padding-inline: 0; gap: min(.3rem, 5px); }
 .shop-app .shop-sticky__action svg { width: 24px; height: 24px; }

@@ -1,0 +1,314 @@
+@layer screens {
+/*
+ * A PIZZA DA LOJA PUBLICA 2.0 (17/11/2026) — disco, pergunta inicial,
+ * montador com palco fixo, ficha do sabor. Lei visual: prototipo v6
+ * (docs/mockups/loja-publica-2/prototipo-v6.src.html).
+ *
+ * Importada por components/PizzaStage.tsx: viaja com quem desenha o disco
+ * (montador, ficha e o configurador de combos), nunca no pacote de entrada.
+ * Movimento so com os tokens --store-dur-* / --store-ease-*; o bloco
+ * invariante de movimento reduzido (shop-accessibility.css) congela tudo.
+ * Todo :hover mora em (hover: hover) and (pointer: fine): no iPhone o 1o
+ * toque aplicaria o hover e so o 2o abriria.
+ */
+
+/* ── O disco ─────────────────────────────────────────────────────────── */
+.shop-pz-disc { --pz-in: calc(var(--pz-size, 132px) * 0.053); position: relative; flex: none; width: var(--pz-size, 132px); height: var(--pz-size, 132px); border-radius: 50%; box-shadow: 0 1.125rem 2.5rem -1.125rem rgba(90, 55, 10, 0.55); transition: width var(--store-dur-enter) var(--store-ease-enter), height var(--store-dur-enter) var(--store-ease-enter); }
+.shop-pz-disc__ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, #f2dcb3 60%, #e2bd80 61%, #d4a25e 100%); animation: shop-pz-crust var(--store-dur-hero) var(--store-ease-spring); }
+.shop-pz-disc__ring[data-crust="catupiry"] { background: radial-gradient(circle at 30% 25%, #fffbea 0 6%, transparent 7%), radial-gradient(circle at 75% 70%, #fffbea 0 5%, transparent 6%), radial-gradient(circle, #f7edcd 60%, #efe0b0 100%); }
+.shop-pz-disc__ring[data-crust="cheddar"] { background: radial-gradient(circle at 25% 70%, #ffd27a 0 6%, transparent 7%), radial-gradient(circle, #f5a623 60%, #e08a10 100%); }
+.shop-pz-disc__ring[data-crust="chocolate"] { background: radial-gradient(circle, #6b3a1f 60%, #4a2512 100%); }
+.shop-pz-disc__ring[data-crust="branco"] { background: radial-gradient(circle, #f8f1e3 60%, #eadfc8 100%); }
+.shop-pz-disc__ring[data-crust="goiabada"] { background: radial-gradient(circle, #c2362f 60%, #952319 100%); }
+.shop-pz-disc__ring[data-crust="doceleite"] { background: radial-gradient(circle, #c98a3e 60%, #a96d26 100%); }
+.shop-pz-disc__base { position: absolute; inset: var(--pz-in); border-radius: 50%; background: #f1e9dd; }
+.shop-pz-disc__half { position: absolute; inset: var(--pz-in); border-radius: 50%; overflow: hidden; animation: shop-pz-drop var(--store-dur-hero) var(--store-ease-spring) var(--pz-drop-delay, 0ms) both; }
+.shop-pz-disc__half[data-side="l"] { clip-path: inset(0 50% 0 0); }
+.shop-pz-disc__half[data-side="r"] { clip-path: inset(0 0 0 50%); }
+.shop-pz-disc__half > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shop-pz-disc__initials { display: grid; place-items: center; width: 100%; height: 100%; background: linear-gradient(135deg, hsl(var(--h) 50% 85%), hsl(var(--h) 65% 45%)); color: var(--store-text); font-family: var(--store-font-display); font-size: var(--store-text-item); font-weight: 700; }
+.shop-pz-disc__half[data-side="l"] .shop-pz-disc__initials { padding-right: 50%; }
+.shop-pz-disc__half[data-side="r"] .shop-pz-disc__initials { padding-left: 50%; }
+.shop-pz-disc__empty { position: absolute; inset: var(--pz-in); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem; padding: 0; border: 0; border-radius: 50%; background: none; color: #6b6259; font: inherit; font-size: var(--store-text-label); font-weight: 800; line-height: 1.1; transition: background var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease); }
+.shop-pz-disc__empty[data-side="l"] { right: 50%; border-radius: 999px 0 0 999px; }
+.shop-pz-disc__empty[data-side="r"] { left: 50%; border-radius: 0 999px 999px 0; }
+.shop-pz-disc__empty > b { color: #1c1917; font-size: var(--store-text-item); font-weight: 400; }
+.shop-pz-disc__empty > span { white-space: nowrap; }
+.shop-pz-disc__empty.is-active { color: #8a5a06; background: rgba(198, 132, 16, 0.12); }
+.shop-pz-disc__pick { cursor: pointer; touch-action: manipulation; }
+.shop-pz-disc.is-compact .shop-pz-disc__empty { visibility: hidden; }
+.shop-pz-disc__cut { position: absolute; left: 50%; top: var(--pz-in); bottom: var(--pz-in); width: 3px; margin-left: -1.5px; border-radius: 2px; background: #ffffff; }
+.shop-pz-disc__aim { position: absolute; top: var(--pz-in); bottom: var(--pz-in); width: calc(50% - var(--pz-in)); border: 2.5px dashed var(--store-brand); pointer-events: none; animation: shop-pz-aim calc(var(--store-dur-hero) * 3) var(--store-ease) infinite; }
+.shop-pz-disc__aim[data-side="l"] { left: var(--pz-in); border-right: 0; border-radius: 999px 0 0 999px; }
+.shop-pz-disc__aim[data-side="r"] { right: var(--pz-in); border-left: 0; border-radius: 0 999px 999px 0; }
+.shop-pz-disc__aim[data-side="full"] { left: var(--pz-in); right: var(--pz-in); width: auto; border-radius: 50%; }
+@keyframes shop-pz-drop { from { transform: scale(0.55) rotate(-30deg); opacity: 0; } }
+@keyframes shop-pz-crust { 40% { transform: scale(1.06) rotate(8deg); } }
+@keyframes shop-pz-aim { 50% { opacity: 0.35; } }
+@keyframes shop-pz-pulse { 50% { box-shadow: 0 0 0 0.375rem var(--store-brand-ring); } }
+@keyframes shop-pz-pop { from { transform: scale(0.6); opacity: 0; } }
+@keyframes shop-pz-rise { from { transform: translateY(0.75rem); opacity: 0; } }
+@keyframes shop-pz-in { from { transform: translateY(0.375rem); opacity: 0; } }
+@keyframes shop-pz-ready { 40% { transform: scale(1.035); } }
+.shop-pz-fly { z-index: 81; border-radius: 50%; }
+
+/* ── A pergunta: 1 sabor | Meio a meio | Prefiro a broto ─────────────── */
+.shop-pz-choose { padding: 0.375rem 1rem 0; }
+.shop-pz-choose > h2 { margin: 0.5rem 0.125rem 0.125rem; font-family: var(--store-font-display); font-size: var(--store-text-title); letter-spacing: -0.02em; }
+.shop-pz-choose > p { margin: 0 0.125rem 1rem; color: var(--store-text-muted); font-size: var(--store-text-support); }
+.shop-pz-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.875rem; align-items: center; width: 100%; margin-bottom: 0.75rem; padding: 0.875rem; border: 2px solid transparent; border-radius: var(--store-radius-lg); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; transition: transform var(--store-dur-micro) var(--store-ease), border-color var(--store-dur-standard) var(--store-ease); animation: shop-pz-rise var(--store-dur-hero) var(--store-ease-enter) both; }
+.shop-pz-choice:nth-of-type(2) { animation-delay: var(--store-dur-micro); }
+.shop-pz-choice:nth-of-type(3) { animation-delay: calc(var(--store-dur-micro) * 2); }
+.shop-pz-choice:active { transform: scale(0.98); border-color: var(--store-brand); }
+.shop-pz-choice .shop-pz-disc { box-shadow: 0 0 0 0.3125rem var(--store-surface), 0 0.625rem 1.25rem -0.625rem rgba(90, 55, 10, 0.55); transition: transform var(--store-dur-hero) var(--store-ease-spring); }
+.shop-pz-choice:active .shop-pz-disc { transform: rotate(-18deg); }
+.shop-pz-choice__tx { min-width: 0; }
+.shop-pz-choice__tx > b { display: block; font-family: var(--store-font-display); font-size: var(--store-text-item); letter-spacing: -0.01em; }
+.shop-pz-choice__tx > span { display: block; margin-top: 0.1875rem; color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.35; }
+.shop-pz-choice__tx > em { display: inline-block; margin-top: 0.5rem; padding: 0.1875rem 0.5625rem; border-radius: var(--store-radius-pill); background: var(--store-brand-soft); color: var(--store-brand-strong); font-size: var(--store-text-label); font-style: normal; font-weight: 800; white-space: nowrap; }
+.shop-pz-choice > .shop-icon { width: 1.25rem; height: 1.25rem; color: var(--store-text-muted); }
+.shop-pz-choice--small { grid-template-columns: minmax(0, 1fr) auto; background: var(--store-field); box-shadow: none; }
+.shop-pz-choice--small .shop-pz-choice__tx > b { font-size: var(--store-text-body); }
+
+/* ── O palco fixo: disco, tamanho, quantos sabores, metades ──────────── */
+.shop-pz-top { position: sticky; top: 0; z-index: 4; padding-bottom: 0.5rem; background: var(--store-bg); }
+.shop-pz-stage { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.625rem 0.875rem; align-items: center; padding: 0.25rem 1rem 0.75rem; }
+.shop-pz-stage__disc { display: grid; place-items: center; }
+.shop-pz-stage__ctl { display: grid; gap: 0.5rem; min-width: 0; }
+.shop-pz-stage__rule { grid-column: 1 / -1; margin: 0; padding: 0.4375rem 0.75rem; border-radius: var(--store-radius-sm); background: var(--store-brand-soft); color: var(--store-brand-strong); font-size: var(--store-text-label); font-weight: 700; text-align: center; }
+.shop-pz-stage__rule b { color: var(--store-text); }
+.shop-pz-top.is-compact .shop-pz-stage { padding-bottom: 0.5rem; }
+.shop-pz-top.is-compact .shop-pz-stage__rule,
+.shop-pz-top.is-compact .shop-pz-seg,
+.shop-pz-top.is-compact .shop-pz-only1 { display: none; }
+.shop-pz-seg { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0.25rem; padding: 0.25rem; border-radius: var(--store-radius-md); background: var(--store-field); }
+.shop-pz-seg > button { padding: 0.25rem 0.375rem; border: 0; border-radius: var(--store-radius-sm); background: transparent; color: var(--store-text-muted); font: inherit; font-size: var(--store-text-label); font-weight: 800; cursor: pointer; touch-action: manipulation; transition: background var(--store-dur-standard) var(--store-ease), color var(--store-dur-standard) var(--store-ease); overflow-wrap: break-word; }
+.shop-pz-seg > button[aria-pressed="true"] { background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); }
+.shop-pz-only1 { margin: 0; padding: 0.375rem; border: 1.5px dashed var(--store-border-strong); border-radius: var(--store-radius-sm); color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 700; text-align: center; }
+.shop-pz-slots { display: grid; gap: 0.375rem; }
+.shop-pz-slot { display: flex; align-items: center; min-width: 0; border: 1.5px solid var(--store-hairline); border-radius: var(--store-radius-sm); background: var(--store-surface); transition: border-color var(--store-dur-standard) var(--store-ease), background var(--store-dur-standard) var(--store-ease); }
+.shop-pz-slot__main { display: flex; flex: 1; align-items: center; gap: 0.5rem; min-width: 0; padding: 0 0.375rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.shop-pz-slot__k { display: grid; flex: none; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; background: var(--store-field); font-size: var(--store-text-label); font-weight: 800; }
+.shop-pz-slot__k .shop-icon, .shop-pz-slot__x .shop-icon { width: 0.875rem; height: 0.875rem; }
+.shop-pz-slot__v { flex: 1; min-width: 0; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; overflow-wrap: break-word; }
+.shop-pz-slot__x { display: grid; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--store-text-muted); cursor: pointer; }
+.shop-pz-slot.is-active { border-color: var(--store-brand); background: var(--store-brand-soft); }
+.shop-pz-slot.is-active .shop-pz-slot__k { background: var(--store-brand); color: var(--store-brand-contrast); animation: shop-pz-pulse calc(var(--store-dur-hero) * 3) var(--store-ease) infinite; }
+.shop-pz-slot.is-active .shop-pz-slot__v { color: var(--store-brand-strong); font-weight: 800; }
+.shop-pz-slot.is-filled { border-color: transparent; background: var(--store-field); }
+.shop-pz-slot.is-filled .shop-pz-slot__k { background: var(--store-brand-strong); color: var(--store-brand-contrast); }
+.shop-pz-slot.is-filled .shop-pz-slot__v { color: var(--store-text); font-weight: 800; }
+
+/* ── Abas Sabores / Borda ────────────────────────────────────────────── */
+.shop-pz-tabs { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin: 0 1rem; padding: 0.25rem; border-radius: var(--store-radius-md); background: var(--store-field); }
+.shop-pz-tabs::before { content: ""; position: absolute; top: 0.25rem; bottom: 0.25rem; left: 0.25rem; width: calc(50% - 0.25rem); border-radius: var(--store-radius-sm); background: var(--store-surface); box-shadow: var(--store-shadow-sm); transition: transform var(--store-dur-enter) var(--store-ease-spring); }
+.shop-pz-tabs[data-tab="extras"]::before { transform: translateX(100%); }
+.shop-pz-tabs > button { position: relative; z-index: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.375rem 0.625rem; border: 0; background: none; color: var(--store-text-muted); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.shop-pz-tabs > button[aria-selected="true"] { color: var(--store-text); }
+.shop-pz-tabs__k { display: grid; flex: none; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--store-surface); color: var(--store-text); font-size: var(--store-text-label); font-weight: 800; }
+.shop-pz-tabs__k .shop-icon { width: 0.875rem; height: 0.875rem; }
+.shop-pz-tabs > button.is-ok .shop-pz-tabs__k { background: var(--store-success-fill); color: var(--store-success-onfill); }
+.shop-pz-tabs__t { min-width: 0; font-size: var(--store-text-support); font-weight: 800; line-height: 1.15; }
+.shop-pz-tabs__t > small { display: block; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; overflow-wrap: break-word; }
+.shop-pz-panel { padding: 0.75rem 1rem 2rem; animation: shop-pz-in var(--store-dur-enter) var(--store-ease-enter) both; }
+
+/* ── A lista de sabores ──────────────────────────────────────────────── */
+.shop-pz-search { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; padding: 0 0.75rem; border-radius: var(--store-radius-md); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop-pz-search:focus-within { box-shadow: 0 0 0 2px var(--store-brand-ring), var(--store-shadow-sm); }
+.shop-pz-search > svg { flex: none; width: 1.125rem; height: 1.125rem; fill: none; stroke: var(--store-brand-strong); stroke-width: 2; stroke-linecap: round; }
+.shop-pz-search > input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--store-text); font: inherit; font-size: var(--store-text-body); }
+.shop-pz-band { margin-top: 0.375rem; }
+.shop-pz-band > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin: 0.75rem 0.125rem 0.375rem; font-family: var(--store-font-display); font-size: var(--store-text-body); }
+.shop-pz-band > h3 > small { color: var(--store-text-muted); font-family: var(--store-font-ui); font-size: var(--store-text-label); font-weight: 600; text-align: right; }
+.shop-pz-rows { padding: 0.125rem 0.75rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop-pz-off + .shop-pz-rows { margin-top: 0.5rem; }
+.shop-pz-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.375rem; align-items: center; border-bottom: 1px solid var(--store-hairline); }
+.shop-pz-row:last-child { border-bottom: 0; }
+.shop-pz-row__pick { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; width: 100%; padding: 0.5625rem 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.shop-pz-row__pick:disabled { cursor: not-allowed; }
+.shop-pz-row__th { position: relative; width: 3.5rem; height: 3.5rem; }
+.shop-pz-row__art.shop-builder__art { width: 3.5rem; height: 3.5rem; border-radius: 50%; box-shadow: 0 0 0 3px var(--store-surface), 0 0 0 4px var(--store-hairline); transition: transform var(--store-dur-enter) var(--store-ease-spring), box-shadow var(--store-dur-standard) var(--store-ease); }
+.shop-pz-row__art.shop-builder__art > span { padding: 0; background: none; font-size: var(--store-text-label); }
+.shop-pz-row__pick:active .shop-pz-row__art { transform: scale(0.9); }
+.shop-pz-row.is-selected .shop-pz-row__art { box-shadow: 0 0 0 3px var(--store-surface), 0 0 0 5.5px var(--store-brand); transform: rotate(-12deg); }
+.shop-pz-row__badge { position: absolute; z-index: 2; top: -0.25rem; right: -0.25rem; display: grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.3rem; border: 2px solid var(--store-surface); border-radius: var(--store-radius-pill); background: var(--store-brand); color: var(--store-brand-contrast); font-size: var(--store-text-label); font-weight: 800; animation: shop-pz-pop var(--store-dur-enter) var(--store-ease-spring) both; }
+.shop-pz-row__badge .shop-icon { width: 0.75rem; height: 0.75rem; }
+.shop-pz-row__tx { min-width: 0; }
+.shop-pz-row__tx > b { display: block; font-size: var(--store-text-body); line-height: 1.2; }
+.shop-pz-row.is-selected .shop-pz-row__tx > b { color: var(--store-brand-strong); }
+/* Ingredientes inteiros, sem reticencias: o dono vetou informacao cortada. A linha cresce o quanto precisar. */
+.shop-pz-row__tx > span { display: block; margin-top: 0.125rem; color: var(--store-text-muted); font-size: var(--store-text-label); line-height: 1.35; text-wrap: pretty; }
+.shop-pz-row__pr { font-family: var(--store-font-display); font-size: var(--store-text-support); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shop-pz-row.is-off .shop-pz-row__art { filter: grayscale(1); opacity: 0.5; }
+.shop-pz-row.is-off .shop-pz-row__tx, .shop-pz-row.is-off .shop-pz-row__pr { opacity: 0.6; }
+.shop-pz-row__info { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: var(--store-field); color: var(--store-brand-strong); font-family: var(--store-font-display); font-size: var(--store-text-support); font-style: italic; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.shop-pz-off { display: flex; justify-content: space-between; gap: 0.5rem; width: 100%; margin-top: 0.75rem; padding: 0.75rem 0.875rem; border: 0; border-radius: var(--store-radius-md); background: var(--store-field); color: var(--store-text-muted); font: inherit; font-size: var(--store-text-label); font-weight: 800; cursor: pointer; }
+.shop-pz-empty { margin: 0; padding: 1.5rem 0; color: var(--store-text-muted); font-size: var(--store-text-support); text-align: center; }
+
+/* ── Borda e "Sua conta" ─────────────────────────────────────────────── */
+.shop-pz-hint { min-height: 1.2em; margin: 0.4375rem 0 0; color: var(--store-text-muted); font-size: var(--store-text-label); text-align: center; }
+.shop-pz-hint.is-lead { margin: 0.375rem 0.125rem 0.625rem; text-align: left; }
+.shop-pz-crusts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.625rem; }
+.shop-pz-crust { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; min-width: 0; padding: 0.625rem 0.5rem 0.75rem; border: 2px solid transparent; border-radius: var(--store-radius-lg); background: var(--store-surface); color: inherit; box-shadow: var(--store-shadow-sm); font: inherit; cursor: pointer; touch-action: manipulation; transition: border-color var(--store-dur-standard) var(--store-ease), background var(--store-dur-standard) var(--store-ease), transform var(--store-dur-micro) var(--store-ease); }
+.shop-pz-crust:active { transform: scale(0.96); }
+.shop-pz-crust[aria-pressed="true"] { border-color: var(--store-brand); background: var(--store-brand-soft); }
+.shop-pz-crust > b { max-width: 100%; font-size: var(--store-text-label); line-height: 1.15; text-align: center; overflow-wrap: break-word; }
+.shop-pz-crust > b + span { color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; white-space: nowrap; }
+.shop-pz-crust__sw { display: block; width: 4rem; height: 4rem; margin-bottom: 0.25rem; overflow: hidden; border-radius: 50%; background: radial-gradient(circle, #f1ebe2 52%, #e2bd80 53%, #d4a25e 100%); }
+.shop-pz-crust__sw > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shop-pz-crust__sw[data-crust="catupiry"] { background: radial-gradient(circle, #f1ebe2 52%, #f7edcd 53%); }
+.shop-pz-crust__sw[data-crust="cheddar"] { background: radial-gradient(circle, #f1ebe2 52%, #f5a623 53%); }
+.shop-pz-crust__sw[data-crust="chocolate"] { background: radial-gradient(circle, #f1ebe2 52%, #6b3a1f 53%); }
+.shop-pz-crust__sw[data-crust="branco"] { background: radial-gradient(circle, #f1ebe2 52%, #efe4cc 53%); box-shadow: inset 0 0 0 1px #e2d6bc; }
+.shop-pz-crust__sw[data-crust="goiabada"] { background: radial-gradient(circle, #f1ebe2 52%, #c2362f 53%); }
+.shop-pz-crust__sw[data-crust="doceleite"] { background: radial-gradient(circle, #f1ebe2 52%, #c98a3e 53%); }
+.shop-pz-crust__ck { position: absolute; top: 0.5rem; right: 0.5rem; display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--store-brand); color: var(--store-brand-contrast); transform: scale(0); transition: transform var(--store-dur-standard) var(--store-ease-spring); }
+.shop-pz-crust__ck .shop-icon { width: 0.75rem; height: 0.75rem; }
+.shop-pz-crust[aria-pressed="true"] .shop-pz-crust__ck { transform: scale(1); }
+.shop-pz-sum { display: grid; gap: 0.4375rem; margin-top: 1rem; padding: 0.875rem 1rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); font-size: var(--store-text-label); animation: shop-pz-in var(--store-dur-enter) var(--store-ease-enter) both; }
+.shop-pz-sum > h3 { margin: 0 0 0.125rem; font-family: var(--store-font-display); font-size: var(--store-text-body); }
+.shop-pz-sum > div { display: flex; justify-content: space-between; gap: 0.625rem; color: var(--store-text-muted); }
+.shop-pz-sum > div > b { color: var(--store-text); white-space: nowrap; }
+.shop-pz-sum > .is-free > b { color: var(--store-success); }
+.shop-pz-sum > .is-total { padding-top: 0.5rem; border-top: 1px solid var(--store-hairline); color: var(--store-text); font-weight: 800; }
+.shop-pz-sum > .is-total > b { font-family: var(--store-font-display); font-size: var(--store-text-item); }
+
+/* ── Rodape ──────────────────────────────────────────────────────────── */
+.shop-pz-foot .shop-pz-cta { flex-wrap: nowrap; }
+.shop-pz-foot .shop-pz-cta > span { min-width: 0; text-align: left; overflow-wrap: break-word; }
+.shop-pz-foot .shop-pz-cta > strong { flex: none; white-space: nowrap; }
+.shop-pz-foot .shop-pz-cta.is-ready { animation: shop-pz-ready var(--store-dur-hero) var(--store-ease-spring); }
+.shop-pz-ghost { display: block; margin: 0.5rem auto 0; padding: 0 0.5rem; border: 0; background: none; color: var(--store-brand-strong); font: inherit; font-size: var(--store-text-label); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.shop-pz-qrow { display: flex; flex-direction: row; align-items: center; gap: 0.625rem; }
+.shop-pz-qrow > .shop-pz-cta { flex: 1; min-width: 0; }
+
+/* ── Ingredientes: uma frase ─────────────────────────────────────────── */
+.shop-pz-h3 { margin: 1rem 0.125rem 0.25rem; font-family: var(--store-font-display); font-size: var(--store-text-item); }
+.shop-pz-ingtx { margin: 0.125rem 0.125rem 0; color: var(--store-text); font-size: var(--store-text-body); line-height: 1.75; }
+.shop-pz-ingtx.is-editable { line-height: 2.75rem; }
+.shop-pz-iw { display: inline-block; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; line-height: 1.4; vertical-align: baseline; text-decoration: underline dotted var(--store-border-strong); text-decoration-thickness: 1.5px; text-underline-offset: 0.25rem; cursor: pointer; touch-action: manipulation; transition: color var(--store-dur-standard) var(--store-ease); }
+.shop-pz-iw.is-off { color: var(--store-text-muted); text-decoration: line-through solid var(--store-danger); text-decoration-thickness: 1.5px; }
+.shop-pz-kitchen { margin: 0.5rem 0.125rem 0; color: var(--store-text-muted); font-size: var(--store-text-label); }
+.shop-pz-kitchen > b { color: var(--store-text); }
+.shop-pz-fsh { display: flex; justify-content: center; padding: 0.25rem 0 0.5rem; }
+.shop-pz-fsh__art.shop-builder__art { width: 5.75rem; height: 5.75rem; border-radius: 50%; box-shadow: 0 0 0 4px var(--store-surface), 0 0.5rem 1.125rem -0.5rem rgba(90, 55, 10, 0.5); animation: shop-pz-pop var(--store-dur-hero) var(--store-ease-spring) both; }
+
+/* ── A ficha do sabor ────────────────────────────────────────────────── */
+.shop-pz-photo { position: relative; height: min(18.75rem, 72vw); background: var(--store-field); }
+.shop-pz-photo > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shop-pz-photo__art.shop-builder__art { width: 100%; height: 100%; }
+.shop-pz-photo__back { position: absolute; z-index: 2; top: calc(0.875rem + env(safe-area-inset-top)); left: 0.875rem; }
+.shop-pz-sheetc { position: relative; z-index: 2; margin-top: -1.625rem; padding: 1.125rem 1rem 0; border-radius: var(--store-radius-sheet) var(--store-radius-sheet) 0 0; background: var(--store-bg); }
+.shop-pz-sheetc > h1 { margin: 0; font-family: var(--store-font-display); font-size: var(--store-text-title); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.shop-pz-badge { display: inline-block; margin-bottom: 0.625rem; padding: 0.3125rem 0.625rem; border-radius: var(--store-radius-pill); background: var(--store-brand-soft); color: var(--store-brand-strong); font-size: var(--store-text-label); font-weight: 800; }
+.shop-pz-ghead { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.shop-pz-ok { margin-top: 0.75rem; padding: 0.1875rem 0.625rem; border-radius: var(--store-radius-pill); background: var(--store-success-soft); color: var(--store-success); font-size: var(--store-text-label); font-weight: 800; }
+.shop-pz-sizes, .shop-pz-opts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
+.shop-pz-size { min-width: 0; padding: 0.625rem 0.75rem; border: 2px solid transparent; border-radius: var(--store-radius-lg); background: var(--store-surface); color: inherit; box-shadow: var(--store-shadow-sm); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; transition: border-color var(--store-dur-standard) var(--store-ease), background var(--store-dur-standard) var(--store-ease); }
+.shop-pz-size > b { display: block; font-family: var(--store-font-display); font-size: var(--store-text-body); overflow-wrap: break-word; }
+.shop-pz-size > small { display: block; color: var(--store-text-muted); font-size: var(--store-text-label); }
+.shop-pz-size > em { color: var(--store-brand-strong); font-size: var(--store-text-label); font-style: normal; font-weight: 800; }
+.shop-pz-opt { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0.6875rem 0.375rem; overflow: hidden; border: 2px solid transparent; border-radius: var(--store-radius-md); background: var(--store-surface); color: inherit; box-shadow: var(--store-shadow-sm); font: inherit; font-size: var(--store-text-label); font-weight: 800; line-height: 1.2; text-align: center; cursor: pointer; touch-action: manipulation; transition: border-color var(--store-dur-standard) var(--store-ease), background var(--store-dur-standard) var(--store-ease); }
+.shop-pz-opt > span { margin-top: 0.125rem; color: var(--store-text-muted); font-weight: 600; }
+.shop-pz-size[aria-pressed="true"], .shop-pz-opt[aria-pressed="true"] { border-color: var(--store-brand); background: var(--store-brand-soft); }
+.shop-pz-halflink { display: flex; align-items: center; gap: 0.75rem; width: 100%; margin-top: 1.125rem; padding: 0.75rem; border: 0; border-radius: var(--store-radius-lg); background: var(--store-surface); color: inherit; box-shadow: var(--store-shadow-sm); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.shop-pz-halflink__disc { position: relative; flex: none; width: 2.875rem; height: 2.875rem; overflow: hidden; border-radius: 50%; background: var(--store-field); }
+.shop-pz-halflink__disc > .shop-builder__art { clip-path: inset(0 50% 0 0); }
+.shop-pz-halflink__disc > .shop-builder__art > span { display: none; }
+.shop-pz-halflink > span:nth-child(2) { flex: 1; min-width: 0; }
+.shop-pz-halflink b { display: block; font-size: var(--store-text-support); }
+.shop-pz-halflink span span { color: var(--store-text-muted); font-size: var(--store-text-label); }
+.shop-pz-halflink > .shop-icon { flex: none; width: 1.25rem; height: 1.25rem; color: var(--store-text-muted); }
+
+@media (hover: hover) and (pointer: fine) {
+  .shop-pz-choice:hover,
+  .shop-pz-crust:not(:disabled):hover,
+  .shop-pz-size:not(:disabled):hover,
+  .shop-pz-opt:not(:disabled):hover { border-color: var(--store-brand-ring); }
+  .shop-pz-row__pick:not(:disabled):hover .shop-pz-row__art { box-shadow: 0 0 0 3px var(--store-surface), 0 0 0 5px var(--store-brand-ring); }
+  .shop-pz-slot__main:not(:disabled):hover .shop-pz-slot__v,
+  .shop-pz-tabs > button:hover { color: var(--store-text); }
+  .shop-pz-disc__pick:hover { background: rgba(198, 132, 16, 0.12); }
+}
+/* O topo: "Sua pizza" e, embaixo, o resumo com "Trocar". */
+.shop-pz-head { display: flex; align-items: center; gap: 0.75rem; }
+.shop-pz-head > div { flex: 1; min-width: 0; }
+/* "4 fatias" embaixo de Broto e de Grande, como no desenho. */
+.shop-pz-seg > button > small { display: block; margin-top: 0.0625rem; color: var(--store-text-muted); font-size: var(--store-text-label); font-weight: 600; line-height: 1.1; }
+/* "Meio a meio a dois" (prototipo v7, .share2 / .lnk / .shr) */
+.shop-pz-call { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: var(--store-tap-min, 2.75rem); padding: 0.5rem 0.625rem; border: 1.5px dashed var(--store-brand); border-radius: 0.875rem; background: none; color: var(--store-brand-strong); font: inherit; font-size: var(--store-text-label); font-weight: 800; line-height: 1.2; text-align: center; cursor: pointer; touch-action: manipulation; transition: background var(--store-dur-standard) var(--store-ease); }
+.shop-pz-call > svg { flex: none; width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.shop-pz-call.is-waiting { border-style: solid; background: var(--store-brand-soft); }
+.shop-pz-call > i { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--store-brand); animation: shop-pz-wait 1.4s ease-in-out infinite; }
+@keyframes shop-pz-wait { 50% { opacity: 0.25; transform: scale(0.7); } }
+.shop-pz-inv { display: grid; gap: 0.75rem; }
+.shop-pz-inv__body { margin: 0; color: var(--store-text-muted); font-size: var(--store-text-support); line-height: 1.4; }
+.shop-pz-inv__body > b { color: var(--store-text); }
+.shop-pz-inv__link { display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; padding: 0.625rem 0.625rem 0.625rem 0.875rem; border-radius: 0.875rem; background: var(--store-field); }
+.shop-pz-inv__link > span { min-width: 0; font-family: var(--store-font-display); font-size: var(--store-text-support); font-weight: 700; overflow-wrap: anywhere; user-select: all; }
+.shop-pz-inv__link > button { flex: none; min-height: var(--store-tap-min, 2.75rem); padding: 0 0.875rem; border: 0; border-radius: var(--store-radius-pill); background: var(--store-surface); color: var(--store-text); box-shadow: var(--store-shadow-sm); font: inherit; font-size: var(--store-text-label); font-weight: 800; white-space: nowrap; cursor: pointer; }
+.shop-pz-inv__link > button:disabled { opacity: 0.5; cursor: default; }
+.shop-pz-inv__send { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; text-decoration: none; }
+.shop-pz-inv__send:disabled { opacity: 0.5; }
+.shop-pz-inv__send > .shop-icon { flex: none; width: 1.25rem; height: 1.25rem; }
+.shop-pz-inv__note { min-height: 1.4em; margin: 0; color: var(--store-text-muted); font-size: var(--store-text-label); }
+.shop-pz-inv__fail { display: grid; gap: 0.5rem; justify-items: start; }
+.shop-pz-inv__fail > p { margin: 0; color: var(--store-danger); font-weight: 700; }
+.shop-pz-sent { display: grid; gap: 0.375rem; justify-items: center; text-align: center; animation: shop-v6-rise var(--store-dur-enter) var(--store-ease) both; }
+.shop-pz-sent > strong { font-family: var(--store-font-display); font-size: var(--store-text-item); color: var(--store-success); }
+.shop-pz-sent.is-expired > strong { color: var(--store-text); }
+.shop-pz-sent > p { margin: 0; color: var(--store-text-muted); font-size: var(--store-text-support); }
+.shop-pz-sent > .shop-btn { width: 100%; justify-content: center; margin-top: 0.375rem; text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { .shop-pz-call > i, .shop-pz-sent { animation: none; } }
+.shop-pz-gate { display: grid; gap: 0.75rem; justify-items: center; padding: 4rem 1.5rem; text-align: center; }
+.shop-pz-gate > h1 { margin: 0; font-family: var(--store-font-display); font-size: var(--store-text-title); }
+.shop-pz-gate > p { margin: 0; color: var(--store-text-muted); }
+
+/* AVALIACAO DE 19/11/2026: "Chamar alguem para a 2a metade" sem palavra sozinha na segunda linha. */
+.shop-pz-call { text-wrap: balance; }
+
+/* MONTADOR ENXUTO (proposta de 19/11/2026): "Grande · Meio a meio  Trocar" no lugar das duas chaves. */
+.shop-pz-setup { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; min-height: var(--store-tap-min, 2.75rem); padding: 0.5rem 0.875rem; border: 0; border-radius: var(--store-radius-md); background: var(--store-field); color: var(--store-text); font: inherit; font-size: var(--store-text-label); font-weight: 800; text-align: start; cursor: pointer; touch-action: manipulation; }
+.shop-pz-setup > span { min-width: 0; overflow-wrap: break-word; }
+.shop-pz-top > .shop-pz-setup { width: calc(100% - 2rem); margin: 0 1rem 0.625rem; }
+.shop-pz-top.is-compact > .shop-pz-setup { display: none; }
+.shop-pz-setup > em { flex: none; color: var(--store-brand-strong); font-style: normal; text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* O aviso de preco quebra equilibrado: nenhuma palavra sozinha na segunda linha ("... a metade mais / cara."). */
+.shop-pz-stage__rule { text-wrap: balance; }
+/* 320 px (19/11/2026): o preco desce para baixo do nome; assim nenhum nome de sabor ou ingrediente parte no meio. */
+@media (max-width: 21.25rem) {
+  .shop-pz-row__pick { grid-template-columns: 3.5rem minmax(0, 1fr); row-gap: 0.125rem; }
+  .shop-pz-row__pr { grid-column: 2; }
+}
+
+/*
+ * RODADA SIMPLES (pedido do dono, 19/11/2026): menos coisa na tela e nada cortado.
+ * O tipo da pizza saiu do topo (a chave cortava "Tradicional"): o resumo com "Trocar" fica sob o titulo
+ * e as chaves, de largura inteira, so aparecem depois do toque. O aviso de preco vira uma frase; as abas,
+ * uma linha; a borda, uma lista em que o nome cabe inteiro.
+ */
+.shop-pz-head .shop-pz-setup { display: inline-flex; justify-content: flex-start; width: auto; max-width: 100%; margin-block: -0.5rem; padding: 0; border-radius: 0; background: none; color: var(--store-text-muted); font-size: var(--store-text-support); font-weight: 600; }
+.shop-pz-stage__rule { padding: 0; background: none; color: var(--store-text-muted); font-weight: 600; }
+.shop-pz-tabs > button { justify-content: center; min-height: var(--store-tap-min, 2.75rem); }
+.shop-pz-tabs__t { font-size: var(--store-text-body); }
+.shop-pz-row__info { background: none; color: var(--store-text-muted); }
+.shop-pz-crusts { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.shop-pz-crust { flex-direction: row; gap: 0.75rem; --store-target-block: 3.5rem; padding: 0.5rem 0.875rem 0.5rem 0.75rem; border-radius: var(--store-radius-md); text-align: start; }
+.shop-pz-crust > b { flex: 1; min-width: 0; font-size: var(--store-text-support); line-height: 1.25; text-align: start; }
+.shop-pz-crust__sw { flex: none; width: 2.25rem; height: 2.25rem; margin: 0; }
+.shop-pz-crust__ck { position: static; flex: none; order: 3; width: 1.375rem; margin-inline-start: -0.25rem; }
+.shop-pz-crust:not([aria-pressed="true"]) .shop-pz-crust__ck { display: none; }
+/* A borda e UMA lista (um cartao so, fio entre as linhas), como a de sabores. */
+.shop-pz-crusts { gap: 0; padding: 0.125rem 0.75rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop .shop-pz-crust, .shop .shop-pz-crust[aria-pressed="true"] { padding-inline: 0; border: 0; border-bottom: 1px solid var(--store-border); border-radius: 0; background: none; box-shadow: none; }
+.shop .shop-pz-crust:last-child { border-bottom: 0; }
+.shop-pz-crust[aria-pressed="true"] > b { color: var(--store-brand-strong); }
+/* Ficha do sabor: a borda tambem e uma lista (nome inteiro a esquerda, preco a direita), sem grade de 3 espremida. */
+.shop-pz-opts { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0.125rem 0.75rem; border-radius: var(--store-radius-lg); background: var(--store-surface); box-shadow: var(--store-shadow-sm); }
+.shop .shop-pz-opt, .shop .shop-pz-opt[aria-pressed="true"] { flex-direction: row; align-items: center; justify-content: space-between; gap: 0.75rem; --store-target-block: 3.25rem; padding: 0.5rem 0; overflow: visible; border: 0; border-bottom: 1px solid var(--store-border); border-radius: 0; background: none; box-shadow: none; text-align: start; }
+.shop .shop-pz-opt:last-child { border-bottom: 0; }
+.shop-pz-opt > span { flex: none; margin-top: 0; white-space: nowrap; }
+.shop-pz-opt[aria-pressed="true"] > :first-child { color: var(--store-brand-strong); }
+.shop-pz-opt[aria-pressed="true"] > :first-child::before { content: "✓ "; }
+}

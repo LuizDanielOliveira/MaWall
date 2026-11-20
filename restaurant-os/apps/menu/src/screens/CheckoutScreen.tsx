@@ -58,6 +58,10 @@ import {
 import type { AddressForm } from "../state/address-form";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { SavedAddressChoices } from '../components/SavedAddressChoices';
+import { ADDRESS_COPY, AddressSummary } from '../components/AddressSheet';
+import { CouponPlace, ExtraRow, ExtraSheet } from '../components/CheckoutExtras';
+import { ReceiveChoice } from '../components/ReceiveChoice';
+import { clockWindow } from '../state/clock-window';
 import type { useCart } from "../state/cart";
 import type { CustomerMemory } from "../state/customer";
 import { StoreContact } from "../components/StoreContact";
@@ -88,12 +92,14 @@ import { useMediaQuery } from "../state/viewport";
 import { money } from "../format";
 import { t } from "../strings";
 import { tx } from "../strings-checkout";
+import { homeEta } from "../state/home-view";
 import { CheckoutSteps, type CheckoutStep } from "../components/CheckoutSteps";
 import { CheckoutReview } from "../components/CheckoutReview";
 import { PaymentOverlay } from "../components/PaymentOverlay";
 import { paymentLabelOf } from "../state/online-payment";
 import type { SavedAddress } from "../state/customer";
 import "../shop-checkout-v5.css";
+import { armCaptcha, useCaptchaWarmth } from "../state/captcha-warm";
 import { useCatalogFooter } from "../state/catalog-footer";
 
 const AccountCardPaymentForm = lazy(() => import("../components/AccountCardPaymentForm").then(module => ({ default: module.AccountCardPaymentForm })));
@@ -111,6 +117,35 @@ type Cart = ReturnType<typeof useCart>;
  */
 /** Nenhum cupom escolhido — o padrao de quem monta o checkout sem o App. */
 const NO_COUPON: CouponSelection = { kind: "none" };
+
+/** O texto novo do fechamento 2.0 (prototipo v6, 17/11/2026). */
+const CHECKOUT_COPY = {
+  who: "Quem vai receber",
+  whoPickup: "Quem vai retirar",
+  pay: "Como você vai pagar",
+  phone: "WhatsApp",
+  phoneHint: "Só para avisos do pedido",
+  emptyTitle: "Sua sacola está vazia",
+  emptyHint: "Escolha alguma coisa no cardápio para fechar o pedido.",
+  emptyAction: "Ver o cardápio",
+  fiscal: "CPF na nota",
+  optional: "opcional",
+  changeCap: (value: string) => `A loja leva troco de até ${value}.`,
+  count: (n: number) => `${n} ${n === 1 ? "item" : "itens"}`,
+} as const;
+
+/**
+ * A MARCA DO CABECALHO, SEM REPETIR: "Dom Vitório · Dom Vitório" era a rede e a
+ * filial com o MESMO nome (a filial de marca unica). Iguais — ou uma contendo a
+ * outra — sai uma so; diferentes, as duas, como a lei da pagina unica pede.
+ */
+function brandLine(store: Store): string {
+  const network = (store.network?.name ?? store.name).trim();
+  const branch = store.branchLabel?.trim() ?? "";
+  const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  if (!branch || fold(network).includes(fold(branch)) || fold(branch).includes(fold(network))) return branch.length > network.length ? branch : network;
+  return `${network} · ${branch}`;
+}
 
 function shortAddress(label: string): string {
   const parts = label.split(",").map((part) => part.trim());
@@ -307,6 +342,7 @@ export function CheckoutScreen({
     !customerAccount && (customer.name.trim().length < 2 || !isValidPhone(customer.phone)));
   const [cardPrepared, setCardPrepared] = useState(false);
   const [localStep, setLocalStep] = useState<CheckoutStep>(0);
+  const [stepBack, setStepBack] = useState(false);
   const accountRequired = store?.requireCustomerAccountBeforePayment === true;
   /*
    * A VARIANTE DECIDE A FORMA, A CONTA SO DECIDE O ACESSO (onda R3, m36).
@@ -321,10 +357,29 @@ export function CheckoutScreen({
   const steps = store?.variants?.checkout === "STEPS";
   const accountMissing = accountRequired && !customerAccount;
   const currentStep = checkoutStep ?? localStep;
+  // ETAPAS v2: o relogio do prazo ("Chega 21:10–21:30") anda de minuto em minuto; e a folha aberta
+  // de "Quer incluir algo?" (cupom, CPF na nota, recado), uma por vez.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!steps) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [steps]);
+  const [extraSheet, setExtraSheet] = useState<"coupon" | "fiscal" | "note" | null>(null);
+  const [fiscalTried, setFiscalTried] = useState(false);
+  useEffect(() => {
+    if (!extraSheet) return;
+    const timer = window.setTimeout(() => {
+      const field = extraSheet === "fiscal" ? fiscalRecipientRef.current : extraSheet === "note" ? noteRef.current
+        : document.querySelector<HTMLInputElement>(".shop-sheet .shop-co__coupon input");
+      field?.focus({ preventScroll: true });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [extraSheet]);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   function changeStep(next: CheckoutStep) {
     if (next > 0 && accountRequired && !customerAccount) { onBeforePayment?.(); return; }
-    setLocalStep(next); onCheckoutStepChange?.(next); setError(null);
+    setStepBack(next < currentStep); setLocalStep(next); onCheckoutStepChange?.(next); setError(null);
     requestAnimationFrame(() => { titleRef.current?.focus(); titleRef.current?.scrollIntoView({ block: "start" }); });
   }
   const [phone, setPhone] = useState(() =>
@@ -397,12 +452,14 @@ export function CheckoutScreen({
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponRefused, setCouponRefused] = useState(false);
   /**
-   * O campo de cupom nasce COLAPSADO atrás de "Tenho um cupom": quem tem é
-   * minoria, e um campo aberto é uma pergunta a mais para todo mundo. Uma vez
-   * aberto, fica aberto — fechar depois de uma recusa esconderia o campo com
-   * o código que a pessoa ainda está conferindo.
+   * O campo de cupom nasce ABERTO desde a loja 2.0 (prototipo v6, 17/11/2026):
+   * escondido atras de "Tenho um cupom", quem chegava com o codigo do
+   * Instagram nao achava onde digita-lo. O ramo colapsado continua no codigo
+   * (e o estado continua aqui) para quem quiser voltar atras com um toque.
+   * Uma vez aberto, fica aberto — fechar depois de uma recusa esconderia o
+   * campo com o código que a pessoa ainda está conferindo.
    */
-  const [couponOpen, setCouponOpen] = useState(false);
+  const [couponOpen, setCouponOpen] = useState(true);
   /*
    * O CUPOM QUE NAO VALE NA HORA DE PEDIR (02/10/2026) — duas origens, uma
    * resposta so, AO LADO do cupom e nunca como frase generica no rodape:
@@ -524,7 +581,10 @@ export function CheckoutScreen({
   const digits = brazilPhoneDigits(phone);
   const phoneValid = isValidPhone(phone);
   const nameValid = customerAccount !== null || name.trim().length >= 2;
-  const showContactSummary =
+  const contactTouchedAt = useRef(0);
+  // Por etapas os dois campos ficam sempre a vista (rotulo dentro do campo, visto ao acertar):
+  // o resumo recolhido e so da pagina unica.
+  const showContactSummary = !steps &&
     (currentDraft.contactConfirmed || !contactEditing) && nameValid && phoneValid;
 
   const delivering = fulfillment === "DELIVERY";
@@ -662,6 +722,22 @@ export function CheckoutScreen({
     totalCents,
   );
   const effectiveIntent = coerceIntent(intent, online);
+  /*
+   * A VERIFICACAO DO CLOUDFLARE E PREPARADA ANTES DO TOQUE (pedido do dono, 19/11/2026). Quando o pedido
+   * fica pronto para enviar, a prova comeca a ser pedida em segundo plano; no toque ela ja esta na mao e
+   * nenhuma folha aparece. Deixou de estar pronto (faltou um dado, a tela fechou), o preparo e desfeito.
+   * Ver `state/captcha-warm.ts`.
+   */
+  const captchaDescriptor = store?.captcha ?? null;
+  const captchaKey = captchaDescriptor ? `${captchaDescriptor.provider}:${captchaDescriptor.siteKey}` : "";
+  const readyToSend = cart.count > 0 && phoneValid && nameValid && addressReady && effectiveIntent !== null && minimum.reached && !maximumBlocked && !submitBlockedByClosed;
+  useEffect(() => {
+    armCaptcha(readyToSend ? captchaDescriptor : null);
+    // `captchaKey` resume o descritor: o objeto muda de identidade a cada leitura da loja.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyToSend, captchaKey]);
+  useEffect(() => () => armCaptcha(null), []);
+  const captchaWarmth = useCaptchaWarmth();
   // m5 (02/10/2026): o perfil de dispositivo do provedor (o `security.js`) nasce
   // AQUI, quando o fechamento abre numa loja que cobra cartao online — e nao
   // mais na Home de todo visitante. Ver `state/device-session.ts`.
@@ -673,6 +749,21 @@ export function CheckoutScreen({
 
   const isCash = effectiveIntent === "CASH_ON_DELIVERY";
   const maxChangeCents = store ? changeLimitFor(store, fulfillment) : 0;
+  /*
+   * POR ETAPAS, "NAO PRECISO" JA VEM MARCADO (desenho aprovado pelo dono em 20/11/2026): e a resposta
+   * da maioria e tira uma pergunta do caminho. Tres guardas: so depois de o contexto do troco
+   * assentar (o efeito abaixo apaga a resposta na montagem e a cada troca de modalidade); nunca para
+   * quem PEDIU troco nesta escolha de dinheiro — se a politica muda e a resposta e apagada, quem
+   * responde de novo e a pessoa (checkout-continuity); e nunca na loja sem troco, onde "levo o
+   * valor certinho" e um compromisso que a pessoa precisa assumir.
+   */
+  const askedChange = useRef(false);
+  const changeSettled = currentDraft.cashChangeContext?.fulfillment === fulfillment && currentDraft.cashChangeContext.maxChangeCents === maxChangeCents;
+  useEffect(() => {
+    if (!isCash) { askedChange.current = false; return; }
+    if (needsChange === true) askedChange.current = true;
+    if (steps && changeSettled && needsChange === null && !askedChange.current && maxChangeCents > 0) setNeedsChange(false);
+  }, [steps, isCash, needsChange, changeSettled, maxChangeCents]);
   useEffect(() => {
     if (!store) return;
     // O contexto acompanha o rascunho até a tela de endereço. Remontar com a
@@ -729,6 +820,15 @@ export function CheckoutScreen({
     if (currentStep === 0) {
       if (!addressReady) { setError({ title: tx.checkout.nextAddress }); return; }
       if (submitBlockedByClosed) { setError({ title: t.errors.storeUnavailable }); return; }
+      // ENTREGA E CONTATO NA MESMA ETAPA (19/11/2026): quem recebe vem antes de como paga. Com conta
+      // exigida e ainda sem entrar, o contato vem da conta, e `changeStep` leva a entrada.
+      if (!accountMissing && (!phoneValid || !nameValid)) {
+        setTouched({ phone: true, name: true });
+        patchDraft({ contactConfirmed: false }); setContactEditing(true);
+        const field = phoneValid ? nameRef : phoneRef;
+        requestAnimationFrame(() => field.current?.focus());
+        return;
+      }
       changeStep(1);
     } else if (currentStep === 1) {
       if (effectiveIntent === null) { setError({ title: t.payment.noneAvailable }); return; }
@@ -932,7 +1032,7 @@ export function CheckoutScreen({
     if (sending || locked) return;
     if (store?.capabilities.fiscalReceipt && fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId)) {
       onCardPageChange?.(false);
-      if (steps) changeStep(2);
+      if (steps) { changeStep(2); setFiscalTried(true); setExtraSheet("fiscal"); }
       requestAnimationFrame(() => fiscalRecipientRef.current?.focus());
       return setError({ title: tf.invalid });
     }
@@ -982,8 +1082,11 @@ export function CheckoutScreen({
       privacyAccepted: controller !== null,
     });
     if (blocked) {
-      if (blocked.focus === "phone") phoneRef.current?.focus();
-      if (blocked.focus === "name") nameRef.current?.focus();
+      if (steps && (blocked.focus === "phone" || blocked.focus === "name") && currentStep !== 0) {
+        changeStep(0); setTouched({ phone: true, name: true }); patchDraft({ contactConfirmed: false }); setContactEditing(true);
+      }
+      if (blocked.focus === "phone") requestAnimationFrame(() => phoneRef.current?.focus());
+      if (blocked.focus === "name") requestAnimationFrame(() => nameRef.current?.focus());
       return setError({ title: blocked.title });
     }
     if (!store) return;
@@ -1313,7 +1416,7 @@ export function CheckoutScreen({
           </button>
         ) : steps && currentStep < 2 ? (
           <button type="button" className="shop-btn shop-btn--primary" disabled={locked || submitBlockedByClosed || cart.count === 0}
-            onClick={(event) => { event.preventDefault(); advanceStep(); }}>{tx.checkout.continue}<span className="shop-bar__sep" aria-hidden="true">·</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong></button>
+            onClick={(event) => { event.preventDefault(); advanceStep(); }}><span className="shop-checkout-cta-label">{currentStep === 0 ? tx.steps.toPayment : tx.steps.toReview}</span><span className="shop-bar__sep" aria-hidden="true">·</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong></button>
         ) : accountMissing ? (
           /*
            * A CONTA EXIGIDA NO VERBO (onda R3, m36): na pagina unica o rodape
@@ -1398,6 +1501,7 @@ export function CheckoutScreen({
             disabled={
               sending || locked || submitBlockedByClosed || cart.count === 0
             }
+            data-busy={sending || transactionState !== "idle" ? "true" : undefined}
           >
             <span className="shop-checkout-cta-label">{transactionState === "recovering"
               ? t.checkout.recoveringOrder
@@ -1434,13 +1538,36 @@ export function CheckoutScreen({
         !maximumBlocked &&
         addressReady &&
         effectiveIntent !== null ? (
-          <p className="shop-bar__secure">
+          <p className="shop-bar__secure" data-guard={captchaKey && readyToSend ? captchaWarmth : undefined}>
             {paymentTimingNote(effectiveIntent, !delivering)}
           </p>
         ) : null}
       </div>
     </div>
   );
+
+  // ETAPAS v2: o bloco do cupom so fica NA PAGINA quando tem algo a dizer (recusado, conferindo,
+  // desatualizado, desconto da casa); digitar o codigo e na folha da linha "Cupom".
+  const couponInline = steps && Boolean(couponFailure || couponRefusal || couponSelection.kind === "pending" || couponSelection.kind === "refused"
+    || couponStale || discountNeedsRefresh || couponReview || couponRechecked
+    || (deliveryQuote?.coupon?.applied && couponSelection.kind === "none" && totals.discountCents > 0));
+  if (cart.count === 0 && !locked && !cardPage) {
+    return (
+      <main id="conteudo-principal" className="shop-co shop-co--v5 shop-co--empty" aria-labelledby="checkout-title">
+        <header className="shop-co__head">
+          <button type="button" className="shop-co__back" onClick={onBack} aria-label={t.checkout.back}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.4 4.8l-7.2 7.2 7.2 7.2" /></svg>
+          </button>
+          <div><h1 id="checkout-title" data-step-title tabIndex={-1}>{CHECKOUT_COPY.emptyTitle}</h1></div>
+        </header>
+        <div className="shop-co__emptybox">
+          <span aria-hidden="true"><Icon name="bag" /></span>
+          <p>{CHECKOUT_COPY.emptyHint}</p>
+          <button type="button" className="shop-btn shop-btn--primary" onClick={onBack}>{CHECKOUT_COPY.emptyAction}</button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <form
@@ -1451,6 +1578,7 @@ export function CheckoutScreen({
       className="shop-co shop-co--v5"
       data-screen={cardPage ? "card" : "checkout"}
       data-checkout-step={steps ? currentStep : undefined}
+      data-step-dir={steps && stepBack ? "back" : undefined}
       data-checkout-flow={!wide && !cardPage && (footerInFlow || contentNeedsFlow) ? "true" : undefined}
       onSubmit={(event) => {
         if (cardPage) { event.preventDefault(); return; }
@@ -1483,7 +1611,7 @@ export function CheckoutScreen({
                 que a lei desta tela, ao contrario da sacola e do balcao, escreve
                 a rede. O caso "Fishop" que motivou o m33 era dado (rotulo da
                 filial), nao codigo. */}
-            {steps ? tx.checkout.step(currentStep + 1) : (store.network?.name ?? store.name) + (store.branchLabel ? ` · ${store.branchLabel}` : "")}
+            {steps ? tx.checkout.step(currentStep + 1) : `${brandLine(store)} · ${CHECKOUT_COPY.count(cart.count)}`}
           </p>
         </div>
         {/* Os chips de etapa do desktop (mockup Tela 05): "Sacola ✓ · 2
@@ -1515,80 +1643,376 @@ export function CheckoutScreen({
               engole inteiro no scroll-top (sonda de cobertura do gate,
               390x844) — ver shop-rodada2.css. */}
           <section className="shop-co__block shop-co__block--tight shop-checkout-receive" hidden={cardPage || (steps && currentStep !== 0)}>
-            <FulfillmentPicker
+            {steps ? <ReceiveChoice
+              title={tx.steps.receiveTitle}
+              value={fulfillment}
+              available={store?.fulfillment ?? null}
+              disabled={locked}
+              rows={{
+                PICKUP: { label: tx.steps.pickup, detail: tx.steps.ready(clockWindow(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, now, store.locale)), price: tx.steps.free, free: true },
+                DELIVERY: { label: tx.steps.delivery, detail: tx.steps.arrives(clockWindow(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, now, store.locale)),
+                  price: deliveryQuote?.delivery.withinRange ? (deliveryQuote.delivery.feeCents > 0 ? money(deliveryQuote.delivery.feeCents, store) : tx.steps.free) : null,
+                  free: Boolean(deliveryQuote?.delivery.withinRange && deliveryQuote.delivery.feeCents === 0) },
+              }}
+              onChange={onFulfillmentChange}
+            /> : <FulfillmentPicker
               value={fulfillment}
               available={store?.fulfillment ?? null}
               disabled={locked}
               blockTitle
               title="Como receber"
+              details={{ PICKUP: tx.checkout.etaChoice(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, true), DELIVERY: deliveryQuote?.delivery.withinRange && deliveryQuote.delivery.feeCents > 0 ? tx.checkout.etaFee(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, money(deliveryQuote.delivery.feeCents, store)) : tx.checkout.etaChoice(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, Boolean(deliveryQuote?.delivery.withinRange)) }}
               onChange={onFulfillmentChange}
-            />
+            />}
             {!delivering && store.addressLabel ? <div className="shop-checkout-pickup">
-              <Icon name="pin" /><div><strong>{tx.checkout.pickup(store.branchLabel ?? store.name)}</strong><p>{shortAddress(store.addressLabel)}</p></div>
+              <Icon name="pin" /><div><strong>{shortAddress(store.addressLabel)}</strong><p>{steps ? tx.steps.storeAddress : tx.checkout.pickupReady(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max)}</p></div>
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.location ? `${store.location.latitude},${store.location.longitude}` : store.addressLabel)}`}
                 target="_blank" rel="noreferrer" aria-label={tx.checkout.routeLabel(store.branchLabel ?? store.name)}>{tx.checkout.route}</a>
             </div> : null}
-            {delivering && onSelectAddress ? <SavedAddressChoices addresses={savedAddresses} selected={deliveryForm} disabled={locked} onSelect={onSelectAddress} onNew={onNewAddress ?? onEditAddress} /> : null}
-
+            {delivering && onSelectAddress && savedAddresses.length ? <SavedAddressChoices addresses={savedAddresses} selected={deliveryForm} disabled={locked} onSelect={onSelectAddress} onNew={onNewAddress ?? onEditAddress} /> : null}
+            {/*
+             * O ENDERECO DENTRO DE "COMO RECEBER" (prototipo v6): o convite
+             * tracejado "Para onde levamos?" sem endereco, e a rua CONFIRMADA
+             * pela cotacao, em verde, com "Trocar", quando ha. Era um bloco a
+             * parte com titulo proprio — a mesma pergunta em dois cartoes.
+             */}
+            {delivering ? (
+              <div className="shop-checkout-address" aria-label={t.checkout.addressTitle} role="group">
+                <AddressSummary
+                  street={deliveryQuote && deliveryForm ? `${deliveryQuote.address.street || deliveryQuote.address.district}, ${deliveryForm.withoutNumber ? "S/N" : deliveryForm.number}` : null}
+                  detail={deliveryQuote && deliveryForm ? [deliveryQuote.address.district, deliveryForm.complement, deliveryForm.reference].filter(Boolean).join(" · ") : null}
+                  near={deliveryQuote && deliveryForm && deliveryQuote.delivery.distanceMeters > 0 ? ADDRESS_COPY.mapNear((deliveryQuote.delivery.distanceMeters / 1000).toFixed(1).replace(".", ","), deliveryQuote.delivery.etaMinutes) : null}
+                  disabled={locked}
+                  onChange={onEditAddress}
+                  changeClassName="shop-co__alter"
+                />
+                {!deliveryQuote || !deliveryForm ? <p className="shop-sr">{t.checkout.needAddress}</p> : null}
+              </div>
+            ) : null}
           </section>
 
-          {delivering ? (
-            /*
-             * O ENDEREÇO COMO BLOCO ESCANEÁVEL: título de seção + "Alterar" na
-             * mesma linha — o padrão de todo bloco desta tela. O link só
-             * existe quando HÁ endereço a alterar; sem endereço, o gesto único
-             * é o botão cheio de preencher.
-             */
-            <section className="shop-co__block" hidden={cardPage || (steps && currentStep !== 0)}>
-              <div className="shop-co__blockhead">
-                {/* Sem icone (Onda Paridade): o titulo de bloco fala com o
-                    TRACO de marca acima dele — a anatomia literal do mockup. */}
-                <h2 className="shop-co__blocktitle">
-                  {t.checkout.addressTitle}
-                </h2>
-                {deliveryQuote && deliveryForm ? (
-                  <button
-                    type="button"
-                    className="shop-co__alter"
-                    onClick={onEditAddress}
-                    disabled={locked}
-                    aria-label={t.fulfillment.changeAddress}
-                  >
-                    {t.checkout.alter}
-                  </button>
-                ) : null}
-              </div>
-              {deliveryQuote && deliveryForm ? (
+          {steps && currentStep === 2 && !cardPage ? <CheckoutReview rows={[
+            { key: "receive", icon: delivering ? "pin" : "bag", label: tx.checkout.receive, step: 0,
+              title: delivering ? tx.steps.arrives(clockWindow(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, now, store.locale))
+                : tx.steps.ready(clockWindow(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, now, store.locale)),
+              detail: delivering
+                ? (deliveryQuote && deliveryForm ? `${deliveryQuote.address.street || deliveryQuote.address.district}, ${deliveryForm.withoutNumber ? "S/N" : deliveryForm.number}` : tx.checkout.deliveryReview)
+                : tx.steps.pickupAt(store.addressLabel ? shortAddress(store.addressLabel) : store.branchLabel ?? store.name) },
+            { key: "contact", icon: "person", label: tx.checkout.contact, step: 0, title: name.trim() || tx.checkout.contact, detail: phone },
+            { key: "payment", icon: effectiveIntent === "PIX_ONLINE" ? "pix" : isCash ? "cash" : "machine", label: t.checkout.stepPayment, step: 1,
+              title: effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) : t.payment.noneAvailable,
+              detail: isCash ? (needsChange && tendered.trim() ? tx.steps.changeFor(tendered.trim()) : needsChange === false ? tx.steps.noChange : undefined)
+                : effectiveIntent === "CARD_ON_DELIVERY" ? (terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit) : undefined },
+          ]} disabled={locked} onChange={changeStep} /> : null}
+
+          {/*
+            QUEM VAI RECEBER (prototipo v6): o 2o bloco, ANTES do pagamento — e
+            a ordem em que a pessoa pensa (como chega, para quem, como paga).
+            O resumo com os itens e o total saiu daqui para o fim da pagina,
+            depois do pagamento (ver `checkout-contact-title`, abaixo).
+          */}
+          <section
+            className="shop-co__block shop-checkout-who"
+            aria-labelledby="checkout-who-title"
+            hidden={cardPage || (steps && (currentStep !== 0 || accountMissing))}
+          >
+            <h2 id="checkout-who-title" className="shop-co__blocktitle">
+              {steps ? (fulfillment === "PICKUP" ? tx.steps.whoPickup : tx.steps.who) : fulfillment === "PICKUP" ? CHECKOUT_COPY.whoPickup : CHECKOUT_COPY.who}
+            </h2>
+            {showContactSummary ? (
+              <div className="shop-co__contact-summary">
+                <span className="shop-co__avatar" aria-hidden="true">{name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "C"}</span>
                 <div>
-                  <p className="shop-summary__line">
-                    {deliveryQuote.address.street}, {deliveryForm.number}
-                    {deliveryForm.complement
-                      ? ` — ${deliveryForm.complement}`
-                      : ""}
-                  </p>
-                  <p className="shop-summary__meta">
-                    {deliveryQuote.address.district} ·{" "}
-                    {deliveryQuote.address.city}
-                    {deliveryForm.reference
-                      ? ` · ${deliveryForm.reference}`
-                      : ""}
-                  </p>
+                  <strong>{name.trim() || "Sua conta"}</strong>
+                  <p>{phone}</p>
                 </div>
-              ) : (
-                <>
-                  <p className="shop-summary__line">{t.checkout.needAddress}</p>
-                  <button
-                    type="button"
-                    className="shop-btn shop-btn--ghost"
-                    onClick={onEditAddress}
+                <button
+                  type="button"
+                  className="shop-co__contact-edit"
+                  disabled={locked}
+                  onClick={() => {
+                    patchDraft({ contactConfirmed: false });
+                    setContactEditing(true);
+                    requestAnimationFrame(() => phoneRef.current?.focus());
+                  }}
+                >
+                  {t.checkout.alter}
+                </button>
+              </div>
+            ) : null}
+            {/*
+              SEM BOTAO "CONFIRMAR" (pedido do dono, 19/11/2026: menos coisa na tela). Com WhatsApp e nome
+              validos, o bloco se recolhe sozinho no resumo quando a pessoa SAI dele; "Alterar" reabre. Um
+              toque dentro do bloco (a caixa "Lembrar", que no iPhone nao recebe foco) nao conta como saida.
+            */}
+            <div
+              hidden={showContactSummary}
+              onPointerDown={() => { contactTouchedAt.current = Date.now(); }}
+              onBlur={(event) => {
+                const box = event.currentTarget;
+                if (locked || !phoneValid || !nameValid || box.contains(event.relatedTarget as Node | null)) return;
+                window.setTimeout(() => {
+                  if (box.contains(document.activeElement) || Date.now() - contactTouchedAt.current < 600) return;
+                  patchDraft({ contactConfirmed: true });
+                  setContactEditing(false);
+                }, 250);
+              }}
+            >
+              {/* Os dois campos num envelope proprio (Tela 05): empilhados no
+                celular, lado a lado no desktop — o wrapper e quem decide. */}
+              <div className="shop-co__fields">
+                <label className="shop-field" data-ok={phoneValid ? "true" : undefined}>
+                  <span className="shop-field__label">
+                    {CHECKOUT_COPY.phone}
+                  </span>
+                  <input
+                    ref={phoneRef}
+                    type="tel"
+                    inputMode="tel"
+                    enterKeyHint="next"
+                    autoComplete="tel"
+                    value={phone}
+                    maxLength={16}
+                    disabled={locked || customerAccount !== null}
+                    onChange={(event) =>
+                      setPhone(maskPhone(event.target.value))
+                    }
+                    onBlur={() => setTouched((c) => ({ ...c, phone: true }))}
+                    placeholder="(11) 98765-4321"
+                    aria-invalid={
+                      touched.phone && !phoneValid ? "true" : undefined
+                    }
+                    aria-describedby="phone-help"
+                  />
+                  <span className="shop-field__hint" id="phone-help">
+                    {touched.phone && !phoneValid ? (
+                      <span className="shop-field__error" role="alert">
+                        {t.errors.phone}
+                      </span>
+                    ) : (
+                      <span className="shop-co__phoneok">{CHECKOUT_COPY.phoneHint}</span>
+                    )}
+                  </span>
+                </label>
+
+                <label className="shop-field" data-ok={nameValid && name.trim() ? "true" : undefined}>
+                  <span className="shop-field__label">
+                    {t.checkout.nameLabel}
+                  </span>
+                  <input
+                    ref={nameRef}
+                    type="text"
+                    autoComplete="name"
+                    enterKeyHint="done"
+                    value={name}
+                    maxLength={80}
                     disabled={locked}
+                    onChange={(event) => setName(event.target.value)}
+                    onBlur={() => setTouched((c) => ({ ...c, name: true }))}
+                    placeholder={t.checkout.namePlaceholder}
+                    aria-invalid={
+                      touched.name && !nameValid ? "true" : undefined
+                    }
+                  />
+                  {touched.name && !nameValid ? (
+                    <span className="shop-field__error" role="alert">
+                      {t.errors.name}
+                    </span>
+                  ) : null}
+                </label>
+              </div>
+
+              {steps ? <p className="shop-co__whynote">{tx.steps.whyPhone}</p> : null}
+              <label className="shop-field" hidden={customerAccount !== null}>
+                <span className="shop-co__forget">
+                  <input
+                    type="checkbox"
+                    checked={rememberCustomer}
+                    disabled={locked}
+                    onChange={(event) =>
+                      onRememberCustomer(event.target.checked)
+                    }
+                  />
+                  <span>{t.checkout.rememberData}</span>
+                </span>
+                <span className="shop-field__hint">
+                  {t.checkout.rememberDataHint}
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section className="shop-co__block shop-checkout-payment" hidden={steps && currentStep !== 1 && !cardPage}>
+            <h2 className="shop-co__blocktitle">{steps ? tx.steps.payTitle : CHECKOUT_COPY.pay}</h2>
+
+            {/*
+              CADA FORMA EXPANDE INLINE, sob o próprio card (Onda 3): o troco
+              sob "Dinheiro", o formulário sob "Cartão agora", a explicação sob
+              "Pix agora". Antes os três nasciam DEPOIS da lista inteira — quem
+              escolhia dinheiro no primeiro card via a pergunta do troco
+              aparecer quatro cards abaixo, fora da vista.
+
+              O troco se conta sobre o total COM a taxa: perguntar sobre o
+              subtotal faria o entregador chegar com a conta errada na mão.
+
+              O FORMULARIO DE CARTAO continua sob demanda: revelação
+              progressiva (dezesseis dígitos antes de saber a forma é o que faz
+              um checkout curto parecer um cadastro) e um pedaço carregado à
+              parte, com `Suspense` cobrindo a janela entre o toque e o código
+              chegar. `online.card` só falta se a política veio de um caminho
+              que não monta a metade do cartão; nesse mundo `CARD_ONLINE` nem
+              entra na lista, então a guarda é de tipo, não caso real.
+            */}
+            <PaymentSelector
+              value={effectiveIntent}
+              onChange={(next) => {
+                setIntent(next);
+                // A recusa do cartao responde pela forma que falhou; outra
+                // escolha encerra a conversa.
+                setCardRefusal(null);
+                // Trocar de forma limpa o troco: manter "pago com 100" depois
+                // de escolher cartao mandaria um valor sem sentido no ticket.
+                if (next !== "CASH_ON_DELIVERY") {
+                  setNeedsChange(null);
+                  setTendered("");
+                }
+                /*
+                 * O PEDACO DO CARTAO COMECA A VIR NO TOQUE, e nao quando o
+                 * formulario monta. Sao alguns quadros de diferenca em rede
+                 * boa e segundos numa ruim — e o segundo caso e exatamente o
+                 * cliente que ja esta impaciente no passo do pagamento.
+                 */
+                if (next === "CARD_ONLINE") {
+                  prefetchCardForm();
+                  // Sem a conta exigida a pagina do cartao vira a ENTRADA (App):
+                  // o toque em "Cartao" nao pode levar a pessoa para outra tela
+                  // sem aviso — a linha "Entre para pagar com cartao" diz o
+                  // porque e oferece o botao (onda R3, m36).
+                  if (!accountMissing) onCardPageChange?.(true);
+                }
+              }}
+              pickup={!delivering}
+              online={online}
+              currency={store.currency}
+              locale={store.locale}
+              disabled={locked}
+              // O card em erro só depois de uma DECISÃO de troco: pintar de
+              // perigo enquanto a pergunta nem foi respondida seria gritar
+              // por nada — a falta de resposta já bloqueia no submit.
+              expansionError={
+                isCash &&
+                needsChange !== null &&
+                changeError !== null &&
+                // "Sim, preciso" com o campo ainda vazio nao e erro: o
+                // cliente acabou de responder e vai digitar ou tocar num valor.
+                (needsChange === false || tendered.trim() !== "")
+              }
+              expansion={
+                isCash ? (
+                  <CashChangeField
+                    totalCents={totalCents}
+                    maxChangeCents={maxChangeCents}
+                    currency={store.currency}
+                    locale={store.locale}
+                    needsChange={needsChange}
+                    tendered={tendered}
+                    onNeedsChange={setNeedsChange}
+                    onTendered={setTendered}
+                    error={changeError}
+                    revealError={error?.title === changeError}
+                    disabled={locked}
+                  />
+                ) : effectiveIntent === "CARD_ON_DELIVERY" ? (
+                  <fieldset className="shop-change" disabled={locked}>
+                    <legend>{tx.payment.terminalKind}</legend>
+                    <div className="shop-change__choice">
+                      <label className={terminalCardKind !== "DEBIT" ? "is-on" : ""}>
+                        <input type="radio" name="terminal-card-kind" value="CREDIT" checked={terminalCardKind !== "DEBIT"}
+                          onChange={() => patchDraft({ terminalCardKind: "CREDIT" })} />
+                        <span>{tx.payment.credit}</span>
+                      </label>
+                      <label className={terminalCardKind === "DEBIT" ? "is-on" : ""}>
+                        <input type="radio" name="terminal-card-kind" value="DEBIT" checked={terminalCardKind === "DEBIT"}
+                          onChange={() => patchDraft({ terminalCardKind: "DEBIT" })} />
+                        <span>{tx.payment.debit}</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                ) : isCardOnline && accountMissing ? (
+                  /*
+                   * CONTA EXIGIDA, AINDA SEM CONTA: os campos do provedor nao
+                   * montam (o cartao salvo e a carteira sao da conta), e a
+                   * linha diz por que, com a entrada a um toque.
+                   */
+                  <p className="shop-pay__note shop-co__signin-card">
+                    {tx.checkout.signInForCard}{" "}
+                    <button type="button" className="shop-co__alter" disabled={locked} onClick={() => onBeforePayment?.()}>
+                      {tx.checkout.signIn}
+                    </button>
+                  </p>
+                ) : isCardOnline && online.card && !accountMissing && !accountBusy ? (
+                  <Suspense
+                    fallback={
+                      /* A GEOMETRIA dos secure-fields (B-03): número, a linha
+                         validade+CVC e o titular — os mesmos campos, no mesmo
+                         lugar, para o formulário real entrar sem salto. */
+                      <div className="shop-skel-block" aria-busy="true">
+                        <div className="shop-skeleton shop-skeleton--label" />
+                        <div className="shop-skeleton shop-skeleton--field" />
+                        <div className="shop-skel-row">
+                          <div className="shop-skeleton shop-skeleton--field" />
+                          <div className="shop-skeleton shop-skeleton--field" />
+                        </div>
+                        <div className="shop-skeleton shop-skeleton--label" />
+                        <div className="shop-skeleton shop-skeleton--field" />
+                        <span className="shop-sr" role="status">
+                          {t.a11y.loading}
+                        </span>
+                      </div>
+                    }
                   >
-                    {t.fulfillment.setAddress}
-                  </button>
-                </>
-              )}
-            </section>
-          ) : null}
+                    {customerAccount ? <AccountCardPaymentForm
+                      key={`${customerAccount.customerContextRef}:${cardFormKey}`}
+                      account={customerAccount}
+                      slug={store.slug}
+                      ref={cardRef}
+                      policy={online.card}
+                      totalCents={totalCents}
+                      currency={store.currency}
+                      locale={store.locale}
+                      disabled={locked}
+                      cardPage={cardPage}
+                      onCardPageChange={onCardPageChange}
+                      onPreparedChange={setCardPrepared}
+                      branchLabel={store.branchLabel ?? store.name}
+                    /> : <CardPaymentForm
+                      key={cardFormKey}
+                      ref={cardRef}
+                      policy={online.card}
+                      totalCents={totalCents}
+                      currency={store.currency}
+                      locale={store.locale}
+                      disabled={locked}
+                      cardPage={cardPage}
+                      onCardPageChange={onCardPageChange}
+                      onPreparedChange={setCardPrepared}
+                      branchLabel={store.branchLabel ?? store.name}
+                    />}
+                  </Suspense>
+                ) : effectiveIntent === "PIX_ONLINE" ? (
+                  <p className="shop-pay__note">
+                    {t.payment.pixOnlineExpanded}
+                  </p>
+                ) : null
+              }
+            />
+            {/* O teto de troco da LOJA, dito antes da pergunta (prototipo v6):
+                o mesmo `changeLimitFor` que a regra do envio usa. Com "Sim,
+                preciso" aberto o campo ja diz o teto — nao repete. */}
+            {isCash && maxChangeCents > 0 && needsChange !== true ? (
+              <p className="shop-co__changecap">{CHECKOUT_COPY.changeCap(money(maxChangeCents, store))}</p>
+            ) : null}
+          </section>
 
           {/*
             O CUPOM (D1).
@@ -1606,7 +2030,8 @@ export function CheckoutScreen({
             entrega mantêm tokens separados; taxa zero ou endereço vazio nunca
             são usados para inferir suporte.
           */}
-          {couponBlockVisible ? (
+          {couponBlockVisible && (!steps || couponInline || extraSheet === "coupon") ? (
+            <CouponPlace sheet={steps && extraSheet === "coupon"} onClose={() => { setExtraSheet(null); setCouponRefused(false); }}>
             <section className="shop-co__block shop-co__discount" hidden={!couponBlockShown}>
               {deliveryQuote?.coupon?.applied &&
               couponSelection.kind === "none" &&
@@ -1796,6 +2221,7 @@ export function CheckoutScreen({
                         try {
                           const ok = await onApplyCoupon(couponDraft.trim());
                           setCouponRefused(!ok);
+                          if (ok) setExtraSheet(null);
                         } finally {
                           setCouponBusy(false);
                         }
@@ -1815,318 +2241,74 @@ export function CheckoutScreen({
                 </p>
               ) : null}
             </section>
+            </CouponPlace>
           ) : null}
 
-          <section className="shop-co__block shop-checkout-payment" hidden={steps && currentStep !== 1 && !cardPage}>
-            <h2 className="shop-co__blocktitle">{t.checkout.payTitle}</h2>
-
-            {/*
-              CADA FORMA EXPANDE INLINE, sob o próprio card (Onda 3): o troco
-              sob "Dinheiro", o formulário sob "Cartão agora", a explicação sob
-              "Pix agora". Antes os três nasciam DEPOIS da lista inteira — quem
-              escolhia dinheiro no primeiro card via a pergunta do troco
-              aparecer quatro cards abaixo, fora da vista.
-
-              O troco se conta sobre o total COM a taxa: perguntar sobre o
-              subtotal faria o entregador chegar com a conta errada na mão.
-
-              O FORMULARIO DE CARTAO continua sob demanda: revelação
-              progressiva (dezesseis dígitos antes de saber a forma é o que faz
-              um checkout curto parecer um cadastro) e um pedaço carregado à
-              parte, com `Suspense` cobrindo a janela entre o toque e o código
-              chegar. `online.card` só falta se a política veio de um caminho
-              que não monta a metade do cartão; nesse mundo `CARD_ONLINE` nem
-              entra na lista, então a guarda é de tipo, não caso real.
-            */}
-            <PaymentSelector
-              value={effectiveIntent}
-              onChange={(next) => {
-                setIntent(next);
-                // A recusa do cartao responde pela forma que falhou; outra
-                // escolha encerra a conversa.
-                setCardRefusal(null);
-                // Trocar de forma limpa o troco: manter "pago com 100" depois
-                // de escolher cartao mandaria um valor sem sentido no ticket.
-                if (next !== "CASH_ON_DELIVERY") {
-                  setNeedsChange(null);
-                  setTendered("");
-                }
-                /*
-                 * O PEDACO DO CARTAO COMECA A VIR NO TOQUE, e nao quando o
-                 * formulario monta. Sao alguns quadros de diferenca em rede
-                 * boa e segundos numa ruim — e o segundo caso e exatamente o
-                 * cliente que ja esta impaciente no passo do pagamento.
-                 */
-                if (next === "CARD_ONLINE") {
-                  prefetchCardForm();
-                  // Sem a conta exigida a pagina do cartao vira a ENTRADA (App):
-                  // o toque em "Cartao" nao pode levar a pessoa para outra tela
-                  // sem aviso — a linha "Entre para pagar com cartao" diz o
-                  // porque e oferece o botao (onda R3, m36).
-                  if (!accountMissing) onCardPageChange?.(true);
-                }
-              }}
-              pickup={!delivering}
-              online={online}
-              currency={store.currency}
-              locale={store.locale}
-              disabled={locked}
-              // O card em erro só depois de uma DECISÃO de troco: pintar de
-              // perigo enquanto a pergunta nem foi respondida seria gritar
-              // por nada — a falta de resposta já bloqueia no submit.
-              expansionError={
-                isCash &&
-                needsChange !== null &&
-                changeError !== null &&
-                // "Sim, preciso" com o campo ainda vazio nao e erro: o
-                // cliente acabou de responder e vai digitar ou tocar num valor.
-                (needsChange === false || tendered.trim() !== "")
-              }
-              expansion={
-                isCash ? (
-                  <CashChangeField
-                    totalCents={totalCents}
-                    maxChangeCents={maxChangeCents}
-                    currency={store.currency}
-                    locale={store.locale}
-                    needsChange={needsChange}
-                    tendered={tendered}
-                    onNeedsChange={setNeedsChange}
-                    onTendered={setTendered}
-                    error={changeError}
-                    revealError={error?.title === changeError}
-                    disabled={locked}
-                  />
-                ) : effectiveIntent === "CARD_ON_DELIVERY" ? (
-                  <fieldset className="shop-change" disabled={locked}>
-                    <legend>{tx.payment.terminalKind}</legend>
-                    <div className="shop-change__choice">
-                      <label className={terminalCardKind !== "DEBIT" ? "is-on" : ""}>
-                        <input type="radio" name="terminal-card-kind" value="CREDIT" checked={terminalCardKind !== "DEBIT"}
-                          onChange={() => patchDraft({ terminalCardKind: "CREDIT" })} />
-                        <span>{tx.payment.credit}</span>
-                      </label>
-                      <label className={terminalCardKind === "DEBIT" ? "is-on" : ""}>
-                        <input type="radio" name="terminal-card-kind" value="DEBIT" checked={terminalCardKind === "DEBIT"}
-                          onChange={() => patchDraft({ terminalCardKind: "DEBIT" })} />
-                        <span>{tx.payment.debit}</span>
-                      </label>
-                    </div>
-                  </fieldset>
-                ) : isCardOnline && accountMissing ? (
-                  /*
-                   * CONTA EXIGIDA, AINDA SEM CONTA: os campos do provedor nao
-                   * montam (o cartao salvo e a carteira sao da conta), e a
-                   * linha diz por que, com a entrada a um toque.
-                   */
-                  <p className="shop-pay__note shop-co__signin-card">
-                    {tx.checkout.signInForCard}{" "}
-                    <button type="button" className="shop-co__alter" disabled={locked} onClick={() => onBeforePayment?.()}>
-                      {tx.checkout.signIn}
-                    </button>
-                  </p>
-                ) : isCardOnline && online.card && !accountMissing && !accountBusy ? (
-                  <Suspense
-                    fallback={
-                      /* A GEOMETRIA dos secure-fields (B-03): número, a linha
-                         validade+CVC e o titular — os mesmos campos, no mesmo
-                         lugar, para o formulário real entrar sem salto. */
-                      <div className="shop-skel-block" aria-busy="true">
-                        <div className="shop-skeleton shop-skeleton--label" />
-                        <div className="shop-skeleton shop-skeleton--field" />
-                        <div className="shop-skel-row">
-                          <div className="shop-skeleton shop-skeleton--field" />
-                          <div className="shop-skeleton shop-skeleton--field" />
-                        </div>
-                        <div className="shop-skeleton shop-skeleton--label" />
-                        <div className="shop-skeleton shop-skeleton--field" />
-                        <span className="shop-sr" role="status">
-                          {t.a11y.loading}
-                        </span>
-                      </div>
-                    }
-                  >
-                    {customerAccount ? <AccountCardPaymentForm
-                      key={`${customerAccount.customerContextRef}:${cardFormKey}`}
-                      account={customerAccount}
-                      slug={store.slug}
-                      ref={cardRef}
-                      policy={online.card}
-                      totalCents={totalCents}
-                      currency={store.currency}
-                      locale={store.locale}
-                      disabled={locked}
-                      cardPage={cardPage}
-                      onCardPageChange={onCardPageChange}
-                      onPreparedChange={setCardPrepared}
-                      branchLabel={store.branchLabel ?? store.name}
-                    /> : <CardPaymentForm
-                      key={cardFormKey}
-                      ref={cardRef}
-                      policy={online.card}
-                      totalCents={totalCents}
-                      currency={store.currency}
-                      locale={store.locale}
-                      disabled={locked}
-                      cardPage={cardPage}
-                      onCardPageChange={onCardPageChange}
-                      onPreparedChange={setCardPrepared}
-                      branchLabel={store.branchLabel ?? store.name}
-                    />}
-                  </Suspense>
-                ) : effectiveIntent === "PIX_ONLINE" ? (
-                  <p className="shop-pay__note">
-                    {t.payment.pixOnlineExpanded}
-                  </p>
-                ) : null
-              }
-            />
-          </section>
-
-          {steps && currentStep === 2 && !cardPage ? <CheckoutReview
-            receive={delivering ? tx.checkout.deliveryReview : tx.checkout.pickupReview(store.branchLabel ?? store.name)}
-            payment={effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) + (effectiveIntent === "CARD_ON_DELIVERY" ? ` · ${terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit}` : "") : t.payment.noneAvailable} disabled={locked} onChange={changeStep} /> : null}
-
+          {/*
+            O RESUMO COM O TOTAL fecha a pagina, depois do pagamento (prototipo
+            v6). O id `checkout-contact-title` ficou com ESTE bloco: e nele que
+            os contratos acham os itens e os totais ("a revisao compartilha
+            itens e totais"), e na revisao das etapas ele continua depois de
+            `CheckoutReview`.
+          */}
           <section
-            className="shop-co__block"
+            className="shop-co__block shop-checkout-summary"
             aria-labelledby="checkout-contact-title"
             hidden={cardPage || (steps && currentStep !== 2)}
           >
             <h2 id="checkout-contact-title" className="shop-co__blocktitle">
-              {tx.checkout.identity}
+              {steps ? tx.steps.bill : tx.checkout.reviewTitle}
             </h2>
-            {showContactSummary ? (
-              <div className="shop-co__contact-summary">
-                <span className="shop-co__avatar" aria-hidden="true">{name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "C"}</span>
-                <div>
-                  <strong>{name.trim() || "Sua conta"}</strong>
-                  <p>{phone}</p>
-                </div>
-                <button
-                  type="button"
-                  className="shop-co__contact-edit"
-                  disabled={locked}
-                  onClick={() => {
-                    patchDraft({ contactConfirmed: false });
-                    setContactEditing(true);
-                    requestAnimationFrame(() => phoneRef.current?.focus());
-                  }}
-                >
-                  {t.checkout.alter}
-                </button>
-              </div>
-            ) : null}
-            <div hidden={showContactSummary}>
-              {/* Os dois campos num envelope proprio (Tela 05): empilhados no
-                celular, lado a lado no desktop — o wrapper e quem decide. */}
-              <div className="shop-co__fields">
-                <label className="shop-field">
-                  <span className="shop-field__label">
-                    {t.checkout.phoneLabel}
-                  </span>
-                  <input
-                    ref={phoneRef}
-                    type="tel"
-                    inputMode="tel"
-                    enterKeyHint="next"
-                    autoComplete="tel"
-                    value={phone}
-                    maxLength={16}
-                    disabled={locked || customerAccount !== null}
-                    onChange={(event) =>
-                      setPhone(maskPhone(event.target.value))
-                    }
-                    onBlur={() => setTouched((c) => ({ ...c, phone: true }))}
-                    placeholder="(11) 98765-4321"
-                    aria-invalid={
-                      touched.phone && !phoneValid ? "true" : undefined
-                    }
-                    aria-describedby="phone-help"
-                  />
-                  <span className="shop-field__hint" id="phone-help">
-                    {touched.phone && !phoneValid ? (
-                      <span className="shop-field__error" role="alert">
-                        {t.errors.phone}
-                      </span>
-                    ) : (
-                      t.checkout.phoneHint
-                    )}
-                  </span>
-                </label>
-
-                <label className="shop-field">
-                  <span className="shop-field__label">
-                    {t.checkout.nameLabel}
-                  </span>
-                  <input
-                    ref={nameRef}
-                    type="text"
-                    autoComplete="name"
-                    enterKeyHint="done"
-                    value={name}
-                    maxLength={80}
-                    disabled={locked}
-                    onChange={(event) => setName(event.target.value)}
-                    onBlur={() => setTouched((c) => ({ ...c, name: true }))}
-                    placeholder={t.checkout.namePlaceholder}
-                    aria-invalid={
-                      touched.name && !nameValid ? "true" : undefined
-                    }
-                  />
-                  {touched.name && !nameValid ? (
-                    <span className="shop-field__error" role="alert">
-                      {t.errors.name}
-                    </span>
-                  ) : null}
-                </label>
-              </div>
-
-              <label className="shop-field" hidden={customerAccount !== null}>
-                <span className="shop-co__forget">
-                  <input
-                    type="checkbox"
-                    checked={rememberCustomer}
-                    disabled={locked}
-                    onChange={(event) =>
-                      onRememberCustomer(event.target.checked)
-                    }
-                  />
-                  <span>{t.checkout.rememberData}</span>
-                </span>
-                <span className="shop-field__hint">
-                  {t.checkout.rememberDataHint}
-                </span>
-              </label>
-              <button
-                type="button"
-                className="shop-btn shop-btn--ghost shop-co__contact-confirm"
-                disabled={locked}
-                onClick={() => {
-                  setTouched({ phone: true, name: true });
-                  if (!phoneValid) {
-                    phoneRef.current?.focus();
-                    return;
-                  }
-                  if (!nameValid) {
-                    nameRef.current?.focus();
-                    return;
-                  }
-                  patchDraft({ contactConfirmed: true });
-                  setContactEditing(false);
-                }}
-              >
-                {t.checkout.confirmContact}
-              </button>
-            </div>
+            <div className="shop-checkout-bill">
             <div className="shop-checkout-receipt" aria-label={tx.checkout.reviewTitle}>
               {cart.lines.map((line, index) => <div className="shop-checkout-receipt__line" key={index}><span>{line.quantity}×</span><button type="button" disabled={locked} onClick={() => onEditLine(index)} aria-label={tx.checkout.editItem(line.name)}>{line.name}</button><strong>{money(line.priceCents * line.quantity, store)}</strong></div>)}
             </div>
             {summaryTotals}
+            </div>
           </section>
 
-
-          {store.capabilities.fiscalReceipt ? <section className="shop-co__block" hidden={cardPage || (steps && currentStep !== 2)}>
+          {/*
+            "QUER INCLUIR ALGO?" (etapas v2): cupom, CPF na nota e recado em tres linhas iguais; cada
+            uma abre uma folha com um campo so. Com aviso de cupom na pagina (recusado, conferindo),
+            a linha do cupom sai: quem fala e o aviso, logo acima.
+          */}
+          {steps && currentStep === 2 && !cardPage ? <section className="shop-co__block shop-checkout-extras" aria-labelledby="checkout-extras-title">
+            <h2 id="checkout-extras-title" className="shop-co__blocktitle">{tx.steps.extras}</h2>
+            <div className="shop-checkout-extras__list">
+              {couponBlockVisible && !couponInline ? <ExtraRow icon="ticket" label={tx.steps.coupon} disabled={locked} onOpen={() => setExtraSheet("coupon")}
+                value={couponSelection.kind === "applied" && deliveryQuote?.coupon?.applied ? `${deliveryQuote.coupon.code ?? couponCode}${totals.discountCents > 0 ? ` · −${money(totals.discountCents, store)}` : ""}` : null} /> : null}
+              {store.capabilities.fiscalReceipt ? <ExtraRow icon="copy" label={CHECKOUT_COPY.fiscal} disabled={locked} onOpen={() => setExtraSheet("fiscal")}
+                value={fiscalRecipientTaxId.trim() || null} /> : null}
+              <ExtraRow icon="chat" label={tx.steps.note} disabled={locked} onOpen={() => setExtraSheet("note")} value={note.trim() || null} />
+            </div>
+          </section> : null}
+          {steps && extraSheet === "fiscal" && store.capabilities.fiscalReceipt ? <ExtraSheet title={CHECKOUT_COPY.fiscal}
+            filled={Boolean(fiscalRecipientTaxId.trim())} onClose={() => setExtraSheet(null)}
+            onRemove={() => { patchDraft({ fiscalRecipientTaxId: "" }); setFiscalTried(false); setExtraSheet(null); }}
+            onSave={() => { if (fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId)) { setFiscalTried(true); fiscalRecipientRef.current?.focus(); return; } setFiscalTried(false); setExtraSheet(null); }}>
             <label className="shop-field">
+              <span className="shop-field__label">{tf.optional}</span>
+              <input ref={fiscalRecipientRef} type="text" inputMode="numeric" autoComplete="off" maxLength={18} value={fiscalRecipientTaxId} disabled={locked} placeholder="000.000.000-00" aria-describedby="checkout-fiscal-hint"
+                aria-invalid={fiscalTried && fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId) ? "true" : undefined}
+                onChange={(event) => patchDraft({ fiscalRecipientTaxId: event.target.value })} />
+              {fiscalTried && fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId) ? <span className="shop-field__error" role="alert">{tf.invalid}</span> : null}
+              <span id="checkout-fiscal-hint" className="shop-field__hint">{fulfillment === "DELIVERY" ? tf.deliveryHint : tf.hint}</span>
+            </label>
+          </ExtraSheet> : null}
+          {steps && extraSheet === "note" ? <ExtraSheet title={tx.steps.note} subtitle={t.checkout.noteHint} filled={Boolean(note.trim())}
+            onClose={() => setExtraSheet(null)} onSave={() => setExtraSheet(null)} onRemove={() => { setNote(""); setExtraSheet(null); }}>
+            <label className="shop-field">
+              <span className="shop-field__label">{t.checkout.noteLabel}</span>
+              <textarea ref={noteRef} rows={3} value={note} maxLength={280} disabled={locked} placeholder={t.checkout.notePlaceholder}
+                onChange={(event) => setNote(event.target.value.slice(0, 280))} />
+              <span className="shop-field__hint shop-checkout-extras__count">{note.length}/280</span>
+            </label>
+          </ExtraSheet> : null}
+
+
+          {store.capabilities.fiscalReceipt && !steps ? <details className="shop-co__block shop-co__fold shop-co__fiscal" open={fiscalRecipientTaxId ? true : undefined} hidden={cardPage || (steps && currentStep !== 2)}>
+            <summary>{CHECKOUT_COPY.fiscal} <small>{CHECKOUT_COPY.optional}</small></summary>
+            <label className="shop-field shop-mt-4">
               <span className="shop-field__label">{tf.optional}</span>
               <input ref={fiscalRecipientRef} type="text" autoComplete="off" maxLength={18}
                 value={fiscalRecipientTaxId} disabled={locked}
@@ -2134,8 +2316,8 @@ export function CheckoutScreen({
                 onChange={(event) => patchDraft({ fiscalRecipientTaxId: event.target.value })} />
               <span id="checkout-fiscal-hint" className="shop-field__hint">{fulfillment === "DELIVERY" ? tf.deliveryHint : tf.hint}</span>
             </label>
-          </section> : null}
-          <details
+          </details> : null}
+          {steps ? null : <details
             className="shop-co__block shop-co__optional"
             open={noteOpen}
             hidden={cardPage || (steps && currentStep !== 2)}
@@ -2186,7 +2368,7 @@ export function CheckoutScreen({
               />
               <span className="shop-field__hint">{t.checkout.noteHint}</span>
             </label>
-          </details>
+          </details>}
 
           {/* Compact notice above the final action; details remain available. */}
           <div className="shop-co__privacybox shop-co__privacybox--compact" hidden={cardPage || (steps && currentStep !== 2)}>

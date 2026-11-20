@@ -168,3 +168,13 @@ test('boot fora de /endereco nao mexe em passo nem modalidade', () => {
     );
   }
 });
+
+test('v7: o link curto do convite do meio a meio a dois abre o montador e volta ao mesmo caminho', () => {
+  assert.deepEqual(routeFromPath('/pedir/dom-vitorio/m/7BD2NN3E'), { step: 'builder', param: 'c.7BD2NN3E' });
+  // O WhatsApp as vezes minuscula o link: o codigo volta a caixa alta.
+  assert.deepEqual(routeFromPath('/pedir/dom-vitorio/m/7bd2nn3e/'), { step: 'builder', param: 'c.7BD2NN3E' });
+  assert.equal(pathFor('dom-vitorio', { step: 'builder', param: 'c.7BD2NN3E' }), '/pedir/dom-vitorio/m/7BD2NN3E');
+  // Codigo fora do formato (ou com 0/1/I/O) cai no cardapio, como todo link quebrado.
+  assert.deepEqual(routeFromPath('/pedir/dom-vitorio/m/abc'), { step: 'menu' });
+  assert.deepEqual(routeFromPath('/pedir/dom-vitorio/m/7BD2NN30'), { step: 'menu' });
+});

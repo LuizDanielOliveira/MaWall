@@ -679,3 +679,53 @@ test("c6 (02/10/2026): 'exigir conta' sem porta de entrada que funcione vira vis
   // servidor tambem nao a conta (customerLoginAvailable). Visitante, nas duas pontas.
   assert.equal(storeResponseV1.parse({ ...base, captcha, capabilities: { coupon: false, addressMap: false, customerLogin: true, customerPasswordLogin: false, customerOtpLogin: true } }).requireCustomerAccountBeforePayment, false);
 });
+
+test("loja publica 2.0: preco de antes, selo 'mais pedido' e lojas irmas da filial", () => {
+  const item = {
+    id: "item-1",
+    name: "Calabresa",
+    description: null,
+    imageUrl: null,
+    priceCents: 4_990,
+    available: true,
+    modifierGroups: [],
+  };
+  const menuCom = (patch) => ({ etag: "e", categories: [{ id: "c", name: "Pizzas", items: [{ ...item, ...patch }] }] });
+  // Ausente passa: a loja sobe antes da API.
+  assert.doesNotThrow(() => menuResponseV1.parse(menuCom({})));
+  assert.doesNotThrow(() => menuResponseV1.parse(menuCom({ compareAtCents: 5_990, popular: true })));
+  assert.doesNotThrow(() => menuResponseV1.parse(menuCom({ compareAtCents: null, popular: false })));
+  for (const errado of [{ compareAtCents: "59,90" }, { compareAtCents: -1 }, { compareAtCents: 10.5 }, { popular: "sim" }]) {
+    assert.throws(() => menuResponseV1.parse(menuCom(errado)), JSON.stringify(errado));
+  }
+
+  const store = {
+    name: "Dom Vitório",
+    slug: "dom-vitorio",
+    logoUrl: null,
+    currency: "BRL",
+    locale: "pt-BR",
+    timezone: "America/Sao_Paulo",
+    accentColor: null,
+    prepMinutes: { min: 20, max: 40 },
+    notice: null,
+    minOrderCents: 0,
+    maxChangeCents: 10_000,
+    fulfillment: { pickup: true, delivery: true },
+    capabilities: { coupon: true, addressMap: true },
+  };
+  assert.doesNotThrow(() => storeResponseV1.parse(store));
+  const irma = { name: "Sabor da Pizza", slug: "sabor-da-pizza", logoUrl: null, tagline: "Pizza de verdade", open: true };
+  const parsed = storeResponseV1.parse({ ...store, siblingBrands: [irma] });
+  assert.deepEqual(parsed.siblingBrands, [irma]);
+  // Cosmetico: irma torta some, lista torta vira vazia, a loja nunca cai.
+  const tortas = [
+    { ...irma, slug: "../admin" },
+    { ...irma, open: "sim" },
+    { ...irma, name: "" },
+    { ...irma, logoUrl: 7 },
+    null,
+  ];
+  assert.deepEqual(storeResponseV1.parse({ ...store, siblingBrands: [irma, ...tortas] }).siblingBrands, [irma]);
+  assert.deepEqual(storeResponseV1.parse({ ...store, siblingBrands: "dom-vitorio" }).siblingBrands, []);
+});

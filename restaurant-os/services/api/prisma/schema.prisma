@@ -2069,7 +2069,7 @@ model BranchSettings {
   /// (`SHEET`, o modal de hoje). Em tela larga (>= 62rem) e sempre SHEET.
   publicProductVariant  String @default("PAGE")
   /// Checkout de uma tela (`SINGLE`, o de hoje) ou em etapas (`STEPS`).
-  publicCheckoutVariant String @default("SINGLE")
+  publicCheckoutVariant String @default("STEPS")
 
   /// Mostra a nota da loja ("4,8 · 120 avaliacoes")? Nasce desligado: a nota
   /// so aparece com `publicRatingMinReviews` avaliacoes, para uma loja nova
@@ -4272,6 +4272,10 @@ model Product {
   /// Ordered additional photos; imageUrl remains the cover.
   galleryImageUrls        String[]    @default([])
   priceCents             Int
+  /// PRECO DE ANTES (Loja publica 2.0, 17/11/2026): o "De R$ X" riscado na
+  /// loja. Nulo e o normal (sem promocao). So e publicado quando e MAIOR que o
+  /// preco atual: um valor velho, abaixo do preco de hoje, simplesmente some.
+  compareAtCents         Int?
   /// DEPRECIADO como fonte de custo direta. Continua gravável (é o custo
   /// manual que o dono digita para pratos sem receita), mas NENHUM leitor
   /// pode usá-lo sozinho: a autoridade única é `resolveUnitCogs`

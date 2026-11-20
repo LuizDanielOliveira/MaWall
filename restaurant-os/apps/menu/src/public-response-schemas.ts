@@ -280,6 +280,9 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
       optionalStringArray(item.tags, `${label}.tags`);
       optionalBoolean(item.isNew, `${label}.isNew`);
       nullableString(item.builderKind, `${label}.builderKind`);
+      // Loja publica 2.0: preco de antes e selo "Mais pedido", so se vierem.
+      if (item.compareAtCents != null) moneyCents(item.compareAtCents, `${label}.compareAtCents`);
+      optionalBoolean(item.popular, `${label}.popular`);
       array(item.modifierGroups, `${label}.modifierGroups`).forEach(
         (rawGroup, groupIndex) => {
           const groupLabel = `${label}.modifierGroups[${groupIndex}]`;
@@ -706,6 +709,27 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
      * (`customerLoginAvailable`, store-account-requirement.ts). As duas pontas
      * mudaram juntas para nunca discordarem.
      */
+    /*
+     * LOJA PUBLICA 2.0: as outras lojas da filial. COSMETICO como o ponto
+     * focal da capa: lista torta vira vazia e loja irma torta some, nunca
+     * uma loja fora do ar por causa da folha "N cardapios". O slug passa
+     * pelo mesmo alfabeto dos enderecos, porque vira link.
+     */
+    if (store.siblingBrands !== undefined) {
+      store.siblingBrands = Array.isArray(store.siblingBrands)
+        ? store.siblingBrands.filter((raw: unknown) => {
+            const sibling = raw as JsonRecord | null;
+            return (
+              !!sibling &&
+              typeof sibling.name === "string" && sibling.name.length > 0 &&
+              typeof sibling.slug === "string" && /^[a-z0-9-]{1,80}$/.test(sibling.slug) &&
+              (sibling.logoUrl == null || typeof sibling.logoUrl === "string") &&
+              (sibling.tagline == null || typeof sibling.tagline === "string") &&
+              typeof sibling.open === "boolean"
+            );
+          }).slice(0, 12)
+        : [];
+    }
     const capabilityRow = store.capabilities as { customerLogin?: unknown; customerPasswordLogin?: unknown };
     const captchaRow = store.captcha as { provider?: unknown } | null | undefined;
     if (store.requireCustomerAccountBeforePayment === true && !(capabilityRow.customerLogin === true && capabilityRow.customerPasswordLogin === true && captchaRow?.provider === "turnstile")) {

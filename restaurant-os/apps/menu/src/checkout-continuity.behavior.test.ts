@@ -43,20 +43,25 @@ const { CheckoutScreen } = loadComponent(
   },
 );
 
+// Sem botao "Confirmar" (19/11/2026): com os dois campos validos, SAIR do bloco recolhe os dados no resumo.
+async function leaveContact(root: Element) {
+  const field = root.querySelector('input[autocomplete="name"]')!;
+  await act(async () => {
+    field.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    await new Promise((resolve) => setTimeout(resolve, 320));
+  });
+}
+
 test("conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento", async () => {
   const screen = await mount(CheckoutScreen, {
     ...props,
     customer: { name: "", phone: "" },
   });
   try {
-    await click(screen.element.querySelector(".shop-co__contact-confirm"));
+    await leaveContact(screen.element);
     assert.equal(
       screen.element.querySelector(".shop-co__contact-summary"),
       null,
-    );
-    assert.equal(
-      document.activeElement,
-      screen.element.querySelector('input[type="tel"]'),
     );
     await input(
       screen.element.querySelector('input[type="tel"]'),
@@ -66,7 +71,7 @@ test("conferir dados não esconde campos inválidos e mantém aviso informativo 
       screen.element.querySelector('input[autocomplete="name"]'),
       "Cliente Teste",
     );
-    await click(screen.element.querySelector(".shop-co__contact-confirm"));
+    await leaveContact(screen.element);
     assert.match(
       screen.element.querySelector(".shop-co__contact-summary")!.textContent!,
       /Cliente Teste/,
@@ -311,8 +316,9 @@ test("voltar do endereço preserva forma, troco e observação em memória (sem 
     // controle de "quando" nasce no checkout.
     assert.equal(screen.element.querySelector('input[name="schedule"]'), null);
     assert.equal(screen.element.querySelector('input[type="datetime-local"]'), null);
+    // v7 (19/11/2026): o troco e uma linha so; "Outro valor" (o ultimo radio) abre o campo.
     await click(
-      screen.element.querySelectorAll('input[name="cash-change"]')[1],
+      [...screen.element.querySelectorAll('input[name="cash-change"]')].at(-1),
     );
     await input(
       screen.element.querySelector('.shop-change input[inputmode="decimal"]'),
@@ -320,21 +326,14 @@ test("voltar do endereço preserva forma, troco e observação em memória (sem 
     );
     await click(screen.element.querySelector(".shop-co__alter"));
     await click(screen.element.querySelector("button"));
-    assert.equal(
-      (
-        screen.element.querySelectorAll(
-          'input[name="cash-change"]',
-        )[1] as HTMLInputElement
-      ).checked,
-      true,
+    // Voltando, a resposta "preciso de troco" continua marcada (a nota de R$ 50 ou "Outro valor").
+    assert.ok(
+      [...screen.element.querySelectorAll<HTMLInputElement>('input[name="cash-change"]')].slice(1).some((radio) => radio.checked),
     );
-    assert.equal(
-      (
-        screen.element.querySelector(
-          '.shop-change input[inputmode="decimal"]',
-        ) as HTMLInputElement
-      ).value,
-      "50,00",
+    // Os R$ 50,00 digitados voltam: como nota de um toque marcada (campo fechado) ou no campo.
+    assert.ok(
+      screen.element.querySelector('#change-hint') !== null ||
+        (screen.element.querySelector('.shop-change input[inputmode="decimal"]') as HTMLInputElement | null)?.value === "50,00",
     );
     await click(
       screen.element.querySelector('input[name="payment"][value="PIX_ONLINE"]'),
@@ -413,7 +412,9 @@ test("entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar 
         assert.equal(back.getAttribute("data-checkout-step"), "1");
       }
       assert.equal((screen.element.querySelector('input[name="payment"]:checked') as HTMLInputElement).value, "PIX_ONLINE");
-      assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+      // Por etapas o recado mora numa folha da revisao; o rascunho e quem prova que ele sobreviveu.
+      if (checkout === "SINGLE") assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+      else assert.equal(observedDrafts.at(-1)?.note, "Tocar a campainha");
       assert.equal(observedDrafts.at(-1)?.couponDraft, "BOASVINDAS");
       assert.doesNotMatch(JSON.stringify(observedDrafts), /authenticated-return-fixture|privacyNoticeVersion|cardNumber|securityCode/);
       assert.equal(submitted, 0);
@@ -471,7 +472,7 @@ test("voltar do endereço exige nova escolha de troco se modalidade ou política
     });
     try {
       await click(
-        screen.element.querySelectorAll('input[name="cash-change"]')[1],
+        [...screen.element.querySelectorAll('input[name="cash-change"]')].at(-1),
       );
       await input(
         screen.element.querySelector('.shop-change input[inputmode="decimal"]'),
@@ -499,7 +500,8 @@ test("voltar do endereço exige nova escolha de troco se modalidade ou política
         'input[name="cash-change"]',
       );
       // Sem troco, a pergunta tem UMA resposta (ativa) em vez de uma apagada.
-      assert.equal(choices.length, changed.maxChangeCents === 0 ? 1 : 2);
+      // v7: com troco, "Nao preciso" + as notas de um toque + "Outro valor".
+      assert.ok(changed.maxChangeCents === 0 ? choices.length === 1 : choices.length >= 2);
       assert.equal(choices[0].disabled, false);
       await click(choices[0]);
       await click(screen.element.querySelector('button[type="submit"]'));

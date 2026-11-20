@@ -57,7 +57,10 @@ test('CPF fiscal opcional viaja normalizado; invalido impede o envio', async () 
       onSubmit: async (form: { fiscalRecipientTaxId?: string }) => { sent.push(form); },
     });
     try {
+      // Por etapas o CPF mora numa folha: a linha "CPF na nota" abre o campo.
+      await click([...screen.element.querySelectorAll('.shop-checkout-extras__row')].find((row) => /CPF na nota/.test(row.textContent ?? '')));
       assert.ok(screen.element.querySelector('[aria-describedby="checkout-fiscal-hint"]'));
+      await click(screen.element.querySelector('.shop-sheet__close'));
       await click(screen.element.querySelector('button[type="submit"]'));
       if (expected === null) { assert.equal(sent.length, 0); assert.match(screen.element.textContent ?? '', /Confira o CPF ou CNPJ/); }
       else { assert.equal(sent.length, 1); assert.equal(sent[0].fiscalRecipientTaxId, expected); }
@@ -76,6 +79,27 @@ const { CheckoutScreen: GatedCheckout } = loadComponent(fileURLToPath(new URL(".
   "../api": apiModule, "../api.ts": apiModule,
   "../state/lazy-screens": { CardPaymentForm: GatedCardForm, prefetchCardForm: noop },
   "../components/AccountCardPaymentForm": { AccountCardPaymentForm: GatedCardForm },
+});
+
+test("STEPS: a 1a etapa pede entrega E contato; sem WhatsApp e nome validos nao avanca, e o contato nao aparece nas outras", async () => {
+  const screen = await mount(CheckoutScreen, { ...base, customer: { name: "", phone: "" } });
+  try {
+    const form = () => screen.element.querySelector("form")!;
+    const who = () => screen.element.querySelector(".shop-checkout-who") as HTMLElement;
+    assert.equal(who().hidden, false, "o contato mora na 1a etapa");
+    await click(screen.element.querySelector(".shop-bar button"));
+    assert.equal(form().getAttribute("data-checkout-step"), "0", "sem contato valido, fica na 1a etapa");
+    assert.ok(screen.element.querySelector('.shop-checkout-who [role="alert"]'), "o campo que falta e apontado");
+    await input(screen.element.querySelector('input[type="tel"]'), "11987654321");
+    await input(screen.element.querySelector('input[autocomplete="name"]'), "Cliente Teste");
+    await click(screen.element.querySelector(".shop-bar button"));
+    assert.equal(form().getAttribute("data-checkout-step"), "1");
+    assert.equal(who().hidden, true, "na etapa de pagamento o contato nao aparece");
+    assert.equal(form().getAttribute("data-step-dir"), null, "avancar entra pela direita");
+    await click(screen.element.querySelector(".shop-co__back"));
+    assert.equal(form().getAttribute("data-checkout-step"), "0");
+    assert.equal(form().getAttribute("data-step-dir"), "back", "voltar entra pela esquerda");
+  } finally { await screen.unmount(); }
 });
 
 test("STEPS never submits early and records presentation of the notice without inventing consent", async () => {
@@ -117,7 +141,9 @@ test("the store no longer schedules: no when block, no when row in review, and t
     try {
       const review = screen.element.querySelector('.shop-checkout-review')!;
       assert.equal(review.querySelector('[aria-label="Alterar quando"]'), null);
-      assert.equal(review.querySelectorAll('.shop-checkout-review__row').length, 2);
+      // Entrega, quem recebe e pagamento (19/11/2026: o contato passou para a 1a etapa e ganhou linha na revisao).
+      assert.equal(review.querySelectorAll('.shop-checkout-review__row').length, 3);
+      assert.match(review.textContent ?? '', /Quem recebe/);
       assert.match(review.textContent ?? '', /Pagamento/);
       assert.equal(screen.element.querySelector('.shop-checkout-when, input[name="schedule"], input[type="datetime-local"]'), null);
       await click(screen.element.querySelector('button[type="submit"]'));
