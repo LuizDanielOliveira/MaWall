@@ -2,6 +2,9 @@ export type CaptchaDescriptor = { provider: 'turnstile' | 'recaptcha'; siteKey: 
 type WidgetOptions = {
   sitekey: string; action: 'checkout' | 'customer-login'; theme: 'auto'; size: 'flexible';
   'response-field': false;
+  /** "interaction-only": nada aparece a menos que o Cloudflare exija um toque. */
+  appearance?: 'always' | 'interaction-only';
+  'before-interactive-callback'?: () => void;
   callback: (token: string) => void;
   'error-callback': () => void;
   'expired-callback': () => void;
@@ -16,7 +19,7 @@ declare global { interface Window { turnstile?: Turnstile } }
 const SOURCE = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 let loading: Promise<Turnstile> | null = null;
 
-/** Loaded only by an explicitly submitted checkout, from the fixed provider origin. */
+/** Loaded from the fixed provider origin: by a checkout that is ready to send (state/captcha-warm.ts) or by the submit itself. */
 export function loadTurnstile(): Promise<Turnstile> {
   if (window.turnstile) return Promise.resolve(window.turnstile);
   if (loading) return loading;

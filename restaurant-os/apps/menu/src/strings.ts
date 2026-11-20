@@ -198,7 +198,6 @@ export const t = {
     // pagamento é agora. Uma palavra cada — são marcos, não frases.
     stepBag: "Sacola",
     stepPayment: "Pagamento",
-    confirmContact: "Confirmar meus dados",
     noteOptional: "Adicionar observação · opcional",
     payTitle: "Pagamento",
     // O bloco do endereço no fechamento. O título diz O QUE o bloco guarda e o
@@ -231,7 +230,7 @@ export const t = {
     forgetDataDone: "Pronto. Este aparelho não guarda mais seus dados.",
     forgetDataHint:
       "Apaga nome, telefone, endereço e links de pedidos guardados.",
-    rememberData: "Lembrar meus dados neste aparelho",
+    rememberData: "Lembrar neste aparelho",
     // UMA linha (veredito 28/08): a prosa completa mora no disclosure de
     // privacidade logo abaixo — dizer tudo duas vezes era o card gigante.
     rememberDataHint: "Opcional — sem marcar, nada fica guardado.",

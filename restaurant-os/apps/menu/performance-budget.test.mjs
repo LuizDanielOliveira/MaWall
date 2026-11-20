@@ -330,7 +330,9 @@ const HOME_BASELINE_BROTLI = 81_427;
 // cartao de receber ("Rua tal, 120 · entrega R$ 6,90").
 // +215 B em 19/11 (noite, rodada simples pedida pelo dono): o prazo da casa na ficha "Chega em" da folha de
 // endereco e a limpeza da frase das marcas irmas (sem reticencias) enquanto a API nova nao e publicada.
-const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2413; // = 96.128
+// +77 B em 19/11 (noite, verificacao preparada antes do toque): o envio consulta a prova ja pronta
+// (`state/captcha-taker.ts`) antes de abrir a folha do Cloudflare. O preparo em si mora no pedaco do fechamento.
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2490; // = 96.205
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {

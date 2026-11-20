@@ -43,20 +43,25 @@ const { CheckoutScreen } = loadComponent(
   },
 );
 
+// Sem botao "Confirmar" (19/11/2026): com os dois campos validos, SAIR do bloco recolhe os dados no resumo.
+async function leaveContact(root: Element) {
+  const field = root.querySelector('input[autocomplete="name"]')!;
+  await act(async () => {
+    field.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    await new Promise((resolve) => setTimeout(resolve, 320));
+  });
+}
+
 test("conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento", async () => {
   const screen = await mount(CheckoutScreen, {
     ...props,
     customer: { name: "", phone: "" },
   });
   try {
-    await click(screen.element.querySelector(".shop-co__contact-confirm"));
+    await leaveContact(screen.element);
     assert.equal(
       screen.element.querySelector(".shop-co__contact-summary"),
       null,
-    );
-    assert.equal(
-      document.activeElement,
-      screen.element.querySelector('input[type="tel"]'),
     );
     await input(
       screen.element.querySelector('input[type="tel"]'),
@@ -66,7 +71,7 @@ test("conferir dados não esconde campos inválidos e mantém aviso informativo 
       screen.element.querySelector('input[autocomplete="name"]'),
       "Cliente Teste",
     );
-    await click(screen.element.querySelector(".shop-co__contact-confirm"));
+    await leaveContact(screen.element);
     assert.match(
       screen.element.querySelector(".shop-co__contact-summary")!.textContent!,
       /Cliente Teste/,

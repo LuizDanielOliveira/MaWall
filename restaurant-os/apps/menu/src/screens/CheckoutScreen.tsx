@@ -96,6 +96,7 @@ import { PaymentOverlay } from "../components/PaymentOverlay";
 import { paymentLabelOf } from "../state/online-payment";
 import type { SavedAddress } from "../state/customer";
 import "../shop-checkout-v5.css";
+import { armCaptcha, useCaptchaWarmth } from "../state/captcha-warm";
 import { useCatalogFooter } from "../state/catalog-footer";
 
 const AccountCardPaymentForm = lazy(() => import("../components/AccountCardPaymentForm").then(module => ({ default: module.AccountCardPaymentForm })));
@@ -119,8 +120,13 @@ const CHECKOUT_COPY = {
   who: "Quem vai receber",
   whoPickup: "Quem vai retirar",
   pay: "Como você vai pagar",
-  phone: "WhatsApp com DDD",
-  phoneHint: "Só para avisar sobre este pedido",
+  phone: "WhatsApp",
+  phoneHint: "Só para avisos do pedido",
+  emptyTitle: "Sua sacola está vazia",
+  emptyHint: "Escolha alguma coisa no cardápio para fechar o pedido.",
+  emptyAction: "Ver o cardápio",
+  fiscal: "CPF na nota",
+  optional: "opcional",
   changeCap: (value: string) => `A loja leva troco de até ${value}.`,
   count: (n: number) => `${n} ${n === 1 ? "item" : "itens"}`,
 } as const;
@@ -552,6 +558,7 @@ export function CheckoutScreen({
   const digits = brazilPhoneDigits(phone);
   const phoneValid = isValidPhone(phone);
   const nameValid = customerAccount !== null || name.trim().length >= 2;
+  const contactTouchedAt = useRef(0);
   const showContactSummary =
     (currentDraft.contactConfirmed || !contactEditing) && nameValid && phoneValid;
 
@@ -690,6 +697,22 @@ export function CheckoutScreen({
     totalCents,
   );
   const effectiveIntent = coerceIntent(intent, online);
+  /*
+   * A VERIFICACAO DO CLOUDFLARE E PREPARADA ANTES DO TOQUE (pedido do dono, 19/11/2026). Quando o pedido
+   * fica pronto para enviar, a prova comeca a ser pedida em segundo plano; no toque ela ja esta na mao e
+   * nenhuma folha aparece. Deixou de estar pronto (faltou um dado, a tela fechou), o preparo e desfeito.
+   * Ver `state/captcha-warm.ts`.
+   */
+  const captchaDescriptor = store?.captcha ?? null;
+  const captchaKey = captchaDescriptor ? `${captchaDescriptor.provider}:${captchaDescriptor.siteKey}` : "";
+  const readyToSend = cart.count > 0 && phoneValid && nameValid && addressReady && effectiveIntent !== null && minimum.reached && !maximumBlocked && !submitBlockedByClosed;
+  useEffect(() => {
+    armCaptcha(readyToSend ? captchaDescriptor : null);
+    // `captchaKey` resume o descritor: o objeto muda de identidade a cada leitura da loja.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyToSend, captchaKey]);
+  useEffect(() => () => armCaptcha(null), []);
+  const captchaWarmth = useCaptchaWarmth();
   // m5 (02/10/2026): o perfil de dispositivo do provedor (o `security.js`) nasce
   // AQUI, quando o fechamento abre numa loja que cobra cartao online — e nao
   // mais na Home de todo visitante. Ver `state/device-session.ts`.
@@ -1426,6 +1449,7 @@ export function CheckoutScreen({
             disabled={
               sending || locked || submitBlockedByClosed || cart.count === 0
             }
+            data-busy={sending || transactionState !== "idle" ? "true" : undefined}
           >
             <span className="shop-checkout-cta-label">{transactionState === "recovering"
               ? t.checkout.recoveringOrder
@@ -1462,13 +1486,31 @@ export function CheckoutScreen({
         !maximumBlocked &&
         addressReady &&
         effectiveIntent !== null ? (
-          <p className="shop-bar__secure">
+          <p className="shop-bar__secure" data-guard={captchaKey && readyToSend ? captchaWarmth : undefined}>
             {paymentTimingNote(effectiveIntent, !delivering)}
           </p>
         ) : null}
       </div>
     </div>
   );
+
+  if (cart.count === 0 && !locked && !cardPage) {
+    return (
+      <main id="conteudo-principal" className="shop-co shop-co--v5 shop-co--empty" aria-labelledby="checkout-title">
+        <header className="shop-co__head">
+          <button type="button" className="shop-co__back" onClick={onBack} aria-label={t.checkout.back}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.4 4.8l-7.2 7.2 7.2 7.2" /></svg>
+          </button>
+          <div><h1 id="checkout-title" data-step-title tabIndex={-1}>{CHECKOUT_COPY.emptyTitle}</h1></div>
+        </header>
+        <div className="shop-co__emptybox">
+          <span aria-hidden="true"><Icon name="bag" /></span>
+          <p>{CHECKOUT_COPY.emptyHint}</p>
+          <button type="button" className="shop-btn shop-btn--primary" onClick={onBack}>{CHECKOUT_COPY.emptyAction}</button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <form
@@ -1618,7 +1660,24 @@ export function CheckoutScreen({
                 </button>
               </div>
             ) : null}
-            <div hidden={showContactSummary}>
+            {/*
+              SEM BOTAO "CONFIRMAR" (pedido do dono, 19/11/2026: menos coisa na tela). Com WhatsApp e nome
+              validos, o bloco se recolhe sozinho no resumo quando a pessoa SAI dele; "Alterar" reabre. Um
+              toque dentro do bloco (a caixa "Lembrar", que no iPhone nao recebe foco) nao conta como saida.
+            */}
+            <div
+              hidden={showContactSummary}
+              onPointerDown={() => { contactTouchedAt.current = Date.now(); }}
+              onBlur={(event) => {
+                const box = event.currentTarget;
+                if (locked || !phoneValid || !nameValid || box.contains(event.relatedTarget as Node | null)) return;
+                window.setTimeout(() => {
+                  if (box.contains(document.activeElement) || Date.now() - contactTouchedAt.current < 600) return;
+                  patchDraft({ contactConfirmed: true });
+                  setContactEditing(false);
+                }, 250);
+              }}
+            >
               {/* Os dois campos num envelope proprio (Tela 05): empilhados no
                 celular, lado a lado no desktop — o wrapper e quem decide. */}
               <div className="shop-co__fields">
@@ -1699,26 +1758,6 @@ export function CheckoutScreen({
                   {t.checkout.rememberDataHint}
                 </span>
               </label>
-              <button
-                type="button"
-                className="shop-btn shop-btn--ghost shop-co__contact-confirm"
-                disabled={locked}
-                onClick={() => {
-                  setTouched({ phone: true, name: true });
-                  if (!phoneValid) {
-                    phoneRef.current?.focus();
-                    return;
-                  }
-                  if (!nameValid) {
-                    nameRef.current?.focus();
-                    return;
-                  }
-                  patchDraft({ contactConfirmed: true });
-                  setContactEditing(false);
-                }}
-              >
-                {t.checkout.confirmContact}
-              </button>
             </div>
           </section>
 
@@ -2143,8 +2182,9 @@ export function CheckoutScreen({
           </section>
 
 
-          {store.capabilities.fiscalReceipt ? <section className="shop-co__block" hidden={cardPage || (steps && currentStep !== 2)}>
-            <label className="shop-field">
+          {store.capabilities.fiscalReceipt ? <details className="shop-co__block shop-co__fold shop-co__fiscal" open={fiscalRecipientTaxId ? true : undefined} hidden={cardPage || (steps && currentStep !== 2)}>
+            <summary>{CHECKOUT_COPY.fiscal} <small>{CHECKOUT_COPY.optional}</small></summary>
+            <label className="shop-field shop-mt-4">
               <span className="shop-field__label">{tf.optional}</span>
               <input ref={fiscalRecipientRef} type="text" autoComplete="off" maxLength={18}
                 value={fiscalRecipientTaxId} disabled={locked}
@@ -2152,7 +2192,7 @@ export function CheckoutScreen({
                 onChange={(event) => patchDraft({ fiscalRecipientTaxId: event.target.value })} />
               <span id="checkout-fiscal-hint" className="shop-field__hint">{fulfillment === "DELIVERY" ? tf.deliveryHint : tf.hint}</span>
             </label>
-          </section> : null}
+          </details> : null}
           <details
             className="shop-co__block shop-co__optional"
             open={noteOpen}
