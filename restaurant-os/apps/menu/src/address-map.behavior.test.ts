@@ -388,7 +388,7 @@ test("an approximate house requires explicit review and never claims a confirmed
   });
   try {
     await settleQuote();
-    assert.match(required(app.element, ".shop-resolved").textContent ?? "", /Rua Teste, 31B/);
+    assert.match(required(app.element, ".shop-resolved").textContent ?? "", /Rua Teste,\s31B/);
     const review = [...app.element.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(node => node.parentElement?.textContent?.includes(t.address.approximateReview));
     assert.ok(review);
     review.parentElement!.parentElement!.scrollIntoView = noop;
