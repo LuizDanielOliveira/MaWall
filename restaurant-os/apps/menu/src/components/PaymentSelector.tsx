@@ -74,6 +74,13 @@ export function PaymentSelector({
    * exigência de pré-pagamento desligada, menos o que já está ativo: nenhuma
    * forma é descrita aqui dentro.
    */
+  // Os grupos ("Pague pelo site", "Pague na entrega"): formas vizinhas do mesmo lado ficam juntas.
+  const sets: Array<typeof options> = [];
+  for (const option of options) {
+    const last = sets[sets.length - 1];
+    if (last && last[0].intent.endsWith('_ONLINE') === option.intent.endsWith('_ONLINE')) last.push(option);
+    else sets.push([option]);
+  }
   const unavailable = online.mandatory
     ? paymentCardsFor({ ...online, mandatory: false }, pickup).filter(
         (option) => !options.some((live) => live.intent === option.intent),
@@ -106,7 +113,9 @@ export function PaymentSelector({
       ) : null}
 
       <div className="shop-pay__grid">
-        {options.map((option, index) => {
+        {sets.map((set) => <Fragment key={set[0].intent}>
+          <p className="shop-pay__group">{set[0].intent.endsWith('_ONLINE') ? tx.payment.online : pickup ? tx.payment.pickup : tx.payment.delivery}</p>
+          <div className="shop-pay__set">{set.map((option) => {
           const selected = value === option.intent;
           // Parcelamento ajuda a escolher a forma; os outros detalhes só
           // precisam aparecer depois da escolha, junto dos campos necessários.
@@ -118,8 +127,6 @@ export function PaymentSelector({
           );
           return (
             <Fragment key={option.intent}>
-              {(index === 0 || option.intent.endsWith('_ONLINE') !== options[index - 1].intent.endsWith('_ONLINE')) ?
-                <p className="shop-pay__group">{option.intent.endsWith('_ONLINE') ? tx.payment.online : pickup ? tx.payment.pickup : tx.payment.delivery}</p> : null}
               <label
                 className={[
                   'shop-pay__card',
@@ -149,7 +156,8 @@ export function PaymentSelector({
               ) : null}
             </Fragment>
           );
-        })}
+          })}</div>
+        </Fragment>)}
 
         {/* Indisponível NÃO é interativo: é um `div` sem input, apagado, com o
             motivo em legenda. Um `disabled` clicável-com-cara-de-vivo é a

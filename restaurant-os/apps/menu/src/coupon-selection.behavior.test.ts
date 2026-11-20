@@ -130,7 +130,8 @@ test("422 do envio com motivo: o pedido nao nasceu, a saida fica ao lado do cupo
     onSubmit: async (form: unknown) => { sent.push(form); if (sent.length === 1) throw refusal; } };
   const screen = await mount(CheckoutScreen, props);
   try {
-    assert.match(text(screen.element, ".shop-coupon-chip") ?? "", /BEMVINDO10/);
+    // Etapas v2: o cupom aplicado e uma linha de "Quer incluir algo?" (o chip mora na folha dela).
+    assert.match(text(screen.element, ".shop-checkout-extras__row") ?? "", /BEMVINDO10/);
     assert.match(text(screen.element, ".shop-co__row.is-discount") ?? "", /R\$ 3,00/);
     await click(screen.element.querySelector('button[type="submit"]'));
     assert.equal(sent.length, 1);
@@ -174,7 +175,7 @@ test("aplicado: chip com codigo e valor, e o pedido sai", async () => {
   const screen = await mount(CheckoutScreen, { ...base, couponCode: CODE, deliveryQuote: applied,
     couponSelection: { kind: "applied", code: CODE }, onSubmit: async (form: unknown) => { sent.push(form); } });
   try {
-    assert.match(text(screen.element, ".shop-coupon-chip") ?? "", /BEMVINDO10.*−R\$ 3,00/);
+    assert.match(text(screen.element, ".shop-checkout-extras__row") ?? "", /BEMVINDO10.*−R\$ 3,00/);
     assert.equal(screen.element.querySelector(".shop-coupon-refusal"), null);
     await click(screen.element.querySelector('button[type="submit"]'));
     assert.equal(sent.length, 1);
@@ -257,7 +258,7 @@ test("M2: recusado ou conferindo aparece no passo Pagar; aplicado so na revisao"
     // m5: fora da revisao o rodape e "Continuar" — o "Conferir cupom" fica no cartao.
     assert.ok(screen.element.querySelector(".shop-coupon-refusal__retry"));
     await screen.render({ ...pay, deliveryQuote: applied, couponSelection: { kind: "applied", code: CODE } });
-    assert.equal(block()?.hidden, true, "aplicado continua so na revisao");
+    assert.ok(!block() || block()!.hidden === true, "aplicado continua so na revisao");
   } finally { await screen.unmount(); }
 });
 

@@ -57,7 +57,10 @@ test('CPF fiscal opcional viaja normalizado; invalido impede o envio', async () 
       onSubmit: async (form: { fiscalRecipientTaxId?: string }) => { sent.push(form); },
     });
     try {
+      // Por etapas o CPF mora numa folha: a linha "CPF na nota" abre o campo.
+      await click([...screen.element.querySelectorAll('.shop-checkout-extras__row')].find((row) => /CPF na nota/.test(row.textContent ?? '')));
       assert.ok(screen.element.querySelector('[aria-describedby="checkout-fiscal-hint"]'));
+      await click(screen.element.querySelector('.shop-sheet__close'));
       await click(screen.element.querySelector('button[type="submit"]'));
       if (expected === null) { assert.equal(sent.length, 0); assert.match(screen.element.textContent ?? '', /Confira o CPF ou CNPJ/); }
       else { assert.equal(sent.length, 1); assert.equal(sent[0].fiscalRecipientTaxId, expected); }

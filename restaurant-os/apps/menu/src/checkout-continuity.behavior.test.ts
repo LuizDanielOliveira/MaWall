@@ -412,7 +412,9 @@ test("entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar 
         assert.equal(back.getAttribute("data-checkout-step"), "1");
       }
       assert.equal((screen.element.querySelector('input[name="payment"]:checked') as HTMLInputElement).value, "PIX_ONLINE");
-      assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+      // Por etapas o recado mora numa folha da revisao; o rascunho e quem prova que ele sobreviveu.
+      if (checkout === "SINGLE") assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+      else assert.equal(observedDrafts.at(-1)?.note, "Tocar a campainha");
       assert.equal(observedDrafts.at(-1)?.couponDraft, "BOASVINDAS");
       assert.doesNotMatch(JSON.stringify(observedDrafts), /authenticated-return-fixture|privacyNoticeVersion|cardNumber|securityCode/);
       assert.equal(submitted, 0);

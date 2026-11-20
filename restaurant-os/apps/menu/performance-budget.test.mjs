@@ -307,7 +307,9 @@ const LIMITS = {
   // +29 B em 19/11: disco da pizza menor em telas de ate 340 px (o nome do sabor nao parte no meio).
   // +149 B em 19/11 (noite, pedido do dono): a verificacao do Cloudflare preparada antes do toque
   // (`state/captcha-warm.ts`), o fechamento por etapas reordenado e a sacola vazia do fechamento.
-  storeJs: 241_521,
+  // 20/11/2026: etapas v2, desenho aprovado pelo dono (opcoes de entrega com hora de relogio, revisao em
+  // linhas com icone, "Quer incluir algo?" com folhas de cupom, CPF e recado). Medido: 243.070 B.
+  storeJs: 243_070,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

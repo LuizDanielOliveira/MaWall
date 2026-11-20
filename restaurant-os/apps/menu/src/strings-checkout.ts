@@ -7,7 +7,7 @@ export const tx = {
     // Avaliacao de 19/11/2026: a taxa cotada aparece na propria aba "Entrega", e nao so no resumo.
     etaFee: (min: number, max: number, fee: string) => `${min}–${max} min · ${fee}`,
     step: (current: number) => `Etapa ${current} de 3`,
-    receive: "Entrega", pay: "Pagar", review: "Revisar", contact: "Quem recebe",
+    receive: "Entrega", pay: "Pagamento", review: "Revisão", contact: "Quem recebe",
     continue: "Continuar",
     pickup: (branch: string) => `Balcão ${branch}`,
     route: "Rota", routeLabel: (branch: string) => `Ver rota até ${branch}`,
@@ -48,6 +48,22 @@ export const tx = {
     processingHint: "Aguarde a resposta. Não feche esta página.",
     recovery: "Confira se seu pedido foi recebido",
     openingCard: "Aguarde a abertura dos campos seguros do cartão.",
+  },
+  /*
+   * O FECHAMENTO POR ETAPAS, v2 (desenho aprovado pelo dono em 20/11/2026): pergunta no titulo,
+   * hora de relogio no prazo, o botao diz para onde vai.
+   */
+  steps: {
+    receiveTitle: "Como você quer receber?", pickup: "Retirar na loja", delivery: "Receber em casa",
+    ready: (window: string) => `Pronto ${window}`, arrives: (window: string) => `Chega ${window}`,
+    free: "Grátis", storeAddress: "Endereço da loja", pickupAt: (address: string) => `Retirar em ${address}`,
+    who: "Quem recebe?", whoPickup: "Quem vai retirar?",
+    whyPhone: "O WhatsApp é só para avisar do andamento do pedido.",
+    payTitle: "Como você quer pagar?", reviewTitle: "Está tudo certo?", bill: "Seu pedido",
+    noChange: "Sem troco", changeFor: (value: string) => `Troco para ${value}`,
+    extras: "Quer incluir algo?", coupon: "Cupom", note: "Recado para a loja",
+    add: "Adicionar", change: "Alterar", save: "Salvar", remove: "Remover",
+    toPayment: "Ir para o pagamento", toReview: "Revisar o pedido",
   },
   payment: { online: "Pague pelo site", pickup: "Pague na retirada", delivery: "Pague na entrega",
     terminalKind: "Como vai usar a maquininha?", credit: "Crédito", debit: "Débito" },

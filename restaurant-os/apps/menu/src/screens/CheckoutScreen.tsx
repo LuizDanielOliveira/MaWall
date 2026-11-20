@@ -59,6 +59,9 @@ import type { AddressForm } from "../state/address-form";
 import { FulfillmentPicker } from "./FulfillmentPicker";
 import { SavedAddressChoices } from '../components/SavedAddressChoices';
 import { ADDRESS_COPY, AddressSummary } from '../components/AddressSheet';
+import { CouponPlace, ExtraRow, ExtraSheet } from '../components/CheckoutExtras';
+import { ReceiveChoice } from '../components/ReceiveChoice';
+import { clockWindow } from '../state/clock-window';
 import type { useCart } from "../state/cart";
 import type { CustomerMemory } from "../state/customer";
 import { StoreContact } from "../components/StoreContact";
@@ -126,7 +129,6 @@ const CHECKOUT_COPY = {
   emptyHint: "Escolha alguma coisa no cardápio para fechar o pedido.",
   emptyAction: "Ver o cardápio",
   fiscal: "CPF na nota",
-  bill: "Itens e total",
   optional: "opcional",
   changeCap: (value: string) => `A loja leva troco de até ${value}.`,
   count: (n: number) => `${n} ${n === 1 ? "item" : "itens"}`,
@@ -355,6 +357,25 @@ export function CheckoutScreen({
   const steps = store?.variants?.checkout === "STEPS";
   const accountMissing = accountRequired && !customerAccount;
   const currentStep = checkoutStep ?? localStep;
+  // ETAPAS v2: o relogio do prazo ("Chega 21:10–21:30") anda de minuto em minuto; e a folha aberta
+  // de "Quer incluir algo?" (cupom, CPF na nota, recado), uma por vez.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!steps) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [steps]);
+  const [extraSheet, setExtraSheet] = useState<"coupon" | "fiscal" | "note" | null>(null);
+  const [fiscalTried, setFiscalTried] = useState(false);
+  useEffect(() => {
+    if (!extraSheet) return;
+    const timer = window.setTimeout(() => {
+      const field = extraSheet === "fiscal" ? fiscalRecipientRef.current : extraSheet === "note" ? noteRef.current
+        : document.querySelector<HTMLInputElement>(".shop-sheet .shop-co__coupon input");
+      field?.focus({ preventScroll: true });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [extraSheet]);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   function changeStep(next: CheckoutStep) {
     if (next > 0 && accountRequired && !customerAccount) { onBeforePayment?.(); return; }
@@ -438,7 +459,7 @@ export function CheckoutScreen({
    * Uma vez aberto, fica aberto — fechar depois de uma recusa esconderia o
    * campo com o código que a pessoa ainda está conferindo.
    */
-  const [couponOpen, setCouponOpen] = useState(() => store?.variants?.checkout !== "STEPS");
+  const [couponOpen, setCouponOpen] = useState(true);
   /*
    * O CUPOM QUE NAO VALE NA HORA DE PEDIR (02/10/2026) — duas origens, uma
    * resposta so, AO LADO do cupom e nunca como frase generica no rodape:
@@ -561,7 +582,9 @@ export function CheckoutScreen({
   const phoneValid = isValidPhone(phone);
   const nameValid = customerAccount !== null || name.trim().length >= 2;
   const contactTouchedAt = useRef(0);
-  const showContactSummary =
+  // Por etapas os dois campos ficam sempre a vista (rotulo dentro do campo, visto ao acertar):
+  // o resumo recolhido e so da pagina unica.
+  const showContactSummary = !steps &&
     (currentDraft.contactConfirmed || !contactEditing) && nameValid && phoneValid;
 
   const delivering = fulfillment === "DELIVERY";
@@ -725,6 +748,19 @@ export function CheckoutScreen({
   }, [effectiveIntent, intent]);
 
   const isCash = effectiveIntent === "CASH_ON_DELIVERY";
+  /*
+   * POR ETAPAS, "SEM TROCO" JA VEM MARCADO (desenho aprovado pelo dono em 20/11/2026): e a resposta
+   * da maioria e tira uma pergunta do caminho. Vale UMA vez por escolha de dinheiro: se a politica
+   * de troco muda no meio do pedido e a resposta e apagada, quem responde de novo e a pessoa
+   * (checkout-continuity), nunca este padrao.
+   */
+  const cashDefaulted = useRef(false);
+  useEffect(() => {
+    if (!isCash) { cashDefaulted.current = false; return; }
+    if (!steps || cashDefaulted.current) return;
+    cashDefaulted.current = true;
+    if (needsChange === null) setNeedsChange(false);
+  }, [steps, isCash, needsChange]);
   const maxChangeCents = store ? changeLimitFor(store, fulfillment) : 0;
   useEffect(() => {
     if (!store) return;
@@ -994,7 +1030,7 @@ export function CheckoutScreen({
     if (sending || locked) return;
     if (store?.capabilities.fiscalReceipt && fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId)) {
       onCardPageChange?.(false);
-      if (steps) changeStep(2);
+      if (steps) { changeStep(2); setFiscalTried(true); setExtraSheet("fiscal"); }
       requestAnimationFrame(() => fiscalRecipientRef.current?.focus());
       return setError({ title: tf.invalid });
     }
@@ -1378,7 +1414,7 @@ export function CheckoutScreen({
           </button>
         ) : steps && currentStep < 2 ? (
           <button type="button" className="shop-btn shop-btn--primary" disabled={locked || submitBlockedByClosed || cart.count === 0}
-            onClick={(event) => { event.preventDefault(); advanceStep(); }}>{tx.checkout.continue}<span className="shop-bar__sep" aria-hidden="true">·</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong></button>
+            onClick={(event) => { event.preventDefault(); advanceStep(); }}><span className="shop-checkout-cta-label">{currentStep === 0 ? tx.steps.toPayment : tx.steps.toReview}</span><span className="shop-bar__sep" aria-hidden="true">·</span><strong className="shop-price"><PriceTicker value={formattedTotal} /></strong></button>
         ) : accountMissing ? (
           /*
            * A CONTA EXIGIDA NO VERBO (onda R3, m36): na pagina unica o rodape
@@ -1508,6 +1544,11 @@ export function CheckoutScreen({
     </div>
   );
 
+  // ETAPAS v2: o bloco do cupom so fica NA PAGINA quando tem algo a dizer (recusado, conferindo,
+  // desatualizado, desconto da casa); digitar o codigo e na folha da linha "Cupom".
+  const couponInline = steps && Boolean(couponFailure || couponRefusal || couponSelection.kind === "pending" || couponSelection.kind === "refused"
+    || couponStale || discountNeedsRefresh || couponReview || couponRechecked
+    || (deliveryQuote?.coupon?.applied && couponSelection.kind === "none" && totals.discountCents > 0));
   if (cart.count === 0 && !locked && !cardPage) {
     return (
       <main id="conteudo-principal" className="shop-co shop-co--v5 shop-co--empty" aria-labelledby="checkout-title">
@@ -1600,7 +1641,19 @@ export function CheckoutScreen({
               engole inteiro no scroll-top (sonda de cobertura do gate,
               390x844) — ver shop-rodada2.css. */}
           <section className="shop-co__block shop-co__block--tight shop-checkout-receive" hidden={cardPage || (steps && currentStep !== 0)}>
-            <FulfillmentPicker
+            {steps ? <ReceiveChoice
+              title={tx.steps.receiveTitle}
+              value={fulfillment}
+              available={store?.fulfillment ?? null}
+              disabled={locked}
+              rows={{
+                PICKUP: { label: tx.steps.pickup, detail: tx.steps.ready(clockWindow(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, now, store.locale)), price: tx.steps.free, free: true },
+                DELIVERY: { label: tx.steps.delivery, detail: tx.steps.arrives(clockWindow(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, now, store.locale)),
+                  price: deliveryQuote?.delivery.withinRange ? (deliveryQuote.delivery.feeCents > 0 ? money(deliveryQuote.delivery.feeCents, store) : tx.steps.free) : null,
+                  free: Boolean(deliveryQuote?.delivery.withinRange && deliveryQuote.delivery.feeCents === 0) },
+              }}
+              onChange={onFulfillmentChange}
+            /> : <FulfillmentPicker
               value={fulfillment}
               available={store?.fulfillment ?? null}
               disabled={locked}
@@ -1608,9 +1661,9 @@ export function CheckoutScreen({
               title="Como receber"
               details={{ PICKUP: tx.checkout.etaChoice(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, true), DELIVERY: deliveryQuote?.delivery.withinRange && deliveryQuote.delivery.feeCents > 0 ? tx.checkout.etaFee(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, money(deliveryQuote.delivery.feeCents, store)) : tx.checkout.etaChoice(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, Boolean(deliveryQuote?.delivery.withinRange)) }}
               onChange={onFulfillmentChange}
-            />
+            />}
             {!delivering && store.addressLabel ? <div className="shop-checkout-pickup">
-              <Icon name="pin" /><div><strong>{shortAddress(store.addressLabel)}</strong><p>{tx.checkout.pickupReady(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max)}</p></div>
+              <Icon name="pin" /><div><strong>{shortAddress(store.addressLabel)}</strong><p>{steps ? tx.steps.storeAddress : tx.checkout.pickupReady(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max)}</p></div>
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.location ? `${store.location.latitude},${store.location.longitude}` : store.addressLabel)}`}
                 target="_blank" rel="noreferrer" aria-label={tx.checkout.routeLabel(store.branchLabel ?? store.name)}>{tx.checkout.route}</a>
             </div> : null}
@@ -1636,10 +1689,19 @@ export function CheckoutScreen({
             ) : null}
           </section>
 
-          {steps && currentStep === 2 && !cardPage ? <CheckoutReview
-            contact={[name.trim(), phone].filter(Boolean).join(" · ")}
-            receive={delivering ? tx.checkout.deliveryReview : tx.checkout.pickupReview(store.branchLabel ?? store.name)}
-            payment={effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) + (effectiveIntent === "CARD_ON_DELIVERY" ? ` · ${terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit}` : "") : t.payment.noneAvailable} disabled={locked} onChange={changeStep} /> : null}
+          {steps && currentStep === 2 && !cardPage ? <CheckoutReview rows={[
+            { key: "receive", icon: delivering ? "pin" : "bag", label: tx.checkout.receive, step: 0,
+              title: delivering ? tx.steps.arrives(clockWindow(homeEta(store, "DELIVERY").min, homeEta(store, "DELIVERY").max, now, store.locale))
+                : tx.steps.ready(clockWindow(homeEta(store, "PICKUP").min, homeEta(store, "PICKUP").max, now, store.locale)),
+              detail: delivering
+                ? (deliveryQuote && deliveryForm ? `${deliveryQuote.address.street || deliveryQuote.address.district}, ${deliveryForm.withoutNumber ? "S/N" : deliveryForm.number}` : tx.checkout.deliveryReview)
+                : tx.steps.pickupAt(store.addressLabel ? shortAddress(store.addressLabel) : store.branchLabel ?? store.name) },
+            { key: "contact", icon: "person", label: tx.checkout.contact, step: 0, title: name.trim() || tx.checkout.contact, detail: phone },
+            { key: "payment", icon: effectiveIntent === "PIX_ONLINE" ? "pix" : isCash ? "cash" : "machine", label: t.checkout.stepPayment, step: 1,
+              title: effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) : t.payment.noneAvailable,
+              detail: isCash ? (needsChange && tendered.trim() ? tx.steps.changeFor(tendered.trim()) : tx.steps.noChange)
+                : effectiveIntent === "CARD_ON_DELIVERY" ? (terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit) : undefined },
+          ]} disabled={locked} onChange={changeStep} /> : null}
 
           {/*
             QUEM VAI RECEBER (prototipo v6): o 2o bloco, ANTES do pagamento — e
@@ -1653,7 +1715,7 @@ export function CheckoutScreen({
             hidden={cardPage || (steps && (currentStep !== 0 || accountMissing))}
           >
             <h2 id="checkout-who-title" className="shop-co__blocktitle">
-              {fulfillment === "PICKUP" ? CHECKOUT_COPY.whoPickup : CHECKOUT_COPY.who}
+              {steps ? (fulfillment === "PICKUP" ? tx.steps.whoPickup : tx.steps.who) : fulfillment === "PICKUP" ? CHECKOUT_COPY.whoPickup : CHECKOUT_COPY.who}
             </h2>
             {showContactSummary ? (
               <div className="shop-co__contact-summary">
@@ -1697,7 +1759,7 @@ export function CheckoutScreen({
               {/* Os dois campos num envelope proprio (Tela 05): empilhados no
                 celular, lado a lado no desktop — o wrapper e quem decide. */}
               <div className="shop-co__fields">
-                <label className="shop-field">
+                <label className="shop-field" data-ok={phoneValid ? "true" : undefined}>
                   <span className="shop-field__label">
                     {CHECKOUT_COPY.phone}
                   </span>
@@ -1731,7 +1793,7 @@ export function CheckoutScreen({
                   </span>
                 </label>
 
-                <label className="shop-field">
+                <label className="shop-field" data-ok={nameValid && name.trim() ? "true" : undefined}>
                   <span className="shop-field__label">
                     {t.checkout.nameLabel}
                   </span>
@@ -1758,6 +1820,7 @@ export function CheckoutScreen({
                 </label>
               </div>
 
+              {steps ? <p className="shop-co__whynote">{tx.steps.whyPhone}</p> : null}
               <label className="shop-field" hidden={customerAccount !== null}>
                 <span className="shop-co__forget">
                   <input
@@ -1778,7 +1841,7 @@ export function CheckoutScreen({
           </section>
 
           <section className="shop-co__block shop-checkout-payment" hidden={steps && currentStep !== 1 && !cardPage}>
-            <h2 className="shop-co__blocktitle">{CHECKOUT_COPY.pay}</h2>
+            <h2 className="shop-co__blocktitle">{steps ? tx.steps.payTitle : CHECKOUT_COPY.pay}</h2>
 
             {/*
               CADA FORMA EXPANDE INLINE, sob o próprio card (Onda 3): o troco
@@ -1965,7 +2028,8 @@ export function CheckoutScreen({
             entrega mantêm tokens separados; taxa zero ou endereço vazio nunca
             são usados para inferir suporte.
           */}
-          {couponBlockVisible ? (
+          {couponBlockVisible && (!steps || couponInline || extraSheet === "coupon") ? (
+            <CouponPlace sheet={steps && extraSheet === "coupon"} onClose={() => { setExtraSheet(null); setCouponRefused(false); }}>
             <section className="shop-co__block shop-co__discount" hidden={!couponBlockShown}>
               {deliveryQuote?.coupon?.applied &&
               couponSelection.kind === "none" &&
@@ -2155,6 +2219,7 @@ export function CheckoutScreen({
                         try {
                           const ok = await onApplyCoupon(couponDraft.trim());
                           setCouponRefused(!ok);
+                          if (ok) setExtraSheet(null);
                         } finally {
                           setCouponBusy(false);
                         }
@@ -2174,6 +2239,7 @@ export function CheckoutScreen({
                 </p>
               ) : null}
             </section>
+            </CouponPlace>
           ) : null}
 
           {/*
@@ -2189,16 +2255,56 @@ export function CheckoutScreen({
             hidden={cardPage || (steps && currentStep !== 2)}
           >
             <h2 id="checkout-contact-title" className="shop-co__blocktitle">
-              {steps ? CHECKOUT_COPY.bill : tx.checkout.reviewTitle}
+              {steps ? tx.steps.bill : tx.checkout.reviewTitle}
             </h2>
+            <div className="shop-checkout-bill">
             <div className="shop-checkout-receipt" aria-label={tx.checkout.reviewTitle}>
               {cart.lines.map((line, index) => <div className="shop-checkout-receipt__line" key={index}><span>{line.quantity}×</span><button type="button" disabled={locked} onClick={() => onEditLine(index)} aria-label={tx.checkout.editItem(line.name)}>{line.name}</button><strong>{money(line.priceCents * line.quantity, store)}</strong></div>)}
             </div>
             {summaryTotals}
+            </div>
           </section>
 
+          {/*
+            "QUER INCLUIR ALGO?" (etapas v2): cupom, CPF na nota e recado em tres linhas iguais; cada
+            uma abre uma folha com um campo so. Com aviso de cupom na pagina (recusado, conferindo),
+            a linha do cupom sai: quem fala e o aviso, logo acima.
+          */}
+          {steps && currentStep === 2 && !cardPage ? <section className="shop-co__block shop-checkout-extras" aria-labelledby="checkout-extras-title">
+            <h2 id="checkout-extras-title" className="shop-co__blocktitle">{tx.steps.extras}</h2>
+            <div className="shop-checkout-extras__list">
+              {couponBlockVisible && !couponInline ? <ExtraRow icon="ticket" label={tx.steps.coupon} disabled={locked} onOpen={() => setExtraSheet("coupon")}
+                value={couponSelection.kind === "applied" && deliveryQuote?.coupon?.applied ? `${deliveryQuote.coupon.code ?? couponCode}${totals.discountCents > 0 ? ` · −${money(totals.discountCents, store)}` : ""}` : null} /> : null}
+              {store.capabilities.fiscalReceipt ? <ExtraRow icon="copy" label={CHECKOUT_COPY.fiscal} disabled={locked} onOpen={() => setExtraSheet("fiscal")}
+                value={fiscalRecipientTaxId.trim() || null} /> : null}
+              <ExtraRow icon="chat" label={tx.steps.note} disabled={locked} onOpen={() => setExtraSheet("note")} value={note.trim() || null} />
+            </div>
+          </section> : null}
+          {steps && extraSheet === "fiscal" && store.capabilities.fiscalReceipt ? <ExtraSheet title={CHECKOUT_COPY.fiscal}
+            filled={Boolean(fiscalRecipientTaxId.trim())} onClose={() => setExtraSheet(null)}
+            onRemove={() => { patchDraft({ fiscalRecipientTaxId: "" }); setFiscalTried(false); setExtraSheet(null); }}
+            onSave={() => { if (fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId)) { setFiscalTried(true); fiscalRecipientRef.current?.focus(); return; } setFiscalTried(false); setExtraSheet(null); }}>
+            <label className="shop-field">
+              <span className="shop-field__label">{tf.optional}</span>
+              <input ref={fiscalRecipientRef} type="text" inputMode="numeric" autoComplete="off" maxLength={18} value={fiscalRecipientTaxId} disabled={locked} placeholder="000.000.000-00" aria-describedby="checkout-fiscal-hint"
+                aria-invalid={fiscalTried && fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId) ? "true" : undefined}
+                onChange={(event) => patchDraft({ fiscalRecipientTaxId: event.target.value })} />
+              {fiscalTried && fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId) ? <span className="shop-field__error" role="alert">{tf.invalid}</span> : null}
+              <span id="checkout-fiscal-hint" className="shop-field__hint">{fulfillment === "DELIVERY" ? tf.deliveryHint : tf.hint}</span>
+            </label>
+          </ExtraSheet> : null}
+          {steps && extraSheet === "note" ? <ExtraSheet title={tx.steps.note} subtitle={t.checkout.noteHint} filled={Boolean(note.trim())}
+            onClose={() => setExtraSheet(null)} onSave={() => setExtraSheet(null)} onRemove={() => { setNote(""); setExtraSheet(null); }}>
+            <label className="shop-field">
+              <span className="shop-field__label">{t.checkout.noteLabel}</span>
+              <textarea ref={noteRef} rows={3} value={note} maxLength={280} disabled={locked} placeholder={t.checkout.notePlaceholder}
+                onChange={(event) => setNote(event.target.value.slice(0, 280))} />
+              <span className="shop-field__hint shop-checkout-extras__count">{note.length}/280</span>
+            </label>
+          </ExtraSheet> : null}
 
-          {store.capabilities.fiscalReceipt ? <details className="shop-co__block shop-co__fold shop-co__fiscal" open={fiscalRecipientTaxId ? true : undefined} hidden={cardPage || (steps && currentStep !== 2)}>
+
+          {store.capabilities.fiscalReceipt && !steps ? <details className="shop-co__block shop-co__fold shop-co__fiscal" open={fiscalRecipientTaxId ? true : undefined} hidden={cardPage || (steps && currentStep !== 2)}>
             <summary>{CHECKOUT_COPY.fiscal} <small>{CHECKOUT_COPY.optional}</small></summary>
             <label className="shop-field shop-mt-4">
               <span className="shop-field__label">{tf.optional}</span>
@@ -2209,7 +2315,7 @@ export function CheckoutScreen({
               <span id="checkout-fiscal-hint" className="shop-field__hint">{fulfillment === "DELIVERY" ? tf.deliveryHint : tf.hint}</span>
             </label>
           </details> : null}
-          <details
+          {steps ? null : <details
             className="shop-co__block shop-co__optional"
             open={noteOpen}
             hidden={cardPage || (steps && currentStep !== 2)}
@@ -2260,7 +2366,7 @@ export function CheckoutScreen({
               />
               <span className="shop-field__hint">{t.checkout.noteHint}</span>
             </label>
-          </details>
+          </details>}
 
           {/* Compact notice above the final action; details remain available. */}
           <div className="shop-co__privacybox shop-co__privacybox--compact" hidden={cardPage || (steps && currentStep !== 2)}>
