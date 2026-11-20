@@ -79,6 +79,17 @@
   @keyframes shop-sent-hum { 0%, 100% { translate: 0 0; } 50% { translate: 0 -.0625rem; } }
   @keyframes shop-sent-road { to { background-position-x: -2.25rem; } }
 
+  /* A saida: a tela encolhe ate o cartao da etapa no acompanhamento (as medidas vem do componente). */
+  .shop-order-sent[data-leaving] { pointer-events: none; animation: shop-sent-leave 620ms cubic-bezier(.3, 0, .1, 1) forwards; }
+  .shop-order-sent[data-leaving] .shop-order-sent__ticket { animation: shop-sent-drop 300ms cubic-bezier(.4, 0, 1, 1) forwards; }
+  .shop-order-sent[data-leaving] .shop-order-sent__hero { animation: shop-sent-travel 620ms cubic-bezier(.3, 0, .1, 1) forwards; }
+  .shop-order-sent[data-leaving] :is(.shop-order-sent__burst, .shop-order-sent__rings, .shop-order-sent__steam, .shop-order-sent__road) { opacity: 0; transition: opacity 160ms linear; }
+  .shop-order-sent[data-leaving] .shop-order-sent__hero { overflow: visible; }
+  .shop-order-sent[data-leaving] .shop-order-sent__hero::before { opacity: 0; }
+  @keyframes shop-sent-leave { from { clip-path: inset(0 0 0 0 round 0); } to { clip-path: inset(var(--t) var(--r) var(--b) var(--l) round 1.5rem); background-color: var(--to); } }
+  @keyframes shop-sent-drop { to { transform: translateY(105%); } }
+  @keyframes shop-sent-travel { 0% { transform: none; opacity: 1; } 60% { opacity: 1; } 100% { transform: translateY(var(--dy)) scale(.5); opacity: 0; } }
+
   @keyframes shop-sent-open { from { clip-path: circle(0 at 50% 93%); } to { clip-path: circle(150% at 50% 93%); } }
   @keyframes shop-sent-pop { from { transform: scale(0); } to { transform: scale(1); } }
   @keyframes shop-sent-draw { to { stroke-dashoffset: 0; } }

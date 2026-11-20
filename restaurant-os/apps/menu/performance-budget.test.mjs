@@ -311,7 +311,8 @@ const LIMITS = {
   // linhas com icone, "Quer incluir algo?" com folhas de cupom, CPF e recado) e a comemoracao
   // "Pedido enviado!" na tela de acompanhamento. Medido: 243.610 B. No mesmo dia, as telas de cada
   // etapa (aceito, pronto, saiu, entregue) com o movimento de cada uma. Medido: 244.074 B.
-  storeJs: 244_074,
+  // Acompanhamento no desenho novo e a passagem da tela de momento para o cartao da etapa: 244.417 B.
+  storeJs: 244_417,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
