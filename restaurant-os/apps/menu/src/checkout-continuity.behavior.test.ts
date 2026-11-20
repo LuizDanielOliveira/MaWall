@@ -43,20 +43,25 @@ const { CheckoutScreen } = loadComponent(
   },
 );
 
+// Sem botao "Confirmar" (19/11/2026): com os dois campos validos, SAIR do bloco recolhe os dados no resumo.
+async function leaveContact(root: Element) {
+  const field = root.querySelector('input[autocomplete="name"]')!;
+  await act(async () => {
+    field.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    await new Promise((resolve) => setTimeout(resolve, 320));
+  });
+}
+
 test("conferir dados não esconde campos inválidos e mantém aviso informativo sem fabricar consentimento", async () => {
   const screen = await mount(CheckoutScreen, {
     ...props,
     customer: { name: "", phone: "" },
   });
   try {
-    await click(screen.element.querySelector(".shop-co__contact-confirm"));
+    await leaveContact(screen.element);
     assert.equal(
       screen.element.querySelector(".shop-co__contact-summary"),
       null,
-    );
-    assert.equal(
-      document.activeElement,
-      screen.element.querySelector('input[type="tel"]'),
     );
     await input(
       screen.element.querySelector('input[type="tel"]'),
@@ -66,7 +71,7 @@ test("conferir dados não esconde campos inválidos e mantém aviso informativo 
       screen.element.querySelector('input[autocomplete="name"]'),
       "Cliente Teste",
     );
-    await click(screen.element.querySelector(".shop-co__contact-confirm"));
+    await leaveContact(screen.element);
     assert.match(
       screen.element.querySelector(".shop-co__contact-summary")!.textContent!,
       /Cliente Teste/,
@@ -407,7 +412,9 @@ test("entrar antes de pagar preserva o rascunho e volta ao pagamento sem enviar 
         assert.equal(back.getAttribute("data-checkout-step"), "1");
       }
       assert.equal((screen.element.querySelector('input[name="payment"]:checked') as HTMLInputElement).value, "PIX_ONLINE");
-      assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+      // Por etapas o recado mora numa folha da revisao; o rascunho e quem prova que ele sobreviveu.
+      if (checkout === "SINGLE") assert.equal((screen.element.querySelector("textarea") as HTMLTextAreaElement).value, "Tocar a campainha");
+      else assert.equal(observedDrafts.at(-1)?.note, "Tocar a campainha");
       assert.equal(observedDrafts.at(-1)?.couponDraft, "BOASVINDAS");
       assert.doesNotMatch(JSON.stringify(observedDrafts), /authenticated-return-fixture|privacyNoticeVersion|cardNumber|securityCode/);
       assert.equal(submitted, 0);

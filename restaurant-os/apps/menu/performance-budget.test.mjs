@@ -305,7 +305,12 @@ const LIMITS = {
   // e a contagem de sabores disponiveis na busca do montador.
   // +176 B em 19/11 (montador enxuto, aprovado pelo dono): tamanho e modo numa linha com "Trocar".
   // +29 B em 19/11: disco da pizza menor em telas de ate 340 px (o nome do sabor nao parte no meio).
-  storeJs: 241_372,
+  // +149 B em 19/11 (noite, pedido do dono): a verificacao do Cloudflare preparada antes do toque
+  // (`state/captcha-warm.ts`), o fechamento por etapas reordenado e a sacola vazia do fechamento.
+  // 20/11/2026: etapas v2, desenho aprovado pelo dono (opcoes de entrega com hora de relogio, revisao em
+  // linhas com icone, "Quer incluir algo?" com folhas de cupom, CPF e recado) e a comemoracao
+  // "Pedido enviado!" na tela de acompanhamento. Medido: 243.610 B.
+  storeJs: 243_610,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
@@ -330,7 +335,9 @@ const HOME_BASELINE_BROTLI = 81_427;
 // cartao de receber ("Rua tal, 120 · entrega R$ 6,90").
 // +215 B em 19/11 (noite, rodada simples pedida pelo dono): o prazo da casa na ficha "Chega em" da folha de
 // endereco e a limpeza da frase das marcas irmas (sem reticencias) enquanto a API nova nao e publicada.
-const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2413; // = 96.128
+// +77 B em 19/11 (noite, verificacao preparada antes do toque): o envio consulta a prova ja pronta
+// (`state/captcha-taker.ts`) antes de abrir a folha do Cloudflare. O preparo em si mora no pedaco do fechamento.
+const HOME_ENTRY_CEILING = HOME_BASELINE_BROTLI + 12 * 1024 + 2490; // = 96.205
 
 function filesUnder(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
