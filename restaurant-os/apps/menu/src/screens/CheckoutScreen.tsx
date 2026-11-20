@@ -748,20 +748,22 @@ export function CheckoutScreen({
   }, [effectiveIntent, intent]);
 
   const isCash = effectiveIntent === "CASH_ON_DELIVERY";
-  /*
-   * POR ETAPAS, "SEM TROCO" JA VEM MARCADO (desenho aprovado pelo dono em 20/11/2026): e a resposta
-   * da maioria e tira uma pergunta do caminho. Vale UMA vez por escolha de dinheiro: se a politica
-   * de troco muda no meio do pedido e a resposta e apagada, quem responde de novo e a pessoa
-   * (checkout-continuity), nunca este padrao.
-   */
-  const cashDefaulted = useRef(false);
-  useEffect(() => {
-    if (!isCash) { cashDefaulted.current = false; return; }
-    if (!steps || cashDefaulted.current) return;
-    cashDefaulted.current = true;
-    if (needsChange === null) setNeedsChange(false);
-  }, [steps, isCash, needsChange]);
   const maxChangeCents = store ? changeLimitFor(store, fulfillment) : 0;
+  /*
+   * POR ETAPAS, "NAO PRECISO" JA VEM MARCADO (desenho aprovado pelo dono em 20/11/2026): e a resposta
+   * da maioria e tira uma pergunta do caminho. Tres guardas: so depois de o contexto do troco
+   * assentar (o efeito abaixo apaga a resposta na montagem e a cada troca de modalidade); nunca para
+   * quem PEDIU troco nesta escolha de dinheiro — se a politica muda e a resposta e apagada, quem
+   * responde de novo e a pessoa (checkout-continuity); e nunca na loja sem troco, onde "levo o
+   * valor certinho" e um compromisso que a pessoa precisa assumir.
+   */
+  const askedChange = useRef(false);
+  const changeSettled = currentDraft.cashChangeContext?.fulfillment === fulfillment && currentDraft.cashChangeContext.maxChangeCents === maxChangeCents;
+  useEffect(() => {
+    if (!isCash) { askedChange.current = false; return; }
+    if (needsChange === true) askedChange.current = true;
+    if (steps && changeSettled && needsChange === null && !askedChange.current && maxChangeCents > 0) setNeedsChange(false);
+  }, [steps, isCash, needsChange, changeSettled, maxChangeCents]);
   useEffect(() => {
     if (!store) return;
     // O contexto acompanha o rascunho até a tela de endereço. Remontar com a
@@ -1699,7 +1701,7 @@ export function CheckoutScreen({
             { key: "contact", icon: "person", label: tx.checkout.contact, step: 0, title: name.trim() || tx.checkout.contact, detail: phone },
             { key: "payment", icon: effectiveIntent === "PIX_ONLINE" ? "pix" : isCash ? "cash" : "machine", label: t.checkout.stepPayment, step: 1,
               title: effectiveIntent ? paymentLabelOf(effectiveIntent, !delivering) : t.payment.noneAvailable,
-              detail: isCash ? (needsChange && tendered.trim() ? tx.steps.changeFor(tendered.trim()) : tx.steps.noChange)
+              detail: isCash ? (needsChange && tendered.trim() ? tx.steps.changeFor(tendered.trim()) : needsChange === false ? tx.steps.noChange : undefined)
                 : effectiveIntent === "CARD_ON_DELIVERY" ? (terminalCardKind === "DEBIT" ? tx.payment.debit : tx.payment.credit) : undefined },
           ]} disabled={locked} onChange={changeStep} /> : null}
 

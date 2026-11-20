@@ -1,4 +1,6 @@
 import { PaymentApproved } from '../components/PaymentApproved';
+import { OrderSent } from '../components/OrderSent';
+import { homeEta } from '../state/home-view';
 import { lazy, Suspense } from 'react';
 import { Icon } from '../components/Icon';
 import { StoreContact, hasPublishedPhone } from '../components/StoreContact';
@@ -110,6 +112,23 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   const reviewAvailable = reviewCandidate && (eligibility?.canReview === true || eligibility?.review !== null && eligibility?.review !== undefined);
   const receivingLabel = table ? tracked?.tableLabel ? to.tracking.tableAt(tracked.tableLabel) : to.tracking.tableOrder : view.fulfillment === 'PICKUP' ? store.addressLabel : null;
   const showingApproval = celebratePayment && !approvalDismissed && view.paymentStatus === "PAID" && !failed && step !== "ENTREGUE";
+  /*
+   * "PEDIDO ENVIADO!" (desenho aprovado em 20/11/2026): uma vez, para quem ACABOU de pedir e paga na
+   * entrega ou na retirada (`paymentLabel` so existe na memoria de quem acabou de pedir; link
+   * reaberto nao comemora). A decisao e tomada na montagem e nao muda: se a loja aceitar com a
+   * comemoracao aberta, ela nao some debaixo do dedo.
+   */
+  const sentKey = `shop:order-sent:v1:${view.token}`;
+  const [sentOpen, setSentOpen] = useState(() => {
+    if (celebratePayment || !view.paymentLabel || step !== 'PENDING_REVIEW' || view.awaitingPayment || view.challengeContent || failed || table || !view.fulfillment) return false;
+    try { return window.sessionStorage.getItem(sentKey) !== '1'; } catch { return true; }
+  });
+  function dismissSent() {
+    setSentOpen(false);
+    try { window.sessionStorage.setItem(sentKey, '1'); } catch { /* vale nesta tela */ }
+    requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.shop-order--tracking .shop-order__heading h1')?.focus({ preventScroll: true }));
+  }
+  const covered = showingApproval || sentOpen;
   function dismissApproval() {
     setApprovalDismissed(true);
     requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.shop-order--tracking .shop-order__heading h1')?.focus({ preventScroll: true }));
@@ -119,7 +138,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   // propria tela de "Carregando seu pedido" e volta antes. O ramo `!step` desta
   // tela nunca era alcancado e pagava bytes no JS de todo cliente.
   return <main className="shop shop-order shop-order--tracking shop-order--scroll" id="conteudo-principal" data-screen="tracking" data-footer-flow={footerInFlow ? 'true' : undefined} style={{ '--shop-order-footer-height': `${footerHeight}px` } as CSSProperties}>
-    <div className="shop-order__content" inert={showingApproval} aria-hidden={showingApproval || undefined}>
+    <div className="shop-order__content" inert={covered} aria-hidden={covered || undefined}>
     <OrderHeader title={view.displayCode ? to.common.order(view.displayCode) : t.track.trailSent} subtitle={table ? store.name : `${store.name} · ${view.fulfillment === 'DELIVERY' ? t.fulfillment.delivery : t.fulfillment.pickup}`} onBack={view.onHome}
       badge={badge ? <span className="shop-order__paid"><Icon name="check" />{badge}</span> : null} />
     <OrderFreshness view={view} />
@@ -158,7 +177,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     {view.shareActions}
     {store.capabilities.fiscalReceipt && !table ? <Suspense fallback={null}><OrderFiscalReceipt key={`${view.slug}:${view.token}`} slug={view.slug} token={view.token} online={view.online} /></Suspense> : null}
     </div>
-    <footer ref={footerRef} className="shop-order__footer" inert={showingApproval} aria-hidden={showingApproval || undefined}>
+    <footer ref={footerRef} className="shop-order__footer" inert={covered} aria-hidden={covered || undefined}>
       {/* O CARTAO RECUSADO tem UMA saida grande (revisao de UX da R4, M2): o
           pedido de novo com os itens deste, quando o aparelho os guardou; senao
           o pedido novo do zero, que antes era so o link pequeno de baixo. */}
@@ -167,7 +186,8 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
       {view.canCancel ? <button type="button" className="shop-order__cancel" onClick={view.onOpenCancel}>{to.common.cancel}</button> : null}
       {(failed || step === 'ENTREGUE') && !(refused && !view.onReorder) ? <button type="button" className="shop-order__cancel" disabled={view.newOrderBlocked} onClick={view.onNewOrder}>{to.common.newOrder}</button> : null}
       {view.newOrderBlocked ? <p className="shop-order__warning">{to.common.blocked}</p> : null}
-    </footer>{showingApproval ? <PaymentApproved view={view} onContinue={dismissApproval} /> : <>{view.cancelDialog}<NotificationBanner /></>}
+    </footer>{sentOpen && view.fulfillment ? <OrderSent storeName={store.name} pickup={view.fulfillment === 'PICKUP'} rungs={rungs ?? []} onContinue={dismissSent}
+      minutes={homeEta(store, view.fulfillment)} now={view.serverNowMs ?? Date.now()} locale={store.locale} /> : showingApproval ? <PaymentApproved view={view} onContinue={dismissApproval} /> : <>{view.cancelDialog}<NotificationBanner /></>}
   </main>;
 }
 import { useEffect, useMemo, useRef, useState } from 'react';

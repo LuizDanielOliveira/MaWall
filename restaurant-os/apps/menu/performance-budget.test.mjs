@@ -308,8 +308,9 @@ const LIMITS = {
   // +149 B em 19/11 (noite, pedido do dono): a verificacao do Cloudflare preparada antes do toque
   // (`state/captcha-warm.ts`), o fechamento por etapas reordenado e a sacola vazia do fechamento.
   // 20/11/2026: etapas v2, desenho aprovado pelo dono (opcoes de entrega com hora de relogio, revisao em
-  // linhas com icone, "Quer incluir algo?" com folhas de cupom, CPF e recado). Medido: 243.070 B.
-  storeJs: 243_070,
+  // linhas com icone, "Quer incluir algo?" com folhas de cupom, CPF e recado) e a comemoracao
+  // "Pedido enviado!" na tela de acompanhamento. Medido: 243.610 B.
+  storeJs: 243_610,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
