@@ -309,8 +309,9 @@ const LIMITS = {
   // (`state/captcha-warm.ts`), o fechamento por etapas reordenado e a sacola vazia do fechamento.
   // 20/11/2026: etapas v2, desenho aprovado pelo dono (opcoes de entrega com hora de relogio, revisao em
   // linhas com icone, "Quer incluir algo?" com folhas de cupom, CPF e recado) e a comemoracao
-  // "Pedido enviado!" na tela de acompanhamento. Medido: 243.610 B.
-  storeJs: 243_610,
+  // "Pedido enviado!" na tela de acompanhamento. Medido: 243.610 B. No mesmo dia, as telas de cada
+  // etapa (aceito, pronto, saiu, entregue) com o movimento de cada uma. Medido: 244.074 B.
+  storeJs: 244_074,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

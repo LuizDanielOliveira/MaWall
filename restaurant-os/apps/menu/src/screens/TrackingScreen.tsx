@@ -1,5 +1,5 @@
 import { PaymentApproved } from '../components/PaymentApproved';
-import { OrderSent } from '../components/OrderSent';
+import { OrderSent, sentWhen, type OrderMoment } from '../components/OrderSent';
 import { homeEta } from '../state/home-view';
 import { lazy, Suspense } from 'react';
 import { Icon } from '../components/Icon';
@@ -55,6 +55,18 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   const dismissNudge = () => { setNudgeDismissed(true); try { window.localStorage.setItem(nudgeKey, '1'); } catch { /* vale nesta aba */ } };
   const { footerRef, footerInFlow, footerHeight } = useCatalogFooter();
   const observed = useRef<{ last: JourneyStep | null; seen: Set<string> }>({ last: null, seen: new Set() });
+  /*
+   * O MOMENTO NA TELA (20/11/2026). "Pedido enviado!" uma vez, para quem ACABOU de pedir e paga na
+   * entrega ou na retirada (`paymentLabel` so existe na memoria de quem acabou de pedir; link
+   * reaberto nao comemora). Os outros (aceito, pronto, saiu, entregue) acendem quando a etapa muda
+   * COM A TELA ABERTA: o acompanhamento se atualiza sozinho e o efeito abaixo ve a mudanca. Abrir a
+   * pagina num pedido que ja andou nao comemora nada: a primeira leitura e a pagina, nao um evento.
+   */
+  const sentKey = `shop:order-sent:v1:${view.token}`;
+  const [moment, setMoment] = useState<OrderMoment | null>(() => {
+    if (celebratePayment || !view.paymentLabel || view.step !== 'PENDING_REVIEW' || view.awaitingPayment || view.challengeContent || view.refused || view.tracked?.serviceMode === 'TABLE' || !view.fulfillment) return null;
+    try { return window.sessionStorage.getItem(sentKey) !== '1' ? 'sent' : null; } catch { return 'sent'; }
+  });
   const [eligibility, setEligibility] = useState<ReviewEligibility | null>(null);
   const [reviewReadFailed, setReviewReadFailed] = useState(false);
   const [reviewReadTick, setReviewReadTick] = useState(0);
@@ -89,6 +101,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     observed.current.last = incoming;
     if (observed.current.seen.has(stage)) return;
     observed.current.seen.add(stage);
+    if (!failed && !table) setMoment(stage === 'preparing' ? 'preparing' : stage === 'ready' ? 'ready' : stage === 'SAIU_PARA_ENTREGA' ? 'out' : stage === 'ENTREGUE' ? 'done' : null);
     // Desfecho ruim: o corpo inteiro ja esta no cartao do desfecho; o aviso
     // diz o titulo e aponta para ele (no maximo 2 linhas, R5/A1).
     notify(title, failed ? to.tracking.endedNotice : view.body);
@@ -112,23 +125,13 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
   const reviewAvailable = reviewCandidate && (eligibility?.canReview === true || eligibility?.review !== null && eligibility?.review !== undefined);
   const receivingLabel = table ? tracked?.tableLabel ? to.tracking.tableAt(tracked.tableLabel) : to.tracking.tableOrder : view.fulfillment === 'PICKUP' ? store.addressLabel : null;
   const showingApproval = celebratePayment && !approvalDismissed && view.paymentStatus === "PAID" && !failed && step !== "ENTREGUE";
-  /*
-   * "PEDIDO ENVIADO!" (desenho aprovado em 20/11/2026): uma vez, para quem ACABOU de pedir e paga na
-   * entrega ou na retirada (`paymentLabel` so existe na memoria de quem acabou de pedir; link
-   * reaberto nao comemora). A decisao e tomada na montagem e nao muda: se a loja aceitar com a
-   * comemoracao aberta, ela nao some debaixo do dedo.
-   */
-  const sentKey = `shop:order-sent:v1:${view.token}`;
-  const [sentOpen, setSentOpen] = useState(() => {
-    if (celebratePayment || !view.paymentLabel || step !== 'PENDING_REVIEW' || view.awaitingPayment || view.challengeContent || failed || table || !view.fulfillment) return false;
-    try { return window.sessionStorage.getItem(sentKey) !== '1'; } catch { return true; }
-  });
-  function dismissSent() {
-    setSentOpen(false);
-    try { window.sessionStorage.setItem(sentKey, '1'); } catch { /* vale nesta tela */ }
+  function dismissMoment() {
+    if (moment === 'sent') { try { window.sessionStorage.setItem(sentKey, '1'); } catch { /* vale nesta tela */ } }
+    setMoment(null);
     requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.shop-order--tracking .shop-order__heading h1')?.focus({ preventScroll: true }));
   }
-  const covered = showingApproval || sentOpen;
+  const showingMoment = moment !== null && !showingApproval && Boolean(view.fulfillment);
+  const covered = showingApproval || showingMoment;
   function dismissApproval() {
     setApprovalDismissed(true);
     requestAnimationFrame(() => document.querySelector<HTMLHeadingElement>('.shop-order--tracking .shop-order__heading h1')?.focus({ preventScroll: true }));
@@ -186,8 +189,9 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
       {view.canCancel ? <button type="button" className="shop-order__cancel" onClick={view.onOpenCancel}>{to.common.cancel}</button> : null}
       {(failed || step === 'ENTREGUE') && !(refused && !view.onReorder) ? <button type="button" className="shop-order__cancel" disabled={view.newOrderBlocked} onClick={view.onNewOrder}>{to.common.newOrder}</button> : null}
       {view.newOrderBlocked ? <p className="shop-order__warning">{to.common.blocked}</p> : null}
-    </footer>{sentOpen && view.fulfillment ? <OrderSent storeName={store.name} pickup={view.fulfillment === 'PICKUP'} rungs={rungs ?? []} onContinue={dismissSent}
-      minutes={homeEta(store, view.fulfillment)} now={view.serverNowMs ?? Date.now()} locale={store.locale} /> : showingApproval ? <PaymentApproved view={view} onContinue={dismissApproval} /> : <>{view.cancelDialog}<NotificationBanner /></>}
+    </footer>{showingMoment && moment && view.fulfillment ? <>{/* O aviso de mudanca de etapa continua existindo sob o momento: ele fica na tela depois que o momento fecha sozinho. */}<NotificationBanner /><OrderSent key={moment} kind={moment} storeName={store.name} pickup={view.fulfillment === 'PICKUP'} rungs={rungs ?? []} onContinue={dismissMoment}
+      when={moment === 'sent' ? sentWhen(view.fulfillment === 'PICKUP', homeEta(store, view.fulfillment), view.serverNowMs ?? Date.now(), store.locale)
+        : eta?.hero && step !== 'ENTREGUE' ? { label: eta.kicker || title, value: eta.hero, note: eta.hint } : null} /></> : showingApproval ? <PaymentApproved view={view} onContinue={dismissApproval} /> : <>{view.cancelDialog}<NotificationBanner /></>}
   </main>;
 }
 import { useEffect, useMemo, useRef, useState } from 'react';
