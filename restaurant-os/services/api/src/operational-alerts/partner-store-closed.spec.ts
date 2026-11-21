@@ -3,6 +3,7 @@ import { AlertsEngineService } from './alerts-engine.service';
 import { PARTNER_STORE_CLOSED } from './alert.constants';
 import { OperationalAlertsService } from './operational-alerts.service';
 import {
+  PARTNER_STORE_OPEN_GRACE_MS,
   partnerStoreReader,
   registerPartnerStoreReader,
   unregisterPartnerStoreReader,
@@ -21,15 +22,22 @@ import {
  * chamada direta, e o leitor do parceiro e o registro de processo de verdade
  * com uma funcao de teste dentro.
  *
- * Relogio fixo: sexta-feira 20/11/2026, 12:00 em Sao Paulo (15:00 UTC), com a
- * filial aberta das 11:00 as 23:00 na sexta.
+ * Relogio fixo: sexta-feira 20/11/2026 em Sao Paulo, com a filial aberta das
+ * 11:00 as 23:00 na sexta. A leitura falsa do parceiro sai, por padrao, no
+ * instante do proprio ciclo (`fetchedAt`), entao dois ciclos sao duas
+ * leituras distintas.
  */
 
 type Row = Record<string, unknown>;
 
-const NOON = new Date('2026-11-20T15:00:00.000Z');
+/** Um instante de sexta 20/11/2026 no relogio de Sao Paulo. */
+const sp = (time: string) => new Date(`2026-11-20T${time}-03:00`);
+const NOON = sp('12:00:00');
 /** Sabado 02:00 em Sao Paulo: fora do horario. */
 const NIGHT = new Date('2026-11-21T05:00:00.000Z');
+const MINUTE = 60_000;
+const later = (at: Date, minutes: number) =>
+  new Date(at.getTime() + minutes * MINUTE);
 const ctx = { tenantId: 'tenant-1', branchId: 'branch-1' };
 
 const DOM = { id: 'brand-dom', name: 'Dom Vitório', isActive: true };
@@ -50,6 +58,9 @@ const DOM_IFOOD: Connection = {
   brandId: DOM.id,
   status: 'ACTIVE',
 };
+
+/** O instante do ciclo em curso: a leitura falsa "sai do parceiro" nele. */
+let cycleNow = NOON;
 
 function matches(row: Row, where: Row): boolean {
   return Object.entries(where).every(([key, expected]) => {
@@ -127,6 +138,9 @@ function build(
       findFirst: jest.fn((args: { where: Row }) =>
         Promise.resolve(alerts.find((row) => matches(row, args.where)) ?? null),
       ),
+      findMany: jest.fn((args: { where: Row }) =>
+        Promise.resolve(alerts.filter((row) => matches(row, args.where))),
+      ),
       create: jest.fn((args: { data: Row }) => {
         sequence += 1;
         const row = { id: `alert-${sequence}`, ...args.data };
@@ -180,23 +194,32 @@ function build(
       'withBranchScanEffect',
     )
     .mockImplementation((_claim, op) => op(db));
-  const cycle = (now: Date = NOON) =>
-    (
-      engine as unknown as {
-        checkPartnerStoreClosed: (
-          ctx: unknown,
-          now: Date,
-          claim: unknown,
-        ) => Promise<void>;
-      }
-    )
-      // A cerca carrega o escopo da filial: e dela que o fechamento le tenant e filial.
-      .checkPartnerStoreClosed(ctx, now, { ...ctx });
+  const cycle = (now: Date = NOON) => {
+    cycleNow = now;
+    return (
+      (
+        engine as unknown as {
+          checkPartnerStoreClosed: (
+            ctx: unknown,
+            now: Date,
+            claim: unknown,
+          ) => Promise<void>;
+        }
+      )
+        // A cerca carrega o escopo da filial: e dela que o fechamento le tenant e filial.
+        .checkPartnerStoreClosed(ctx, now, { ...ctx })
+    );
+  };
+  /** Dois ciclos seguidos, um minuto entre eles: duas leituras distintas. */
+  const confirm = async (now: Date = NOON) => {
+    await cycle(now);
+    await cycle(later(now, 1));
+  };
   const open = () =>
     alerts.filter(
       (row) => row.type === PARTNER_STORE_CLOSED && row.status !== 'RESOLVED',
     );
-  return { cycle, alerts, open, db, delivery };
+  return { cycle, confirm, alerts, open, db, delivery };
 }
 
 /** O parceiro, visto pelo vigia: uma resposta por `publicId`. */
@@ -213,6 +236,8 @@ function partner(states: Record<string, Partial<PartnerStoreReading>>) {
         reason: null,
         pausedUntil: null,
         pausedByUs: false,
+        fetchedAt: cycleNow.getTime(),
+        closedByPartnerHours: false,
         ...states[publicId],
       })),
     );
@@ -225,15 +250,16 @@ function partner(states: Record<string, Partial<PartnerStoreReading>>) {
 afterEach(() => {
   const registered = partnerStoreReader();
   if (registered) unregisterPartnerStoreReader(registered);
+  cycleNow = NOON;
 });
 
 describe('alerta de loja do parceiro fechada no horario de abrir', () => {
-  it('fechada dentro do horario: abre CRITICAL com a marca no titulo, o motivo do parceiro e a conexao como entidade', async () => {
+  it('fechada dentro do horario em duas leituras: abre CRITICAL com a marca no titulo, o motivo do parceiro e a conexao como entidade', async () => {
     const h = build();
     partner({
       'pub-dom-if': { state: 'CLOSED', reason: 'Fora da área de entrega' },
     });
-    await h.cycle();
+    await h.confirm();
 
     expect(h.open()).toHaveLength(1);
     const alert = h.open()[0];
@@ -263,17 +289,151 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
     );
   });
 
-  it('fora do horario nao abre, e o alerta aberto de dia fecha a noite (o defeito seria avisar loja fechada pelo proprio horario)', async () => {
+  it('fora do horario nao abre nem pergunta ao parceiro, e o alerta aberto de dia fecha a noite (defeito 1a)', async () => {
     const h = build();
-    partner({ 'pub-dom-if': { state: 'CLOSED' } });
-    await h.cycle(NIGHT);
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await h.confirm(NIGHT);
     expect(h.alerts).toHaveLength(0);
+    // Fora do horario nao sai chamada nenhuma ao parceiro.
+    expect(p.asked).toHaveLength(0);
 
-    await h.cycle(NOON);
+    await h.confirm(NOON);
     expect(h.open()).toHaveLength(1);
     await h.cycle(NIGHT);
     expect(h.open()).toHaveLength(0);
     expect(h.alerts[0].status).toBe('RESOLVED');
+  });
+
+  it('na hora de abrir, a leitura CLOSED de antes da abertura ainda no cache nao abre aviso; nem a da carencia (defeito 1a/1b)', async () => {
+    const h = build();
+    // A leitura das 10:56 (certa: fora do horario) que o cache do vigia ainda
+    // devolveria nos minutos seguintes.
+    const p = partner({
+      'pub-dom-if': { state: 'CLOSED', fetchedAt: sp('10:56:00').getTime() },
+    });
+
+    // 11:00:30 e 11:09:00: dentro da carencia, o parceiro nem e perguntado.
+    await h.cycle(sp('11:00:30'));
+    await h.cycle(sp('11:09:00'));
+    expect(p.asked).toHaveLength(0);
+    expect(h.alerts).toHaveLength(0);
+
+    // 11:10:30 e 11:11:30: perguntado, mas a leitura e de 10:56, antes do fim
+    // da carencia — "nao sei ainda", e nao vira aviso por mais ciclos que passem.
+    await h.cycle(sp('11:10:30'));
+    await h.cycle(sp('11:11:30'));
+    expect(p.asked).toHaveLength(2);
+    expect(h.alerts).toHaveLength(0);
+    // Mas a loja fica em suspeita: o vigia e pedido para reler ja no ciclo seguinte.
+    expect(p.asked[1].recheckPublicIds).toEqual(['pub-dom-if']);
+
+    // Uma leitura de 11:09 (ainda dentro da carencia) tambem nao conta.
+    p.states['pub-dom-if'] = {
+      state: 'CLOSED',
+      fetchedAt: sp('11:09:00').getTime(),
+    };
+    await h.cycle(sp('11:12:30'));
+    await h.cycle(sp('11:13:30'));
+    expect(h.alerts).toHaveLength(0);
+
+    // Leituras novas, de depois da carencia: a primeira poe em suspeita, a
+    // segunda (outro instante no parceiro) confirma.
+    p.states['pub-dom-if'] = { state: 'CLOSED' };
+    await h.cycle(sp('11:14:30'));
+    expect(h.alerts).toHaveLength(0);
+    await h.cycle(sp('11:15:30'));
+    expect(h.open()).toHaveLength(1);
+  });
+
+  it('a carencia vale da abertura do horario: aberta ha 9 min nao e cobrada, ha 10 e (defeito 1a)', async () => {
+    const h = build();
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await h.cycle(
+      new Date(sp('11:00:00').getTime() + PARTNER_STORE_OPEN_GRACE_MS - 1),
+    );
+    expect(p.asked).toHaveLength(0);
+    await h.cycle(
+      new Date(sp('11:00:00').getTime() + PARTNER_STORE_OPEN_GRACE_MS),
+    );
+    expect(p.asked).toHaveLength(1);
+  });
+
+  it('uma leitura fechada so poe em suspeita: sem aviso, e o vigia e pedido para reler no ciclo seguinte (defeito 1c)', async () => {
+    const h = build();
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await h.cycle(NOON);
+    expect(h.alerts).toHaveLength(0);
+    expect(h.delivery.entregar).not.toHaveBeenCalled();
+    expect(p.asked[0].recheckPublicIds).toEqual([]);
+
+    await h.cycle(later(NOON, 1));
+    expect(p.asked[1].recheckPublicIds).toEqual(['pub-dom-if']);
+    expect(h.open()).toHaveLength(1);
+
+    // Com o aviso aberto, a loja nao esta mais em suspeita: volta aos 5 min.
+    await h.cycle(later(NOON, 2));
+    expect(p.asked[2].recheckPublicIds).toEqual([]);
+    expect(h.open()).toHaveLength(1);
+  });
+
+  it('a MESMA leitura do parceiro em dois ciclos (o cache devolveu a mesma) nao confirma (defeito 1c)', async () => {
+    const h = build();
+    const p = partner({
+      'pub-dom-if': { state: 'CLOSED', fetchedAt: NOON.getTime() },
+    });
+    await h.cycle(NOON);
+    await h.cycle(later(NOON, 1));
+    await h.cycle(later(NOON, 2));
+    expect(h.alerts).toHaveLength(0);
+
+    p.states['pub-dom-if'] = {
+      state: 'CLOSED',
+      fetchedAt: later(NOON, 3).getTime(),
+    };
+    await h.cycle(later(NOON, 3));
+    expect(h.open()).toHaveLength(1);
+  });
+
+  it('fechada, aberta, fechada: a aberta no meio zera a suspeita e a fechada seguinte nao confirma sozinha (defeito 1c)', async () => {
+    const h = build();
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await h.cycle(NOON);
+    p.states['pub-dom-if'] = { state: 'OPEN' };
+    await h.cycle(later(NOON, 1));
+    p.states['pub-dom-if'] = { state: 'CLOSED' };
+    await h.cycle(later(NOON, 2));
+    expect(h.alerts).toHaveLength(0);
+    await h.cycle(later(NOON, 3));
+    expect(h.open()).toHaveLength(1);
+  });
+
+  it('aviso ja aberto continua aberto com uma leitura fechada so, inclusive de outro tipo (pausa de fora)', async () => {
+    const h = build();
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await h.confirm();
+    expect(h.open()).toHaveLength(1);
+    p.states['pub-dom-if'] = { state: 'PAUSED', pausedByUs: false };
+    await h.cycle(later(NOON, 2));
+    expect(h.open()).toHaveLength(1);
+    expect(h.open()[0].title).toBe('iFood da Dom Vitório está em pausa');
+    expect(h.db.operationalAlert.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('fechada SO pelo horario do proprio parceiro nao abre, e o aviso aberto fecha (defeito 2)', async () => {
+    const h = build();
+    const p = partner({
+      'pub-dom-if': { state: 'CLOSED', closedByPartnerHours: true },
+    });
+    await h.confirm();
+    await h.cycle(later(NOON, 2));
+    expect(h.alerts).toHaveLength(0);
+
+    p.states['pub-dom-if'] = { state: 'CLOSED' };
+    await h.confirm(later(NOON, 3));
+    expect(h.open()).toHaveLength(1);
+    p.states['pub-dom-if'] = { state: 'CLOSED', closedByPartnerHours: true };
+    await h.cycle(later(NOON, 5));
+    expect(h.open()).toHaveLength(0);
   });
 
   it('pausada pelo MaWall nao abre (pausa do dono nao e problema)', async () => {
@@ -286,22 +446,22 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
         pausedUntil: '2026-11-20T16:00:00.000Z',
       },
     });
-    await h.cycle();
+    await h.confirm();
     expect(h.alerts).toHaveLength(0);
   });
 
-  it('pausa nossa da marca na loja (ou marca desligada) tira a obrigacao de estar aberta: CLOSED no parceiro nao abre', async () => {
+  it('pausa nossa da marca na loja (ou marca desligada) tira a obrigacao de estar aberta: CLOSED no parceiro nao abre nem e perguntado', async () => {
     const paused = build({
       brands: [
         { ...DOM, publicPausedUntil: new Date('2026-11-20T16:00:00.000Z') },
       ],
     });
-    partner({ 'pub-dom-if': { state: 'CLOSED' } });
-    await paused.cycle();
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await paused.confirm();
     expect(paused.alerts).toHaveLength(0);
 
     const off = build({ brands: [{ ...DOM, isActive: false }] });
-    await off.cycle();
+    await off.confirm();
     expect(off.alerts).toHaveLength(0);
 
     const branch = build({
@@ -309,8 +469,9 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
         publicStorePausedUntil: new Date('2026-11-20T16:00:00.000Z'),
       },
     });
-    await branch.cycle();
+    await branch.confirm();
     expect(branch.alerts).toHaveLength(0);
+    expect(p.asked).toHaveLength(0);
   });
 
   it('pausada por fora (app do parceiro) abre CRITICAL com "esta em pausa" e a hora local do fim', async () => {
@@ -323,7 +484,7 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
         pausedUntil: '2026-11-20T16:30:00.000Z',
       },
     });
-    await h.cycle();
+    await h.confirm();
     const alert = h.open()[0];
     expect(alert.severity).toBe('CRITICAL');
     expect(alert.title).toBe('iFood da Dom Vitório está em pausa');
@@ -335,32 +496,45 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
     );
   });
 
-  it('UNKNOWN nao abre e nao fecha o alerta ja aberto (nao saber nao e reabrir)', async () => {
+  it('UNKNOWN dentro do horario nao abre e nao fecha o alerta ja aberto (nao saber nao e reabrir)', async () => {
     const h = build();
     const p = partner({
       'pub-dom-if': { state: 'UNKNOWN', reason: 'IFOOD_FORBIDDEN' },
     });
-    await h.cycle();
+    await h.cycle(NOON);
     expect(h.alerts).toHaveLength(0);
 
     p.states['pub-dom-if'] = { state: 'CLOSED' };
-    await h.cycle();
+    await h.confirm(later(NOON, 1));
     expect(h.open()).toHaveLength(1);
 
     p.states['pub-dom-if'] = { state: 'UNKNOWN', reason: 'WATCH_BACKOFF' };
-    await h.cycle();
+    await h.cycle(later(NOON, 3));
     expect(h.open()).toHaveLength(1);
     expect(h.open()[0].status).toBe('OPEN');
+  });
+
+  it('UNKNOWN para sempre (grant revogado) nao prende o aviso fora do horario: a noite ele fecha (defeito 6)', async () => {
+    const h = build();
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await h.confirm();
+    expect(h.open()).toHaveLength(1);
+
+    p.states['pub-dom-if'] = { state: 'UNKNOWN', reason: 'IFOOD_AUTH_FAILED' };
+    await h.cycle(later(NOON, 2));
+    expect(h.open()).toHaveLength(1);
+    await h.cycle(NIGHT);
+    expect(h.open()).toHaveLength(0);
   });
 
   it('reaberta: o alerta fecha no ciclo seguinte', async () => {
     const h = build();
     const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
-    await h.cycle();
+    await h.confirm();
     expect(h.open()).toHaveLength(1);
 
     p.states['pub-dom-if'] = { state: 'OPEN' };
-    await h.cycle();
+    await h.cycle(later(NOON, 2));
     expect(h.open()).toHaveLength(0);
     expect(h.alerts[0]).toEqual(
       expect.objectContaining({ status: 'RESOLVED', autoResolved: true }),
@@ -383,7 +557,7 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
       'pub-dom-if': { state: 'CLOSED' },
       'pub-dom-99': { state: 'CLOSED', provider: 'ninetynine-food' },
     });
-    await h.cycle();
+    await h.confirm();
     expect(
       h
         .open()
@@ -402,14 +576,14 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
       ],
     });
     partner({ 'pub-main': { state: 'CLOSED' } });
-    await h.cycle();
+    await h.confirm();
     expect(h.open()[0].title).toBe('iFood fechou');
   });
 
   it('sem leitor registrado no processo nada acontece: nem consulta, nem alerta, nem fechamento', async () => {
     const h = build();
     partner({ 'pub-dom-if': { state: 'CLOSED' } });
-    await h.cycle();
+    await h.confirm();
     expect(h.open()).toHaveLength(1);
 
     unregisterPartnerStoreReader(partnerStoreReader()!);
@@ -420,11 +594,11 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
     expect(h.open()).toHaveLength(1);
   });
 
-  it('o mesmo estado em dois ciclos nao cria segundo alerta (um push por alerta, nao por ciclo)', async () => {
+  it('o mesmo estado em varios ciclos nao cria segundo alerta (um push por alerta, nao por ciclo)', async () => {
     const h = build();
     partner({ 'pub-dom-if': { state: 'CLOSED', reason: 'Loja fechada' } });
-    await h.cycle();
-    await h.cycle();
+    await h.confirm();
+    await h.cycle(later(NOON, 2));
     expect(h.db.operationalAlert.create).toHaveBeenCalledTimes(1);
     expect(h.alerts).toHaveLength(1);
     expect(h.db.operationalAlert.update).not.toHaveBeenCalled();
@@ -452,7 +626,7 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
       'pub-dom-if': { state: 'CLOSED' },
       'pub-old': { state: 'CLOSED' },
     });
-    await h.cycle();
+    await h.confirm();
     expect(h.alerts).toHaveLength(0);
     expect(p.asked).toHaveLength(0);
   });
@@ -461,17 +635,17 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
     const connections = [{ ...DOM_IFOOD }];
     const h = build({ connections });
     partner({ 'pub-dom-if': { state: 'CLOSED' } });
-    await h.cycle();
+    await h.confirm();
     expect(h.open()).toHaveLength(1);
     connections[0].status = 'DISCONNECTED';
-    await h.cycle();
+    await h.cycle(later(NOON, 2));
     expect(h.open()).toHaveLength(0);
   });
 
   it('gestao da loja desligada no release: o parceiro nao e perguntado e o aberto fecha', async () => {
     const on = build();
     const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
-    await on.cycle();
+    await on.confirm();
     expect(on.open()).toHaveLength(1);
 
     const off = build({ management: false });
@@ -482,17 +656,20 @@ describe('alerta de loja do parceiro fechada no horario de abrir', () => {
     expect(off.open()).toHaveLength(0);
   });
 
-  it('o horario so e lido quando ha loja fechada para julgar', async () => {
+  it('o leitor que lanca nao fecha o aviso de quem esta no horario', async () => {
     const h = build();
-    partner({ 'pub-dom-if': { state: 'OPEN' } });
-    await h.cycle();
-    expect(h.db.branchOpeningHours.findMany).not.toHaveBeenCalled();
-    expect(h.db.brand.findMany).not.toHaveBeenCalled();
+    const p = partner({ 'pub-dom-if': { state: 'CLOSED' } });
+    await h.confirm();
+    expect(h.open()).toHaveLength(1);
+    unregisterPartnerStoreReader(p.reader);
+    registerPartnerStoreReader(() => Promise.reject(new Error('quebrou')));
+    await h.cycle(later(NOON, 2));
+    expect(h.open()).toHaveLength(1);
   });
 });
 
 describe('vigia de verdade (ChannelMerchantService) com a loja fechada entre leituras', () => {
-  it('5 ciclos de 60 s com a loja fechada: um alerta so, que segue aberto, e uma chamada de status ao parceiro', async () => {
+  it('5 ciclos de 60 s com a loja fechada: o aviso abre no 2o ciclo (2 leituras distintas) e segue aberto; 2 chamadas de status e 2 de pausas', async () => {
     let clock = NOON.getTime();
     jest.spyOn(Date, 'now').mockImplementation(() => clock);
     const adapter = {
@@ -503,7 +680,66 @@ describe('vigia de verdade (ChannelMerchantService) com a loja fechada entre lei
             state: 'CLOSED',
             available: false,
             validations: [
-              { id: 'opening-hours', state: 'CLOSED', message: 'Loja fechada' },
+              { id: 'is-connected', state: 'ERROR', message: 'Loja fechada' },
+            ],
+          },
+        ]),
+      ),
+      listInterruptions: jest.fn(() => Promise.resolve([])),
+    };
+    const merchant = new ChannelMerchantService(
+      {
+        assertManagementScope: jest.fn(),
+        findScoped: jest.fn(() => Promise.resolve(DOM_IFOOD)),
+        context: jest.fn(() => ({})),
+      } as never,
+      { get: jest.fn(() => adapter) } as never,
+      {
+        create: jest.fn(),
+        findMany: jest.fn(() => Promise.resolve([])),
+      } as never,
+      { assert: jest.fn() } as never,
+    );
+    merchant.onModuleInit();
+    const h = build();
+    const openByCycle: number[] = [];
+    try {
+      for (let cycle = 0; cycle < 5; cycle += 1) {
+        await h.cycle(new Date(clock));
+        openByCycle.push(h.open().length);
+        clock += 60_000;
+      }
+    } finally {
+      merchant.onModuleDestroy();
+      jest.restoreAllMocks();
+    }
+    expect(openByCycle).toEqual([0, 1, 1, 1, 1]);
+    expect(h.db.operationalAlert.create).toHaveBeenCalledTimes(1);
+    expect(h.open()[0].status).toBe('OPEN');
+    expect(h.open()[0].message).toContain('Motivo informado: Loja fechada.');
+    // A 1a leitura e a releitura da suspeita; depois, o aviso aberto volta a
+    // cadencia de 5 min e os 3 ciclos seguintes reaproveitam a leitura.
+    expect(adapter.fetchMerchantStatus).toHaveBeenCalledTimes(2);
+    expect(adapter.listInterruptions).toHaveBeenCalledTimes(2);
+  });
+
+  it('fechada so pelo horario do iFood (opening-hours): nenhum aviso o dia inteiro (defeito 2, ponta a ponta)', async () => {
+    let clock = NOON.getTime();
+    jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    const adapter = {
+      fetchMerchantStatus: jest.fn(() =>
+        Promise.resolve([
+          {
+            operation: 'DELIVERY',
+            state: 'CLOSED',
+            available: false,
+            validations: [
+              { id: 'is-connected', state: 'OK', message: 'Loja conectada' },
+              {
+                id: 'opening-hours',
+                state: 'CLOSED',
+                message: 'Fora do horário de funcionamento',
+              },
             ],
           },
         ]),
@@ -526,19 +762,14 @@ describe('vigia de verdade (ChannelMerchantService) com a loja fechada entre lei
     merchant.onModuleInit();
     const h = build();
     try {
-      for (let cycle = 0; cycle < 5; cycle += 1) {
+      for (let cycle = 0; cycle < 10; cycle += 1) {
         await h.cycle(new Date(clock));
-        expect(h.open()).toHaveLength(1);
         clock += 60_000;
       }
     } finally {
       merchant.onModuleDestroy();
       jest.restoreAllMocks();
     }
-    expect(h.db.operationalAlert.create).toHaveBeenCalledTimes(1);
-    expect(h.open()[0].status).toBe('OPEN');
-    expect(h.open()[0].message).toContain('Motivo informado: Loja fechada.');
-    expect(adapter.fetchMerchantStatus).toHaveBeenCalledTimes(1);
-    expect(adapter.listInterruptions).toHaveBeenCalledTimes(1);
+    expect(h.alerts).toHaveLength(0);
   });
 });

@@ -34,6 +34,13 @@ export type PartnerStoreWatchScope = {
   branchId: string;
   /** `IntegrationConnection.publicId` das conexoes vigiadas. */
   publicIds: readonly string[];
+  /**
+   * As lojas EM SUSPEITA (a ultima leitura disse nao aberta e o aviso ainda nao
+   * abriu): o leitor aceita para elas so leitura bem nova e volta ao parceiro
+   * no ciclo seguinte, para a segunda leitura que confirma — sem passar por
+   * cima do piso de falha. Ausente = nenhuma. Subconjunto de `publicIds`.
+   */
+  recheckPublicIds?: readonly string[];
 };
 
 /** O que o leitor devolve por conexao pedida (uma linha por `publicId`). */
@@ -55,7 +62,37 @@ export type PartnerStoreReading = {
    * marca ou da loja principal). So faz sentido em PAUSED; `false` nos outros.
    */
   pausedByUs: boolean;
+  /**
+   * Quando a leitura saiu do PARCEIRO (epoch ms) — a parte mais velha dela,
+   * status ou pausas —, e nao quando o leitor respondeu: ela pode vir do
+   * cache. `null` quando nada foi lido (UNKNOWN). O motor usa para descartar a
+   * leitura de antes da carencia de abertura e para so abrir o aviso com DUAS
+   * leituras distintas.
+   */
+  fetchedAt: number | null;
+  /**
+   * CLOSED em que a UNICA validacao reprovada e o horario de funcionamento do
+   * proprio parceiro (`opening-hours` no iFood): a loja esta fora do horario
+   * DELA no parceiro, que pode nao ser o da filial (uma marca que so abre de
+   * noite). Nao e anomalia. `false` em todo o resto, inclusive quando nao da
+   * para saber (a 99Food nao diz o motivo nesses termos).
+   */
+  closedByPartnerHours: boolean;
 };
+
+/**
+ * CARENCIA DE ABERTURA do vigia (app do dono, 21/11/2026): a loja so e cobrada
+ * no parceiro depois de estar aberta pelo horario da filial ha 10 min
+ * (`decideStoreOpen` valendo agora E 10 min atras), e uma leitura so vale se,
+ * no instante em que saiu do parceiro, essa mesma condicao ja valia.
+ *
+ * Sem ela, a leitura CLOSED das 17:56 (certa: fora do horario) ainda era
+ * "fresca" as 18:00:30, com a filial ja aberta, e saia um CRITICAL com push
+ * que fechava sozinho minutos depois — todo dia, em toda loja. Os 10 min
+ * cobrem tambem o parceiro, que abre a loja pelo relogio dele, e a reabertura
+ * logo depois de uma pausa nossa que acabou.
+ */
+export const PARTNER_STORE_OPEN_GRACE_MS = 10 * 60_000;
 
 export type PartnerStoreReader = (
   scope: PartnerStoreWatchScope,
