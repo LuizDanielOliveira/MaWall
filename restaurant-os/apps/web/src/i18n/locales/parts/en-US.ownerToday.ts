@@ -1,4 +1,4 @@
-// Owner app Today tab text (wave F1). Only that wave edits this pair.
+// Owner app Today tab text (waves F1 and F5). Only the Today tab edits this pair.
 const ownerToday = {
   owner: {
     today: {
@@ -7,7 +7,29 @@ const ownerToday = {
         waiting: "Sold today",
       },
       reserved: {
-        text: "Comparison with last week is coming soon.",
+        text: "Comparison with last week is not available yet.",
+      },
+      pace: {
+        none: "No sales up to this time on either day",
+        aria: "Cumulative sales for today and {{ref}}, hour by hour",
+        valueText: "Until {{time}}, today {{today}} against {{previous}} {{ref}}",
+        error: "Could not load the day curve.",
+      },
+      curve: {
+        today: "Today",
+        previousUntil: "{{day}} until {{time}}",
+        until: "until {{time}}",
+        hour: "{{hour}}:00",
+        day: {
+          sun: "Last Sunday",
+          mon: "Last Monday",
+          tue: "Last Tuesday",
+          wed: "Last Wednesday",
+          thu: "Last Thursday",
+          fri: "Last Friday",
+          sat: "Last Saturday",
+          lastWeek: "Last week",
+        },
       },
       need: {
         clearTitle: "All good",
@@ -48,6 +70,8 @@ const ownerToday = {
           link: "Online store",
           ninetynine: "99Food",
           house: "Counter and dining",
+          counter: "Counter and phone",
+          dining: "Dining room",
         },
         noSale: "No sales today",
         ordersOne: "{{n}} order",

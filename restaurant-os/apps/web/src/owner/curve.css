@@ -1,0 +1,227 @@
+/*
+ * App do dono: a CURVA DO DIA (`ui/DayCurve.tsx`). So tokens, prefixo `.ow-`.
+ * Alturas fixas: legenda 1rem + desenho 58 px + eixo 1.25rem = 98 px, dentro
+ * da caixa fixa do cabecalho de Hoje (`today.css`, `.ow-pace`).
+ */
+
+.ow-curve {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  /* A pagina rola na vertical com o dedo em cima; o lado e da curva. */
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: var(--ros-radius-md);
+}
+
+.ow-app .ow-curve:focus-visible {
+  outline-offset: 0.25rem;
+}
+
+/* ---------- legenda que vira leitura ---------- */
+
+.ow-curve__legend {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  height: 1rem;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-curve__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.ow-curve__key i {
+  flex: none;
+  width: 1rem;
+  height: 0;
+  border-top: 2.5px solid var(--ros-brand);
+  border-radius: 1px;
+}
+
+.ow-curve__key--previous i {
+  border-top: 1.5px dashed var(--ros-text-muted);
+}
+
+.ow-curve--on .ow-curve__key {
+  font-weight: 650;
+  color: var(--ros-text);
+}
+
+.ow-curve__until {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--ros-text-soft);
+}
+
+/* ---------- desenho ---------- */
+
+.ow-curve__plot {
+  display: block;
+  flex: none;
+  width: 100%;
+  overflow: visible;
+}
+
+.ow-curve__plot path {
+  transition: d var(--ros-duration-drawer) var(--ros-ease-enter);
+}
+
+.ow-curve__base {
+  stroke: var(--ros-border);
+  stroke-width: 1;
+}
+
+.ow-curve__previous {
+  fill: none;
+  stroke: var(--ros-text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+  stroke-linecap: round;
+  animation: ow-curve-fade var(--ros-duration-story) var(--ros-ease-standard) backwards;
+}
+
+.ow-curve__area {
+  stroke: none;
+  animation: ow-curve-fade var(--ros-duration-story) var(--ros-ease-standard)
+    var(--ros-duration-context) backwards;
+}
+
+.ow-curve__fill-top {
+  stop-color: var(--ros-brand);
+  stop-opacity: 0.26;
+}
+
+.ow-curve__fill-bottom {
+  stop-color: var(--ros-brand);
+  stop-opacity: 0;
+}
+
+.ow-curve__today {
+  fill: none;
+  stroke: var(--ros-brand);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* O traco se desenha uma vez, da esquerda para agora. */
+  animation: ow-curve-draw var(--ros-duration-story) var(--ros-ease-enter) backwards;
+}
+
+.ow-curve__cursor {
+  stroke: var(--ros-border-strong);
+  stroke-width: 1;
+  opacity: 0;
+  transition: opacity var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.ow-curve__pdot {
+  fill: var(--ros-canvas);
+  stroke: var(--ros-text-muted);
+  stroke-width: 1.5;
+  opacity: 0;
+  transition: opacity var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.ow-curve--on .ow-curve__cursor,
+.ow-curve--on .ow-curve__pdot {
+  opacity: 1;
+}
+
+.ow-curve__dot {
+  fill: var(--ros-brand);
+  stroke: var(--ros-canvas);
+  stroke-width: 2.5;
+  animation: ow-curve-fade var(--ros-duration-base) var(--ros-ease-standard)
+    var(--ros-duration-story) backwards;
+}
+
+.ow-curve__ring {
+  fill: var(--ros-brand);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ow-curve-ping var(--ros-duration-breath) var(--ros-ease-standard)
+    var(--ros-duration-story) infinite;
+}
+
+/* ---------- eixo ---------- */
+
+.ow-curve__axis {
+  position: relative;
+  flex: none;
+  height: 1rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-curve__axis span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+
+.ow-curve__axis span[data-edge="start"] {
+  transform: none;
+}
+
+.ow-curve__axis span[data-edge="end"] {
+  transform: translateX(-100%);
+}
+
+@keyframes ow-curve-draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ow-curve-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ow-curve-ping {
+  0% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-curve__plot path,
+  .ow-curve__cursor,
+  .ow-curve__pdot {
+    transition: none;
+  }
+
+  .ow-curve__ring {
+    display: none;
+  }
+}

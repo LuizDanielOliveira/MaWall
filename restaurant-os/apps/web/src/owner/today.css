@@ -97,8 +97,89 @@
 }
 
 /*
- * O LUGAR da comparacao com a semana passada e do grafico do dia (F5). Mesma
- * altura que a pilula e o grafico vao ocupar: ligar o grafico nao mexe na tela.
+ * O RITMO DO DIA (F5): a pilula da comparacao (1.75rem) e a curva (98 px,
+ * `curve.css`) numa caixa de altura FIXA, a mesma do lugar reservado da F1.
+ * Carregando, falhou, servidor antigo e pronto: a mesma altura, nada pula.
+ */
+.ow-pace {
+  display: grid;
+  grid-template-rows: 1.75rem minmax(0, 1fr);
+  row-gap: 0.375rem;
+  height: 8.25rem;
+  margin-top: 0.25rem;
+}
+
+.ow-pace--error {
+  display: flex;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+}
+
+.ow-pace__error {
+  flex: 1;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-2) var(--ros-space-4);
+}
+
+.ow-pace .ow-skel:first-child {
+  border-radius: var(--ros-radius-pill);
+}
+
+.ow-pace__skel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.ow-delta {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  margin: 0;
+  padding: 0 0.75rem 0 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  transition:
+    background-color var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard);
+  animation: ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
+}
+
+/* Descer e atencao, nao alarme: ambar, nunca o vermelho do aviso critico. */
+.ow-delta--down {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.ow-delta--flat {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.ow-delta__icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/*
+ * Servidor antigo (sem `/reports/sales-pace`): o lugar quieto da F1, com a
+ * mesma altura da caixa do ritmo e um texto honesto, sem botao.
  */
 .ow-reserved {
   position: relative;

@@ -1,17 +1,18 @@
 /**
- * O cabecalho do dia: "ao vivo", quanto vendeu ate agora e o LUGAR reservado
- * da comparacao e do grafico (onda F5, depois do servidor da S1). O lugar tem
- * altura fixa desde ja: quando o grafico ligar, a tela nao muda de tamanho.
+ * O cabecalho do dia: "ao vivo", quanto vendeu ate agora (de `channels`, a
+ * mesma fonte das celulas e de "Onde vendeu") e, embaixo, o ritmo do dia
+ * (`PaceBlock`: a comparacao com o mesmo dia da semana passada e a curva).
+ * A caixa do ritmo tem altura fixa: o numero grande nunca se mexe.
  */
 import { useTranslation } from "react-i18next";
 import { branchClock } from "../../../lib/owner-today-model";
-import { OwnerIcon } from "../../ui/Icon";
 import { BigMoney } from "../../ui/Money";
 import { ErrorRetry, Skeleton } from "../../ui/States";
 import { useOwner } from "../../use-owner";
+import { PaceBlock } from "./PaceBlock";
 import type { TodayData } from "./use-today-data";
 
-export function TodayHero({ channels }: Pick<TodayData, "channels">) {
+export function TodayHero({ channels, pace }: Pick<TodayData, "channels" | "pace">) {
   const { t } = useTranslation();
   const { region } = useOwner();
   const report = channels.data;
@@ -37,13 +38,7 @@ export function TodayHero({ channels }: Pick<TodayData, "channels">) {
           <Skeleton width="13rem" height="2.875rem" />
         )}
       </div>
-      <div className="ow-reserved" data-ow-reserved="">
-        <span className="ow-reserved__grid" aria-hidden="true" />
-        <p data-ow-message="">
-          <OwnerIcon name="chart" />
-          <span>{t("owner.today.reserved.text")}</span>
-        </p>
-      </div>
+      <PaceBlock pace={pace} />
     </section>
   );
 }

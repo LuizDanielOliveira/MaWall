@@ -1,4 +1,4 @@
-// Texto da aba Hoje do app do dono (onda F1). So esta onda edita este par.
+// Texto da aba Hoje do app do dono (ondas F1 e F5). So a aba Hoje edita este par.
 const ownerToday = {
   owner: {
     today: {
@@ -7,7 +7,29 @@ const ownerToday = {
         waiting: "Vendido hoje",
       },
       reserved: {
-        text: "A comparação com a semana passada chega em breve.",
+        text: "A comparação com a semana passada ainda não está disponível.",
+      },
+      pace: {
+        none: "Nenhuma venda até esta hora nos dois dias",
+        aria: "Vendas acumuladas de hoje e {{ref}}, hora a hora",
+        valueText: "Até {{time}}, hoje {{today}} contra {{previous}} {{ref}}",
+        error: "Não deu para carregar a curva do dia.",
+      },
+      curve: {
+        today: "Hoje",
+        previousUntil: "{{day}} até {{time}}",
+        until: "até {{time}}",
+        hour: "{{hour}}h",
+        day: {
+          sun: "Domingo passado",
+          mon: "Segunda passada",
+          tue: "Terça passada",
+          wed: "Quarta passada",
+          thu: "Quinta passada",
+          fri: "Sexta passada",
+          sat: "Sábado passado",
+          lastWeek: "Semana passada",
+        },
       },
       need: {
         clearTitle: "Tudo em ordem",
@@ -48,6 +70,8 @@ const ownerToday = {
           link: "Loja online",
           ninetynine: "99Food",
           house: "Balcão e salão",
+          counter: "Balcão e telefone",
+          dining: "Salão",
         },
         noSale: "Sem venda hoje",
         ordersOne: "{{n}} pedido",

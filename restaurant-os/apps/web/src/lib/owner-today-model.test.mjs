@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   OWNER_CHANNEL_ROWS,
+  OWNER_CHANNEL_SPLIT_ROWS,
   activeOrdersCount,
   alertIcon,
   alertTone,
@@ -15,6 +16,7 @@ import {
   branchDateKey,
   brandRows,
   channelRows,
+  channelSplitAvailable,
   formatCount,
   monogram,
   needCopy,
@@ -108,6 +110,50 @@ test("por canal: as quatro linhas na ordem fixa, INTERNAL vira Balcao e salao", 
   const empty = channelRows({ channels: [] });
   assert.ok(empty.length === 4 && empty.every((row) => row.empty && row.share === 0));
   assert.ok(channelRows(null).length === OWNER_CHANNEL_ROWS.length);
+});
+
+test("Salao x Balcao: com o VALOR por canal, cinco linhas que fecham no centavo; sem o valor, a linha unica de antes", () => {
+  const internal = (byChannel, revenueCents = 102400, orders = 15) => ({
+    origin: "INTERNAL", revenueCents, orders, itemsSold: 30, byChannel,
+  });
+  const ifood = { origin: "IFOOD", revenueCents: 124050, orders: 19, itemsSold: 40, byChannel: [{ channel: "DELIVERY", orders: 19, revenueCents: 124050 }] };
+  const novo = {
+    channels: [
+      internal([
+        { channel: "DINE_IN", orders: 6, revenueCents: 61200 },
+        { channel: "COUNTER", orders: 5, revenueCents: 21000 },
+        { channel: "TAKEAWAY", orders: 3, revenueCents: 14200 },
+        { channel: "DELIVERY", orders: 1, revenueCents: 6000 },
+      ]),
+      ifood,
+    ],
+  };
+  assert.ok(channelSplitAvailable(novo) === true);
+  const rows = channelRows(novo, { split: true });
+  assert.deepEqual(rows.map((row) => row.key), ["ifood", "link", "ninetynine", "counter", "dining"]);
+  // Balcao = balcao + retirada + entrega do painel; Salao = mesa.
+  assert.ok(rows[3].revenueCents === 21000 + 14200 + 6000 && rows[3].orders === 9, JSON.stringify(rows[3]));
+  assert.ok(rows[4].revenueCents === 61200 && rows[4].orders === 6);
+  assert.ok(sum(rows.map((row) => row.revenueCents)) === 102400 + 124050, "a soma das linhas e o total do dia");
+  assert.ok(sum(rows.map((row) => row.share)) === 100);
+
+  // Servidor antigo: contagem sem valor. Nao divide e nao inventa.
+  const antigo = { channels: [internal([{ channel: "DINE_IN", orders: 6 }, { channel: "COUNTER", orders: 9 }]), { ...ifood, byChannel: [{ channel: "DELIVERY", orders: 19 }] }] };
+  assert.ok(channelSplitAvailable(antigo) === false);
+  assert.ok(channelSplitAvailable(antigo, true) === false, "valor ausente no interno vence o sales-pace");
+  assert.deepEqual(channelRows(antigo).map((row) => row.key), ["ifood", "link", "ninetynine", "house"]);
+
+  // Sem pedido interno hoje (nenhum byChannel para olhar): decide pelo sales-pace.
+  const semInterno = { channels: [{ origin: "PUBLIC_LINK", revenueCents: 5000, orders: 1, itemsSold: 1, byChannel: [] }] };
+  assert.ok(channelSplitAvailable(semInterno) === false);
+  assert.ok(channelSplitAvailable(semInterno, true) === true);
+  const vazio = channelRows(semInterno, { split: true });
+  assert.ok(vazio[3].empty && vazio[4].empty && vazio[3].share === 0);
+  // Interno com pedido e sem byChannel nenhum: servidor que nao separa.
+  assert.ok(channelSplitAvailable({ channels: [internal(undefined)] }, true) === false);
+  // Salao maior que o interno (dado incoerente): limitado, nunca negativo.
+  const torto = channelRows({ channels: [internal([{ channel: "DINE_IN", orders: 99, revenueCents: 999999 }])] }, { split: true });
+  assert.ok(torto[4].revenueCents === 102400 && torto[3].revenueCents === 0 && torto[3].orders === 0);
 });
 
 test("por marca: ordem da lista, logo da lista, loja principal por ultimo", () => {
@@ -323,7 +369,7 @@ test("toda chave que o modelo devolve existe nos dois idiomas", () => {
       }
     }
     for (const key of keys) assert.ok(catalog.has(key), `${locale}: ${key}`);
-    for (const row of OWNER_CHANNEL_ROWS) {
+    for (const row of [...OWNER_CHANNEL_ROWS, ...OWNER_CHANNEL_SPLIT_ROWS]) {
       assert.ok(catalog.has(`owner.today.where.channel.${row.key}`), `${locale}: canal ${row.key}`);
     }
     for (const base of ["owner.today.hot.sold", "owner.today.where.orders"]) {

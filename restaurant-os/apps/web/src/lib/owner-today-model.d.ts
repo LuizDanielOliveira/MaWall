@@ -7,9 +7,10 @@ import type {
 
 export type OwnerRegion = { locale: string; currency: string; timeZone: string };
 
-export type OwnerChannelKey = "ifood" | "link" | "ninetynine" | "house";
+export type OwnerChannelKey = "ifood" | "link" | "ninetynine" | "house" | "counter" | "dining";
 
 export const OWNER_CHANNEL_ROWS: readonly { key: OwnerChannelKey; origin: OrderOrigin }[];
+export const OWNER_CHANNEL_SPLIT_ROWS: readonly { key: OwnerChannelKey; origin: OrderOrigin }[];
 export const OWNER_MAIN_STORE_ID: "none";
 
 export function branchDateKey(instant: Date | number, timeZone: string): string;
@@ -68,7 +69,14 @@ export type OwnerChannelRow = {
   bar: number;
   empty: boolean;
 };
-export function channelRows(report: Pick<ChannelsReport, "channels"> | null | undefined): OwnerChannelRow[];
+export function channelSplitAvailable(
+  report: Pick<ChannelsReport, "channels"> | null | undefined,
+  serverKnown?: boolean,
+): boolean;
+export function channelRows(
+  report: Pick<ChannelsReport, "channels"> | null | undefined,
+  options?: { split?: boolean },
+): OwnerChannelRow[];
 
 export type OwnerBrandRow = {
   id: string;

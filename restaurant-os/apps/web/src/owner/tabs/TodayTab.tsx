@@ -1,11 +1,12 @@
 /**
- * ABA HOJE do app do dono (onda F1), de cima para baixo como no prototipo:
+ * ABA HOJE do app do dono (ondas F1 e F5), de cima para baixo como no prototipo:
  * o dia ao vivo, o que precisa de voce, tres numeros, os mais pedidos e onde
  * vendeu. Cada bloco so existe com a permissao dele (`todayLayout`), e cada
  * leitura carrega, falha e volta sozinha, sem derrubar as outras.
  *
- * Nada de grafico nem comparacao com a semana passada: dependem do servidor
- * novo (S1). O lugar deles ja esta reservado no cabecalho, com altura fixa.
+ * A comparacao com a semana passada e a curva do dia (F5) leem
+ * `/reports/sales-pace`; servidor antigo (404) mostra o estado quieto no mesmo
+ * lugar e com a mesma altura. O numero grande segue vindo de `channels`.
  */
 import "../today.css";
 import { useTranslation } from "react-i18next";
@@ -82,7 +83,7 @@ export function TodayTab() {
 
   return (
     <div className="ow-today">
-      {layout.hero ? <TodayHero channels={data.channels} /> : null}
+      {layout.hero ? <TodayHero channels={data.channels} pace={data.pace} /> : null}
       {layout.need ? <NeedCard alerts={data.alerts} /> : null}
       <StatRow label={t("owner.today.cells.aria")} items={cells} className="ow-in" />
       {layout.hot ? (
@@ -92,7 +93,7 @@ export function TodayTab() {
           products={data.products}
         />
       ) : null}
-      {layout.where ? <WhereSold channels={data.channels} /> : null}
+      {layout.where ? <WhereSold channels={data.channels} pace={data.pace} /> : null}
     </div>
   );
 }

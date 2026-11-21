@@ -1,5 +1,7 @@
 /**
- * "Onde vendeu": por canal (as quatro linhas fixas) ou por marca (com logo e
+ * "Onde vendeu": por canal (linhas fixas; Salao e Balcao separados quando o
+ * servidor manda o valor por canal, a linha unica de antes quando nao) ou por
+ * marca (com logo e
  * pedidos). O seletor so aparece com a lente em "Todas" e duas marcas ou mais.
  * Participacao que soma 100 e barra relativa a maior linha (modelo puro).
  */
@@ -8,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import {
   brandRows,
   channelRows,
+  channelSplitAvailable,
   pluralSuffix,
   showBrandSplit,
 } from "../../../lib/owner-today-model";
@@ -20,7 +23,7 @@ import type { TodayData } from "./use-today-data";
 
 type Mode = "channel" | "brand";
 
-export function WhereSold({ channels }: Pick<TodayData, "channels">) {
+export function WhereSold({ channels, pace }: Pick<TodayData, "channels" | "pace">) {
   const { t } = useTranslation();
   const { lens, money, count, region } = useOwner();
   const [chosen, setChosen] = useState<Mode>("channel");
@@ -29,6 +32,8 @@ export function WhereSold({ channels }: Pick<TodayData, "channels">) {
   const byBrand = report ? brandRows(report, lens.brands) : [];
   const split = showBrandSplit(lens.brandId, byBrand);
   const mode: Mode = split ? chosen : "channel";
+  // O `sales-pace` respondeu: o servidor e o da S1, que manda o valor por canal.
+  const splitChannels = report ? channelSplitAvailable(report, pace.data !== undefined) : false;
   const percent = new Intl.NumberFormat(region.locale, { style: "percent" });
   const share = (value: number) => percent.format(value / 100);
 
@@ -46,7 +51,7 @@ export function WhereSold({ channels }: Pick<TodayData, "channels">) {
   } else if (!report) {
     body = (
       <div className="ow-card ow-bars" data-ow-equal="where-loading" aria-hidden="true">
-        {Array.from({ length: 4 }, (_, index) => (
+        {Array.from({ length: 5 }, (_, index) => (
           <div key={index} className="ow-bar-row ow-bar-row--loading">
             <Skeleton width="6rem" height="0.875rem" />
             <Skeleton width="5.5rem" height="0.875rem" />
@@ -58,7 +63,7 @@ export function WhereSold({ channels }: Pick<TodayData, "channels">) {
   } else if (mode === "channel") {
     body = (
       <BarList equal="where-channel" label={t("owner.today.where.byChannel")}>
-        {channelRows(report).map((row, index) => (
+        {channelRows(report, { split: splitChannels }).map((row, index) => (
           <BarRow
             key={row.key}
             index={index}

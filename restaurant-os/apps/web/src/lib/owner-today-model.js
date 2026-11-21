@@ -14,8 +14,10 @@
  * As linhas de "Onde vendeu > Por canal", na ordem FIXA da tela (a linha nunca
  * troca de lugar quando um canal passa o outro: o dono le pela posicao).
  *
- * `INTERNAL` e uma linha so ("Balcao e salao") enquanto o servidor nao separa a
- * receita do pedido interno por tipo (`byChannel` so traz contagem; lacuna S1).
+ * `INTERNAL` e uma linha so ("Balcao e salao") quando o servidor nao separa a
+ * receita do pedido interno por tipo (servidor anterior a S1: `byChannel` so
+ * traz contagem). Com o valor por canal, valem as cinco linhas de
+ * `OWNER_CHANNEL_SPLIT_ROWS`.
  */
 export const OWNER_CHANNEL_ROWS = Object.freeze([
   Object.freeze({ key: "ifood", origin: "IFOOD" }),
@@ -328,24 +330,90 @@ export function needCopy(pick) {
 /* ---------------------------------------------------------- onde vendeu */
 
 /**
- * "Por canal": sempre as quatro linhas, na ordem fixa. Linha sem venda diz
- * "Sem venda hoje" e nao recebe participacao.
+ * "Por canal" com o servidor que separa o pedido interno (S1, 20/11/2026):
+ * as cinco linhas do prototipo. O pedido interno vira "Balcao e telefone"
+ * (balcao, retirada e entrega lancados no painel) e "Salao" (mesa).
  */
-export function channelRows(report) {
+export const OWNER_CHANNEL_SPLIT_ROWS = Object.freeze([
+  OWNER_CHANNEL_ROWS[0],
+  OWNER_CHANNEL_ROWS[1],
+  OWNER_CHANNEL_ROWS[2],
+  Object.freeze({ key: "counter", origin: "INTERNAL" }),
+  Object.freeze({ key: "dining", origin: "INTERNAL" }),
+]);
+
+const hasCents = (line) => typeof line?.revenueCents === "number" && Number.isFinite(line.revenueCents);
+
+/**
+ * Da para separar Salao x Balcao? So quando o servidor manda o VALOR por
+ * canal (`byChannel[].revenueCents`). Servidor antigo manda so a contagem: a
+ * linha unica "Balcao e salao" continua, sem inventar a divisao.
+ *
+ * Dia sem pedido interno nao traz `byChannel` nenhum; ai vale saber se o
+ * servidor e o novo por outro caminho (`serverKnown`: o `sales-pace`, que
+ * chegou no MESMO servidor, respondeu).
+ *
+ * @param {any} report  `GET /reports/channels`
+ * @param {boolean} [serverKnown]
+ */
+export function channelSplitAvailable(report, serverKnown = false) {
+  const rows = Array.isArray(report?.channels) ? report.channels : [];
+  const lines = rows.flatMap((row) => (Array.isArray(row?.byChannel) ? row.byChannel : []));
+  const internal = rows.find((row) => row?.origin === "INTERNAL");
+  const internalLines = Array.isArray(internal?.byChannel) ? internal.byChannel : [];
+  // Pedido interno com contagem e sem valor: servidor antigo, nao divide.
+  if (internalLines.some((line) => !hasCents(line))) return false;
+  if (finite(internal?.orders) > 0 && internalLines.length === 0) return false;
+  if (lines.some(hasCents)) return true;
+  return serverKnown === true;
+}
+
+/**
+ * "Por canal": sempre as mesmas linhas, na ordem fixa (quatro; cinco com
+ * `split`). Linha sem venda diz "Sem venda hoje" e nao recebe participacao.
+ * Na divisao, o Balcao e o resto do interno depois do Salao: a soma das
+ * linhas fecha no centavo com o total do dia.
+ *
+ * @param {any} report  `GET /reports/channels`
+ * @param {{ split?: boolean }} [options]  `split` = `channelSplitAvailable(...)`
+ */
+export function channelRows(report, options = {}) {
   const byOrigin = new Map();
   for (const row of Array.isArray(report?.channels) ? report.channels : []) {
     byOrigin.set(row.origin, row);
   }
-  const values = OWNER_CHANNEL_ROWS.map((row) =>
-    finite(byOrigin.get(row.origin)?.revenueCents),
+  const split = options.split === true;
+  const internal = byOrigin.get("INTERNAL");
+  const dining = (Array.isArray(internal?.byChannel) ? internal.byChannel : []).filter(
+    (line) => line?.channel === "DINE_IN",
   );
+  const diningCents = Math.min(
+    finite(internal?.revenueCents),
+    dining.reduce((acc, line) => acc + Math.max(0, finite(line.revenueCents)), 0),
+  );
+  const diningOrders = Math.min(
+    finite(internal?.orders),
+    dining.reduce((acc, line) => acc + Math.max(0, finite(line.orders)), 0),
+  );
+  const layout = split ? OWNER_CHANNEL_SPLIT_ROWS : OWNER_CHANNEL_ROWS;
+  const cents = (row) => {
+    if (row.key === "dining") return diningCents;
+    if (row.key === "counter") return Math.max(0, finite(internal?.revenueCents) - diningCents);
+    return finite(byOrigin.get(row.origin)?.revenueCents);
+  };
+  const orders = (row) => {
+    if (row.key === "dining") return diningOrders;
+    if (row.key === "counter") return Math.max(0, finite(internal?.orders) - diningOrders);
+    return finite(byOrigin.get(row.origin)?.orders);
+  };
+  const values = layout.map(cents);
   const shares = sharesOf(values);
   const bars = barPercents(values);
-  return OWNER_CHANNEL_ROWS.map((row, index) => ({
+  return layout.map((row, index) => ({
     key: row.key,
     origin: row.origin,
     revenueCents: values[index],
-    orders: finite(byOrigin.get(row.origin)?.orders),
+    orders: orders(row),
     share: shares[index],
     bar: bars[index],
     empty: values[index] <= 0,
