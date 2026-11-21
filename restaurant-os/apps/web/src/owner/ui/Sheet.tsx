@@ -372,5 +372,11 @@ export function Sheet({
     </div>
   );
 
-  return sheetHost ? createPortal(layer, sheetHost) : layer;
+  // A raiz do portal e JSX escrito AQUI e declara o escopo: o contrato de
+  // `lib/section-keep-alive.js` varre todo `createPortal` do painel para
+  // saber que camada pertence a quem. O involucro nao tem caixa (CSS
+  // `.ow-sheet-portal`): o desenho continua sendo o da `.ow-sheet-layer`.
+  return sheetHost
+    ? createPortal(<div className="ow-sheet-portal" data-ui-scope="portal">{layer}</div>, sheetHost)
+    : layer;
 }

@@ -198,6 +198,7 @@
     "<rootDir>/public-store/public-voucher-financial-flow.integration.spec.ts",
     "<rootDir>/public-store/tables/table-qr.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
+    "<rootDir>/settings/alert-push-settings.integration.spec.ts",
     "<rootDir>/settings/money01-regionalization.integration.spec.ts",
     "<rootDir>/settings/ready-settings.integration.spec.ts",
     "<rootDir>/shifts/shift-close-cas.integration.spec.ts",

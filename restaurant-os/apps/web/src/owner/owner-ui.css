@@ -157,6 +157,11 @@
   pointer-events: none;
 }
 
+/* So marca o escopo do portal (ver `ui/Sheet.tsx`): sem caixa propria. */
+.ow-sheet-portal {
+  display: contents;
+}
+
 .ow-sheet-layer {
   position: absolute;
   inset: 0;
