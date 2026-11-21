@@ -1244,6 +1244,9 @@ export class ReportsService {
         kitchenStation: { select: { name: true } },
         // Para `summary.lateTickets` (app do dono, 20/11/2026).
         cancelledAt: true,
+        // O carimbo de reserva da comanda CANCELADA sem `cancelledAt` (ver
+        // `lateTickets`): coluna da propria linha, sem consulta a mais.
+        updatedAt: true,
         readyDeadlineAt: true,
         // O limite de atraso da filial vem junto das comandas, e nao numa
         // consulta propria: periodo sem comanda nao paga leitura nenhuma, e
@@ -1344,15 +1347,32 @@ export class ReportsService {
      *
      * Diferenca honesta: o motor olha a cada varredura, entao uma comanda que
      * passou do limite por segundos pode nunca ter virado aviso; aqui ela conta.
+     *
+     * A comanda CANCELADA SEM `cancelledAt`: o cancelamento que vem do parceiro
+     * (`integration-sync.service.ts`, junto de `settlePartnerCancellation`)
+     * grava so o status, sem o carimbo. Sem cuidado ela "seguia na fila" ate o
+     * fim da janela e contava como atrasada uma comanda que ninguem ia fazer.
+     * Vale entao o carimbo que existe de verdade, `updatedAt` (o `updateMany`
+     * do cancelamento o renova): na cancelada ele e o momento do cancelamento
+     * ou depois, nunca antes, entao no maximo alonga a fila de quem foi tocada
+     * de novo depois de cancelada. Sem nenhum carimbo, ela fica fora.
      */
     const lateThresholdMinutes =
       tickets[0]?.branch?.settings?.lateOrderThresholdMinutes ?? 20;
     const lateTickets = tickets.filter((ticket) => {
       if ((ticket.readyDeadlineAt ?? null) !== null) return false;
+      const cancelledAt =
+        ticket.cancelledAt ??
+        (ticket.status === KitchenTicketStatus.CANCELLED
+          ? ticket.updatedAt
+          : null);
+      if (ticket.status === KitchenTicketStatus.CANCELLED && !cancelledAt) {
+        return false;
+      }
       const leftQueueAt = [
         eventWithin(ticket.readyAt),
         eventWithin(ticket.deliveredAt),
-        eventWithin(ticket.cancelledAt ?? null),
+        eventWithin(cancelledAt),
       ].reduce<Date>(
         (first, value) => (value && value < first ? value : first),
         observedUntil,

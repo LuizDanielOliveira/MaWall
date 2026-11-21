@@ -148,6 +148,7 @@ describe('ReportsService.production com readyHow', () => {
 describe('ReportsService.production com lateTickets', () => {
   type LateFixture = TicketFixture & {
     cancelledAt?: Date | null;
+    updatedAt?: Date;
     readyDeadlineAt?: Date | null;
     branch?: { settings: { lateOrderThresholdMinutes: number } | null };
   };
@@ -251,6 +252,30 @@ describe('ReportsService.production com lateTickets', () => {
     ] as TicketFixture[]);
 
     expect((await service.production(USER, QUERY)).summary.lateTickets).toBe(1);
+  });
+
+  it('cancelada pelo parceiro SEM cancelledAt nao vira atrasada ate o fim da janela: vale o updatedAt, e sem carimbo fica fora (defeito 7)', async () => {
+    const { service, findMany } = subject([
+      // O cancelamento do parceiro grava so o status: o `updatedAt` aos 5 min
+      // e o carimbo de verdade. Antes ela contava ate o fim da janela.
+      late({ status: 'CANCELLED', updatedAt: at(5) }),
+      // Cancelada sem nenhum carimbo: nao ha como medir, fica fora.
+      late({ status: 'CANCELLED' }),
+      // Cancelada pelo parceiro DEPOIS de passar do limite na fila: conta.
+      late({ status: 'CANCELLED', updatedAt: at(40) }),
+      // Com `cancelledAt`, ele manda, e nao o `updatedAt` (tocada depois).
+      late({
+        status: 'CANCELLED',
+        cancelledAt: at(3),
+        updatedAt: at(50),
+      }),
+    ] as TicketFixture[]);
+
+    const report = await service.production(USER, QUERY);
+
+    expect(report.summary.lateTickets).toBe(1);
+    const [consulta] = findMany.mock.calls[0];
+    expect(consulta.select).toMatchObject({ updatedAt: true });
   });
 
   it('periodo sem comanda: zero, sem ler configuracao', async () => {
