@@ -548,6 +548,249 @@ describe('overview: um cartao por loja', () => {
   });
 });
 
+/**
+ * MARCAS NO RESUMO (20/11/2026, app do dono S4). O cartao e por CONEXAO: uma
+ * marca sem loja no parceiro nao aparecia em lugar nenhum, e quem so tem
+ * `settings.view` nao lista marcas (a rota pede `branch.manage`). As marcas
+ * saem da MESMA consulta que o resumo ja fazia, so com mais colunas.
+ */
+describe('overview: marcas e loja principal (aditivo)', () => {
+  const HA_1_H = new Date(AGORA.getTime() - 3_600_000);
+  const DAQUI_40_MIN = new Date(AGORA.getTime() + 40 * 60_000);
+  const MARCAS = [
+    {
+      id: 'dom',
+      name: 'Dom Vitorio',
+      logoUrl: 'https://cdn.example/dom-logo.webp',
+      coverUrl: 'https://cdn.example/dom-capa.webp',
+      accentColor: '#aa3322',
+      isActive: true,
+      publicPausedUntil: null,
+      publicPauseReason: null,
+    },
+    {
+      id: 'sabor',
+      name: 'Sabor que Vicia',
+      logoUrl: null,
+      coverUrl: null,
+      accentColor: null,
+      isActive: true,
+      publicPausedUntil: DAQUI_3_DIAS,
+      publicPauseReason: 'reforma',
+    },
+    // Sem conexao nenhuma: nao tem cartao, mas tem que aparecer em `brands`.
+    {
+      id: 'nova',
+      name: 'Marca Nova',
+      logoUrl: '/uploads/nova.png',
+      coverUrl: null,
+      accentColor: '#112233',
+      isActive: false,
+      // Pausa que JA venceu: a coluna fica com o fim, e o motivo velho junto.
+      publicPausedUntil: HA_1_H,
+      publicPauseReason: 'ontem lotou',
+    },
+  ];
+
+  function comMarcas(settings?: {
+    mainStorePausedUntil: Date | null;
+    mainStorePauseReason: string | null;
+  }) {
+    const h = montar();
+    h.prisma.brand.findMany.mockResolvedValue(MARCAS);
+    h.prisma.branchSettings.findFirst.mockResolvedValue({
+      publicStorePausedUntil: null,
+      mainStorePausedUntil: null,
+      mainStorePauseReason: null,
+      ...settings,
+    });
+    return h;
+  }
+
+  async function noRelogio<T>(run: () => Promise<T>) {
+    jest.useFakeTimers({
+      now: AGORA,
+      doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+    });
+    try {
+      return await run();
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+
+  it('marca sem conexao aparece em brands, com logo, capa e cor crus; desligada vem marcada, nao some', async () => {
+    const { service } = comMarcas();
+    const result = await noRelogio(() =>
+      service.overview(DONO, {}, { seesMoney: true }),
+    );
+    expect(result.brands).toEqual([
+      {
+        id: 'dom',
+        name: 'Dom Vitorio',
+        logoUrl: 'https://cdn.example/dom-logo.webp',
+        coverUrl: 'https://cdn.example/dom-capa.webp',
+        accentColor: '#aa3322',
+        isActive: true,
+        publicPausedUntil: null,
+        publicPauseReason: null,
+      },
+      {
+        id: 'sabor',
+        name: 'Sabor que Vicia',
+        logoUrl: null,
+        coverUrl: null,
+        accentColor: null,
+        isActive: true,
+        publicPausedUntil: DAQUI_3_DIAS.toISOString(),
+        publicPauseReason: 'reforma',
+      },
+      {
+        id: 'nova',
+        name: 'Marca Nova',
+        logoUrl: '/uploads/nova.png',
+        coverUrl: null,
+        accentColor: '#112233',
+        isActive: false,
+        // Vencida: nula, e o motivo de ontem some junto.
+        publicPausedUntil: null,
+        publicPauseReason: null,
+      },
+    ]);
+    // A marca nova nao ganhou cartao: os cartoes seguem um por conexao.
+    expect(result.stores.map((store) => store.connection.brandId)).toEqual([
+      'dom',
+      'sabor',
+      null,
+      null,
+    ]);
+  });
+
+  it('loja principal pausada sai em mainStore com o motivo; sem pausa viva, os dois nulos', async () => {
+    const pausada = comMarcas({
+      mainStorePausedUntil: DAQUI_40_MIN,
+      mainStorePauseReason: 'lotados',
+    });
+    const result = await noRelogio(() =>
+      pausada.service.overview(DONO, {}, { seesMoney: true }),
+    );
+    expect(result.mainStore).toEqual({
+      pausedUntil: DAQUI_40_MIN.toISOString(),
+      pauseReason: 'lotados',
+    });
+
+    const vencida = comMarcas({
+      mainStorePausedUntil: HA_1_H,
+      mainStorePauseReason: 'lotados',
+    });
+    const depois = await noRelogio(() =>
+      vencida.service.overview(DONO, {}, { seesMoney: true }),
+    );
+    expect(depois.mainStore).toEqual({ pausedUntil: null, pauseReason: null });
+  });
+
+  it('a lente recorta brands: uuid so aquela marca (mesmo desligada), "none" nenhuma; mainStore vem sempre', async () => {
+    const { service } = comMarcas({
+      mainStorePausedUntil: DAQUI_40_MIN,
+      mainStorePauseReason: null,
+    });
+    const soNova = await noRelogio(() =>
+      service.overview(DONO, { brandId: 'nova' }, { seesMoney: true }),
+    );
+    expect(soNova.brands.map((brand) => brand.id)).toEqual(['nova']);
+    expect(soNova.stores).toEqual([]);
+    expect(soNova.mainStore.pausedUntil).toBe(DAQUI_40_MIN.toISOString());
+
+    const soDom = await noRelogio(() =>
+      service.overview(DONO, { brandId: 'dom' }, { seesMoney: true }),
+    );
+    expect(soDom.brands.map((brand) => brand.id)).toEqual(['dom']);
+
+    const principal = await noRelogio(() =>
+      service.overview(DONO, { brandId: 'none' }, { seesMoney: true }),
+    );
+    expect(principal.brands).toEqual([]);
+    expect(principal.mainStore.pausedUntil).toBe(DAQUI_40_MIN.toISOString());
+
+    const inexistente = await noRelogio(() =>
+      service.overview(
+        DONO,
+        { brandId: '00000000-0000-4000-8000-000000000000' },
+        { seesMoney: true },
+      ),
+    );
+    expect(inexistente.brands).toEqual([]);
+  });
+
+  it('nenhuma consulta nova: uma leitura de marcas, uma de ajustes, so com mais colunas', async () => {
+    const { service, prisma } = comMarcas();
+    await noRelogio(() => service.overview(DONO, {}, { seesMoney: true }));
+    expect(prisma.brand.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.branchSettings.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.branch.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.integrationConnection.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.channelOrderLink.groupBy).toHaveBeenCalledTimes(3);
+    expect(prisma.channelOrderDispute.groupBy).toHaveBeenCalledTimes(1);
+    expect(prisma.channelReview.groupBy).toHaveBeenCalledTimes(1);
+    expect(prisma.integrationProductionGrant.findMany).toHaveBeenCalledTimes(1);
+    // A de marcas e a de sempre: o mesmo escopo, sem relacao nem filtro novo.
+    expect(prisma.brand.findMany).toHaveBeenCalledWith({
+      where: { tenantId: 'tenant-1', branchId: 'branch-1' },
+      select: {
+        id: true,
+        name: true,
+        logoUrl: true,
+        coverUrl: true,
+        accentColor: true,
+        isActive: true,
+        publicPausedUntil: true,
+        publicPauseReason: true,
+      },
+      orderBy: [{ createdAt: 'asc' }],
+    });
+  });
+
+  it('a parte antiga da resposta nao muda: as mesmas chaves no topo, no cartao e nos totais', async () => {
+    const { service } = comMarcas();
+    const result = await noRelogio(() =>
+      service.overview(DONO, {}, { seesMoney: false }),
+    );
+    expect(Object.keys(result)).toEqual([
+      'generatedAt',
+      'day',
+      'branchName',
+      'branchPausedUntil',
+      'stores',
+      'totals',
+      'brands',
+      'mainStore',
+    ]);
+    for (const store of result.stores) {
+      expect(Object.keys(store)).toEqual([
+        'connection',
+        'receiving',
+        'partner',
+        'publicStore',
+        'today',
+        'awaiting',
+        'held',
+        'disputes',
+        'reviewsUnanswered',
+        'grant',
+      ]);
+    }
+    // O cartao da Sabor segue com a pausa da marca e o "no ar" de antes.
+    expect(result.stores[1].publicStore).toEqual({
+      pausedUntil: DAQUI_3_DIAS.toISOString(),
+      branchPausedUntil: null,
+      live: true,
+    });
+    // Sem `report.view`, nada de dinheiro, nem nas marcas (nao ha campo de valor).
+    expect(result.totals.grossCents).toBeNull();
+    expect(JSON.stringify(result.brands)).not.toMatch(/Cents/);
+  });
+});
+
 describe('pauseAll: pausar (e reabrir) todas', () => {
   it('passa por cada marca, depois pela principal, e pausa SO a loja principal, nunca a filial', async () => {
     const { service, prisma, brands, audit } = montar();
