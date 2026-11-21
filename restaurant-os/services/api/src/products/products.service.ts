@@ -22,6 +22,13 @@ import {
   type ChannelAvailabilityResult,
 } from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  assertExpectedPriceHasPrice,
+  describeChannelOutcomes,
+  priceChangedConflict,
+  type ChannelOutcomeInput,
+  type ChannelOutcomeView,
+} from './channel-outcome';
 import { CreateProductDto } from './dto/create-product.dto';
 import {
   BulkUpdateProductsDto,
@@ -36,6 +43,16 @@ import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-gr
 import { normalizeProductVideoUrl } from './product-video';
 import { normalizeProductGalleryImageUrls } from './product-gallery';
 import { builderConfiguration } from '../orders/builder-pricing';
+import {
+  describeRule,
+  MODIFIER_PRICING_MODES,
+  type ModifierPricingMode,
+} from '../orders/modifier-selection';
+import {
+  priceFromCentsOf,
+  type PublicModifierGroup,
+  type PublicModifierOption,
+} from '../public-store/public-menu.service';
 import { foldCommercialSearch } from '../common/commercial-search';
 import { findDefaultStation, needsDefaultStation } from './sale-availability';
 import {
@@ -288,10 +305,23 @@ export class ProductsService {
         })
       : null;
 
+    // So com `?withPriceFrom=true`: sem ele, nenhuma leitura a mais e nenhum
+    // campo novo na resposta (o `select` acima nao muda em nenhum dos casos).
+    const priceFrom =
+      query.withPriceFrom === true
+        ? await this.priceFromByProduct(user.tenantId, branchId, products)
+        : null;
+
     return products.map(({ recipe, ...product }) => {
       const cogs = resolveProductCogs({ costCents: product.costCents, recipe });
       return {
         ...product,
+        ...(priceFrom
+          ? {
+              /** O "a partir de" que a loja publica mostra no cartao. */
+              priceFromCents: priceFrom.get(product.id) ?? product.priceCents,
+            }
+          : {}),
         /** Custo por unidade segundo a autoridade única (src/costing/cogs.ts). */
         effectiveCostCents: cogs.known ? cogs.unitCostCents : null,
         /** Degrau que respondeu: RECIPE | MANUAL | UNKNOWN. */
@@ -303,6 +333,65 @@ export class ProductsService {
         ...(needsDefaultStation(product) ? { fallbackStation } : {}),
       };
     });
+  }
+
+  /**
+   * As tres leituras do "a partir de", no MESMO formato da loja publica
+   * (`PublicMenuService.build`): vinculos, grupos e opcoes em consultas
+   * separadas e cruzadas em memoria, nunca `include`, porque o guarda de
+   * isolamento do Prisma so inspeciona linhas de TOPO. Recortadas pelos
+   * produtos da lista, nao pela filial inteira.
+   */
+  private async priceFromByProduct(
+    tenantId: string,
+    branchId: string,
+    products: ReadonlyArray<{
+      id: string;
+      priceCents: number;
+      builderKind: string | null;
+    }>,
+  ) {
+    if (products.length === 0) return new Map<string, number>();
+    const links = await this.prisma.productModifierGroup.findMany({
+      where: {
+        tenantId,
+        branchId,
+        productId: { in: products.map((product) => product.id) },
+      },
+      select: { productId: true, modifierGroupId: true, sortOrder: true },
+      orderBy: { sortOrder: 'asc' },
+    });
+    const groupIds = [...new Set(links.map((link) => link.modifierGroupId))];
+    const [groups, options] = groupIds.length
+      ? await Promise.all([
+          this.prisma.modifierGroup.findMany({
+            where: { tenantId, branchId, id: { in: groupIds } },
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              minSelected: true,
+              maxSelected: true,
+              isRequired: true,
+              isActive: true,
+              pricingMode: true,
+              builderRole: true,
+            },
+          }),
+          this.prisma.modifier.findMany({
+            where: { tenantId, branchId, modifierGroupId: { in: groupIds } },
+            select: {
+              id: true,
+              modifierGroupId: true,
+              name: true,
+              priceCents: true,
+              priceMultiplierBps: true,
+              isActive: true,
+            },
+          }),
+        ])
+      : [[], []];
+    return listPriceFromCents(products, links, groups, options);
   }
 
   async findOne(user: JwtPayload, id: string) {
@@ -613,6 +702,7 @@ export class ProductsService {
 
   async update(user: JwtPayload, id: string, dto: UpdateProductDto) {
     const branchId = this.getBranchId(user);
+    assertExpectedPriceHasPrice(dto);
 
     const current = await this.prisma.product.findFirst({
       where: {
@@ -705,6 +795,8 @@ export class ProductsService {
     if (dto.builderKind !== undefined) data.builderKind = dto.builderKind;
 
     const results: ChannelAvailabilityResult[] = [];
+    const changes: ChannelOutcomeInput[] = [];
+    let channels: ChannelOutcomeView[] = [];
     await this.prisma.$transaction(async (tx) => {
       const fiscalChanged =
         dto.categoryId !== undefined ||
@@ -713,6 +805,15 @@ export class ProductsService {
         dto.isActive !== undefined;
       const scope = { tenantId: user.tenantId, branchId };
       const publication = { actorId: user.sub, reason: 'PRODUCT_EDITED' };
+      // DESFAZER SEGURO: o preco so volta se ainda for o que a tela trocou. A
+      // comparacao e contra o MESMO retrato que condiciona a gravacao abaixo
+      // (`priceCents: current.priceCents` no `where`), entao uma troca feita
+      // por outra pessoa entre a leitura e a gravacao cai no ramo da corrida.
+      if (
+        dto.expectedPriceCents !== undefined &&
+        current.priceCents !== dto.expectedPriceCents
+      )
+        throw priceChangedConflict(current.priceCents);
       if (fiscalChanged)
         await beginFiscalConfigurationChange(tx, scope, publication);
       const claimed = await tx.product.updateMany({
@@ -727,10 +828,22 @@ export class ProductsService {
         },
         data,
       });
-      if (claimed.count !== 1)
+      if (claimed.count !== 1) {
+        // Corrida no Desfazer: quem chegou antes mudou o PRECO. A tela precisa
+        // do codigo e do preco de agora para dizer "o preco ja e outro", e nao
+        // o "atualize e tente de novo" generico.
+        if (dto.expectedPriceCents !== undefined) {
+          const fresh = await tx.product.findFirst({
+            where: { id, tenantId: user.tenantId, branchId },
+            select: { priceCents: true },
+          });
+          if (fresh && fresh.priceCents !== dto.expectedPriceCents)
+            throw priceChangedConflict(fresh.priceCents);
+        }
         throw new ConflictException(
           'O produto mudou enquanto a alteração era aplicada. Atualize e tente novamente.',
         );
+      }
 
       if (fiscalChanged)
         await recordFiscalConfigurationChange(tx, scope, publication, {
@@ -762,6 +875,10 @@ export class ProductsService {
         // Guardar o resultado; o escoamento ocorre somente depois do commit.
         if (availabilityResult) {
           results.push(availabilityResult);
+          changes.push({
+            change: 'AVAILABILITY',
+            outcomes: availabilityResult.outcomes,
+          });
         }
       }
 
@@ -783,8 +900,16 @@ export class ProductsService {
             requestedBy: 'cardapio',
           },
         );
-        if (priceResult) results.push(priceResult);
+        if (priceResult) {
+          results.push(priceResult);
+          changes.push({ change: 'PRICE', outcomes: priceResult.outcomes });
+        }
       }
+
+      // Dentro da transacao: as conexoes ja estao travadas pela propagacao, e
+      // uma falha aqui desfaz a troca junto em vez de devolver 500 de uma
+      // escrita ja gravada.
+      channels = await describeChannelOutcomes(tx, scope, changes);
     });
     for (const result of results)
       this.channelAvailability?.drainNow(result, user);
@@ -792,7 +917,9 @@ export class ProductsService {
     const product = await this.findOne(user, id);
     this.emitProductEvent(user, branchId, 'product.updated', product);
 
-    return product;
+    // `channels` e ADITIVO: tudo o que a rota devolvia continua igual, e o
+    // evento de tempo real segue sem ele (descreve a troca, nao o produto).
+    return { ...product, channels };
   }
 
   async updateAvailability(
@@ -828,6 +955,7 @@ export class ProductsService {
     }
 
     let availabilityResult: ChannelAvailabilityResult | undefined;
+    let channels: ChannelOutcomeView[] = [];
     await this.prisma.$transaction(async (tx) => {
       if (
         actionLease &&
@@ -889,6 +1017,16 @@ export class ProductsService {
           'Não foi possível registrar o efeito da ação de IA.',
         );
       }
+
+      // So descreve a troca que ACONTECEU: apertar "pausar" num item ja
+      // pausado continua chamando a propagacao como antes (ela responde
+      // ALREADY_IN_STATE), mas a tela nao tem envio nenhum para mostrar.
+      if (availabilityResult && current.isAvailable !== dto.isAvailable)
+        channels = await describeChannelOutcomes(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          [{ change: 'AVAILABILITY', outcomes: availabilityResult.outcomes }],
+        );
     });
 
     // DEPOIS do commit: o 86 da tela tem que chegar ao parceiro em ate 2 s, e
@@ -906,7 +1044,8 @@ export class ProductsService {
       product,
     );
 
-    return product;
+    // `channels` e ADITIVO, como no `update`.
+    return { ...product, channels };
   }
 
   /**
@@ -1360,4 +1499,96 @@ export function normalizeProductTags(tags: readonly string[] | undefined) {
     normalized.push(trimmed);
   }
   return normalized;
+}
+
+/**
+ * O "A PARTIR DE" OFICIAL da lista do cardapio (app do dono, onda S3).
+ *
+ * Nao e uma conta nova: monta os grupos de cada produto exatamente como
+ * `PublicMenuService.build` monta (grupo inativo fica de fora, `required` =
+ * obrigatorio ou minimo > 0, opcao disponivel = ativa, modo de cobranca fora
+ * do vocabulario vira ADDITIVE) e chama a MESMA `priceFromCentsOf` da loja.
+ * O que a loja faz quando a conta nao fecha (montador invalido, todos os
+ * sabores pausados) tambem e o mesmo: cai no preco de tabela. O spec
+ * `products-price-from.spec.ts` roda a loja publica e esta lista sobre os
+ * mesmos dados e exige o mesmo numero.
+ */
+export function listPriceFromCents(
+  products: ReadonlyArray<{
+    id: string;
+    priceCents: number;
+    builderKind: string | null;
+  }>,
+  links: ReadonlyArray<{ productId: string; modifierGroupId: string }>,
+  groups: ReadonlyArray<{
+    id: string;
+    name: string;
+    description: string | null;
+    minSelected: number;
+    maxSelected: number;
+    isRequired: boolean;
+    isActive: boolean;
+    pricingMode: string;
+    builderRole: string | null;
+  }>,
+  options: ReadonlyArray<{
+    id: string;
+    modifierGroupId: string;
+    name: string;
+    priceCents: number;
+    priceMultiplierBps: number | null;
+    isActive: boolean;
+  }>,
+): Map<string, number> {
+  const groupById = new Map(groups.map((group) => [group.id, group]));
+  const optionsByGroup = new Map<string, PublicModifierOption[]>();
+  for (const option of options) {
+    const bucket = optionsByGroup.get(option.modifierGroupId) ?? [];
+    bucket.push({
+      id: option.id,
+      name: option.name,
+      priceCents: option.priceCents,
+      priceMultiplierBps: option.priceMultiplierBps ?? 10000,
+      available: option.isActive,
+      imageUrl: null,
+      description: null,
+    });
+    optionsByGroup.set(option.modifierGroupId, bucket);
+  }
+  const groupsByProduct = new Map<string, PublicModifierGroup[]>();
+  for (const link of links) {
+    const group = groupById.get(link.modifierGroupId);
+    if (!group || group.isActive === false) continue;
+    const bucket = groupsByProduct.get(link.productId) ?? [];
+    bucket.push({
+      id: group.id,
+      name: group.name,
+      description: group.description,
+      minSelected: group.minSelected,
+      maxSelected: group.maxSelected,
+      required: group.isRequired || group.minSelected > 0,
+      rule: describeRule(group),
+      pricingMode: (MODIFIER_PRICING_MODES as readonly string[]).includes(
+        group.pricingMode,
+      )
+        ? (group.pricingMode as ModifierPricingMode)
+        : 'ADDITIVE',
+      builderRole: group.builderRole ?? 'STANDARD',
+      options: optionsByGroup.get(group.id) ?? [],
+    });
+    groupsByProduct.set(link.productId, bucket);
+  }
+  const result = new Map<string, number>();
+  for (const product of products) {
+    const priceFrom = priceFromCentsOf(
+      product.priceCents,
+      groupsByProduct.get(product.id) ?? [],
+      product.builderKind ?? undefined,
+    );
+    result.set(
+      product.id,
+      Number.isFinite(priceFrom) ? priceFrom : product.priceCents,
+    );
+  }
+  return result;
 }

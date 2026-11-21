@@ -33,6 +33,18 @@ export class UpdateModifierDto {
   @Max(MAX_MONEY_INPUT_CENTS)
   priceCents?: number;
 
+  /**
+   * DESFAZER SEGURO (app do dono): o preco que a tela espera encontrar. Com ele,
+   * o servidor so grava `priceCents` se o preco ATUAL for este; senao responde
+   * 409 `PRICE_CHANGED` com `currentPriceCents`. So vale junto de `priceCents`
+   * (sozinho e 400). Ausente, nada muda.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  expectedPriceCents?: number;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

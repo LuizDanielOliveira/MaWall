@@ -17,6 +17,13 @@ import {
 } from '../integrations/channel-availability.service';
 import { normalizeImageUrlInput } from '../public-store/storefront-image-url';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  assertExpectedPriceHasPrice,
+  describeChannelOutcomes,
+  priceChangedConflict,
+  type ChannelOutcomeInput,
+  type ChannelOutcomeView,
+} from '../products/channel-outcome';
 import { CreateModifierGroupDto } from './dto/create-modifier-group.dto';
 import { CreateModifierDto } from './dto/create-modifier.dto';
 import { ModifierGroupQueryDto } from './dto/modifier-group-query.dto';
@@ -295,6 +302,7 @@ export class ModifierGroupsService {
     dto: UpdateModifierDto,
   ) {
     const branchId = this.getBranchId(user);
+    assertExpectedPriceHasPrice(dto);
     const current = await this.prisma.modifier.findFirst({
       where: {
         id: modifierId,
@@ -342,7 +350,17 @@ export class ModifierGroupsService {
     }
 
     const results: ChannelOptionAvailabilityResult[] = [];
+    const changes: ChannelOutcomeInput[] = [];
+    let channels: ChannelOutcomeView[] = [];
     const modifier = await this.prisma.$transaction(async (tx) => {
+      // DESFAZER SEGURO do preco do sabor: mesma regra do produto
+      // (`ProductsService.update`). O retrato comparado e o que condiciona a
+      // gravacao logo abaixo; uma troca no meio cai no ramo da corrida.
+      if (
+        dto.expectedPriceCents !== undefined &&
+        current.priceCents !== dto.expectedPriceCents
+      )
+        throw priceChangedConflict(current.priceCents);
       const claimed = await tx.modifier.updateMany({
         where: {
           id: modifierId,
@@ -355,10 +373,24 @@ export class ModifierGroupsService {
         },
         data,
       });
-      if (claimed.count !== 1)
+      if (claimed.count !== 1) {
+        if (dto.expectedPriceCents !== undefined) {
+          const fresh = await tx.modifier.findFirst({
+            where: {
+              id: modifierId,
+              modifierGroupId: groupId,
+              tenantId: user.tenantId,
+              branchId,
+            },
+            select: { priceCents: true },
+          });
+          if (fresh && fresh.priceCents !== dto.expectedPriceCents)
+            throw priceChangedConflict(fresh.priceCents);
+        }
         throw new ConflictException(
           'O complemento mudou enquanto a alteração era aplicada. Atualize e tente novamente.',
         );
+      }
       const saved = await tx.modifier.findFirstOrThrow({
         where: {
           id: modifierId,
@@ -411,6 +443,10 @@ export class ModifierGroupsService {
         // O escoamento só começa depois que o estado e o comando foram commitados.
         if (availabilityResult) {
           results.push(availabilityResult);
+          changes.push({
+            change: 'AVAILABILITY',
+            outcomes: availabilityResult.outcomes,
+          });
         }
       }
       if (
@@ -429,16 +465,28 @@ export class ModifierGroupsService {
               requestedBy: 'cardapio',
             },
           );
-        if (priceResult) results.push(priceResult);
+        if (priceResult) {
+          results.push(priceResult);
+          changes.push({ change: 'PRICE', outcomes: priceResult.outcomes });
+        }
       }
 
+      // Para onde foi a troca (app do dono): dentro da transacao, como no
+      // produto. So conexoes que PUBLICAM o grupo chegam aqui — a propagacao
+      // do complemento ja descarta as outras sem desfecho.
+      channels = await describeChannelOutcomes(
+        tx,
+        { tenantId: user.tenantId, branchId },
+        changes,
+      );
       return saved;
     });
     for (const result of results)
       this.channelAvailability?.drainNow(result, user);
 
     this.emit(user, branchId, 'modifier.updated', modifier);
-    return modifier;
+    // `channels` e ADITIVO: o evento segue com o complemento, sem ele.
+    return { ...modifier, channels };
   }
 
   async syncModifierAvailability(
@@ -548,7 +596,9 @@ export class ModifierGroupsService {
       (option) => foldOptionName(option.name) === folded,
     );
     if (matches.length === 0)
-      throw new NotFoundException('Nenhuma opção com esse nome neste cardápio.');
+      throw new NotFoundException(
+        'Nenhuma opção com esse nome neste cardápio.',
+      );
     const toChange = matches.filter(
       (option) => option.isActive !== dto.isActive,
     );
