@@ -629,6 +629,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /reports/projection-drift | report.view',
   'GET /reports/reconciliation | report.view',
   'GET /reports/reservations | report.view',
+  'GET /reports/sales-pace | report.view',
   'GET /reports/tables | report.view',
   'GET /reservations | reservation.manage',
   'GET /reservations/:id | reservation.manage',

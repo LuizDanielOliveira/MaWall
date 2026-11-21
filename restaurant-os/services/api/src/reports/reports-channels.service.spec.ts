@@ -310,9 +310,56 @@ describe('ReportsService.channels', () => {
       .channels(USER, QUERY)
       .then((r) => r.channels[0]);
     expect(ifood.byChannel).toEqual([
-      { channel: OrderChannel.DELIVERY, orders: 2 },
-      { channel: OrderChannel.TAKEAWAY, orders: 1 },
+      { channel: OrderChannel.DELIVERY, orders: 2, revenueCents: 10_000 },
+      { channel: OrderChannel.TAKEAWAY, orders: 1, revenueCents: 5000 },
     ]);
+  });
+
+  it('byChannel traz o dinheiro de cada canal: o salao (mesa pelos itens) separado do balcao dentro do INTERNAL', async () => {
+    const { service } = subject([
+      // Mesa: total zero gravado, 3 x 12,00 nos itens.
+      order({
+        id: 'mesa',
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.DINE_IN,
+        totalCents: 0,
+        items: [
+          {
+            quantity: 3,
+            unitPriceCents: 1200,
+            productId: 'p1',
+            deliveredAt: null,
+            product: { name: 'Pizza', costCents: 0 },
+          },
+        ],
+      }),
+      order({
+        id: 'balcao',
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.TAKEAWAY,
+        totalCents: 2500,
+      }),
+      order({
+        id: 'balcao-cancelado',
+        origin: OrderOrigin.INTERNAL,
+        channel: OrderChannel.TAKEAWAY,
+        status: OrderStatus.CANCELLED,
+        totalCents: 9000,
+      }),
+    ]);
+    const report = await service.channels(USER, QUERY);
+    const interno = report.channels.find(
+      (row) => row.origin === OrderOrigin.INTERNAL,
+    );
+
+    expect(interno?.byChannel).toEqual([
+      { channel: OrderChannel.DINE_IN, orders: 1, revenueCents: 3600 },
+      { channel: OrderChannel.TAKEAWAY, orders: 1, revenueCents: 2500 },
+    ]);
+    // A soma por canal fecha com a receita da origem: nada some nem duplica.
+    expect(
+      interno?.byChannel.reduce((sum, row) => sum + row.revenueCents, 0),
+    ).toBe(interno?.revenueCents);
   });
 
   it('corta pelo createdAt do pedido, nao pelo fechamento de conta', async () => {

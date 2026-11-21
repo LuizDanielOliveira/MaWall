@@ -845,8 +845,15 @@ describe('G2 §9.6 — jornada DELIVERY do link público (efeito no banco + jour
         // Link público não tem vínculo de marketplace: comissão null, não zero.
         finance: null,
       });
+      // `revenueCents` por forma de atendimento entrou em 20/11/2026 (app do dono:
+      // Salao x Balcao dentro do INTERNAL). Aqui a origem tem um canal so, entao a
+      // receita do canal e a da origem inteira.
       expect(publicLink?.byChannel).toEqual([
-        { channel: OrderChannel.DELIVERY, orders: 1 },
+        {
+          channel: OrderChannel.DELIVERY,
+          orders: 1,
+          revenueCents: TOTAL_CENTS,
+        },
       ]);
 
       // 2. O acerto do ENTREGADOR: entregue == recebido, sem resto, com o troco

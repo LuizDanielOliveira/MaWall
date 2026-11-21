@@ -4,7 +4,6 @@ import {
   CashRegisterStatus,
   DeliveryStatus,
   KitchenTicketStatus,
-  OrderChannel,
   OrderItemStatus,
   OrderOrigin,
   OrderStatus,
@@ -32,7 +31,15 @@ import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { caixaEsperadoCents } from './caixa-esperado';
 import { readPaymentReversals } from '../payments/payment-reversal-report';
 import { BrandReportQueryDto, ReportQueryDto } from './dto/report-query.dto';
+import type { SalesPaceQueryDto } from './dto/sales-pace-query.dto';
 import { CHANNEL_ORDER_ORIGINS } from '../orders/channel-origin';
+import {
+  NOT_SOLD_ORDER_STATUSES,
+  SOLD_VALUE_ORDER_SELECT,
+  isSoldOrder,
+  soldOrderBrandWhere,
+  soldValueCents,
+} from './sold-value';
 
 type Range = {
   start: Date;
@@ -1235,6 +1242,17 @@ export class ReportsService {
         deliveredAt: true,
         readyHow: true,
         kitchenStation: { select: { name: true } },
+        // Para `summary.lateTickets` (app do dono, 20/11/2026).
+        cancelledAt: true,
+        readyDeadlineAt: true,
+        // O limite de atraso da filial vem junto das comandas, e nao numa
+        // consulta propria: periodo sem comanda nao paga leitura nenhuma, e
+        // com comanda o Prisma resolve a relacao numa ida so ao banco.
+        branch: {
+          select: {
+            settings: { select: { lateOrderThresholdMinutes: true } },
+          },
+        },
       },
     });
 
@@ -1306,6 +1324,48 @@ export class ReportsService {
         diff(eventWithin(ticket.deliveredAt), ticket.createdAt),
       ),
     );
+    /*
+     * COMANDAS QUE PASSARAM DO LIMITE — o mesmo criterio do aviso de atraso
+     * (`AlertsEngineService.checkLateTickets`,
+     * `operational-alerts/alerts-engine.service.ts`). Replicado aqui, e nao
+     * importado, porque aquela regra e privada do motor e mora dentro de uma
+     * varredura que grava aviso; o relatorio so le. Se uma mudar, mude a outra:
+     *
+     *  - Fica fora a comanda com prazo da loja (`readyDeadlineAt`): ela e
+     *    vigiada pelo prazo dela (`ORDER_READY_OVERDUE`), nao por este limite.
+     *  - A comanda esta "na fila" (OPEN/IN_PREPARATION) da criacao ate o
+     *    primeiro de: pronto, entregue ou cancelada; a que segue na fila conta
+     *    ate o fim da janela observada. Atrasou se esse tempo, em minutos
+     *    inteiros (`minutesSince` do motor), chegou ao limite.
+     *  - O limite e o `lateOrderThresholdMinutes` ATUAL da filial: a
+     *    configuracao nao guarda historico, entao um periodo antigo e julgado
+     *    pelo limite de hoje. Sem linha de configuracao vale o padrao do
+     *    schema (20), o mesmo que `ensureBranchSettings` gravaria para o motor.
+     *
+     * Diferenca honesta: o motor olha a cada varredura, entao uma comanda que
+     * passou do limite por segundos pode nunca ter virado aviso; aqui ela conta.
+     */
+    const lateThresholdMinutes =
+      tickets[0]?.branch?.settings?.lateOrderThresholdMinutes ?? 20;
+    const lateTickets = tickets.filter((ticket) => {
+      if ((ticket.readyDeadlineAt ?? null) !== null) return false;
+      const leftQueueAt = [
+        eventWithin(ticket.readyAt),
+        eventWithin(ticket.deliveredAt),
+        eventWithin(ticket.cancelledAt ?? null),
+      ].reduce<Date>(
+        (first, value) => (value && value < first ? value : first),
+        observedUntil,
+      );
+      const minutes = Math.max(
+        0,
+        Math.floor(
+          (leftQueueAt.getTime() - ticket.createdAt.getTime()) / 60_000,
+        ),
+      );
+      return minutes >= lateThresholdMinutes;
+    }).length;
+
     const byStation = new Map<string, (number | null)[]>();
     for (const ticket of tickets) {
       const name = ticket.kitchenStation?.name ?? 'Sem estação';
@@ -1331,6 +1391,7 @@ export class ReportsService {
         toReadyExcludedCount: toReady.excludedCount,
         toDeliverSampleCount: toDeliver.sampleCount,
         toDeliverExcludedCount: toDeliver.excludedCount,
+        lateTickets,
       },
       readyHowCounts,
       stations: [...byStation.entries()].map(([station, values]) => {
@@ -2022,9 +2083,7 @@ export class ReportsService {
         tenantId: user.tenantId,
         branchId,
         createdAt: this.between(range),
-        ...(query.brandId
-          ? { brandId: query.brandId === 'none' ? null : query.brandId }
-          : {}),
+        ...soldOrderBrandWhere(query.brandId),
         // Cancelado nao e venda, mas e contado a parte: a taxa de recusa por
         // canal e um numero operacional que o dono precisa ver.
       },
@@ -2091,7 +2150,10 @@ export class ReportsService {
         string,
         { name: string; quantity: number; revenueCents: number }
       >;
-      channels: Map<string, number>;
+      // Por canal de atendimento dentro da origem: pedidos e dinheiro. O
+      // dinheiro e o que separa o Salao (DINE_IN) do Balcao e do telefone
+      // dentro do INTERNAL na tela do dono.
+      channels: Map<string, { orders: number; revenueCents: number }>;
       // Financeiro dos vinculos de canal. Somas separadas das CONTAGENS de
       // nao-null porque "soma zero de zero pedidos" e "comissao configurada em
       // 0%" precisam sair diferentes no relatorio — o primeiro e ausencia, o
@@ -2152,26 +2214,14 @@ export class ReportsService {
       string,
       { brandId: string; name: string; orders: number; totalCents: number }
     >();
-    // Pedido de mesa nao grava total: o valor dele esta nos itens. Sem isto, o
-    // salao entrava na contagem e nao no dinheiro. So na mesa: fora dela, total
-    // zero e verdade (cupom de 100%, recompensa do clube).
-    const valorDoPedido = (order: (typeof orders)[number]) =>
-      order.channel === OrderChannel.DINE_IN && !order.totalCents
-        ? order.items
-            .filter((item) => !item.cancelledAt)
-            .reduce((sum, item) => sum + item.quantity * item.unitPriceCents, 0)
-        : order.totalCents;
+    // A regra de venda (o que conta e quanto vale; a mesa vale pelos itens)
+    // mora em `sold-value.ts`, compartilhada com `salesPace`: a curva do dono e
+    // este total precisam fechar no mesmo centavo.
+    const valorDoPedido = soldValueCents;
 
     const semMarca = { orders: 0, totalCents: 0 };
     for (const order of orders) {
-      // Rascunho ainda nao foi vendido: e o garcom montando ou o iFood esperando
-      // o aceite.
-      if (
-        order.status === OrderStatus.CANCELLED ||
-        order.status === OrderStatus.DRAFT
-      ) {
-        continue;
-      }
+      if (!isSoldOrder(order)) continue;
       if (!order.brand) {
         semMarca.orders += 1;
         semMarca.totalCents += valorDoPedido(order);
@@ -2197,11 +2247,15 @@ export class ReportsService {
         continue;
       }
       bucket.orders += 1;
-      bucket.revenueCents += valorDoPedido(order);
-      bucket.channels.set(
-        order.channel,
-        (bucket.channels.get(order.channel) ?? 0) + 1,
-      );
+      const valor = valorDoPedido(order);
+      bucket.revenueCents += valor;
+      const porCanal = bucket.channels.get(order.channel) ?? {
+        orders: 0,
+        revenueCents: 0,
+      };
+      porCanal.orders += 1;
+      porCanal.revenueCents += valor;
+      bucket.channels.set(order.channel, porCanal);
 
       // Financeiro do canal: so pedidos com vinculo (marketplace). Cancelado
       // ja saiu no `continue` acima — comissao de venda que nao aconteceu nao
@@ -2349,7 +2403,11 @@ export class ReportsService {
                 reconciledOrders: b.finance.reconciledOrders,
               },
         byChannel: [...b.channels.entries()]
-          .map(([channel, count]) => ({ channel, orders: count }))
+          .map(([channel, line]) => ({
+            channel,
+            orders: line.orders,
+            revenueCents: line.revenueCents,
+          }))
           .sort((a, b2) => b2.orders - a.orders),
         topProducts: [...b.products.entries()]
           .map(([productId, line]) => ({ productId, ...line }))
@@ -2377,6 +2435,168 @@ export class ReportsService {
         ...row,
         revenueSharePercent: percent(row.revenueCents, totalRevenue),
       })),
+    };
+  }
+
+  // ---- Ritmo da venda (app do dono, 20/11/2026) --------------------------
+
+  /**
+   * A CURVA DA VENDA CONTRA O PERIODO EQUIVALENTE, CORTADO NA MESMA HORA.
+   *
+   * Venda e a MESMA de `channels` (pedido criado na janela, fora rascunho e
+   * cancelado, a mesa valendo pelos itens: `sold-value.ts`), para a soma da
+   * curva fechar no centavo com o total de "Hoje".
+   *
+   * `today` — baldes por HORA do dia de calendario da filial. O anterior e a
+   * mesma data menos 7 dias (o mesmo dia da semana). A venda depois da
+   * meia-noite pertence ao dia de calendario em que aconteceu, como em todos
+   * os relatorios: a pizzaria que abre as 18h e fecha a 1h tem, no dia dela, a
+   * cauda da madrugada (00h-01h) e o servico da noite (18h-23h).
+   *   - `current.buckets` vai da hora da PRIMEIRA venda de qualquer um dos dois
+   *     dias ate a hora de agora (as horas sem venda no meio saem com zero).
+   *     Sem venda nenhuma, so a hora de agora. O corte e o mesmo nos dois dias
+   *     para as curvas se alinharem hora a hora; e a hora final se estende ate
+   *     a ultima venda de hoje se o relogio de algum pedido estiver a frente do
+   *     servidor, para a soma dos baldes nunca ficar abaixo do total.
+   *   - `previous.buckets` e o dia anterior INTEIRO (00h a 23h; 23 baldes no
+   *     dia em que o horario de verao comeca e 24 no em que termina, com a
+   *     hora repetida somada num balde so).
+   *
+   * `7d` / `30d` — baldes por DIA da filial: `current` = hoje e os N-1 dias
+   * anteriores; `previous` = os N dias imediatamente antes, cada um inteiro.
+   *
+   * `previous.totalUntilSameTimeCents` — o que o periodo anterior tinha vendido
+   * ate o MESMO horario local de agora, no instante (nao na hora cheia): no
+   * `today`, o dia anterior ate esse horario; no `7d`/`30d`, os N-1 primeiros
+   * dias inteiros mais o ULTIMO cortado nesse horario — para o "hoje" parcial
+   * ser comparado com um dia tambem parcial. O corte e inclusivo
+   * (`createdAt <= corte`).
+   *
+   * Custo: UMA consulta por chamada, so com os campos da regra de venda e o
+   * `createdAt` (no `30d`, 60 dias de pedidos), agrupada em memoria.
+   */
+  async salesPace(user: JwtPayload, query: SalesPaceQueryDto) {
+    const branchId = this.getBranchId(user);
+    const { timeZone } = await readBranchRegionalization(this.prisma, {
+      tenantId: user.tenantId,
+      branchId,
+    });
+    const now = new Date();
+    const todayKey = localDateKey(now, timeZone);
+    const days = query.period === '30d' ? 30 : query.period === '7d' ? 7 : 1;
+    const today = query.period === 'today';
+
+    // As chaves de dia (AAAA-MM-DD) de cada periodo, em ordem.
+    const currentKeys = Array.from({ length: days }, (_, index) =>
+      shiftDateKey(todayKey, index - (days - 1)),
+    );
+    const previousKeys = today
+      ? [shiftDateKey(todayKey, -7)]
+      : Array.from({ length: days }, (_, index) =>
+          shiftDateKey(todayKey, index - (2 * days - 1)),
+        );
+    const dayWindow = (key: string) => {
+      const range = resolveBranchDateRange({ from: key, timeZone });
+      return { key, start: range.startAt, end: range.endExclusiveAt };
+    };
+    const currentDays = currentKeys.map(dayWindow);
+    const previousDays = previousKeys.map(dayWindow);
+
+    // `today` le dois dias com 6 de distancia entre eles; o OR evita ler a
+    // semana do meio. `7d`/`30d` sao contiguos: uma janela so.
+    const createdAtWindows = today
+      ? [previousDays[0], currentDays[0]]
+      : [{ start: previousDays[0].start, end: currentDays[days - 1].end }];
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        ...soldOrderBrandWhere(query.brandId),
+        status: { notIn: [...NOT_SOLD_ORDER_STATUSES] },
+        OR: createdAtWindows.map((window) => ({
+          createdAt: { gte: window.start, lt: window.end },
+        })),
+      },
+      select: { createdAt: true, ...SOLD_VALUE_ORDER_SELECT },
+    });
+
+    type Sale = { at: Date; cents: number };
+    const sales: Sale[] = orders
+      .filter((order) => isSoldOrder(order))
+      .map((order) => ({ at: order.createdAt, cents: soldValueCents(order) }));
+    const inWindow = (sale: Sale, window: { start: Date; end: Date }) =>
+      sale.at >= window.start && sale.at < window.end;
+
+    const lastPreviousDay = previousDays[previousDays.length - 1];
+    const cut = sameLocalTimeOn(now, lastPreviousDay, timeZone);
+    const previousSales = sales.filter((sale) =>
+      inWindow(sale, {
+        start: previousDays[0].start,
+        end: lastPreviousDay.end,
+      }),
+    );
+    const untilSameTime = previousSales.filter((sale) => sale.at <= cut);
+
+    let currentBuckets: PaceBucket[];
+    let previousBuckets: PaceBucket[];
+    if (today) {
+      const todayHours = hourBuckets(currentDays[0], timeZone);
+      const previousHours = hourBuckets(previousDays[0], timeZone);
+      const todaySales = sales.filter((sale) => inWindow(sale, currentDays[0]));
+      fillBuckets(todayHours, todaySales);
+      fillBuckets(previousHours, previousSales);
+      const hourOfNow = localHour(now, timeZone);
+      const soldHours = [...todayHours, ...previousHours]
+        .filter((bucket) => bucket.orders > 0)
+        .map((bucket) => bucket.hour);
+      const lastTodayHour = Math.max(
+        hourOfNow,
+        ...todayHours
+          .filter((bucket) => bucket.orders > 0)
+          .map((bucket) => bucket.hour),
+      );
+      const firstHour = Math.min(hourOfNow, ...soldHours);
+      currentBuckets = todayHours.filter(
+        (bucket) => bucket.hour >= firstHour && bucket.hour <= lastTodayHour,
+      );
+      previousBuckets = previousHours;
+    } else {
+      const todayDays = currentDays.map(emptyBucket);
+      const earlierDays = previousDays.map(emptyBucket);
+      fillBuckets(todayDays, sales);
+      fillBuckets(earlierDays, sales);
+      currentBuckets = todayDays;
+      previousBuckets = earlierDays;
+    }
+
+    const sum = (rows: Array<{ cents: number }>) =>
+      rows.reduce((total, row) => total + row.cents, 0);
+    const output = (bucket: PaceBucket) => ({
+      start: bucket.start.toISOString(),
+      revenueCents: bucket.revenueCents,
+      orders: bucket.orders,
+    });
+    const totalOf = (buckets: PaceBucket[]) =>
+      buckets.reduce((total, bucket) => total + bucket.revenueCents, 0);
+    const ordersOf = (buckets: PaceBucket[]) =>
+      buckets.reduce((total, bucket) => total + bucket.orders, 0);
+    return {
+      asOf: now.toISOString(),
+      timeZone,
+      period: query.period,
+      bucket: today ? ('hour' as const) : ('day' as const),
+      current: {
+        buckets: currentBuckets.map(output),
+        totalCents: totalOf(currentBuckets),
+        orders: ordersOf(currentBuckets),
+      },
+      previous: {
+        buckets: previousBuckets.map(output),
+        totalCents: totalOf(previousBuckets),
+        orders: ordersOf(previousBuckets),
+        totalUntilSameTimeCents: sum(untilSameTime),
+        ordersUntilSameTime: untilSameTime.length,
+      },
     };
   }
 
@@ -2472,4 +2692,172 @@ function medianSeconds(values: number[]) {
       ? (sorted[middle - 1] + sorted[middle]) / 2
       : sorted[middle];
   return Math.round(ms / 1000);
+}
+
+// ---- Relogio da filial para o ritmo da venda (`salesPace`) ---------------
+
+/**
+ * Um balde da curva: `[start, end)`. `hour` e a hora local do inicio (0 a 23)
+ * no balde por hora; no balde por dia e a meia-noite local, 0.
+ */
+type PaceBucket = {
+  start: Date;
+  end: Date;
+  hour: number;
+  revenueCents: number;
+  orders: number;
+};
+
+type DayWindow = { key: string; start: Date; end: Date };
+
+const HOUR_MS = 3_600_000;
+
+/** Soma dias a uma chave AAAA-MM-DD no calendario puro (sem fuso). */
+function shiftDateKey(key: string, days: number): string {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days))
+    .toISOString()
+    .slice(0, 10);
+}
+
+function wallClockParts(value: Date, timeZone: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(value)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, Number(part.value)]),
+  );
+  return {
+    year: parts.year,
+    month: parts.month,
+    day: parts.day,
+    hour: parts.hour,
+    minute: parts.minute,
+    second: parts.second,
+  };
+}
+
+function localHour(value: Date, timeZone: string): number {
+  return wallClockParts(value, timeZone).hour;
+}
+
+/** O relogio de parede do instante, escrito como se fosse UTC (em ms). */
+function wallClockAsUtc(value: Date, timeZone: string): number {
+  const parts = wallClockParts(value, timeZone);
+  return (
+    Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+    ) + value.getUTCMilliseconds()
+  );
+}
+
+/**
+ * O instante, no dia `day` da filial, em que o relogio de parede marca o mesmo
+ * horario que marca agora. E a conversao do `zonedMidnightToUtc` do
+ * `money-core` (que so faz a meia-noite) para qualquer horario: chuta o
+ * instante com o horario escrito em UTC e corrige pela diferenca de fuso ate
+ * fechar. Fica preso dentro do dia, porque no dia em que o horario de verao
+ * pula uma hora o horario de agora pode nao existir naquele dia.
+ */
+function sameLocalTimeOn(now: Date, day: DayWindow, timeZone: string): Date {
+  const [year, month, date] = day.key.split('-').map(Number);
+  const wall = wallClockParts(now, timeZone);
+  const desired = Date.UTC(
+    year,
+    month - 1,
+    date,
+    wall.hour,
+    wall.minute,
+    wall.second,
+    now.getUTCMilliseconds(),
+  );
+  let candidate = desired;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const correction = desired - wallClockAsUtc(new Date(candidate), timeZone);
+    candidate += correction;
+    if (correction === 0) break;
+  }
+  return new Date(
+    Math.min(Math.max(candidate, day.start.getTime()), day.end.getTime() - 1),
+  );
+}
+
+/**
+ * As horas do dia da filial, de hora em hora a partir da meia-noite local.
+ * No dia de 23 h falta uma hora; no de 25 h a hora repetida vira um balde so
+ * (rotulado pela hora local, com a janela das duas).
+ */
+function hourBuckets(day: DayWindow, timeZone: string): PaceBucket[] {
+  const buckets: PaceBucket[] = [];
+  for (let at = day.start.getTime(); at < day.end.getTime(); at += HOUR_MS) {
+    const end = new Date(Math.min(at + HOUR_MS, day.end.getTime()));
+    const hour = localHour(new Date(at), timeZone);
+    const last = buckets[buckets.length - 1];
+    if (last && last.hour === hour) {
+      last.end = end;
+      continue;
+    }
+    buckets.push({
+      start: new Date(at),
+      end,
+      hour,
+      revenueCents: 0,
+      orders: 0,
+    });
+  }
+  return buckets;
+}
+
+function emptyBucket(day: DayWindow): PaceBucket {
+  return {
+    start: day.start,
+    end: day.end,
+    hour: 0,
+    revenueCents: 0,
+    orders: 0,
+  };
+}
+
+/**
+ * Soma cada venda no balde que a contem. Os baldes vem em ordem e sem buraco
+ * entre si; venda fora de todos e ignorada (quem chama passa so as do dia ou
+ * do periodo). Busca binaria: 60 dias de pedidos contra 60 baldes.
+ */
+function fillBuckets(
+  buckets: PaceBucket[],
+  sales: ReadonlyArray<{ at: Date; cents: number }>,
+) {
+  for (const sale of sales) {
+    const time = sale.at.getTime();
+    let low = 0;
+    let high = buckets.length - 1;
+    let found: PaceBucket | null = null;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const bucket = buckets[middle];
+      if (time < bucket.start.getTime()) high = middle - 1;
+      else if (time >= bucket.end.getTime()) low = middle + 1;
+      else {
+        found = bucket;
+        break;
+      }
+    }
+    if (!found) continue;
+    found.revenueCents += sale.cents;
+    found.orders += 1;
+  }
 }
