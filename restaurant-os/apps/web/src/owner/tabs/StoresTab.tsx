@@ -12,17 +12,23 @@
  * e so leitura (sem botao); sem `settings.manage` ou sem a capacidade
  * `IFOOD_MANAGEMENT_ENABLED` o iFood e a 99Food ficam so leitura. A linha de
  * baixo do titulo diz por que, quando e o caso.
+ *
+ * Onda F6 (servidor novo, `overview.brands`/`mainStore`): marca sem conexao,
+ * marca desligada (so para ver), capa/cor da marca, motivo da pausa, o
+ * "Ainda fechada" quando a releitura nao bate com o pedido, e o destaque de
+ * chegada pela lente. Sem esses campos a aba e a de antes.
  */
 import "../stores.css";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { allButton, errorKind, permissionNote } from "../../lib/owner-stores-model";
+import { allButton, errorKind, focusStoreId, permissionNote, storeReason } from "../../lib/owner-stores-model";
 import { Sheet, type SheetPage } from "../ui/Sheet";
 import { ErrorRetry, Skeleton } from "../ui/States";
 import { useOwner } from "../use-owner";
 import { sheetTitle, type StoreSheetRequest } from "./stores/names";
 import { StoreCard } from "./stores/StoreCard";
 import { StoreSheetBody } from "./stores/StoreSheet";
+import { useEqualRows } from "./stores/use-equal-rows";
 import { useStoresData } from "./stores/use-stores-data";
 
 function LoadingCard({ index }: { index: number }) {
@@ -51,6 +57,44 @@ function LoadingCard({ index }: { index: number }) {
   );
 }
 
+/** Quanto o realce do cartao em destaque fica na tela. */
+const FOCUS_MS = 2_400;
+
+/**
+ * O DESTAQUE de chegada: rola ate o cartao e acende um realce que some.
+ * Hoje o destino vem da LENTE (a base so tem `openTab('lojas')`, sem dizer a
+ * marca): lente numa marca = o cartao dela. Um destino exato vindo de um aviso
+ * so precisa trocar `target` aqui (ver o relatorio da onda F6).
+ */
+function useStoreFocus(target: string | null, stores: readonly { id: string }[] | null) {
+  const focusId = stores ? focusStoreId(target, stores) : null;
+  const [flash, setFlash] = useState<string | null>(null);
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusId) {
+      if (stores) done.current = null;
+      return;
+    }
+    if (done.current === focusId) return;
+    done.current = focusId;
+    setFlash(focusId);
+  }, [focusId, stores]);
+  useEffect(() => {
+    if (!flash) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const frame = window.requestAnimationFrame(() => {
+      const card = document.querySelector(`[data-ow-store="${CSS.escape(flash)}"]`);
+      card?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    });
+    const timer = window.setTimeout(() => setFlash(null), FOCUS_MS);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [flash]);
+  return flash;
+}
+
 export function StoresTab() {
   const { t } = useTranslation();
   const { lens } = useOwner();
@@ -59,6 +103,12 @@ export function StoresTab() {
   const [sheetKey, setSheetKey] = useState(0);
   const stores = data.stores;
   const permissions = data.permissions;
+  const focused = useStoreFocus(lens.brandId, stores);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEqualRows(listRef, stores);
+  // Cartao com motivo da pausa e mais alto: ai os cartoes inteiros deixam de
+  // ser irmaos iguais (cabeca e canais seguem iguais em todos).
+  const sameCards = !stores?.some((store) => storeReason(store) !== null);
 
   const title =
     lens.brandId === null
@@ -119,7 +169,12 @@ export function StoresTab() {
     );
   } else {
     body = (
-      <div className="ow-st-list" data-ow-equal="lojas" aria-label={t("owner.stores.aria.list")}>
+      <div
+        ref={listRef}
+        className={sameCards ? "ow-st-list" : "ow-st-list ow-st-list--why"}
+        data-ow-equal={sameCards ? "lojas" : undefined}
+        aria-label={t("owner.stores.aria.list")}
+      >
         {stores.map((store, index) => (
           <StoreCard
             key={store.id}
@@ -128,6 +183,8 @@ export function StoresTab() {
             permissions={permissions}
             nowMs={data.nowMs}
             onOpen={open}
+            rich={data.rich}
+            focused={focused === store.id}
           />
         ))}
       </div>

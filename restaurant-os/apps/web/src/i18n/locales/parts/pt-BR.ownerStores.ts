@@ -1,4 +1,4 @@
-// Texto da area Lojas do app do dono (onda F4). So esta onda edita este par.
+// Texto da area Lojas do app do dono (ondas F4 e F6). So esta onda edita este par.
 const ownerStores = {
   owner: {
     stores: {
@@ -27,6 +27,10 @@ const ownerStores = {
         unknown: "Sem resposta",
         missing: "Não conectado",
         updating: "Atualizando",
+        offline: "Fora do ar",
+        stillPaused: "Ainda em pausa",
+        stillClosed: "Ainda fechada",
+        stillOpen: "Ainda aberta",
       },
       line: {
         openAll: "Aberta nos {{n}} canais",
@@ -43,7 +47,21 @@ const ownerStores = {
         unknownMany: "{{n}} canais sem resposta",
         stopped: "{{n}} canais parados",
         updating: "Atualizando os canais",
+        offline: "Desligada no painel",
+        notReopened: {
+          online: "A loja online ainda não reabriu",
+          ifood: "O iFood ainda não reabriu",
+          ninetynine: "A 99Food ainda não reabriu",
+          many: "{{n}} canais ainda não reabriram",
+        },
+        notPaused: {
+          online: "A loja online ainda não pausou",
+          ifood: "O iFood ainda não pausou",
+          ninetynine: "A 99Food ainda não pausou",
+          many: "{{n}} canais ainda não pausaram",
+        },
       },
+      whyLine: "Motivo: {{reason}}",
       action: {
         pause: "Pausar",
         reopen: "Reabrir",
@@ -120,6 +138,7 @@ const ownerStores = {
           pausedDate: "Pausada até {{date}}",
           paused: "Pausada",
           reopened: "Aberta de novo",
+          pauseRemoved: "Pausa removida",
         },
         partial: "Parte não deu certo. O resto já mudou.",
         failed: {

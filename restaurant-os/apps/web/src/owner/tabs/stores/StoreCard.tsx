@@ -11,6 +11,7 @@ import {
   channelTap,
   storeButton,
   storeLine,
+  storeReason,
   type OwnerStore,
   type OwnerStoreChannel,
   type OwnerStoresPermissions,
@@ -25,12 +26,18 @@ export function StoreCard({
   permissions,
   nowMs,
   onOpen,
+  rich = false,
+  focused = false,
 }: {
   store: OwnerStore;
   index: number;
   permissions: OwnerStoresPermissions;
   nowMs: number;
   onOpen: (request: StoreSheetRequest) => void;
+  /** Servidor novo: o brilho na cor da marca, sem mudar a altura (sem capa: ver `stores.css`). */
+  rich?: boolean;
+  /** Chegou por um aviso ou pela lente: realce que some sozinho. */
+  focused?: boolean;
 }) {
   const { t } = useTranslation();
   const { region } = useOwner();
@@ -38,6 +45,20 @@ export function StoreCard({
   const line = storeLine(store, nowMs, region);
   const button = storeButton(store, permissions);
   const buttonLabel = button ? sheetTitle(button, [store], t) : null;
+  const why = storeReason(store);
+  const style = {
+    "--ow-i": index,
+    ...(rich && store.accentColor ? { "--ow-accent": store.accentColor } : {}),
+  } as CSSProperties;
+  const classes = [
+    "ow-card ow-st-card ow-in",
+    rich ? "ow-st-card--rich" : "",
+    store.inactive ? "ow-st-card--off" : "",
+    why ? "ow-st-card--why" : "",
+    focused ? "ow-st-card--focus" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const channel = (item: OwnerStoreChannel) => {
     const label = channelLabel(item, nowMs, region);
@@ -94,11 +115,13 @@ export function StoreCard({
 
   return (
     <article
-      className="ow-card ow-st-card ow-in"
-      style={{ "--ow-i": index } as CSSProperties}
+      className={classes}
+      style={style}
       data-ow-store={store.id}
+      data-ow-focus={focused ? "" : undefined}
       aria-label={names.title}
     >
+      {rich ? <span className="ow-st-cover" aria-hidden="true" /> : null}
       <div className="ow-st-head">
         <span className={`ow-st-ring ow-st-ring--${line.tone}`}>
           <BrandMark name={names.title} logoUrl={store.logoUrl} size={40} />
@@ -120,6 +143,11 @@ export function StoreCard({
           </button>
         ) : null}
       </div>
+      {why ? (
+        <p className="ow-st-why" key={why}>
+          {t("owner.stores.whyLine", { reason: why })}
+        </p>
+      ) : null}
       <div className="ow-st-chs" data-ow-equal={`canais-${store.id}`} data-ow-equal-width="">
         {store.channels.map(channel)}
       </div>

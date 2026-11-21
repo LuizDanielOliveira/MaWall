@@ -1,5 +1,5 @@
 export type OwnerStoreChannelKey = "online" | "ifood" | "ninetynine";
-export type OwnerStoreChannelState = "open" | "paused" | "closed" | "unknown" | "missing";
+export type OwnerStoreChannelState = "open" | "paused" | "closed" | "unknown" | "missing" | "offline";
 export type OwnerRegionLike = { locale: string; timeZone: string };
 
 export const OWNER_STORE_CHANNELS: readonly OwnerStoreChannelKey[];
@@ -8,11 +8,12 @@ export const OWNER_PAUSE_MAX_MINUTES: 10080;
 export const OWNER_PAUSE_CHOICES: readonly number[];
 export const OWNER_PAUSE_DESCRIPTION: string;
 export const OWNER_UPDATING_MS: number;
+export const OWNER_UNCONFIRMED_MS: number;
 
 export type OwnerStoreConnection = {
   publicId: string;
   provider: string;
-  state: Exclude<OwnerStoreChannelState, "missing">;
+  state: Exclude<OwnerStoreChannelState, "missing" | "offline">;
   until: string | null;
   reason: string | null;
 };
@@ -27,6 +28,8 @@ export type OwnerStoreChannel = {
   cause: "own" | "branch" | "both" | null;
   ownUntil: string | null;
   updating?: boolean;
+  /** O que a pessoa pediu e a releitura NAO mostra ("Ainda em pausa"). */
+  unconfirmed?: "open" | "paused";
 };
 
 export type OwnerStore = {
@@ -34,6 +37,11 @@ export type OwnerStore = {
   main: boolean;
   name: string | null;
   logoUrl: string | null;
+  /** So com o servidor novo (`overview.brands`); nulos no antigo. */
+  coverUrl: string | null;
+  accentColor: string | null;
+  /** Marca desligada (so com o servidor novo): so para ver. */
+  inactive: boolean;
   channels: OwnerStoreChannel[];
 };
 
@@ -45,6 +53,11 @@ export function buildStores(input: {
   lensBrandId?: string | null;
   nowMs: number;
 }): { stores: OwnerStore[]; branchPausedUntil: string | null };
+
+export function focusStoreId(
+  brandId: string | null | undefined,
+  stores: readonly { id: string }[] | null | undefined,
+): string | null;
 
 export type OwnerUntilParts = { kind: "Today" | "Tomorrow" | "Date"; time: string; date: string; days: number };
 export function untilParts(iso: string | null, nowMs: number, region: OwnerRegionLike): OwnerUntilParts | null;
@@ -176,3 +189,9 @@ export type OwnerStoreErrorKind =
   | "network"
   | "other";
 export function errorKind(error: unknown): OwnerStoreErrorKind;
+
+export function reopenDoneKey(
+  target: OwnerStoreTarget,
+  stores: readonly OwnerStore[],
+): "owner.stores.sheet.done.reopened" | "owner.stores.sheet.done.pauseRemoved";
+export function storeReason(store: OwnerStore | null | undefined): string | null;

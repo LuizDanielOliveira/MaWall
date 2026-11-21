@@ -41,10 +41,31 @@ export type OwnerStoreCard = {
   publicStore: { pausedUntil: string | null; branchPausedUntil: string | null; live: boolean };
 };
 
+/**
+ * A marca como o `overview` novo a entrega (onda S4,
+ * `storefront-stores.service.ts` `StoreBrand`): todas as da filial, com ou sem
+ * conexao, ligadas ou nao. A pausa so vem quando VALE agora (vencida e nula,
+ * com o motivo junto).
+ */
+export type OwnerOverviewBrand = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  accentColor: string | null;
+  isActive: boolean;
+  publicPausedUntil: string | null;
+  publicPauseReason: string | null;
+};
+
 export type OwnerStoresOverview = {
   generatedAt: string;
   branchPausedUntil: string | null;
   stores: OwnerStoreCard[];
+  /** Servidor novo. Ausente no antigo: a aba cai na lista da lente, como antes. */
+  brands?: OwnerOverviewBrand[];
+  /** Servidor novo: a pausa viva SO da loja principal, com o motivo. */
+  mainStore?: { pausedUntil: string | null; pauseReason: string | null };
 };
 
 type Interruption = { id: string; start: string | null; end: string | null };

@@ -7,6 +7,8 @@ import {
   OWNER_PAUSE_DESCRIPTION,
   OWNER_PAUSE_MAX_MINUTES,
   OWNER_STORE_MAIN,
+  OWNER_UNCONFIRMED_MS,
+  OWNER_UPDATING_MS,
   allButton,
   applyExpectations,
   buildStores,
@@ -15,6 +17,7 @@ import {
   dropExpectations,
   errorKind,
   expectationsFor,
+  focusStoreId,
   pauseMinutes,
   pauseTouchesNinetyNine,
   permissionNote,
@@ -22,11 +25,13 @@ import {
   planReopen,
   readOutcome,
   reasonKey,
+  reopenDoneKey,
   reopenLeavesClosed,
   stepKey,
   stepRequest,
   storeButton,
   storeLine,
+  storeReason,
   storesPermissions,
   untilParts,
 } from "./owner-stores-model.js";
@@ -419,6 +424,178 @@ test("Atualizando ate o servidor bater, e nunca alem do prazo (pega tela mentind
   assert.deepEqual(kept.map((e) => e.channel), ["online", "ifood"]);
 });
 
+/* ------------------------------------------- servidor novo (onda S4/F6) */
+
+// O overview NOVO: as marcas e a loja principal vem nele (so settings.view).
+const richOf = (stores, brands, mainStore = { pausedUntil: null, pauseReason: null }, branchPausedUntil = null) => ({
+  ...overviewOf(stores, branchPausedUntil),
+  brands,
+  mainStore,
+});
+const RICH_BRANDS = [
+  { id: "b-cas", name: "Caseritta Pizzaria", logoUrl: "cas.png", coverUrl: "cas-capa.webp", accentColor: "#b23a1e", isActive: true, publicPausedUntil: null, publicPauseReason: null },
+  { id: "b-sab", name: "Sabor que Vicia", logoUrl: "sab.png", coverUrl: null, accentColor: null, isActive: true, publicPausedUntil: null, publicPauseReason: null },
+  { id: "b-dom", name: "Dom Vitório", logoUrl: null, coverUrl: null, accentColor: "url(x)", isActive: true, publicPausedUntil: null, publicPauseReason: null },
+];
+const RICH_CARDS = [
+  card("c-cas-if", "ifood", "b-cas"),
+  card("c-cas-99", "ninetynine-food", "b-cas"),
+  card("c-sab-if", "ifood", "b-sab"),
+];
+
+test("overview novo: marca SEM conexao aparece mesmo sem a lista da lente, com logo e capa do overview (pega Dom Vitorio sumindo para quem so tem settings.view)", () => {
+  const stores = buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS), brands: [], nowMs: NOW }).stores;
+  assert.deepEqual(stores.map((s) => s.id), ["b-cas", "b-sab", "b-dom"]);
+  const dom = stores.find((s) => s.id === "b-dom");
+  assert.ok(dom.name === "Dom Vitório" && ch(dom, "online").state === "open" && ch(dom, "ifood").state === "missing");
+  assert.ok(stores[0].logoUrl === "cas.png" && stores[0].coverUrl === "cas-capa.webp" && stores[0].accentColor === "#b23a1e");
+  // Cor que nao e cor (vem do cadastro) nao chega ao CSS.
+  assert.ok(dom.accentColor === null);
+});
+
+test("overview novo vale mais que a lista da lente: nome e logo do overview (pega logo velho da lista que pede branch.manage)", () => {
+  const lensList = BRANDS.map((b) => ({ ...b, name: `${b.name} (velho)`, logoUrl: "velho.png" }));
+  const stores = buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS), brands: lensList, nowMs: NOW }).stores;
+  assert.ok(stores[0].name === "Caseritta Pizzaria" && stores[0].logoUrl === "cas.png");
+});
+
+test("overview novo: pausa da loja online da marca com motivo; vencida vem nula e a loja esta aberta (pega motivo velho de ontem)", () => {
+  const brands = RICH_BRANDS.map((b) => (b.id === "b-dom" ? { ...b, publicPausedUntil: at(40), publicPauseReason: "Forno em manutenção" } : b));
+  const dom = buildStores({ overview: richOf(RICH_CARDS, brands), nowMs: NOW }).stores.find((s) => s.id === "b-dom");
+  assert.ok(ch(dom, "online").state === "paused" && ch(dom, "online").cause === "own" && ch(dom, "online").reason === "Forno em manutenção");
+  assert.ok(storeLine(dom, NOW, SP).key === "owner.stores.line.pausedUntilToday");
+  const expired = buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS), nowMs: NOW }).stores.find((s) => s.id === "b-dom");
+  assert.ok(ch(expired, "online").state === "open" && ch(expired, "online").reason === null);
+  // So a pausa da FILIAL inteira: o motivo da marca nao aparece.
+  const branchOnly = buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS, undefined, at(90)), nowMs: NOW }).stores.find((s) => s.id === "b-dom");
+  assert.ok(ch(branchOnly, "online").cause === "branch" && ch(branchOnly, "online").reason === null);
+});
+
+test("overview novo: marca sem conexao pausa e reabre SO a loja online pela rota da marca (pega reabrir mandando o parceiro junto)", () => {
+  const brands = RICH_BRANDS.map((b) => (b.id === "b-dom" ? { ...b, publicPausedUntil: at(40) } : b));
+  const stores = buildStores({ overview: richOf(RICH_CARDS, brands), nowMs: NOW }).stores;
+  const dom = stores.find((s) => s.id === "b-dom");
+  const tap = channelTap(dom, "online", ALL);
+  assert.ok(tap.kind === "reopen" && tap.target.scope === "channel");
+  assert.deepEqual(planReopen(tap.target, stores, ALL), [{ kind: "brandPause", brandId: "b-dom", body: { minutes: 0, partner: false, publicStore: true } }]);
+  const open = buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS), nowMs: NOW }).stores;
+  assert.deepEqual(planPause({ scope: "channel", storeId: "b-dom", channel: "online" }, 30, open, ALL, NOW), [{ kind: "brandPause", brandId: "b-dom", body: { minutes: 30, partner: false, publicStore: true } }]);
+});
+
+test("overview novo: a loja principal PAUSADA aparece mesmo sem conexao, com a pausa e o motivo de mainStore; sem pausa, a regra de sempre (pega pausa escondida ou cartao a mais)", () => {
+  const stores = buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS, { pausedUntil: at(25), pauseReason: "Sem entregador" }), nowMs: NOW }).stores;
+  const main = stores.find((s) => s.main);
+  assert.ok(main, "a principal sumiu sem conexao sem marca");
+  assert.ok(ch(main, "online").state === "paused" && ch(main, "online").cause === "own" && ch(main, "online").reason === "Sem entregador");
+  assert.ok(channelTap(main, "online", ALL).kind === "reopen");
+  // Sem pausa e sem conexao sem marca: sem cartao (3 marcas cabem sem rolar).
+  assert.ok(!buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS), nowMs: NOW }).stores.some((s) => s.main));
+  // Pausa vencida vem nula do servidor: sem cartao, sem motivo velho.
+  assert.ok(!buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS, { pausedUntil: null, pauseReason: null }), nowMs: NOW }).stores.some((s) => s.main));
+  // Com conexao sem marca: o cartao de sempre, aberto.
+  const withMain = buildStores({ overview: richOf([...RICH_CARDS, card("c-main-if", "ifood", null)], RICH_BRANDS), nowMs: NOW }).stores;
+  assert.ok(ch(withMain.find((s) => s.main), "online").state === "open");
+});
+
+test("servidor antigo (sem brands/mainStore): a matriz e a de antes, sem capa, sem cor, sem motivo (pega tela nova vazando para o servidor velho)", () => {
+  const withCover = BRANDS.map((b) => ({ ...b, coverUrl: "capa.webp", accentColor: "#123456", publicPauseReason: "x", publicPausedUntil: at(30) }));
+  const stores = buildStores({ overview: FULL, brands: withCover, nowMs: NOW }).stores;
+  assert.deepEqual(stores.map((s) => s.id), ["b-cas", "b-sab", "b-dom", OWNER_STORE_MAIN]);
+  assert.ok(stores.every((s) => s.coverUrl === null && s.accentColor === null && s.inactive === false));
+  assert.ok(stores.slice(0, 3).every((s) => ch(s, "online").reason === null));
+  // Desligada some, como antes.
+  const off = withCover.map((b) => (b.id === "b-sab" ? { ...b, isActive: false } : b));
+  assert.ok(!buildStores({ overview: FULL, brands: off, nowMs: NOW }).stores.some((s) => s.id === "b-sab"));
+});
+
+test("overview novo: marca DESLIGADA aparece por ultimo, so para ver, e nenhum plano mexe nela (pega pausa de 7 dias do 'tirar do ar' apagada pelo reabrir todas)", () => {
+  const brands = RICH_BRANDS.map((b) => (b.id === "b-sab" ? { ...b, isActive: false } : b));
+  const cards = [card("c-cas-if", "ifood", "b-cas", { state: "PAUSED", pausedUntil: at(30) }), card("c-sab-if", "ifood", "b-sab", { state: "PAUSED", pausedUntil: at(7 * 24 * 60) })];
+  const stores = buildStores({ overview: richOf(cards, brands), nowMs: NOW }).stores;
+  assert.deepEqual(stores.map((s) => s.id), ["b-cas", "b-dom", "b-sab"]);
+  const withMain = buildStores({ overview: richOf([...cards, card("c-main-if", "ifood", null)], brands), nowMs: NOW }).stores;
+  assert.deepEqual(withMain.map((s) => s.id), ["b-cas", "b-dom", OWNER_STORE_MAIN, "b-sab"]);
+  const sab = stores.find((s) => s.id === "b-sab");
+  assert.ok(sab.inactive && ch(sab, "online").state === "offline" && ch(sab, "ifood").state === "paused");
+  assert.ok(storeLine(sab, NOW, SP).key === "owner.stores.line.offline");
+  assert.ok(channelLabel(ch(sab, "online"), NOW, SP).key === "owner.stores.channel.offline");
+  assert.ok(storeButton(sab, ALL) === null);
+  assert.ok(["online", "ifood", "ninetynine"].every((key) => channelTap(sab, key, ALL).kind === "none"));
+  const reopenAll = planReopen({ scope: "all" }, stores, ALL);
+  assert.ok(!reopenAll.some((step) => step.publicId === "c-sab-if"), JSON.stringify(reopenAll));
+  assert.ok(reopenAll.some((step) => step.publicId === "c-cas-if"));
+  assert.ok(!expectationsFor({ scope: "all" }, "reopen", stores, NOW).some((e) => e.storeId === "b-sab"));
+  assert.ok(planPause({ scope: "store", storeId: "b-sab" }, 30, stores, ALL, NOW).length === 0);
+  // So a desligada na tela: nao ha "todas" a oferecer.
+  assert.ok(allButton([sab], ALL, null) === null);
+});
+
+test("destaque: a marca do aviso ou da lente, a principal por 'none', e nada quando nao esta na tela (pega rolar para cartao que nao existe)", () => {
+  const stores = buildStores({ overview: richOf(RICH_CARDS, RICH_BRANDS, { pausedUntil: at(20), pauseReason: null }), nowMs: NOW }).stores;
+  assert.ok(focusStoreId("b-dom", stores) === "b-dom");
+  assert.ok(focusStoreId(OWNER_STORE_MAIN, stores) === OWNER_STORE_MAIN);
+  assert.ok(focusStoreId("b-outra", stores) === null);
+  assert.ok(focusStoreId(null, stores) === null && focusStoreId("", stores) === null && focusStoreId("b-dom", null) === null);
+});
+
+test("reabrir e a releitura NAO mostra aberta: diz 'Ainda em pausa' depois do prazo, nunca finge (pega tela dizendo que abriu)", () => {
+  const paused = buildStores({ overview: overviewOf([card("c-cas-if", "ifood", "b-cas", { state: "PAUSED", pausedUntil: at(60) })]), brands: [BRANDS[0]], nowMs: NOW }).stores;
+  const expected = expectationsFor({ scope: "channel", storeId: "b-cas", channel: "ifood" }, "reopen", paused, NOW);
+  // Dentro do prazo: Atualizando.
+  assert.ok(ch(applyExpectations(paused, expected, NOW + 5000).stores[0], "ifood").updating === true);
+  // Passou o prazo e segue pausado: a tela diz.
+  const late = applyExpectations(paused, expected, NOW + OWNER_UPDATING_MS + 1000);
+  const ifood = ch(late.stores[0], "ifood");
+  assert.ok(late.pending.length === 0 && !ifood.updating && ifood.unconfirmed === "open");
+  assert.ok(channelLabel(ifood, NOW, SP).key === "owner.stores.channel.stillPaused");
+  assert.ok(storeLine(late.stores[0], NOW, SP).key === "owner.stores.line.notReopened.ifood");
+  // O botao segue oferecendo reabrir (nova tentativa).
+  assert.ok(storeButton(late.stores[0], ALL)?.kind === "reopen");
+  // Muito depois, volta ao normal (sem aviso eterno).
+  const gone = applyExpectations(paused, expected, NOW + OWNER_UPDATING_MS + OWNER_UNCONFIRMED_MS + 2000);
+  assert.ok(ch(gone.stores[0], "ifood").unconfirmed === undefined);
+});
+
+test("reabrir e o parceiro responde FECHADA: diz na hora, sem esperar o prazo; pausar e ver fechada nao e falha (pega 'Atualizando' de 45 s a toa)", () => {
+  const before = buildStores({ overview: overviewOf([card("c-cas-if", "ifood", "b-cas", { state: "PAUSED", pausedUntil: at(60) })]), brands: [BRANDS[0]], nowMs: NOW }).stores;
+  const expected = expectationsFor({ scope: "channel", storeId: "b-cas", channel: "ifood" }, "reopen", before, NOW);
+  const closed = buildStores({ overview: overviewOf([card("c-cas-if", "ifood", "b-cas", { state: "CLOSED", reason: "CLOSED" })]), brands: [BRANDS[0]], nowMs: NOW }).stores;
+  const now = applyExpectations(closed, expected, NOW + 3000);
+  assert.ok(now.pending.length === 0 && ch(now.stores[0], "ifood").unconfirmed === "open");
+  assert.ok(channelLabel(ch(now.stores[0], "ifood"), NOW, SP).key === "owner.stores.channel.stillClosed");
+  // O toque mostra o motivo (nao um Reabrir que nao reabre).
+  assert.ok(channelTap(now.stores[0], "ifood", ALL).kind === "info");
+  const pauseExp = expectationsFor({ scope: "channel", storeId: "b-cas", channel: "ifood" }, "pause", storesWith(overviewOf([card("c-cas-if", "ifood", "b-cas")]), [BRANDS[0]]), NOW);
+  const afterPause = applyExpectations(closed, pauseExp, NOW + OWNER_UPDATING_MS + 1000);
+  assert.ok(ch(afterPause.stores[0], "ifood").unconfirmed === undefined && !ch(afterPause.stores[0], "ifood").updating);
+});
+
+test("pausar e a releitura segue ABERTA depois do prazo: 'Ainda aberta' (pega pausa que nao pegou mostrada como aberta normal)", () => {
+  const open = storesWith(overviewOf([card("c-cas-if", "ifood", "b-cas")]), [BRANDS[0]]);
+  const expected = expectationsFor({ scope: "channel", storeId: "b-cas", channel: "ifood" }, "pause", open, NOW);
+  const late = applyExpectations(open, expected, NOW + OWNER_UPDATING_MS + 1);
+  assert.ok(channelLabel(ch(late.stores[0], "ifood"), NOW, SP).key === "owner.stores.channel.stillOpen");
+  assert.ok(storeLine(late.stores[0], NOW, SP).key === "owner.stores.line.notPaused.ifood");
+});
+
+test("confirmacao do reabrir: so loja online e 'Aberta de novo'; com iFood ou 99Food e 'Pausa removida' (pega botao dizendo que o parceiro abriu)", () => {
+  const brands = RICH_BRANDS.map((b) => (b.id === "b-dom" ? { ...b, publicPausedUntil: at(40) } : b));
+  const cards = [card("c-cas-if", "ifood", "b-cas", { state: "PAUSED", pausedUntil: at(30) }), card("c-cas-99", "ninetynine-food", "b-cas"), card("c-sab-if", "ifood", "b-sab")];
+  const stores = buildStores({ overview: richOf(cards, brands), nowMs: NOW }).stores;
+  assert.ok(reopenDoneKey({ scope: "channel", storeId: "b-dom", channel: "online" }, stores) === "owner.stores.sheet.done.reopened");
+  assert.ok(reopenDoneKey({ scope: "channel", storeId: "b-cas", channel: "ifood" }, stores) === "owner.stores.sheet.done.pauseRemoved");
+  assert.ok(reopenDoneKey({ scope: "store", storeId: "b-cas" }, stores) === "owner.stores.sheet.done.pauseRemoved");
+  assert.ok(reopenDoneKey({ scope: "store", storeId: "b-dom" }, stores) === "owner.stores.sheet.done.reopened");
+  assert.ok(reopenDoneKey({ scope: "all" }, stores) === "owner.stores.sheet.done.pauseRemoved");
+});
+
+test("motivo do cartao: so a pausa propria viva da loja online (pega cartao alto com motivo de pausa que acabou)", () => {
+  const brands = RICH_BRANDS.map((b) => (b.id === "b-dom" ? { ...b, publicPausedUntil: at(40), publicPauseReason: "Sem gás" } : b));
+  const stores = buildStores({ overview: richOf(RICH_CARDS, brands), nowMs: NOW }).stores;
+  assert.ok(storeReason(stores.find((x) => x.id === "b-dom")) === "Sem gás");
+  assert.ok(storeReason(stores.find((x) => x.id === "b-cas")) === null && storeReason(null) === null);
+});
+
 /* ---------------------------------------------------------------- falhas */
 
 test("falhas: 403, 409 (e os codigos), 429, limite da 99Food e rede (pega mensagem generica para tudo)", () => {
@@ -461,6 +638,9 @@ test("toda chave que o modelo devolve existe nos DOIS catalogos (pega chave crua
     "owner.stores.channel.unknown", "owner.stores.channel.missing", "owner.stores.channel.updating",
     "owner.stores.note.readOnly", "owner.stores.note.noChannelPermission",
     "owner.stores.note.noCapability", "owner.stores.note.hint",
+    "owner.stores.channel.offline", "owner.stores.channel.stillPaused", "owner.stores.channel.stillClosed", "owner.stores.channel.stillOpen",
+    "owner.stores.line.offline", "owner.stores.whyLine", "owner.stores.sheet.done.reopened", "owner.stores.sheet.done.pauseRemoved",
+    ...["notReopened", "notPaused"].flatMap((k) => ["online", "ifood", "ninetynine", "many"].map((c) => `owner.stores.line.${k}.${c}`)),
     ...["closed", "error", "warning", "notLive", "unavailable", "empty", "none", "code"].map((k) => `owner.stores.reason.${k}`),
     ...["forbidden", "conflict", "brandOffline", "unconfirmed", "overlap", "rateLimit", "partnerRate", "network", "other"].map((k) => `owner.stores.error.${k}`),
   ];

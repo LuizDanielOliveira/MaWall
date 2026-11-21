@@ -1,4 +1,4 @@
-// Owner app Stores area copy (wave F4). Only this wave edits this pair.
+// Owner app Stores area copy (waves F4 and F6). Only this wave edits this pair.
 const ownerStores = {
   owner: {
     stores: {
@@ -27,6 +27,10 @@ const ownerStores = {
         unknown: "No answer",
         missing: "Not connected",
         updating: "Updating",
+        offline: "Offline",
+        stillPaused: "Still paused",
+        stillClosed: "Still closed",
+        stillOpen: "Still open",
       },
       line: {
         openAll: "Open on {{n}} channels",
@@ -43,7 +47,21 @@ const ownerStores = {
         unknownMany: "{{n}} channels not answering",
         stopped: "{{n}} channels stopped",
         updating: "Updating channels",
+        offline: "Turned off in the dashboard",
+        notReopened: {
+          online: "The online store has not reopened yet",
+          ifood: "iFood has not reopened yet",
+          ninetynine: "99Food has not reopened yet",
+          many: "{{n}} channels have not reopened yet",
+        },
+        notPaused: {
+          online: "The online store has not paused yet",
+          ifood: "iFood has not paused yet",
+          ninetynine: "99Food has not paused yet",
+          many: "{{n}} channels have not paused yet",
+        },
       },
+      whyLine: "Reason: {{reason}}",
       action: {
         pause: "Pause",
         reopen: "Reopen",
@@ -120,6 +138,7 @@ const ownerStores = {
           pausedDate: "Paused until {{date}}",
           paused: "Paused",
           reopened: "Open again",
+          pauseRemoved: "Pause removed",
         },
         partial: "Part of it did not work. The rest already changed.",
         failed: {

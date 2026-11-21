@@ -15,6 +15,9 @@
  * com a MESMA chave; resultado parcial; carregando; erro ao carregar.
  */
 
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 /* ---------------------------------------------------------------- dados */
 
 const svg = (body, bg) =>
@@ -36,6 +39,46 @@ const BRANDS = [
   { id: "b-dom", name: "Dom Vitório", slug: "dom", logoUrl: null, coverUrl: null, description: null, accentColor: null, isActive: true, categoryCount: 3, createdAt: "2026-01-01T00:00:00.000Z" },
 ];
 const NAME = Object.fromEntries(BRANDS.map((brand) => [brand.id, brand.name]));
+
+/* Servidor novo (S4): logo, capa e cor de verdade no proprio overview. */
+const wide = (body, bg) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120"><rect width="320" height="120" fill="${bg}"/>${body}</svg>`,
+  )}`;
+const COVER_CASERITTA = wide(
+  '<circle cx="70" cy="60" r="70" fill="#d1462f"/><circle cx="250" cy="40" r="60" fill="#e9a23b"/><circle cx="190" cy="110" r="40" fill="#2f6b2f"/>',
+  "#5a2a1a",
+);
+/*
+ * CAPAS E LOGOS REAIS do cliente para o cenario "novo". Ficam FORA do
+ * repositorio (pasta do prototipo aprovado; outra pasta por
+ * `OWNER_SONDA_IMG`) e sao servidas por `page.route` em `/sonda-img/`. Sem a
+ * pasta, o cenario cai nos desenhos SVG acima (e diz isso no detalhe).
+ */
+const REAL_DIR =
+  process.env.OWNER_SONDA_IMG ??
+  "C:/Users/Luiz/AppData/Local/Temp/claude/9df75369dea572d4/95c26f89-251f-4174-8a8e-604b77f7878f/scratchpad/app-dono/img";
+const REAL_FILES = ["cover-caserita", "cover-sabor", "cover-dom", "logo-caserita", "logo-sabor", "logo-dom"];
+const REAL = REAL_FILES.every((name) => existsSync(join(REAL_DIR, `${name}.webp`)));
+const real = (name) => `/sonda-img/${name}.webp`;
+
+const RICH_BRANDS = [
+  { id: "b-cas", name: "Caseritta Pizzaria", logoUrl: LOGO_CASERITTA, coverUrl: COVER_CASERITTA, accentColor: "#b23a1e" },
+  { id: "b-sab", name: "Sabor que Vicia", logoUrl: LOGO_SABOR, coverUrl: null, accentColor: "#fb8500" },
+  { id: "b-dom", name: "Dom Vitório", logoUrl: null, coverUrl: null, accentColor: null },
+];
+/** As mesmas tres marcas com as fotos de verdade (logo e capa). */
+const REAL_BRANDS = REAL
+  ? [
+      { id: "b-cas", name: "Caseritta Pizzaria", logoUrl: real("logo-caserita"), coverUrl: real("cover-caserita"), accentColor: "#b23a1e" },
+      { id: "b-sab", name: "Sabor que Vicia", logoUrl: real("logo-sabor"), coverUrl: real("cover-sabor"), accentColor: "#fb8500" },
+      { id: "b-dom", name: "Dom Vitório", logoUrl: real("logo-dom"), coverUrl: real("cover-dom"), accentColor: null },
+    ]
+  : null;
+/** Caseritta com iFood e 99Food, Sabor so com iFood, Dom Vitorio SEM conexao, sem conexao sem marca. */
+const RICH = () => [conn("c-cas-if", "ifood", "b-cas"), conn("c-cas-99", "ninetynine-food", "b-cas"), conn("c-sab-if", "ifood", "b-sab")];
+const LONG_REASON =
+  "Forno de lenha em manutenção até o técnico liberar; pedidos de pizza grande ficam para depois e o balcão segue atendendo normalmente hoje";
 
 const conn = (publicId, provider, brandId, base = "OPEN", reason = null) => ({ publicId, provider, brandId, base, reason, interruptions: [] });
 const FULL = () => [
@@ -61,7 +104,7 @@ let seq = 0;
 let S = null;
 
 function reset(conns = FULL(), extra = {}) {
-  S = { conns, brandPause: {}, mainPause: null, branch: null, failQueue: [], failBrand: null, partnerFail: {}, lagOnWrite: 0, lag: 0, snapshot: null, ...extra };
+  S = { conns, brandPause: {}, mainPause: null, branch: null, failQueue: [], failBrand: null, partnerFail: {}, lagOnWrite: 0, lag: 0, snapshot: null, rich: false, brandReason: {}, mainReason: null, inactive: [], brands: null, ...extra };
 }
 reset();
 
@@ -99,7 +142,21 @@ function overviewFor(url) {
         grant: { state: "VALID", daysLeft: 30, expiresAt: null },
       };
     });
-  return { generatedAt: iso(nowMs()), day: "2026-11-20", branchName: "Caseritta", branchPausedUntil: iso(branch), stores, totals: {} };
+  const base = { generatedAt: iso(nowMs()), day: "2026-11-20", branchName: "Caseritta", branchPausedUntil: iso(branch), stores, totals: {} };
+  if (!S.rich) return base;
+  // Servidor NOVO (S4): as marcas (todas, com ou sem conexao) e a loja
+  // principal no proprio overview; pausa vencida sai nula, com o motivo junto.
+  const source = S.brands ?? RICH_BRANDS;
+  const listed = !brandId ? source : brandId === "none" ? [] : source.filter((brand) => brand.id === brandId);
+  const mainUntil = futureOr(S.mainPause);
+  return {
+    ...base,
+    brands: listed.map((brand) => {
+      const until = futureOr(S.brandPause[brand.id]);
+      return { ...brand, isActive: !S.inactive.includes(brand.id), publicPausedUntil: iso(until), publicPauseReason: until ? (S.brandReason[brand.id] ?? null) : null };
+    }),
+    mainStore: { pausedUntil: iso(mainUntil), pauseReason: mainUntil ? S.mainReason : null },
+  };
 }
 
 const brandsFor = () =>
@@ -120,6 +177,7 @@ function partnerApply(item, until) {
 function brandPause(brandId, body) {
   const until = body.minutes > 0 ? nowMs() + body.minutes * 60_000 : null;
   if (body.publicStore !== false) {
+    if (!until) S.brandReason[brandId] = null;
     if (!until) S.brandPause[brandId] = null;
     else if (!futureOr(S.brandPause[brandId]) || S.brandPause[brandId] < until) S.brandPause[brandId] = until;
   }
@@ -132,6 +190,8 @@ function storesPause(body) {
   const rows = [];
   if (body.target !== "main") {
     for (const brand of BRANDS) {
+      // O "todas" do servidor so passa pelas marcas LIGADAS.
+      if (S.inactive.includes(brand.id)) continue;
       if (S.failBrand === brand.id) {
         rows.push({ brandId: brand.id, name: brand.name, pausedUntil: null, partnerStores: [], error: "Marca nao encontrada" });
         continue;
@@ -142,6 +202,7 @@ function storesPause(body) {
   }
   const main = S.conns.filter((item) => item.brandId === null).map((item) => partnerApply(item, until));
   if (body.publicStore !== false) S.mainPause = until;
+  if (body.publicStore !== false && !until) S.mainReason = null;
   rows.unshift({ brandId: null, name: null, pausedUntil: iso(until), partnerStores: main, error: null });
   return { minutes: body.minutes, publicStore: body.publicStore !== false, target: body.target ?? "all", stores: rows };
 }
@@ -158,6 +219,14 @@ const WRITES = [];
 const MERCHANT = /^\/api\/integrations\/connections\/([^/]+)\/merchant\/interruptions(?:\/([^/]+))?$/;
 
 async function installServer(page, h) {
+  if (REAL) {
+    await page.route((target) => target.pathname.startsWith("/sonda-img/"), (route) => {
+      const name = new URL(route.request().url()).pathname.slice("/sonda-img/".length).replace(/[^a-z0-9.-]/gi, "");
+      const file = join(REAL_DIR, name);
+      if (!existsSync(file)) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ status: 200, headers: { "content-type": "image/webp", "cache-control": "max-age=3600" }, body: readFileSync(file) });
+    });
+  }
   // O mesmo recorte da sonda: so caminhos que COMECAM com /api/ (o codigo do
   // Vite em /src/owner/api/ passa direto).
   await page.route((target) => target.pathname.startsWith("/api/"), async (route) => {
@@ -259,9 +328,20 @@ const readStores = (page) =>
         line: text(card.querySelector(".ow-st-line")),
         ring: [...card.querySelector(".ow-st-ring").classList].find((name) => name.startsWith("ow-st-ring--"))?.slice(12) ?? null,
         logo: Boolean(card.querySelector(".ow-logo img")),
+        logoSrc: card.querySelector(".ow-logo img")?.getAttribute("src")?.slice(0, 40) ?? null,
+        monogram: text(card.querySelector(".ow-logo--monogram")),
+        rich: card.classList.contains("ow-st-card--rich"),
+        cover: card.classList.contains("ow-st-card--cover"),
+        off: card.classList.contains("ow-st-card--off"),
+        why: text(card.querySelector(".ow-st-why")),
+        whyBox: box(card.querySelector(".ow-st-why")),
+        focus: card.hasAttribute("data-ow-focus"),
+        focusAnimation: getComputedStyle(card, "::after").animationName,
         button: text(card.querySelector(".ow-st-btn")),
         buttonAria: card.querySelector(".ow-st-btn")?.getAttribute("aria-label") ?? null,
         box: box(card),
+        headBox: box(card.querySelector(".ow-st-head")),
+        listEqual: card.parentElement?.getAttribute("data-ow-equal") ?? null,
         channels: [...card.querySelectorAll(".ow-st-ch")].map((channel) => ({
           key: channel.dataset.owChannel,
           name: text(channel.querySelector("b")),
@@ -353,6 +433,8 @@ export async function flow(page, h) {
     h.check("aria do botao diz o que pausa", card(s, "b-cas")?.buttonAria === "Pausar a Caseritta Pizzaria", card(s, "b-cas")?.buttonAria);
     h.check("pausar todas as lojas embaixo", s.all === "Pausar todas as lojas", s.all);
     h.check("leu o overview sem marca", h.requests.some((r) => r === "/api/v1/storefront/stores/overview"), h.requests.filter((r) => r.includes("overview")).join(" "));
+    // Servidor antigo (overview sem `brands`/`mainStore`): a aba de antes, sem capa, sem motivo.
+    h.check("overview antigo: sem capa, sem cor, sem motivo, sem destaque", s.cards.every((c) => !c.rich && !c.cover && !c.why && !c.focus && !c.off), JSON.stringify(s.cards.map((c) => [c.rich, c.cover, c.why, c.focus])));
   });
   await h.shot("1-abertas");
 
@@ -400,7 +482,7 @@ export async function flow(page, h) {
     await go(page);
     await page.waitForSelector(".ow-st-go--done", { timeout: 8_000 }).catch(() => undefined);
     sheet = await readSheet(page);
-    h.check("confirmacao: Aberta de novo", sheet?.go === "Aberta de novo", sheet?.go);
+    h.check("confirmacao do iFood: Pausa removida (quem diz se abriu e a releitura)", sheet?.go === "Pausa removida", sheet?.go);
     const writes = lastWrites(mark);
     h.check("apagou a pausa do iFood", writes.length === 1 && writes[0].method === "DELETE" && /\/c-dom-if\/merchant\/interruptions\/int-\d+$/.test(writes[0].path), show(writes));
     await waitClosed(page);
@@ -756,4 +838,213 @@ export async function flow(page, h) {
     s = await readStores(page);
     h.check("cartoes voltam", s.cards.length === 4, String(s.cards.length));
   });
+
+  /* ================= servidor NOVO (S4): marcas e loja principal no overview ================= */
+  /** Cabeca e blocos de canal iguais em todos; so o cartao com motivo e mais alto. */
+  const rows = (list) => {
+    const spread = (values) => Math.max(...values) - Math.min(...values);
+    const heads = list.map((c) => c.headBox.height);
+    const chs = list.flatMap((c) => c.channels.map((x) => x.box));
+    const plain = list.filter((c) => !c.why);
+    const withWhy = list.filter((c) => c.why);
+    return {
+      heads: spread(heads) <= 1,
+      channels: spread(chs.map((b) => b.height)) <= 1 && spread(chs.map((b) => b.width)) <= 1,
+      plain: plain.length < 2 || spread(plain.map((c) => c.box.height)) <= 1,
+      taller: withWhy.every((c) => plain.every((other) => c.box.height > other.box.height + 10)),
+      listEqual: withWhy.length ? list.every((c) => c.listEqual === null) : list.every((c) => c.listEqual === "lojas"),
+      text: `cabecas ${heads.join("/")} canais ${[...new Set(chs.map((b) => `${b.width}x${b.height}`))].join(" ")} cartoes ${list.map((c) => c.box.height).join("/")}`,
+    };
+  };
+  const checkRows = (list, label) => {
+    const r = rows(list);
+    h.check(`${label}: cabecas iguais em todos os cartoes`, r.heads, r.text);
+    h.check(`${label}: blocos de canal com a mesma altura e largura em todos`, r.channels, r.text);
+    h.check(`${label}: cartoes sem motivo iguais entre si`, r.plain, r.text);
+    h.check(`${label}: so o cartao com motivo e mais alto`, r.taller, r.text);
+    h.check(`${label}: a lista so se diz 'irmaos iguais' quando e verdade`, r.listEqual, list.map((c) => c.listEqual).join("|"));
+  };
+  const equalHeights = (list) => {
+    const heights = list.map((c) => c.box.height);
+    return { ok: Math.max(...heights) - Math.min(...heights) <= 1, text: heights.join("/") };
+  };
+
+  /* ---------- as tres marcas (Dom sem conexao) e a principal pausada com motivo ---------- */
+  reset(RICH(), { rich: true, brands: REAL_BRANDS, mainPause: nowMs() + 50 * 60_000, mainReason: "Sem entregador agora" });
+  await h.open({ name: "novo", url: "/dono?aba=lojas" });
+  await h.step("carregou", async () => {
+    s = await readStores(page);
+    h.check("tres marcas na ordem e a principal pausada por ultimo", s.cards.map((c) => c.name).join("|") === "Caseritta Pizzaria|Sabor que Vicia|Dom Vitório|Loja principal", s.cards.map((c) => c.name).join("|"));
+    h.check("Dom Vitorio sem conexao: so a loja online, iFood e 99 nao conectados", card(s, "b-dom")?.line === "Aberta na loja online" && chan(s, "b-dom", "online")?.state === "Aberta" && chan(s, "b-dom", "ifood")?.state === "Não conectado" && chan(s, "b-dom", "ninetynine")?.tag === "DIV", JSON.stringify(card(s, "b-dom")?.channels.map((c) => [c.state, c.tag])));
+    h.check("Sabor so com iFood: 99Food nao conectado", chan(s, "b-sab", "ninetynine")?.state === "Não conectado" && card(s, "b-sab")?.line === "Aberta nos 2 canais", card(s, "b-sab")?.line);
+    if (REAL) {
+      const brandsCards = ["b-cas", "b-sab", "b-dom"].map((id) => card(s, id));
+      h.check("fotos REAIS: logo das tres marcas", brandsCards.every((c) => c?.logo && c.logoSrc?.startsWith("/sonda-img/logo-")), JSON.stringify(brandsCards.map((c) => c?.logoSrc)));
+      const loaded = await page.evaluate(() => [...document.querySelectorAll(".ow-st-card .ow-logo img")].map((img) => img.complete && img.naturalWidth > 0));
+      h.check("fotos REAIS: os logos carregaram", loaded.length === 3 && loaded.every(Boolean), JSON.stringify(loaded));
+    } else {
+      h.check("logo do overview e monograma sem logo (sem a pasta das fotos reais)", card(s, "b-cas")?.logo && card(s, "b-sab")?.logo && card(s, "b-dom")?.monogram === "DV", JSON.stringify(s.cards.map((c) => [c.logo, c.monogram])));
+    }
+    // A capa saiu do cartao depois das fotos reais (21/11): so o brilho da cor.
+    h.check("cor da marca em todas e nenhuma capa atras do texto", s.cards.every((c) => c.rich && !c.cover), JSON.stringify(s.cards.map((c) => [c.rich, c.cover])));
+    const main = card(s, "none");
+    h.check("principal: pausa do mainStore em palavras", untilTexts(S.mainPause, "Pausada até ").includes(main?.line) && untilTexts(S.mainPause).includes(chan(s, "none", "online")?.state), `${main?.line} / ${chan(s, "none", "online")?.state}`);
+    h.check("principal: motivo da pausa", main?.why === "Motivo: Sem entregador agora", main?.why);
+    h.check("principal: Reabrir no cartao", main?.button === "Reabrir" && main?.buttonAria === "Reabrir a loja online da loja principal", `${main?.button} / ${main?.buttonAria}`);
+    checkRows(s.cards, "com o motivo da principal");
+  });
+  await h.shot("19-novo");
+
+  /* marca sem conexao: pausa e reabre a loja online pela rota da marca */
+  await h.step("Dom pausou a loja online", async () => {
+    await openSheet(page, channelSel("b-dom", "online"));
+    sheet = await readSheet(page);
+    h.check("titulo: so a loja online da Dom", sheet.title === "Pausar a loja online da Dom Vitório", sheet.title);
+    h.check("sem aviso da 99Food (Dom nao tem 99)", !sheet.fine.some((line) => line.includes("99Food")), sheet.fine.join("|"));
+    await pick(page, "30 minutos");
+    mark = WRITES.length;
+    await go(page);
+    await page.waitForSelector(".ow-st-go--done", { timeout: 8_000 }).catch(() => undefined);
+    const writes = lastWrites(mark);
+    h.check("rota da marca, sem parceiro, 30 min", writes.length === 1 && writes[0].path === "/api/v1/storefront/brands/b-dom/pause" && writes[0].body.minutes === 30 && writes[0].body.partner === false && writes[0].body.publicStore === true && Boolean(writes[0].key), show(writes));
+    await waitClosed(page);
+    s = await readStores(page);
+    const end = S.brandPause["b-dom"];
+    h.check("a releitura do overview mostra a pausa", untilTexts(end).includes(chan(s, "b-dom", "online")?.state) && untilTexts(end, "Pausada até ").includes(card(s, "b-dom")?.line), `${chan(s, "b-dom", "online")?.state} / ${card(s, "b-dom")?.line}`);
+    h.check("botao vira Reabrir a loja online", card(s, "b-dom")?.button === "Reabrir" && card(s, "b-dom")?.buttonAria === "Reabrir a loja online da Dom Vitório", card(s, "b-dom")?.buttonAria);
+  });
+  await h.shot("20-sem-conexao-pausada");
+  await h.step("Dom reabriu a loja online", async () => {
+    await openSheet(page, buttonSel("b-dom"));
+    mark = WRITES.length;
+    await go(page);
+    await page.waitForSelector(".ow-st-go--done", { timeout: 8_000 }).catch(() => undefined);
+    const writes = lastWrites(mark);
+    sheet = await readSheet(page);
+    h.check("so a loja online (nossa): Aberta de novo", sheet?.go === "Aberta de novo", sheet?.go);
+    h.check("minutes 0 na rota da marca, sem parceiro", writes.length === 1 && writes[0].path === "/api/v1/storefront/brands/b-dom/pause" && writes[0].body.minutes === 0 && writes[0].body.partner === false, show(writes));
+    await waitClosed(page);
+    s = await readStores(page);
+    h.check("aberta de novo pela releitura", card(s, "b-dom")?.line === "Aberta na loja online" && chan(s, "b-dom", "online")?.state === "Aberta", card(s, "b-dom")?.line);
+  });
+
+  /* ---------- motivo longo, pausa vencida e marca desligada ---------- */
+  reset(RICH(), {
+    rich: true,
+    brandPause: { "b-sab": nowMs() + 40 * 60_000, "b-dom": nowMs() - 5 * 60_000 },
+    brandReason: { "b-sab": LONG_REASON, "b-dom": "Motivo de ontem que nao vale mais" },
+  });
+  await h.open({ name: "motivo", url: "/dono?aba=lojas" });
+  await h.step("carregou", async () => {
+    s = await readStores(page);
+    const sab = card(s, "b-sab");
+    h.check("motivo longo inteiro, numa linha que quebra", sab?.why === `Motivo: ${LONG_REASON}` && (sab?.whyBox?.height ?? 0) > 20, `${sab?.why} (${sab?.whyBox?.height}px)`);
+    h.check("Sabor: so a loja online em pausa", untilTexts(S.brandPause["b-sab"]).includes(chan(s, "b-sab", "online")?.state) && sab?.line === "1 canal em pausa", `${chan(s, "b-sab", "online")?.state} / ${sab?.line}`);
+    h.check("pausa vencida vem nula: Dom aberta, sem motivo velho", card(s, "b-dom")?.line === "Aberta na loja online" && !card(s, "b-dom")?.why, `${card(s, "b-dom")?.line} / ${card(s, "b-dom")?.why}`);
+    h.check("sem pausa e sem conexao sem marca: sem cartao da principal", !card(s, "none"), s.cards.map((c) => c.id).join("|"));
+    checkRows(s.cards, "motivo de 140 letras");
+  });
+  await h.shot("21-motivo");
+
+  reset(RICH(), { rich: true, inactive: ["b-sab"], conns: [...RICH().map((item) => (item.publicId === "c-sab-if" ? { ...item, interruptions: [{ id: "int-off", description: "Marca fora do ar", start: iso(nowMs()), end: iso(nowMs() + MAX * 60_000) }] } : item))] });
+  await h.open({ name: "desligada", url: "/dono?aba=lojas" });
+  await h.step("carregou", async () => {
+    s = await readStores(page);
+    const sab = card(s, "b-sab");
+    h.check("marca desligada por ultimo", s.cards.map((c) => c.id).join("|") === "b-cas|b-dom|b-sab", s.cards.map((c) => c.id).join("|"));
+    h.check("diz que esta desligada, loja online fora do ar", sab?.line === "Desligada no painel" && chan(s, "b-sab", "online")?.state === "Fora do ar" && sab?.off, `${sab?.line} / ${chan(s, "b-sab", "online")?.state}`);
+    h.check("so para ver: sem botao e sem toque nos canais", sab?.button === null && sab?.channels.every((c) => c.tag === "DIV"), JSON.stringify(sab?.channels.map((c) => c.tag)));
+    h.check("as ligadas seguem com botao", card(s, "b-cas")?.button === "Pausar" && s.all === "Pausar todas as lojas", `${card(s, "b-cas")?.button} / ${s.all}`);
+    const eq = equalHeights(s.cards);
+    h.check("cartoes com a mesma altura", eq.ok, eq.text);
+  });
+  await h.shot("22-desligada");
+  await h.step("reabrir todas nao mexe na desligada", async () => {
+    await openSheet(page, ".ow-st-all");
+    mark = WRITES.length;
+    await go(page);
+    await page.waitForSelector(".ow-st-go--done", { timeout: 8_000 }).catch(() => undefined);
+    await waitClosed(page);
+    await openSheet(page, ".ow-st-all");
+    sheet = await readSheet(page);
+    h.check("depois de pausar, embaixo e Reabrir todas", sheet.title === "Reabrir todas as lojas", sheet.title);
+    await go(page);
+    await page.waitForSelector(".ow-st-go--done", { timeout: 8_000 }).catch(() => undefined);
+    await waitClosed(page);
+    const writes = lastWrites(mark);
+    h.check("nenhuma escrita na conexao da marca desligada", !writes.some((w) => w.path.includes("c-sab-if")), show(writes));
+    h.check("a pausa de 7 dias da desligada segue la", S.conns.find((c) => c.publicId === "c-sab-if").interruptions.some((pause) => pause.id === "int-off"));
+  });
+
+  /* ---------- so settings.view: tudo em leitura, nomes e logos certos ---------- */
+  reset(RICH(), { rich: true });
+  await h.open({ name: "so-ver", url: "/dono?aba=lojas", permissions: ["system.access", "settings.view"] });
+  await h.step("carregou", async () => {
+    s = await readStores(page);
+    h.check("tres marcas com o nome certo (sem a lista que pede branch.manage)", s.cards.map((c) => c.name).join("|") === "Caseritta Pizzaria|Sabor que Vicia|Dom Vitório", s.cards.map((c) => c.name).join("|"));
+    h.check("logos do overview e monograma sem logo", card(s, "b-cas")?.logo && card(s, "b-sab")?.logo && card(s, "b-dom")?.monogram === "DV", JSON.stringify(s.cards.map((c) => [c.logo, c.monogram])));
+    h.check("nenhum botao (nem morto)", s.buttons === 0 && s.cards.every((c) => c.channels.every((x) => x.tag === "DIV")), String(s.buttons));
+    h.check("diz por que", s.note === "Só para ver: pausar pede a permissão de gerir a filial.", s.note);
+    h.check("nao le a lista de marcas", !h.requests.some((r) => r.startsWith("/api/v1/storefront/brands")), h.requests.join(" "));
+  });
+  await h.shot("23-so-ver");
+
+  /* ---------- reabrir o iFood e o parceiro segue FECHADO: a tela diz ---------- */
+  reset(
+    RICH().map((item) =>
+      item.publicId === "c-cas-if"
+        ? { ...item, base: "CLOSED", reason: "CLOSED", interruptions: [{ id: "int-nosso", description: DESCRIPTION, start: iso(nowMs()), end: iso(nowMs() + 60 * 60_000) }] }
+        : item,
+    ),
+    { rich: true },
+  );
+  await h.open({ name: "nao-reabriu", url: "/dono?aba=lojas" });
+  await h.step("reabriu e o iFood segue fechado", async () => {
+    s = await readStores(page);
+    h.check("antes: iFood em pausa nossa", /^Até /.test(chan(s, "b-cas", "ifood")?.state ?? "") && card(s, "b-cas")?.button === "Reabrir", `${chan(s, "b-cas", "ifood")?.state} / ${card(s, "b-cas")?.button}`);
+    await openSheet(page, buttonSel("b-cas"));
+    sheet = await readSheet(page);
+    h.check("folha do reabrir o iFood", sheet.title === "Reabrir o iFood da Caseritta Pizzaria", sheet.title);
+    mark = WRITES.length;
+    await go(page);
+    await page.waitForSelector(".ow-st-go--done", { timeout: 8_000 }).catch(() => undefined);
+    await waitClosed(page);
+    s = await readStores(page);
+    h.check("apagou a nossa pausa", lastWrites(mark).some((w) => w.method === "DELETE" && w.path.endsWith("/int-nosso")), show(lastWrites(mark)));
+    h.check("o canal diz a verdade da releitura: Ainda fechada", chan(s, "b-cas", "ifood")?.state === "Ainda fechada", chan(s, "b-cas", "ifood")?.state);
+    h.check("a linha diz que nao reabriu, anel vermelho", card(s, "b-cas")?.line === "O iFood ainda não reabriu" && card(s, "b-cas")?.ring === "off", `${card(s, "b-cas")?.line} / ${card(s, "b-cas")?.ring}`);
+    h.check("nada de Reabrir que nao reabre", card(s, "b-cas")?.button === "Pausar", card(s, "b-cas")?.button);
+  });
+  await h.shot("24-nao-reabriu");
+  await h.step("o toque explica o fechado", async () => {
+    await openSheet(page, channelSel("b-cas", "ifood"));
+    sheet = await readSheet(page);
+    h.check("folha do fechado pelo parceiro, sem botao", sheet.title === "O iFood da Caseritta Pizzaria está fechado" && sheet.goCount === 0, sheet.title);
+    await page.keyboard.press("Escape");
+    await waitClosed(page);
+  });
+
+  /* ---------- destaque pela lente: o cartao da marca acende e apaga ---------- */
+  reset(RICH(), { rich: true });
+  await h.open({ name: "destaque", url: "/dono?aba=lojas", storage: { [LENS_KEY]: "b-sab" }, wait: false });
+  await page.waitForSelector("[data-ow-store][data-ow-focus]", { timeout: 15_000 }).catch(() => undefined);
+  await page.waitForTimeout(500);
+  s = await readStores(page);
+  await h.shot("25-destaque");
+  await h.step("acendeu", async () => {
+    h.check("o cartao da marca da lente fica em destaque", s.cards.length === 1 && card(s, "b-sab")?.focus && card(s, "b-sab")?.focusAnimation === "ow-st-focus", JSON.stringify(s.cards.map((c) => [c.id, c.focus, c.focusAnimation])));
+  });
+  await page.waitForTimeout(2_600);
+  await h.step("apagou", async () => {
+    s = await readStores(page);
+    h.check("o destaque some sozinho", card(s, "b-sab") && !card(s, "b-sab").focus, JSON.stringify(card(s, "b-sab")?.focus));
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await h.open({ name: "destaque-sem-movimento", url: "/dono?aba=lojas", storage: { [LENS_KEY]: "none" }, wait: false });
+  await page.waitForSelector("[data-ow-store][data-ow-focus]", { timeout: 15_000 }).catch(() => undefined);
+  await h.step("sem movimento", async () => {
+    s = await readStores(page);
+    h.check("a principal pela lente 'none', anel parado (sem animacao)", card(s, "none")?.focus && card(s, "none")?.focusAnimation === "none", JSON.stringify(s.cards.map((c) => [c.id, c.focus, c.focusAnimation])));
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
 }

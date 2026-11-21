@@ -47,6 +47,12 @@
   gap: 0.625rem;
 }
 
+/* Um cartao tem o motivo da pausa: so ele cresce. A cabeca e os canais
+   continuam iguais em todos pelo piso medido (`stores/use-equal-rows.ts`). */
+.ow-st-list--why {
+  grid-auto-rows: auto;
+}
+
 /* A linha dos canais estica: num cartao mais alto (nome longo, estado em duas
    linhas noutro cartao) os canais de TODOS ficam da mesma altura. */
 .ow-st-card {
@@ -61,6 +67,8 @@
   grid-template-columns: 3rem minmax(0, 1fr) auto;
   gap: 0.625rem;
   align-items: center;
+  /* O piso e a cabeca mais alta entre os cartoes (medida na tela). */
+  min-height: var(--ow-st-head-h, 0px);
 }
 
 /* O anel do estado: 2 px de cor com 2 px de folga em volta do logo de 40 px. */
@@ -154,7 +162,8 @@
   justify-content: center;
   gap: 0.125rem;
   min-width: 0;
-  min-height: 3.5rem;
+  /* Piso: o canal mais alto entre TODOS os cartoes (medido na tela). */
+  min-height: max(3.5rem, var(--ow-st-ch-h, 0px));
   margin: 0;
   padding: 0.4375rem 0.5rem 0.4375rem 0.625rem;
   border: 1px solid var(--ros-border);
@@ -265,6 +274,90 @@ button.ow-st-ch:active {
 
 .ow-st-failed {
   overflow: hidden;
+}
+
+/* ---------- servidor novo: a cor da marca, sem mudar a altura ---------- */
+
+/* Um brilho na cor da marca no canto do botao, como a faixa do Cardapio. A
+   CAPA foi testada com as fotos reais do cliente (21/11) e saiu: no escuro a
+   foto passava atras do nome e da linha, o botao ficava sobre a foto e as tres
+   marcas ficavam diferentes demais. A capa mora na faixa do Cardapio. */
+.ow-st-card--rich {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.ow-st-cover {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto auto;
+  width: 52%;
+  height: 4.75rem;
+  background: radial-gradient(
+    120% 100% at 100% 0%,
+    color-mix(in srgb, var(--ow-accent, var(--ros-brand)) 20%, transparent),
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+/* O motivo da pausa: linha inteira, quebra quando precisa, nunca corta. */
+.ow-st-card--why {
+  grid-template-rows: auto auto 1fr;
+}
+
+/* Na largura toda do cartao: o motivo mais longo (140 letras) cabe em 3
+   linhas a 360 px. A sobra dos irmaos vai para os canais, como sempre foi. */
+.ow-st-why {
+  margin: -0.25rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+  animation: ow-st-swap var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+/* Marca desligada no painel: so para ver, logo sem cor. */
+.ow-st-card--off .ow-logo {
+  filter: grayscale(1);
+}
+
+/* Destaque de chegada (aviso ou lente): um anel por DENTRO da borda que
+   acende e some. Mora no `::after` para nao brigar com a entrada (`.ow-in`). */
+.ow-st-card--focus {
+  position: relative;
+}
+
+.ow-st-card--focus::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--ros-brand-action);
+  pointer-events: none;
+  animation: ow-st-focus calc(var(--ros-duration-hold) + 800ms) var(--ros-ease-standard) both;
+}
+
+@keyframes ow-st-focus {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Sem movimento: o anel aparece parado e sai quando o destaque acaba. */
+  .ow-st-card--focus::after {
+    animation: none;
+  }
 }
 
 /* ---------- pausar todas ---------- */

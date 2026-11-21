@@ -109,7 +109,8 @@ export function useStoresData() {
       followUps.current = 0;
       setExpectations(next);
       refresh();
-      // A pausa da marca sem conexao mora na lista de marcas (`publicPausedUntil`).
+      // Servidor antigo: a pausa da marca sem conexao mora na lista de marcas
+      // (`publicPausedUntil`). No novo ela vem no proprio `overview`.
       void queryClient.invalidateQueries({ queryKey: ownerKeys.brands(user.branchId), exact: true });
     },
     [queryClient, refresh, user.branchId],
@@ -117,6 +118,8 @@ export function useStoresData() {
 
   return {
     overview,
+    /** Servidor novo (`overview.brands`): cartao com capa e cor da marca. */
+    rich: Array.isArray(overview.data?.brands),
     stores: applied?.stores ?? null,
     branchPausedUntil: built?.branchPausedUntil ?? null,
     permissions,

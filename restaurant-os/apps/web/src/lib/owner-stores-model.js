@@ -18,6 +18,17 @@
  *    /integrations/connections/:publicId/merchant/interruptions`
  *    (`settings.manage` + capacidade `IFOOD_MANAGEMENT_ENABLED`).
  *  - Nao existe pausa sem prazo: o teto do servidor e 7 dias.
+ *  - Servidor NOVO (onda S4): o mesmo `overview` traz `brands` (TODAS as marcas
+ *    da filial, com ou sem conexao, ligadas ou nao, com logo, capa, cor e a
+ *    pausa viva da loja online com o motivo) e `mainStore` (a pausa viva da
+ *    loja principal). So pede `settings.view`. Sem esses campos (servidor
+ *    antigo) a matriz sai EXATAMENTE como antes, pela lista da lente.
+ *
+ * Marca DESLIGADA (so com o servidor novo): aparece por ultimo, so para ver.
+ * O painel a mostra como "Fora do ar" e o servidor recusa pausar ou reabrir
+ * (`409 BRAND_OFFLINE`); o "pausar todas" do servidor tambem a pula. Entao
+ * nenhum botao, nenhum toque, e nenhum plano (nem o "todas") mexe nela: a
+ * pausa de 7 dias de "tirar do ar" e do iFood dela fica como esta.
  *
  * Sem DOM e sem React: tudo aqui e testavel em `owner-stores-model.test.mjs`.
  */
@@ -45,6 +56,12 @@ export const OWNER_PAUSE_DESCRIPTION = "Pausa pelo MaWall";
 /** Quanto tempo a tela espera o parceiro confirmar antes de mostrar o que ele diz. */
 export const OWNER_UPDATING_MS = 45_000;
 
+/**
+ * Depois do prazo, por quanto tempo o canal que NAO mudou segue dizendo isso
+ * ("Ainda em pausa"), em vez de voltar calado ao estado de antes.
+ */
+export const OWNER_UNCONFIRMED_MS = 10 * 60_000;
+
 const PROVIDER_CHANNEL = Object.freeze({ ifood: "ifood", "ninetynine-food": "ninetynine" });
 const PARTNER_STATE = Object.freeze({
   OPEN: "open",
@@ -70,6 +87,10 @@ export function channelOfProvider(provider) {
 /* --------------------------------------------------------------- matriz */
 
 function onlineChannel(entry, branchMs, nowMs) {
+  // Marca desligada: a loja online dela esta fora do ar (nao e uma pausa).
+  if (entry.inactive) {
+    return { key: "online", state: "offline", until: null, reason: null, connections: [], cause: null, ownUntil: null };
+  }
   // `publicStore.pausedUntil` de cada cartao ja e a pausa que VALE (filial ou
   // marca, a mais tarde); a da marca sozinha vem da lista quando ha lista.
   const cardsMs = entry.cards.reduce(
@@ -89,7 +110,8 @@ function onlineChannel(entry, branchMs, nowMs) {
     key: "online",
     state: "paused",
     until: isoOf(untilMs),
-    reason: null,
+    // O motivo so acompanha a pausa propria que esta valendo (servidor novo).
+    reason: ownMs !== null && entry.listedOwnMs !== null ? (entry.ownReason ?? null) : null,
     connections: [],
     cause,
     ownUntil: isoOf(ownMs),
@@ -130,6 +152,9 @@ function storeOf(entry, branchMs, nowMs) {
     main: entry.main,
     name: entry.name,
     logoUrl: entry.logoUrl,
+    coverUrl: entry.coverUrl ?? null,
+    accentColor: entry.accentColor ?? null,
+    inactive: entry.inactive === true,
     channels: [
       onlineChannel(entry, branchMs, nowMs),
       partnerChannel("ifood", entry.cards, nowMs),
@@ -149,19 +174,29 @@ function storeOf(entry, branchMs, nowMs) {
 export function buildStores({ overview, brands, lensBrandId = null, nowMs }) {
   const cards = Array.isArray(overview?.stores) ? overview.stores : [];
   const branchMs = futureMs(overview?.branchPausedUntil, nowMs);
-  const listed = (Array.isArray(brands) ? brands : []).filter(
+  // Servidor novo: as marcas vem no proprio `overview` (so `settings.view`) e
+  // valem mais que a lista da lente (que pede `branch.manage`).
+  const rich = Array.isArray(overview?.brands);
+  const listed = (rich ? overview.brands : Array.isArray(brands) ? brands : []).filter(
     (brand) => brand?.id && brand.id !== OWNER_STORE_MAIN,
   );
   const inactive = new Set(listed.filter((brand) => brand.isActive === false).map((brand) => brand.id));
   const entries = new Map();
+  /** So no servidor novo: as marcas desligadas, so para ver, depois da principal. */
+  const offline = new Map();
+  const cleanColor = (value) => (typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value) ? value : null);
   for (const brand of listed) {
-    if (inactive.has(brand.id)) continue;
-    entries.set(brand.id, {
+    if (inactive.has(brand.id) && !rich) continue;
+    (inactive.has(brand.id) ? offline : entries).set(brand.id, {
       id: brand.id,
       main: false,
       name: brand.name ?? null,
       logoUrl: brand.logoUrl ?? null,
+      coverUrl: rich && typeof brand.coverUrl === "string" && brand.coverUrl ? brand.coverUrl : null,
+      accentColor: rich ? cleanColor(brand.accentColor) : null,
+      inactive: inactive.has(brand.id),
       listedOwnMs: futureMs(brand.publicPausedUntil, nowMs),
+      ownReason: rich ? textOrNull(brand.publicPauseReason) : null,
       cards: [],
     });
   }
@@ -171,6 +206,10 @@ export function buildStores({ overview, brands, lensBrandId = null, nowMs }) {
     const brandId = card.connection.brandId ?? null;
     if (!brandId) {
       mainCards.push(card);
+      continue;
+    }
+    if (offline.has(brandId)) {
+      offline.get(brandId).cards.push(card);
       continue;
     }
     if (inactive.has(brandId)) continue;
@@ -187,19 +226,54 @@ export function buildStores({ overview, brands, lensBrandId = null, nowMs }) {
     entries.get(brandId).cards.push(card);
   }
   const stores = [...entries.values()].map((entry) => storeOf(entry, branchMs, nowMs));
-  if (mainCards.length > 0 || entries.size === 0 || lensBrandId === OWNER_STORE_MAIN) {
+  // Servidor novo com `mainStore`: a pausa e o motivo da loja principal vem
+  // dele. Ela vira cartao pela regra de sempre (conexao sem marca, casa sem
+  // marca, lente nela) e TAMBEM quando esta pausada: pausa escondida mente.
+  const main = rich && overview.mainStore && typeof overview.mainStore === "object" ? overview.mainStore : null;
+  const mainOwnMs = main ? futureMs(main.pausedUntil, nowMs) : null;
+  if (mainOwnMs !== null || mainCards.length > 0 || entries.size === 0 || lensBrandId === OWNER_STORE_MAIN) {
     stores.push(
       storeOf(
-        { id: OWNER_STORE_MAIN, main: true, name: null, logoUrl: null, listedOwnMs: null, cards: mainCards },
+        {
+          id: OWNER_STORE_MAIN,
+          main: true,
+          name: null,
+          logoUrl: null,
+          listedOwnMs: mainOwnMs,
+          ownReason: main ? textOrNull(main.pauseReason) : null,
+          cards: mainCards,
+        },
         branchMs,
         nowMs,
       ),
     );
   }
+  for (const entry of offline.values()) stores.push(storeOf(entry, branchMs, nowMs));
   return {
     stores: lensBrandId === null || lensBrandId === undefined ? stores : stores.filter((store) => store.id === lensBrandId),
     branchPausedUntil: isoOf(branchMs),
   };
+}
+
+function textOrNull(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Qual cartao destacar quando a pessoa chega por um aviso ("iFood da <marca>
+ * fechou") ou pela lente: o da marca, ou o da loja principal (`"none"`; um
+ * aviso de conexao SEM marca chega com `brandId` nulo e quem chama passa
+ * `"none"`). Nada a destacar (`null`, vazio, marca que nao esta na tela):
+ * `null`, e a tela nao rola nem pisca.
+ *
+ * @param {string | null | undefined} brandId
+ * @param {readonly { id: string }[] | null | undefined} stores
+ * @returns {string | null}
+ */
+export function focusStoreId(brandId, stores) {
+  if (typeof brandId !== "string" || !brandId) return null;
+  const list = Array.isArray(stores) ? stores : [];
+  return list.some((store) => store.id === brandId) ? brandId : null;
 }
 
 /* ---------------------------------------------------------------- horas */
@@ -240,6 +314,17 @@ export function untilParts(iso, nowMs, region) {
  */
 export function channelLabel(channel, nowMs, region) {
   if (channel.updating) return { key: "owner.stores.channel.updating", params: {}, tone: "wait" };
+  if (channel.state === "offline") return { key: "owner.stores.channel.offline", params: {}, tone: "none" };
+  // Pediu e o parceiro nao mudou: a tela diz, nao finge.
+  if (channel.unconfirmed === "open" && channel.state === "paused") {
+    return { key: "owner.stores.channel.stillPaused", params: {}, tone: "wait" };
+  }
+  if (channel.unconfirmed === "open" && channel.state === "closed") {
+    return { key: "owner.stores.channel.stillClosed", params: {}, tone: "off" };
+  }
+  if (channel.unconfirmed === "paused" && channel.state === "open") {
+    return { key: "owner.stores.channel.stillOpen", params: {}, tone: "off" };
+  }
   if (channel.state === "open") return { key: "owner.stores.channel.open", params: {}, tone: "ok" };
   if (channel.state === "closed") return { key: "owner.stores.channel.closed", params: {}, tone: "off" };
   if (channel.state === "unknown") return { key: "owner.stores.channel.unknown", params: {}, tone: "unknown" };
@@ -247,6 +332,13 @@ export function channelLabel(channel, nowMs, region) {
   const parts = untilParts(channel.until, nowMs, region);
   if (!parts) return { key: "owner.stores.channel.paused", params: {}, tone: "wait" };
   return { key: `owner.stores.channel.until${parts.kind}`, params: { time: parts.time, date: parts.date }, tone: "wait" };
+}
+
+/** O pedido que o canal NAO cumpriu ("open" ou "paused"), ou `null`. */
+function unconfirmedOf(channel) {
+  if (channel.unconfirmed === "open" && (channel.state === "paused" || channel.state === "closed")) return "open";
+  if (channel.unconfirmed === "paused" && channel.state === "open") return "paused";
+  return null;
 }
 
 /** Pausa de 6 dias ou mais: foi o "Ate eu reabrir" (o teto de 7 dias). */
@@ -258,9 +350,19 @@ const UNTIL_REOPEN_MS = 6 * DAY_MS;
  * @returns {{ key: string, params: Record<string, string | number>, tone: "ok" | "wait" | "off" | "unknown" }}
  */
 export function storeLine(store, nowMs, region) {
+  if (store.inactive) return { key: "owner.stores.line.offline", params: {}, tone: "unknown" };
   const connected = store.channels.filter((channel) => channel.state !== "missing");
   if (connected.some((channel) => channel.updating)) {
     return { key: "owner.stores.line.updating", params: {}, tone: "wait" };
+  }
+  // O que a pessoa pediu e o servidor ainda nao mostra: vem antes de tudo.
+  const unmet = connected.filter((channel) => unconfirmedOf(channel) !== null);
+  if (unmet.length > 0) {
+    const reopening = unmet.some((channel) => channel.unconfirmed === "open");
+    const base = reopening ? "owner.stores.line.notReopened" : "owner.stores.line.notPaused";
+    return unmet.length === 1
+      ? { key: `${base}.${unmet[0].key}`, params: {}, tone: "off" }
+      : { key: `${base}.many`, params: { n: unmet.length }, tone: "off" };
   }
   const off = connected.filter((channel) => channel.state !== "open");
   if (off.length === 0) {
@@ -357,6 +459,8 @@ export function channelTap(store, channelKey, permissions) {
   const none = { kind: "none", target: null };
   // Sem `branch.manage` a aba inteira e so leitura: nem a folha de motivo abre.
   if (!permissions.manage || !channel || channel.updating || channel.state === "missing") return none;
+  // Marca desligada: o servidor recusa tudo (`BRAND_OFFLINE`); so para ver.
+  if (store.inactive) return none;
   const target = { scope: "channel", storeId: store.id, channel: channelKey };
   if (channel.state === "closed" || channel.state === "unknown") return { kind: "info", target };
   if (channelKey === "online") {
@@ -381,7 +485,7 @@ export function channelTap(store, channelKey, permissions) {
  * pelo parceiro: "Pausar" o resto, nunca um "Reabrir" que nao reabre.
  */
 export function storeButton(store, permissions) {
-  if (!permissions.manage) return null;
+  if (!permissions.manage || store.inactive) return null;
   const connected = store.channels.filter((channel) => channel.state !== "missing");
   if (connected.some((channel) => channel.updating)) return null;
   const off = connected.filter((channel) => channel.state !== "open");
@@ -402,7 +506,9 @@ export function storeButton(store, permissions) {
  * O botao de baixo: "Pausar todas as lojas" enquanto houver canal aberto, senao
  * "Reabrir todas". Com uma marca na lente vale so a loja dela ("a loja inteira").
  */
-export function allButton(stores, permissions, lensBrandId) {
+export function allButton(allStores, permissions, lensBrandId) {
+  // A marca desligada nao entra: o "todas" do servidor a pula.
+  const stores = allStores.filter((store) => !store.inactive);
   if (!permissions.manage || stores.length === 0) return null;
   if (stores.some((store) => store.channels.some((channel) => channel.updating))) return null;
   const target =
@@ -422,8 +528,10 @@ export function pauseMinutes(choice) {
   return choice > 0 ? Math.min(choice, OWNER_PAUSE_MAX_MINUTES) : OWNER_PAUSE_MAX_MINUTES;
 }
 
+/** As lojas em que um "todas" mexe: nunca a marca desligada. */
+const activeStores = (stores) => stores.filter((store) => !store.inactive);
 const storesOfTarget = (target, stores) =>
-  target.scope === "all" ? stores : stores.filter((store) => store.id === target.storeId);
+  target.scope === "all" ? activeStores(stores) : stores.filter((store) => store.id === target.storeId);
 
 const create = (connection, minutes) => ({
   kind: "createInterruption",
@@ -458,7 +566,7 @@ export function planPause(target, minutes, stores, permissions, nowMs) {
   const endMs = nowMs + minutes * 60_000;
   if (target.scope === "channel") {
     const store = stores.find((item) => item.id === target.storeId);
-    if (!store) return [];
+    if (!store || store.inactive) return [];
     if (target.channel === "online") {
       return store.main
         ? [{ kind: "storesPause", body: { minutes, target: "main", publicStore: true } }]
@@ -473,14 +581,14 @@ export function planPause(target, minutes, stores, permissions, nowMs) {
   if (target.scope === "all") {
     steps.push({ kind: "storesPause", body: { minutes, target: "all", publicStore: true } });
     if (permissions.channels) {
-      for (const connection of stores.flatMap(partnerConnections)) {
+      for (const connection of activeStores(stores).flatMap(partnerConnections)) {
         if (shorterThan(connection, endMs)) steps.push(clear(connection), create(connection, minutes));
       }
     }
     return steps;
   }
   const store = stores.find((item) => item.id === target.storeId);
-  if (!store) return [];
+  if (!store || store.inactive) return [];
   const connections = partnerConnections(store);
   if (store.main) {
     steps.push({ kind: "storesPause", body: { minutes, target: "main", publicStore: true } });
@@ -517,7 +625,7 @@ export function planReopen(target, stores, permissions, branchPausedUntil = null
     partnerConnections(store).filter((connection) => connection.state === "paused");
   if (target.scope === "channel") {
     const store = stores.find((item) => item.id === target.storeId);
-    if (!store) return [];
+    if (!store || store.inactive) return [];
     const channel = findChannel(store, target.channel);
     if (!channel) return [];
     if (target.channel === "online") {
@@ -536,11 +644,11 @@ export function planReopen(target, stores, permissions, branchPausedUntil = null
   if (target.scope === "all") {
     steps.push({ kind: "storesPause", body: { minutes: 0, target: "all", publicStore: true } });
     if (branchPausedUntil) steps.push(branch);
-    if (permissions.channels) steps.push(...stores.flatMap(pausedConnections).map(clear));
+    if (permissions.channels) steps.push(...activeStores(stores).flatMap(pausedConnections).map(clear));
     return steps;
   }
   const store = stores.find((item) => item.id === target.storeId);
-  if (!store) return [];
+  if (!store || store.inactive) return [];
   const online = findChannel(store, "online");
   if (store.main) {
     steps.push({ kind: "storesPause", body: { minutes: 0, target: "main", publicStore: true } });
@@ -636,6 +744,28 @@ export function expectationsFor(target, action, stores, nowMs) {
 }
 
 /**
+ * O motivo da pausa que o cartao mostra (so a pausa propria da loja online,
+ * viva agora), ou `null`. Cartao com motivo e mais alto que os irmaos.
+ */
+export function storeReason(store) {
+  const online = store?.channels?.find((channel) => channel.key === "online");
+  return online?.state === "paused" && online.reason ? online.reason : null;
+}
+
+/**
+ * A confirmacao no botao depois de um REABRIR que deu certo. So a loja online
+ * e nossa e abre na hora ("Aberta de novo"); quando o iFood ou a 99Food
+ * entram, o que sabemos e que a pausa saiu ("Pausa removida"): quem diz se
+ * abriu e a releitura do servidor, que o cartao mostra em seguida.
+ *
+ * @returns {"owner.stores.sheet.done.reopened" | "owner.stores.sheet.done.pauseRemoved"}
+ */
+export function reopenDoneKey(target, stores) {
+  const partner = expectationsFor(target, "reopen", stores, 0).some((item) => item.channel !== "online");
+  return partner ? "owner.stores.sheet.done.pauseRemoved" : "owner.stores.sheet.done.reopened";
+}
+
+/**
  * O que a resposta diz que NAO aconteceu: a marca que falhou inteira (no
  * "pausar todas") e cada loja do parceiro que nao fechou/reabriu. E o que
  * segue pausado por uma pausa que nao e nossa, ao reabrir.
@@ -682,6 +812,14 @@ export function dropExpectations(expectations, outcome) {
  * Junta o que o servidor diz com o que a tela espera: canal que ainda nao
  * mudou (e o prazo nao venceu) fica "Atualizando". Devolve as lojas marcadas e
  * as expectativas que seguem pendentes.
+ *
+ * O estado mostrado e SEMPRE o da releitura. Quando ela nao bate com o pedido
+ * o canal ganha `unconfirmed` (o que foi pedido) e a tela diz "Ainda em
+ * pausa" / "Ainda fechada" / "Ainda aberta" em vez de fingir:
+ *  - passou o prazo e o estado e o de antes;
+ *  - pediu para reabrir e o parceiro respondeu FECHADA: a nossa pausa saiu,
+ *    mas quem fecha agora e o parceiro (nao adianta esperar o prazo).
+ * Pausar e ver "fechada" nao e falha: a loja parou de vender do mesmo jeito.
  */
 export function applyExpectations(stores, expectations, nowMs) {
   const pending = [];
@@ -691,9 +829,16 @@ export function applyExpectations(stores, expectations, nowMs) {
       const wanted = expectations.find(
         (item) => item.storeId === store.id && item.channel === channel.key,
       );
-      if (!wanted || wanted.deadline <= nowMs || channel.state === wanted.want) return channel;
-      pending.push(wanted);
-      return { ...channel, updating: true };
+      if (!wanted || channel.state === wanted.want) return channel;
+      if (wanted.want === "paused" && channel.state === "closed") return channel;
+      const partnerClosed = wanted.want === "open" && channel.state === "closed";
+      if (wanted.deadline > nowMs && !partnerClosed) {
+        pending.push(wanted);
+        return { ...channel, updating: true };
+      }
+      if (nowMs - wanted.deadline > OWNER_UNCONFIRMED_MS) return channel;
+      const unmet = unconfirmedOf({ ...channel, unconfirmed: wanted.want });
+      return unmet ? { ...channel, unconfirmed: unmet } : channel;
     }),
   }));
   return { stores: marked, pending };

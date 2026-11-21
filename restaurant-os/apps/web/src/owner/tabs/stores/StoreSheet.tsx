@@ -25,6 +25,7 @@ import {
   planPause,
   planReopen,
   reasonKey,
+  reopenDoneKey,
   reopenLeavesClosed,
   untilParts,
   type OwnerStore,
@@ -133,7 +134,8 @@ export function StoreSheetBody({
       ? planPause(target, minutes, stores, permissions, now)
       : planReopen(target, stores, permissions, branchPausedUntil);
     const expected = expectationsFor(target, pausing ? "pause" : "reopen", stores, now);
-    let doneLabel = t("owner.stores.sheet.done.reopened");
+    // Reabrir com iFood/99Food: "Pausa removida" (a releitura diz se abriu).
+    let doneLabel = t(reopenDoneKey(target, stores));
     if (pausing) {
       const onlyNinetyNine = target.scope === "channel" && target.channel === "ninetynine";
       const parts = onlyNinetyNine ? null : untilParts(new Date(now + minutes * 60_000).toISOString(), now, region);
