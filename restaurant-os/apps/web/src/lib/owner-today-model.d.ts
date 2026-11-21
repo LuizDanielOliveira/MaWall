@@ -43,6 +43,8 @@ export type OwnerUrgentAlert = {
   others: number;
   critical: boolean;
   wholeHouse: boolean;
+  /** Verdadeiro quando o destaque ja tem alguem cuidando (todos os abertos tem). */
+  cared: boolean;
 };
 export function pickUrgentAlert(
   alerts: readonly OperationalAlert[] | null | undefined,

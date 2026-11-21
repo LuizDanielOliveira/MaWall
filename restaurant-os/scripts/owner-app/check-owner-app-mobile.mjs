@@ -362,7 +362,10 @@ async function main() {
             if (/Failed to load resource|WebSocket/i.test(text)) return;
             errors.push(`console: ${text.slice(0, 200)}`);
           });
-          await page.route("**/api/**", async (route) => {
+          // So a API de verdade (`/api/...` na RAIZ). O padrao `**/api/**` casava tambem
+          // qualquer pasta chamada `api` no meio do caminho: no servidor de
+          // desenvolvimento o modulo `/src/owner/api/*.ts` voltava 404 e o app nem subia.
+          await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
             const request = route.request();
             const url = new URL(request.url());
             const cors = {

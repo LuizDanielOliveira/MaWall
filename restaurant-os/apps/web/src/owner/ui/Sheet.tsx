@@ -100,6 +100,9 @@ export function Sheet({
     if (!returnFocus.current && document.activeElement instanceof HTMLElement) {
       returnFocus.current = document.activeElement;
     }
+    // Reaberta antes de desmontar (fechou arrastando e abriu de novo): o
+    // `transform` deixado pelo arrasto prenderia a folha la embaixo.
+    if (sheetRef.current) sheetRef.current.style.transform = "";
     const frame = window.requestAnimationFrame(() => {
       setPhase("open");
       sheetRef.current?.focus({ preventScroll: true });
@@ -146,6 +149,11 @@ export function Sheet({
     if (depth !== lastDepth.current && lastDepth.current > 0 && depth > 0) {
       setDirection(depth > lastDepth.current ? "fwd" : "bwd");
       sheet.scrollTop = 0;
+      // O botao que abriu a filha (ou a seta de voltar) saiu da tela com a
+      // pagina antiga: sem isto o foco caia no <body>, fora da folha, e o
+      // leitor de tela perdia onde estava. A pagina nova pode focar algo dela
+      // depois (efeito do filho, que roda depois deste).
+      if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true });
       if (before > 0 && Math.abs(after - before) > 2 && !reducedMotion() && sheet.animate) {
         sheet.animate([{ height: `${before}px` }, { height: `${after}px` }], {
           duration: 380,
@@ -224,8 +232,15 @@ export function Sheet({
     drag.current = null;
     if (!state || !sheet) return;
     sheet.classList.remove("ow-sheet--dragging");
+    if (state.dy > DRAG_CLOSE_PX) {
+      // Segue descendo de onde o dedo soltou. Limpar o `transform` aqui fazia a
+      // folha SUBIR de volta por um quadro antes de descer (quem fecha pela
+      // rota so muda a pilha no proximo `popstate`). A entrada seguinte limpa.
+      sheet.style.transform = "translateY(105%)";
+      onClose();
+      return;
+    }
     sheet.style.transform = "";
-    if (state.dy > DRAG_CLOSE_PX) onClose();
   };
 
   if (phase === "closed" || !top) return null;

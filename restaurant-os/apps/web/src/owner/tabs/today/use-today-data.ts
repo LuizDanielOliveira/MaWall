@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { ownerApi, ownerKeys } from "../../owner-api";
+import { alertsApi, alertsKeys } from "../../sheets/alerts/alerts-api";
 import { useBranchDay } from "../../use-branch-day";
 import { useOwner } from "../../use-owner";
 
@@ -64,9 +65,11 @@ export function useTodayData() {
     staleTime: 15_000,
   });
 
+  // A MESMA leitura do sino e da folha de avisos (ativos = abertos e
+  // assumidos): uma lista so no cache, e os tres numeros batem.
   const alerts = useQuery({
-    queryKey: ownerKeys.openAlerts(),
-    queryFn: ({ signal }) => ownerApi.openAlerts({ signal }),
+    queryKey: alertsKeys.active(),
+    queryFn: ({ signal }) => alertsApi.active({ signal }),
     enabled: access.can.alerts,
     staleTime: 15_000,
   });
@@ -78,8 +81,7 @@ export function useTodayData() {
         ownerKeys.channels(day, brandId),
         ownerKeys.productSales(day, brandId),
         ownerKeys.ordersSummary(brandId),
-        ownerKeys.openAlerts(),
-        ownerKeys.alertsSummary(),
+        alertsKeys.active(),
       ]) {
         void queryClient.invalidateQueries({ queryKey, exact: true });
       }

@@ -3,32 +3,33 @@
  *
  *   <AlertsBell onOpen={openAlertList} />
  *
- * PONTO DE ENCAIXE DA ONDA F2 (Avisos): hoje o toque so leva a rota para
- * `?aviso=todos` (`openAlertList` do contexto) e nada abre. A F2 monta a folha
- * de avisos lendo `route.alertId` do contexto (`"todos"` = a lista; um id = o
- * aviso) e fecha com `closeDetail()`. Este botao nao precisa mudar.
+ * O NUMERO E O DO FILTRO "ABERTOS" DA FOLHA, pela mesma conta e da MESMA
+ * leitura (onda F2): `GET /operational-alerts` sem `status` (abertos +
+ * assumidos), recortado pela lente de marca (`countOpenAlerts`). Antes vinha
+ * de `summary.totalOpen`, que nao conhece a lente: com uma marca escolhida o
+ * sino dizia 3 e a folha mostrava 2. A chave mora no prefixo que o tempo real
+ * renova (`operational-alerts`).
  *
- * So existe para quem tem `alert.view` (a rota do numero exige a mesma). O
- * numero vem de `GET /operational-alerts/summary` (abertos + "estou cuidando")
- * e se renova pelo tempo real (`operational-alerts-summary`).
+ * So existe para quem tem `alert.view` (a rota exige a mesma).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ownerApi, ownerKeys } from "./owner-api";
+import { countOpenAlerts } from "../lib/owner-alerts-model";
+import { alertsApi, alertsKeys } from "./sheets/alerts/alerts-api";
 import { OwnerIcon } from "./ui/Icon";
 import { useOwner } from "./use-owner";
 
 export function AlertsBell({ onOpen }: { onOpen: () => void }) {
   const { t } = useTranslation();
-  const { access, count: formatCount } = useOwner();
+  const { access, lens, count: formatCount } = useOwner();
   const query = useQuery({
-    queryKey: ownerKeys.alertsSummary(),
-    queryFn: ({ signal }) => ownerApi.alertsSummary({ signal }),
+    queryKey: alertsKeys.active(),
+    queryFn: ({ signal }) => alertsApi.active({ signal }),
     enabled: access.can.alerts,
-    staleTime: 30_000,
+    staleTime: 15_000,
   });
-  const open = query.data?.totalOpen ?? 0;
+  const open = query.data ? countOpenAlerts(query.data, lens.brandId) : 0;
 
   // O sino balanca quando o numero SOBE (aviso novo), nunca ao abrir o app.
   const last = useRef<number | null>(null);

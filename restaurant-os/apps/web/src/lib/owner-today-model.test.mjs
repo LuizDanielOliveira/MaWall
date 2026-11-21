@@ -162,7 +162,23 @@ test("precisa de voce: CRITICO primeiro, depois o mais recente", () => {
   const noCritical = pickUrgentAlert(alerts.slice(0, 2), null);
   assert.ok(noCritical.alert.id === "b", "sem critico, o mais recente");
   assert.ok(pickUrgentAlert([], null) === null);
-  assert.ok(pickUrgentAlert([{ ...alerts[0], status: "ACKNOWLEDGED" }], null) === null, "quem ja cuida nao precisa de voce");
+  // "Aberto" e ativo (aberto ou assumido), como no sino e na folha: um aviso
+  // assumido continua contando. Ele so nao e o destaque enquanto houver outro
+  // sem ninguem cuidando.
+  const soAssumido = pickUrgentAlert([{ ...alerts[0], status: "ACKNOWLEDGED" }], null);
+  assert.ok(soAssumido !== null && soAssumido.cared === true && soAssumido.others === 0);
+  assert.ok(needCopy(soAssumido).subKey === "owner.today.need.caredOnly");
+  const criticoAssumido = alerts.map((alert) =>
+    alert.severity === "CRITICAL" ? { ...alert, status: "ACKNOWLEDGED" } : alert,
+  );
+  const comAssumido = pickUrgentAlert(criticoAssumido, null);
+  assert.ok(comAssumido.cared === false, "o destaque e quem ainda nao tem ninguem cuidando");
+  assert.ok(comAssumido.alert.severity !== "CRITICAL", "o critico assumido cede o destaque");
+  assert.ok(comAssumido.others === pickUrgentAlert(alerts, null).others, "assumir nao muda a contagem de abertos");
+  const todosAssumidos = pickUrgentAlert(alerts.map((alert) => ({ ...alert, status: "ACKNOWLEDGED" })), null);
+  assert.ok(todosAssumidos.cared === true && todosAssumidos.alert.severity === "CRITICAL");
+  assert.ok(/^owner\.today\.need\.caredMore(One|Many)$/.test(needCopy(todosAssumidos).subKey));
+  assert.ok(pickUrgentAlert([{ ...alerts[0], status: "RESOLVED" }, { ...alerts[0], status: "DISMISSED" }], null) === null, "resolvido e dispensado nao sao abertos");
 });
 
 test("precisa de voce com marca na lente: a marca e a casa inteira", () => {

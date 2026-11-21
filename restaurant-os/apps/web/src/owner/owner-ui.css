@@ -202,6 +202,15 @@
   display: none;
 }
 
+/*
+ * A folha recebe o foco ao abrir (e ao trocar de pagina) so para o foco ficar
+ * preso nela; nao e um controle. Sem isto, aberta por link direto (sem toque
+ * antes), o Chrome desenhava o anel de foco em volta da folha inteira.
+ */
+.ow-app .ow-sheet:focus-visible {
+  outline: none;
+}
+
 .ow-sheet > * {
   flex: none;
 }

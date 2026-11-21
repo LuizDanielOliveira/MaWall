@@ -224,9 +224,14 @@ export function alertBrandId(alert) {
  * @param {readonly any[] | null | undefined} alerts
  * @param {string | null} lensBrandId  `null` = todas as marcas
  */
+const ACTIVE_ALERT_STATUSES = Object.freeze(["OPEN", "ACKNOWLEDGED"]);
+
 export function pickUrgentAlert(alerts, lensBrandId) {
   const list = (Array.isArray(alerts) ? alerts : []).filter((alert) => {
-    if (!alert || (alert.status && alert.status !== "OPEN")) return false;
+    // ATIVO = aberto ou assumido: o mesmo "aberto" do sino e do filtro
+    // "Abertos" da folha de avisos. Os tres numeros tem de bater.
+    if (!alert) return false;
+    if (alert.status && !ACTIVE_ALERT_STATUSES.includes(alert.status)) return false;
     if (lensBrandId === null) return true;
     const brand = alertBrandId(alert);
     return brand === null || brand === lensBrandId;
@@ -237,8 +242,12 @@ export function pickUrgentAlert(alerts, lensBrandId) {
     const value = Date.parse(alert.createdAt ?? "");
     return Number.isFinite(value) ? value : 0;
   };
+  // Quem ainda nao tem ninguem cuidando vem antes: e esse que "precisa de
+  // voce". So quando TODOS ja foram assumidos o destaque e um assumido.
+  const cared = (alert) => (alert.status === "ACKNOWLEDGED" ? 1 : 0);
   const sorted = [...list].sort(
     (a, b) =>
+      cared(a) - cared(b) ||
       rank(a) - rank(b) ||
       time(b) - time(a) ||
       String(a.id).localeCompare(String(b.id)),
@@ -249,6 +258,7 @@ export function pickUrgentAlert(alerts, lensBrandId) {
     others: sorted.length - 1,
     critical: alert.severity === "CRITICAL",
     wholeHouse: lensBrandId !== null && alertBrandId(alert) === null,
+    cared: cared(alert) === 1,
   };
 }
 
@@ -288,6 +298,19 @@ export function needCopy(pick) {
       titleKey: "owner.today.need.clearTitle",
       subKey: "owner.today.need.clearBody",
       params: {},
+    };
+  }
+  if (pick.cared) {
+    // Todos os avisos abertos ja tem alguem cuidando: a linha diz isso, em vez
+    // de pedir a atencao de quem abriu o app.
+    return {
+      state: pick.critical ? "critical" : "alert",
+      title: pick.alert.title,
+      subKey:
+        pick.others === 0
+          ? "owner.today.need.caredOnly"
+          : `owner.today.need.caredMore${pluralSuffix(pick.others)}`,
+      params: { count: pick.others },
     };
   }
   const subKey =

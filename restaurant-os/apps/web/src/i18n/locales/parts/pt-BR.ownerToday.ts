@@ -18,6 +18,9 @@ const ownerToday = {
         moreMany: "E mais {{count}} avisos abertos",
         moreOneHouse: "Toda a casa · Mais {{count}} aberto",
         moreManyHouse: "Toda a casa · Mais {{count}} abertos",
+        caredOnly: "Já tem alguém cuidando",
+        caredMoreOne: "Já tem alguém cuidando · Mais {{count}} aberto",
+        caredMoreMany: "Já tem alguém cuidando · Mais {{count}} abertos",
       },
       cells: {
         aria: "Números do dia",
