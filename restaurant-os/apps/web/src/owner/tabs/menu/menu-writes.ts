@@ -13,9 +13,14 @@
  *  - Deu certo: quem chama ja gravou a resposta do servidor no cache ANTES do
  *    alvo sumir (sem piscar o valor antigo). Se o filtro da lista nao aceita
  *    mais o item, ele fica marcado "saindo" por um instante (a animacao).
+ *  - E diz O QUE FOI PARA CADA CANAL (onda F6): \`write\` devolve as linhas de
+ *    \`channelNotes\` da resposta; a linha da lista e a folha mostram por uns
+ *    segundos no proprio elemento ("Enviado ao iFood", "Na 99Food, mude pelo
+ *    app"). Servidor antigo ou item sem loja de parceiro: nada.
  */
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../../../lib/api-error";
+import type { OwnerChannelNote } from "../../../lib/owner-menu-model";
 import { writeFailure, type OwnerWriteFailure } from "../../../lib/owner-price-model";
 import { ownerIntentKey } from "../../owner-api";
 
@@ -25,9 +30,12 @@ type Failure = { target: boolean; key: string; reason: OwnerWriteFailure };
 export const LEAVE_MS = 320;
 /** Quanto a explicacao da falha fica na linha. */
 const FAILURE_MS = 8000;
+/** Quanto o "para onde foi" fica na linha depois de gravar. */
+export const NOTE_MS = 6000;
 
 const pending = new Map<string, { target: boolean; key: string }>();
 const failures = new Map<string, Failure>();
+const notes = new Map<string, OwnerChannelNote[]>();
 const leaving = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -58,6 +66,11 @@ export function failureOf(id: string): OwnerWriteFailure | null {
   return failures.get(id)?.reason ?? null;
 }
 
+/** O que foi para cada canal na ultima troca que deu certo (ou `null`). */
+export function notesOf(id: string): OwnerChannelNote[] | null {
+  return notes.get(id) ?? null;
+}
+
 export function isLeaving(id: string): boolean {
   return leaving.has(id);
 }
@@ -78,24 +91,28 @@ const statusOf = (error: unknown) => (error instanceof ApiError ? error.status :
  *
  * @param id `productWriteId(...)` ou `flavorWriteId(...)`
  * @param target o estado pedido (true = a venda)
- * @param write grava no servidor COM a chave dada e poe a resposta no cache
+ * @param write grava no servidor COM a chave dada, poe a resposta no cache e
+ *   devolve o que foi para cada canal (`channelNotes`)
  * @param leavesFilter depois de dar certo, o item sai do filtro da lista?
  * @returns `true` se gravou
  */
 export async function runToggle(
   id: string,
   target: boolean,
-  write: (idempotencyKey: string) => Promise<void>,
+  write: (idempotencyKey: string) => Promise<OwnerChannelNote[] | void>,
   leavesFilter?: () => boolean,
 ): Promise<boolean> {
   if (pending.has(id)) return false;
   const failed = failures.get(id);
   const key = failed && failed.target === target ? failed.key : ownerIntentKey();
   failures.delete(id);
+  // A troca nova apaga o "para onde foi" da anterior (ele falava de outra).
+  notes.delete(id);
   pending.set(id, { target, key });
   emit();
+  let said: OwnerChannelNote[] | void;
   try {
-    await write(key);
+    said = await write(key);
   } catch (error) {
     const failure = { target, key, reason: writeFailure(statusOf(error)) };
     failures.set(id, failure);
@@ -114,6 +131,15 @@ export async function runToggle(
       leaving.delete(id);
       emit();
     }, LEAVE_MS);
+  }
+  if (said && said.length > 0) {
+    const shown = said;
+    notes.set(id, shown);
+    window.setTimeout(() => {
+      if (notes.get(id) !== shown) return;
+      notes.delete(id);
+      emit();
+    }, NOTE_MS);
   }
   pending.delete(id);
   emit();

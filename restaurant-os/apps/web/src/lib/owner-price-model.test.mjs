@@ -12,6 +12,7 @@ import {
   priceDelta,
   priceStart,
   undoDecision,
+  undoRefusal,
   writeFailure,
 } from "./owner-price-model.js";
 
@@ -140,4 +141,35 @@ test("falhas de escrita pelo status (403, 409, 400, rede)", () => {
 
 test("a grade tem 12 teclas na ordem do prototipo", () => {
   assert.ok(OWNER_PRICE_KEYS.join(",") === "1,2,3,4,5,6,7,8,9,00,0,del");
+});
+
+test("Desfazer seguro: 409 PRICE_CHANGED traz o preco de agora (pega tela que desfaz por cima de outra pessoa)", () => {
+  const out = undoRefusal(409, { code: "PRICE_CHANGED", message: "O preço já foi alterado", currentPriceCents: 3790 });
+  assert.ok(out.kind === "changed" && out.currentCents === 3790, JSON.stringify(out));
+  // Preco atual zero tambem e um preco (nao some como "sem preco").
+  assert.ok(undoRefusal(409, { code: "PRICE_CHANGED", currentPriceCents: 0 }).kind === "changed");
+});
+
+test("Desfazer seguro: 409 generico ou PRICE_CHANGED sem preco NAO vira 'mudou para R$ ?' (pega numero inventado)", () => {
+  const generic = undoRefusal(409, { message: "O produto mudou enquanto a alteração era aplicada." });
+  assert.ok(generic.kind === "failed" && generic.reason === "conflict", JSON.stringify(generic));
+  const noPrice = undoRefusal(409, { code: "PRICE_CHANGED" });
+  assert.ok(noPrice.kind === "failed" && noPrice.reason === "conflict", JSON.stringify(noPrice));
+  const textPrice = undoRefusal(409, { code: "PRICE_CHANGED", currentPriceCents: "3790" });
+  assert.ok(textPrice.kind === "failed", JSON.stringify(textPrice));
+});
+
+test("Desfazer seguro: 400 do servidor ANTIGO volta ao caminho antigo; o 400 do servidor novo nao (pega laco de tentativa)", () => {
+  // forbidNonWhitelisted: "property expectedPriceCents should not exist".
+  assert.ok(undoRefusal(400, { message: ["property expectedPriceCents should not exist"], error: "Bad Request", statusCode: 400 }).kind === "legacy");
+  assert.ok(undoRefusal(400, null).kind === "legacy");
+  const fresh = undoRefusal(400, { code: "EXPECTED_PRICE_WITHOUT_PRICE", message: "Informe o preço novo" });
+  assert.ok(fresh.kind === "failed" && fresh.reason === "invalid", JSON.stringify(fresh));
+});
+
+test("Desfazer seguro: 403, rede e 404 continuam falhas com a frase de sempre", () => {
+  assert.ok(undoRefusal(403, { message: "Sem permissão" }).reason === "forbidden");
+  assert.ok(undoRefusal(0, null).reason === "network");
+  assert.ok(undoRefusal(404, {}).reason === "missing");
+  assert.ok(undoRefusal(500, {}).reason === "server");
 });

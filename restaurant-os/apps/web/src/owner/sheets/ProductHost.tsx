@@ -13,6 +13,16 @@
  * lista de sabores volta onde estava (a `Sheet` guarda por pagina).
  *
  * Produto que nao existe mais (link velho): a folha diz isso, sem tela vazia.
+ *
+ * ONDA F6:
+ *  - salvar e desfazer dizem na faixa o que foi para cada canal
+ *    (`channelNotes(..., "PRICE")` da resposta);
+ *  - DESFAZER SEGURO: grava o preco antigo mandando `expectedPriceCents` =
+ *    o preco que ESTA tela gravou. 409 `PRICE_CHANGED`: nada foi gravado; a
+ *    faixa diz que outra pessoa ja mudou e mostra o atual. Servidor antigo
+ *    (400 no campo): volta ao jeito de antes (le o preco e so entao grava),
+ *    com chave NOVA (o corpo e outro), e lembra disso ate recarregar. Cada
+ *    caminho tem a SUA chave, repetida na nova tentativa da mesma intencao.
  */
 import "../menu.css";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,12 +30,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../lib/api-error";
 import {
+  channelNotes,
   flavorGroupOf,
   groupsById,
   mayHaveFlavors,
   productStore,
+  type OwnerChannelNote,
 } from "../../lib/owner-menu-model";
-import { undoDecision, writeFailure, type OwnerWriteFailure } from "../../lib/owner-price-model";
+import { undoDecision, undoRefusal, writeFailure, type OwnerWriteFailure } from "../../lib/owner-price-model";
 import { menuApi } from "../api/menu-api";
 import { ownerIntentKey } from "../owner-api";
 import { takeFlavorQuery } from "../tabs/menu/menu-writes";
@@ -56,8 +68,17 @@ const priceInHistory = (productId: string | null) => {
 
 /** Quanto o "Pronto: voltou para R$ X" fica antes da faixa sumir. */
 const UNDONE_MS = 2600;
+/** ... e quando ela tambem diz para onde foi (mais o que ler). */
+const UNDONE_NOTES_MS = 6000;
 
 const statusOf = (error: unknown) => (error instanceof ApiError ? error.status : 0);
+const payloadOf = (error: unknown) => (error instanceof ApiError ? error.payload : null);
+
+/**
+ * O servidor desta pagina ja recusou `expectedPriceCents` (400, servidor
+ * antigo): ate recarregar, o Desfazer vai direto pelo jeito de antes.
+ */
+let expectedPriceRefused = false;
 
 export function ProductHost() {
   const { t } = useTranslation();
@@ -134,20 +155,45 @@ export function ProductHost() {
   const resolvedFlavor = product && byId ? flavorGroupOf(product, byId) : undefined;
 
   /* ---------- gravar e desfazer ---------- */
+  /** Grava o preco (com `expectedPriceCents` no Desfazer seguro) e diz para onde foi. */
   const writePrice = useCallback(
-    async (target: PriceTarget, cents: number, idempotencyKey: string) => {
+    async (
+      target: PriceTarget,
+      cents: number,
+      idempotencyKey: string,
+      expectedPriceCents?: number,
+    ): Promise<OwnerChannelNote[]> => {
       if (target.groupId && target.modifierId) {
-        const done = await menuApi.updateFlavor(target.groupId, target.modifierId, { priceCents: cents }, { idempotencyKey });
+        const change =
+          expectedPriceCents === undefined ? { priceCents: cents } : { priceCents: cents, expectedPriceCents };
+        const done = await menuApi.updateFlavor(target.groupId, target.modifierId, change, { idempotencyKey });
         putFlavor(queryClient, target.groupId, { ...done, id: target.modifierId, priceCents: done?.priceCents ?? cents });
         refreshMenu(queryClient, "groups");
-        return;
+        return channelNotes(done?.channels, "PRICE");
       }
-      const done = await menuApi.setPrice(target.productId, cents, { idempotencyKey });
+      const done = await menuApi.setPrice(target.productId, cents, { idempotencyKey, expectedPriceCents });
       putProduct(queryClient, { ...done, id: target.productId, priceCents: done?.priceCents ?? cents });
       refreshMenu(queryClient, "products");
+      return channelNotes(done?.channels, "PRICE");
     },
     [queryClient],
   );
+
+  /** O preco de agora, que o 409 trouxe, entra no cache (e a lista e relida). */
+  const putPrice = useCallback(
+    (target: PriceTarget, cents: number) => {
+      if (target.groupId && target.modifierId) {
+        putFlavor(queryClient, target.groupId, { id: target.modifierId, priceCents: cents });
+      } else {
+        putProduct(queryClient, { id: target.productId, priceCents: cents });
+      }
+      refreshMenu(queryClient, target.groupId ? "groups" : "products");
+    },
+    [queryClient],
+  );
+
+  /** O que o ultimo "Salvar" da folha de preco disse sobre os canais. */
+  const savedNotes = useRef<OwnerChannelNote[]>([]);
 
   const readPrice = useCallback(async (target: PriceTarget) => {
     if (target.groupId && target.modifierId) {
@@ -170,6 +216,42 @@ export function ProductHost() {
     const target = { productId: current.productId, groupId: current.groupId, modifierId: current.modifierId };
     const patch = (next: Partial<SavedPrice>) =>
       setSaved((now) => (now && now.productId === current.productId && now.newCents === current.newCents ? { ...now, ...next } : now));
+    const finish = (notes: OwnerChannelNote[]) => {
+      patch({ phase: "done", channels: notes });
+      window.setTimeout(
+        () => {
+          setSaved((now) => (now && now.phase === "done" && now.newCents === current.newCents ? null : now));
+        },
+        notes.length > 0 ? UNDONE_NOTES_MS : UNDONE_MS,
+      );
+    };
+
+    // 1. DESFAZER SEGURO: so grava se o preco ainda for o que esta tela gravou.
+    if (!expectedPriceRefused) {
+      // Uma chave para esta intencao (este corpo); a nova tentativa repete.
+      const undoKey = current.undoKey ?? ownerIntentKey();
+      patch({ phase: "undoing", undoKey, failure: undefined });
+      try {
+        finish(await writePrice(target, current.oldCents, undoKey, current.newCents));
+        return;
+      } catch (error) {
+        const refusal = undoRefusal(statusOf(error), payloadOf(error));
+        if (refusal.kind === "changed") {
+          patch({ phase: "changed", currentCents: refusal.currentCents, channels: undefined });
+          putPrice(target, refusal.currentCents);
+          return;
+        }
+        if (refusal.kind === "failed") {
+          patch({ phase: "failed", failure: refusal.reason });
+          if (refusal.reason === "conflict" || refusal.reason === "missing") refreshMenu(queryClient);
+          return;
+        }
+        // Servidor antigo: segue pelo jeito de antes, logo abaixo.
+        expectedPriceRefused = true;
+      }
+    }
+
+    // 2. O JEITO DE ANTES (servidor sem `expectedPriceCents`): le e so entao grava.
     patch({ phase: "checking", failure: undefined });
     let serverCents: number | null;
     try {
@@ -183,22 +265,21 @@ export function ProductHost() {
       patch({ phase: "changed", currentCents: serverCents ?? undefined });
       return;
     }
-    // Desfazer e uma intencao NOVA (chave nova); a nova tentativa dela repete esta.
-    const undoKey = current.undoKey ?? ownerIntentKey();
-    patch({ phase: "undoing", undoKey });
+    // Corpo diferente do Desfazer seguro: chave NOVA, so deste caminho; a nova
+    // tentativa dele repete esta.
+    const legacyKey = current.legacyKey ?? ownerIntentKey();
+    patch({ phase: "undoing", legacyKey });
+    let notes: OwnerChannelNote[];
     try {
-      await writePrice(target, current.oldCents, undoKey);
+      notes = await writePrice(target, current.oldCents, legacyKey);
     } catch (error) {
       const reason: OwnerWriteFailure = writeFailure(statusOf(error));
       patch({ phase: "failed", failure: reason });
       if (reason === "conflict" || reason === "missing") refreshMenu(queryClient);
       return;
     }
-    patch({ phase: "done" });
-    window.setTimeout(() => {
-      setSaved((now) => (now && now.phase === "done" && now.newCents === current.newCents ? null : now));
-    }, UNDONE_MS);
-  }, [queryClient, readPrice, writePrice]);
+    finish(notes);
+  }, [putPrice, queryClient, readPrice, writePrice]);
 
   /* ---------- paginas ---------- */
   const pages = useMemo<SheetPage[]>(() => {
@@ -288,7 +369,10 @@ export function ProductHost() {
           <PricePage
             key={encodeTarget(price)}
             currentCents={currentCents}
-            write={(cents, idempotencyKey) => writePrice(price, cents, idempotencyKey)}
+            write={async (cents, idempotencyKey) => {
+              savedNotes.current = [];
+              savedNotes.current = await writePrice(price, cents, idempotencyKey);
+            }}
             onSaved={(oldCents, newCents) => {
               setSaved({
                 productId: price.productId,
@@ -297,6 +381,7 @@ export function ProductHost() {
                 oldCents,
                 newCents,
                 phase: "shown",
+                channels: savedNotes.current,
               });
               back();
             }}

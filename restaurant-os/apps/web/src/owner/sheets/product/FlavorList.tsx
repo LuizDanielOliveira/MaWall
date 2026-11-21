@@ -8,6 +8,8 @@
  *   explicada na propria linha se o servidor recusar.
  * - O grupo pode estar em mais de um item: a linha de baixo diz que preco e
  *   pausa valem para todos.
+ * - Deu certo e o servidor disse para onde foi (onda F6): a frase curta do
+ *   canal mora embaixo do nome por uns segundos.
  */
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +18,8 @@ import { flavorCounts, foldText, groupProductCount } from "../../../lib/owner-me
 import { pluralSuffix } from "../../../lib/owner-today-model";
 import type { OwnerWriteFailure } from "../../../lib/owner-price-model";
 import { SearchBox } from "../../tabs/menu/MenuParts";
-import { failureOf, flavorWriteId, pendingTarget, useMenuWrites } from "../../tabs/menu/menu-writes";
+import { channelText } from "../../tabs/menu/channel-text";
+import { failureOf, flavorWriteId, notesOf, pendingTarget, useMenuWrites } from "../../tabs/menu/menu-writes";
 import { useToggleFlavor } from "../../tabs/menu/use-menu-data";
 import { Empty } from "../../ui/States";
 import { ProductThumb } from "../../ui/Marks";
@@ -32,6 +35,8 @@ const FlavorRow = memo(function FlavorRow({
   priceText,
   busy,
   failure,
+  note,
+  noteTone,
   flash,
   canManage,
   onPrice,
@@ -42,6 +47,8 @@ const FlavorRow = memo(function FlavorRow({
   priceText: string;
   busy: boolean;
   failure: OwnerWriteFailure | null;
+  note: string | null;
+  noteTone: "ok" | "info" | "warn" | null;
   flash: boolean;
   canManage: boolean;
   onPrice: (modifierId: string) => void;
@@ -56,6 +63,10 @@ const FlavorRow = memo(function FlavorRow({
         {failure ? (
           <span className="ow-flavor__sub ow-flavor__sub--fail" data-ow-message="" role="status">
             {t(`owner.menu.failure.${failure}`)}
+          </span>
+        ) : note ? (
+          <span className={`ow-flavor__sub ow-note--${noteTone ?? "ok"}`} data-ow-message="" role="status">
+            {note}
           </span>
         ) : !available ? (
           <span className="ow-flavor__sub ow-flavor__sub--off">{t("owner.menu.row.paused")}</span>
@@ -156,6 +167,7 @@ export function FlavorList({
         <div className="ow-card ow-flavors">
           {shown.map((option) => {
             const id = flavorWriteId(option.id);
+            const note = notesOf(id)?.[0] ?? null;
             return (
               <FlavorRow
                 key={option.id}
@@ -164,6 +176,8 @@ export function FlavorList({
                 priceText={money(option.priceCents)}
                 busy={pendingTarget(id) !== undefined}
                 failure={failureOf(id)}
+                note={note ? channelText(t, note, "short") : null}
+                noteTone={note ? note.tone : null}
                 flash={flashId === option.id}
                 canManage={canManage}
                 onPrice={onPrice}

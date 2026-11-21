@@ -6,8 +6,9 @@
  *    lente; um teste de equivalencia roda as duas lado a lado.
  *  - Agrupamento marca -> categoria na ordem do cardapio (a do servidor:
  *    categoria por `sortOrder`, produto na ordem em que veio).
- *  - Qual grupo e o de SABORES e o "A partir de" (provisorio: ver
- *    `flavorPriceFromCents`).
+ *  - Qual grupo e o de SABORES e o "A partir de" (o OFICIAL do servidor,
+ *    `officialPriceFrom`, com a reserva `flavorPriceFromCents`).
+ *  - O que aconteceu em cada canal depois de uma escrita (`channelNotes`).
  *  - Contadores, busca sem acento e o recorte Todos / A venda / Pausados.
  *
  * `null` na lente e "Todas as marcas"; `"none"` e a loja principal.
@@ -132,13 +133,13 @@ export function flavorCounts(group) {
 }
 
 /**
- * PROVISORIO, TROCAR quando o servidor devolver `priceFromCents` (onda S3,
- * `GET /products?withPriceFrom=true`, a mesma conta de `priceFromCentsOf` da
- * loja publica).
+ * RESERVA do "a partir de": vale quando o servidor nao manda o oficial
+ * (`priceFromCents`, onda S3): servidor antigo que recusa `withPriceFrom`, ou
+ * campo nulo/ausente num produto.
  *
- * Ate la: o preco do produto mais o sabor A VENDA mais barato (sem o
- * multiplicador de tamanho, que o app ainda nao le). Todos os sabores pausados:
- * nao ha "a partir de" (a loja tambem nao vende).
+ * O preco do produto mais o sabor A VENDA mais barato (sem o multiplicador de
+ * tamanho, que o app nao le; o oficial le). Todos os sabores pausados: nao ha
+ * "a partir de" (a loja tambem nao vende).
  *
  * @param {any} product
  * @param {{ group: any }} flavor
@@ -152,19 +153,170 @@ export function flavorPriceFromCents(product, flavor) {
 }
 
 /**
+ * O "A PARTIR DE" OFICIAL que o servidor mandou (`GET /products?withPriceFrom=true`,
+ * a mesma conta da loja publica), ou `null` quando nao serve: campo ausente
+ * (servidor antigo, ou a lista pedida sem o parametro), `null`, nao numero, ou
+ * zero/negativo (o servidor cai no preco de tabela quando a conta nao fecha, e
+ * o preco de tabela de um produto com sabores e zero: isso nao e um preco).
+ *
+ * @param {any} product
+ * @returns {number | null}
+ */
+export function officialPriceFrom(product) {
+  const value = product?.priceFromCents;
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const cents = Math.round(value);
+  return cents > 0 ? cents : null;
+}
+
+/**
  * O preco que a linha mostra.
  *  - `simple`: o preco do produto;
- *  - `from` / `allPaused`: produto com sabores;
- *  - `pending`: os grupos ainda nao chegaram e o produto pode ter sabores.
+ *  - `from` / `allPaused`: produto com sabores. O numero do "a partir de" e o
+ *    do SERVIDOR quando ele mandou (`officialPriceFrom`); senao a RESERVA
+ *    `flavorPriceFromCents`. "Todos os sabores pausados" continua sendo lido
+ *    dos sabores (o servidor nesse caso devolve o preco de tabela, que nao e
+ *    "a partir de" de nada);
+ *  - `pending`: os grupos ainda nao chegaram, o produto pode ter sabores e o
+ *    servidor nao mandou o oficial.
  *
  * @param {any} product
  * @param {Map<string, any> | null} byId `null` = grupos ainda nao chegaram
  */
 export function menuPrice(product, byId) {
-  if (!byId) return mayHaveFlavors(product) ? { kind: "pending" } : { kind: "simple", cents: priceOf(product?.priceCents) };
+  const official = officialPriceFrom(product);
+  if (!byId) {
+    if (!mayHaveFlavors(product)) return { kind: "simple", cents: priceOf(product?.priceCents) };
+    return official === null ? { kind: "pending" } : { kind: "from", cents: official };
+  }
   const flavor = flavorGroupOf(product, byId);
   if (!flavor) return { kind: "simple", cents: priceOf(product?.priceCents) };
-  return flavorPriceFromCents(product, flavor);
+  const reserve = flavorPriceFromCents(product, flavor);
+  if (reserve.kind === "allPaused" || official === null) return reserve;
+  return { kind: "from", cents: official };
+}
+
+/* ------------------------------------------- para onde foi a troca (canais) */
+
+/**
+ * O provedor de cada conexao, como a tela o nomeia. Provedor que a tela nao
+ * conhece vira `other` e e nomeado pelo nome que o dono deu a loja.
+ */
+const CHANNEL_PROVIDERS = { ifood: "ifood", "ninetynine-food": "ninetyNine" };
+const PROVIDER_ORDER = ["ifood", "ninetyNine", "other"];
+
+/**
+ * Cada desfecho do servidor (`products/channel-outcome.ts`) e o que a tela diz:
+ *  - `sent` (SENT): o comando foi ENFILEIRADO para o canal. "Enviado", nunca
+ *    "ja aparece la";
+ *  - `override` (CHANNEL_PRICE_OVERRIDES, so preco): a loja tem preco PROPRIO
+ *    para o item; o preco de la nao mudou;
+ *  - `notOurs` (NOT_PUBLISHED_BY_US): o item existe la mas nao foi publicado
+ *    pelo MaWall; o comando nao acharia o item. Mude pelo app do parceiro;
+ *  - `notSupported` (NOT_SUPPORTED): o provedor nao recebe este comando (a
+ *    99Food nao recebe preco nem pausa de item);
+ *  - `notReleased` (PRODUCTION_GRANT_REQUIRED): o envio desta loja em
+ *    producao ainda nao foi liberado;
+ *  - `tooMany` (OSCILLATION_GUARD): muitas viradas na ultima hora (6 em 60
+ *    min, `channel-availability.service.ts`); parou de enviar.
+ * ALREADY_IN_STATE (la ja estava assim) nao diz nada, e decisao desconhecida
+ * (servidor mais novo que a tela) tambem nao: melhor calar do que inventar.
+ */
+const CHANNEL_DECISIONS = {
+  SENT: "sent",
+  CHANNEL_PRICE_OVERRIDES: "override",
+  NOT_PUBLISHED_BY_US: "notOurs",
+  NOT_SUPPORTED: "notSupported",
+  PRODUCTION_GRANT_REQUIRED: "notReleased",
+  OSCILLATION_GUARD: "tooMany",
+};
+
+/** Primeiro o que pede acao do dono, depois o que foi, por ultimo o que so informa. */
+const CHANNEL_GROUP_ORDER = ["notOurs", "notReleased", "tooMany", "notSupported", "sent", "override"];
+
+/** "de N lojas" nao faz sentido para o que e do PROVEDOR inteiro. */
+const PROVIDER_WIDE = new Set(["notSupported"]);
+
+/**
+ * O QUE ACONTECEU EM CADA CANAL depois de uma escrita, a partir de
+ * `channels[]` da resposta (`PATCH /products/:id`, `.../availability` e
+ * `.../modifiers/:id`). Uma linha por (desfecho, provedor), em ordem de
+ * importancia.
+ *
+ * Cada linha traz a chave de texto longa (folha) e a curta (linha da lista),
+ * o tom e as PARTES que o texto compoe: o provedor (`ifood`, `ninetyNine` ou
+ * `other` com `name`) e a contagem de lojas:
+ *  - `stores: null` quando a frase vale para TODAS as lojas daquele provedor
+ *    e e uma so ("Enviado ao iFood");
+ *  - `stores: { key: ...storesMany, n }` quando sao todas e mais de uma
+ *    ("Enviado ao iFood de 3 lojas");
+ *  - com contagem sempre (`storesOne`/`storesMany`) quando as lojas do mesmo
+ *    provedor tiveram desfechos diferentes ("de 1 loja"), para nao parecer
+ *    que valeu para todas.
+ *
+ * `channels` ausente (servidor antigo) ou lista vazia (nenhuma loja de
+ * parceiro ligada ao item): nenhuma linha.
+ *
+ * @param {unknown} channels
+ * @param {"PRICE" | "AVAILABILITY"} [change] so os desfechos desta troca
+ * @returns {Array<{
+ *   group: "sent" | "override" | "notOurs" | "notSupported" | "notReleased" | "tooMany",
+ *   key: string,
+ *   short: string,
+ *   tone: "ok" | "info" | "warn",
+ *   provider: "ifood" | "ninetyNine" | "other",
+ *   name: string | null,
+ *   stores: { key: string, n: number } | null,
+ * }>}
+ */
+export function channelNotes(channels, change) {
+  if (!Array.isArray(channels)) return [];
+  /** provedor -> { name, total, grupos: Map<grupo, n> } */
+  const byProvider = new Map();
+  for (const item of channels) {
+    if (!item || typeof item !== "object") continue;
+    if (change && item.change !== change) continue;
+    const group = CHANNEL_DECISIONS[item.decision];
+    if (!group) continue;
+    const raw = String(item.provider ?? "");
+    const provider = CHANNEL_PROVIDERS[raw] ?? "other";
+    // Dois provedores desconhecidos diferentes nao se misturam.
+    const slot = provider === "other" ? `other:${raw}` : provider;
+    let entry = byProvider.get(slot);
+    if (!entry) {
+      const display = typeof item.displayName === "string" && item.displayName.trim() ? item.displayName.trim() : raw || null;
+      entry = { provider, name: provider === "other" ? display : null, total: 0, groups: new Map() };
+      byProvider.set(slot, entry);
+    }
+    entry.total += 1;
+    entry.groups.set(group, (entry.groups.get(group) ?? 0) + 1);
+  }
+
+  const lines = [];
+  for (const entry of byProvider.values()) {
+    for (const [group, n] of entry.groups) {
+      let stores = null;
+      if (!PROVIDER_WIDE.has(group)) {
+        const all = n === entry.total;
+        if (!all) stores = { key: `owner.menu.channel.stores${n === 1 ? "One" : "Many"}`, n };
+        else if (n > 1) stores = { key: "owner.menu.channel.storesMany", n };
+      }
+      lines.push({
+        group,
+        key: `owner.menu.channel.long.${group}`,
+        short: `owner.menu.channel.short.${group}`,
+        tone: group === "sent" ? "ok" : group === "override" ? "info" : "warn",
+        provider: entry.provider,
+        name: entry.name,
+        stores,
+      });
+    }
+  }
+  return lines.sort(
+    (a, b) =>
+      CHANNEL_GROUP_ORDER.indexOf(a.group) - CHANNEL_GROUP_ORDER.indexOf(b.group) ||
+      PROVIDER_ORDER.indexOf(a.provider) - PROVIDER_ORDER.indexOf(b.provider),
+  );
 }
 
 /**

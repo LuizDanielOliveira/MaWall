@@ -26,7 +26,23 @@ export type OwnerMenuPrice =
   | { kind: "from"; cents: number }
   | { kind: "allPaused" }
   | { kind: "pending" };
-export function menuPrice(product: Product, byId: Map<string, ModifierGroup> | null): OwnerMenuPrice;
+/** O produto da lista do cardapio: com `?withPriceFrom=true` o servidor novo manda o oficial. */
+export type OwnerMenuProduct = Product & { priceFromCents?: number | null };
+export function officialPriceFrom(product: OwnerMenuProduct | null | undefined): number | null;
+export function menuPrice(product: OwnerMenuProduct, byId: Map<string, ModifierGroup> | null): OwnerMenuPrice;
+
+export type OwnerChannelGroup = "sent" | "override" | "notOurs" | "notSupported" | "notReleased" | "tooMany";
+export type OwnerChannelProvider = "ifood" | "ninetyNine" | "other";
+export type OwnerChannelNote = {
+  group: OwnerChannelGroup;
+  key: string;
+  short: string;
+  tone: "ok" | "info" | "warn";
+  provider: OwnerChannelProvider;
+  name: string | null;
+  stores: { key: string; n: number } | null;
+};
+export function channelNotes(channels: unknown, change?: "PRICE" | "AVAILABILITY"): OwnerChannelNote[];
 export function extraGroups(
   product: Product,
   byId: Map<string, ModifierGroup> | null,

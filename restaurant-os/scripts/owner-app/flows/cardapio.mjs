@@ -149,10 +149,34 @@ const SALES_WEEK = [
 
 /* ------------------------------------------------- servidor com estado */
 
+/*
+ * ONDA F6, os dois servidores:
+ *  - `priceFrom`: "absent" (o parametro e ignorado e o campo nao vem), "server"
+ *    (servidor novo: `priceFromCents` OFICIAL, de proposito DIFERENTE da
+ *    reserva do cliente, como o multiplicador de tamanho faz) ou "old" (400 ao
+ *    `withPriceFrom`, como o `forbidNonWhitelisted` do servidor antigo);
+ *  - `expected`: "new" (honra `expectedPriceCents`: 409 PRICE_CHANGED com o
+ *    preco atual) ou "old" (400 ao campo desconhecido);
+ *  - `channels`: `null` = campo ausente na resposta (servidor antigo); lista =
+ *    o `channels` que a proxima escrita devolve.
+ */
 let S = null;
 function reset() {
-  S = { products: PRODUCTS(), groups: GROUPS(), writes: [], fail: [], delay: 0, productsDelay: 0, productsFail: 0, groupsFail: 0 };
+  S = {
+    products: PRODUCTS(), groups: GROUPS(), writes: [], fail: [], delay: 0, productsDelay: 0, productsFail: 0, groupsFail: 0,
+    priceFrom: "absent", expected: "new", channels: null, reads: [],
+  };
 }
+
+/** O "a partir de" do servidor simulado: sabor a venda mais barato + o "tamanho". */
+const serverPriceFrom = (product) => {
+  const group = S.groups.find((item) => item.id === product.modifierGroups[0]?.modifierGroup.id);
+  const onSale = (group?.modifiers ?? []).filter((option) => option.isActive !== false);
+  if (product.id === "p-grande" && onSale.length) return Math.min(...onSale.map((option) => option.priceCents)) + 480;
+  if (product.id === "p-pequena" && onSale.length) return Math.min(...onSale.map((option) => option.priceCents)) + 200;
+  return product.priceCents;
+};
+const BAD_FIELD = (field) => ({ message: [`property ${field} should not exist`], error: "Bad Request", statusCode: 400 });
 reset();
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -176,12 +200,17 @@ async function handle(route) {
     route.fulfill({ status, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
 
   if (method === "GET" && path === "/api/products") {
+    const wantsFrom = url.searchParams.get("withPriceFrom") === "true";
+    S.reads.push(wantsFrom ? "withPriceFrom" : "plain");
     if (S.productsDelay) await new Promise((resolve) => setTimeout(resolve, S.productsDelay));
     if (S.productsFail > 0) {
       S.productsFail -= 1;
       return json(500, { message: "falhou" });
     }
-    return json(200, S.products.map(productOut));
+    if (wantsFrom && S.priceFrom === "old") return json(400, BAD_FIELD("withPriceFrom"));
+    const list = S.products.map(productOut);
+    if (wantsFrom && S.priceFrom === "server") for (const item of list) item.priceFromCents = serverPriceFrom(item);
+    return json(200, list);
   }
   if (method === "GET" && path === "/api/modifier-groups") {
     if (S.groupsFail > 0) {
@@ -201,6 +230,7 @@ async function handle(route) {
 
   if (method === "GET") {
     if (match && !match[2]) {
+      S.reads.push(`one:${match[1]}`);
       const product = S.products.find((item) => item.id === match[1]);
       return product ? json(200, productOut(product)) : json(404, { message: "Produto não encontrado" });
     }
@@ -225,20 +255,33 @@ async function handle(route) {
     const messages = { 400: "priceCents must not be greater than 100000000", 403: "Sem permissão", 409: "O produto mudou enquanto a alteração era aplicada." };
     return json(failure.status, { message: messages[failure.status] ?? "falhou" });
   }
+  const { expectedPriceCents, ...change } = body;
+  const expects = expectedPriceCents !== undefined;
+  if (expects && S.expected === "old") {
+    write.status = 400;
+    return json(400, BAD_FIELD("expectedPriceCents"));
+  }
+  const withChannels = (out) => (S.channels ? { ...out, channels: clone(S.channels) } : out);
+  const priceChanged = (current) => {
+    write.status = 409;
+    return json(409, { code: "PRICE_CHANGED", message: "O preço já foi alterado por outra pessoa. Confira antes de desfazer.", currentPriceCents: current });
+  };
   if (match && method === "PATCH") {
     const product = S.products.find((item) => item.id === match[1]);
     if (!product) return json(404, { message: "Produto não encontrado" });
-    if (match[2]) product.isAvailable = Boolean(body.isAvailable);
-    else Object.assign(product, body);
+    if (expects && product.priceCents !== expectedPriceCents) return priceChanged(product.priceCents);
+    if (match[2]) product.isAvailable = Boolean(change.isAvailable);
+    else Object.assign(product, change);
     product.updatedAt = new Date().toISOString();
-    return json(200, productOut(product));
+    return json(200, withChannels(productOut(product)));
   }
   if (flavorMatch && flavorMatch[2] && method === "PATCH") {
     const found = S.groups.find((item) => item.id === flavorMatch[1]);
     const option = found?.modifiers.find((item) => item.id === flavorMatch[2]);
     if (!option) return json(404, { message: "Modificador não encontrado" });
-    Object.assign(option, body);
-    return json(200, clone(option));
+    if (expects && option.priceCents !== expectedPriceCents) return priceChanged(option.priceCents);
+    Object.assign(option, change);
+    return json(200, withChannels(clone(option)));
   }
   return route.fallback();
 }
@@ -346,6 +389,9 @@ const readSheet = (page) =>
       extras: q(".ow-psec").filter((section) => /Complementos/.test(text(section.querySelector(".ow-psec__title")) ?? "")).flatMap((section) => q(".ow-pfacts__row", section).map((row) => `${text(row.querySelector("dt"))}=${text(row.querySelector("dd"))}`)),
       saved: text(document.querySelector(".ow-saved__text")),
       savedUndo: Boolean(document.querySelector(".ow-saved__undo")),
+      savedChannels: q(".ow-saved__channel").map(text),
+      saleNotes: q(".ow-prow__note").map(text),
+      flavorSubs: Object.fromEntries(q(".ow-flavor").map((row) => [row.dataset.owFlavor, text(row.querySelector(".ow-flavor__sub"))])),
       empty: text(document.querySelector(".ow-sheet .ow-empty p")),
       // folha de preco
       old: text(document.querySelector(".ow-pdisp__old")),
@@ -735,19 +781,21 @@ export async function flow(page, h) {
   });
   await h.shot("12-preco-salvo");
 
-  await h.step("Desfazer: rele, grava o antigo com chave nova", async () => {
+  await h.step("Desfazer seguro: grava o antigo com chave nova e o preco esperado", async () => {
     const saveKey = lastWrite()?.key;
     const before = S.writes.length;
+    const readsBefore = S.reads.length;
     await page.locator(".ow-saved__undo").click();
     await page.waitForTimeout(800);
     const w = writesSince(before);
-    h.check("desfazer e um PATCH do preco antigo com chave nova", w.length === 1 && JSON.stringify(w[0].body) === '{"priceCents":3200}' && w[0].key && w[0].key !== saveKey, JSON.stringify(w));
+    h.check("desfazer e um PATCH do preco antigo com chave nova e o preco que ESTA tela gravou", w.length === 1 && JSON.stringify(w[0].body) === '{"priceCents":3200,"expectedPriceCents":3490}' && w[0].key && w[0].key !== saveKey, JSON.stringify(w));
+    h.check("o Desfazer seguro nao rele antes (o servidor confere)", !S.reads.slice(readsBefore).includes("one:p-xbacon"), S.reads.slice(readsBefore).join(","));
     s = await readSheet(page);
     h.check("faixa diz que voltou", norm(s.saved) === norm(`Pronto: voltou para ${brl(3200)}.`) && !s.savedUndo, s.saved);
     h.check("preco voltou", norm(s.price) === norm(brl(3200)), s.price);
   });
 
-  await h.step("Desfazer com o preco mudado no servidor: nao desfaz", async () => {
+  await h.step("Desfazer com o preco mudado no servidor: 409 e nada gravado", async () => {
     await page.locator(".ow-pcard .ow-btn-soft").click();
     await waitPrice(page);
     await pressKeys(page, ["3", "5", "0", "0"]);
@@ -759,8 +807,10 @@ export async function flow(page, h) {
     await page.locator(".ow-saved__undo").click();
     await page.waitForTimeout(800);
     s = await readSheet(page);
-    h.check("nenhuma escrita", writesSince(before).length === 0, JSON.stringify(writesSince(before)));
-    h.check("diz que mudou e mostra o atual", norm(s.saved) === norm(`O preço mudou de novo. Agora é ${brl(3790)}.`) && !s.savedUndo, s.saved);
+    const w = writesSince(before);
+    h.check("uma escrita, com o preco esperado, recusada com 409", w.length === 1 && w[0].status === 409 && JSON.stringify(w[0].body) === '{"priceCents":3200,"expectedPriceCents":3500}', JSON.stringify(w));
+    h.check("o servidor continua com o preco da outra pessoa", S.products.find((item) => item.id === "p-xbacon").priceCents === 3790);
+    h.check("diz que outra pessoa mudou e mostra o atual", norm(s.saved) === norm(`Outra pessoa já mudou o preço. Agora é ${brl(3790)}.`) && !s.savedUndo, s.saved);
     h.check("o preco da folha e o do servidor", norm(s.price) === norm(brl(3790)), s.price);
   });
   await h.shot("13-desfazer-mudou");
@@ -937,6 +987,7 @@ export async function flow(page, h) {
     s = await readSheet(page);
     h.check("rota do produto na aba Hoje", s.url === "/dono?produto=p-grande", s.url);
     h.check("carregou sozinha o produto e os sabores", s.title === "Pizza Tradicional Grande (8 pedaços) - 1 ou 2 sabores" && s.flavors.length === 75);
+    h.check("a lista leve da aba Hoje foi SEM o withPriceFrom", S.reads[0] === "plain", S.reads.join(","));
   });
   await h.shot("19-de-hoje");
 
@@ -984,5 +1035,250 @@ export async function flow(page, h) {
     await page.waitForTimeout(1200);
     m = await readMenu(page);
     h.check("a lista chegou", m.rows.length === 9 && !m.error, String(m.rows.length));
+  });
+
+  await canais(page, h);
+  await servidorAntigo(page, h);
+}
+
+/* ================= onda F6: servidor NOVO (canais e "a partir de" oficial) ================= */
+
+const CH = {
+  cas: (decision, change = "AVAILABILITY") => ({ provider: "ifood", displayName: "iFood Caseritta", brandId: "b-cas", change, decision }),
+  sab: (decision, change = "AVAILABILITY") => ({ provider: "ifood", displayName: "iFood Sabor que Vicia", brandId: "b-sab", change, decision }),
+  dom: (decision, change = "AVAILABILITY") => ({ provider: "ifood", displayName: "iFood Dom Vitório", brandId: "b-dom", change, decision }),
+  n99: (decision, change = "AVAILABILITY") => ({ provider: "ninetynine-food", displayName: "99Food Caseritta", brandId: "b-cas", change, decision }),
+};
+
+async function canais(page, h) {
+  let m;
+  let s;
+  reset();
+  S.priceFrom = "server";
+  await h.open({ name: "canais", url: MENU });
+  await h.step("a partir de OFICIAL do servidor (diferente da reserva)", async () => {
+    m = await readMenu(page);
+    h.check("a lista do cardapio pediu withPriceFrom", S.reads.includes("withPriceFrom") && !S.reads.includes("plain"), S.reads.join(","));
+    // Reserva daria 47,90 e 29,90; o servidor diz 52,70 e 31,90.
+    h.check("pizza grande mostra o do servidor", norm(m.rows.find((row) => row.id === "p-grande")?.sub) === norm(`A partir de ${brl(5270)}`), m.rows.find((r) => r.id === "p-grande")?.sub);
+    h.check("pizza pequena mostra o do servidor", norm(m.rows.find((row) => row.id === "p-pequena")?.sub) === norm(`A partir de ${brl(3190)}`), m.rows.find((r) => r.id === "p-pequena")?.sub);
+    h.check("preco simples nao muda", norm(m.rows.find((row) => row.id === "p-xsalada")?.sub) === norm(brl(2400)));
+  });
+  await h.shot("22-a-partir-oficial");
+
+  // Uma decisao por vez, pela linha da lista (frase curta), e a volta com lista vazia.
+  const toggleRow = async (id, channels) => {
+    S.channels = channels;
+    await switchOf(page, id).click();
+    await page.waitForTimeout(650);
+    return (await readMenu(page)).rows.find((row) => row.id === id);
+  };
+  const cases = [
+    ["SENT de 3 marcas numa frase so", [CH.cas("SENT"), CH.sab("SENT"), CH.dom("SENT")], "Enviado ao iFood de 3 lojas", "ok"],
+    ["SENT de uma loja", [CH.sab("SENT")], "Enviado ao iFood", "ok"],
+    ["NOT_PUBLISHED_BY_US", [CH.sab("NOT_PUBLISHED_BY_US")], "No iFood, mude pelo app", "warn"],
+    ["NOT_SUPPORTED (99Food)", [CH.n99("NOT_SUPPORTED")], "Na 99Food, mude pelo app", "warn"],
+    ["PRODUCTION_GRANT_REQUIRED", [CH.sab("PRODUCTION_GRANT_REQUIRED")], "No iFood, mude pelo app", "warn"],
+    ["OSCILLATION_GUARD", [CH.sab("OSCILLATION_GUARD")], "No iFood, mude pelo app", "warn"],
+    ["mistura: o que pede acao primeiro", [CH.cas("SENT"), CH.sab("NOT_PUBLISHED_BY_US")], "No iFood de 1 loja, mude pelo app", "warn"],
+  ];
+  for (const [name, channels, expected, tone] of cases) {
+    await h.step(`linha: ${name}`, async () => {
+      const row = await toggleRow("p-xsalada", channels);
+      h.check(`${name}: a linha diz o canal`, norm(row?.sub) === expected && row?.switch === "false", JSON.stringify(row));
+      h.check(`${name}: no tom certo`, (await page.locator(`[data-ow-product="p-xsalada"] .ow-mrow__sub.ow-note--${tone}`).count()) === 1);
+      const back = await toggleRow("p-xsalada", []);
+      h.check(`${name}: volta com lista vazia nao diz nada (mostra o preco)`, norm(back?.sub) === norm(brl(2400)) && back?.switch === "true", JSON.stringify(back));
+    });
+    if (name.startsWith("SENT de 3") || name.startsWith("mistura")) {
+      await toggleRow("p-xsalada", channels);
+      await h.shot(`23-linha-${name.startsWith("mistura") ? "mistura" : "enviado"}`);
+      await toggleRow("p-xsalada", []);
+    }
+  }
+  await h.step("linha: ALREADY_IN_STATE nao diz nada; a frase some sozinha", async () => {
+    let row = await toggleRow("p-xsalada", [CH.sab("ALREADY_IN_STATE")]);
+    h.check("ja estava assim: mostra Pausado, sem canal", row?.sub === "Pausado", JSON.stringify(row));
+    row = await toggleRow("p-xsalada", [CH.sab("SENT")]);
+    h.check("enviado aparece", norm(row?.sub) === "Enviado ao iFood", JSON.stringify(row));
+    await page.waitForTimeout(6300);
+    row = (await readMenu(page)).rows.find((item) => item.id === "p-xsalada");
+    h.check("depois de uns segundos volta o preco", norm(row?.sub) === norm(brl(2400)), JSON.stringify(row));
+  });
+  await h.step("linha: campo ausente (servidor antigo) nao diz nada", async () => {
+    const row = await toggleRow("p-xsalada", null);
+    h.check("so Pausado", row?.sub === "Pausado", JSON.stringify(row));
+    await toggleRow("p-xsalada", null);
+  });
+
+  /* ---- folha: a chave de venda com mistura, frases longas ---- */
+  await h.step("folha: mistura de marcas e canais na chave de venda", async () => {
+    await openOf(page, "p-xbacon").click();
+    await waitSheet(page);
+    await page.waitForTimeout(500);
+    S.channels = [CH.cas("SENT"), CH.sab("SENT"), CH.dom("NOT_PUBLISHED_BY_US"), CH.n99("NOT_SUPPORTED")];
+    await page.locator(".ow-pcard [role=switch]").click();
+    await page.waitForTimeout(700);
+    s = await readSheet(page);
+    h.check(
+      "tres frases, na ordem: acao, 99Food, enviado",
+      s.saleNotes.join(" | ") === "No iFood de 1 loja, o item não veio do MaWall: mude pelo app do iFood. | A 99Food não recebe esta troca: mude pelo app da 99Food. | Enviado ao iFood de 2 lojas.",
+      s.saleNotes.join(" | "),
+    );
+    h.check("a chave ficou desligada", s.saleSwitch === "false" && s.sale === "Fora de venda");
+  });
+  await h.shot("24-folha-mistura");
+  await page.locator(".ow-pcard [role=switch]").click();
+  await page.waitForTimeout(700);
+
+  /* ---- preco salvo e desfeito com canais ---- */
+  await h.step("folha: preco salvo diz para onde foi (enviado e preco proprio)", async () => {
+    S.channels = [CH.cas("SENT", "PRICE"), CH.sab("CHANNEL_PRICE_OVERRIDES", "PRICE"), CH.cas("SENT", "AVAILABILITY")];
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "4", "9", "0"]);
+    await page.locator(".ow-psave").click();
+    await waitProductPage(page);
+    await page.waitForTimeout(800);
+    s = await readSheet(page);
+    h.check("faixa de sempre", norm(s.saved) === norm(`Preço salvo. Antes era ${brl(3200)}.`) && s.savedUndo, s.saved);
+    h.check(
+      "e o que foi para cada canal (so o PRECO)",
+      s.savedChannels.join(" | ") === "Enviado ao iFood de 1 loja. | No iFood de 1 loja o preço é outro e continua o mesmo.",
+      s.savedChannels.join(" | "),
+    );
+  });
+  await h.shot("25-preco-canais");
+  await h.step("folha: desfazer diz para onde foi", async () => {
+    S.channels = [CH.cas("SENT", "PRICE")];
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(800);
+    s = await readSheet(page);
+    h.check("voltou e enviou", norm(s.saved) === norm(`Pronto: voltou para ${brl(3200)}.`) && s.savedChannels.join("|") === "Enviado ao iFood.", `${s.saved} / ${s.savedChannels.join("|")}`);
+    h.check("o servidor tem o preco antigo", S.products.find((item) => item.id === "p-xbacon").priceCents === 3200);
+  });
+  await page.locator(".ow-sheet__head .ow-round[aria-label='Fechar']").click();
+  await waitClosed(page);
+
+  /* ---- sabor: chave com canal e Desfazer com 409 ---- */
+  await h.step("sabor: a chave diz para onde foi", async () => {
+    await openOf(page, "p-grande").click();
+    await waitSheet(page);
+    await page.waitForTimeout(600);
+    S.channels = [CH.cas("SENT")];
+    await flavorRow(page, "f-04").locator("[role=switch]").click();
+    await page.waitForTimeout(700);
+    s = await readSheet(page);
+    h.check("sabor: Enviado ao iFood embaixo do nome", s.flavorSubs["f-04"] === "Enviado ao iFood", JSON.stringify(s.flavorSubs["f-04"]));
+  });
+  await flavorRow(page, "f-04").scrollIntoViewIfNeeded();
+  await h.shot("26-sabor-canal");
+  await h.step("sabor: Desfazer com 409 mostra o preco atual e nao grava", async () => {
+    S.channels = [];
+    await flavorRow(page, "f-05").locator(".ow-flavor__open").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["5", "5", "9", "0"]);
+    await page.locator(".ow-psave").click();
+    await waitProductPage(page);
+    await page.waitForTimeout(800);
+    s = await readSheet(page);
+    h.check("lista vazia: a faixa nao fala de canal", s.savedChannels.length === 0 && norm(s.saved).startsWith("Preço salvo."), `${s.saved} ${s.savedChannels.join("|")}`);
+    S.groups.find((item) => item.id === "g-halves").modifiers.find((item) => item.id === "f-05").priceCents = 6190; // outro aparelho
+    const before = S.writes.length;
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(900);
+    const w = writesSince(before);
+    h.check("uma escrita com o preco esperado, 409", w.length === 1 && w[0].status === 409 && JSON.stringify(w[0].body) === '{"priceCents":5690,"expectedPriceCents":5590}', JSON.stringify(w));
+    h.check("o servidor continua com o da outra pessoa", S.groups.find((item) => item.id === "g-halves").modifiers.find((item) => item.id === "f-05").priceCents === 6190);
+    s = await readSheet(page);
+    h.check("a faixa diz quem mudou e o preco atual", norm(s.saved) === norm(`Outra pessoa já mudou o preço. Agora é ${brl(6190)}.`) && !s.savedUndo, s.saved);
+    h.check("o sabor mostra o preco atual", norm(s.flavors.find((f) => f.id === "f-05")?.price) === norm(brl(6190)), s.flavors.find((f) => f.id === "f-05")?.price);
+  });
+  await page.locator(".ow-saved").scrollIntoViewIfNeeded();
+  await h.shot("27-sabor-409");
+  await h.step("o a partir de acompanha o sabor (relido do servidor)", async () => {
+    await page.locator(".ow-sheet__onimg").click();
+    await waitClosed(page);
+    await page.waitForTimeout(600);
+    m = await readMenu(page);
+    // f-01 Calabresa (47,90) segue o mais barato a venda: 47,90 + 4,80.
+    h.check("pizza grande com o oficial", norm(m.rows.find((row) => row.id === "p-grande")?.sub) === norm(`A partir de ${brl(5270)}`), m.rows.find((r) => r.id === "p-grande")?.sub);
+    h.check("a lista do cardapio foi relida com withPriceFrom", S.reads.filter((read) => read === "withPriceFrom").length >= 2 && !S.reads.includes("plain"), S.reads.join(","));
+  });
+}
+
+/* ================= onda F6: servidor ANTIGO (400 ao que nao conhece) ================= */
+
+async function servidorAntigo(page, h) {
+  let m;
+  let s;
+  reset();
+  S.priceFrom = "old";
+  S.expected = "old";
+  await h.open({ name: "servidor-antigo", url: MENU });
+  await h.step("400 no withPriceFrom cai na reserva sem erro", async () => {
+    m = await readMenu(page);
+    // A primeira pintura pode disparar mais de uma leitura antes do primeiro 400
+    // voltar (cada uma repete sem o parametro); depois do 400, nunca mais.
+    const firstPlain = S.reads.indexOf("plain");
+    h.check("pediu com o parametro, levou 400 e repetiu sem", firstPlain > 0 && S.reads.slice(0, firstPlain).every((read) => read === "withPriceFrom") && !S.reads.slice(firstPlain).includes("withPriceFrom"), S.reads.join(","));
+    h.check("lista sem erro", !m.error && m.rows.length === 9, String(m.rows.length));
+    h.check("a partir de da reserva", norm(m.rows.find((row) => row.id === "p-grande")?.sub) === norm(`A partir de ${brl(4790)}`), m.rows.find((r) => r.id === "p-grande")?.sub);
+  });
+  await h.shot("28-antigo-lista");
+  await h.step("lembra ate recarregar: a releitura vai sem o parametro", async () => {
+    const mark = S.reads.length;
+    await switchOf(page, "p-xsalada").click();
+    await page.waitForTimeout(700);
+    await switchOf(page, "p-xsalada").click();
+    await page.waitForTimeout(700);
+    const after = S.reads.slice(mark);
+    h.check("releu", after.includes("plain"), after.join(","));
+    h.check("nunca mais com withPriceFrom", !after.includes("withPriceFrom"), after.join(","));
+  });
+  await h.step("Desfazer: 400 no expectedPriceCents volta ao jeito antigo e grava", async () => {
+    await openOf(page, "p-xbacon").click();
+    await waitSheet(page);
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "4", "9", "0"]);
+    await page.locator(".ow-psave").click();
+    await waitProductPage(page);
+    await page.waitForTimeout(800);
+    const saveKey = lastWrite()?.key;
+    const before = S.writes.length;
+    const readsBefore = S.reads.length;
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(1000);
+    const w = writesSince(before);
+    h.check(
+      "primeiro com expectedPriceCents (400), depois so o preco (200)",
+      w.length === 2 && w[0].status === 400 && JSON.stringify(w[0].body) === '{"priceCents":3200,"expectedPriceCents":3490}' && w[1].status === 200 && JSON.stringify(w[1].body) === '{"priceCents":3200}',
+      JSON.stringify(w.map((x) => [x.status, x.body])),
+    );
+    h.check("cada corpo com a sua chave, nenhuma igual a do salvar", new Set([saveKey, w[0]?.key, w[1]?.key]).size === 3, JSON.stringify([saveKey, w[0]?.key, w[1]?.key]));
+    h.check("o jeito antigo releu antes de gravar", S.reads.slice(readsBefore).includes("one:p-xbacon"), S.reads.slice(readsBefore).join(","));
+    s = await readSheet(page);
+    h.check("voltou", norm(s.saved) === norm(`Pronto: voltou para ${brl(3200)}.`) && norm(s.price) === norm(brl(3200)), `${s.saved} ${s.price}`);
+    h.check("sem canal (o servidor antigo nao manda)", s.savedChannels.length === 0);
+  });
+  await h.shot("29-antigo-desfazer");
+  await h.step("Desfazer de novo na mesma pagina: vai direto pelo jeito antigo", async () => {
+    await page.waitForTimeout(2200);
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "3", "0", "0"]);
+    await page.locator(".ow-psave").click();
+    await waitProductPage(page);
+    await page.waitForTimeout(800);
+    const before = S.writes.length;
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(1000);
+    const w = writesSince(before);
+    h.check("uma escrita so, sem expectedPriceCents", w.length === 1 && w[0].status === 200 && JSON.stringify(w[0].body) === '{"priceCents":3200}', JSON.stringify(w.map((x) => [x.status, x.body])));
   });
 }

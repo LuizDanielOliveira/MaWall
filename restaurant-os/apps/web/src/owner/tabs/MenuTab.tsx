@@ -13,6 +13,10 @@
  * - Lista longa: as linhas sao memorizadas e a animacao de entrada roda so na
  *   primeira pintura (digitar na busca nao refaz a cascata).
  * - Tocar na linha abre a folha GLOBAL do produto (`?produto=`).
+ * - "A partir de" (onda F6): o OFICIAL do servidor quando ele manda
+ *   (`priceFromCents`), a reserva do cliente quando nao (`menuPrice`).
+ * - Depois de virar a chave, a linha diz por uns segundos o que foi para o
+ *   canal (a frase curta da linha mais importante de `channelNotes`).
  */
 import "../menu.css";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -36,11 +40,13 @@ import {
   handFlavorQuery,
   isLeaving,
   keptProductIds,
+  notesOf,
   pendingTarget,
   productWriteId,
   useMenuWrites,
 } from "./menu/menu-writes";
 import { useMenuData, useToggleProduct } from "./menu/use-menu-data";
+import { channelText } from "./menu/channel-text";
 
 /** A cascata de entrada so na primeira pintura da lista. */
 const INTRO_MS = 1100;
@@ -182,6 +188,7 @@ export function MenuTab() {
                 <div className="ow-card ow-mlist" data-ow-equal="menu-rows">
                   {category.items.map((item) => {
                     const writeId = productWriteId(item.product.id);
+                    const note = notesOf(writeId)?.[0] ?? null;
                     return (
                       <MenuRow
                         key={item.key}
@@ -193,6 +200,8 @@ export function MenuTab() {
                         priceText={priceText(item.price)}
                         busy={pendingTarget(writeId) !== undefined}
                         failure={failureOf(writeId)}
+                        note={note ? channelText(t, note, "short") : null}
+                        noteTone={note ? note.tone : null}
                         leaving={isLeaving(writeId)}
                         canManage={canManage}
                         index={rowIndex++}

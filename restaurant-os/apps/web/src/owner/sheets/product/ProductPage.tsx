@@ -6,12 +6,16 @@
  * sabores); e os complementos, so listados.
  *
  * A foto (quando ha) e o titulo moram na `Sheet` (`hero`, `title`, `lead`).
+ *
+ * Virou a chave e o servidor disse para onde foi (onda F6): as frases longas
+ * de cada canal moram no lugar do "Vende na loja online..." por uns segundos.
  */
 import { useTranslation } from "react-i18next";
 import type { ModifierGroup, Product } from "../../../lib/api";
 import { extraGroups, type OwnerFlavor } from "../../../lib/owner-menu-model";
 import { pluralSuffix, splitMoney } from "../../../lib/owner-today-model";
-import { failureOf, pendingTarget, productWriteId, useMenuWrites } from "../../tabs/menu/menu-writes";
+import { channelText } from "../../tabs/menu/channel-text";
+import { failureOf, notesOf, pendingTarget, productWriteId, useMenuWrites } from "../../tabs/menu/menu-writes";
 import { useToggleProduct } from "../../tabs/menu/use-menu-data";
 import { Odometer } from "../../ui/Odometer";
 import { ErrorRetry, Skeleton } from "../../ui/States";
@@ -70,6 +74,7 @@ export function ProductPage({
   const writeId = productWriteId(product.id);
   const available = pendingTarget(writeId) ?? product.isAvailable !== false;
   const failure = failureOf(writeId);
+  const notes = failure ? null : notesOf(writeId);
   const flavorId = flavor ? flavor.group.id : null;
   const extras = extraGroups(product, groups, flavorId);
   const productBanner = saved && saved.productId === product.id && saved.modifierId === null ? saved : null;
@@ -87,6 +92,17 @@ export function ProductPage({
               <p className="ow-prow__fail" data-ow-message="" role="status">
                 {t(`owner.menu.failure.${failure}`)}
               </p>
+            ) : notes ? (
+              notes.map((note) => (
+                <p
+                  key={`${note.group}-${note.provider}-${note.name ?? ""}`}
+                  className={`ow-prow__note ow-note--${note.tone}`}
+                  data-ow-message=""
+                  role="status"
+                >
+                  {channelText(t, note, "long")}
+                </p>
+              ))
             ) : (
               <p>{available ? t("owner.menu.product.sale.onText") : t("owner.menu.product.sale.offText")}</p>
             )}

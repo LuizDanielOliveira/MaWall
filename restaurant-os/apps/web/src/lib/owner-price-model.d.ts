@@ -33,3 +33,12 @@ export function undoDecision(input: {
 
 export type OwnerWriteFailure = "forbidden" | "conflict" | "invalid" | "missing" | "network" | "server";
 export function writeFailure(status: number): OwnerWriteFailure;
+
+export const OWNER_PRICE_CHANGED: "PRICE_CHANGED";
+export function undoRefusal(
+  status: number,
+  payload: unknown,
+):
+  | { kind: "changed"; currentCents: number }
+  | { kind: "legacy" }
+  | { kind: "failed"; reason: OwnerWriteFailure };

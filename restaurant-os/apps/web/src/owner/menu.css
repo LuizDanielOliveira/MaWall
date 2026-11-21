@@ -1035,3 +1035,79 @@ button.ow-flavor__open {
     background: var(--ros-brand-soft);
   }
 }
+
+/* ---------- para onde foi a troca (onda F6) ---------- */
+
+/* O tom da frase do canal: foi (verde), so informa (neutro), pede acao (alerta). */
+.ow-note--ok {
+  color: var(--ros-success-strong);
+}
+
+.ow-note--info {
+  color: var(--ros-text-muted);
+}
+
+.ow-note--warn {
+  color: var(--ros-warning-strong);
+}
+
+/* Na linha da lista: mora no lugar do preco, como a falha. */
+.ow-mrow__sub--note,
+.ow-flavor__sub.ow-note--ok,
+.ow-flavor__sub.ow-note--info,
+.ow-flavor__sub.ow-note--warn {
+  font-weight: 600;
+  animation: ow-menu-in var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+/* Na folha: no lugar do "Vende na loja online...", uma frase por canal. */
+.ow-prow .ow-prow__note {
+  font-weight: 600;
+  animation: ow-menu-in var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-prow .ow-prow__note.ow-note--ok {
+  color: var(--ros-success-strong);
+}
+
+.ow-prow .ow-prow__note.ow-note--info {
+  color: var(--ros-text-muted);
+}
+
+.ow-prow .ow-prow__note.ow-note--warn {
+  color: var(--ros-warning-strong);
+}
+
+/* Na faixa "Preco salvo": linha propria embaixo, alinhada com o texto. */
+.ow-saved {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.ow-saved__channels {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0 0.75rem 0.5rem 1.75rem;
+  font-weight: 500;
+}
+
+.ow-saved__channel {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  animation: ow-menu-in var(--ros-duration-base) var(--ros-ease-enter) calc(var(--ros-stagger) * 2) backwards;
+}
+
+.ow-saved__channel .ow-icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: 0.15rem;
+  stroke-width: 2.2;
+}
+
+.ow-saved__channel--warn .ow-icon {
+  color: var(--ros-warning-strong);
+}

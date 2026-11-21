@@ -156,6 +156,35 @@ export function undoDecision({ savedCents, currentCents }) {
   return whole(currentCents) === whole(savedCents) ? "undo" : "changed";
 }
 
+/** O codigo do 409 do Desfazer que chegou tarde (`products/channel-outcome.ts`). */
+export const OWNER_PRICE_CHANGED = "PRICE_CHANGED";
+
+/**
+ * A RESPOSTA RECUSADA do Desfazer SEGURO (`PATCH ... {priceCents, expectedPriceCents}`):
+ *  - 409 `PRICE_CHANGED` com `currentPriceCents`: o preco ja nao e o que esta
+ *    tela gravou; NADA foi gravado; a tela mostra o atual (`changed`);
+ *  - 400 que nao seja `EXPECTED_PRICE_WITHOUT_PRICE`: servidor ANTIGO, que
+ *    recusa campo desconhecido (`forbidNonWhitelisted`); volte ao jeito antigo
+ *    (ler o preco e so entao gravar) com chave NOVA (`legacy`);
+ *  - o resto e falha comum (`failed`), inclusive o 409 generico ("o produto
+ *    mudou enquanto...") e o `PRICE_CHANGED` sem o preco de agora.
+ *
+ * @param {number} status 0 = sem resposta (rede)
+ * @param {unknown} payload o corpo da resposta
+ * @returns {{ kind: "changed", currentCents: number } | { kind: "legacy" } | { kind: "failed", reason: string }}
+ */
+export function undoRefusal(status, payload) {
+  const body = payload && typeof payload === "object" ? payload : {};
+  if (status === 409 && body.code === OWNER_PRICE_CHANGED) {
+    const current = Number(body.currentPriceCents);
+    if (typeof body.currentPriceCents === "number" && Number.isFinite(current) && current >= 0) {
+      return { kind: "changed", currentCents: Math.round(current) };
+    }
+  }
+  if (status === 400 && body.code !== "EXPECTED_PRICE_WITHOUT_PRICE") return { kind: "legacy" };
+  return { kind: "failed", reason: writeFailure(status) };
+}
+
 /**
  * A falha de uma escrita de preco ou de chave, pela resposta do servidor.
  *

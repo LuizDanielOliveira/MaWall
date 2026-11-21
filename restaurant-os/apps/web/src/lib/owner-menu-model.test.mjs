@@ -5,6 +5,7 @@ import {
   OWNER_MENU_MAIN,
   buildMenu,
   categoryInLens,
+  channelNotes,
   extraGroups,
   flavorCounts,
   flavorGroupOf,
@@ -12,6 +13,7 @@ import {
   foldText,
   groupsById,
   menuPrice,
+  officialPriceFrom,
   productInLens,
   productSalesOf,
   productStore,
@@ -270,4 +272,107 @@ test("sete dias terminam hoje (atravessa mes e ano); vendidos de um produto", ()
   const report = { products: [{ productId: "p1", quantitySold: 23, revenueCents: 160000 }] };
   assert.deepEqual(productSalesOf(report, "p1"), { quantity: 23, revenueCents: 160000 });
   assert.deepEqual(productSalesOf(report, "p2"), { quantity: 0, revenueCents: 0 });
+});
+
+/* ------------------------------------------------- "a partir de" oficial */
+
+test("'A partir de' OFICIAL: o numero do servidor vence a reserva (pega a tela que ignora priceFromCents)", () => {
+  // Reserva daria 47,90; o servidor (com o multiplicador de tamanho) diz 52,70.
+  const grande = { ...PRODUCTS[0], priceFromCents: 5270 };
+  assert.deepEqual(menuPrice(grande, BY_ID), { kind: "from", cents: 5270 });
+  const pequena = { ...PRODUCTS[1], priceFromCents: 3190 };
+  assert.deepEqual(menuPrice(pequena, BY_ID), { kind: "from", cents: 3190 });
+});
+
+test("'A partir de' OFICIAL ausente, nulo, zero ou texto: cai na reserva (pega 'A partir de R$ 0,00')", () => {
+  for (const value of [undefined, null, 0, -10, Number.NaN, "5270"]) {
+    const product = { ...PRODUCTS[0], priceFromCents: value };
+    assert.ok(officialPriceFrom(product) === null, String(value));
+    assert.deepEqual(menuPrice(product, BY_ID), { kind: "from", cents: 4790 }, String(value));
+  }
+});
+
+test("'A partir de' OFICIAL nao esconde 'Sabores pausados' (o servidor devolve o preco de tabela nesse caso)", () => {
+  const groups = groupsById([{ ...HALVES, modifiers: HALVES.modifiers.map((o) => ({ ...o, isActive: false })) }, SMALL, BORDA]);
+  assert.deepEqual(menuPrice({ ...PRODUCTS[0], priceFromCents: 4790 }, groups), { kind: "allPaused" });
+});
+
+test("'A partir de' OFICIAL antes dos grupos chegarem: ja mostra o numero em vez do traco (e o simples segue simples)", () => {
+  assert.deepEqual(menuPrice({ ...PRODUCTS[0], priceFromCents: 5270 }, null), { kind: "from", cents: 5270 });
+  assert.deepEqual(menuPrice({ ...PRODUCTS[0], priceFromCents: null }, null), { kind: "pending" });
+  // Produto de preco proprio: o "a partir de" do servidor nao troca o preco que o dono edita.
+  assert.deepEqual(menuPrice({ ...PRODUCTS[2], priceFromCents: 2300 }, BY_ID), { kind: "simple", cents: 1400 });
+});
+
+/* --------------------------------------------- para onde foi a troca */
+
+const ch = (provider, displayName, decision, change = "PRICE", brandId = null) => ({ provider, displayName, brandId, change, decision });
+const brief = (lines) =>
+  lines
+    .map((line) => [line.group, line.provider, line.stores ? `${line.stores.key.split(".").pop()}=${line.stores.n}` : null, line.tone].filter(Boolean).join(":"))
+    .join("|");
+
+test("canais: campo ausente (servidor antigo), nulo ou lista vazia nao dizem nada (pega 'Enviado' inventado)", () => {
+  assert.ok(channelNotes(undefined).length === 0);
+  assert.ok(channelNotes(null).length === 0);
+  assert.ok(channelNotes([]).length === 0);
+  assert.ok(channelNotes({ provider: "ifood" }).length === 0);
+});
+
+test("canais: SENT de uma loja e 'Enviado' sem contagem, com as chaves longa e curta", () => {
+  const [line] = channelNotes([ch("ifood", "iFood Caseritta", "SENT")]);
+  assert.ok(line.key === "owner.menu.channel.long.sent" && line.short === "owner.menu.channel.short.sent", JSON.stringify(line));
+  assert.ok(line.provider === "ifood" && line.stores === null && line.tone === "ok", JSON.stringify(line));
+});
+
+test("canais: varias marcas no mesmo provedor viram UMA frase com 'de 3 lojas' (pega uma linha por loja)", () => {
+  const lines = channelNotes([
+    ch("ifood", "iFood Caseritta", "SENT", "PRICE", "b-cas"),
+    ch("ifood", "iFood Sabor", "SENT", "PRICE", "b-sab"),
+    ch("ifood", "iFood Dom", "SENT", "PRICE", "b-dom"),
+  ]);
+  assert.ok(brief(lines) === "sent:ifood:storesMany=3:ok", brief(lines));
+});
+
+test("canais: cada decisao vira o seu texto (nenhuma cai em 'Enviado')", () => {
+  const one = (decision, provider = "ifood") => brief(channelNotes([ch(provider, "Loja", decision)]));
+  assert.ok(one("CHANNEL_PRICE_OVERRIDES") === "override:ifood:info", one("CHANNEL_PRICE_OVERRIDES"));
+  assert.ok(one("NOT_PUBLISHED_BY_US") === "notOurs:ifood:warn");
+  assert.ok(one("PRODUCTION_GRANT_REQUIRED") === "notReleased:ifood:warn");
+  assert.ok(one("OSCILLATION_GUARD") === "tooMany:ifood:warn");
+  assert.ok(one("NOT_SUPPORTED", "ninetynine-food") === "notSupported:ninetyNine:warn");
+  // Ja estava assim la, e decisao que esta tela nao conhece: silencio.
+  assert.ok(one("ALREADY_IN_STATE") === "");
+  assert.ok(one("DECISAO_DO_FUTURO") === "");
+});
+
+test("canais: mistura de desfechos no mesmo provedor conta as lojas ('de 1 loja'), e o que pede acao vem primeiro", () => {
+  const lines = channelNotes([
+    ch("ifood", "iFood Caseritta", "SENT"),
+    ch("ifood", "iFood Sabor", "SENT"),
+    ch("ifood", "iFood Dom", "NOT_PUBLISHED_BY_US"),
+    ch("ninetynine-food", "99Food Caseritta", "NOT_SUPPORTED"),
+    ch("ninetynine-food", "99Food Sabor", "NOT_SUPPORTED"),
+  ]);
+  assert.ok(
+    brief(lines) === "notOurs:ifood:storesOne=1:warn|notSupported:ninetyNine:warn|sent:ifood:storesMany=2:ok",
+    brief(lines),
+  );
+});
+
+test("canais: ALREADY_IN_STATE nao entra na conta das lojas (pega 'de 1 loja' quando a outra ja estava certa)", () => {
+  const lines = channelNotes([ch("ifood", "A", "SENT", "AVAILABILITY"), ch("ifood", "B", "ALREADY_IN_STATE", "AVAILABILITY")]);
+  assert.ok(brief(lines) === "sent:ifood:ok", brief(lines));
+});
+
+test("canais: filtra pela troca pedida (a pausa nao fala do preco e vice-versa)", () => {
+  const both = [ch("ifood", "A", "SENT", "AVAILABILITY"), ch("ifood", "A", "CHANNEL_PRICE_OVERRIDES", "PRICE")];
+  assert.ok(brief(channelNotes(both, "AVAILABILITY")) === "sent:ifood:ok");
+  assert.ok(brief(channelNotes(both, "PRICE")) === "override:ifood:info");
+});
+
+test("canais: provedor desconhecido usa o nome da loja e nao se mistura com outro desconhecido", () => {
+  const lines = channelNotes([ch("rappi", "Rappi Caseritta", "SENT"), ch("aiqfome", "", "SENT")]);
+  assert.ok(lines.length === 2 && lines.every((line) => line.provider === "other"), JSON.stringify(lines));
+  assert.ok(lines[0].name === "Rappi Caseritta" && lines[1].name === "aiqfome", lines.map((l) => l.name).join("|"));
 });
