@@ -15,6 +15,14 @@
  * `alert.manage`; link direto para aviso aberto, resolvido e sumido; os tres
  * vazios; uma marca na lente; push sem suporte, negado, sem configuracao,
  * ligado e iPhone sem instalar.
+ *
+ * F6: "iFood da <marca> fechou" (fechada com motivo e logo, em pausa com e sem
+ * hora, 99Food, metadata ausente, lente na marca, "Ver em Lojas" trocando de
+ * aba e pondo a lente na marca, sem `settings.view` sem o botao) e o ajuste do
+ * push da filial (`/settings/branch` com rota propria por metodo: ler, mudar a
+ * gravidade com otimismo, ligar o silencio atravessando a meia-noite, trocar
+ * as horas, inicio = fim recusado, 403 vira leitura, 400 do servidor antigo,
+ * rede com volta e a MESMA chave, quem nao pode editar, servidor sem o campo).
  */
 
 /* ---------------------------------------------------------------- dados */
@@ -60,7 +68,7 @@ function resolvedAlerts() {
 }
 
 /** Um mundo novo por cenario: assumir muda o que a proxima leitura devolve. */
-function makeWorld(h, { ack = "ok", active = activeAlerts(), resolved = resolvedAlerts(), push = {} } = {}) {
+function makeWorld(h, { ack = "ok", active = activeAlerts(), resolved = resolvedAlerts(), push = {}, brands = BRANDS } = {}) {
   const devices = push.registered ? [{ endpoint: ENDPOINT, deviceLabel: "Android", lastSuccessAt: null, createdAt: ago(60) }] : [];
   const world = { active, resolved, devices, ack, acks: 0 };
   const contextOf = (item) => ({
@@ -97,7 +105,7 @@ function makeWorld(h, { ack = "ok", active = activeAlerts(), resolved = resolved
       world.devices = [];
       return { unsubscribed: true };
     },
-    "/api/v1/storefront/brands": BRANDS,
+    "/api/v1/storefront/brands": brands,
     "/api/products": [],
   };
   for (const item of [...world.active, ...world.resolved]) {
@@ -119,6 +127,133 @@ function makeWorld(h, { ack = "ok", active = activeAlerts(), resolved = resolved
   world.fixtures = fixtures;
   return world;
 }
+
+/* ------------------------------------------ F6: loja do parceiro fechada */
+
+// Logo de verdade (imagem), sem rede: um SVG em data URI.
+const DOM_LOGO =
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#7a1f1f"/><text x="20" y="26" font-size="16" text-anchor="middle" fill="#ffffff">DV</text></svg>');
+const BRANDS_WITH_LOGO = BRANDS.map((brand) => (brand.id === "b-dom" ? { ...brand, logoUrl: DOM_LOGO } : brand));
+
+const REASON_CLOSED = "Loja fora da área de entrega cadastrada e sem cardápio publicado para o horário de agora no iFood";
+
+function partnerAlerts() {
+  const until = new Date(Date.now() + 95 * 60_000).toISOString();
+  return [
+    alert({ id: "ps-closed", severity: "CRITICAL", type: "PARTNER_STORE_CLOSED", module: "SYSTEM", entity: "IntegrationConnection", entityId: "c1", title: "iFood da Dom Vitório fechou", message: `O iFood fechou a loja no horário em que ela deveria estar vendendo. Motivo informado: ${REASON_CLOSED}. Pedidos novos não chegam por este canal.`, createdAt: ago(12), metadata: { module: "SYSTEM", brandId: "b-dom", provider: "ifood", publicId: "p-dom", state: "CLOSED", reason: REASON_CLOSED, pausedUntil: null } }),
+    alert({ id: "ps-paused", severity: "CRITICAL", type: "PARTNER_STORE_CLOSED", module: "SYSTEM", entity: "IntegrationConnection", entityId: "c2", title: "iFood da Sabor que Vicia está em pausa", message: "A loja foi pausada fora do MaWall, no horário em que deveria estar vendendo. Pedidos novos não chegam por este canal.", createdAt: ago(8), metadata: { module: "SYSTEM", brandId: "b-sab", provider: "ifood", publicId: "p-sab", state: "PAUSED", reason: "Pausa feita no app do iFood", pausedUntil: until } }),
+    alert({ id: "ps-99", severity: "CRITICAL", type: "PARTNER_STORE_CLOSED", module: "SYSTEM", entity: "IntegrationConnection", entityId: "c3", title: "99Food da Caseritta Pizzaria está em pausa", message: "A loja foi pausada fora do MaWall, no horário em que deveria estar vendendo. Pedidos novos não chegam por este canal.", createdAt: ago(30), metadata: { module: "SYSTEM", brandId: "b-cas", provider: "ninetynine-food", publicId: "p-cas", state: "PAUSED", reason: null, pausedUntil: null } }),
+    alert({ id: "ps-bare", severity: "CRITICAL", type: "PARTNER_STORE_CLOSED", module: "SYSTEM", title: "iFood fechou", message: "O iFood fechou a loja no horário em que ela deveria estar vendendo.", createdAt: ago(40), metadata: null }),
+    alert({ id: "al-late", severity: "WARNING", type: "KITCHEN_TICKET_LATE", module: "KITCHEN", title: TITLE_20, message: "O ticket do pedido 1048 está há 34 min na cozinha. O limite da casa é 25 min.", createdAt: ago(7) }),
+  ];
+}
+
+/* --------------------------------------------- F6: ajuste do push da filial */
+
+/**
+ * `GET/PATCH /api/settings/branch` com estado: a sonda generica so ve o
+ * caminho (nao o metodo), entao esta rota e propria, registrada depois da
+ * dela (a ultima registrada vence) e com `fallback` para o resto.
+ */
+function makeBranch() {
+  return {
+    settings: { timezone: "America/Sao_Paulo", currency: "BRL", locale: "pt-BR", alertDeliveryMinSeverity: "CRITICAL", alertQuietHoursStart: null, alertQuietHoursEnd: null },
+    mode: "ok",
+    delayMs: 0,
+    gets: 0,
+    patches: [],
+  };
+}
+
+async function installBranchRoute(page, state) {
+  await page.route((target) => target.pathname === "/api/settings/branch", async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const headers = await request.allHeaders();
+    const origin = headers.origin ?? "http://127.0.0.1:5199";
+    const cors = {
+      "access-control-allow-origin": origin,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "content-type, x-csrf-token, idempotency-key, accept",
+      "access-control-allow-methods": "GET, PATCH, OPTIONS",
+    };
+    const branch = state.current;
+    if (method === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const send = (status, body) =>
+      route.fulfill({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+    if (method === "GET") {
+      branch.gets += 1;
+      return send(200, branch.settings);
+    }
+    if (method !== "PATCH") return route.fallback();
+    let body = null;
+    try {
+      body = JSON.parse(request.postData() ?? "null");
+    } catch {
+      body = null;
+    }
+    branch.patches.push({ body, key: headers["idempotency-key"] ?? null });
+    if (branch.delayMs) await new Promise((resolve) => setTimeout(resolve, branch.delayMs));
+    if (branch.mode === "network") return route.abort("internetdisconnected");
+    if (branch.mode === "403") return send(403, { statusCode: 403, message: "Sem permissão" });
+    if (branch.mode === "400") {
+      const names = Object.keys(body ?? {});
+      return send(400, { statusCode: 400, message: names.map((name) => `property ${name} should not exist`), error: "Bad Request" });
+    }
+    branch.settings = { ...branch.settings, ...body };
+    return send(200, branch.settings);
+  });
+}
+
+const readPolicy = (page) =>
+  page.evaluate(() => {
+    const text = (element) => (element ? element.textContent.replace(/\s+/g, " ").trim() : null);
+    const root = document.querySelector(".ow-policy");
+    const save = document.querySelector(".ow-policy__save");
+    return {
+      mode: root?.dataset.owPolicy ?? null,
+      scope: text(document.querySelector(".ow-policy__scope")),
+      options: [...document.querySelectorAll(".ow-policy__option")].map((button) => ({
+        value: button.dataset.owSeverity,
+        pressed: button.getAttribute("aria-pressed"),
+        busy: button.getAttribute("aria-busy"),
+        text: text(button),
+      })),
+      pressed: document.querySelector('.ow-policy__option[aria-pressed="true"]')?.dataset.owSeverity ?? null,
+      severityMsg: text(document.querySelector('[data-ow-policy-msg="severity"]')),
+      quietMsg: text(document.querySelector('[data-ow-policy-msg="quiet"]')),
+      switch: document.querySelector(".ow-policy .ow-switch")?.getAttribute("aria-checked") ?? null,
+      start: document.querySelector('[data-ow-quiet="start"]')?.value ?? null,
+      end: document.querySelector('[data-ow-quiet="end"]')?.value ?? null,
+      inputHeights: [...document.querySelectorAll(".ow-policy__time input")].map((input) => Math.round(input.getBoundingClientRect().height)),
+      range: text(document.querySelector("[data-ow-policy-range]")),
+      nothing: Boolean(document.querySelector("[data-ow-policy-nothing]")),
+      save: text(save),
+      saveDisabled: save ? save.getAttribute("aria-disabled") === "true" : null,
+      facts: [...document.querySelectorAll(".ow-policy .ow-facts__row")].map((row) => `${text(row.querySelector("dt"))}=${text(row.querySelector("dd"))}`),
+      note: text(document.querySelector(".ow-policy > .ow-policy__note")),
+      buttons: root ? root.querySelectorAll("button").length : 0,
+      adjust: text(document.querySelector("[data-ow-push-adjust] small")),
+      adjustExists: Boolean(document.querySelector("[data-ow-push-adjust]")),
+    };
+  });
+
+const readPartner = (page) =>
+  page.evaluate(() => {
+    const text = (element) => (element ? element.textContent.replace(/\s+/g, " ").trim() : null);
+    const card = document.querySelector(".ow-partner");
+    return {
+      state: card?.dataset.owPartner ?? null,
+      name: text(document.querySelector(".ow-partner__name strong")),
+      sub: text(document.querySelector(".ow-partner__name small")),
+      logo: Boolean(document.querySelector(".ow-partner__mark .ow-logo--image")),
+      facts: [...document.querySelectorAll(".ow-partner__facts .ow-facts__row")].map((row) => `${text(row.querySelector("dt"))}=${text(row.querySelector("dd"))}`),
+      go: text(document.querySelector(".ow-partner__go")),
+      where: text(document.querySelector(".ow-partner__where")),
+      sheetText: text(document.querySelector(".ow-sheet")) ?? "",
+    };
+  });
 
 /* ------------------------------------------------- push falso no navegador */
 
@@ -328,6 +463,8 @@ export async function flow(page, h) {
     sent.push({ method: request.method(), path: url.pathname, key: request.headers()["idempotency-key"] ?? null });
   });
   await page.addInitScript(installFakePush);
+  const branchState = { current: makeBranch() };
+  await installBranchRoute(page, branchState);
   const push = (config) => ({ [PUSH_KEY]: JSON.stringify({ mode: "fake", permission: "default", answer: "granted", endpoint: ENDPOINT, ...config }) });
   let s;
 
@@ -674,6 +811,339 @@ export async function flow(page, h) {
   await pushCase("push-sem-config", push({}), { unconfigured: true }, { state: "unconfigured", text: "O envio de avisos ainda não está ligado nesta conta." });
   await pushCase("push-ligado", push({ permission: "granted", subscribed: true }), { registered: true }, { state: "on", text: "Ligado neste aparelho.", toggle: true });
   await pushCase("push-so-no-navegador", push({ permission: "granted", subscribed: true }), { registered: false }, { state: "off", text: "Desligado neste aparelho.", toggle: true });
+
+  /* ================= F6: "iFood da <marca> fechou" ================= */
+  const noStores = all.filter((permission) => permission !== "settings.view" && permission !== "settings.manage");
+  branchState.current = makeBranch();
+  world = makeWorld(h, { active: partnerAlerts(), resolved: [], brands: BRANDS_WITH_LOGO });
+  await h.open({ name: "parceiro", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=todos" });
+  await h.step("lista com a loja do parceiro", async () => {
+    s = await readSheet(page);
+    const cards = Object.fromEntries(s.cards.map((card) => [card.id, card]));
+    h.check("os quatro avisos de loja sao criticos e vem antes do atraso", s.cards.map((card) => card.id).slice(-1)[0] === "al-late" && ["ps-closed", "ps-paused", "ps-99", "ps-bare"].every((id) => cards[id]?.crit), s.cards.map((c) => `${c.id}:${c.crit}`).join(","));
+    const marks = await page.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll(".ow-sheet .ow-alert")].map((card) => [
+          card.dataset.owAlert,
+          card.querySelector(".ow-alert__brand .ow-logo--image") ? "logo" : card.querySelector(".ow-alert__brand") ? "monograma" : card.querySelector(".ow-alert__sq--crit") ? "icone-critico" : "outro",
+        ]),
+      ),
+    );
+    h.check("marca com logo mostra o logo", marks["ps-closed"] === "logo", JSON.stringify(marks));
+    h.check("marca sem logo mostra o monograma", marks["ps-paused"] === "monograma" && marks["ps-99"] === "monograma", JSON.stringify(marks));
+    h.check("sem marca: icone de critico", marks["ps-bare"] === "icone-critico", JSON.stringify(marks));
+    h.check("o aviso de loja diz a marca", cards["ps-closed"]?.meta === "há 12 min · Dom Vitório" && cards["ps-paused"]?.meta === "há 8 min · Sabor que Vicia", `${cards["ps-closed"]?.meta} | ${cards["ps-paused"]?.meta}`);
+    h.check("sem marca: Toda a casa", cards["ps-bare"]?.meta === "há 40 min · Toda a casa", cards["ps-bare"]?.meta);
+    h.check("nenhum undefined na lista", !(await page.locator(".ow-sheet").textContent()).includes("undefined"));
+  });
+  await h.shot("16-parceiro-lista");
+
+  await h.step("detalhe da loja fechada", async () => {
+    await page.locator('[data-ow-alert="ps-closed"] .ow-alert__go').click();
+    await page.waitForTimeout(700);
+    s = await readSheet(page);
+    const p = await readPartner(page);
+    h.check("titulo do servidor", s.title === "iFood da Dom Vitório fechou", s.title);
+    h.check("topo curto sem repetir o motivo (o cartao mostra)", s.lead === "Fechou no horário em que deveria estar vendendo. Pedidos novos não chegam por este canal." && !s.lead.includes(REASON_CLOSED), s.lead);
+    h.check("o motivo aparece UMA vez na folha", p.sheetText.split(REASON_CLOSED).length - 1 === 1, String(p.sheetText.split(REASON_CLOSED).length - 1));
+    h.check("cartao da loja: fechada", p.state === "CLOSED" && p.facts.includes("Situação=Fechada"), `${p.state} ${p.facts.join(" | ")}`);
+    h.check("marca com nome, logo e canal", p.name === "Dom Vitório" && p.sub === "iFood" && p.logo, `${p.name} ${p.sub} ${p.logo}`);
+    h.check("motivo inteiro, quebrando", p.facts.includes(`Motivo=${REASON_CLOSED}`), p.facts.join(" | "));
+    h.check("fechada nao tem 'Volta'", !p.facts.some((fact) => fact.startsWith("Volta=")), p.facts.join(" | "));
+    h.check("acao honesta: Ver em Lojas (nada de Reabrir aqui)", p.go === "Ver em Lojas" && !/Reabrir/.test(p.sheetText.replace("reabrir, o aviso", "")), p.go);
+    h.check("a verdade do tempo", s.fine === "Depois de reabrir, o aviso some sozinho em até uns 5 minutos.", s.fine);
+    h.check("Estou cuidando continua valendo", s.ackButton === "Estou cuidando", s.ackButton);
+    h.check("sem 'Onde' repetido", !s.facts.some((fact) => fact.startsWith("Onde=")), s.facts.join(" | "));
+    h.check("nenhum undefined no detalhe", !p.sheetText.includes("undefined"));
+  });
+  await h.shot("17-parceiro-fechada");
+  await h.step("Ver em Lojas troca de aba e poe a lente na marca", async () => {
+    await page.locator(".ow-partner__go").click();
+    await waitPhase(page, null);
+    await page.waitForTimeout(500);
+    const after = await page.evaluate((key) => ({ url: location.pathname + location.search, lens: localStorage.getItem(key), sheet: Boolean(document.querySelector(".ow-sheet-layer")) }), LENS_KEY);
+    h.check("foi para a aba Lojas", after.url === "/dono?aba=lojas" || /[?&][a-z]+=lojas\b/.test(after.url), after.url);
+    h.check("a folha fechou", after.sheet === false, String(after.sheet));
+    h.check("a lente foi para a marca do aviso", after.lens === "b-dom", String(after.lens));
+    h.check("nao gravou nada no servidor (nao 'resolveu' o aviso)", !sent.some((item) => item.path.includes("/operational-alerts/ps-closed")), sent.map((i) => i.path).join(" "));
+  });
+  await h.shot("18-parceiro-lojas");
+
+  await h.open({ name: "parceiro-pausa", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=ps-paused" });
+  await h.step("loja em pausa com hora", async () => {
+    const p = await readPartner(page);
+    const top = (await readSheet(page)).lead;
+    h.check("topo curto da pausa (hora e motivo ficam no cartao)", top === "Foi pausada fora do MaWall no horário em que deveria estar vendendo. Pedidos novos não chegam por este canal.", top);
+    h.check("em pausa", p.state === "PAUSED" && p.facts.includes("Situação=Em pausa"), p.facts.join(" | "));
+    h.check("volta na hora da filial", p.facts.some((fact) => /^Volta=às \d\d:\d\d$/.test(fact)), p.facts.join(" | "));
+    h.check("motivo da pausa", p.facts.includes("Motivo=Pausa feita no app do iFood"), p.facts.join(" | "));
+    h.check("sem logo: monograma, com o nome", p.name === "Sabor que Vicia" && !p.logo, `${p.name} ${p.logo}`);
+  });
+  await h.shot("19-parceiro-pausa");
+  await h.open({ name: "parceiro-99", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=ps-99" });
+  await h.step("99Food em pausa sem hora", async () => {
+    const p = await readPartner(page);
+    h.check("99Food pelo nome", p.sub === "99Food" && p.name === "Caseritta Pizzaria", `${p.name} ${p.sub}`);
+    h.check("sem hora: diz que nao veio", p.facts.includes("Volta=Sem hora informada"), p.facts.join(" | "));
+    h.check("sem motivo: sem a linha", !p.facts.some((fact) => fact.startsWith("Motivo=")), p.facts.join(" | "));
+    const top = (await readSheet(page)).lead;
+    h.check("sem motivo: topo e a message do servidor inteira", top === "A loja foi pausada fora do MaWall, no horário em que deveria estar vendendo. Pedidos novos não chegam por este canal.", top);
+  });
+  await h.open({ name: "parceiro-incompleto", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=ps-bare" });
+  await h.step("metadata ausente", async () => {
+    const p = await readPartner(page);
+    h.check("cartao existe sem quebrar", p.state === "unknown" && p.facts.join(" | ") === "Situação=Sem pedido novo", `${p.state} ${p.facts.join(" | ")}`);
+    h.check("sem metadata: nao chuta 'Loja principal', diz so o canal", p.name === "Parceiro" && p.sub === null, `${p.name} ${p.sub}`);
+    const top = (await readSheet(page)).lead;
+    h.check("metadata incompleto: topo e a message do servidor", top === "O iFood fechou a loja no horário em que ela deveria estar vendendo.", top);
+    h.check("nenhum undefined nem null", !/undefined|null/.test(p.sheetText), p.sheetText.slice(0, 200));
+    h.check("Ver em Lojas tambem aqui", p.go === "Ver em Lojas", p.go);
+  });
+  await h.shot("20-parceiro-incompleto");
+  const mainWorld = makeWorld(h, {
+    active: [alert({ id: "ps-main", severity: "CRITICAL", type: "PARTNER_STORE_CLOSED", module: "SYSTEM", title: "iFood fechou", message: "O iFood fechou a loja no horário em que ela deveria estar vendendo. Pedidos novos não chegam por este canal.", createdAt: ago(5), metadata: { brandId: null, provider: "ifood", publicId: "p-main", state: "CLOSED", reason: null, pausedUntil: null } })],
+    resolved: [],
+  });
+  await h.open({ name: "parceiro-principal", fixtures: mainWorld.fixtures, storage: push({}), url: "/dono?aviso=ps-main" });
+  await h.step("loja principal (brandId null do servidor)", async () => {
+    const p = await readPartner(page);
+    h.check("Loja principal + iFood", p.name === "Loja principal" && p.sub === "iFood", `${p.name} ${p.sub}`);
+  });
+
+  await h.open({ name: "parceiro-marca", fixtures: world.fixtures, storage: { ...push({}), [LENS_KEY]: "b-dom" }, url: "/dono?aviso=todos" });
+  await h.step("lente na Dom Vitorio", async () => {
+    s = await readSheet(page);
+    h.check("so o da Dom e os da casa", s.cards.map((card) => card.id).sort().join(",") === "al-late,ps-bare,ps-closed", s.cards.map((c) => c.id).join(","));
+    h.check("lead da lente", s.lead === "Dom Vitório e Toda a casa.", s.lead);
+  });
+  await h.shot("21-parceiro-lente");
+
+  branchState.current = makeBranch();
+  await h.open({ name: "parceiro-sem-lojas", permissions: noStores, fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=ps-closed" });
+  await h.step("sem settings.view", async () => {
+    const p = await readPartner(page);
+    h.check("sem botao Ver em Lojas", p.go === null, p.go);
+    h.check("diz onde reabrir", p.where === "Reabra no app do iFood ou peça a quem cuida das lojas.", p.where);
+    h.check("nao le o ajuste da filial sem settings.view", branchState.current.gets === 0, `GET /settings/branch x${branchState.current.gets}`);
+  });
+  await h.shot("22-parceiro-sem-lojas");
+  await h.step("sem settings.view, sem a entrada do ajuste", async () => {
+    await page.locator(".ow-sheet__head--back > .ow-round").first().click();
+    await page.waitForTimeout(600);
+    const policy = await readPolicy(page);
+    h.check("cartao do push sem 'Quando o celular toca'", policy.adjustExists === false);
+  });
+
+  /* ================= F6: ajuste do push da filial ================= */
+  const openPolicy = async () => {
+    await page.locator("[data-ow-push-adjust]").click();
+    await page.waitForTimeout(700);
+  };
+  const branch = () => branchState.current;
+
+  branchState.current = makeBranch();
+  world = makeWorld(h);
+  await h.open({ name: "ajuste", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=todos" });
+  await h.step("entrada no cartao do push", async () => {
+    const policy = await readPolicy(page);
+    s = await readSheet(page);
+    h.check("resumo do silencio no cartao", policy.adjust === "Sem horário de silêncio", policy.adjust);
+    h.check("linha da gravidade segue o servidor (critico)", s.pushLines.includes("O celular só toca para aviso crítico."), s.pushLines.join(" | "));
+  });
+  await h.shot("23-ajuste-entrada");
+  await h.step("abre a pagina do ajuste", async () => {
+    await openPolicy();
+    s = await readSheet(page);
+    const policy = await readPolicy(page);
+    h.check("titulo e seta", s.title === "Quando o celular toca" && s.back, `${s.title} ${s.back}`);
+    h.check("mesmo endereco (sem rota nova)", s.url === "/dono?aviso=todos", s.url);
+    h.check("diz que vale para a filial inteira", policy.scope === "Vale para a filial inteira: todos que recebem aviso, não só este celular.", policy.scope);
+    h.check("tres opcoes, Só o crítico marcado", policy.options.map((o) => o.value).join(",") === "CRITICAL,WARNING,INFO" && policy.pressed === "CRITICAL", JSON.stringify(policy.options.map((o) => [o.value, o.pressed])));
+    h.check("cada opcao diz o que muda", policy.options[0].text === "Só o críticoToca só para aviso crítico, como o iFood fechado." || policy.options[0].text === "Só o crítico Toca só para aviso crítico, como o iFood fechado.", policy.options[0].text);
+    h.check("silencio desligado", policy.switch === "false" && policy.start === null, `${policy.switch} ${policy.start}`);
+  });
+  await h.shot("24-ajuste-pagina");
+  await h.step("liga o silencio atravessando a meia-noite", async () => {
+    const before = branch().patches.length;
+    await page.locator(".ow-policy .ow-switch").click();
+    await page.waitForTimeout(700);
+    const policy = await readPolicy(page);
+    const patch = branch().patches[before];
+    h.check("PATCH com 23:00 a 08:00 em minutos", patch?.body?.alertQuietHoursStart === 1380 && patch?.body?.alertQuietHoursEnd === 480 && Object.keys(patch.body).length === 2, JSON.stringify(patch));
+    h.check("PATCH com Idempotency-Key", Boolean(patch?.key));
+    h.check("chave ligada e as horas na tela", policy.switch === "true" && policy.start === "23:00" && policy.end === "08:00", `${policy.switch} ${policy.start} ${policy.end}`);
+    h.check("diz que passa da meia-noite", policy.range === "Das 23:00 às 08:00 do dia seguinte, na hora da filial.", policy.range);
+    h.check("com 'Só o crítico' diz que o silêncio nao segura nada", policy.nothing === true);
+    h.check("controles de hora com 48 px ou mais", policy.inputHeights.length === 2 && policy.inputHeights.every((value) => value >= 48), policy.inputHeights.join("/"));
+    h.check("Salvo no proprio elemento", policy.quietMsg === "Salvo para a filial.", policy.quietMsg);
+  });
+  await h.shot("25-ajuste-silencio");
+  await h.step("muda a gravidade (otimista, Salvando, Salvo)", async () => {
+    branch().delayMs = 900;
+    const gets = branch().gets;
+    await page.locator('.ow-policy__option[data-ow-severity="WARNING"]').click();
+    await page.waitForTimeout(250);
+    const during = await readPolicy(page);
+    h.check("anda na hora (otimista)", during.pressed === "WARNING" && during.options.find((o) => o.value === "WARNING")?.busy === "true", JSON.stringify(during.options.map((o) => [o.value, o.pressed, o.busy])));
+    h.check("Salvando no proprio elemento", during.severityMsg === "Salvando", during.severityMsg);
+    await h.shot("26-ajuste-salvando");
+    await page.waitForTimeout(1100);
+    branch().delayMs = 0;
+    const policy = await readPolicy(page);
+    const patch = branch().patches.at(-1);
+    h.check("PATCH so com a gravidade", JSON.stringify(patch?.body) === '{"alertDeliveryMinSeverity":"WARNING"}' && Boolean(patch?.key), JSON.stringify(patch));
+    h.check("Salvo e marcado", policy.pressed === "WARNING" && policy.severityMsg === "Salvo para a filial.", `${policy.pressed} ${policy.severityMsg}`);
+    h.check("releu do servidor depois de gravar", branch().gets > gets, `${gets} -> ${branch().gets}`);
+    h.check("com atencao o silencio vale: sem a nota", policy.nothing === false);
+  });
+  await h.step("troca as horas e salva (01:00 as 10:00)", async () => {
+    await page.locator('[data-ow-quiet="start"]').fill("01:00");
+    await page.locator('[data-ow-quiet="end"]').fill("10:00");
+    await page.waitForTimeout(200);
+    let policy = await readPolicy(page);
+    h.check("botao Salvar horario aparece", policy.save === "Salvar horário" && policy.saveDisabled === false, `${policy.save} ${policy.saveDisabled}`);
+    h.check("faixa sem meia-noite", policy.range === "Das 01:00 às 10:00, na hora da filial.", policy.range);
+    await page.locator(".ow-policy__save").click();
+    await page.waitForTimeout(700);
+    policy = await readPolicy(page);
+    const patch = branch().patches.at(-1);
+    h.check("PATCH 60 e 600", patch?.body?.alertQuietHoursStart === 60 && patch?.body?.alertQuietHoursEnd === 600, JSON.stringify(patch));
+    h.check("botao some depois de salvar", policy.save === null && policy.quietMsg === "Salvo para a filial.", `${policy.save} ${policy.quietMsg}`);
+  });
+  await h.step("inicio igual ao fim nao sai", async () => {
+    const count = branch().patches.length;
+    await page.locator('[data-ow-quiet="end"]').fill("01:00");
+    await page.waitForTimeout(200);
+    const policy = await readPolicy(page);
+    h.check("diz o porque no lugar", policy.quietMsg === "Começo e fim precisam ser horas diferentes.", policy.quietMsg);
+    h.check("Salvar travado", policy.saveDisabled === true);
+    // O botao travado e `aria-disabled` (segue focavel); o toque vai mesmo assim.
+    await page.locator(".ow-policy__save").click({ force: true });
+    await page.waitForTimeout(300);
+    h.check("nada foi enviado", branch().patches.length === count, `${count} -> ${branch().patches.length}`);
+  });
+  await h.shot("27-ajuste-igual");
+  await h.step("seta volta e a lista mostra o novo ajuste", async () => {
+    await page.locator('[data-ow-quiet="end"]').fill("10:00");
+    await page.locator(".ow-sheet__head--back > .ow-round").first().click();
+    await page.waitForTimeout(700);
+    s = await readSheet(page);
+    const policy = await readPolicy(page);
+    h.check("lista de volta", s.title === "Avisos" && s.url === "/dono?aviso=todos" && !s.back, `${s.title} ${s.url}`);
+    h.check("resumo novo no cartao", policy.adjust === "Silêncio das 01:00 às 10:00", policy.adjust);
+    h.check("linha da gravidade nova", s.pushLines.includes("O celular toca para aviso crítico e de atenção."), s.pushLines.join(" | "));
+    h.check("foco volta a entrada", await page.evaluate(() => document.activeElement?.hasAttribute("data-ow-push-adjust") ?? false));
+  });
+  await h.step("voltar do celular volta a lista", async () => {
+    await openPolicy();
+    await page.goBack();
+    await page.waitForTimeout(700);
+    s = await readSheet(page);
+    h.check("voltar do celular: lista aberta", s.title === "Avisos" && s.open === "open" && s.url === "/dono?aviso=todos", `${s.title} ${s.open} ${s.url}`);
+  });
+  await h.step("X na pagina do ajuste fecha tudo", async () => {
+    await openPolicy();
+    await page.locator('.ow-sheet__head button[aria-label="Fechar"]').click();
+    await waitPhase(page, null);
+    await page.waitForTimeout(500);
+    s = await readSheet(page);
+    h.check("fechou e a url limpou", s.open === null && s.url === "/dono", `${s.open} ${s.url}`);
+  });
+
+  /* 403 */
+  branchState.current = makeBranch();
+  branchState.current.mode = "403";
+  world = makeWorld(h);
+  await h.open({ name: "ajuste-403", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=todos" });
+  await h.step("403 vira leitura e volta", async () => {
+    await openPolicy();
+    await page.locator('.ow-policy__option[data-ow-severity="INFO"]').click();
+    await page.waitForTimeout(800);
+    const policy = await readPolicy(page);
+    h.check("virou leitura", policy.mode === "read" && policy.options.length === 0, policy.mode);
+    h.check("diz o porque", policy.note === "Seu acesso só pode ver este ajuste.", policy.note);
+    h.check("voltou ao que o servidor tem", policy.facts.includes("Toca para=Só o crítico"), policy.facts.join(" | "));
+  });
+  await h.shot("28-ajuste-403");
+
+  /* 400: servidor antigo */
+  branchState.current = makeBranch();
+  branchState.current.mode = "400";
+  world = makeWorld(h);
+  await h.open({ name: "ajuste-400", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=todos" });
+  await h.step("400 diz ainda nao disponivel e volta", async () => {
+    await openPolicy();
+    await page.locator('.ow-policy__option[data-ow-severity="WARNING"]').click();
+    await page.waitForTimeout(700);
+    let policy = await readPolicy(page);
+    h.check("gravidade voltou", policy.pressed === "CRITICAL", policy.pressed);
+    h.check("ainda nao disponivel, no lugar", policy.severityMsg === "Este ajuste ainda não está disponível. Tente mais tarde.", policy.severityMsg);
+    await page.locator(".ow-policy .ow-switch").click();
+    await page.waitForTimeout(700);
+    policy = await readPolicy(page);
+    h.check("silencio voltou a desligado", policy.switch === "false" && policy.start === null, `${policy.switch} ${policy.start}`);
+    h.check("silencio: ainda nao disponivel", policy.quietMsg === "Este ajuste ainda não está disponível. Tente mais tarde.", policy.quietMsg);
+  });
+  await h.shot("29-ajuste-400");
+
+  /* rede: volta, e a nova tentativa repete a chave */
+  branchState.current = makeBranch();
+  branchState.current.mode = "network";
+  world = makeWorld(h);
+  await h.open({ name: "ajuste-rede", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=todos" });
+  await h.step("sem rede volta", async () => {
+    await openPolicy();
+    await page.locator('.ow-policy__option[data-ow-severity="WARNING"]').click();
+    await page.waitForTimeout(900);
+    const policy = await readPolicy(page);
+    h.check("gravidade voltou (rede)", policy.pressed === "CRITICAL", policy.pressed);
+    h.check("sem conexao no lugar", policy.severityMsg === "Sem conexão. Tente de novo.", policy.severityMsg);
+  });
+  await h.shot("30-ajuste-rede");
+  await h.step("de novo com a mesma chave", async () => {
+    branch().mode = "ok";
+    await page.locator('.ow-policy__option[data-ow-severity="WARNING"]').click();
+    await page.waitForTimeout(800);
+    const policy = await readPolicy(page);
+    const keys = branch().patches.map((patch) => patch.key);
+    h.check("duas tentativas, a MESMA chave", keys.length === 2 && keys[0] && keys[0] === keys[1], keys.join(" "));
+    h.check("a segunda gravou", policy.pressed === "WARNING" && branch().settings.alertDeliveryMinSeverity === "WARNING", policy.pressed);
+    await page.locator('.ow-policy__option[data-ow-severity="INFO"]').click();
+    await page.waitForTimeout(800);
+    const third = branch().patches.at(-1)?.key;
+    h.check("opcao nova, chave nova", third && third !== keys[0], `${third} x ${keys[0]}`);
+  });
+
+  /* quem nao pode editar ve em leitura */
+  branchState.current = makeBranch();
+  Object.assign(branchState.current.settings, { alertDeliveryMinSeverity: "WARNING", alertQuietHoursStart: 1380, alertQuietHoursEnd: 480 });
+  world = makeWorld(h);
+  await h.open({ name: "ajuste-leitura", permissions: all.filter((permission) => permission !== "settings.manage"), fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=todos" });
+  await h.step("so leitura", async () => {
+    let policy = await readPolicy(page);
+    h.check("resumo no cartao", policy.adjust === "Silêncio das 23:00 às 08:00", policy.adjust);
+    await openPolicy();
+    policy = await readPolicy(page);
+    h.check("leitura sem botao", policy.mode === "read" && policy.buttons === 0, `${policy.mode} ${policy.buttons}`);
+    h.check("os dois fatos", policy.facts.join(" | ") === "Toca para=Crítico e atenção | Silêncio=Das 23:00 às 08:00 do dia seguinte, na hora da filial.", policy.facts.join(" | "));
+    h.check("diz quem muda", policy.note === "Só quem altera as configurações da filial muda este ajuste.", policy.note);
+  });
+  await h.shot("31-ajuste-leitura");
+
+  /* servidor que nem devolve os campos */
+  branchState.current = makeBranch();
+  delete branchState.current.settings.alertDeliveryMinSeverity;
+  delete branchState.current.settings.alertQuietHoursStart;
+  delete branchState.current.settings.alertQuietHoursEnd;
+  world = makeWorld(h);
+  await h.open({ name: "ajuste-sem-campo", fixtures: world.fixtures, storage: push({}), url: "/dono?aviso=todos" });
+  await h.step("sem os campos: ainda nao disponivel", async () => {
+    let policy = await readPolicy(page);
+    h.check("resumo diz que nao ha", policy.adjust === "Ainda não disponível", policy.adjust);
+    await openPolicy();
+    policy = await readPolicy(page);
+    h.check("pagina em leitura com o aviso", policy.mode === "read" && policy.note === "Este ajuste ainda não está disponível nesta conta." && policy.facts.length === 0, `${policy.mode} ${policy.note}`);
+  });
 
   void all;
 }

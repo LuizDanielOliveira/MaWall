@@ -17,19 +17,26 @@
  *
  * O filtro escolhido mora aqui, fora da pagina: ir ao detalhe e voltar nao o
  * perde.
+ *
+ * F6: "Quando o celular toca" (o ajuste do push da FILIAL) e outra pagina
+ * filha da lista, sem endereco proprio: abrir empurra uma entrada marcada
+ * `owPushPolicy` no MESMO endereco; o voltar do celular, a seta e o Esc voltam
+ * a lista; fechar volta a entrada e fecha a lista em seguida.
  */
 import "../alerts.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { OWNER_ALERTS_LIST, type OwnerAlertFilter } from "../../lib/owner-alerts-model";
+import { OWNER_ALERTS_LIST, partnerStoreLead, type OwnerAlertFilter } from "../../lib/owner-alerts-model";
 import { ownerHref } from "../../lib/owner-route";
 import { Sheet, type SheetPage } from "../ui/Sheet";
 import { useOwner } from "../use-owner";
 import { AlertDetail } from "./alerts/AlertDetail";
 import { AlertsList } from "./alerts/AlertsList";
+import { PushPolicy } from "./alerts/PushPolicy";
 import { useAlertContext, useAlertsData } from "./alerts/use-alerts-data";
+import { usePushPolicy } from "./alerts/use-push-policy";
 
-type HistoryMark = { owOverlay?: boolean; owAlertFromList?: boolean } | null;
+type HistoryMark = { owOverlay?: boolean; owAlertFromList?: boolean; owPushPolicy?: boolean } | null;
 
 const historyMark = () => window.history.state as HistoryMark;
 
@@ -64,6 +71,41 @@ export function AlertsHost() {
     }
   }, [alertId, closeDetail]);
 
+  // "Quando o celular toca" (F6): pagina filha SEM endereco proprio. Abrir
+  // empurra uma entrada com a marca `owPushPolicy` (mesmo endereco): o voltar
+  // do celular e a seta voltam a lista. O estado segue a marca da entrada.
+  const policy = usePushPolicy(open);
+  const [policyOpen, setPolicyOpen] = useState(() => Boolean(historyMark()?.owPushPolicy));
+  const policyClosingRef = useRef(false);
+  const closeDetailRef = useRef(closeDetail);
+  useEffect(() => {
+    closeDetailRef.current = closeDetail;
+  }, [closeDetail]);
+  // Sem dependencias de proposito (o mesmo tratador do comeco ao fim; ver o
+  // contrato do popstate em `owner-app-wiring-contract.test.mjs`).
+  useEffect(() => {
+    const sync = () => {
+      const onPolicy = Boolean(historyMark()?.owPushPolicy);
+      setPolicyOpen(onPolicy);
+      if (!onPolicy && policyClosingRef.current) {
+        // Fechar a partir da pagina do ajuste: ja voltou a lista, agora fecha.
+        policyClosingRef.current = false;
+        closeDetailRef.current();
+      }
+    };
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  // Voltar do ajuste devolve o foco a entrada que o abriu.
+  const policyWasOpen = useRef(policyOpen);
+  useEffect(() => {
+    if (policyWasOpen.current && !policyOpen && open && !closingRef.current) {
+      window.setTimeout(() => document.querySelector<HTMLElement>("[data-ow-push-adjust]")?.focus(), 0);
+    }
+    policyWasOpen.current = policyOpen;
+  }, [open, policyOpen]);
+
   // Folha fechada e reaberta comeca em "Abertos".
   const wasOpen = useRef(open);
   useEffect(() => {
@@ -71,8 +113,14 @@ export function AlertsHost() {
       setFilter("open");
       setFocusId(null);
     }
+    if (!open) setPolicyOpen(false);
     wasOpen.current = open;
   }, [open]);
+
+  const openPolicy = useCallback(() => {
+    window.history.pushState({ owOverlay: true, owPushPolicy: true }, "", window.location.href);
+    setPolicyOpen(true);
+  }, []);
 
   const go = useCallback(
     (next: string, mode: "push" | "replace") => {
@@ -97,12 +145,23 @@ export function AlertsHost() {
   );
 
   const back = useCallback(() => {
+    if (historyMark()?.owPushPolicy) {
+      window.history.back();
+      return;
+    }
     if (detailId) setFocusId(detailId);
     if (historyMark()?.owAlertFromList) window.history.back();
     else go(OWNER_ALERTS_LIST, "replace");
   }, [detailId, go]);
 
   const close = useCallback(() => {
+    if (historyMark()?.owPushPolicy) {
+      policyClosingRef.current = true;
+      closingRef.current = true;
+      setClosing(true);
+      window.history.back();
+      return;
+    }
     if (detailId && historyMark()?.owAlertFromList) {
       closingRef.current = true;
       setClosing(true);
@@ -115,6 +174,7 @@ export function AlertsHost() {
   const detailAlert = detailId
     ? (data.active.data?.find((alert) => alert.id === detailId) ?? context.data?.alert ?? null)
     : null;
+  const detailLead = partnerStoreLead(detailAlert);
 
   const pages = useMemo<SheetPage[]>(() => {
     if (!open || closing) return [];
@@ -129,21 +189,47 @@ export function AlertsHost() {
           filter={filter}
           onFilter={setFilter}
           onOpen={openFromList}
+          onPushPolicy={openPolicy}
           focusId={detailId ? null : focusId}
         />
       ),
     };
+    if (!detailId && policyOpen && access.can.stores) {
+      return [
+        list,
+        { key: "avisos-ajuste", title: t("owner.alerts.policy.title"), content: <PushPolicy state={policy} /> },
+      ];
+    }
     if (!detailId) return [list];
     return [
       list,
       {
         key: `aviso-${detailId}`,
         title: detailAlert?.title ?? t("owner.alerts.detail.title"),
-        lead: detailAlert?.message || undefined,
+        // Loja do parceiro com o motivo no cartao: texto curto proprio, para o
+        // motivo nao aparecer duas vezes. Senao, a `message` do servidor.
+        lead: detailLead ? t(`owner.alerts.partner.lead.${detailLead}`) : detailAlert?.message || undefined,
         content: <AlertDetail key={detailId} id={detailId} data={data} />,
       },
     ];
-  }, [closing, data, detailAlert, detailId, filter, focusId, lens.brandId, lens.label, open, openFromList, t]);
+  }, [
+    access.can.stores,
+    closing,
+    data,
+    detailAlert,
+    detailId,
+    detailLead,
+    filter,
+    focusId,
+    lens.brandId,
+    lens.label,
+    open,
+    openFromList,
+    openPolicy,
+    policy,
+    policyOpen,
+    t,
+  ]);
 
   return <Sheet pages={pages} onClose={close} onBack={back} />;
 }

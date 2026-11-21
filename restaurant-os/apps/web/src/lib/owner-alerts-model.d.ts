@@ -81,6 +81,38 @@ export function alertFacts(details: Record<string, unknown> | null | undefined):
 export type OwnerAckFailure = "network" | "forbidden" | "conflict" | "closed" | "generic";
 export function acknowledgeFailure(status: number): OwnerAckFailure;
 
+export const PARTNER_STORE_CLOSED: "PARTNER_STORE_CLOSED";
+export function isPartnerStoreAlert(alert: Partial<Pick<OperationalAlert, "type">> | null | undefined): boolean;
+
+export type OwnerPartnerStore = {
+  state: "CLOSED" | "PAUSED" | null;
+  channel: "ifood" | "food99" | null;
+  brandId: string | null;
+  brand: { id: string; name: string; logoUrl: string | null } | null;
+  mainStore: boolean;
+  reason: string | null;
+  pausedUntil: string | null;
+};
+export function partnerStoreFacts(
+  alert: Partial<Pick<OperationalAlert, "type" | "metadata">> | null | undefined,
+  brands: readonly { id: string; name: string; logoUrl?: string | null }[] | null | undefined,
+): OwnerPartnerStore | null;
+export function partnerStoreLead(
+  alert: Partial<Pick<OperationalAlert, "type" | "metadata">> | null | undefined,
+): "CLOSED" | "PAUSED" | null;
+export function partnerPauseUntil(
+  iso: string | null | undefined,
+  region: Pick<OwnerRegion, "locale" | "timeZone">,
+  now: number | Date,
+): { sameDay: boolean; time: string; date: string } | null;
+export function partnerStoreAction(input: {
+  alert: Partial<Pick<OperationalAlert, "type" | "metadata">> | null | undefined;
+  canStores: boolean;
+  selectable: boolean;
+  lensBrandId: string | null;
+  lensOptionIds: readonly (string | null)[];
+}): { show: boolean; selectBrandId: string | null };
+
 export function alertAdvice(
   context: { message?: string; conditionActive?: boolean } | null | undefined,
 ): { text: string | null; causeGone: boolean };

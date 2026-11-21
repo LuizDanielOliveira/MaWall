@@ -13,6 +13,14 @@
  *
  * Link direto para um aviso que ja nao esta aberto: diz que foi resolvido (com
  * a hora) ou que nao existe mais. Nunca tela vazia.
+ *
+ * "iFood da <marca> fechou" (`PARTNER_STORE_CLOSED`, F6): um cartao com a
+ * marca (nome e logo, quando a lista de marcas esta no app), a situacao
+ * (fechada x em pausa), ate quando (hora da FILIAL) e o motivo, so o que veio.
+ * A acao honesta e "Ver em Lojas" (`settings.view`), que poe a lente na marca
+ * do aviso quando da: reabrir e na aba Lojas, nunca daqui. E a linha do pe diz
+ * a verdade do tempo: o aviso some sozinho em ate uns 5 minutos depois de
+ * reabrir (a leitura no parceiro e espacada). A tela nunca o da por resolvido.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +36,9 @@ import {
   alertFacts,
   alertScopeName,
   isActiveAlert,
+  partnerPauseUntil,
+  partnerStoreAction,
+  partnerStoreFacts,
   type OwnerAckFailure,
   type OwnerAlertFact,
 } from "../../../lib/owner-alerts-model";
@@ -35,6 +46,7 @@ import { alertTone } from "../../../lib/owner-today-model";
 import { alertsKeys } from "./alerts-api";
 import { ownerApi, ownerIntentKey } from "../../owner-api";
 import { OwnerIcon } from "../../ui/Icon";
+import { BrandMark } from "../../ui/Marks";
 import { Empty, ErrorRetry, Loading } from "../../ui/States";
 import { useOwner } from "../../use-owner";
 import { useAgeLabel } from "./use-age-label";
@@ -47,7 +59,7 @@ const statusOf = (error: unknown) => (error instanceof ApiError ? error.status :
 
 export function AlertDetail({ id, data }: { id: string; data: AlertsData }) {
   const { t } = useTranslation();
-  const { access, lens, region, user, money, count } = useOwner();
+  const { access, lens, region, user, money, count, openTab } = useOwner();
   const queryClient = useQueryClient();
   const ageLabel = useAgeLabel();
 
@@ -92,6 +104,26 @@ export function AlertDetail({ id, data }: { id: string; data: AlertsData }) {
   const opened = alertClock(alert.createdAt, region);
   const age = ageLabel(alert.createdAt, data.now);
   const canAck = access.can.alertsManage && active && (alert.status !== "ACKNOWLEDGED" || ack !== "idle");
+
+  // A loja do parceiro fechada (F6): o card proprio e a acao honesta.
+  const partner = partnerStoreFacts(alert, lens.brands);
+  const storesAction = partnerStoreAction({
+    alert,
+    canStores: access.can.stores,
+    selectable: lens.selectable,
+    lensBrandId: lens.brandId,
+    lensOptionIds: lens.options.map((option) => option.id),
+  });
+  const channelName = partner ? t(`owner.alerts.partner.channel.${partner.channel ?? "none"}`) : "";
+  const partnerName = partner
+    ? (partner.brand?.name ?? (partner.mainStore ? t("owner.alerts.partner.house") : channelName))
+    : "";
+  const pauseUntil = partner?.pausedUntil ? partnerPauseUntil(partner.pausedUntil, region, data.now) : null;
+  const goToStores = () => {
+    // A aba Lojas mostra a marca da lente: com a marca do aviso, ela abre nele.
+    if (storesAction.selectBrandId) lens.select(storesAction.selectBrandId);
+    openTab("lojas");
+  };
 
   const factValue = (fact: OwnerAlertFact) => {
     if (fact.kind === "minutes") return t("owner.alerts.detail.minutes", { count: Number(fact.value) });
@@ -180,10 +212,12 @@ export function AlertDetail({ id, data }: { id: string; data: AlertsData }) {
             <dd>{age ? t("owner.alerts.detail.openedValue", { age, time: opened }) : opened}</dd>
           </div>
         ) : null}
-        <div className="ow-facts__row">
-          <dt>{t("owner.alerts.detail.where")}</dt>
-          <dd>{scope}</dd>
-        </div>
+        {partner ? null : (
+          <div className="ow-facts__row">
+            <dt>{t("owner.alerts.detail.where")}</dt>
+            <dd>{scope}</dd>
+          </div>
+        )}
         {facts.map((fact) => (
           <div key={fact.key} className="ow-facts__row">
             <dt>{t(`owner.alerts.detail.fact.${fact.key}`)}</dt>
@@ -191,6 +225,68 @@ export function AlertDetail({ id, data }: { id: string; data: AlertsData }) {
           </div>
         ))}
       </dl>
+
+      {partner ? (
+        <section className="ow-card ow-partner ow-in" aria-label={t("owner.alerts.partner.title")} data-ow-partner={partner.state ?? "unknown"}>
+          <div className="ow-partner__head">
+            <span className="ow-partner__mark">
+              <BrandMark name={partnerName} logoUrl={partner.brand?.logoUrl ?? null} size={44} square />
+              <span className="ow-partner__badge" aria-hidden="true">
+                <OwnerIcon name="lojas" />
+              </span>
+            </span>
+            <span className="ow-partner__name">
+              <strong>{partnerName}</strong>
+              {partnerName !== channelName ? <small>{channelName}</small> : null}
+            </span>
+          </div>
+          <dl className="ow-partner__facts">
+            <div className="ow-facts__row">
+              <dt>{t("owner.alerts.partner.stateLabel")}</dt>
+              <dd>
+                <span className="ow-alert-pill ow-alert-pill--crit">
+                  {t(`owner.alerts.partner.state.${partner.state ?? "unknown"}`)}
+                </span>
+              </dd>
+            </div>
+            {partner.state === "PAUSED" ? (
+              <div className="ow-facts__row">
+                <dt>{t("owner.alerts.partner.until")}</dt>
+                <dd>
+                  {pauseUntil
+                    ? pauseUntil.sameDay
+                      ? t("owner.alerts.partner.untilToday", { time: pauseUntil.time })
+                      : t("owner.alerts.partner.untilOther", { date: pauseUntil.date, time: pauseUntil.time })
+                    : t("owner.alerts.partner.untilNone")}
+                </dd>
+              </div>
+            ) : null}
+            {partner.reason ? (
+              <div className="ow-facts__row ow-facts__row--long">
+                <dt>{t("owner.alerts.partner.reason")}</dt>
+                <dd>{partner.reason}</dd>
+              </div>
+            ) : null}
+          </dl>
+          {active && storesAction.show ? (
+            <button
+              type="button"
+              className="ow-btn-soft ow-partner__go"
+              aria-label={t("owner.alerts.partner.openLabel", { name: partnerName })}
+              onClick={goToStores}
+            >
+              <OwnerIcon name="lojas" />
+              <span>{t("owner.alerts.partner.open")}</span>
+            </button>
+          ) : active ? (
+            <p className="ow-partner__where" data-ow-message="">
+              {partner.channel
+                ? t("owner.alerts.partner.reopenWhere", { channel: channelName })
+                : t("owner.alerts.partner.reopenWhereAny")}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {active && advice.text ? (
         <section className="ow-card ow-advice ow-in">
@@ -236,7 +332,11 @@ export function AlertDetail({ id, data }: { id: string; data: AlertsData }) {
 
       {active ? (
         <p className="ow-alert-detail__fine" data-ow-message="">
-          {advice.causeGone ? t("owner.alerts.detail.causeGone") : t("owner.alerts.detail.autoClose")}
+          {advice.causeGone
+            ? t("owner.alerts.detail.causeGone")
+            : partner
+              ? t("owner.alerts.partner.delay")
+              : t("owner.alerts.detail.autoClose")}
         </p>
       ) : null}
     </div>

@@ -17,11 +17,13 @@ import {
   alertClock,
   alertProduct,
   alertScopeName,
+  isPartnerStoreAlert,
+  partnerStoreFacts,
   type OwnerAlertFilter,
 } from "../../../lib/owner-alerts-model";
 import { alertIcon, alertTone, pluralSuffix } from "../../../lib/owner-today-model";
 import { OwnerIcon } from "../../ui/Icon";
-import { ProductThumb } from "../../ui/Marks";
+import { BrandMark, ProductThumb } from "../../ui/Marks";
 import { Segmented } from "../../ui/Segmented";
 import { Empty, ErrorRetry, Loading } from "../../ui/States";
 import { useOwner } from "../../use-owner";
@@ -37,12 +39,15 @@ export function AlertsList({
   filter,
   onFilter,
   onOpen,
+  onPushPolicy,
   focusId,
 }: {
   data: AlertsData;
   filter: OwnerAlertFilter;
   onFilter: (next: OwnerAlertFilter) => void;
   onOpen: (id: string) => void;
+  /** Abre "Quando o celular toca" (pagina filha). */
+  onPushPolicy: () => void;
   /** O aviso de onde a pessoa voltou: o foco volta ao "Ver" dele. */
   focusId: string | null;
 }) {
@@ -113,6 +118,8 @@ export function AlertsList({
           const critical = alert.severity === "CRITICAL";
           const care = alertCare(alert, user.id, data.people.data);
           const product = alertProduct(alert, data.products.data);
+          // Loja do parceiro fechada (F6): o logo da marca com o selo da loja.
+          const partnerBrand = partnerStoreFacts(alert, lens.brands)?.brand ?? null;
           const when = care
             ? care.mine
               ? t("owner.alerts.care.mine")
@@ -129,9 +136,16 @@ export function AlertsList({
             >
               {product ? (
                 <ProductThumb src={product.imageUrl ?? null} size={40} label={t("owner.today.hot.noPhoto")} />
+              ) : partnerBrand ? (
+                <span className="ow-alert__brand" data-ow-alert-brand={partnerBrand.id}>
+                  <BrandMark name={partnerBrand.name} logoUrl={partnerBrand.logoUrl} size={40} square />
+                  <span className={`ow-alert__badge ow-alert__badge--${alertTone(alert.severity)}`} aria-hidden="true">
+                    <OwnerIcon name="lojas" />
+                  </span>
+                </span>
               ) : (
                 <span className={`ow-alert__sq ow-alert__sq--${alertTone(alert.severity)}`}>
-                  <OwnerIcon name={alertIcon(alert.module)} />
+                  <OwnerIcon name={isPartnerStoreAlert(alert) ? "lojas" : alertIcon(alert.module)} />
                 </span>
               )}
               <div className="ow-alert__text">
@@ -160,7 +174,7 @@ export function AlertsList({
 
   return (
     <div className="ow-alerts-page">
-      {access.can.alerts ? <PushRow /> : null}
+      {access.can.alerts ? <PushRow onAdjust={onPushPolicy} /> : null}
       <Segmented
         label={t("owner.alerts.filters.label")}
         value={filter}

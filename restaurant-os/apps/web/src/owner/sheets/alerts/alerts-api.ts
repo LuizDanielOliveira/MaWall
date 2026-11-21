@@ -34,6 +34,32 @@ export type PushDevices = {
 
 export type PushSubscribeBody = { endpoint: string; p256dh: string; auth: string; deviceLabel?: string };
 
+/**
+ * O pedaco de `GET /settings/branch` que o ajuste do push le (o servidor
+ * devolve a linha inteira de `BranchSettings`). Campo ausente = servidor que
+ * nao conhece o ajuste; `pushPolicyFrom` decide.
+ */
+export type BranchPushSettingsRaw = {
+  alertDeliveryMinSeverity?: "INFO" | "WARNING" | "CRITICAL" | null;
+  alertQuietHoursStart?: number | null;
+  alertQuietHoursEnd?: number | null;
+};
+
+/** O corpo do `PATCH /settings/branch` do ajuste: so os campos do push. */
+export type PushPolicyBody = {
+  alertDeliveryMinSeverity?: "INFO" | "WARNING" | "CRITICAL";
+  alertQuietHoursStart?: number | null;
+  alertQuietHoursEnd?: number | null;
+};
+
+const pickPush = (raw: BranchPushSettingsRaw & Record<string, unknown>): BranchPushSettingsRaw => {
+  const out: BranchPushSettingsRaw = {};
+  for (const key of ["alertDeliveryMinSeverity", "alertQuietHoursStart", "alertQuietHoursEnd"] as const) {
+    if (key in raw) (out as Record<string, unknown>)[key] = raw[key];
+  }
+  return out;
+};
+
 export const alertsApi = {
   /** Os avisos ATIVOS (abertos e assumidos), ja filtrados pelos modulos que a pessoa ve. */
   active(options?: OwnerReadOptions) {
@@ -91,6 +117,32 @@ export const alertsApi = {
       signal: options.signal,
     });
   },
+
+  /**
+   * `GET /settings/branch` (`settings.view`): so os tres campos do push saem
+   * daqui (o resto da linha da filial nao entra no cache do app).
+   */
+  async pushPolicy(options?: OwnerReadOptions) {
+    const raw = await apiFetch<BranchPushSettingsRaw & Record<string, unknown>>("/settings/branch", {
+      signal: options?.signal,
+    });
+    return pickPush(raw ?? {});
+  },
+
+  /**
+   * `PATCH /settings/branch` (`settings.manage`): a gravidade minima OU o par
+   * do silencio. Vale para a FILIAL inteira. O servidor antigo responde 400 a
+   * estes campos (`forbidNonWhitelisted`).
+   */
+  async savePushPolicy(body: PushPolicyBody, options: OwnerWriteOptions) {
+    const raw = await apiFetch<BranchPushSettingsRaw & Record<string, unknown>>("/settings/branch", {
+      method: "PATCH",
+      body,
+      idempotencyKey: options.idempotencyKey,
+      signal: options.signal,
+    });
+    return pickPush(raw ?? {});
+  },
 };
 
 /**
@@ -102,4 +154,11 @@ export const alertsKeys = {
   resolved: () => ["operational-alerts", "owner", "resolved"] as const,
   context: (id: string) => ["operational-alerts", "owner", "context", id] as const,
   people: () => ["operational-alerts", "owner", "people"] as const,
+  /**
+   * O ajuste do push mora no prefixo `branch-settings`, que o tempo real
+   * invalida em todo `settings.*` (`realtime-query-router.ts`). O painel usa
+   * `["branch-settings"]` EXATO com a linha inteira; aqui o dado e outro (so
+   * os tres campos), entao a chave e outra: `"owner"` separa.
+   */
+  pushPolicy: () => ["branch-settings", "owner", "push"] as const,
 };

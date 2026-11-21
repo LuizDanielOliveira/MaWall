@@ -17,6 +17,10 @@ import {
   countOpenAlerts,
   isActiveAlert,
   openAlertsInLens,
+  partnerPauseUntil,
+  partnerStoreAction,
+  partnerStoreFacts,
+  partnerStoreLead,
   resolvedTodayInLens,
   sortAlerts,
 } from "./owner-alerts-model.js";
@@ -245,6 +249,98 @@ test("o que fazer: texto do servidor; o padrao que fala de modulo do painel some
   const gone = alertAdvice({ conditionActive: false, message: "O ticket já avançou." });
   assert.ok(gone.causeGone === true && gone.text === null);
   assert.ok(alertAdvice(null).text === null);
+});
+
+/* ------------------------------------------- loja do parceiro fechada */
+
+const BRANDS = [
+  { id: "b-dom", name: "Dom Vitório", logoUrl: "https://x/dom.png" },
+  { id: "b-sab", name: "Sabor que Vicia", logoUrl: null },
+];
+const partner = (metadata, fields = {}) =>
+  alert({ id: "ps", type: "PARTNER_STORE_CLOSED", severity: "CRITICAL", metadata, ...fields });
+
+test("loja do parceiro: fechada e em pausa sao estados diferentes; marca com nome e logo da lista", () => {
+  const closed = partnerStoreFacts(
+    partner({ brandId: "b-dom", provider: "ifood", publicId: "p1", state: "CLOSED", reason: "  Fora da área   de entrega ", pausedUntil: null }),
+    BRANDS,
+  );
+  assert.ok(closed.state === "CLOSED" && closed.channel === "ifood");
+  assert.ok(closed.brand?.name === "Dom Vitório" && closed.brand.logoUrl === "https://x/dom.png");
+  assert.ok(closed.reason === "Fora da área de entrega", `espaco sobrando: "${closed.reason}"`);
+  assert.ok(closed.pausedUntil === null);
+  const paused = partnerStoreFacts(
+    partner({ brandId: "b-sab", provider: "ninetynine-food", state: "PAUSED", reason: null, pausedUntil: "2026-11-21T01:00:00.000Z" }),
+    BRANDS,
+  );
+  assert.ok(paused.state === "PAUSED" && paused.channel === "food99" && paused.pausedUntil === "2026-11-21T01:00:00.000Z");
+  assert.ok(paused.brand?.logoUrl === null, "marca sem logo vira monograma, nao imagem quebrada");
+});
+
+test("loja do parceiro com metadata incompleto nao quebra nem mostra 'undefined'", () => {
+  for (const metadata of [null, {}, { state: "OUTRO", provider: 42, reason: "   ", pausedUntil: "lixo", brandId: "" }]) {
+    const facts = partnerStoreFacts(partner(metadata), BRANDS);
+    assert.ok(facts !== null, "o tipo ainda e reconhecido");
+    assert.ok(facts.state === null && facts.channel === null && facts.brand === null && facts.brandId === null);
+    assert.ok(facts.reason === null && facts.pausedUntil === null);
+    assert.ok(!JSON.stringify(facts).includes("undefined"));
+  }
+  assert.ok(partnerStoreFacts(partner(null), BRANDS).mainStore === false, "sem metadata nao vira 'Loja principal' de chute");
+  assert.ok(partnerStoreFacts(partner({ state: "CLOSED" }), BRANDS).mainStore === false);
+  assert.ok(partnerStoreFacts(partner({ brandId: null, state: "CLOSED" }), BRANDS).mainStore === true, "brandId null dito pelo servidor = loja principal");
+  const unknownBrand = partnerStoreFacts(partner({ brandId: "b-x", state: "CLOSED" }), BRANDS);
+  assert.ok(unknownBrand.brandId === "b-x" && unknownBrand.brand === null, "id sem nome na lista nao vira nome cru");
+  const noList = partnerStoreFacts(partner({ brandId: "b-dom", state: "CLOSED" }), undefined);
+  assert.ok(noList.brand === null, "sem a lista de marcas (sem branch.manage), sem nome");
+  const pausedWithoutState = partnerStoreFacts(partner({ state: "CLOSED", pausedUntil: "2026-11-21T01:00:00.000Z" }), BRANDS);
+  assert.ok(pausedWithoutState.pausedUntil === null, "fim de pausa so vale em PAUSED");
+  assert.ok(partnerStoreFacts(alert({ type: "KITCHEN_TICKET_LATE" }), BRANDS) === null, "outro tipo nao entra");
+});
+
+test("topo do detalhe: com motivo no cartao, texto curto por estado (o motivo nao aparece duas vezes); sem motivo, a message do servidor", () => {
+  assert.ok(partnerStoreLead(partner({ state: "CLOSED", reason: "Fora da área" })) === "CLOSED");
+  assert.ok(partnerStoreLead(partner({ state: "PAUSED", reason: "Pausa no app" })) === "PAUSED");
+  assert.ok(partnerStoreLead(partner({ state: "CLOSED", reason: null })) === null, "sem motivo o servidor nao repete nada: vale a message");
+  assert.ok(partnerStoreLead(partner({ state: "PAUSED", reason: "   " })) === null, "motivo em branco nao e motivo");
+  assert.ok(partnerStoreLead(partner({ reason: "Fora da área" })) === null, "sem estado nao ha texto proprio certo");
+  assert.ok(partnerStoreLead(partner(null)) === null);
+  assert.ok(partnerStoreLead(alert({ type: "KITCHEN_TICKET_LATE", metadata: { state: "CLOSED", reason: "x" } })) === null, "outro tipo de aviso nunca troca o texto");
+});
+
+test("fim da pausa na hora da FILIAL; outro dia leva a data; pausa vencida nao promete hora", () => {
+  const region = { locale: "pt-BR", timeZone: SP };
+  // NOW = 20:30 do dia 20 em SP. 21/11 01:00 UTC = 22:00 do dia 20 em SP.
+  const today = partnerPauseUntil("2026-11-21T01:00:00.000Z", region, NOW);
+  assert.ok(today.sameDay === true && today.time === "22:00", JSON.stringify(today));
+  const tomorrow = partnerPauseUntil("2026-11-21T13:30:00.000Z", region, NOW);
+  assert.ok(tomorrow.sameDay === false && tomorrow.time === "10:30" && tomorrow.date === "21/11", JSON.stringify(tomorrow));
+  assert.ok(partnerPauseUntil(ago(1), region, NOW) === null, "pausa que ja acabou");
+  assert.ok(partnerPauseUntil(null, region, NOW) === null && partnerPauseUntil("lixo", region, NOW) === null);
+});
+
+test("lente numa marca: o aviso da loja e DA marca; o de outra marca sai; sem marca e Toda a casa", () => {
+  const list = [
+    partner({ brandId: "b-dom", state: "CLOSED" }, { id: "ps-dom" }),
+    partner({ brandId: "b-sab", state: "PAUSED" }, { id: "ps-sab" }),
+    partner({ brandId: null, state: "CLOSED" }, { id: "ps-casa" }),
+    alert({ id: "late" }),
+  ];
+  assert.ok(ids(openAlertsInLens(list, "b-dom").sort((a, b) => a.id.localeCompare(b.id))) === "late,ps-casa,ps-dom");
+  assert.ok(alertScopeName(list[0], BRANDS) === "Dom Vitório" && alertScopeName(list[2], BRANDS) === null);
+  assert.ok(alertBuckets({ active: list, resolved: [], lensBrandId: "b-sab", now: NOW, timeZone: SP }).counts.critical === 2, "criticos da Sabor + o da casa");
+});
+
+test("'Ver em Lojas': so com settings.view; a lente vai para a marca do aviso quando da para escolher", () => {
+  const dom = partner({ brandId: "b-dom", state: "CLOSED" });
+  const options = [null, "b-dom", "b-sab", "none"];
+  const base = { alert: dom, canStores: true, selectable: true, lensBrandId: null, lensOptionIds: options };
+  assert.deepEqual(partnerStoreAction(base), { show: true, selectBrandId: "b-dom" });
+  assert.deepEqual(partnerStoreAction({ ...base, canStores: false }), { show: false, selectBrandId: null }, "sem a aba Lojas, sem botao");
+  assert.ok(partnerStoreAction({ ...base, lensBrandId: "b-dom" }).selectBrandId === null, "ja esta na marca: nao mexe");
+  assert.ok(partnerStoreAction({ ...base, selectable: false }).selectBrandId === null, "sem lente para escolher: so troca de aba");
+  assert.ok(partnerStoreAction({ ...base, lensOptionIds: [null, "b-sab"] }).selectBrandId === null, "marca que nao e opcao nao entra na lente");
+  assert.ok(partnerStoreAction({ ...base, alert: partner({ brandId: null }) }).selectBrandId === null, "loja principal nao mexe na lente");
+  assert.ok(partnerStoreAction({ ...base, alert: alert({ type: "KITCHEN_TICKET_LATE" }) }).show === false, "outro aviso nao ganha o botao");
 });
 
 /* ------------------------------------------------------------- push */

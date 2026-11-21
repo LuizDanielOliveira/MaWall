@@ -125,6 +125,131 @@ export function pushView(state) {
   }
 }
 
+/*
+ * O AJUSTE DO PUSH DA FILIAL (servidor S4): `alertDeliveryMinSeverity` e o par
+ * `alertQuietHoursStart/End` em `GET/PATCH /settings/branch`. Vale para a FILIAL
+ * inteira (todos que recebem push), nao para o aparelho. Quem decide a entrega
+ * e `services/api/src/operational-alerts/alert-delivery.policy.ts`
+ * (`decidirEntrega`), e as regras daqui seguem a dele:
+ *  - gravidade abaixo da minima nao toca;
+ *  - o silencio segura ATENCAO e INFORMACAO, NUNCA o critico (de proposito no
+ *    servidor: "silencio noturno nao engole CRITICAL"). Com "So o critico" o
+ *    silencio nao muda nada, e a tela diz isso;
+ *  - silencio so com os dois numeros e diferentes; inicio maior que o fim
+ *    atravessa a meia-noite (23:00 as 08:00).
+ */
+
+/** Da mais grave para a menos grave: a ordem da tela. */
+export const PUSH_SEVERITIES = Object.freeze(["CRITICAL", "WARNING", "INFO"]);
+
+/** O silencio que a chave propoe ao ligar quando a filial nao tem nenhum. */
+export const DEFAULT_QUIET = Object.freeze({ start: 23 * 60, end: 8 * 60 });
+
+const LAST_MINUTE = 1439;
+
+const minuteOrNull = (value) =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= LAST_MINUTE ? value : null;
+
+/**
+ * O ajuste lido do servidor. `available: false` = o servidor nem conhece o
+ * campo (a tela fica so leitura, dizendo que ainda nao esta disponivel).
+ * Silencio meio nulo ou com inicio igual ao fim e "sem silencio", como o envio
+ * entende (`estaNoSilencio`).
+ *
+ * @param {Record<string, unknown> | null | undefined} raw  `GET /settings/branch`
+ * @returns {{ available: boolean, minSeverity: "CRITICAL" | "WARNING" | "INFO",
+ *             quietStart: number | null, quietEnd: number | null }}
+ */
+export function pushPolicyFrom(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const available = Object.prototype.hasOwnProperty.call(source, "alertDeliveryMinSeverity");
+  const minSeverity = PUSH_SEVERITIES.includes(source.alertDeliveryMinSeverity)
+    ? source.alertDeliveryMinSeverity
+    : "CRITICAL";
+  const start = minuteOrNull(source.alertQuietHoursStart);
+  const end = minuteOrNull(source.alertQuietHoursEnd);
+  const on = start !== null && end !== null && start !== end;
+  return { available, minSeverity, quietStart: on ? start : null, quietEnd: on ? end : null };
+}
+
+/** 0..1439 -> "HH:MM" (o valor do `<input type="time">`); fora disso, "". */
+export function minutesToClock(minutes) {
+  const value = minuteOrNull(minutes);
+  if (value === null) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(value / 60))}:${pad(value % 60)}`;
+}
+
+/** "HH:MM" (ou "HH:MM:SS", que alguns navegadores mandam) -> minutos do dia; ilegivel, `null`. */
+export function clockToMinutes(text) {
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(String(text ?? "").trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+/**
+ * O silencio que a pessoa montou, pronto para o servidor, ou o motivo de nao
+ * estar. Desligado = os dois `null` (e o que o servidor aceita para limpar).
+ *
+ * @param {{ on: boolean, start: string, end: string }} draft  horas "HH:MM"
+ * @returns {{ ok: true, body: { alertQuietHoursStart: number | null, alertQuietHoursEnd: number | null } }
+ *         | { ok: false, error: "incomplete" | "same" }}
+ */
+export function quietDraftCheck(draft) {
+  if (!draft?.on) return { ok: true, body: { alertQuietHoursStart: null, alertQuietHoursEnd: null } };
+  const start = clockToMinutes(draft.start);
+  const end = clockToMinutes(draft.end);
+  if (start === null || end === null) return { ok: false, error: "incomplete" };
+  if (start === end) return { ok: false, error: "same" };
+  return { ok: true, body: { alertQuietHoursStart: start, alertQuietHoursEnd: end } };
+}
+
+/** A janela passa da meia-noite (23:00 as 08:00)? */
+export function quietCrossesMidnight(start, end) {
+  const a = minuteOrNull(start);
+  const b = minuteOrNull(end);
+  return a !== null && b !== null && a > b;
+}
+
+/**
+ * O silencio segura alguma coisa com esta gravidade minima? So o critico toca
+ * com "CRITICAL", e o critico atravessa o silencio: nao segura nada.
+ */
+export function quietHoldsSomething(minSeverity) {
+  return minSeverity === "WARNING" || minSeverity === "INFO";
+}
+
+/**
+ * A falha da gravacao do ajuste, pelo status. 0 = rede. 400 = o servidor
+ * antigo, que recusa campo que nao conhece (`forbidNonWhitelisted`): a tela
+ * diz "ainda nao disponivel" (o corpo e conferido aqui antes de sair, entao o
+ * 400 nao e erro de quem preencheu).
+ */
+export function pushSettingsFailure(status) {
+  if (status === 0) return "network";
+  if (status === 403) return "forbidden";
+  if (status === 400) return "unavailable";
+  if (status === 409) return "conflict";
+  return "generic";
+}
+
+/**
+ * UMA chave por intencao de gravacao: o mesmo corpo de novo (tentar depois de
+ * cair a rede) repete a chave; corpo diferente e intencao nova.
+ *
+ * @param {{ body: string, key: string } | null} memo
+ * @param {Record<string, unknown>} body
+ * @param {() => string} makeKey
+ */
+export function settingsIntent(memo, body, makeKey) {
+  const text = JSON.stringify(body);
+  if (memo && memo.body === text) return memo;
+  return { body: text, key: makeKey() };
+}
+
 /**
  * A chave de idempotencia da inscricao: UMA por intencao, repetida na nova
  * tentativa da mesma intencao (o mesmo aparelho, o mesmo endpoint). Endpoint

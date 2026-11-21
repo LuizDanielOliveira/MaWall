@@ -1,4 +1,4 @@
-/** "agora", "há 7 min", "há 2 h", "há 3 dias" (ou `null` sem data legível). */
+/** "agora", "ha 7 min", "ha 2 h", "ha 3 dias" (ou `null` sem data legivel). */
 import { useTranslation } from "react-i18next";
 import { alertAge } from "../../../lib/owner-alerts-model";
 import { pluralSuffix } from "../../../lib/owner-today-model";

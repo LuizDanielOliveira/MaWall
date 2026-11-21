@@ -275,6 +275,117 @@ export function acknowledgeFailure(status) {
   return "generic";
 }
 
+/*
+ * "iFood DA <MARCA> FECHOU" (`PARTNER_STORE_CLOSED`, servidor S2). Um aviso por
+ * CONEXAO, CRITICAL, com `metadata { brandId, provider, publicId, state,
+ * reason, pausedUntil }` (`alerts-engine.service.ts`, `checkPartnerStoreClosed`).
+ * O servidor fecha o aviso sozinho quando a leitura seguinte ve a loja aberta;
+ * a leitura no parceiro e espacada (ate uns 5 minutos por loja). A tela nunca
+ * diz "resolvido" antes dele.
+ */
+export const PARTNER_STORE_CLOSED = "PARTNER_STORE_CLOSED";
+
+const PARTNER_CHANNELS = Object.freeze({ ifood: "ifood", "ninetynine-food": "food99" });
+
+/** E o aviso de loja do parceiro fechada? */
+export function isPartnerStoreAlert(alert) {
+  return alert?.type === PARTNER_STORE_CLOSED;
+}
+
+/**
+ * O que a tela mostra do aviso de loja do parceiro, so com o que veio. Nada
+ * vira "undefined": metadado ausente, de tipo errado ou vazio vira `null`, e a
+ * tela simplesmente nao desenha a linha.
+ *
+ * @param {any} alert
+ * @param {readonly { id: string, name: string, logoUrl?: string | null }[] | null | undefined} brands
+ * @returns {null | {
+ *   state: "CLOSED" | "PAUSED" | null,
+ *   channel: "ifood" | "food99" | null,
+ *   brandId: string | null,
+ *   brand: { id: string, name: string, logoUrl: string | null } | null,
+ *   mainStore: boolean,
+ *   reason: string | null,
+ *   pausedUntil: string | null,
+ * }}
+ */
+export function partnerStoreFacts(alert, brands) {
+  if (!isPartnerStoreAlert(alert)) return null;
+  const meta = alert.metadata && typeof alert.metadata === "object" ? alert.metadata : {};
+  const state = meta.state === "PAUSED" || meta.state === "CLOSED" ? meta.state : null;
+  const channel = typeof meta.provider === "string" ? (PARTNER_CHANNELS[meta.provider] ?? null) : null;
+  const brandId = alertBrandOf(alert);
+  const found = brandId
+    ? (Array.isArray(brands) ? brands : []).find((item) => item?.id === brandId && typeof item.name === "string")
+    : null;
+  const brand = found ? { id: found.id, name: found.name, logoUrl: found.logoUrl ?? null } : null;
+  const reason =
+    typeof meta.reason === "string" && meta.reason.trim() ? meta.reason.replace(/\s+/g, " ").trim() : null;
+  // O fim da pausa so faz sentido em PAUSED, e so com data legivel.
+  const pausedUntil = state === "PAUSED" && time(meta.pausedUntil) > 0 ? String(meta.pausedUntil) : null;
+  // Loja principal so quando o servidor DISSE que a conexao nao tem marca
+  // (`brandId: null`); metadado ausente nao e prova de nada.
+  const mainStore = Object.prototype.hasOwnProperty.call(meta, "brandId") && meta.brandId === null;
+  return { state, channel, brandId, brand, mainStore, reason, pausedUntil };
+}
+
+/**
+ * O paragrafo do topo do detalhe da loja do parceiro. Quando o cartao ja mostra
+ * o motivo (`metadata.reason`) e o estado e conhecido, a `message` do servidor
+ * repetiria o motivo: a tela usa um texto curto proprio por estado (a chave
+ * devolvida, `"CLOSED"` ou `"PAUSED"`). Sem motivo, ou com metadado
+ * incompleto, `null`: vale a `message` do servidor inteira, como sempre. Nunca
+ * recorta a frase do servidor.
+ *
+ * @param {any} alert
+ * @returns {"CLOSED" | "PAUSED" | null}
+ */
+export function partnerStoreLead(alert) {
+  const facts = partnerStoreFacts(alert, []);
+  if (!facts || !facts.reason || !facts.state) return null;
+  return facts.state;
+}
+
+/**
+ * "ate 15:30" (hoje, na hora da FILIAL) ou "ate 21/11, 15:30" (outro dia).
+ * Pausa que ja passou nao vira promessa: `null` (o aviso fecha na proxima
+ * leitura).
+ *
+ * @param {string | null | undefined} iso
+ * @param {{ locale: string, timeZone: string }} region
+ * @param {number | Date} now
+ * @returns {null | { sameDay: boolean, time: string, date: string }}
+ */
+export function partnerPauseUntil(iso, region, now) {
+  const at = time(iso);
+  if (at <= 0 || at <= Number(new Date(now))) return null;
+  const clock = branchClock(at, region);
+  const date = new Intl.DateTimeFormat(region.locale, {
+    timeZone: region.timeZone,
+    day: "2-digit",
+    month: "2-digit",
+  }).format(at);
+  const sameDay = branchDateKey(at, region.timeZone) === branchDateKey(now, region.timeZone);
+  return { sameDay, time: clock, date };
+}
+
+/**
+ * O "Ver em Lojas" do aviso de loja do parceiro: so para quem ve a aba Lojas
+ * (`settings.view`), e a lente vai para a marca do aviso quando a pessoa pode
+ * escolher e a marca e uma das opcoes (a aba Lojas mostra a marca da lente).
+ * Aviso sem marca (loja principal) nao mexe na lente.
+ *
+ * @param {{ alert: any, canStores: boolean, selectable: boolean,
+ *           lensBrandId: string | null, lensOptionIds: readonly (string | null)[] }} input
+ * @returns {{ show: boolean, selectBrandId: string | null }}
+ */
+export function partnerStoreAction({ alert, canStores, selectable, lensBrandId, lensOptionIds }) {
+  if (!isPartnerStoreAlert(alert) || !canStores) return { show: false, selectBrandId: null };
+  const brandId = alertBrandOf(alert);
+  const known = brandId !== null && (Array.isArray(lensOptionIds) ? lensOptionIds : []).includes(brandId);
+  return { show: true, selectBrandId: selectable && known && lensBrandId !== brandId ? brandId : null };
+}
+
 /** O texto padrao do servidor para tipo sem roteiro proprio: fala de "modulo" do painel. */
 const GENERIC_ADVICE = "Abra o módulo indicado e conclua a ação operacional.";
 
