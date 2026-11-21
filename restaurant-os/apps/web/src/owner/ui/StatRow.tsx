@@ -2,10 +2,10 @@
  * NUMEROS LADO A LADO, em celulas IGUAIS (largura e altura).
  *
  *   <StatRow
- *     label="Números do dia"
+ *     label={t("owner.today.stats.label")}
  *     items={[
  *       { key: "orders", label: "Pedidos", value: <Odometer value="86" /> },
- *       { key: "ticket", label: "Ticket médio", value: <Money cents={5654} /> },
+ *       { key: "ticket", label: t("owner.today.stats.ticket"), value: <Money cents={5654} /> },
  *     ]}
  *   />
  *

@@ -1,7 +1,7 @@
 /**
  * LINHA COM BARRA (o `.srow` do prototipo) e a LISTA delas, com linhas iguais.
  *
- *   <BarList equal="onde-canal" label="Onde vendeu">
+ *   <BarList equal="onde-canal" label={t("owner.today.where.title")}>
  *     <BarRow name="iFood" value="R$ 1.240,50" share="45%" bar={100} />
  *     <BarRow name="99Food" empty emptyText="Sem venda hoje" bar={0} />
  *     <BarRow lead={<BrandMark ... />} name="Caseritta" value=... sub="50 pedidos" bar={62} />

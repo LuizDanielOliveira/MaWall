@@ -3,7 +3,7 @@
  *
  *   <BrandMark name="Sabor que Vicia" logoUrl={brand.logoUrl} size={24} />   // sem logo: "SV"
  *   <BrandMark app size={28} />                                               // "Todas as marcas": a marca do MaWall
- *   <ProductThumb src={product.imageUrl} size={48} label="Sem foto" />        // sem foto: marcador
+ *   <ProductThumb src={product.imageUrl} size={48} label={t("owner.today.hot.noPhoto")} />        // sem foto: marcador
  *
  * Tamanhos: 24, 28, 40, 44, 48, 88 (px). A imagem e decorativa (`alt=""`):
  * o nome ao lado ja diz o que e. Imagem que falha vira o substituto, nunca o
