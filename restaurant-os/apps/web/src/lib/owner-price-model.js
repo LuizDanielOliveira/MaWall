@@ -1,0 +1,172 @@
+/**
+ * O TECLADO DE PRECO do app do dono, em regra pura (a folha "Novo preco").
+ *
+ * O dono muda preco de verdade aqui, entao cada regra mora num lugar testavel:
+ *  - o teclado digita em CENTAVOS ("5", "1", "9", "0" = R$ 51,90);
+ *  - o primeiro digito depois de abrir (ou depois de um atalho) RECOMECA o
+ *    valor, como no prototipo aprovado;
+ *  - teto de R$ 9.999,99 (o digito que passaria disso e ignorado);
+ *  - atalhos: - R$ 1, + R$ 1, + 5% e + 10% (percentual arredonda para R$ 0,10);
+ *  - A PROVA DE ERRO: mudanca de 30% ou mais, para cima ou para baixo, exige
+ *    DOIS toques no botao (o primeiro arma, o segundo salva); qualquer tecla
+ *    ou atalho desarma.
+ *
+ * Toda conta e em centavos inteiros: nada de ponto flutuante decidindo se um
+ * preco passou da trava.
+ */
+
+/** R$ 9.999,99: o maior preco que o teclado aceita. */
+export const OWNER_PRICE_MAX_CENTS = 999_999;
+
+/** A trava: |novo - antigo| >= 30% do antigo pede confirmacao. */
+export const OWNER_PRICE_BIG_PERCENT = 30;
+
+/** As teclas, na ordem da grade 3 x 4. */
+export const OWNER_PRICE_KEYS = Object.freeze(["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"]);
+
+/** Os quatro atalhos, na ordem da tela. */
+export const OWNER_PRICE_SHORTCUTS = Object.freeze(["minus1", "plus1", "plus5", "plus10"]);
+
+const whole = (value) => {
+  const number = Math.round(Number(value));
+  return Number.isFinite(number) && number > 0 ? number : 0;
+};
+
+const clamp = (cents) => Math.min(OWNER_PRICE_MAX_CENTS, Math.max(0, whole(cents)));
+
+/**
+ * O estado do teclado ao abrir a folha: o valor de hoje, "fresco" (o primeiro
+ * digito recomeca) e desarmado.
+ *
+ * @param {number} currentCents
+ */
+export function priceStart(currentCents) {
+  return { cents: clamp(currentCents), fresh: true, armed: false };
+}
+
+/**
+ * Uma tecla. Desarma sempre (a pessoa mexeu no valor, a confirmacao vale para
+ * o valor que estava na tela).
+ *
+ * @param {{ cents: number, fresh: boolean, armed: boolean }} state
+ * @param {string} key "0".."9", "00" ou "del"
+ */
+export function pressKey(state, key) {
+  const cents = whole(state?.cents);
+  if (key === "del") return { cents: Math.floor(cents / 10), fresh: false, armed: false };
+  if (!/^(\d|00)$/.test(String(key))) return { cents, fresh: Boolean(state?.fresh), armed: false };
+  const base = state?.fresh ? 0 : cents;
+  const next = Number(`${base}${key}`);
+  return { cents: next <= OWNER_PRICE_MAX_CENTS ? next : base, fresh: false, armed: false };
+}
+
+/**
+ * Um atalho. O valor que sai fica "fresco": o digito seguinte recomeca, como
+ * no prototipo (o atalho e um valor pronto, nao o comeco de uma digitacao).
+ *
+ * @param {{ cents: number }} state
+ * @param {"minus1" | "plus1" | "plus5" | "plus10"} shortcut
+ */
+export function applyShortcut(state, shortcut) {
+  const cents = whole(state?.cents);
+  let next = cents;
+  if (shortcut === "minus1") next = cents - 100;
+  else if (shortcut === "plus1") next = cents + 100;
+  else if (shortcut === "plus5") next = Math.round((cents * 105) / 1000) * 10;
+  else if (shortcut === "plus10") next = Math.round((cents * 110) / 1000) * 10;
+  return { cents: clamp(next), fresh: true, armed: false };
+}
+
+/**
+ * A diferenca entre o preco de hoje e o digitado.
+ *
+ * `big` usa so inteiros: |d| * 100 >= antigo * 30. Preco de hoje zero e
+ * qualquer valor novo e sempre "grande" (nao ha percentual que caiba).
+ *
+ * @param {number} oldCents
+ * @param {number} newCents
+ * @returns {{ diffCents: number, direction: "up" | "down" | "same", ratio: number | null, big: boolean }}
+ */
+export function priceDelta(oldCents, newCents) {
+  const before = whole(oldCents);
+  const after = whole(newCents);
+  const diff = after - before;
+  if (diff === 0) return { diffCents: 0, direction: "same", ratio: 0, big: false };
+  const direction = diff > 0 ? "up" : "down";
+  if (before === 0) return { diffCents: Math.abs(diff), direction, ratio: null, big: true };
+  return {
+    diffCents: Math.abs(diff),
+    direction,
+    ratio: Math.abs(diff) / before,
+    big: Math.abs(diff) * 100 >= before * OWNER_PRICE_BIG_PERCENT,
+  };
+}
+
+/** Da para salvar? So com mudanca e com valor acima de zero. */
+export function canSavePrice(oldCents, newCents) {
+  return whole(newCents) > 0 && whole(newCents) !== whole(oldCents) && whole(newCents) <= OWNER_PRICE_MAX_CENTS;
+}
+
+/**
+ * O toque no botao de salvar.
+ *  - sem mudanca ou zero: nada;
+ *  - mudanca grande ainda desarmada: ARMA (o botao vira "Confirmar R$ X");
+ *  - senao: salva.
+ *
+ * @param {{ cents: number, fresh: boolean, armed: boolean }} state
+ * @param {number} oldCents
+ * @returns {{ action: "none" | "arm" | "save", state: { cents: number, fresh: boolean, armed: boolean } }}
+ */
+export function pressSave(state, oldCents) {
+  const cents = whole(state?.cents);
+  const current = { cents, fresh: Boolean(state?.fresh), armed: Boolean(state?.armed) };
+  if (!canSavePrice(oldCents, cents)) return { action: "none", state: { ...current, armed: false } };
+  if (priceDelta(oldCents, cents).big && !current.armed) {
+    return { action: "arm", state: { ...current, armed: true } };
+  }
+  return { action: "save", state: current };
+}
+
+/**
+ * Percentual para a tela: uma casa decimal quando precisa ("6,3%", "98,6%"),
+ * nenhuma quando e redondo ("10%"). `null` quando nao ha percentual.
+ *
+ * @param {number | null} ratio
+ * @param {string} locale
+ */
+export function formatPercent(ratio, locale) {
+  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return null;
+  return new Intl.NumberFormat(locale, {
+    style: "percent",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  }).format(ratio);
+}
+
+/**
+ * O DESFAZER e uma escrita nova, com chave nova, do preco antigo. Antes dela a
+ * tela rele o servidor: se o preco ja nao e o que foi salvo (alguem mudou no
+ * meio), NAO desfaz em silencio.
+ *
+ * @param {{ savedCents: number, currentCents: number | null | undefined }} input
+ * @returns {"undo" | "changed" | "unknown"}
+ */
+export function undoDecision({ savedCents, currentCents }) {
+  if (currentCents === null || currentCents === undefined || !Number.isFinite(Number(currentCents))) return "unknown";
+  return whole(currentCents) === whole(savedCents) ? "undo" : "changed";
+}
+
+/**
+ * A falha de uma escrita de preco ou de chave, pela resposta do servidor.
+ *
+ * @param {number} status 0 = sem resposta (rede)
+ * @returns {"forbidden" | "conflict" | "invalid" | "missing" | "network" | "server"}
+ */
+export function writeFailure(status) {
+  if (status === 403) return "forbidden";
+  if (status === 409) return "conflict";
+  if (status === 400 || status === 422) return "invalid";
+  if (status === 404) return "missing";
+  if (!status) return "network";
+  return "server";
+}

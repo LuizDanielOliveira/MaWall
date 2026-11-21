@@ -17,6 +17,11 @@
  *   folha anda ate a nova, sem pulo.
  * - `tall`: a folha ocupa 94% da altura (listas longas); senao, cresce com o
  *   conteudo ate 94%.
+ * - `hero` (opcional): uma foto que ocupa o topo da pagina, de borda a borda,
+ *   com o fechar POR CIMA dela (o titulo vem logo abaixo). Quando a foto rola
+ *   para fora, uma barra fixa com a alca e o fechar desce no topo.
+ * - VOLTAR DEVOLVE A ROLAGEM: a pagina mae volta na posicao em que estava
+ *   quando a filha abriu (uma lista longa nao recomeca do topo).
  * - Pendura-se no `sheetHost` do contexto (dentro de `.ow-app`, acima das
  *   abas), fora da aba que rola e anima.
  * - Acessibilidade: `role="dialog"`, `aria-modal`, titulo ligado por id, foco
@@ -43,6 +48,7 @@ export type SheetPage = {
   title: ReactNode;
   lead?: ReactNode;
   tall?: boolean;
+  hero?: ReactNode;
   content: ReactNode;
 };
 
@@ -84,6 +90,14 @@ export function Sheet({
   const open = pages.length > 0;
   // De que lado a pagina nova entra (pilha que cresce: direita; que volta: esquerda).
   const [direction, setDirection] = useState<"fwd" | "bwd" | null>(null);
+  // A rolagem de cada pagina, guardada enquanto a pessoa rola: ao voltar da
+  // filha, a mae reaparece onde estava. A chave corrente so troca no efeito
+  // de layout, DEPOIS da troca de pagina: o evento de rolagem que o navegador
+  // dispara ao encurtar o conteudo cai na pagina nova, nunca apaga a da mae.
+  const scrollByKey = useRef(new Map<string, number>());
+  const scrollKey = useRef<string | null>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -117,8 +131,10 @@ export function Sheet({
       () => {
         setPhase("closed");
         setShown([]);
-        // A proxima abertura sobe de baixo, sem entrar de lado.
+        // A proxima abertura sobe de baixo, sem entrar de lado, e do topo.
         setDirection(null);
+        setScrolled(false);
+        scrollByKey.current.clear();
         const target = returnFocus.current;
         returnFocus.current = null;
         if (target?.isConnected) target.focus({ preventScroll: true });
@@ -138,6 +154,14 @@ export function Sheet({
   const lastDepth = useRef(depth);
   const lastHeight = useRef(0);
   const topKey = top?.key ?? null;
+  const onSheetScroll = () => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    if (scrollKey.current !== null) scrollByKey.current.set(scrollKey.current, sheet.scrollTop);
+    const hero = heroRef.current;
+    const past = hero ? sheet.scrollTop > hero.offsetHeight - 56 : false;
+    setScrolled((current) => (current === past ? current : past));
+  };
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) {
@@ -147,8 +171,10 @@ export function Sheet({
     const before = lastHeight.current;
     const after = sheet.getBoundingClientRect().height;
     if (depth !== lastDepth.current && lastDepth.current > 0 && depth > 0) {
-      setDirection(depth > lastDepth.current ? "fwd" : "bwd");
-      sheet.scrollTop = 0;
+      const growing = depth > lastDepth.current;
+      setDirection(growing ? "fwd" : "bwd");
+      sheet.scrollTop = growing ? 0 : (scrollByKey.current.get(topKey ?? "") ?? 0);
+      setScrolled(Boolean(heroRef.current) && sheet.scrollTop > (heroRef.current?.offsetHeight ?? 0) - 56);
       // O botao que abriu a filha (ou a seta de voltar) saiu da tela com a
       // pagina antiga: sem isto o foco caia no <body>, fora da folha, e o
       // leitor de tela perdia onde estava. A pagina nova pode focar algo dela
@@ -163,6 +189,8 @@ export function Sheet({
     }
     lastDepth.current = depth;
     lastHeight.current = after;
+    scrollKey.current = topKey;
+    if (depth === 0) scrollByKey.current.clear();
   }, [depth, topKey]);
 
   // Esc volta uma pagina; Tab fica preso dentro da folha.
@@ -250,11 +278,19 @@ export function Sheet({
       <div className="ow-scrim" aria-hidden="true" onClick={onClose} />
       <div
         ref={sheetRef}
-        className={top.tall ? "ow-sheet ow-sheet--tall" : "ow-sheet"}
+        className={[
+          "ow-sheet",
+          top.tall ? "ow-sheet--tall" : "",
+          top.hero ? "ow-sheet--hero" : "",
+          top.hero && scrolled ? "ow-sheet--scrolled" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
+        onScroll={onSheetScroll}
       >
         <div
           className="ow-sheet__grab"
@@ -267,7 +303,44 @@ export function Sheet({
           <span className="ow-sheet__handle" />
         </div>
         <div key={top.key} className="ow-sheet__page" data-dir={direction ?? undefined}>
-          <header className={back ? "ow-sheet__head ow-sheet__head--back" : "ow-sheet__head"}>
+          {top.hero ? (
+            <>
+              {/* A foto rolou para fora: a barra fixa traz o fechar de volta ao
+                  alcance (a alca, fixa, fica por cima dela). Para o leitor de
+                  tela o fechar e o de cima da foto: este so existe ao toque. */}
+              <div className="ow-sheet__bar" aria-hidden="true">
+                <button
+                  type="button"
+                  className="ow-round ow-round--ghost"
+                  tabIndex={-1}
+                  aria-label={t("owner.sheet.close")}
+                  onClick={onClose}
+                >
+                  <OwnerIcon name="close" />
+                </button>
+              </div>
+              <div ref={heroRef} className="ow-sheet__hero">
+                {top.hero}
+                <button
+                  type="button"
+                  className="ow-round ow-sheet__onimg"
+                  aria-label={t("owner.sheet.close")}
+                  onClick={onClose}
+                >
+                  <OwnerIcon name="close" />
+                </button>
+              </div>
+            </>
+          ) : null}
+          <header
+            className={[
+              "ow-sheet__head",
+              back ? "ow-sheet__head--back" : "",
+              top.hero ? "ow-sheet__head--hero" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
             {back ? (
               <button
                 type="button"
@@ -282,14 +355,16 @@ export function Sheet({
               <h2 id={titleId}>{top.title}</h2>
               {top.lead ? <p className="ow-sheet__lead">{top.lead}</p> : null}
             </div>
-            <button
-              type="button"
-              className="ow-round ow-round--ghost"
-              aria-label={t("owner.sheet.close")}
-              onClick={onClose}
-            >
-              <OwnerIcon name="close" />
-            </button>
+            {top.hero ? null : (
+              <button
+                type="button"
+                className="ow-round ow-round--ghost"
+                aria-label={t("owner.sheet.close")}
+                onClick={onClose}
+              >
+                <OwnerIcon name="close" />
+              </button>
+            )}
           </header>
           {top.content}
         </div>

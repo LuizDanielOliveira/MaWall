@@ -1,0 +1,1037 @@
+/*
+ * App do dono: o CARDAPIO (aba e folha do produto, que e global). Chega no
+ * pedaco da aba e no da folha; as regras sao as de `owner-ui.css`: so tokens,
+ * prefixo `.ow-`, 48 px, texto que quebra (nunca reticencias), linhas de
+ * altura fixa onde o dado ainda vai chegar, movimento com os tokens da casa.
+ */
+
+/* ---------- aba ---------- */
+
+.ow-menu-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+}
+
+.ow-menu-tab > * {
+  flex: none;
+}
+
+.ow-menu-tab > :nth-child(2) { --ow-i: 1; }
+.ow-menu-tab > :nth-child(3) { --ow-i: 2; }
+
+.ow-menu-note {
+  margin: 0 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+/* ---------- busca ---------- */
+
+.ow-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem 0 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text-muted);
+  transition: border-color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+/* O anel de foco e da pilula inteira, nao do campo dentro dela. */
+.ow-search:focus-within {
+  border-color: var(--ros-border-strong);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.ow-search .ow-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.ow-search input {
+  flex: 1;
+  min-width: 0;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.ow-search input::placeholder {
+  color: var(--ros-text-muted);
+}
+
+.ow-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.ow-app .ow-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ow-search__clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+  animation: ow-menu-pop var(--ros-duration-spring) var(--ros-ease-spring) backwards;
+}
+
+.ow-search__clear .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* ---------- lista ---------- */
+
+.ow-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-6);
+}
+
+.ow-mgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ow-mcat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ow-mcat__title {
+  margin: 0;
+  padding: 0 0.25rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+
+/* A faixa da marca: capa com sombra para o texto, ou superficie lisa. */
+/* Sem capa: a superficie lisa ganha um veu da cor da marca (ou da casa) no topo. */
+.ow-mband {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  min-height: 7.25rem;
+  padding: 0.875rem 1rem;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      color-mix(in srgb, var(--ow-accent, var(--ros-brand)) 22%, transparent),
+      transparent 70%
+    ),
+    var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.ow-mband--cover {
+  border-color: transparent;
+  background-color: var(--ow-hero-shade);
+  background-image:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--ow-hero-shade) 8%, transparent) 20%,
+      color-mix(in srgb, var(--ow-hero-shade) 80%, transparent)
+    ),
+    var(--ow-cover);
+  background-position: center;
+  background-size: cover;
+  color: var(--ow-hero-ink);
+}
+
+.ow-mband__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ow-mband h2 {
+  margin: 0;
+  color: inherit;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.ow-mband p {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-mband--cover p {
+  color: color-mix(in srgb, var(--ow-hero-ink) 90%, transparent);
+}
+
+.ow-mband--cover .ow-logo {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ow-hero-ink) 92%, transparent);
+}
+
+.ow-mband--loading {
+  align-items: flex-end;
+}
+
+.ow-mband--loading .ow-mband__text {
+  gap: 0.5rem;
+}
+
+.ow-mlist {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--ros-space-4);
+  overflow: hidden;
+}
+
+/*
+ * UMA LINHA, ALTURA FIXA: 7 rem para todas. Foto de 88 px; o nome ocupa ate 3
+ * linhas em cima e o preco mora numa faixa de 2 rem embaixo, com espaco para
+ * a chave no canto.
+ */
+.ow-mrow {
+  position: relative;
+  flex: none;
+  height: 7rem;
+  border-top: 1px solid transparent;
+}
+
+.ow-mrow + .ow-mrow {
+  border-top-color: var(--ros-border);
+}
+
+.ow-mrow__open {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ow-mrow--loading .ow-mrow__open {
+  cursor: default;
+}
+
+.ow-mrow__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.ow-mrow__name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  transition: color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-mrow__sub {
+  display: flex;
+  align-items: center;
+  height: 2rem;
+  padding-right: 3.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-mrow--static .ow-mrow__sub {
+  padding-right: 5.25rem;
+}
+
+.ow-mrow__sub--off,
+.ow-mrow__sub--fail {
+  color: var(--ros-danger-strong);
+}
+
+.ow-mrow__sub--fail {
+  font-weight: 500;
+  animation: ow-menu-in var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-mrow__sub--muted {
+  color: var(--ros-text-muted);
+}
+
+.ow-mrow .ow-thumb {
+  transition:
+    filter var(--ros-duration-base) var(--ros-ease-standard),
+    opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-mrow--off .ow-thumb {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.ow-mrow--off .ow-mrow__name {
+  color: var(--ros-text-soft);
+}
+
+.ow-mrow__ctl {
+  position: absolute;
+  right: -0.125rem;
+  bottom: 0.25rem;
+}
+
+.ow-mrow__state {
+  position: absolute;
+  right: 0;
+  bottom: 0.875rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.ow-mrow__state--off {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* Entrada em cascata so na primeira pintura (a busca nao refaz). */
+.ow-menu--intro .ow-mrow,
+.ow-menu--intro .ow-mband {
+  animation: ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
+  animation-delay: calc(var(--ow-i, 0) * var(--ros-stagger));
+}
+
+/* Saiu do filtro: desliza para o lado e a altura fecha. */
+.ow-mrow--leaving {
+  pointer-events: none;
+  animation: ow-menu-leave 320ms var(--ros-ease-exit) forwards;
+}
+
+/* A busca casou num sabor. */
+.ow-mhits {
+  display: grid;
+  padding: 0 var(--ros-space-4);
+}
+
+.ow-mhit {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 1.25rem;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  min-height: 4.75rem;
+  padding: 0.625rem 0;
+  border: 0;
+  border-top: 1px solid transparent;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ow-mhit + .ow-mhit {
+  border-top-color: var(--ros-border);
+}
+
+.ow-mhit > .ow-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--ros-text-muted);
+}
+
+.ow-mhit__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ow-mhit__name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ow-mhit__sub {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-success-strong);
+}
+
+/* ---------- folha do produto ---------- */
+
+.ow-product {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.ow-pdesc {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ros-text-soft);
+  white-space: pre-line;
+}
+
+.ow-pcard {
+  padding: 0 var(--ros-space-4);
+}
+
+.ow-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 4.875rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid transparent;
+}
+
+.ow-prow + .ow-prow {
+  border-top-color: var(--ros-border);
+}
+
+.ow-prow__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ow-prow h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-prow p {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+
+.ow-prow--off h3 {
+  color: var(--ros-text-soft);
+}
+
+.ow-prow--off p,
+.ow-prow .ow-prow__fail {
+  color: var(--ros-danger-strong);
+}
+
+.ow-prow .ow-error--inline p {
+  color: var(--ros-text-soft);
+}
+
+.ow-pprice__value {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-pprice__cur {
+  margin-right: 0.25rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ros-text-muted);
+}
+
+.ow-psec {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ow-psec__title {
+  margin: 0;
+  padding: 0 0.25rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+
+.ow-pfacts {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--ros-space-4);
+}
+
+.ow-pfacts__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.375rem 0;
+  border-top: 1px solid transparent;
+}
+
+.ow-pfacts__row + .ow-pfacts__row {
+  border-top-color: var(--ros-border);
+}
+
+.ow-pfacts dt {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-soft);
+}
+
+.ow-pfacts dd {
+  flex: none;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-pfacts__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 3rem;
+  margin: -0.375rem -0.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ow-pfacts__retry .ow-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.ow-pfine {
+  margin: 0 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+/* Sabores: miniatura, nome inteiro, preco e a chave. */
+.ow-flavors {
+  display: grid;
+  padding: 0 0.75rem 0 var(--ros-space-4);
+}
+
+.ow-flavor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem;
+  align-items: center;
+  min-height: 4.5rem;
+  border-top: 1px solid transparent;
+}
+
+.ow-flavor + .ow-flavor {
+  border-top-color: var(--ros-border);
+}
+
+.ow-flavor__open {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  align-items: center;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.5rem 0.25rem 0.5rem 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+}
+
+button.ow-flavor__open {
+  cursor: pointer;
+}
+
+.ow-flavor__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ow-flavor__name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.ow-flavor__sub {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.ow-flavor__sub--off,
+.ow-flavor__sub--fail {
+  color: var(--ros-danger-strong);
+}
+
+.ow-flavor__price {
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-flavor .ow-thumb {
+  transition:
+    filter var(--ros-duration-base) var(--ros-ease-standard),
+    opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-flavor--off .ow-thumb {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.ow-flavor--off .ow-flavor__name {
+  color: var(--ros-text-soft);
+}
+
+/* O preco que acabou de mudar pisca uma vez. */
+.ow-flash {
+  animation: ow-menu-flash 1200ms var(--ros-ease-standard);
+}
+
+/* A faixa "Preco salvo" desce, o visto pula. */
+.ow-saved {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.25rem;
+  padding: 0.375rem 0.25rem 0.375rem 0.875rem;
+  border-radius: 0.875rem;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  transform-origin: top;
+  animation: ow-menu-drop var(--ros-duration-spring) var(--ros-ease-spring) backwards;
+}
+
+.ow-saved--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.ow-saved--fail {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.ow-saved__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  animation: ow-menu-pop var(--ros-duration-spring) var(--ros-ease-spring) 120ms backwards;
+}
+
+.ow-saved__icon .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 2.4;
+}
+
+.ow-saved__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ow-saved__undo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+  cursor: pointer;
+}
+
+.ow-saved__undo:disabled {
+  cursor: progress;
+  text-decoration: none;
+}
+
+.ow-saved__undo .ow-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* ---------- novo preco ---------- */
+
+.ow-price {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.ow-pdisp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0;
+}
+
+.ow-pdisp__old {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-pdisp__big {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 3.25rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-pdisp__cur {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ros-text-muted);
+}
+
+.ow-pdelta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border);
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard);
+  animation: ow-menu-pop var(--ros-duration-spring) var(--ros-ease-spring) backwards;
+}
+
+.ow-pdelta--up {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.ow-pdelta--down {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.ow-pdelta--alarm {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.ow-psteps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.ow-pstep {
+  min-height: 3rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.ow-pstep:active {
+  transform: scale(0.95);
+  background: var(--ros-brand-soft);
+}
+
+.ow-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.ow-key {
+  display: grid;
+  place-items: center;
+  height: 3rem;
+  padding: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+/* A tecla afunda ao toque. */
+.ow-key:active {
+  transform: scale(0.94);
+  background: var(--ros-brand-soft);
+}
+
+.ow-key--util {
+  border-color: transparent;
+  background: none;
+  color: var(--ros-text-soft);
+}
+
+.ow-key .ow-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.ow-pstep:disabled,
+.ow-key:disabled {
+  cursor: default;
+}
+
+/* Regra, alerta ou falha: o mesmo lugar, a mesma altura (duas linhas). */
+.ow-pnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-height: 2.275rem;
+  margin: 0 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+.ow-pnote .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.0625rem;
+}
+
+.ow-pnote--warn,
+.ow-pnote--fail {
+  font-weight: 600;
+  color: var(--ros-danger-strong);
+  animation: ow-menu-in var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-psave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 var(--ros-space-5);
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-psave:active {
+  transform: scale(0.98);
+}
+
+.ow-psave:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ow-psave[aria-busy="true"] {
+  opacity: 0.8;
+  cursor: progress;
+}
+
+.ow-psave--arm {
+  background: var(--ros-danger-strong);
+  animation: ow-menu-nudge var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-psave--saved,
+.ow-psave--saved:disabled {
+  opacity: 1;
+  background: var(--ros-success-strong);
+  animation: ow-menu-pulse var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-psave > span {
+  animation: ow-menu-in var(--ros-duration-fast) var(--ros-ease-enter) backwards;
+}
+
+.ow-psave .ow-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 2.4;
+  animation: ow-menu-pop var(--ros-duration-spring) var(--ros-ease-spring) backwards;
+}
+
+/* ---------- movimento ---------- */
+
+@keyframes ow-menu-leave {
+  to {
+    height: 0;
+    opacity: 0;
+    transform: translateX(-0.875rem);
+    border-top-color: transparent;
+  }
+}
+
+@keyframes ow-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@keyframes ow-menu-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem) scaleY(0.92);
+  }
+}
+
+@keyframes ow-menu-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes ow-menu-pulse {
+  40% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes ow-menu-nudge {
+  30% {
+    transform: scale(0.97);
+  }
+  60% {
+    transform: scale(1.02);
+  }
+}
+
+@keyframes ow-menu-flash {
+  0%,
+  60% {
+    background: var(--ros-brand-soft);
+  }
+}

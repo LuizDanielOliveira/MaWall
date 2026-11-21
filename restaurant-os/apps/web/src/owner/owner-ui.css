@@ -301,6 +301,109 @@
   color: var(--ros-text-soft);
 }
 
+/*
+ * Folha com FOTO NO TOPO (`SheetPage.hero`): a foto encosta no topo da folha,
+ * de borda a borda, com o fechar por cima; a alca fica sobre a foto. Quando a
+ * foto rola para fora, a barra fixa desce com o fechar (a alca, fixa, por cima).
+ *
+ * Tinta e sombra sobre foto: claras e escuras nos DOIS temas (os tokens da
+ * casa invertem no escuro; sobre uma foto, o texto continua claro).
+ */
+.ow-app {
+  --ow-hero-shade: var(--ros-color-graphite-950);
+  --ow-hero-ink: var(--ros-on-brand);
+}
+
+[data-theme="dark"] .ow-app {
+  --ow-hero-shade: var(--ros-canvas);
+  --ow-hero-ink: var(--ros-text);
+}
+
+.ow-sheet--hero .ow-sheet__grab {
+  z-index: 4;
+  /* A altura da alca (1rem) e o vao da folha: a foto comeca no topo. */
+  margin-bottom: -1.875rem;
+  background: none;
+}
+
+.ow-sheet--hero .ow-sheet__handle {
+  background: var(--ow-hero-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ow-hero-shade) 30%, transparent);
+  transition: background var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-sheet--hero.ow-sheet--scrolled .ow-sheet__handle {
+  background: var(--ros-border-strong);
+  box-shadow: none;
+}
+
+.ow-sheet__bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 3.25rem;
+  margin: 0 calc(-1 * max(var(--ros-space-4), env(safe-area-inset-right, 0px)))
+    calc(-3.25rem - 0.875rem) calc(-1 * max(var(--ros-space-4), env(safe-area-inset-left, 0px)));
+  padding: 0 0.25rem;
+  border-bottom: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-100%);
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-standard),
+    opacity var(--ros-duration-base) var(--ros-ease-standard),
+    visibility 0s linear var(--ros-duration-base);
+}
+
+.ow-sheet--scrolled .ow-sheet__bar {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-enter),
+    opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-sheet__hero {
+  position: relative;
+  height: 13rem;
+  margin: 0 calc(-1 * max(var(--ros-space-4), env(safe-area-inset-right, 0px))) 0
+    calc(-1 * max(var(--ros-space-4), env(safe-area-inset-left, 0px)));
+  overflow: hidden;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--ros-border);
+}
+
+.ow-sheet__hero img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ow-sheet__onimg {
+  position: absolute;
+  top: 0.875rem;
+  right: 0.875rem;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ow-hero-shade) 58%, transparent);
+  box-shadow: none;
+  color: var(--ow-hero-ink);
+}
+
+.ow-sheet__head--hero {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
+}
+
+.ow-sheet__head--hero .ow-sheet__titles {
+  padding-top: 0;
+}
+
 /* ---------- opcoes (lente) ---------- */
 
 .ow-options {

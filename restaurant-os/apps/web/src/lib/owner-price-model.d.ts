@@ -1,0 +1,35 @@
+export const OWNER_PRICE_MAX_CENTS: number;
+export const OWNER_PRICE_BIG_PERCENT: number;
+
+export type OwnerPriceKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "00" | "0" | "del";
+export const OWNER_PRICE_KEYS: readonly OwnerPriceKey[];
+
+export type OwnerPriceShortcut = "minus1" | "plus1" | "plus5" | "plus10";
+export const OWNER_PRICE_SHORTCUTS: readonly OwnerPriceShortcut[];
+
+export type OwnerPriceState = { cents: number; fresh: boolean; armed: boolean };
+
+export function priceStart(currentCents: number): OwnerPriceState;
+export function pressKey(state: OwnerPriceState, key: string): OwnerPriceState;
+export function applyShortcut(state: Pick<OwnerPriceState, "cents">, shortcut: OwnerPriceShortcut): OwnerPriceState;
+
+export type OwnerPriceDelta = {
+  diffCents: number;
+  direction: "up" | "down" | "same";
+  ratio: number | null;
+  big: boolean;
+};
+export function priceDelta(oldCents: number, newCents: number): OwnerPriceDelta;
+export function canSavePrice(oldCents: number, newCents: number): boolean;
+export function pressSave(
+  state: OwnerPriceState,
+  oldCents: number,
+): { action: "none" | "arm" | "save"; state: OwnerPriceState };
+export function formatPercent(ratio: number | null, locale: string): string | null;
+export function undoDecision(input: {
+  savedCents: number;
+  currentCents: number | null | undefined;
+}): "undo" | "changed" | "unknown";
+
+export type OwnerWriteFailure = "forbidden" | "conflict" | "invalid" | "missing" | "network" | "server";
+export function writeFailure(status: number): OwnerWriteFailure;
