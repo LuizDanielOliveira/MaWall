@@ -389,6 +389,11 @@ const readReports = (page) =>
       eyebrow: text(document.querySelector(".ow-rp-eyebrow")),
       hero: text(document.querySelector(".ow-rp-big .ow-money--big > .ow-sr")),
       heroRetry: Boolean(document.querySelector(".ow-rp-big .ow-btn-soft")),
+      heroView: document.querySelector(".ow-rp-hero")?.dataset.owView ?? null,
+      heroBox: (() => {
+        const el = document.querySelector(".ow-rp-hero");
+        return el ? Math.round(el.getBoundingClientRect().height) : 0;
+      })(),
       delta: text(document.querySelector(".ow-rp-delta")),
       deltaTone: ["up", "down", "flat"].find((tone) => document.querySelector(`.ow-rp-delta--${tone}`)) ?? null,
       deltaColor: (() => {
@@ -439,6 +444,7 @@ const readReports = (page) =>
         : [],
       bestEmpty: text(best?.querySelector(".ow-empty p")),
       bestRetry: Boolean(best?.querySelector(".ow-btn-soft")),
+      bestStale: Boolean(best?.querySelector(".ow-rp-stale, .ow-rp-best__row--loading")),
       bestNote: text(best?.querySelector(".ow-rp-fine")),
       pay: pay
         ? q(".ow-bar-row:not(.ow-rp-bar-loading)", pay).map((row) => ({
@@ -766,12 +772,108 @@ export async function flow(page, h) {
     await page.locator(".ow-rp .ow-seg__btn", { hasText: "30 dias" }).click();
     await page.waitForTimeout(500);
     const mid = await readReports(page);
-    h.check("o grafico anterior fica na tela", mid.chartState === "bars" && mid.cols === 7 && mid.hero !== null, `${mid.chartState} ${mid.cols}`);
+    h.check("o grafico anterior fica APAGADO (atualizando)", mid.chartState === "updating" && mid.cols === 7, `${mid.chartState} ${mid.cols}`);
+    h.check("cabecalho sem o total de 7 dias como se fosse de 30", mid.hero === null && mid.heroView === "updating" && mid.eyebrow === "Vendido nos últimos 30 dias", `${mid.hero} ${mid.heroView} ${mid.eyebrow}`);
+    h.check("sem a frase do periodo anterior", mid.delta === null, String(mid.delta));
+    h.check("celulas sem o numero de 7 dias", mid.sales.every((c) => !/[0-9]/.test(c.value ?? "")), JSON.stringify(mid.sales));
+    h.check("cabecalho sem pulo na troca", Math.abs(mid.heroBox - a.heroBox) <= 1, `${a.heroBox} -> ${mid.heroBox}`);
     h.check("sem pulo na troca", Math.abs((mid.sections.chart?.top ?? 0) - (a.sections.chart?.top ?? 0)) <= 1 && Math.abs((mid.sections.chart?.height ?? 0) - (a.sections.chart?.height ?? 0)) <= 1);
     await page.waitForTimeout(3200);
     const end = await readReports(page);
     h.check("o novo chega", end.cols === 30, String(end.cols));
+    h.check("o total novo chega com a frase nova", norm(end.hero) === norm(brl(paceFor("30d", null).current.totalCents)) && deltaOk(end, "30d"), `${end.hero} ${end.delta}`);
   });
+
+  /* ---------- troca de periodo com a leitura nova falhando ---------- */
+  await forgetPeriod(page);
+  let monthFails = true;
+  const failMonth = (make) => (url) => {
+    const month = url.searchParams.get("period") === "30d" || url.searchParams.get("from") === shift(TODAY, -29);
+    return month && monthFails ? h.reply({ status: 500, body: { message: "falha simulada" } }) : make(url);
+  };
+  await h.open({
+    name: "troca-com-erro",
+    url: URL_REPORTS,
+    fixtures: {
+      "/api/reports/sales-pace": failMonth((url) => paceFor(url.searchParams.get("period"), url.searchParams.get("brandId"))),
+      "/api/reports/channels": failMonth((url) => channelsFor(url)),
+    },
+  });
+  await h.step("30 dias falha", async () => {
+    await page.locator(".ow-rp .ow-seg__btn", { hasText: "30 dias" }).click();
+    await page.waitForSelector(".ow-rp-big .ow-btn-soft", { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(400);
+    s = await readReports(page);
+    h.check("erro com Tentar de novo no cabecalho", s.heroRetry && s.hero === null && s.heroView === "error", `${s.heroRetry} ${s.hero} ${s.heroView}`);
+    h.check("nunca o total nem a frase de 7 dias", s.delta === null && s.hero === null, String(s.delta));
+    h.check("celulas de venda viram Tentar de novo", s.sales.every((c) => c.retry), JSON.stringify(s.sales));
+    h.check("grafico com erro, nao as barras de 7 dias", s.chartState === "error", String(s.chartState));
+  });
+  await h.shot("14-troca-com-erro");
+  await h.step("tentar de novo traz o total certo", async () => {
+    monthFails = false;
+    await page.locator(".ow-rp-big .ow-btn-soft").click();
+    await page.waitForSelector(".ow-rp-big .ow-money--big", { timeout: 10_000 }).catch(() => undefined);
+    await page.waitForTimeout(1500);
+    s = await readReports(page);
+    h.check("total de 30 dias depois de tentar de novo", norm(s.hero) === norm(brl(paceFor("30d", null).current.totalCents)), String(s.hero));
+    h.check("frase de 30 dias", deltaOk(s, "30d"), `${s.delta} ${s.deltaTone}`);
+    h.check("grafico de 30 dias", s.cols === 30, String(s.cols));
+  });
+
+  /* ---------- troca de marca: atrasada e depois com erro ---------- */
+  await forgetPeriod(page);
+  let domFails = true;
+  const byBrand = (make) => (url) => {
+    const brand = url.searchParams.get("brandId");
+    if (brand === "b-sab") return h.reply({ body: make(url), delayMs: 2600 });
+    if (brand === "b-dom" && domFails) return h.reply({ status: 500, body: { message: "falha simulada" } });
+    return make(url);
+  };
+  await h.open({
+    name: "troca-de-marca",
+    url: URL_REPORTS,
+    fixtures: {
+      "/api/reports/sales-pace": byBrand((url) => paceFor(url.searchParams.get("period"), url.searchParams.get("brandId"))),
+      "/api/reports/channels": byBrand((url) => channelsFor(url)),
+      "/api/reports/products": byBrand((url) => productsFor(url)),
+    },
+  });
+  const pickBrand = async (name) => {
+    await page.locator("button.ow-lens").click();
+    await page.waitForSelector(".ow-sheet-layer[data-phase=open]");
+    await page.locator(".ow-option", { hasText: name }).click();
+  };
+  await h.step("marca nova atrasada", async () => {
+    const before = await readReports(page);
+    await pickBrand("Sabor que Vicia");
+    await page.waitForTimeout(900);
+    s = await readReports(page);
+    h.check("lente ja na marca nova", s.lens === "Sabor que Vicia", s.lens);
+    h.check("cabecalho sem o total de todas as marcas", s.hero === null && s.heroView === "updating", `${s.hero} ${s.heroView}`);
+    h.check("sem a frase de todas as marcas", s.delta === null, String(s.delta));
+    h.check("celulas sem o numero de todas as marcas", s.sales.every((c) => !/[0-9]/.test(c.value ?? "")), JSON.stringify(s.sales));
+    h.check("mais vendidos apagados enquanto atualiza", s.bestStale === true, String(s.bestStale));
+    h.check("cabecalho sem pulo", Math.abs(s.heroBox - before.heroBox) <= 1, `${before.heroBox} -> ${s.heroBox}`);
+    await page.waitForTimeout(3000);
+    s = await readReports(page);
+    h.check("chega o total da marca", norm(s.hero) === norm(brl(paceFor("7d", "b-sab").current.totalCents)) && deltaOk(s, "7d", "b-sab"), `${s.hero} ${s.delta}`);
+  });
+  await h.step("marca nova com erro", async () => {
+    await pickBrand("Dom Vitório");
+    await page.waitForSelector(".ow-rp-big .ow-btn-soft", { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(400);
+    s = await readReports(page);
+    h.check("erro no cabecalho, nunca o total da Sabor", s.heroRetry && s.hero === null && s.delta === null, `${s.heroRetry} ${s.hero} ${s.delta}`);
+    h.check("mais vendidos com erro, nao a lista da Sabor", s.bestRetry && s.best.length === 0, `${s.bestRetry} ${s.best.length}`);
+    domFails = false;
+    await page.locator(".ow-rp-big .ow-btn-soft").click();
+    await page.waitForSelector(".ow-rp-big .ow-money--big", { timeout: 10_000 }).catch(() => undefined);
+    await page.waitForTimeout(1500);
+    s = await readReports(page);
+    h.check("tentar de novo traz o total da Dom Vitorio", norm(s.hero) === norm(brl(paceFor("7d", "b-dom").current.totalCents)) && deltaOk(s, "7d", "b-dom"), `${s.hero} ${s.delta}`);
+  });
+  await h.shot("15-troca-de-marca");
 
   /* ---------- hoje ainda sem venda (00:47 do sabado, real numa pizzaria) ---------- */
   setClock(LATE_AT);

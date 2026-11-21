@@ -70,7 +70,7 @@ function resolvedAlerts() {
 /** Um mundo novo por cenario: assumir muda o que a proxima leitura devolve. */
 function makeWorld(h, { ack = "ok", active = activeAlerts(), resolved = resolvedAlerts(), push = {}, brands = BRANDS } = {}) {
   const devices = push.registered ? [{ endpoint: ENDPOINT, deviceLabel: "Android", lastSuccessAt: null, createdAt: ago(60) }] : [];
-  const world = { active, resolved, devices, ack, acks: 0 };
+  const world = { active, resolved, devices, ack, acks: 0, devicesFail: Boolean(push.devicesFail), devicesReads: 0 };
   const contextOf = (item) => ({
     alert: item,
     conditionActive: item.status !== "RESOLVED",
@@ -96,7 +96,10 @@ function makeWorld(h, { ack = "ok", active = activeAlerts(), resolved = resolved
     "/api/operational-alerts/summary": () => ({ totalOpen: world.active.length, totalCritical: 0, totalWarning: 0, byModule: {}, bySeverity: {} }),
     "/api/operational-alerts/assignable-users": [{ id: "u1", name: "Luiz Daniel" }, { id: "u2", name: "Bruna Carvalho" }],
     "/api/alerts/push/public-key": push.unconfigured ? { configured: false, publicKey: null } : { configured: true, publicKey: VAPID },
-    "/api/alerts/push/devices": () => ({ devices: world.devices }),
+    "/api/alerts/push/devices": () => {
+      world.devicesReads += 1;
+      return world.devicesFail ? h.reply({ status: 500, body: { message: "erro interno" } }) : { devices: world.devices };
+    },
     "/api/alerts/push/subscribe": () => {
       world.devices = [{ endpoint: ENDPOINT, deviceLabel: "Android", lastSuccessAt: null, createdAt: new Date().toISOString() }];
       return { subscribed: true };
@@ -811,6 +814,47 @@ export async function flow(page, h) {
   await pushCase("push-sem-config", push({}), { unconfigured: true }, { state: "unconfigured", text: "O envio de avisos ainda não está ligado nesta conta." });
   await pushCase("push-ligado", push({ permission: "granted", subscribed: true }), { registered: true }, { state: "on", text: "Ligado neste aparelho.", toggle: true });
   await pushCase("push-so-no-navegador", push({ permission: "granted", subscribed: true }), { registered: false }, { state: "off", text: "Desligado neste aparelho.", toggle: true });
+
+  /* ---------- lista de aparelhos sem resposta: nunca "Ligado" ---------- */
+  world = makeWorld(h, { push: { registered: true, devicesFail: true } });
+  await h.open({ name: "push-lista-500", fixtures: world.fixtures, storage: push({ permission: "granted", subscribed: true }), url: "/dono?aviso=todos" });
+  await h.step("devices com 500", async () => {
+    s = await readSheet(page);
+    h.check("leu a lista e ela falhou", world.devicesReads >= 1, String(world.devicesReads));
+    h.check("nao diz Ligado (nem Desligado): nao deu para conferir", s.pushState === "check-failed" && s.pushText === "Não deu para conferir agora.", `${s.pushState} | ${s.pushText}`);
+    h.check("sem chave, com Tentar de novo no lugar", s.switch === null && s.pushRetry === true, `${JSON.stringify(s.switch)} ${s.pushRetry}`);
+  });
+  await h.shot("15b-push-lista-500");
+  await h.step("Tentar de novo com o servidor de volta", async () => {
+    world.devicesFail = false;
+    await page.locator(".ow-push .ow-btn-soft").click();
+    await page.waitForSelector('.ow-push[data-ow-push="on"]', { timeout: 5000 }).catch(() => undefined);
+    s = await readSheet(page);
+    h.check("agora sim: Ligado neste aparelho", s.pushState === "on" && s.pushText === "Ligado neste aparelho." && s.switch?.checked === "true", `${s.pushState} | ${s.pushText}`);
+  });
+
+  /* ---------- ligado pelo painel: o destino do toque passa a ser o app do dono ---------- */
+  // Cache do contexto sobrevive entre cenarios: apaga o destino antes de abrir.
+  await page.evaluate(async () => {
+    const cache = await caches.open("mawall-preferencias");
+    await cache.delete("/__push-destino");
+  });
+  world = makeWorld(h, { push: { registered: true } });
+  const sentBefore = sent.length;
+  await h.open({ name: "push-ligado-pelo-painel", fixtures: world.fixtures, storage: push({ permission: "granted", subscribed: true }), url: "/dono" });
+  await h.step("aparelho ja inscrito, sem destino gravado", async () => {
+    const before = await cacheDestination(page);
+    await page.locator(".ow-bell").click();
+    await waitPhase(page, "open");
+    await page.waitForSelector('.ow-push[data-ow-push="on"]', { timeout: 5000 }).catch(() => undefined);
+    await page.waitForTimeout(300);
+    s = await readSheet(page);
+    const after = await cacheDestination(page);
+    h.check("conferido como ligado", s.pushState === "on", s.pushState);
+    h.check("antes de abrir os avisos nao havia destino", before === null, String(before));
+    h.check("destino gravado para o app do dono", after === "/dono", `antes=${before} depois=${after}`);
+    h.check("nao pediu permissao nem reinscreveu", (await page.evaluate(() => window.__owPush?.requested ?? 0)) === 0 && !sent.slice(sentBefore).some((item) => item.path === "/api/alerts/push/subscribe"), sent.slice(sentBefore).map((i) => i.path).join(" "));
+  });
 
   /* ================= F6: "iFood da <marca> fechou" ================= */
   const noStores = all.filter((permission) => permission !== "settings.view" && permission !== "settings.manage");

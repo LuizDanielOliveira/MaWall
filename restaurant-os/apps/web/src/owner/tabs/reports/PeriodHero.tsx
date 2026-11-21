@@ -33,21 +33,32 @@ export function PeriodHero({
   period,
   pace,
   channels,
-}: { period: OwnerReportPeriod } & Pick<ReportsData, "pace" | "channels">) {
+  views,
+}: { period: OwnerReportPeriod } & Pick<ReportsData, "pace" | "channels" | "views">) {
   const { t } = useTranslation();
   const { region } = useOwner();
-  const paceData = pace.data;
-  const paceGone = !paceData && pace.isError;
-  const report = channels.data;
-  // As duas leituras usam a MESMA regra de venda e fecham no centavo: quem
-  // chegar primeiro mostra o numero.
+  // So o dado DESTA leitura vale (`blockView`): ao trocar de periodo ou de
+  // marca, o placeholder (o periodo anterior) nunca aparece como atual.
+  const paceData = views.pace === "ready" ? pace.data : undefined;
+  const report = views.channels === "ready" ? channels.data : undefined;
+  // As duas leituras usam a MESMA regra de venda e fecham no centavo: a que
+  // estiver pronta mostra o numero.
   const total = paceData ? paceData.current.totalCents : report ? report.totals.revenueCents : null;
-  const failed = total === null && paceGone && channels.isError && !report;
+  // Sem numero proprio e com as duas leituras falhadas: erro no lugar. Uma
+  // ainda correndo: o traco que pulsa (atualizando), nunca o numero antigo.
+  const failed = total === null && views.pace === "error" && views.channels === "error";
+  const updating = total === null && !failed && (views.pace === "updating" || views.channels === "updating");
 
   let eyebrow: string;
   if (period === "today") {
-    const at = paceData ? Date.parse(paceData.asOf) : report ? channels.dataUpdatedAt : NaN;
-    eyebrow = Number.isFinite(at)
+    // A hora so de dado proprio: `dataUpdatedAt` 0 (chave nova, placeholder)
+    // daria a hora local do instante zero.
+    const at = paceData
+      ? Date.parse(paceData.asOf)
+      : report && channels.dataUpdatedAt > 0
+        ? channels.dataUpdatedAt
+        : NaN;
+    eyebrow = Number.isFinite(at) && at > 0
       ? t("owner.reports.hero.today", { time: branchClock(at, region) })
       : t("owner.reports.hero.todayWaiting");
   } else {
@@ -67,7 +78,12 @@ export function PeriodHero({
       : t("owner.reports.hero.none");
 
   return (
-    <section className="ow-rp-hero ow-in" aria-labelledby="ow-rp-eyebrow">
+    <section
+      className="ow-rp-hero ow-in"
+      aria-labelledby="ow-rp-eyebrow"
+      aria-busy={updating || undefined}
+      data-ow-view={failed ? "error" : total !== null ? "ready" : updating ? "updating" : "loading"}
+    >
       <p className="ow-rp-eyebrow" id="ow-rp-eyebrow">
         {eyebrow}
       </p>

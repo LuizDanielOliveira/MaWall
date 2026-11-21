@@ -289,6 +289,15 @@ const readToday = (page) =>
       bell: document.querySelector(".ow-bell")?.getAttribute("aria-label") ?? null,
       badge: text(document.querySelector(".ow-badge")),
       eyebrow: text(document.querySelector(".ow-eyebrow")),
+      liveOn: Boolean(document.querySelector(".ow-live:not(.ow-live--off)")),
+      stale: {
+        big: Boolean(document.querySelector(".ow-big.ow-stale")),
+        cells: q(".ow-stat .ow-stale").length,
+        hot: Boolean(document.querySelector(".ow-hot-card.ow-stale")),
+        where: Boolean(document.querySelector('[aria-labelledby="ow-where-title"] .ow-bars.ow-stale')),
+        any: q(".ow-stale").length,
+      },
+      hotRetry: Boolean(document.querySelector(".ow-hot-card .ow-btn-soft")),
       hero: text(document.querySelector(".ow-big .ow-money--big > .ow-sr")),
       heroRetry: Boolean(document.querySelector(".ow-big .ow-btn-soft")),
       reserved: text(document.querySelector(".ow-reserved p")),
@@ -835,6 +844,113 @@ export async function flow(page, h) {
     checkCoherent(h, s);
     h.check("a curva volta", s.pace.state === "ready" && s.pace.delta === paceSentence(paceFor(new URL("http://x/api/reports/sales-pace?period=today"))).text, `${s.pace.state} ${s.pace.delta}`);
     checkCurve(h, s);
+  });
+
+  /* ---------- troca de marca: dado da marca anterior nunca passa por atual ---------- */
+  // Onde um texto aparece FORA de um bloco esmaecido (`.ow-stale`) ou da folha:
+  // e o que a pessoa leria como atual.
+  const shownAsCurrent = (needles) =>
+    page.evaluate((list) => {
+      const out = [];
+      const walker = document.createTreeWalker(document.querySelector(".ow-view") ?? document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const value = node.textContent.replace(/\s+/g, " ").trim();
+        if (!value) continue;
+        const element = node.parentElement;
+        if (element.closest(".ow-stale, .ow-odo__col, .ow-sheet-layer")) continue;
+        for (const needle of list) if (value.includes(needle)) out.push(`${needle} em ${element.className || element.tagName}`);
+      }
+      return out;
+    }, needles);
+  const allTotal = norm(brl(totalFor(ALL_KEYS))).replace(/^R\$ /, "");
+  const allTicket = norm(brl(Math.round(totalFor(ALL_KEYS) / 87))).replace(/^R\$ /, "");
+  const pickBrand = async (name) => {
+    await page.locator("button.ow-lens").click();
+    await page.waitForSelector(".ow-sheet-layer[data-phase=open]");
+    await page.locator(".ow-option", { hasText: name }).click();
+  };
+
+  // (a) Resposta da marca nova atrasada.
+  let sabSlow = true;
+  const late = (build) => async (url) =>
+    url.searchParams.get("brandId") === "b-sab" && sabSlow ? h.reply({ body: build(url), delayMs: 7000 }) : build(url);
+  await h.open({
+    name: "troca-lenta",
+    fixtures: {
+      "/api/reports/channels": late((url) => channelsFor(url)),
+      "/api/reports/products": late((url) => productSalesFor(url)),
+      "/api/reports/sales-pace": late((url) => paceFor(url)),
+      "/api/orders/summary": late((url) => summaryFor(url)),
+    },
+  });
+  await h.step("trocou para Sabor e espera", async () => {
+    await pickBrand("Sabor que Vicia");
+    await page.waitForTimeout(900);
+    s = await readToday(page);
+    await h.shot("14-atualizando");
+    h.check("a lente ja diz a marca nova", s.lens === "Sabor que Vicia", s.lens);
+    h.check("topo diz Atualizando, sem ponto ao vivo", s.eyebrow === "Atualizando…" && !s.liveOn, `${s.eyebrow} live=${s.liveOn}`);
+    h.check("hora do topo nunca inventada", !/\d\d:\d\d/.test(s.eyebrow ?? ""), s.eyebrow);
+    h.check("numero grande da marca anterior esmaecido", s.stale.big, JSON.stringify(s.stale));
+    h.check("as tres celulas esmaecidas", s.stale.cells === 3, JSON.stringify(s.stale));
+    h.check("mais pedidos esmaecido", s.stale.hot, JSON.stringify(s.stale));
+    h.check("onde vendeu esmaecido", s.stale.where, JSON.stringify(s.stale));
+    h.check("ritmo esmaecido", s.pace.state === "updating", s.pace.state);
+    const leaks = await shownAsCurrent([allTotal, allTicket]);
+    h.check("nenhum numero de Todas como atual", leaks.length === 0, leaks.join("; "));
+    const box = await page.locator(".ow-big").evaluate((el) => getComputedStyle(el).opacity);
+    h.check("esmaecido de verdade (opacidade)", Number(box) < 0.6, box);
+  });
+  await h.step("a marca nova chegou", async () => {
+    await page.waitForFunction(() => !document.querySelector(".ow-stale"), null, { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(900);
+    s = await readToday(page);
+    h.check("numero da Sabor, sem esmaecer", norm(s.hero) === norm(brl(totalFor(["b-sab"]))) && s.stale.any === 0, `${s.hero} stale=${s.stale.any}`);
+    h.check("topo com a hora de verdade e ao vivo", s.eyebrow === "Vendido hoje até 20:14" && s.liveOn, `${s.eyebrow} live=${s.liveOn}`);
+    h.check("ritmo da Sabor pronto", s.pace.state === "ready", s.pace.state);
+    checkCoherent(h, s, "&brandId=b-sab");
+  });
+  sabSlow = false;
+
+  // (b) Leitura nova com 500: erro com "Tentar de novo", nunca o numero de Todas.
+  let sabFail = true;
+  const failing = (build) => async (url) =>
+    url.searchParams.get("brandId") === "b-sab" && sabFail ? h.reply({ status: 500, body: { message: "falha simulada" } }) : build(url);
+  await h.open({
+    name: "troca-erro",
+    fixtures: {
+      "/api/reports/channels": failing((url) => channelsFor(url)),
+      "/api/reports/products": failing((url) => productSalesFor(url)),
+      "/api/reports/sales-pace": failing((url) => paceFor(url)),
+    },
+  });
+  await h.step("trocou para Sabor e falhou", async () => {
+    await pickBrand("Sabor que Vicia");
+    await page.waitForSelector(".ow-big .ow-btn-soft", { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForSelector("[data-ow-pace=error]", { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(600);
+    s = await readToday(page);
+    h.check("Tentar de novo no lugar do numero grande", s.heroRetry && s.hero === null, `${s.hero}`);
+    h.check("celulas de venda viram tentar de novo", s.cells[0]?.retry && s.cells[1]?.retry, JSON.stringify(s.cells));
+    h.check("mais pedidos e onde vendeu com tentar de novo", s.hotRetry && s.whereRetry);
+    h.check("ritmo com tentar de novo", s.pace.state === "error" && s.pace.retry, s.pace.state);
+    h.check("topo sem hora e sem ao vivo", s.eyebrow === "Vendido hoje" && !s.liveOn, s.eyebrow);
+    const leaks = await shownAsCurrent([allTotal, allTicket]);
+    h.check("nenhum numero de Todas na tela", leaks.length === 0 && s.stale.any === 0, leaks.join("; "));
+  });
+  await h.shot("15-troca-erro");
+  await h.step("servidor voltou e tocou em Tentar de novo", async () => {
+    sabFail = false;
+    await page.locator(".ow-big .ow-btn-soft").click();
+    await page.locator("[data-ow-pace=error] .ow-btn-soft").click();
+    await page.locator(".ow-hot-card .ow-btn-soft").click();
+    await page.waitForSelector(".ow-big .ow-money--big", { timeout: 10_000 }).catch(() => undefined);
+    await page.waitForSelector("[data-ow-pace=ready]", { timeout: 10_000 }).catch(() => undefined);
+    await page.waitForTimeout(1200);
+    s = await readToday(page);
+    h.check("numero certo da Sabor", norm(s.hero) === norm(brl(totalFor(["b-sab"]))), s.hero);
+    h.check("topo com a hora de verdade", s.eyebrow === "Vendido hoje até 20:14", s.eyebrow);
+    checkCoherent(h, s, "&brandId=b-sab");
   });
 
   /* ---------- carregando: nada pula quando o dado chega ---------- */

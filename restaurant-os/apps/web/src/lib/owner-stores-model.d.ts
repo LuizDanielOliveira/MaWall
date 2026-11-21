@@ -195,3 +195,33 @@ export function reopenDoneKey(
   stores: readonly OwnerStore[],
 ): "owner.stores.sheet.done.reopened" | "owner.stores.sheet.done.pauseRemoved";
 export function storeReason(store: OwnerStore | null | undefined): string | null;
+
+export const OWNER_PAUSE_OVERRIDE_SLACK_MS: number;
+
+export type OwnerStorePlan = {
+  action: "pause" | "reopen";
+  target: OwnerStoreTarget;
+  minutes: number;
+  nowMs: number;
+  steps: OwnerStoreStep[];
+  expected: OwnerStoreExpectation[];
+  /** O indice do primeiro passo que ainda nao deu certo. */
+  next: number;
+  outcome: OwnerStoreOutcome;
+};
+export function intentPlan(input: {
+  action: "pause" | "reopen";
+  target: OwnerStoreTarget;
+  minutes?: number;
+  stores: readonly OwnerStore[];
+  permissions: OwnerStoresPermissions;
+  branchPausedUntil?: string | null;
+  nowMs: number;
+}): OwnerStorePlan;
+export function planRemaining(plan: OwnerStorePlan): { step: OwnerStoreStep; index: number }[];
+export function planAfterFailure(
+  plan: OwnerStorePlan,
+  index: number,
+  outcomeSoFar?: OwnerStoreOutcome | null,
+): OwnerStorePlan;
+export function planAfterSuccess(plan: OwnerStorePlan, outcome: OwnerStoreOutcome): OwnerStorePlan;

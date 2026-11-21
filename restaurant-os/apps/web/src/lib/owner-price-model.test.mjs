@@ -3,9 +3,11 @@ import test from "node:test";
 
 import {
   OWNER_PRICE_KEYS,
+  OWNER_PRICE_CONFIRM_MS,
   OWNER_PRICE_MAX_CENTS,
   applyShortcut,
   canSavePrice,
+  confirmWaitMs,
   formatPercent,
   pressKey,
   pressSave,
@@ -105,23 +107,55 @@ test("salvar bloqueado sem mudanca, com zero e acima do teto", () => {
 
 test("dois toques na mudanca grande: arma, qualquer tecla desarma, o segundo toque salva", () => {
   let state = type(priceStart(3990), ["5", "5"]);
-  const first = pressSave(state, 3990);
-  assert.ok(first.action === "arm" && first.state.armed === true);
+  const first = pressSave(state, 3990, 1000);
+  assert.ok(first.action === "arm" && first.state.armed === true && first.state.armedAt === 1000);
   // Uma tecla depois de armar: desarma (a confirmacao era para o valor anterior).
   const touched = pressKey(first.state, "0");
   assert.ok(touched.armed === false && touched.cents === 550);
-  const again = pressSave(touched, 3990);
+  const again = pressSave(touched, 3990, 5000);
   assert.ok(again.action === "arm", "o valor novo precisa de novo dos dois toques");
   // Atalho tambem desarma.
   assert.ok(applyShortcut(again.state, "plus1").armed === false);
-  // Armado e sem mexer: o segundo toque salva.
+  // Armado, sem mexer e passado o tempo: o segundo toque salva.
   state = again.state;
-  assert.ok(pressSave(state, 3990).action === "save");
+  assert.ok(pressSave(state, 3990, 5000 + OWNER_PRICE_CONFIRM_MS).action === "save");
+});
+
+test("toque DUPLO na mudanca grande nao salva: antes do tempo minimo o segundo toque espera (pega a trava dos 30% furada)", () => {
+  const typed = type(priceStart(5900), ["5", "9", "0"]); // R$ 59,00 -> R$ 5,90
+  const armed = pressSave(typed, 5900, 10_000);
+  assert.ok(armed.action === "arm");
+  for (const gap of [0, 16, 120, OWNER_PRICE_CONFIRM_MS - 1]) {
+    const second = pressSave(armed.state, 5900, 10_000 + gap);
+    assert.ok(second.action === "wait" && second.state.armed === true, `${gap} ms: ${second.action}`);
+    assert.ok(confirmWaitMs(armed.state, 10_000 + gap) === OWNER_PRICE_CONFIRM_MS - gap);
+  }
+  // Esperar NAO reinicia o relogio: depois do tempo, salva.
+  assert.ok(pressSave(armed.state, 5900, 10_000 + OWNER_PRICE_CONFIRM_MS).action === "save");
+  assert.ok(confirmWaitMs(armed.state, 10_000 + OWNER_PRICE_CONFIRM_MS) === 0);
+});
+
+test("trava dos 30%: mudar o valor depois de armar desarma, e armado sem hora nunca salva direto", () => {
+  const armed = pressSave(type(priceStart(5900), ["5", "9", "0"]), 5900, 0);
+  const changed = pressKey(armed.state, "del");
+  assert.ok(changed.armed === false && pressSave(changed, 5900, 99_999).action === "arm");
+  assert.ok(applyShortcut(armed.state, "minus1").armed === false);
+  // Estado armado sem `armedAt` (ou sem relogio): arma de novo, nao salva.
+  assert.ok(pressSave({ cents: 590, fresh: false, armed: true }, 5900, 99_999).action === "arm");
+  assert.ok(pressSave(armed.state, 5900, undefined).action === "arm");
+  // Mudanca pequena continua salvando no primeiro toque, com qualquer relogio.
+  assert.ok(pressSave(type(priceStart(5900), ["6", "1", "9", "0"]), 5900, 0).action === "save");
 });
 
 test("mudanca pequena salva no primeiro toque (sem confirmacao a toa)", () => {
   const state = type(priceStart(4790), ["4", "9", "9", "0"]);
-  assert.ok(pressSave(state, 4790).action === "save");
+  assert.ok(pressSave(state, 4790, 0).action === "save");
+});
+
+test("desfazer pelo jeito antigo: servidor ja no preco ANTIGO e 'feito', nao 'outra pessoa mudou' (pega resposta perdida na rede)", () => {
+  assert.ok(undoDecision({ savedCents: 3490, oldCents: 3200, currentCents: 3200 }) === "done");
+  assert.ok(undoDecision({ savedCents: 3490, oldCents: 3200, currentCents: 3490 }) === "undo");
+  assert.ok(undoDecision({ savedCents: 3490, oldCents: 3200, currentCents: 3790 }) === "changed");
 });
 
 test("desfazer: so desfaz se o servidor ainda tem o preco salvo; mudou no meio, nao desfaz", () => {
@@ -159,12 +193,28 @@ test("Desfazer seguro: 409 generico ou PRICE_CHANGED sem preco NAO vira 'mudou p
   assert.ok(textPrice.kind === "failed", JSON.stringify(textPrice));
 });
 
-test("Desfazer seguro: 400 do servidor ANTIGO volta ao caminho antigo; o 400 do servidor novo nao (pega laco de tentativa)", () => {
-  // forbidNonWhitelisted: "property expectedPriceCents should not exist".
+test("Desfazer seguro: SO o 400 que recusa o campo e servidor antigo (lista ou texto)", () => {
+  // O ValidationPipe global (forbidNonWhitelisted) responde com lista.
   assert.ok(undoRefusal(400, { message: ["property expectedPriceCents should not exist"], error: "Bad Request", statusCode: 400 }).kind === "legacy");
-  assert.ok(undoRefusal(400, null).kind === "legacy");
-  const fresh = undoRefusal(400, { code: "EXPECTED_PRICE_WITHOUT_PRICE", message: "Informe o preço novo" });
-  assert.ok(fresh.kind === "failed" && fresh.reason === "invalid", JSON.stringify(fresh));
+  // Junto com outro erro de validacao, na lista.
+  assert.ok(undoRefusal(400, { message: ["priceCents must be an integer number", "property expectedPriceCents should not exist"] }).kind === "legacy");
+  // Montado como texto.
+  assert.ok(undoRefusal(400, { message: "property expectedPriceCents should not exist" }).kind === "legacy");
+});
+
+test("Desfazer seguro: qualquer OUTRO 400 e falha comum e nao troca de caminho (pega o Desfazer seguro desligado por um erro qualquer)", () => {
+  for (const payload of [
+    null,
+    {},
+    { message: "priceCents must not be greater than 100000000" },
+    { message: ["priceCents must be a positive number"], error: "Bad Request", statusCode: 400 },
+    { code: "EXPECTED_PRICE_WITHOUT_PRICE", message: "Informe o preço novo junto com o preço esperado." },
+    // Outro campo recusado nao e o nosso.
+    { message: ["property somethingElse should not exist"] },
+  ]) {
+    const out = undoRefusal(400, payload);
+    assert.ok(out.kind === "failed" && out.reason === "invalid", `${JSON.stringify(payload)} -> ${JSON.stringify(out)}`);
+  }
 });
 
 test("Desfazer seguro: 403, rede e 404 continuam falhas com a frase de sempre", () => {

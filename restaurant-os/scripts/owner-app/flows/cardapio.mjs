@@ -164,7 +164,7 @@ let S = null;
 function reset() {
   S = {
     products: PRODUCTS(), groups: GROUPS(), writes: [], fail: [], delay: 0, productsDelay: 0, productsFail: 0, groupsFail: 0,
-    priceFrom: "absent", expected: "new", channels: null, reads: [],
+    priceFrom: "absent", expected: "new", channels: null, reads: [], dropAfterApply: null,
   };
 }
 
@@ -273,6 +273,12 @@ async function handle(route) {
     if (match[2]) product.isAvailable = Boolean(change.isAvailable);
     else Object.assign(product, change);
     product.updatedAt = new Date().toISOString();
+    if (S.dropAfterApply?.(method, path, change)) {
+      // Gravou, mas a resposta se perdeu na rede.
+      S.dropAfterApply = null;
+      write.status = 0;
+      return route.abort("failed").catch(() => {});
+    }
     return json(200, withChannels(productOut(product)));
   }
   if (flavorMatch && flavorMatch[2] && method === "PATCH") {
@@ -404,6 +410,8 @@ const readSheet = (page) =>
       saveDisabled: document.querySelector(".ow-psave")?.disabled ?? null,
       saveArmed: Boolean(document.querySelector(".ow-psave--arm")),
       saveSaved: Boolean(document.querySelector(".ow-psave--saved")),
+      saveHolding: Boolean(document.querySelector(".ow-psave--holding")),
+      saveAriaDisabled: document.querySelector(".ow-psave")?.getAttribute("aria-disabled") ?? null,
       steps: q(".ow-pstep").map(text),
       keys: q(".ow-key").length,
     };
@@ -815,6 +823,54 @@ export async function flow(page, h) {
   });
   await h.shot("13-desfazer-mudou");
 
+  await h.step("Desfazer: um 400 qualquer mostra falha e o seguinte ainda manda expectedPriceCents", async () => {
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "6", "0", "0"]);
+    await page.locator(".ow-psave").click();
+    await waitProductPage(page);
+    await page.waitForTimeout(800);
+    const before = S.writes.length;
+    failNext((method, path, body) => method === "PATCH" && path === "/api/products/p-xbacon" && body.expectedPriceCents !== undefined, 400);
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(800);
+    s = await readSheet(page);
+    let w = writesSince(before);
+    h.check("o 400 veio no Desfazer seguro", w.length === 1 && w[0].status === 400 && JSON.stringify(w[0].body) === '{"priceCents":3790,"expectedPriceCents":3600}', JSON.stringify(w.map((x) => [x.status, x.body])));
+    h.check("a faixa mostra a falha e ainda oferece Desfazer", s.saved === "O sistema recusou este valor. Confira e tente de novo." && s.savedUndo, s.saved);
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(800);
+    w = writesSince(before);
+    h.check("a nova tentativa CONTINUA com expectedPriceCents (nao caiu no jeito antigo)", w.length === 2 && w[1].status === 200 && JSON.stringify(w[1].body) === '{"priceCents":3790,"expectedPriceCents":3600}' && w[1].key === w[0].key, JSON.stringify(w.map((x) => [x.status, x.body, x.key?.slice(0, 8)])));
+    s = await readSheet(page);
+    h.check("voltou", norm(s.saved) === norm(`Pronto: voltou para ${brl(3790)}.`), s.saved);
+  });
+
+  await h.step("fechar a folha durante o Salvo nao perde o Desfazer", async () => {
+    await page.waitForTimeout(2000);
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "6", "5", "0"]);
+    const before = S.writes.length;
+    await page.locator(".ow-psave").click();
+    await page.waitForSelector(".ow-psave--saved", { timeout: 4000 });
+    await page.locator(".ow-sheet__head .ow-round[aria-label='Fechar']").click();
+    await waitClosed(page);
+    h.check("gravou uma vez", writesSince(before).length === 1 && writesSince(before)[0].status === 200, JSON.stringify(writesSince(before)));
+    await page.waitForTimeout(400);
+    await openOf(page, "p-xbacon").click();
+    await waitSheet(page);
+    await page.waitForTimeout(600);
+    s = await readSheet(page);
+    h.check("reabriu com a faixa Preco salvo e o Desfazer", norm(s.saved) === norm(`Preço salvo. Antes era ${brl(3790)}.`) && s.savedUndo, s.saved);
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(800);
+    s = await readSheet(page);
+    h.check("o Desfazer funciona", norm(s.price) === norm(brl(3790)), s.price);
+  });
+
   await h.step("mudanca de 30% ou mais: dois toques, tecla desarma", async () => {
     await page.locator(".ow-pcard .ow-btn-soft").click();
     await waitPrice(page);
@@ -841,6 +897,7 @@ export async function flow(page, h) {
     await page.waitForTimeout(250);
     s = await readSheet(page);
     h.check("arma de novo para o valor novo", s.saveArmed && writesSince(before).length === 0);
+    await page.waitForTimeout(800);
     await page.locator(".ow-psave").click();
     await waitProductPage(page);
     await page.waitForTimeout(700);
@@ -850,6 +907,67 @@ export async function flow(page, h) {
     await page.waitForTimeout(800);
     s = await readSheet(page);
     h.check("desfez para o preco certo", norm(s.price) === norm(brl(3790)), s.price);
+  });
+
+  await h.step("toque DUPLO na mudanca grande nao grava; depois do tempo, grava", async () => {
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "7", "9"]); // R$ 37,90 -> R$ 3,79
+    const before = S.writes.length;
+    await page.locator(".ow-psave").dblclick();
+    await page.waitForTimeout(120);
+    s = await readSheet(page);
+    h.check("nenhuma escrita saiu", writesSince(before).length === 0, JSON.stringify(writesSince(before)));
+    h.check("armado e ainda esperando (visivel)", s.saveArmed && s.saveHolding && s.saveAriaDisabled === "true", JSON.stringify([s.saveArmed, s.saveHolding, s.saveAriaDisabled]));
+    await h.shot("14b-armado-esperando");
+    await page.waitForTimeout(900);
+    s = await readSheet(page);
+    h.check("passado o tempo, aceita", s.saveArmed && !s.saveHolding && writesSince(before).length === 0);
+    await page.locator(".ow-psave").click();
+    await waitProductPage(page);
+    await page.waitForTimeout(700);
+    const w = writesSince(before);
+    h.check("o toque depois do tempo grava", w.length === 1 && JSON.stringify(w[0].body) === '{"priceCents":379}', JSON.stringify(w));
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(800);
+    s = await readSheet(page);
+    h.check("desfez", norm(s.price) === norm(brl(3790)), s.price);
+  });
+
+  await h.step("Enter segurado nao grava (no botao e fora dele)", async () => {
+    await page.waitForTimeout(2000);
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "7", "9"]);
+    const before = S.writes.length;
+    // Fora do botao: o primeiro Enter arma; os repetidos (tecla segurada) nao contam.
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.down("Enter");
+    for (let i = 0; i < 12; i += 1) {
+      await page.waitForTimeout(100);
+      await page.keyboard.down("Enter");
+    }
+    await page.keyboard.up("Enter");
+    await page.waitForTimeout(300);
+    s = await readSheet(page);
+    h.check("fora do botao: armou e nao gravou", s.saveArmed && writesSince(before).length === 0, JSON.stringify([s.saveArmed, writesSince(before).length]));
+    // No botao focado: o Enter repetido viraria clique.
+    await pressKeys(page, ["del", "9"]);
+    await page.locator(".ow-psave").focus();
+    await page.keyboard.down("Enter");
+    for (let i = 0; i < 12; i += 1) {
+      await page.waitForTimeout(100);
+      await page.keyboard.down("Enter");
+    }
+    await page.keyboard.up("Enter");
+    await page.waitForTimeout(300);
+    s = await readSheet(page);
+    h.check("no botao: armou e nao gravou", s.saveArmed && writesSince(before).length === 0 && s.old !== null, JSON.stringify([s.saveArmed, writesSince(before).length]));
+    await page.keyboard.press("Escape");
+    await waitProductPage(page);
+    await page.waitForTimeout(400);
   });
 
   await h.step("zero, teto e atalhos", async () => {
@@ -1266,6 +1384,30 @@ async function servidorAntigo(page, h) {
     h.check("sem canal (o servidor antigo nao manda)", s.savedChannels.length === 0);
   });
   await h.shot("29-antigo-desfazer");
+  await h.step("jeito antigo: Desfazer gravou e a resposta se perdeu; tocar de novo diz que voltou", async () => {
+    await page.waitForTimeout(2200);
+    await page.locator(".ow-pcard .ow-btn-soft").click();
+    await waitPrice(page);
+    await page.waitForTimeout(400);
+    await pressKeys(page, ["3", "4", "0", "0"]);
+    await page.locator(".ow-psave").click();
+    await waitProductPage(page);
+    await page.waitForTimeout(800);
+    S.dropAfterApply = (method, path, change) => path === "/api/products/p-xbacon" && change.priceCents === 3200;
+    const before = S.writes.length;
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(1000);
+    h.check("o servidor ja voltou para o antigo", S.products.find((item) => item.id === "p-xbacon").priceCents === 3200);
+    s = await readSheet(page);
+    h.check("a tela viu a rede cair", s.saved === "Sem conexão: o preço não foi salvo. Tente de novo." && s.savedUndo, s.saved);
+    const mark = S.writes.length;
+    await page.locator(".ow-saved__undo").click();
+    await page.waitForTimeout(1000);
+    s = await readSheet(page);
+    h.check("tocar de novo: 'voltou', nunca 'outra pessoa mudou'", norm(s.saved) === norm(`Pronto: voltou para ${brl(3200)}.`), s.saved);
+    h.check("e nao grava de novo", S.writes.length === mark, JSON.stringify(writesSince(before).map((x) => [x.status, x.body])));
+  });
+
   await h.step("Desfazer de novo na mesma pagina: vai direto pelo jeito antigo", async () => {
     await page.waitForTimeout(2200);
     await page.locator(".ow-pcard .ow-btn-soft").click();

@@ -25,7 +25,22 @@ export function sharesOf(values: readonly number[]): number[];
 export function barPercents(values: readonly number[]): number[];
 export function pluralSuffix(count: number): "One" | "Many";
 
-export type OwnerTodayCell = "orders" | "ticket" | "live";
+export type OwnerQueryView = {
+  state: "ready" | "updating" | "error" | "loading";
+  /** Ha dado para desenhar (proprio, ou o anterior esmaecido em `updating`). */
+  show: boolean;
+  /** O dado na tela e de OUTRA chave: esmaecer, sem "ao vivo" e sem hora. */
+  stale: boolean;
+  /** O ponto "ao vivo" pode acender. */
+  live: boolean;
+  /** "Tentar de novo" no lugar do dado. */
+  retry: boolean;
+};
+export function queryView(
+  query: { data?: unknown; isPlaceholderData?: boolean; isError?: boolean } | null | undefined,
+): OwnerQueryView;
+
+export type OwnerTodayCell ="orders" | "ticket" | "live";
 export function todayLayout(can: { sales?: boolean; liveOrders?: boolean; alerts?: boolean } | null | undefined): {
   hero: boolean;
   need: boolean;

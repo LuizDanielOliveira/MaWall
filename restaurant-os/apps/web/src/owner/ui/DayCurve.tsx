@@ -2,7 +2,7 @@
  * A CURVA DO DIA: duas linhas ACUMULADAS (hoje, forte e com area; o dia
  * comparado, tracejado e discreto), SVG a mao, sem biblioteca.
  *
- *   <DayCurve curve={paceCurve(pace)} label={t("owner.today.pace.aria")} ... />
+ *   <DayCurve curve={paceCurve(pace)} label={rotuloDaCurva} ... />
  *
  * Toda a conta (recorte de horas, escala, pontos, parada mais perto do dedo)
  * mora em `lib/owner-pace-model.js`; aqui so se desenha e se escuta o gesto.

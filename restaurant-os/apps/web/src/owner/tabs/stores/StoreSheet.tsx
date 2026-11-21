@@ -11,7 +11,10 @@
  *
  * Confirmacao NO PROPRIO BOTAO ("Pausada ate 21:14"); a folha fecha sozinha e
  * a tela rele o servidor. Falha: frase curta acima do botao, que vira "Tentar
- * de novo" com a MESMA chave (mesma intencao). Trocar a duracao e intencao nova.
+ * de novo". A nova tentativa e a MESMA intencao: o plano calculado no primeiro
+ * toque fica guardado e retoma do passo que falhou (as rotas da marca e do
+ * parceiro executam de novo se repetidas; ver `api/stores-api.ts`). Trocar a
+ * duracao, ou fechar e abrir a folha, e intencao nova (plano novo).
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,11 +22,12 @@ import {
   OWNER_PAUSE_CHOICES,
   dropExpectations,
   errorKind,
-  expectationsFor,
+  intentPlan,
   pauseMinutes,
   pauseTouchesNinetyNine,
-  planPause,
-  planReopen,
+  planAfterFailure,
+  planAfterSuccess,
+  planRemaining,
   reasonKey,
   reopenDoneKey,
   reopenLeavesClosed,
@@ -32,6 +36,7 @@ import {
   type OwnerStoreExpectation,
   type OwnerStoreFailure,
   type OwnerStoreOutcome,
+  type OwnerStorePlan,
   type OwnerStoresPermissions,
 } from "../../../lib/owner-stores-model";
 import { StorePlanError, runStorePlan } from "../../api/stores-api";
@@ -75,7 +80,8 @@ export function StoreSheetBody({
   const { region } = useOwner();
   const [choice, setChoice] = useState(60);
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
-  const intent = useRef<string | null>(null);
+  /** A intencao em curso: a chave e o plano calculado UMA vez (retoma do passo que falhou). */
+  const intent = useRef<{ key: string; plan: OwnerStorePlan; doneLabel: string } | null>(null);
   const closeTimer = useRef<number | null>(null);
 
   useEffect(
@@ -125,30 +131,42 @@ export function StoreSheetBody({
 
   const run = async () => {
     if (busy || settled) return;
-    // Mesma intencao em cada nova tentativa; intencao nova so depois de dar certo
-    // ou quando a pessoa muda o pedido (a duracao).
-    intent.current ??= ownerIntentKey();
-    const key = intent.current;
-    const now = Date.now();
-    const steps = pausing
-      ? planPause(target, minutes, stores, permissions, now)
-      : planReopen(target, stores, permissions, branchPausedUntil);
-    const expected = expectationsFor(target, pausing ? "pause" : "reopen", stores, now);
-    // Reabrir com iFood/99Food: "Pausa removida" (a releitura diz se abriu).
-    let doneLabel = t(reopenDoneKey(target, stores));
-    if (pausing) {
-      const onlyNinetyNine = target.scope === "channel" && target.channel === "ninetynine";
-      const parts = onlyNinetyNine ? null : untilParts(new Date(now + minutes * 60_000).toISOString(), now, region);
-      doneLabel = parts
-        ? t(`owner.stores.sheet.done.paused${parts.kind}`, { time: parts.time, date: parts.date })
-        : t("owner.stores.sheet.done.paused");
+    if (!intent.current) {
+      // Intencao nova: o plano sai daqui, com ESTE relogio e ESTA leitura, e nao
+      // muda nas novas tentativas (a releitura ja mostra o que ele fez).
+      const now = Date.now();
+      const plan = intentPlan({
+        action: pausing ? "pause" : "reopen",
+        target,
+        minutes,
+        stores,
+        permissions,
+        branchPausedUntil,
+        nowMs: now,
+      });
+      // Reabrir com iFood/99Food: "Pausa removida" (a releitura diz se abriu).
+      let doneLabel = t(reopenDoneKey(target, stores));
+      if (pausing) {
+        const onlyNinetyNine = target.scope === "channel" && target.channel === "ninetynine";
+        const parts = onlyNinetyNine ? null : untilParts(new Date(now + minutes * 60_000).toISOString(), now, region);
+        doneLabel = parts
+          ? t(`owner.stores.sheet.done.paused${parts.kind}`, { time: parts.time, date: parts.date })
+          : t("owner.stores.sheet.done.paused");
+      }
+      intent.current = { key: ownerIntentKey(), plan, doneLabel };
     }
+    const current = intent.current;
     setPhase({ name: "busy" });
     try {
-      const outcome = await runStorePlan(steps, key);
-      finish(outcome, expected, doneLabel);
+      const outcome = await runStorePlan(planRemaining(current.plan), current.key);
+      const done = planAfterSuccess(current.plan, outcome);
+      finish(done.outcome, done.expected, current.doneLabel);
     } catch (error) {
       const original = error instanceof StorePlanError ? error.original : error;
+      // O que deu certo fica feito: a nova tentativa comeca no passo que falhou.
+      if (error instanceof StorePlanError) {
+        intent.current = { ...current, plan: planAfterFailure(current.plan, error.step, error.outcome) };
+      }
       setPhase({ name: "error", message: t(`owner.stores.error.${errorKind(original)}`) });
       // A tela volta a verdade: o que mudou antes da falha aparece.
       onWritten([]);

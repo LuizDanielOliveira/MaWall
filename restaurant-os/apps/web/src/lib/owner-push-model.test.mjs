@@ -6,13 +6,41 @@ import {
   PUSH_SEVERITIES,
   clockToMinutes,
   minutesToClock,
+  pushCheckStillValid,
+  pushNeedsOwnerDestination,
   pushPolicyFrom,
   pushSettingsFailure,
+  pushStateFromCheck,
+  pushView,
   quietCrossesMidnight,
   quietDraftCheck,
   quietHoldsSomething,
   settingsIntent,
 } from "./owner-push-model.js";
+
+test("lista de aparelhos sem resposta: 'nao deu para conferir' com Tentar de novo, NUNCA 'Ligado'", () => {
+  const base = { iosNeedsInstall: false, supported: true, configured: true, canReceive: true, permission: "granted", subscribed: true };
+  const state = pushStateFromCheck({ ...base, registered: null });
+  assert.ok(state === "check-failed", `ficou ${state}: o dono acharia que vai ser avisado`);
+  assert.ok(pushView(state).retry === true && pushView(state).toggle === false, "Tentar de novo no lugar da chave");
+  assert.ok(pushStateFromCheck({ ...base, registered: true }) === "on");
+  assert.ok(pushStateFromCheck({ ...base, registered: false }) === "off");
+  assert.ok(pushStateFromCheck({ ...base, subscribed: false, registered: null }) === "off", "sem inscricao no navegador nao precisa da lista");
+  assert.ok(pushStateFromCheck({ ...base, registered: undefined }) === "off", "ausente nao vira ligado de brinde");
+});
+
+test("corrida: conferencia que comecou antes de ligar/desligar (ou durante) nao grava por cima", () => {
+  assert.ok(pushCheckStillValid({ startedAt: 3, actions: 3, busy: false }) === true);
+  assert.ok(pushCheckStillValid({ startedAt: 3, actions: 4, busy: false }) === false, "ligar comecou depois: 'off' velho nao apaga o 'on'");
+  assert.ok(pushCheckStillValid({ startedAt: 3, actions: 3, busy: true }) === false, "acao em andamento");
+});
+
+test("destino do toque: aparelho conferido como ligado (ate pelo painel) grava o app do dono; os outros estados nao", () => {
+  assert.ok(pushNeedsOwnerDestination("on") === true);
+  for (const state of ["off", "check-failed", "denied", "no-role", "unconfigured", "error", "off-error"]) {
+    assert.ok(pushNeedsOwnerDestination(state) === false, state);
+  }
+});
 
 /*
  * O AJUSTE DO PUSH DA FILIAL (gravidade minima e silencio). Cada teste nomeia o

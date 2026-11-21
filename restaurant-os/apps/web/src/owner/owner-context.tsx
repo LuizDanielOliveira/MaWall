@@ -155,9 +155,15 @@ export function OwnerProvider({
   const brands = useMemo(() => brandsQuery.data ?? [], [brandsQuery.data]);
   const storageKey = ownerLensStorageKey(user);
   const [stored, setStored] = useState(() => readStored(storageKey));
+  // O NOME da marca escolhida, guardado ao lado do id: enquanto a lista de
+  // marcas nao chega os numeros ja vem filtrados por ela, e o topo dizer
+  // "Todas as marcas" sobre os numeros de uma so seria mentir.
+  const nameKey = `${storageKey}.nome`;
+  const [storedName, setStoredName] = useState(() => readStored(nameKey));
   useEffect(() => {
     setStored(readStored(storageKey));
-  }, [storageKey]);
+    setStoredName(readStored(nameKey));
+  }, [nameKey, storageKey]);
   // Enquanto a lista nao chegou, a escolha salva ja vale: a tela nao pede tudo
   // duas vezes (primeiro "Todas", depois a marca).
   const brandId = brandsQuery.isPending && canChoose
@@ -172,12 +178,18 @@ export function OwnerProvider({
   );
   const options = useMemo(() => ownerLensOptions(brands), [brands]);
   const brand = brands.find((item) => item.id === brandId) ?? null;
+  const brandName = brand?.name ?? null;
+  useEffect(() => {
+    if (brandName === null || brandName === storedName) return;
+    writeStored(nameKey, brandName);
+    setStoredName(brandName);
+  }, [brandName, nameKey, storedName]);
   const label =
     brandId === null
       ? t("owner.lens.all")
       : brandId === "none"
         ? t("owner.lens.main")
-        : (brand?.name ?? t("owner.lens.all"));
+        : (brandName ?? storedName ?? t("owner.state.loading"));
 
   const lens = useMemo(
     () => ({

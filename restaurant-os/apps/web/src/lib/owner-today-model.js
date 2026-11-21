@@ -160,6 +160,38 @@ export function pluralSuffix(count) {
   return Math.round(finite(count)) === 1 ? "One" : "Many";
 }
 
+/* ------------------------------------------------ o que mostrar de uma leitura */
+
+/**
+ * O que um bloco mostra de UMA leitura do React Query. Dado de outra chave
+ * (`isPlaceholderData`: a marca anterior na lente, o dia anterior na virada)
+ * NUNCA aparece como atual:
+ *  - `ready`: dado proprio. Se a renovacao falhou, o dado fica e o "ao vivo"
+ *    apaga (`live: false`), sem botao: ele e da propria marca e do proprio dia.
+ *  - `updating`: so ha o dado da chave anterior e a leitura nova esta indo. O
+ *    bloco mostra o anterior ESMAECIDO (`stale`), sem "ao vivo" e sem hora;
+ *    quando a nova chega, o odometro rola de um para o outro.
+ *  - `error`: a leitura nova falhou e nao ha dado proprio. "Tentar de novo" no
+ *    lugar do dado, nunca o numero da outra chave.
+ *  - `loading`: nada ainda; o esqueleto na altura final.
+ *
+ * (No React Query 5 o placeholder so vale com `status === "pending"`; erro com
+ * placeholder na mao e tratado assim mesmo, por defesa.)
+ *
+ * @param {{ data?: unknown, isPlaceholderData?: boolean, isError?: boolean } | null | undefined} query
+ */
+export function queryView(query) {
+  const has = query?.data !== undefined && query?.data !== null;
+  const placeholder = query?.isPlaceholderData === true;
+  const failed = query?.isError === true;
+  if (has && !placeholder) {
+    return { state: "ready", show: true, stale: false, live: !failed, retry: false };
+  }
+  if (failed) return { state: "error", show: false, stale: false, live: false, retry: true };
+  if (has) return { state: "updating", show: true, stale: true, live: false, retry: false };
+  return { state: "loading", show: false, stale: false, live: false, retry: false };
+}
+
 /* ------------------------------------------------------- quem ve o que */
 
 /**

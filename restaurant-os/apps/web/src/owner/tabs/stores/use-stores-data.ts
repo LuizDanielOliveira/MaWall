@@ -10,7 +10,7 @@
  *    a escrita pediu (cache curto do parceiro), mais 4 releituras espacadas
  *    ate o prazo de `OWNER_UPDATING_MS`. Nunca mais que isso.
  */
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEffectiveFeatureFlags } from "../../../app/use-effective-feature-flags";
 import {
@@ -39,7 +39,11 @@ export function useStoresData() {
     queryKey: key,
     queryFn: ({ signal }) => storesApi.overview(brandId, { signal }),
     enabled: access.can.stores,
-    placeholderData: keepPreviousData,
+    // SEM `keepPreviousData`: trocar a lente muda a chave, e a leitura da marca
+    // anterior (o servidor filtra as conexoes pela marca pedida) nunca pode
+    // aparecer como atual nem dar origem a uma escrita. Ate a leitura nova
+    // chegar a aba mostra os cartoes de carregando; se ela falhar, o erro com
+    // "Tentar de novo".
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: false,
     staleTime: 20_000,

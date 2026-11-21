@@ -108,23 +108,47 @@ export function canSavePrice(oldCents, newCents) {
 }
 
 /**
+ * Quanto tempo o botao ARMADO recusa o segundo toque. Sem isto, um toque
+ * duplo (ou o Android entregando o mesmo toque duas vezes) arma e salva de uma
+ * vez, e a confirmacao dos 30% nao pega o erro que existe para pegar.
+ */
+export const OWNER_PRICE_CONFIRM_MS = 700;
+
+/**
  * O toque no botao de salvar.
  *  - sem mudanca ou zero: nada;
- *  - mudanca grande ainda desarmada: ARMA (o botao vira "Confirmar R$ X");
+ *  - mudanca grande ainda desarmada: ARMA (o botao vira "Confirmar R$ X") e
+ *    guarda QUANDO armou (`armedAt`);
+ *  - armada ha menos de `OWNER_PRICE_CONFIRM_MS`: ESPERA (nao salva; o botao
+ *    mostra que ainda nao aceita). Armada sem saber quando (estado velho):
+ *    arma de novo agora, nunca salva;
  *  - senao: salva.
+ * Qualquer tecla ou atalho desarma (`pressKey`, `applyShortcut`).
  *
- * @param {{ cents: number, fresh: boolean, armed: boolean }} state
+ * @param {{ cents: number, fresh: boolean, armed: boolean, armedAt?: number | null }} state
  * @param {number} oldCents
- * @returns {{ action: "none" | "arm" | "save", state: { cents: number, fresh: boolean, armed: boolean } }}
+ * @param {number} now o relogio (ms), passado por quem chama
+ * @returns {{ action: "none" | "arm" | "wait" | "save", state: { cents: number, fresh: boolean, armed: boolean, armedAt: number | null } }}
  */
-export function pressSave(state, oldCents) {
+export function pressSave(state, oldCents, now) {
   const cents = whole(state?.cents);
-  const current = { cents, fresh: Boolean(state?.fresh), armed: Boolean(state?.armed) };
-  if (!canSavePrice(oldCents, cents)) return { action: "none", state: { ...current, armed: false } };
-  if (priceDelta(oldCents, cents).big && !current.armed) {
-    return { action: "arm", state: { ...current, armed: true } };
+  const armedAt = typeof state?.armedAt === "number" && Number.isFinite(state.armedAt) ? state.armedAt : null;
+  const current = { cents, fresh: Boolean(state?.fresh), armed: Boolean(state?.armed), armedAt: state?.armed ? armedAt : null };
+  if (!canSavePrice(oldCents, cents)) return { action: "none", state: { ...current, armed: false, armedAt: null } };
+  if (priceDelta(oldCents, cents).big) {
+    const clock = typeof now === "number" && Number.isFinite(now) ? now : null;
+    if (!current.armed || current.armedAt === null || clock === null) {
+      return { action: "arm", state: { ...current, armed: true, armedAt: clock } };
+    }
+    if (clock - current.armedAt < OWNER_PRICE_CONFIRM_MS) return { action: "wait", state: current };
   }
   return { action: "save", state: current };
+}
+
+/** Quanto falta (ms) para o botao armado aceitar o segundo toque; 0 = ja aceita. */
+export function confirmWaitMs(state, now) {
+  if (!state?.armed || typeof state.armedAt !== "number" || typeof now !== "number") return 0;
+  return Math.max(0, OWNER_PRICE_CONFIRM_MS - (now - state.armedAt));
 }
 
 /**
@@ -144,16 +168,36 @@ export function formatPercent(ratio, locale) {
 }
 
 /**
- * O DESFAZER e uma escrita nova, com chave nova, do preco antigo. Antes dela a
- * tela rele o servidor: se o preco ja nao e o que foi salvo (alguem mudou no
- * meio), NAO desfaz em silencio.
+ * O DESFAZER PELO JEITO ANTIGO (servidor sem `expectedPriceCents`) rele o
+ * servidor antes de gravar:
+ *  - ainda e o que foi salvo: desfaz (`undo`);
+ *  - ja e o preco ANTIGO, o que o Desfazer queria: ja foi desfeito (a
+ *    resposta de uma tentativa anterior se perdeu na rede): `done`, e a tela
+ *    diz "Pronto: voltou", nao "outra pessoa mudou";
+ *  - outro valor: alguem mudou no meio; NAO desfaz em silencio (`changed`).
  *
- * @param {{ savedCents: number, currentCents: number | null | undefined }} input
- * @returns {"undo" | "changed" | "unknown"}
+ * @param {{ savedCents: number, oldCents?: number, currentCents: number | null | undefined }} input
+ * @returns {"undo" | "done" | "changed" | "unknown"}
  */
-export function undoDecision({ savedCents, currentCents }) {
+export function undoDecision({ savedCents, oldCents, currentCents }) {
   if (currentCents === null || currentCents === undefined || !Number.isFinite(Number(currentCents))) return "unknown";
-  return whole(currentCents) === whole(savedCents) ? "undo" : "changed";
+  if (whole(currentCents) === whole(savedCents)) return "undo";
+  if (oldCents !== undefined && whole(currentCents) === whole(oldCents)) return "done";
+  return "changed";
+}
+
+/**
+ * O 400 diz que o servidor nao aceita `expectedPriceCents`? E a recusa do
+ * `ValidationPipe` global (`api.bootstrap.ts`: `forbidNonWhitelisted`, sem
+ * filtro que reescreva o corpo): `{ message: ["property expectedPriceCents
+ * should not exist"], error: "Bad Request", statusCode: 400 }`. A `message`
+ * vem como lista; aceita tambem texto (outra montagem do mesmo erro).
+ */
+function rejectsExpectedField(body) {
+  const messages = Array.isArray(body.message) ? body.message : [body.message];
+  return messages.some(
+    (message) => typeof message === "string" && /\bproperty\s+expectedPriceCents\s+should\s+not\s+exist\b/i.test(message),
+  );
 }
 
 /** O codigo do 409 do Desfazer que chegou tarde (`products/channel-outcome.ts`). */
@@ -163,9 +207,10 @@ export const OWNER_PRICE_CHANGED = "PRICE_CHANGED";
  * A RESPOSTA RECUSADA do Desfazer SEGURO (`PATCH ... {priceCents, expectedPriceCents}`):
  *  - 409 `PRICE_CHANGED` com `currentPriceCents`: o preco ja nao e o que esta
  *    tela gravou; NADA foi gravado; a tela mostra o atual (`changed`);
- *  - 400 que nao seja `EXPECTED_PRICE_WITHOUT_PRICE`: servidor ANTIGO, que
- *    recusa campo desconhecido (`forbidNonWhitelisted`); volte ao jeito antigo
- *    (ler o preco e so entao gravar) com chave NOVA (`legacy`);
+ *  - 400 que diz que o campo `expectedPriceCents` nao existe: servidor
+ *    ANTIGO (`forbidNonWhitelisted`); volte ao jeito antigo (ler o preco e so
+ *    entao gravar) com chave NOVA (`legacy`). Qualquer OUTRO 400 e falha
+ *    comum: trocar de caminho reabriria a corrida que o campo fecha;
  *  - o resto e falha comum (`failed`), inclusive o 409 generico ("o produto
  *    mudou enquanto...") e o `PRICE_CHANGED` sem o preco de agora.
  *
@@ -181,7 +226,7 @@ export function undoRefusal(status, payload) {
       return { kind: "changed", currentCents: Math.round(current) };
     }
   }
-  if (status === 400 && body.code !== "EXPECTED_PRICE_WITHOUT_PRICE") return { kind: "legacy" };
+  if (status === 400 && rejectsExpectedField(body)) return { kind: "legacy" };
   return { kind: "failed", reason: writeFailure(status) };
 }
 

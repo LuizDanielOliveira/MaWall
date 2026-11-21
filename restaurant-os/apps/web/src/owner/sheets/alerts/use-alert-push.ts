@@ -12,12 +12,19 @@
  *  - Ao ligar por aqui, grava no cache `mawall-preferencias` a chave
  *    `/__push-destino` = `/dono`: e o que o `push-sw.js` le, com o app
  *    fechado, para o toque na notificacao abrir o app do dono no aviso. Ao
- *    desligar, apaga.
+ *    desligar, apaga. A CONFERENCIA que acha o aparelho ligado (inclusive
+ *    ligado pelo painel) tambem grava: senao o toque abriria o painel.
+ *  - Lista de aparelhos sem resposta: "nao deu para conferir" + "Tentar de
+ *    novo" (`pushStateFromCheck` com `registered: null`), nunca "ligado".
+ *  - Conferencia que comecou antes de um ligar/desligar (contador `actions`)
+ *    nao grava o resultado: a leitura velha nao apaga o estado novo.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   needsIosInstall,
+  pushCheckStillValid,
   pushIntent,
+  pushNeedsOwnerDestination,
   pushStateAfterDisable,
   pushStateAfterEnable,
   pushStateFromCheck,
@@ -117,6 +124,8 @@ export function useAlertPush({ canView, canReceive }: { canView: boolean; canRec
   const intent = useRef<OwnerPushIntent | null>(null);
   const offIntent = useRef<OwnerPushIntent | null>(null);
   const busy = useRef(false);
+  /** Conta as acoes (ligar/desligar) ja comecadas: invalida conferencia velha. */
+  const actions = useRef(0);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -130,13 +139,19 @@ export function useAlertPush({ canView, canReceive }: { canView: boolean; canRec
 
   const check = useCallback(async () => {
     if (!canView || busy.current) return;
-    if (iosNeedsInstall()) return set(pushStateFromCheck({ iosNeedsInstall: true, supported: false, canReceive }));
-    if (!supported()) return set(pushStateFromCheck({ iosNeedsInstall: false, supported: false, canReceive }));
+    // A conferencia so grava se nenhuma acao (ligar/desligar) comecou depois
+    // dela: senao, a leitura velha apagaria o estado novo.
+    const startedAt = actions.current;
+    const settle = (next: OwnerPushState) => {
+      if (pushCheckStillValid({ startedAt, actions: actions.current, busy: busy.current })) set(next);
+    };
+    if (iosNeedsInstall()) return settle(pushStateFromCheck({ iosNeedsInstall: true, supported: false, canReceive }));
+    if (!supported()) return settle(pushStateFromCheck({ iosNeedsInstall: false, supported: false, canReceive }));
     let key;
     try {
       key = await alertsApi.pushPublicKey();
     } catch {
-      return set("check-failed");
+      return settle("check-failed");
     }
     const base = {
       iosNeedsInstall: false,
@@ -146,17 +161,23 @@ export function useAlertPush({ canView, canReceive }: { canView: boolean; canRec
       permission: Notification.permission,
     };
     const early = pushStateFromCheck({ ...base, subscribed: false });
-    if (early !== "off") return set(early);
+    if (early !== "off") return settle(early);
     const subscription = await currentSubscription().catch(() => null);
-    if (!subscription) return set("off");
-    let registered = true;
+    if (!subscription) return settle("off");
+    let registered: boolean | null;
     try {
       const { devices } = await alertsApi.pushDevices();
       registered = devices.some((device) => device.endpoint === subscription.endpoint);
     } catch {
-      // A lista nao respondeu: vale o navegador (a conferencia volta ao reabrir).
+      // A lista nao respondeu: "nao deu para conferir", nunca "ligado" de brinde.
+      registered = null;
     }
-    set(pushStateFromCheck({ ...base, subscribed: true, registered }));
+    const next = pushStateFromCheck({ ...base, subscribed: true, registered });
+    if (!pushCheckStillValid({ startedAt, actions: actions.current, busy: busy.current })) return;
+    // Ligado de verdade (mesmo que pelo painel): o toque na notificacao abre o
+    // app do dono. E a mesma gravacao do "ligar".
+    if (pushNeedsOwnerDestination(next)) await rememberOwnerDestination(true);
+    settle(next);
   }, [canReceive, canView, set]);
 
   useEffect(() => {
@@ -171,6 +192,7 @@ export function useAlertPush({ canView, canReceive }: { canView: boolean; canRec
   const enable = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    actions.current += 1;
     try {
       let key;
       try {
@@ -228,6 +250,7 @@ export function useAlertPush({ canView, canReceive }: { canView: boolean; canRec
   const disable = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    actions.current += 1;
     try {
       set("disabling");
       const subscription = await currentSubscription().catch(() => null);

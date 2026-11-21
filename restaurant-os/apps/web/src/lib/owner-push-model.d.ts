@@ -32,8 +32,12 @@ export function pushStateFromCheck(check: {
   canReceive: boolean;
   permission?: OwnerPushPermission;
   subscribed?: boolean;
-  registered?: boolean;
+  /** `null` = a lista de aparelhos do servidor nao respondeu. */
+  registered?: boolean | null;
 }): OwnerPushState;
+
+export function pushCheckStillValid(input: { startedAt: number; actions: number; busy: boolean }): boolean;
+export function pushNeedsOwnerDestination(state: OwnerPushState): boolean;
 
 export function pushStateAfterEnable(result: {
   permission?: OwnerPushPermission;

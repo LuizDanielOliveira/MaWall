@@ -104,7 +104,7 @@ let seq = 0;
 let S = null;
 
 function reset(conns = FULL(), extra = {}) {
-  S = { conns, brandPause: {}, mainPause: null, branch: null, failQueue: [], failBrand: null, partnerFail: {}, lagOnWrite: 0, lag: 0, snapshot: null, rich: false, brandReason: {}, mainReason: null, inactive: [], brands: null, ...extra };
+  S = { conns, brandPause: {}, mainPause: null, branch: null, failQueue: [], failBrand: null, partnerFail: {}, lagOnWrite: 0, lag: 0, snapshot: null, rich: false, brandReason: {}, mainReason: null, inactive: [], brands: null, failOn: null, ...extra };
 }
 reset();
 
@@ -257,6 +257,11 @@ async function installServer(page, h) {
         headers: { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
+    // Falha marcada para UM caminho (o passo do meio ou o ultimo de um plano).
+    if (method !== "GET" && S.failOn && S.failOn.times > 0 && path.includes(S.failOn.path)) {
+      S.failOn.times -= 1;
+      return send(S.failOn.status, S.failOn.body);
+    }
     if (method !== "GET" && S.failQueue.length) {
       const fail = S.failQueue.shift();
       if (fail === "network") return route.abort("failed");
@@ -1047,4 +1052,90 @@ export async function flow(page, h) {
     h.check("a principal pela lente 'none', anel parado (sem animacao)", card(s, "none")?.focus && card(s, "none")?.focusAnimation === "none", JSON.stringify(s.cards.map((c) => [c.id, c.focus, c.focusAnimation])));
   });
   await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  /* ---------- nova tentativa retoma do passo que falhou (sem refazer o que deu certo) ---------- */
+  // Caseritta com iFood e 99Food abertos e um 2o iFood FECHADO: pausar a marca
+  // sai em 3 passos (marca sem parceiro, pausa do iFood, pausa da 99Food).
+  // A 99Food recusa uma vez (limite por minuto).
+  reset([conn("c-cas-if", "ifood", "b-cas"), conn("c-cas-99", "ninetynine-food", "b-cas"), conn("c-cas-if2", "ifood", "b-cas", "CLOSED", "CLOSED"), conn("c-sab-if", "ifood", "b-sab")], {
+    failOn: { path: "/c-cas-99/merchant/interruptions", times: 1, status: 400, body: { message: "limite", code: "NINETYNINE_FOOD_RATE_LIMIT" } },
+  });
+  await h.open({ name: "retoma", url: "/dono?aba=lojas" });
+  let firstRound = [];
+  await h.step("falhou no ultimo passo", async () => {
+    await openSheet(page, buttonSel("b-cas"));
+    mark = WRITES.length;
+    await go(page);
+    await page.waitForSelector(".ow-st-error", { timeout: 10_000 }).catch(() => undefined);
+    await page.waitForTimeout(400);
+    sheet = await readSheet(page);
+    firstRound = lastWrites(mark);
+    h.check("tres passos na primeira vez, o terceiro recusado", firstRound.length === 3 && firstRound[0].path === "/api/v1/storefront/brands/b-cas/pause" && firstRound[0].body.partner === false && firstRound[1].path.includes("/c-cas-if/") && firstRound[2].path.includes("/c-cas-99/"), show(firstRound));
+    h.check("mensagem do limite da 99Food no lugar", sheet?.error === "A 99Food aceita uma mudança por minuto. Espere 1 minuto." && sheet?.go === "Tentar de novo", `${sheet?.error} / ${sheet?.go}`);
+  });
+  await h.shot("26-retoma-falhou");
+  await h.step("tentar de novo so refaz o passo que falhou", async () => {
+    const before = WRITES.length;
+    await go(page);
+    await page.waitForSelector(".ow-st-go--done", { timeout: 8_000 }).catch(() => undefined);
+    const retry = WRITES.slice(before);
+    h.check("so o passo que falhou saiu de novo", retry.length === 1 && retry[0].method === "POST" && retry[0].path.includes("/c-cas-99/"), show(retry));
+    h.check("com a MESMA chave do passo que falhou", retry[0]?.key === firstRound[2]?.key && retry[0]?.key !== firstRound[1]?.key, `${retry[0]?.key} / ${firstRound[2]?.key}`);
+    const all = lastWrites(mark);
+    h.check("nenhum DELETE da pausa recem-criada do iFood", !all.some((w) => w.method === "DELETE"), show(all));
+    h.check("a marca e o iFood pausados uma vez so", all.filter((w) => w.path.includes("/brands/b-cas/")).length === 1 && all.filter((w) => w.path.includes("/c-cas-if/")).length === 1, show(all));
+    h.check("o iFood tem UMA pausa nossa", S.conns.find((c) => c.publicId === "c-cas-if").interruptions.length === 1, String(S.conns.find((c) => c.publicId === "c-cas-if").interruptions.length));
+    await waitClosed(page);
+  });
+
+  /* ---------- trocar de marca: nada da marca anterior aparece como atual ---------- */
+  reset(RICH(), { rich: true });
+  await h.open({
+    name: "troca-de-marca",
+    url: "/dono?aba=lojas",
+    storage: { [LENS_KEY]: "b-cas" },
+    fixtures: {
+      "/api/v1/storefront/stores/overview": (url) => {
+        const brand = url.searchParams.get("brandId");
+        if (brand === "b-sab") return h.reply({ body: overviewFor(url), delayMs: 3500 });
+        if (brand === "b-dom") return h.reply({ status: 500, body: { message: "falha" } });
+        return overviewFor(url);
+      },
+    },
+  });
+  const pickLens = async (name) => {
+    await page.locator("button.ow-lens").click();
+    await page.waitForSelector(".ow-sheet-layer[data-phase=open]", { timeout: 8_000 });
+    await page.waitForTimeout(350);
+    await page.locator(".ow-option", { hasText: name }).click();
+  };
+  await h.step("Caseritta carregada", async () => {
+    s = await readStores(page);
+    h.check("so a Caseritta, com 99Food", s.cards.length === 1 && card(s, "b-cas") && chan(s, "b-cas", "ninetynine")?.state === "Aberta", JSON.stringify(s.cards.map((c) => c.id)));
+  });
+  await pickLens("Sabor que Vicia");
+  await page.waitForTimeout(700);
+  const during = await readStores(page);
+  const tappable = await page.evaluate(() => [...document.querySelectorAll(".ow-stores button")].filter((b) => !b.disabled).map((b) => b.textContent.trim()));
+  await h.shot("27-troca-atrasada");
+  await h.step("leitura nova atrasada", async () => {
+    h.check("nenhum cartao montado com a leitura da marca anterior", during.cards.length === 0 && during.loading === 1, `${during.cards.map((c) => c.id).join("|")} carregando=${during.loading}`);
+    h.check("nenhum botao de acao tocavel", tappable.length === 0, tappable.join("|"));
+    h.check("nenhum estado de canal da marca anterior", !(await page.evaluate(() => document.querySelector(".ow-st-ch__state"))), "");
+  });
+  await page.waitForSelector('[data-ow-store="b-sab"]', { timeout: 10_000 }).catch(() => undefined);
+  await page.waitForTimeout(600);
+  await h.step("leitura nova chegou", async () => {
+    s = await readStores(page);
+    h.check("Sabor com a leitura dela: 99Food nao conectado", s.cards.length === 1 && chan(s, "b-sab", "ninetynine")?.state === "Não conectado" && card(s, "b-sab")?.button === "Pausar", JSON.stringify(s.cards.map((c) => [c.id, c.button])));
+  });
+  await pickLens("Dom Vitório");
+  await page.waitForSelector(".ow-st-failed .ow-btn-soft", { timeout: 15_000 }).catch(() => undefined);
+  await page.waitForTimeout(400);
+  await h.step("leitura nova falhou", async () => {
+    s = await readStores(page);
+    h.check("erro com Tentar de novo no lugar, nenhum cartao velho", s.failed === "Não deu para ler as lojas agora." && s.retry === "Tentar de novo" && s.cards.length === 0, `${s.failed} / ${s.retry} / ${s.cards.map((c) => c.id).join("|")}`);
+    h.check("sem Pausar todas/loja inteira", s.all === null, s.all);
+  });
+  await h.shot("28-troca-falhou");
 }

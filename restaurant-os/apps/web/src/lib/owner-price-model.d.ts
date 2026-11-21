@@ -7,7 +7,7 @@ export const OWNER_PRICE_KEYS: readonly OwnerPriceKey[];
 export type OwnerPriceShortcut = "minus1" | "plus1" | "plus5" | "plus10";
 export const OWNER_PRICE_SHORTCUTS: readonly OwnerPriceShortcut[];
 
-export type OwnerPriceState = { cents: number; fresh: boolean; armed: boolean };
+export type OwnerPriceState = { cents: number; fresh: boolean; armed: boolean; armedAt?: number | null };
 
 export function priceStart(currentCents: number): OwnerPriceState;
 export function pressKey(state: OwnerPriceState, key: string): OwnerPriceState;
@@ -21,15 +21,19 @@ export type OwnerPriceDelta = {
 };
 export function priceDelta(oldCents: number, newCents: number): OwnerPriceDelta;
 export function canSavePrice(oldCents: number, newCents: number): boolean;
+export const OWNER_PRICE_CONFIRM_MS: number;
 export function pressSave(
   state: OwnerPriceState,
   oldCents: number,
-): { action: "none" | "arm" | "save"; state: OwnerPriceState };
+  now: number,
+): { action: "none" | "arm" | "wait" | "save"; state: OwnerPriceState };
+export function confirmWaitMs(state: OwnerPriceState, now: number): number;
 export function formatPercent(ratio: number | null, locale: string): string | null;
 export function undoDecision(input: {
   savedCents: number;
+  oldCents?: number;
   currentCents: number | null | undefined;
-}): "undo" | "changed" | "unknown";
+}): "undo" | "done" | "changed" | "unknown";
 
 export type OwnerWriteFailure = "forbidden" | "conflict" | "invalid" | "missing" | "network" | "server";
 export function writeFailure(status: number): OwnerWriteFailure;

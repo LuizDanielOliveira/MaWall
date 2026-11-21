@@ -101,6 +101,12 @@ export function StoresTab() {
   const data = useStoresData();
   const [request, setRequest] = useState<StoreSheetRequest | null>(null);
   const [sheetKey, setSheetKey] = useState(0);
+  // Outra lente, outra leitura: a folha aberta com a loja de antes nunca escreve.
+  const [requestLens, setRequestLens] = useState(lens.brandId);
+  if (requestLens !== lens.brandId) {
+    setRequestLens(lens.brandId);
+    setRequest(null);
+  }
   const stores = data.stores;
   const permissions = data.permissions;
   const focused = useStoreFocus(lens.brandId, stores);

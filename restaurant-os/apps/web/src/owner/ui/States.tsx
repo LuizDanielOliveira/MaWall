@@ -6,7 +6,7 @@
  *   <Loading height="4.75rem" lines={3} />           // 3 linhas de lista, iguais
  *   <ErrorRetry height="3.5rem" onRetry={() => query.refetch()} />
  *   <ErrorRetry inline onRetry={...} />              // texto ao lado do botao (numero grande)
- *   <Empty height="14.25rem" icon="dish">{t("owner.today.hot.empty")}</Empty>
+ *   <Empty height="14.25rem" icon="dish">{fraseDoVazio}</Empty>
  *   <Skeleton width="5rem" height="1.5rem" />       // o traco de UM numero dentro de uma celula
  *
  * - `height` e um comprimento CSS (`rem`); quem usa passa a altura do dado real.

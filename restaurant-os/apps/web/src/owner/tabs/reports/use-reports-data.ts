@@ -21,8 +21,12 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import {
+  blockView,
   normalizePeriod,
+  paceMatches,
   periodRange,
+  rangeMatches,
+  type OwnerBlockView,
   type OwnerReportPeriod,
 } from "../../../lib/owner-reports-model";
 import { paceApi, paceKeys } from "../../api/pace-api";
@@ -143,7 +147,27 @@ export function useReportsData(period: OwnerReportPeriod) {
     return () => document.removeEventListener("visibilitychange", refresh);
   }, [keys, queryClient]);
 
-  return { range, pace, channels, products, catalog, payments, production };
+  // O que cada bloco mostra (`blockView`): dado de placeholder (o periodo ou
+  // a marca ANTERIOR) nunca vale como atual.
+  const view = (
+    query: { data?: unknown; isPlaceholderData: boolean; isError: boolean },
+    matches: boolean,
+  ): OwnerBlockView =>
+    blockView({
+      hasData: query.data !== undefined,
+      placeholder: query.isPlaceholderData,
+      matches,
+      isError: query.isError,
+    });
+  const views = {
+    pace: view(pace, paceMatches(pace.data, period)),
+    channels: view(channels, rangeMatches(channels.data, range)),
+    products: view(products, rangeMatches(products.data, range)),
+    payments: view(payments, rangeMatches(payments.data, range)),
+    production: view(production, rangeMatches(production.data, range)),
+  };
+
+  return { period, range, pace, channels, products, catalog, payments, production, views };
 }
 
 export type ReportsData = ReturnType<typeof useReportsData>;

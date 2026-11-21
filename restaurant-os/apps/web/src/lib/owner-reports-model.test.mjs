@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   axisTicks,
+  blockView,
   bestSellers,
   lateTickets,
   localDayParts,
@@ -10,11 +11,13 @@ import {
   marginPercent,
   normalizePeriod,
   paceBars,
+  paceMatches,
   paymentGroup,
   paymentRows,
   periodRange,
   periodTicketCents,
   prepMinutes,
+  rangeMatches,
   shiftDay,
 } from "./owner-reports-model.js";
 
@@ -242,4 +245,39 @@ test("participacao dos pagamentos soma 100 e estorno de outro periodo nao entra 
   assert.ok(refund && refund.share === 0 && refund.bar === 0 && refund.empty === true, "linha negativa fica, sem barra");
   assert.ok(rows[rows.length - 1].key === "voucher", "a negativa vai para o fim");
   assert.ok(paymentRows({ methods: [] }).length === 0);
+});
+
+/* ------------------------------------------------- o que cada bloco mostra */
+
+test("placeholder carregando nao vira numero atual (o total de hoje sob '30 dias')", () => {
+  assert.ok(blockView({ hasData: true, placeholder: true, matches: false, isError: false }) === "updating");
+  assert.ok(blockView({ hasData: true, placeholder: true, matches: true, isError: false }) === "updating", "marca trocada: o periodo casa, mas e placeholder");
+});
+
+test("placeholder com a leitura nova falhada mostra o erro, nunca o numero do outro periodo", () => {
+  assert.ok(blockView({ hasData: true, placeholder: true, matches: false, isError: true }) === "error");
+});
+
+test("dado de outro periodo sem a marca de placeholder tambem nao vale como atual", () => {
+  assert.ok(blockView({ hasData: true, placeholder: false, matches: false, isError: false }) === "updating");
+  assert.ok(blockView({ hasData: true, placeholder: false, matches: false, isError: true }) === "error");
+});
+
+test("dado proprio com renovacao falhada continua na tela (nao some por um minuto ruim)", () => {
+  assert.ok(blockView({ hasData: true, placeholder: false, matches: true, isError: true }) === "ready");
+  assert.ok(blockView({ hasData: true, placeholder: false, matches: true }) === "ready");
+});
+
+test("sem dado: carregando ou erro", () => {
+  assert.ok(blockView({ hasData: false }) === "loading");
+  assert.ok(blockView({ hasData: false, isError: true }) === "error");
+  assert.ok(blockView(null) === "loading");
+});
+
+test("casar a resposta com o pedido: periodo do sales-pace e intervalo dos relatorios", () => {
+  assert.ok(paceMatches({ period: "30d" }, "30d") && !paceMatches({ period: "today" }, "30d") && !paceMatches(null, "7d"));
+  const range = { from: "2026-10-22", to: "2026-11-20" };
+  assert.ok(rangeMatches({ period: { from: "2026-10-22", to: "2026-11-20" } }, range));
+  assert.ok(!rangeMatches({ period: { from: "2026-11-20", to: "2026-11-20" } }, range));
+  assert.ok(!rangeMatches({}, range));
 });

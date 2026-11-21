@@ -8,7 +8,7 @@
  * uma linha curta diz quanto ja saiu.
  */
 import { useTranslation } from "react-i18next";
-import { paymentRows } from "../../../lib/owner-reports-model";
+import { paymentRows, type OwnerBlockView } from "../../../lib/owner-reports-model";
 import { pluralSuffix } from "../../../lib/owner-today-model";
 import { BarList, BarRow } from "../../ui/BarRow";
 import { Empty, ErrorRetry, Skeleton } from "../../ui/States";
@@ -17,14 +17,17 @@ import type { ReportsData } from "./use-reports-data";
 
 const BLOCK_HEIGHT = "13.5rem";
 
-export function Payments({ payments }: Pick<ReportsData, "payments">) {
+export function Payments({ payments, view }: Pick<ReportsData, "payments"> & { view: OwnerBlockView }) {
   const { t } = useTranslation();
   const { lens, money, count, region } = useOwner();
-  const report = payments.data;
+  // `updating`: as linhas do periodo anterior, apagadas, ate as novas chegarem.
+  // `error`: a leitura nova falhou; as linhas antigas nao ficam como atuais.
+  const report = view === "ready" || view === "updating" ? payments.data : undefined;
+  const updating = view === "updating";
   const percent = new Intl.NumberFormat(region.locale, { style: "percent" });
 
   let body;
-  if (payments.isError && !report) {
+  if (view === "error") {
     body = (
       <div className="ow-card">
         <ErrorRetry
@@ -34,7 +37,7 @@ export function Payments({ payments }: Pick<ReportsData, "payments">) {
         />
       </div>
     );
-  } else if (!report) {
+  } else if (!report || (updating && paymentRows(report).length === 0)) {
     body = (
       <div className="ow-card ow-bars" data-ow-equal="rp-pay-loading" aria-hidden="true">
         {Array.from({ length: 4 }, (_, index) => (
@@ -59,7 +62,7 @@ export function Payments({ payments }: Pick<ReportsData, "payments">) {
         <BarList
           equal="rp-pay"
           label={t("owner.reports.pay.aria")}
-          className={payments.isPlaceholderData ? "ow-rp-stale" : undefined}
+          className={updating ? "ow-rp-stale" : undefined}
         >
           {rows.map((row, index) => (
             <BarRow
@@ -76,7 +79,7 @@ export function Payments({ payments }: Pick<ReportsData, "payments">) {
       );
   }
 
-  const reversed = report && report.reversedCents > 0 ? report.reversedCents : 0;
+  const reversed = view === "ready" && report && report.reversedCents > 0 ? report.reversedCents : 0;
 
   return (
     <section className="ow-rp-section ow-in" aria-labelledby="ow-rp-pay-title">

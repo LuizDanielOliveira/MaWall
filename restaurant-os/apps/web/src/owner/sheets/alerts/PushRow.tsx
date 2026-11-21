@@ -85,7 +85,7 @@ export function PushRow({ onAdjust }: { onAdjust?: () => void }) {
           onChange={(next) => void (next ? push.enable() : push.disable())}
         />
       ) : view.retry ? (
-        <button type="button" className="ow-btn-soft" onClick={() => void push.retry()}>
+        <button type="button" className="ow-btn-soft ow-push__retry" onClick={() => void push.retry()}>
           <OwnerIcon name="retry" />
           {t("owner.state.retry")}
         </button>

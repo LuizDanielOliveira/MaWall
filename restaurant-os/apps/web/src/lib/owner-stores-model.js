@@ -540,12 +540,20 @@ const create = (connection, minutes) => ({
 });
 const clear = (connection) => ({ kind: "clearInterruptions", publicId: connection.publicId });
 
-/** Pausa do iFood que acaba ANTES da nova ordem: a nova sobrescreve. */
+/**
+ * Folga para "mais curta": a pausa do iFood que acaba ate 5 min antes da nova
+ * ordem fica como esta. Trocar (apagar e criar) reabre a loja por um instante
+ * e gasta o limite do parceiro; por poucos minutos nao vale. E o que impede
+ * recriar a pausa que o proprio app acabou de criar.
+ */
+export const OWNER_PAUSE_OVERRIDE_SLACK_MS = 5 * 60_000;
+
+/** Pausa do iFood que acaba BEM ANTES da nova ordem: a nova sobrescreve. */
 const shorterThan = (connection, endMs) =>
   connection.state === "paused" &&
   channelOfProvider(connection.provider) === "ifood" &&
   connection.until !== null &&
-  Date.parse(connection.until) < endMs;
+  Date.parse(connection.until) < endMs - OWNER_PAUSE_OVERRIDE_SLACK_MS;
 
 const partnerConnections = (store) => partnersOf(store).flatMap((channel) => channel.connections);
 
@@ -693,9 +701,66 @@ export function stepRequest(step) {
   }
 }
 
+/* ------------------------------------------------- o plano de uma intencao */
+
+/**
+ * O PLANO DE UMA INTENCAO, calculado UMA vez (com o relogio de quem pediu) e
+ * guardado ate dar certo. A nova tentativa da mesma intencao retoma do passo
+ * que falhou: nao refaz o que ja deu certo e nao recalcula com outro relogio
+ * nem com a releitura (que ja mostra a pausa que este plano acabou de criar).
+ *
+ * Por que: as rotas de pausa da marca, de "todas" e das pausas do parceiro
+ * (`POST`/`DELETE .../merchant/interruptions`) exigem `Idempotency-Key` mas
+ * rodam com `execution: 'domain'` e os servicos nao usam a chave; repetir o
+ * pedido EXECUTA de novo. So `PUT /v1/storefront/config/pause` devolve o
+ * recibo. Intencao nova (outra duracao, outro alvo, folha fechada e aberta)
+ * calcula plano novo.
+ *
+ * @param {{ action: "pause" | "reopen", target: any, minutes?: number, stores: readonly any[], permissions: any, branchPausedUntil?: string | null, nowMs: number }} input
+ */
+export function intentPlan({ action, target, minutes = 0, stores, permissions, branchPausedUntil = null, nowMs }) {
+  const steps =
+    action === "pause"
+      ? planPause(target, minutes, stores, permissions, nowMs)
+      : planReopen(target, stores, permissions, branchPausedUntil);
+  return {
+    action,
+    target,
+    minutes: action === "pause" ? minutes : 0,
+    nowMs,
+    steps,
+    expected: expectationsFor(target, action, stores, nowMs),
+    next: 0,
+    outcome: { failures: [], heldByOther: [] },
+  };
+}
+
+/** Os passos que ainda faltam, com o indice ORIGINAL (a chave de cada um). */
+export function planRemaining(plan) {
+  return plan.steps.map((step, index) => ({ step, index })).filter((entry) => entry.index >= plan.next);
+}
+
+const mergeOutcome = (a, b) => ({
+  failures: [...a.failures, ...(b?.failures ?? [])],
+  heldByOther: [...a.heldByOther, ...(b?.heldByOther ?? [])],
+});
+
+/** Falhou no passo `index`: os anteriores ficam feitos; a nova tentativa comeca nele. */
+export function planAfterFailure(plan, index, outcomeSoFar) {
+  const next = Number.isInteger(index) && index >= plan.next && index < plan.steps.length ? index : plan.next;
+  return { ...plan, next, outcome: mergeOutcome(plan.outcome, outcomeSoFar) };
+}
+
+/** Todos os passos que faltavam deram certo. */
+export function planAfterSuccess(plan, outcome) {
+  return { ...plan, next: plan.steps.length, outcome: mergeOutcome(plan.outcome, outcome) };
+}
+
 /**
  * A chave de cada pedido de uma INTENCAO: a mesma em toda nova tentativa
- * (`<intencao>.<passo>[.<pausa>]`), dentro do formato do servidor.
+ * (`<intencao>.<passo>[.<pausa>]`), dentro do formato do servidor. So o
+ * `PUT /config/pause` a usa para devolver o recibo; nas outras rotas ela e
+ * exigida mas nao protege, e por isso o plano retoma do passo que falhou.
  */
 export function stepKey(intent, index, suffix = "") {
   const raw = `${intent}.${index}${suffix ? `.${suffix}` : ""}`;

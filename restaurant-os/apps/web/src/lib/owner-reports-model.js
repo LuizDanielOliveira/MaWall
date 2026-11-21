@@ -362,3 +362,41 @@ export function paymentRows(report) {
     empty: row.cents <= 0,
   }));
 }
+
+/* ------------------------------------------------- o que cada bloco mostra */
+
+/**
+ * O QUE UM BLOCO MOSTRA, dado o estado da leitura dele. Regra da aba: dado de
+ * placeholder (`keepPreviousData`: o periodo ou a marca ANTERIOR) NUNCA e
+ * mostrado como atual.
+ *
+ *  - `ready`: o dado e DESTA leitura (nao e placeholder e casa com o pedido).
+ *    Uma renovacao que falhou nao apaga o dado proprio: segue `ready`.
+ *  - `error`: nao ha dado proprio e a leitura falhou ("Tentar de novo").
+ *  - `updating`: so ha o dado anterior (outro periodo ou marca) e a leitura
+ *    nova ainda corre; o bloco fica visivelmente "atualizando", sem numero
+ *    do outro periodo como se fosse este.
+ *  - `loading`: nada ainda.
+ *
+ * @param {{ hasData: boolean, placeholder?: boolean, matches?: boolean, isError?: boolean }} state
+ *   `matches`: o dado responde ao pedido de agora (mesmo periodo/intervalo).
+ * @returns {"ready"|"error"|"updating"|"loading"}
+ */
+export function blockView(state) {
+  const hasData = state?.hasData === true;
+  const own = hasData && state.placeholder !== true && state.matches !== false;
+  if (own) return "ready";
+  if (state?.isError === true) return "error";
+  if (hasData) return "updating";
+  return "loading";
+}
+
+/** A resposta de `sales-pace` e do periodo pedido? */
+export function paceMatches(pace, period) {
+  return Boolean(pace) && pace.period === period;
+}
+
+/** A resposta de um relatorio (`period: {from, to}`) e do intervalo pedido? */
+export function rangeMatches(report, range) {
+  return Boolean(report && range) && report.period?.from === range.from && report.period?.to === range.to;
+}

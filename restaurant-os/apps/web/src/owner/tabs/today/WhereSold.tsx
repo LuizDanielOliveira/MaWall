@@ -12,6 +12,7 @@ import {
   channelRows,
   channelSplitAvailable,
   pluralSuffix,
+  queryView,
   showBrandSplit,
 } from "../../../lib/owner-today-model";
 import { BarList, BarRow } from "../../ui/BarRow";
@@ -27,7 +28,10 @@ export function WhereSold({ channels, pace }: Pick<TodayData, "channels" | "pace
   const { t } = useTranslation();
   const { lens, money, count, region } = useOwner();
   const [chosen, setChosen] = useState<Mode>("channel");
-  const report = channels.data;
+  // Dado de OUTRA marca ou dia (placeholder): esmaecido; falha nova: erro.
+  const view = queryView(channels);
+  const report = view.show ? channels.data : undefined;
+  const stale = view.stale ? "ow-stale" : undefined;
 
   const byBrand = report ? brandRows(report, lens.brands) : [];
   const split = showBrandSplit(lens.brandId, byBrand);
@@ -38,7 +42,7 @@ export function WhereSold({ channels, pace }: Pick<TodayData, "channels" | "pace
   const share = (value: number) => percent.format(value / 100);
 
   let body;
-  if (channels.isError && !report) {
+  if (view.retry) {
     body = (
       <div className="ow-card">
         <ErrorRetry
@@ -62,7 +66,7 @@ export function WhereSold({ channels, pace }: Pick<TodayData, "channels" | "pace
     );
   } else if (mode === "channel") {
     body = (
-      <BarList equal="where-channel" label={t("owner.today.where.byChannel")}>
+      <BarList equal="where-channel" label={t("owner.today.where.byChannel")} className={stale}>
         {channelRows(report, { split: splitChannels }).map((row, index) => (
           <BarRow
             key={row.key}
@@ -79,7 +83,7 @@ export function WhereSold({ channels, pace }: Pick<TodayData, "channels" | "pace
     );
   } else {
     body = (
-      <BarList equal="where-brand" label={t("owner.today.where.byBrand")}>
+      <BarList equal="where-brand" label={t("owner.today.where.byBrand")} className={stale}>
         {byBrand.map((row, index) => {
           const name = row.main ? t("owner.lens.main") : (row.name ?? "");
           return (

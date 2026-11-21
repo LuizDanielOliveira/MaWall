@@ -1111,3 +1111,53 @@ button.ow-flavor__open {
 .ow-saved__channel--warn .ow-icon {
   color: var(--ros-warning-strong);
 }
+
+/*
+ * Botao ARMADO dos 30%: durante o tempo minimo (OWNER_PRICE_CONFIRM_MS) ele
+ * ainda nao aceita o segundo toque, e mostra isso: o texto fica mais apagado
+ * e uma barra se completa embaixo. Com movimento reduzido, sem barra: o texto
+ * apagado volta ao normal quando o botao passa a aceitar.
+ */
+.ow-psave--holding {
+  position: relative;
+  overflow: hidden;
+  cursor: progress;
+}
+
+/* O aria-disabled da base apaga o botao inteiro (0,56): aqui a cor de alerta
+   fica cheia e so o texto descansa, para o valor continuar legivel. */
+.ow-psave.ow-psave--holding[aria-disabled="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+
+.ow-psave--holding > span {
+  opacity: 0.8;
+}
+
+.ow-psave--holding::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0.25rem;
+  background: var(--ros-on-brand);
+  transform-origin: left center;
+  animation: ow-psave-fill var(--ow-confirm-ms, 700ms) linear both;
+}
+
+@keyframes ow-psave-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-psave--holding::after {
+    display: none;
+  }
+}

@@ -8,9 +8,16 @@
  * o mesmo que o painel invalida depois de pausar, e se renova sozinha: ao
  * abrir a aba, ao voltar para o app, depois de cada escrita e a cada 60 s.
  *
- * Cada passo de um plano manda a SUA chave (`<intencao>.<passo>`): uma nova
- * tentativa da mesma intencao repete as mesmas chaves, e o servidor devolve o
- * que ja fez em vez de fazer de novo.
+ * IDEMPOTENCIA (lido no servidor em 21/11): toda escrita exige
+ * `Idempotency-Key`, e cada passo manda a SUA (`<intencao>.<passo>`), a mesma
+ * em toda nova tentativa. Mas so `PUT /v1/storefront/config/pause` (classe com
+ * `@RequireTransactionalMutations`, execucao `http`) guarda o recibo e devolve
+ * o que ja fez. A pausa da marca, a de "todas" e as pausas do parceiro
+ * (`POST`/`DELETE .../merchant/interruptions`) usam `execution: 'domain'` e os
+ * servicos NAO leem a chave: repetir o pedido executa de novo (e no parceiro
+ * gasta o limite e pode reabrir a loja por um instante). Por isso quem chama
+ * guarda o plano da intencao (`intentPlan` no modelo) e a nova tentativa roda
+ * so do passo que falhou em diante (`planRemaining`).
  */
 import { apiFetch } from "../../lib/api";
 import {
@@ -93,30 +100,36 @@ export const storesKeys = {
     ["integrations", "owner", "stores-overview", brandId ?? "all"] as const,
 };
 
-/** A falha de um plano: em qual passo parou e o erro original (403, 409, rede). */
+/**
+ * A falha de um plano: em qual passo parou (indice ORIGINAL do plano), o erro
+ * original (403, 409, rede) e o que os passos anteriores ja disseram.
+ */
 export class StorePlanError extends Error {
   readonly step: number;
   readonly original: unknown;
-  constructor(step: number, original: unknown) {
+  readonly outcome: OwnerStoreOutcome;
+  constructor(step: number, original: unknown, outcome: OwnerStoreOutcome) {
     super(original instanceof Error ? original.message : "falhou");
     this.name = "StorePlanError";
     this.step = step;
     this.original = original;
+    this.outcome = outcome;
   }
 }
 
 /**
- * Roda os passos EM ORDEM, um por vez (o parceiro tem limite por loja). Para no
- * primeiro erro de rede ou de status (a tentativa seguinte, com a MESMA
- * intencao, recomeca com as mesmas chaves). Resposta 200 com loja que nao
- * fechou nao e erro: vira `failures` no resultado.
+ * Roda os passos que faltam EM ORDEM, um por vez (o parceiro tem limite por
+ * loja). Para no primeiro erro de rede ou de status; a nova tentativa da
+ * MESMA intencao recomeca do passo que falhou (`planAfterFailure`), com as
+ * mesmas chaves. Resposta 200 com loja que nao fechou nao e erro: vira
+ * `failures` no resultado.
  */
 export async function runStorePlan(
-  steps: readonly OwnerStoreStep[],
+  entries: readonly { step: OwnerStoreStep; index: number }[],
   intent: string,
 ): Promise<OwnerStoreOutcome> {
   const outcome: OwnerStoreOutcome = { failures: [], heldByOther: [] };
-  for (const [index, step] of steps.entries()) {
+  for (const { step, index } of entries) {
     try {
       if (step.kind === "clearInterruptions") {
         const live = await storesApi.interruptions(step.publicId);
@@ -142,7 +155,7 @@ export async function runStorePlan(
       outcome.failures.push(...partial.failures);
       outcome.heldByOther.push(...partial.heldByOther);
     } catch (error) {
-      throw new StorePlanError(index, error);
+      throw new StorePlanError(index, error, outcome);
     }
   }
   return outcome;

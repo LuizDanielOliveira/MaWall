@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   OWNER_PAUSE_DESCRIPTION,
   OWNER_PAUSE_MAX_MINUTES,
+  OWNER_PAUSE_OVERRIDE_SLACK_MS,
   OWNER_STORE_MAIN,
   OWNER_UNCONFIRMED_MS,
   OWNER_UPDATING_MS,
@@ -18,10 +19,14 @@ import {
   errorKind,
   expectationsFor,
   focusStoreId,
+  intentPlan,
   pauseMinutes,
   pauseTouchesNinetyNine,
   permissionNote,
+  planAfterFailure,
+  planAfterSuccess,
   planPause,
+  planRemaining,
   planReopen,
   readOutcome,
   reasonKey,
@@ -594,6 +599,58 @@ test("motivo do cartao: so a pausa propria viva da loja online (pega cartao alto
   const stores = buildStores({ overview: richOf(RICH_CARDS, brands), nowMs: NOW }).stores;
   assert.ok(storeReason(stores.find((x) => x.id === "b-dom")) === "Sem gás");
   assert.ok(storeReason(stores.find((x) => x.id === "b-cas")) === null && storeReason(null) === null);
+});
+
+/* ------------------------------------------- o plano de uma intencao */
+
+// Caseritta com iFood e 99Food abertos e um iFood da Dom FECHADO: pausar a
+// Caseritta com a permissao do canal sai em 1 passo; com a 99 fechada, em 3.
+const threeStepStores = () =>
+  storesWith(overviewOf([card("c-cas-if", "ifood", "b-cas"), card("c-cas-99", "ninetynine-food", "b-cas"), card("c-cas-if2", "ifood", "b-cas", { state: "CLOSED", reason: "CLOSED" })]), [BRANDS[0]]);
+
+/** Um executor de mentira: roda os passos que faltam e falha no indice pedido. */
+function fakeRun(plan, failAt, ran) {
+  for (const { index } of planRemaining(plan)) {
+    if (index === failAt) return planAfterFailure(plan, index, { failures: [], heldByOther: [] });
+    ran.push(index);
+  }
+  return planAfterSuccess(plan, { failures: [], heldByOther: [] });
+}
+
+test("nova tentativa retoma do passo que falhou: falha no 3o passo e so o 3o sai de novo (pega pausa da marca e do iFood refeitas, com o servidor executando de novo)", () => {
+  const plan = intentPlan({ action: "pause", target: { scope: "store", storeId: "b-cas" }, minutes: 60, stores: threeStepStores(), permissions: ALL, nowMs: NOW });
+  assert.deepEqual(plan.steps.map((step) => step.kind), ["brandPause", "createInterruption", "createInterruption"]);
+  const ran = [];
+  const failed = fakeRun(plan, 2, ran);
+  assert.deepEqual(ran, [0, 1]);
+  assert.ok(failed.next === 2);
+  // A nova tentativa NAO recalcula: os mesmos passos, so o que falhou.
+  const retry = [];
+  const done = fakeRun(failed, -1, retry);
+  assert.deepEqual(retry, [2]);
+  assert.ok(done.next === 3 && done.steps === plan.steps && done.nowMs === NOW);
+  // Indice errado nao volta para tras nem pula para frente.
+  assert.ok(planAfterFailure(failed, 0).next === 2 && planAfterFailure(failed, 99).next === 2);
+});
+
+test("a pausa do iFood recem-criada nao e 'mais curta' minutos depois: nada de apagar e recriar (pega a loja reabrindo por um instante)", () => {
+  // Logo depois da primeira tentativa: o iFood ja mostra a pausa ate NOW+60.
+  const reread = storesWith(overviewOf([card("c-cas-if", "ifood", "b-cas", { state: "PAUSED", pausedUntil: at(60) }), card("c-cas-99", "ninetynine-food", "b-cas")]), [BRANDS[0]]);
+  const twoMinLater = NOW + 2 * 60_000;
+  const steps = planPause({ scope: "store", storeId: "b-cas" }, 60, reread, ALL, twoMinLater);
+  assert.ok(!steps.some((step) => step.publicId === "c-cas-if"), JSON.stringify(steps));
+  // Dentro da folga ainda (4 min) tambem nao; bem mais curta (30 min antes) troca.
+  assert.ok(!planPause({ scope: "store", storeId: "b-cas" }, 60, reread, ALL, NOW + OWNER_PAUSE_OVERRIDE_SLACK_MS - 60_000).some((step) => step.publicId === "c-cas-if"));
+  assert.ok(planPause({ scope: "store", storeId: "b-cas" }, 90, reread, ALL, NOW).some((step) => step.kind === "clearInterruptions" && step.publicId === "c-cas-if"));
+});
+
+test("intencao nova calcula plano novo; o plano guarda o que a tela espera ver (pega expectativa recalculada com a releitura)", () => {
+  const stores = threeStepStores();
+  const plan = intentPlan({ action: "pause", target: { scope: "store", storeId: "b-cas" }, minutes: 60, stores, permissions: ALL, nowMs: NOW });
+  // O iFood da Caseritta conta como FECHADO (uma das lojas fechou): nao entra.
+  assert.deepEqual(plan.expected.map((e) => e.channel), ["online", "ninetynine"]);
+  const reopen = intentPlan({ action: "reopen", target: { scope: "store", storeId: "b-cas" }, stores, permissions: ALL, nowMs: NOW });
+  assert.ok(reopen.minutes === 0 && reopen.steps[0].kind === "brandPause" && reopen.steps[0].body.minutes === 0);
 });
 
 /* ---------------------------------------------------------------- falhas */

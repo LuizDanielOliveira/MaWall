@@ -76,9 +76,44 @@ class TabBoundary extends Component<{ children: ReactNode }, { failed: boolean }
   }
 }
 
+/**
+ * A barreira de UMA folha global. Diferente da aba, a folha que quebrou nao
+ * desenha nada no lugar (ela mora fora do `<main>`, e um "Tentar de novo"
+ * solto ali ficaria por cima da tela de baixo): avisa a casca, que limpa a
+ * rota, e a proxima abertura tenta de novo, porque `resetKey` (o id pedido na
+ * rota) muda. Cada folha tem a sua: o produto que quebra nao leva os avisos.
+ */
+class SheetBoundary extends Component<
+  { children: ReactNode; resetKey: string | null; onFail: () => void },
+  { failed: boolean; resetKey: string | null }
+> {
+  state = { failed: false, resetKey: this.props.resetKey };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: { resetKey: string | null },
+    state: { failed: boolean; resetKey: string | null },
+  ) {
+    return props.resetKey === state.resetKey
+      ? null
+      : { failed: false, resetKey: props.resetKey };
+  }
+
+  componentDidCatch() {
+    this.props.onFail();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 function Screen() {
   const { t } = useTranslation();
-  const { tab, access, route, openTab, openAlertList } = useOwner();
+  const { tab, access, route, openTab, openAlertList, closeDetail } = useOwner();
   const alertsWanted = useOnceTrue(route.alertId !== null && access.can.alerts);
   const productWanted = useOnceTrue(route.productId !== null && access.can.menu);
   const tabs = access.tabs;
@@ -112,12 +147,12 @@ function Screen() {
 
       {/* Fora do <main>: a aba troca e anima, a folha fica. Um pedaco que
           falhou em chegar nao derruba a tela de baixo. */}
-      <TabBoundary>
-        <Suspense fallback={null}>
-          {alertsWanted ? <AlertsHost /> : null}
-          {productWanted ? <ProductHost /> : null}
-        </Suspense>
-      </TabBoundary>
+      <SheetBoundary resetKey={route.alertId} onFail={closeDetail}>
+        <Suspense fallback={null}>{alertsWanted ? <AlertsHost /> : null}</Suspense>
+      </SheetBoundary>
+      <SheetBoundary resetKey={route.productId} onFail={closeDetail}>
+        <Suspense fallback={null}>{productWanted ? <ProductHost /> : null}</Suspense>
+      </SheetBoundary>
 
       <nav
         className="ow-tabs"

@@ -17,6 +17,7 @@ import {
   brandRows,
   channelRows,
   channelSplitAvailable,
+  queryView,
   formatCount,
   monogram,
   needCopy,
@@ -154,6 +155,25 @@ test("Salao x Balcao: com o VALOR por canal, cinco linhas que fecham no centavo;
   // Salao maior que o interno (dado incoerente): limitado, nunca negativo.
   const torto = channelRows({ channels: [internal([{ channel: "DINE_IN", orders: 99, revenueCents: 999999 }])] }, { split: true });
   assert.ok(torto[4].revenueCents === 102400 && torto[3].revenueCents === 0 && torto[3].orders === 0);
+});
+
+test("dado de OUTRA marca ou dia (placeholder) nunca aparece como atual; falha nova vira Tentar de novo", () => {
+  const other = { totals: { revenueCents: 490750 } };
+  // Trocou a marca: so ha o dado de "Todas" e a leitura da Sabor esta indo.
+  const updating = queryView({ data: other, isPlaceholderData: true, isError: false });
+  assert.deepEqual(updating, { state: "updating", show: true, stale: true, live: false, retry: false });
+  // A leitura nova falhou com o placeholder ainda na mao: erro, nunca o numero da outra marca.
+  const failedNew = queryView({ data: other, isPlaceholderData: true, isError: true });
+  assert.ok(failedNew.state === "error" && failedNew.show === false && failedNew.retry === true);
+  // Dado PROPRIO e a renovacao falhou: o dado fica, o "ao vivo" apaga, sem botao.
+  const refreshFailed = queryView({ data: other, isPlaceholderData: false, isError: true });
+  assert.deepEqual(refreshFailed, { state: "ready", show: true, stale: false, live: false, retry: false });
+  // Sem dado nenhum: carregando; sem dado e com erro: erro.
+  assert.ok(queryView({ data: undefined, isPlaceholderData: false, isError: false }).state === "loading");
+  assert.ok(queryView({ data: undefined, isError: true }).state === "error");
+  assert.ok(queryView(null).state === "loading" && queryView(null).show === false);
+  // Dado proprio e saudavel: o unico caso com "ao vivo".
+  assert.deepEqual(queryView({ data: other, isPlaceholderData: false, isError: false }), { state: "ready", show: true, stale: false, live: true, retry: false });
 });
 
 test("por marca: ordem da lista, logo da lista, loja principal por ultimo", () => {

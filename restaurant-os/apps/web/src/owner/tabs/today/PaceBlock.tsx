@@ -15,7 +15,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { compareCopy, paceCompare, type OwnerCompare } from "../../../lib/owner-compare-model";
 import { paceCurve, referenceDayKey } from "../../../lib/owner-pace-model";
-import { branchClock } from "../../../lib/owner-today-model";
+import { branchClock, queryView } from "../../../lib/owner-today-model";
 import { DayCurve } from "../../ui/DayCurve";
 import { OwnerIcon } from "../../ui/Icon";
 import { ErrorRetry, Skeleton } from "../../ui/States";
@@ -51,12 +51,15 @@ export function PaceBlock({ pace }: Pick<TodayData, "pace">) {
   const { t } = useTranslation();
   const { region, money } = useOwner();
   const [picked, setPicked] = useState<number | null>(null);
-  const data = pace.data;
+  // Ritmo de OUTRA marca ou dia (placeholder): esmaecido e sem arrasto ate o
+  // novo chegar; se o novo falhar, "Tentar de novo" (ou o estado do 404).
+  const view = queryView(pace);
+  const data = view.show ? pace.data : undefined;
   const curve = useMemo(() => (data ? paceCurve(data) : null), [data]);
 
   if (!data) {
-    if (pace.isError && errorStatus(pace.error) === 404) return <Unavailable />;
-    if (pace.isError) {
+    if (view.retry && errorStatus(pace.error) === 404) return <Unavailable />;
+    if (view.retry) {
       return (
         <div className="ow-pace ow-pace--error" data-ow-pace="error">
           <ErrorRetry
@@ -112,7 +115,12 @@ export function PaceBlock({ pace }: Pick<TodayData, "pace">) {
   const direction = tone(compare.kind);
 
   return (
-    <div className="ow-pace" data-ow-pace="ready" data-ow-compare={compare.kind}>
+    <div
+      className={view.stale ? "ow-pace ow-stale" : "ow-pace"}
+      data-ow-pace={view.stale ? "updating" : "ready"}
+      data-ow-compare={compare.kind}
+      aria-busy={view.stale || undefined}
+    >
       <p className={`ow-delta ow-delta--${direction}`} data-ow-message="">
         <svg className="ow-delta__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d={ARROW[direction]} />

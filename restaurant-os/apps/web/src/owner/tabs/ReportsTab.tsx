@@ -40,10 +40,13 @@ export function ReportsTab() {
   const { count, lens, region } = useOwner();
   const [period, setPeriod] = useReportPeriod();
   const data = useReportsData(period);
-  const report = data.channels.data;
-  const salesFailed = data.channels.isError && !report;
-  const production = data.production.data;
-  const productionFailed = data.production.isError && !production;
+  // So o dado DESTA leitura vira numero (`blockView`): na troca de periodo ou
+  // de marca a celula pulsa (atualizando) ate o novo chegar; se a leitura nova
+  // falha, vira "Tentar de novo". Nunca o numero do periodo anterior.
+  const report = data.views.channels === "ready" ? data.channels.data : undefined;
+  const salesFailed = data.views.channels === "error";
+  const production = data.views.production === "ready" ? data.production.data : undefined;
+  const productionFailed = data.views.production === "error";
   const percent = new Intl.NumberFormat(region.locale, { style: "percent" });
 
   const dash = (label: string) => (
@@ -147,11 +150,11 @@ export function ReportsTab() {
           { value: "30d", label: t("owner.reports.period.month") },
         ]}
       />
-      <PeriodHero period={period} pace={data.pace} channels={data.channels} />
-      <PeriodChart pace={data.pace} />
+      <PeriodHero period={period} pace={data.pace} channels={data.channels} views={data.views} />
+      <PeriodChart pace={data.pace} view={data.views.pace} />
       <StatRow label={t("owner.reports.cells.aria")} items={sales} className="ow-in" />
-      <BestSellers products={data.products} catalog={data.catalog} />
-      <Payments payments={data.payments} />
+      <BestSellers products={data.products} catalog={data.catalog} view={data.views.products} />
+      <Payments payments={data.payments} view={data.views.payments} />
       <section className="ow-rp-section ow-in" aria-labelledby="ow-rp-kitchen-title">
         <div className="ow-rp-sechead">
           <h2 id="ow-rp-kitchen-title">{t("owner.reports.kitchen.title")}</h2>

@@ -19,6 +19,18 @@
 .ow-today > :nth-child(4) { --ow-i: 3; }
 .ow-today > :nth-child(5) { --ow-i: 4; }
 
+/*
+ * ATUALIZANDO: o dado na tela e de OUTRA marca ou dia (troca na lente, virada
+ * do dia) e a leitura nova ainda nao chegou. Esmaece no lugar (a tela nao
+ * pula), sem toque (nao se arrasta curva velha nem se abre produto velho) e
+ * volta inteiro quando o novo chega; o odometro rola de um para o outro.
+ */
+.ow-stale {
+  opacity: 0.38;
+  pointer-events: none;
+  transition: opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
 /* ---------- cabecalho do dia ---------- */
 
 .ow-hero {

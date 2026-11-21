@@ -90,3 +90,13 @@ export type OwnerPaymentRow = {
   empty: boolean;
 };
 export function paymentRows(report: Pick<PaymentsReport, "methods"> | null | undefined): OwnerPaymentRow[];
+
+export type OwnerBlockView = "ready" | "error" | "updating" | "loading";
+export function blockView(
+  state: { hasData: boolean; placeholder?: boolean; matches?: boolean; isError?: boolean } | null | undefined,
+): OwnerBlockView;
+export function paceMatches(pace: { period?: string } | null | undefined, period: OwnerReportPeriod): boolean;
+export function rangeMatches(
+  report: { period?: { from?: string; to?: string } } | null | undefined,
+  range: { from: string; to: string } | null | undefined,
+): boolean;

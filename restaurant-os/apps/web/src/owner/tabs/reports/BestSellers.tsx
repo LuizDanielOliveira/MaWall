@@ -10,7 +10,7 @@
  */
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { bestSellers } from "../../../lib/owner-reports-model";
+import { bestSellers, type OwnerBlockView } from "../../../lib/owner-reports-model";
 import { pluralSuffix } from "../../../lib/owner-today-model";
 import { ProductThumb } from "../../ui/Marks";
 import { Odometer } from "../../ui/Odometer";
@@ -27,13 +27,20 @@ const ROWS = 5;
  */
 const STATE_HEIGHT = "11rem";
 
-export function BestSellers({ products, catalog }: Pick<ReportsData, "products" | "catalog">) {
+export function BestSellers({
+  products,
+  catalog,
+  view,
+}: Pick<ReportsData, "products" | "catalog"> & { view: OwnerBlockView }) {
   const { t } = useTranslation();
   const { access, count, money, openProduct } = useOwner();
-  const report = products.data;
+  // `updating`: a lista do periodo anterior, apagada, ate a nova chegar.
+  // `error`: a leitura nova falhou; a lista antiga nao fica como se fosse esta.
+  const report = view === "ready" || view === "updating" ? products.data : undefined;
+  const updating = view === "updating";
 
   let body;
-  if (products.isError && !report) {
+  if (view === "error") {
     body = (
       <ErrorRetry
         height={STATE_HEIGHT}
@@ -41,7 +48,9 @@ export function BestSellers({ products, catalog }: Pick<ReportsData, "products" 
         onRetry={() => void products.refetch()}
       />
     );
-  } else if (!report) {
+  } else if (!report || (updating && bestSellers(report, catalog.data, ROWS).length === 0)) {
+    // Carregando, ou atualizando a partir de um periodo sem venda: o vazio
+    // antigo nao e o deste periodo.
     body = (
       <div className="ow-rp-best" data-ow-equal="rp-best" aria-hidden="true">
         {Array.from({ length: ROWS }, (_, index) => (
@@ -65,8 +74,9 @@ export function BestSellers({ products, catalog }: Pick<ReportsData, "products" 
         </Empty>
       ) : (
         <div
-          className={products.isPlaceholderData ? "ow-rp-best ow-rp-stale" : "ow-rp-best"}
+          className={updating ? "ow-rp-best ow-rp-stale" : "ow-rp-best"}
           data-ow-equal="rp-best"
+          aria-busy={updating || undefined}
         >
           {top.map((item, index) => {
             const content = (

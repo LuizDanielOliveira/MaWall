@@ -84,6 +84,13 @@
   min-height: 1.1rem;
 }
 
+/* "Tentar de novo" (nao deu para conferir): linha propria embaixo do texto, que
+   fica com a largura toda (ao lado, o botao espremia a frase em 3 linhas). */
+.ow-push__retry {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
 .ow-push__line {
   grid-column: 2 / -1;
   margin: 0;

@@ -49,8 +49,13 @@ export function needsIosInstall({ userAgent = "", maxTouchPoints = 0, standalone
  *   iosNeedsInstall: boolean, supported: boolean, keyFailed?: boolean,
  *   configured?: boolean, canReceive: boolean,
  *   permission?: "default" | "granted" | "denied",
- *   subscribed?: boolean, registered?: boolean,
+ *   subscribed?: boolean, registered?: boolean | null,
  * }} check
+ *
+ * `registered: null` = a lista de aparelhos do servidor NAO respondeu. Com o
+ * navegador inscrito, isso e "nao deu para conferir" (`check-failed`, com
+ * "Tentar de novo"), nunca "ligado" (o dono acharia que vai ser avisado sem o
+ * servidor ter o aparelho) nem "desligado" (a inscricao pode estar valendo).
  */
 export function pushStateFromCheck(check) {
   if (check.iosNeedsInstall) return "ios-install";
@@ -59,9 +64,34 @@ export function pushStateFromCheck(check) {
   if (!check.configured) return "unconfigured";
   if (!check.canReceive) return "no-role";
   if (check.permission === "denied") return "denied";
+  if (check.subscribed && check.registered === null) return "check-failed";
   // LIGADO so com as duas pontas: a inscricao no navegador E o aparelho na
   // lista do servidor. So a do navegador e uma inscricao que ninguem consulta.
-  return check.subscribed && check.registered ? "on" : "off";
+  return check.subscribed && check.registered === true ? "on" : "off";
+}
+
+/**
+ * Uma conferencia (async) so pode gravar o estado se nenhuma acao (ligar,
+ * desligar) comecou depois dela nem esta em andamento. Sem isto, a conferencia
+ * que leu "sem inscricao" antes de ligar terminava DEPOIS e gravava "off" por
+ * cima do "on" recem-ligado.
+ *
+ * @param {{ startedAt: number, actions: number, busy: boolean }} input
+ *   `startedAt` = o contador de acoes quando a conferencia comecou;
+ *   `actions` = o contador agora.
+ */
+export function pushCheckStillValid({ startedAt, actions, busy }) {
+  return !busy && startedAt === actions;
+}
+
+/**
+ * Este aparelho, conferido como ligado, deve deixar o destino do toque
+ * gravado para o app do dono? So no "on" (inscricao no navegador e aparelho no
+ * servidor). Cobre a inscricao feita pelo PAINEL: sem isto o `push-sw.js`
+ * abriria o painel ao tocar na notificacao.
+ */
+export function pushNeedsOwnerDestination(state) {
+  return state === "on";
 }
 
 /**

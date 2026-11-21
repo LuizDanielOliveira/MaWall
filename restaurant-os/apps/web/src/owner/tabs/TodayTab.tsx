@@ -9,10 +9,12 @@
  * lugar e com a mesma altura. O numero grande segue vindo de `channels`.
  */
 import "../today.css";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   activeOrdersCount,
   averageTicketCents,
+  queryView,
   todayLayout,
 } from "../../lib/owner-today-model";
 import { SmallMoney } from "../ui/Money";
@@ -33,10 +35,21 @@ export function TodayTab() {
   const { access, count } = useOwner();
   const data = useTodayData();
   const layout = todayLayout(access.can);
-  const report = data.channels.data;
-  const salesFailed = data.channels.isError && !report;
-  const summary = data.summary.data;
-  const summaryFailed = data.summary.isError && !summary;
+  // Dado de OUTRA marca ou dia (placeholder) nunca passa por atual: esmaece
+  // ate a leitura nova chegar; se ela falhar, a celula vira "Tentar de novo".
+  const salesView = queryView(data.channels);
+  const report = salesView.show ? data.channels.data : undefined;
+  const salesFailed = salesView.retry;
+  const summaryView = queryView(data.summary);
+  const summary = summaryView.show ? data.summary.data : undefined;
+  const summaryFailed = summaryView.retry;
+  // O MESMO involucro em todo estado: o odometro nao remonta e rola do numero
+  // anterior para o novo quando a leitura chega.
+  const shown = (stale: boolean, value: ReactNode) => (
+    <span className={stale ? "ow-stale" : undefined} aria-busy={stale || undefined}>
+      {value}
+    </span>
+  );
 
   const dash = (label: string) => (
     <>
@@ -54,7 +67,7 @@ export function TodayTab() {
         label: t("owner.today.cells.orders"),
         onRetry: salesFailed ? retrySales : undefined,
         retryLabel: retryLabel(t("owner.today.cells.orders")),
-        value: report ? <Odometer value={count(report.totals.orders)} /> : VALUE_SKELETON,
+        value: report ? shown(salesView.stale, <Odometer value={count(report.totals.orders)} />) : VALUE_SKELETON,
       };
     }
     if (cell === "ticket") {
@@ -66,9 +79,10 @@ export function TodayTab() {
         onRetry: salesFailed ? retrySales : undefined,
         retryLabel: retryLabel(t("owner.today.cells.ticket")),
         value: report
-          ? ticket === null
-            ? dash(t("owner.today.cells.none"))
-            : <SmallMoney cents={ticket} />
+          ? shown(
+              salesView.stale,
+              ticket === null ? dash(t("owner.today.cells.none")) : <SmallMoney cents={ticket} />,
+            )
           : VALUE_SKELETON,
       };
     }
@@ -77,7 +91,9 @@ export function TodayTab() {
       label: t("owner.today.cells.live"),
       onRetry: summaryFailed ? () => void data.summary.refetch() : undefined,
       retryLabel: retryLabel(t("owner.today.cells.live")),
-      value: summary ? <Odometer value={count(activeOrdersCount(summary))} /> : VALUE_SKELETON,
+      value: summary
+        ? shown(summaryView.stale, <Odometer value={count(activeOrdersCount(summary))} />)
+        : VALUE_SKELETON,
     };
   });
 

@@ -5,6 +5,7 @@ const ownerToday = {
       hero: {
         live: "Sold today until {{time}}",
         waiting: "Sold today",
+        updating: "Updating…",
       },
       reserved: {
         text: "Comparison with last week is not available yet.",

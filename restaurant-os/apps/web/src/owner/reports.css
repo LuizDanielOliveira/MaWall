@@ -26,7 +26,9 @@
 
 /* Dado anterior na tela enquanto o novo periodo chega: apagado, sem sumir. */
 .ow-rp-stale,
-.ow-rp-chart--stale .ow-rp-cols {
+.ow-rp-chart--stale .ow-rp-readout,
+.ow-rp-chart--stale .ow-rp-cols,
+.ow-rp-chart--stale .ow-rp-axis {
   opacity: 0.55;
   transition: opacity var(--ros-duration-base) var(--ros-ease-standard);
 }

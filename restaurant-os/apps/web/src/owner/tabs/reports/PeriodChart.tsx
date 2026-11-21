@@ -31,6 +31,7 @@ import { localWeekday } from "../../../lib/owner-compare-model";
 import type { SalesPace } from "../../api/pace-api";
 import { Empty, ErrorRetry, Skeleton } from "../../ui/States";
 import { useOwner } from "../../use-owner";
+import type { OwnerBlockView } from "../../../lib/owner-reports-model";
 import { statusOf, type ReportsData } from "./use-reports-data";
 
 const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
@@ -39,11 +40,14 @@ const CARD_HEIGHT = "100%";
 
 const capitalize = (text: string) => (text ? text[0].toLocaleUpperCase() + text.slice(1) : text);
 
-export function PeriodChart({ pace }: Pick<ReportsData, "pace">) {
+export function PeriodChart({ pace, view }: Pick<ReportsData, "pace"> & { view: OwnerBlockView }) {
   const { t } = useTranslation();
-  const data = pace.data;
+  // `ready`: as barras DESTE periodo. `updating`: as do periodo anterior,
+  // apagadas e marcadas como ocupadas ate as novas chegarem. `error`: a
+  // leitura nova falhou; nunca ficam as barras do outro periodo.
+  const data = view === "ready" || view === "updating" ? pace.data : undefined;
 
-  if (!data && pace.isError && statusOf(pace.error) === 404) {
+  if (view === "error" && statusOf(pace.error) === 404) {
     // Servidor anterior a rota: estado quieto, sem vermelho e sem botao.
     return (
       <div className="ow-card ow-rp-chart ow-in" data-ow-chart="old">
@@ -53,7 +57,7 @@ export function PeriodChart({ pace }: Pick<ReportsData, "pace">) {
       </div>
     );
   }
-  if (!data && pace.isError) {
+  if (view === "error") {
     return (
       <div className="ow-card ow-rp-chart ow-in" data-ow-chart="error">
         <ErrorRetry
@@ -64,28 +68,29 @@ export function PeriodChart({ pace }: Pick<ReportsData, "pace">) {
       </div>
     );
   }
-  if (!data) {
-    return (
-      <div className="ow-card ow-rp-chart ow-rp-chart--body ow-in" data-ow-chart="loading" aria-hidden="true">
-        <div className="ow-rp-readout">
-          <Skeleton width="8rem" height="1.25rem" />
-          <Skeleton width="12rem" height="0.875rem" />
-        </div>
-        <div className="ow-rp-cols ow-rp-cols--loading" style={{ "--ow-n": 7 } as CSSProperties}>
-          {[38, 52, 46, 61, 70, 92, 58].map((height, index) => (
-            <span key={index} className="ow-rp-col">
-              <span className="ow-rp-col__bar ow-skel" style={{ "--ow-h": `${height}%` } as CSSProperties} />
-            </span>
-          ))}
-        </div>
-        <div className="ow-rp-axis" />
-        <div className="ow-rp-legend" />
+  const loading = (
+    <div className="ow-card ow-rp-chart ow-rp-chart--body ow-in" data-ow-chart="loading" aria-hidden="true">
+      <div className="ow-rp-readout">
+        <Skeleton width="8rem" height="1.25rem" />
+        <Skeleton width="12rem" height="0.875rem" />
       </div>
-    );
-  }
+      <div className="ow-rp-cols ow-rp-cols--loading" style={{ "--ow-n": 7 } as CSSProperties}>
+        {[38, 52, 46, 61, 70, 92, 58].map((height, index) => (
+          <span key={index} className="ow-rp-col">
+            <span className="ow-rp-col__bar ow-skel" style={{ "--ow-h": `${height}%` } as CSSProperties} />
+          </span>
+        ))}
+      </div>
+      <div className="ow-rp-axis" />
+      <div className="ow-rp-legend" />
+    </div>
+  );
+  if (!data) return loading;
 
   const model = paceBars(data);
   if (model.empty || model.bars.length === 0) {
+    // O vazio do periodo ANTERIOR nao e o vazio deste: espera o novo.
+    if (view === "updating") return loading;
     return (
       <div className="ow-card ow-rp-chart ow-in" data-ow-chart="empty">
         <Empty icon="chart" height={CARD_HEIGHT} className="ow-rp-quiet">
@@ -95,7 +100,7 @@ export function PeriodChart({ pace }: Pick<ReportsData, "pace">) {
     );
   }
   // Remonta ao trocar de periodo: a escolha volta para o balde de agora.
-  return <Bars key={`${data.period}:${data.timeZone}`} pace={data} model={model} stale={pace.isPlaceholderData} />;
+  return <Bars key={`${data.period}:${data.timeZone}`} pace={data} model={model} stale={view === "updating"} />;
 }
 
 function Bars({
@@ -208,7 +213,8 @@ function Bars({
   return (
     <div
       className={stale ? "ow-card ow-rp-chart ow-rp-chart--body ow-rp-chart--stale ow-in" : "ow-card ow-rp-chart ow-rp-chart--body ow-in"}
-      data-ow-chart="bars"
+      data-ow-chart={stale ? "updating" : "bars"}
+      aria-busy={stale || undefined}
     >
       <div className="ow-rp-readout" aria-live="polite">
         <p className="ow-rp-readout__main">

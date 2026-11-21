@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import {
   openTablesPending,
   pluralSuffix,
+  queryView,
   topProducts,
 } from "../../../lib/owner-today-model";
 import { ProductThumb } from "../../ui/Marks";
@@ -30,10 +31,13 @@ export function HotList({
 }: Pick<TodayData, "channels" | "productSales" | "products">) {
   const { t } = useTranslation();
   const { access, count, openProduct } = useOwner();
-  const report = productSales.data;
+  // Lista de OUTRA marca ou dia (placeholder): esmaecida ate a nova chegar;
+  // se a nova falhar, "Tentar de novo" no lugar, nunca a lista da outra.
+  const view = queryView(productSales);
+  const report = view.show ? productSales.data : undefined;
 
   let body;
-  if (productSales.isError && !report) {
+  if (view.retry) {
     body = (
       <ErrorRetry
         height={BLOCK_HEIGHT}
@@ -100,14 +104,21 @@ export function HotList({
   }
 
   const tablesPending =
-    report && channels.data ? openTablesPending(channels.data, report) : false;
+    report && channels.data && !channels.isPlaceholderData
+      ? openTablesPending(channels.data, report)
+      : false;
 
   return (
     <section className="ow-section ow-in" aria-labelledby="ow-hot-title">
       <div className="ow-sechead">
         <h2 id="ow-hot-title">{t("owner.today.hot.title")}</h2>
       </div>
-      <div className="ow-card ow-hot-card">{body}</div>
+      <div
+        className={view.stale ? "ow-card ow-hot-card ow-stale" : "ow-card ow-hot-card"}
+        aria-busy={view.stale || undefined}
+      >
+        {body}
+      </div>
       <p className="ow-fine" data-ow-message="">
         {tablesPending ? t("owner.today.hot.noteTables") : t("owner.today.hot.note")}
       </p>

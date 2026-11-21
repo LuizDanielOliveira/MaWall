@@ -95,11 +95,12 @@ export function ProductHost() {
   const closingRef = useRef(false);
   const productRef = useRef(productId);
 
-  // Outro produto (ou fechou): comeca limpo.
+  // Outro produto: comeca limpo. FECHAR nao apaga a faixa "Preco salvo":
+  // reabrir o mesmo produto ainda mostra o Desfazer (o preco foi gravado).
   useEffect(() => {
     if (productRef.current === productId) return;
     productRef.current = productId;
-    setSaved(null);
+    if (productId !== null) setSaved((now) => (now && now.productId === productId ? now : null));
     setPrice(priceInHistory(productId));
     setFlavorQuery(productId ? takeFlavorQuery(productId) : "");
     if (productId === null) {
@@ -260,7 +261,13 @@ export function ProductHost() {
       patch({ phase: "failed", failure: writeFailure(statusOf(error)) });
       return;
     }
-    const decision = undoDecision({ savedCents: current.newCents, currentCents: serverCents });
+    const decision = undoDecision({ savedCents: current.newCents, oldCents: current.oldCents, currentCents: serverCents });
+    // Ja esta no preco antigo: um Desfazer anterior gravou e a resposta se
+    // perdeu. Foi esta tela, nao outra pessoa: "Pronto: voltou".
+    if (decision === "done") {
+      finish([]);
+      return;
+    }
     if (decision !== "undo") {
       patch({ phase: "changed", currentCents: serverCents ?? undefined });
       return;
@@ -373,7 +380,8 @@ export function ProductHost() {
               savedNotes.current = [];
               savedNotes.current = await writePrice(price, cents, idempotencyKey);
             }}
-            onSaved={(oldCents, newCents) => {
+            onCommitted={(oldCents, newCents) => {
+              // Na hora da resposta: fechar a folha durante o "Salvo" nao perde o Desfazer.
               setSaved({
                 productId: price.productId,
                 groupId: price.groupId,
@@ -383,8 +391,8 @@ export function ProductHost() {
                 phase: "shown",
                 channels: savedNotes.current,
               });
-              back();
             }}
+            onSaved={() => back()}
             onFailure={(reason) => {
               if (reason === "conflict" || reason === "missing" || reason === "invalid") refreshMenu(queryClient);
             }}
