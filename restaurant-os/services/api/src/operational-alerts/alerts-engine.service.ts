@@ -75,10 +75,20 @@ import {
   DELIVERY_INCIDENT_UNATTENDED,
   DELIVERY_PAYMENT_PENDING,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
+  PARTNER_STORE_CLOSED,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
   PUBLIC_LINK_ORDER_WAITING_DECISION,
 } from './alert.constants';
+import {
+  partnerStoreReader,
+  type PartnerStoreReading,
+} from './partner-store-watch';
+import {
+  decideStoreOpen,
+  type StoreOpenState,
+} from '../public-store/branch-opening-hours';
+import { readStoreOpenInput } from '../public-store/branch-opening-hours.service';
 import {
   PRINT_FEED_CRITICAL_PENDING,
   printFeedArrivalFloor,
@@ -610,6 +620,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkChannelOrdersWithoutKitchen(ctx, claim);
           const noGrant = await this.checkIfoodGrantExpiry(ctx, now, claim);
           await this.checkChannelPollingSilence(ctx, now, claim, noGrant);
+          await this.checkPartnerStoreClosed(ctx, now, claim);
           await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
           await this.checkPrintFeedUnattended(ctx, now, claim);
@@ -2080,6 +2091,173 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     ).IFOOD_ORDERS_ENABLED;
   }
 
+  /**
+   * A capacidade que libera a gestao da loja no parceiro (status, pausas) —
+   * a mesma que guarda `ChannelMerchantController` para as duas plataformas.
+   */
+  private partnerManagementEnabled(): boolean {
+    return resolveReleaseCapabilitiesFrom(
+      (key) => this.config.get(key) ?? process.env[key],
+    ).IFOOD_MANAGEMENT_ENABLED;
+  }
+
+  // ---- Loja fechada no parceiro no horario de abrir ----------------------
+
+  /**
+   * "iFood da Dom Vitorio fechou" (app do dono, S2, 20/11/2026).
+   *
+   * O motor nao fala com o parceiro: pergunta ao vigia que o
+   * `ChannelMerchantService` registrou no processo (`partner-store-watch.ts`),
+   * que le pelo mesmo cache do painel. Abre `PARTNER_STORE_CLOSED` quando as
+   * tres coisas valem juntas:
+   *
+   *   1. a conexao esta viva (ACTIVE/DEGRADED) — pausada ou desconectada AQUI
+   *      e decisao nossa, e ja tem a tela dela;
+   *   2. o parceiro diz CLOSED, ou PAUSED por uma pausa que NAO e nossa (feita
+   *      no app do parceiro) — a pausa do MaWall e decisao do dono;
+   *   3. a loja deveria estar aberta AGORA pelo horario da filial, com a MESMA
+   *      decisao da loja publica (`decideStoreOpen` sobre `readStoreOpenInput`).
+   *      Essa leitura ja traz as pausas nossas da filial, da loja principal e
+   *      da marca, e a marca desligada: com qualquer uma valendo, a loja nao
+   *      "deveria estar aberta", e nao ha o que avisar.
+   *
+   * O que NAO sabemos nao mexe em nada: `UNKNOWN` (sem resposta, modulo nao
+   * liberado, erro) nao abre e nao fecha o que ja estiver aberto — falta de
+   * leitura ja tem os alertas de polling. Sem vigia no processo, a checagem
+   * inteira e pulada pelo mesmo motivo. Com a gestao da loja desligada no
+   * release, ninguem mais olha a loja, e o aberto fecha (nao ha mais como
+   * confirmar nem como agir pela tela).
+   *
+   * O horario so e lido quando ha loja fechada para julgar: no ciclo normal,
+   * com tudo aberto, a checagem custa a consulta das conexoes e mais nada.
+   */
+  private async checkPartnerStoreClosed(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const reader = partnerStoreReader();
+    if (!reader) return;
+    if (!this.partnerManagementEnabled()) {
+      await this.resolveStaleAlerts(claim, [PARTNER_STORE_CLOSED], []);
+      return;
+    }
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        // Literais (nao spread): a catraca de escopo de tenant le o texto.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { id: true, publicId: true, provider: true, brandId: true },
+      orderBy: [{ createdAt: 'asc' }],
+    });
+    if (connections.length === 0) {
+      await this.resolveStaleAlerts(claim, [PARTNER_STORE_CLOSED], []);
+      return;
+    }
+
+    let readings: PartnerStoreReading[];
+    try {
+      readings = await reader({
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        publicIds: connections.map((connection) => connection.publicId),
+      });
+    } catch (error) {
+      // O leitor nao deveria lancar (erro por loja vira UNKNOWN la dentro);
+      // se lancar, e o mesmo "nao sabemos": nada abre e nada fecha.
+      this.logFailure('partner-store-read', error, ctx.branchId);
+      return;
+    }
+    const readingOf = new Map(
+      readings.map((reading) => [reading.connectionPublicId, reading]),
+    );
+
+    // Lidas so quando alguma loja precisa ser julgada pelo horario.
+    let brands: Map<string, { name: string; isActive: boolean }> | null = null;
+    const openingByStore = new Map<string, StoreOpenState & { tz: string }>();
+    const stillActive: string[] = [];
+    for (const connection of connections) {
+      const reading = readingOf.get(connection.publicId);
+      if (!reading || reading.state === 'UNKNOWN') {
+        // Nao sabemos: o alerta que ja estiver aberto continua como esta.
+        stillActive.push(connection.id);
+        continue;
+      }
+      if (reading.state === 'OPEN') continue;
+      if (reading.state === 'PAUSED' && reading.pausedByUs) continue;
+
+      if (!brands) {
+        const rows = await this.prisma.brand.findMany({
+          where: { tenantId: ctx.tenantId, branchId: ctx.branchId },
+          select: { id: true, name: true, isActive: true },
+        });
+        brands = new Map(rows.map((row) => [row.id, row]));
+      }
+      const brand = connection.brandId
+        ? (brands.get(connection.brandId) ?? null)
+        : null;
+      const storeKey = connection.brandId ?? '';
+      let opening = openingByStore.get(storeKey);
+      if (!opening) {
+        const input = await readStoreOpenInput(
+          this.prisma,
+          {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            brandId: connection.brandId,
+            brandClosed: brand ? !brand.isActive : false,
+          },
+          now,
+        );
+        opening = { ...decideStoreOpen(input), tz: input.timezone };
+        openingByStore.set(storeKey, opening);
+      }
+      // Fora do horario (ou com pausa nossa na loja): nada a avisar, e o
+      // alerta aberto fecha no `resolveStaleAlerts` abaixo.
+      if (!opening.open) continue;
+
+      stillActive.push(connection.id);
+      const provider = reading.provider ?? connection.provider;
+      const { channel, article } = partnerChannelLabel(provider);
+      const store = brand ? `${channel} da ${brand.name}` : channel;
+      const paused = reading.state === 'PAUSED';
+      const until = paused
+        ? formatPauseUntil(reading.pausedUntil, opening.tz, now)
+        : null;
+      const why = reading.reason
+        ? ` Motivo informado: ${reading.reason.slice(0, 140)}.`
+        : '';
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: PARTNER_STORE_CLOSED,
+        severity: AlertSeverity.CRITICAL,
+        // O titulo e o que o push mostra: curto, com a marca, sem abrir nada.
+        title: paused ? `${store} está em pausa` : `${store} fechou`,
+        message: paused
+          ? `A loja foi pausada fora do MaWall${until ? ` até ${until}` : ''}, no horário em que deveria estar vendendo.${why} Pedidos novos não chegam por este canal.`
+          : `${article} ${channel} fechou a loja no horário em que ela deveria estar vendendo.${why} Pedidos novos não chegam por este canal.`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        metadata: {
+          brandId: connection.brandId ?? null,
+          provider,
+          publicId: connection.publicId,
+          state: reading.state,
+          reason: reading.reason,
+          pausedUntil: reading.pausedUntil,
+        },
+      });
+    }
+    await this.resolveStaleAlerts(claim, [PARTNER_STORE_CLOSED], stillActive);
+  }
+
   // ---- Uso indevido da API do iFood --------------------------------------
 
   /**
@@ -3539,6 +3717,49 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 }
 
 type Ctx = { tenantId: string; branchId: string };
+
+/**
+ * Como o alerta de loja fechada nomeia a plataforma. O provider desconhecido
+ * vira "O canal", e nunca o codigo cru (`ninetynine-food`) no titulo do push.
+ */
+function partnerChannelLabel(provider: string): {
+  channel: string;
+  article: string;
+} {
+  if (provider === 'ifood') return { channel: 'iFood', article: 'O' };
+  if (provider === 'ninetynine-food') {
+    return { channel: '99Food', article: 'A' };
+  }
+  return { channel: 'Canal', article: 'O' };
+}
+
+/**
+ * "15:30" no fuso da FILIAL, ou "21/11 15:30" quando o fim da pausa cai em
+ * outro dia local. `null` quando o parceiro nao informou (a 99Food fecha "ate
+ * reabrir") ou mandou data ilegivel: a mensagem nao promete hora nenhuma.
+ */
+function formatPauseUntil(
+  iso: string | null,
+  timeZone: string,
+  now: Date,
+): string | null {
+  if (!iso) return null;
+  const until = new Date(iso);
+  if (!Number.isFinite(until.getTime())) return null;
+  const day = (at: Date) =>
+    new Intl.DateTimeFormat('pt-BR', {
+      timeZone,
+      day: '2-digit',
+      month: '2-digit',
+    }).format(at);
+  const time = new Intl.DateTimeFormat('pt-BR', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(until);
+  return day(until) === day(now) ? time : `${day(until)} ${time}`;
+}
 
 /**
  * "o aplicativo mudou" / "a loja e a credencial mudaram": a lista dos campos
