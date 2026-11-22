@@ -49,6 +49,7 @@ import {
 import {
   deriveFreeAboveCents,
   MAX_UPSELL_PRODUCTS,
+  type AutoAcceptDeliveryMode,
   type CheckoutVariant,
   type HomeVariant,
   type ProductVariant,
@@ -114,6 +115,8 @@ export type StorefrontConfig = {
   changeHourlyCapCents: number;
   quoteHourlyCap: number;
   autoAcceptHourlyCap: number;
+  /** Aceite automatico na entrega: nunca, so a paga pelo link, ou toda. */
+  autoAcceptDelivery: AutoAcceptDeliveryMode;
   /**
    * Consumo da hora corrente no teto agregado de cotacoes de entrega.
    *
@@ -338,6 +341,7 @@ export class StorefrontAdminService {
         publicOrderMaxChangeCents: true,
         publicOrderChangeHourlyCapCents: true,
         publicOrderAutoAcceptHourlyCap: true,
+        publicOrderAutoAcceptDelivery: true,
         // Loja App v5 (plano §3.1) — toda coluna nova entra na leitura, senao o
         // dono grava e nao confere.
         publicContactViaWhatsApp: true,
@@ -550,6 +554,8 @@ export class StorefrontAdminService {
       changeHourlyCapCents: settings?.publicOrderChangeHourlyCapCents ?? 30_000,
       quoteHourlyCap: settings?.publicQuoteHourlyCap ?? 240,
       autoAcceptHourlyCap: settings?.publicOrderAutoAcceptHourlyCap ?? 20,
+      autoAcceptDelivery: (settings?.publicOrderAutoAcceptDelivery ??
+        'OFF') as AutoAcceptDeliveryMode,
       quoteQuota,
       funnel,
       /*
@@ -786,6 +792,7 @@ export class StorefrontAdminService {
       changeHourlyCapCents?: number;
       quoteHourlyCap?: number;
       autoAcceptHourlyCap?: number;
+      autoAcceptDelivery?: AutoAcceptDeliveryMode;
       defensiveMode?: boolean;
       /* Loja App v5 — ver `UpdateStorefrontDto`; as faixas moram la. */
       networkName?: string | null;
@@ -858,40 +865,33 @@ export class StorefrontAdminService {
     }
 
     if (
-      input.autoAccept !== undefined ||
       input.acceptsDelivery !== undefined ||
       input.acceptsPickup !== undefined
     ) {
-      // As três opções se contradizem entre si, então o que vale é o estado
-      // RESULTANTE — o que fica no banco DEPOIS deste PUT. Comparar o payload
-      // com o estado anterior deixava passar `{autoAccept: true,
-      // acceptsDelivery: true}` no mesmo corpo: nenhum dos dois estava ligado
-      // ainda quando a checagem rodava.
+      // As duas modalidades se contradizem entre si, então o que vale é o
+      // estado RESULTANTE — o que fica no banco DEPOIS deste PUT. Comparar o
+      // payload com o estado anterior deixava passar o corpo que desliga as
+      // duas de uma vez: nenhuma estava desligada quando a checagem rodava.
+      //
+      // ACEITE AUTOMÁTICO + ENTREGA DEIXOU DE SER RECUSADO AQUI (22/11/2026).
+      // A recusa existia porque as duas chaves juntas significavam "todo
+      // pedido de entrega vira comida e entregador sem ninguém olhar". Agora
+      // quem decide a entrega é `publicOrderAutoAcceptDelivery`, que nasce em
+      // OFF: ligar as duas chaves sozinho não aceita NENHUMA entrega. O nível
+      // é escolha explícita da loja e é aplicado em
+      // `PublicOrderInboxService.aceitarAutomaticamente`.
       const settings = await this.prisma.branchSettings.findFirst({
         where: { tenantId: user.tenantId, branchId },
         select: {
-          publicOrderAutoAccept: true,
           publicOrderAcceptsDelivery: true,
           publicOrderAcceptsPickup: true,
         },
       });
 
-      const autoAccept =
-        input.autoAccept ?? settings?.publicOrderAutoAccept ?? false;
       const acceptsDelivery =
         input.acceptsDelivery ?? settings?.publicOrderAcceptsDelivery ?? false;
       const acceptsPickup =
         input.acceptsPickup ?? settings?.publicOrderAcceptsPickup ?? true;
-
-      if (autoAccept && acceptsDelivery) {
-        // Autoaceite + entrega é a única combinação em que um trote anônimo
-        // despacha comida E entregador sem nenhum humano no caminho. Na
-        // retirada o pior caso é comida parada no balcão; na entrega, alguém
-        // sai de moto para um endereço onde não tem ninguém.
-        throw new BadRequestException(
-          'Aceite automatico e entrega nao podem ficar ligados juntos: escolha um dos dois ou mantenha a conferencia humana',
-        );
-      }
 
       if (!acceptsDelivery && !acceptsPickup) {
         // Sem nenhuma modalidade a loja continua no ar, o cliente monta a
@@ -1340,6 +1340,9 @@ export class StorefrontAdminService {
         : {}),
       ...(input.autoAcceptHourlyCap !== undefined
         ? { publicOrderAutoAcceptHourlyCap: input.autoAcceptHourlyCap }
+        : {}),
+      ...(input.autoAcceptDelivery !== undefined
+        ? { publicOrderAutoAcceptDelivery: input.autoAcceptDelivery }
         : {}),
 
       /*

@@ -211,6 +211,7 @@ export default {
     labels: {
       minOrderCents: "Minimum order",
       autoAccept: "Accept orders automatically",
+      autoAcceptDelivery: "Delivery: accept automatically",
       acceptsOnlineCard: "Accept credit card on the site",
       cardMaxInstallments: "Split into up to",
       cardMinInstallmentCents: "Minimum value of each installment",
@@ -551,6 +552,28 @@ export default {
         "Confirms right away, up to {{count}} per hour. If the price changed or an item ran out, it goes back to your queue.",
       autoOn_other:
         "Confirms right away, up to {{count}} per hour. If the price changed or an item ran out, it goes back to your queue.",
+      autoDelivery: {
+        option: {
+          OFF: "Never",
+          PAID_ONLINE: "Paid online",
+          ALL: "All",
+        },
+        hint: {
+          OFF: "You accept each delivery on the Orders screen.",
+          PAID_ONLINE:
+            "Deliveries already paid by Pix or card on the link come in automatically. Pay-on-delivery waits for you.",
+          ALL: "Every delivery comes in automatically, including cash and card on delivery.",
+          noOnline:
+            "The store takes no Pix or card on the link: no delivery comes in automatically.",
+        },
+        ask: "Also auto-accept orders paid on delivery?",
+        askBody_one:
+          "With nobody checking, a fake order becomes cooked food and a courier on the road. The limit of {{count}} per hour still applies.",
+        askBody_other:
+          "With nobody checking, a fake order becomes cooked food and a courier on the road. The limit of {{count}} per hour still applies.",
+        askYes: "Accept all",
+        askNo: "Keep",
+      },
       locationReady:
         "Location and delivery zones ready · the fee is calculated by address.",
       locationMissing:

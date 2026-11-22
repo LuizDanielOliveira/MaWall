@@ -1873,6 +1873,20 @@ model BranchSettings {
   /// Recusa automatica continua nao existindo, de proposito.
   publicOrderAutoAcceptHourlyCap Int @default(20)
 
+  /// ACEITE AUTOMATICO NA ENTREGA: tres niveis, escolha da loja.
+  ///
+  /// `OFF` (padrao): a entrega do link sempre espera alguem aceitar.
+  /// `PAID_ONLINE`: aceita sozinho so a entrega ja paga pelo link (Pix ou cartao
+  /// online), que e o caso sem risco de trote: quem pagou nao esta brincando.
+  /// `ALL`: aceita sozinho toda entrega, inclusive a que paga na porta. E a
+  /// combinacao em que um pedido falso manda comida e entregador para a rua sem
+  /// ninguem olhar; por isso e escolha explicita, nunca padrao.
+  ///
+  /// So vale com `publicOrderAutoAccept` ligado. Teto por hora e remetente
+  /// reincidente continuam valendo nos tres niveis. Texto com CHECK no banco
+  /// (mesma gramatica de `publicCheckoutVariant`).
+  publicOrderAutoAcceptDelivery String @default("OFF")
+
   /// PRE-PAGAMENTO PIX: desligado, oferecido ou exigido por regra.
   ///
   /// Nao e booleano porque as tres situacoes sao operacionalmente diferentes.

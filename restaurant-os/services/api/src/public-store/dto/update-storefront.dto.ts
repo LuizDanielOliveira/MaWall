@@ -22,11 +22,13 @@ import {
   MAX_PUBLIC_ORDER_CENTS,
 } from '@restaurant-os/money-core';
 import {
+  AUTO_ACCEPT_DELIVERY_MODES,
   CHECKOUT_VARIANTS,
   HOME_VARIANTS,
   MAX_UPSELL_PRODUCTS,
   PRODUCT_VARIANTS,
   SCHEDULE_SLOT_MINUTES,
+  type AutoAcceptDeliveryMode,
   type CheckoutVariant,
   type HomeVariant,
   type ProductVariant,
@@ -443,6 +445,18 @@ export class UpdateStorefrontDto {
   @Min(0)
   @Max(10_000)
   autoAcceptHourlyCap?: number;
+
+  /**
+   * ACEITE AUTOMATICO NA ENTREGA: `OFF` (alguem sempre confere), `PAID_ONLINE`
+   * (so a entrega ja paga pelo link) ou `ALL` (toda entrega, inclusive a que
+   * paga na porta). So tem efeito com `autoAccept` ligado.
+   *
+   * `ValidateIf(!== undefined)` e nao `IsOptional`: `null` aqui chegaria a uma
+   * coluna NOT NULL (a mesma licao de `autoAccept`, acima).
+   */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(AUTO_ACCEPT_DELIVERY_MODES)
+  autoAcceptDelivery?: AutoAcceptDeliveryMode;
 
   /**
    * MODO DEFENSIVO: um gesto que aplica o conjunto conservador inteiro.

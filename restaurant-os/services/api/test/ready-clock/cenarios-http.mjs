@@ -1274,9 +1274,10 @@ const CASOS = [
     exclusivo: true,
     async fn(c, m) {
       try {
-        // Regra da Loja (medido 16/11): "Aceite automatico e entrega nao podem
-        // ficar ligados juntos" (400). A entrega sai durante o caso e volta no
-        // fim.
+        // Ate 22/11 a Loja recusava aceite automatico e entrega juntos (400);
+        // hoje convivem, e a entrega so e aceita sozinha no nivel escolhido
+        // (`autoAcceptDelivery`, padrao OFF). A entrega segue saindo durante o
+        // caso e voltando no fim: o cenario mede a RETIRADA.
         const liga = await m.chamar(m.s.gerente, 'PUT', '/v1/storefront/config', {
           corpo: { autoAccept: true, acceptsDelivery: false },
         });

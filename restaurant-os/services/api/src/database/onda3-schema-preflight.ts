@@ -2,6 +2,16 @@ import { Client } from 'pg';
 
 export const ONDA3_REQUIRED_MIGRATIONS = [
   {
+    // Aceite automatico na entrega (22/11/2026): a coluna
+    // `publicOrderAutoAcceptDelivery` de `BranchSettings`. Mesma barreira do
+    // pronto pelo tempo, logo abaixo: o client novo pede a coluna em toda
+    // leitura de `BranchSettings` sem `select` explicito, e um worker que
+    // suba antes da migracao quebraria nelas.
+    name: '20261122120000_aceite_automatico_na_entrega',
+    checksum:
+      'a677f617866855cdbc75208255c0cc7229a6eb5bfb47ba4cb283b62457a17fe4',
+  },
+  {
     // Pronto pelo tempo (15/11/2026), passo 1: os tres campos da filial
     // (`readyAuthority`, `readyClockCounter`, `readyOverdueAlert`). Barreira
     // para os workers: o client novo le as colunas em todo SELECT de
@@ -301,6 +311,8 @@ export const ONDA3_REQUIRED_ENUMS = [
 ] as const;
 
 export const ONDA3_REQUIRED_COLUMNS = [
+  // Aceite automatico na entrega (22/11/2026).
+  ['BranchSettings', 'publicOrderAutoAcceptDelivery'],
   // Pronto pelo tempo (15/11/2026): as nove colunas das duas migracoes acima.
   ['BranchSettings', 'readyAuthority'],
   ['BranchSettings', 'readyClockCounter'],

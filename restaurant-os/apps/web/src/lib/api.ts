@@ -15574,6 +15574,11 @@ export type StorefrontConfig = StorefrontCaps &
      */
     contactPhone: string | null;
     autoAccept: boolean;
+    /**
+     * Aceite automatico NA ENTREGA: nunca, so a ja paga pelo link, ou toda.
+     * So tem efeito com `autoAccept` ligado; a retirada nao depende dele.
+     */
+    autoAcceptDelivery: StorefrontAutoAcceptDelivery;
     /** Modalidades aceitas hoje. A entrega vem desligada; a retirada, ligada. */
     acceptsDelivery: boolean;
     acceptsPickup: boolean;
@@ -15729,10 +15734,13 @@ export type StorefrontConfig = StorefrontCaps &
       null | "LOGIN_DISABLED" | "LOGIN_UNAVAILABLE" | "REGISTRATION_CAPPED";
   };
 
+export type StorefrontAutoAcceptDelivery = "OFF" | "PAID_ONLINE" | "ALL";
+
 export type StorefrontConfigInput = StorefrontCaps &
   StorefrontV5ConfigInput & {
     enabled: boolean;
     autoAccept: boolean;
+    autoAcceptDelivery: StorefrontAutoAcceptDelivery;
     acceptsDelivery: boolean;
     acceptsPickup: boolean;
     minOrderCents: number;
