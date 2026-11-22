@@ -2480,7 +2480,7 @@ describe('storefront publico', () => {
         });
 
         ti(
-          'recusa ligar entrega com o aceite automatico ja ligado',
+          'liga entrega com o aceite automatico ja ligado, e a entrega nasce conferida',
           async () => {
             const a = await seedStore(prisma, 'loja-auto-antes', 'Item');
             tenantIds.add(a.tenantId);
@@ -2492,21 +2492,67 @@ describe('storefront publico', () => {
               storefront.update(manager(a), { autoAccept: true }),
             );
 
-            // A guarda antiga só olhava o outro sentido (ligar autoaceite com
-            // entrega ligada), e por isso era inalcançável: a entrega nunca
-            // ligava.
-            const recusa = await tenantContext
-              .runWithTenant(a.tenantId, async () =>
-                storefront.update(manager(a), { acceptsDelivery: true }),
-              )
-              .catch((error: unknown) => error as HttpException);
+            // Até 22/11/2026 este PUT era 400 ("Aceite automatico e entrega
+            // nao podem ficar ligados juntos"). Agora as duas chaves convivem,
+            // e o que protege a entrega é o NÍVEL, que nasce em OFF: a loja
+            // que já aceitava retirada sozinha não passa a despachar entrega
+            // sem ninguém olhar só por ter ligado a modalidade.
+            await tenantContext.runWithTenant(a.tenantId, async () =>
+              storefront.update(manager(a), { acceptsDelivery: true }),
+            );
 
-            expect(httpStatus(recusa)).toBe(400);
-            expect(recusa.message).toContain('Aceite automatico e entrega');
+            await expect(
+              prisma.branchSettings.findFirst({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                select: {
+                  publicOrderAutoAccept: true,
+                  publicOrderAcceptsDelivery: true,
+                  publicOrderAutoAcceptDelivery: true,
+                },
+              }),
+            ).resolves.toEqual({
+              publicOrderAutoAccept: true,
+              publicOrderAcceptsDelivery: true,
+              publicOrderAutoAcceptDelivery: 'OFF',
+            });
           },
         );
 
-        ti('recusa aceite automatico e entrega no MESMO corpo', async () => {
+        ti(
+          'grava e devolve o nivel do aceite automatico na entrega',
+          async () => {
+            const a = await seedStore(prisma, 'loja-auto-nivel', 'Item');
+            tenantIds.add(a.tenantId);
+
+            for (const nivel of ['PAID_ONLINE', 'ALL', 'OFF'] as const) {
+              const config = await tenantContext.runWithTenant(
+                a.tenantId,
+                async () =>
+                  storefront.update(manager(a), { autoAcceptDelivery: nivel }),
+              );
+              expect(config.autoAcceptDelivery).toBe(nivel);
+              await expect(
+                prisma.branchSettings.findFirst({
+                  where: { tenantId: a.tenantId, branchId: a.branchId },
+                  select: { publicOrderAutoAcceptDelivery: true },
+                }),
+              ).resolves.toEqual({ publicOrderAutoAcceptDelivery: nivel });
+            }
+
+            // O CHECK do banco é a última guarda: valor fora da lista não
+            // entra nem por escrita direta.
+            await expect(
+              prisma.branchSettings.updateMany({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                data: { publicOrderAutoAcceptDelivery: 'SEMPRE' },
+              }),
+            ).rejects.toThrow(
+              'BranchSettings_publicOrderAutoAcceptDelivery_check',
+            );
+          },
+        );
+
+        ti('aceita aceite automatico e entrega no MESMO corpo', async () => {
           const a = await seedStore(prisma, 'loja-auto-junto', 'Item');
           tenantIds.add(a.tenantId);
           await prisma.branch.update({
@@ -2514,20 +2560,14 @@ describe('storefront publico', () => {
             data: { latitude: -23.5613, longitude: -46.6565 },
           });
 
-          // O furo que uma guarda lendo o BANCO deixaria passar: no instante da
-          // checagem nenhum dos dois está ligado, e o PUT ligaria os dois de uma
-          // vez — trote anônimo despachando comida E entregador sem humano
-          // nenhum no caminho.
-          const recusa = await tenantContext
-            .runWithTenant(a.tenantId, async () =>
-              storefront.update(manager(a), {
-                autoAccept: true,
-                acceptsDelivery: true,
-              }),
-            )
-            .catch((error: unknown) => error as HttpException);
-
-          expect(httpStatus(recusa)).toBe(400);
+          // Ligar os dois de uma vez deixou de ser o furo: sem o nível
+          // escolhido, nenhuma entrega é aceita sozinha.
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            storefront.update(manager(a), {
+              autoAccept: true,
+              acceptsDelivery: true,
+            }),
+          );
 
           await expect(
             prisma.branchSettings.findFirst({
@@ -2535,11 +2575,13 @@ describe('storefront publico', () => {
               select: {
                 publicOrderAutoAccept: true,
                 publicOrderAcceptsDelivery: true,
+                publicOrderAutoAcceptDelivery: true,
               },
             }),
           ).resolves.toEqual({
-            publicOrderAutoAccept: false,
-            publicOrderAcceptsDelivery: false,
+            publicOrderAutoAccept: true,
+            publicOrderAcceptsDelivery: true,
+            publicOrderAutoAcceptDelivery: 'OFF',
           });
         });
 

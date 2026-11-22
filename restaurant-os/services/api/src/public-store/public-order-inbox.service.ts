@@ -976,6 +976,7 @@ export class PublicOrderInboxService
       select: {
         publicOrderAutoAccept: true,
         publicOrderAutoAcceptHourlyCap: true,
+        publicOrderAutoAcceptDelivery: true,
       },
     });
     if (!settings?.publicOrderAutoAccept) return false;
@@ -991,9 +992,19 @@ export class PublicOrderInboxService
      */
     const alvo = await this.prisma.publicOrderTicket.findFirst({
       where: { tenantId, branchId, id: ticketId },
-      select: { channel: true },
+      select: {
+        id: true,
+        channel: true,
+        orderId: true,
+        paymentIntent: true,
+        totalCents: true,
+      },
     });
-    if (alvo?.channel === OrderChannel.DINE_IN) {
+    // Sem ticket nao ha o que aceitar. Antes isto seguia ate `aceitarTicket`,
+    // que recusava; com a regra da entrega logo abaixo, "nao sei o canal" nao
+    // pode passar por nenhuma das duas guardas.
+    if (!alvo) return false;
+    if (alvo.channel === OrderChannel.DINE_IN) {
       this.logger.log(
         JSON.stringify({
           event: 'public_order_auto_accept_table_skipped',
@@ -1002,6 +1013,57 @@ export class PublicOrderInboxService
         }),
       );
       return false;
+    }
+
+    /*
+     * A ENTREGA SO E ACEITA SOZINHA NO NIVEL QUE A LOJA ESCOLHEU (22/11/2026).
+     *
+     * Ate aqui a entrega nunca chegava a este metodo com o automatico ligado:
+     * o painel recusava as duas chaves juntas, porque entrega automatica e a
+     * unica combinacao em que um pedido falso manda comida E entregador para
+     * a rua sem ninguem olhar. O dono pediu a escolha, e ela tem tres niveis
+     * (`BranchSettings.publicOrderAutoAcceptDelivery`):
+     *
+     *  - OFF (padrao): entrega sempre espera alguem. Loja que ja tinha o
+     *    automatico na retirada e liga a entrega continua conferindo entrega.
+     *  - PAID_ONLINE: so a entrega com DINHEIRO PROVADO. Nao basta a intencao
+     *    ser Pix ou cartao online: a prova e a cobranca paga no valor do
+     *    pedido (`loadTicketOnlinePaid`, a mesma leitura da fila). Hoje o
+     *    pedido online so chega aqui depois da liquidacao, mas este metodo
+     *    tambem e chamado pela varredura de reparo, e "so chega pago" e uma
+     *    regra de OUTRO arquivo: aqui o dinheiro e conferido de novo.
+     *  - ALL: toda entrega, inclusive dinheiro e cartao na porta.
+     *
+     * Valor fora da lista (coluna lida por um servidor mais velho que a
+     * migracao, por exemplo) cai em OFF: na duvida, alguem olha.
+     *
+     * Decidido AQUI pela mesma razao da mesa: a liberacao pos-pagamento e a
+     * varredura chamam este metodo sem passar por `PublicOrderService.create`.
+     * Teto por hora e remetente reincidente, logo abaixo, valem nos tres
+     * niveis.
+     */
+    if (alvo.channel === OrderChannel.DELIVERY) {
+      const nivel = settings.publicOrderAutoAcceptDelivery;
+      let liberada = nivel === 'ALL';
+      if (nivel === 'PAID_ONLINE') {
+        const pagos = await loadTicketOnlinePaid(
+          this.prisma,
+          { tenantId, branchId },
+          [alvo],
+        );
+        liberada = pagos.get(alvo.id) === true;
+      }
+      if (!liberada) {
+        this.logger.log(
+          JSON.stringify({
+            event: 'public_order_auto_accept_delivery_skipped',
+            ticketRef: ticketId,
+            nivel: nivel === 'PAID_ONLINE' ? nivel : 'OFF',
+            consequencia: 'entrega aguarda aceite humano, por escolha da loja',
+          }),
+        );
+        return false;
+      }
     }
 
     /*
