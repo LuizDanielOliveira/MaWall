@@ -8,7 +8,9 @@ import {
   Play,
   Search,
   Settings2,
-  SlidersHorizontal,
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Check,
   RefreshCw,
   Layers,
@@ -43,6 +45,9 @@ import { runCatalogBulk } from "../menu/catalog-bulk";
 import { Modal } from "../../ui/components";
 import "./modifier-dialog.css";
 import { foldOptionName } from "../../lib/option-name-fold";
+
+/** Ate quantas opcoes no total os grupos comecam abertos. */
+const AUTO_OPEN_OPTIONS = 80;
 
 export type ModifierGroupsCenterActions = { openCreate: () => void };
 
@@ -97,6 +102,10 @@ export function ModifierGroupsCenter({
     [canManage, saving],
   );
   const deferredSearch = useDeferredValue(search.trim());
+  // 87 grupos e 1.800 opcoes abertos de uma vez viravam uma parede de botoes.
+  // Cardapio pequeno abre tudo; grande comeca fechado. A busca abre o que
+  // achou. `null` = ainda no automatico, ate o operador abrir ou fechar algo.
+  const [expanded, setExpanded] = useState<Set<string> | null>(null);
 
   const groupsQuery = useQuery({
     queryKey: ["modifier-groups", deferredSearch, activeFilter],
@@ -112,6 +121,18 @@ export function ModifierGroupsCenter({
   // O `?? []` fora do memo criava uma lista nova a cada render enquanto a
   // consulta nao tinha dado, e o `metrics` abaixo recalculava sempre.
   const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
+  const autoOpen =
+    groups.reduce((total, group) => total + group.modifiers.length, 0) <=
+    AUTO_OPEN_OPTIONS;
+  const openIds =
+    expanded ?? new Set(autoOpen ? groups.map((group) => group.id) : []);
+  const toggleExpanded = (id: string) => {
+    const next = new Set(openIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExpanded(next);
+  };
+
   const metrics = useMemo(
     () => ({
       groups: groups.length,
@@ -423,7 +444,34 @@ export function ModifierGroupsCenter({
           onClick={() => void groupsQuery.refetch()}
           title={t("modifiers.center.refresh")}
         >
-          <SlidersHorizontal size={16} />
+          <RefreshCw size={16} />
+        </button>
+
+        <button
+          type="button"
+          className="modifier-refresh-button"
+          disabled={Boolean(deferredSearch) || groups.length === 0}
+          onClick={() =>
+            setExpanded(
+              openIds.size > 0 ? new Set() : new Set(groups.map((g) => g.id)),
+            )
+          }
+          title={
+            openIds.size > 0
+              ? t("modifiers.center.collapseAll")
+              : t("modifiers.center.expandAll")
+          }
+          aria-label={
+            openIds.size > 0
+              ? t("modifiers.center.collapseAll")
+              : t("modifiers.center.expandAll")
+          }
+        >
+          {openIds.size > 0 ? (
+            <ChevronsDownUp size={16} />
+          ) : (
+            <ChevronsUpDown size={16} />
+          )}
         </button>
 
         {canManage && (
@@ -479,19 +527,40 @@ export function ModifierGroupsCenter({
             </div>
           )}
 
-          {groups.map((group) => (
+          {groups.map((group) => {
+            const open = Boolean(deferredSearch) || openIds.has(group.id);
+            const paused = group.modifiers.filter((m) => !m.isActive).length;
+            const productNames = [
+              ...new Set(
+                (group.products ?? [])
+                  .map((link) => link.product?.name)
+                  .filter(Boolean),
+              ),
+            ];
+            return (
             <article
               key={group.id}
-              className={
-                group.isActive
-                  ? "modifier-group-row"
-                  : "modifier-group-row is-inactive"
-              }
+              className={[
+                "modifier-group-row",
+                group.isActive ? "" : "is-inactive",
+                open ? "is-open" : "is-collapsed",
+              ]
+                .filter(Boolean)
+                .join(" ")}
             >
               <header>
                 <div>
                   <div className="modifier-group-title">
-                    <strong>{group.name}</strong>
+                    <button
+                      type="button"
+                      className="modifier-group-toggle"
+                      aria-expanded={open}
+                      disabled={Boolean(deferredSearch)}
+                      onClick={() => toggleExpanded(group.id)}
+                    >
+                      <ChevronDown size={16} aria-hidden="true" />
+                      <strong>{group.name}</strong>
+                    </button>
                     <span>
                       {group.isRequired
                         ? t("modifiers.center.required")
@@ -501,6 +570,15 @@ export function ModifierGroupsCenter({
                       <span>{t("modifiers.center.inactive")}</span>
                     )}
                   </div>
+                  <p className="modifier-group-summary">
+                    {t("modifiers.center.summary", {
+                      count: group.modifiers.length,
+                    })}
+                    {paused > 0 &&
+                      ` · ${t("modifiers.center.pausedCount", { count: paused })}`}
+                    {productNames.length > 0 &&
+                      ` · ${productNames.join(", ")}`}
+                  </p>
                   <p>
                     {group.description ||
                       t("modifiers.center.choicesRange", {
@@ -531,6 +609,7 @@ export function ModifierGroupsCenter({
                 )}
               </header>
 
+              {open && (
               <div className="modifier-options-list">
                 {group.modifiers.length === 0 && (
                   <span className="modifier-no-options">
@@ -691,6 +770,9 @@ export function ModifierGroupsCenter({
                 ))}
               </div>
 
+              )}
+
+              {open && (
               <footer>
                 <span>
                   {group.minSelected === group.maxSelected
@@ -709,8 +791,10 @@ export function ModifierGroupsCenter({
                   })}
                 </span>
               </footer>
+              )}
             </article>
-          ))}
+            );
+          })}
         </section>
 
         {editingGroup !== undefined && (
