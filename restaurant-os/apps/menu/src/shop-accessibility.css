@@ -866,5 +866,18 @@
   @media (min-width: 62rem) and (max-width: 74.99rem) {
     body:not(:has(.shop-desktop-tabs)) .shop-tabbar { display: grid; inset-inline: max(1rem, calc(50% - 21rem)); inset-block-end: 1rem; border: 0; border-radius: 1.25rem; box-shadow: var(--store-shadow-md); }
   }
+
+  /*
+   * 2a passada (mesmo dia), com a Sabor a 1440, a Dom a 1280 e a Caserita a 1024:
+   *  - a regua de categorias tinha margem negativa e, sem a folga das laterais (ate ~1300 px), empurrava
+   *    a pagina para o lado e cortava o primeiro botao;
+   *  - a fileira de sabores e uma lista de arrastar com o dedo: no computador o ultimo cartao aparecia
+   *    cortado e nao ha dedo para arrastar. Vira uma grade que quebra em linhas.
+   */
+  @media (min-width: 62rem) {
+    .shop .shop-layout__rail { margin-inline: 0; }
+    .shop .shop-flrail { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); overflow: visible; scroll-snap-type: none; }
+    .shop .shop-flrail > * { inline-size: auto; min-inline-size: 0; max-inline-size: none; flex: none; }
+  }
   /* ── DESKTOP V2: fim ── */
 }
