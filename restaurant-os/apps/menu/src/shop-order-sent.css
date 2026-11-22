@@ -90,6 +90,8 @@
   @keyframes shop-sent-drop { to { transform: translateY(105%); } }
   @keyframes shop-sent-travel { 0% { transform: none; opacity: 1; } 60% { opacity: 1; } 100% { transform: translateY(var(--dy)) scale(.5); opacity: 0; } }
 
+  /* No computador a folha do momento fica numa coluna no centro, e nao esticada de ponta a ponta. */
+  @media (min-width: 48rem) { .shop-order-sent__ticket { padding-inline: max(1rem, calc(50% - 15rem)); } }
   @keyframes shop-sent-open { from { clip-path: circle(0 at 50% 93%); } to { clip-path: circle(150% at 50% 93%); } }
   @keyframes shop-sent-pop { from { transform: scale(0); } to { transform: scale(1); } }
   @keyframes shop-sent-draw { to { stroke-dashoffset: 0; } }
