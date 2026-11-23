@@ -100,6 +100,7 @@ async function fixture() {
     },
   };
 }
+// Abas: 0 Produtos, 1 Sabores, 2 Modificadores, 3 Producao.
 const tab = (app, index) =>
   app.element.querySelectorAll(".mw-tabs button")[index];
 const primary = (app) =>
@@ -130,7 +131,7 @@ test("menu workspace and view tabs share keyboard selection and panel associatio
 test("the real menu primary group action opens exactly one editor and is not replayed on tab remount", async () => {
   const app = await fixture();
   try {
-    await click(tab(app, 1));
+    await click(tab(app, 2));
     await click(primary(app));
     assert.equal(
       app.element.querySelectorAll(".modifier-form-panel").length,
@@ -150,7 +151,7 @@ test("the real menu primary group action opens exactly one editor and is not rep
       "Draft in this editor",
     );
     await click(tab(app, 0));
-    await click(tab(app, 1));
+    await click(tab(app, 2));
     assert.equal(app.element.querySelector(".modifier-form-panel"), null);
     await click(primary(app));
     assert.equal(
@@ -167,7 +168,7 @@ test("the station primary action focuses its existing single form and never queu
   window.HTMLElement.prototype.scrollIntoView = () => {};
   const app = await fixture();
   try {
-    await click(tab(app, 2));
+    await click(tab(app, 3));
     const name = app.element.querySelector(".stations-form input");
     assert.ok(name);
     await click(primary(app));
@@ -177,7 +178,7 @@ test("the station primary action focuses its existing single form and never queu
     await click(primary(app));
     assert.equal(name.value, "Draft station");
     await click(tab(app, 0));
-    await click(tab(app, 2));
+    await click(tab(app, 3));
     assert.equal(app.element.querySelector(".stations-form input").value, "");
     assert.notEqual(
       document.activeElement,
@@ -192,7 +193,7 @@ test("the station primary action focuses its existing single form and never queu
 test("real catalog identity replacement drops the group action and its draft rather than reopening it for another actor", async () => {
   const app = await fixture();
   try {
-    await click(tab(app, 1));
+    await click(tab(app, 2));
     await click(primary(app));
     await input(
       app.element.querySelector(".modifier-form-panel input"),
@@ -201,7 +202,7 @@ test("real catalog identity replacement drops the group action and its draft rat
     await app.replaceActor("B");
     await waitFor(() => app.element.querySelector(".mw-tabs"));
     assert.equal(app.element.querySelector(".modifier-form-panel"), null);
-    await click(tab(app, 1));
+    await click(tab(app, 2));
     assert.equal(app.element.querySelector(".modifier-form-panel"), null);
     await click(primary(app));
     assert.equal(
@@ -216,7 +217,7 @@ test("real catalog identity replacement drops the group action and its draft rat
 test("cookie transition blocks a queued click on the old create action before React removes the workspace", async () => {
   const app = await fixture();
   try {
-    await click(tab(app, 1));
+    await click(tab(app, 2));
     const oldButton = primary(app);
     await act(async () => {
       app.core.advanceAuthenticationTransition();

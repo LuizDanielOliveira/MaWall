@@ -6,7 +6,7 @@
 
 .modifier-toolbar {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) 180px 38px auto;
+  grid-template-columns: minmax(260px, 1fr) 180px 38px 38px auto;
   gap: 8px;
   align-items: center;
 }
@@ -85,6 +85,38 @@
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
+}
+
+.modifier-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.modifier-group-toggle:disabled {
+  cursor: default;
+}
+
+.modifier-group-toggle svg {
+  flex: none;
+  transition: transform 140ms ease;
+}
+
+.modifier-group-row.is-collapsed .modifier-group-toggle svg {
+  transform: rotate(-90deg);
+}
+
+.modifier-group-row > header p.modifier-group-summary {
+  color: var(--text-soft, var(--muted));
+  font-weight: 600;
 }
 
 .modifier-row-actions {
