@@ -36,10 +36,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import {
-  formatDateTime as formatCanonicalDateTime,
-  parseExplicitInstant,
-} from "@restaurant-os/money-core";
+import { formatPlatformUtcDateTime } from "../components/platform/platform-date-time";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/use-auth";
 import { useEffectiveFeatureFlags } from "../app/use-effective-feature-flags";
@@ -2704,17 +2701,9 @@ export function PlatformAccountsPage() {
                     <>
                       <span>
                         {t("platformPage.accounts.provision.inviteReady", {
-                          date: formatCanonicalDateTime(
-                            parseExplicitInstant(created.expiresAt),
-                            {
-                              locale: i18n.resolvedLanguage ?? i18n.language,
-                              timeZone: "UTC",
-                            },
-                            {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                              timeZoneName: "short",
-                            },
+                          date: formatPlatformUtcDateTime(
+                            created.expiresAt,
+                            i18n.resolvedLanguage ?? i18n.language,
                           ),
                         })}
                       </span>

@@ -28,6 +28,7 @@ import {
   formatMoney as formatCanonicalMoney,
   parseExplicitInstant,
 } from "@restaurant-os/money-core";
+import { formatPlatformUtcDateTime } from "./platform-date-time";
 import {
   Button,
   ConfirmDialog,
@@ -1989,9 +1990,5 @@ function formatPlatformDate(value: string, locale: string) {
   );
 }
 function formatPlatformDateTime(value: string, locale: string) {
-  return formatCanonicalDateTime(
-    parseExplicitInstant(value),
-    { locale, timeZone: "UTC" },
-    { dateStyle: "short", timeStyle: "short", timeZoneName: "short" },
-  );
+  return formatPlatformUtcDateTime(value, locale);
 }
