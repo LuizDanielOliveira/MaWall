@@ -38,7 +38,15 @@ const entryGzip = entryClosure.reduce(
   0,
 );
 const entryLabel = `${entry.name} (+${entryClosure.length - 1} chunks estaticos)`;
-const globalCss = largest(css, "global CSS");
+/*
+ * CSS GLOBAL = a folha `index-*.css` MAIS as folhas que o painel divide com o
+ * app do dono (24/11/2026). Com duas entradas, o Rolldown tira o que as duas
+ * importam (os tokens do design system) para uma folha compartilhada que o
+ * `index.html` declara ao lado da `index-*.css`. Medir so a maior folha
+ * esconderia esses ~8 KiB do painel e afrouxaria o teto sem ninguem decidir;
+ * somar as compartilhadas mede o mesmo que antes da segunda entrada.
+ */
+const globalCss = panelEntryCss();
 // O orçamento do "grafo vivo da Sinapse" (chunk `CerebroImersivo-*`) SAIU daqui
 // em 11/08/2026 porque o próprio grafo saiu do produto em 10/08 — o componente,
 // o carregamento sob demanda e as consultas pesadas que só ele consumia foram
@@ -270,6 +278,24 @@ const budgets = [
   },
 ];
 
+/*
+ * A ENTRADA DO APP DO DONO (v2, 24/11/2026): `dono.html` e um documento
+ * proprio com grafo proprio (`src/dono/entry.tsx`). Orcamento a parte, sem
+ * mexer em nenhum teto do painel: JS de entrada (o fecho estatico do
+ * `dono-*.js`, com React, consultas, casca e a tela Agora) ate 90 KiB gzip e
+ * CSS de entrada (as folhas que o documento declara) ate 14 KiB gzip. Os dois
+ * grafos nunca se cruzam: o dono nao alcanca o `index-*.js` do painel nem o
+ * painel alcanca o `dono-*.js`.
+ */
+const owner = ownerEntryBudget();
+budgets.push(
+  // Teto medido em 24/11/2026: 101,25 KiB (React-DOM 53 + React e consultas 13,5 +
+  // app 34). A meta inicial de 90 nao fecha sem trocar de biblioteca; o teto fica
+  // 3 KiB acima do medido para a entrada so poder crescer por decisao.
+  { label: "owner entry JS", value: owner.jsGzip, max: 104 * KIB, file: owner.jsLabel },
+  { label: "owner entry CSS", value: owner.cssGzip, max: 14 * KIB, file: owner.cssLabel },
+);
+
 let failed = false;
 console.log("Frontend gzip budgets (binary KiB):");
 for (const budget of budgets) {
@@ -278,6 +304,12 @@ for (const budget of budgets) {
   console.log(
     `${ok ? "PASS" : "FAIL"} ${budget.label.padEnd(24)} ${kib(budget.value).padStart(7)} / ${kib(budget.max).padStart(7)}  ${basename(budget.file)}`,
   );
+}
+
+console.log("");
+console.log("Entrada do app do dono (gzip, maior primeiro):");
+for (const { name, gzip } of owner.rows) {
+  console.log(`  ${kib(gzip).padStart(9)}  ${name}`);
 }
 
 console.log("");
@@ -561,6 +593,60 @@ function buildChunkGraph() {
       transferByName.set(name, total);
       return total;
     },
+  };
+}
+
+function declaredStylesheets(documentName) {
+  const html = readFileSync(join(dist, documentName), "utf8");
+  return [...html.matchAll(/rel="stylesheet"[^>]*\bhref="\/assets\/([^"]+\.css)"/g)].map(
+    (match) => match[1],
+  );
+}
+
+function panelEntryCss() {
+  const main = largest(
+    css.filter((file) => /^index-[^.]+\.css$/.test(file.name)),
+    "global CSS",
+  );
+  const owner = new Set(existsSync(join(dist, "dono.html")) ? declaredStylesheets("dono.html") : []);
+  const shared = declaredStylesheets("index.html").filter(
+    (name) => name !== main.name && owner.has(name),
+  );
+  return {
+    name: [main.name, ...shared].join(" + "),
+    gzip: main.gzip + shared.reduce((sum, name) => sum + (gzipByName.get(name) ?? 0), 0),
+  };
+}
+
+function ownerEntryBudget() {
+  const html = readFileSync(join(dist, "dono.html"), "utf8");
+  const entryName = /<script type="module"[^>]*\bsrc="\/assets\/(dono-[^"/]+\.js)"/.exec(html)?.[1];
+  assertPresent(entryName, "owner entry script in dono.html");
+  const graph = buildChunkGraph();
+  const closure = [...graph.staticClosure([entryName])];
+  // O que o documento pre-carrega tambem desce antes do primeiro render.
+  for (const match of html.matchAll(/rel="modulepreload"[^>]*\bhref="\/assets\/([^"]+\.js)"/g)) {
+    if (!closure.includes(match[1])) closure.push(match[1]);
+  }
+  const panelLeak = closure.find((name) => /^index-[^.]+\.js$/.test(name));
+  if (panelLeak) throw new Error(`Owner entry reaches the panel entry: ${panelLeak}`);
+  if (entryClosure.some((name) => name === entryName)) {
+    throw new Error(`Panel entry reaches the owner entry: ${entryName}`);
+  }
+  const styles = [...html.matchAll(/rel="stylesheet"[^>]*\bhref="\/assets\/([^"]+\.css)"/g)].map(
+    (match) => match[1],
+  );
+  assertPresent(styles.length > 0, "owner entry stylesheet in dono.html");
+  const rows = [...closure, ...styles]
+    .map((name) => ({ name, gzip: gzipByName.get(name) ?? 0 }))
+    .sort((a, b) => b.gzip - a.gzip);
+  const sum = (names) => names.reduce((total, name) => total + (gzipByName.get(name) ?? 0), 0);
+  return {
+    jsGzip: sum(closure),
+    jsLabel: `${entryName} (+${closure.length - 1} chunks estaticos)`,
+    cssGzip: sum(styles),
+    cssLabel: styles.join(" + "),
+    rows,
   };
 }
 

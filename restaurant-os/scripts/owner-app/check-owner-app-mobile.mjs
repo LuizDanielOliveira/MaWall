@@ -129,7 +129,7 @@ const BASE_FIXTURES = {
 
 /** Roda NA PAGINA. Devolve { detector: [falhas] }. */
 function detectInPage() {
-  const root = document.querySelector(".ow-app") ?? document.body;
+  const root = document.querySelector(".ow-app, .dn-app") ?? document.body;
   const failures = {
     "texto cortado": [],
     "letra < 12 px": [],
@@ -198,7 +198,7 @@ function detectInPage() {
   }
 
   if (window.innerWidth <= 360) {
-    for (const element of root.querySelectorAll("[data-ow-message]")) {
+    for (const element of root.querySelectorAll("[data-ow-message], [data-dn-message]")) {
       if (!visible(element)) continue;
       const style = getComputedStyle(element);
       const lineHeight =
@@ -350,6 +350,8 @@ async function main() {
             isMobile: true,
             hasTouch: true,
             colorScheme: theme,
+            // O worker do app intercepta a rede por fora do page.route: fica bloqueado na sonda.
+            serviceWorkers: "block",
           });
           const page = await context.newPage();
           let scenario = { name: "-", permissions: ALL_PERMISSIONS, fixtures: {} };
@@ -418,7 +420,7 @@ async function main() {
                 for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
               }, storage);
               await page.goto(`${ORIGIN}${url}`);
-              await page.waitForSelector(".ow-app, .ow-denied", { timeout: 30_000 });
+              await page.waitForSelector(".ow-app, .ow-denied, .dn-app", { timeout: 30_000 });
               if (wait) await settle(1800);
               const dark = await page.evaluate(() => document.documentElement.dataset.theme ?? "");
               record(

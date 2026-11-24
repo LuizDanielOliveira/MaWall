@@ -1,0 +1,42 @@
+/*
+ * App do dono v2: MOVIMENTO. Tokens proprios e as unicas animacoes em CSS.
+ *
+ * Regras duras (espec-base, KIT):
+ *  - so `transform` e `opacity` animam;
+ *  - nada infinito alem do spinner e do esqueleto (que so aparece depois de
+ *    300 ms de espera);
+ *  - no maximo 6 elementos animando ao mesmo tempo (o JS conta: ui/motion.ts);
+ *  - `:active` imediato: a entrada do toque nao tem transicao, so a volta;
+ *  - curvas em `cubic-bezier`; mola so em JS, amostrada para a WAAPI;
+ *  - `prefers-reduced-motion` zera tudo.
+ */
+
+:root {
+  --dn-press: 80ms;
+  --dn-micro: 160ms;
+  --dn-enter: 240ms;
+  --dn-page: 280ms;
+  --dn-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dn-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@keyframes dn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dn-pulse {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.dn-app, .dn-layer) *,
+  :is(.dn-app, .dn-layer) *::before,
+  :is(.dn-app, .dn-layer) *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

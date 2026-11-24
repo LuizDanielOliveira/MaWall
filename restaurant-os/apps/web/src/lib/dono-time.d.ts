@@ -1,0 +1,20 @@
+export type DonoRegion = { timeZone: string; locale: string };
+export type DonoWhen = { kind: "today" | "tomorrow" | "date"; time: string; date: string };
+export type DonoAgo = { unit: "now" | "min" | "h" | "d"; n: number };
+
+export const SKEW_NOISE_MS: number;
+export function formatterCount(): number;
+export function msOf(value: unknown): number | null;
+export function clockAt(instant: string | number | null | undefined, region: DonoRegion): string;
+export function dayKeyAt(instant: string | number | null | undefined, timeZone: string): string;
+export function dayKeyDiff(a: string, b: string): number | null;
+export function calendarDayDiff(a: string | number, b: string | number, timeZone: string): number | null;
+export function shortDateAt(instant: string | number | null | undefined, region: DonoRegion): string;
+export function weekdayOfDayKey(dayKey: string, offsetDays?: number): number | null;
+export function clockSkewMs(serverIso: string | null | undefined, receivedAtMs: number): number;
+export function serverNowMs(deviceNowMs: number, skewMs?: number): number;
+export function agoParts(since: string | number | null | undefined, nowMs: number): DonoAgo | null;
+export function agoShort(parts: DonoAgo | null): string;
+export function whenOf(instant: string | number | null | undefined, nowMs: number, region: DonoRegion): DonoWhen | null;
+export function endAfterMinutes(nowMs: number, minutes: number): number;
+export function minutesUntil(instant: string | number | null | undefined, nowMs: number): number;

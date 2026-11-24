@@ -1,0 +1,107 @@
+/*
+ * App do dono v2: BASE DE PLATAFORMA (iPhone instalado e Android).
+ *
+ * `.dn-app` e a raiz do app; `.dn-layer` e a raiz de cada camada em portal
+ * (folha), que mora fora de `.dn-app` (filha do <body>) e recebe as mesmas
+ * regras. So tokens `--ros-*` para cor, tipo, raio e sombra.
+ *
+ *  - nunca `100vh`: a raiz e `position: fixed; inset: 0`;
+ *  - um rolador por tela, com `overscroll-behavior: contain`;
+ *  - sem selecao, sem menu de toque longo, sem atraso de toque, sem realce
+ *    azul do toque; campos liberam a selecao e tem 16 px ou mais (sem zoom
+ *    do iOS ao focar);
+ *  - `--sat/--sab/--sal/--sar` sao as margens seguras do aparelho.
+ */
+
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --kb: 0px;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--ros-canvas);
+}
+
+.dn-app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ros-canvas);
+}
+
+.dn-app,
+.dn-layer {
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 1rem;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:is(.dn-app, .dn-layer) *,
+:is(.dn-app, .dn-layer) *::before,
+:is(.dn-app, .dn-layer) *::after {
+  box-sizing: border-box;
+}
+
+/* `:where` = especificidade zero: as pecas (`.dn-btn`...) sempre vencem. */
+:where(.dn-app, .dn-layer) :where(h1, h2, h3, h4, p) {
+  margin: 0;
+}
+
+:where(.dn-app, .dn-layer) :where(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+}
+
+:is(.dn-app, .dn-layer) :is(input, textarea, select) {
+  font-size: max(16px, 1rem);
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+:is(.dn-app, .dn-layer) :focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* Rolador de tela: o unico que rola. */
+.dn-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* So para leitor de tela. */
+.dn-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

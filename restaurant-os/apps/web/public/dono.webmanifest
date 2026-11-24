@@ -8,21 +8,9 @@
   "display": "standalone",
   "orientation": "portrait",
   "lang": "pt-BR",
-  "theme_color": "#211b1c",
+  "theme_color": "#171719",
   "background_color": "#171719",
   "icons": [
-    {
-      "src": "/icons/owner-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/owner-icon-maskable.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "maskable"
-    },
     {
       "src": "/icons/owner-icon-192.png",
       "sizes": "192x192",
@@ -33,6 +21,18 @@
       "src": "/icons/owner-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/owner-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/owner-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ]

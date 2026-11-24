@@ -22,6 +22,10 @@ function harness({ windows = [], preference = null } = {}) {
     url,
     focused: false,
     navigatedTo: null,
+    messages: [],
+    postMessage(message) {
+      this.messages.push(message);
+    },
     async focus() {
       this.focused = true;
       return this;
@@ -31,11 +35,16 @@ function harness({ windows = [], preference = null } = {}) {
       return this;
     },
   }));
+  const shown = [];
   const self = {
     addEventListener: (type, handler) => {
       listeners[type] = handler;
     },
-    registration: { showNotification: async () => undefined },
+    registration: {
+      showNotification: async (title, options) => {
+        shown.push({ title, options });
+      },
+    },
     clients: {
       matchAll: async () => clientsList,
       openWindow: async (target) => {
@@ -53,6 +62,17 @@ function harness({ windows = [], preference = null } = {}) {
   return {
     clientsList,
     opened,
+    shown,
+    async push(data) {
+      let pending;
+      listeners.push({
+        data,
+        waitUntil: (promise) => {
+          pending = promise;
+        },
+      });
+      await pending;
+    },
     async click(alertId) {
       let pending;
       listeners.notificationclick({
@@ -82,7 +102,7 @@ test("sem preferencia e sem app do dono aberto, nada muda para o painel", async 
   assert.deepEqual(semId.opened, ["/app/alerts"]);
 });
 
-test("com o app do dono aberto, o toque foca ELE e abre o aviso nele", async () => {
+test("com o app do dono aberto, o toque foca ELE e pede o aviso por mensagem, sem recarregar", async () => {
   const sw = harness({
     windows: ["https://app.exemplo/app/orders", "https://app.exemplo/dono?aba=lojas"],
   });
@@ -90,8 +110,29 @@ test("com o app do dono aberto, o toque foca ELE e abre o aviso nele", async () 
   const [painel, dono] = sw.clientsList;
   assert.ok(painel.focused === false, "o painel aberto nao e sequestrado");
   assert.ok(dono.focused === true);
-  assert.ok(dono.navigatedTo === "/dono?aviso=al%202%2Fx");
+  // O objeto nasce dentro da `vm`: compara pela forma serializada.
+  assert.ok(JSON.stringify(dono.messages) === JSON.stringify([{ type: "dono:abrir", url: "/dono?aviso=al%202%2Fx" }]));
+  assert.ok(dono.navigatedTo === null, "a janela do dono nao e recarregada");
   assert.deepEqual(sw.opened, []);
+});
+
+test("pacote sem dados ou ilegivel ainda mostra um aviso generico", async () => {
+  const semDados = harness();
+  await semDados.push(null);
+  const ilegivel = harness();
+  await ilegivel.push({ json: () => { throw new SyntaxError("x"); } });
+  const semTitulo = harness();
+  await semTitulo.push({ json: () => ({ body: "so corpo" }) });
+  for (const sw of [semDados, ilegivel, semTitulo]) {
+    assert.ok(sw.shown.length === 1);
+    assert.ok(sw.shown[0].title === "MaWall");
+    assert.ok(typeof sw.shown[0].options.body === "string" && sw.shown[0].options.body.length > 0);
+  }
+  const valido = harness();
+  await valido.push({ json: () => ({ title: "Loja fechou", body: "iFood", alertId: "al-9", severity: "CRITICAL" }) });
+  assert.ok(valido.shown[0].title === "Loja fechou");
+  assert.ok(valido.shown[0].options.tag === "al-9");
+  assert.ok(valido.shown[0].options.requireInteraction === true);
 });
 
 test("quem ligou o aviso pelo app do dono cai nele mesmo com o app fechado", async () => {

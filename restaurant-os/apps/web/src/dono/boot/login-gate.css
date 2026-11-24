@@ -1,0 +1,34 @@
+/*
+ * O minimo global que a tela de entrada do painel pressupoe e que o app do
+ * dono nao carrega (o `styles.css` do painel fica fora). Chega so com o
+ * pedaco preguicoso do portao de login.
+ */
+.dn-login-gate,
+.dn-login-gate *,
+.dn-login-gate *::before,
+.dn-login-gate *::after {
+  box-sizing: border-box;
+}
+
+.dn-login-gate {
+  min-height: 100%;
+  font-family: var(--ros-font-sans, "Hanken Grotesk Variable", system-ui, sans-serif);
+}
+
+.dn-login-gate input,
+.dn-login-gate textarea,
+.dn-login-gate select {
+  font-size: max(16px, 1rem);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

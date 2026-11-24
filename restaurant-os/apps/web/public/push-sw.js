@@ -13,19 +13,36 @@
  * decisao que cada aparelho toma diferente.
  */
 
-self.addEventListener('push', (event) => {
-  // Sem dados nao ha o que mostrar. Sair calado e melhor do que uma notificacao
-  // vazia: o navegador exige que TODO push mostre algo, mas um aviso em branco
-  // ensina a pessoa a ignorar os proximos.
-  if (!event.data) return;
+/*
+ * PACOTE SEM DADOS OU ILEGIVEL AINDA MOSTRA UM AVISO. O navegador exige que
+ * todo push mostre algo, e o Safari do iPhone CANCELA a inscricao depois de
+ * alguns pushes calados: sair sem mostrar nada custava o aviso de amanha. O
+ * texto generico manda abrir o app, onde a lista de avisos diz o que houve.
+ */
+const AVISO_GENERICO = {
+  title: 'MaWall',
+  body: 'Você tem um aviso novo. Toque para ver.',
+};
 
-  let aviso;
+self.addEventListener('push', (event) => {
+  let aviso = null;
   try {
-    aviso = event.data.json();
+    aviso = event.data ? event.data.json() : null;
   } catch {
+    aviso = null;
+  }
+  if (!aviso || typeof aviso.title !== 'string' || aviso.title.trim() === '') {
+    event.waitUntil(
+      self.registration.showNotification(AVISO_GENERICO.title, {
+        body: AVISO_GENERICO.body,
+        icon: '/favicon.svg',
+        badge: '/icons/notification-badge.svg',
+        tag: 'mawall-aviso-generico',
+        data: { alertId: null },
+      }),
+    );
     return;
   }
-  if (!aviso || typeof aviso.title !== 'string') return;
 
   event.waitUntil(
     self.registration.showNotification(aviso.title, {
@@ -57,7 +74,9 @@ self.addEventListener('push', (event) => {
  * pelo app do dono espera cair NELE, no aviso; quem usa o painel continua na
  * central de avisos do painel. A ordem:
  *
- *   1. ha uma janela do app do dono aberta -> ela e focada e abre o aviso;
+ *   1. ha uma janela do app do dono aberta -> ela e focada e recebe
+ *      `postMessage({ type: "dono:abrir", url })`: o proprio app abre o aviso
+ *      por dentro, sem recarregar (`src/dono/boot/sw.ts`);
  *   2. o aviso foi ligado pelo app do dono (ele deixa isso escrito no cache
  *      `mawall-preferencias`, que e o que um worker consegue ler com o app
  *      fechado) -> o app do dono abre no aviso, e o painel fica onde esta;
@@ -115,7 +134,9 @@ self.addEventListener('notificationclick', (event) => {
       );
       if (janelaDoDono) {
         await janelaDoDono.focus();
-        if ('navigate' in janelaDoDono) {
+        if (typeof janelaDoDono.postMessage === 'function') {
+          janelaDoDono.postMessage({ type: 'dono:abrir', url: destinoNoDono });
+        } else if ('navigate' in janelaDoDono) {
           await janelaDoDono.navigate(destinoNoDono).catch(() => undefined);
         }
         return;
