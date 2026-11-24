@@ -599,7 +599,13 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // rota anonima, e `domain` gravaria `IdempotencyKey` no Postgres para um
   // rascunho que de proposito nao toca o banco. 451 + 2 = 453, 95 + 2 = 97;
   // sha repinado.
-  total: 453,
+  // +2 em `total` e `required` (24/11/2026, app do dono v2): pausar e reabrir
+  // canal a canal pelo app, `POST /owner/stores/pause` e
+  // `POST /owner/stores/reopen`, `execution: 'domain'` justificadas em
+  // `CRITICAL_COMMAND_ROUTES` (o plano chama o parceiro inline, fora de
+  // transacao; o recibo e o `IdempotencyService.run`). Medido: 453 + 2 = 455,
+  // 356 + 2 = 358; sha repinado.
+  total: 455,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -668,11 +674,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // connections, conexao gerenciada); 446 + 1 = 447 em `total`; sha repinado.
   // Pronto pelo tempo (15/11/2026): +3 required (confirmar, +5 e desfazer o
   // +5 da Tela de Tudo); 352 + 3 = 355; sha repinado.
-  required: 356,
+  required: 358,
   explicitSkip: 97,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '73ead1bd37065f9485a2f5d11ef68341c5d3f09a5d7b141790d6269fe101f938',
+  sha256: '659aab5c14e35ca2a010c9f1a70aeb4af2567d6107ab46e1f8bae130c2298ea7',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -946,6 +952,12 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /orders/:id/items': 'order.item.add',
   'POST /orders/:id/void': 'order.void',
   'POST /orders/direct': 'order.direct.create',
+  // App do dono v2 (24/11/2026): o plano de pausar/reabrir roda no servidor
+  // canal a canal, com chamadas inline ao iFood/99Food (uma por conexao). A
+  // transacao do recibo nao pode esperar a rede, como em "pausar todas as
+  // lojas": o kernel e o `IdempotencyService.run`, aberto no servico.
+  'POST /owner/stores/pause': 'owner.stores-pause',
+  'POST /owner/stores/reopen': 'owner.stores-reopen',
   // A cobranca Pix entra aqui, e nao no interceptor, porque a rota tem duas
   // metades: o recibo fecha sobre a intencao duravel e o QR so e emitido no
   // PagBank DEPOIS do commit. Embrulhar o handler inteiro seria segurar banco e

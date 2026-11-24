@@ -150,6 +150,11 @@ const AUTHENTICATED_ONLY: Readonly<Record<string, string>> = {
     'Contexto minimo e nao sensivel da filial (moeda, fuso, formato). Toda tela autenticada precisa dele antes de saber quem e o usuario.',
   'GET /feature-flags/effective':
     'Flags EFETIVAS do proprio tenant, resolvidas pelo tenantId da sessao. Sao o que a UI daquele usuario ja consegue ver na pratica.',
+  // App do dono v2 (24/11/2026): as duas leituras de partida.
+  'GET /owner/bootstrap':
+    'A partida do app do dono: a propria identidade, a loja, a regionalizacao e o `can.*` derivado das permissoes REAIS. E o que diz ao app o que ele pode; exigir uma permissao aqui seria circular, como em /auth/me.',
+  'GET /owner/home':
+    'O inicio do app do dono, bloco a bloco com a permissao de cada um (dinheiro so com report.view, pedidos com order.view, avisos com a visibilidade da Central, lojas com settings.view); sem ela o bloco vem vazio, nunca com o dado de outro cargo.',
 };
 
 /**
@@ -521,6 +526,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /orders/projection/session/:tableSessionId | order.view',
   'GET /orders/session/:tableSessionId | order.view',
   'GET /orders/summary | order.view',
+  // App do dono v2 (24/11/2026): partida e inicio de qualquer sessao (o corpo
+  // e recortado por permissao no servico); lojas com a autoridade do
+  // `overview` da central por loja.
+  'GET /owner/bootstrap | AUTHENTICATED',
+  'GET /owner/home | AUTHENTICATED',
+  'GET /owner/stores | settings.view',
   'GET /partner-applications | settings.manage',
   'GET /payments/accounts/mercadopago | settings.view',
   'GET /payments/accounts/mercadopago/callback | PUBLIC',
@@ -1034,6 +1045,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /orders/:id/items | order.item.add',
   'POST /orders/:id/void | order.item.cancel',
   'POST /orders/direct | order.create',
+  // App do dono v2: pausar e reabrir com a autoridade da pausa da loja
+  // publica; o parceiro canal a canal cobra ainda `settings.manage` e a
+  // capacidade dele, linha a linha no servico (`can.partnerPause`).
+  'POST /owner/stores/pause | branch.manage',
+  'POST /owner/stores/reopen | branch.manage',
   'POST /partner-applications | settings.manage | StepUpGuard',
   'POST /partner-applications/:applicationId/credentials | settings.manage | StepUpGuard',
   'POST /payments/accounts/mercadopago/link | settings.manage',

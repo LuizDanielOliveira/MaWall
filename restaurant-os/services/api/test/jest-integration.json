@@ -157,6 +157,7 @@
     "<rootDir>/orders/direct-order-brand-menu.integration.spec.ts",
     "<rootDir>/orders/direct-order-item-notes.integration.spec.ts",
     "<rootDir>/orders/ajustes-do-pedido.integration.spec.ts",
+    "<rootDir>/owner/owner.integration.spec.ts",
     "<rootDir>/orders/order-amend.integration.spec.ts",
     "<rootDir>/orders/orders-queue-view.integration.spec.ts",
     "<rootDir>/orders/order-cancel-active-charge.integration.spec.ts",
