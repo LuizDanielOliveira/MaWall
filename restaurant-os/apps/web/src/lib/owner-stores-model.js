@@ -449,10 +449,11 @@ const partnersOf = (store) => store.channels.filter((channel) => channel.key !==
  * - fechado pelo parceiro ou sem resposta: folha que conta a verdade, sem botao;
  * - nao conectado ou atualizando: nada (nem e botao);
  * - sem a permissao do canal: nada (so leitura).
- * Na loja principal a loja online nao tem rota propria quando ha parceiro sem
- * marca: o toque oferece a loja principal INTEIRA, e a folha diz isso.
+ * A loja online da loja principal tambem e SO ela: o plano manda
+ * `partner:false` em `POST /v1/storefront/stores/pause` (o iFood e a 99Food
+ * sem marca ficam como estao).
  *
- * @returns {{ kind: "pause" | "reopen" | "info" | "none", target: any, note?: string }}
+ * @returns {{ kind: "pause" | "reopen" | "info" | "none", target: any }}
  */
 export function channelTap(store, channelKey, permissions) {
   const channel = findChannel(store, channelKey);
@@ -463,18 +464,7 @@ export function channelTap(store, channelKey, permissions) {
   if (store.inactive) return none;
   const target = { scope: "channel", storeId: store.id, channel: channelKey };
   if (channel.state === "closed" || channel.state === "unknown") return { kind: "info", target };
-  if (channelKey === "online") {
-    if (store.main) {
-      const partners = partnersOf(store).filter((item) => item.state !== "missing");
-      if (channel.state === "open" && partners.length > 0) {
-        return { kind: "pause", target: { scope: "store", storeId: store.id }, note: "mainOnline" };
-      }
-      if (channel.state === "paused" && partners.some((item) => item.state === "paused")) {
-        return { kind: "reopen", target: { scope: "store", storeId: store.id }, note: "mainOnline" };
-      }
-    }
-    return { kind: channel.state === "open" ? "pause" : "reopen", target };
-  }
+  if (channelKey === "online") return { kind: channel.state === "open" ? "pause" : "reopen", target };
   if (!permissions.channels) return none;
   return { kind: channel.state === "open" ? "pause" : "reopen", target };
 }
@@ -577,7 +567,7 @@ export function planPause(target, minutes, stores, permissions, nowMs) {
     if (!store || store.inactive) return [];
     if (target.channel === "online") {
       return store.main
-        ? [{ kind: "storesPause", body: { minutes, target: "main", publicStore: true } }]
+        ? [{ kind: "storesPause", body: { minutes, target: "main", publicStore: true, partner: false } }]
         : [{ kind: "brandPause", brandId: store.id, body: { minutes, partner: false, publicStore: true } }];
     }
     const channel = findChannel(store, target.channel);
@@ -641,7 +631,7 @@ export function planReopen(target, stores, permissions, branchPausedUntil = null
       if (channel.cause !== "branch") {
         steps.push(
           store.main
-            ? { kind: "storesPause", body: { minutes: 0, target: "main", publicStore: true } }
+            ? { kind: "storesPause", body: { minutes: 0, target: "main", publicStore: true, partner: false } }
             : { kind: "brandPause", brandId: store.id, body: { minutes: 0, partner: false, publicStore: true } },
         );
       }
@@ -912,9 +902,28 @@ export function applyExpectations(stores, expectations, nowMs) {
 /* ---------------------------------------------------------------- falhas */
 
 /**
+ * O 400 e a recusa do campo `partner` pela API antiga? Corpo do
+ * `ValidationPipe` (`forbidNonWhitelisted`, sem filtro que o reescreva):
+ * `{ message: ["property partner should not exist"], error, statusCode }`.
+ */
+function rejectsPartnerField(payload) {
+  if (!payload) return false;
+  const messages = Array.isArray(payload.message) ? payload.message : [payload.message];
+  return messages.some(
+    (message) => typeof message === "string" && /\bproperty\s+partner\s+should\s+not\s+exist\b/i.test(message),
+  );
+}
+
+/**
  * A falha em uma palavra, para a frase curta no proprio botao.
  *
- * @returns {"forbidden" | "conflict" | "brandOffline" | "unconfirmed" | "overlap" | "rateLimit" | "partnerRate" | "network" | "other"}
+ * `outdated`: a API ainda nao conhece `partner` em `POST stores/pause` (o
+ * `ValidationPipe` global recusa com 400 `property partner should not exist`
+ * antes de qualquer efeito). A tela mostra o erro e NAO repete sem o campo:
+ * repetir sem `partner:false` fecharia o iFood e a 99Food sem marca escondido
+ * (o defeito D1 de volta). Nada mudou; com a API nova o mesmo toque funciona.
+ *
+ * @returns {"forbidden" | "conflict" | "brandOffline" | "unconfirmed" | "overlap" | "rateLimit" | "partnerRate" | "outdated" | "network" | "other"}
  */
 export function errorKind(error) {
   const status = typeof error?.status === "number" ? error.status : null;
@@ -923,6 +932,7 @@ export function errorKind(error) {
   if (error?.kind === "network" || error?.kind === "timeout" || status === 0 || (status === null && error instanceof TypeError)) {
     return "network";
   }
+  if (status === 400 && rejectsPartnerField(payload)) return "outdated";
   if (status === 403) return "forbidden";
   if (status === 429) return "rateLimit";
   if (code === "NINETYNINE_FOOD_RATE_LIMIT") return "partnerRate";

@@ -22,6 +22,17 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Campo com menos de 16 px faz o iPhone dar zoom na tela ao focar. A base vale
+ * para todo campo do app (folhas incluidas: o `sheetHost` mora dentro de
+ * `.ow-app`); regra mais especifica pode subir o tamanho, nunca descer.
+ */
+.ow-app input,
+.ow-app textarea,
+.ow-app select {
+  font-size: max(16px, 1rem);
+}
+
 /* Num monitor o app continua com a largura de um celular, centrado. */
 .ow-app > * {
   width: 100%;

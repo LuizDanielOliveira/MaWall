@@ -78,7 +78,7 @@ test("toda folha com @keyframes tem a guarda de movimento reduzido", () => {
   );
 });
 
-test("os tokens da mola existem e o fallback cubic-bezier vem ANTES do linear()", () => {
+test("os tokens da mola existem: cubic-bezier no bloco base, linear() SO dentro do @supports", () => {
   for (const token of [
     "--ros-duration-press: 90ms",
     "--ros-duration-spring: 480ms",
@@ -87,14 +87,31 @@ test("os tokens da mola existem e o fallback cubic-bezier vem ANTES do linear()"
   ]) {
     assert.match(tokens, new RegExp(token.replace(/[-()]/g, "\\$&")));
   }
+  // Variavel CSS nao "cai" para a declaracao anterior: a ultima sempre vence,
+  // e no Safari 16.4-17.1 o linear() invalida a transicao inteira. O linear()
+  // so pode existir dentro de @supports (transition-timing-function: linear(0, 1)).
+  const supports = /@supports \(transition-timing-function: linear\(0, 1\)\) \{\s*\[data-ui-version="2"\] \{/.exec(tokens);
+  assert.ok(supports, "o linear() da mola precisa do @supports com o mesmo seletor do bloco base");
+  let depth = 1;
+  let close = -1;
+  for (let i = supports.index + supports[0].length; i < tokens.length; i += 1) {
+    if (tokens[i] === "{") depth += 1;
+    if (tokens[i] === "}") depth -= 1;
+    if (depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  assert.ok(close > supports.index, "o @supports da mola nao fecha");
   for (const ease of ["--ros-ease-spring", "--ros-ease-drawer"]) {
-    const bezier = tokens.indexOf(`${ease}: cubic-bezier(`);
-    const linear = tokens.indexOf(`${ease}: linear(`);
-    assert.notEqual(bezier, -1, `${ease} precisa do fallback cubic-bezier`);
-    assert.notEqual(linear, -1, `${ease} precisa da curva linear()`);
+    const bezier = [...tokens.matchAll(new RegExp(`${ease}: cubic-bezier\\(`, "g"))].map((m) => m.index);
+    const linear = [...tokens.matchAll(new RegExp(`${ease}: linear\\(`, "g"))].map((m) => m.index);
+    assert.equal(bezier.length, 1, `${ease} precisa de UM fallback cubic-bezier`);
+    assert.equal(linear.length, 1, `${ease} precisa de UMA curva linear()`);
+    assert.ok(bezier[0] < supports.index, `${ease}: o cubic-bezier mora no bloco base, fora do @supports`);
     assert.ok(
-      bezier < linear,
-      `${ease}: o cubic-bezier tem de vir antes, senao Safari 16 fica sem curva`,
+      linear[0] > supports.index && linear[0] < close,
+      `${ease}: linear() fora do @supports deixa o Safari 16.4-17.1 sem transicao`,
     );
   }
 });

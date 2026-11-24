@@ -876,6 +876,89 @@ describe('pauseAll: pausar (e reabrir) todas', () => {
     expect(result.stores).toHaveLength(1);
   });
 
+  // D1: "Loja online" da loja principal pausava junto o iFood e a 99Food sem
+  // marca. Com `partner: false`, so o link e tocado, ao pausar e ao reabrir.
+  it('partner false no alvo main: pausa so o link, sem interrupcao no parceiro', async () => {
+    const { service, prisma, brands, audit } = montar();
+    const result = await service.pauseAll(DONO, {
+      minutes: 30,
+      target: 'main',
+      partner: false,
+    });
+    expect(brands.pauseMainStorePartners).not.toHaveBeenCalled();
+    expect(brands.pauseBrand).not.toHaveBeenCalled();
+    expect(prisma.branchSettings.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          mainStorePausedUntil: expect.any(Date) as unknown,
+        }) as unknown,
+      }),
+    );
+    expect(audit.create).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'storefront.main_store_paused' }),
+    );
+    expect(result.partner).toBe(false);
+    expect(result.stores).toHaveLength(1);
+    expect(result.stores[0].pausedUntil).not.toBeNull();
+    expect(result.stores[0].partnerStores).toEqual([]);
+  });
+
+  it('partner false no alvo main: reabrir so o link, sem tentar despausar o parceiro', async () => {
+    const { service, prisma, brands, audit } = montar();
+    const result = await service.pauseAll(DONO, {
+      minutes: 0,
+      target: 'main',
+      partner: false,
+    });
+    expect(brands.pauseMainStorePartners).not.toHaveBeenCalled();
+    expect(prisma.branchSettings.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          mainStorePausedUntil: null,
+        }) as unknown,
+      }),
+    );
+    expect(audit.create).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'storefront.main_store_resumed' }),
+    );
+    expect(result.stores[0].pausedUntil).toBeNull();
+    expect(result.stores[0].partnerStores).toEqual([]);
+  });
+
+  it('partner false em todas: cada marca vai com partner false', async () => {
+    const { service, prisma, brands } = montar();
+    prisma.brand.findMany.mockResolvedValue([
+      { id: 'dom', name: 'Dom Vitorio' },
+    ]);
+    await service.pauseAll(DONO, { minutes: 20, partner: false });
+    expect(brands.pauseBrand).toHaveBeenCalledWith(
+      DONO,
+      'dom',
+      expect.objectContaining({ minutes: 20, partner: false }),
+    );
+    expect(brands.pauseMainStorePartners).not.toHaveBeenCalled();
+  });
+
+  it('partner ausente ou true: o comportamento de antes (o parceiro vai junto)', async () => {
+    for (const partner of [undefined, true]) {
+      const { service, brands } = montar();
+      const result = await service.pauseAll(DONO, {
+        minutes: 0,
+        target: 'main',
+        ...(partner === undefined ? {} : { partner }),
+      });
+      expect(brands.pauseMainStorePartners).toHaveBeenCalledWith(
+        DONO,
+        0,
+        undefined,
+      );
+      expect(result.partner).toBe(true);
+      expect(result.stores[0].partnerStores).toEqual([
+        { publicId: 'pub-main', done: true },
+      ]);
+    }
+  });
+
   it('a marca que falha fica na linha dela e as outras seguem', async () => {
     const { service, prisma, brands } = montar();
     prisma.brand.findMany.mockResolvedValue([

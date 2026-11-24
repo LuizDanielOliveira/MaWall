@@ -287,12 +287,40 @@ test("botao de baixo: pausar todas, reabrir todas quando nada abre, e a loja int
   assert.ok(allButton(storesWith(paused), ALL, null).kind === "reopen");
 });
 
-test("loja online da PRINCIPAL com parceiro sem marca: o toque oferece a principal inteira (nao ha rota so dela)", () => {
+test("loja online da PRINCIPAL com parceiro sem marca: o toque e SO o canal, nunca a principal inteira (pega o D1: pausar a loja online fechava o iFood)", () => {
   const main = storesWith(FULL).find((s) => s.main);
   const tap = channelTap(main, "online", ALL);
-  assert.ok(tap.kind === "pause" && tap.target.scope === "store" && tap.note === "mainOnline");
+  assert.deepEqual(tap, { kind: "pause", target: { scope: "channel", storeId: OWNER_STORE_MAIN, channel: "online" } });
   const solo = storesWith(overviewOf([]), [])[0];
   assert.ok(channelTap(solo, "online", ALL).target.scope === "channel");
+});
+
+test("D1: pausar e reabrir a loja online da PRINCIPAL vai com partner:false e nao toca no iFood sem marca (pega o parceiro fechado ou reaberto escondido)", () => {
+  const stores = storesWith(FULL);
+  const main = stores.find((s) => s.main);
+  const pause = planPause(channelTap(main, "online", ALL).target, 60, stores, ALL, NOW);
+  assert.deepEqual(routes(pause), ['POST /v1/storefront/stores/pause {"minutes":60,"target":"main","publicStore":true,"partner":false}']);
+  // A tela espera mudar SO a loja online (o iFood sem marca nao vira "Atualizando").
+  assert.deepEqual(expectationsFor({ scope: "channel", storeId: OWNER_STORE_MAIN, channel: "online" }, "pause", stores, NOW).map((e) => e.channel), ["online"]);
+  // Pausada pela pausa da principal, com o iFood sem marca TAMBEM pausado: reabrir e so a loja online.
+  const paused = buildStores({
+    overview: richOf([...RICH_CARDS, card("c-main-if", "ifood", null, { state: "PAUSED", pausedUntil: at(30) })], RICH_BRANDS, { pausedUntil: at(25), pauseReason: null }),
+    nowMs: NOW,
+  }).stores;
+  const reopenTap = channelTap(paused.find((s) => s.main), "online", ALL);
+  assert.deepEqual(reopenTap, { kind: "reopen", target: { scope: "channel", storeId: OWNER_STORE_MAIN, channel: "online" } });
+  assert.deepEqual(routes(planReopen(reopenTap.target, paused, ALL)), ['POST /v1/storefront/stores/pause {"minutes":0,"target":"main","publicStore":true,"partner":false}']);
+  // O botao "Pausar" da loja principal inteira continua levando o parceiro junto (sem partner:false).
+  assert.deepEqual(routes(planPause({ scope: "store", storeId: OWNER_STORE_MAIN }, 30, stores, ALL, NOW)), ['POST /v1/storefront/stores/pause {"minutes":30,"target":"main","publicStore":true}']);
+});
+
+test("API antiga recusa o campo partner (400): vira 'outdated' e a tela NAO repete sem o campo (pega o D1 voltando em silencio)", () => {
+  const old = { status: 400, payload: { message: ["property partner should not exist"], error: "Bad Request", statusCode: 400 } };
+  assert.ok(errorKind(old) === "outdated");
+  assert.ok(errorKind({ status: 400, payload: { message: "property partner should not exist" } }) === "outdated");
+  // Outro 400 de validacao continua generico.
+  assert.ok(errorKind({ status: 400, payload: { message: ["minutes must not be less than 0"] } }) === "other");
+  assert.ok(errorKind({ status: 400, payload: { message: ["property partnerX should not exist"] } }) === "other");
 });
 
 /* -------------------------------------------------------------- planos */
@@ -699,7 +727,7 @@ test("toda chave que o modelo devolve existe nos DOIS catalogos (pega chave crua
     "owner.stores.line.offline", "owner.stores.whyLine", "owner.stores.sheet.done.reopened", "owner.stores.sheet.done.pauseRemoved",
     ...["notReopened", "notPaused"].flatMap((k) => ["online", "ifood", "ninetynine", "many"].map((c) => `owner.stores.line.${k}.${c}`)),
     ...["closed", "error", "warning", "notLive", "unavailable", "empty", "none", "code"].map((k) => `owner.stores.reason.${k}`),
-    ...["forbidden", "conflict", "brandOffline", "unconfirmed", "overlap", "rateLimit", "partnerRate", "network", "other"].map((k) => `owner.stores.error.${k}`),
+    ...["forbidden", "conflict", "brandOffline", "unconfirmed", "overlap", "rateLimit", "partnerRate", "outdated", "network", "other"].map((k) => `owner.stores.error.${k}`),
   ];
   for (const key of emitted) assert.ok(pt.has(key), `falta no catalogo: ${key}`);
 });

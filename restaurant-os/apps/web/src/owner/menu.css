@@ -63,7 +63,8 @@
   background: none;
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
-  font-size: 0.9375rem;
+  /* 16 px ou mais: com menos, o iPhone da zoom ao focar a busca. */
+  font-size: max(16px, 1rem);
   font-weight: 500;
 }
 

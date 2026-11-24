@@ -13,7 +13,7 @@ type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /** O pedido de folha que um toque faz. */
 export type StoreSheetRequest =
-  | { kind: "pause" | "reopen"; target: OwnerStoreTarget; note?: "mainOnline" }
+  | { kind: "pause" | "reopen"; target: OwnerStoreTarget }
   | { kind: "info"; target: OwnerStoreTarget; state: OwnerStoreChannelState };
 
 export function storeNames(store: OwnerStore | undefined, t: Translate) {

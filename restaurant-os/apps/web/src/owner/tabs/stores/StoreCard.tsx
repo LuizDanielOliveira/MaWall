@@ -104,7 +104,7 @@ export function StoreCard({
           onOpen(
             tap.kind === "info"
               ? { kind: "info", target: tap.target, state: item.state }
-              : { kind: tap.kind, target: tap.target, note: tap.note },
+              : { kind: tap.kind, target: tap.target },
           )
         }
       >
@@ -137,7 +137,7 @@ export function StoreCard({
             type="button"
             className={button.kind === "reopen" ? "ow-st-btn ow-st-btn--strong" : "ow-st-btn"}
             aria-label={buttonLabel}
-            onClick={() => onOpen({ kind: button.kind, target: button.target, note: button.note })}
+            onClick={() => onOpen({ kind: button.kind, target: button.target })}
           >
             {t(button.kind === "reopen" ? "owner.stores.action.reopen" : "owner.stores.action.pause")}
           </button>

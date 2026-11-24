@@ -97,7 +97,6 @@ export type OwnerStoreTarget =
 export type OwnerStoreAction = {
   kind: "pause" | "reopen";
   target: OwnerStoreTarget;
-  note?: "mainOnline";
 };
 
 export function channelTap(
@@ -186,6 +185,7 @@ export type OwnerStoreErrorKind =
   | "overlap"
   | "rateLimit"
   | "partnerRate"
+  | "outdated"
   | "network"
   | "other";
 export function errorKind(error: unknown): OwnerStoreErrorKind;

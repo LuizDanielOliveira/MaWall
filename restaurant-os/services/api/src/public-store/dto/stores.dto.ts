@@ -59,6 +59,15 @@ export class StoresPauseDto {
   @IsOptional()
   @IsIn(['all', 'main'])
   target?: 'all' | 'main';
+
+  /**
+   * Tambem fecha/reabre o iFood e a 99Food (das marcas e as conexoes sem
+   * marca). Padrao: sim. `false` e "so a loja online": o toque no canal Loja
+   * online da loja principal nao fecha o parceiro escondido.
+   */
+  @IsOptional()
+  @IsBoolean()
+  partner?: boolean;
 }
 
 /** "Pausar esta marca": `minutes: 0` e o reabrir. */

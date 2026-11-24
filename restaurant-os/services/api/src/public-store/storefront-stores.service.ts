@@ -457,6 +457,9 @@ export class StorefrontStoresService {
   async pauseAll(user: JwtPayload, dto: StoresPauseDto) {
     const scope = this.scope(user);
     const publicStore = dto.publicStore !== false;
+    // `partner: false` e so o link: nenhuma loja do parceiro e pausada nem
+    // despausada (nem a das marcas, nem as conexoes sem marca).
+    const partner = dto.partner !== false;
     // `target: 'main'` e so a loja principal: link dela + conexoes sem marca.
     const brands =
       dto.target === 'main'
@@ -482,7 +485,7 @@ export class StorefrontStoresService {
         const outcome = await this.brands.pauseBrand(user, brand.id, {
           minutes: dto.minutes,
           reason: dto.reason,
-          partner: true,
+          partner,
           publicStore,
         });
         results.push({
@@ -502,11 +505,9 @@ export class StorefrontStoresService {
         });
       }
     }
-    const main = await this.brands.pauseMainStorePartners(
-      user,
-      dto.minutes,
-      dto.reason,
-    );
+    const main = partner
+      ? await this.brands.pauseMainStorePartners(user, dto.minutes, dto.reason)
+      : [];
     const mainPausedUntil = publicStore
       ? await this.pauseMainStore(user, scope, dto.minutes, dto.reason)
       : null;
@@ -520,6 +521,7 @@ export class StorefrontStoresService {
     return {
       minutes: dto.minutes,
       publicStore,
+      partner,
       target: dto.target ?? 'all',
       stores: results,
     };

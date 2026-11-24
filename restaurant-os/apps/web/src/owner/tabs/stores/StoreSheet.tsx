@@ -197,9 +197,6 @@ export function StoreSheetBody({
     (target.scope === "store" || target.channel === "online") &&
     (online?.cause === "branch" || online?.cause === "both");
   const lines: string[] = [];
-  if (request.note === "mainOnline") {
-    lines.push(t(pausing ? "owner.stores.sheet.mainOnlinePause" : "owner.stores.sheet.mainOnlineReopen"));
-  }
   if (pausing && choice === 0) lines.push(t("owner.stores.sheet.sevenDays"));
   if (pausing && pauseTouchesNinetyNine(target, stores)) lines.push(t("owner.stores.sheet.ninetynine"));
   if (branchReopen) lines.push(t("owner.stores.sheet.reopenBranch"));
