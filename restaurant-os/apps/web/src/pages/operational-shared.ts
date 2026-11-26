@@ -101,8 +101,15 @@ export function getOperationalProfile(
     return profile(t("overview.profile.street"), "sell", true, sections);
   }
 
+  // A Tela de Tudo e a tela principal (pedido do dono, 17/11/2026): quem
+  // gerencia abre nela, e nao no Mapa do salao. Sem `order.view` ela nao
+  // existe para a pessoa; ai vale o Mapa do salao, a inicial de antes, e nao
+  // a Visao geral que o dono quis trocar.
   if (roles.includes("owner") || roles.includes("manager")) {
-    return profile(t("overview.profile.management"), "floor", false);
+    const preferred: AppSection = permissionSections.includes("tudo")
+      ? "tudo"
+      : "floor";
+    return profile(t("overview.profile.management"), preferred, false);
   }
 
   if (roles.includes("kitchen")) {
@@ -125,8 +132,9 @@ export function getOperationalProfile(
     return profile(t("overview.profile.stock"), "inventory", true);
   }
 
-  // Perfis customizados seguem exatamente o mesmo caminho dos cargos nativos.
-  return profile(t("overview.profile.operation"), "overview", true);
+  // Perfis customizados seguem exatamente o mesmo caminho dos cargos nativos,
+  // e tambem abrem na Tela de Tudo, e nao na Visao geral.
+  return profile(t("overview.profile.operation"), "tudo", true);
 }
 
 export function formatMoney(value: number) {

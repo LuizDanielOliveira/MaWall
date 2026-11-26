@@ -9,8 +9,10 @@ export const DASHBOARD_SECTION_IDS = Object.freeze([
   "kitchen",
   "bar",
   "orders",
-  // Tela de Tudo (07/11/2026): pedidos, entregas e mesas numa tela so. Fica
-  // depois de Pedidos para nao mudar a tela inicial de ninguem.
+  // Tela de Tudo (07/11/2026): pedidos, entregas e mesas numa tela so. A
+  // posicao aqui so pesa na queda para a primeira secao permitida; quem decide
+  // a tela inicial e `getOperationalProfile` (desde 17/11/2026, a Tela de Tudo
+  // para quem gerencia) e a ordem do menu e `RAIL_NOW_ORDER` no AppShell.
   "tudo",
   "billing",
   "cash",

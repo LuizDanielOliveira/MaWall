@@ -168,10 +168,11 @@ const NAV_GROUPS = [
 const MAX_PINS = 6;
 const MAX_RECENTS = 4;
 
-// Grupo AGORA do rail — o centro operacional do dia a dia.
+// Grupo AGORA do rail — o centro operacional do dia a dia. A Tela de Tudo
+// vem primeiro: e a tela principal do sistema (dono, 17/11/2026).
 const RAIL_NOW_ORDER: AppSection[] = [
-  "overview",
   "tudo",
+  "overview",
   "floor",
   "kitchen",
   "bar",
@@ -192,8 +193,8 @@ const sections: Array<{
   group: "now" | "service" | "management" | "system";
   icon: ReactNode;
 }> = [
-  { id: "overview", group: "now", icon: <ShellMotionIcon name="overview" /> },
   { id: "tudo", group: "now", icon: <ShellMotionIcon name="tudo" /> },
+  { id: "overview", group: "now", icon: <ShellMotionIcon name="overview" /> },
   { id: "floor", group: "now", icon: <ShellMotionIcon name="floor" /> },
   { id: "kitchen", group: "now", icon: <ShellMotionIcon name="kitchen" /> },
   { id: "bar", group: "now", icon: <ShellMotionIcon name="bar" /> },

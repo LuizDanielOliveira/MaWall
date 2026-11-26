@@ -28,7 +28,7 @@
  *   sao vaivem.
  *
  * QUANTAS. Experimento com seis, contando a ativa: Pedidos, Salao, Cozinha,
- * Entregas, Mesas e Inicio cabem no mesmo vaivem. Com quatro, cada tela desse
+ * Entregas, Mesas e Visao geral cabem no mesmo vaivem. Com quatro, cada tela desse
  * ciclo ja tinha sido descartada quando a pessoa voltava. A menos recente
  * sai quando entra a setima. O heap medido com quatro em rodada3/A.md nao
  * certifica este limite: memoria, repouso e ocultacao de cinco precisam de
