@@ -27,6 +27,7 @@ export function QueueCard({
   count: number;
   /** O texto quando a fila esta vazia. */
   allDone: string;
+  /** O rodape so aparece com fila (botao para o resto); `null` deixa o cartao sem rodape. */
   footer: ReactNode;
   children: ReactNode;
   /** Quantas linhas a fila mostra (no maximo quatro). */
@@ -48,7 +49,7 @@ export function QueueCard({
           </p>
         )}
       </div>
-      <footer>{footer}</footer>
+      {footer && <footer>{footer}</footer>}
     </section>
   );
 }

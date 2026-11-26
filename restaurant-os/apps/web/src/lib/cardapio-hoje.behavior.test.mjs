@@ -110,8 +110,9 @@ const { CardapioScreen } = loadComponent("features/cardapio/CardapioScreen.tsx",
   "../../ui/formatters": formatting,
 });
 
-async function open({ canManage = true } = {}) {
+async function open({ canManage = true, seed = null } = {}) {
   reset();
+  if (seed) seed(server);
   window.history.replaceState(null, "", "/app/menu");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const view = await mount(
@@ -141,6 +142,45 @@ test("Hoje e o lugar inicial, com o anel da completude real", async () => {
   );
   assert.match(view.element.querySelector(".cdp-hero-t p").textContent, /cardapio\.hoje\.lead:5/);
   await view.unmount();
+});
+
+test("o titulo do anel acompanha o numero: 60% esta no caminho, nao quase la", async () => {
+  const view = await open();
+  assert.equal(view.element.querySelector(".cdp-hero-t h3").textContent, "cardapio.hoje.halfway");
+  await view.unmount();
+  // Nenhum produto completo: o titulo convida a comecar.
+  const empty = await open({
+    seed: (state) => {
+      state.products = state.products.map((item) => ({ ...item, imageUrl: null }));
+    },
+  });
+  assert.equal(empty.element.querySelector(".cdp-hero-t h3").textContent, "cardapio.hoje.start");
+  await empty.unmount();
+});
+
+test("tudo em dia: uma linha so no lugar das tres filas vazias, e fila vazia nao tem rodape", async () => {
+  const view = await open({
+    seed: (state) => {
+      state.products = [product({ id: "p1", name: "Calabresa" }), product({ id: "p9", name: "Mussarela" })];
+    },
+  });
+  assert.equal(view.element.querySelector(".cdp-hero-t h3").textContent, "cardapio.hoje.complete");
+  assert.equal(view.element.querySelector(".cdp-clear b").textContent, "cardapio.hoje.allClear");
+  assert.equal(view.element.querySelector(".cdp-queues.is-3").hidden, true, "as tres filas vazias saem da frente");
+  assert.equal(view.element.querySelector(".cdp-head"), null, "sem o titulo Para resolver");
+  await view.unmount();
+  // Uma fila com item e duas vazias: so a que tem item ganha rodape.
+  const mixed = await open({
+    seed: (state) => {
+      state.products = [product({ id: "p1", name: "Calabresa" }), product({ id: "p9", name: "Mussarela", imageUrl: null })];
+    },
+  });
+  const [desc, photo, off] = cards(mixed.element);
+  assert.equal(mixed.element.querySelector(".cdp-clear"), null);
+  assert.equal(desc.querySelector("footer"), null, "fila vazia: sem botao que nao leva a nada");
+  assert.ok(photo.querySelector("footer .cdp-btn"), "fila com item: o botao continua");
+  assert.equal(off.querySelector("footer"), null);
+  await mixed.unmount();
 });
 
 test("as tres filas: mesmo molde de linha, contagem e o aviso que completa o cartao", async () => {

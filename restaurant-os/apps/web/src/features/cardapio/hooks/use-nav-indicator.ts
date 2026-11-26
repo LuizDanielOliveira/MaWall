@@ -17,6 +17,8 @@ export function useNavIndicator(navRef: RefObject<HTMLElement | null>, activeKey
       if (!active) return;
       indicator.style.width = `${active.offsetWidth}px`;
       indicator.style.transform = `translateX(${active.offsetLeft}px)`;
+      // Se a barra ainda rola para o lado, o lugar aberto nunca fica escondido.
+      if (nav.scrollWidth > nav.clientWidth) active.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     };
     place();
     window.addEventListener("resize", place);

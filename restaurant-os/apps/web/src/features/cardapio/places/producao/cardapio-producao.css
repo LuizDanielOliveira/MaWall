@@ -37,9 +37,11 @@
   padding: 0 var(--ros-space-3);
 }
 
+/* "E a padrao" e um estado bom, nao um alerta: verde calmo, sem cara de botao. */
 .cdp-def.is-on {
-  background: var(--ros-brand-soft);
-  border-color: var(--ros-brand);
+  background: var(--ros-success-soft);
+  border-color: transparent;
+  color: var(--ros-success-strong);
   cursor: default;
 }
 

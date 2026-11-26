@@ -149,6 +149,25 @@ const undoButton = (root) =>
   [...root.querySelectorAll(".cdp-undo button")].find((button) => button.textContent.includes("cardapio.undo"));
 const writes = () => server.calls.filter(([kind]) => kind !== "get");
 
+test("a barra so mostra o que tem o que fazer: Pausar com alguem vendendo, Voltar a vender com alguem parado", async () => {
+  const view = await open();
+  // So a Calabresa (vendendo): pausar faz sentido, voltar a vender nao.
+  await markRow(view.element, "p1");
+  await waitFor(() => barButton("cardapio.bulk.pause"), "a barra abriu");
+  assert.ok(barButton("cardapio.bulk.pause"));
+  assert.equal(barButton("cardapio.bulk.resume"), undefined, "ninguem parado: sem Voltar a vender");
+  assert.ok(barButton("cardapio.bulk.off"));
+  // Junta o Suco (pausado): as duas valem.
+  await markRow(view.element, "p2");
+  await waitFor(() => barButton("cardapio.bulk.resume"), "apareceu o Voltar a vender");
+  assert.ok(barButton("cardapio.bulk.pause"));
+  // So o Suco: pausar some.
+  await markRow(view.element, "p1");
+  await waitFor(() => !barButton("cardapio.bulk.pause"), "sem ninguem vendendo, Pausar some");
+  assert.ok(barButton("cardapio.bulk.resume"));
+  await view.unmount();
+});
+
 test("Voltar a vender separa quem esta fora do cardapio antes do lote", async () => {
   const view = await open();
   await markGroup(view.element, "Bebidas");
@@ -315,7 +334,7 @@ test("enquanto o lote roda, as linhas do lote ficam travadas; ao terminar, a tel
   await click([...document.querySelectorAll(".cdp-dlg footer button")].at(-1));
   await waitFor(() => writes().length === 2, "os dois PATCH sairam");
   const priceField = () => row(view.element, "p1").querySelector("input.cdp-money");
-  assert.equal(priceField().disabled, true, "a linha do produto do lote nao aceita edicao");
+  assert.equal(priceField().readOnly, true, "a linha do produto do lote nao aceita edicao");
   assert.equal(row(view.element, "p2").querySelector('[role="switch"]').getAttribute("aria-busy"), "true", "a chave tambem trava");
   // Outro aparelho muda o preco do p1 logo depois do PATCH do lote, antes de o lote acabar.
   server.afterPatch = (id) => {
@@ -324,7 +343,7 @@ test("enquanto o lote roda, as linhas do lote ficam travadas; ao terminar, a tel
   server.gate = null;
   release();
   await waitFor(() => !document.querySelector(".cdp-dlg"), "o lote terminou");
-  await waitFor(() => !priceField().disabled, "a linha destravou");
+  await waitFor(() => !priceField().readOnly, "a linha destravou");
   assert.equal(priceField().value, "61,00", "a tela mostra o que o servidor tem, nao o valor do lote escrito por cima");
   await view.unmount();
 });

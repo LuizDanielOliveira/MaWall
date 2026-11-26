@@ -586,6 +586,7 @@ function OptionRow({ group, option, catalog }: { group: ModifierGroup; option: M
             value={option.priceCents}
             label={t("cardapio.complementos.priceOf", { name: option.name })}
             error={catalog.errorOf("modifier", option.id, "price")}
+            flow
             onCommit={(priceCents) =>
               catalog.patch(target, { priceCents: option.priceCents }, { priceCents }, "price", {
                 key: "cardapio.history.optionPrice",
