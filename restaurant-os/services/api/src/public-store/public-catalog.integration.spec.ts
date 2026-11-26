@@ -207,7 +207,7 @@ describe('catalogo publico da vitrine (Loja App v5)', () => {
       expect(payload).toMatchObject({
         network: { name: 'Rede Teste' },
         branchLabel: 'Centro',
-        variants: { home: 'PROMO', product: 'PAGE', checkout: 'SINGLE' },
+        variants: { home: 'PROMO', product: 'PAGE', checkout: 'STEPS' },
         capabilities: expect.objectContaining({
           branches: true,
           table: false,
