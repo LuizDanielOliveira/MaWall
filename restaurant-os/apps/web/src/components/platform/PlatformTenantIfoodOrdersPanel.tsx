@@ -14,10 +14,7 @@ import {
   type PlatformIfoodProductionModule,
   type PlatformIfoodRenewAllResult,
 } from "../../lib/api";
-import {
-  formatDateTime as formatCanonicalDateTime,
-  parseExplicitInstant,
-} from "@restaurant-os/money-core";
+import { formatPlatformUtcDateTime } from "./platform-date-time";
 import {
   grantNeedsWaiver,
   grantRenewalGroups,
@@ -935,11 +932,7 @@ export function PlatformTenantIfoodOrdersPanel({
 /** Mesmo formato dos outros paineis da plataforma: instante em UTC, com o fuso. */
 function formatGrantDate(value: string, locale: string) {
   try {
-    return formatCanonicalDateTime(
-      parseExplicitInstant(value),
-      { locale, timeZone: "UTC" },
-      { dateStyle: "short", timeStyle: "short", timeZoneName: "short" },
-    );
+    return formatPlatformUtcDateTime(value, locale);
   } catch {
     return value;
   }
