@@ -1,0 +1,120 @@
+/*
+ * COMPLEMENTOS: um cartao por grupo, todos com o mesmo cabecalho (nome e
+ * regras, chave de largura fixa, Abrir/Fechar); o corpo abre no lugar.
+ * Cores so pelos tokens (--ros-*).
+ */
+
+.cdp-comp .cdp-gcard {
+  overflow: hidden;
+  transition: box-shadow var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-comp .cdp-gcard.is-open {
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.cdp-gh {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10.5rem 7.5rem;
+  gap: var(--ros-space-4);
+  align-items: center;
+  padding: var(--ros-space-5) var(--ros-space-6);
+  min-height: 6rem;
+}
+
+.cdp-gh .cdp-sw {
+  min-width: 10.5rem;
+}
+
+.cdp-gh-t {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  min-width: 0;
+}
+
+.cdp-gh-t b {
+  font: 700 1.1875rem/1.25 var(--ros-font-display);
+  overflow-wrap: anywhere;
+}
+
+.cdp-gh-t small {
+  color: var(--ros-text-muted);
+  font-size: 1rem;
+}
+
+.cdp-btn.is-on {
+  background: var(--ros-brand-soft);
+  border-color: var(--ros-brand);
+}
+
+.cdp-gerr {
+  margin: 0;
+  padding: 0 var(--ros-space-6) var(--ros-space-4);
+}
+
+.cdp-gb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-6);
+  padding: var(--ros-space-6);
+  border-top: 1px solid var(--ros-border);
+  animation: cdp-unfold var(--ros-duration-context) var(--ros-ease-enter) both;
+  transform-origin: top;
+}
+
+.cdp-g3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ros-space-4);
+}
+
+.cdp-gadd {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) 9.5rem auto auto;
+  gap: var(--ros-space-3);
+  align-items: center;
+}
+
+.cdp-gadd-e {
+  grid-column: 1 / -1;
+}
+
+.cdp-gnew {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--ros-space-3);
+  align-items: start;
+  padding: var(--ros-space-5) var(--ros-space-6);
+}
+
+@media (max-width: 62.5rem) {
+  .cdp-gh {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-inline: var(--ros-space-4);
+  }
+
+  .cdp-gh-t {
+    grid-column: 1 / -1;
+  }
+
+  .cdp-g3,
+  .cdp-gadd,
+  .cdp-gnew {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cdp-gb {
+    padding: var(--ros-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-gb {
+    animation: none;
+  }
+
+  .cdp-comp .cdp-gcard {
+    transition: none;
+  }
+}

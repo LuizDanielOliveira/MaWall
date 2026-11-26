@@ -1,0 +1,1750 @@
+/*
+ * CARDAPIO NOVO: casca e Produtos.
+ * Cores, raios, sombras, tempos e curvas so pelos tokens da casa (--ros-*).
+ * Simetria: uma altura de controle (--cdp-control, 3rem) para todo botao,
+ * campo e seletor; linhas da lista em grade de colunas fixas; nenhum texto
+ * cortado (o layout cresce ou quebra a linha).
+ */
+
+.cdp,
+.cdp-pop {
+  --cdp-control: 3rem;
+  --cdp-col-photo: 4.75rem;
+  --cdp-col-price: 9.5rem;
+  --cdp-col-state: 12rem;
+  --cdp-col-go: 3rem;
+  /* molde da linha: altura minima igual para todas (borda incluida) */
+  --cdp-row-h: 7rem;
+  --cdp-hit: 2.75rem;
+  /* a altura da nota sob a chave (com o vao): preco e seta guardam a mesma */
+  --cdp-note: calc(0.9375rem * 1.4 + var(--ros-space-1));
+}
+
+.cdp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-6);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  padding-bottom: var(--ros-space-16);
+}
+
+.cdp button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* ---------- topo ---------- */
+.cdp-top {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  box-shadow: var(--ros-shadow-xs);
+  padding: var(--ros-space-4) var(--ros-space-6) 0;
+}
+
+.cdp-top-a {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-4);
+  flex-wrap: wrap;
+  padding-bottom: var(--ros-space-3);
+}
+
+.cdp-ttl {
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  min-width: 0;
+}
+
+.cdp-ttl h2 {
+  margin: 0;
+  font: 700 1.875rem/1.1 var(--ros-font-display);
+  letter-spacing: -0.025em;
+}
+
+.cdp-ttl p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.cdp-ttl p .cdp-sum-off::before {
+  content: " \00b7  ";
+}
+
+.cdp-ttl p b {
+  color: var(--ros-success-strong);
+  font-weight: 700;
+}
+
+.cdp-btn {
+  min-height: var(--cdp-control);
+  padding: 0 var(--ros-space-5);
+  border-radius: var(--ros-radius-sm);
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  font-weight: 700;
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-2);
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-btn:hover {
+  border-color: var(--ros-text-muted);
+}
+
+.cdp-btn:active {
+  transform: scale(0.96);
+}
+
+.cdp-btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.cdp-btn.is-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.cdp-btn.is-ghost:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-btn svg,
+.cdp-nav svg,
+.cdp-search svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+/* busca universal: o botao do topo e a tecla (a paleta mora no proprio pedaco) */
+.cdp-kbtn {
+  font-weight: 600;
+  color: var(--ros-text-muted);
+  gap: var(--ros-space-3);
+}
+
+.cdp-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0 var(--ros-space-2);
+  border: 1px solid var(--ros-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font: 700 0.8125rem/1 var(--ros-font-ui);
+  flex: none;
+}
+
+.cdp-kbd svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.cdp-lens span {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+.cdp-btn:focus-visible,
+.cdp-nav button:focus-visible,
+.cdp-link:focus-visible,
+.cdp-search input:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.cdp-nav {
+  position: relative;
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cdp-nav button {
+  min-height: 3.5rem;
+  padding: 0 var(--ros-space-4);
+  border: 0;
+  background: transparent;
+  border-radius: var(--ros-radius-xs) var(--ros-radius-xs) 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 1.0625rem;
+  color: var(--ros-text-muted);
+  transition:
+    color var(--ros-duration-fast) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-nav button svg {
+  opacity: 0.75;
+}
+
+.cdp-nav button:hover {
+  color: var(--ros-text);
+  background: var(--ros-surface-soft);
+}
+
+.cdp-nav button[aria-current="page"] {
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.cdp-count {
+  font-weight: 700;
+  font-size: 0.875rem;
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  padding: 0.125rem var(--ros-space-2);
+  color: var(--ros-text-soft);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-nav button[aria-current="page"] .cdp-count {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  border-color: transparent;
+}
+
+.cdp-ind {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 0.1875rem;
+  width: 0;
+  border-radius: 0.1875rem 0.1875rem 0 0;
+  background: var(--ros-brand);
+  pointer-events: none;
+  transition:
+    transform var(--ros-duration-spring) var(--ros-ease-spring),
+    width var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+/* ---------- lugar ---------- */
+.cdp-page {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ao trocar de lugar, os blocos chegam em cascata (`ros-cascade` da casa no lugar) */
+.cdp-place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-6);
+}
+
+.cdp-head {
+  display: flex;
+  gap: var(--ros-space-4);
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.cdp-head > div:first-child {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.cdp-head h3 {
+  margin: 0;
+  font: 700 1.5rem/1.2 var(--ros-font-display);
+  letter-spacing: -0.025em;
+}
+
+.cdp-head p {
+  margin: var(--ros-space-1) 0 0;
+  color: var(--ros-text-muted);
+  max-width: 64ch;
+  font-size: 1rem;
+}
+
+.cdp-card {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.cdp-empty {
+  padding: var(--ros-space-12) var(--ros-space-6);
+  text-align: center;
+  color: var(--ros-text-muted);
+  font-size: 1.0625rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ros-space-4);
+}
+
+.cdp-empty p {
+  margin: 0;
+  max-width: 52ch;
+}
+
+.cdp-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--ros-brand-strong);
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+  min-height: var(--cdp-control);
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- ferramentas ---------- */
+.cdp-tools {
+  position: sticky;
+  top: 0;
+  z-index: var(--ros-z-sticky);
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--ros-glass);
+  backdrop-filter: blur(14px);
+  /* so na vertical: a faixa nao passa da largura da pagina (sem estouro) */
+  margin: calc(var(--ros-space-3) * -1) 0;
+  padding: var(--ros-space-3) 0;
+  border-radius: var(--ros-radius-md);
+}
+
+.cdp-search {
+  flex: 1 1 17.5rem;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cdp-search svg {
+  position: absolute;
+  left: var(--ros-space-4);
+  color: var(--ros-text-muted);
+  pointer-events: none;
+}
+
+.cdp-search input {
+  width: 100%;
+  height: var(--cdp-control);
+  border-radius: var(--ros-radius-sm);
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  padding: 0 var(--ros-space-4) 0 var(--ros-space-12);
+  font-size: 1.0625rem;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-search input:focus {
+  border-color: var(--ros-brand);
+}
+
+/* ---------- grupos e linhas ---------- */
+.cdp-grp {
+  overflow: hidden;
+}
+
+.cdp-tone-0 {
+  --cdp-tone: var(--ros-border-strong);
+}
+
+.cdp-tone-1 {
+  --cdp-tone: var(--ros-cat-1);
+}
+
+.cdp-tone-2 {
+  --cdp-tone: var(--ros-cat-2);
+}
+
+.cdp-tone-3 {
+  --cdp-tone: var(--ros-cat-3);
+}
+
+.cdp-tone-4 {
+  --cdp-tone: var(--ros-cat-4);
+}
+
+.cdp-tone-5 {
+  --cdp-tone: var(--ros-cat-5);
+}
+
+.cdp-tone-6 {
+  --cdp-tone: var(--ros-cat-6);
+}
+
+.cdp-grp-h {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+  padding: var(--ros-space-5) var(--ros-space-6);
+  background: var(--ros-surface-soft);
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.cdp-grp-h h4 {
+  margin: 0;
+  font: 700 1.1875rem/1.2 var(--ros-font-display);
+}
+
+.cdp-grp-h > span {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.cdp-grp-h .cdp-stl {
+  font-size: 0.9375rem;
+}
+
+.cdp-cbar {
+  width: 0.375rem;
+  height: 1.75rem;
+  border-radius: 0.1875rem;
+  background: var(--cdp-tone);
+  flex: none;
+}
+
+.cdp-row {
+  display: grid;
+  grid-template-columns: var(--cdp-col-photo) minmax(0, 1fr) var(--cdp-col-price) var(--cdp-col-state);
+  align-items: center;
+  column-gap: var(--ros-space-5);
+  box-sizing: border-box;
+  min-height: var(--cdp-row-h);
+  padding: var(--ros-space-4) var(--ros-space-6);
+  border-top: 1px solid var(--ros-border);
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+/* a primeira linha do grupo guarda a borda (transparente): mesmo miolo de todas */
+.cdp-grp-h + .cdp-row {
+  border-top-color: transparent;
+}
+
+.cdp-row:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-row.is-off .cdp-ph img,
+.cdp-row.is-off .cdp-nm b {
+  opacity: 0.5;
+}
+
+.cdp-ph {
+  width: var(--cdp-col-photo);
+  height: var(--cdp-col-photo);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--ros-text-muted);
+  flex: none;
+}
+
+.cdp-ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition:
+    transform var(--ros-duration-context) var(--ros-ease-enter),
+    opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-row:hover .cdp-ph img {
+  transform: scale(1.06);
+}
+
+.cdp-ph svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.cdp-nm {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  overflow-wrap: anywhere;
+}
+
+/* o nome tem alvo de 2.75rem e encosta na linha de apoio (o visual nao muda) */
+.cdp-nm > b {
+  min-height: var(--cdp-hit);
+  display: flex;
+  align-items: flex-end;
+  font-weight: 600;
+  font-size: 1.1875rem;
+  line-height: 1.25;
+}
+
+.cdp-nm small {
+  font-size: 1rem;
+  line-height: 1.4;
+  min-height: 1.4em;
+  color: var(--ros-text-muted);
+}
+
+.cdp-sub span + span::before {
+  content: " \00b7  ";
+  color: var(--ros-text-muted);
+  font-weight: 400;
+}
+
+.cdp-sub .is-miss,
+.cdp-sub .is-warn {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+/* o preco fica na mesma faixa de 3rem da chave (mesmo y) */
+.cdp-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--ros-space-1);
+  min-height: var(--cdp-control);
+  padding-bottom: var(--cdp-note);
+}
+
+.cdp-pr {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.cdp-pr small {
+  font-size: 0.875rem;
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+.cdp-pr b {
+  font: 700 1.375rem/1.2 var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-pr b.is-none {
+  font-size: 1rem;
+  color: var(--ros-warning-strong);
+}
+
+/* estado: o controle numa faixa de 3rem e a nota num lugar que existe vazio */
+.cdp-st {
+  display: grid;
+  grid-template-rows: var(--cdp-control) auto;
+  align-items: center;
+  justify-items: start;
+  row-gap: var(--ros-space-1);
+}
+
+.cdp-st small {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+
+.cdp-st-n {
+  min-height: 1.4em;
+}
+
+.cdp-st small.is-warn {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-st small.cdp-err {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+}
+
+.cdp-state {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cdp-state.is-on {
+  color: var(--ros-success-strong);
+}
+
+.cdp-state.is-off {
+  color: var(--ros-warning-strong);
+}
+
+.cdp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--ros-space-3);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.cdp-tag.is-warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  border-color: transparent;
+}
+
+@keyframes cdp-rise {
+  from {
+    opacity: 0.35;
+    transform: translateY(1.125rem);
+  }
+}
+
+@media (max-width: 51.25rem) {
+  .cdp-top {
+    padding-inline: var(--ros-space-4);
+  }
+
+  .cdp-row {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+    row-gap: var(--ros-space-3);
+    padding: var(--ros-space-4);
+  }
+
+  .cdp-row .cdp-ph {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+
+  .cdp-row .cdp-price,
+  .cdp-row .cdp-st {
+    grid-column: 2;
+    align-items: flex-start;
+  }
+
+  .cdp-row .cdp-pr {
+    align-items: flex-start;
+  }
+
+  /* empilhado: o preco nao guarda a altura da nota */
+  .cdp-row .cdp-price {
+    padding-bottom: 0;
+  }
+
+  .cdp-grp-h {
+    padding-inline: var(--ros-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-place {
+    animation: none;
+  }
+
+  .cdp-ind,
+  .cdp-btn,
+  .cdp-nav button,
+  .cdp-count,
+  .cdp-row,
+  .cdp-ph img {
+    transition: none;
+  }
+}
+
+/* ---------- onda 2: acoes na linha, modo Fotos, menu de categoria ---------- */
+.cdp-undo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ros-space-1);
+  max-width: 22rem;
+}
+
+.cdp-err {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+/* chave */
+.cdp-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  min-height: var(--cdp-control);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: var(--ros-radius-pill);
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cdp-sw i {
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 2rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border-strong);
+  transition: background var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-sw i::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  transition:
+    transform var(--ros-duration-spring) var(--ros-ease-spring),
+    width var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-sw[aria-checked="true"] i {
+  background: var(--ros-success);
+}
+
+.cdp-sw[aria-checked="true"] i::after {
+  transform: translateX(1.5rem);
+}
+
+.cdp-sw:active i::after {
+  width: 2rem;
+}
+
+.cdp-sw[aria-checked="true"]:active i::after {
+  transform: translateX(1.125rem);
+}
+
+.cdp-sw span {
+  color: var(--ros-success-strong);
+  transition: color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-sw[aria-checked="false"] span {
+  color: var(--ros-warning-strong);
+}
+
+.cdp-sw[aria-busy="true"] {
+  cursor: progress;
+}
+
+.cdp-sw:focus-visible,
+.cdp-seg button:focus-visible,
+.cdp-pop button:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* preco na linha */
+.cdp-mwrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ros-space-1);
+  width: 100%;
+}
+
+.cdp-mw {
+  position: relative;
+  width: 100%;
+  height: var(--cdp-control);
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  padding: 0 var(--ros-space-3);
+  border-radius: var(--ros-radius-sm);
+  border: 1.5px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-mw:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.cdp-mw:focus-within {
+  border-color: var(--ros-brand);
+  background: var(--ros-surface);
+  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+}
+
+.cdp-mw.is-bad {
+  border-color: var(--ros-danger);
+}
+
+.cdp-mw > span {
+  color: var(--ros-text-muted);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  transition:
+    opacity var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-base) var(--ros-ease-enter);
+}
+
+.cdp-money {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: right;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-money:focus {
+  outline: 0;
+}
+
+.cdp-mw > i {
+  position: absolute;
+  left: 0.625rem;
+  top: 50%;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -0.75rem;
+  border-radius: 50%;
+  background: var(--ros-success);
+  color: var(--ros-on-brand);
+  display: grid;
+  place-items: center;
+  transform: scale(0);
+  opacity: 0;
+}
+
+.cdp-mw > i svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 3;
+}
+
+.cdp-mw.is-ok {
+  border-color: var(--ros-success);
+  animation: cdp-okring var(--ros-duration-hold) var(--ros-ease-standard);
+}
+
+.cdp-mw.is-ok > span {
+  opacity: 0;
+  transform: translateX(-0.375rem);
+}
+
+.cdp-mw.is-ok > i {
+  animation: cdp-okpop var(--ros-duration-hold) var(--ros-ease-standard);
+}
+
+/* segmentados */
+.cdp-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  padding: 0;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  align-self: flex-start;
+}
+
+.cdp-seg button {
+  min-height: var(--cdp-control);
+  padding: 0 var(--ros-space-4);
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--ros-text-soft);
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-seg button:active {
+  transform: scale(0.96);
+}
+
+.cdp-seg button[aria-pressed="true"] {
+  background: var(--ros-text);
+  color: var(--ros-canvas);
+}
+
+.cdp-seg button svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.cdp-seg b {
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-tools .cdp-seg {
+  align-self: center;
+}
+
+/* menu de categoria */
+.cdp-catbtn {
+  font-weight: 600;
+  gap: var(--ros-space-3);
+}
+
+.cdp-catbtn > svg:last-child {
+  color: var(--ros-text-muted);
+}
+
+.cdp-cdot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.1875rem;
+  background: var(--cdp-tone);
+  flex: none;
+}
+
+.cdp-pop {
+  position: fixed;
+  z-index: var(--ros-z-overlay);
+  min-width: 17.5rem;
+  max-width: 22.5rem;
+  max-height: 70vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: var(--ros-space-2);
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+  font-family: var(--ros-font-ui);
+  transform-origin: top left;
+}
+
+.cdp-pop.is-in {
+  animation: cdp-popin var(--ros-duration-base) var(--ros-ease-enter);
+}
+
+.cdp-pop h6 {
+  margin: var(--ros-space-2) var(--ros-space-3) var(--ros-space-1);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--ros-text-muted);
+}
+
+.cdp-pop h6.is-sub {
+  margin-top: var(--ros-space-3);
+  padding-top: var(--ros-space-3);
+  border-top: 1px solid var(--ros-border);
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cdp-pop button {
+  width: 100%;
+  min-height: var(--cdp-control);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  text-align: left;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.cdp-pop button:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-pop button:active {
+  transform: scale(0.98);
+}
+
+.cdp-pop button svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--ros-brand-strong);
+  flex: none;
+}
+
+.cdp-pop button small {
+  margin-left: auto;
+  color: var(--ros-text-muted);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+/* modo Fotos */
+.cdp-pgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14.375rem, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--ros-space-4);
+  padding: var(--ros-space-5) var(--ros-space-6) var(--ros-space-6);
+}
+
+.cdp-pcard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-enter),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-pcard:hover {
+  transform: translateY(-0.25rem);
+  box-shadow: var(--ros-shadow-md);
+  border-color: var(--ros-border-strong);
+}
+
+.cdp-ph--card {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-2);
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.cdp-pcard:hover .cdp-ph img {
+  transform: scale(1.05);
+}
+
+.cdp-pcard.is-off .cdp-ph img {
+  opacity: 0.45;
+}
+
+.cdp-pc-b {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-4);
+  overflow-wrap: anywhere;
+}
+
+/* o nome do cartao guarda 2 linhas (e o alvo de 2.75rem): mesma altura sempre */
+.cdp-pc-n {
+  min-height: max(var(--cdp-hit), 2.6em);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+
+.cdp-pc-b small {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+
+/* aviso (sobre o rodape) e nota (sob a chave): lugares reservados, mesmo vazios */
+.cdp-pc-s,
+.cdp-pc-b .cdp-st-n {
+  min-height: 1.4em;
+}
+
+.cdp-pc-s span + span::before {
+  content: " \00b7  ";
+}
+
+.cdp-pc-s .is-miss,
+.cdp-pc-s .is-warn,
+.cdp-pc-b small.is-warn {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-pc-b small.cdp-err {
+  color: var(--ros-danger-strong);
+}
+
+/* rodape de altura fixa (selo de 2.25rem ou chave de 3rem): mesmo y em todos */
+.cdp-pc-f {
+  box-sizing: border-box;
+  min-height: calc(var(--cdp-control) + var(--ros-space-2));
+  margin-top: auto;
+  padding-top: var(--ros-space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+}
+
+.cdp-pc-f .cdp-pr {
+  align-items: flex-start;
+}
+
+.cdp-pc-f .cdp-pr b {
+  font-size: 1.25rem;
+}
+
+@keyframes cdp-okring {
+  0% {
+    box-shadow: 0 0 0 0 var(--ros-success-soft);
+  }
+  20%,
+  80% {
+    box-shadow: 0 0 0 5px var(--ros-success-soft);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes cdp-okpop {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  28%,
+  80% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes cdp-popin {
+  from {
+    opacity: 0.35;
+    transform: translateY(-0.375rem) scale(0.94);
+  }
+}
+
+@media (max-width: 51.25rem) {
+  .cdp-pgrid {
+    padding: var(--ros-space-4);
+  }
+
+  .cdp-row .cdp-mwrap {
+    align-items: flex-start;
+    max-width: var(--cdp-col-price);
+  }
+
+  .cdp-undo {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-pop.is-in,
+  .cdp-mw.is-ok,
+  .cdp-mw.is-ok > i {
+    animation: none;
+  }
+
+  .cdp-mw.is-ok > i {
+    transform: none;
+    opacity: 1;
+  }
+
+  .cdp-sw i,
+  .cdp-sw i::after,
+  .cdp-sw span,
+  .cdp-mw,
+  .cdp-mw > span,
+  .cdp-seg button,
+  .cdp-pop button,
+  .cdp-pcard,
+  .cdp-pcard .cdp-ph img {
+    transition: none;
+  }
+
+  .cdp-pcard:hover {
+    transform: none;
+  }
+}
+
+/* ---------- onda 3: marcar varios ---------- */
+.cdp,
+.cdp-pop,
+.cdp-ov {
+  --cdp-col-check: 3rem;
+}
+
+.cdp-bulk {
+  --cdp-control: 3rem;
+  font-family: var(--ros-font-ui);
+}
+
+.cdp-bulk button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.cdp-row.has-ck {
+  grid-template-columns: var(--cdp-col-check) var(--cdp-col-photo) minmax(0, 1fr) var(--cdp-col-price) var(--cdp-col-state);
+  padding-left: var(--ros-space-3);
+}
+
+.cdp-place.has-bulk {
+  padding-bottom: 9rem;
+}
+
+.cdp-row.is-sel {
+  background: var(--ros-brand-soft);
+}
+
+.cdp-ck {
+  width: var(--cdp-col-check);
+  height: var(--cdp-control);
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--ros-radius-sm);
+  cursor: pointer;
+}
+
+.cdp-ck:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-ck input {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--ros-brand);
+  cursor: pointer;
+}
+
+.cdp-ck input:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.cdp-pcard {
+  position: relative;
+}
+
+.cdp-pcard.is-sel {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 2px var(--ros-brand-soft);
+}
+
+.cdp-pc-ck {
+  position: absolute;
+  top: var(--ros-space-2);
+  left: var(--ros-space-2);
+  z-index: 1;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.cdp-pc-ck .cdp-ck:hover {
+  background: var(--ros-surface-soft);
+}
+
+.cdp-grp-h .cdp-ck {
+  margin: calc(var(--ros-space-3) * -1) 0 calc(var(--ros-space-3) * -1) calc(var(--ros-space-3) * -1);
+}
+
+.cdp-btn.is-icon {
+  width: var(--cdp-control);
+  padding: 0;
+}
+
+.cdp-btn.is-pri {
+  background: var(--ros-brand);
+  border-color: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.cdp-btn.is-danger {
+  background: var(--ros-danger);
+  border-color: var(--ros-danger);
+  color: var(--ros-on-brand);
+}
+
+.cdp-undo-note {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  text-align: right;
+}
+
+.cdp-bulk {
+  position: fixed;
+  left: 50%;
+  bottom: var(--ros-space-6);
+  z-index: var(--ros-z-nav);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-3) var(--ros-space-3) var(--ros-space-3) var(--ros-space-6);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+  box-shadow: var(--ros-shadow-lg);
+  transform: translateX(-50%);
+  animation: cdp-bulkin var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.cdp-bulk-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+}
+
+.cdp-bulk strong {
+  font: 700 1.125rem/1.2 var(--ros-font-display);
+  margin-right: var(--ros-space-3);
+}
+
+.cdp-bulk-ask {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cdp-bulk .cdp-btn {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--ros-text-inverse) 45%, transparent);
+  color: inherit;
+}
+
+.cdp-bulk .cdp-btn:hover {
+  background: color-mix(in srgb, var(--ros-text-inverse) 16%, transparent);
+}
+
+.cdp-bulk .cdp-btn.is-danger {
+  background: var(--ros-danger);
+  border-color: var(--ros-danger);
+  color: var(--ros-on-brand);
+}
+
+.cdp-line {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.cdp-bulk .cdp-line.is-warn {
+  color: var(--ros-warning-soft);
+}
+
+.cdp-bulk .cdp-line.is-bad {
+  color: var(--ros-danger-soft);
+}
+
+/* a barra dos marcados sobe com mola; parte visivel (sem opacidade zero presa) */
+@keyframes cdp-bulkin {
+  from {
+    opacity: 0.35;
+    transform: translateX(-50%) translateY(3rem) scale(0.94);
+  }
+}
+
+@media (max-width: 51.25rem) {
+  .cdp-row.has-ck {
+    grid-template-columns: var(--cdp-col-check) 3.75rem minmax(0, 1fr);
+    padding-left: var(--ros-space-2);
+  }
+
+  .cdp-row.has-ck .cdp-price,
+  .cdp-row.has-ck .cdp-st {
+    grid-column: 3;
+  }
+
+  .cdp-bulk {
+    padding-left: var(--ros-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-bulk {
+    animation: none;
+  }
+}
+
+/* ---------- onda 4: abrir o produto ---------- */
+.cdp-place[hidden] {
+  display: none;
+}
+
+.cdp-row.has-go {
+  grid-template-columns: var(--cdp-col-photo) minmax(0, 1fr) var(--cdp-col-price) var(--cdp-col-state) var(--cdp-col-go);
+}
+
+.cdp-row.has-ck.has-go {
+  grid-template-columns: var(--cdp-col-check) var(--cdp-col-photo) minmax(0, 1fr) var(--cdp-col-price) var(--cdp-col-state) var(--cdp-col-go);
+  padding-right: var(--ros-space-3);
+}
+
+/* o nome que abre o produto: alvo de 2.75rem, texto encostado embaixo */
+.cdp-nm-b {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--cdp-hit);
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 600;
+  font-size: 1.1875rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-decoration: underline transparent;
+  text-underline-offset: 0.1875rem;
+  transition: text-decoration-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-nm-b:hover {
+  text-decoration-color: currentColor;
+}
+
+.cdp-nm-b:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+  border-radius: var(--ros-radius-xs);
+}
+
+/* na linha, o bloco de texto inteiro (nome e apoio) e o alvo do nome */
+.cdp-row .cdp-nm-b::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cdp-pc-n.cdp-nm-b {
+  min-height: max(var(--cdp-hit), 2.6em);
+  align-items: flex-start;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+
+.cdp-row.is-off .cdp-nm-b {
+  opacity: 0.5;
+}
+
+.cdp-go svg {
+  color: var(--ros-text-muted);
+}
+
+/* a seta tambem na faixa da chave */
+.cdp-row .cdp-go {
+  margin-bottom: var(--cdp-note);
+}
+
+@media (max-width: 51.25rem) {
+  .cdp-row.has-go,
+  .cdp-row.has-ck.has-go {
+    grid-template-columns: var(--cdp-col-check) 3.75rem minmax(0, 1fr) var(--cdp-col-go);
+  }
+
+  .cdp-row.has-go:not(.has-ck) {
+    grid-template-columns: 3.75rem minmax(0, 1fr) var(--cdp-col-go);
+  }
+
+  .cdp-row .cdp-go {
+    margin-bottom: 0;
+  }
+
+  .cdp-row.has-ck.has-go .cdp-go {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .cdp-row.has-go:not(.has-ck) .cdp-go {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .cdp-row.has-go:not(.has-ck) .cdp-price,
+  .cdp-row.has-go:not(.has-ck) .cdp-st {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-nm-b {
+    transition: none;
+  }
+}
+
+/* ---------- campos: pagina do produto e lugares (ondas 4 a 8) ---------- */
+.cdp-fld {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+
+.cdp-fld > label,
+.cdp-lb {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cdp-fld input,
+.cdp-fld select,
+.cdp-fld textarea,
+.cdp-inp {
+  width: 100%;
+  min-height: var(--cdp-control);
+  border-radius: var(--ros-radius-sm);
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  padding: 0 var(--ros-space-4);
+  font: inherit;
+  font-size: 1.0625rem;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-fld input,
+.cdp-fld select,
+.cdp-inp {
+  height: var(--cdp-control);
+}
+
+.cdp-fld textarea {
+  min-height: 6.5rem;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.cdp-fld input:focus,
+.cdp-fld select:focus,
+.cdp-fld textarea:focus,
+.cdp-inp:focus {
+  outline: 0;
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+}
+
+.cdp-fld small {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.cdp-inp[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+
+/* nome que grava ao sair, com a sub-linha (categorias, estacoes, grupos) */
+.cdp-nmi {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+
+.cdp-nmi .cdp-inp {
+  font-weight: 600;
+  font-size: 1.125rem;
+}
+
+.cdp-nmi b {
+  font-weight: 600;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.cdp-nmi small {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+  padding-left: var(--ros-space-1);
+}
+
+.cdp-nmi small.cdp-err {
+  color: var(--ros-danger-strong);
+}
+
+.cdp-note-i {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.cdp-muted {
+  color: var(--ros-text-muted);
+}
+
+/*
+ * produto como botao (Producao: mudar de estacao; Complementos: abrir).
+ * Molde: uma linha de largura cheia por produto, todas da mesma altura
+ * (`grid-auto-rows: 1fr` iguala a fileira inteira pela linha mais alta); o
+ * nome longo quebra dentro da linha, nunca corta nem estoura.
+ */
+.cdp-ptags {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+  gap: var(--ros-space-2);
+  align-content: start;
+  line-height: 1.25;
+}
+
+.cdp-ptag {
+  width: 100%;
+  min-height: var(--cdp-control);
+  padding: var(--ros-space-2) var(--ros-space-4);
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.cdp-ptag:hover {
+  border-color: var(--ros-border-strong);
+}
+
+.cdp-ptag:active {
+  transform: scale(0.96);
+}
+
+.cdp-ptag:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.cdp-ptag[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-ptag {
+    transition: none;
+  }
+}
+
+/* desdobrar ("Mais" da categoria, o grupo, a estacao): nunca parte de invisivel */
+@keyframes cdp-unfold {
+  from {
+    opacity: 0.35;
+    transform: translateY(-0.625rem) scaleY(0.96);
+  }
+}
+
+/* a linha recem-salva pisca ao voltar da pagina do produto */
+.cdp-row.is-flash,
+.cdp-pcard.is-flash {
+  animation: cdp-flash 1800ms var(--ros-ease-standard);
+}
+
+@keyframes cdp-flash {
+  0%,
+  35% {
+    background-color: var(--ros-brand-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-row.is-flash,
+  .cdp-pcard.is-flash {
+    animation: none;
+    outline: 2px solid var(--ros-brand-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-inp,
+  .cdp-fld input,
+  .cdp-fld select,
+  .cdp-fld textarea {
+    transition: none;
+  }
+}

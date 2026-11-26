@@ -1,0 +1,123 @@
+/*
+ * PRODUCAO: estacoes em linhas no mesmo molde (nome, tipo, padrao, chave) e
+ * as colunas "o que cada estacao recebe" na mesma grade (mesma largura e
+ * altura por linha da grade). Cores so pelos tokens (--ros-*).
+ */
+
+.cdp-srow-g + .cdp-srow-g,
+.cdp-srow-g + .cdp-srow.is-new {
+  border-top: 1px solid var(--ros-border);
+}
+
+.cdp-srow {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) 19rem 10.5rem 10.5rem;
+  gap: var(--ros-space-4);
+  align-items: center;
+  padding: var(--ros-space-5) var(--ros-space-6);
+  min-height: 6.5rem;
+}
+
+.cdp-srow .cdp-sw {
+  min-width: 10.5rem;
+}
+
+.cdp-srow > .cdp-seg,
+.cdp-srow > .cdp-state {
+  justify-self: start;
+}
+
+.cdp-srow.is-off .cdp-nmi b,
+.cdp-srow.is-off .cdp-inp {
+  color: var(--ros-text-muted);
+}
+
+.cdp-def {
+  width: 100%;
+  padding: 0 var(--ros-space-3);
+}
+
+.cdp-def.is-on {
+  background: var(--ros-brand-soft);
+  border-color: var(--ros-brand);
+  cursor: default;
+}
+
+.cdp-srow-why {
+  margin: 0;
+  padding: 0 var(--ros-space-6) var(--ros-space-4);
+}
+
+.cdp-srow.is-ask {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 0;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+  animation: cdp-unfold var(--ros-duration-context) var(--ros-ease-enter) both;
+}
+
+.cdp-srow.is-new {
+  grid-template-columns: minmax(0, 1fr) auto;
+  background: var(--ros-surface-soft);
+}
+
+.cdp-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
+  gap: var(--ros-space-4);
+  /* como no prototipo: a coluna cresce com o que recebe (uma estacao com
+     sessenta produtos nao estica as vizinhas) */
+  align-items: start;
+}
+
+.cdp-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+  padding: var(--ros-space-5) var(--ros-space-6) var(--ros-space-6);
+  min-width: 0;
+}
+
+.cdp-col header {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  min-height: 2.25rem;
+}
+
+.cdp-col h4 {
+  margin: 0 auto 0 0;
+  font: 700 1.125rem/1.25 var(--ros-font-display);
+  overflow-wrap: anywhere;
+}
+
+.cdp-col > p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+/* .cdp-ptags/.cdp-ptag moram em cardapio.css (Complementos usa tambem) */
+
+@media (max-width: 62.5rem) {
+  .cdp-srow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-inline: var(--ros-space-4);
+  }
+
+  .cdp-srow > .cdp-nmi {
+    grid-column: 1 / -1;
+  }
+
+  .cdp-srow.is-ask,
+  .cdp-srow.is-new {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-srow.is-ask {
+    animation: none;
+  }
+}

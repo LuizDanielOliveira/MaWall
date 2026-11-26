@@ -1,0 +1,337 @@
+/*
+ * PIZZA MEIO A MEIO: a conta com as duas metades, a lista de pizzas (linha
+ * no mesmo molde: foto, nome, chave de largura fixa, botao) e a tabela
+ * Sabor x Tamanho. Cores so pelos tokens (--ros-*).
+ */
+
+.cdp-rule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ros-space-6);
+  align-items: center;
+  padding: var(--ros-space-6);
+}
+
+.cdp-pz {
+  width: 8.25rem;
+  height: 8.25rem;
+  border-radius: 50%;
+  position: relative;
+  overflow: hidden;
+  border: 0.3125rem solid var(--ros-surface);
+  box-shadow: var(--ros-shadow-md);
+  background: var(--ros-border);
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.cdp-pz:hover {
+  transform: rotate(-6deg) scale(1.03);
+}
+
+.cdp-pz img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: cdp-slice var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.cdp-pz img.is-l {
+  clip-path: inset(0 50% 0 0);
+}
+
+.cdp-pz img.is-r {
+  clip-path: inset(0 0 0 50%);
+}
+
+.cdp-pz::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 0.25rem;
+  margin-left: -0.125rem;
+  background: var(--ros-surface);
+}
+
+.cdp-rule-t {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+
+.cdp-rule-t h4 {
+  margin: 0;
+  font: 700 1.3125rem/1.2 var(--ros-font-display);
+}
+
+.cdp-rule-t p {
+  margin: 0;
+  color: var(--ros-text-muted);
+}
+
+.cdp-calc {
+  display: flex;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-weight: 600;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-rule-t .cdp-calc {
+  color: var(--ros-text);
+}
+
+.cdp-calc > span {
+  display: inline-flex;
+  gap: var(--ros-space-2);
+  align-items: baseline;
+}
+
+.cdp-calc s {
+  color: var(--ros-text-muted);
+}
+
+.cdp-calc b {
+  font: 700 1.625rem/1 var(--ros-font-display);
+  color: var(--ros-brand-strong);
+}
+
+.cdp-calc-op {
+  color: var(--ros-text-muted);
+  margin-right: var(--ros-space-2);
+}
+
+/* quais pizzas aceitam dois sabores */
+.cdp-pzs,
+.cdp-flav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+  padding: var(--ros-space-6);
+}
+
+.cdp-pzs h4,
+.cdp-flav h4 {
+  margin: 0;
+  font: 700 1.3125rem/1.2 var(--ros-font-display);
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cdp-pzl {
+  display: grid;
+  grid-template-columns: var(--cdp-col-photo) minmax(0, 1fr) 11rem 12rem;
+  gap: var(--ros-space-4);
+  align-items: center;
+  padding-top: var(--ros-space-4);
+  border-top: 1px solid var(--ros-border);
+}
+
+.cdp-pzl .cdp-sw {
+  min-width: 11rem;
+}
+
+.cdp-pzl > .cdp-btn {
+  width: 100%;
+}
+
+.cdp-pzl-t {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  min-width: 0;
+}
+
+.cdp-pzl-t b {
+  font-weight: 600;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.cdp-pzl-t small {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.cdp-pzl-t small.is-warn {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-pzl-t small.cdp-err {
+  color: var(--ros-danger-strong);
+}
+
+/* sabores */
+.cdp-flav-h {
+  display: flex;
+  gap: var(--ros-space-4);
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.cdp-flav-tools {
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cdp-flav-tools .cdp-search {
+  flex: 1 1 16rem;
+}
+
+.cdp-flav-new {
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cdp-flav-new.is-open {
+  padding: var(--ros-space-4);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+}
+
+.cdp-flav-new.is-open > .cdp-inp:first-child {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.cdp-flav-p {
+  flex: 0 0 9.5rem;
+  width: 9.5rem;
+}
+
+.cdp-flav-e {
+  flex-basis: 100%;
+}
+
+.cdp-ft {
+  min-width: 45rem;
+}
+
+.cdp-tf {
+  display: flex;
+  gap: var(--ros-space-4);
+  align-items: center;
+  min-width: 17rem;
+}
+
+.cdp-ph--flav {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.cdp-tf-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+
+.cdp-tf-t b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cdp-tf-t small {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.cdp-t .cdp-inp.is-desc {
+  font-weight: 400;
+}
+
+.cdp-dash {
+  color: var(--ros-text-muted);
+  font-weight: 600;
+  padding-left: var(--ros-space-3);
+}
+
+.cdp-half {
+  width: var(--cdp-control);
+  height: var(--cdp-control);
+  border-radius: 50%;
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cdp-half:active {
+  transform: scale(0.96);
+}
+
+.cdp-half[aria-pressed="true"] {
+  background: var(--ros-brand);
+  border-color: var(--ros-brand);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-brand);
+}
+
+.cdp-half:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* a fatia nova gira para o lugar; parte visivel (sem opacidade zero presa) */
+@keyframes cdp-slice {
+  from {
+    opacity: 0.35;
+    transform: rotate(-14deg) scale(0.9);
+  }
+}
+
+@media (max-width: 62.5rem) {
+  .cdp-rule {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .cdp-pzl {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+  }
+
+  .cdp-pzl > .cdp-sw,
+  .cdp-pzl > .cdp-state,
+  .cdp-pzl > .cdp-btn {
+    grid-column: 2;
+  }
+
+  .cdp-pzl .cdp-ph {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-pz,
+  .cdp-half {
+    transition: none;
+  }
+
+  .cdp-pz:hover {
+    transform: none;
+  }
+
+  .cdp-pz img {
+    animation: none;
+  }
+}

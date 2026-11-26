@@ -263,6 +263,11 @@ const MenuCenter = retryableLazyComponent(
   ),
 );
 import { StorefrontAlert } from "../features/commerce/StorefrontAlert";
+// O Cardapio novo: a porta e uma preferencia deste aparelho; a tela de antes
+// segue sendo o padrao. A tela nova chega num pedaco proprio (cardapio-entry).
+import { CardapioNovo } from "../features/cardapio/cardapio-entry";
+import { CardapioDoor } from "../features/cardapio/CardapioDoor";
+import { useCardapioExperience } from "../features/cardapio/use-cardapio-experience";
 
 const OrdersCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof OrdersCenterModule>("orders").then(
@@ -381,6 +386,7 @@ export function OperationalDashboard() {
   useWorkspaceHistoryTracking();
   const { t } = useTranslation();
   const { token, user, logout, sessionVersion, authorizationIdentity } = useAuth();
+  const cardapioExperience = useCardapioExperience();
   // A troca de fuso, moeda ou idioma remonta a arvore regional. O rascunho
   // fica apenas em memoria, vinculado a conta/filial e epoca desta sessao.
   const draftScope = settingsDraftScope(user, sessionVersion);
@@ -2091,8 +2097,8 @@ export function OperationalDashboard() {
           />
         );
 
-      case "menu":
-        return (
+      case "menu": {
+        const menuCenter = (
           <MenuCenter
             token={token}
             canView={sectionAllowsQuery(
@@ -2124,6 +2130,16 @@ export function OperationalDashboard() {
             onRemoteStateChange={reportMenuRemoteState}
           />
         );
+        // As mesmas props nas duas telas; a faixa so aparece sobre a de antes.
+        if (cardapioExperience === "novo")
+          return <CardapioNovo {...menuCenter.props} />;
+        return (
+          <>
+            <CardapioDoor />
+            {menuCenter}
+          </>
+        );
+      }
 
       case "inventory":
         return (

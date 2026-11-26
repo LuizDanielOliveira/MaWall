@@ -1,6 +1,12 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    door: {
+      label: "Cardápio novo",
+      title: "Experimentar o Cardápio novo",
+      body: "Preço e venda direto na lista, tudo num lugar só. Você volta para esta tela quando quiser.",
+      try: "Experimentar o Cardápio novo",
+    },
     editor: {
       "sections": "Seções do produto",
       "tabs": {

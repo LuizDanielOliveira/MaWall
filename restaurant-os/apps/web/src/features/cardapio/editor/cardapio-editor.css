@@ -1,0 +1,722 @@
+/*
+ * A PAGINA DO PRODUTO (pedaco proprio). Tokens --ros-* e a altura unica de
+ * controle (--cdp-control, 3rem) herdada de `.cdp`. Duas colunas: as secoes e
+ * o celular do cliente, que fica preso ao lado enquanto a pagina rola.
+ */
+
+.cdp-edpage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-6);
+  animation: cdp-rise var(--ros-duration-spring) var(--ros-ease-enter) both;
+}
+
+.cdp-edbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--ros-z-sticky);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-3) var(--ros-space-4) 0;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.cdp-edbar-a {
+  display: flex;
+  gap: var(--ros-space-4);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cdp-edbar h2 {
+  flex: 1 1 15rem;
+  min-width: 0;
+  margin: 0;
+  font: 700 1.375rem/1.2 var(--ros-font-display);
+  overflow-wrap: anywhere;
+}
+
+.cdp-edbar h2 small {
+  display: block;
+  font: 500 0.9375rem/1.3 var(--ros-font-ui);
+  color: var(--ros-text-muted);
+}
+
+.cdp-edstate {
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cdp-state-warn {
+  color: var(--ros-warning-strong);
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.cdp-ederr {
+  margin: 0;
+}
+
+.cdp-secnav {
+  display: flex;
+  gap: var(--ros-space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: var(--ros-space-3);
+}
+
+.cdp-secnav button {
+  min-height: var(--cdp-control);
+  padding: 0 var(--ros-space-4);
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-muted);
+  font-weight: 600;
+  font-size: 1rem;
+  white-space: nowrap;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.cdp-secnav button:hover {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+.cdp-secnav button[aria-current="true"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-weight: 700;
+}
+
+.cdp-secnav button:focus-visible {
+  outline: 0;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.cdp-ed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21.25rem;
+  gap: var(--ros-space-8);
+  align-items: start;
+}
+
+.cdp-ed-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-5);
+  min-width: 0;
+}
+
+.cdp-ed-main > .cdp-sec {
+  animation: cdp-rise var(--ros-duration-spring) var(--ros-ease-enter) both;
+}
+
+.cdp-ed-main > .cdp-sec:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.cdp-ed-main > .cdp-sec:nth-child(n + 3) {
+  animation-delay: 80ms;
+}
+
+.cdp-ed-side {
+  position: sticky;
+  top: 10rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+  align-items: center;
+  animation: cdp-phonein 640ms var(--ros-ease-spring) both;
+  animation-delay: 120ms;
+}
+
+.cdp-ed-side > p {
+  margin: 0;
+  font: 600 0.8125rem/1 var(--ros-font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+/* secoes e campos */
+.cdp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-5);
+  padding: var(--ros-space-6);
+  scroll-margin-top: 10rem;
+}
+
+.cdp-sec > h3 {
+  margin: 0;
+  font: 700 1.3125rem/1.2 var(--ros-font-display);
+}
+
+.cdp-sec-lead {
+  margin: calc(var(--ros-space-4) * -1) 0 0;
+  color: var(--ros-text-muted);
+  font-size: 1rem;
+}
+
+/* campos (.cdp-fld, .cdp-inp): moram em cardapio.css, que os lugares tambem usam */
+
+.cdp-fld-money .cdp-mwrap {
+  align-items: stretch;
+}
+
+.cdp-fld-money .cdp-mw {
+  background: var(--ros-surface);
+  border-color: var(--ros-border-strong);
+}
+
+.cdp-g2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--ros-space-5);
+}
+
+.cdp-note {
+  display: flex;
+  gap: var(--ros-space-3);
+  align-items: flex-start;
+  padding: var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font-size: 1rem;
+}
+
+.cdp-note svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+.cdp-note.is-warn {
+  background: var(--ros-warning-soft);
+  border-color: transparent;
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-note .cdp-link {
+  min-height: 0;
+  gap: var(--ros-space-1);
+}
+
+.cdp-note .cdp-link svg {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
+.cdp-tags {
+  display: flex;
+  gap: var(--ros-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.cdp-tag .cdp-tx {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: calc(var(--ros-space-2) * -1);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: grid;
+  place-items: center;
+}
+
+.cdp-tag .cdp-tx svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.cdp-tag.is-ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  border-color: transparent;
+}
+
+.cdp-tag.is-dim {
+  color: var(--ros-text-muted);
+}
+
+.cdp-taginp {
+  width: 13.75rem;
+}
+
+/* linhas de ajuste (chave ao lado do texto) */
+.cdp-lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.cdp-line-row {
+  display: flex;
+  gap: var(--ros-space-4);
+  align-items: center;
+  flex-wrap: wrap;
+  padding: var(--ros-space-3) 0;
+  border-top: 1px solid var(--ros-border);
+}
+
+.cdp-lines > .cdp-line-row:first-child {
+  border-top: 0;
+}
+
+.cdp-grow {
+  flex: 1 1 12.5rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+
+.cdp-grow b {
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+
+.cdp-grow small {
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.cdp-line-row .cdp-sw {
+  min-width: 9.75rem;
+}
+
+.cdp-embed {
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  padding: var(--ros-space-4);
+}
+
+/* fotos */
+.cdp-photos {
+  display: flex;
+  gap: var(--ros-space-4);
+  flex-wrap: wrap;
+}
+
+.cdp-photo {
+  width: 8.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  align-items: center;
+}
+
+.cdp-photo-im {
+  width: 8.5rem;
+  height: 8.5rem;
+  border-radius: var(--ros-radius-md);
+  overflow: hidden;
+  background: var(--ros-surface-soft);
+}
+
+.cdp-photo-im img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cdp-photo-im.is-cover {
+  outline: 3px solid var(--ros-brand);
+  outline-offset: 2px;
+}
+
+.cdp-photo-cap {
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: var(--ros-brand-strong);
+}
+
+.cdp-photo-act {
+  display: flex;
+  gap: var(--ros-space-2);
+}
+
+.cdp-addp {
+  min-width: 8.5rem;
+  min-height: 8.5rem;
+  padding: var(--ros-space-3);
+  border: 2px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cdp-upl-video {
+  display: flex;
+}
+
+/* celular do cliente */
+.cdp-phone {
+  position: relative;
+  width: 100%;
+  max-width: 20rem;
+  height: 37.5rem;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 10px solid var(--ros-surface-inverse);
+  border-radius: 2.5rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+}
+
+.cdp-phone::before {
+  content: "";
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  width: 5.25rem;
+  height: 1.375rem;
+  margin-left: -2.625rem;
+  border-radius: 0.75rem;
+  background: var(--ros-surface-inverse);
+  z-index: 2;
+}
+
+.cdp-ph-top {
+  padding: 2.5rem var(--ros-space-4) var(--ros-space-3);
+  border-bottom: 1px solid var(--ros-border);
+  display: flex;
+  flex-direction: column;
+}
+
+.cdp-ph-top b {
+  font: 700 1rem var(--ros-font-display);
+}
+
+.cdp-ph-top small {
+  color: var(--ros-success-strong);
+  font-weight: 700;
+  font-size: 0.75rem;
+}
+
+.cdp-ph-list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.cdp-ph-hero {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+  background: var(--ros-surface-soft);
+}
+
+.cdp-ph-hero.is-empty {
+  display: grid;
+  place-items: center;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+}
+
+.cdp-ph-in {
+  padding: var(--ros-space-4);
+  overflow-wrap: anywhere;
+}
+
+.cdp-ph-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-1);
+  margin-bottom: var(--ros-space-2);
+}
+
+.cdp-ph-tags span {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  border-radius: var(--ros-radius-xs);
+  padding: 0.125rem 0.375rem;
+}
+
+.cdp-ph-in h4 {
+  margin: 0 0 var(--ros-space-1);
+  font: 700 1.125rem/1.2 var(--ros-font-display);
+}
+
+.cdp-ph-in p {
+  margin: 0 0 var(--ros-space-2);
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+
+.cdp-ph-price {
+  font: 700 1.125rem var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.cdp-ph-grp {
+  margin-top: var(--ros-space-3);
+}
+
+.cdp-ph-gh {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.cdp-ph-gh i {
+  font-style: normal;
+  font-size: 0.6875rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface-inverse);
+  color: var(--ros-text-inverse);
+  white-space: nowrap;
+}
+
+.cdp-ph-o {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-2) 0.125rem;
+  border-bottom: 1px solid var(--ros-border);
+  font-size: 0.8125rem;
+}
+
+.cdp-ph-o.is-more {
+  color: var(--ros-text-muted);
+}
+
+.cdp-ph-cta {
+  flex: none;
+  margin: var(--ros-space-3) var(--ros-space-4);
+  padding: var(--ros-space-3);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  transition: background var(--ros-duration-context) var(--ros-ease-standard);
+}
+
+.cdp-ph-cta.is-off {
+  background: var(--ros-text-disabled);
+}
+
+/* a pergunta de sair (guarda do cardapio): o mesmo desenho da tela de antes */
+.mw-discard-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--ros-z-overlay, 1200) + 20);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: var(--ros-overlay);
+}
+
+.mw-discard {
+  width: min(440px, 100%);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  padding: 1.5rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+}
+
+.mw-discard h3 {
+  margin: 0;
+  font-size: var(--ros-text-lg);
+}
+
+.mw-discard p {
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+  line-height: 1.6;
+}
+
+.mw-discard footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* sem giro: girar o celular alto passava 6px da largura do miolo (estouro) */
+@keyframes cdp-phonein {
+  from {
+    opacity: 0.35;
+    transform: translateY(2.5rem) scale(0.96);
+  }
+}
+
+@media (max-width: 67.5rem) {
+  .cdp-ed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cdp-ed-side {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdp-edpage,
+  .cdp-ed-main > .cdp-sec,
+  .cdp-ed-side {
+    animation: none;
+  }
+
+  .cdp-secnav button,
+  .cdp-fld input,
+  .cdp-fld select,
+  .cdp-fld textarea,
+  .cdp-inp,
+  .cdp-ph-cta {
+    transition: none;
+  }
+}
+
+.mw-discard .mw-btn {
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mw-discard .mw-btn.is-danger {
+  background: var(--ros-danger);
+  border-color: var(--ros-danger);
+  color: var(--ros-on-brand);
+}
+
+/* o envio de foto e video da tela de antes, na altura unica desta pagina */
+.cdp-sec .product-media-upload__controls button {
+  min-height: var(--cdp-control);
+}
+
+/* ---------- onda 5: complementos e preparo ---------- */
+.cdp-ord {
+  display: flex;
+  gap: var(--ros-space-1);
+}
+
+.cdp-muted {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 1rem;
+}
+
+.cdp-grow small.is-warn {
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.cdp-line-row.is-top {
+  border-top: 1px solid var(--ros-border);
+  padding-top: var(--ros-space-5);
+}
+
+.cdp-linkbox {
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+
+.cdp-linkbox .cdp-ckl {
+  min-height: var(--cdp-control);
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.cdp-linkbox .cdp-ckl input {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--ros-brand);
+}
+
+.cdp-linkbox .cdp-ckl small {
+  margin-left: var(--ros-space-2);
+  color: var(--ros-text-muted);
+  font-weight: 500;
+}
+
+.cdp-linkbox-f {
+  display: flex;
+  gap: var(--ros-space-3);
+  flex-wrap: wrap;
+  margin-top: var(--ros-space-2);
+}
+
+/* a ficha tecnica de sempre, embutida: a folha dela usa letras de 8 px fora do
+   inspetor da tela de antes; aqui ela segue a tipografia desta pagina */
+.cdp-recipe strong,
+.cdp-recipe b,
+.cdp-recipe h3,
+.cdp-recipe h4 {
+  font-size: 1rem;
+}
+
+.cdp-recipe small,
+.cdp-recipe p,
+.cdp-recipe li,
+.cdp-recipe label,
+.cdp-recipe span {
+  font-size: 0.9375rem;
+}
+
+.cdp-recipe input,
+.cdp-recipe select,
+.cdp-recipe textarea {
+  min-height: var(--cdp-control);
+  font-size: 1rem;
+}
+
+.cdp-recipe button {
+  min-height: var(--cdp-control);
+  font-size: 1rem;
+}
+
+.cdp-recipe .recipe-items li strong {
+  font-size: 1rem;
+}
+
+.cdp-recipe .recipe-items li small {
+  font-size: 0.9375rem;
+}
+
+.cdp-sec .product-media-upload p {
+  font-size: 0.9375rem;
+}

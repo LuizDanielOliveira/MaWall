@@ -1,6 +1,12 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    door: {
+      label: "New menu",
+      title: "Try the new Menu",
+      body: "Price and availability right in the list, all in one place. You can come back to this screen anytime.",
+      try: "Try the new Menu",
+    },
     editor: {
       "sections": "Product sections",
       "tabs": {

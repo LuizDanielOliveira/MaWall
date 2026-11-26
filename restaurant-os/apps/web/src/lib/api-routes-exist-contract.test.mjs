@@ -54,6 +54,8 @@ const clientesExtras = [
   // Pronto pelo tempo (15/11/2026): a hora do servidor e o modo da filial que
   // a tela da cozinha le.
   new URL("../kds/kds-api.ts", import.meta.url),
+  // Cardapio novo (19/11/2026): o lote de produtos (pausar, voltar, tirar).
+  new URL("../features/cardapio/api/cardapio-client.ts", import.meta.url),
 ];
 
 /** Todos os `@Get/@Post/@Patch/@Put/@Delete` de todos os controllers. */
