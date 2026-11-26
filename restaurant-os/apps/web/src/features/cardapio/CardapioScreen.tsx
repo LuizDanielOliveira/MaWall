@@ -296,7 +296,8 @@ function CardapioBody({
         <nav className="cdp-nav" aria-label={t("cardapio.navLabel")} ref={navRef}>
           {PLACES.map((key) => {
             const Icon = ICONS[key];
-            const hideCount = key === "hoje" && !counts.hoje;
+            // Zero nao e noticia: a parte sem nada (e Hoje sem pendencia) fica so com o nome.
+            const hideCount = !counts[key];
             return (
               <button
                 key={key}
@@ -309,7 +310,9 @@ function CardapioBody({
               >
                 <Icon aria-hidden="true" />
                 {t(`cardapio.place.${key}`)}
-                {data.hasData && !hideCount && <span className="cdp-count">{counts[key]}</span>}
+                {data.hasData && !hideCount && (
+                  <span className={key === "hoje" ? "cdp-count is-todo" : "cdp-count"}>{counts[key]}</span>
+                )}
               </button>
             );
           })}

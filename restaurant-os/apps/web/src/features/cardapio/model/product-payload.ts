@@ -45,10 +45,38 @@ export function defaultStationIdOf(stations: readonly KitchenStation[]): string 
   return stations.find((station) => station.isDefault)?.id ?? "";
 }
 
+/**
+ * O tempo de preparo que um produto novo ja traz: o mais comum da categoria
+ * dele e, sem ela (ou com a categoria vazia), o mais comum da loja. No empate
+ * vale o MAIOR: prometer tempo de menos ao cliente custa mais que tempo de
+ * sobra. Sem nenhum produto com tempo, fica em branco e a pagina pede.
+ */
+export function typicalPrepTime(
+  products: readonly Pick<ProductValues, "categoryId" | "preparationTimeMinutes">[],
+  categoryId: string,
+): string {
+  const mode = (list: typeof products): number | null => {
+    const seen = new Map<number, number>();
+    for (const item of list) {
+      const minutes = item.preparationTimeMinutes;
+      if (typeof minutes === "number" && Number.isInteger(minutes) && minutes > 0) seen.set(minutes, (seen.get(minutes) ?? 0) + 1);
+    }
+    let best: number | null = null;
+    for (const [minutes, count] of seen) {
+      const top = best === null ? 0 : (seen.get(best) ?? 0);
+      if (count > top || (count === top && best !== null && minutes > best)) best = minutes;
+    }
+    return best;
+  };
+  const inCategory = categoryId ? mode(products.filter((item) => item.categoryId === categoryId)) : null;
+  const pick = inCategory ?? mode(products);
+  return pick === null ? "" : String(pick);
+}
+
 /** O rascunho que a pagina abre: dos valores do produto, ou em branco. */
 export function draftOf(
   values: ProductValues | null,
-  options: { initialCategoryId?: string; defaultStationId?: string } = {},
+  options: { initialCategoryId?: string; defaultStationId?: string; defaultPrepTime?: string } = {},
 ): ProductDraft {
   return {
     name: values?.name ?? "",
@@ -61,7 +89,12 @@ export function draftOf(
     builderKind: values?.builderKind ?? "NONE",
     priceCents: values?.priceCents ?? 0,
     costCents: values?.costCents ?? 0,
-    prepTime: values?.preparationTimeMinutes == null ? "" : String(values.preparationTimeMinutes),
+    prepTime:
+      values?.preparationTimeMinutes == null
+        ? values
+          ? ""
+          : (options.defaultPrepTime ?? "")
+        : String(values.preparationTimeMinutes),
     imageUrl: values?.imageUrl ?? "",
     gallery: [...(values?.galleryImageUrls ?? [])],
     videoUrl: values?.videoUrl ?? "",

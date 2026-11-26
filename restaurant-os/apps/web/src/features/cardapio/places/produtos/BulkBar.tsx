@@ -48,6 +48,9 @@ export function BulkBar({
   const stationButton = useRef<HTMLButtonElement | null>(null);
   const busy = bulk.busy !== null;
   const activeCount = selected.filter((product) => product.isActive).length;
+  // So aparece o que tem o que fazer: "Pausar" com alguem vendendo, "Voltar a vender" com alguem parado.
+  const canPause = selected.some((product) => product.isActive && product.isAvailable);
+  const canResume = selected.some((product) => !product.isActive || !product.isAvailable);
   const portal = useSectionPortalTarget();
 
   const run = async (work: () => Promise<BulkOutcome | null>) => {
@@ -78,12 +81,16 @@ export function BulkBar({
           </>
         ) : (
           <>
-            <button type="button" className="cdp-btn" disabled={busy} onClick={() => void run(() => bulk.runServer("pause", selected))}>
-              {t("cardapio.bulk.pause")}
-            </button>
-            <button type="button" className="cdp-btn" disabled={busy} onClick={() => void run(() => bulk.runServer("resume", selected))}>
-              {t("cardapio.bulk.resume")}
-            </button>
+            {canPause && (
+              <button type="button" className="cdp-btn" disabled={busy} onClick={() => void run(() => bulk.runServer("pause", selected))}>
+                {t("cardapio.bulk.pause")}
+              </button>
+            )}
+            {canResume && (
+              <button type="button" className="cdp-btn" disabled={busy} onClick={() => void run(() => bulk.runServer("resume", selected))}>
+                {t("cardapio.bulk.resume")}
+              </button>
+            )}
             <button type="button" className="cdp-btn" disabled={busy} onClick={onReajuste}>
               <Percent aria-hidden="true" />
               {t("cardapio.bulk.reajuste")}
@@ -110,9 +117,11 @@ export function BulkBar({
             >
               {t("cardapio.bulk.station")}
             </button>
-            <button type="button" className="cdp-btn" disabled={busy} onClick={() => setConfirm(true)}>
-              {t("cardapio.bulk.off")}
-            </button>
+            {activeCount > 0 && (
+              <button type="button" className="cdp-btn cdp-bulk-off" disabled={busy} onClick={() => setConfirm(true)}>
+                {t("cardapio.bulk.off")}
+              </button>
+            )}
           </>
         )}
         <button type="button" className="cdp-btn is-icon" aria-label={t("cardapio.bulk.clear")} disabled={busy} onClick={onClear}>

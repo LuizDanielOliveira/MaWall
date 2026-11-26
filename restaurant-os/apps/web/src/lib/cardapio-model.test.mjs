@@ -257,3 +257,24 @@ test("o periodo de Mais vendidos vai em DIA da filial, nunca com hora (a rota re
   assert.equal(range.to, "2026-11-19");
   assert.equal(range.from, dayKey(new Date(now.getTime() - TOP_SOLD_DAYS * 24 * 60 * 60 * 1000)));
 });
+
+test("tempo de preparo de costume: o mais comum da categoria; sem ela, o da loja; empate fica com o maior", async () => {
+  const { typicalPrepTime, draftOf } = await import("../features/cardapio/model/product-payload.ts");
+  const list = [
+    { categoryId: "pizzas", preparationTimeMinutes: 25 },
+    { categoryId: "pizzas", preparationTimeMinutes: 25 },
+    { categoryId: "pizzas", preparationTimeMinutes: 30 },
+    { categoryId: "bebidas", preparationTimeMinutes: 2 },
+    { categoryId: "bebidas", preparationTimeMinutes: 5 },
+    { categoryId: "doces", preparationTimeMinutes: null },
+  ];
+  assert.equal(typicalPrepTime(list, "pizzas"), "25");
+  assert.equal(typicalPrepTime(list, "bebidas"), "5", "empate: o maior, para nao prometer tempo de menos");
+  assert.equal(typicalPrepTime(list, "doces"), "25", "categoria sem tempo: o da loja");
+  assert.equal(typicalPrepTime(list, ""), "25", "sem categoria: o da loja");
+  assert.equal(typicalPrepTime([], "pizzas"), "", "loja sem produto: em branco, a pagina pede");
+  assert.equal(typicalPrepTime([{ categoryId: "x", preparationTimeMinutes: 0 }], "x"), "", "zero nao e tempo");
+  // So o produto NOVO recebe o costume; um produto que existe sem tempo continua em branco.
+  assert.equal(draftOf(null, { defaultPrepTime: "25" }).prepTime, "25");
+  assert.equal(draftOf({ name: "Antigo", preparationTimeMinutes: null }, { defaultPrepTime: "25" }).prepTime, "");
+});

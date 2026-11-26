@@ -118,9 +118,33 @@ export function useCardapioData({ token, canView, realtimeActive, onRemoteStateC
   }, [products, categories, groups, stations, groupsById, views, brandId]);
 
   const signals = [productsQuery, categoriesQuery, stationsQuery, groupsQuery];
+  /*
+   * RELEITURA DE FUNDO NAO CONGELA O CARDAPIO (26/11/2026). Cada gravacao da
+   * tela (chave, preco, descricao) rele as quatro fontes. Sem janela declarada,
+   * a regra da casa rebaixa a fonte para "stale" enquanto a releitura voa: as
+   * quatro faixas empilhavam, a lista descia ate 480 px e ficava `inert` por
+   * cerca de um segundo a cada toque (medido com 350 ms de rede), engolindo o
+   * clique seguinte e derrubando o foco do campo de preco.
+   *
+   * Aqui o dado na tela acabou de ser confirmado pelo proprio servidor, entao
+   * a releitura sobre dado confirmado segue "ready". O que continua fechando
+   * a tela: sem conexao, erro de qualquer tipo e dado de espera (placeholder).
+   */
+  const settled = <T,>(query: UseQueryResult<T[]>) =>
+    query.data !== undefined && query.isSuccess && !query.isPlaceholderData
+      ? {
+          isError: query.isError,
+          isSuccess: query.isSuccess,
+          isPlaceholderData: query.isPlaceholderData,
+          error: query.error,
+          dataUpdatedAt: query.dataUpdatedAt,
+          isFetching: false,
+          isLoading: false,
+        }
+      : query;
   const sourceOf = <T,>(query: UseQueryResult<T[]>, surface: string): RemoteDataSourceBoundary => ({
     state: deriveRemoteDataState({
-      signals: [query],
+      signals: [settled(query)],
       hasData: query.data !== undefined,
       isEmpty: Array.isArray(query.data) && query.data.length === 0,
       online,

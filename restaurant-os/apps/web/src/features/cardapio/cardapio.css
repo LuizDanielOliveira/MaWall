@@ -42,6 +42,9 @@
   border-radius: var(--ros-radius-lg);
   box-shadow: var(--ros-shadow-xs);
   padding: var(--ros-space-4) var(--ros-space-6) 0;
+  /* As seis partes cabem sempre: quem mede e a largura deste topo, nao a da
+     janela (o menu lateral aberto tambem aperta). */
+  container: cdp-top / inline-size;
 }
 
 .cdp-top-a {
@@ -244,6 +247,31 @@
   transition:
     transform var(--ros-duration-spring) var(--ros-ease-spring),
     width var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+/* Topo apertado (notebook de 1024, menu lateral aberto): o numero que so
+   conta sai e o respiro encolhe. O de Hoje fica: e o que pede atencao. */
+@container cdp-top (max-width: 68rem) {
+  .cdp-nav button {
+    padding: 0 0.625rem;
+  }
+
+  .cdp-nav .cdp-count:not(.is-todo) {
+    display: none;
+  }
+}
+
+/* Tablet em pe: saem os icones e a letra desce um ponto. As seis continuam
+   na tela, sem rolar para o lado. */
+@container cdp-top (max-width: 50rem) {
+  .cdp-nav button {
+    padding: 0 var(--ros-space-2);
+    font-size: 1rem;
+  }
+
+  .cdp-nav button svg {
+    display: none;
+  }
 }
 
 /* ---------- lugar ---------- */
@@ -816,6 +844,56 @@
   border-color: var(--ros-danger);
 }
 
+/* quanto o preco andou: sobe junto do selo de salvo e some sozinho */
+.cdp-mwrap {
+  position: relative;
+}
+
+.cdp-delta {
+  position: absolute;
+  top: -0.75rem;
+  right: var(--ros-space-2);
+  z-index: 1;
+  padding: 0.125rem var(--ros-space-2);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-text);
+  color: var(--ros-text-inverse);
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: cdp-delta var(--ros-duration-hold) var(--ros-ease-standard) both;
+}
+
+/* Entra por escala (nunca de opacidade zero, regra da casa) e sai esmaecendo. */
+@keyframes cdp-delta {
+  0% {
+    transform: translateY(0.375rem) scale(0.7);
+  }
+
+  14% {
+    opacity: 1;
+    transform: none;
+  }
+
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+}
+
+/* gravando: o campo espera sem sair de baixo da mao */
+.cdp-mw.is-busy .cdp-money {
+  color: var(--ros-text-muted);
+}
+
 .cdp-mw > span {
   color: var(--ros-text-muted);
   font-weight: 700;
@@ -1212,7 +1290,8 @@
 @media (prefers-reduced-motion: reduce) {
   .cdp-pop.is-in,
   .cdp-mw.is-ok,
-  .cdp-mw.is-ok > i {
+  .cdp-mw.is-ok > i,
+  .cdp-delta {
     animation: none;
   }
 
@@ -1390,6 +1469,12 @@
 
 .cdp-bulk .cdp-btn:hover {
   background: color-mix(in srgb, var(--ros-text-inverse) 16%, transparent);
+}
+
+/* "Tirar do cardapio" fica um passo afastado das acoes do dia a dia. */
+.cdp-bulk .cdp-btn.cdp-bulk-off {
+  margin-left: var(--ros-space-3);
+  border-style: dashed;
 }
 
 .cdp-bulk .cdp-btn.is-danger {
@@ -1609,8 +1694,13 @@
   font-size: 0.9375rem;
 }
 
-.cdp-inp[aria-invalid="true"] {
+.cdp-inp[aria-invalid="true"],
+.cdp-fld [data-field][aria-invalid="true"] {
   border-color: var(--ros-danger);
+}
+
+.cdp-fld [data-field][aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px var(--ros-danger-soft);
 }
 
 /* nome que grava ao sair, com a sub-linha (categorias, estacoes, grupos) */

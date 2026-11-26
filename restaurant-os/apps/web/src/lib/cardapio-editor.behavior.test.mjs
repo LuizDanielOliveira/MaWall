@@ -246,6 +246,9 @@ test("complementos: ligar o grupo de metades libera o meio a meio; grava PUT e d
   await view.unmount();
 });
 
+/** O tempo de preparo do unico produto do catalogo de teste: e o de costume da loja. */
+const TYPICAL_PREP = "20";
+
 test("produto novo: tempo de preparo obrigatorio, depois so o POST (sem grupos)", async () => {
   const view = await open();
   const newButton = [...view.element.querySelectorAll(".cdp-head button")].find((button) =>
@@ -259,10 +262,19 @@ test("produto novo: tempo de preparo obrigatorio, depois so o POST (sem grupos)"
   await input(price, "12,50");
   await act(async () => price.blur());
   await flush();
+  // O produto novo ja traz o tempo de preparo de costume da loja (o mais comum do catalogo).
+  const prep = () => page(view.element).querySelector('input[data-field="prepTime"]');
+  assert.equal(prep().value, TYPICAL_PREP, "o tempo de costume ja vem escrito");
+  // Apagou o tempo: salvar nao vai ao servidor, a pagina explica e poe a mao no campo que falta.
+  await input(prep(), "");
   await click(stateButton(view.element, "cardapio.editor.save"));
   assert.match(page(view.element).querySelector(".cdp-ederr").textContent, /cardapio\.editor\.errors\.prepTime/);
   assert.equal(writes().length, 0, "nada foi ao servidor");
-  await input(page(view.element).querySelector('input[data-field="prepTime"]'), "15");
+  assert.equal(document.activeElement, prep(), "o foco cai no campo que falta");
+  assert.equal(prep().getAttribute("aria-invalid"), "true", "e o campo fica marcado");
+  await input(prep(), "15");
+  await flush();
+  assert.equal(prep().getAttribute("aria-invalid"), null, "mexeu: a marca sai");
   await click(stateButton(view.element, "cardapio.editor.save"));
   await waitFor(() => !page(view.element), "criou");
   assert.deepEqual(writes().map(([kind]) => kind), ["post"]);

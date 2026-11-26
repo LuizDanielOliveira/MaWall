@@ -81,7 +81,9 @@ function PriceCell({
         value={product.priceCents}
         label={t("cardapio.produtos.priceLabel", { name: product.name })}
         error={actions.errorOf(product.id, "price")}
-        disabled={actions.isPending(product.id)}
+        busy={actions.isPending(product.id)}
+        refuseZero
+        flow
         onCommit={(cents) => actions.setPrice(product, cents)}
       />
     );

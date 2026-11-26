@@ -216,6 +216,48 @@
 }
 
 /* ---------- filas ---------- */
+/* tudo em dia: uma linha so no lugar de tres cartoes vazios */
+.cdp-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-4);
+  padding: var(--ros-space-5) var(--ros-space-6);
+}
+
+.cdp-clear svg {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  color: var(--ros-success);
+  animation: cdp-clearpop var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+@keyframes cdp-clearpop {
+  from {
+    transform: scale(0.6);
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+.cdp-clear b {
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  color: var(--ros-text);
+}
+
+.cdp-clear p {
+  margin: var(--ros-space-1) 0 0;
+  color: var(--ros-text-muted);
+  font-size: 1rem;
+}
+
+.cdp-queues[hidden] {
+  display: none;
+}
+
 .cdp-queues {
   display: grid;
   gap: var(--ros-space-4);
@@ -550,5 +592,9 @@
 
   .cdp-hstat:hover {
     transform: none;
+  }
+
+  .cdp-clear svg {
+    animation: none;
   }
 }

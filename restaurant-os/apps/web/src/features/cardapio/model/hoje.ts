@@ -128,3 +128,11 @@ export function topSoldRange(now: Date, dayKey: (date: Date) => string): { from:
   const from = new Date(now.getTime() - TOP_SOLD_DAYS * 24 * 60 * 60 * 1000);
   return { from: dayKey(from), to: dayKey(now) };
 }
+
+/** O titulo do anel acompanha o numero: "quase la" so vale perto do fim. */
+export function heroTitleKey(percent: number): string {
+  if (percent >= 100) return "cardapio.hoje.complete";
+  if (percent >= 80) return "cardapio.hoje.almost";
+  if (percent >= 40) return "cardapio.hoje.halfway";
+  return "cardapio.hoje.start";
+}

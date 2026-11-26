@@ -18,6 +18,7 @@ import {
   buildProductInput,
   defaultStationIdOf,
   draftProblem,
+  typicalPrepTime,
   type DraftProblem,
 } from "../model/product-payload";
 import { sortCategories } from "../model/agrupar";
@@ -96,13 +97,30 @@ export default function ProductPage({
   const editor = useProductEditor(target, {
     initialCategoryId,
     defaultStationId: defaultStationIdOf(data.stations),
+    // Produto novo ja nasce com o tempo de preparo de costume (da categoria ou da loja).
+    defaultPrepTime: typicalPrepTime(data.products, initialCategoryId),
   });
   const { draft, dirty, source, productId } = editor;
   const [tagDraft, setTagDraft] = useState("");
   const [mediaBusy, setMediaBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // O campo que barrou o salvar: a pagina leva ate ele, poe o foco e marca.
+  const [badField, setBadField] = useState<DraftProblem["field"] | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const [ask, setAsk] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    const node = badField ? pageRef.current?.querySelector<HTMLElement>(`[data-field="${badField}"]`) : null;
+    node?.setAttribute("aria-invalid", "true");
+    return () => node?.removeAttribute("aria-invalid");
+  }, [badField]);
+  // Mexeu no rascunho: a marca sai (o aviso do topo fica ate o proximo salvar).
+  const draftSeen = useRef(draft);
+  useEffect(() => {
+    if (draftSeen.current === draft) return;
+    draftSeen.current = draft;
+    setBadField(null);
+  }, [draft]);
   const changed = dirty || Boolean(tagDraft.trim());
   const otherChanges = useMenuEditorGuard(changed, saving || mediaBusy);
   const otherRef = useRef(otherChanges);
@@ -200,7 +218,10 @@ export default function ProductPage({
     const problem = draftProblem(draft, { requireCategory, moneyInvalid: editor.moneyInvalidRef.current });
     if (problem) {
       setError(t(problem.key));
+      setBadField(problem.field);
       spy.goTo(ids[FIELD_SECTION[problem.field]]);
+      // A mao ja cai no campo que falta (sem um segundo salto de rolagem).
+      pageRef.current?.querySelector<HTMLElement>(`[data-field="${problem.field}"]`)?.focus({ preventScroll: true });
       return;
     }
     if (!halves.canSave) {
@@ -256,7 +277,7 @@ export default function ProductPage({
   const subtitle = [category?.name ?? t("cardapio.editor.ess.noCategory"), joinList(i18n.language, stores)].join(" · ");
 
   return (
-    <div className="cdp-edpage">
+    <div className="cdp-edpage" ref={pageRef}>
       <div className="cdp-edbar" ref={barRef}>
         <div className="cdp-edbar-a">
           <button type="button" className="cdp-btn" disabled={busy} onClick={leave}>

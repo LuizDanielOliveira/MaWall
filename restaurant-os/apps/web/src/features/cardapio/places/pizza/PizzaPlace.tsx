@@ -470,7 +470,7 @@ function PriceCell({
       value={cell.option.priceCents}
       label={t("cardapio.pizza.priceOf", { name: row.name, column })}
       error={catalog.errorOf("modifier", cell.option.id, "price")}
-      disabled={catalog.isPending(cell.option.id)}
+      busy={catalog.isPending(cell.option.id)}
       onCommit={(priceCents) =>
         catalog.patch(
           { entity: "modifier", id: cell.option.id, groupId: cell.groupId, name: cell.option.name },

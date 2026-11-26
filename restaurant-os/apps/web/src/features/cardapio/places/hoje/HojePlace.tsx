@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { CheckCircle2, X } from "lucide-react";
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useCountUp } from "../../hooks/use-count-up";
 import { useListFlip } from "../../hooks/use-list-flip";
@@ -16,6 +16,7 @@ import type { StatusFilter } from "../../model/filtros";
 import { canUndo, labelOf } from "../../model/historico";
 import {
   completionOf,
+  heroTitleKey,
   offKindOf,
   pausedFlavorCount,
   QUEUE_ROWS,
@@ -37,6 +38,7 @@ import "./cardapio-hoje.css";
  */
 
 export type GoOptions = { status?: StatusFilter; groupId?: string };
+
 export type UndoNotice = { id: number; key: string; params?: Record<string, string> } | null;
 
 const RING_RADIUS = 68;
@@ -113,6 +115,18 @@ export function HojePlace({
       });
   }
 
+  /** O rodape de uma fila: nada com a fila vazia; com mais do que cabe, diz quantos faltam ver. */
+  const moreFooter = (count: number, status: StatusFilter) => {
+    if (!count) return null;
+    const rest = count - QUEUE_ROWS;
+    return (
+      <button type="button" className="cdp-btn" onClick={() => onGo("produtos", { status })}>
+        {rest > 0 ? t("cardapio.hoje.openMore", { count: rest }) : t("cardapio.hoje.openProducts")}
+      </button>
+    );
+  };
+  const nothingToResolve = noDescription.length + noPhoto.length + offSale.length + pausedFlavors === 0;
+
   return (
     <div className="cdp-place cdp-hoje ros-cascade" ref={rootRef}>
       <section className="cdp-card cdp-hero" aria-label={t("cardapio.hoje.heroLabel")}>
@@ -134,7 +148,7 @@ export function HojePlace({
           </b>
         </div>
         <div className="cdp-hero-t">
-          <h3>{t(completion.percent === 100 ? "cardapio.hoje.complete" : "cardapio.hoje.almost")}</h3>
+          <h3>{t(heroTitleKey(completion.percent))}</h3>
           <p>
             {t("cardapio.hoje.lead", { done: completion.done, count: completion.total })}{" "}
             {t(completion.percent === 100 ? "cardapio.hoje.nothingLeft" : "cardapio.hoje.resolveBelow")}
@@ -179,24 +193,32 @@ export function HojePlace({
         </div>
       </section>
 
-      <div className="cdp-head">
-        <div>
-          <h3>{t("cardapio.hoje.toResolve")}</h3>
-          <p>{t(manage ? "cardapio.hoje.toResolveLead" : "cardapio.hoje.toResolveRead")}</p>
-        </div>
-      </div>
+      {nothingToResolve && (
+        <section className="cdp-card cdp-clear" aria-label={t("cardapio.hoje.toResolve")}>
+          <CheckCircle2 aria-hidden="true" />
+          <div>
+            <b>{t("cardapio.hoje.allClear")}</b>
+            <p>{t("cardapio.hoje.allClearLead")}</p>
+          </div>
+        </section>
+      )}
 
-      <div className="cdp-queues is-3">
+      {!nothingToResolve && (
+        <div className="cdp-head">
+          <div>
+            <h3>{t("cardapio.hoje.toResolve")}</h3>
+            <p>{t(manage ? "cardapio.hoje.toResolveLead" : "cardapio.hoje.toResolveRead")}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="cdp-queues is-3" hidden={nothingToResolve}>
         <QueueCard
           title={t("cardapio.hoje.noDescription")}
           count={noDescription.length}
           allDone={t("cardapio.hoje.allDescribed")}
           shown={Math.min(QUEUE_ROWS, noDescription.length)}
-          footer={
-            <button type="button" className="cdp-btn" onClick={() => onGo("produtos", { status: "missing" })}>
-              {t("cardapio.hoje.openProducts")}
-            </button>
-          }
+          footer={moreFooter(noDescription.length, "missing")}
         >
           {noDescription.slice(0, QUEUE_ROWS).map((product) => {
             const text = drafts[product.id] ?? "";
@@ -254,11 +276,7 @@ export function HojePlace({
           count={noPhoto.length}
           allDone={t("cardapio.hoje.allPhotos")}
           shown={Math.min(QUEUE_ROWS, noPhoto.length)}
-          footer={
-            <button type="button" className="cdp-btn" onClick={() => onGo("produtos", { status: "missing" })}>
-              {t("cardapio.hoje.openProducts")}
-            </button>
-          }
+          footer={moreFooter(noPhoto.length, "missing")}
         >
           {noPhoto.slice(0, QUEUE_ROWS).map((product) => (
             <PhotoRow key={product.id} product={product} actions={actions} slotText={categoryName(product)} onOpen={onOpen} />
@@ -276,9 +294,7 @@ export function HojePlace({
                 {t("cardapio.hoje.seePausedFlavors", { count: pausedFlavors })}
               </button>
             ) : (
-              <button type="button" className="cdp-btn" onClick={() => onGo("produtos", { status: "off" })}>
-                {t("cardapio.hoje.openProducts")}
-              </button>
+              moreFooter(offSale.length, "off")
             )
           }
         >

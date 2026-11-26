@@ -57,6 +57,7 @@ function reset() {
   ];
   server.calls = [];
   server.next = null;
+  server.listGate = null;
 }
 
 class ApiError extends Error {}
@@ -74,7 +75,11 @@ async function mutation(id, change) {
 }
 
 const fakeApi = {
-  products: async () => server.products.map((item) => ({ ...item })),
+  products: async () => {
+    // A releitura da lista pode ficar esperando (rede lenta): `server.listGate`.
+    if (server.listGate) await server.listGate;
+    return server.products.map((item) => ({ ...item }));
+  },
   product: async (_token, id) => {
     server.calls.push(["get", id]);
     return { ...server.products.find((item) => item.id === id) };
@@ -185,7 +190,7 @@ test("Enter grava o preco; valor invalido nao chama o servidor e explica no camp
   await flush();
   assert.equal(mutations().length, 0);
   assert.equal(field.getAttribute("aria-invalid"), "true");
-  assert.match(row(view.element, "p1").querySelector('[role="alert"]').textContent, /common\.moneyInput\./);
+  assert.match(row(view.element, "p1").querySelector('[role="alert"]').textContent, /cardapio\.price\./);
   await act(async () => field.focus());
   await input(field, "60");
   await act(async () => {
@@ -260,17 +265,108 @@ test("enquanto o item grava, o campo de preco trava: a segunda edicao nunca some
   server.next = gate.promise;
   const field = await typePrice(view.element, "p1", "50");
   assert.deepEqual(mutations(), [["patch", "tk", "p1", { priceCents: 5000 }]]);
-  assert.equal(field.disabled, true, "gravando: nao aceita outra edicao");
+  assert.equal(field.readOnly, true, "gravando: nao aceita outra edicao");
+  assert.equal(field.disabled, false, "gravando: o campo nao some de baixo do foco");
   gate.resolve();
-  await waitFor(() => !row(view.element, "p1").querySelector("input.cdp-money").disabled, "voltou a aceitar");
+  await waitFor(() => !row(view.element, "p1").querySelector("input.cdp-money").readOnly, "voltou a aceitar");
   assert.equal(row(view.element, "p1").querySelector("input.cdp-money").value, "50,00");
   // A chave do mesmo produto gravando tambem trava o preco (o item esta ocupado).
   const second = deferred();
   server.next = second.promise;
   await click(switchOf(view.element, "p1"));
-  assert.equal(row(view.element, "p1").querySelector("input.cdp-money").disabled, true, "item ocupado: preco travado");
+  assert.equal(row(view.element, "p1").querySelector("input.cdp-money").readOnly, true, "item ocupado: preco travado");
   second.resolve();
-  await waitFor(() => !row(view.element, "p1").querySelector("input.cdp-money").disabled, "liberou");
+  await waitFor(() => !row(view.element, "p1").querySelector("input.cdp-money").readOnly, "liberou");
+  await view.unmount();
+});
+
+test("a releitura depois de gravar nao congela a tela: sem faixa, sem inert, e o clique seguinte vale", async () => {
+  const view = await open();
+  // A lista demora a voltar (rede de producao): a releitura fica em voo.
+  const slow = deferred();
+  server.listGate = slow.promise;
+  try {
+    await click(switchOf(view.element, "p1"));
+    await waitFor(() => mutations().length === 1, "a chave gravou");
+    await flush();
+    assert.equal(view.element.querySelector(".remote-data-state.is-stale"), null, "nenhuma faixa de atualizando empurra a lista");
+    assert.equal(view.element.querySelector(".remote-data-content[inert]"), null, "a lista continua valendo o toque");
+    // O toque seguinte, noutro produto, entra enquanto a releitura ainda voa.
+    await click(switchOf(view.element, "p2"));
+    await waitFor(() => mutations().length === 2, "a segunda chave tambem gravou");
+    assert.deepEqual(mutations()[1], ["availability", "tk", "p2", true]);
+  } finally {
+    // Falhando ou nao, a releitura assenta e a tela desmonta (nada fica rodando atras).
+    slow.resolve();
+    await flush();
+    await view.unmount();
+  }
+});
+
+const keyOn = (field, key, extra = {}) =>
+  act(async () => {
+    field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...extra }));
+  });
+
+test("preco zero nao entra pela linha: nada vai ao servidor e o campo explica a chave", async () => {
+  const view = await open();
+  const field = await typePrice(view.element, "p1", "0");
+  assert.equal(mutations().length, 0, "zero por engano nao chega ao servidor");
+  assert.equal(field.getAttribute("aria-invalid"), "true");
+  assert.equal(row(view.element, "p1").querySelector('[role="alert"]').textContent, "cardapio.price.zero");
+  // Esc desiste e o preco de antes volta.
+  await act(async () => field.focus());
+  await keyOn(field, "Escape");
+  await flush();
+  assert.equal(field.value, "49,90");
+  assert.equal(row(view.element, "p1").querySelector('[role="alert"]'), null);
+  await view.unmount();
+});
+
+test("ponto do teclado numerico vale como virgula: 55.9 grava 55,90 e 1.250 continua milhar", async () => {
+  const view = await open();
+  await typePrice(view.element, "p1", "55.9");
+  await waitFor(() => mutations().length === 1, "gravou");
+  assert.deepEqual(mutations()[0], ["patch", "tk", "p1", { priceCents: 5590 }]);
+  await waitFor(() => !row(view.element, "p1").querySelector("input.cdp-money").readOnly, "liberou");
+  await typePrice(view.element, "p1", "1.250");
+  await waitFor(() => mutations().length === 2, "gravou o milhar");
+  assert.deepEqual(mutations()[1], ["patch", "tk", "p1", { priceCents: 125000 }]);
+  await view.unmount();
+});
+
+test("Enter com valor que nao se le fica no campo; com valor bom desce para o preco de baixo", async () => {
+  const view = await open();
+  // "De baixo" e o proximo campo de preco na ordem da tela, seja de qual categoria for.
+  const [first, second] = view.element.querySelectorAll("input.cdp-money");
+  assert.equal(first, row(view.element, "p1").querySelector("input.cdp-money"));
+  await act(async () => first.focus());
+  await input(first, "abc");
+  await keyOn(first, "Enter");
+  await flush();
+  const focused = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName;
+  assert.equal(focused(), first.getAttribute("aria-label"), "valor ruim: a mao continua no campo");
+  assert.equal(first.getAttribute("aria-invalid"), "true");
+  assert.equal(mutations().length, 0);
+  await input(first, "52");
+  await keyOn(first, "Enter");
+  await flush();
+  assert.equal(focused(), second.getAttribute("aria-label"), "valor bom: Enter desce");
+  await waitFor(() => mutations().length === 1, "o de cima gravou ao sair");
+  assert.deepEqual(mutations()[0], ["patch", "tk", "p1", { priceCents: 5200 }]);
+  // Seta para cima volta; Shift+Enter tambem.
+  await keyOn(second, "ArrowUp");
+  await flush();
+  assert.equal(focused(), first.getAttribute("aria-label"), "seta para cima volta");
+  await view.unmount();
+});
+
+test("o foco marca o preco inteiro: digitar ja troca o valor", async () => {
+  const view = await open();
+  const field = row(view.element, "p1").querySelector("input.cdp-money");
+  await act(async () => field.focus());
+  assert.equal(field.selectionStart, 0);
+  assert.equal(field.selectionEnd, field.value.length);
   await view.unmount();
 });
 

@@ -22,7 +22,7 @@ export type EditorTarget = { productId: string | null; values: ProductValues | n
 
 export function useProductEditor(
   target: EditorTarget,
-  options: { initialCategoryId: string; defaultStationId: string },
+  options: { initialCategoryId: string; defaultStationId: string; defaultPrepTime?: string },
 ) {
   const [source, setSource] = useState<ProductValues | null>(target.values);
   const [productId, setProductId] = useState<string | null>(target.productId);
@@ -65,15 +65,15 @@ export function useProductEditor(
     [],
   );
 
-  const { initialCategoryId, defaultStationId } = options;
+  const { initialCategoryId, defaultStationId, defaultPrepTime } = options;
   const reset = useCallback(() => {
-    const fresh = draftOf(source, { initialCategoryId, defaultStationId });
+    const fresh = draftOf(source, { initialCategoryId, defaultStationId, defaultPrepTime });
     setDraft(fresh);
     if (productId) {
       setOrig(draftKey(fresh));
       setGroupsState(origGroups ? origGroups.split("|") : []);
     }
-  }, [source, productId, initialCategoryId, defaultStationId, origGroups]);
+  }, [source, productId, initialCategoryId, defaultStationId, defaultPrepTime, origGroups]);
 
   /** Depois de gravar uma parte: o que o servidor ja tem deixa de contar como mudanca. */
   const markSaved = useCallback(
