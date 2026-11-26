@@ -224,7 +224,9 @@ function CardapioBody({
       : (lens.activeBrand?.name ?? t("cardapio.store.main"));
 
   return (
-    <div className="cdp" ref={rootRef}>
+    // tabIndex -1: clicar numa area vazia da tela poe o foco NELA (nao no painel), e ai
+    // PageDown, espaco e setas rolam a tela. Fora da ordem do Tab.
+    <div className="cdp" ref={rootRef} tabIndex={-1}>
       <header className="cdp-top">
         <div className="cdp-top-a">
           <div className="cdp-ttl">

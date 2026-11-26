@@ -27,6 +27,36 @@
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
   padding-bottom: var(--ros-space-16);
+  /*
+   * A TELA ROLA SOZINHA (26/11/2026). Na secao "menu" o painel trava a rolagem
+   * do miolo (`.app-content` com `overflow: hidden`, em
+   * `features/operations/operations-v2.css`) e espera que a tela cuide da
+   * propria: o Cardapio de antes rolava dentro das listas. Esta tela nasceu
+   * como pagina corrida e ficou sem rolagem nenhuma: a roda do mouse nao
+   * andava, e tudo abaixo da dobra ficava fora de alcance. Rolar por codigo
+   * (`scrollIntoView`) funcionava, e por isso nenhum teste viu.
+   * Agora a raiz ocupa a altura que o painel da e rola por dentro.
+   */
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A barra de rolagem tem lugar guardado: trocar de parte nao empurra as abas. */
+  scrollbar-gutter: stable;
+  /* Folga dos lados para a sombra dos cartoes nao ser cortada pela rolagem. */
+  margin-inline: calc(var(--ros-space-3) * -1);
+  padding-inline: var(--ros-space-3);
+}
+
+/* O foco que a tela recebe ao ser clicada serve so para o teclado rolar: sem contorno. */
+.cdp:focus {
+  outline: 0;
+}
+
+/* Nada encolhe para caber: quem sobra, rola. */
+.cdp-top,
+.cdp-page {
+  flex-shrink: 0;
 }
 
 .cdp button {
