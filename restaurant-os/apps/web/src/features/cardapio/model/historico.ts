@@ -14,8 +14,11 @@ export type Change = {
   description?: string | null;
   imageUrl?: string | null;
   builderKind?: "NONE" | "HALF_AND_HALF";
+  name?: string;
+  compareAtCents?: number | null;
+  preparationTimeMinutes?: number | null;
 };
-export type HistoryKind = "availability" | "price" | "active" | "bulk" | "description" | "image" | "builder" | "catalog";
+export type HistoryKind = "availability" | "price" | "active" | "bulk" | "description" | "image" | "builder" | "catalog" | "field";
 
 /**
  * MUDANCA FORA DE PRODUTO (ondas 7 e 8): categoria, opcao, estacao ou grupo.
@@ -65,6 +68,8 @@ export type HistoryEntry = {
   bulk?: BulkInfo;
   /** So nas mudancas fora de produto (`kind: "catalog"`); `productId` fica vazio. */
   catalog?: CatalogInfo;
+  /** So em `kind: "field"` (nome, tempo, preco de antes, categoria, estacao): a frase pronta. */
+  label?: { key: string; params: Record<string, string | number> };
 };
 
 export type NewEntry = Omit<HistoryEntry, "id" | "at" | "status">;
@@ -140,6 +145,7 @@ export function labelOf(
 ): { key: string; params: Record<string, string | number> } {
   const name = entry.productName;
   if (entry.kind === "catalog" && entry.catalog) return entry.catalog.label;
+  if (entry.kind === "field" && entry.label) return entry.label;
   if (entry.kind === "description") return { key: "cardapio.history.description", params: { name } };
   if (entry.kind === "image") return { key: "cardapio.history.image", params: { name } };
   if (entry.kind === "builder")

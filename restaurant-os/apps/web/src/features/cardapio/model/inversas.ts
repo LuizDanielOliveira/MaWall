@@ -18,6 +18,8 @@ export function inverseOf(entry: HistoryEntry): Inverse {
   if (entry.kind === "price") return { route: "patch", body: { priceCents: entry.before.priceCents ?? 0 } };
   if (entry.kind === "description") return { route: "patch", body: { description: entry.before.description ?? null } };
   if (entry.kind === "image") return { route: "patch", body: { imageUrl: entry.before.imageUrl ?? null } };
+  // Campo solto (nome, tempo, preco de antes, categoria, estacao): volta o "antes" inteiro.
+  if (entry.kind === "field") return { route: "patch", body: { ...entry.before } };
   if (entry.kind === "builder") return { route: "patch", body: { builderKind: entry.before.builderKind ?? "NONE" } };
   // Voltar para fora do cardapio basta `isActive: false` (o servidor zera a
   // disponibilidade); voltar para dentro devolve a disponibilidade de antes.
@@ -33,7 +35,17 @@ export function driftOf(
     | Partial<
         Pick<
           Product,
-          "isActive" | "isAvailable" | "priceCents" | "categoryId" | "kitchenStationId" | "description" | "imageUrl" | "builderKind"
+          | "isActive"
+          | "isAvailable"
+          | "priceCents"
+          | "categoryId"
+          | "kitchenStationId"
+          | "description"
+          | "imageUrl"
+          | "builderKind"
+          | "name"
+          | "compareAtCents"
+          | "preparationTimeMinutes"
         >
       >
     | null

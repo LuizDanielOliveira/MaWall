@@ -15,6 +15,7 @@ export function TextCommit({
   minLength = 2,
   maxLength,
   multiline = false,
+  grow = false,
   allowEmpty = false,
   error,
   disabled = false,
@@ -27,6 +28,8 @@ export function TextCommit({
   minLength?: number;
   maxLength?: number;
   multiline?: boolean;
+  /** Uma linha que cresce com o texto (nome comprido nao fica cortado): Enter grava. */
+  grow?: boolean;
   /** Vazio vale (texto opcional): grava `""`. */
   allowEmpty?: boolean;
   error: string | null;
@@ -89,12 +92,17 @@ export function TextCommit({
   } as const;
   return (
     <>
-      {multiline ? (
+      {multiline || grow ? (
         <textarea
           {...common}
-          rows={3}
-          onChange={(event) => setDraft(event.target.value)}
+          rows={grow ? 1 : 3}
+          data-grow={grow || undefined}
+          onChange={(event) => setDraft(grow ? event.target.value.replace(/\n/g, " ") : event.target.value)}
           onKeyDown={(event) => {
+            if (grow && event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
             if (event.key === "Escape") {
               skip.current = true;
               event.currentTarget.blur();

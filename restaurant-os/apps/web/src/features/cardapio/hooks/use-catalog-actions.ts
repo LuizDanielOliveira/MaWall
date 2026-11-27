@@ -277,6 +277,8 @@ export function useCatalogActions({ token, canManage, history }: Input) {
   return {
     enabled: Boolean(token && canManage),
     isPending: (id: string) => pending.has(id),
+    /** Alguma gravacao de categoria, grupo ou opcao em andamento. */
+    saving: pending.size > 0,
     errorOf: (entity: CatalogEntity, id: string, field: string) => errors[`${entity}:${id}:${field}`] ?? null,
     setError,
     messageOf,
