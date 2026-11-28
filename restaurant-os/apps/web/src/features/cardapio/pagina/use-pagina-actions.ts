@@ -70,7 +70,9 @@ export function usePaginaActions({ token, canManage, data, catalog }: Input) {
           preparationTimeMinutes: prep ? Number(prep) : null,
           type: "SIMPLE",
           isActive: true,
-          isAvailable: true,
+          // Sem preco nao nasce vendendo (ninguem pede de graca): fica pausado
+          // ate ganhar preco ou sabores, e a chave da linha mostra isso.
+          isAvailable: priceCents > 0,
         });
         await reread();
         catalog.note(
@@ -92,18 +94,28 @@ export function usePaginaActions({ token, canManage, data, catalog }: Input) {
         const halves = body.builderKind === "HALF_AND_HALF";
         const steps: SaveStepKind[] = ["create", ...(groups.length ? (["groups"] as const) : []), ...(halves ? (["halves"] as const) : [])];
         const result = await runSave(steps, null, {
-          create: () => api.createProduct(tk, halves ? { ...body, builderKind: "NONE" } : body),
+          // A copia nasce PAUSADA: so vende depois de todos os passos (copia
+          // pela metade, sem sabores e a R$ 0, nunca fica a venda).
+          create: () => api.createProduct(tk, { ...body, isAvailable: false, ...(halves ? { builderKind: "NONE" as const } : {}) }),
           update: (id) => api.updateProduct(tk, id, body),
           putGroups: (id) => api.updateProductModifierGroups(tk, id, groupsBody(groups)),
           halves: (id) => api.updateProduct(tk, id, { builderKind: "HALF_AND_HALF" }),
         });
+        let complete = result.ok;
+        if (complete && product.isAvailable && result.productId) {
+          try {
+            await api.updateProduct(tk, result.productId, { isAvailable: true });
+          } catch {
+            complete = false;
+          }
+        }
         await reread();
         if (!result.ok && !result.productId) throw result.error;
         catalog.note(
           { key: "cardapio.pagina.history.productCopied", params: { name: product.name } },
           { entity: "category", id: result.productId as string, name: copyName },
         );
-        return { productId: result.productId as string, complete: result.ok };
+        return { productId: result.productId as string, complete };
       }),
     [catalog, guard, reread],
   );

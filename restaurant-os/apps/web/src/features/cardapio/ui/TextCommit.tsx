@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /*
@@ -44,6 +44,16 @@ export function TextCommit({
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const skip = useRef(false);
+  const area = useRef<HTMLTextAreaElement | null>(null);
+  const shownValue = draft ?? value;
+  // Navegador sem `field-sizing: content`: a altura acompanha o texto por
+  // conta propria (nome comprido nunca fica cortado numa linha so).
+  useLayoutEffect(() => {
+    const node = area.current;
+    if (!grow || !node || typeof CSS === "undefined" || CSS.supports?.("field-sizing", "content")) return;
+    node.style.height = "auto";
+    node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
+  }, [grow, shownValue]);
 
   async function commit() {
     if (skip.current) {
@@ -76,7 +86,7 @@ export function TextCommit({
   const message = invalid ?? error ?? (failed ? t("cardapio.errors.short.other") : null);
   const common = {
     className,
-    value: draft ?? value,
+    value: shownValue,
     placeholder,
     maxLength,
     disabled: disabled || saving,
@@ -95,6 +105,7 @@ export function TextCommit({
       {multiline || grow ? (
         <textarea
           {...common}
+          ref={area}
           rows={grow ? 1 : 3}
           data-grow={grow || undefined}
           onChange={(event) => setDraft(grow ? event.target.value.replace(/\n/g, " ") : event.target.value)}

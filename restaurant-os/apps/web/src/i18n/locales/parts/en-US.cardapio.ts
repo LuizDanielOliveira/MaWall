@@ -126,7 +126,9 @@ const enUSCardapio = {
         ruleApply_one: "Apply to {{count}} flavor",
         ruleApply_other: "Apply to all {{count}} flavors",
         ruleZero: "That would leave the flavor {{name}} with no price. Pick a smaller value.",
-        ruleFailed: "Not changed: {{names}}. Try again.",
+        ruleFailed: "Not changed: {{names}}. Change their prices in the list below.",
+        ruleBad: "Type a value, like 10 or 2.50.",
+        ruleBusy: "Wait for saving to finish and try again.",
         search: "Search flavor or ingredient",
         none: "No flavor with that name.",
         showAll_one: "Show the {{count}} flavor",
@@ -185,6 +187,7 @@ const enUSCardapio = {
         down: "Move down",
       },
       foot: {
+        copyPartial: "The copy was created, but it is incomplete and paused. Open the copy and check it before selling.",
         saved: "Your changes are already saved. Made a mistake? Tap Undo at the top.",
         ask: "Take {{name}} off the menu? It leaves the store. You can put it back.",
         keep: "Keep on the menu",

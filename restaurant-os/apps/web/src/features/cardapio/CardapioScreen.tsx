@@ -169,8 +169,9 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
   useEffect(() => () => window.cancelAnimationFrame(frame.current), []);
   const activeKey = current ?? sections[0]?.key ?? null;
   const goTo = (key: string) => {
+    const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (const node of rootRef.current?.querySelectorAll<HTMLElement>("[data-category]") ?? [])
-      if (node.dataset.category === key) node.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      if (node.dataset.category === key) node.scrollIntoView?.({ behavior: calm ? "auto" : "smooth", block: "start" });
   };
 
   /* ---------- abrir e fechar ---------- */

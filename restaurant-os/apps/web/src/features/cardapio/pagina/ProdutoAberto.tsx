@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react";
-import { Suspense, useId, useMemo, useState } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Modifier, ModifierGroup, Product } from "../../../lib/api";
 import type { CardapioActions } from "../hooks/use-cardapio-actions";
@@ -11,7 +11,7 @@ import { shortErrorKey, type ShortErrorKind } from "../model/erro-curto";
 import { halvesCheck } from "../model/grupos";
 import { usedBy } from "../model/grupos-catalogo";
 import type { CatalogItem } from "../model/historico";
-import { DEFAULT_RULE, newPrice, type ReajusteRule } from "../model/reajuste";
+import { DEFAULT_RULE, newPrice, ruleAmount, type ReajusteRule } from "../model/reajuste";
 import { priceGroupOf } from "../model/venda";
 import { PhotoUploadLazy } from "../places/hoje/photo-upload-entry";
 import { MoneyField } from "../ui/MoneyField";
@@ -46,6 +46,8 @@ export type ProdutoAbertoProps = {
   canMove: boolean;
   initialFlavorQuery: string;
   onClose: () => void;
+  /** Uma foto esta subindo ou sendo gravada: quem monta o miolo nao o desmonta. */
+  onHold: (busy: boolean) => void;
   onOpenProduct: (productId: string) => void;
 };
 
@@ -283,6 +285,7 @@ function Flavors({
   const [rule, setRule] = useState<ReajusteRule | null>(null);
   const [ruleError, setRuleError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const [ruleLeft, setRuleLeft] = useState<string | null>(null);
   const { list, matched } = shownFlavors(group.modifiers, query, showAll);
   const paused = group.modifiers.filter((option) => !option.isActive).length;
   const linked = (product.modifierGroups ?? [])
@@ -298,6 +301,11 @@ function Flavors({
 
   async function applyRule() {
     if (!rule || applying) return;
+    // Valor que nao se le nao fecha calado: diz o que digitar.
+    if (!(ruleAmount(rule.value) > 0)) {
+      setRuleError(t("cardapio.pagina.flavors.ruleBad"));
+      return;
+    }
     const items: CatalogItem[] = [];
     for (const option of group.modifiers) {
       const next = newPrice(option.priceCents, rule);
@@ -323,8 +331,15 @@ function Flavors({
     setApplying(true);
     const result = await catalog.patchMany(items, { key: "cardapio.history.flavorReajuste", params: { column: group.name } });
     setApplying(false);
-    if (result?.failed.length) setRuleError(t("cardapio.pagina.flavors.ruleFailed", { names: result.names }));
-    else if (result) setRule(null);
+    if (!result) {
+      setRuleError(t("cardapio.pagina.flavors.ruleBusy"));
+      return;
+    }
+    // Deu certo em parte: o painel FECHA. Repetir a mesma regra subiria de
+    // novo quem ja mudou (a conta parte do preco atual); quem faltou e
+    // acertado na lista.
+    setRule(null);
+    setRuleLeft(result.failed.length ? t("cardapio.pagina.flavors.ruleFailed", { names: result.names }) : null);
   }
 
   return (
@@ -355,11 +370,17 @@ function Flavors({
         aria-expanded={rule !== null}
         onClick={() => {
           setRuleError(null);
+          setRuleLeft(null);
           setRule(rule ? null : DEFAULT_RULE);
         }}
       >
         {t(rule ? "cardapio.pagina.close" : "cardapio.pagina.flavors.ruleOpen")}
       </button>
+      {ruleLeft && (
+        <small className="cdp-err" role="alert">
+          {ruleLeft}
+        </small>
+      )}
       {rule && (
         <div className="cpg-rule cpg-mass">
           <Seg
@@ -615,6 +636,11 @@ function BeforeField({ product, actions }: { product: Product; actions: Cardapio
   );
 }
 
+/** O produto que acabou de trocar de categoria (o miolo dele monta de novo na outra secao). */
+let carry: string | null = null;
+const ATTACH_TRIES = 20;
+const ATTACH_WAIT_MS = 300;
+
 export default function ProdutoAberto({
   product,
   view,
@@ -626,16 +652,63 @@ export default function ProdutoAberto({
   canMove,
   initialFlavorQuery,
   onClose,
+  onHold,
   onOpenProduct,
 }: ProdutoAbertoProps) {
   const { t } = useTranslation();
-  const [more, setMore] = useState(false);
+  // Trocar a categoria leva a linha para outra secao e o miolo monta de novo:
+  // "Mais opcoes" continua aberto e o foco volta ao campo da categoria.
+  // So vale para o miolo que NASCE depois da troca (o de antes ainda renderiza
+  // uma vez com a marca posta e nao pode consumi-la).
+  const [carried] = useState(() => carry === product.id);
+  const [more, setMore] = useState(carried);
+  const categoryRef = useRef<HTMLSelectElement | null>(null);
+  const refocus = useRef(carried);
+  useEffect(() => {
+    if (carried) carry = null;
+  }, [carried]);
+  const [attaching, setAttaching] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [photoError, setPhotoError] = useState<ShortErrorKind | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [footError, setFootError] = useState<string | null>(null);
   const busy = actions.isPending(product.id);
+  const latest = useRef(product);
+  latest.current = product;
+  const live = useRef(actions);
+  live.current = actions;
+  // O campo fica travado enquanto a troca grava: o foco volta quando destrava.
+  useEffect(() => {
+    if (!refocus.current || busy) return;
+    refocus.current = false;
+    categoryRef.current?.focus({ preventScroll: true });
+  }, [busy]);
+  const holding = photoBusy || attaching;
+  useEffect(() => {
+    onHold(holding);
+    return () => onHold(false);
+  }, [holding, onHold]);
+
+  /**
+   * A foto ja subiu: liga ao produto. Se o produto esta gravando outra coisa
+   * (nome, preco), espera a vez em vez de perder a foto calado; se nao der,
+   * diz que nao salvou.
+   */
+  async function attachPhoto(url: string) {
+    setAttaching(true);
+    try {
+      for (let attempt = 0; attempt < ATTACH_TRIES; attempt++) {
+        if (!live.current.isPending(latest.current.id) && (await live.current.setImage(latest.current, url))) return;
+        await new Promise((resolve) => window.setTimeout(resolve, ATTACH_WAIT_MS));
+        // O servidor recusou: a frase dele ja esta embaixo da foto; nao insiste.
+        if (live.current.errorOf(latest.current.id, "image")) return;
+      }
+      setPhotoError("other");
+    } finally {
+      setAttaching(false);
+    }
+  }
   const flavorGroup = priceGroupOf(product, data.groupsById);
   const choices = (product.modifierGroups ?? [])
     .map((link, index) => ({ link, index }))
@@ -666,7 +739,8 @@ export default function ProdutoAberto({
   async function copy() {
     setFootError(null);
     const result = await pagina.duplicate(product, t("cardapio.pagina.copyName", { name: product.name }));
-    if (result.ok) onOpenProduct(result.value.productId);
+    if (result.ok && result.value.complete) onOpenProduct(result.value.productId);
+    else if (result.ok) setFootError(t("cardapio.pagina.foot.copyPartial"));
     else if (result.error) setFootError(result.error);
   }
 
@@ -691,8 +765,8 @@ export default function ProdutoAberto({
             <PhotoUploadLazy
               label={t(product.imageUrl ? "cardapio.pagina.photo.change" : "cardapio.pagina.photo.send")}
               ariaLabel={t("cardapio.pagina.photo.aria", { name: product.name })}
-              disabled={busy || photoBusy}
-              onUploaded={(url) => void actions.setImage(product, url)}
+              disabled={busy || holding}
+              onUploaded={(url) => void attachPhoto(url)}
               onError={setPhotoError}
               onBusyChange={setPhotoBusy}
             />
@@ -860,11 +934,15 @@ export default function ProdutoAberto({
                 <select
                   className="cdp-inp"
                   aria-label={t("cardapio.pagina.more.category")}
+                  ref={categoryRef}
                   value={product.categoryId ?? ""}
                   disabled={busy}
-                  onChange={(event) =>
-                    void actions.setField(product, "category", { categoryId: event.target.value || null }, field("category"))
-                  }
+                  onChange={(event) => {
+                    carry = product.id;
+                    void actions.setField(product, "category", { categoryId: event.target.value || null }, field("category")).then((ok) => {
+                      if (!ok && carry === product.id) carry = null;
+                    });
+                  }}
                 >
                   {!product.categoryId && <option value="">{t("cardapio.pagina.noCategory")}</option>}
                   {categories.map((category) => (

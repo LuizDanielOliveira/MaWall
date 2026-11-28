@@ -127,7 +127,9 @@ const ptBRCardapio = {
         ruleApply_one: "Aplicar em {{count}} sabor",
         ruleApply_other: "Aplicar nos {{count}} sabores",
         ruleZero: "Assim o sabor {{name}} ficaria sem preço. Escolha um valor menor.",
-        ruleFailed: "Não mudou: {{names}}. Tente de novo.",
+        ruleFailed: "Não mudou: {{names}}. Mude o preço deles na lista abaixo.",
+        ruleBad: "Digite um valor, como 10 ou 2,50.",
+        ruleBusy: "Espere terminar de salvar e tente de novo.",
         search: "Buscar sabor ou ingrediente",
         none: "Nenhum sabor com esse nome.",
         showAll_one: "Mostrar o {{count}} sabor",
@@ -186,6 +188,7 @@ const ptBRCardapio = {
         down: "Descer",
       },
       foot: {
+        copyPartial: "A cópia foi criada, mas ficou incompleta e pausada. Abra a cópia e confira antes de vender.",
         saved: "As mudanças já estão salvas. Errou? Toque em Desfazer lá em cima.",
         ask: "Tirar {{name}} do cardápio? Ele some da loja. Dá para pôr de volta.",
         keep: "Manter no cardápio",

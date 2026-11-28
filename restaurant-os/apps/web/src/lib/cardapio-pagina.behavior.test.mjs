@@ -282,6 +282,7 @@ test("produto novo nasce na categoria e ja abre; quem saiu do cardapio volta pel
     { name: created[1].name, priceCents: created[1].priceCents, categoryId: created[1].categoryId, kitchenStationId: created[1].kitchenStationId },
     { name: "Refri", priceCents: 600, categoryId: "c2", kitchenStationId: "st1" },
   );
+  assert.ok(created[1].isAvailable === true, "com preco, nasce vendendo");
   assert.ok(row(view.element, "novo").classList.contains("is-open"), "abre para completar foto e descricao");
 
   await click(buttonWith(view.element, "cardapio.pagina.filter.removed:1"));
@@ -292,10 +293,29 @@ test("produto novo nasce na categoria e ja abre; quem saiu do cardapio volta pel
   await view.unmount();
 });
 
+test("produto novo SEM preco nasce pausado: ninguem pede de graca", async () => {
+  const view = await open();
+  const drinks = view.element.querySelector('section[data-category="c2"]');
+  await click(drinks.querySelector(".cpg-add"));
+  await input(drinks.querySelectorAll(".cpg-new input")[0], "Refri");
+  await click(buttonWith(drinks, "cardapio.pagina.newProduct.create"));
+  await waitFor(() => mutations().length === 1, "criou");
+  const created = mutations()[0];
+  assert.ok(created[0] === "create" && created[1].priceCents === 0, "sem preco digitado, vai 0");
+  assert.ok(created[1].isAvailable === false, "sem preco, nasce pausado");
+  await view.unmount();
+});
+
 test("quem so ve o cardapio nao recebe chave, campo de preco nem botao de abrir", async () => {
   const view = await open({ canManage: false });
   const page = view.element.querySelector(".cpg-page");
   assert.equal(page.querySelectorAll('[role="switch"], input.cdp-money, .cpg-open, .cpg-add').length, 0);
+  // Nada que grave: na coluna do cardapio nao existe campo nenhum, e os unicos
+  // botoes sao os filtros, o "limpar" do vazio e a volta ao Cardapio de antes.
+  const column = view.element.querySelector(".cpg-main-col");
+  assert.equal(column.querySelectorAll("textarea, select, input").length, 0, "nenhum campo para quem so ve");
+  const loose = [...column.querySelectorAll("button")].filter((button) => !button.closest(".cpg-filters, .cpg-empty") && !button.classList.contains("cpg-old"));
+  assert.ok(loose.length === 0, `botao que nao devia existir: ${loose.map((button) => button.className).join(" | ")}`);
   assert.equal(view.element.querySelector(".cpg-undo"), null);
   assert.ok(page.textContent.includes("Suco"));
   await view.unmount();

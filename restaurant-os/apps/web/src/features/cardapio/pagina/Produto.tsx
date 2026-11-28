@@ -24,7 +24,10 @@ import type { PaginaActions } from "./use-pagina-actions";
 
 const ProdutoAbertoLazy = retryableLazyComponent(() => import("./ProdutoAberto"));
 
-export const CLOSE_MS = 360;
+/** O tempo da animacao de fechar: o mesmo de `--ros-duration-spring` (480 ms). */
+export const CLOSE_MS = 480;
+
+const calm = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export type ProdutoProps = {
   row: PageRow;
@@ -66,22 +69,37 @@ export function Produto({
 
   // O miolo: monta ao abrir, mostra no quadro seguinte (a altura anima) e
   // desmonta depois da animacao de fechar.
+  // Com uma foto subindo, o miolo fechado continua montado ate ela chegar
+  // (desmontar abortaria o envio em silencio).
   const [mounted, setMounted] = useState(open);
+  const [expired, setExpired] = useState(false);
+  const [held, setHeld] = useState(false);
   const [shown, setShown] = useState(false);
   const rootRef = useRef<HTMLElement | null>(null);
+  const foldRef = useRef<HTMLDivElement | null>(null);
+  const wasOpen = useRef(open);
   useEffect(() => {
+    const closing = wasOpen.current && !open;
+    wasOpen.current = open;
+    foldRef.current?.toggleAttribute("inert", !open);
     if (open) {
       setMounted(true);
+      setExpired(false);
       const timer = window.setTimeout(() => {
         setShown(true);
-        rootRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        rootRef.current?.scrollIntoView?.({ behavior: calm() ? "auto" : "smooth", block: "nearest" });
       }, 20);
       return () => window.clearTimeout(timer);
     }
     setShown(false);
-    const timer = window.setTimeout(() => setMounted(false), CLOSE_MS);
+    // Fechou com o foco la dentro: o foco volta ao botao da linha.
+    if (closing && foldRef.current?.contains(document.activeElement)) {
+      rootRef.current?.querySelector<HTMLElement>(".cpg-open")?.focus({ preventScroll: true });
+    }
+    const timer = window.setTimeout(() => setExpired(true), CLOSE_MS);
     return () => window.clearTimeout(timer);
   }, [open]);
+  const alive = mounted && (open || !expired || held);
 
   const chips = [
     flavorHits.length ? { tone: "ok", text: flavorHits.length > 1 ? t("cardapio.pagina.hit", { name: flavorHits[0], count: flavorHits.length - 1 }) : t("cardapio.pagina.hitOnly", { name: flavorHits[0] }) } : null,
@@ -189,6 +207,7 @@ export function Produto({
             type="button"
             className={`cdp-btn cpg-open${open ? " is-on" : ""}`}
             aria-expanded={open}
+            aria-controls={alive ? `cpg-f-${product.id}` : undefined}
             aria-label={t(open ? "cardapio.pagina.closeProduct" : "cardapio.produtos.open", { name: product.name })}
             onClick={onToggle}
           >
@@ -197,8 +216,8 @@ export function Produto({
           </button>
         )}
       </div>
-      {mounted && manage && actions && catalog && pagina && (
-        <div className={`cpg-fold${shown && open ? " is-shown" : ""}`}>
+      {alive && manage && actions && catalog && pagina && (
+        <div ref={foldRef} id={`cpg-f-${product.id}`} className={`cpg-fold${shown && open ? " is-shown" : ""}`}>
           <div className="cpg-fold-in">
             <Suspense fallback={<p className="cpg-note cpg-loading">{t("cardapio.pagina.loading")}</p>}>
               <ProdutoAbertoLazy
@@ -212,6 +231,7 @@ export function Produto({
                 canMove={canMove}
                 initialFlavorQuery={flavorHits.length ? flavorQuery : ""}
                 onClose={onToggle}
+                onHold={setHeld}
                 onOpenProduct={onOpenProduct}
               />
             </Suspense>
