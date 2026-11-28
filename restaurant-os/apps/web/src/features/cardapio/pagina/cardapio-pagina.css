@@ -85,9 +85,11 @@
   box-shadow: var(--ros-focus-ring);
 }
 
+/* O campo nunca fica mais estreito que o seu texto: sem espaco, ele desce
+   para a linha de baixo e ocupa a largura toda. */
 .cpg-search {
-  flex: 1 1 12rem;
-  min-width: 0;
+  flex: 1 1 16rem;
+  min-width: min(16rem, 100%);
 }
 
 .cpg-saved {
