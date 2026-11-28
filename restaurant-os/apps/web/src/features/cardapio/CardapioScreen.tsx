@@ -218,7 +218,7 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
     } else if (result.error) setCategoryError(result.error);
   }
 
-  const stores = lens.enabled ? [{ id: null as string | null, name: t("cardapio.store.all") }, ...lens.brands.map((brand) => ({ id: brand.id as string | null, name: brand.name }))] : [];
+  const stores = lens.enabled ? [{ id: null as string | null, name: t("cardapio.store.all") }, ...lens.brands.map((brand) => ({ id: brand.id as string | null, name: brand.name || t("cardapio.store.main") }))] : [];
   const pile = useMemo(() => products.filter((product) => product.isActive && product.imageUrl).slice(0, 5), [products]);
   const filters: { key: PageFilter; label: string }[] = [
     { key: "all", label: t("cardapio.pagina.filter.all", { count: summary.total }) },

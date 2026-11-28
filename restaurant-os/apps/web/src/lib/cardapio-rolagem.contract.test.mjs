@@ -48,5 +48,5 @@ test("a raiz do Cardapio novo ocupa a altura do painel e rola por dentro", () =>
 
 test("clicar numa area vazia poe o foco na tela, para o teclado rolar (PageDown, espaco, setas)", () => {
   const screen = read("../features/cardapio/CardapioScreen.tsx");
-  assert.match(screen, /<div className="cdp" ref=\{rootRef\} tabIndex=\{-1\}>/);
+  assert.match(screen, /<div className="cdp cpg" ref=\{rootRef\} tabIndex=\{-1\}/);
 });

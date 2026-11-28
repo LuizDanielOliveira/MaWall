@@ -245,7 +245,7 @@
   box-shadow:
     0 0 0 0.25rem var(--ros-canvas),
     var(--ros-shadow-md);
-  animation: cpg-float 3s var(--ros-ease-standard) infinite alternate;
+  animation: cpg-float 3s var(--ros-ease-standard) 6 alternate;
 }
 
 .cpg-pile .cpg-ph:nth-child(2) {
@@ -701,15 +701,15 @@
   animation: cpg-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
 }
 
-.cpg-in > :nth-child(2) {
+.cpg-in > .cpg-block:nth-child(2) {
   animation-delay: 60ms;
 }
 
-.cpg-in > :nth-child(3) {
+.cpg-in > .cpg-block:nth-child(3) {
   animation-delay: 120ms;
 }
 
-.cpg-in > :nth-child(4) {
+.cpg-in > .cpg-block:nth-child(4) {
   animation-delay: 180ms;
 }
 
@@ -1312,7 +1312,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .cpg-add-opt > :first-child,
+  .cpg-add-opt > .cdp-inp:first-child,
   .cpg-new > input:first-of-type {
     grid-column: 1 / -1;
   }

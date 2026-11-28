@@ -296,6 +296,7 @@ export function Categoria({
               <span className="cpg-duo">
                 {data.lens.brands.map((store) => {
                   const on = stores.includes(store.id);
+                  const storeName = store.name || t("cardapio.store.main");
                   return (
                     <button
                       key={store.id}
@@ -308,11 +309,11 @@ export function Categoria({
                         if (!body) return;
                         void catalog.patch(target, storesBodyOf(category), body, "stores", {
                           key: on ? "cardapio.history.categoryStoreOff" : "cardapio.history.categoryStoreOn",
-                          params: { name: category.name, store: store.name },
+                          params: { name: category.name, store: storeName },
                         });
                       }}
                     >
-                      {store.name}
+                      {storeName}
                     </button>
                   );
                 })}

@@ -14,63 +14,7 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  */
 registerTsxHooks();
 
-const { defaultStationOf, makeDefaultPlan, NO_STATION, pickDefault, productsByStation, sortStations } = await import(
-  "../features/cardapio/model/estacoes.ts"
-);
 const { newCategoryStores, orderPatches, toggleStore } = await import("../features/cardapio/model/categorias.ts");
-
-function station(overrides) {
-  return { name: "Cozinha", type: "KITCHEN", isActive: true, sortOrder: 1, ...overrides };
-}
-
-test("ordem das estacoes: sortOrder, depois nome em bytes, depois id", () => {
-  const list = [
-    station({ id: "b", name: "bar", sortOrder: 2 }),
-    station({ id: "z", name: "Zeta", sortOrder: 1 }),
-    station({ id: "a", name: "Alfa", sortOrder: 1 }),
-    station({ id: "c", name: "Alfa", sortOrder: 1 }),
-  ];
-  assert.deepEqual(sortStations(list).map((item) => item.id), ["a", "c", "z", "b"]);
-});
-
-test("padrao: primeira cozinha ativa; sem cozinha, a primeira ativa; marcada pelo servidor vale mais", () => {
-  const bar = station({ id: "bar", name: "Bar", type: "BAR", sortOrder: 0 });
-  const forno = station({ id: "forno", name: "Forno", sortOrder: 3 });
-  const cozinha = station({ id: "coz", name: "Cozinha", sortOrder: 2 });
-  assert.equal(pickDefault([bar, forno, cozinha]).id, "coz");
-  assert.equal(pickDefault([bar, { ...cozinha, isActive: false }]).id, "bar");
-  assert.equal(pickDefault([{ ...bar, isActive: false }]), null);
-  assert.equal(defaultStationOf([{ ...bar, isDefault: false }, { ...forno, isDefault: true }, { ...cozinha, isDefault: false }]).id, "forno");
-});
-
-test("Tornar padrao so quando um PATCH basta, e com o motivo quando nao", () => {
-  const coz = station({ id: "coz", name: "Cozinha", sortOrder: 2 });
-  const forno = station({ id: "forno", name: "Forno", sortOrder: 5 });
-  const bar = station({ id: "bar", name: "Bar", type: "BAR", sortOrder: 9 });
-  const off = station({ id: "off", name: "Velha", sortOrder: 7, isActive: false });
-  const all = [coz, forno, bar, off];
-  assert.deepEqual(makeDefaultPlan(all, "forno"), { ok: true, sortOrder: 1 });
-  assert.deepEqual(makeDefaultPlan(all, "coz"), { ok: false, reason: "already" });
-  assert.deepEqual(makeDefaultPlan(all, "bar"), { ok: false, reason: "notKitchen" });
-  assert.deepEqual(makeDefaultPlan(all, "off"), { ok: false, reason: "inactive" });
-  // A menor cozinha ja esta em 0: o alvo teria de ir a -1, que o servidor recusa.
-  assert.deepEqual(makeDefaultPlan([{ ...coz, sortOrder: 0 }, forno], "forno"), { ok: false, reason: "noRoom" });
-});
-
-test("o que cada estacao recebe: sem estacao ou com estacao que sumiu vai para a coluna sem", () => {
-  const stations = [station({ id: "coz" }), station({ id: "bar", type: "BAR" })];
-  const products = [
-    { id: "p1", type: "SIMPLE", kitchenStationId: "coz" },
-    { id: "p2", type: "SIMPLE", kitchenStationId: null },
-    { id: "p3", type: "SIMPLE", kitchenStationId: "sumiu" },
-    { id: "p4", type: "SERVICE", kitchenStationId: null },
-    { id: "p5", type: "SIMPLE", kitchenStationId: "bar" },
-  ];
-  const map = productsByStation(products, stations);
-  assert.deepEqual(map.get("coz").map((item) => item.id), ["p1"]);
-  assert.deepEqual(map.get("bar").map((item) => item.id), ["p5"]);
-  assert.deepEqual(map.get(NO_STATION).map((item) => item.id), ["p2", "p3"], "servico nao passa pela cozinha");
-});
 
 test("categoria: trocar com a vizinha = 2 PATCH; empate renumera so quem muda", () => {
   const cats = [

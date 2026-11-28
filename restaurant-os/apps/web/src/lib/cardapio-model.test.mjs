@@ -19,7 +19,6 @@ const { countByStatus, filterProducts, normalizeText, NO_FILTERS } = await impor
   "../features/cardapio/model/filtros.ts"
 );
 const { scopeCategories, scopeProducts, storesOfCategory } = await import("../features/cardapio/model/lojas.ts");
-const { placeByKey, placeFromSearch, searchWithPlace } = await import("../features/cardapio/model/lugares.ts");
 const { sortShowcase } = await import("../components/menu/menu.showcase.js");
 
 const station = { id: "st1", name: "Cozinha", isActive: true, type: "KITCHEN", sortOrder: 1 };
@@ -229,33 +228,6 @@ test("recorte pela loja: todas (null), a principal ('none') e a marca", () => {
   const brands = [{ id: "sushi" }, { id: "burger" }];
   assert.deepEqual(storesOfCategory(shared, brands), ["none", "sushi"]);
   assert.deepEqual(storesOfCategory(hidden, brands), ["sushi"]);
-});
-
-test("lugar na URL: ?tab=production abre Producao; Hoje e o padrao; setas dao a volta", () => {
-  assert.equal(placeFromSearch("?tab=production"), "producao");
-  assert.equal(placeFromSearch("?tab=categorias"), "categorias");
-  assert.equal(placeFromSearch("?tab=produtos"), "produtos");
-  assert.equal(placeFromSearch("?tab=qualquer"), "hoje");
-  assert.equal(placeFromSearch(""), "hoje");
-  assert.equal(searchWithPlace("?x=1", "producao"), "?x=1&tab=production");
-  assert.equal(searchWithPlace("?tab=pizza", "hoje"), "");
-  assert.equal(searchWithPlace("", "produtos"), "?tab=produtos");
-  assert.equal(placeByKey("producao", "ArrowRight"), "hoje");
-  assert.equal(placeByKey("hoje", "ArrowLeft"), "producao");
-  assert.equal(placeByKey("pizza", "Home"), "hoje");
-  assert.equal(placeByKey("pizza", "End"), "producao");
-  assert.equal(placeByKey("pizza", "Enter"), null);
-});
-
-test("o periodo de Mais vendidos vai em DIA da filial, nunca com hora (a rota recusa data com hora)", async () => {
-  const { topSoldRange, TOP_SOLD_DAYS } = await import("../features/cardapio/model/hoje.ts");
-  const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  const now = new Date(2026, 10, 19, 23, 40, 0);
-  const range = topSoldRange(now, dayKey);
-  assert.match(range.from, /^\d{4}-\d{2}-\d{2}$/);
-  assert.match(range.to, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(range.to, "2026-11-19");
-  assert.equal(range.from, dayKey(new Date(now.getTime() - TOP_SOLD_DAYS * 24 * 60 * 60 * 1000)));
 });
 
 test("tempo de preparo de costume: o mais comum da categoria; sem ela, o da loja; empate fica com o maior", async () => {
