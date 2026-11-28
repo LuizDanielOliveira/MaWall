@@ -93,10 +93,33 @@ html[data-cpg-page] {
 
 /* O campo nunca fica mais estreito que o seu texto: sem espaco, ele desce
    para a linha de baixo e ocupa a largura toda. */
-.cpg-search {
-  flex: 1 1 14rem;
-  min-width: min(14rem, 100%);
+.cpg-search-w {
+  position: relative;
+  display: block;
+  flex: 1 1 16rem;
+  min-width: min(16rem, 100%);
   max-width: 34rem;
+}
+
+.cpg-search-w svg {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--ros-space-4);
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block: auto;
+  color: var(--ros-text-muted);
+  pointer-events: none;
+  transition: color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.cpg-search-w:focus-within svg {
+  color: var(--ros-text);
+}
+
+.cpg-search {
+  width: 100%;
+  padding-inline-start: calc(var(--ros-space-4) + 1.125rem + var(--ros-space-3));
 }
 
 /* O Tudo salvo e o Desfazer andam juntos, encostados na direita. */
@@ -197,9 +220,26 @@ html[data-cpg-page] {
   font-size: 0.8125rem;
 }
 
+.cpg-index-n {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Quantos estao pausados naquela categoria: so aparece quando ha algum. */
+.cpg-index-n small {
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+/* A categoria da frente leva a marca da casa na beira: de relance se ve onde
+   a pagina esta. */
 .cpg-index button[aria-current="true"] {
   background: var(--ros-surface);
-  box-shadow: var(--ros-shadow-xs);
+  box-shadow:
+    inset 0.1875rem 0 0 var(--ros-accent),
+    var(--ros-shadow-xs);
   font-weight: 700;
 }
 
@@ -363,16 +403,24 @@ html[data-cpg-page] {
 
 /* ---------- categoria ---------- */
 .cpg-cat {
-  margin-top: var(--ros-space-8);
-  scroll-margin-top: 6.5rem;
+  margin-top: var(--ros-space-6);
+  scroll-margin-top: var(--cpg-top-h, 4.5rem);
 }
 
+/* O TITULO DA CATEGORIA FICA A VISTA: enquanto os produtos dela passam, ele
+   para logo abaixo da faixa de busca, com as setas e as Opcoes a mao. A
+   altura da faixa vem medida (`--cpg-top-h`, use-janela-inteira.ts). */
 .cpg-cat-h {
+  position: sticky;
+  top: var(--cpg-top-h, 4.5rem);
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ros-space-3);
-  margin-bottom: var(--ros-space-4);
+  margin-bottom: var(--ros-space-2);
+  padding-block: var(--ros-space-2);
+  background: var(--ros-canvas);
 }
 
 .cpg-cat-n {
@@ -530,7 +578,7 @@ html[data-cpg-page] {
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-lg);
   background: var(--ros-surface);
-  scroll-margin-top: 6.5rem;
+  scroll-margin-top: calc(var(--cpg-top-h, 4.5rem) + 4.5rem);
   transition:
     box-shadow var(--ros-duration-base) var(--ros-ease-standard),
     border-color var(--ros-duration-base) var(--ros-ease-standard);
@@ -609,7 +657,10 @@ html[data-cpg-page] {
   color: var(--ros-text-muted);
 }
 
+/* Com a tela larga a descricao nao vira uma linha sem fim: para de crescer
+   num comprimento que se le de uma vez. */
 .cpg-desc {
+  max-width: 78ch;
   color: var(--ros-text-muted);
   font-size: 0.9375rem;
   font-weight: 400;
@@ -1240,7 +1291,7 @@ html[data-cpg-page] {
     flex: 1 1 100%;
   }
 
-  .cpg-search {
+  .cpg-search-w {
     max-width: none;
   }
 }
@@ -1249,7 +1300,8 @@ html[data-cpg-page] {
    fica presa no alto): a faixa sobe junto com a pagina em vez de se esconder
    atras dela. */
 @media (max-width: 767px) {
-  .cpg-top {
+  .cpg-top,
+  .cpg-cat-h {
     position: static;
   }
 }
