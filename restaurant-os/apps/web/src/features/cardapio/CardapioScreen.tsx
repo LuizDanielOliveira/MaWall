@@ -18,6 +18,7 @@ import { formatMoney } from "./model/dinheiro";
 import { canUndo, labelOf, type HistoryEntry } from "./model/historico";
 import { Categoria } from "./pagina/Categoria";
 import { pageSections, summaryOf, type PageFilter } from "./pagina/modelo";
+import { useJanelaInteira } from "./pagina/use-janela-inteira";
 import { usePaginaActions } from "./pagina/use-pagina-actions";
 import "./cardapio.css";
 import "./pagina/cardapio-pagina.css";
@@ -62,6 +63,7 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
   const { t } = useTranslation();
   const data = useCardapioData({ token, canView, realtimeActive, onRemoteStateChange });
   const rootRef = useRef<HTMLDivElement | null>(null);
+  useJanelaInteira(rootRef);
   const history = useHistory();
   const actions = useCardapioActions({ token, canManage, history: history.store });
   const bulk = useBulkActions({ token, canManage, history: history.store, lock: actions.lock });
@@ -239,7 +241,6 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
     // tabIndex -1: clicar numa area vazia poe o foco na tela e as teclas de rolagem andam. Fora da ordem do Tab.
     <div className="cdp cpg" ref={rootRef} tabIndex={-1} onScroll={onScroll} onKeyDown={onKeyDown}>
       <header className={`cpg-top${scrolled ? " is-scrolled" : ""}`}>
-        <h2 className="cpg-brand">{t("cardapio.title")}</h2>
         {stores.length > 0 && (
           <div className="cpg-stores" role="group" aria-label={t("cardapio.store.label")}>
             {stores.map((store) => (
@@ -261,7 +262,7 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
           }}
         />
         {actions.enabled && (
-          <>
+          <div className="cpg-top-end">
             <span className={`cpg-saved${saving ? " is-saving" : savedNow ? " is-now" : ""}`} role="status">
               <i aria-hidden="true" />
               {t(saving ? "cardapio.pagina.saving" : savedNow ? "cardapio.pagina.savedNow" : "cardapio.pagina.allSaved")}
@@ -276,7 +277,7 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
               <Undo2 aria-hidden="true" />
               {t("cardapio.undo")}
             </button>
-          </>
+          </div>
         )}
         {notice && (
           <small className="cdp-err cpg-top-e" role="alert">

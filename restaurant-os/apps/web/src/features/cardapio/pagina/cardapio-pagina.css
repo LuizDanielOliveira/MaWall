@@ -8,9 +8,25 @@
  * painel tem menu ao lado e a tela pode ficar estreita num monitor largo.
  */
 
+/* A TELA OCUPA O MIOLO INTEIRO DO PAINEL (28/11/2026): o respiro que a casa
+   poe em volta de toda secao sai (a margem negativa e a mesma conta de
+   Entregas e da Tela de Tudo) e a tela da o proprio, igual ao da barra do
+   sistema. Assim a faixa de busca encosta na barra de cima, as bordas batem
+   com as dela e a rolagem fica na beira da janela. */
 .cpg {
+  --cpg-pad: var(--ros-shell-topbar-pad-x, 34px);
+  /* A direita desconta a barra de rolagem da tela e soma a calha da casca:
+     a borda do conteudo bate com a dos botoes da barra de cima. */
+  --cpg-pad-end: max(var(--ros-space-3), calc(var(--cpg-pad) + var(--ros-gutter-comp, 0px) - var(--cpg-sb, 0px)));
   container: cpg / inline-size;
   gap: 0;
+  margin: calc(var(--ros-shell-content-pad, 0px) * -1);
+  padding-inline: 0;
+}
+
+/* A calha da pagina sai enquanto a tela esta montada (use-janela-inteira.ts). */
+html[data-cpg-page] {
+  scrollbar-gutter: auto;
 }
 
 /* ---------- topo ---------- */
@@ -21,9 +37,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ros-space-4);
-  margin-inline: calc(var(--ros-space-3) * -1);
-  padding: var(--ros-space-4) var(--ros-space-3);
+  gap: var(--ros-space-3) var(--ros-space-4);
+  padding: var(--ros-space-3) var(--cpg-pad-end) var(--ros-space-3) var(--cpg-pad);
   background: var(--ros-canvas);
   border-bottom: 1px solid var(--ros-border);
   transition: box-shadow var(--ros-duration-base) var(--ros-ease-standard);
@@ -31,15 +46,6 @@
 
 .cpg-top.is-scrolled {
   box-shadow: var(--ros-shadow-md);
-}
-
-.cpg-brand {
-  margin: 0;
-  font-family: var(--ros-font-display);
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
 }
 
 .cpg-stores {
@@ -88,8 +94,17 @@
 /* O campo nunca fica mais estreito que o seu texto: sem espaco, ele desce
    para a linha de baixo e ocupa a largura toda. */
 .cpg-search {
-  flex: 1 1 16rem;
-  min-width: min(16rem, 100%);
+  flex: 1 1 14rem;
+  min-width: min(14rem, 100%);
+  max-width: 34rem;
+}
+
+/* O Tudo salvo e o Desfazer andam juntos, encostados na direita. */
+.cpg-top-end {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-4);
+  margin-inline-start: auto;
 }
 
 .cpg-saved {
@@ -131,10 +146,9 @@
   grid-template-columns: 13.5rem minmax(0, 1fr);
   gap: var(--ros-space-8);
   align-items: start;
+  box-sizing: border-box;
   width: 100%;
-  max-width: 82rem;
-  margin-inline: auto;
-  padding-top: var(--ros-space-8);
+  padding: var(--ros-space-8) var(--cpg-pad-end) 0 var(--cpg-pad);
 }
 
 .cpg-index {
@@ -844,7 +858,11 @@
   width: 7rem;
 }
 
+/* Com a tela larga os sabores andam em colunas: nenhuma metade vazia. */
 .cpg-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(34rem, 100%), 1fr));
+  column-gap: var(--ros-space-10);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -856,6 +874,7 @@
   gap: var(--ros-space-3);
   align-items: center;
   min-height: 4rem;
+  max-width: none;
   padding: var(--ros-space-2) 0;
   box-shadow: inset 0 -1px 0 var(--ros-border);
   transition: background var(--ros-duration-fast) var(--ros-ease-standard);
@@ -1212,22 +1231,30 @@
   }
 }
 
-@container cpg (max-width: 47.5rem) {
-  .cpg-brand {
-    flex: 1 1 auto;
-    font-size: 1.5rem;
-  }
-
+/* Sem lugar para tudo numa linha: a busca divide a primeira com o Tudo salvo
+   e o Desfazer, e as lojas descem inteiras para a de baixo. Duas linhas,
+   nunca tres, e nenhum botao sozinho numa linha. */
+@container cpg (max-width: 66rem) {
   .cpg-stores {
     order: 4;
     flex: 1 1 100%;
   }
 
   .cpg-search {
-    order: 5;
-    flex: 1 1 100%;
+    max-width: none;
   }
+}
 
+/* Abaixo de 768 px o painel deixa a pagina rolar por fora (a barra do sistema
+   fica presa no alto): a faixa sobe junto com a pagina em vez de se esconder
+   atras dela. */
+@media (max-width: 767px) {
+  .cpg-top {
+    position: static;
+  }
+}
+
+@container cpg (max-width: 47.5rem) {
   .cpg-undo {
     padding: 0 var(--ros-space-3);
   }
