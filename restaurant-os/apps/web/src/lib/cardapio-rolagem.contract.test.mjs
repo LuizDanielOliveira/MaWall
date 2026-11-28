@@ -50,3 +50,21 @@ test("clicar numa area vazia poe o foco na tela, para o teclado rolar (PageDown,
   const screen = read("../features/cardapio/CardapioScreen.tsx");
   assert.match(screen, /<div className="cdp cpg" ref=\{rootRef\} tabIndex=\{-1\}/);
 });
+
+/*
+ * A TELA OCUPA O MIOLO INTEIRO DO PAINEL (28/11/2026). A primeira versao foi
+ * medida numa bancada sem a casca e chegou a producao estreita, centrada e com
+ * o titulo repetido sob a barra do sistema. Estas travas guardam o encaixe.
+ */
+test("o Cardapio em uma pagina ocupa o miolo inteiro e alinha com a barra do sistema", () => {
+  const css = readFileSync(new URL("../features/cardapio/pagina/cardapio-pagina.css", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../features/cardapio/CardapioScreen.tsx", import.meta.url), "utf8");
+  const block = (selector) => new RegExp(`(?:^|\n)${selector.replace(/[.[\]]/g, "\$&")} \{([^}]*)\}`).exec(css)?.[1] ?? "";
+  assert.match(block(".cpg"), /margin:\s*calc\(var\(--ros-shell-content-pad[^)]*\)\s*\*\s*-1\)/, "a tela deixou de tirar o respiro da casca");
+  assert.match(block(".cpg"), /--cpg-pad:\s*var\(--ros-shell-topbar-pad-x/, "o respiro da tela deixou de ser o da barra do sistema");
+  assert.doesNotMatch(block(".cpg-page"), /max-width/, "a pagina voltou a ter teto de largura");
+  assert.match(block(".cpg-page"), /var\(--cpg-pad-end\)[^;]*var\(--cpg-pad\)/, "a pagina deixou de usar o respiro da tela");
+  assert.match(css, /html\[data-cpg-page\] \{\s*scrollbar-gutter:\s*auto;/, "a calha da pagina voltou sob a tela");
+  assert.ok(screen.includes("useJanelaInteira(rootRef)"), "a tela deixou de pedir a janela inteira");
+  assert.ok(!/cpg-brand/.test(screen + css), "o titulo repetido voltou: o titulo da rota e so o da barra do sistema");
+});
