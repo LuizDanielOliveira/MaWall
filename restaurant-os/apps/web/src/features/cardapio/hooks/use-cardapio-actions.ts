@@ -22,7 +22,19 @@ import { PRODUCTS_KEY } from "./use-cardapio-data";
  * Comentario sem acento (catraca de i18n).
  */
 
-export type ActionField = "availability" | "price" | "active" | "undo" | "description" | "image" | "builder";
+export type ActionField =
+  | "availability"
+  | "price"
+  | "active"
+  | "undo"
+  | "description"
+  | "image"
+  | "builder"
+  | "name"
+  | "before"
+  | "prep"
+  | "category"
+  | "station";
 
 type Input = { token: string | null; canManage: boolean; history: HistoryStore };
 
@@ -212,6 +224,28 @@ export function useCardapioActions({ token, canManage, history }: Input) {
     [apply, can, record, token],
   );
 
+  /**
+   * Um campo solto do produto (pagina unica): PATCH so com o que mudou, e a
+   * frase do historico vem de quem chama.
+   */
+  const setField = useCallback(
+    async (
+      product: Product,
+      field: ActionField,
+      change: Change,
+      label: { key: string; params: Record<string, string | number> },
+    ) => {
+      if (!can(product.id)) return false;
+      const before = await apply(product, field, change, () => api.updateProduct(token as string, product.id, change));
+      if (before) {
+        setUndoNotice(null);
+        history.push({ kind: "field", productId: product.id, productName: product.name, before, after: change, label });
+      }
+      return Boolean(before);
+    },
+    [apply, can, history, token],
+  );
+
   /** Desfaz UMA mudanca, so se o servidor ainda mostra o "depois" dela. */
   const undo = useCallback(
     async (entry: HistoryEntry) => {
@@ -275,6 +309,8 @@ export function useCardapioActions({ token, canManage, history }: Input) {
   return {
     enabled: Boolean(token && canManage),
     isPending: (id: string) => pending.has(id),
+    /** Alguma gravacao de produto em andamento (o aviso "Salvando" do topo). */
+    saving: pending.size > 0,
     errorOf: (id: string, field: ActionField) => errors[`${id}:${field}`]?.text ?? null,
     /** A frase curta (linha de fila de molde fixo), nunca o texto longo do servidor. */
     shortErrorOf: (id: string, field: ActionField) => {
@@ -290,6 +326,7 @@ export function useCardapioActions({ token, canManage, history }: Input) {
     setDescription,
     setImage,
     setBuilderKind,
+    setField,
     undo,
   };
 }

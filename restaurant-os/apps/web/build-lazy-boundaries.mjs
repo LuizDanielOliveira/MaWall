@@ -66,21 +66,14 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
     "src/components/settings/branch-tabs/BranchReadyExtras.tsx",
   "pt-BR.settingsReady-": "src/i18n/locales/parts/pt-BR.settingsReady.ts",
   "en-US.settingsReady-": "src/i18n/locales/parts/en-US.settingsReady.ts",
-  // O Cardapio novo (19/11/2026): a secao abre o Cardapio de antes e a faixa
-  // "Experimentar"; a tela nova, o texto dela e cada pedaco (lugares, pagina
-  // do produto, reajuste, envio de foto, busca universal) chegam por import().
+  // O Cardapio em uma pagina (27/11/2026): a secao abre o Cardapio de antes e a
+  // faixa "Experimentar"; a tela nova, o texto dela, o produto aberto e o envio
+  // de foto chegam por import().
   "CardapioScreen-": "src/features/cardapio/CardapioScreen.tsx",
   "pt-BR.cardapio-": "src/i18n/locales/parts/pt-BR.cardapio.ts",
   "en-US.cardapio-": "src/i18n/locales/parts/en-US.cardapio.ts",
-  "CategoriasPlace-": "src/features/cardapio/places/categorias/CategoriasPlace.tsx",
-  "ComplementosPlace-":
-    "src/features/cardapio/places/complementos/ComplementosPlace.tsx",
-  "PizzaPlace-": "src/features/cardapio/places/pizza/PizzaPlace.tsx",
-  "ProducaoPlace-": "src/features/cardapio/places/producao/ProducaoPlace.tsx",
-  "ProductPage-": "src/features/cardapio/editor/ProductPage.tsx",
-  "ReajusteDialog-": "src/features/cardapio/places/produtos/ReajusteDialog.tsx",
+  "ProdutoAberto-": "src/features/cardapio/pagina/ProdutoAberto.tsx",
   "PhotoQuick-": "src/features/cardapio/places/hoje/PhotoQuick.tsx",
-  "CommandPalette-": "src/features/cardapio/busca/CommandPalette.tsx",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";
