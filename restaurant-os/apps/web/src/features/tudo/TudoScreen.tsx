@@ -139,6 +139,8 @@ export type TudoAccess = {
   assign: boolean;
   dispatch: boolean;
   deliver: boolean;
+  /** Fechar a entrega sem o codigo da porta (`delivery.code.waive`), com um aviso. */
+  waiveCode: boolean;
   collect: boolean;
   /** Registrar pagamento em Contas (o "Receber" do balcao e da retirada). */
   receive: boolean;
@@ -197,6 +199,7 @@ function tudoAccess(context: SectionAccessContext): TudoAccess {
     assign: can("delivery", "delivery-assign"),
     dispatch: can("delivery", "delivery-dispatch"),
     deliver: can("delivery", "delivery-confirm"),
+    waiveCode: can("delivery", "delivery-code-waive"),
     collect: can("delivery", "delivery-confirm") && can("delivery", "delivery-return"),
     receive: can("billing", "bill-payment"),
   };
@@ -1322,6 +1325,7 @@ export function TudoScreen({
           <TudoSettleSheet
             delivery={delivery}
             name={board.byDelivery.get(delivery.id)?.name || delivery.customerName}
+            canCloseWithoutCode={access.waiveCode}
             actions={actions}
             onDone={(text) => finishSheet(delivery.courierId ? `courier:${delivery.courierId}` : null, text)}
             onClose={closeSheet}
