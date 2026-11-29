@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus, Undo2 } from "lucide-react";
+import { ArrowLeft, Plus, Search, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RemoteDataState } from "../../lib/remote-data-state";
@@ -194,8 +194,14 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
     if (openId && data.hasData && !products.some((product) => product.id === openId && product.isActive)) setOpenId(null);
   }, [openId, products, data.hasData]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape" || event.defaultPrevented || !openId) return;
     const target = event.target as HTMLElement;
+    // A barra leva o cursor para a busca, de qualquer lugar que nao seja um campo.
+    if (event.key === "/" && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !target.closest("input, textarea, select")) {
+      event.preventDefault();
+      rootRef.current?.querySelector<HTMLInputElement>(".cpg-search")?.focus();
+      return;
+    }
+    if (event.key !== "Escape" || event.defaultPrevented || !openId) return;
     // Esc num campo desiste da digitacao (o campo cuida); fora dele, fecha o produto.
     if (target.closest("input, textarea, select")) return;
     setOpenId(null);
@@ -250,17 +256,21 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
             ))}
           </div>
         )}
-        <input
-          className="cdp-inp cpg-search"
-          type="search"
-          value={query}
-          aria-label={t("cardapio.pagina.search")}
-          placeholder={t("cardapio.pagina.search")}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setOpenId(null);
-          }}
-        />
+        <label className="cpg-search-w">
+          <Search aria-hidden="true" />
+          <input
+            className="cdp-inp cpg-search"
+            type="search"
+            value={query}
+            aria-label={t("cardapio.pagina.search")}
+            aria-keyshortcuts="/"
+            placeholder={t("cardapio.pagina.search")}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpenId(null);
+            }}
+          />
+        </label>
         {actions.enabled && (
           <div className="cpg-top-end">
             <span className={`cpg-saved${saving ? " is-saving" : savedNow ? " is-now" : ""}`} role="status">
@@ -292,7 +302,10 @@ function CardapioBody({ token, canView, canManage, canManageBrands = false, real
             <span className="cpg-index-t">{t("cardapio.pagina.goTo")}</span>
             {sections.map((section) => (
               <button key={section.key} type="button" aria-current={activeKey === section.key ? "true" : undefined} onClick={() => goTo(section.key)}>
-                <span>{section.category?.name ?? t("cardapio.pagina.noCategory")}</span>
+                <span className="cpg-index-n">
+                  {section.category?.name ?? t("cardapio.pagina.noCategory")}
+                  {section.paused > 0 && <small>{t("cardapio.pagina.sum.paused", { count: section.paused })}</small>}
+                </span>
                 <b>{section.total}</b>
               </button>
             ))}

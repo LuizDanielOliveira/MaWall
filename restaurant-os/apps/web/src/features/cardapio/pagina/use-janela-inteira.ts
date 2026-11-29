@@ -10,7 +10,9 @@ import { publishGutterCompensation } from "../../../lib/scrollbar-gutter";
  *   - a largura dela e medida antes e publicada (`--ros-gutter-comp`), e os
  *     botoes da barra de cima nao pulam;
  *   - a largura da barra de rolagem da tela vai para `--cpg-sb`, e a borda
- *     direita do conteudo bate com a dos botoes da barra de cima.
+ *     direita do conteudo bate com a dos botoes da barra de cima;
+ *   - a altura da faixa de busca vai para `--cpg-top-h`: e nela que o titulo
+ *     da categoria para ao rolar.
  * Mesmo caminho de Entregas (`RoutesDeliveries`). Fora do painel nada muda,
  * e abaixo de 768 px tambem nao: ali o painel deixa a pagina rolar por fora e
  * a calha continua sendo dela.
@@ -29,13 +31,19 @@ export function useJanelaInteira(rootRef: RefObject<HTMLElement | null>) {
     const hold = () => {
       const restore = publishGutterCompensation(html);
       html.dataset.cpgPage = "";
-      const sync = () => el.style.setProperty("--cpg-sb", `${el.offsetWidth - el.clientWidth}px`);
+      const top = el.querySelector<HTMLElement>(".cpg-top");
+      const sync = () => {
+        el.style.setProperty("--cpg-sb", `${el.offsetWidth - el.clientWidth}px`);
+        if (top) el.style.setProperty("--cpg-top-h", `${Math.round(top.getBoundingClientRect().height)}px`);
+      };
       sync();
       const observer = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
       observer?.observe(el);
+      if (top) observer?.observe(top);
       return () => {
         observer?.disconnect();
         el.style.removeProperty("--cpg-sb");
+        el.style.removeProperty("--cpg-top-h");
         delete html.dataset.cpgPage;
         restore();
       };
