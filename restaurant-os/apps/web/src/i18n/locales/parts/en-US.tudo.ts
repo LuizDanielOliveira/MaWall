@@ -540,6 +540,13 @@ const enUSTudo = {
         notePlaceholder: "E.g.: left at the front desk",
         go: "Confirm delivery",
         done: "Delivered",
+        goWithoutCode: "Close without the code",
+        codeWarnTitle: "The door code was not checked.",
+        codeWarnBody:
+          "The courier did not confirm the code with the customer. If you confirm, the delivery closes anyway and is recorded under your name.",
+        codeManager: "Only the owner or a manager can close this delivery without the code.",
+        codeManagerRefused: "Still no door code: ask a manager to close it.",
+        codeWaiveReason: "Closed from the Everything screen without the door code (warning confirmed).",
       },
       handOff: {
         title: "Hand to customer",

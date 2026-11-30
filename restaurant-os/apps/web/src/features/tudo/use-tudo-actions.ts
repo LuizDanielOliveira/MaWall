@@ -586,22 +586,59 @@ export function useTudoActions(input: {
     [freshDeliveries, liveOrRefuse, refresh, runEach, tokenOrThrow],
   );
 
-  /** "Entregue" na porta: forma de pagamento e valor entregue (dinheiro). */
+  /**
+   * "Entregue" na porta: forma de pagamento e valor entregue (dinheiro).
+   *
+   * FECHAR SEM O CODIGO DA PORTA (pedido do dono, 29/11/2026): na Tela de
+   * Tudo a entrega que ainda espera o codigo fecha com UM aviso, sem digitar
+   * motivo e sem ir a Central de Rotas. O portal do motoboy continua pedindo o
+   * codigo; e a Central de Rotas continua pedindo o motivo escrito.
+   *
+   * `closeWithoutCode` so vale depois de a pessoa ver o aviso. A baixa e
+   * tentada PRIMEIRO: se o motoboy acertou o codigo nesse meio tempo, nada e
+   * liberado e a trilha nao ganha uma liberacao que nao aconteceu. So com a
+   * recusa `DELIVERY_CODE_REQUIRED` a tela libera pela rota de sempre
+   * (`/code/waive`, que grava autor, hora e motivo) e baixa de novo. Quem ja
+   * liberou ou conferiu antes (`DELIVERY_CODE_NOT_PENDING`) nao e erro: a
+   * entrega so segue para a baixa.
+   *
+   * Devolve `null` quando fechou; senao a frase do erro e se a recusa foi o
+   * codigo pendente (a folha troca o erro pelo aviso).
+   */
   const settle = useCallback(
     async (
       delivery: DeliveryDto,
       body: { paymentMethod?: PaymentMethod; tenderedCents?: number; proofNote?: string },
-    ) => {
+      options: { closeWithoutCode?: boolean } = {},
+    ): Promise<{ text: string; codeRequired: boolean } | null> => {
+      const failure = (error: unknown) => ({
+        text: errorText(error),
+        codeRequired: serverErrorCode(error) === "DELIVERY_CODE_REQUIRED",
+      });
       try {
-        await api.deliveryDeliver(tokenOrThrow(), delivery.id, body);
+        const token = tokenOrThrow();
+        try {
+          await api.deliveryDeliver(token, delivery.id, body);
+          return null;
+        } catch (error) {
+          if (!options.closeWithoutCode || serverErrorCode(error) !== "DELIVERY_CODE_REQUIRED") {
+            return failure(error);
+          }
+        }
+        try {
+          await api.deliveryCodeWaive(token, delivery.id, translate("tudo.sheet.settle.codeWaiveReason"));
+        } catch (error) {
+          if (serverErrorCode(error) !== "DELIVERY_CODE_NOT_PENDING") return failure(error);
+        }
+        await api.deliveryDeliver(token, delivery.id, body);
         return null;
       } catch (error) {
-        return errorText(error);
+        return failure(error);
       } finally {
         await refresh({ orders: true, delivery: true, cash: true });
       }
     },
-    [errorText, refresh, tokenOrThrow],
+    [errorText, refresh, tokenOrThrow, translate],
   );
 
   const collect = useCallback(
