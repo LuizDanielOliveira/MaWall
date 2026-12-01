@@ -37,7 +37,7 @@ import {
   isFailedPublicationOutcome,
 } from "../../lib/catalog-publication-ui";
 import { canRunIntegrationOperations } from "../../lib/integration-ui";
-import { dashboardSectionPath } from "../../lib/dashboard-route";
+import { enderecoDaConexaoNoCardapio } from "../../lib/cardapio-entradas";
 import { formatCurrency, formatTime } from "../../ui/formatters";
 
 /**
@@ -532,7 +532,7 @@ export function CatalogPublicationPanel({
                 </span>
                 <a
                   className="catalog-publication__link"
-                  href={dashboardSectionPath("menu")}
+                  href={enderecoDaConexaoNoCardapio(connection.publicId)}
                 >
                   {t("integrations.center.publication.housePrice.fixInMenu")}
                   <ArrowRight size={13} aria-hidden="true" />

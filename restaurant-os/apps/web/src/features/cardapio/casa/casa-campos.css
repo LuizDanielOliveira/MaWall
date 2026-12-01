@@ -1,0 +1,644 @@
+/*
+ * OS CAMPOS DA CASA DO CARDAPIO (dono: P1), na regua unica: campo de 44
+ * (var(--cdk-alvo, 2.75rem); o 48 da Loja publica nao volta), texto digitado
+ * 16/400 com entrelinha de campo 1,25 (sem zoom no iPhone), raio 12, borda de
+ * 1 px que engrossa na cor da marca no foco (o anel de foco e um dos seis
+ * usos do dourado); rotulo R 12/700 soft; selo R 12/700 numa linha guardada
+ * de 24 (o selo aparece sem empurrar nada); contagem em mono 12/700; ajuda M
+ * 12/600; erro R 12/700 com o triangulo de 16 e "Tentar de novo" de 44.
+ * Numero digitado (dinheiro e passo) em JetBrains Mono 16/700 tabular; o
+ * placeholder e o prefixo "R$"/"min" sao texto (Hanken). O compacto tem
+ * 144 x 44 e o passo compacto 144. A foto tem os botoes embaixo (ou ao lado,
+ * na faixa de 1366), nunca por cima e nunca desligados.
+ * So tokens --ros-*; nenhum degrade; tipografia em rem. Passar o mouse so com
+ * ponteiro fino; o movimento reduzido e o modo leve depois das regras.
+ */
+
+.cdf-field {
+  display: flex;
+  flex-direction: column;
+  /* rotulo -> campo: 4 (o do Novo pedido) */
+  gap: var(--ros-space-1);
+  min-width: 0;
+  margin: 0;
+}
+.cdf-field__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2) var(--ros-space-2);
+  min-width: 0;
+  min-height: 1.5rem;
+}
+/* O rotulo do campo: R 12/700 soft. */
+.cdf-field__label {
+  flex: 1;
+  min-width: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+/* A contagem pura: Rn, mono 12/700 tabular. */
+.cdf-field__count {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+/* A ajuda: M 12/600 soft. */
+.cdf-field__hint {
+  margin: 0;
+  max-inline-size: none;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+/* O aviso: R 12/700 --ros-warning-strong. */
+.cdf-field__warn {
+  margin: 0;
+  max-inline-size: none;
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+/* O erro do campo: R 12/700 --ros-danger-strong, com o triangulo de 16 a 8
+   da frase. */
+.cdf-field__error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-1) var(--ros-space-2);
+  margin: 0;
+  max-inline-size: none;
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+.cdf-field__error svg {
+  flex: none;
+}
+/* A frase divide a fileira com o triangulo e quebra por dentro: o tamanho
+   dela para no que sobra do icone (16) e do vao entre eles (8). Sem isto, a
+   frase longa descia inteira para uma fileira propria, com o icone sozinho
+   em cima. (Antes so o custo tinha esta copia; ela sai na onda 2.) */
+.cdf-field__error > span {
+  min-width: 0;
+  max-inline-size: calc(100% - var(--ros-icon-sm) - var(--ros-space-2));
+}
+.cdf-field__retry {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-1);
+  min-height: var(--cdk-alvo, 2.75rem);
+  padding: 0 var(--ros-space-1);
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cdf-field__retry:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+/* ---------- o controle: uma borda so, que engrossa no foco ---------- */
+
+.cdf-ctl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  border-radius: var(--ros-radius-sm);
+}
+/* O texto digitado: D 16/400, entrelinha de campo (1,25); respiro 0 12 (o do
+   Novo pedido). */
+.cdf-ctl input,
+.cdf-ctl textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--cdk-alvo, 2.75rem);
+  box-sizing: border-box;
+  padding: 0 var(--ros-space-3);
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-md);
+  font-weight: 400;
+  line-height: var(--cdk-leading-campo, 1.25);
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+/* A area de texto: 12 + linha de 20 (16 x 1,25) + 12 = 44 com uma linha,
+   crescendo 64 e 84. O anel e um contorno por dentro, e nao uma borda (como
+   o .cdf-stepper): com a borda de 1 + 1 ela media 46, 66 e 86. */
+.cdf-ctl textarea {
+  padding: var(--ros-space-3) var(--ros-space-3);
+  line-height: var(--cdk-leading-campo, 1.25);
+  border: 0;
+  outline: 1px solid var(--ros-border-strong);
+  outline-offset: -1px;
+  transition: outline-color var(--ros-duration-fast) var(--ros-ease-standard);
+  resize: none;
+  /* cresce na altura com o texto; a largura continua a do campo */
+  field-sizing: content;
+  min-inline-size: 100%;
+}
+.cdf-ctl textarea.cdf-ctl__one {
+  min-height: var(--cdk-alvo, 2.75rem);
+  padding: var(--ros-space-3) var(--ros-space-3);
+  line-height: var(--cdk-leading-campo, 1.25);
+}
+.cdf-ctl input:focus,
+.cdf-ctl textarea:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+/* A area de texto no foco: o contorno muda de cor e o anel de 2 fica por
+   dentro (sem borda, o inset desenha a partir da beirada). */
+.cdf-ctl textarea:focus {
+  outline: 1px solid var(--ros-brand-action);
+  outline-offset: -1px;
+  box-shadow: inset 0 0 0 2px var(--ros-brand-action);
+}
+.cdf-field.is-error .cdf-ctl input,
+.cdf-field.is-error .cdf-ctl textarea,
+.cdf-ctl input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+.cdf-field.is-error .cdf-ctl textarea,
+.cdf-ctl textarea[aria-invalid="true"] {
+  outline-color: var(--ros-danger);
+}
+/* O numero digitado: Pd, mono 16/700 tabular (o campo centra a linha). */
+.cdf-ctl--mono input {
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* "+ preco" e "Incluso" sao texto: o placeholder sai do mono (D muted). */
+.cdf-ctl--mono input::placeholder {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-weight: 400;
+}
+/* 40 a esquerda: o "R$" cabe em 12 + 20 + 8. */
+.cdf-ctl--pre input {
+  padding-left: var(--ros-space-10);
+}
+/* O prefixo "R$"/"min": C 14/400 muted, sem mono (e texto, nao numero). */
+.cdf-ctl__pre {
+  position: absolute;
+  left: var(--ros-space-3);
+  z-index: 1;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* O dinheiro compacto (144 x 44): o valor a direita, o "R$" colado a esquerda;
+   o erro, quando a linha nao o mostra, fica embaixo e quebra. */
+.cdf-money {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  min-width: 0;
+}
+.cdf-money--compacto {
+  inline-size: 9rem;
+  flex: none;
+}
+.cdf-ctl--compacto input {
+  padding: 0 var(--ros-space-3) 0 var(--ros-space-10);
+  text-align: right;
+}
+.cdf-ctl--compacto .cdf-ctl__pre {
+  left: var(--ros-space-3);
+}
+.cdf-money__erro {
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- o selo de gravacao, ao lado do rotulo ---------- */
+
+.cdf-fst {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-1);
+  min-height: 1.5rem;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  white-space: nowrap;
+}
+.cdf-fst--sujo {
+  color: var(--ros-warning-strong);
+}
+/* O ponto do "nao salvo": 8 (medida miuda nomeada na regua). */
+.cdf-fst--sujo::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ros-warning);
+}
+.cdf-fst--gravando {
+  color: var(--ros-text-soft);
+}
+.cdf-fst--salvo {
+  color: var(--ros-success-strong);
+}
+.cdf-fst--erro {
+  color: var(--ros-danger-strong);
+  white-space: normal;
+}
+/* O visto do "Salvo" nasce torto e pequeno e assenta na mola (guia 6.2,
+   "Gravou"); o giro do "Salvando" e o anel da casa (`ds-btn-spinner`). */
+.cdf-fst__ok {
+  animation: cdf-visto var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+@keyframes cdf-visto {
+  from {
+    transform: scale(0.65) rotate(-16deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* ---------- a linha de chave ---------- */
+
+/* Icone neutro numa caixa de 32 (a cor da marca nao e estado), o titulo R
+   12/700 com o selo no lugar guardado de 24 ao lado, e a frase M 12/600; a
+   direita a palavra do estado ao lado da chave (B 14/700): verde vendendo,
+   neutro pausado. Linha secundaria: 52 no minimo. */
+.cdf-sw {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ros-space-3);
+  min-width: 0;
+  min-height: var(--cdk-alvo-lg, 3.25rem);
+  padding: var(--ros-space-1) var(--ros-space-3) var(--ros-space-2) var(--ros-space-3);
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+.cdf-sw--sem-icone {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.cdf-sw__ic {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+}
+.cdf-sw__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.cdf-sw__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-1) var(--ros-space-2);
+  min-height: 1.5rem;
+}
+.cdf-sw__title {
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+.cdf-sw__frase {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+.cdf-sw__switch > .ds-toggle {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-height: var(--cdk-alvo, 2.75rem);
+}
+.cdf-sw__switch .ds-toggle-text strong {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  transition: color var(--ros-duration-base) var(--ros-ease-standard);
+}
+.cdf-sw.is-on .cdf-sw__switch .ds-toggle-text strong {
+  color: var(--ros-success-strong);
+}
+
+/* ---------- segmentado ---------- */
+
+/* A familia do botao: moldura em pilula de 52 (4 + 44 + 4, como o .np-seg do
+   Novo pedido), segmento em pilula de 44, B 14/700. */
+.cdf-seg {
+  position: relative;
+  display: flex;
+  gap: var(--ros-space-1);
+  padding: var(--ros-space-1);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-color-ivory-200);
+}
+.cdf-seg button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: var(--ros-space-2);
+  min-height: var(--cdk-alvo, 2.75rem);
+  padding: 0 var(--ros-space-3);
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cdf-seg button[aria-checked="true"] {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-xs);
+}
+.cdf-seg button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+/* ---------- passo ---------- */
+
+.cdf-passo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  flex: none;
+}
+/* O sufixo ("min"): C 14/400 muted, sem mono. */
+.cdf-passo__sufixo {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  font-variant-numeric: tabular-nums;
+}
+/* O anel e um contorno por dentro, e nao uma borda: assim a caixa tem 44, e
+   os botoes e o numero digitavel tambem (com borda, o numero ficava em 42 e
+   a caixa em 46). */
+.cdf-stepper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--ros-space-1);
+  padding: 0;
+  border-radius: var(--ros-radius-sm);
+  outline: 1px solid var(--ros-border-strong);
+  outline-offset: -1px;
+  background: var(--ros-surface);
+}
+.cdf-stepper button {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--cdk-alvo, 2.75rem);
+  height: var(--cdk-alvo, 2.75rem);
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: transparent;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+.cdf-stepper button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.cdf-stepper button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+/* O valor do passo: Pd, mono 16/700 tabular; tambem e alvo de 44 na largura
+   (cresce com o numero), e a entrelinha de 44 centra o <output>. */
+.cdf-stepper output,
+.cdf-stepper input {
+  min-inline-size: var(--cdk-alvo, 2.75rem);
+  min-height: var(--cdk-alvo, 2.75rem);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--cdk-alvo, 2.75rem);
+  text-align: center;
+}
+.cdf-stepper input::placeholder {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-weight: 400;
+}
+.cdf-stepper input:focus {
+  outline: none;
+  box-shadow: none;
+}
+.cdf-stepper:focus-within {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: -2px;
+}
+/* O passo compacto: 144 (44 + 4 + 48 + 4 + 44); o valor fica com 48 e o piso
+   de 44 escrito. */
+.cdf-stepper--compacto {
+  inline-size: 9rem;
+}
+.cdf-stepper--compacto output,
+.cdf-stepper--compacto input {
+  flex: 1 1 0;
+  min-inline-size: var(--cdk-alvo, 2.75rem);
+  inline-size: 100%;
+}
+
+/* ---------- a foto do produto ---------- */
+
+.cdf-photo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+  min-width: 0;
+}
+.cdf-photo--faixa {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.cdf-photo__frame {
+  appearance: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  max-inline-size: 22.5rem;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font: inherit;
+  cursor: pointer;
+}
+.cdf-photo--faixa .cdf-photo__frame {
+  flex: none;
+  inline-size: 10rem;
+  border-radius: var(--ros-radius-sm);
+}
+.cdf-photo__frame[aria-busy="true"] {
+  cursor: progress;
+}
+.cdf-photo__frame--empty {
+  border-color: transparent;
+  background: transparent;
+}
+.cdf-photo__frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cdf-photo__frame:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+/* A camera: o selo redondo de 24 com o icone de 16, no canto (a foto e o
+   botao). */
+.cdf-photo__camera {
+  position: absolute;
+  right: var(--ros-space-2);
+  bottom: var(--ros-space-2);
+  display: grid;
+  place-items: center;
+  padding: var(--ros-space-1);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  pointer-events: none;
+}
+.cdf-photo--faixa .cdf-photo__camera {
+  right: var(--ros-space-1);
+  bottom: var(--ros-space-1);
+  padding: var(--ros-space-1);
+  border-radius: var(--ros-radius-pill);
+}
+.cdf-photo__lado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cdf-photo__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}
+.cdf-photo__trocar {
+  flex: 1 1 auto;
+}
+.cdf-photo__remover {
+  flex: none;
+  min-inline-size: 6.75rem;
+}
+.cdf-photo__cancelar {
+  flex: none;
+}
+.cdf-photo__aviso {
+  margin: 0;
+  max-inline-size: none;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+
+/* ---------- passar o mouse: so com ponteiro fino ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .cdf-sw:hover {
+    border-color: var(--ros-border-strong);
+  }
+  .cdf-stepper button:hover {
+    background: var(--ros-canvas-soft);
+  }
+  .cdf-seg button:hover {
+    color: var(--ros-text);
+  }
+  .cdf-photo__frame:hover .cdf-photo__camera {
+    color: var(--ros-text);
+  }
+}
+
+/* ---------- movimento reduzido e modo leve (depois das regras) ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cdf-fst__ok {
+    animation: none;
+  }
+  .cdf-ctl input,
+  .cdf-ctl textarea,
+  .cdf-sw__switch .ds-toggle-text strong {
+    transition: none;
+  }
+}
+/* Modo leve (guia 6.1 e 6.4): o Mac Intel do dono roda com
+   html[data-ros-power="lite"]; o mesmo desligamento do reduzido acima. */
+html[data-ros-power="lite"] .cdf-fst__ok {
+  animation: none;
+}
+html[data-ros-power="lite"] .cdf-ctl input,
+html[data-ros-power="lite"] .cdf-ctl textarea,
+html[data-ros-power="lite"] .cdf-sw__switch .ds-toggle-text strong {
+  transition: none;
+}

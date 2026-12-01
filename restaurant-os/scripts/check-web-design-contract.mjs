@@ -90,6 +90,31 @@ const visualCssFiles = [
   "apps/web/src/features/novo-pedido/novo-pedido-montagem.css",
   // A comanda da direita e a moldura das folhas (Comanda viva, 13/11/2026).
   "apps/web/src/features/novo-pedido/novo-pedido-comanda.css",
+  // As folhas da casa nova do Cardapio (29/11/2026): casca no molde do kit,
+  // campos, celular "Como o cliente ve" e a tela. Entram no PR em que nascem.
+  "apps/web/src/features/cardapio/casa/casa-kit.css",
+  "apps/web/src/features/cardapio/casa/casa-campos.css",
+  "apps/web/src/features/cardapio/casa/casa-cardapio.css",
+  "apps/web/src/features/cardapio/casa/espelho/espelho.css",
+  // As folhas novas do Cardapio "Prato" (plano 2.8 e arvore 1.3, 29/11/2026):
+  // pecas, movimento, trilho, coluna, busca do trilho e uma por area. Entram
+  // TODAS de uma vez, ainda em esboco, para nenhuma nascer fora da proibicao
+  // de gradiente enquanto cada pacote escreve a sua.
+  "apps/web/src/features/cardapio/casa/pecas/pecas.css",
+  "apps/web/src/features/cardapio/casa/movimento/movimento.css",
+  "apps/web/src/features/cardapio/casa/trilho/trilho.css",
+  "apps/web/src/features/cardapio/casa/coluna/coluna.css",
+  "apps/web/src/features/cardapio/casa/indice/busca.css",
+  "apps/web/src/features/cardapio/casa/areas/inicio/inicio.css",
+  "apps/web/src/features/cardapio/casa/areas/produtos/produtos.css",
+  "apps/web/src/features/cardapio/casa/areas/produto/produto.css",
+  "apps/web/src/features/cardapio/casa/areas/sabores/sabores.css",
+  "apps/web/src/features/cardapio/casa/areas/complementos/complementos.css",
+  "apps/web/src/features/cardapio/casa/areas/categorias/categorias.css",
+  "apps/web/src/features/cardapio/casa/areas/producao/producao.css",
+  "apps/web/src/features/cardapio/casa/areas/canais/canais.css",
+  "apps/web/src/features/cardapio/casa/areas/custo/custo.css",
+  "apps/web/src/features/cardapio/casa/areas/trazer/trazer.css",
   // Folha da conciliacao D+1 (lazy, na aba Recebimento de Configuracoes).
   // Entra na lista no mesmo PR em que nasce: a lista e FIXA e uma folha nova
   // ficaria fora da proibicao de gradiente ate alguem lembrar dela.

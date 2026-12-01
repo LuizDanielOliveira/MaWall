@@ -202,16 +202,33 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
   // em "Ajustes", em pedaco proprio (Comanda viva, 13/11/2026: folha).
   // A coluna da acao do pedido do link que espera aceite (Onda 2): so no toque.
   orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "StorefrontTicketSheet-"],
-  // O Cardapio em uma pagina (27/11/2026): a secao abre o Cardapio de antes com
-  // a faixa "Experimentar" (porta leve); a tela nova, o texto dela, o produto
-  // aberto no lugar e o envio de foto so chegam por import(), nunca no fecho
-  // estatico da rota.
+  // O Cardapio novo, a casa "Prato" (troca de 01/12/2026): a secao abre o
+  // Cardapio de antes com a faixa "Experimentar" (porta leve); a casa e o
+  // texto dela so chegam por import(), nunca no fecho estatico da rota. Dentro
+  // da casa, os palcos dos 7 destinos, as 4 paginas longas, os 3 blocos
+  // pesados do produto, a loja na coluna, a busca do trilho e o Inicio da
+  // camada 1 do celular sao pedacos proprios (plano de construcao 1.6).
   menu: [
     "CardapioScreen-",
     "pt-BR.cardapio-",
     "en-US.cardapio-",
-    "ProdutoAberto-",
-    "PhotoQuick-",
+    "ObjetoLoja-",
+    "PalcoInicio-",
+    "PalcoProdutos-",
+    "PalcoSabores-",
+    "PalcoComplementos-",
+    "PalcoCategorias-",
+    "PalcoProducao-",
+    "PalcoCanais-",
+    "PaginaDoProduto-",
+    "PaginaOrdemDosProdutos-",
+    "PaginaDaConexao-",
+    "PaginaTrazerCardapio-",
+    "BlocoComplementosDoProduto-",
+    "BlocoCanaisDoProduto-",
+    "BlocoCustoENota-",
+    "BuscaDoCardapio-",
+    "InicioNaCamadaUm-",
   ],
   // O texto do pronto pelo tempo (15/11/2026): so por import().
   tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "pt-BR.tudoReady-", "en-US.tudoReady-"],

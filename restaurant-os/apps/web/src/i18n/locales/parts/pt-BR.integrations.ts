@@ -2080,7 +2080,8 @@ const ptBRIntegrations = {
           help: "Produto sem praça cai na praça padrão da filial. Escolha uma para todos os produtos novos agora; dá para trocar depois, produto a produto, no cardápio.",
           noneTitle: "Esta filial não tem praça de produção cadastrada",
           noneBody:
-            "Os produtos vão nascer sem praça, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Configurações e defina a praça de cada produto no cardápio.",
+            "Os produtos vão nascer sem praça, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Cardápio › Produção.",
+          openProduction: "Abrir Cardápio › Produção",
         },
         permissionTitle: "Você não tem permissão para alterar o cardápio",
         permissionBody:

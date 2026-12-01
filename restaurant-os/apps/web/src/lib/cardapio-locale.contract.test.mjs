@@ -84,9 +84,14 @@ test("o painel nunca importa a tela nova nem o texto dela de forma estatica", ()
       }
     }
   }
+  // A tela chega por dois import() (cardapio-entry -> cardapio-carga -> CardapioScreen):
+  // a lista de pre-carga da casa fica no pedaco da carga, fora do pedaco do painel.
   const entry = read(join(feature, "cardapio-entry.ts"));
-  assert.match(entry, /import\("\.\/CardapioScreen"\)/);
-  assert.doesNotMatch(entry, /^import[^;]*CardapioScreen/m);
+  assert.match(entry, /import\("\.\/cardapio-carga"\)/);
+  assert.doesNotMatch(entry, /^import[^;]*(CardapioScreen|cardapio-carga)/m);
+  const carga = read(join(feature, "cardapio-carga.ts"));
+  assert.match(carga, /import\("\.\/CardapioScreen"\)/);
+  assert.doesNotMatch(carga, /^import[^;]*CardapioScreen/m);
   const locale = read(join(feature, "cardapio-locale.ts"));
   assert.match(locale, /import\("\.\.\/\.\.\/i18n\/locales\/parts\/pt-BR\.cardapio"\)/);
   assert.match(locale, /import\("\.\.\/\.\.\/i18n\/locales\/parts\/en-US\.cardapio"\)/);
@@ -110,5 +115,84 @@ test("regras da casa: comentario sem acento, nada cortado, movimento reduzido", 
       if (/@keyframes\s/.test(source)) assert.match(source, /prefers-reduced-motion:\s*reduce/, where);
     }
     assert.ok(!source.includes("\r"), `${where}: CRLF`);
+  }
+});
+
+/*
+ * CAMPO COM TEXTO A 16 PX OU MAIS (a regra do kit das Configuracoes,
+ * settings-kit.behavior.test.mjs): toda regra que pinta input, textarea ou
+ * select e diz a letra diz 1rem ou mais. Abaixo disso o iPhone aproxima a
+ * tela ao focar, e a regua da casa manda "Texto digitado: 16/400". O atalho
+ * `font:` com tamanho tambem conta; `font: inherit` nao diz tamanho.
+ * A regua unica escreve a letra por token (`var(--ros-text-md)`, 1rem): o
+ * token de texto que resolve a 1rem ou mais (md 1rem, lg 1.125rem, xl, 2xl e
+ * 3xl com piso de 1.25rem ou mais em tokens.css) vale como o rem literal. Os
+ * tokens abaixo de 1rem (2xs, xs, sm) reprovam. Quais tokens a casa pode usar
+ * e a catraca da regua que diz (cardapio-casa-regua.contract.test.mjs).
+ */
+const TEXTO_DE_1REM_OU_MAIS = new Set(["md", "lg", "xl", "2xl", "3xl"]);
+const letraDeCampoBasta = (valor) => {
+  const rem = /^([\d.]+)rem$/.exec(valor);
+  if (rem) return Number(rem[1]) >= 1;
+  const token = /^var\(--ros-text-([\w-]+)\)$/.exec(valor);
+  return Boolean(token && TEXTO_DE_1REM_OU_MAIS.has(token[1]));
+};
+
+test("o contrato de campo aceita o token de 1rem ou mais e reprova o resto", () => {
+  for (const valor of ["1rem", "1.125rem", "var(--ros-text-md)", "var(--ros-text-xl)"]) assert.ok(letraDeCampoBasta(valor), valor);
+  for (const valor of ["0.875rem", "var(--ros-text-sm)", "var(--ros-text-xs)", "var(--ros-text-2xs)", "14px", "1em", "inherit", "var(--ros-text-md, 0.875rem)"]) {
+    assert.ok(!letraDeCampoBasta(valor), `devia reprovar: ${valor}`);
+  }
+});
+
+test("campo com texto nunca abaixo de 1rem", () => {
+  const semComentarios = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const path of files(feature).filter((file) => file.endsWith(".css"))) {
+    const where = relative(src, path);
+    for (const [, cru, body] of semComentarios(read(path)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selector = cru.trim();
+      if (!/(^|[\s,>])(?:input|textarea|select)\b/.test(selector)) continue;
+      for (const [, value] of body.matchAll(/font-size:\s*([^;]+)/g)) {
+        assert.ok(letraDeCampoBasta(value.trim()), `${where}: ${selector} com font-size ${value.trim()} (campo abaixo de 16px)`);
+      }
+      for (const [, value] of body.matchAll(/(?:^|[\s;])font:\s*([^;]+)/g)) {
+        assert.doesNotMatch(value, /\d(?:px|pt)\b/, `${where}: ${selector} com font ${value.trim()} (letra fora de rem)`);
+        const size = /(?:^|\s)([\d.]+)rem\b/.exec(value);
+        if (size) assert.ok(Number(size[1]) >= 1, `${where}: ${selector} com font ${value.trim()} (campo abaixo de 16px)`);
+      }
+    }
+  }
+});
+
+/*
+ * TODA CHAVE DA CASA ESCRITA NO CODIGO EXISTE NOS DOIS IDIOMAS, nao so as de
+ * `t("...")`: os mapas de literais (o registro, `casa-fora.ts`, um
+ * `Record<CasaAreaId, string>`) chegam a tela por `t(variavel)`, e a chave
+ * errada so apareceria crua. Um literal que nomeia um ramo inteiro (num
+ * comentario, ou para `returnObjects`) vale se o ramo existe; a chave de
+ * plural vale pela base (`_one`/`_other`). Chave montada com `${}` nao e
+ * literal e fica de fora (a casa so monta chave por mapa de literais).
+ */
+test("todo literal cardapio.casa do codigo existe nos catalogos pt-BR e en-US", async () => {
+  const catalogs = [
+    ["pt-BR", (await import("../i18n/locales/parts/pt-BR.cardapio.ts")).default],
+    ["en-US", (await import("../i18n/locales/parts/en-US.cardapio.ts")).default],
+  ];
+  const sources = files(feature)
+    .filter((file) => /\.tsx?$/.test(file))
+    .map((path) => [relative(src, path), read(path)]);
+  for (const [locale, catalog] of catalogs) {
+    const leaves = new Set(leafKeys(catalog).map((key) => key.replace(/_(one|other)$/, "")));
+    const branches = new Set();
+    for (const key of leaves) {
+      const parts = key.split(".");
+      for (let size = 1; size < parts.length; size++) branches.add(parts.slice(0, size).join("."));
+    }
+    for (const [where, source] of sources) {
+      for (const match of source.matchAll(/["'`](cardapio\.casa\.[\w.]*\w)["'`]/g)) {
+        const key = match[1].replace(/_(one|other)$/, "");
+        assert.ok(leaves.has(key) || branches.has(key), `${where}: ${match[1]} nao existe no catalogo ${locale}`);
+      }
+    }
   }
 });
