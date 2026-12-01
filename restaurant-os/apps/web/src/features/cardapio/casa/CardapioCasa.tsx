@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { CatalogIdentityBoundary } from "../../../components/menu/CatalogIdentityBoundary";
 import { MenuNavigationContext } from "../../../components/menu/menu-navigation";
 import { RemoteDataGroup } from "../../../components/remote-data/RemoteDataGroup";
-import type { Modifier, ModifierGroup, Product } from "../../../lib/api";
+import type { Product } from "../../../lib/api";
 import { reportClientError } from "../../../lib/client-error-telemetry";
 import { retryableLazyComponent, retryRejectedLazy } from "../../../lib/retryable-lazy";
 import { Button } from "../../../ui/components/Button";

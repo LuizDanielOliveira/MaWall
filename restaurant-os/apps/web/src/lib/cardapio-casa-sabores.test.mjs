@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { React, act, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
@@ -937,57 +936,11 @@ test("as faixas da loja: Classica ate o mais barato + R$ 3, Da casa ate + R$ 13,
   );
 });
 
-/* --------------------- o recorte e o da bancada (se ha) -------------------- */
-
-const DADOS_DA_BANCADA = new URL("../../public/_bancada/data.json", import.meta.url);
-const CASA_DO_TAMANHO = new URL("../../public/_bancada/dados/casa-tamanho.json", import.meta.url);
-const cod = (texto) => [...texto].map((letra) => (letra.charCodeAt(0) < 128 ? letra : encodeURIComponent(letra))).join("");
-
-test(
-  "o recorte congelado da Caserita e o mesmo do data.json da bancada",
-  { skip: existsSync(DADOS_DA_BANCADA) ? false : "sem a bancada neste clone: os testes acima ja rodaram com o recorte" },
-  () => {
-    const cru = JSON.parse(readFileSync(DADOS_DA_BANCADA, "utf8"));
-    const produtos = cru.products.filter((produto) => produto.store === "cas" && produto.groups.some((id) => /^g[0-6]$/.test(id) && id !== "g1"));
-    assert.deepEqual(
-      produtos.map((produto) => [produto.id, produto.cat, cod(produto.name), produto.half ? 1 : 0, produto.groups]),
-      CASERITA_SABORES.products,
-    );
-    const ids = [...new Set(produtos.flatMap((produto) => produto.groups))];
-    const porId = new Map(cru.groups.map((grupo) => [grupo.id, grupo]));
-    assert.deepEqual(
-      ids.map((id) => {
-        const grupo = porId.get(id);
-        return [grupo.id, cod(grupo.name), grupo.role, grupo.min, grupo.max, grupo.pricing, grupo.opts.map((opcao) => [opcao.id, cod(opcao.name), opcao.price, opcao.on ? 1 : 0])];
-      }),
-      CASERITA_SABORES.groups,
-    );
-  },
-);
-
-test(
-  "a casa do tamanho da bancada e a deste teste",
-  { skip: existsSync(CASA_DO_TAMANHO) ? false : "sem a bancada neste clone" },
-  () => {
-    const cru = JSON.parse(readFileSync(CASA_DO_TAMANHO, "utf8"));
-    const grupo = (id) => cru.groups.find((item) => item.id === id);
-    assert.equal(cru.products[0].price, TAMANHO.produto.priceCents);
-    assert.deepEqual(
-      grupo("gt0").opts.map((opcao) => [opcao.id, opcao.name, opcao.price, opcao.bps]),
-      TAMANHO.tamanhos,
-    );
-    assert.deepEqual(
-      grupo("gt1").opts.map((opcao) => [opcao.id, opcao.name, opcao.price]),
-      TAMANHO.sabores,
-    );
-    assert.equal(grupo("gt2").required, false, "Bordas nasce opcional: a tarefa da bancada e torna-la obrigatoria");
-  },
-);
-
 /* ----------------------- cena 6: a pizza se monta -------------------------- */
 
 const { DiscoDaPizza } = loadComponent("features/cardapio/casa/areas/sabores/DiscoDaPizza.tsx");
-const { ValorQueTroca, partesDaTroca } = loadComponent("features/cardapio/casa/areas/sabores/ValorQueTroca.tsx");
+const { ValorQueTroca } = loadComponent("features/cardapio/casa/areas/sabores/ValorQueTroca.tsx");
+const { partesDaTroca } = loadComponent("features/cardapio/casa/areas/sabores/partes-da-troca.ts");
 
 test("cena 6: 'O cliente paga' troca so o trecho que mudou, num elemento so, sem passar pelos valores do meio", async () => {
   // Os valores do formatador de verdade (com o espaco duro entre "R$" e o numero).

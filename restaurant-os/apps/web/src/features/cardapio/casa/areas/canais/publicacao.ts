@@ -109,7 +109,7 @@ export function bloqueiosDoPlano(
     if (vistos.has(chave)) continue;
     vistos.add(chave);
     const params = { nome: bloqueio.name, grupo: bloqueio.groupName ?? "", letras: bloqueio.length ?? 0, limite: bloqueio.limit ?? 0 };
-    let alvo: AlvoDoBloqueio = null;
+    let alvo: AlvoDoBloqueio;
     if (bloqueio.code === "REQUIRED_GROUP_WITHOUT_OPTIONS") {
       const grupo = listaDeGrupos.find((item) => item.name === bloqueio.groupName);
       alvo = grupo ? { tipo: "grupo", grupo: grupo.id } : null;

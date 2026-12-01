@@ -187,7 +187,7 @@ export function FiltrarEOrdenar({ ancora, aberto, aoFechar, painel, aoMudar, lis
     );
   } else {
     const itens: { id: string; rotulo: string; escolhido: boolean; escolher: () => void }[] = [];
-    let titulo = "";
+    let titulo: string;
     if (vista === "ordem") {
       titulo = t("cardapio.casa.produtos.painel.ordem");
       for (const ordem of ORDENS_DA_CASA) {

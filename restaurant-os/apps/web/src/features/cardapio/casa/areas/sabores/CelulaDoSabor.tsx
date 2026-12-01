@@ -6,6 +6,7 @@ import { CasaProvedor, useCasa, type CasaContexto } from "../../casa-contexto";
 import { nomeCurto } from "../../coluna/alcance";
 import { FotoMini } from "../../pecas/FotoMini";
 import { useFotoDaOpcao, useTextoDaFase, useTextosDaFoto, useTextosDoCampo } from "../../use-gravacao";
+import { useFaseDaFoto } from "./fase-da-foto";
 import { ROTULO_DA_FAIXA, type FaixaDoSabor } from "./faixas";
 import { celulaDaFoto, type ColunaDaGrade, type LinhaDaGrade } from "./grade";
 import { celulasNaFamilia, useAcoesDosSabores } from "./use-sabores";
@@ -158,30 +159,6 @@ function FotoDoSaborNoLote({ celula, nome, editar, tamanho = 44, aoErro, aoEnvio
       />
     </span>
   );
-}
-
-/**
- * A fase do envio da foto do sabor ("Enviando 42%"), ou null sem envio.
- * `aoEnvio` vai para a `FotoDoSabor` da linha. Na grade do computador a fase
- * entra no lugar do selo da faixa.
- */
-export function useFaseDaFoto(): { fase: string | null; aoEnvio: (fase: string | null) => void } {
-  const [fase, setFase] = useState<string | null>(null);
-  return { fase, aoEnvio: setFase };
-}
-
-/**
- * O que a 2a linha do CELULAR diz ao lado da miniatura de 44 (regua unica
- * 4.5): a fase do envio, ou "Por foto" quando a miniatura vazia e botao (pode
- * editar); com foto, nada. O rotulo e so texto: o controle (44, com teclado)
- * e o botao da miniatura. A grade do computador nao escreve o "Por foto"
- * (decisao 2 do dono): ela usa so a fase (`useFaseDaFoto`).
- */
-export function useAoLadoDaFoto(celula: Celula | null, editar: boolean): { aoLado: string | null; aoEnvio: (fase: string | null) => void } {
-  const { t } = useTranslation();
-  const { fase, aoEnvio } = useFaseDaFoto();
-  const vazia = Boolean(celula && editar && !celula.opcao.imageUrl);
-  return { aoLado: fase ?? (vazia ? t("cardapio.casa.comum.foto.por") : null), aoEnvio };
 }
 
 /**

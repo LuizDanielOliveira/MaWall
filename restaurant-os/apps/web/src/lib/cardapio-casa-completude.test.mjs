@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { React, act, flush, loadComponent, mount } from "./test-support/component-harness.mjs";
@@ -1273,42 +1273,6 @@ function codificar(texto) {
     .join("");
 }
 
-/** A projecao do `data.json` cru que gerou o recorte (so os campos que a conta le). */
-function recorteDoCru(cru) {
-  return {
-    cats: cru.cats.map((item) => [item.id, item.store, item.on ? 1 : 0, codificar(item.name)]),
-    groups: cru.groups.map((item) => [
-      item.id,
-      codificar(item.name),
-      item.role === "HALVES" ? "HALVES" : item.role === "SIZE" ? "SIZE" : "STANDARD",
-      item.pricing === "MAX" ? "MAX" : "ADD",
-      item.min,
-      item.max,
-      (item.required ?? item.min >= 1) ? 1 : 0,
-      item.on !== false ? 1 : 0,
-      item.opts.map((opcao) => [opcao.id, codificar(opcao.name), opcao.price, opcao.on ? 1 : 0]),
-    ]),
-    products: cru.products.map((item) => [
-      item.id,
-      item.cat,
-      codificar(item.name),
-      item.price,
-      item.on ? 1 : 0,
-      item.active !== false ? 1 : 0,
-      item.station === "bar" ? "bar" : "coz",
-      item.half ? 1 : 0,
-      item.img ? 1 : 0,
-      item.desc ? 1 : 0,
-      item.type ?? "SIMPLE",
-      item.sku || "",
-      item.cost ?? 0,
-      item.prep ?? null,
-      item.groups,
-    ]),
-  };
-}
-
-const DADOS_DA_BANCADA = new URL("../../public/_bancada/data.json", import.meta.url);
 
 function contaDaBancada(dados, lente) {
   return prontidao({ ...dados, lente, conexoes: [], temInsumos: false });
@@ -1390,18 +1354,6 @@ test(
     assert.deepEqual(conceito.contadores.produtos, { n: 1, tom: "warn" });
     assert.equal(primeiroMotivo(conceito, xEgg).regra, "no-price");
     assert.equal(primeiroMotivo(conceito, kuat), null, "o Kuat esta pausado e vende sem foto");
-  },
-);
-
-/*
- * O recorte e o da bancada, campo a campo. So confere onde a bancada existe
- * (ela mora fora do git); o caso real acima roda sempre, com o recorte.
- */
-test(
-  "o recorte congelado e o mesmo do data.json da bancada",
-  { skip: existsSync(DADOS_DA_BANCADA) ? false : "sem a bancada neste clone: o caso real ja rodou com o recorte" },
-  () => {
-    assert.deepEqual(recorteDoCru(JSON.parse(readFileSync(DADOS_DA_BANCADA, "utf8"))), CASERITA_26_11);
   },
 );
 

@@ -231,7 +231,7 @@ export function trilhosDaSecao(produtos: readonly EspelhoProduto[], gruposDe: (i
       let aPartir: number;
       if (broto && pequena) aPartir = broto.precoCents + pequena.precoCents;
       else {
-        let escalado = opcao.precoCents;
+        let escalado: number;
         try {
           escalado = checkedScaleCentsByBps(opcao.precoCents, menor?.bps ?? 10000);
         } catch {

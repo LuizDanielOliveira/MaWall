@@ -178,7 +178,7 @@ export function useRecusaDaMidia(
 
   const gravar = useCallback(async (fazer: () => Promise<boolean>) => {
     const antes = valorAgora.current;
-    let ok = false;
+    let ok: boolean;
     try {
       ok = await fazer();
     } catch {

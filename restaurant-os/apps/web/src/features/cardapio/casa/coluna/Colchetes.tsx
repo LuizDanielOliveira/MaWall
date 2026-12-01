@@ -75,7 +75,7 @@ export function Colchetes({ caixa, seletor, chave }: { caixa: RefObject<HTMLElem
       }
       const fora = raiz.getBoundingClientRect();
       const visivel = cruzar(fora, tela.getBoundingClientRect());
-      let alvos: HTMLElement[] = [];
+      let alvos: HTMLElement[];
       try {
         alvos = [...tela.querySelectorAll<HTMLElement>(seletor)];
       } catch {
