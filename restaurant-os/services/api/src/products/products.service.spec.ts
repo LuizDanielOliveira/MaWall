@@ -493,9 +493,17 @@ describe('ProductsService menu rules', () => {
           findMany: jest.fn().mockResolvedValue(current),
           updateMany,
         },
-        $transaction: jest.fn(async (operations: unknown[]) =>
-          Promise.all(operations as Array<Promise<unknown>>),
-        ),
+        // Como o proxy do PrismaService dentro da transacao ambiente da
+        // idempotencia: so aceita a forma de callback. O lote
+        // `$transaction([...])` era o 500 de PUT /products/reorder.
+        $transaction: jest.fn(async (operations: unknown) => {
+          if (typeof operations !== 'function') {
+            throw new Error('IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK');
+          }
+          return (operations as (tx: unknown) => Promise<unknown>)({
+            product: { updateMany },
+          });
+        }),
       };
       const harness = createService(prisma);
       jest.spyOn(harness.service, 'findAll').mockResolvedValue([] as never);

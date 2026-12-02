@@ -3,7 +3,11 @@ import { useEffect, useRef, type RefObject } from "react";
 /*
  * Ctrl Z (Cmd Z no Mac) desfaz a ultima mudanca, fora de campo de texto. A
  * secao guardada pelo painel continua montada com `inert`: ai a tecla nao e
- * desta tela.
+ * desta tela. Dentro de um campo vale o desfazer do proprio campo.
+ * Na casa do Cardapio (Prato, conceito 4.0 "Desfazer") a tecla vale tambem
+ * com o produto aberto: o produto cobre o palco, mas e a mesma tela e o
+ * mesmo historico. Quem bloqueia e o lote em andamento (`blocked`) e o modal
+ * aberto (`modalOpen`, conferido aqui).
  * Comentario sem acento (catraca de i18n).
  */
 export function isUndoKey(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">): boolean {
@@ -22,8 +26,10 @@ export function modalOpen(doc: Pick<Document, "querySelector">): boolean {
 }
 
 /**
- * @param blocked a tela diz que agora nao: pagina do produto aberta, paleta
- *   aberta ou lote em andamento (o botao Desfazer ja fica apagado com eles).
+ * @param blocked a tela diz que agora nao: lote em andamento (o botao
+ *   Desfazer ja fica apagado com ele). O produto aberto NAO entra aqui: a
+ *   casa desfaz com ele aberto; o modal (paleta, aviso da casa) ja e
+ *   conferido por `modalOpen`.
  */
 export function useUndoKey(rootRef: RefObject<HTMLElement | null>, onUndo: () => void, blocked = false) {
   const latest = useRef(onUndo);

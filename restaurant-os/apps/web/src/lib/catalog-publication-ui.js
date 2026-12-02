@@ -26,18 +26,11 @@ export const CATALOG_REASON_MAX = 500;
 export const CATALOG_PLAN_TTL_MS = 5 * 60_000;
 
 /**
- * Providers que sabem receber o nosso cardapio.
- *
- * Lista explicita, nao heuristica: um provider novo aparecer com o botao de
- * publicar por padrao ofereceria uma escrita que o adapter nao implementa, e a
- * falha apareceria so depois do gate de confirmacao — no pior momento
- * possivel, quando o operador ja acredita que a operacao vai acontecer.
+ * Providers que sabem receber o nosso cardapio: a lista explicita mora em
+ * catalog-publication-providers.js (pequeno, porque o Cardapio pergunta ao
+ * abrir) e sai daqui reexportada para quem ja importava deste modulo.
  */
-const PROVIDERS_WITH_CATALOG_PUBLICATION = new Set(["ifood"]);
-
-export function providerSupportsCatalogPublication(provider) {
-  return PROVIDERS_WITH_CATALOG_PUBLICATION.has(provider);
-}
+export { providerSupportsCatalogPublication } from "./catalog-publication-providers.js";
 
 /**
  * Preco que esta publicado hoje no parceiro, derivado do delta.

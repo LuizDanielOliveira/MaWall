@@ -66,14 +66,41 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
     "src/components/settings/branch-tabs/BranchReadyExtras.tsx",
   "pt-BR.settingsReady-": "src/i18n/locales/parts/pt-BR.settingsReady.ts",
   "en-US.settingsReady-": "src/i18n/locales/parts/en-US.settingsReady.ts",
-  // O Cardapio em uma pagina (27/11/2026): a secao abre o Cardapio de antes e a
-  // faixa "Experimentar"; a tela nova, o texto dela, o produto aberto e o envio
-  // de foto chegam por import().
+  // O Cardapio novo, a casa "Prato" (troca de 01/12/2026): a secao abre o
+  // Cardapio de antes e a faixa "Experimentar"; a casa (`CardapioScreen`, que
+  // monta `casa/CardapioCasa.tsx`) e o texto dela chegam por import(). Dentro
+  // da casa, cada destino, pagina longa e bloco pesado do produto, a loja na
+  // coluna, a busca do trilho e o Inicio da camada 1 do celular sao pedacos
+  // proprios (plano de construcao 1.6), so na chegada a eles.
   "CardapioScreen-": "src/features/cardapio/CardapioScreen.tsx",
   "pt-BR.cardapio-": "src/i18n/locales/parts/pt-BR.cardapio.ts",
   "en-US.cardapio-": "src/i18n/locales/parts/en-US.cardapio.ts",
-  "ProdutoAberto-": "src/features/cardapio/pagina/ProdutoAberto.tsx",
-  "PhotoQuick-": "src/features/cardapio/places/hoje/PhotoQuick.tsx",
+  "ObjetoLoja-": "src/features/cardapio/casa/coluna/ObjetoLoja.tsx",
+  "PalcoInicio-": "src/features/cardapio/casa/areas/inicio/PalcoInicio.tsx",
+  "PalcoProdutos-": "src/features/cardapio/casa/areas/produtos/PalcoProdutos.tsx",
+  "PalcoSabores-": "src/features/cardapio/casa/areas/sabores/PalcoSabores.tsx",
+  "PalcoComplementos-":
+    "src/features/cardapio/casa/areas/complementos/PalcoComplementos.tsx",
+  "PalcoCategorias-":
+    "src/features/cardapio/casa/areas/categorias/PalcoCategorias.tsx",
+  "PalcoProducao-": "src/features/cardapio/casa/areas/producao/PalcoProducao.tsx",
+  "PalcoCanais-": "src/features/cardapio/casa/areas/canais/PalcoCanais.tsx",
+  "PaginaDoProduto-":
+    "src/features/cardapio/casa/areas/produto/PaginaDoProduto.tsx",
+  "PaginaOrdemDosProdutos-":
+    "src/features/cardapio/casa/areas/categorias/PaginaOrdemDosProdutos.tsx",
+  "PaginaDaConexao-":
+    "src/features/cardapio/casa/areas/canais/PaginaDaConexao.tsx",
+  "PaginaTrazerCardapio-":
+    "src/features/cardapio/casa/areas/trazer/PaginaTrazerCardapio.tsx",
+  "BlocoComplementosDoProduto-":
+    "src/features/cardapio/casa/areas/complementos/BlocoComplementosDoProduto.tsx",
+  "BlocoCanaisDoProduto-":
+    "src/features/cardapio/casa/areas/canais/BlocoCanaisDoProduto.tsx",
+  "BlocoCustoENota-": "src/features/cardapio/casa/areas/custo/BlocoCustoENota.tsx",
+  "BuscaDoCardapio-": "src/features/cardapio/casa/indice/BuscaDoCardapio.tsx",
+  "InicioNaCamadaUm-":
+    "src/features/cardapio/casa/areas/inicio/InicioNaCamadaUm.tsx",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";

@@ -3,18 +3,18 @@ import test from "node:test";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 /**
- * AS CONTAS DO CARDAPIO EM UMA PAGINA (27/11/2026), sem tela: o que cada
- * secao mostra, o que a busca acha (nome, descricao e SABOR), o resumo do
- * topo, a lista curta de sabores, a frase da regra do grupo, a ordem nova ao
- * subir ou descer um produto, e o contrario de uma mudanca de campo solto.
+ * AS CONTAS DE `pagina/modelo.ts` (27/11/2026), sem tela: o que cada secao
+ * mostra, o que a busca acha (nome, descricao e SABOR), o resumo, a lista
+ * curta de sabores, a frase da regra do grupo e a ordem nova ao subir ou
+ * descer um produto. A pagina unica saiu na troca (01/12/2026); o modelo
+ * ficou, e so ele e provado aqui (o desfazer de campo solto e provado em
+ * cardapio-historico.test.mjs e cardapio-casa-desfazer.test.mjs).
  */
 registerTsxHooks();
 
 const { FLAVORS_SHORT, NO_CATEGORY_KEY, flavorHitsOf, movedOrder, pageSections, ruleOf, shownFlavors, summaryOf } = await import(
   "../features/cardapio/pagina/modelo.ts"
 );
-const { labelOf } = await import("../features/cardapio/model/historico.ts");
-const { changeOfInverse, driftOf, inverseOf } = await import("../features/cardapio/model/inversas.ts");
 
 const pizzas = { id: "c1", name: "Pizzas", sortOrder: 1, isActive: true };
 const bebidas = { id: "c2", name: "Bebidas", sortOrder: 2, isActive: true };
@@ -120,20 +120,4 @@ test("subir ou descer troca com o vizinho VISIVEL e manda a categoria inteira (i
   assert.deepEqual(movedOrder(all, ["a", "b", "c"], "b", 1), ["a", "x", "c", "b"]);
   assert.equal(movedOrder(all, ["a", "b", "c"], "a", -1), null, "o primeiro nao sobe");
   assert.equal(movedOrder(all, ["a", "b", "c"], "c", 1), null, "o ultimo nao desce");
-});
-
-test("campo solto (nome, tempo, preco de antes): frase pronta, contrario por PATCH e recusa se mudou", () => {
-  const entry = {
-    kind: "field",
-    productName: "Suco",
-    before: { name: "Suco", compareAtCents: null },
-    after: { name: "Suco de Uva", compareAtCents: 1500 },
-    label: { key: "cardapio.pagina.history.name", params: { from: "Suco", to: "Suco de Uva" } },
-  };
-  assert.deepEqual(labelOf(entry, String), entry.label);
-  const inverse = inverseOf(entry);
-  assert.deepEqual(inverse, { route: "patch", body: { name: "Suco", compareAtCents: null } });
-  assert.deepEqual(changeOfInverse(inverse), { name: "Suco", compareAtCents: null });
-  assert.equal(driftOf(entry, { name: "Suco de Uva", compareAtCents: 1500 }), false);
-  assert.equal(driftOf(entry, { name: "Outro nome", compareAtCents: 1500 }), true, "alguem mudou o nome depois");
 });

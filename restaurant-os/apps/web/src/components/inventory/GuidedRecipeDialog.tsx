@@ -67,10 +67,17 @@ export function GuidedRecipeDialog({
   token,
   product,
   onClose,
+  trackSave,
 }: {
   token: string | null;
   product: { productId: string; name: string; channels: string[] };
   onClose: () => void;
+  /**
+   * Optional: wraps the save so the host screen knows it is running (the
+   * Cardapio seal says "Saving..." and its exit waits for it). Without it,
+   * the save runs as before.
+   */
+  trackSave?: <T>(work: () => Promise<T>) => Promise<T>;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -167,13 +174,16 @@ export function GuidedRecipeDialog({
   }
 
   const save = useMutation({
-    mutationFn: () =>
-      api.updateProductRecipe(token as string, product.productId, {
-        items: computed.map((item) => ({
-          ingredientId: item.ingredient.id,
-          quantity: item.parsed.base,
-        })),
-      }),
+    mutationFn: () => {
+      const work = () =>
+        api.updateProductRecipe(token as string, product.productId, {
+          items: computed.map((item) => ({
+            ingredientId: item.ingredient.id,
+            quantity: item.parsed.base,
+          })),
+        });
+      return trackSave ? trackSave(work) : work();
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["menu-stock-diagnosis"] });
       void queryClient.invalidateQueries({ queryKey: ["product-recipe"] });

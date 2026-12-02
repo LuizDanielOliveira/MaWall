@@ -2026,7 +2026,8 @@ const enUSIntegrations: IntegrationsResource = {
           help: "A product without a station falls into the default station of the branch. Pick one for all new products now — you can change it product by product later, in the menu.",
           noneTitle: "This branch has no production station registered",
           noneBody:
-            "The products will be created without production routing, and the iFood order will not show up in the kitchen. Register the stations in Settings and set each product's station in the menu.",
+            "The products will be created without production routing, and the iFood order will not show up in the kitchen. Register the stations in Menu › Production.",
+          openProduction: "Open Menu › Production",
         },
         permissionTitle: "You do not have permission to change the menu",
         permissionBody:

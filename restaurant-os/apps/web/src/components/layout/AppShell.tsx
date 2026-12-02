@@ -38,6 +38,7 @@ import {
 } from "../../lib/dashboard-route";
 import "../../features/shell/operations-shell-v2.css";
 import "../../features/shell/shell-motion.css";
+import { PAGE_ICON_REPLAY_EVENT } from "../../features/shell/page-icon-replay-event";
 import { useSurfacePresence } from "../../ui/use-surface-presence";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
@@ -773,6 +774,17 @@ export function AppShell({
     return () => window.cancelAnimationFrame(focusFrame);
   }, [activeItem.id, activeSection, recentsKey, t]);
 
+  // A placa do titulo toca o gesto do icone uma vez por montagem
+  // (shell-icon-motion.css). Uma tela pede de novo pelo evento de
+  // `features/shell/page-icon-replay.ts` (o Cardapio, quando a pagina do
+  // produto vira): a chave nova remonta so a placa, nunca o titulo.
+  const [pageIconPlay, setPageIconPlay] = useState(0);
+  useEffect(() => {
+    const replay = () => setPageIconPlay((count) => count + 1);
+    window.addEventListener(PAGE_ICON_REPLAY_EVENT, replay);
+    return () => window.removeEventListener(PAGE_ICON_REPLAY_EVENT, replay);
+  }, []);
+
   // Atalho global da busca (Ctrl/Cmd+K e "/").
   useEffect(() => {
     const openCommand = (event: KeyboardEvent) => {
@@ -829,6 +841,16 @@ export function AppShell({
          * — quem perde o atalho e a barra, que passou a ter dono local.
          */
         if (activeSection === "delivery") return;
+        /*
+         * O CARDAPIO NOVO TAMBEM FICA COM A BARRA (29/11/2026), mas so quando a
+         * casa dele esta montada (`data-cardapio-barra`): a tela de antes nao
+         * tem busca na barra e continua abrindo a paleta. O ouvinte da casa
+         * (`CardapioCasa.tsx`) foca a busca do destino, ou abre "Buscar no
+         * cardapio", no quadro seguinte (requestAnimationFrame, cancelado ao
+         * desmontar), FORA deste evento, como Rotas & Entregas. As duas
+         * metades estao presas em `cardapio-casa-rota.test.mjs`.
+         */
+        if (activeSection === "menu" && document.querySelector("[data-cardapio-barra]")) return;
         event.preventDefault();
         setModulesOpen(false);
         setFlyoutOpen(false);
@@ -2159,7 +2181,7 @@ export function AppShell({
               sobe uma vez (operations-shell-v2.css), sem laco nenhum. */}
           <div className="app-topbar-left" key={activeItem.id}>
             {activeItem.id !== "ai" && (
-              <span className="app-page-icon" aria-hidden="true">
+              <span className="app-page-icon" aria-hidden="true" key={pageIconPlay}>
                 {activeItem.icon}
               </span>
             )}

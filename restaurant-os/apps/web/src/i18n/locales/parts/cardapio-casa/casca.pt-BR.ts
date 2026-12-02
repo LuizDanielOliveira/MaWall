@@ -1,0 +1,80 @@
+// Ramo da CASCA do Cardapio "Prato": o trilho e o resumo, os blocos do
+// trilho, o lugar (voltar), a coluna da casa, a busca do trilho, as conexoes
+// e os estados que valem em toda a tela (conceito 4.11). Espalhado em
+// `cardapio.casa` por `../pt-BR.cardapio.ts`: nenhuma chave daqui pode ter o
+// nome de um ramo (inicio, trilho, coluna, produto...). Cada area tem o
+// proprio arquivo nesta pasta; o dono de cada ramo escreve so o dele.
+export default {
+  navegacao: "Partes do cardápio",
+  lojaPrincipal: "Loja principal",
+  todasAsMarcas: "Todas as marcas",
+  bloco: {
+    vende: "O que você vende",
+    sai: "Como sai",
+  },
+  selo: {
+    ok: "Tudo salvo",
+    okAs: "Tudo salvo · {{hora}}",
+    salvando: "Salvando…",
+    terminando: "Terminando de salvar…",
+    rascunho: "Alteração não salva",
+    falhou: "Não foi salvo · confira",
+    soLeitura: "Só leitura",
+  },
+  contador: {
+    problemas_one: "{{count}} para resolver",
+    problemas_other: "{{count}} para resolver",
+    fracao: "{{pronto}}/{{total}}",
+    prontos: "{{pronto}} de {{total}} prontos",
+    tudoPronto: "Tudo pronto",
+  },
+  cardapioDeAntes: "Cardápio de antes",
+  voltarAoCardapioDeAntes: "Voltar ao Cardápio de antes",
+  voltarPara: "‹ {{lugar}}",
+  voltarAoCardapio: "‹ Cardápio",
+  verComoOClienteVe: "Ver como o cliente vê",
+  fechar: "Fechar",
+  buscarNoCardapio: "Buscar no cardápio",
+  buscaMarcador: "Produto, sabor, opção, categoria, praça ou campo",
+  buscaVazia: "Nada com “{{termo}}” no cardápio.",
+  emOutrasTelas: "Em outras telas",
+  conexao: {
+    nome: "{{canal}} · {{loja}}",
+    canal: {
+      ifood: "iFood",
+      noventaENove: "99Food",
+    },
+  },
+  estado: {
+    falhou: "Não deu para carregar o cardápio. Confira a internet.",
+    tentarDeNovo: "Tentar de novo",
+    fonteFalhou: {
+      complementos: "Não deu para carregar os complementos.",
+    },
+    confirmandoConta: "Confirmando a conta e a filial…",
+    acessoRestrito: "Acesso restrito",
+    semVer: "Seu perfil não pode ver produtos e categorias.",
+    soLeitura: "Só leitura: seu perfil não muda o cardápio.",
+    semEstoque: "A ficha técnica aparece com acesso ao estoque.",
+    estoqueSoLeitura: "A ficha técnica muda com acesso ao estoque.",
+    semConfigFiscal: "Os códigos fiscais aparecem com acesso às configurações.",
+    semConfigCanais: "Os canais aparecem com acesso às configurações.",
+    fiscalSoLeitura: "Os códigos fiscais mudam com acesso às configurações.",
+    outraFilial: "Os códigos fiscais deste produto são da filial {{filial}}.",
+    canaisSoLeitura: "Publicar e preço do iFood mudam com acesso ao cardápio dos canais.",
+    confirmeQueEVoce: "Para publicar, confirme que é você.",
+    semMarcas: "As marcas mudam com acesso à filial.",
+    semPermissao: "Seu perfil não pode mudar isto.",
+    saidaComFalha_one: "{{count}} mudança não foi salva: {{lista}}.",
+    saidaComFalha_other: "{{count}} mudanças não foram salvas: {{lista}}.",
+    listaEMais_one: "{{a}}, {{b}} e mais {{count}}",
+    listaEMais_other: "{{a}}, {{b}} e mais {{count}}",
+    nomeEMais_one: "{{a}} e mais {{count}}",
+    nomeEMais_other: "{{a}} e mais {{count}}",
+    sairSemSalvar: "Sair sem salvar",
+    descartarPergunta: "Descartar as alterações que não foram salvas?",
+    continuarEditando: "Continuar editando",
+    descartar: "Descartar",
+    desfazerRecusado: "Não deu para desfazer: {{nome}} mudou depois. Confira e mude de novo.",
+  },
+} as const;

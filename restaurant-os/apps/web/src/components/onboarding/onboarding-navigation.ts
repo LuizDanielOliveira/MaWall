@@ -2,10 +2,13 @@ import type { OnboardingRun } from "../../lib/api";
 import { sectionAccessDecision, sectionAllowsAction, type SectionAccessContext } from "../../lib/section-access";
 import type { DashboardSection } from "../../lib/dashboard-route";
 
-export type OnboardingDestination = { section: DashboardSection; panel?: "users" | "financial"; action: string; readPermission?: string };
+// `search`: a busca do endereco que a tela de destino le ao montar. O Cardapio abre no Inicio: a mesma
+// busca de `buscaDoCardapio("inicio")` (lib/cardapio-entradas.ts), escrita aqui para o painel, que importa
+// este arquivo de forma estatica, nao levar mais um pedaco a toda rota (cardapio-entradas.test.mjs confere).
+export type OnboardingDestination = { section: DashboardSection; panel?: "users" | "financial"; action: string; readPermission?: string; search?: string };
 const destinations: Record<string, OnboardingDestination> = {
   branch_operations: { section: "floor", action: "floor-map-edit" },
-  catalog: { section: "menu", action: "product-manage" },
+  catalog: { section: "menu", action: "product-manage", search: "?area=inicio" },
   team_access: { section: "settings", panel: "users", action: "users-manage", readPermission: "user.view" },
   payments_setup: { section: "settings", panel: "financial", action: "settings-manage", readPermission: "settings.view" },
   pos_integration: { section: "integrations", action: "integration-configure" },
