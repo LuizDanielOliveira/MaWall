@@ -1,7 +1,7 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
   "substrateBytesUnit": "lf-normalized",
-  "substrateBytes": 394157,
+  "substrateBytes": 394742,
   "areas": {
     "legacy-css/admin.css": {
       "legacyVarRefs": 0,
@@ -95,6 +95,10 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "components/manager-approval": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
     "components/marketing": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
@@ -168,6 +172,10 @@
       "tsxHexLiterals": 0
     },
     "legacy-css/documents.print.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "features/cardapio": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },

@@ -335,6 +335,117 @@
   color: var(--ros-text-muted);
 }
 
+/* ---- Pedidos do turno ------------------------------------------------------ */
+
+.lsc-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.lsc-orders-line {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.lsc-channels {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.lsc-channel {
+  display: grid;
+  grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  font-size: 0.78rem;
+}
+
+.lsc-channel-name {
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.lsc-channel > strong {
+  min-width: 2ch;
+  color: var(--ros-text);
+  font-weight: 600;
+  text-align: right;
+}
+
+.lsc-bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  background: var(--ros-surface-soft);
+  border-radius: var(--ros-radius-pill, 999px);
+}
+
+/* A barra cresce do zero ate a fatia (transform inline) uma vez, ao abrir. */
+.lsc-bar-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ros-brand);
+  border-radius: var(--ros-radius-pill, 999px);
+  transform-origin: left center;
+  animation: lsc-bar-grow 420ms var(--ros-ease-spring, ease) 1;
+}
+
+@keyframes lsc-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.lsc-sales {
+  border-top: 1px dashed var(--ros-border);
+  padding-top: 6px;
+}
+
+.lsc-row-sub > span {
+  padding-left: 10px;
+  color: var(--ros-text-muted);
+}
+
+.lsc-reveal {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 2px 0 0 -10px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--ros-radius-sm, 0.75rem);
+  color: var(--ros-brand-strong);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lsc-reveal:hover {
+  background: var(--ros-surface-soft);
+}
+
+.lsc-reveal:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+@media (max-width: 900px) {
+  .lsc-reveal {
+    min-height: 44px;
+  }
+}
+
 /* ---- Ações ---------------------------------------------------------------- */
 
 .lsc-actions {
@@ -479,6 +590,7 @@
   .lsc-dot.is-wave,
   .lsc-chip[data-state="syncing"] .lsc-dot-wrap::before,
   .lsc-action .is-spinning,
+  .lsc-bar-fill,
   .lsc-popover {
     animation: none;
   }

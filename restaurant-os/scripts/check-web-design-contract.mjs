@@ -44,6 +44,9 @@ const visualCssFiles = [
   "apps/web/src/features/commerce/commerce-v2.css",
   // Tela de Tudo (07/11/2026): entra na lista no PR em que nasce, sem gradiente.
   "apps/web/src/features/tudo/tudo.css",
+  // A barra e os paineis da Tela de Tudo (27/11/2026): canais, esgotados e prazo.
+  "apps/web/src/features/tudo/tudo-bar.css",
+  "apps/web/src/features/tudo/tudo-panels.css",
   // Folha da Central de Pedidos (lazy, na rota). Entra na lista no mesmo PR em
   // que nasce: o gate roda sobre esta lista FIXA, nao por varredura, entao uma
   // area nova ficaria sem a proibicao de gradiente ate alguem lembrar dela.

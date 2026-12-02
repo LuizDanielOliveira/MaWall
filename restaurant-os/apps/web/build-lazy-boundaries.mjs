@@ -59,6 +59,9 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
   // da Tela de Tudo chega por import(), nunca no fecho estatico da rota.
   "pt-BR.tudoReady-": "src/i18n/locales/parts/pt-BR.tudoReady.ts",
   "en-US.tudoReady-": "src/i18n/locales/parts/en-US.tudoReady.ts",
+  // Os paineis da barra da Tela de Tudo (27/11/2026): canais, esgotados e
+  // prazo, com o texto deles, chegam no primeiro toque, por import().
+  "TudoPanels-": "src/features/tudo/TudoPanels.tsx",
   // Configuracoes > Producao > Pronto do pedido (15/11/2026): as notas, as 4
   // partes do celular, a cena e o texto delas chegam por import(), nunca no
   // fecho estatico da rota (que mora a poucos bytes do teto).

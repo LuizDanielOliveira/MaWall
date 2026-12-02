@@ -1,18 +1,76 @@
+import "./live-shift-locale";
+import { useQuery } from "@tanstack/react-query";
 import { Activity, DoorClosed, DoorOpen, RefreshCw, RotateCcw } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatElapsed, formatTime, formatTimeWithSeconds, minutesSince } from "../../ui/formatters";
+import { usePermissions } from "../../auth/permissions";
+import { useAuth } from "../../auth/use-auth";
+import { api, type ShiftSummary } from "../../lib/api";
+import { formatCurrency, formatElapsed, formatTime, formatTimeWithSeconds, minutesSince } from "../../ui/formatters";
 import type { LiveConnectionState } from "./LiveShiftChip";
+import { shiftAverageTicketCents, shiftChannelRows, shiftPaymentRows } from "./live-shift-resumo";
 
 /** Shift details are downloaded when the operator opens the chip. */
-export default function LiveShiftDetails({ hasOpenShift, shiftOpenedAt, openedByName, openRegistersCount, cashStatusLabel, connection, stateLabel, lastEventAt, transport, isDown, disconnectReason, syncBusy, handleSyncNow, closePopover, onViewActivity, onReconnect, canCloseShift, shiftKnown, onGoToCash }: {
+export default function LiveShiftDetails({ hasOpenShift, shiftOpenedAt, openedByName, openRegistersCount, cashStatusLabel, connection, stateLabel, lastEventAt, transport, isDown, disconnectReason, syncBusy, handleSyncNow, closePopover, onViewActivity, onReconnect, canCloseShift, shiftKnown, onGoToCash, token, canViewOrders, shiftSummary }: {
   hasOpenShift: boolean; shiftOpenedAt: string | null; openedByName: string | null;
   openRegistersCount: number; cashStatusLabel: string | null;
   connection: LiveConnectionState; stateLabel: string; lastEventAt: string | null;
   transport: string | null; isDown: boolean; disconnectReason: string | null; syncBusy: boolean;
   handleSyncNow: () => Promise<void>; closePopover: (restoreFocus: boolean) => void;
   onViewActivity: () => void; onReconnect: () => void; canCloseShift: boolean; shiftKnown: boolean; onGoToCash: () => void;
+  token?: string | null; canViewOrders?: boolean; shiftSummary?: ShiftSummary | null;
 }) {
   const { t } = useTranslation();
+  // O RESUMO SE SERVE SOZINHO. O chip que abre este painel mora no pedaco que
+  // toda rota baixa, e a de Configuracoes esta a centesimos do teto de bytes:
+  // por isso a sessao, a permissao de ver pedidos e os totais do turno sao
+  // lidos AQUI (este modulo so chega por import()), e o chip nao muda. As
+  // props ficam para quem quiser forcar um valor (os testes).
+  const auth = useAuth();
+  const { can } = usePermissions();
+  const sessionToken = token ?? auth.token;
+  const mayViewOrders = canViewOrders ?? can("order.view");
+  // Este componente desmonta quando o painel fecha: o valor volta escondido
+  // a cada abertura, sem guardar nada no navegador.
+  const [showValues, setShowValues] = useState(false);
+  const shiftOpen = hasOpenShift && Boolean(shiftOpenedAt);
+  // A mesma chave do chip (`["shift-current"]`): o retrato ja esta em cache e
+  // abrir o painel o renova, entao os numeros sao os de agora.
+  const shiftQuery = useQuery({
+    queryKey: ["shift-current"],
+    queryFn: () => api.shiftCurrent(sessionToken as string),
+    enabled: Boolean(sessionToken && shiftOpen && shiftSummary === undefined),
+    retry: false,
+  });
+  const summary = shiftSummary === undefined ? (shiftQuery.data ?? null) : shiftSummary;
+  const totals = shiftOpen ? (summary?.totals ?? null) : null;
+  // Pedidos por canal desde a abertura do turno. So busca com o painel aberto
+  // (este modulo e preguicoso) e com permissao de ver pedidos; falha omite as
+  // barras sem aviso.
+  const channelQuery = useQuery({
+    queryKey: ["orders", "summary", "shift", shiftOpenedAt],
+    queryFn: () => api.ordersSummary(sessionToken as string, { from: shiftOpenedAt as string }),
+    enabled: Boolean(sessionToken && mayViewOrders && shiftOpen),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const channelRows = mayViewOrders && shiftOpen && !channelQuery.isError
+    ? shiftChannelRows(channelQuery.data?.byOrigin)
+    : [];
+  const paymentRows = totals ? shiftPaymentRows(summary?.payments) : [];
+  const averageTicketCents = totals ? shiftAverageTicketCents(totals) : null;
+  const channelLabel = {
+    ifood: t("shiftSummary.channelIfood"),
+    publicLink: t("shiftSummary.channelPublicLink"),
+    internal: t("shiftSummary.channelInternal"),
+    ninetynine: t("shiftSummary.channelNinetynine"),
+  };
+  const paymentLabel = {
+    pix: t("shiftSummary.paymentPix"),
+    credit: t("shiftSummary.paymentCredit"),
+    debit: t("shiftSummary.paymentDebit"),
+    cash: t("shiftSummary.paymentCash"),
+  };
   return <>
           <section
             className="lsc-section"
@@ -69,6 +127,77 @@ export default function LiveShiftDetails({ hasOpenShift, shiftOpenedAt, openedBy
               </div>
             )}
           </section>
+
+          {totals && (
+            <section
+              className="lsc-section"
+              aria-label={t("shiftSummary.sectionOrders")}
+            >
+              <h3 className="lsc-kicker">
+                {t("shiftSummary.sectionOrders")}
+              </h3>
+              <p className="lsc-orders-line">
+                {t("shiftSummary.ordersLine", {
+                  orders: t("shiftSummary.ordersCount", { count: totals.ordersCount }),
+                  cancelled: t("shiftSummary.cancelledCount", { count: totals.cancelledOrdersCount }),
+                })}
+              </p>
+              {channelRows.length > 0 && (
+                <ul className="lsc-channels">
+                  {channelRows.map((row) => (
+                    <li key={row.key} className="lsc-channel">
+                      <span className="lsc-channel-name">{channelLabel[row.key]}</span>
+                      <span className="lsc-bar" aria-hidden="true">
+                        <span
+                          className="lsc-bar-fill"
+                          style={{ transform: `scaleX(${row.share})` }}
+                        />
+                      </span>
+                      <strong className="lsc-num">{row.count}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="lsc-rows lsc-sales">
+                <div className="lsc-row">
+                  <span>
+                    {t("shiftSummary.salesLabel")}
+                  </span>
+                  {showValues ? (
+                    <strong className="lsc-num">{formatCurrency(totals.salesCents)}</strong>
+                  ) : (
+                    <strong className="lsc-num" aria-label={t("shiftSummary.valuesHiddenAria")}>
+                      {t("shiftSummary.valuesHidden")}
+                    </strong>
+                  )}
+                </div>
+                {showValues && paymentRows.map((row) => (
+                  <div key={row.key} className="lsc-row lsc-row-sub">
+                    <span>{paymentLabel[row.key]}</span>
+                    <strong className="lsc-num">{formatCurrency(row.amountCents)}</strong>
+                  </div>
+                ))}
+                {showValues && averageTicketCents !== null && (
+                  <div className="lsc-row lsc-row-sub">
+                    <span>
+                      {t("shiftSummary.averageTicket")}
+                    </span>
+                    <strong className="lsc-num">{formatCurrency(averageTicketCents)}</strong>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="lsc-reveal"
+                  aria-pressed={showValues}
+                  onClick={() => setShowValues((value) => !value)}
+                >
+                  {showValues
+                    ? t("shiftSummary.hideValues")
+                    : t("shiftSummary.showValues")}
+                </button>
+              </div>
+            </section>
+          )}
 
           <section
             className="lsc-section"

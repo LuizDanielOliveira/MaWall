@@ -8,6 +8,7 @@ import {
   type ReadySnoozeResult,
   type ReadyUndoResult,
 } from "../../lib/api";
+import type { StoresOverview } from "../../lib/storefront-admin-api";
 
 /**
  * AS CHAMADAS QUE SO A TELA DE TUDO FAZ (07/11/2026), fora de `api.ts` de
@@ -111,6 +112,21 @@ export const tudoDeliveryApi = {
       token,
       method: "POST",
       body: trimmed && trimmed.length >= 3 ? { reason: trimmed.slice(0, 200) } : {},
+    });
+  },
+};
+
+/**
+ * OS CANAIS NA BARRA (27/11/2026): o retrato das lojas dos parceiros, o mesmo
+ * de Integracoes > Lojas (`storefrontAdminApi.storesOverview`). A chamada e
+ * repetida aqui, e so o TIPO vem de la: importar o modulo inteiro tiraria-o
+ * de dentro de Integracoes para um pedaco proprio, baixado em toda rota.
+ */
+export const tudoChannelsApi = {
+  overview(token: string, options: { signal?: AbortSignal } = {}) {
+    return apiFetch<StoresOverview>(`/v1/storefront/stores/overview`, {
+      token,
+      signal: options.signal,
     });
   },
 };
