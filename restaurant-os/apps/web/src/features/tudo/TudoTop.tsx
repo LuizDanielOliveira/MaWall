@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import type { TudoFeedback } from "./use-tudo-actions";
 import type { SelectionActions } from "./tudo-model";
+import type { ChannelPill, ChannelState } from "./tudo-channels";
+import type { ChannelRequest } from "./use-tudo-channels";
 import { clock, money } from "./tudo-view";
 import { TudoMenu, type TudoMenuItem } from "./TudoMenu";
 
@@ -26,6 +28,37 @@ import { TudoMenu, type TudoMenuItem } from "./TudoMenu";
  */
 
 export type StoreState = { paused: boolean; until: string | null } | null;
+
+export type TudoBarPanel = "channels" | "soldout" | "leadtime";
+
+/**
+ * As portas de pedido (loja online, iFood, 99Food) no botao da loja. `null`:
+ * quem nao pode ler o retrato das lojas fica com o botao de antes, so do link.
+ */
+export type TudoTopChannels = {
+  list: readonly ChannelState[];
+  pill: ChannelPill;
+  /** O pedido de pausa esperando os 5 s: o botao vira o Desfazer. */
+  pending: ChannelRequest | null;
+  failed: boolean;
+  onUndo: () => void;
+};
+
+/** O que o botao da loja escreve, por extenso e na barra estreita. */
+function pillTexts(
+  pill: ChannelPill,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): { long: string; short: string } {
+  if (pill.kind === "open") return { long: t("tudo.top.chanOpen"), short: t("tudo.top.chanOpenShort") };
+  if (pill.kind === "idle") return { long: t("tudo.top.chanIdle"), short: t("tudo.top.chanIdleShort") };
+  if (pill.kind === "allPaused") {
+    if (!pill.until) return { long: t("tudo.top.chanAll"), short: t("tudo.top.chanAllShort") };
+    const time = clock(pill.until);
+    return { long: t("tudo.top.chanAllUntil", { time }), short: t("tudo.top.chanAllUntilShort", { time }) };
+  }
+  if (pill.kind === "one") return { long: t(`tudo.top.chanOne.${pill.channel}`), short: t("tudo.top.chanOneShort") };
+  return { long: t("tudo.top.chanSome", { count: pill.count }), short: t("tudo.top.chanSomeShort", { count: pill.count }) };
+}
 
 export function TudoTop({
   store,
@@ -46,6 +79,12 @@ export function TudoTop({
   picking,
   onStartPicking,
   onPause,
+  channels = null,
+  panel = null,
+  onPanel,
+  onWarmPanels,
+  soldOut = null,
+  leadTime = null,
 }: {
   store: StoreState;
   storeBusy: boolean;
@@ -68,6 +107,16 @@ export function TudoTop({
   picking: boolean;
   onStartPicking: () => void;
   onPause: (minutes: number) => void;
+  channels?: TudoTopChannels | null;
+  /** O painel aberto (canais, esgotados ou prazo), para o `aria-expanded`. */
+  panel?: TudoBarPanel | null;
+  onPanel?: (name: TudoBarPanel, anchor: HTMLElement) => void;
+  /** O ponteiro chegou perto: o pedaco dos paineis ja pode vir. */
+  onWarmPanels?: () => void;
+  /** Produtos fora de venda agora. `null`: sem permissao, o numero nem aparece. */
+  soldOut?: number | null;
+  /** O prazo de ENTREGA que o cliente le na loja online, em minutos. */
+  leadTime?: { min: number; max: number } | null;
 }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -89,9 +138,63 @@ export function TudoTop({
         onSelect: () => onPause(minutes),
       }));
 
+  const pending = channels?.pending ?? null;
+  const pendingText = pending
+    ? t(pending.minutes === null ? "tudo.top.chanClosing" : "tudo.top.chanPausing")
+    : "";
+  const pill = channels ? pillTexts(channels.pill, t) : null;
+  const hasStats = soldOut !== null || leadTime !== null;
+
   return (
     <header className="tudo-top" data-picking={picking ? "" : undefined}>
-      {store ? (
+      {channels && pill ? (
+        <div className="tudo-store-wrap">
+          {/* Um botao so: aberto, ele abre o painel; na espera, ele e o Desfazer.
+              O foco que voltou do painel continua nele quando o texto troca. */}
+          <button
+            type="button"
+            className="tudo-store"
+            data-state={
+              pending ? "pending" : channels.pill.kind === "open" ? "open" : channels.pill.kind === "idle" ? "idle" : "paused"
+            }
+            aria-haspopup={pending ? undefined : "dialog"}
+            aria-expanded={pending ? undefined : panel === "channels"}
+            aria-label={pending ? t("tudo.top.chanUndoLabel", { action: pendingText }) : undefined}
+            onPointerEnter={onWarmPanels}
+            onFocus={onWarmPanels}
+            onClick={(event) => (pending ? channels.onUndo() : onPanel?.("channels", event.currentTarget))}
+          >
+            {pending ? (
+              <>
+                <span className="tudo-chan-doing">{pendingText}</span>
+                <span className="tudo-chan-undo">
+                  <Undo2 size={15} aria-hidden="true" />
+                  {t("tudo.top.chanUndo")}
+                </span>
+                <i className="tudo-chan-drain" aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                <i className="tudo-store-dot" aria-hidden="true" />
+                <span className="tudo-store-long">{pill.long}</span>
+                <span className="tudo-store-short">{pill.short}</span>
+                <span className="tudo-chan-logos" aria-hidden="true">
+                  {channels.list.map((channel) => (
+                    <i key={channel.key} className="tudo-chan-logo" data-ch={channel.key} data-s={channel.status}>
+                      {t(`tudo.top.chanMark.${channel.key}`)}
+                    </i>
+                  ))}
+                </span>
+              </>
+            )}
+          </button>
+          {channels.failed ? (
+            <span className="tudo-store-error" role="alert">
+              {t("tudo.top.storeFailed")}
+            </span>
+          ) : null}
+        </div>
+      ) : store ? (
         <div className="tudo-store-wrap">
           <button
             type="button"
@@ -164,6 +267,46 @@ export function TudoTop({
         {t("tudo.top.select")}
       </button>
       <span className="tudo-spacer" />
+      {hasStats ? (
+        <div className="tudo-stats">
+          {soldOut !== null ? (
+            <button
+              type="button"
+              className="tudo-statbtn"
+              aria-haspopup="dialog"
+              aria-expanded={panel === "soldout"}
+              onPointerEnter={onWarmPanels}
+              onFocus={onWarmPanels}
+              onClick={(event) => onPanel?.("soldout", event.currentTarget)}
+            >
+              <small>{t("tudo.top.soldOut")}</small>
+              <b key={soldOut} className="tudo-bump" data-tone={soldOut > 0 ? "warn" : undefined}>
+                {soldOut}
+              </b>
+            </button>
+          ) : null}
+          {leadTime ? (
+            <button
+              type="button"
+              className="tudo-statbtn"
+              aria-haspopup="dialog"
+              aria-expanded={panel === "leadtime"}
+              onPointerEnter={onWarmPanels}
+              onFocus={onWarmPanels}
+              onClick={(event) => onPanel?.("leadtime", event.currentTarget)}
+            >
+              <small>
+                <span className="tudo-stat-long">{t("tudo.top.leadTime")}</span>
+                <span className="tudo-stat-short">{t("tudo.top.leadTimeShort")}</span>
+              </small>
+              <b key={`${leadTime.min}-${leadTime.max}`} className="tudo-bump">
+                {t("tudo.top.leadTimeValue", leadTime)}
+              </b>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {hasStats && drawer ? <span className="tudo-statsep" aria-hidden="true" /> : null}
       {drawer ? (
         <div className="tudo-stat">
           <small>{t("tudo.top.drawer")}</small>

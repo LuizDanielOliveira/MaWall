@@ -1,0 +1,267 @@
+/*
+ * A BARRA DA TELA DE TUDO: CANAIS, ESGOTADOS E PRAZO (27/11/2026).
+ *
+ * O botao da loja passa a mostrar as tres portas de pedido (loja online, iFood
+ * e 99Food) e, durante os 5 s da espera, vira o Desfazer. Ao lado da gaveta
+ * entram dois numeros que abrem painel: Esgotados e Prazo de entrega. Tudo por
+ * token da casa, sem gradiente. Os paineis moram em `tudo-panels.css`, que so
+ * chega com o primeiro toque.
+ */
+
+/* ------------------------------ Canais --------------------------------- */
+
+.tudo-chan-logos {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--ros-border);
+}
+
+.tudo-chan-logo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-family: var(--ros-font-display);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.tudo-chan-logo[data-size="md"] {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: var(--ros-text-xs);
+}
+
+.tudo-chan-logo[data-ch="link"] {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.tudo-chan-logo[data-ch="ifood"] {
+  background: var(--ros-origin-ifood-bg);
+  color: var(--ros-origin-ifood-ink);
+}
+
+.tudo-chan-logo[data-ch="ninetynine"] {
+  background: var(--ros-origin-ninetynine-bg);
+  color: var(--ros-origin-ninetynine-ink);
+}
+
+/* O ponto de estado de cada porta: verde recebendo, ambar em pausa. */
+.tudo-chan-logo[data-s]::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ros-surface-soft);
+  border-radius: 50%;
+  background: var(--ros-success);
+}
+
+.tudo-chan-logo[data-s="paused"]::after {
+  background: var(--ros-warning);
+}
+
+.tudo-chan-logo[data-s="closed"]::after,
+.tudo-chan-logo[data-s="unknown"]::after {
+  background: var(--ros-text-muted);
+}
+
+/* Nenhum canal recebendo (fora do horario do parceiro, sem resposta): neutro. */
+.tudo-store[data-state="idle"] .tudo-store-dot {
+  background: var(--ros-text-muted);
+  box-shadow: none;
+}
+
+.tudo-store[data-state="paused"] .tudo-chan-logos {
+  border-left-color: currentColor;
+}
+
+.tudo-store[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong, var(--ros-border));
+}
+
+/* A espera de 5 s: o proprio botao e o Desfazer, e a barra de baixo esvazia. */
+.tudo-store[data-state="pending"] {
+  position: relative;
+  overflow: hidden;
+  gap: 10px;
+  padding: 0 8px 0 14px;
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.tudo-chan-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-weight: 700;
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.tudo-chan-drain {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--ros-brand);
+  transform-origin: 0 50%;
+  animation: tudo-chan-drain 5s linear both;
+}
+
+@keyframes tudo-chan-drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ------------------------- Esgotados e prazo --------------------------- */
+
+/* Fora do fluxo ate o celular: os dois botoes sao irmaos da gaveta. */
+.tudo-stats {
+  display: contents;
+}
+
+.tudo-statbtn {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: background-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tudo-statbtn:hover,
+.tudo-statbtn[aria-expanded="true"] {
+  background: var(--ros-surface-soft);
+}
+
+.tudo-statbtn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.tudo-statbtn small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tudo-statbtn b {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tudo-statbtn b[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+}
+
+.tudo-stat-short {
+  display: none;
+}
+
+.tudo-statsep {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin: 8px 0;
+  background: var(--ros-border);
+}
+
+/* ------------------------------ Larguras ------------------------------- */
+
+/* Notebook: os dois numeros apertam para a busca nao cortar o texto dela. */
+@media (max-width: 1400px) {
+  .tudo-statbtn {
+    padding: 4px 6px;
+  }
+}
+
+/* Tablet deitado: a barra nao comporta as marcas; elas ficam no painel. */
+@media (max-width: 1180px) {
+  .tudo-chan-logos,
+  .tudo-statsep {
+    display: none;
+  }
+
+  .tudo-stat-long {
+    display: none;
+  }
+
+  .tudo-stat-short {
+    display: inline;
+  }
+}
+
+/* Celular: Esgotados e Prazo viram duas pilulas, numa linha so deles. */
+@media (max-width: 900px) {
+  .tudo-stats {
+    order: 6;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .tudo-statbtn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--ros-border);
+    border-radius: var(--ros-radius-pill);
+    background: var(--ros-surface-soft);
+  }
+
+  .tudo-statbtn small {
+    color: var(--ros-text-soft);
+    font-size: var(--ros-text-sm);
+  }
+
+  .tudo-statbtn b {
+    font-size: var(--ros-text-md);
+  }
+
+  /* Na espera, no celular, o botao e so o Desfazer; a coluna Novos diz o resto. */
+  .tudo-chan-doing {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tudo-chan-drain {
+    animation: none;
+  }
+
+  .tudo-statbtn {
+    transition: none;
+  }
+}

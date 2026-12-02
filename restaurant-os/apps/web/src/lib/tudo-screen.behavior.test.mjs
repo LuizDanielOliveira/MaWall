@@ -1512,6 +1512,23 @@ const screenStubs = {
     useWakeAt() {},
   },
   "./use-tudo-actions": { useTudoActions: () => SCREEN_ACTIONS },
+  // Os canais na barra (27/11/2026): sem retrato das lojas, a barra fica como
+  // era; os paineis so chegam por import() e nao entram nesta montagem.
+  "./use-tudo-channels": {
+    useTudoChannels: () => ({
+      ready: true,
+      channels: [],
+      pill: { kind: "open" },
+      pending: null,
+      busy: new Set(),
+      issues: new Map(),
+      canManagePartners: false,
+      request() {},
+      undo() {},
+      reopen() {},
+    }),
+  },
+  "../../lib/retryable-lazy": { retryableLazyComponent: () => () => null },
   "./use-tudo-ready": {
     useTudoReady: (input) => {
       palco.readyInputs.push(input);

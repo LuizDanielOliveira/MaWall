@@ -190,6 +190,9 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     "BranchReadyExtras-",
     "pt-BR.settingsReady-",
     "en-US.settingsReady-",
+    // O mapa do ponto de saida (28/11/2026): chega por import() quando o
+    // passo do mapa abre dentro do painel, nunca na abertura da rota.
+    "AddressMiniMap-",
   ],
   // O modal "Novo pedido" (08/11/2026): as duas portas (Pedidos e a Tela de
   // Tudo) importam so a porta leve; o modal e o texto dele chegam no toque em
@@ -221,7 +224,7 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     "CommandPalette-",
   ],
   // O texto do pronto pelo tempo (15/11/2026): so por import().
-  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "pt-BR.tudoReady-", "en-US.tudoReady-"],
+  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "pt-BR.tudoReady-", "en-US.tudoReady-", "TudoPanels-"],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];

@@ -1,5 +1,6 @@
 import "./tudo-locale";
 import "./tudo.css";
+import "./tudo-bar.css";
 import {
   Suspense,
   useCallback,
@@ -12,7 +13,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { api, type Product } from "../../lib/api";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { channelOrdersQueryPolicy } from "../../lib/effective-feature-flags";
 import { DialogPresence } from "../../ui/dialog-presence";
@@ -38,6 +39,8 @@ import {
 } from "./use-tudo-data";
 import { useTudoActions, type BatchResult } from "./use-tudo-actions";
 import { useTudoReady } from "./use-tudo-ready";
+import { useTudoChannels } from "./use-tudo-channels";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { tudoReadyApi } from "./tudo-client";
 import { ensureTudoReadyLocale, tudoReadyLocaleLoaded } from "./tudo-ready-locale";
 import {
@@ -72,7 +75,7 @@ import {
   type ReadySheetSeq,
 } from "./TudoReady";
 import { TudoCouriers, TudoTables, type CourierAbilities, type CourierHandlers } from "./TudoSide";
-import { TudoSelectionBar, TudoTop } from "./TudoTop";
+import { TudoSelectionBar, TudoTop, type TudoBarPanel } from "./TudoTop";
 import {
   TudoDetailSheet,
   TudoHandOffSheet,
@@ -142,6 +145,12 @@ export type TudoAccess = {
   collect: boolean;
   /** Registrar pagamento em Contas (o "Receber" do balcao e da retirada). */
   receive: boolean;
+  /** Ler o retrato das lojas dos parceiros (`settings.view`): os canais na barra. */
+  channels: boolean;
+  /** Pausar e reabrir loja de parceiro (`settings.manage`). */
+  partners: boolean;
+  /** Tirar produto de venda e voltar (`product.manage`): os Esgotados. */
+  soldOut: boolean;
 };
 
 type SheetState =
@@ -199,6 +208,9 @@ function tudoAccess(context: SectionAccessContext): TudoAccess {
     deliver: can("delivery", "delivery-confirm"),
     collect: can("delivery", "delivery-confirm") && can("delivery", "delivery-return"),
     receive: can("billing", "bill-payment"),
+    channels: sees("integrations", "integration-readiness"),
+    partners: can("integrations", "integration-configure"),
+    soldOut: can("menu", "product-manage"),
   };
 }
 
@@ -217,6 +229,17 @@ const READY_CLOCK_MS = 5 * 60_000;
  * Configuracoes para um pedaco proprio, e cada pedaco novo e uma resposta a
  * mais em toda rota. `lib/tudo-model.test.mjs` reprova se as duas divergirem.
  */
+/*
+ * Os paineis da barra (canais, esgotados, prazo) so chegam com o primeiro
+ * toque -- ou quando o ponteiro chega perto do botao (`warmTudoPanels`).
+ */
+const loadTudoPanels = () => import("./TudoPanels");
+const TudoPanels = retryableLazyComponent(loadTudoPanels);
+const warmTudoPanels = () => {
+  void loadTudoPanels().catch(() => undefined);
+};
+const NO_PRODUCTS: readonly Product[] = [];
+
 const tudoOpeningHoursKey = (branchId: string | null) =>
   ["storefront-opening-hours", branchId] as const;
 
@@ -1008,6 +1031,59 @@ export function TudoScreen({
 
   const pause = hoursQuery.data?.pause ?? null;
   const pausedUntil = pause && Date.parse(pause.until) > now ? pause.until : null;
+  // Os canais na barra: a loja online (este link) mais as lojas dos parceiros.
+  const linkReady = hasStorefront && access.storefrontPause && Boolean(hoursQuery.data);
+  const channels = useTudoChannels({
+    token,
+    enabled: access.channels,
+    canManagePartners: access.partners,
+    hasStorefront: linkReady,
+    linkPausedUntil: pausedUntil,
+    nowMs: now,
+    pauseLink: actions.pauseStore,
+    errorText: actions.errorText,
+  });
+  const showChannels = access.channels && channels.ready && channels.channels.length > 0;
+  // O numero da barra: so os produtos fora de venda, nunca o cardapio inteiro.
+  const soldOutQuery = useQuery({
+    queryKey: ["products", "tudo", "unavailable"],
+    queryFn: () => api.products(token as string, { isActive: true, isAvailable: false }),
+    enabled: Boolean(token && access.soldOut),
+    refetchInterval: SLOW_POLL_MS,
+    refetchIntervalInBackground: false,
+  });
+  const unavailable = soldOutQuery.data ?? NO_PRODUCTS;
+  const config = storefrontQuery.data;
+  // O prazo que o cliente LE: o preparo mais o caminho da entrega.
+  const leadTime =
+    hasStorefront && access.pause && config
+      ? {
+          min: config.prepMinutesMin + config.deliveryExtraMinutes,
+          max: config.prepMinutesMax + config.deliveryExtraMinutes,
+        }
+      : null;
+  const [barPanel, setBarPanel] = useState<{ name: TudoBarPanel; anchor: HTMLElement } | null>(null);
+  // A dica da coluna Novos diz o que esta chegando: com os canais na barra, ela
+  // fala de todos eles; sem o retrato das lojas, so do link, como antes.
+  const novosHint = !showChannels
+    ? {
+        // O mesmo que `store?.paused`, que so e montado mais abaixo.
+        text: linkReady && pausedUntil ? t("tudo.columns.novosHintPaused") : t("tudo.columns.novosHint"),
+        warn: Boolean(linkReady && pausedUntil),
+      }
+    : channels.pending
+      ? { text: t("tudo.columns.novosHintPending"), warn: true }
+      : channels.pill.kind === "open"
+        ? { text: t("tudo.columns.novosHint"), warn: false }
+        : channels.pill.kind === "allPaused" || channels.pill.kind === "idle"
+          ? { text: t("tudo.columns.novosHintStopped"), warn: true }
+          : { text: t("tudo.columns.novosHintPartial"), warn: true };
+  const closePanel = useCallback((restoreFocus: boolean) => {
+    setBarPanel((current) => {
+      if (restoreFocus) current?.anchor.focus({ preventScroll: true });
+      return null;
+    });
+  }, []);
   const store =
     hasStorefront && access.storefrontPause && hoursQuery.data
       ? { paused: Boolean(pausedUntil), until: pausedUntil }
@@ -1046,8 +1122,8 @@ export function TudoScreen({
       id: "novos",
       cards: board.novos,
       title: t("tudo.columns.novos"),
-      hint: store?.paused ? t("tudo.columns.novosHintPaused") : t("tudo.columns.novosHint"),
-      hintTone: store?.paused ? "warn" : undefined,
+      hint: novosHint.text,
+      hintTone: novosHint.warn ? "warn" : undefined,
       empty: t("tudo.columns.novosEmpty"),
       partial: null,
     },
@@ -1503,8 +1579,30 @@ export function TudoScreen({
           canUndoDiscard={Boolean(held.discarded)}
           onUndoDiscard={() => held.undo()}
           picking={picking}
-          onStartPicking={() => setPicking(true)}
+          onStartPicking={() => {
+            // O painel aberto fecha de vez: ele nao volta sozinho ao sair do Selecionar.
+            setBarPanel(null);
+            setPicking(true);
+          }}
           onPause={(minutes) => void actions.pauseStore(minutes)}
+          channels={
+            showChannels
+              ? {
+                  list: channels.channels,
+                  pill: channels.pill,
+                  pending: channels.pending,
+                  // "Tente de novo" so quando tentar de novo adianta: a pausa de
+                  // outra origem (`foreign`) avisa na linha do canal, no painel.
+                  failed: [...channels.issues.values()].some((issue) => issue.kind !== "foreign"),
+                  onUndo: channels.undo,
+                }
+              : null
+          }
+          panel={barPanel?.name ?? null}
+          onPanel={(name, anchor) => setBarPanel((current) => (current?.name === name ? null : { name, anchor }))}
+          onWarmPanels={warmTudoPanels}
+          soldOut={access.soldOut && soldOutQuery.data ? unavailable.length : null}
+          leadTime={leadTime}
         />
       )}
 
@@ -1604,6 +1702,22 @@ export function TudoScreen({
       ) : null}
 
       <DialogPresence>{sheetNode}</DialogPresence>
+
+      {barPanel && token && !picking ? (
+        <Suspense fallback={null}>
+          <TudoPanels
+            name={barPanel.name}
+            anchor={barPanel.anchor}
+            onClose={closePanel}
+            token={token}
+            channels={channels}
+            canPauseLink={access.pause}
+            unavailable={unavailable}
+            config={config}
+            errorText={actions.errorText}
+          />
+        </Suspense>
+      ) : null}
 
       {heldAnchor && owner && access.create ? (
         <Suspense fallback={null}>

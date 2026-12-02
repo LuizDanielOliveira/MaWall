@@ -8,6 +8,10 @@ function fixture() {
     'react-i18next': { useTranslation: () => ({ t: (key, options) => options?.defaultValue ?? key }) },
     '@tanstack/react-query': { useQuery: ({ queryKey }) => queryKey[0] === 'shift-current' ? { isSuccess: true, data: { shift: { status: 'OPEN', openedAt: '2026-10-17T10:00:00Z', openedByUser: { name: 'Operador' } }, cashRegisters: [] } } : { isSuccess: true, data: null } },
     '../../lib/api': { api: {} },
+    // O texto do resumo do turno chega com o detalhe; aqui o t() devolve a chave.
+    './live-shift-locale': {},
+    '../../auth/permissions': { usePermissions: () => ({ can: () => false }) },
+    '../../auth/use-auth': { useAuth: () => ({ token: 'token' }) },
     '../../ui/formatters': { branchDateKey: () => '2026-10-17', currentBranchDateKey: () => '2026-10-17', formatTime: () => '10:00', formatMonthDay: () => '17/10', formatTimeWithSeconds: () => '10:00:01', minutesSince: () => 12, formatElapsed: () => '12min' },
   };
   const { LiveShiftChip } = loadComponent('components/layout/LiveShiftChip.tsx', {
