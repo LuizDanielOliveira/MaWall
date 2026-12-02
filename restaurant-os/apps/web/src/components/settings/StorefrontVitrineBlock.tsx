@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { api, type Category } from "../../lib/api";
-import { dashboardSectionPath } from "../../lib/dashboard-route";
+import { enderecoDoCardapio } from "../../lib/cardapio-entradas";
 import { formatCurrency } from "../../ui/formatters";
 import {
   StorefrontChoiceField,
@@ -671,7 +671,7 @@ function BuilderPart(props: VitrineProps) {
       {props.canViewCatalog ? (
         <a
           className="sfx-btn sfx-btn--primary sfx-self-start"
-          href={dashboardSectionPath("menu")}
+          href={enderecoDoCardapio("sabores")}
         >
           <ExternalLink size={16} aria-hidden="true" />
           {t("storefrontV5.builderGuideLink")}

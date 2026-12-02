@@ -366,9 +366,19 @@ const MARKETING_OCR_CHUNK = {
 // `circle-check` and `info` are the toast's icons (ToastProvider is mounted by
 // the shell): without the barrel they would split into two one-icon chunks
 // that every route downloads.
+// The React Query runtime that the entry already downloads (QueryClient,
+// caches, observers, `useQuery`, the provider and the suspense/error-boundary
+// helpers) lives here too (01/12/2026). Lazy consumers kept carving it into
+// small entry chunks: `QueryClientProvider-*` and `removable-*` before, and a
+// `suspense-*` chunk (query, queryObserver and five helpers) once the new
+// Cardapio's lazy pages started calling `useQueries`, one more response on
+// every `/app` route (Settings and Deliveries went over the 400 KiB route
+// budget). Every route already downloads all of it; grouped, it stops costing
+// three responses. Only modules of the entry's static closure are listed:
+// `useQueries`, `useInfiniteQuery` and `useMutation` stay lazy.
 const ENTRY_UI_CHUNK = {
   name: 'entry-ui',
-  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry|authorization-session|dashboard-route|section-access|viewport-gate)|realtime[\\/]operational-query-refresh|components[\\/]errors[\\/]SafeErrorBoundary)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle|circle-check|info))\.m?js$/,
+  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry|authorization-session|dashboard-route|section-access|viewport-gate)|realtime[\\/]operational-query-refresh|components[\\/]errors[\\/]SafeErrorBoundary)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle|circle-check|info))\.m?js$|[\\/]@tanstack[\\/](?:query-core[\\/]build[\\/]modern[\\/](?:query|queryObserver|infiniteQueryBehavior|timeoutManager|utils|environmentManager|subscribable|focusManager|notifyManager|onlineManager|retryer|removable|mutation|mutationCache|queryCache|queryClient)|react-query[\\/]build[\\/]modern[\\/](?:IsRestoringProvider|QueryErrorResetBoundary|errorBoundaryUtils|suspense|QueryClientProvider|useBaseQuery|useQuery))\.js$/,
   priority: 30,
   includeDependenciesRecursively: false,
 };

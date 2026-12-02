@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type Category, type KitchenStation, type ModifierGroup } from "../../../lib/api";
@@ -67,6 +67,16 @@ export function useCatalogActions({ token, canManage, history }: Input) {
       else delete next[key];
       return next;
     });
+  }, []);
+
+  /*
+   * Tira todas as falhas a vista. Uma falha so sai quando o mesmo item e
+   * campo grava de novo, ou por aqui: e para a casa chamar na troca de loja,
+   * no "Descartar" e no "Sair sem salvar" (conceito 4.11), senao o selo
+   * seguiria em "Nao foi salvo" e toda saida perguntaria de novo.
+   */
+  const clearErrors = useCallback(() => {
+    setErrors((current) => (Object.keys(current).length ? {} : current));
   }, []);
 
   const mark = useCallback((ids: readonly string[], on: boolean) => {
@@ -273,12 +283,22 @@ export function useCatalogActions({ token, canManage, history }: Input) {
     },
     [can, history, i18n.language, mark, patchCache, refresh, token],
   );
+  /* As chaves "entidade:id:campo" das recusas a vista: sem elas uma recusa de
+     categoria, grupo, opcao ou praca nao acende o "Nao foi salvo" do resumo. */
+  const errorKeys = useMemo<readonly string[]>(() => Object.keys(errors), [errors]);
 
   return {
     enabled: Boolean(token && canManage),
     isPending: (id: string) => pending.has(id),
+    /** Alguma gravacao de categoria, grupo ou opcao em andamento. */
+    saving: pending.size > 0,
+    /** Alguma gravacao recusada ainda a vista. */
+    hasErrors: errorKeys.length > 0,
+    /** As chaves "entidade:id:campo" das recusas a vista. */
+    errorKeys,
     errorOf: (entity: CatalogEntity, id: string, field: string) => errors[`${entity}:${id}:${field}`] ?? null,
     setError,
+    clearErrors,
     messageOf,
     undoNotice,
     patch,

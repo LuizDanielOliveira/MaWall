@@ -1,0 +1,1184 @@
+/*
+ * COMPLEMENTOS (conceito 4.5 e 5.2, na regua unica): o mestre de grupos e o
+ * detalhe (REGRA, OPCOES, PRODUTOS, CANAIS), "Novo grupo", a linha da opcao,
+ * o lote, o bloco Complementos do produto (os grupos que abrem no lugar,
+ * "Ligar um grupo", "Inteira ou meio a meio" com as travas, os sabores da
+ * pizza) e a camada do celular. Dono: P5.
+ * Todo seletor comeca por .cda-com- e nunca muda letra, entrelinha, altura
+ * ou raio das pecas cdk- e cdf- (so a largura e a grade delas). So tokens da
+ * casa (--ros-*) e as variaveis da regua (--cdk-*); nada de degrade, cor
+ * escrita, letra em pixel, texto cortado ou movimento sem fim. Letra so por
+ * token, nos papeis da regua (T, K, N, B, C, M, R); espaco so por
+ * --ros-space-*; todo controle com 44 de alvo (var(--cdk-alvo, 2.75rem));
+ * passar o mouse so com ponteiro fino.
+ * Os corpos dos blocos ocupam a grade inteira do bloco (`grid-column: 1 / -1`):
+ * a grade do kit abre colunas de 348 e o bloco aqui e um so.
+ */
+
+/* ---------- o palco: mestre de 380 e detalhe de 756 ---------- */
+
+.cda-com-palco {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.cda-com-palco--lado {
+  grid-template-columns: 23.75rem minmax(0, 1fr);
+  gap: var(--ros-space-4);
+}
+.cda-com-palco--um {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* O lado a lado so existe com o conteiner largo (acima de 1239, o limite de
+   casa-largura.ts) e com folga para o detalhe: o indice e a previa levam 632
+   do conteiner, e o detalhe fica com o conteiner menos 1078. De 1240 a 1339
+   ele teria de 162 a 261, menos que os segmentados da REGRA (ate 224) com
+   respiro; ali o mestre e o detalhe empilham (cada um rola no seu). Tambem
+   cobre o quadro em que a janela encolhe de uma vez (1920 para 768): a folha
+   ja mudou e a faixa da casa ainda nao. */
+@container cdk (max-width: 1339px) {
+  .cda-com-palco--lado {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A moldura do painel e 16, como a grade de Sabores e a folha de Produtos
+   (o 24 e da gaveta e da coluna da previa). */
+.cda-com-palco__mestre,
+.cda-com-palco__detalhe {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+.cda-com-palco__mestre {
+  padding: var(--ros-space-3);
+}
+.cda-com-palco__detalhe {
+  padding: 0 var(--ros-space-5) var(--ros-space-5);
+}
+.cda-com-estado {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--ros-space-3);
+  min-height: 0;
+  padding: var(--ros-space-8) var(--ros-space-4);
+  text-align: center;
+}
+
+/* ---------- as frases da area ---------- */
+
+.cda-com-nota {
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-muted);
+}
+/* Erro e aviso na regua unica: R 12/700 (o erro do campo da casa). */
+.cda-com-erro {
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-danger-strong);
+}
+/* A recusa com "Tentar de novo" ao lado (a chave do grupo). */
+.cda-com-erro--tentavel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--ros-space-2);
+}
+
+/* ---------- o mestre ---------- */
+
+.cda-com-mestre {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+  min-width: 0;
+}
+.cda-com-mestre__barra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+.cda-com-mestre__barra .cdf-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+}
+.cda-com-mestre__conta {
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.cda-com-mestre__repetidas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-1);
+}
+/* A lista dos grupos: mesma altura NO MESMO ESTADO (nao pela mais alta). Cada
+   fileira e automatica com piso de 72: o item sem problema fica em 72 (o nome
+   em 1 linha e o resumo em 1 ou 2: 19,6 + 2 x 16,8 = 53,2 dentro dos 54 do
+   miolo, 72 - 16 de padding - 2 de borda), ligado ou desligado; so o item com
+   o problema cresce, pela 3a linha (4 + 4 + 16,8 + 4 = 28,8 por linha de
+   problema). No item com problema o resumo reserva 2 linhas, entao o de
+   problema em 1 linha tem sempre 8 + 1 + 19,6 + 33,6 + 28,8 + 1 + 8 = 100 e o
+   de problema em 2 linhas, 116,8; dois itens com problema de 1 linha ficam
+   iguais entre si. O nome que quebra em 2 (acima de uns 241 de texto a 1920)
+   leva o item sem problema a 74 (resumo em 1) ou 90,8 (resumo em 2).
+   Vale igual na lista dos grupos comuns e na de LISTAS DE SABORES. */
+.cda-com-mestre__lista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(4.5rem, auto);
+  gap: var(--ros-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Item de lista que e linha (nao texto corrido): sem a medida de leitura que
+   a base poe em todo li (senao a linha para nos ~609 e nao chega a borda). */
+.cda-com-mestre__lista > li,
+.cda-com-escolha > li {
+  max-inline-size: none;
+}
+.cda-com-mestre__lista > li {
+  display: grid;
+  min-width: 0;
+}
+.cda-com-mestre__item {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--ros-space-3);
+  width: 100%;
+  min-height: 4.5rem;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.cda-com-mestre__item[aria-current="true"] {
+  border-color: var(--ros-text-muted);
+  background: var(--ros-surface-soft);
+}
+.cda-com-mestre__item:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.cda-com-mestre__item--problema {
+  box-shadow: inset 3px 0 0 var(--ros-warning);
+}
+/* A caixa de icone de 32 da casa: raio 8, icone de 16. */
+.cda-com-mestre__icone {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+}
+.cda-com-mestre__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.cda-com-mestre__nome {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+.cda-com-mestre__resumo {
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+}
+/* No item com problema o resumo reserva as 2 linhas, mesmo quando cabe em 1:
+   assim a altura desse item depende so do numero de linhas do problema, e
+   dois itens com problema de 1 linha ficam iguais (100) com qualquer resumo. */
+.cda-com-mestre__item--problema .cda-com-mestre__resumo {
+  min-block-size: 2lh;
+}
+.cda-com-mestre__item--desligado .cda-com-mestre__nome {
+  color: var(--ros-text-soft);
+}
+.cda-com-mestre__item--desligado .cda-com-mestre__resumo {
+  color: var(--ros-text-muted);
+}
+/* O problema que trava a venda e a 3a linha do item, depois do resumo: R
+   12/700 de aviso com o triangulo de 16 na caixa suave. So este item cresce
+   (a fileira e automatica, com piso de 72); os vizinhos sem problema ficam
+   em 72. */
+.cda-com-mestre__problema {
+  display: flex;
+  align-items: flex-start;
+  align-self: flex-start;
+  gap: var(--ros-space-2);
+  margin: var(--ros-space-1) 0 0;
+  padding: var(--ros-space-1) var(--ros-space-2);
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+.cda-com-mestre__problema > svg {
+  flex: none;
+}
+.cda-com-mestre__seta {
+  color: var(--ros-text-muted);
+}
+.cda-com-mestre__olho {
+  margin: var(--ros-space-2) 0 0;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+.cda-com-mestre__pe {
+  padding-block-start: var(--ros-space-2);
+  border-top: 1px solid var(--ros-border);
+}
+
+/* ---------- o detalhe ---------- */
+
+.cda-com-detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-5);
+  min-width: 0;
+  container: cda-com-detalhe / inline-size;
+}
+.cda-com-detalhe__cabeca {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  padding-block-start: var(--ros-space-4);
+}
+.cda-com-detalhe__voltas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-1) var(--ros-space-2);
+}
+.cda-com-detalhe__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-2) var(--ros-space-4);
+}
+.cda-com-detalhe__nome {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  letter-spacing: -0.015em;
+  color: var(--ros-text);
+  overflow-wrap: anywhere;
+}
+.cda-com-detalhe__chave {
+  display: inline-flex;
+  flex: none;
+}
+/* A leitura do estado (sem permissao de mudar) na letra da chave: B 14/700. */
+.cda-com-detalhe__estado {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  color: var(--ros-text-soft);
+}
+.cda-com-detalhe__estado--ligado {
+  color: var(--ros-success-strong);
+}
+.cda-com-detalhe__bloco {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* A frase corre como texto: o "ir" segue na mesma linha quando cabe (numa
+   caixa flexivel a frase que quebra empurraria o "ir" para uma terceira). */
+.cda-com-detalhe__muda {
+  display: block;
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-muted);
+}
+
+/* ---------- REGRA ---------- */
+
+.cda-com-regra {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+  min-width: 0;
+}
+.cda-com-regra__dupla {
+  display: grid;
+  grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ros-space-4);
+}
+.cda-com-regra__papel {
+  display: flex;
+}
+/* As caixas da REGRA chegam a borda do bloco (sem a medida de leitura da base). */
+.cda-com-regra__fixa {
+  margin: 0;
+  max-inline-size: none;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+}
+.cda-com-regra__campos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+}
+.cda-com-regra__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2) var(--ros-space-3);
+}
+.cda-com-regra__texto {
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text);
+}
+.cda-com-regra__nota {
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-muted);
+}
+.cda-com-regra__recusa {
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-danger-strong);
+}
+.cda-com-regra__leitura {
+  margin: 0;
+  max-inline-size: none;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+}
+
+/* ---------- OPCOES e a linha da opcao ---------- */
+
+.cda-com-opcoes,
+.cda-com-opcoes__sabores {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+.cda-com-opcoes__sabores {
+  align-items: flex-start;
+}
+.cda-com-opcoes__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+.cda-com-opcoes__selecionar {
+  margin-inline-start: auto;
+}
+.cda-com-opcoes__lista {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cda-com-opcao {
+  min-width: 0;
+  padding-inline-start: var(--ros-space-2);
+  border-bottom: 1px solid var(--ros-border);
+}
+.cda-com-opcao--aberta {
+  background: var(--ros-surface-soft);
+}
+/* A linha da opcao: secundaria de 52 (a miniatura de 44 + 4 + 4). */
+.cda-com-opcao__grade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-1) var(--ros-space-2);
+  min-width: 0;
+  min-height: var(--cdk-alvo-lg, 3.25rem);
+  padding-block: var(--ros-space-2);
+}
+.cda-com-opcao__marcar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--cdk-alvo, 2.75rem);
+  height: var(--cdk-alvo, 2.75rem);
+  cursor: pointer;
+}
+.cda-com-opcao__marcar input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ros-text);
+}
+.cda-com-opcao__mover {
+  display: inline-flex;
+  flex: none;
+}
+.cda-com-opcao__seta {
+  width: var(--cdk-alvo, 2.75rem);
+  padding-inline: 0;
+}
+/* A miniatura de 44 e, quando ela e botao e esta vazia, o "Por foto" ao lado
+   (regua 4.5: a miniatura nao tem selo). */
+.cda-com-opcao__foto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  flex: none;
+}
+.cda-com-opcao__porfoto {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cdk-alvo, 2.75rem);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+.cda-com-opcao__texto {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: 0;
+  min-width: 10rem;
+}
+/* O nome-botao de 44 sobre a linha do nome (N 14 x 1,4 = 19,6): a margem
+   negativa devolve 44 - 26 = 18 <= 19,6 (regua 4.1), e a 2a linha e texto. */
+.cda-com-opcao__nome {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--ros-space-1);
+  min-height: var(--cdk-alvo, 2.75rem);
+  margin-block: -0.8125rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  text-align: start;
+  cursor: pointer;
+}
+.cda-com-opcao__nome:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.cda-com-opcao__nome-texto {
+  overflow-wrap: anywhere;
+}
+/* O nome sem abrir (so leitura): a mesma letra do nome, sem alvo nem seta. */
+.cda-com-opcao__rotulo {
+  align-self: flex-start;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+/* Pausado e escolha, nao bloqueio: o risco de 2 px no nome e a foto a 55 %,
+   sem cor (a faixa ambar e so do que nao vende; conceito 4.0 e 4.2). */
+.cda-com-opcao--pausada .cda-com-opcao__nome-texto {
+  text-decoration-line: line-through;
+  text-decoration-thickness: 2px;
+  color: var(--ros-text-soft);
+}
+.cda-com-opcao--pausada .cda-com-opcao__foto {
+  opacity: 0.55;
+}
+.cda-com-opcao__seta-nome {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+.cda-com-opcao__descricao {
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+}
+.cda-com-opcao__erro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--ros-space-2);
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-danger-strong);
+}
+/* O "Tentar de novo" (44 de alvo) desce e sobe 14 por fora: na linha de erro
+   R 12 x 1,4 = 16,8, 44 - 28 = 16 <= 16,8, e a linha do erro nao cresce. */
+.cda-com-tentar {
+  margin-block: -0.875rem;
+}
+.cda-com-opcao__preco {
+  display: inline-flex;
+  flex: none;
+  width: 9rem;
+}
+.cda-com-opcao__vezes {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ros-space-1);
+}
+/* O passo do multiplicador com "1,60" inteiro (o compacto de 132 apertava o valor). */
+.cda-com-opcao__vezes .cdf-stepper--compacto {
+  inline-size: 9rem;
+}
+/* O prefixo ("x"): C 14/400 muted, sem mono (o mono e so do numero digitado). */
+.cda-com-opcao__sinal {
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+}
+.cda-com-opcao__venda {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+.cda-com-opcao__leitura {
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.cda-com-opcao__pergunta,
+.cda-com-opcao__resultado {
+  margin: 0;
+  max-inline-size: none;
+  padding-block-end: var(--ros-space-3);
+}
+.cda-com-opcao__aberta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ros-space-4);
+  padding: var(--ros-space-1) var(--ros-space-2) var(--ros-space-4) 0;
+}
+
+/* ---------- "+ Nova opcao" e a linha de criacao ---------- */
+
+.cda-com-nova {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-2);
+  width: 100%;
+  min-height: var(--cdk-alvo, 2.75rem);
+  margin-block-start: var(--ros-space-2);
+  padding: 0 var(--ros-space-4);
+  border: 1.5px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  cursor: pointer;
+}
+.cda-com-nova:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.cda-com-nova__nome {
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+.cda-com-nova__preco {
+  flex: none;
+  width: 9rem;
+}
+.cda-com-nova__erro {
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-danger-strong);
+}
+
+/* ---------- o lote de opcoes ---------- */
+
+.cda-com-lote {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+.cda-com-lote__preco {
+  flex: none;
+  width: 9rem;
+}
+.cda-com-lote__feito {
+  display: inline-flex;
+}
+
+/* ---------- PRODUTOS ---------- */
+
+.cda-com-produtos-ancora {
+  display: flex;
+  flex-direction: column;
+  scroll-margin-block-start: var(--ros-space-2);
+}
+.cda-com-produtos {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+.cda-com-produtos__lista {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* O produto do grupo: linha secundaria de 52 (a miniatura de 44 + 4 + 4). */
+.cda-com-produto {
+  max-inline-size: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-1) var(--ros-space-3);
+  min-height: var(--cdk-alvo-lg, 3.25rem);
+  padding-block: var(--ros-space-2);
+  border-bottom: 1px solid var(--ros-border);
+}
+/* O nome-botao de 44, como o da opcao: a margem negativa devolve 44 - 26 = 18
+   de altura na linha, e o nome em ate 3 linhas (58,8 - 26 = 32,8) cabe na
+   miniatura de 44. Assim um nome que quebra em 3 linhas (o detalhe estreito a
+   1538) nao deixa a linha dele mais alta que a das outras: mesma altura no
+   mesmo estado, sem cortar o nome. */
+.cda-com-produto__nome {
+  flex: 1 1 10rem;
+  min-width: 10rem;
+  min-height: var(--cdk-alvo, 2.75rem);
+  margin-block: -0.8125rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.cda-com-produto__nome:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+/* O botao de rotulo longo ("Ligar em outro produto", "Reenviar <grupo> ao
+   iFood", "Outro (adicional, borda, bebida...)") nunca passa da largura do
+   detalhe: o rotulo quebra entre palavras, em 2 linhas no alvo de 44. */
+.cda-com-produtos__ligar,
+.cda-com-canais__reenviar {
+  display: inline-flex;
+  max-inline-size: 100%;
+}
+.cda-com-produtos__ligar .ds-btn,
+.cda-com-canais__reenviar .ds-btn,
+.cda-com-regra__papel .ds-btn {
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+/* ---------- as listas dos paineis presos ---------- */
+
+.cda-com-escolha {
+  display: flex;
+  flex-direction: column;
+  max-block-size: 20rem;
+  margin: var(--ros-space-2) 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.cda-com-escolha__item {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  min-height: var(--cdk-alvo, 2.75rem);
+  padding-inline: var(--ros-space-2);
+  border-radius: var(--ros-radius-sm);
+  cursor: pointer;
+}
+.cda-com-escolha__item input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ros-text);
+}
+.cda-com-escolha__grupo {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  width: 100%;
+  min-height: var(--cdk-alvo-lg, 3.25rem);
+  padding: var(--ros-space-2) var(--ros-space-2);
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cda-com-escolha__grupo:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.cda-com-escolha__grupo--desligado {
+  opacity: 0.55;
+  cursor: default;
+}
+.cda-com-escolha__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.cda-com-escolha__nome {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+.cda-com-escolha__detalhe {
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+}
+.cda-com-escolha__nada {
+  padding: var(--ros-space-3) var(--ros-space-2);
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-muted);
+}
+
+/* ---------- CANAIS ---------- */
+
+.cda-com-canais {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+.cda-com-canais__resultado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+.cda-com-canais__feito {
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-success-strong);
+}
+/* Nada foi para a fila: nao e erro nem sucesso, e o que a rota respondeu. */
+.cda-com-canais__nada,
+.cda-com-canais__extra {
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+}
+.cda-com-canais__nenhuma {
+  color: var(--ros-text-muted);
+}
+
+/* ---------- "Novo grupo" ---------- */
+
+.cda-com-novo-lugar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  padding-block-start: var(--ros-space-4);
+}
+.cda-com-novo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+  min-width: 0;
+  padding-block-start: var(--ros-space-4);
+}
+.cda-com-novo-lugar .cda-com-novo {
+  padding-block-start: 0;
+}
+.cda-com-novo__titulo {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  letter-spacing: -0.015em;
+  color: var(--ros-text);
+}
+.cda-com-novo__nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ros-space-3);
+}
+.cda-com-novo__nome .cdf-field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+/* ---------- o bloco Complementos do produto ---------- */
+
+.cda-com-bloco {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ros-space-3);
+  min-width: 0;
+}
+.cda-com-bloco__grupos {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--ros-border);
+  list-style: none;
+}
+.cda-com-grupo {
+  max-inline-size: none;
+  border-bottom: 1px solid var(--ros-border);
+}
+.cda-com-grupo--aberto {
+  padding-inline: var(--ros-space-2);
+  border-radius: var(--ros-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--ros-text-muted);
+}
+/* O grupo ligado ao produto: linha secundaria de 52. */
+.cda-com-grupo__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-1) var(--ros-space-3);
+  min-height: var(--cdk-alvo-lg, 3.25rem);
+  padding-block: var(--ros-space-2);
+}
+.cda-com-grupo__mover {
+  display: inline-flex;
+  flex: none;
+}
+.cda-com-grupo__seta {
+  width: var(--cdk-alvo, 2.75rem);
+  padding-inline: 0;
+}
+.cda-com-grupo__texto {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 0;
+  min-width: 12rem;
+}
+/* O nome-botao tem a altura do proprio texto, e o alvo de 44 mora no
+   ::before (13 para cima e para baixo: 19,6 + 26 = 45,6). Com a margem
+   negativa de antes, o nome que quebra em 2 linhas (nome, regra e seta no
+   texto apertado: 768 a 808, 1208 a 1358, o celular) crescia para baixo
+   por cima do resumo. */
+.cda-com-grupo__nome {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0 var(--ros-space-2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cda-com-grupo__nome::before {
+  content: "";
+  position: absolute;
+  inset: -0.8125rem 0;
+}
+.cda-com-grupo__nome:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+.cda-com-grupo__nome-texto {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+/* A regra ao lado do nome do grupo: meta M 12/600 suave. */
+.cda-com-grupo__regra {
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+}
+.cda-com-grupo__seta-nome {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+.cda-com-grupo__resumo {
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+}
+.cda-com-grupo__aberto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  padding-block-end: var(--ros-space-4);
+}
+/* A frase a esquerda e o "ir" a direita (conceito 5.2); a frase que quebra
+   leva o "ir" para a linha de baixo, e ela mesma fica em 2 linhas. */
+.cda-com-grupo__muda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ros-space-1) var(--ros-space-3);
+}
+.cda-com-grupo__muda-frase {
+  flex: 1 1 18rem;
+  margin: 0;
+  max-inline-size: none;
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-text-muted);
+}
+.cda-com-ir {
+  display: inline-flex;
+  margin-inline-start: var(--ros-space-2);
+}
+.cda-com-bloco__ligar {
+  display: inline-flex;
+  align-self: flex-start;
+}
+.cda-com-bloco__meio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+}
+.cda-com-bloco__travas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cda-com-trava {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  color: var(--ros-warning-strong);
+}
+
+/* ---------- os sabores da pizza, de dentro dela ---------- */
+
+.cda-com-sabores {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+.cda-com-sabores__titulo {
+  margin: 0;
+  max-inline-size: none;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  letter-spacing: -0.015em;
+  color: var(--ros-text);
+}
+.cda-com-sabores__busca {
+  display: block;
+  max-inline-size: 22.5rem;
+}
+.cda-com-sabores__lista {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---------- o celular ---------- */
+
+.cda-com-celular {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+  min-width: 0;
+}
+.cda-com-celular__lider {
+  display: flex;
+}
+.cda-com-celular__lider .ds-btn {
+  width: 100%;
+}
+.cda-com-celular__vazio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+}
+/* "Nenhum grupo ainda.": o titulo do vazio da casa (regua 4.9), K: Space
+   16/700, -0,015em, na entrelinha do titulo (nao a 1,55 herdada). */
+.cda-com-celular__vazio-titulo {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  letter-spacing: -0.015em;
+}
+
+/* ---------- o detalhe estreito (1366 com a coluna aberta, celular) ---------- */
+
+@container cda-com-detalhe (max-width: 37.5rem) {
+  .cda-com-regra__dupla,
+  .cda-com-opcao__aberta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cda-com-opcao__venda {
+    margin-inline-start: 0;
+  }
+}
+
+/* ---------- passar o mouse (so com ponteiro fino) ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .cda-com-mestre__item:hover {
+    background: var(--ros-surface-soft);
+  }
+  .cda-com-nova:hover {
+    border-color: var(--ros-text-muted);
+    color: var(--ros-text);
+  }
+  .cda-com-escolha__item:hover,
+  .cda-com-escolha__grupo:hover {
+    background: var(--ros-surface-soft);
+  }
+  .cda-com-escolha__grupo--desligado:hover {
+    background: transparent;
+  }
+  .cda-com-opcao__nome:hover .cda-com-opcao__nome-texto,
+  .cda-com-grupo__nome:hover .cda-com-grupo__nome-texto,
+  .cda-com-produto__nome:hover,
+  .cda-com-opcao__porfoto:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* ---------- menos movimento e o modo leve ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cda-com-mestre__item {
+    transition: none;
+  }
+}
+html[data-ros-power="lite"] .cda-com-mestre__item {
+  transition: none;
+}

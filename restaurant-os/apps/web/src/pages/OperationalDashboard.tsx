@@ -767,6 +767,9 @@ export function OperationalDashboard() {
         replace?: boolean;
         settingsPanel?: "users" | "financial";
         handoffTarget?: HandoffDestination;
+        // A busca do endereco que a tela de destino le ao montar (o lugar do
+        // Cardapio, `lib/cardapio-entradas.ts`). Com "?" na frente.
+        search?: string;
       } = {},
     ) => {
       if (
@@ -783,9 +786,9 @@ export function OperationalDashboard() {
           ? dashboardSettingsPath(options.settingsPanel)
         : dashboardSectionPath(section);
       const proceed = () => {
-      if (window.location.pathname !== nextPath) {
+      if (window.location.pathname !== nextPath || (options.search && window.location.search !== options.search)) {
         const method = options.replace ? "replaceState" : "pushState";
-        window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
+        window.history[method]({ restaurantOsDashboard: true }, "", `${nextPath}${options.search ?? ""}`);
         // A trava de largura depende da secao (V3-UX10): abaixo de 768 px a
         // Central abre com zoom e Pedidos nao. O `pushState` nao avisa
         // ninguem; este evento faz o App reavaliar a trava.
@@ -2234,7 +2237,10 @@ export function OperationalDashboard() {
             canImport={sectionAllowsAction("marketing", "catalog-import", sectionAccessContext)}
             canViewResults={sectionAllowsQuery("marketing", "results", sectionAccessContext)}
             onRemoteStateChange={reportMarketingRemoteState}
-            onReviewMenu={visibleSections.includes("menu") ? () => setActiveSection("menu") : undefined}
+            /* Os importados chegam desligados: o Cardapio abre em Produtos, fora do cardapio, novos primeiro.
+               A busca e a de `buscaDoCardapio("importados")` (lib/cardapio-entradas.ts), escrita aqui para
+               o painel nao levar mais um pedaco a toda rota (cardapio-entradas.test.mjs confere). */
+            onReviewMenu={visibleSections.includes("menu") ? () => navigateDashboard("menu", { search: "?area=produtos&filtro=fora&ordem=novos" }) : undefined}
             onOpenSinapse={visibleSections.includes("ai") ? (prompt) => {
               sinapseDraft.current = createChatDraftHandoff(prompt, sinapseDraftScope.current, () => sinapseDraftScope.current);
               setActiveSection("ai");
@@ -2434,7 +2440,7 @@ export function OperationalDashboard() {
               const context = { scope: keepAliveIdentity, runId, stepKey, createdAt: Date.now() };
               setOnboardingReturn(context);
               try { sessionStorage.setItem(ONBOARDING_RETURN_KEY, JSON.stringify(context)); } catch { /* only this mounted session retains it */ }
-              navigateDashboard(destination.target.section, { settingsPanel: destination.target.panel });
+              navigateDashboard(destination.target.section, { settingsPanel: destination.target.panel, search: destination.target.search });
             }}
             canManage={sectionAllowsAction(
               "onboarding",

@@ -390,6 +390,7 @@ export default {
       categories_other: "{{count}} categories",
       categoriesNote:
         "To build the menu, choose the brand on each category, in the Menu screen.",
+      categoriesLink: "Open Menu › Categories",
     },
     campanhas: {
       count: "{{used}} of {{max}}",
@@ -499,11 +500,9 @@ export default {
       count_one: "{{count}} buildable product",
       count_other: "{{count}} buildable products",
       fromMenu: "The halves, photos and prices are the ones on your menu.",
-      step1: "In the Menu, create the option groups: Size, Halves and sides.",
-      step2:
-        "For each size, enter the surcharge on the base price and the flavor multiplier.",
-      step3:
-        "On the product, choose “Build half and half” and link the groups.",
+      step1: "In Menu › Flavors, set the price of each flavor in each size.",
+      step2: "On the pizza product, turn on 'Whole or half and half'.",
+      step3: "Crust and extras live in Menu › Add-ons.",
       footer: "Nothing to save here: it is a shortcut to the Menu.",
     },
     recebe: {

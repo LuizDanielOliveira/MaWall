@@ -1,0 +1,537 @@
+/*
+ * TRAZER CARDAPIO (conceito 4.2): o importador de foto, planilha ou texto em
+ * tres passos, como pagina do palco. Dono: P8.
+ * Todo seletor comeca por .cda-tra- e nunca muda letra, entrelinha, altura
+ * ou raio das pecas cdk- e cdf- (so a grade, a largura e o lugar delas). So
+ * tokens da casa e variaveis --cda-*; nada de degrade, cor escrita, letra em
+ * pixel, texto cortado ou movimento sem fim. A letra so pela regua unica (4
+ * tamanhos por token, pesos 400/600/700) e o espaco so por --ros-space-*. A
+ * cabeca e a cabeca unica da casa (a .cdk-ahead do kit: o voltar com o rotulo
+ * a vista e o titulo na faixa de 52, a frase como pergunta; cda-tra-cabeca e
+ * cda-tra-voltar ficam so como gancho). A folha cobre o palco com a moldura
+ * de 16: a faixa dos passos, o corpo que rola por dentro (a unica rolagem da
+ * pagina) e o rodape com o botao da vez (o unico dourado da vista). O passo
+ * da vez leva o numero em tinta invertida, nunca dourado. Foto e planilha
+ * moram em caixas tracejadas: falta, e da para por aqui agora. Passar o mouse
+ * so com ponteiro fino.
+ */
+
+.cda-tra-folha {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  overflow: hidden;
+  container: cda-tra / inline-size;
+}
+.cda-tra-folha--so-frase {
+  display: block;
+  padding: var(--ros-space-4);
+}
+
+/* ---------- a faixa dos tres passos ---------- */
+
+.cda-tra-passos {
+  display: flex;
+  gap: var(--ros-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  list-style: none;
+  border-bottom: 1px solid var(--ros-border);
+}
+.cda-tra-passos__item {
+  flex: 1 1 0;
+  min-width: 0;
+  max-inline-size: none;
+}
+.cda-tra-passos__ir {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  inline-size: 100%;
+  min-height: var(--cdk-alvo, 2.75rem);
+  padding: var(--ros-space-1) var(--ros-space-3);
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+  background: none;
+  color: var(--ros-text-muted);
+  font: inherit;
+  text-align: start;
+}
+.cda-tra-passos__ir--botao {
+  cursor: pointer;
+}
+.cda-tra-passos__ir--botao:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.cda-tra-passos__item.is-atual .cda-tra-passos__ir {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+.cda-tra-passos__item.is-feito .cda-tra-passos__ir {
+  color: var(--ros-text-soft);
+}
+/* O numero do passo no selo redondo de 24: Rn (mono 12/700 tabular). */
+.cda-tra-passos__numero {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+.cda-tra-passos__item.is-atual .cda-tra-passos__numero {
+  border-color: var(--ros-text);
+  background: var(--ros-text);
+  color: var(--ros-surface);
+}
+/* N: 14/700. O nome do passo quebra so entre palavras ("Cadastrar" /
+   "desligados"), nunca no meio de uma. */
+.cda-tra-passos__rotulo {
+  min-width: 0;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: normal;
+}
+
+/* ---------- o corpo, que rola por dentro ---------- */
+
+.cda-tra-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--ros-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* O titulo do passo e so do leitor de tela (o foco chega nele ao trocar de
+   passo); K, a letra de titulo de bloco da casa. */
+.cda-tra-passo-titulo {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  letter-spacing: -0.015em;
+}
+.cda-tra-avisos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  min-width: 0;
+}
+.cda-tra-nota,
+.cda-tra-ajuda {
+  margin: 0;
+  max-inline-size: none;
+  color: var(--ros-text-muted);
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+/* C: 14/400. */
+.cda-tra-nota {
+  font-size: var(--ros-text-sm);
+  font-weight: 400;
+}
+/* M: 12/600. */
+.cda-tra-ajuda {
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+.cda-tra-erro {
+  overflow-wrap: anywhere;
+}
+/* O olho (h3): R 12/700 em caixa alta, +0,04em; num titulo, a face e o espaco
+   de letra vao escritos (a regra global dos h1-h6 poria Space 720 e
+   -0,035em). */
+.cda-tra-olho {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-wrap: wrap;
+}
+
+/* ---------- passo 1, trazer ---------- */
+
+.cda-tra-trazer,
+.cda-tra-conferir,
+.cda-tra-cadastrar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+  min-width: 0;
+}
+.cda-tra-fontes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: var(--ros-space-3);
+  min-width: 0;
+}
+/* A caixa tracejada (peca dentro da folha: raio 12). */
+.cda-tra-fonte {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ros-space-2);
+  min-width: 0;
+  padding: var(--ros-space-4);
+  border: 1.5px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+.cda-tra-fonte--soltando {
+  border-color: var(--ros-text-muted);
+  background: var(--ros-canvas-soft);
+}
+.cda-tra-lendo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2) var(--ros-space-3);
+  min-width: 0;
+}
+.cda-tra-texto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ros-space-4);
+  min-width: 0;
+}
+.cda-tra-texto--com-foto {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+}
+.cda-tra-campo {
+  min-width: 0;
+}
+.cda-tra-fonte-texto {
+  min-block-size: 10rem;
+}
+.cda-tra-previa {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+.cda-tra-previa img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 24rem;
+  object-fit: contain;
+}
+
+/* ---------- passo 2, conferir os itens ---------- */
+
+.cda-tra-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ros-space-1) var(--ros-space-4);
+  min-width: 0;
+}
+.cda-tra-itens {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* O item conferido: peca dentro da folha (raio 12). */
+.cda-tra-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+  min-width: 0;
+  max-inline-size: none;
+  padding: var(--ros-space-2) var(--ros-space-4) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+}
+.cda-tra-item--fora {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-1) var(--ros-space-3);
+  padding: var(--ros-space-1) var(--ros-space-2) var(--ros-space-1) var(--ros-space-4);
+  background: var(--ros-surface-soft);
+}
+.cda-tra-item__cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-1) var(--ros-space-3);
+  min-width: 0;
+}
+/* Rn: a posicao do item fica no mono 12/700 tabular. */
+.cda-tra-item__numero {
+  flex: none;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  line-height: var(--ros-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+/* M: 12/600 suave. */
+.cda-tra-item__resumo {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+.cda-tra-item__campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--ros-space-3) var(--ros-space-4);
+  min-width: 0;
+}
+.cda-tra-campo--largo {
+  grid-column: 1 / -1;
+}
+.cda-tra-item__erros {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cda-tra-item__erros li {
+  max-inline-size: none;
+  overflow-wrap: anywhere;
+}
+/* A marca "Conferi" e a do passo 3: N 14/700 numa linha de 44. */
+.cda-tra-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-height: var(--cdk-alvo, 2.75rem);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  cursor: pointer;
+}
+.cda-tra-marca input {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  accent-color: var(--ros-text);
+  cursor: pointer;
+}
+.cda-tra-marca--conferi {
+  align-self: flex-start;
+}
+.cda-tra-escolha {
+  inline-size: 100%;
+}
+/* O campo de escolha: 44, raio 12, D 16/400 (controle de uma linha: 1,12). */
+.cda-tra-escolha__botao {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+  inline-size: 100%;
+  min-height: var(--cdk-alvo, 2.75rem);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-md);
+  font-weight: 400;
+  line-height: var(--ros-leading-heading);
+  text-align: start;
+  cursor: pointer;
+}
+.cda-tra-escolha__botao:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.cda-tra-escolha__botao--vazio {
+  color: var(--ros-text-muted);
+}
+.cda-tra-escolha__texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cda-tra-escolha__seta {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+
+/* ---------- passo 3, cadastrar desligados, e os recibos ---------- */
+
+.cda-tra-lista {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+/* A linha de lista: 44, ou 52 com a 2a linha (4 12). */
+.cda-tra-lista__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-1) var(--ros-space-3);
+  min-width: 0;
+  min-height: var(--cdk-alvo, 2.75rem);
+  max-inline-size: none;
+  padding: var(--ros-space-1) var(--ros-space-3);
+}
+/* O fio entre os itens e desenhado por dentro: todo item fica com a mesma altura. */
+.cda-tra-lista__item + .cda-tra-lista__item {
+  box-shadow: inset 0 1px 0 var(--ros-border);
+}
+/* N: 14/700. */
+.cda-tra-lista__nome {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: var(--cdk-leading-texto, 1.4);
+  overflow-wrap: anywhere;
+}
+/* M: 12/600 apagado, tabular. */
+.cda-tra-lista__detalhe {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cda-tra-recibo__tentar {
+  flex: none;
+}
+/* O retorno no lugar ("Cadastrados..."): M 12/600 de sucesso, com o visto de 16. */
+.cda-tra-feito {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0;
+  max-inline-size: none;
+  color: var(--ros-success-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  line-height: var(--cdk-leading-texto, 1.4);
+}
+.cda-tra-recibos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-2);
+  min-width: 0;
+  padding-block-start: var(--ros-space-3);
+  border-top: 1px solid var(--ros-border);
+}
+
+/* ---------- o rodape: o que falta e o botao da vez ---------- */
+
+.cda-tra-acao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ros-space-2) var(--ros-space-3);
+  min-width: 0;
+}
+.cda-tra-acao__falta {
+  text-align: end;
+}
+
+/* ---------- a folha estreita (1366 com o celular, folha, celular) ---------- */
+
+@container cda-tra (max-width: 40rem) {
+  .cda-tra-texto--com-foto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cda-tra-passos {
+    padding: var(--ros-space-2);
+    gap: var(--ros-space-1);
+  }
+  .cda-tra-passos__ir {
+    padding: var(--ros-space-1) var(--ros-space-2);
+  }
+}
+
+/* A folha de celular (360 a 390: 334 a 364 de folha). Com os tres nomes na
+   fileira, cada um ficaria com cerca de 55 de largura, menos que "desligados"
+   (cerca de 70 a 14/700): so o passo da vez mostra o nome, que ganha a
+   fileira (cerca de 170); os outros ficam no numero (o visto no feito), com
+   alvo de 44, e o nome vai so para o leitor de tela. Acima de 28rem de folha
+   os tres nomes cabem quebrando so entre palavras (de 26rem para baixo uma
+   palavra ja nao cabe: a margem cobre a letra que mede mais que a conta). */
+@container cda-tra (max-width: 28rem) {
+  .cda-tra-passos__item.is-outro {
+    flex: none;
+  }
+  .cda-tra-passos__item.is-outro .cda-tra-passos__ir {
+    position: relative;
+    justify-content: center;
+    min-inline-size: var(--cdk-alvo, 2.75rem);
+    padding-inline: var(--ros-space-1);
+  }
+  .cda-tra-passos__item.is-outro .cda-tra-passos__rotulo {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 0.0625rem;
+    block-size: 0.0625rem;
+    margin: -0.0625rem;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ---------- passar o mouse: so com ponteiro fino ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .cda-tra-passos__ir--botao:hover {
+    color: var(--ros-text);
+  }
+  .cda-tra-escolha__botao:hover {
+    border-color: var(--ros-text-muted);
+  }
+}

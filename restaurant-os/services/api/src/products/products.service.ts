@@ -994,9 +994,17 @@ export class ProductsService {
     // A POSIÇÃO NO ARRAY VIRA O NÚMERO. O cliente envia ordem, não números:
     // números vindos da tela seriam uma segunda fonte de verdade sobre a mesma
     // coisa, e bastaria um arrasto para as duas divergirem.
-    await this.prisma.$transaction(
-      dto.productIds.map((id, index) =>
-        this.prisma.product.updateMany({
+    //
+    // FORMA DE CALLBACK, E NÃO LOTE (29/11/2026). Toda mutação HTTP corre
+    // dentro da transação AMBIENTE da idempotência, e o proxy do
+    // `PrismaService` recusa `$transaction([...])` ali com
+    // `IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK`: era o 500 de
+    // `PUT /products/reorder` (o mesmo defeito de `optimizeCourierRoute`,
+    // DL-02). As escritas seguem em ordem, na mesma transação: ou a categoria
+    // toda muda, ou nada muda.
+    await this.prisma.$transaction(async (tx) => {
+      for (const [index, id] of dto.productIds.entries()) {
+        await tx.product.updateMany({
           where: {
             id,
             tenantId: user.tenantId,
@@ -1004,9 +1012,9 @@ export class ProductsService {
             categoryId,
           },
           data: { sortOrder: index },
-        }),
-      ),
-    );
+        });
+      }
+    });
 
     await this.auditLogService.create({
       tenantId: user.tenantId,

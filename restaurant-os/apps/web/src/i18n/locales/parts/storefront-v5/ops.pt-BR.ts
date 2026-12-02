@@ -390,6 +390,7 @@ export default {
       categories_other: "{{count}} categorias",
       categoriesNote:
         "Para montar o cardápio, escolha a marca em cada categoria, na tela de Cardápio.",
+      categoriesLink: "Abrir Cardápio › Categorias",
     },
     campanhas: {
       count: "{{used}} de {{max}}",
@@ -498,11 +499,9 @@ export default {
       count_one: "{{count}} produto montável",
       count_other: "{{count}} produtos montáveis",
       fromMenu: "As metades, fotos e preços são os do seu cardápio.",
-      step1:
-        "No Cardápio, crie os grupos de opções: Tamanho, Metades e acompanhamentos.",
-      step2:
-        "Em cada tamanho, informe o acréscimo ao preço-base e o multiplicador dos sabores.",
-      step3: "No produto, escolha “Montar meio a meio” e vincule os grupos.",
+      step1: "No Cardápio › Sabores, ponha o preço de cada sabor em cada tamanho.",
+      step2: "No produto da pizza, ligue 'Inteira ou meio a meio'.",
+      step3: "Borda e adicionais ficam em Cardápio › Complementos.",
       footer: "Nada para salvar aqui: é um atalho para o Cardápio.",
     },
     recebe: {

@@ -5,9 +5,19 @@ import { api, type Product } from "../../../lib/api";
 import { authenticationTransitionPending } from "../../../lib/authorization-session";
 import { i18nTranslate, operatorErrorMessage } from "../../../lib/operator-error";
 import { bulkProducts } from "../api/cardapio-client";
-import type { BulkAction, BulkItem, Change, HistoryEntry, HistoryStore } from "../model/historico";
+import type { BulkItem, Change, HistoryEntry, HistoryStore } from "../model/historico";
 import { driftOf } from "../model/inversas";
-import { bulkInverse, bulkItems, chunk, POOL_SIZE, runPool, splitForBulk, type ServerBulkAction } from "../model/lote";
+import {
+  bulkInverse,
+  bulkItems,
+  chunk,
+  POOL_SIZE,
+  runPool,
+  splitForBulk,
+  tempoDeLoteValido,
+  type LoteAcao,
+  type ServerBulkAction,
+} from "../model/lote";
 import { joinList } from "../model/texto";
 
 /*
@@ -17,8 +27,13 @@ import { joinList } from "../model/texto";
  * (`lock`); ao terminar, a tela rele o servidor. O retorno mora na propria
  * barra (sem toast): quem deu certo sai da selecao; quem ficou de fora ou
  * falhou continua marcado, com a frase do porque.
+ * A casa (Prato, 29/11) soma duas acoes de um produto por vez: "restore"
+ * (Por de volta, volta PAUSADO) e "prep" (o tempo de preparo de varios).
  * Comentario sem acento (catraca de i18n).
  */
+
+/** As acoes de um PATCH por produto (`runMany`). */
+export type ManyAction = "price" | "category" | "station" | "restore" | "prep";
 
 export type Line = { key: string; params?: Record<string, string | number>; tone: "ok" | "warn" | "bad" };
 export type BulkOutcome = { keepIds: string[]; lines: Line[] };
@@ -38,7 +53,7 @@ export function useBulkActions({ token, canManage, history, lock }: Input) {
   const lockedIds = useRef<readonly string[]>([]);
   const lockRef = useRef(lock);
   lockRef.current = lock;
-  const [busy, setBusy] = useState<BulkAction | "undo" | null>(null);
+  const [busy, setBusy] = useState<LoteAcao | "undo" | null>(null);
   const [undoNotice, setUndoNotice] = useState<{ id: number; key: string; params?: Record<string, string> } | null>(
     null,
   );
@@ -71,7 +86,7 @@ export function useBulkActions({ token, canManage, history, lock }: Input) {
   );
 
   const start = useCallback(
-    (what: BulkAction | "undo", ids: readonly string[]) => {
+    (what: LoteAcao | "undo", ids: readonly string[]) => {
       if (!token || !canManage || running.current || authenticationTransitionPending()) return false;
       running.current = true;
       setBusy(what);
@@ -89,8 +104,13 @@ export function useBulkActions({ token, canManage, history, lock }: Input) {
     lockedIds.current = [];
   }, []);
 
+  // O historico guarda a acao do lote para o Desfazer e para a frase (`labelOf`):
+  // "restore" e "prep" sao acoes de `BulkAction` em `model/historico.ts`. A
+  // entrada nova tambem resolve, em `useCardapioActions`, a falha a vista do
+  // mesmo produto no campo que o lote gravou (o preco do lote tira a falha de
+  // preco daquele produto).
   const record = useCallback(
-    (action: BulkAction, items: BulkItem[], target?: string) => {
+    (action: LoteAcao, items: BulkItem[], target?: string) => {
       if (!items.length) return;
       setUndoNotice(null);
       history.push({ kind: "bulk", productId: "", productName: "", before: {}, after: {}, bulk: { action, items, target } });
@@ -146,12 +166,17 @@ export function useBulkActions({ token, canManage, history, lock }: Input) {
     [finish, messageOf, names, patchCache, record, start, token],
   );
 
-  /** Reajuste, categoria e estacao: um PATCH por produto, 4 de cada vez. */
+  /**
+   * Reajuste, categoria, estacao, por de volta e tempo de preparo: um PATCH
+   * por produto, 4 de cada vez. "restore" nao precisa de valor (volta ao
+   * cardapio pausado) e so pega quem esta fora do cardapio; "prep" leva o
+   * tempo em minutos e `target` com o numero, para a frase ("20 min").
+   */
   const runMany = useCallback(
     async (
-      action: "price" | "category" | "station",
+      action: ManyAction,
       products: readonly Product[],
-      valueOf: (product: Product) => number | string | null,
+      valueOf: (product: Product) => number | string | null = () => null,
       target?: string,
     ): Promise<BulkOutcome | null> => {
       // Preco <= 0 nunca grava pelo reajuste (o dialogo ja trava; esta e a ultima porta).
@@ -161,6 +186,15 @@ export function useBulkActions({ token, canManage, history, lock }: Input) {
           return {
             keepIds: zeroed.map((product) => product.id),
             lines: [{ key: "cardapio.reajuste.zeroed", params: { count: zeroed.length, names: names(zeroed) }, tone: "bad" }],
+          };
+      }
+      // Tempo fora do passo (1 a 240 minutos, inteiro) tambem nunca grava em lote.
+      if (action === "prep") {
+        const outOfRange = products.filter((product) => !tempoDeLoteValido(valueOf(product)));
+        if (outOfRange.length)
+          return {
+            keepIds: outOfRange.map((product) => product.id),
+            lines: [{ key: "cardapio.bulk.prepRange", tone: "bad" }],
           };
       }
       if (!start(action, products.map((product) => product.id))) return null;

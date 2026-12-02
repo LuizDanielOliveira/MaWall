@@ -18,6 +18,8 @@ export function inverseOf(entry: HistoryEntry): Inverse {
   if (entry.kind === "price") return { route: "patch", body: { priceCents: entry.before.priceCents ?? 0 } };
   if (entry.kind === "description") return { route: "patch", body: { description: entry.before.description ?? null } };
   if (entry.kind === "image") return { route: "patch", body: { imageUrl: entry.before.imageUrl ?? null } };
+  // Campo solto (nome, tempo, preco de antes, categoria, estacao): volta o "antes" inteiro.
+  if (entry.kind === "field") return { route: "patch", body: { ...entry.before } };
   if (entry.kind === "builder") return { route: "patch", body: { builderKind: entry.before.builderKind ?? "NONE" } };
   // Voltar para fora do cardapio basta `isActive: false` (o servidor zera a
   // disponibilidade); voltar para dentro devolve a disponibilidade de antes.
@@ -33,7 +35,23 @@ export function driftOf(
     | Partial<
         Pick<
           Product,
-          "isActive" | "isAvailable" | "priceCents" | "categoryId" | "kitchenStationId" | "description" | "imageUrl" | "builderKind"
+          | "isActive"
+          | "isAvailable"
+          | "priceCents"
+          | "categoryId"
+          | "kitchenStationId"
+          | "description"
+          | "imageUrl"
+          | "builderKind"
+          | "name"
+          | "compareAtCents"
+          | "preparationTimeMinutes"
+          | "sku"
+          | "type"
+          | "tags"
+          | "costCents"
+          | "galleryImageUrls"
+          | "videoUrl"
         >
       >
     | null
@@ -43,6 +61,9 @@ export function driftOf(
   return (Object.keys(entry.after) as (keyof Change)[]).some((key) => {
     // Produto sem `builderKind` (servidor anterior) e um sabor so.
     const now = key === "builderKind" ? (current.builderKind ?? "NONE") : (current[key] ?? null);
+    // Lista: a galeria vale na ORDEM (a 1a foto e a capa); etiquetas, nao.
+    if (key === "galleryImageUrls") return !sameOrder(now, entry.after[key]);
+    if (Array.isArray(now) || Array.isArray(entry.after[key])) return !sameValue(now, entry.after[key]);
     return now !== (entry.after[key] ?? null);
   });
 }
@@ -54,6 +75,13 @@ export function catalogDriftOf(
 ): boolean {
   if (!current) return true;
   return Object.keys(item.after).some((key) => !sameValue(current[key], item.after[key]));
+}
+
+/** Duas listas iguais na mesma ordem (galeria: a ordem e o que a loja mostra). */
+function sameOrder(left: unknown, right: unknown): boolean {
+  const a = Array.isArray(left) ? left.map(String) : [];
+  const b = Array.isArray(right) ? right.map(String) : [];
+  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

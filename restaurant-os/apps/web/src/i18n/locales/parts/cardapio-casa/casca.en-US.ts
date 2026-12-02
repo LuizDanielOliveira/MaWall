@@ -1,0 +1,80 @@
+// Ramo da CASCA do Cardapio "Prato": o trilho e o resumo, os blocos do
+// trilho, o lugar (voltar), a coluna da casa, a busca do trilho, as conexoes
+// e os estados que valem em toda a tela (conceito 4.11). Espalhado em
+// `cardapio.casa` por `../en-US.cardapio.ts`: nenhuma chave daqui pode ter o
+// nome de um ramo (inicio, trilho, coluna, produto...). Cada area tem o
+// proprio arquivo nesta pasta; o dono de cada ramo escreve so o dele.
+export default {
+  navegacao: "Menu sections",
+  lojaPrincipal: "Main store",
+  todasAsMarcas: "All brands",
+  bloco: {
+    vende: "What you sell",
+    sai: "How it goes out",
+  },
+  selo: {
+    ok: "All saved",
+    okAs: "All saved · {{hora}}",
+    salvando: "Saving…",
+    terminando: "Finishing saving…",
+    rascunho: "Change not saved",
+    falhou: "Not saved · check it",
+    soLeitura: "Read only",
+  },
+  contador: {
+    problemas_one: "{{count}} to fix",
+    problemas_other: "{{count}} to fix",
+    fracao: "{{pronto}}/{{total}}",
+    prontos: "{{pronto}} of {{total}} ready",
+    tudoPronto: "All ready",
+  },
+  cardapioDeAntes: "Previous menu",
+  voltarAoCardapioDeAntes: "Back to the previous menu",
+  voltarPara: "‹ {{lugar}}",
+  voltarAoCardapio: "‹ Menu",
+  verComoOClienteVe: "See it as the customer does",
+  fechar: "Close",
+  buscarNoCardapio: "Search the menu",
+  buscaMarcador: "Product, flavor, option, category, station or field",
+  buscaVazia: "Nothing with “{{termo}}” on the menu.",
+  emOutrasTelas: "On other screens",
+  conexao: {
+    nome: "{{canal}} · {{loja}}",
+    canal: {
+      ifood: "iFood",
+      noventaENove: "99Food",
+    },
+  },
+  estado: {
+    falhou: "Could not load the menu. Check the internet.",
+    tentarDeNovo: "Try again",
+    fonteFalhou: {
+      complementos: "Could not load the add-ons.",
+    },
+    confirmandoConta: "Confirming the account and branch…",
+    acessoRestrito: "Restricted access",
+    semVer: "Your profile cannot see products and categories.",
+    soLeitura: "Read only: your profile does not change the menu.",
+    semEstoque: "The recipe appears with inventory access.",
+    estoqueSoLeitura: "The recipe changes with inventory access.",
+    semConfigFiscal: "Tax codes appear with settings access.",
+    semConfigCanais: "Channels appear with settings access.",
+    fiscalSoLeitura: "Tax codes change with settings access.",
+    outraFilial: "This product's tax codes belong to the {{filial}} branch.",
+    canaisSoLeitura: "Publishing and iFood prices change with access to the channel menus.",
+    confirmeQueEVoce: "To publish, confirm it is you.",
+    semMarcas: "Brands change with branch access.",
+    semPermissao: "Your profile cannot change this.",
+    saidaComFalha_one: "{{count}} change was not saved: {{lista}}.",
+    saidaComFalha_other: "{{count}} changes were not saved: {{lista}}.",
+    listaEMais_one: "{{a}}, {{b}} and {{count}} more",
+    listaEMais_other: "{{a}}, {{b}} and {{count}} more",
+    nomeEMais_one: "{{a}} and {{count}} more",
+    nomeEMais_other: "{{a}} and {{count}} more",
+    sairSemSalvar: "Leave without saving",
+    descartarPergunta: "Discard the changes that were not saved?",
+    continuarEditando: "Keep editing",
+    descartar: "Discard",
+    desfazerRecusado: "Could not undo: {{nome}} changed afterwards. Check it and change it again.",
+  },
+} as const;

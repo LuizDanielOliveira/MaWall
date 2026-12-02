@@ -1,7 +1,7 @@
 import { MAIN_STORE_ID, useBrandLens } from "../../../../lib/brand-lens";
 import { askBrandSwitch } from "../../../../lib/brand-switch-guard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Pencil, Plus, Store } from "lucide-react";
+import { ChevronRight, ExternalLink, Pencil, Plus, Store } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -9,6 +9,7 @@ import type {
   StorefrontBrandInput,
 } from "../../../../lib/api";
 import { ACCENT_PRESETS } from "../../../../design-system/v2/accent-runtime";
+import { enderecoDoCardapio } from "../../../../lib/cardapio-entradas";
 import { storefrontAdminApi as api } from "../../../../lib/storefront-admin-api";
 import { StoreMediaField } from "../../../../ui/components/StoreMediaField";
 import { useStorefrontCommand } from "../../storefront-admin-command";
@@ -549,6 +550,15 @@ export function MarcasPanel() {
             </ol>
             {addButton}
             <PanelNote>{t("storefrontV5.ops.marcas.categoriesNote")}</PanelNote>
+            {engine.canViewCatalog ? (
+              <a
+                className="sfx-linkbtn sfx-self-start"
+                href={enderecoDoCardapio("categorias")}
+              >
+                {t("storefrontV5.ops.marcas.categoriesLink")}
+                <ChevronRight size={14} aria-hidden="true" />
+              </a>
+            ) : null}
           </>
         ) : null}
       </div>

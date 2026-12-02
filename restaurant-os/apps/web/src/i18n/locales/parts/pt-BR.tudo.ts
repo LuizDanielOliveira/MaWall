@@ -588,6 +588,15 @@ const ptBRTudo = {
         notePlaceholder: "Ex.: deixou na portaria",
         go: "Confirmar entrega",
         done: "Entregue",
+        // Fechar sem o codigo da porta: so o aviso, sem motivo para digitar.
+        goWithoutCode: "Fechar sem o código",
+        codeWarnTitle: "O código da porta não foi conferido.",
+        codeWarnBody:
+          "O motoboy não confirmou o código com o cliente. Ao confirmar, a entrega fecha assim mesmo e fica registrada no seu nome.",
+        codeManager: "Só o dono ou o gerente fecha esta entrega sem o código.",
+        codeManagerRefused: "Ainda sem o código da porta: peça ao gerente para fechar.",
+        // Vai para a trilha da liberacao (autor e hora o servidor grava).
+        codeWaiveReason: "Fechada pela Tela de Tudo sem o código da porta (aviso confirmado).",
       },
       handOff: {
         title: "Entregar ao cliente",
