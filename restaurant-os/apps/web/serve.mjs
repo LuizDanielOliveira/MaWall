@@ -373,7 +373,19 @@ export function createSpaServer(distribution = DIST) {
             .end();
           return;
         }
-        file = resolve(distribution, "index.html");
+        // Documento irmao: `/dono` entrega `dono.html` (o app do dono, com
+        // o manifesto dele), como o `try_files {path} {path}.html` do
+        // `Caddyfile`. Qualquer outra rota segue no `index.html`.
+        const sibling = resolveRequestPath(
+          `${servedPathname}.html`,
+          distribution,
+        );
+        const siblingMetadata = sibling
+          ? await stat(sibling).catch(() => null)
+          : null;
+        file = siblingMetadata?.isFile()
+          ? sibling
+          : resolve(distribution, "index.html");
       }
 
       const extension = extname(file).toLowerCase();

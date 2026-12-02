@@ -1,0 +1,978 @@
+/*
+ * App do dono v2: AS PECAS (src/dono/ui). Prefixo `.dn-`.
+ *
+ * Desenho das superficies, botoes e folha herdado da v1 aprovada (owner-ui);
+ * o comportamento e novo. Regras que este arquivo cumpre:
+ *  - so tokens `--ros-*` para cor, tipo, raio e sombra (claro e escuro saem
+ *    das mesmas regras);
+ *  - todo alvo tocavel tem 3rem (48 px) ou mais;
+ *  - `:active` imediato: a transicao so existe na volta do toque;
+ *  - so `transform` e `opacity` em transicao;
+ *  - texto quebra em linha: nada de reticencias nem corte.
+ */
+
+/* ---------------------------------------------------------- icone */
+
+.dn-icon {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dn-icon--sm {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2.2;
+}
+
+.dn-icon--lg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* ------------------------------------------------------- spinner */
+
+.dn-spinner {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.dn-spinner__track {
+  opacity: 0.25;
+}
+
+.dn-spinner--on {
+  animation: dn-spin 800ms linear infinite;
+}
+
+/* ------------------------------------------------------ pressable */
+
+.dn-press {
+  position: relative;
+  min-width: 3rem;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform var(--dn-micro) var(--dn-out), opacity var(--dn-micro) var(--dn-out);
+}
+
+/* Entrada do toque imediata; so a volta anima (regra acima). */
+.dn-press:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  transform: scale(0.97);
+  transition: none;
+}
+
+.dn-press:disabled,
+.dn-press[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.dn-press[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* --------------------------------------------------------- botao */
+
+.dn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.625rem 1.125rem;
+  border-radius: 0.875rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.dn-btn--lg {
+  min-height: 3.5rem;
+  padding-inline: 1.25rem;
+  border-radius: 1rem;
+  font-size: 1rem;
+}
+
+.dn-btn--full {
+  display: flex;
+  width: 100%;
+}
+
+.dn-btn__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dn-btn--primary {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.dn-btn--danger {
+  background: var(--ros-danger-strong);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.dn-btn--soft {
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.dn-btn--ghost {
+  color: var(--ros-brand-strong);
+}
+
+.dn-btn--cover .dn-btn__label {
+  opacity: 0;
+}
+
+.dn-btn__spin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+/* ------------------------------------------------ botao de icone */
+
+.dn-iconbtn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  color: var(--ros-text-soft);
+}
+
+.dn-iconbtn--surface {
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+}
+
+.dn-badge {
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: 0.625rem;
+  background: var(--ros-brand-action);
+  box-shadow: 0 0 0 2px var(--ros-canvas);
+  color: var(--ros-on-brand);
+  font-family: var(--ros-font-ui);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dn-iconbtn__badge {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+}
+
+/* ------------------------------------------------- barra de abas */
+
+.dn-tabs {
+  flex: none;
+  padding: 0.375rem max(0.5rem, var(--sar)) calc(0.375rem + var(--sab)) max(0.5rem, var(--sal));
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+
+.dn-tabs__list {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--dn-tabs, 3), minmax(0, 1fr));
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+/* Fora do fluxo da grade: as abas ocupam as colunas na ordem. */
+.dn-tabs__ind {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(100% / var(--dn-tabs, 3));
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-soft);
+  transform: translateX(calc(var(--dn-tab-i, 0) * 100%));
+  transition: transform var(--dn-enter) var(--dn-out);
+}
+
+.dn-tab {
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0.25rem 0.25rem;
+  border-radius: var(--ros-radius-md);
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.dn-tab[aria-selected="true"] {
+  color: var(--ros-brand-strong);
+}
+
+.dn-tab__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.dn-tab__badge {
+  position: absolute;
+  top: -0.375rem;
+  left: 0.875rem;
+}
+
+.dn-tab__label {
+  overflow-wrap: anywhere;
+}
+
+/* ----------------------------------------------------------- tela */
+
+.dn-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dn-screen[hidden] {
+  display: none;
+}
+
+.dn-screen__scroll {
+  padding: 0.25rem max(1rem, var(--sar)) 1.25rem max(1rem, var(--sal));
+}
+
+/* ---------------------------------------------------------- folha */
+
+.dn-sheet-root {
+  position: fixed;
+  inset: var(--vv-top, 0px) 0 var(--kb, 0px) 0;
+  z-index: var(--ros-z-modal);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.dn-sheet-root[data-closing] {
+  pointer-events: none;
+}
+
+.dn-sheet__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--ros-overlay);
+  touch-action: none;
+}
+
+.dn-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 34rem;
+  max-height: calc(100% - var(--sat) - 0.75rem);
+  margin-inline: auto;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--ros-canvas-soft);
+  box-shadow: var(--ros-shadow-lg);
+  outline: none;
+}
+
+/* Fundo da folha continua abaixo dela quando o dedo puxa para cima. */
+.dn-sheet::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 4rem;
+  background: var(--ros-canvas-soft);
+}
+
+.dn-sheet--tall {
+  height: calc(100% - var(--sat) - 0.75rem);
+}
+
+.dn-sheet__head {
+  flex: none;
+  padding: 0.5rem max(0.5rem, var(--sar)) 0.25rem max(1rem, var(--sal));
+  cursor: grab;
+  touch-action: none;
+}
+
+.dn-sheet__grip {
+  display: block;
+  width: 2.5rem;
+  height: 0.25rem;
+  margin: 0 auto 0.25rem;
+  border-radius: 2px;
+  background: var(--ros-border-strong);
+}
+
+.dn-sheet__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3rem;
+  gap: 0.25rem;
+  align-items: start;
+}
+
+.dn-sheet__bar--back {
+  grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+  margin-left: -0.75rem;
+}
+
+.dn-sheet__titles {
+  min-width: 0;
+  padding-top: 0.625rem;
+}
+
+.dn-sheet__title {
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.dn-sheet__lead {
+  margin-top: 0.25rem;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.dn-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: none;
+}
+
+.dn-sheet__body::-webkit-scrollbar {
+  display: none;
+}
+
+.dn-sheet__page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.5rem max(1rem, var(--sar)) calc(1.25rem + var(--sab)) max(1rem, var(--sal));
+}
+
+.dn-sheet--foot .dn-sheet__page {
+  padding-bottom: 1rem;
+}
+
+.dn-sheet__foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem max(1rem, var(--sar)) calc(0.75rem + var(--sab)) max(1rem, var(--sal));
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+
+/* Teclado aberto: a barra de gestos fica atras dele. */
+.dn-sheet-root[data-kb] .dn-sheet__foot,
+.dn-sheet-root[data-kb]:not(:has(.dn-sheet__foot)) .dn-sheet__page {
+  padding-bottom: 0.75rem;
+}
+
+/* ---------------------------------------------------------- lista */
+
+.dn-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dn-list__title {
+  padding: 0.5rem 0 0.25rem;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.dn-list__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dn-list__note {
+  padding-top: 0.5rem;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.dn-row {
+  display: block;
+}
+
+.dn-row + .dn-row .dn-row__hit {
+  border-top: 1px solid var(--ros-border);
+}
+
+.dn-row__hit {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 0;
+  color: var(--ros-text);
+  text-align: left;
+}
+
+.dn-row--two .dn-row__hit {
+  min-height: 4rem;
+}
+
+.dn-row__lead {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--ros-text-soft);
+}
+
+.dn-row__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.dn-row__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.dn-row__detail {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.dn-row--warn .dn-row__detail {
+  color: var(--ros-warning-strong);
+}
+
+.dn-row--alert .dn-row__detail {
+  color: var(--ros-danger-strong);
+}
+
+.dn-row--muted .dn-row__title {
+  color: var(--ros-text-muted);
+}
+
+.dn-row__trail {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dn-row__chev {
+  color: var(--ros-text-muted);
+}
+
+/* Linha tocavel: o toque nao encolhe a linha inteira, so escurece. */
+.dn-row__hit.dn-press:active:not(:disabled) {
+  transform: none;
+  opacity: 0.6;
+}
+
+/* ---------------------------------------------------------- fichas */
+
+.dn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.dn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.875rem 0.5rem 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.dn-chip--on {
+  border-color: transparent;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+/* O aro fica sempre (a ficha nao muda de largura); o preenchimento e o
+   visto entram por escala. */
+.dn-chip__tick {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--ros-border-strong);
+  color: var(--ros-on-brand);
+}
+
+.dn-chip__tick::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  transform: scale(0);
+  transition: transform var(--dn-micro) var(--dn-out);
+}
+
+.dn-chip__tick .dn-icon {
+  position: relative;
+  opacity: 0;
+  transition: opacity var(--dn-micro) var(--dn-out);
+}
+
+.dn-chip--on .dn-chip__tick::before {
+  transform: none;
+}
+
+.dn-chip--on .dn-chip__tick .dn-icon {
+  opacity: 1;
+}
+
+.dn-chip__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dn-chip__detail {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ros-text-muted);
+}
+
+.dn-chip--on .dn-chip__detail {
+  color: var(--ros-brand-strong);
+}
+
+/* ----------------------------------------------------------- chave */
+
+.dn-switch {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 3.5rem;
+  height: 3rem;
+}
+
+.dn-switch__track {
+  position: relative;
+  width: 3.25rem;
+  height: 2rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-text-muted);
+}
+
+.dn-switch[aria-checked="true"] .dn-switch__track {
+  background: var(--ros-success);
+}
+
+.dn-switch__thumb {
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  transition: transform var(--dn-micro) var(--dn-out);
+}
+
+.dn-switch[aria-checked="true"] .dn-switch__thumb {
+  transform: translateX(1.25rem);
+}
+
+.dn-switch[aria-busy="true"] .dn-switch__track {
+  opacity: 0.7;
+}
+
+/* A chave nao encolhe no toque: a bolinha ja responde. */
+.dn-switch.dn-press:active {
+  transform: none;
+}
+
+/* ---------------------------------------------------------- faixa */
+
+.dn-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 3.5rem;
+  padding: 0 0.25rem 0 0;
+  border-radius: var(--ros-radius-md);
+}
+
+.dn-banner__main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0.625rem 0.5rem 0.625rem 0.875rem;
+  border-radius: var(--ros-radius-md);
+  text-align: left;
+}
+
+.dn-banner__text {
+  /* Frase em duas linhas divide por igual: nenhuma palavra sozinha na segunda. */
+  text-wrap: balance;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.dn-banner__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.dn-banner__action {
+  flex: none;
+}
+
+.dn-banner--ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.dn-banner--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.dn-banner--alert {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.dn-banner--info {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.dn-banner .dn-banner__action {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* --------------------------------------------------------- carimbo */
+
+.dn-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.dn-stamp--warn {
+  color: var(--ros-warning-strong);
+}
+
+.dn-stamp .dn-spinner {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* -------------------------------------------------------- esqueleto */
+
+.dn-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  visibility: hidden;
+}
+
+.dn-skel--shown {
+  visibility: visible;
+}
+
+.dn-skel--pulse {
+  animation: dn-pulse 1100ms var(--dn-out) infinite alternate;
+}
+
+.dn-skel__bone {
+  display: block;
+  max-width: 100%;
+  border-radius: 0.5rem;
+  background: var(--ros-border);
+}
+
+.dn-skel__bone--circle {
+  border-radius: 50%;
+}
+
+/* ---------------------------------------------------- vazio e erro */
+
+.dn-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 1.25rem 1rem;
+  text-align: center;
+}
+
+.dn-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.875rem;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.dn-empty__title {
+  max-width: 30ch;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.dn-empty__detail {
+  max-width: 32ch;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.dn-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.dn-error__text {
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.dn-error--inline {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 0;
+  text-align: left;
+}
+
+.dn-error--inline .dn-error__text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------- dinheiro */
+
+.dn-money {
+  position: relative;
+  display: inline-flex;
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dn-money__value,
+.dn-money__ghost {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.dn-money__stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.dn-money__ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.dn-money__symbol {
+  margin-right: 0.2em;
+  font-family: var(--ros-font-ui);
+  font-size: 0.45em;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ros-text-muted);
+}
+
+.dn-money__cents {
+  font-size: 0.6em;
+  letter-spacing: 0;
+}
+
+.dn-money--hero {
+  font-size: 2.75rem;
+}
+
+.dn-money--lg {
+  font-size: 1.75rem;
+}
+
+.dn-money--md {
+  font-size: 1.25rem;
+}
+
+.dn-money--sm {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.dn-money--sm .dn-money__symbol {
+  font-size: 0.8em;
+}
+
+.dn-money--sm .dn-money__cents {
+  font-size: 1em;
+}
+
+.dn-money--muted {
+  color: var(--ros-text-muted);
+}
+
+/* ------------------------------------------------------------ curva */
+
+.dn-spark {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.dn-spark__area {
+  fill: var(--ros-brand);
+  opacity: 0.14;
+}
+
+.dn-spark__line {
+  fill: none;
+  stroke: var(--ros-brand);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dn-spark__line--empty {
+  stroke: var(--ros-border-strong);
+  stroke-dasharray: 4 4;
+}
+
+.dn-spark__dot {
+  fill: var(--ros-brand);
+  stroke: var(--ros-canvas);
+  stroke-width: 2;
+}
+
+.dn-spark--muted .dn-spark__line,
+.dn-spark--muted .dn-spark__dot {
+  stroke: var(--ros-text-muted);
+}
+
+.dn-spark--muted .dn-spark__dot {
+  fill: var(--ros-text-muted);
+}
+
+.dn-spark--muted .dn-spark__area {
+  fill: var(--ros-text-muted);
+}

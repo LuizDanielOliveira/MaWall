@@ -3447,7 +3447,11 @@ export type ChannelsReport = {
        */
       reconciledOrders: number;
     } | null;
-    byChannel: Array<{ channel: OrderChannel; orders: number }>;
+    /**
+     * `revenueCents` chegou com o app do dono (20/11/2026): opcional porque o
+     * painel pode ser publicado antes do servidor que o devolve.
+     */
+    byChannel: Array<{ channel: OrderChannel; orders: number; revenueCents?: number }>;
     topProducts: Array<{
       productId: string;
       name: string;
@@ -3556,6 +3560,11 @@ export type ProductionReport = {
     toReadyExcludedCount: number;
     toDeliverSampleCount: number;
     toDeliverExcludedCount: number;
+    /**
+     * Comandas do periodo que passaram do limite de atraso da filial. Opcional:
+     * servidor anterior ao app do dono (20/11/2026) nao devolve.
+     */
+    lateTickets?: number;
   };
   /**
    * Pronto pelo tempo (R4-3): as comandas prontas no periodo, pela origem do

@@ -6,6 +6,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { precompressAssetsPlugin } from './build-precompress.mjs';
 import { lazyBoundaryOwnershipPlugin } from './build-lazy-boundaries.mjs';
+import { ownerDocumentPlugin } from './build-owner-document.mjs';
 import { webWorkboxPolicy } from './pwa-policy.mjs';
 import {
   WEB_PUBLIC_CONFIG_KEYS,
@@ -251,6 +252,11 @@ function buildIdentityPlugin(
   };
 }
 
+/** `dono.html`, a segunda entrada (app do dono): ver build-owner-document.mjs. */
+function isOwnerDocument(filename: string | undefined): boolean {
+  return /[\\/]dono\.html$/.test(filename ?? '');
+}
+
 /**
  * Preload do catalogo base pt-BR. main.tsx aguarda initI18n() antes do
  * primeiro render, entao o chunk do catalogo (~197kB) esta no caminho critico
@@ -268,6 +274,8 @@ function localeModulePreloadPlugin(): Plugin {
     name: 'html-locale-modulepreload',
     apply: 'build',
     transformIndexHtml(html, ctx) {
+      // O app do dono tem i18n proprio e nunca baixa o catalogo do painel.
+      if (isOwnerDocument(ctx.filename)) return html;
       const catalog = Object.keys(ctx.bundle ?? {}).find((fileName) =>
         /^assets\/pt-BR-[^/]+\.js$/.test(fileName),
       );
@@ -558,6 +566,10 @@ export default defineConfig(({ mode }) => {
       fontPreloadPlugin(),
       precompressAssetsPlugin(),
       lazyBoundaryOwnershipPlugin(fileURLToPath(new URL('.', import.meta.url))),
+      // `dono.html` e a segunda entrada (app do dono, `src/dono/entry.tsx`).
+      // Por ultimo: limpa e confere o documento ja escrito contra o
+      // `index.html` (mesma CSP, mesmo carimbo, sem o JS do painel).
+      ownerDocumentPlugin(),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {
@@ -592,6 +604,14 @@ export default defineConfig(({ mode }) => {
         // extends value undefined" before creating a canvas. Keep Rolldown's
         // initialization wrappers; chunk size alone cannot prove a working build.
         preserveEntrySignatures: 'allow-extension',
+        // Dois documentos, dois grafos: o painel (`index.html` -> main.tsx) e
+        // o app do dono (`dono.html` -> src/dono/entry.tsx). O nome da chave
+        // vira o nome do JS de entrada (`index-*`, `dono-*`), que os portoes
+        // de bytes e o `build-owner-document.mjs` leem.
+        input: {
+          index: fileURLToPath(new URL('./index.html', import.meta.url)),
+          dono: fileURLToPath(new URL('./dono.html', import.meta.url)),
+        },
         output: {
           strictExecutionOrder: true,
           // Entry-aware groups use '~' in their names. Keep the same split

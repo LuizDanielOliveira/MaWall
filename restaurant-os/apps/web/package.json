@@ -16,7 +16,7 @@
     "prebuild": "node ../../scripts/build-injected-deps.mjs @restaurant-os/money-core @restaurant-os/offline-sync",
     "build": "node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog && node scripts/copy-marketing-ocr-assets.mjs && tsc -b && vite build",
     "lint": "node ./scripts/lint-budget.mjs",
-    "test": "node --test --test-concurrency=2 ./src/lib/*.test.mjs",
+    "test": "node --test --test-concurrency=2 ./src/lib/*.test.mjs ./src/dono/ui/*.test.mjs",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
     "start": "node ./serve.mjs"

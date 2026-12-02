@@ -73,6 +73,7 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { MediaModule } from './media/media.module';
 import { FiscalModule } from './fiscal/fiscal.module';
 import { MarketingModule } from './marketing/marketing.module';
+import { OwnerModule } from './owner/owner.module';
 
 @Module({
   imports: [
@@ -159,6 +160,8 @@ import { MarketingModule } from './marketing/marketing.module';
     MediaModule,
     // Funil publico de signup (ONB-SELF-001): default-off, 404 desligado.
     SelfSignupModule,
+    // O servidor do app do dono (v2): `/owner/*`.
+    OwnerModule,
   ],
   providers: [
     // Somente controllers com boundary metadata. Caller incompatível é

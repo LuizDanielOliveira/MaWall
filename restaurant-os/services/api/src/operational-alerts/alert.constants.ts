@@ -161,6 +161,25 @@ export const CHANNEL_GRANT_EXPIRING = 'CHANNEL_GRANT_EXPIRING';
 export const CHANNEL_GRANT_EXPIRED = 'CHANNEL_GRANT_EXPIRED';
 
 /**
+ * LOJA FECHADA NO PARCEIRO NO HORARIO DE ABRIR (app do dono, S2, 20/11/2026).
+ *
+ * "iFood da Dom Vitorio fechou": a conexao esta viva (ACTIVE/DEGRADED), o
+ * parceiro diz que a loja esta FECHADA — ou PAUSADA por alguem fora do MaWall,
+ * no app do parceiro —, e pelo horario da filial (`decideStoreOpen`, o mesmo da
+ * loja publica) ela deveria estar vendendo. Nada disso produzia erro em lugar
+ * nenhum: o pedido simplesmente parava de chegar, e o dono descobria pelo
+ * movimento do dia. CRITICAL de proposito: e venda perdida agora, e o push do
+ * celular so sai para CRITICAL na politica padrao da filial.
+ *
+ * Um por CONEXAO (`entity` = `IntegrationConnection`), entao duas lojas da
+ * mesma marca sao dois alertas. Quem le o estado e o vigia registrado pelo
+ * `ChannelMerchantService` (`partner-store-watch.ts`); sem resposta do parceiro
+ * (`UNKNOWN`) o alerta nao abre nem fecha. Fecha sozinho quando a loja reabre,
+ * quando o horario acaba ou quando a pausa passa a ser nossa.
+ */
+export const PARTNER_STORE_CLOSED = 'PARTNER_STORE_CLOSED';
+
+/**
  * Comanda chegando e NENHUM navegador consumindo o feed de impressao.
  *
  * Quem imprime a comanda automatica e o navegador ligado na impressora — a
@@ -336,6 +355,10 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // visivel a todo usuario autenticado; a acao mora no console da plataforma.
   [CHANNEL_GRANT_EXPIRING]: 'SYSTEM',
   [CHANNEL_GRANT_EXPIRED]: 'SYSTEM',
+  // Loja fechada (ou pausada por fora) no parceiro no horario de abrir:
+  // 'SYSTEM' como os outros de canal — venda parando nao e assunto de um cargo
+  // so, e quem pode reabrir (dono, gerente) precisa ver de qualquer tela.
+  [PARTNER_STORE_CLOSED]: 'SYSTEM',
   // Pressao de comandos ambiguos e 'SYSTEM' pela mesma razao dos de canal: o
   // teto e da CONTA, nao de um cargo. E quando ele fecha, quem descobre e o
   // caixa — entao o aviso nao pode ficar visivel so para quem cuida de

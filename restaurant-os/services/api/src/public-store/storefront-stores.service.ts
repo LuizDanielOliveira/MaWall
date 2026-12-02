@@ -95,6 +95,24 @@ export type StoreCard = {
   grant: { state: StoreGrantState; daysLeft: number; expiresAt: string | null };
 };
 
+/**
+ * A marca da filial como a lente e o app do dono a desenham, com ou sem loja
+ * no parceiro (o cartao e por CONEXAO; marca sem conexao so aparece aqui).
+ * Logo, capa e cor saem crus, como em `GET /v1/storefront/brands`. A pausa sai
+ * so quando VALE agora: vencida vira nula, com o motivo junto.
+ */
+export type StoreBrand = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  accentColor: string | null;
+  /** Desligada vem marcada, nao some: a tela mostra "fora do ar". */
+  isActive: boolean;
+  publicPausedUntil: string | null;
+  publicPauseReason: string | null;
+};
+
 type GrantRow = {
   connectionId: string;
   expiresAt: Date;
@@ -144,16 +162,28 @@ export class StorefrontStoresService {
       }),
       this.prisma.branchSettings.findFirst({
         where: { tenantId: scope.tenantId, branchId: scope.branchId },
-        select: { publicStorePausedUntil: true, mainStorePausedUntil: true },
+        select: {
+          publicStorePausedUntil: true,
+          mainStorePausedUntil: true,
+          mainStorePauseReason: true,
+        },
       }),
+      // A MESMA consulta de sempre, so com mais colunas: as marcas saem tambem
+      // em `brands`, para quem so tem `settings.view` (a rota de marcas pede
+      // `branch.manage`). A ordem e a de `GET /v1/storefront/brands`.
       this.prisma.brand.findMany({
         where: { tenantId: scope.tenantId, branchId: scope.branchId },
         select: {
           id: true,
           name: true,
+          logoUrl: true,
+          coverUrl: true,
+          accentColor: true,
           isActive: true,
           publicPausedUntil: true,
+          publicPauseReason: true,
         },
+        orderBy: [{ createdAt: 'asc' }],
       }),
       this.prisma.integrationConnection.findMany({
         where: {
@@ -402,6 +432,16 @@ export class StorefrontStoresService {
           0,
         ),
       },
+      brands: lensBrands(brands, query.brandId).map((brand) =>
+        storeBrandOf(brand, now),
+      ),
+      // A pausa SO da loja principal (o link sem marca), viva agora; a da
+      // filial inteira continua em `branchPausedUntil`.
+      mainStore: livePause(
+        settings?.mainStorePausedUntil ?? null,
+        settings?.mainStorePauseReason ?? null,
+        now,
+      ),
     };
   }
 
@@ -417,6 +457,9 @@ export class StorefrontStoresService {
   async pauseAll(user: JwtPayload, dto: StoresPauseDto) {
     const scope = this.scope(user);
     const publicStore = dto.publicStore !== false;
+    // `partner: false` e so o link: nenhuma loja do parceiro e pausada nem
+    // despausada (nem a das marcas, nem as conexoes sem marca).
+    const partner = dto.partner !== false;
     // `target: 'main'` e so a loja principal: link dela + conexoes sem marca.
     const brands =
       dto.target === 'main'
@@ -442,7 +485,7 @@ export class StorefrontStoresService {
         const outcome = await this.brands.pauseBrand(user, brand.id, {
           minutes: dto.minutes,
           reason: dto.reason,
-          partner: true,
+          partner,
           publicStore,
         });
         results.push({
@@ -462,11 +505,9 @@ export class StorefrontStoresService {
         });
       }
     }
-    const main = await this.brands.pauseMainStorePartners(
-      user,
-      dto.minutes,
-      dto.reason,
-    );
+    const main = partner
+      ? await this.brands.pauseMainStorePartners(user, dto.minutes, dto.reason)
+      : [];
     const mainPausedUntil = publicStore
       ? await this.pauseMainStore(user, scope, dto.minutes, dto.reason)
       : null;
@@ -480,6 +521,7 @@ export class StorefrontStoresService {
     return {
       minutes: dto.minutes,
       publicStore,
+      partner,
       target: dto.target ?? 'all',
       stores: results,
     };
@@ -726,6 +768,59 @@ export class StorefrontStoresService {
 function brandFilter(brandId?: string) {
   if (!brandId) return {};
   return brandId === 'none' ? { brandId: null } : { brandId };
+}
+
+type BrandRow = {
+  id: string;
+  name: string;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+  accentColor?: string | null;
+  isActive: boolean;
+  publicPausedUntil?: Date | null;
+  publicPauseReason?: string | null;
+};
+
+/**
+ * A mesma lente das conexoes, aplicada as marcas JA lidas (nada de consulta
+ * nova): uuid e so aquela marca; `none` e a loja principal, que nao e marca,
+ * entao nenhuma; vazio, todas, inclusive as desligadas.
+ */
+function lensBrands<T extends { id: string }>(rows: T[], brandId?: string) {
+  if (!brandId) return rows;
+  if (brandId === 'none') return [];
+  return rows.filter((row) => row.id === brandId);
+}
+
+function storeBrandOf(brand: BrandRow, now: Date): StoreBrand {
+  const pause = livePause(
+    brand.publicPausedUntil ?? null,
+    brand.publicPauseReason ?? null,
+    now,
+  );
+  return {
+    id: brand.id,
+    name: brand.name,
+    logoUrl: brand.logoUrl ?? null,
+    coverUrl: brand.coverUrl ?? null,
+    accentColor: brand.accentColor ?? null,
+    isActive: brand.isActive,
+    publicPausedUntil: pause.pausedUntil,
+    publicPauseReason: pause.pauseReason,
+  };
+}
+
+/**
+ * A pausa como vale AGORA: a coluna guarda o fim mesmo depois de vencer (a
+ * pausa expira sozinha, ninguem limpa), entao vencida sai nula, e o motivo
+ * velho some junto para a tela nunca dizer "pausada: lotados" de ontem.
+ */
+function livePause(until: Date | null, reason: string | null, now: Date) {
+  const live = futureOrNull(until, now);
+  return {
+    pausedUntil: live?.toISOString() ?? null,
+    pauseReason: live ? reason : null,
+  };
 }
 
 /** Avaliacao sem `publishedAt` (o schema permite) conta pela data em que chegou. */

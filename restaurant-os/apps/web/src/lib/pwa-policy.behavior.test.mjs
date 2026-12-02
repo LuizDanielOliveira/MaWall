@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HEAVY_STUDIO_CHUNK, STUDIO_ENTRY } from '../../../../scripts/check-salon-studio-bundle.mjs';
-import { LOGIN_MOTION_ASSET, MARKETING_OCR_ASSET, OFFLINE_SHELL_URL, SINAPSE_MASCOT_ASSET, offlineShellManifest, webWorkboxPolicy, withoutLoginMotion, withoutMarketingOcr, withoutOptionalStudio, withoutSinapseMascot } from '../../pwa-policy.mjs';
+import { LOGIN_MOTION_ASSET, MARKETING_OCR_ASSET, OFFLINE_SHELL_URL, OWNER_DOCUMENT_PATH, OWNER_OFFLINE_SHELL_URL, SINAPSE_MASCOT_ASSET, offlineShellManifest, webWorkboxPolicy, withoutLoginMotion, withoutMarketingOcr, withoutOptionalStudio, withoutSinapseMascot } from '../../pwa-policy.mjs';
 
-const [navigation, code, fonts] = webWorkboxPolicy.runtimeCaching;
+const [navigation, code, fonts, ownerNavigation] = webWorkboxPolicy.runtimeCaching;
 
 test('the whole immutable route graph survives including unvisited lazy routes', () => {
   const entries = ['index.html', 'assets/WaiterApp-a.js', 'assets/ReportsCenter-a.js', 'assets/lazy-locale-a.js', 'assets/route-a.css']
@@ -106,7 +106,7 @@ test('the explicit OCR download stays lazy while marketing routes and review cod
   assert.equal(entries.length, kept.length + runtime.length, 'do not mutate the build manifest');
   // The model, WASM and worker under /ocr are deliberately outside these
   // globs. Expanding precache media requires reviewing this contract too.
-  assert.deepEqual(webWorkboxPolicy.globPatterns, ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}']);
+  assert.deepEqual(webWorkboxPolicy.globPatterns, ['index.html', 'dono.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}']);
 });
 
 test('only same-origin document navigation has an offline shell, never API or sockets', () => {
@@ -163,4 +163,34 @@ test('an old controller can serve the waiting release exact hash without opening
   opened.length = 0;
   assert.equal(await lookup({ request: requested, cachedResponse: expected }), expected);
   assert.deepEqual(opened, [], 'a cache hit needs no global lookup');
+});
+
+test('the owner app navigates by network and falls back offline to ITS shell, never the panel', async () => {
+  const match = (route, path, mode = 'navigate', sameOrigin = true) => route.urlPattern({
+    url: new URL(path, 'https://app.test'), request: { mode }, sameOrigin,
+  });
+  for (const path of ['/dono', '/dono.html']) {
+    assert.equal(match(ownerNavigation, path), true, path);
+    assert.equal(match(navigation, path), false, `the panel route must not answer ${path}`);
+  }
+  // Query string is the owner app's router; it never changes the document.
+  assert.equal(match(ownerNavigation, '/dono?aba=lojas&folha=pausa'), true);
+  for (const path of ['/', '/donos', '/dono/cardapio', '/app/reports', '/waiter', '/api/owner/home']) {
+    assert.equal(match(ownerNavigation, path), false, path);
+  }
+  assert.equal(match(ownerNavigation, '/dono', 'cors'), false);
+  assert.equal(match(ownerNavigation, '/dono', 'navigate', false), false);
+  assert.equal(ownerNavigation.handler, 'NetworkOnly');
+  assert.equal(ownerNavigation.options.fetchOptions.cache, 'no-store');
+  assert.equal(ownerNavigation.options.precacheFallback.fallbackURL, OWNER_OFFLINE_SHELL_URL);
+  // Workbox serializes urlPattern by source: the literal must be the exported one.
+  assert.ok(ownerNavigation.urlPattern.toString().includes(OWNER_DOCUMENT_PATH.source));
+  assert.ok(navigation.urlPattern.toString().includes(OWNER_DOCUMENT_PATH.source));
+  assert.ok(!/OWNER_DOCUMENT_PATH/.test(ownerNavigation.urlPattern.toString() + navigation.urlPattern.toString()));
+  const accept = ownerNavigation.options.plugins[0].fetchDidSucceed;
+  await assert.rejects(accept({ response: new Response('down', { status: 503 }) }), /NAVIGATION_DOCUMENT_UNAVAILABLE/);
+
+  const entries = ['index.html', 'dono.html', 'assets/dono-a.js'].map(url => ({ url, revision: url.endsWith('.html') ? 'h' : null, size: 1 }));
+  assert.deepEqual(offlineShellManifest(entries).manifest.map(entry => entry.url), [OFFLINE_SHELL_URL.slice(1), OWNER_OFFLINE_SHELL_URL.slice(1), 'assets/dono-a.js']);
+  assert.equal(entries[1].url, 'dono.html', 'do not mutate the build manifest');
 });

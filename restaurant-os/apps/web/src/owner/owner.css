@@ -1,0 +1,290 @@
+/*
+ * App do dono (/dono). Tela de celular, do topo a barra de abas.
+ *
+ * So tokens do design system V2 (`--ros-*`): cor, raio, tipo e motion vem de
+ * `design-system/v2/tokens.css`, entao claro e escuro saem das mesmas regras.
+ * Prefixo `.ow-` em tudo, para nenhuma classe daqui encontrar uma do painel.
+ *
+ * Regras da casa que este arquivo cumpre:
+ *  - todo controle tocavel tem 3rem (48 px) ou mais;
+ *  - irmaos tem a mesma altura (as abas dividem a barra em colunas iguais);
+ *  - nenhum texto e cortado: nada de reticencias, o texto quebra em linha.
+ */
+
+.ow-app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ros-canvas);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * Campo com menos de 16 px faz o iPhone dar zoom na tela ao focar. A base vale
+ * para todo campo do app (folhas incluidas: o `sheetHost` mora dentro de
+ * `.ow-app`); regra mais especifica pode subir o tamanho, nunca descer.
+ */
+.ow-app input,
+.ow-app textarea,
+.ow-app select {
+  font-size: max(16px, 1rem);
+}
+
+/* Num monitor o app continua com a largura de um celular, centrado. */
+.ow-app > * {
+  width: 100%;
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+.ow-icon {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Topo */
+.ow-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  min-height: 4rem;
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--ros-space-2));
+  padding-bottom: var(--ros-space-2);
+  padding-left: max(var(--ros-space-4), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--ros-space-4), env(safe-area-inset-right, 0px));
+}
+
+/* Conteudo da aba */
+.ow-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+  padding-top: var(--ros-space-1);
+  padding-bottom: var(--ros-space-5);
+  padding-left: max(var(--ros-space-4), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--ros-space-4), env(safe-area-inset-right, 0px));
+  animation: ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
+}
+
+.ow-view > * {
+  flex: none;
+}
+
+.ow-card {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+}
+
+.ow-soon {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  gap: var(--ros-space-3);
+  padding: var(--ros-space-4);
+}
+
+.ow-soon__icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.ow-soon h1 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.ow-soon p {
+  margin: var(--ros-space-1) 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ros-text-soft);
+}
+
+.ow-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  margin-top: var(--ros-space-3);
+  padding: 0 var(--ros-space-3);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ow-install {
+  padding: var(--ros-space-4);
+}
+
+.ow-install h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.ow-install p {
+  margin: var(--ros-space-2) 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ros-text-soft);
+}
+
+/* Barra de abas: colunas iguais e um realce que desliza ate a aba aberta. */
+.ow-tabs {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(var(--ow-tabs, 4), minmax(0, 1fr));
+  padding-top: var(--ros-space-2);
+  padding-bottom: calc(var(--ros-space-2) + env(safe-area-inset-bottom, 0px));
+  padding-left: max(var(--ros-space-2), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--ros-space-2), env(safe-area-inset-right, 0px));
+  background: var(--ros-surface);
+  border-top: 1px solid var(--ros-border);
+}
+
+.ow-tabs__ind {
+  grid-column: 1;
+  grid-row: 1;
+  height: 3.25rem;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-soft);
+  transform: translateX(calc(var(--ow-tab-index, 0) * 100%));
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-tab {
+  grid-row: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-md);
+  background: none;
+  color: var(--ros-text-muted);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-tab .ow-icon {
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-tab[aria-current="page"] {
+  color: var(--ros-brand-strong);
+}
+
+.ow-tab[aria-current="page"] .ow-icon {
+  transform: translateY(-1px) scale(1.08);
+}
+
+.ow-tab:focus-visible,
+.ow-btn:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+/* Sem permissao para nenhuma area */
+.ow-denied {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--ros-space-3);
+  padding: var(--ros-space-6)
+    max(var(--ros-space-5), env(safe-area-inset-left, 0px));
+  background: var(--ros-canvas);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+}
+
+.ow-denied h1 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.ow-denied p {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ros-text-soft);
+}
+
+.ow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0 var(--ros-space-5);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@keyframes ow-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.875rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-view {
+    animation: none;
+  }
+
+  .ow-tabs__ind,
+  .ow-tab .ow-icon {
+    transition: none;
+  }
+}

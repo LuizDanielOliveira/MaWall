@@ -2,9 +2,19 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  registerPartnerStoreReader,
+  unregisterPartnerStoreReader,
+  type PartnerStoreReader,
+  type PartnerStoreReading,
+  type PartnerStoreState,
+  type PartnerStoreWatchScope,
+} from '../operational-alerts/partner-store-watch';
 import { AdapterRegistryService } from './adapter-registry.service';
 import {
   IntegrationAdapterError,
@@ -343,6 +353,126 @@ const MERCHANT_LIST_SIZE = 50;
 export const MERCHANT_LIST_MAX_SIZE = 50;
 
 /**
+ * Quanto o VIGIA do motor de alertas espera antes de voltar ao parceiro
+ * depois de uma falha PASSAGEIRA (timeout, 5xx, 429, limite do transporte):
+ * 5 min, depois 15, depois 60 a cada nova falha seguida (teto), e zera no
+ * primeiro sucesso (app do dono, S2; escada desde 21/11/2026).
+ *
+ * POR QUE: a politica de uso indevido do iFood mede TAXA de erro por endpoint
+ * em 24 h — 1% em `/merchants/{id}/status`, 2% em `/interruptions` — e pune o
+ * APLICATIVO inteiro, somando as lojas que usam o mesmo Client ID
+ * (`ifood-misuse-metrics.ts`). Taxa e erros sobre respostas: o vigia nao
+ * consegue "diluir" o proprio erro, so pode deixar de produzi-lo. O piso fixo
+ * de 5 min de antes dava ate 288 respostas de erro por dia numa loja que nunca
+ * ia responder. A falha de AUTORIZACAO ou de suporte espera muito mais, ver
+ * `PARTNER_STORE_WATCH_BLOCKED_BACKOFF_MS`.
+ *
+ * A CONTA, por loja e por dia, no pior caso (a loja aberta 24 h pela filial,
+ * o parceiro fora o dia inteiro): tentativas aos 0, 5, 20 e 80 min e dai de
+ * hora em hora = 26 respostas de erro de status por dia (as pausas nem sao
+ * lidas quando o status falha). Numa loja de 12 h, 14. Com o parceiro
+ * respondendo, a mesma loja faz ~140 leituras de status com sucesso em 12 h
+ * (uma a cada 5 min), entao um apagao de 1 h custa ~3 erros contra ~140
+ * acertos (2%) so nela — e um apagao assim e do parceiro, nao nosso, e bate em
+ * todos os integradores. O que o piso garante e que o vigia nunca transforma
+ * uma falha que dura em uma taxa que cresce com o tempo. So o vigia respeita o
+ * piso: o painel continua lendo como sempre leu.
+ */
+export const PARTNER_STORE_WATCH_FAILURE_BACKOFF_MS = 5 * 60_000;
+
+/** A escada da falha passageira: 5, 15 e 60 min (teto). */
+export const PARTNER_STORE_WATCH_FAILURE_BACKOFF_STEPS_MS: readonly number[] = [
+  PARTNER_STORE_WATCH_FAILURE_BACKOFF_MS,
+  15 * 60_000,
+  60 * 60_000,
+];
+
+/**
+ * Quanto o VIGIA espera quando a falha e de AUTORIZACAO ou de SUPORTE: 401,
+ * 403 (o modulo Merchant nao liberado para o aplicativo, a credencial
+ * recusada), a recusa 4xx do status ou das pausas no iFood, a politica de
+ * producao nossa, ou o adapter sem a funcao (`ADAPTER_UNSUPPORTED`) — ver
+ * `watchFailureKind` (21/11/2026).
+ *
+ * Seis horas porque nada disso se resolve sozinho em minutos: depende de
+ * alguem liberar o modulo ou trocar a credencial. A CONTA no pior caso: 4
+ * respostas de erro por dia por loja (24 h aberta), 2 numa loja de 12 h —
+ * contra as 288 do piso fixo de 5 min, que na loja com 403 eram 100% de erro
+ * o dia inteiro. Abaixo do corte por que: a taxa do iFood e da APLICACAO, e
+ * uma loja sa da mesma aplicacao soma ~140 leituras de status com sucesso em
+ * 12 h; 2 erros contra 140 acertos e 1,4% com UMA loja sa e uma doente, e cai
+ * abaixo de 1% a partir de duas sas por doente (e o painel aberto so soma
+ * acertos). Se TODAS as lojas da aplicacao estao com 403, a taxa e 100% por
+ * definicao, mas o volume vindo do vigia para em 2 a 4 por loja por dia — o
+ * que o nosso espelho (`minRequestsForErrorRate` de 20) nem avalia com ate 4
+ * lojas abertas 24 h, ou 9 de 12 h. O minimo de chamadas que o proprio iFood
+ * exige para medir nao esta documentado neste repositorio.
+ */
+export const PARTNER_STORE_WATCH_BLOCKED_BACKOFF_MS = 6 * 60 * 60_000;
+
+/**
+ * Idade maxima de uma leitura que o VIGIA aceita sem voltar ao parceiro
+ * (app do dono, S2, 20/11/2026; corrigido em 21/11/2026).
+ *
+ * O motor roda a cada 60 s: ler a cada ciclo seria uma chamada de status e
+ * uma de pausas por minuto por loja, o horario inteiro, so para confirmar
+ * "aberta". O vigia usa qualquer leitura de ate 5 min que esteja no cache DO
+ * MESMO PROCESSO e so chama quando nao ha nenhuma tao nova: no maximo uma
+ * leitura de status e uma de pausas a cada 5 min por loja, e so dentro do
+ * horario da filial (o motor nem pergunta pelas outras). O preco e descobrir a
+ * loja fechada em ate ~5 min, mais a leitura que confirma.
+ *
+ * O cache e um `Map` em memoria POR PROCESSO. Em producao o motor roda no
+ * WORKER e o painel le pela API: o vigia nunca aproveita a leitura do painel,
+ * e pausar ou reabrir pela tela renova o cache da API, nao o do worker. Depois
+ * de reabrir pela tela, o aviso pode seguir aberto ate a proxima leitura do
+ * worker (ate 5 min). Dividir o cache entre processos nao foi feito.
+ */
+export const PARTNER_STORE_WATCH_MAX_AGE_MS = 5 * 60_000;
+
+/**
+ * Idade maxima da leitura para a loja EM SUSPEITA (a ultima leitura disse nao
+ * aberta e o aviso ainda nao abriu): 45 s, menos que o ciclo de ~60 s do
+ * motor, entao o ciclo seguinte volta ao parceiro e traz a SEGUNDA leitura que
+ * o motor exige para abrir o aviso, em vez de esperar 5 min por ela. Mais que
+ * os TTLs do painel (30 s do status, 15 s das pausas), entao nunca reaproveita
+ * a mesma resposta. Custa uma leitura de cada a mais por suspeita, e o piso de
+ * falha continua valendo.
+ */
+export const PARTNER_STORE_WATCH_RECHECK_MAX_AGE_MS = 45_000;
+
+/**
+ * O identificador da validacao de HORARIO DE FUNCIONAMENTO no status da loja
+ * no iFood. A evidencia no repositorio: o comentario da sonda do modulo
+ * Merchant em `adapters/ifood.adapter.ts` ("validations explicaveis
+ * (is-connected, opening-hours...)"), o teste do shape real do parceiro em
+ * `adapters/ifood.adapter.spec.ts` e o mapa de traducao da tela
+ * (`MERCHANT_VALIDATION_KEYS` em IntegrationManagementCenter). O valor de
+ * `state` dela com a loja fora do horario nao foi visto em sonda: qualquer
+ * estado que nao seja OK conta como reprovada.
+ */
+const PARTNER_OPENING_HOURS_VALIDATION_ID = 'opening-hours';
+
+/**
+ * As descricoes-base das pausas que o MaWall cria no parceiro, copiadas de
+ * `public-store/storefront-brands.service.ts` (`BRAND_PAUSE_INTERRUPTION_DESCRIPTION`
+ * e `BRAND_OFF_INTERRUPTION_DESCRIPTION`) e de `OWNER_PAUSE_DESCRIPTION` no app
+ * do dono. COPIADAS, e nao importadas: aquele servico importa este, e o import
+ * de volta deixaria um dos dois sem a classe na hora de montar a injecao. O
+ * spec do vigia confere que as copias continuam iguais as originais.
+ */
+export const MAWALL_PAUSE_DESCRIPTIONS: readonly string[] = [
+  'Pausa pelo MaWall',
+  'Marca desligada no MaWall',
+];
+
+/** As acoes de auditoria de pausa por conexao (Integracoes e app do dono). */
+const INTERRUPTION_AUDIT_PREFIX = 'channel_merchant.interruption_';
+const INTERRUPTION_CREATED_ACTION = 'channel_merchant.interruption_created';
+/** Quantas linhas de pausa da conexao o vigia le para reconhecer a sua. */
+const INTERRUPTION_AUDIT_WINDOW = 20;
+
+/**
  * Gestao da LOJA no parceiro (onda 2): status por operacao, pausas
  * (interruptions) e horarios de funcionamento, por conexao.
  *
@@ -358,7 +488,7 @@ export const MERCHANT_LIST_MAX_SIZE = 50;
  *   ele substitui TUDO e dia omitido = loja fechada naquele dia.
  */
 @Injectable()
-export class ChannelMerchantService {
+export class ChannelMerchantService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly connections: IntegrationConnectionsService,
     private readonly registry: AdapterRegistryService,
@@ -371,7 +501,14 @@ export class ChannelMerchantService {
 
   private readonly interruptionsCache = new Map<
     string,
-    { expiresAt: number; value: MerchantInterruptionsResult }
+    {
+      expiresAt: number;
+      /** Quando a resposta saiu do parceiro (o vigia mede a idade por aqui). */
+      fetchedAt: number;
+      /** Que tipo de falha foi, para o piso do vigia; `null` no sucesso. */
+      failure: WatchFailureKind | null;
+      value: MerchantInterruptionsResult;
+    }
   >();
   private readonly statusCache = new Map<
     string,
@@ -379,9 +516,43 @@ export class ChannelMerchantService {
       expiresAt: number;
       /** Quando a ULTIMA leitura forcada foi ao parceiro (0 = nenhuma). */
       forcedAt: number;
+      /** Quando a resposta saiu do parceiro (o vigia mede a idade por aqui). */
+      fetchedAt: number;
+      /** Que tipo de falha foi, para o piso do vigia; `null` no sucesso. */
+      failure: WatchFailureKind | null;
       value: MerchantStatusResult;
     }
   >();
+
+  /**
+   * `tenant:conexao` -> ate quando o vigia NAO volta ao parceiro, e quantas
+   * falhas passageiras seguidas levaram ate ali (o degrau da escada).
+   */
+  private readonly watchBackoff = new Map<
+    string,
+    { until: number; transientFailures: number }
+  >();
+
+  /**
+   * O leitor que o motor de alertas consulta (`partner-store-watch.ts`). Uma
+   * referencia estavel, para o desligar tirar exatamente o que registrou.
+   */
+  private readonly partnerStoreReader: PartnerStoreReader = (scope) =>
+    this.readPartnerStores(scope);
+
+  /**
+   * Registra o leitor do vigia no PROCESSO. Este servico e montado onde quer
+   * que `IntegrationsModule` esteja — a API e o worker, que sobe o
+   * `AppModule` inteiro (`worker-bootstrap.ts`) e e quem roda o motor em
+   * producao (job `operational-alerts.scan`).
+   */
+  onModuleInit() {
+    registerPartnerStoreReader(this.partnerStoreReader);
+  }
+
+  onModuleDestroy() {
+    unregisterPartnerStoreReader(this.partnerStoreReader);
+  }
 
   /**
    * Pausar ou reabrir uma loja por OUTRO caminho (a pausa por marca, que fala
@@ -521,7 +692,25 @@ export class ChannelMerchantService {
     options: { refresh?: boolean } = {},
   ): Promise<MerchantStatusResult> {
     const { connection, partner } = await this.partner(user, publicId);
-    const cacheKey = `${user.tenantId}:${connection.id}`;
+    return this.cachedStatus(
+      user.tenantId,
+      connection.id,
+      partner,
+      options.refresh === true,
+    );
+  }
+
+  /**
+   * O corpo do status, sem usuario: o GET do painel e o vigia do motor de
+   * alertas passam pelo MESMO cache e pelo mesmo piso da leitura forcada.
+   */
+  private async cachedStatus(
+    tenantId: string,
+    connectionId: string,
+    partner: MerchantPartner | null,
+    refresh: boolean,
+  ): Promise<MerchantStatusResult> {
+    const cacheKey = `${tenantId}:${connectionId}`;
     const cached = this.statusCache.get(cacheKey);
     const now = Date.now();
     // O piso conta desde a ULTIMA FORCADA, nao desde a ultima leitura: o
@@ -529,19 +718,22 @@ export class ChannelMerchantService {
     // GET periodico, e mede-lo contra ele devolveria justamente o "loja
     // aberta" que a pausa acabou de desmentir.
     const forced =
-      options.refresh === true &&
+      refresh &&
       (!cached || now - cached.forcedAt >= STATUS_REFRESH_MIN_INTERVAL_MS);
     if (!forced && cached && cached.expiresAt > now) return cached.value;
 
     let value: MerchantStatusResult;
+    let failure: WatchFailureKind | null = null;
     if (!partner || typeof partner.adapter.fetchMerchantStatus !== 'function') {
       value = { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
+      failure = 'BLOCKED';
     } else {
       try {
         const raw = await partner.adapter.fetchMerchantStatus(partner.context);
         value = normalizeOperations(raw);
       } catch (error) {
         value = { unavailable: true, reason: reasonOf(error) };
+        failure = watchFailureKind(error);
       }
     }
     // O resultado NEGATIVO tambem entra no cache — um painel com auto-refresh
@@ -550,6 +742,8 @@ export class ChannelMerchantService {
     const fetchedAt = Date.now();
     this.statusCache.set(cacheKey, {
       forcedAt: forced ? fetchedAt : (cached?.forcedAt ?? 0),
+      fetchedAt,
+      failure,
       expiresAt:
         fetchedAt +
         (Array.isArray(value)
@@ -578,20 +772,33 @@ export class ChannelMerchantService {
     publicId: string,
   ): Promise<MerchantInterruptionsResult> {
     const { connection, partner } = await this.partner(user, publicId);
-    const cacheKey = `${user.tenantId}:${connection.id}`;
+    return this.cachedInterruptions(user.tenantId, connection.id, partner);
+  }
+
+  /** O corpo das pausas, sem usuario: painel e vigia dividem o cache. */
+  private async cachedInterruptions(
+    tenantId: string,
+    connectionId: string,
+    partner: MerchantPartner | null,
+  ): Promise<MerchantInterruptionsResult> {
+    const cacheKey = `${tenantId}:${connectionId}`;
     const cached = this.interruptionsCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) return cached.value;
     if (!partner || typeof partner.adapter.listInterruptions !== 'function') {
       return { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
     }
     let value: MerchantInterruptionsResult;
+    let failure: WatchFailureKind | null = null;
     try {
       const raw = await partner.adapter.listInterruptions(partner.context);
       value = normalizeInterruptions(raw, Date.now());
     } catch (error) {
       value = { unavailable: true, reason: reasonOf(error) };
+      failure = watchFailureKind(error);
     }
     this.interruptionsCache.set(cacheKey, {
+      fetchedAt: Date.now(),
+      failure,
       expiresAt:
         Date.now() +
         (Array.isArray(value)
@@ -963,8 +1170,17 @@ export class ChannelMerchantService {
    */
   private async partner(user: JwtPayload, publicId: string) {
     const branchId = requireBranch(user);
+    return this.partnerScoped(user.tenantId, branchId, publicId);
+  }
+
+  /** O mesmo `partner`, com o escopo explicito: o vigia nao tem usuario. */
+  private async partnerScoped(
+    tenantId: string,
+    branchId: string,
+    publicId: string,
+  ) {
     const connection = await this.connections.findScoped(
-      user.tenantId,
+      tenantId,
       branchId,
       publicId,
     );
@@ -974,15 +1190,438 @@ export class ChannelMerchantService {
         connection.provider,
         connection.adapterVersion,
       ) as unknown as IfoodMerchantCapable;
-      return {
-        branchId,
-        connection,
-        partner: { adapter, context: this.connections.context(connection) },
+      const partner: MerchantPartner = {
+        adapter,
+        context: this.connections.context(connection),
       };
+      return { branchId, connection, partner };
     } catch {
       return { branchId, connection, partner: null };
     }
   }
+
+  /**
+   * O LEITOR DO VIGIA (app do dono, S2): o estado de cada loja pedida, sem
+   * usuario, para o motor de alertas decidir "iFood da marca X fechou".
+   *
+   * Uma loja por vez (o parceiro limita por loja), pelo cache DESTE PROCESSO,
+   * aceitando leitura de ate `PARTNER_STORE_WATCH_MAX_AGE_MS` (45 s para a loja
+   * em suspeita, `PARTNER_STORE_WATCH_RECHECK_MAX_AGE_MS`). O cache e o mesmo
+   * que o painel usa quando os dois estao no mesmo processo; em producao o
+   * motor roda no worker e o painel na API, entao na pratica so a leitura do
+   * proprio vigia e reaproveitada (ver `PARTNER_STORE_WATCH_MAX_AGE_MS`).
+   *
+   * Status e pausas sao lidos SEMPRE, os dois na mesma cadencia (21/11/2026):
+   * o iFood foi observado mantendo `state=OK / "Loja aberta"` por 102 s com
+   * uma pausa ativa (`fetchMerchantStatus` no adapter), entao o status sozinho
+   * nunca veria a pausa feita no app do iFood — justamente o "esta em pausa"
+   * que o dono pediu. O custo e uma leitura de pausas a cada 5 min por loja,
+   * e so dentro do horario da filial: o motor nao pergunta pelas outras.
+   *
+   * Nada aqui lanca: erro de uma loja vira `UNKNOWN` na linha dela.
+   */
+  async readPartnerStores(
+    scope: PartnerStoreWatchScope,
+  ): Promise<PartnerStoreReading[]> {
+    const recheck = new Set(scope.recheckPublicIds ?? []);
+    const readings: PartnerStoreReading[] = [];
+    for (const publicId of scope.publicIds) {
+      readings.push(
+        await this.readPartnerStore(
+          scope.tenantId,
+          scope.branchId,
+          publicId,
+          recheck.has(publicId),
+        ),
+      );
+    }
+    return readings;
+  }
+
+  private async readPartnerStore(
+    tenantId: string,
+    branchId: string,
+    publicId: string,
+    recheck: boolean,
+  ): Promise<PartnerStoreReading> {
+    const resolved = await this.partnerScoped(
+      tenantId,
+      branchId,
+      publicId,
+    ).catch((error: unknown) => watchErrorCode(error));
+    if (typeof resolved === 'string') {
+      // Conexao fora do escopo ou provider fora do release: nao sabemos.
+      return watchReading(publicId, null, null, 'UNKNOWN', {
+        reason: resolved,
+      });
+    }
+    const { connection, partner } = resolved;
+    const provider = connection.provider;
+    const brandId = connection.brandId ?? null;
+    const cacheKey = `${tenantId}:${connection.id}`;
+    const nowMs = Date.now();
+    const maxAgeMs = recheck
+      ? PARTNER_STORE_WATCH_RECHECK_MAX_AGE_MS
+      : PARTNER_STORE_WATCH_MAX_AGE_MS;
+    // Leitura nova o bastante no cache deste processo vale sem chamar o
+    // parceiro. Sem nenhuma, o vigia chama — a nao ser que esteja no piso
+    // depois de uma falha dele.
+    const fresh = <T extends { fetchedAt: number }>(entry: T | undefined) =>
+      entry && nowMs - entry.fetchedAt < maxAgeMs ? entry : undefined;
+    const inBackoff = () =>
+      (this.watchBackoff.get(cacheKey)?.until ?? 0) > nowMs;
+    const unknown = (reason: string) =>
+      watchReading(publicId, provider, brandId, 'UNKNOWN', { reason });
+    /** So conta para o piso a falha que ESTA leitura buscou no parceiro. */
+    const ownFailure = (
+      entry:
+        { fetchedAt: number; failure: WatchFailureKind | null } | undefined,
+    ) => {
+      if (entry?.failure && entry.fetchedAt >= nowMs) {
+        this.watchFailed(cacheKey, entry.failure, nowMs);
+      }
+    };
+
+    let statusEntry = fresh(this.statusCache.get(cacheKey));
+    if (!statusEntry) {
+      if (inBackoff()) return unknown('WATCH_BACKOFF');
+      // Passada a idade maxima, a entrada do cache ja venceu (TTL de 30 s,
+      // menor que as duas idades): esta chamada vai ao parceiro.
+      await this.cachedStatus(tenantId, connection.id, partner, false);
+      statusEntry = this.statusCache.get(cacheKey);
+      ownFailure(statusEntry);
+    }
+    if (!statusEntry) return unknown('PROVIDER_ERROR');
+    const status = statusEntry.value;
+    if (!Array.isArray(status)) return unknown(status.reason);
+
+    let pausesEntry = fresh(this.interruptionsCache.get(cacheKey));
+    if (!pausesEntry) {
+      if (inBackoff()) return unknown('WATCH_BACKOFF');
+      if (!partner || typeof partner.adapter.listInterruptions !== 'function') {
+        // Sem pausas no adapter nao da para separar aberta de pausada: e
+        // falha de suporte, com o piso longo.
+        this.watchFailed(cacheKey, 'BLOCKED', nowMs);
+        return unknown('ADAPTER_UNSUPPORTED');
+      }
+      await this.cachedInterruptions(tenantId, connection.id, partner);
+      pausesEntry = this.interruptionsCache.get(cacheKey);
+      ownFailure(pausesEntry);
+    }
+    if (!pausesEntry) return unknown('PROVIDER_ERROR');
+    const interruptions = pausesEntry.value;
+    if (!Array.isArray(interruptions)) return unknown(interruptions.reason);
+
+    // As duas partes responderam: a escada de falha zera.
+    this.watchBackoff.delete(cacheKey);
+    // A leitura vale pela parte MAIS VELHA (o motor compara este instante com
+    // a carencia de abertura e com a leitura anterior).
+    const fetchedAt = Math.min(statusEntry.fetchedAt, pausesEntry.fetchedAt);
+    // A lista reaproveitada pode ter ate 5 min: a pausa que acabou nesse
+    // intervalo sai aqui, como sairia na normalizacao de uma leitura nova.
+    const stillLive = interruptions.filter((pause) => {
+      const endsAt = pause.end ? Date.parse(pause.end) : NaN;
+      return !Number.isFinite(endsAt) || endsAt > nowMs;
+    });
+    const verdict = partnerStoreVerdict(status, stillLive, nowMs);
+    if (verdict.state !== 'PAUSED') {
+      return watchReading(publicId, provider, brandId, verdict.state, {
+        reason: verdict.reason,
+        fetchedAt,
+        closedByPartnerHours:
+          verdict.state === 'CLOSED' && closedOnlyByPartnerHours(status),
+      });
+    }
+    return watchReading(publicId, provider, brandId, 'PAUSED', {
+      reason: verdict.pause.description.trim() || null,
+      pausedUntil: verdict.pause.end,
+      fetchedAt,
+      pausedByUs: await this.livePauseIsOurs(
+        tenantId,
+        branchId,
+        connection.id,
+        verdict.live,
+      ),
+    });
+  }
+
+  /**
+   * Sobe o piso do vigia depois de uma falha que ELE buscou no parceiro:
+   * autorizacao ou suporte esperam `PARTNER_STORE_WATCH_BLOCKED_BACKOFF_MS`;
+   * a passageira sobe a escada de `PARTNER_STORE_WATCH_FAILURE_BACKOFF_STEPS_MS`
+   * (5, 15, 60 min), que so zera quando status e pausas respondem.
+   */
+  private watchFailed(cacheKey: string, kind: WatchFailureKind, nowMs: number) {
+    if (kind === 'BLOCKED') {
+      this.watchBackoff.set(cacheKey, {
+        until: nowMs + PARTNER_STORE_WATCH_BLOCKED_BACKOFF_MS,
+        transientFailures: 0,
+      });
+      return;
+    }
+    const steps = PARTNER_STORE_WATCH_FAILURE_BACKOFF_STEPS_MS;
+    const failures =
+      (this.watchBackoff.get(cacheKey)?.transientFailures ?? 0) + 1;
+    this.watchBackoff.set(cacheKey, {
+      until: nowMs + steps[Math.min(failures, steps.length) - 1],
+      transientFailures: failures,
+    });
+  }
+
+  /**
+   * Alguma pausa VIVA desta loja foi criada pelo MaWall?
+   *
+   * Duas provas, a barata primeiro. A descricao-base (`MAWALL_PAUSE_DESCRIPTIONS`)
+   * cobre o app do dono, a pausa da marca, a da loja principal e o desligar da
+   * marca. A pausa de Integracoes leva o motivo que o operador digitou, entao
+   * para ela a prova e a auditoria: a ULTIMA linha de pausa da conexao que cita
+   * aquele id precisa ser a criacao. Na 99Food o id e sempre o mesmo (a loja
+   * fechada "ate reabrir"), e e por isso que vale a ultima linha e nao qualquer
+   * uma: se depois do nosso fechamento alguem reabriu por aqui e o parceiro
+   * fechou de novo pelo app dele, a ultima linha e a reabertura, e a pausa nao
+   * e nossa.
+   */
+  private async livePauseIsOurs(
+    tenantId: string,
+    branchId: string,
+    connectionId: string,
+    live: readonly MerchantInterruption[],
+  ): Promise<boolean> {
+    if (live.some((pause) => isMawallPauseDescription(pause.description))) {
+      return true;
+    }
+    let trail: Array<{ action: string; after: unknown }>;
+    try {
+      trail = await this.audit.findMany(tenantId, branchId, {
+        entity: 'IntegrationConnection',
+        entityId: connectionId,
+        action: INTERRUPTION_AUDIT_PREFIX,
+        limit: INTERRUPTION_AUDIT_WINDOW,
+      });
+    } catch {
+      // Sem a trilha nao da para provar que e nossa: vale como de fora, que e
+      // o lado que avisa o dono em vez de calar.
+      return false;
+    }
+    return live.some((pause) => {
+      // A trilha vem da mais nova para a mais velha.
+      const latest = trail.find(
+        (row) => auditedInterruptionId(row.after) === pause.id,
+      );
+      return latest?.action === INTERRUPTION_CREATED_ACTION;
+    });
+  }
+}
+
+/** O adapter da versao da conexao e o contexto dele (ver `partnerScoped`). */
+type MerchantPartner = {
+  adapter: IfoodMerchantCapable;
+  context: AdapterContext;
+};
+
+/**
+ * A regra de "aberta" da central por loja (`partnerStateOf`): alguma operacao
+ * aceitando pedido, ou, quando o parceiro nao informa `available`, com state OK.
+ */
+function operationIsOpen(operation: MerchantOperationState): boolean {
+  return (
+    operation.available === true ||
+    (operation.available === null && operation.state === 'OK')
+  );
+}
+
+type PartnerStoreVerdict =
+  | { state: 'OPEN' | 'CLOSED' | 'UNKNOWN'; reason: string | null }
+  | {
+      state: 'PAUSED';
+      pause: MerchantInterruption;
+      live: MerchantInterruption[];
+    };
+
+/**
+ * O estado da loja no parceiro, com as MESMAS regras de `partnerStateOf`
+ * (`public-store/storefront-stores.service.ts`): a pausa vence o status, pausa
+ * agendada para depois nao e pausa agora, status vazio e `UNKNOWN`, e a pausa
+ * mostrada e a que acaba mais tarde. Replicada, e nao importada, porque aquele
+ * arquivo importa este servico (o import de volta quebraria a montagem da
+ * injecao); o spec do vigia compara as duas funcoes caso a caso.
+ *
+ * Difere so no que o vigia precisa e a central nao: devolve TODAS as pausas
+ * vivas (para saber se alguma e nossa) e, em CLOSED, o motivo legivel que o
+ * parceiro deu (a mensagem da validacao que nao passou), em vez do codigo.
+ */
+export function partnerStoreVerdict(
+  status: MerchantOperationState[],
+  interruptions: MerchantInterruption[],
+  nowMs: number,
+): PartnerStoreVerdict {
+  const live = interruptions
+    .filter((pause) => {
+      const start = pause.start ? Date.parse(pause.start) : NaN;
+      return !Number.isFinite(start) || start <= nowMs;
+    })
+    .sort(
+      (a, b) =>
+        (b.end ? Date.parse(b.end) : Infinity) -
+        (a.end ? Date.parse(a.end) : Infinity),
+    );
+  if (live[0]) return { state: 'PAUSED', pause: live[0], live };
+  if (status.length === 0) {
+    return { state: 'UNKNOWN', reason: 'MERCHANT_STATUS_EMPTY' };
+  }
+  if (status.some(operationIsOpen)) return { state: 'OPEN', reason: null };
+  return { state: 'CLOSED', reason: closedReasonOf(status) };
+}
+
+/** A primeira frase do parceiro sobre o que nao passou; `null` sem frase. */
+function closedReasonOf(status: MerchantOperationState[]): string | null {
+  for (const operation of status) {
+    for (const validation of operation.validations) {
+      const message = validation.message?.trim();
+      if (validation.state !== 'OK' && message) return message.slice(0, 140);
+    }
+  }
+  return null;
+}
+
+/**
+ * A loja esta fechada SO pelo horario de funcionamento do proprio parceiro
+ * (21/11/2026)? O "deveria estar aberta" do motor e o horario da FILIAL, mas a
+ * loja no iFood tem o horario DELA — uma marca pode abrir so a noite numa
+ * filial que abre ao meio-dia. Fechada por isso nao e anomalia.
+ *
+ * Exige, em CADA operacao, ao menos uma validacao reprovada e todas as
+ * reprovadas serem `opening-hours`. `WARNING` nao conta como reprovada: e o
+ * estado que o parceiro usa para loja que segue aceitando pedido. Operacao
+ * fechada sem validacao reprovada, ou com qualquer outra (catalogo, area,
+ * conexao, bloqueio), nao da para classificar e fica com a regra antiga: avisa.
+ * Na 99Food a validacao e `sub_biz_status`, sem um codigo que separe "fora do
+ * horario" de "fechada a mao", entao ela nunca entra aqui.
+ */
+function closedOnlyByPartnerHours(status: MerchantOperationState[]): boolean {
+  if (status.length === 0) return false;
+  return status.every((operation) => {
+    const failing = operation.validations.filter(
+      (validation) =>
+        validation.state !== 'OK' && validation.state !== 'WARNING',
+    );
+    return (
+      failing.length > 0 &&
+      failing.every(
+        (validation) => validation.id === PARTNER_OPENING_HOURS_VALIDATION_ID,
+      )
+    );
+  });
+}
+
+/**
+ * Para o piso do vigia: a falha se resolve sozinha em minutos (`TRANSIENT`)
+ * ou depende de alguem liberar o modulo ou trocar a credencial (`BLOCKED`)?
+ */
+type WatchFailureKind = 'BLOCKED' | 'TRANSIENT';
+
+/**
+ * Codigos que JA dizem "autorizacao ou suporte" (21/11/2026): o modulo
+ * Merchant recusado na lista de lojas (401/403), credencial ausente,
+ * recusada ou ilegivel nos dois parceiros, e a politica de producao nossa
+ * (`IfoodProductionDenied`, prefixo `IFOOD_PRODUCTION_`).
+ */
+const WATCH_BLOCKED_CODES: ReadonlySet<string> = new Set([
+  'ADAPTER_UNSUPPORTED',
+  'IFOOD_MERCHANT_FORBIDDEN',
+  'IFOOD_CREDENTIALS_DISABLED',
+  'IFOOD_AUTH_INVALID',
+  'IFOOD_SECRET_INVALID',
+  'NINETYNINE_FOOD_CREDENTIALS_DISABLED',
+  'NINETYNINE_FOOD_CREDENTIALS_REFUSED',
+  'NINETYNINE_FOOD_SECRET_INVALID',
+]);
+
+/**
+ * Codigos do adapter do iFood que nao carregam o status HTTP: o adapter os
+ * marca `retryable` SO em 5xx e 429. Nao repetivel aqui = recusa 4xx do
+ * parceiro (401, 403 e tambem 400/404), que repetir nao muda.
+ */
+const IFOOD_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'IFOOD_MERCHANT_STATUS_FAILED',
+  'IFOOD_INTERRUPTIONS_LIST_FAILED',
+  'IFOOD_AUTH_FAILED',
+]);
+
+function watchFailureKind(error: unknown): WatchFailureKind {
+  const code = reasonOf(error);
+  if (WATCH_BLOCKED_CODES.has(code) || code.startsWith('IFOOD_PRODUCTION_')) {
+    return 'BLOCKED';
+  }
+  // A 99Food poe o status no codigo (`NINETYNINE_FOOD_SHOP_UNAVAILABLE_HTTP_403`).
+  if (/_HTTP_40[13]$/.test(code)) return 'BLOCKED';
+  const failure = (error ?? {}) as {
+    httpStatus?: unknown;
+    retryable?: unknown;
+  };
+  if (failure.httpStatus === 401 || failure.httpStatus === 403) {
+    return 'BLOCKED';
+  }
+  if (IFOOD_REFUSAL_CODES.has(code) && failure.retryable === false) {
+    return 'BLOCKED';
+  }
+  // Timeout, 5xx, 429, limite do transporte, formato ilegivel: passageira.
+  return 'TRANSIENT';
+}
+
+/** `Pausa pelo MaWall` ou `Pausa pelo MaWall: <motivo>` (e o mesmo para as outras bases). */
+export function isMawallPauseDescription(description: string): boolean {
+  const text = description.trim();
+  return MAWALL_PAUSE_DESCRIPTIONS.some(
+    (base) => text === base || text.startsWith(`${base}:`),
+  );
+}
+
+function auditedInterruptionId(after: unknown): string | null {
+  if (!after || typeof after !== 'object' || Array.isArray(after)) return null;
+  const id = (after as Record<string, unknown>).interruptionId;
+  return typeof id === 'string' && id ? id : null;
+}
+
+function watchReading(
+  connectionPublicId: string,
+  provider: string | null,
+  brandId: string | null,
+  state: PartnerStoreState,
+  extra: {
+    reason?: string | null;
+    pausedUntil?: string | null;
+    pausedByUs?: boolean;
+    fetchedAt?: number;
+    closedByPartnerHours?: boolean;
+  } = {},
+): PartnerStoreReading {
+  return {
+    connectionPublicId,
+    provider,
+    brandId,
+    state,
+    reason: extra.reason ?? null,
+    pausedUntil: extra.pausedUntil ?? null,
+    pausedByUs: extra.pausedByUs ?? false,
+    fetchedAt: extra.fetchedAt ?? null,
+    closedByPartnerHours: extra.closedByPartnerHours ?? false,
+  };
+}
+
+/**
+ * Codigo do erro de resolver a conexao. As excecoes do Nest guardam o
+ * `code` dentro da resposta, nao no proprio erro.
+ */
+function watchErrorCode(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const response = (error as { getResponse?: () => unknown }).getResponse?.();
+    if (response && typeof response === 'object' && 'code' in response) {
+      const code = String(response.code).slice(0, 120);
+      if (code) return code;
+    }
+  }
+  return reasonOf(error);
 }
 
 /**

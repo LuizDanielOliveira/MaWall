@@ -1,0 +1,28 @@
+/* Sem rede o pedaco do login nao chega: frase e "Tentar de novo", nunca tela branca. */
+.dn-gatefail {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: var(--ros-canvas);
+  color: var(--ros-text);
+  text-align: center;
+  font: 600 1rem/1.4 var(--ros-font-sans, system-ui, sans-serif);
+}
+
+.dn-gatefail__text {
+  margin: 0;
+}
+
+.dn-gatefail__retry {
+  min-height: 3rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: var(--ros-radius-md, 0.75rem);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font: inherit;
+  touch-action: manipulation;
+}

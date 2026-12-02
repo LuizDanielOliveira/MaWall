@@ -7,8 +7,11 @@ import {
   Matches,
   Max,
   Min,
+  ValidateBy,
   ValidateIf,
+  type ValidationArguments,
 } from 'class-validator';
+import { AlertSeverity } from '@prisma/client';
 import {
   SUPPORTED_CURRENCIES,
   SUPPORTED_LOCALES,
@@ -32,6 +35,47 @@ import {
  */
 const Omittable = () =>
   ValidateIf((_object: unknown, value: unknown) => value !== undefined);
+
+/** Ultimo minuto do dia: as colunas guardam minutos desde a meia-noite da filial. */
+const LAST_MINUTE_OF_DAY = 1439;
+
+type QuietHoursField = 'alertQuietHoursStart' | 'alertQuietHoursEnd';
+
+/**
+ * O silencio do push e UM par: `alert-delivery.policy.ts` (`estaNoSilencio`)
+ * so silencia com os dois numeros e trata qualquer null como "sem silencio".
+ * Um PATCH com so uma ponta deixaria a outra velha valendo (ligar o fim de
+ * ontem com o inicio de hoje) ou um par meio nulo que a tela mostraria como
+ * ligado e o envio como desligado. Entao: os dois inteiros 0..1439, diferentes
+ * (inicio igual ao fim e "sem silencio" para o envio: quem quer desligar manda
+ * os dois null), ou os dois null. A janela pode cruzar a meia-noite (1320 ->
+ * 420), por isso inicio maior que o fim e valido.
+ */
+const QuietHoursPair = (partner: QuietHoursField) =>
+  ValidateBy({
+    name: 'quietHoursPair',
+    constraints: [partner],
+    validator: {
+      validate(value: unknown, args: ValidationArguments) {
+        const other = (args.object as Record<string, unknown>)[partner];
+        if (value === null) return other === null;
+        if (!isMinuteOfDay(value) || !isMinuteOfDay(other)) return false;
+        return value !== other;
+      },
+      defaultMessage(args: ValidationArguments) {
+        return `${args.property} e ${partner} vão juntos: os dois em minutos do dia (0 a ${LAST_MINUTE_OF_DAY}) e diferentes, ou os dois null para desligar o silêncio.`;
+      },
+    },
+  });
+
+function isMinuteOfDay(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= LAST_MINUTE_OF_DAY
+  );
+}
 
 export class UpdateBranchSettingsDto {
   // Regionalização
@@ -145,6 +189,19 @@ export class UpdateBranchSettingsDto {
   @Omittable() @IsBoolean() enableOperationalAlerts?: boolean;
   @Omittable() @IsBoolean() enableSoundAlerts?: boolean;
   @Omittable() @IsBoolean() enableBrowserNotifications?: boolean;
+  // Push (aviso no celular): a gravidade minima que interrompe e o silencio
+  // noturno, lidos por `alert-delivery.service.ts`. A gravidade e NOT NULL
+  // (padrao CRITICAL no banco): null volta 400 como nos vizinhos; o silencio
+  // aceita null nos dois para desligar.
+  @Omittable()
+  @IsIn(Object.values(AlertSeverity))
+  alertDeliveryMinSeverity?: AlertSeverity;
+  @Omittable()
+  @QuietHoursPair('alertQuietHoursEnd')
+  alertQuietHoursStart?: number | null;
+  @Omittable()
+  @QuietHoursPair('alertQuietHoursStart')
+  alertQuietHoursEnd?: number | null;
 
   // Segurança
   @Omittable() @IsInt() @Min(0) @Max(1440) sessionTimeoutMinutes?: number;

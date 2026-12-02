@@ -44,6 +44,14 @@ const loadWaiterApp = withLocalePart("waiter", () =>
     default: module.WaiterApp,
   })),
 );
+/*
+ * App do dono (/dono), para o celular. O texto NAO e uma parte do registro
+ * (`withLocalePart`): cada parte registrada paga dois carregadores no fecho de
+ * entrada, que vive no teto. `owner/load` traz codigo e texto juntos, no chunk
+ * do proprio app, e este `import()` e a unica coisa que a entrada conhece dele.
+ */
+const loadOwnerApp = () =>
+  import("../owner/load").then((module) => module.loadOwnerApp());
 const loadKdsKioskPage = withLocalePart("kds", () =>
   import("../kds/KdsKioskPage").then((module) => ({
     default: module.KdsKioskPage,
@@ -233,11 +241,13 @@ export function App() {
     return warmOnFirstGesture(window, () => {
       const loader = path.startsWith("/waiter")
         ? loadWaiterApp
-        : path.startsWith("/kds")
-          ? loadKdsKioskPage
-          : path.startsWith("/platform")
-            ? loadPlatformAccountsPage
-            : loadOperationalDashboard;
+        : path === "/dono" || path.startsWith("/dono/")
+          ? loadOwnerApp
+          : path.startsWith("/kds")
+            ? loadKdsKioskPage
+            : path.startsWith("/platform")
+              ? loadPlatformAccountsPage
+              : loadOperationalDashboard;
       void loader().catch(() => {
         // Falha aqui e invisivel de proposito: o carregamento real da rota
         // (pos-login) tem o proprio retry via LazyScreen.
@@ -395,6 +405,19 @@ export function App() {
         key="waiter"
         routePath={path}
         loader={loadWaiterApp}
+        render={(Component) => <Component />}
+      />
+    );
+  }
+
+  // App do dono (celular, instalavel com manifesto proprio). Subtree isolado,
+  // como o do garcom: o shell administrativo nao monta aqui.
+  if (path === "/dono" || path.startsWith("/dono/")) {
+    return (
+      <LazyScreen
+        key="owner"
+        routePath={path}
+        loader={loadOwnerApp}
         render={(Component) => <Component />}
       />
     );

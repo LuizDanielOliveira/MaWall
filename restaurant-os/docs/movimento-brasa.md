@@ -35,9 +35,13 @@ mola só, cinco regras e uma sexta que manda em todas. Em 15/10/2026 a Brasa v2
 | `--ros-duration-fly` | 520 ms | o voo do Trânsito |
 | `--ros-duration-arm` | 300 ms | guarda do polegar: o botão que acabou de trocar no lugar só aceita toque depois disto |
 
-As curvas são `linear()` amostradas de uma simulação física em 24 passos; o
-`cubic-bezier` declarado antes é o fallback para navegadores sem `linear()`
-(Safari 16.4 a 17.1 no alvo do browserslist). Em JS, `rosMotion.spring.brasa`
+As curvas são `linear()` amostradas de uma simulação física em 24 passos. O
+bloco base declara só o `cubic-bezier`; o `linear()` mora num
+`@supports (transition-timing-function: linear(0, 1))` logo depois, com o
+mesmo seletor. Declarar os dois em sequência não serve de fallback: variável
+CSS guarda o valor sem validar, a última declaração sempre vence, e no Safari
+16.4 a 17.1 (alvo do browserslist) o `linear()` invalidava a transição
+inteira. Em JS, `rosMotion.spring.brasa`
 e `rosMotion.spring.drawer` têm os mesmos parâmetros, para o `motion` e o CSS
 descreverem uma mola só.
 
@@ -219,7 +223,8 @@ Regras:
   pedir menos movimento no meio cancela tudo.
 - **Sem número próprio de tempo ou curva.** Os tokens são lidos na partida,
   com o espelho `rosMotion` de reserva; se o motor recusa o `linear()` da
-  mola, o carimbo bate com o `cubic-bezier` que `tokens.css` declara antes.
+  mola, o carimbo bate com o `cubic-bezier` que `tokens.css` declara no
+  bloco base (o `linear()` fica no `@supports`).
 
 O contrato é `apps/web/src/lib/comanda-print-contract.test.mjs`; o
 comportamento, `comanda-print-motion.behavior.test.mjs` e

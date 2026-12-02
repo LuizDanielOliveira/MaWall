@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { ProjectionDriftService } from '../projections/projection-drift.service';
 import { BrandReportQueryDto, ReportQueryDto } from './dto/report-query.dto';
+import { SalesPaceQueryDto } from './dto/sales-pace-query.dto';
 import { OperationalConsistencyService } from './operational-consistency.service';
 import { ReportsService } from './reports.service';
 
@@ -79,6 +80,20 @@ export class ReportsController {
     @Query() query: BrandReportQueryDto,
   ) {
     return this.reportsService.channels(user, query);
+  }
+
+  /**
+   * O ritmo da venda: a curva de hoje por hora (ou dos ultimos 7/30 dias por
+   * dia) contra o periodo equivalente anterior, cortado no mesmo horario
+   * local. Mesma regra de venda de `channels`. Ver `ReportsService.salesPace`.
+   */
+  @RequirePermissions('report.view')
+  @Get('sales-pace')
+  salesPace(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: SalesPaceQueryDto,
+  ) {
+    return this.reportsService.salesPace(user, query);
   }
 
   @RequirePermissions('report.view')

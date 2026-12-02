@@ -1,0 +1,769 @@
+/*
+ * App do dono: a FOLHA DE AVISOS (onda F2). Importado so por
+ * `sheets/AlertsHost.tsx` (pedaco proprio).
+ *
+ * Mesmas regras de `owner.css`: so tokens `--ros-*`, prefixo `.ow-`, alvo
+ * tocavel com 48 px ou mais, texto que quebra em linha (nunca reticencias),
+ * movimento com os tokens da casa. Os quadradinhos de icone sao copia dos da
+ * aba Hoje (`.ow-sq`) com nome proprio: `today.css` so carrega com a aba Hoje,
+ * e a folha abre de qualquer aba.
+ */
+
+.ow-alerts-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.ow-alerts-page > * {
+  flex: none;
+}
+
+/* "0 resolvidos" cabe na terca parte da trilha a 360 px. */
+.ow-alerts-seg .ow-seg__btn {
+  padding: 0 0.5rem;
+}
+
+/* ---------- avisar no celular ---------- */
+
+.ow-push {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+  row-gap: 0.375rem;
+  align-items: center;
+  min-height: 4.5rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+}
+
+.ow-push__icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: var(--ros-border);
+  color: var(--ros-text-soft);
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-push__icon--on {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.ow-push__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ow-push__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ow-push__state {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+
+.ow-push__state--alert {
+  color: var(--ros-danger-strong);
+}
+
+.ow-push__skel {
+  display: flex;
+  align-items: center;
+  min-height: 1.1rem;
+}
+
+/* "Tentar de novo" (nao deu para conferir): linha propria embaixo do texto, que
+   fica com a largura toda (ao lado, o botao espremia a frase em 3 linhas). */
+.ow-push__retry {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
+.ow-push__line {
+  grid-column: 2 / -1;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-soft);
+}
+
+/* A entrada "Quando o celular toca" (F6): o pe do cartao, de borda a borda. */
+.ow-push__adjust {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  margin: 0.25rem -0.75rem -0.75rem -1rem;
+  padding: 0.5rem 0.875rem 0.5rem 1rem;
+  border: 0;
+  border-top: 1px solid var(--ros-border);
+  border-radius: 0 0 var(--ros-radius-lg) var(--ros-radius-lg);
+  background: transparent;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-push__adjust:active {
+  background: var(--ros-brand-soft);
+}
+
+.ow-push__adjust > .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--ros-text-muted);
+}
+
+.ow-push__adjust-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ow-push__adjust-text strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ow-push__adjust-text small {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- cartoes ---------- */
+
+.ow-alerts {
+  display: grid;
+  /* Todos os cartoes com a altura do maior (a sonda mede). */
+  grid-auto-rows: 1fr;
+  gap: 0.75rem;
+}
+
+.ow-alert {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+  padding: 1rem 1rem 0.75rem;
+  transition:
+    border-color var(--ros-duration-base) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-alert > .ow-thumb {
+  grid-row: 1;
+}
+
+.ow-alert__sq {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+}
+
+.ow-alert__sq--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.ow-alert__sq--crit {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.ow-alert__sq--ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+/* Loja do parceiro fechada: o logo da marca com o selo da loja no canto. */
+.ow-alert__brand,
+.ow-partner__mark {
+  position: relative;
+  display: inline-grid;
+  align-self: start;
+  width: max-content;
+}
+
+.ow-alert__badge,
+.ow-partner__badge {
+  position: absolute;
+  right: -0.375rem;
+  bottom: -0.375rem;
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 2px solid var(--ros-surface);
+  border-radius: 50%;
+  background: var(--ros-danger-strong);
+  color: var(--ros-on-brand);
+  animation: ow-alert-pop var(--ros-duration-spring) var(--ros-ease-spring) backwards;
+  animation-delay: calc(var(--ow-i, 0) * var(--ros-stagger) + var(--ros-duration-base));
+}
+
+.ow-alert__badge--warn {
+  background: var(--ros-warning-strong);
+}
+
+.ow-alert__badge--info {
+  background: var(--ros-info);
+}
+
+.ow-alert__badge .ow-icon,
+.ow-partner__badge .ow-icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.ow-alert__text {
+  min-width: 0;
+}
+
+.ow-alert__text h3 {
+  margin: 0;
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.ow-alert__text p {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--ros-text-soft);
+}
+
+.ow-alert__foot {
+  grid-column: 2;
+  align-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3rem;
+}
+
+.ow-alert__meta {
+  min-width: 0;
+  text-wrap: balance;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+.ow-alert__meta--care {
+  color: var(--ros-success-strong);
+  font-weight: 600;
+}
+
+.ow-alert__go {
+  min-width: 4.5rem;
+}
+
+.ow-alert__go--pri {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.ow-alert--done .ow-alert__foot {
+  min-height: 1.5rem;
+}
+
+.ow-alert--crit {
+  border-color: var(--ros-danger);
+  box-shadow: 0 0 0 3px var(--ros-danger-soft);
+  animation:
+    ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards,
+    ow-alert-breathe var(--ros-duration-breath) var(--ros-ease-standard) var(--ros-duration-spring) 3;
+  animation-delay: calc(var(--ow-i, 0) * var(--ros-stagger)), var(--ros-duration-spring);
+}
+
+/* ---------- detalhe ---------- */
+
+.ow-alert-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.ow-alert-detail > * {
+  flex: none;
+}
+
+.ow-facts {
+  margin: 0;
+  padding: 0.25rem 1rem;
+}
+
+.ow-facts__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3rem;
+  padding: 0.5rem 0;
+}
+
+.ow-facts__row + .ow-facts__row {
+  border-top: 1px solid var(--ros-border);
+}
+
+.ow-facts__row dt {
+  flex: none;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+.ow-facts__row dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.625rem;
+  padding: 0 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ow-alert-pill--crit {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.ow-alert-pill--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.ow-advice {
+  padding: 0.875rem 1rem 1rem;
+}
+
+.ow-advice h3 {
+  margin: 0 0 0.25rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+.ow-advice p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ros-text);
+}
+
+.ow-alert-detail__note {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-radius: 0.875rem;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ow-alert-detail__note .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  animation: ow-alert-pop var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-ack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ow-ack__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-ack__btn:active {
+  transform: scale(0.98);
+}
+
+.ow-ack__btn[aria-disabled="true"] {
+  cursor: default;
+}
+
+.ow-ack__btn--done {
+  background: var(--ros-success);
+}
+
+.ow-ack__btn--done .ow-icon {
+  animation: ow-alert-pop var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-ack__btn .ow-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.ow-ack__error {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ros-danger-strong);
+  text-align: center;
+}
+
+.ow-alert-detail__fine {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Fato de texto longo (o motivo do parceiro): o rotulo em cima, o texto embaixo, quebrando. */
+.ow-facts__row--long {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.ow-facts__row--long dd {
+  text-align: left;
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* ---------- loja do parceiro (F6) ---------- */
+
+.ow-partner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 1rem 0.875rem;
+}
+
+.ow-partner__head {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding-bottom: 0.5rem;
+}
+
+.ow-partner__name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.ow-partner__name strong {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.ow-partner__name small {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+.ow-partner__facts {
+  margin: 0;
+  border-top: 1px solid var(--ros-border);
+}
+
+.ow-partner__go {
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.ow-partner__where {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+/* ---------- quando o celular toca (F6) ---------- */
+
+.ow-policy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.ow-policy > * {
+  flex: none;
+}
+
+.ow-policy__scope {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-radius: 0.875rem;
+  background: var(--ros-info-soft);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ow-policy__scope .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--ros-info);
+}
+
+.ow-policy__block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.ow-policy__title {
+  margin: 0;
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ow-policy__option .ow-option__text {
+  gap: 0.125rem;
+}
+
+.ow-policy__option .ow-option__text small {
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.ow-policy__option[aria-busy="true"] .ow-option__tick {
+  transform: scale(1);
+}
+
+.ow-policy__tick--done {
+  animation: ow-alert-pop var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-policy__msg {
+  min-height: 1.125rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+
+.ow-policy__msg--ok {
+  color: var(--ros-success-strong);
+}
+
+/* Vazia, a linha nao ocupa nada (o cartao nao fica com um buraco embaixo). */
+.ow-policy__msg:empty {
+  min-height: 0;
+  margin-top: -0.75rem;
+}
+
+.ow-policy__msg--error {
+  color: var(--ros-danger-strong);
+}
+
+.ow-policy__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ow-policy__head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ow-policy__hint,
+.ow-policy__range,
+.ow-policy__note {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+
+.ow-policy__range {
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-policy__note {
+  color: var(--ros-text-soft);
+}
+
+.ow-policy__quiet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  animation: ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
+}
+
+.ow-policy__times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.ow-policy__time {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.ow-policy__time > span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+.ow-policy__time input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-policy__time input:focus-visible {
+  border-color: var(--ros-brand-action);
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.ow-policy__save[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.ow-policy .ow-facts__row dd {
+  text-wrap: pretty;
+}
+
+/* ---------- movimento ---------- */
+
+@keyframes ow-alert-breathe {
+  50% {
+    box-shadow: 0 0 0 7px var(--ros-danger-soft);
+  }
+}
+
+@keyframes ow-alert-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-alert__badge,
+  .ow-partner__badge,
+  .ow-policy__tick--done,
+  .ow-policy__quiet {
+    animation: none;
+  }
+}

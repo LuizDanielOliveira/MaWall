@@ -1,0 +1,567 @@
+/*
+ * App do dono: a aba RELATORIOS (chega no pedaco da aba, nao no do app).
+ * Mesmas regras de `owner-ui.css`: so tokens, prefixo `.ow-`, 48 px, texto
+ * que quebra, alturas fixas onde o dado ainda vai chegar.
+ *
+ * Nada aqui depende de `today.css` (que so chega com a aba Hoje): o numero
+ * grande e as secoes tem as regras proprias, com o mesmo desenho.
+ */
+
+.ow-rp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-4);
+}
+
+.ow-rp > * {
+  flex: none;
+}
+
+.ow-rp > :nth-child(2) { --ow-i: 1; }
+.ow-rp > :nth-child(3) { --ow-i: 2; }
+.ow-rp > :nth-child(4) { --ow-i: 3; }
+.ow-rp > :nth-child(5) { --ow-i: 4; }
+.ow-rp > :nth-child(6) { --ow-i: 5; }
+.ow-rp > :nth-child(7) { --ow-i: 6; }
+
+/* Dado anterior na tela enquanto o novo periodo chega: apagado, sem sumir. */
+.ow-rp-stale,
+.ow-rp-chart--stale .ow-rp-readout,
+.ow-rp-chart--stale .ow-rp-cols,
+.ow-rp-chart--stale .ow-rp-axis {
+  opacity: 0.55;
+  transition: opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+/* ---------- cabecalho do periodo ---------- */
+
+.ow-rp-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.ow-rp-eyebrow {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+/* O numero grande, o carregando e o erro ocupam a MESMA faixa. */
+.ow-rp-big {
+  display: flex;
+  align-items: center;
+  height: 3.5rem;
+}
+
+.ow-rp-big .ow-money--big {
+  gap: 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 2.875rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--ros-text);
+}
+
+.ow-rp-big .ow-money__cur {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ros-text-muted);
+}
+
+.ow-rp-big .ow-money__frac {
+  margin-left: -0.375rem;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  color: var(--ros-text-soft);
+}
+
+/*
+ * A faixa da frase de comparacao: a altura da pilula fica reservada mesmo sem
+ * frase (servidor antigo, periodo sem venda): chegar ou sumir nao empurra o
+ * grafico. So a frase mais longa ("No mesmo valor dos 30 dias...") quebra a
+ * 360 px.
+ */
+.ow-rp-delta-slot {
+  display: flex;
+  align-items: flex-start;
+  min-height: 1.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.ow-rp-unit {
+  margin-left: 0.1875rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ros-text-muted);
+}
+
+/*
+ * A PILULA da comparacao: os MESMOS valores de `.ow-delta` da aba Hoje
+ * (`today.css`), em classe propria (aquele CSS so chega com a aba Hoje). As
+ * duas telas mostram a mesma frase para o mesmo numero: mesma cor, mesmo icone,
+ * mesmas medidas.
+ */
+.ow-rp-delta {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  margin: 0;
+  padding: 0 0.75rem 0 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  transition:
+    background-color var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard);
+  animation: ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
+}
+
+/* Descer e atencao, nao alarme: ambar, nunca o vermelho do aviso critico. */
+.ow-rp-delta--down {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.ow-rp-delta--flat {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.ow-rp-delta__icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- grafico do periodo ---------- */
+
+/*
+ * ALTURA FIXA em todo estado (barras, carregando, erro, vazio, servidor
+ * antigo): leitura (2 linhas) + barras + eixo + legenda.
+ */
+.ow-rp-chart {
+  height: 16.5rem;
+  overflow: hidden;
+}
+
+.ow-rp-chart--body {
+  display: grid;
+  grid-template-rows: 3.75rem minmax(0, 1fr) 1rem 1rem;
+  gap: 0.5rem;
+  padding: 0.875rem var(--ros-space-4) 0.75rem;
+}
+
+.ow-rp-chart > .ow-error,
+.ow-rp-chart > .ow-empty {
+  height: 100%;
+}
+
+.ow-rp-quiet .ow-empty__icon {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.ow-rp-readout {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ow-rp-readout__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+
+.ow-rp-readout__main b {
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ow-rp-readout__main b.ow-rp-readout__none {
+  color: var(--ros-text-soft);
+}
+
+.ow-rp-readout__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-rp-readout__prev {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* O traco do periodo anterior, igual ao de cima das barras. */
+.ow-rp-swatch {
+  flex: none;
+  width: 0.875rem;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ros-text-soft);
+}
+
+.ow-rp-cols {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--ow-n, 7), minmax(0, 1fr));
+  min-height: 0;
+  /* Arrastar de lado escolhe a barra; de pe, a pagina rola. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  --ow-gap: 0.25rem;
+}
+
+/* A linha do chao: um dia parado aparece parado. */
+.ow-rp-cols::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--ros-border-strong);
+  pointer-events: none;
+}
+
+.ow-rp-cols--dense {
+  --ow-gap: 0.0625rem;
+}
+
+/* A coluna INTEIRA e o alvo: altura toda do grafico, sem vao entre colunas. */
+.ow-rp-col {
+  position: relative;
+  display: block;
+  height: 100%;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  cursor: pointer;
+}
+
+.ow-app .ow-rp-col:focus-visible {
+  outline-offset: -2px;
+}
+
+.ow-rp-col__bar {
+  position: absolute;
+  left: var(--ow-gap);
+  right: var(--ow-gap);
+  bottom: 0;
+  height: var(--ow-h, 0%);
+  border-radius: 0.375rem 0.375rem 0.125rem 0.125rem;
+  background: var(--ros-text-disabled);
+  transform-origin: bottom;
+  transition:
+    height var(--ros-duration-drawer) var(--ros-ease-enter),
+    background var(--ros-duration-base) var(--ros-ease-standard);
+  animation: ow-rp-grow var(--ros-duration-drawer) var(--ros-ease-enter) backwards;
+  animation-delay: calc(var(--ow-i, 0) * 18ms);
+}
+
+.ow-rp-cols--dense .ow-rp-col__bar {
+  border-radius: 0.1875rem 0.1875rem 0.0625rem 0.0625rem;
+}
+
+/* Carregando: barras na cor do traco que pulsa, nunca confundidas com dado. */
+.ow-rp-cols--loading .ow-rp-col__bar {
+  background: var(--ros-border);
+  animation: ow-pulse var(--ros-duration-hold) var(--ros-ease-standard) infinite;
+}
+
+.ow-rp-col--on .ow-rp-col__bar {
+  background: var(--ros-brand);
+}
+
+/* Sem venda: um toco no chao, na cor da linha. */
+.ow-rp-col--zero .ow-rp-col__bar {
+  height: 0.1875rem;
+  background: var(--ros-border-strong);
+}
+
+.ow-rp-col--zero.ow-rp-col--on .ow-rp-col__bar {
+  background: var(--ros-brand);
+}
+
+/* A coluna escolhida ganha o mesmo tom suave da aba ativa (claro e escuro). */
+.ow-rp-col--on {
+  background: var(--ros-brand-soft);
+  transition: background var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-rp-col__mark {
+  position: absolute;
+  left: calc(var(--ow-gap) - 0.125rem);
+  right: calc(var(--ow-gap) - 0.125rem);
+  bottom: var(--ow-m, 0%);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ros-text-soft);
+  box-shadow: 0 0 0 1px var(--ros-surface);
+  transition: bottom var(--ros-duration-drawer) var(--ros-ease-enter);
+}
+
+.ow-rp-cols--dense .ow-rp-col__mark {
+  left: 0;
+  right: 0;
+  box-shadow: none;
+}
+
+/* Eixo: poucos rotulos, legiveis; nunca vazam da tela. */
+.ow-rp-axis {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--ow-n, 7), minmax(0, 1fr));
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A coluna do rotulo vem no `style` (`grid-column`); o `--ow-c` serve ao modo espalhado. */
+.ow-rp-tick {
+  grid-row: 1;
+  justify-self: center;
+  white-space: nowrap;
+}
+
+.ow-rp-axis--spread {
+  display: block;
+}
+
+.ow-rp-axis--spread .ow-rp-tick {
+  position: absolute;
+  top: 0;
+}
+
+.ow-rp-axis--spread .ow-rp-tick--center {
+  left: calc((var(--ow-c) + 0.5) / var(--ow-n) * 100%);
+  transform: translateX(-50%);
+}
+
+.ow-rp-axis--spread .ow-rp-tick--start {
+  left: calc(var(--ow-c) / var(--ow-n) * 100%);
+}
+
+.ow-rp-axis--spread .ow-rp-tick--end {
+  right: calc((var(--ow-n) - 1 - var(--ow-c)) / var(--ow-n) * 100%);
+}
+
+.ow-rp-tick--on {
+  font-weight: 700;
+  color: var(--ros-text);
+}
+
+.ow-rp-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  color: var(--ros-text-muted);
+}
+
+/* ---------- secoes ---------- */
+
+.ow-rp-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.ow-rp-sechead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3rem;
+  margin-bottom: 0.25rem;
+}
+
+.ow-rp-sechead h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+/* "Toda a casa": o numero NAO e da marca da lente. */
+.ow-rp-house {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 0.75rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ow-rp-fine {
+  margin: 0.5rem 0.25rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+/* ---------- mais vendidos ---------- */
+
+.ow-rp-best-card {
+  overflow: hidden;
+}
+
+.ow-rp-best {
+  display: grid;
+  grid-auto-rows: 1fr;
+  padding: 0 var(--ros-space-4);
+}
+
+.ow-rp-best__row {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  min-height: 4.75rem;
+  padding: 0.625rem 0;
+  border: 0;
+  border-top: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  animation: ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
+  animation-delay: calc(var(--ow-i, 0) * var(--ros-stagger));
+  transition: transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+button.ow-rp-best__row {
+  cursor: pointer;
+}
+
+button.ow-rp-best__row:active {
+  transform: scale(0.985);
+}
+
+.ow-rp-best__row + .ow-rp-best__row {
+  border-top-color: var(--ros-border);
+}
+
+.ow-rp-best__text,
+.ow-rp-best__lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ow-rp-best__text {
+  gap: 0.125rem;
+}
+
+.ow-rp-best__lines {
+  gap: 0.5rem;
+}
+
+.ow-rp-best__name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ow-rp-best__money {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-rp-best__qty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+.ow-rp-best__qty b {
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ros-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Carregando: cada traco no lugar do dado de verdade. */
+.ow-rp-bar-loading {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.ow-rp-bar-loading .ow-skel:nth-child(2) {
+  justify-self: end;
+}
+
+@keyframes ow-rp-grow {
+  from {
+    transform: scaleY(0);
+  }
+}

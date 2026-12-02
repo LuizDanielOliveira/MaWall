@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR" data-ui-version="2">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      O DOCUMENTO DO APP DO DONO (v2). Entrada propria do Vite: so o grafo do
+      dono (`src/dono/entry.tsx`), nunca a entrada do painel. O build ainda
+      injeta aqui a mesma CSP e o mesmo carimbo de versao do painel
+      (`vite.config.ts`), e `build-owner-document.mjs` confere o resultado.
+      Mesma politica de referrer do painel (ver `index.html`).
+    -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <!-- Sem travar zoom: acessibilidade. `viewport-fit=cover` para o app ir ate a borda. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#171719" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!--
+      `black-translucent`: o app desenha por baixo da barra de status. O
+      relogio do iPhone fica branco nesse modo, entao a faixa `.dn-statusbar`
+      abaixo pinta o recorte do topo de escuro nos DOIS temas.
+    -->
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="MaWall Dono" />
+    <link rel="icon" href="/icons/owner-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/owner-apple-touch-icon.png" />
+    <link rel="manifest" href="/dono.webmanifest" />
+    <title>MaWall Dono</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --dn-boot-canvas: #171719;
+        --dn-boot-ink: #f5f1eb;
+        --dn-boot-brand: #ff6b4a;
+        background: var(--dn-boot-canvas);
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--dn-boot-canvas);
+        color: var(--dn-boot-ink);
+        -webkit-text-size-adjust: 100%;
+      }
+
+      .dn-statusbar {
+        position: fixed;
+        z-index: 2147483000;
+        top: 0;
+        right: 0;
+        left: 0;
+        height: env(safe-area-inset-top, 0px);
+        background: #171719;
+        pointer-events: none;
+      }
+
+      .dn-boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        background: var(--dn-boot-canvas);
+        color: var(--dn-boot-ink);
+        font: 600 1.0625rem/1.3 system-ui, -apple-system, sans-serif;
+        letter-spacing: -0.01em;
+      }
+
+      .dn-boot svg {
+        width: 64px;
+        height: 64px;
+      }
+    </style>
+    <script src="/theme-boot.js"></script>
+  </head>
+  <body>
+    <div class="dn-statusbar" aria-hidden="true"></div>
+    <div id="dono-root">
+      <main class="dn-boot" role="status" aria-label="MaWall Dono">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <rect width="48" height="48" rx="12" fill="#201c18" />
+          <g fill="#ff6b4a" transform="translate(6 6) scale(.75)">
+            <path d="M7 19V13a6 6 0 0 1 6-6h7v8h-4.5a.5.5 0 0 0-.5.5V19H7Z" />
+            <path d="M28 7h7a6 6 0 0 1 6 6v7h-8v-4.5a.5.5 0 0 0-.5-.5H28V7Z" opacity=".72" />
+            <path d="M41 29v6a6 6 0 0 1-6 6h-7v-8h4.5a.5.5 0 0 0 .5-.5V29h8Z" />
+            <path d="M20 41h-7a6 6 0 0 1-6-6v-7h8v4.5a.5.5 0 0 0 .5.5H20v8Z" opacity=".72" />
+            <circle cx="24" cy="24" r="5.5" />
+          </g>
+        </svg>
+        <span>MaWall Dono</span>
+      </main>
+    </div>
+    <script type="module" src="/src/dono/entry.tsx"></script>
+  </body>
+</html>

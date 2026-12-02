@@ -28,4 +28,15 @@ export class ProductQueryDto {
   @IsOptional()
   @IsEnum(ProductType)
   type?: ProductType;
+
+  /**
+   * O "a partir de" OFICIAL (app do dono): com `true`, cada produto ganha
+   * `priceFromCents`, pela mesma conta da loja publica. Sem ele a consulta e a
+   * resposta ficam exatamente como antes — o painel e o garcom nao pagam as
+   * tres leituras de complementos que a conta precisa.
+   */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  withPriceFrom?: boolean;
 }

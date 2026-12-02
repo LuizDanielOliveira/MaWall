@@ -75,10 +75,21 @@ import {
   DELIVERY_INCIDENT_UNATTENDED,
   DELIVERY_PAYMENT_PENDING,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
+  PARTNER_STORE_CLOSED,
   PRINT_FEED_UNATTENDED,
   PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
   PUBLIC_LINK_ORDER_WAITING_DECISION,
 } from './alert.constants';
+import {
+  PARTNER_STORE_OPEN_GRACE_MS,
+  partnerStoreReader,
+  type PartnerStoreReading,
+} from './partner-store-watch';
+import {
+  decideStoreOpen,
+  type StoreOpenInput,
+} from '../public-store/branch-opening-hours';
+import { readStoreOpenInput } from '../public-store/branch-opening-hours.service';
 import {
   PRINT_FEED_CRITICAL_PENDING,
   printFeedArrivalFloor,
@@ -422,6 +433,15 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     string,
     IfoodIdentityCacheEntry
   >();
+  /**
+   * `tenant:conexao` -> a loja do parceiro EM SUSPEITA de fechada no horario
+   * (`checkPartnerStoreClosed`): o `fetchedAt` da primeira leitura "nao
+   * aberta" valida, ou `null` quando so houve leitura de antes da carencia.
+   * Em memoria do processo de proposito: se o worker reiniciar, a suspeita se
+   * perde e o aviso custa um ciclo a mais (~60 s) para confirmar — nada abre
+   * por engano, so mais tarde.
+   */
+  private readonly partnerStoreSuspicion = new Map<string, number | null>();
 
   constructor(
     private readonly config: ConfigService,
@@ -610,6 +630,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkChannelOrdersWithoutKitchen(ctx, claim);
           const noGrant = await this.checkIfoodGrantExpiry(ctx, now, claim);
           await this.checkChannelPollingSilence(ctx, now, claim, noGrant);
+          await this.checkPartnerStoreClosed(ctx, now, claim);
           await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
           await this.checkPrintFeedUnattended(ctx, now, claim);
@@ -2080,6 +2101,256 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     ).IFOOD_ORDERS_ENABLED;
   }
 
+  /**
+   * A capacidade que libera a gestao da loja no parceiro (status, pausas) —
+   * a mesma que guarda `ChannelMerchantController` para as duas plataformas.
+   */
+  private partnerManagementEnabled(): boolean {
+    return resolveReleaseCapabilitiesFrom(
+      (key) => this.config.get(key) ?? process.env[key],
+    ).IFOOD_MANAGEMENT_ENABLED;
+  }
+
+  // ---- Loja fechada no parceiro no horario de abrir ----------------------
+
+  /**
+   * "iFood da Dom Vitorio fechou" (app do dono, S2, 20/11/2026; revisto em
+   * 21/11/2026).
+   *
+   * O motor nao fala com o parceiro: pergunta ao vigia que o
+   * `ChannelMerchantService` registrou no processo (`partner-store-watch.ts`).
+   * A ordem e o que impede o aviso falso:
+   *
+   *   1. O HORARIO PRIMEIRO. Para cada conexao viva (ACTIVE/DEGRADED — pausada
+   *      ou desconectada AQUI e decisao nossa, com tela propria), a loja
+   *      precisa estar aberta pelo horario da filial AGORA e ja ha
+   *      `PARTNER_STORE_OPEN_GRACE_MS` (a MESMA decisao da loja publica,
+   *      `decideStoreOpen` sobre `readStoreOpenInput`, nos dois instantes). Essa
+   *      leitura traz as pausas nossas da filial, da loja principal e da marca,
+   *      e a marca desligada: com qualquer uma valendo, a loja nao "deveria
+   *      estar aberta". So as que passam sao perguntadas ao parceiro; as outras
+   *      nao custam chamada nenhuma e o aviso aberto delas fecha. Isso tambem
+   *      corta toda chamada do vigia fora do horario.
+   *   2. A LEITURA PRECISA SER DE DEPOIS DA CARENCIA: a que saiu do parceiro
+   *      antes de a loja estar aberta ha 10 min (`fetchedAt`) e "nao sei
+   *      ainda" — era ela, a CLOSED das 17:56 ainda fresca as 18:00:30, que
+   *      abria um CRITICAL com push todo dia na hora de abrir.
+   *   3. CONFIRMACAO: uma leitura "nao aberta" so poe a loja EM SUSPEITA; o
+   *      aviso abre na SEGUNDA leitura distinta (outro `fetchedAt`) seguida que
+   *      diz o mesmo. Em suspeita, o vigia rele a loja no ciclo seguinte
+   *      (`recheckPublicIds`), sem esperar 5 min e sem furar o piso de falha.
+   *      Aviso JA aberto segue aberto com uma leitura so e fecha com uma
+   *      leitura aberta.
+   *
+   * Nao e anomalia, e o aviso fecha: OPEN, pausa NOSSA, ou CLOSED so pelo
+   * horario do proprio parceiro (`closedByPartnerHours` — a marca que no iFood
+   * abre mais tarde que a filial). O que NAO sabemos nao mexe em nada:
+   * `UNKNOWN` (sem resposta, modulo nao liberado, erro, piso) nao abre e nao
+   * fecha dentro do horario; fora dele o item 1 ja fecha. Sem vigia no
+   * processo, a checagem inteira e pulada. Com a gestao da loja desligada no
+   * release, o aberto fecha (nao ha mais como confirmar nem como agir).
+   */
+  private async checkPartnerStoreClosed(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const reader = partnerStoreReader();
+    if (!reader) return;
+    if (!this.partnerManagementEnabled()) {
+      await this.resolveStaleAlerts(claim, [PARTNER_STORE_CLOSED], []);
+      return;
+    }
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        // Literais (nao spread): a catraca de escopo de tenant le o texto.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { id: true, publicId: true, provider: true, brandId: true },
+      orderBy: [{ createdAt: 'asc' }],
+    });
+    if (connections.length === 0) {
+      await this.resolveStaleAlerts(claim, [PARTNER_STORE_CLOSED], []);
+      return;
+    }
+
+    // 1. O horario de cada loja (uma leitura por marca, nao por conexao).
+    const brands = new Map<string, { name: string; isActive: boolean }>();
+    if (connections.some((connection) => connection.brandId)) {
+      const rows = await this.prisma.brand.findMany({
+        where: { tenantId: ctx.tenantId, branchId: ctx.branchId },
+        select: { id: true, name: true, isActive: true },
+      });
+      for (const row of rows) brands.set(row.id, row);
+    }
+    const inputByStore = new Map<string, StoreOpenInput>();
+    const due: Array<{
+      connection: (typeof connections)[number];
+      brand: { name: string; isActive: boolean } | null;
+      input: StoreOpenInput;
+      suspicionKey: string;
+    }> = [];
+    for (const connection of connections) {
+      const suspicionKey = `${ctx.tenantId}:${connection.id}`;
+      const brand = connection.brandId
+        ? (brands.get(connection.brandId) ?? null)
+        : null;
+      const storeKey = connection.brandId ?? '';
+      let input = inputByStore.get(storeKey);
+      if (!input) {
+        input = await readStoreOpenInput(
+          this.prisma,
+          {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            brandId: connection.brandId,
+            brandClosed: brand ? !brand.isActive : false,
+          },
+          now,
+        );
+        inputByStore.set(storeKey, input);
+      }
+      if (openSinceGrace(input, now.getTime())) {
+        due.push({ connection, brand, input, suspicionKey });
+      } else {
+        // Fora do horario (ou dentro da carencia, ou com pausa nossa): nada a
+        // cobrar, nenhuma chamada, e o aviso aberto fecha la embaixo.
+        this.partnerStoreSuspicion.delete(suspicionKey);
+      }
+    }
+    if (due.length === 0) {
+      await this.resolveStaleAlerts(claim, [PARTNER_STORE_CLOSED], []);
+      return;
+    }
+
+    let readings: PartnerStoreReading[];
+    try {
+      readings = await reader({
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        publicIds: due.map((item) => item.connection.publicId),
+        recheckPublicIds: due
+          .filter((item) => this.partnerStoreSuspicion.has(item.suspicionKey))
+          .map((item) => item.connection.publicId),
+      });
+    } catch (error) {
+      // O leitor nao deveria lancar (erro por loja vira UNKNOWN la dentro);
+      // se lancar, e o mesmo "nao sabemos" para as lojas no horario — e as
+      // fora dele fecham, porque isso nao depende do parceiro.
+      this.logFailure('partner-store-read', error, ctx.branchId);
+      await this.resolveStaleAlerts(
+        claim,
+        [PARTNER_STORE_CLOSED],
+        due.map((item) => item.connection.id),
+      );
+      return;
+    }
+    const readingOf = new Map(
+      readings.map((reading) => [reading.connectionPublicId, reading]),
+    );
+
+    // Os avisos ja abertos, lidos so quando alguma loja precisa de confirmacao.
+    let alreadyOpen: Set<string> | null = null;
+    const isAlreadyOpen = async (connectionId: string) => {
+      if (!alreadyOpen) {
+        const rows = await this.prisma.operationalAlert.findMany({
+          where: {
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            type: PARTNER_STORE_CLOSED,
+            status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+          },
+          select: { entityId: true },
+        });
+        alreadyOpen = new Set(
+          rows.flatMap((row) => (row.entityId ? [row.entityId] : [])),
+        );
+      }
+      return alreadyOpen.has(connectionId);
+    };
+
+    const stillActive: string[] = [];
+    for (const { connection, brand, input, suspicionKey } of due) {
+      const reading = readingOf.get(connection.publicId);
+      if (!reading || reading.state === 'UNKNOWN') {
+        // Nao sabemos: o alerta que ja estiver aberto continua como esta.
+        stillActive.push(connection.id);
+        continue;
+      }
+      const notOpen =
+        reading.state === 'CLOSED' ||
+        (reading.state === 'PAUSED' && !reading.pausedByUs);
+      // 2. Leitura de antes do fim da carencia: "nao sei ainda". Se ela dizia
+      // nao aberta, a loja entra em suspeita para ser relida ja no proximo
+      // ciclo, mas essa leitura nao conta como a primeira.
+      if (
+        reading.fetchedAt === null ||
+        !openSinceGrace(input, reading.fetchedAt)
+      ) {
+        stillActive.push(connection.id);
+        if (notOpen && !this.partnerStoreSuspicion.has(suspicionKey)) {
+          this.partnerStoreSuspicion.set(suspicionKey, null);
+        }
+        continue;
+      }
+      if (!notOpen || reading.closedByPartnerHours) {
+        // Aberta, pausa nossa, ou fechada so pelo horario do proprio
+        // parceiro: nada a avisar, e o aberto fecha no `resolveStaleAlerts`.
+        this.partnerStoreSuspicion.delete(suspicionKey);
+        continue;
+      }
+      // 3. Confirmacao: sem aviso aberto, so a SEGUNDA leitura distinta abre.
+      if (!(await isAlreadyOpen(connection.id))) {
+        const first = this.partnerStoreSuspicion.get(suspicionKey);
+        if (typeof first !== 'number' || first === reading.fetchedAt) {
+          this.partnerStoreSuspicion.set(suspicionKey, reading.fetchedAt);
+          continue;
+        }
+      }
+      this.partnerStoreSuspicion.delete(suspicionKey);
+      stillActive.push(connection.id);
+
+      const provider = reading.provider ?? connection.provider;
+      const { channel, article } = partnerChannelLabel(provider);
+      const store = brand ? `${channel} da ${brand.name}` : channel;
+      const paused = reading.state === 'PAUSED';
+      const until = paused
+        ? formatPauseUntil(reading.pausedUntil, input.timezone, now)
+        : null;
+      const why = reading.reason
+        ? ` Motivo informado: ${reading.reason.slice(0, 140)}.`
+        : '';
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: PARTNER_STORE_CLOSED,
+        severity: AlertSeverity.CRITICAL,
+        // O titulo e o que o push mostra: curto, com a marca, sem abrir nada.
+        title: paused ? `${store} está em pausa` : `${store} fechou`,
+        message: paused
+          ? `A loja foi pausada fora do MaWall${until ? ` até ${until}` : ''}, no horário em que deveria estar vendendo.${why} Pedidos novos não chegam por este canal.`
+          : `${article} ${channel} fechou a loja no horário em que ela deveria estar vendendo.${why} Pedidos novos não chegam por este canal.`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+        metadata: {
+          brandId: connection.brandId ?? null,
+          provider,
+          publicId: connection.publicId,
+          state: reading.state,
+          reason: reading.reason,
+          pausedUntil: reading.pausedUntil,
+        },
+      });
+    }
+    await this.resolveStaleAlerts(claim, [PARTNER_STORE_CLOSED], stillActive);
+  }
+
   // ---- Uso indevido da API do iFood --------------------------------------
 
   /**
@@ -3539,6 +3810,70 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
 }
 
 type Ctx = { tenantId: string; branchId: string };
+
+/**
+ * A loja ja deveria estar vendendo em `atMs` ha pelo menos a carencia
+ * (`PARTNER_STORE_OPEN_GRACE_MS`): aberta pelo horario da filial naquele
+ * instante E 10 min antes dele, com a MESMA entrada lida do banco (as faixas,
+ * as excecoes de +-8 dias e a pausa servem para qualquer instante proximo).
+ *
+ * Sao dois pontos, nao o intervalo inteiro: uma faixa que fecha e reabre em
+ * menos de 10 min passa como aberta. E na filial sem horario cadastrado (vale
+ * o turno do PDV aberto, que so se le "agora") a carencia nao tem o que
+ * medir: o turno aberto ha 1 min conta como aberto ha 10.
+ */
+function openSinceGrace(input: StoreOpenInput, atMs: number): boolean {
+  return (
+    decideStoreOpen({ ...input, now: new Date(atMs) }).open &&
+    decideStoreOpen({
+      ...input,
+      now: new Date(atMs - PARTNER_STORE_OPEN_GRACE_MS),
+    }).open
+  );
+}
+
+/**
+ * Como o alerta de loja fechada nomeia a plataforma. O provider desconhecido
+ * vira "O canal", e nunca o codigo cru (`ninetynine-food`) no titulo do push.
+ */
+function partnerChannelLabel(provider: string): {
+  channel: string;
+  article: string;
+} {
+  if (provider === 'ifood') return { channel: 'iFood', article: 'O' };
+  if (provider === 'ninetynine-food') {
+    return { channel: '99Food', article: 'A' };
+  }
+  return { channel: 'Canal', article: 'O' };
+}
+
+/**
+ * "15:30" no fuso da FILIAL, ou "21/11 15:30" quando o fim da pausa cai em
+ * outro dia local. `null` quando o parceiro nao informou (a 99Food fecha "ate
+ * reabrir") ou mandou data ilegivel: a mensagem nao promete hora nenhuma.
+ */
+function formatPauseUntil(
+  iso: string | null,
+  timeZone: string,
+  now: Date,
+): string | null {
+  if (!iso) return null;
+  const until = new Date(iso);
+  if (!Number.isFinite(until.getTime())) return null;
+  const day = (at: Date) =>
+    new Intl.DateTimeFormat('pt-BR', {
+      timeZone,
+      day: '2-digit',
+      month: '2-digit',
+    }).format(at);
+  const time = new Intl.DateTimeFormat('pt-BR', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(until);
+  return day(until) === day(now) ? time : `${day(until)} ${time}`;
+}
 
 /**
  * "o aplicativo mudou" / "a loja e a credencial mudaram": a lista dos campos

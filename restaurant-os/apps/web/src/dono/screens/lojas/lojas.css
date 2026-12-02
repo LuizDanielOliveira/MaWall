@@ -1,0 +1,66 @@
+/*
+ * Folha Lojas e a pagina de pausa. So layout; nada anima dentro do rolador
+ * da folha (regra do KIT).
+ */
+
+.dn-lojas,
+.dn-lojas__pause {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.dn-lojas__store {
+  scroll-margin-top: 0.5rem;
+}
+
+.dn-lojas__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.dn-lojas__name {
+  flex: 1 1 8rem;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.dn-lojas__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.dn-lojas__rownote {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+}
+
+.dn-lojas__lead {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.dn-lojas__note {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.dn-lojas__keep {
+  padding: 0.75rem;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}

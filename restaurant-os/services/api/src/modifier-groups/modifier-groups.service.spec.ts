@@ -175,6 +175,17 @@ describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
         }),
         findFirstOrThrow: jest.fn(() => Promise.resolve(saved)),
       },
+      // Onda S3: a resposta nomeia a conexao que recebeu o comando.
+      integrationConnection: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'conn-1',
+            provider: 'ifood',
+            displayName: 'iFood',
+            brandId: null,
+          },
+        ]),
+      },
     };
     const prisma = {
       modifier: { findFirst: jest.fn().mockResolvedValue(current) },
@@ -192,11 +203,23 @@ describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
     const channelAvailability = {
       propagateOption: jest.fn().mockResolvedValue({
         enqueued: 1,
-        outcomes: [{ connectionId: 'conn-1', decision: 'ENQUEUED' }],
+        outcomes: [
+          {
+            connectionId: 'conn-1',
+            decision: 'ENQUEUED',
+            type: 'PAUSE_CATALOG_OPTION',
+          },
+        ],
       }),
       propagateOptionPrice: jest.fn().mockResolvedValue({
         enqueued: 1,
-        outcomes: [{ connectionId: 'conn-1', decision: 'ENQUEUED' }],
+        outcomes: [
+          {
+            connectionId: 'conn-1',
+            decision: 'ENQUEUED',
+            type: 'UPDATE_CATALOG_OPTION_PRICE',
+          },
+        ],
       }),
       drainNow: jest.fn(),
     };

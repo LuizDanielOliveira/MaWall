@@ -317,7 +317,27 @@ test("o CSS do entry construido cabe no teto medido", (t) => {
     1,
     `esperava uma folha de entry, achei ${entrada.length}`,
   );
-  const gzip = gzipSync(readFileSync(join(assets, entrada[0]))).length;
+  /*
+   * Com a segunda entrada (app do dono, 24/11/2026) o que as duas importam
+   * (os tokens do design system) sai numa folha compartilhada que o
+   * `index.html` declara ao lado da `index-*.css`. Ela continua sendo CSS de
+   * entrada do painel: soma aqui, senao o teto afrouxaria sem decisao.
+   */
+  const declaradas = (documento) => {
+    const caminho = join(app, "dist", documento);
+    if (!existsSync(caminho)) return [];
+    return [...readFileSync(caminho, "utf8").matchAll(/rel="stylesheet"[^>]*\bhref="\/assets\/([^"]+\.css)"/g)].map(
+      (match) => match[1],
+    );
+  };
+  const doDono = new Set(declaradas("dono.html"));
+  const compartilhadas = declaradas("index.html").filter(
+    (nome) => nome !== entrada[0] && doDono.has(nome),
+  );
+  const gzip = [entrada[0], ...compartilhadas].reduce(
+    (soma, nome) => soma + gzipSync(readFileSync(join(assets, nome))).length,
+    0,
+  );
   assert.ok(
     gzip <= TETO_ENTRY_CSS_GZIP,
     `CSS do entry em ${gzip} bytes gzip, acima do teto de ${TETO_ENTRY_CSS_GZIP}. Tire folha do grafo estatico do main.tsx — nunca suba o teto.`,

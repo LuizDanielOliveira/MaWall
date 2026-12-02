@@ -39,17 +39,31 @@ const ALLOW_REGRESSION = process.argv.includes("--allow-regression");
 
 const ACCENTS = /[áâãàéêíóôõúçÁÂÃÀÉÊÍÓÔÕÚÇ]/g;
 
+/*
+ * O APP DO DONO (v2, `src/dono/**`) NAO USA O i18next DO PAINEL: cada area
+ * guarda o proprio catalogo em `texts.pt-BR.ts` + `texts.en-US.ts` (objeto TS
+ * tipado, mesmas chaves conferidas pelo tsc) e cria o seu `t` com
+ * `defineTexts` (`src/dono/i18n`). Esses dois arquivos SAO o lugar do texto,
+ * como `src/i18n/` e para o painel: ficam fora da contagem. Em troca, o par e
+ * obrigatorio (um catalogo sem o outro idioma reprova abaixo).
+ */
+const DONO_CATALOG = /[\\/]src[\\/]dono[\\/](?:.+[\\/])?texts\.(?:pt-BR|en-US)\.ts$/;
+
 function walk(dir, out = []) {
   for (const e of readdirSync(dir)) {
     const f = join(dir, e);
     if (statSync(f).isDirectory()) {
       if (!f.includes(`${join("src", "i18n")}`)) walk(f, out);
+    } else if (DONO_CATALOG.test(f)) {
+      donoCatalogs.push(f);
     } else if (/\.tsx?$/.test(f) && !/\.(test|spec)\./.test(f) && !f.endsWith(".d.ts")) {
       out.push(f);
     }
   }
   return out;
 }
+
+const donoCatalogs = [];
 
 // Nó de texto JSX na mesma linha: `>` texto `<`, sem `{}` no meio, e com ao
 // menos duas palavras de duas letras. Só TSX: em .ts não há JSX.
@@ -126,6 +140,15 @@ if (!existsSync(BASELINE_PATH)) {
 const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
 const failures = [];
 let improvements = 0;
+for (const catalog of donoCatalogs) {
+  const pair = catalog.replace(/texts\.(pt-BR|en-US)\.ts$/, (_, locale) =>
+    `texts.${locale === "pt-BR" ? "en-US" : "pt-BR"}.ts`,
+  );
+  if (!existsSync(pair)) {
+    failures.push(`catalogo do app do dono sem o par de idioma: ${relative(WEB_SRC, catalog).replaceAll("\\", "/")}`);
+  }
+}
+console.log(`[i18n] ${donoCatalogs.length} catálogos do app do dono (texts.pt-BR/en-US) fora da contagem, em pares.`);
 for (const [file, n] of Object.entries(files)) {
   const base = baseline.files?.[file];
   if (base === undefined) {

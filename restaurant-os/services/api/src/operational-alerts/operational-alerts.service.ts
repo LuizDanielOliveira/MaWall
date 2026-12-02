@@ -35,6 +35,7 @@ import {
   CHANNEL_POLLING_SILENT,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
   MODULES,
+  PARTNER_STORE_CLOSED,
   ORDER_READY_OVERDUE,
   PAYMENT_CHARGE_DISPUTED,
   PAYMENT_REFUND_DEAD_LETTER,
@@ -1311,6 +1312,16 @@ export class OperationalAlertsService {
         ...base,
         section: 'integrations',
         label: 'Conferir a loja em Integrações',
+      };
+    }
+    // Loja fechada (ou pausada por fora) no parceiro (app do dono, S2): no
+    // painel, e em Integracoes que se ve o estado da loja no parceiro e se
+    // reabre (a pausa e o "Reabrir agora" da conexao).
+    if (alert.type === PARTNER_STORE_CLOSED) {
+      return {
+        ...base,
+        section: 'integrations',
+        label: 'Conferir e reabrir a loja em Integrações',
       };
     }
     // Sem comanda: a saida e ligar uma praca, e isso mora no Cardapio.

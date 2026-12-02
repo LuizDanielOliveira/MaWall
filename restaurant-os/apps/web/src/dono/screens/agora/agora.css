@@ -1,0 +1,92 @@
+/*
+ * Tela Agora: uma coluna que cabe em 390 x 844 sem rolar no caso comum.
+ * Nada anima aqui (o retorno de toque e das pecas do KIT; o dinheiro troca
+ * com o esmaecer do `Money`).
+ */
+
+.dn-agora {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.25rem 1rem 1rem;
+}
+
+.dn-agora--state {
+  min-height: 100%;
+  justify-content: center;
+}
+
+.dn-agora__strip-main,
+.dn-agora__strip-extra {
+  display: block;
+}
+
+.dn-agora__strip-main {
+  font-weight: 600;
+}
+
+.dn-agora__strip-extra {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.dn-agora__calm {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  color: var(--ros-text-muted);
+  font-size: 0.9375rem;
+}
+
+.dn-agora__sales {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dn-agora__label {
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dn-agora__compare {
+  color: var(--ros-text-soft);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.dn-agora__spark {
+  margin-top: 0.25rem;
+}
+
+.dn-agora__late {
+  color: var(--ros-warning-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dn-agora__stamp {
+  align-self: flex-start;
+}
+
+.dn-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.dn-notice__since {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+}
+
+.dn-notice__later {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}

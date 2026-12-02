@@ -1,0 +1,1069 @@
+/*
+ * App do dono: as PECAS COMUNS (topo, folha, seletor, chave, odometro,
+ * numeros, linhas com barra, estados, logos e fotos). Cada aba tem o proprio
+ * arquivo (`today.css`, ...) e importa so o dela.
+ *
+ * Mesmas regras de `owner.css`: so tokens `--ros-*` (claro e escuro saem das
+ * mesmas regras), prefixo `.ow-`, controle tocavel com 48 px ou mais, texto
+ * que quebra em linha (nunca reticencias), movimento com os tokens da casa.
+ */
+
+/* ---------- base ---------- */
+
+.ow-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ow-app :focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.ow-app button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ow-in {
+  animation: ow-rise var(--ros-duration-spring) var(--ros-ease-enter) backwards;
+  animation-delay: calc(var(--ow-i, 0) * var(--ros-stagger));
+}
+
+/* ---------- topo: lente e sino ---------- */
+
+.ow-top__gap {
+  flex: 1;
+}
+
+.ow-lens {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.25rem 0.875rem 0.25rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-lens:active {
+  transform: scale(0.96);
+}
+
+.ow-lens--static {
+  padding-left: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  cursor: default;
+}
+
+.ow-lens__name {
+  min-width: 0;
+}
+
+.ow-lens__chev {
+  width: 1rem;
+  height: 1rem;
+  color: var(--ros-text-muted);
+}
+
+.ow-round {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: 50%;
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+  color: var(--ros-text);
+  cursor: pointer;
+  transition: transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-round:active {
+  transform: scale(0.96);
+}
+
+.ow-round--ghost {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--ros-text-soft);
+}
+
+.ow-bell__icon {
+  display: grid;
+  place-items: center;
+}
+
+.ow-bell__icon--ringing .ow-icon {
+  transform-origin: 50% 10%;
+  animation: ow-ring 900ms var(--ros-ease-standard);
+}
+
+.ow-badge {
+  position: absolute;
+  top: -0.125rem;
+  right: -0.125rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: 0.625rem;
+  background: var(--ros-brand-action);
+  box-shadow: 0 0 0 2px var(--ros-canvas);
+  color: var(--ros-on-brand);
+  font-family: var(--ros-font-ui);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-badge[data-n="0"] {
+  transform: scale(0);
+}
+
+/* ---------- folha ---------- */
+
+.ow-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--ros-z-modal);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* So marca o escopo do portal (ver `ui/Sheet.tsx`): sem caixa propria. */
+.ow-sheet-portal {
+  display: contents;
+}
+
+.ow-sheet-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+.ow-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--ros-overlay);
+  opacity: 0;
+  transition: opacity var(--ros-duration-context) var(--ros-ease-standard);
+}
+
+.ow-sheet-layer[data-phase="open"] .ow-scrim {
+  opacity: 1;
+}
+
+.ow-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  max-height: 94%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 max(var(--ros-space-4), env(safe-area-inset-right, 0px))
+    calc(var(--ros-space-5) + env(safe-area-inset-bottom, 0px))
+    max(var(--ros-space-4), env(safe-area-inset-left, 0px));
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--ros-canvas-soft);
+  box-shadow: var(--ros-shadow-lg);
+  outline: none;
+  scrollbar-width: none;
+  transform: translateY(105%);
+  transition: transform var(--ros-duration-context) var(--ros-ease-exit);
+}
+
+.ow-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * A folha recebe o foco ao abrir (e ao trocar de pagina) so para o foco ficar
+ * preso nela; nao e um controle. Sem isto, aberta por link direto (sem toque
+ * antes), o Chrome desenhava o anel de foco em volta da folha inteira.
+ */
+.ow-app .ow-sheet:focus-visible {
+  outline: none;
+}
+
+.ow-sheet > * {
+  flex: none;
+}
+
+.ow-sheet-layer[data-phase="open"] .ow-sheet {
+  transform: none;
+  transition: transform var(--ros-duration-drawer) var(--ros-ease-drawer);
+}
+
+.ow-sheet--tall {
+  height: 94%;
+}
+
+.ow-sheet-layer[data-phase] .ow-sheet--dragging {
+  transition: none;
+}
+
+.ow-sheet__grab {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  margin: 0 calc(-1 * max(var(--ros-space-4), env(safe-area-inset-right, 0px))) 0
+    calc(-1 * max(var(--ros-space-4), env(safe-area-inset-left, 0px)));
+  padding: 0.625rem 0 0.125rem;
+  background: var(--ros-canvas-soft);
+  cursor: grab;
+  touch-action: none;
+}
+
+.ow-sheet__handle {
+  width: 2.5rem;
+  height: 0.25rem;
+  border-radius: 2px;
+  background: var(--ros-border-strong);
+}
+
+.ow-sheet__page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.ow-sheet__page[data-dir="fwd"] {
+  animation: ow-from-right var(--ros-duration-context) var(--ros-ease-enter) backwards;
+}
+
+.ow-sheet__page[data-dir="bwd"] {
+  animation: ow-from-left var(--ros-duration-context) var(--ros-ease-enter) backwards;
+}
+
+.ow-sheet__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3rem;
+  gap: var(--ros-space-2);
+  align-items: start;
+  margin-top: -0.375rem;
+}
+
+.ow-sheet__head--back {
+  grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+}
+
+.ow-sheet__head--back > .ow-round:first-child {
+  margin-left: -0.75rem;
+}
+
+.ow-sheet__titles {
+  min-width: 0;
+  padding-top: 0.625rem;
+}
+
+.ow-sheet__titles h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.ow-sheet__lead {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+/*
+ * Folha com FOTO NO TOPO (`SheetPage.hero`): a foto encosta no topo da folha,
+ * de borda a borda, com o fechar por cima; a alca fica sobre a foto. Quando a
+ * foto rola para fora, a barra fixa desce com o fechar (a alca, fixa, por cima).
+ *
+ * Tinta e sombra sobre foto: claras e escuras nos DOIS temas (os tokens da
+ * casa invertem no escuro; sobre uma foto, o texto continua claro).
+ */
+.ow-app {
+  --ow-hero-shade: var(--ros-color-graphite-950);
+  --ow-hero-ink: var(--ros-on-brand);
+}
+
+[data-theme="dark"] .ow-app {
+  --ow-hero-shade: var(--ros-canvas);
+  --ow-hero-ink: var(--ros-text);
+}
+
+.ow-sheet--hero .ow-sheet__grab {
+  z-index: 4;
+  /* A altura da alca (1rem) e o vao da folha: a foto comeca no topo. */
+  margin-bottom: -1.875rem;
+  background: none;
+}
+
+.ow-sheet--hero .ow-sheet__handle {
+  background: var(--ow-hero-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ow-hero-shade) 30%, transparent);
+  transition: background var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-sheet--hero.ow-sheet--scrolled .ow-sheet__handle {
+  background: var(--ros-border-strong);
+  box-shadow: none;
+}
+
+.ow-sheet__bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 3.25rem;
+  margin: 0 calc(-1 * max(var(--ros-space-4), env(safe-area-inset-right, 0px)))
+    calc(-3.25rem - 0.875rem) calc(-1 * max(var(--ros-space-4), env(safe-area-inset-left, 0px)));
+  padding: 0 0.25rem;
+  border-bottom: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-100%);
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-standard),
+    opacity var(--ros-duration-base) var(--ros-ease-standard),
+    visibility 0s linear var(--ros-duration-base);
+}
+
+.ow-sheet--scrolled .ow-sheet__bar {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-enter),
+    opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-sheet__hero {
+  position: relative;
+  height: 13rem;
+  margin: 0 calc(-1 * max(var(--ros-space-4), env(safe-area-inset-right, 0px))) 0
+    calc(-1 * max(var(--ros-space-4), env(safe-area-inset-left, 0px)));
+  overflow: hidden;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--ros-border);
+}
+
+.ow-sheet__hero img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ow-sheet__onimg {
+  position: absolute;
+  top: 0.875rem;
+  right: 0.875rem;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ow-hero-shade) 58%, transparent);
+  box-shadow: none;
+  color: var(--ow-hero-ink);
+}
+
+.ow-sheet__head--hero {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
+}
+
+.ow-sheet__head--hero .ow-sheet__titles {
+  padding-top: 0;
+}
+
+/* ---------- opcoes (lente) ---------- */
+
+.ow-options {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: var(--ros-space-2);
+}
+
+.ow-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.875rem 0.5rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    border-color var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-option:active {
+  transform: scale(0.97);
+}
+
+.ow-option[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.ow-option__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ow-option__text small {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-option[aria-pressed="true"] .ow-option__text small {
+  color: var(--ros-brand-strong);
+}
+
+.ow-option__tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  transform: scale(0);
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-option__tick .ow-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 2.6;
+}
+
+.ow-option[aria-pressed="true"] .ow-option__tick {
+  transform: none;
+}
+
+/* ---------- logo da marca e foto do produto ---------- */
+
+.ow-logo,
+.ow-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.ow-logo img,
+.ow-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ow-logo {
+  border-radius: 50%;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ow-logo--square {
+  border-radius: 28%;
+}
+
+.ow-logo--app {
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+}
+
+.ow-logo--app svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.ow-logo--image {
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.ow-logo .ow-icon {
+  width: 55%;
+  height: 55%;
+}
+
+.ow-logo--24 { width: 1.5rem; height: 1.5rem; font-size: 0.75rem; }
+.ow-logo--28 { width: 1.75rem; height: 1.75rem; font-size: 0.75rem; }
+.ow-logo--40 { width: 2.5rem; height: 2.5rem; font-size: 0.9375rem; }
+.ow-logo--44 { width: 2.75rem; height: 2.75rem; font-size: 1rem; }
+.ow-logo--48 { width: 3rem; height: 3rem; font-size: 1.0625rem; }
+.ow-logo--88 { width: 5.5rem; height: 5.5rem; font-size: 1.75rem; }
+
+.ow-thumb {
+  background: var(--ros-border);
+}
+
+.ow-thumb--none {
+  gap: 0.25rem;
+  background: var(--ros-canvas-soft);
+  box-shadow: inset 0 0 0 1.5px var(--ros-border-strong);
+  color: var(--ros-text-muted);
+  text-align: center;
+}
+
+.ow-thumb--none small {
+  /* "Sem foto" em duas linhas no quadro de 44-48 px, nunca encostado na borda. */
+  padding: 0 0.3125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.ow-thumb--24 { width: 1.5rem; height: 1.5rem; border-radius: 0.5rem; }
+.ow-thumb--28 { width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; }
+.ow-thumb--40 { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; }
+.ow-thumb--44 { width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; }
+.ow-thumb--48 { width: 3rem; height: 3rem; border-radius: 0.875rem; }
+.ow-thumb--88 { width: 5.5rem; height: 5.5rem; border-radius: 1.125rem; }
+
+/* ---------- seletor de 2 ou 3 ---------- */
+
+.ow-seg {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: 3rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.ow-seg__thumb {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0.25rem;
+  width: calc((100% - 0.5rem) / var(--ow-seg-n, 2));
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-action);
+  transform: translateX(calc(var(--ow-seg-i, 0) * 100%));
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-seg__btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3125rem;
+  height: 100%;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: var(--ros-radius-pill);
+  background: none;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-seg__btn[aria-pressed="true"] {
+  color: var(--ros-on-brand);
+}
+
+.ow-seg__btn b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- chave ---------- */
+
+.ow-switch {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.ow-switch__track {
+  position: relative;
+  width: 3.25rem;
+  height: 2rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-text-muted);
+  transition: background var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-switch__track::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-xs);
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-switch[aria-checked="true"] .ow-switch__track {
+  background: var(--ros-success);
+}
+
+.ow-switch[aria-checked="true"] .ow-switch__track::after {
+  transform: translateX(1.25rem);
+}
+
+.ow-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ow-switch[aria-busy="true"] .ow-switch__track {
+  animation: ow-pulse var(--ros-duration-hold) var(--ros-ease-standard) infinite;
+}
+
+/* ---------- odometro e dinheiro ---------- */
+
+.ow-odo {
+  position: relative;
+  display: inline-flex;
+}
+
+.ow-odo__cols {
+  display: inline-flex;
+}
+
+.ow-odo__digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.ow-odo__col {
+  display: block;
+  transform: translateY(calc(var(--ow-d, 0) * -10%));
+  transition: transform var(--ros-duration-story) var(--ros-ease-drawer);
+  transition-delay: calc(var(--ow-k, 0) * 30ms);
+}
+
+.ow-odo__col > span {
+  display: block;
+  height: 1em;
+  line-height: 1;
+}
+
+.ow-odo__sep {
+  display: inline-block;
+  height: 1em;
+  line-height: 1;
+}
+
+.ow-money {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ow-money--small .ow-money__cur {
+  margin-right: 0.1875rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ros-text-muted);
+}
+
+/* ---------- numeros lado a lado ---------- */
+
+.ow-stats {
+  display: grid;
+  grid-template-columns: repeat(var(--ow-cols, 3), minmax(0, 1fr));
+}
+
+.ow-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: 0.75rem 0.25rem 0.75rem 0.875rem;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+}
+
+.ow-stat + .ow-stat {
+  border-left: 1px solid var(--ros-border);
+}
+
+.ow-stat__label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+.ow-stat__value {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.5rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ow-stat--muted .ow-stat__value {
+  color: var(--ros-text-muted);
+}
+
+.ow-stat--retry {
+  cursor: pointer;
+}
+
+.ow-stat--retry .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* ---------- linhas com barra ---------- */
+
+.ow-bars {
+  display: grid;
+  grid-auto-rows: 1fr;
+  padding: 0.25rem var(--ros-space-4);
+}
+
+.ow-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.375rem;
+  min-height: 3.25rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid transparent;
+}
+
+.ow-bar-row + .ow-bar-row {
+  border-top-color: var(--ros-border);
+}
+
+.ow-bar-row__name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ow-bar-row__name > span:last-child {
+  min-width: 0;
+}
+
+.ow-bar-row__value {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.ow-bar-row__value em {
+  margin-left: 0.375rem;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--ros-text-muted);
+}
+
+.ow-bar-row--empty .ow-bar-row__value em {
+  margin-left: 0;
+}
+
+.ow-bar-row__track {
+  grid-column: 1 / -1;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ros-border);
+}
+
+.ow-bar-row__track i {
+  display: block;
+  width: var(--ow-bar, 0%);
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ros-brand);
+  transform-origin: left;
+  transition: width var(--ros-duration-drawer) var(--ros-ease-enter);
+  animation: ow-grow var(--ros-duration-drawer) var(--ros-ease-enter) backwards;
+  animation-delay: calc(var(--ow-i, 0) * var(--ros-stagger));
+}
+
+.ow-bar-row__sub {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+
+/* ---------- estados ---------- */
+
+.ow-skel {
+  display: block;
+  flex: none;
+  border-radius: 0.5rem;
+  background: var(--ros-border);
+  animation: ow-pulse var(--ros-duration-hold) var(--ros-ease-standard) infinite;
+}
+
+.ow-loading {
+  display: grid;
+  gap: var(--ros-space-2);
+}
+
+.ow-loading__line {
+  display: block;
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-border);
+  animation: ow-pulse var(--ros-duration-hold) var(--ros-ease-standard) infinite;
+  animation-delay: calc(var(--ow-i, 0) * 120ms);
+}
+
+.ow-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-3);
+  padding: var(--ros-space-4);
+  text-align: center;
+}
+
+.ow-error p {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+.ow-error--inline {
+  flex: 1;
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 0;
+  text-align: left;
+}
+
+.ow-btn-soft {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.125rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-btn-soft:active {
+  transform: scale(0.96);
+}
+
+.ow-btn-soft:disabled {
+  cursor: progress;
+}
+
+.ow-btn-soft .ow-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.ow-icon--spin {
+  animation: ow-spin 900ms linear infinite;
+}
+
+.ow-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-3);
+  padding: var(--ros-space-4);
+  text-align: center;
+}
+
+.ow-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.ow-empty p {
+  margin: 0;
+  max-width: 28ch;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+
+/* ---------- movimento ---------- */
+
+@keyframes ow-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(1.75rem);
+  }
+}
+
+@keyframes ow-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-1.75rem);
+  }
+}
+
+@keyframes ow-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes ow-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes ow-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ow-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  30% {
+    transform: rotate(-13deg);
+  }
+  45% {
+    transform: rotate(9deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-app *,
+  .ow-app *::before,
+  .ow-app *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+}

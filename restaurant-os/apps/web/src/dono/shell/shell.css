@@ -1,0 +1,69 @@
+/*
+ * Casca do app do dono: topo, faixa sem conexao e a area das abas.
+ * So layout; cor, tipo e raio vem dos tokens --ros-*. Nada anima aqui.
+ */
+
+.dn-shell {
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+}
+
+.dn-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: calc(var(--sat) + 0.25rem) 0.75rem 0.25rem 1rem;
+  min-height: calc(var(--sat) + 3.5rem);
+  background: var(--ros-canvas);
+}
+
+.dn-top__name {
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.dn-top__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.dn-offline {
+  flex: none;
+  margin: 0 1rem 0.5rem;
+}
+
+.dn-shell__main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dn-shell__screen {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Texto de acao dentro de uma linha tocavel (nao e um segundo botao). */
+.dn-link {
+  color: var(--ros-brand-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.dn-soon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 1.5rem 1rem;
+}

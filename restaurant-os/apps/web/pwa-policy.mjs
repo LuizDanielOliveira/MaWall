@@ -10,6 +10,17 @@
 export const OFFLINE_SHELL_URL = '/index.html?__mawall_offline_shell=1';
 
 /**
+ * The owner app (`/dono`) is its own document (`dono.html`, entry
+ * `src/dono/entry.tsx`). Its navigations stay on the network like every other
+ * document; offline they fall back to THIS release's owner shell, never to the
+ * panel's `index.html` (which would boot the panel and show its sign-in). The
+ * owner app then paints its on-device snapshot with "no connection".
+ */
+export const OWNER_OFFLINE_SHELL_URL = '/dono.html?__mawall_offline_shell=1';
+/** Mirrors the literal inside both navigation routes (tests compare them). */
+export const OWNER_DOCUMENT_PATH = /^\/dono(?:\.html)?$/;
+
+/**
  * The 3D salon is optional (#227): its runtime, scene, artwork and entry
  * modules are fetched on first use and then kept by the runtime code cache,
  * never precached on every installed device. Names follow STUDIO_RUNTIME_CHUNKS
@@ -58,7 +69,9 @@ export function offlineShellManifest(manifest) {
   return {
     manifest: manifest.map((entry) => entry.url === 'index.html'
       ? { ...entry, url: OFFLINE_SHELL_URL.slice(1) }
-      : entry),
+      : entry.url === 'dono.html'
+        ? { ...entry, url: OWNER_OFFLINE_SHELL_URL.slice(1) }
+        : entry),
     warnings: [],
   };
 }
@@ -69,7 +82,7 @@ export const webWorkboxPolicy = {
   // Code only: no API responses, customer data, drafts or large media assets.
   // Lazy routes are included so an open A tab still works after B replaces A;
   // the optional 3D salon is the one exception (see OPTIONAL_STUDIO_ASSET).
-  globPatterns: ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}'],
+  globPatterns: ['index.html', 'dono.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}'],
   manifestTransforms: [withoutOptionalStudio, withoutLoginMotion, withoutSinapseMascot, withoutMarketingOcr, offlineShellManifest],
   // The query alias stops precacheAndRoute from capturing / or /index.html
   // before our online navigation route. It is fetched from the same index file.
@@ -82,6 +95,9 @@ export const webWorkboxPolicy = {
     {
       urlPattern: ({ request, url, sameOrigin }) => sameOrigin
         && request.mode === 'navigate'
+        // A literal, never the exported constant: Workbox serializes this function
+        // into sw.js by its source text, so a module constant would not exist.
+        && !/^\/dono(?:\.html)?$/.test(url.pathname)
         && !/^\/(?:api|realtime|socket\.io)(?:\/|$)/.test(url.pathname),
       handler: 'NetworkOnly',
       options: {
@@ -129,6 +145,25 @@ export const webWorkboxPolicy = {
         cacheName: 'restaurant-os-runtime-fonts-v1',
         cacheableResponse: { statuses: [200] },
         expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 365, purgeOnQuotaError: true },
+      },
+    },
+    {
+      // Same network-only document policy as the panel; only the offline shell differs.
+      urlPattern: ({ request, url, sameOrigin }) => sameOrigin
+        && request.mode === 'navigate'
+        && /^\/dono(?:\.html)?$/.test(url.pathname),
+      handler: 'NetworkOnly',
+      options: {
+        fetchOptions: { cache: 'no-store' },
+        precacheFallback: { fallbackURL: OWNER_OFFLINE_SHELL_URL },
+        plugins: [{
+          fetchDidSucceed: async ({ response }) => {
+            if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) {
+              throw new Error('NAVIGATION_DOCUMENT_UNAVAILABLE');
+            }
+            return response;
+          },
+        }],
       },
     },
   ],

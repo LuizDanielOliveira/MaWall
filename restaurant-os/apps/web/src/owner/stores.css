@@ -1,0 +1,606 @@
+/*
+ * App do dono: a aba LOJAS (chega no pedaco da aba, nao no do app).
+ * Mesmas regras de `owner-ui.css`: so tokens, prefixo `.ow-`, alvo de 48 px,
+ * texto que quebra (nunca reticencias), irmaos iguais, movimento da casa.
+ */
+
+.ow-stores {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ros-space-3);
+}
+
+.ow-stores > * {
+  flex: none;
+}
+
+/* ---------- titulo ---------- */
+
+.ow-st-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.ow-st-title h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.ow-st-title p {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+
+/* ---------- cartoes: todos com a altura do mais alto ---------- */
+
+.ow-st-list {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 0.625rem;
+}
+
+/* Um cartao tem o motivo da pausa: so ele cresce. A cabeca e os canais
+   continuam iguais em todos pelo piso medido (`stores/use-equal-rows.ts`). */
+.ow-st-list--why {
+  grid-auto-rows: auto;
+}
+
+/* A linha dos canais estica: num cartao mais alto (nome longo, estado em duas
+   linhas noutro cartao) os canais de TODOS ficam da mesma altura. */
+.ow-st-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0.625rem;
+  padding: 0.75rem 0.75rem 0.75rem 0.875rem;
+}
+
+.ow-st-head {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  align-items: center;
+  /* O piso e a cabeca mais alta entre os cartoes (medida na tela). */
+  min-height: var(--ow-st-head-h, 0px);
+}
+
+/* O anel do estado: 2 px de cor com 2 px de folga em volta do logo de 40 px. */
+.ow-st-ring {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--ow-st-ring, var(--ros-border));
+  transition: box-shadow var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.ow-st-ring--ok { --ow-st-ring: var(--ros-success); }
+.ow-st-ring--wait { --ow-st-ring: var(--ros-warning); }
+.ow-st-ring--off { --ow-st-ring: var(--ros-danger); }
+.ow-st-ring--unknown { --ow-st-ring: var(--ros-border-strong); }
+.ow-st-ring--none { --ow-st-ring: transparent; }
+
+.ow-st-ring .ow-skel {
+  border-radius: 50%;
+}
+
+.ow-st-names {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ow-st-names h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ow-st-line {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+  animation: ow-st-swap var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-st-line--wait { color: var(--ros-warning-strong); }
+.ow-st-line--off { color: var(--ros-danger-strong); }
+
+.ow-st-btn {
+  min-height: 3rem;
+  min-width: 6.25rem;
+  padding: 0 1rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-st-btn:active {
+  transform: scale(0.96);
+}
+
+.ow-st-btn--strong {
+  border-color: transparent;
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+}
+
+/* ---------- os tres canais, iguais ---------- */
+
+.ow-st-chs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.ow-st-ch {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.125rem;
+  min-width: 0;
+  /* Piso: o canal mais alto entre TODOS os cartoes (medido na tela). */
+  min-height: max(3.5rem, var(--ow-st-ch-h, 0px));
+  margin: 0;
+  padding: 0.4375rem 0.5rem 0.4375rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  text-align: left;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    border-color var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+button.ow-st-ch {
+  cursor: pointer;
+}
+
+button.ow-st-ch:active {
+  transform: scale(0.96);
+}
+
+.ow-st-ch b {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.ow-st-ch__state {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ros-success-strong);
+  animation: ow-st-swap var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-st-ch__state::before {
+  content: "";
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-top: 0.25rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ow-st-ch--wait {
+  border-color: transparent;
+  background: var(--ros-warning-soft);
+}
+
+.ow-st-ch--wait .ow-st-ch__state {
+  color: var(--ros-warning-strong);
+}
+
+.ow-st-ch--off {
+  border-color: transparent;
+  background: var(--ros-danger-soft);
+}
+
+.ow-st-ch--off .ow-st-ch__state {
+  color: var(--ros-danger-strong);
+}
+
+.ow-st-ch--unknown .ow-st-ch__state {
+  color: var(--ros-text-muted);
+}
+
+.ow-st-ch--unknown .ow-st-ch__state::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+/* Nao conectado: apagado (traco e fundo do proprio cartao), MESMO tamanho. */
+.ow-st-ch--none {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ros-text-muted);
+}
+
+.ow-st-ch--none .ow-st-ch__state {
+  color: var(--ros-text-muted);
+  font-weight: 500;
+}
+
+.ow-st-ch--none .ow-st-ch__state::before {
+  content: none;
+}
+
+.ow-st-ch--busy .ow-st-ch__state::before {
+  animation: ow-pulse var(--ros-duration-hold) var(--ros-ease-standard) infinite;
+}
+
+.ow-st-ch--skeleton {
+  border-style: solid;
+  border-color: transparent;
+  background: var(--ros-border);
+  animation: ow-pulse var(--ros-duration-hold) var(--ros-ease-standard) infinite;
+}
+
+.ow-st-card--loading .ow-st-names {
+  gap: 0.5rem;
+}
+
+.ow-st-failed {
+  overflow: hidden;
+}
+
+/* ---------- servidor novo: a cor da marca, sem mudar a altura ---------- */
+
+/* Um brilho na cor da marca no canto do botao, como a faixa do Cardapio. A
+   CAPA foi testada com as fotos reais do cliente (21/11) e saiu: no escuro a
+   foto passava atras do nome e da linha, o botao ficava sobre a foto e as tres
+   marcas ficavam diferentes demais. A capa mora na faixa do Cardapio. */
+.ow-st-card--rich {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.ow-st-cover {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto auto;
+  width: 52%;
+  height: 4.75rem;
+  background: radial-gradient(
+    120% 100% at 100% 0%,
+    color-mix(in srgb, var(--ow-accent, var(--ros-brand)) 20%, transparent),
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+/* O motivo da pausa: linha inteira, quebra quando precisa, nunca corta. */
+.ow-st-card--why {
+  grid-template-rows: auto auto 1fr;
+}
+
+/* Na largura toda do cartao: o motivo mais longo (140 letras) cabe em 3
+   linhas a 360 px. A sobra dos irmaos vai para os canais, como sempre foi. */
+.ow-st-why {
+  margin: -0.25rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ros-text-soft);
+  overflow-wrap: anywhere;
+  animation: ow-st-swap var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+/* Marca desligada no painel: so para ver, logo sem cor. */
+.ow-st-card--off .ow-logo {
+  filter: grayscale(1);
+}
+
+/* Destaque de chegada (aviso ou lente): um anel por DENTRO da borda que
+   acende e some. Mora no `::after` para nao brigar com a entrada (`.ow-in`). */
+.ow-st-card--focus {
+  position: relative;
+}
+
+.ow-st-card--focus::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--ros-brand-action);
+  pointer-events: none;
+  animation: ow-st-focus calc(var(--ros-duration-hold) + 800ms) var(--ros-ease-standard) both;
+}
+
+@keyframes ow-st-focus {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Sem movimento: o anel aparece parado e sai quando o destaque acaba. */
+  .ow-st-card--focus::after {
+    animation: none;
+  }
+}
+
+/* ---------- pausar todas ---------- */
+
+.ow-st-all {
+  min-height: 3.25rem;
+  width: 100%;
+  padding: 0 1rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-st-all:active {
+  transform: scale(0.98);
+}
+
+.ow-st-all--strong {
+  border-color: transparent;
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+}
+
+.ow-st-all--ghost {
+  border-color: transparent;
+  background: var(--ros-border);
+  animation: ow-pulse var(--ros-duration-hold) var(--ros-ease-standard) infinite;
+}
+
+/* ---------- folhas ---------- */
+
+.ow-st-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ow-st-sheet__text {
+  margin: -0.25rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+
+.ow-st-opts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.5rem;
+}
+
+.ow-st-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    border-color var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-st-opt:active {
+  transform: scale(0.97);
+}
+
+.ow-st-opt[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.ow-st-opt:disabled {
+  cursor: default;
+}
+
+.ow-st-opt__tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  transform: scale(0);
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.ow-st-opt__tick .ow-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 2.6;
+}
+
+.ow-st-opt[aria-pressed="true"] .ow-st-opt__tick {
+  transform: none;
+}
+
+.ow-st-fine {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+  text-align: center;
+  text-wrap: balance;
+  animation: ow-st-swap var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-st-reason {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ros-text);
+}
+
+.ow-st-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+}
+
+.ow-st-outcome p {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.ow-st-outcome__lead {
+  font-weight: 600;
+  color: var(--ros-text);
+}
+
+.ow-st-outcome__row {
+  color: var(--ros-text-soft);
+}
+
+.ow-st-outcome__row--off {
+  font-weight: 600;
+  color: var(--ros-danger-strong);
+}
+
+.ow-st-error {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ros-danger-strong);
+  text-align: center;
+  animation: ow-st-swap var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-st-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.ow-st-go:active {
+  transform: scale(0.98);
+}
+
+.ow-st-go > span {
+  animation: ow-st-swap var(--ros-duration-base) var(--ros-ease-enter) backwards;
+}
+
+.ow-st-go--busy {
+  cursor: progress;
+}
+
+.ow-st-go--done {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  cursor: default;
+}
+
+.ow-st-go__icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.ow-st-go--done .ow-st-go__icon {
+  stroke-width: 2.4;
+  animation: ow-st-pop var(--ros-duration-spring) var(--ros-ease-spring) backwards;
+}
+
+/* ---------- movimento ---------- */
+
+@keyframes ow-st-swap {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@keyframes ow-st-pop {
+  from {
+    transform: scale(0.3);
+  }
+}

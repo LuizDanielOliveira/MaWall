@@ -55,6 +55,12 @@ export const SMALL_SCREEN_SECTIONS = Object.freeze(
  * experiência móvel e passa sempre; os demais são superfícies de tela grande.
  */
 const WAITER_PREFIX = "/waiter";
+/**
+ * O app do dono (`/dono`) e a outra experiencia de celular: nasce para 360 px
+ * e, num monitor, continua com a largura de um celular. Como o do garcom,
+ * nunca e bloqueado por largura.
+ */
+const OWNER_PREFIX = "/dono";
 const LARGE_SCREEN_PREFIXES = Object.freeze(["/kds", "/platform"]);
 
 export function isSmallScreenSection(section) {
@@ -95,6 +101,11 @@ export function resolveViewportAccess(input) {
   // O modo garçom é a experiência móvel: nunca é bloqueado por largura.
   if (pathname === WAITER_PREFIX || pathname.startsWith(`${WAITER_PREFIX}/`)) {
     return decision(true, "waiter", null, null, false, allowedSections);
+  }
+
+  // O app do dono tambem e de celular e abre inteiro em qualquer largura.
+  if (pathname === OWNER_PREFIX || pathname.startsWith(`${OWNER_PREFIX}/`)) {
+    return decision(true, "full", null, null, false, allowedSections);
   }
 
   // Largura desconhecida (SSR, primeiro frame) nunca bloqueia: falha aberta

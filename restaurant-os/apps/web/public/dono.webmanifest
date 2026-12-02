@@ -1,0 +1,39 @@
+{
+  "name": "MaWall Dono",
+  "short_name": "MaWall Dono",
+  "description": "Vendas, cardápio e lojas do seu restaurante na mão — MaWall",
+  "id": "/dono",
+  "start_url": "/dono",
+  "scope": "/dono",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "pt-BR",
+  "theme_color": "#171719",
+  "background_color": "#171719",
+  "icons": [
+    {
+      "src": "/icons/owner-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/owner-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/owner-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/owner-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

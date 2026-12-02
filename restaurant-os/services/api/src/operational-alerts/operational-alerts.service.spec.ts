@@ -272,6 +272,28 @@ describe('OperationalAlertsService: o destino da ocorrencia da entrega (Entregas
     });
   });
 
+  it('loja do parceiro fechada abre Integracoes, onde o painel confere e reabre a loja', async () => {
+    const [view] = await listing([
+      alert({
+        id: 'a-partner',
+        type: 'PARTNER_STORE_CLOSED',
+        severity: AlertSeverity.CRITICAL,
+        entity: 'IntegrationConnection',
+        entityId: 'conn-dom-if',
+        metadata: { module: 'SYSTEM', publicId: 'pub-dom-if' },
+      }),
+    ]);
+    expect(view).toMatchObject({
+      module: 'SYSTEM',
+      target: {
+        section: 'integrations',
+        entity: 'IntegrationConnection',
+        entityId: 'conn-dom-if',
+        label: 'Conferir e reabrir a loja em Integrações',
+      },
+    });
+  });
+
   it('o alvo das outras entidades nao muda: o insumo continua no estoque', async () => {
     const [view] = await listing([alert()]);
     expect(view.target).toEqual({
